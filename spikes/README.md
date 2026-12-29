@@ -1,0 +1,10 @@
+# Prototipos de la fase 0
+
+Código desechable para comprobar los riesgos antes de construir la app. No forma parte de Presto.
+
+- `webkit-probe/`: ¿tiene FairPlay el WebKit de macOS? Carga la web de Apple Music en un `WKWebView`.
+- `phase0/`: inicio de sesión, API nativa, reproducción, radio, letras y memoria con un motor ligero propio.
+- `runner/`: banco de pruebas del motor web. `run.sh <experimento.js>` ejecuta un experimento de `exp/` y deja el registro en `logs/`.
+- `native/`: MusicKit nativo sin cuenta de pago, con el token de la web.
+
+Cada carpeta se compila con `swiftc main.swift` dentro de un `.app` mínimo. Los resultados están en `../PLAN.md` y `../docs/MOTOR.md`.

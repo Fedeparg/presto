@@ -1,0 +1,17 @@
+music.volume = 0.15; music.bitrate = 256;
+const names = {}; for (const [k, v] of Object.entries(MusicKit.PlaybackStates || {})) if (typeof v === 'number') names[v] = k;
+music.addEventListener('playbackStateDidChange', (e) => log('   evento estado:', names[e.state] || e.state));
+music.addEventListener('mediaPlaybackError', (e) => log('   evento mediaPlaybackError:', JSON.stringify(e).slice(0, 300)));
+const ch = await music.api.music('/v1/catalog/' + music.storefrontId + '/charts', {types: 'songs', limit: 3});
+const ids = ch.data.results.songs[0].data.map(s => s.id);
+const id = 'ra.978194965';
+const paso = async (nombre, fn, expect) => { log('--- ' + nombre); const t0 = performance.now(); const r = await T(fn, expect, 14000); log('   resultado:', r, 'elementos:', media()); if (!r.audioMs) log('   red:\n' + timeline(t0, 30)); return !!r.audioMs; };
+const res = {};
+res.cancion = await paso('canción', () => music.setQueue({song: ids[0], startPlaying: true}), ids[0]); await sleep(3000);
+res.radioTrasCancionSinParar = await paso('radio en directo sin parar la canción', () => music.setQueue({station: id, startPlaying: true})); await sleep(3000);
+res.cancionTrasRadio = await paso('canción tras la radio', () => music.setQueue({song: ids[1], startPlaying: true}), ids[1]); await sleep(3000);
+await stop(); await sleep(1000);
+res.radioTrasStop = await paso('radio en directo tras stop()', () => music.setQueue({station: id, startPlaying: true})); await sleep(2000);
+await stop(); await sleep(6000);
+res.radioTrasStopY6s = await paso('radio en directo tras stop() y 6 s parado', () => music.setQueue({station: id, startPlaying: true})); await sleep(2000);
+return JSON.stringify(res);
