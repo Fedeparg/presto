@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+.build-*/
+build/
+DerivedData/
+*.xcodeproj
+xcuserdata/
+*.app
+*.log
+logs/
+.token-cache.json
+.swiftpm/
