@@ -1,0 +1,189 @@
+import Foundation
+
+// Modelos de presentación. La interfaz solo conoce estos tipos: no sabe nada de
+// la API de Apple Music ni de la base de datos. AppCore los construye.
+
+/// Carátula tal como la describe Apple: una plantilla de URL con el tamaño por rellenar.
+public struct ArtworkSpec: Hashable, Sendable, Codable {
+    /// Plantilla con `{w}` y `{h}` (y a veces `{f}` para el formato y `{c}` para el recorte).
+    public var urlTemplate: String
+    public var width: Int?
+    public var height: Int?
+    /// Color de fondo en hexadecimal sin almohadilla, p. ej. `1a2b3c`. Se pinta mientras llega la imagen.
+    public var backgroundHex: String?
+
+    public init(urlTemplate: String, width: Int? = nil, height: Int? = nil, backgroundHex: String? = nil) {
+        self.urlTemplate = urlTemplate
+        self.width = width
+        self.height = height
+        self.backgroundHex = backgroundHex
+    }
+}
+
+/// Destino de navegación.
+public enum Route: Hashable, Sendable, Codable {
+    case search
+    case home
+    case browse
+    case radio
+    case recentlyAdded
+    case libraryArtists
+    case libraryAlbums
+    case librarySongs
+    case album(id: String, library: Bool)
+    case playlist(id: String, library: Bool)
+    case artist(id: String, library: Bool)
+    case station(id: String)
+    /// Página «Ver todo» de una fila.
+    case shelf(id: String, title: String)
+}
+
+/// Tarjeta con carátula: álbum, playlist, artista, emisora…
+public struct MediaCard: Identifiable, Hashable, Sendable {
+    public enum Shape: Hashable, Sendable { case square, circle }
+
+    public var id: String
+    public var title: String
+    public var subtitle: String?
+    public var artwork: ArtworkSpec?
+    public var shape: Shape
+    public var isExplicit: Bool
+    /// Adónde lleva el clic. `nil` si la tarjeta no navega.
+    public var route: Route?
+
+    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.artwork = artwork
+        self.shape = shape
+        self.isExplicit = isExplicit
+        self.route = route
+    }
+}
+
+/// Fila horizontal de tarjetas con título, como las de Inicio.
+public struct Shelf: Identifiable, Hashable, Sendable {
+    public enum Style: Hashable, Sendable { case cards, largeCards }
+
+    public var id: String
+    public var title: String
+    public var subtitle: String?
+    public var style: Style
+    public var items: [MediaCard]
+    public var seeAll: Route?
+
+    public init(id: String, title: String, subtitle: String? = nil, style: Style = .cards, items: [MediaCard], seeAll: Route? = nil) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.style = style
+        self.items = items
+        self.seeAll = seeAll
+    }
+}
+
+/// Canción en una lista.
+public struct TrackRow: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var number: Int?
+    public var title: String
+    public var artist: String
+    public var album: String?
+    public var durationMs: Int?
+    public var artwork: ArtworkSpec?
+    public var isExplicit: Bool
+    public var isPlayable: Bool
+
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true) {
+        self.id = id
+        self.number = number
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.durationMs = durationMs
+        self.artwork = artwork
+        self.isExplicit = isExplicit
+        self.isPlayable = isPlayable
+    }
+}
+
+/// Cabecera de una página de álbum o playlist.
+public struct DetailHeader: Hashable, Sendable {
+    public var title: String
+    public var subtitle: String?
+    /// Línea pequeña bajo el subtítulo, p. ej. «Pop · 2024».
+    public var caption: String?
+    public var artwork: ArtworkSpec?
+    public var description: String?
+    /// Pie de la lista, p. ej. «12 canciones, 43 minutos».
+    public var footnote: String?
+
+    public init(title: String, subtitle: String? = nil, caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil) {
+        self.title = title
+        self.subtitle = subtitle
+        self.caption = caption
+        self.artwork = artwork
+        self.description = description
+        self.footnote = footnote
+    }
+}
+
+/// Lo que puede pintar una página.
+public enum PageContent: Hashable, Sendable {
+    /// Filas de tarjetas: Inicio, Novedades, Radio.
+    case shelves(title: String, [Shelf])
+    /// Rejilla de tarjetas: álbumes, artistas, añadidos recientemente.
+    case grid(title: String, [MediaCard])
+    /// Lista de canciones: Canciones de la biblioteca.
+    case tracks(title: String, [TrackRow])
+    /// Álbum o playlist: cabecera, canciones y filas relacionadas.
+    case detail(DetailHeader, tracks: [TrackRow], more: [Shelf])
+    /// Sección que aún no existe.
+    case placeholder(title: String, message: String)
+}
+
+/// Estado de una página. `content` puede venir de la caché mientras `isRefreshing` es `true`.
+public struct PageState: Sendable, Hashable {
+    public var content: PageContent?
+    public var isRefreshing: Bool
+    public var errorMessage: String?
+
+    public init(content: PageContent? = nil, isRefreshing: Bool = false, errorMessage: String? = nil) {
+        self.content = content
+        self.isRefreshing = isRefreshing
+        self.errorMessage = errorMessage
+    }
+}
+
+/// Playlist o carpeta en la barra lateral.
+public struct SidebarPlaylist: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var route: Route?
+    /// Si no está vacío, es una carpeta.
+    public var children: [SidebarPlaylist]
+
+    public init(id: String, name: String, route: Route? = nil, children: [SidebarPlaylist] = []) {
+        self.id = id
+        self.name = name
+        self.route = route
+        self.children = children
+    }
+}
+
+/// De dónde saca la interfaz sus datos. AppCore lo implementa con la API y la caché;
+/// UIPreview, con datos de mentira.
+@MainActor
+public protocol PageSource: AnyObject {
+    /// Lo que haya en memoria o en caché para pintar en el primer fotograma. No toca la red y debe volver en microsegundos.
+    func cachedState(for route: Route) -> PageState?
+    /// Estados sucesivos de la página: primero la caché (si hay), luego la respuesta de la red, y más valores según llegan más elementos.
+    func states(for route: Route) -> AsyncStream<PageState>
+    /// Aviso de que el usuario probablemente abra esta página (ratón encima). No debe bloquear.
+    func prefetch(_ route: Route)
+    /// Playlists de la barra lateral: primero la caché, luego la red.
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]>
+    /// El usuario quiere reproducir esta canción dentro de esta página. La reproducción llega en la fase 2.
+    func play(_ track: TrackRow, in route: Route)
+}
