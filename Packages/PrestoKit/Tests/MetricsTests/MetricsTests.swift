@@ -26,6 +26,7 @@ import Testing
         // El nombre del propio proceso de pruebas tiene que encontrarse a sí mismo.
         var buffer = [CChar](repeating: 0, count: 256)
         #expect(proc_name(getpid(), &buffer, UInt32(buffer.count)) > 0)
-        #expect(MemoryProbe.pids(named: String(cString: buffer)).contains(getpid()))
+        let ownName = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        #expect(MemoryProbe.pids(named: ownName).contains(getpid()))
     }
 }
