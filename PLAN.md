@@ -148,25 +148,26 @@ Tercera pasada: los avisos de reproducción llegan al historial (comprobado), la
 
 ## 2. Decisiones de arquitectura
 
-### Interfaz 100 % nativa, motor de Apple solo para el audio
+### Interfaz 100 % nativa, reproductor oficial del sistema
+
+Decisión del 30-12-2026, tras la fase 0. Sustituye al diseño inicial, que usaba un `WKWebView` oculto con MusicKit JS; ese diseño queda como alternativa y está descrito en [docs/MOTOR.md](docs/MOTOR.md).
 
 ```
 ┌──────────────────────── Presto.app (Swift) ────────────────────────┐
 │  Interfaz nativa (SwiftUI + AppKit en listas grandes)              │
 │        │                         │                                 │
 │  Capa de datos              Reproductor                            │
-│  URLSession → API           WKWebView OCULTO con MusicKit JS       │
-│  SQLite (caché+biblioteca)  (solo audio + DRM, nunca se ve)        │
+│  URLSession → API           MusicKit nativo (ApplicationMusicPlayer)│
+│  SQLite (caché+biblioteca)  el audio suena en un proceso del sistema│
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Sin Chromium y sin Electron.** El WebKit que ya trae macOS tiene FairPlay. Eso deja la app en unos 15 MB en vez de los 273 MB de Sidra, y sin procesos de navegador pintando la interfaz.
-- **El `WKWebView` no dibuja nada.** Carga una página propia de unas decenas de líneas que solo incluye MusicKit JS desde el CDN de Apple. Recibe órdenes (`play`, `pause`, `seek`, `setQueue`…) y emite eventos (progreso, cambio de canción, errores) por un puente tipado.
-- **Los datos no pasan por el WebView.** Las peticiones a la API van por `URLSession` nativo, en paralelo y decodificadas fuera del hilo principal. Si la API rechazara las peticiones nativas, el plan B es pedirlas a través del WebView, que ya está comprobado que funciona.
-
-### Por qué no MusicKit nativo (el framework oficial de Swift)
-
-Sería lo ideal, pero exige una cuenta de pago del Apple Developer Program (99 $/año) para activar el servicio MusicKit en el identificador de la app. Con cuenta gratuita no funciona. La arquitectura deja el origen del token aislado en un solo componente, así que se puede cambiar a la vía oficial más adelante sin tocar el resto.
+- **Sin WebView, sin Chromium y sin Electron.** El audio y el DRM los lleva `RemotePlayerService`, un proceso de macOS de unos 77 MB.
+- **Sin pantalla de inicio de sesión.** La app usa la cuenta de Apple Music que ya tiene el Mac. Pide el permiso de Apple Music del sistema una vez y obtiene de él el token de usuario.
+- **Los datos no pasan por el framework.** Las peticiones a la API van por `URLSession` propio. Usar `MusicDataRequest` sube la memoria de la app de 19 a 53 MB.
+- **Token de la app:** el público de la web de Apple, leído en ejecución y renovado solo. Es el punto gris del proyecto; la salida oficial es la cuenta de desarrollador de 99 $/año.
+- **Volumen propio:** por `setRelativeVolume:`, una función interna del reproductor. Si Apple la retira, la app suena al volumen del sistema.
+- **Firma:** un certificado autofirmado local mantiene el permiso entre compilaciones. Con firma ad hoc, macOS lo vuelve a pedir en cada compilación.
 
 ### Tecnologías
 
@@ -176,7 +177,7 @@ Sería lo ideal, pero exige una cuenta de pago del Apple Developer Program (99 $
 | Interfaz | SwiftUI; `NSTableView`/`NSCollectionView` donde SwiftUI no llegue al presupuesto | Listas de 10 000 canciones sin tirones |
 | Base de datos | SQLite con GRDB, búsqueda FTS5 | Biblioteca entera en local, consultas en microsegundos |
 | Imágenes | Nuke | Descarga, decodificación fuera del hilo principal, caché en disco |
-| Proyecto | XcodeGen (`project.yml`) + paquetes Swift locales | El repositorio no guarda un `.xcodeproj` ilegible |
+| Proyecto | XcodeGen (`project.yml`) + un paquete Swift local con varios módulos | El repositorio no guarda un `.xcodeproj` ilegible |
 | Sistema mínimo | macOS 26 | Decisión tuya |
 
 Dependencias externas: solo GRDB y Nuke. Hay que instalar XcodeGen con Homebrew.
@@ -188,8 +189,8 @@ Sobre macOS 26: se compila con ese mínimo y no se usa ninguna API exclusiva de 
 Los dos compilan a código máquina y en velocidad bruta son equivalentes. El lenguaje no decide aquí; decide la interfaz.
 
 - **Rust no tiene toolkit nativo de macOS.** Las opciones serían pintar la interfaz en un WebView (Tauri, justo lo que hace lentos a Sidra y Cider), dibujarla a mano con GPUI o egui rehaciendo controles, menús y accesibilidad, o un núcleo en Rust con interfaz en Swift y un puente entre dos lenguajes.
-- **Todo lo que hace falta del sistema es API de Swift/Objective-C:** `WKWebView` para el DRM, teclas multimedia, Centro de control, tablas nativas.
-- **La memoria no la domina el lenguaje.** Swift tampoco tiene recolector de basura. Lo que pesa son las carátulas y WebKit.
+- **Todo lo que hace falta del sistema es API de Swift/Objective-C:** MusicKit para reproducir, teclas multimedia, Centro de control, tablas nativas.
+- **La memoria no la domina el lenguaje.** Swift tampoco tiene recolector de basura. Lo que pesa son las carátulas y el proceso de audio.
 - **Rust compensaría si la app fuera multiplataforma,** y eso está descartado.
 
 ## 3. De dónde sale la velocidad
@@ -200,7 +201,7 @@ El cliente oficial y los basados en Electron esperan a la red para pintar. Prest
 2. **Biblioteca en local.** Canciones, álbumes, artistas y playlists se sincronizan a SQLite. Navegar, ordenar y buscar en la biblioteca no toca la red nunca.
 3. **Precarga.** Al pasar el ratón sobre un álbum o artista se pide su página; al hacer clic ya está.
 4. **Imágenes al tamaño exacto.** Se pide a Apple la carátula en los píxeles que se van a pintar, se decodifica fuera del hilo principal y, mientras llega, se muestra el color de fondo que la API ya da para cada carátula.
-5. **Motor de audio caliente.** Se arranca al abrir la app y precarga la siguiente canción de la cola.
+5. **Canción siguiente preparada.** La siguiente de la cola, o la que está bajo el ratón, se inserta y se prepara por adelantado: suena en 50–250 ms.
 6. **Nada bloquea el hilo principal.** Red, JSON, base de datos e imágenes van fuera.
 
 ### Presupuestos (lo que significa «rápido», y lo que mediré)
@@ -213,27 +214,27 @@ El cliente oficial y los basados en Electron esperan a la red para pintar. Prest
 | Scroll en biblioteca de 10 000 canciones | 120 fps sin fotogramas perdidos |
 | Búsqueda en biblioteca | Resultado en cada pulsación |
 | Búsqueda en catálogo | < 250 ms tras dejar de escribir |
-| Pulsar reproducir hasta que suena | < 500 ms. **En riesgo:** la fase 0 midió entre 1,1 y 1,7 s |
+| Pulsar reproducir hasta que suena | < 250 ms con la canción preparada (medido: 49–250 ms). Clic en frío: 0,77 s medidos, sin objetivo cerrado |
 | Memoria en uso normal | **< 150 MB, tope duro** |
 
 Cada métrica lleva instrumentación (`os_signpost`) desde la fase 1 y un panel de depuración para verla en vivo.
 
 ### Presupuesto de memoria
 
-El tope de 150 MB cuenta **todo**: el proceso de Presto más los procesos de WebKit que arranca el motor (contenido web, red y GPU), que en el Monitor de Actividad salen en filas aparte. Como referencia, Music.app ocupaba 606 MB reproduciendo en este Mac.
+El tope de 150 MB cuenta **todo**: el proceso de Presto más `RemotePlayerService`, el proceso del sistema que reproduce el audio y que en el Monitor de Actividad sale en una fila aparte. Como referencia, Music.app ocupaba 606 MB reproduciendo en este Mac.
 
 | Parte | Presupuesto |
 | --- | --- |
-| Procesos de WebKit con el motor ligero | 65 MB (medido: 63 MB reproduciendo) |
-| Carátulas decodificadas en memoria | 28 MB, caché con tope fijo |
-| Interfaz, modelos y base de datos | 47 MB |
-| Margen | 10 MB |
+| Proceso de audio del sistema | 82 MB (medido: 70–82 MB) |
+| Carátulas decodificadas en memoria | 20 MB, caché con tope fijo |
+| Interfaz, modelos y base de datos | 40 MB |
+| Margen | 8 MB |
 
-Una app AppKit vacía ocupa 22 MB en este Mac, así que la interfaz, los modelos y la base de datos tienen unos 25 MB reales por encima de eso. Es justo. Durante el inicio de sesión la memoria sube de forma puntual (176 MB medidos) porque la página de Apple comparte proceso con el motor; baja al cerrarse la ventana.
+La app con el reproductor cargado y sin interfaz ocupa 19 MB, así que la interfaz, los modelos y la base de datos tienen unos 21 MB reales por encima de eso. Es justo.
 
 Cómo se sostiene:
 
-- El motor nunca carga la web de Apple, solo MusicKit JS.
+- No se usan las peticiones de datos de MusicKit, solo el reproductor.
 - Las carátulas se decodifican al tamaño exacto en que se pintan y la caché en memoria tiene tope; el resto vive en disco.
 - Las listas reciclan celdas: 10 000 canciones no son 10 000 vistas.
 - El JSON de la API se convierte a modelos compactos y se descarta; no se guarda en memoria.
@@ -261,7 +262,7 @@ Audio sin pérdida y Hi-Res, Dolby Atmos, AutoMix, descargas sin conexión, Appl
 
 ### Por verificar antes de prometerlas
 
-Radio en directo (falló en la fase 0), AirPlay desde el motor web, vídeos musicales (obligan a mostrar el WebView) y fundido entre canciones.
+AirPlay, vídeos musicales, fundido entre canciones, emisoras personales y canciones subidas a la biblioteca con el motor nativo. La radio en directo arrancó en la fase 0, pendiente de verificar con más detalle.
 
 ## 5. Fases
 
@@ -297,26 +298,30 @@ Las piezas independientes (cliente de API, base de datos, pantallas) se reparten
 
 ```
 ~/dev/apple-music/
-├── spikes/            prototipos desechables (fuera del repositorio)
+├── spikes/            copia de trabajo de los prototipos, con registros
+├── signing/           llavero y certificado de firma local (fuera del repositorio)
 └── presto/            repositorio git
     ├── project.yml
     ├── App/           ventana, menús, escenas
     ├── Packages/
-    │   ├── MusicAPI/  cliente, modelos, token
-    │   ├── Engine/    WebView oculto + puente
-    │   ├── Store/     SQLite: caché y biblioteca
-    │   └── UI/        pantallas y componentes
-    └── Tests/
+    ├── Packages/PrestoKit/      un paquete Swift, un módulo por carpeta
+    │   ├── Sources/MusicAPI/    cliente, modelos, token de la app
+    │   ├── Sources/Store/       SQLite: caché y biblioteca
+    │   ├── Sources/Engine/      permiso, token de usuario y reproductor nativo
+    │   ├── Sources/PrestoUI/    pantallas y componentes, sin depender de la API
+    │   ├── Sources/AppCore/     une API, caché e interfaz; métricas
+    │   └── Tests/
+    └── spikes/                  prototipos de la fase 0
 ```
 
 ## 7. Licencia y lo que condiciona Apple
 
 - **Licencia: MIT.** Es la permisiva estándar: cualquiera puede usar, modificar, redistribuir y vender el código con solo conservar el aviso de copyright.
-- **Apple no condiciona la licencia** porque el repositorio no contiene código suyo. MusicKit JS se descarga del CDN de Apple al ejecutar la app, no se redistribuye.
-- **No se toca el DRM.** El audio lo descifra el motor de Apple dentro de WebKit, igual que en Safari. No se extrae ni se guarda nada.
+- **Apple no condiciona la licencia** porque el repositorio no contiene código suyo. MusicKit es un framework del sistema.
+- **No se toca el DRM.** El audio lo descifra el reproductor del sistema. No se extrae ni se guarda nada.
 - **Marcas:** ni «Apple Music» en el nombre ni su logotipo. El README dirá que no está afiliado a Apple.
 - **El punto gris:** sin cuenta de pago, la app usa en ejecución el mismo token público que usa la web music.apple.com. Es lo que hacen Cider y Sidra. Apple no lo respalda oficialmente y podría romperlo con un cambio en su web. La alternativa oficial cuesta 99 $/año.
-- **Tu contraseña:** el inicio de sesión se hace en la página de Apple, dentro de una ventana de la app. La escribes tú; la app nunca la ve y yo no la tecleo.
+- **Tu contraseña:** la app no tiene inicio de sesión propio; usa la cuenta de Apple Music ya configurada en el Mac. Nunca ve tu contraseña.
 - **Firma:** las compilaciones van con firma local. Para ti funciona sin más. Quien se la descargue tendrá que autorizarla a mano la primera vez, porque notarizarla exige la cuenta de pago.
 
 ## 8. Decisiones tomadas
@@ -328,3 +333,5 @@ Las piezas independientes (cliente de API, base de datos, pantallas) se reparten
 - Letras estáticas y sincronizadas dentro del alcance.
 - GitHub privado por ahora.
 - Token público de la web de Apple; la vía oficial de pago queda como opción futura.
+- Motor de reproducción: MusicKit nativo (30-12-2026).
+- Git: commits pequeños y una rama por fase, que no se borra.
