@@ -1,0 +1,41 @@
+import Foundation
+
+/// Errores del cliente. La cancelación no es uno de ellos: se propaga como `CancellationError`.
+public enum MusicAPIError: Error, Sendable {
+    /// 401 o 403, después de haber probado con un token nuevo cuando tenía sentido.
+    case unauthorized(AuthorizationFailure, APIErrorDetail?)
+    /// 429 tras agotar los reintentos, o con una espera más larga de la que admite `RetryPolicy`.
+    case rateLimited(retryAfter: TimeInterval?)
+    case http(status: Int, detail: APIErrorDetail?)
+    case transport(URLError)
+    case decoding(String)
+    case invalidRequest(String)
+    /// No se pudo obtener el token de la app.
+    case developerTokenUnavailable(any Error)
+    /// No se pudo obtener el token de usuario, o no hay quien lo suministre.
+    case userTokenUnavailable((any Error)?)
+}
+
+public enum AuthorizationFailure: Sendable, Hashable {
+    /// Token de app rechazado (401).
+    case developerToken
+    /// Token de usuario ausente, caducado o de otra cuenta (403 en `/v1/me/`).
+    case userToken
+    /// La respuesta habla de la suscripción.
+    case subscription
+    /// 403 por cualquier otro motivo.
+    case forbidden
+}
+
+/// Primer error del cuerpo de la respuesta, tal como lo describe Apple.
+public struct APIErrorDetail: Sendable, Hashable, Decodable {
+    public let code: String?
+    public let title: String?
+    public let detail: String?
+
+    init?(body: Data) {
+        struct Envelope: Decodable { let errors: [APIErrorDetail] }
+        guard let first = (try? JSONDecoder().decode(Envelope.self, from: body))?.errors.first else { return nil }
+        self = first
+    }
+}
