@@ -10,3 +10,4 @@ xcuserdata/
 logs/
 .token-cache.json
 .swiftpm/
+Scripts/local-signing.env
