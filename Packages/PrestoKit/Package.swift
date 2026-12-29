@@ -18,8 +18,8 @@ let package = Package(
         .target(name: "MusicAPI", dependencies: ["Metrics"]),
         // SQLite: caché de respuestas y, más adelante, biblioteca local.
         .target(name: "Store", dependencies: ["Metrics", .product(name: "GRDB", package: "GRDB.swift")]),
-        // MusicKit nativo: permiso, token de usuario y reproductor.
-        .target(name: "Engine", dependencies: ["Metrics", "MusicAPI"]),
+        // MusicKit nativo: permiso, token de usuario y reproductor. No depende de la API.
+        .target(name: "Engine", dependencies: ["Metrics"]),
         // Pantallas y componentes. No conoce la API: trabaja con modelos de presentación.
         .target(name: "PrestoUI", dependencies: ["Metrics", .product(name: "Nuke", package: "Nuke"), .product(name: "NukeUI", package: "Nuke")]),
         // Une API, caché, motor e interfaz.
