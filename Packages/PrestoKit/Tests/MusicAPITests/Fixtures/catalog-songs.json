@@ -1,0 +1,153 @@
+{
+ "data": [
+  {
+   "id": "1848167530",
+   "type": "songs",
+   "href": "/v1/catalog/es/songs/1848167530",
+   "attributes": {
+    "albumArtistName": "ROSALÍA",
+    "albumName": "LUX",
+    "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+    "artwork": {
+     "bgColor": "788ea3",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "000508",
+     "textColor2": "15191a",
+     "textColor3": "182027",
+     "textColor4": "293035",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "audioLocale": "es-ES",
+    "audioTraits": [
+     "hi-res-lossless",
+     "lossless",
+     "lossy-stereo"
+    ],
+    "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez & Ryan Tedder",
+    "contentRating": "explicit",
+    "discNumber": 1,
+    "durationInMillis": 195547,
+    "genreNames": [
+     "Alternativa y rock en español",
+     "Música",
+     "Música latina",
+     "Músicas del mundo"
+    ],
+    "hasLyrics": true,
+    "hasTimeSyncedLyrics": true,
+    "isAppleDigitalMaster": false,
+    "isMasteredForItunes": false,
+    "isVocalAttenuationAllowed": false,
+    "isrc": "USSM12504035",
+    "name": "La Perla",
+    "playParams": {
+     "id": "1848167530",
+     "kind": "song"
+    },
+    "releaseDate": "2025-11-06",
+    "trackNumber": 7,
+    "url": "https://music.apple.com/es/album/la-perla/1848167516?i=1848167530"
+   },
+   "relationships": {
+    "albums": {
+     "href": "/v1/catalog/es/songs/1848167530/albums",
+     "data": [
+      {
+       "id": "1848167516",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1848167516"
+      }
+     ]
+    },
+    "artists": {
+     "href": "/v1/catalog/es/songs/1848167530/artists",
+     "data": [
+      {
+       "id": "313845115",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/313845115"
+      },
+      {
+       "id": "1613375172",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/1613375172"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "1636782444",
+   "type": "songs",
+   "href": "/v1/catalog/es/songs/1636782444",
+   "attributes": {
+    "albumArtistName": "ROSALÍA",
+    "albumName": "DESPECHÁ - Single",
+    "artistName": "ROSALÍA",
+    "artwork": {
+     "bgColor": "181713",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "f7b593",
+     "textColor2": "67bcf6",
+     "textColor3": "ca9679",
+     "textColor4": "579bc9",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/46/1d/66/461d668b-32e7-6642-158e-b6e7b74c95de/196589348883.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "audioLocale": "es-ES",
+    "audioTraits": [
+     "lossless",
+     "lossy-stereo"
+    ],
+    "composerName": "ROSALÍA, Chris Jedi, Gaby Music, Noah Goldstein, Dylan Wiggins, Nino Segarra & David Rodriguez",
+    "contentRating": "explicit",
+    "discNumber": 1,
+    "durationInMillis": 157018,
+    "genreNames": [
+     "Pop en español",
+     "Música",
+     "Música latina"
+    ],
+    "hasLyrics": true,
+    "hasTimeSyncedLyrics": true,
+    "isAppleDigitalMaster": false,
+    "isMasteredForItunes": false,
+    "isVocalAttenuationAllowed": true,
+    "isrc": "USSM12207207",
+    "name": "DESPECHÁ",
+    "playParams": {
+     "id": "1636782444",
+     "kind": "song"
+    },
+    "releaseDate": "2022-07-28",
+    "trackNumber": 1,
+    "url": "https://music.apple.com/es/album/despech%C3%A1/1636782253?i=1636782444"
+   },
+   "relationships": {
+    "albums": {
+     "href": "/v1/catalog/es/songs/1636782444/albums",
+     "data": [
+      {
+       "id": "1636782253",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1636782253"
+      }
+     ]
+    },
+    "artists": {
+     "href": "/v1/catalog/es/songs/1636782444/artists",
+     "data": [
+      {
+       "id": "313845115",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/313845115"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

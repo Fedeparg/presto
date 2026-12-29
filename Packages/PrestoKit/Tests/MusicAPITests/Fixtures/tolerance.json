@@ -1,0 +1,64 @@
+{
+ "data": [
+  {
+   "id": "x1",
+   "type": "tipo-del-futuro",
+   "attributes": {
+    "name": {
+     "raro": 1
+    }
+   }
+  },
+  {
+   "type": "songs"
+  },
+  "no soy un objeto",
+  null,
+  {
+   "id": "s1",
+   "type": "songs",
+   "attributes": {
+    "name": "Con campos raros",
+    "artistName": [
+     "mal"
+    ],
+    "durationInMillis": "mal",
+    "artwork": {
+     "width": 1
+    },
+    "contentRating": "otra",
+    "playParams": 7,
+    "genreNames": null
+   }
+  },
+  {
+   "id": "a1",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/a1"
+  },
+  {
+   "id": 7,
+   "type": "albums"
+  },
+  {
+   "id": "a2",
+   "type": "albums",
+   "attributes": {
+    "name": "Con relación rota",
+    "artistName": "B"
+   },
+   "relationships": {
+    "tracks": {
+     "href": "/x"
+    },
+    "artists": {
+     "data": [
+      {
+       "id": "z"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

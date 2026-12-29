@@ -1,0 +1,521 @@
+{
+ "next": "/v1/catalog/es/artists/313845115/albums?offset=5",
+ "data": [
+  {
+   "id": "1848167516",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/1848167516",
+   "attributes": {
+    "artistName": "ROSALÍA",
+    "artwork": {
+     "bgColor": "788ea3",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "000508",
+     "textColor2": "15191a",
+     "textColor3": "182027",
+     "textColor4": "293035",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "audioTraits": [
+     "hi-res-lossless",
+     "lossless",
+     "lossy-stereo"
+    ],
+    "availableTrackCount": 15,
+    "contentRating": "explicit",
+    "copyright": "℗ 2025 Columbia Records, a Division of Sony Music Entertainment",
+    "editorialNotes": {
+     "short": "La estrella se inspira en obras teológicas: “Lux es puro maximalismo”.",
+     "standard": "<i>LUX</i>, el cuarto álbum de larga duración de ROSALÍA, solo tiene “algunos fragmentos” de ella en las letras de sus canciones; y la artista prefiere que así sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “El disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad; pero lo cierto es que va mucho más sobre otras que sobre mí”.\n\nCon “otras”, ROSALÍA se refiere a varias santas, como Anandamayi Ma, Santa Rosa de Lima, Hildegard von Bingen, la mística sufí Rabia al Adawiyya y otras mártires de diferentes culturas, siglos y continentes, a quienes estudió con ahínco tras su tercer álbum. En lugar de escribir sobre la situación emocional que atravesaba después del lanzamiento de <i>MOTOMAMI </i>(2022), incluida la ruptura con su antiguo colaborador y prometido, Rauw Alejandro, la artista encontró la inspiración para su siguiente proyecto en los libros de teología. Tras un arduo estudio, ROSALÍA mezcló las experiencias y lenguas de estas mujeres religiosas con las suyas propias. “¿De dónde venían? ¿Qué idiomas hablaban?”, se preguntó. “Había muchas mujeres, que eran monjas, que eran poetas, y me resultaban interesantísimas. Y me propuse leer lo que escribieron e intentar contar sus historias”.\n\nROSALÍA invoca a estas santas en <i>LUX</i> en varios idiomas: además de en sus lenguas maternas (español y catalán), también canta en árabe, japonés, francés, portugués, italiano, ucraniano, alemán, etcétera, a través de las cuales cuenta historias de funerales con infinidad de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. La artista presentó al mundo entero su singular fusión de flamenco y pop con <i>EL MAL QUERER </i>(2018) e introdujo el reggaetón en su discografía con <i>MOTOMAMI</i>; y ahora <i>LUX</i> continúa la estela de sus predecesores a partir de una base operística de gran dramatismo, que combina la intensidad lírica con destreza vocal y florituras orquestales. En muchos temas, el cajón flamenco y las palmas casan a la perfección con una base urbana, el autotune y una música de cuerda sombría, como ocurre en “De Madrugá”. Su voz se eleva sobre cada melisma flamenco con total facilidad (“La Rumba Del Perdón”), se entreteje con un violonchelo siniestro (“Porcelana”), viaja sin aliento a través de un suave rasgueo de vals (“La Perla”) o alcanza notas operísticas tanto en la exquisita “Reliquia” como en “Mio Cristo Piange Diamanti” (su versión de un aria) y la cruda y surrealista “Berghain” (en colaboración con Björk e Yves Tumor).\n\nLa colaboración con la Orquesta Sinfónica de Londres sirvió a ROSALÍA para dar a <i>LUX</i> la profundidad sinfónica que merecía y, en ocasiones, la envergadura del proyecto le resultaba infranqueable. “Se me puso la piel de gallina muchas veces mientras grababa las partes vocales”, dice. “No creo que nunca antes haya llorado tanto haciendo un álbum; ni creo que haya llorado tanto grabando las partes vocales. Quizás no quería pasar por esto antes. Pensaba que no estaba lista. Sabía que tenía que hacer un álbum como este, pero aún no me sentía preparada”.\n\nDa igual si se dio cuenta o no en ese momento, pero sin duda estaba preparada para <i>LUX</i> y todo su halo de gloria. Ha ido trazando su rumbo hacia este álbum a través de la escritura, sin cortarse con la instrumentación, la devastación ni el lenguaje. “<i>MOTOMAMI</i> era minimalista”, dice. “<i>LUX</i> es puro maximalismo”.",
+     "tagline": "Nuevo álbum"
+    },
+    "genreNames": [
+     "Alternativa y rock en español",
+     "Música",
+     "Música latina",
+     "Músicas del mundo"
+    ],
+    "isCompilation": false,
+    "isComplete": true,
+    "isMasteredForItunes": false,
+    "isPrerelease": false,
+    "isReleaseCountdownEnabled": false,
+    "isSingle": false,
+    "name": "LUX",
+    "playParams": {
+     "id": "1848167516",
+     "kind": "album"
+    },
+    "recordLabel": "Columbia",
+    "releaseDate": "2025-11-07",
+    "trackCount": 15,
+    "upc": "196873722672",
+    "url": "https://music.apple.com/es/album/lux/1848167516"
+   },
+   "relationships": {
+    "tracks": {
+     "href": "/v1/catalog/es/albums/1848167516/tracks",
+     "data": [
+      {
+       "id": "1848167520",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167520",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez & Elliott Kozel",
+        "discNumber": 1,
+        "durationInMillis": 140760,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": false,
+        "isrc": "USSM12504029",
+        "name": "Sexo, Violencia y Llantas",
+        "playParams": {
+         "id": "1848167520",
+         "kind": "song"
+        },
+        "releaseDate": "2025-11-06",
+        "trackNumber": 1,
+        "url": "https://music.apple.com/es/album/sexo-violencia-y-llantas/1848167516?i=1848167520"
+       }
+      },
+      {
+       "id": "1848167522",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167522",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez, Ryan Tedder, Caroline Shaw & Guy-Manuel de Homem-Christo",
+        "discNumber": 1,
+        "durationInMillis": 230240,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": false,
+        "isrc": "USSM12504030",
+        "name": "Reliquia",
+        "playParams": {
+         "id": "1848167522",
+         "kind": "song"
+        },
+        "releaseDate": "2025-11-03",
+        "trackNumber": 2,
+        "url": "https://music.apple.com/es/album/reliquia/1848167516?i=1848167522"
+       }
+      },
+      {
+       "id": "1848167523",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167523",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "ca",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dua Saleh, Dylan Wiggins, David Rodriguez & Jake Miller",
+        "discNumber": 1,
+        "durationInMillis": 243240,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": true,
+        "isrc": "USSM12504031",
+        "name": "Divinize",
+        "playParams": {
+         "id": "1848167523",
+         "kind": "song"
+        },
+        "releaseDate": "2025-11-06",
+        "trackNumber": 3,
+        "url": "https://music.apple.com/es/album/divinize/1848167516?i=1848167523"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "1457085973",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/1457085973",
+   "attributes": {
+    "artistName": "ROSALÍA & J Balvin",
+    "artwork": {
+     "bgColor": "ebb3d2",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "131113",
+     "textColor2": "2c2022",
+     "textColor3": "3e3139",
+     "textColor4": "523d45",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/82/72/d5/8272d5ad-49b7-f80a-59ec-0160215d2b86/886447616925.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "audioTraits": [
+     "lossless",
+     "lossy-stereo"
+    ],
+    "availableTrackCount": 1,
+    "copyright": "℗ 2019 Columbia Records, a Division of Sony Music Entertainment",
+    "genreNames": [
+     "Pop",
+     "Música"
+    ],
+    "isCompilation": false,
+    "isComplete": true,
+    "isMasteredForItunes": false,
+    "isPrerelease": false,
+    "isReleaseCountdownEnabled": false,
+    "isSingle": true,
+    "name": "Con Altura (feat. El Guincho) - Single",
+    "playParams": {
+     "id": "1457085973",
+     "kind": "album"
+    },
+    "recordLabel": "Columbia",
+    "releaseDate": "2019-03-28",
+    "trackCount": 1,
+    "upc": "886447616925",
+    "url": "https://music.apple.com/es/album/con-altura-feat-el-guincho-single/1457085973"
+   },
+   "relationships": {
+    "tracks": {
+     "href": "/v1/catalog/es/albums/1457085973/tracks",
+     "data": [
+      {
+       "id": "1457085979",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1457085979",
+       "attributes": {
+        "albumArtistName": "ROSALÍA & J Balvin",
+        "albumName": "Con Altura (feat. El Guincho) - Single",
+        "artistName": "ROSALÍA & J Balvin",
+        "artwork": {
+         "bgColor": "ebb3d2",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "131113",
+         "textColor2": "2c2022",
+         "textColor3": "3e3139",
+         "textColor4": "523d45",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/82/72/d5/8272d5ad-49b7-f80a-59ec-0160215d2b86/886447616925.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Frank Dukes, Pablo Diaz-Reixa, J Balvin, Teo Halm, Alejandro Ramírez & Mariachi Budda",
+        "discNumber": 1,
+        "durationInMillis": 161627,
+        "genreNames": [
+         "Pop",
+         "Música"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": true,
+        "isrc": "USSM11900950",
+        "name": "Con Altura (feat. El Guincho)",
+        "playParams": {
+         "id": "1457085979",
+         "kind": "song"
+        },
+        "releaseDate": "2019-03-28",
+        "trackNumber": 1,
+        "url": "https://music.apple.com/es/album/con-altura-feat-el-guincho/1457085973?i=1457085979"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "1436309944",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/1436309944",
+   "attributes": {
+    "artistName": "ROSALÍA",
+    "artwork": {
+     "bgColor": "d9d3c8",
+     "hasP3": false,
+     "height": 1500,
+     "textColor1": "0b0908",
+     "textColor2": "090b0e",
+     "textColor3": "34322f",
+     "textColor4": "333333",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/2c/55/e1/2c55e13f-15d8-1c7c-1826-c5fa55deaa8f/886447217139.jpg/{w}x{h}bb.jpg",
+     "width": 1500
+    },
+    "audioTraits": [
+     "lossless",
+     "lossy-stereo"
+    ],
+    "availableTrackCount": 11,
+    "copyright": "℗ 2018 Columbia Records, a Division of Sony Music Entertainment",
+    "editorialNotes": {
+     "short": "Tradición y vanguardia confluyen en un visionario álbum conceptual.",
+     "standard": "El segundo álbum de ROSALÍA no solo funde flamenco tradicional y pop contemporáneo en un clásico instantáneo, sino que también teje una historia basada en la literatura medieval. Inspiradas en <i>Flamenca</i>, un manuscrito occitano del siglo XIII que narra las desventuras de una mujer cautiva de los celos de su prometido, las once canciones que la catalana grabó con El Guincho como productor forman los capítulos de una relación imposible. Aquí, ROSALÍA las repasa una a una para Beats 1.<br />\n\n<b>MALAMENTE (Cap. 1: Augurio)</b> “Es una premonición, ese momento al principio de la historia en el que ya sabes cómo va a terminar, pero eliges vivirla de todas formas. Quería componer una canción que todo el mundo pudiera entender y, a la vez, experimentar con sonidos electrónicos sin perder la conexión con mis raíces y el flamenco. Es una combinación de esos dos mundos”.<br />\n\n<b>QUE NO SALGA LA LUNA (Cap. 2: Boda)</b> “Habla del compromiso y lo que sientes al empezar una relación con alguien. A veces, pierdes una parte de ti misma en el proceso. Es el lado oscuro del compromiso, que es algo bonito pero con una cara oculta”.<br />\n\n<b>PIENSO EN TU MIRÁ (Cap. 3: Celos)</b> “Empezó con un sample de voces búlgaras. La línea de bajo la hice en El Hierro, una isla que me inspiró muchísimo”.<br />\n\n<b>DE AQUÍ NO SALES (Cap. 4: Disputa)</b> “Esta es la parte más agresiva del álbum y una de las más arriesgadas. Quería usar las motos con un ritmo loco que combinara los capítulos 3 y 4. Khalid me dijo que le había gustado. Me encantaría hacer música con él”. <br />\n\n<b>RENIEGO (Cap. 5: Lamento)</b> “Es una melodía flamenca tradicional. Camarón la cantaba con orquesta y fue él quien creó este arreglo. Tiene algo mágico”.<br />\n\n<b>PRESO (Cap. 6: Clausura)</b> “La voz que se escucha es la de la emblemática actriz Rossy De Palma, y es la voz de la experiencia. Es un tema fuerte”.<br />\n\n<b>BAGDAD (Cap. 7: Liturgia)</b> “Me la inspiraron un club erótico de Barcelona que se llama Bagdad y ‘Cry Me a River’ de Justin Timberlake, que escuchó la canción y me dio permiso para utilizar la melodía. Fue muy emocionante, porque son cosas que no suele aprobar nunca”.<br />\n\n<b>DI MI NOMBRE (Cap. 8: Éxtasis)</b> “Tiene un aire muy de flamenco tradicional, pero la estructura es pop. Habla de la conexión entre dos personas, del momento sexual. La letra viene de ‘Say My Name’ de Destiny's Child. Es un homenaje a todas las artistas que escuchaba en mi adolescencia”.<br />\n\n<b>NANA (Cap. 9: Concepción)</b> “Es una canción de cuna, una melodía tradicional del flamenco. Me inspiré en lo que hace James Blake, en los espacios y la producción de sus canciones. Pienso que dentro de 50 años van a estudiarlo en las universidades”.<br />\n\n<b>MALDICIÓN (Cap. 10: Cordura)</b> “Estuve trabajando con Pablo (Díaz-Reixa, El Guincho) en la composición y la producción un año y medio, pero no terminaba de convencerme. Hasta que llegó el sample de Arthur Russell, que me parece perfecto para el momento”.<br />\n\n<b>A NINGÚN HOMBRE (Cap. 11: Poder)</b> “La última canción del álbum es la primera que escribí. Pablo estaba emocionado. Nos dimos cuenta de que sonábamos bien juntos y le propuse colaborar en todo el trabajo. Habla del poder de una mujer”.",
+     "tagline": "Álbum que nos gusta"
+    },
+    "genreNames": [
+     "Pop",
+     "Música",
+     "Música latina",
+     "Pop en español"
+    ],
+    "isCompilation": false,
+    "isComplete": true,
+    "isMasteredForItunes": true,
+    "isPrerelease": false,
+    "isReleaseCountdownEnabled": false,
+    "isSingle": false,
+    "name": "EL MAL QUERER",
+    "playParams": {
+     "id": "1436309944",
+     "kind": "album"
+    },
+    "recordLabel": "Columbia",
+    "releaseDate": "2018-11-02",
+    "trackCount": 11,
+    "upc": "886447217139",
+    "url": "https://music.apple.com/es/album/el-mal-querer/1436309944"
+   },
+   "relationships": {
+    "tracks": {
+     "href": "/v1/catalog/es/albums/1436309944/tracks",
+     "data": [
+      {
+       "id": "1436310304",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1436310304",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "EL MAL QUERER",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "d9d3c8",
+         "hasP3": false,
+         "height": 1500,
+         "textColor1": "0b0908",
+         "textColor2": "090b0e",
+         "textColor3": "34322f",
+         "textColor4": "333333",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/2c/55/e1/2c55e13f-15d8-1c7c-1826-c5fa55deaa8f/886447217139.jpg/{w}x{h}bb.jpg",
+         "width": 1500
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA & Pablo Diaz-Reixa",
+        "discNumber": 1,
+        "durationInMillis": 150027,
+        "genreNames": [
+         "Pop",
+         "Música",
+         "Música latina",
+         "Pop en español"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": true,
+        "isMasteredForItunes": true,
+        "isVocalAttenuationAllowed": true,
+        "isrc": "ES5021800275",
+        "name": "MALAMENTE (Cap.1: Augurio)",
+        "playParams": {
+         "id": "1436310304",
+         "kind": "song"
+        },
+        "releaseDate": "2018-05-30",
+        "trackNumber": 1,
+        "url": "https://music.apple.com/es/album/malamente-cap-1-augurio/1436309944?i=1436310304"
+       }
+      },
+      {
+       "id": "1436310308",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1436310308",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "EL MAL QUERER",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "d9d3c8",
+         "hasP3": false,
+         "height": 1500,
+         "textColor1": "0b0908",
+         "textColor2": "090b0e",
+         "textColor3": "34322f",
+         "textColor4": "333333",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/2c/55/e1/2c55e13f-15d8-1c7c-1826-c5fa55deaa8f/886447217139.jpg/{w}x{h}bb.jpg",
+         "width": 1500
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Pablo Diaz-Reixa, Antonio Gallardo Molina & Nicolás Sánchez Ortega",
+        "discNumber": 1,
+        "durationInMillis": 269539,
+        "genreNames": [
+         "Pop",
+         "Música",
+         "Música latina",
+         "Pop en español"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": true,
+        "isMasteredForItunes": true,
+        "isVocalAttenuationAllowed": true,
+        "isrc": "ES5021800568",
+        "name": "QUE NO SALGA LA LUNA (Cap.2: Boda)",
+        "playParams": {
+         "id": "1436310308",
+         "kind": "song"
+        },
+        "releaseDate": "2018-11-02",
+        "trackNumber": 2,
+        "url": "https://music.apple.com/es/album/que-no-salga-la-luna-cap-2-boda/1436309944?i=1436310308"
+       }
+      },
+      {
+       "id": "1436310376",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1436310376",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "EL MAL QUERER",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "d9d3c8",
+         "hasP3": false,
+         "height": 1500,
+         "textColor1": "0b0908",
+         "textColor2": "090b0e",
+         "textColor3": "34322f",
+         "textColor4": "333333",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/2c/55/e1/2c55e13f-15d8-1c7c-1826-c5fa55deaa8f/886447217139.jpg/{w}x{h}bb.jpg",
+         "width": 1500
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA & Pablo Diaz-Reixa",
+        "discNumber": 1,
+        "durationInMillis": 193767,
+        "genreNames": [
+         "Pop",
+         "Música",
+         "Música latina",
+         "Pop en español"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": true,
+        "isMasteredForItunes": true,
+        "isVocalAttenuationAllowed": true,
+        "isrc": "ES5021800323",
+        "name": "PIENSO EN TU MIRÁ (Cap.3: Celos)",
+        "playParams": {
+         "id": "1436310376",
+         "kind": "song"
+        },
+        "releaseDate": "2018-07-24",
+        "trackNumber": 3,
+        "url": "https://music.apple.com/es/album/pienso-en-tu-mir%C3%A1-cap-3-celos/1436309944?i=1436310376"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,889 @@
+{
+ "results": {
+  "albums": {
+   "href": "/v1/catalog/es/search?limit=3&term=rosalia&types=albums",
+   "next": "/v1/catalog/es/search?offset=3&term=rosalia&types=albums",
+   "data": [
+    {
+     "id": "1848167516",
+     "type": "albums",
+     "href": "/v1/catalog/es/albums/1848167516",
+     "attributes": {
+      "artistName": "ROSALÍA",
+      "artwork": {
+       "bgColor": "788ea3",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "000508",
+       "textColor2": "15191a",
+       "textColor3": "182027",
+       "textColor4": "293035",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "audioTraits": [
+       "hi-res-lossless",
+       "lossless",
+       "lossy-stereo"
+      ],
+      "availableTrackCount": 15,
+      "contentRating": "explicit",
+      "copyright": "℗ 2025 Columbia Records, a Division of Sony Music Entertainment",
+      "editorialNotes": {
+       "short": "La estrella se inspira en obras teológicas: “Lux es puro maximalismo”.",
+       "standard": "<i>LUX</i>, el cuarto álbum de larga duración de ROSALÍA, solo tiene “algunos fragmentos” de ella en las letras de sus canciones; y la artista prefiere que así sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “El disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad; pero lo cierto es que va mucho más sobre otras que sobre mí”.\n\nCon “otras”, ROSALÍA se refiere a varias santas, como Anandamayi Ma, Santa Rosa de Lima, Hildegard von Bingen, la mística sufí Rabia al Adawiyya y otras mártires de diferentes culturas, siglos y continentes, a quienes estudió con ahínco tras su tercer álbum. En lugar de escribir sobre la situación emocional que atravesaba después del lanzamiento de <i>MOTOMAMI </i>(2022), incluida la ruptura con su antiguo colaborador y prometido, Rauw Alejandro, la artista encontró la inspiración para su siguiente proyecto en los libros de teología. Tras un arduo estudio, ROSALÍA mezcló las experiencias y lenguas de estas mujeres religiosas con las suyas propias. “¿De dónde venían? ¿Qué idiomas hablaban?”, se preguntó. “Había muchas mujeres, que eran monjas, que eran poetas, y me resultaban interesantísimas. Y me propuse leer lo que escribieron e intentar contar sus historias”.\n\nROSALÍA invoca a estas santas en <i>LUX</i> en varios idiomas: además de en sus lenguas maternas (español y catalán), también canta en árabe, japonés, francés, portugués, italiano, ucraniano, alemán, etcétera, a través de las cuales cuenta historias de funerales con infinidad de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. La artista presentó al mundo entero su singular fusión de flamenco y pop con <i>EL MAL QUERER </i>(2018) e introdujo el reggaetón en su discografía con <i>MOTOMAMI</i>; y ahora <i>LUX</i> continúa la estela de sus predecesores a partir de una base operística de gran dramatismo, que combina la intensidad lírica con destreza vocal y florituras orquestales. En muchos temas, el cajón flamenco y las palmas casan a la perfección con una base urbana, el autotune y una música de cuerda sombría, como ocurre en “De Madrugá”. Su voz se eleva sobre cada melisma flamenco con total facilidad (“La Rumba Del Perdón”), se entreteje con un violonchelo siniestro (“Porcelana”), viaja sin aliento a través de un suave rasgueo de vals (“La Perla”) o alcanza notas operísticas tanto en la exquisita “Reliquia” como en “Mio Cristo Piange Diamanti” (su versión de un aria) y la cruda y surrealista “Berghain” (en colaboración con Björk e Yves Tumor).\n\nLa colaboración con la Orquesta Sinfónica de Londres sirvió a ROSALÍA para dar a <i>LUX</i> la profundidad sinfónica que merecía y, en ocasiones, la envergadura del proyecto le resultaba infranqueable. “Se me puso la piel de gallina muchas veces mientras grababa las partes vocales”, dice. “No creo que nunca antes haya llorado tanto haciendo un álbum; ni creo que haya llorado tanto grabando las partes vocales. Quizás no quería pasar por esto antes. Pensaba que no estaba lista. Sabía que tenía que hacer un álbum como este, pero aún no me sentía preparada”.\n\nDa igual si se dio cuenta o no en ese momento, pero sin duda estaba preparada para <i>LUX</i> y todo su halo de gloria. Ha ido trazando su rumbo hacia este álbum a través de la escritura, sin cortarse con la instrumentación, la devastación ni el lenguaje. “<i>MOTOMAMI</i> era minimalista”, dice. “<i>LUX</i> es puro maximalismo”.",
+       "tagline": "Nuevo álbum"
+      },
+      "genreNames": [
+       "Alternativa y rock en español",
+       "Música",
+       "Música latina",
+       "Músicas del mundo"
+      ],
+      "isCompilation": false,
+      "isComplete": true,
+      "isMasteredForItunes": false,
+      "isPrerelease": false,
+      "isReleaseCountdownEnabled": false,
+      "isSingle": false,
+      "name": "LUX",
+      "playParams": {
+       "id": "1848167516",
+       "kind": "album"
+      },
+      "recordLabel": "Columbia",
+      "releaseDate": "2025-11-07",
+      "trackCount": 15,
+      "upc": "196873722672",
+      "url": "https://music.apple.com/es/album/lux/1848167516"
+     }
+    },
+    {
+     "id": "1893474283",
+     "type": "albums",
+     "href": "/v1/catalog/es/albums/1893474283",
+     "attributes": {
+      "artistName": "ROSALÍA",
+      "artwork": {
+       "bgColor": "cabd8f",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "0a0709",
+       "textColor2": "1b1f22",
+       "textColor3": "312b24",
+       "textColor4": "3e3e38",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/c3/89/2cc38990-47fc-11c1-d29a-e4c56e9f5fbc/196874306376.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "audioTraits": [
+       "hi-res-lossless",
+       "lossless",
+       "lossy-stereo"
+      ],
+      "availableTrackCount": 18,
+      "contentRating": "explicit",
+      "copyright": "℗ 2026 Columbia Records, a Division of Sony Music Entertainment",
+      "editorialNotes": {
+       "short": "Escucha lo último de la visionaria que ha roto las cadenas del pop.",
+       "standard": "Para ROSALÍA, las letras de su cuarto álbum de estudio, <i>LUX</i>, solo contienen “pequeños retazos” de sí misma, y así prefiere que sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “Este disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad, pero lo cierto es que habla mucho más de otras personas que de mí misma”.\n\nEsas “personas” a las que se refiere son un grupo de santas, como Santa Rosa de Lima, Anandamayi Ma, Hildegarda de Bingen, la mística sufí Rabia al Adawiyya y otras mártires de distintas culturas, épocas y continentes, cuyas historias estudió con avidez tras publicar su tercer álbum, <i>MOTOMAMI</i>, en 2022. En lugar de escribir inmediatamente sobre la agitación emocional que había vivido después de aquel disco (una etapa que incluyó el final de su compromiso con su antiguo colaborador Rauw Alejandro), buscó la inspiración para su siguiente proyecto en libros de teología. ROSALÍA fusionó las experiencias (y las lenguas) de estas mujeres de fe con las suyas propias. “¿De dónde venían? ¿Qué idioma hablaban?”, cuenta. “Muchas de estas mujeres, entre las que había monjas y poetas, me parecieron fascinantes, así que me propuse leer lo que escribieron e intentar contar sus historias”.\n\nA lo largo de <i>LUX</i>, ROSALÍA invoca a estas santas en varios idiomas: además de en español y catalán (sus lenguas maternas), también canta en árabe, japonés, francés, portugués, italiano, ucraniano y alemán para narrar relatos de funerales cubiertos de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. Si <i>EL MAL QUERER</i> (2018) dio a conocer al mundo su singular fusión de flamenco y pop, y <i>MOTOMAMI</i> incorporó el reggaetón a la mezcla, <i>LUX</i> continúa su evolución musical a partir de una base operística de gran dramatismo que combina la intensidad de sus letras con su virtuosismo vocal y el esplendor de los arreglos orquestales. El cajón y las palmas se funden con frecuencia con los bajos de la música urbana, el autotune y las cuerdas sombrías, especialmente en <b>“De Madrugá”</b>. Su voz se eleva con soltura en cada pasaje flamenco de <b>“La Rumba Del Perdón”</b>, para entretejerse después sobre un siniestro violonchelo en <b>“Porcelana”</b>, deslizarse sin aliento por un vals de suaves acordes en <b>“La Perla”</b>, o alcanzar las alturas de cualquier gran teatro de ópera en temas como la exquisita <b>“Reliquia”</b>, en su personal aria <b>“Mio Cristo Piange Diamanti”</b>, y en la brutal y surrealista <b>“Berghain”</b> junto a Björk e Yves Tumor.\n\nLa participación de la Orquesta Sinfónica de Londres permitió a ROSALÍA dotar a <i>LUX</i> de la envergadura musical que merecía, aunque en ocasiones la magnitud del proyecto pareciera inabarcable. “Muchas veces me estremecía mientras grababa las voces”, confiesa. “Creo que nunca he llorado tanto haciendo un disco. Sabía que tenía que hacer un álbum como este, pero antes sentía que no estaba preparada”.\n\nTanto si era consciente de ello como si no, no cabe duda de que estaba preparada para <i>LUX</i> y todo su halo de gloria. Este álbum es el destino hacia el que llevaba tiempo componiendo: un proyecto que no pone límites a la instrumentación, a la devastación emocional ni al idioma. “<i>MOTOMAMI</i> era minimalista”, afirma. “<i>LUX</i>, en cambio, es puro maximalismo”."
+      },
+      "genreNames": [
+       "Alternativa y rock en español",
+       "Música",
+       "Música latina",
+       "Músicas del mundo"
+      ],
+      "isCompilation": false,
+      "isComplete": true,
+      "isMasteredForItunes": false,
+      "isPrerelease": false,
+      "isReleaseCountdownEnabled": false,
+      "isSingle": false,
+      "name": "LUX (Complete Works)",
+      "playParams": {
+       "id": "1893474283",
+       "kind": "album"
+      },
+      "recordLabel": "Columbia",
+      "releaseDate": "2026-04-16",
+      "trackCount": 18,
+      "upc": "196874306376",
+      "url": "https://music.apple.com/es/album/lux-complete-works/1893474283"
+     }
+    },
+    {
+     "id": "1436309944",
+     "type": "albums",
+     "href": "/v1/catalog/es/albums/1436309944",
+     "attributes": {
+      "artistName": "ROSALÍA",
+      "artwork": {
+       "bgColor": "d9d3c8",
+       "hasP3": false,
+       "height": 1500,
+       "textColor1": "0b0908",
+       "textColor2": "090b0e",
+       "textColor3": "34322f",
+       "textColor4": "333333",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/2c/55/e1/2c55e13f-15d8-1c7c-1826-c5fa55deaa8f/886447217139.jpg/{w}x{h}bb.jpg",
+       "width": 1500
+      },
+      "audioTraits": [
+       "lossless",
+       "lossy-stereo"
+      ],
+      "availableTrackCount": 11,
+      "copyright": "℗ 2018 Columbia Records, a Division of Sony Music Entertainment",
+      "editorialNotes": {
+       "short": "Tradición y vanguardia confluyen en un visionario álbum conceptual.",
+       "standard": "El segundo álbum de ROSALÍA no solo funde flamenco tradicional y pop contemporáneo en un clásico instantáneo, sino que también teje una historia basada en la literatura medieval. Inspiradas en <i>Flamenca</i>, un manuscrito occitano del siglo XIII que narra las desventuras de una mujer cautiva de los celos de su prometido, las once canciones que la catalana grabó con El Guincho como productor forman los capítulos de una relación imposible. Aquí, ROSALÍA las repasa una a una para Beats 1.<br />\n\n<b>MALAMENTE (Cap. 1: Augurio)</b> “Es una premonición, ese momento al principio de la historia en el que ya sabes cómo va a terminar, pero eliges vivirla de todas formas. Quería componer una canción que todo el mundo pudiera entender y, a la vez, experimentar con sonidos electrónicos sin perder la conexión con mis raíces y el flamenco. Es una combinación de esos dos mundos”.<br />\n\n<b>QUE NO SALGA LA LUNA (Cap. 2: Boda)</b> “Habla del compromiso y lo que sientes al empezar una relación con alguien. A veces, pierdes una parte de ti misma en el proceso. Es el lado oscuro del compromiso, que es algo bonito pero con una cara oculta”.<br />\n\n<b>PIENSO EN TU MIRÁ (Cap. 3: Celos)</b> “Empezó con un sample de voces búlgaras. La línea de bajo la hice en El Hierro, una isla que me inspiró muchísimo”.<br />\n\n<b>DE AQUÍ NO SALES (Cap. 4: Disputa)</b> “Esta es la parte más agresiva del álbum y una de las más arriesgadas. Quería usar las motos con un ritmo loco que combinara los capítulos 3 y 4. Khalid me dijo que le había gustado. Me encantaría hacer música con él”. <br />\n\n<b>RENIEGO (Cap. 5: Lamento)</b> “Es una melodía flamenca tradicional. Camarón la cantaba con orquesta y fue él quien creó este arreglo. Tiene algo mágico”.<br />\n\n<b>PRESO (Cap. 6: Clausura)</b> “La voz que se escucha es la de la emblemática actriz Rossy De Palma, y es la voz de la experiencia. Es un tema fuerte”.<br />\n\n<b>BAGDAD (Cap. 7: Liturgia)</b> “Me la inspiraron un club erótico de Barcelona que se llama Bagdad y ‘Cry Me a River’ de Justin Timberlake, que escuchó la canción y me dio permiso para utilizar la melodía. Fue muy emocionante, porque son cosas que no suele aprobar nunca”.<br />\n\n<b>DI MI NOMBRE (Cap. 8: Éxtasis)</b> “Tiene un aire muy de flamenco tradicional, pero la estructura es pop. Habla de la conexión entre dos personas, del momento sexual. La letra viene de ‘Say My Name’ de Destiny's Child. Es un homenaje a todas las artistas que escuchaba en mi adolescencia”.<br />\n\n<b>NANA (Cap. 9: Concepción)</b> “Es una canción de cuna, una melodía tradicional del flamenco. Me inspiré en lo que hace James Blake, en los espacios y la producción de sus canciones. Pienso que dentro de 50 años van a estudiarlo en las universidades”.<br />\n\n<b>MALDICIÓN (Cap. 10: Cordura)</b> “Estuve trabajando con Pablo (Díaz-Reixa, El Guincho) en la composición y la producción un año y medio, pero no terminaba de convencerme. Hasta que llegó el sample de Arthur Russell, que me parece perfecto para el momento”.<br />\n\n<b>A NINGÚN HOMBRE (Cap. 11: Poder)</b> “La última canción del álbum es la primera que escribí. Pablo estaba emocionado. Nos dimos cuenta de que sonábamos bien juntos y le propuse colaborar en todo el trabajo. Habla del poder de una mujer”.",
+       "tagline": "Álbum que nos gusta"
+      },
+      "genreNames": [
+       "Pop",
+       "Música",
+       "Música latina",
+       "Pop en español"
+      ],
+      "isCompilation": false,
+      "isComplete": true,
+      "isMasteredForItunes": true,
+      "isPrerelease": false,
+      "isReleaseCountdownEnabled": false,
+      "isSingle": false,
+      "name": "EL MAL QUERER",
+      "playParams": {
+       "id": "1436309944",
+       "kind": "album"
+      },
+      "recordLabel": "Columbia",
+      "releaseDate": "2018-11-02",
+      "trackCount": 11,
+      "upc": "886447217139",
+      "url": "https://music.apple.com/es/album/el-mal-querer/1436309944"
+     }
+    }
+   ]
+  },
+  "artists": {
+   "href": "/v1/catalog/es/search?limit=3&term=rosalia&types=artists",
+   "next": "/v1/catalog/es/search?offset=3&term=rosalia&types=artists",
+   "data": [
+    {
+     "id": "313845115",
+     "type": "artists",
+     "href": "/v1/catalog/es/artists/313845115",
+     "attributes": {
+      "artwork": {
+       "bgColor": "e3e3e3",
+       "defaultCropCode": "bb",
+       "hasP3": false,
+       "height": 2400,
+       "textColor1": "0e0e0e",
+       "textColor2": "322a23",
+       "textColor3": "393839",
+       "textColor4": "564f4a",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}bb.jpg",
+       "width": 2400
+      },
+      "genreNames": [
+       "Pop"
+      ],
+      "name": "ROSALÍA",
+      "url": "https://music.apple.com/es/artist/rosal%C3%ADa/313845115"
+     },
+     "relationships": {
+      "albums": {
+       "href": "/v1/catalog/es/artists/313845115/albums",
+       "next": "/v1/catalog/es/artists/313845115/albums?offset=25",
+       "data": [
+        {
+         "id": "1848167516",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/1848167516"
+        },
+        {
+         "id": "1457085973",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/1457085973"
+        },
+        {
+         "id": "1436309944",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/1436309944"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": "1414486216",
+     "type": "artists",
+     "href": "/v1/catalog/es/artists/1414486216",
+     "attributes": {
+      "artwork": {
+       "bgColor": "301334",
+       "defaultCropCode": "ac",
+       "hasP3": false,
+       "height": 1400,
+       "textColor1": "bfcd56",
+       "textColor2": "e49971",
+       "textColor3": "a2a84f",
+       "textColor4": "c07e65",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/29/8e/3d/298e3dfb-37c2-2a5c-898b-c398243361ce/888295484633.jpg/{w}x{h}ac.jpg",
+       "width": 1400
+      },
+      "genreNames": [
+       "Músicas del mundo"
+      ],
+      "name": "Rosalia",
+      "url": "https://music.apple.com/es/artist/rosalia/1414486216"
+     },
+     "relationships": {
+      "albums": {
+       "href": "/v1/catalog/es/artists/1414486216/albums",
+       "data": [
+        {
+         "id": "947558864",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/947558864"
+        },
+        {
+         "id": "1144745324",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/1144745324"
+        },
+        {
+         "id": "1832188304",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/1832188304"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": "1397467542",
+     "type": "artists",
+     "href": "/v1/catalog/es/artists/1397467542",
+     "attributes": {
+      "artwork": {
+       "bgColor": "978a56",
+       "defaultCropCode": "ac",
+       "hasP3": false,
+       "height": 1500,
+       "textColor1": "0e0b0b",
+       "textColor2": "1b110c",
+       "textColor3": "29241a",
+       "textColor4": "34291b",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music19/v4/b3/99/5c/b3995caf-ecd3-a5b4-5a88-df044d9997a3/mzm.exphrxdn.jpg/{w}x{h}ac.jpg",
+       "width": 1500
+      },
+      "genreNames": [
+       "Pop"
+      ],
+      "name": "ROSALÍA",
+      "url": "https://music.apple.com/es/artist/rosal%C3%ADa/1397467542"
+     },
+     "relationships": {
+      "albums": {
+       "href": "/v1/catalog/es/artists/1397467542/albums",
+       "data": [
+        {
+         "id": "947562099",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/947562099"
+        },
+        {
+         "id": "1050858011",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/1050858011"
+        },
+        {
+         "id": "948922013",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/948922013"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "music-videos": {
+   "href": "/v1/catalog/es/search?limit=3&term=rosalia&types=music-videos",
+   "next": "/v1/catalog/es/search?offset=3&term=rosalia&types=music-videos",
+   "data": [
+    {
+     "id": "1850861098",
+     "type": "music-videos",
+     "href": "/v1/catalog/es/music-videos/1850861098",
+     "attributes": {
+      "artistName": "ROSALÍA & Zane Lowe",
+      "artwork": {
+       "bgColor": "9c9c8d",
+       "hasP3": false,
+       "height": 1080,
+       "textColor1": "070807",
+       "textColor2": "100e0b",
+       "textColor3": "252522",
+       "textColor4": "2c2a25",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Video211/v4/b9/4a/b7/b94ab703-8ec8-13e3-92be-cf690c13909c/TN-MS-WW-Zane_Rosalia_20251023-AUC_Episode.png/{w}x{h}mv.jpg",
+       "width": 1920
+      },
+      "contentRating": "explicit",
+      "durationInMillis": 3525483,
+      "genreNames": [
+       "Pop"
+      ],
+      "has4K": false,
+      "hasHDR": false,
+      "isrc": "US23A8216305",
+      "name": "ROSALÍA: The Zane Lowe Interview",
+      "playParams": {
+       "id": "1850861098",
+       "kind": "musicVideo"
+      },
+      "releaseDate": "2025-11-05",
+      "url": "https://music.apple.com/es/music-video/rosal%C3%ADa-the-zane-lowe-interview/1850861098",
+      "videoTraits": []
+     }
+    },
+    {
+     "id": "1457855065",
+     "type": "music-videos",
+     "href": "/v1/catalog/es/music-videos/1457855065",
+     "attributes": {
+      "artistName": "ROSALÍA & J Balvin",
+      "artwork": {
+       "bgColor": "000000",
+       "hasP3": false,
+       "height": 1072,
+       "textColor1": "d7c6db",
+       "textColor2": "d6bcbf",
+       "textColor3": "ac9eaf",
+       "textColor4": "ab9698",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Video123/v4/f4/93/e9/f493e9f2-bedd-af4c-dc2f-65b09f941167/8864476080360101VIC.jpg/{w}x{h}mv.jpg",
+       "width": 1920
+      },
+      "durationInMillis": 164455,
+      "genreNames": [
+       "Pop"
+      ],
+      "has4K": false,
+      "hasHDR": false,
+      "isrc": "USSM21900482",
+      "name": "Con Altura (feat. El Guincho)",
+      "playParams": {
+       "id": "1457855065",
+       "kind": "musicVideo"
+      },
+      "releaseDate": "2019-03-28",
+      "url": "https://music.apple.com/es/music-video/con-altura-feat-el-guincho/1457855065",
+      "videoTraits": []
+     }
+    },
+    {
+     "id": "1594743724",
+     "type": "music-videos",
+     "href": "/v1/catalog/es/music-videos/1594743724",
+     "attributes": {
+      "artistName": "ROSALÍA",
+      "artwork": {
+       "bgColor": "001837",
+       "hasP3": false,
+       "height": 2160,
+       "textColor1": "a7cae5",
+       "textColor2": "8bbcdc",
+       "textColor3": "85a6c2",
+       "textColor4": "6f9bbb",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Video126/v4/a4/f1/9b/a4f19b4c-9098-e3e9-458b-16f0c5143886/8864496664780101.jpg/{w}x{h}mv.jpg",
+       "width": 3840
+      },
+      "durationInMillis": 251347,
+      "genreNames": [
+       "Pop en español"
+      ],
+      "has4K": true,
+      "hasHDR": false,
+      "isrc": "USSM22102401",
+      "name": "LA FAMA (feat. The Weeknd)",
+      "playParams": {
+       "id": "1594743724",
+       "kind": "musicVideo"
+      },
+      "releaseDate": "2021-11-11",
+      "url": "https://music.apple.com/es/music-video/la-fama-feat-the-weeknd/1594743724",
+      "videoTraits": [
+       "4K"
+      ]
+     }
+    }
+   ]
+  },
+  "playlists": {
+   "href": "/v1/catalog/es/search?limit=3&term=rosalia&types=playlists",
+   "next": "/v1/catalog/es/search?offset=3&term=rosalia&types=playlists",
+   "data": [
+    {
+     "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+     "type": "playlists",
+     "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+     "attributes": {
+      "artwork": {
+       "bgColor": "e3e3e3",
+       "hasP3": false,
+       "height": 1080,
+       "textColor1": "0e0e0e",
+       "textColor2": "322a23",
+       "textColor3": "393839",
+       "textColor4": "564f4a",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.FPESS05.jpg?l=es-ES",
+       "width": 1080
+      },
+      "audioTraits": [],
+      "curatorName": "Apple Music",
+      "description": {
+       "short": "Una voz destinada a romper moldes en el flamenco y el pop urbano.",
+       "standard": "Su voz cautiva en cantos flamencos tradicionales y también cuando se inspira en ellos para crear canciones de R&B electrónico, como su hit “Malamente”. Esta artista catalana conquista el mercado con sencillos que muestran su inspiración latina y fascinación por el pop sin fronteras. Con su álbum debut <I>Los Ángeles</I> (2017) sorprende por la facilidad con la que presenta el flamenco a las nuevas generaciones, acompañada tan sólo por la guitarra de Raül Refree. Rosalía también derrocha su pasión interpretativa de sabor gitano en colaboraciones con J Balvin y Fernando Vacas."
+      },
+      "editorialNotes": {
+       "name": "ROSALÍA: imprescindibles",
+       "short": "Una voz destinada a romper moldes en el flamenco y el pop urbano.",
+       "standard": "Su voz cautiva en cantos flamencos tradicionales y también cuando se inspira en ellos para crear canciones de R&B electrónico, como su hit “Malamente”. Esta artista catalana conquista el mercado con sencillos que muestran su inspiración latina y fascinación por el pop sin fronteras. Con su álbum debut <i>Los Ángeles</i> (2017) sorprende por la facilidad con la que presenta el flamenco a las nuevas generaciones, acompañada tan sólo por la guitarra de Raül Refree. Rosalía también derrocha su pasión interpretativa de sabor gitano en colaboraciones con J Balvin y Fernando Vacas."
+      },
+      "editorialPlaylistKind": "artist-franchise",
+      "hasCollaboration": false,
+      "isChart": false,
+      "lastModifiedDate": "2026-04-17T12:28:20Z",
+      "name": "ROSALÍA: imprescindibles",
+      "playParams": {
+       "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+       "kind": "playlist",
+       "versionHash": "60a165c8fd21337229125d52d24b331dfb199045d2234baba1f9264f90f96cb5"
+      },
+      "playlistType": "editorial",
+      "supportsSing": false,
+      "url": "https://music.apple.com/es/playlist/rosal%C3%ADa-imprescindibles/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35"
+     }
+    },
+    {
+     "id": "pl.ef04df0c88e34d86ac87d8b63f8ef7fc",
+     "type": "playlists",
+     "href": "/v1/catalog/es/playlists/pl.ef04df0c88e34d86ac87d8b63f8ef7fc",
+     "attributes": {
+      "artwork": {
+       "bgColor": "e3e3e3",
+       "hasP3": false,
+       "height": 1080,
+       "textColor1": "0e0e0e",
+       "textColor2": "322a23",
+       "textColor3": "393839",
+       "textColor4": "564f4a",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.FPSL03.jpg?l=es-ES",
+       "width": 1080
+      },
+      "audioTraits": [],
+      "curatorName": "Apple Music Urbano latino",
+      "description": {
+       "standard": "Escucha todas las canciones de la gira en una sola playlist."
+      },
+      "editorialNotes": {
+       "name": "Setlist: LUX Tour de ROSALÍA",
+       "short": "Escucha todas las canciones de la gira en una sola playlist.",
+       "standard": "Escucha todas las canciones de la gira en una sola playlist.",
+       "tagline": "Setlist: ROSALÍA"
+      },
+      "editorialPlaylistKind": "artist-franchise",
+      "editorialPlaylistSubKind": "artist-set-list",
+      "hasCollaboration": false,
+      "isChart": false,
+      "lastModifiedDate": "2026-03-23T17:27:06Z",
+      "name": "Setlist: LUX Tour de ROSALÍA",
+      "playParams": {
+       "id": "pl.ef04df0c88e34d86ac87d8b63f8ef7fc",
+       "kind": "playlist",
+       "versionHash": "eade5ccb3d967321363cc7b177522d66a342a51c8834a3556520f63b55988f44"
+      },
+      "playlistType": "editorial",
+      "supportsSing": false,
+      "url": "https://music.apple.com/es/playlist/setlist-lux-tour-de-rosal%C3%ADa/pl.ef04df0c88e34d86ac87d8b63f8ef7fc"
+     }
+    },
+    {
+     "id": "pl.48b009738a7c42af826339c6e746bd0d",
+     "type": "playlists",
+     "href": "/v1/catalog/es/playlists/pl.48b009738a7c42af826339c6e746bd0d",
+     "attributes": {
+      "artwork": {
+       "bgColor": "e3e3e3",
+       "hasP3": false,
+       "height": 1080,
+       "textColor1": "0e0e0e",
+       "textColor2": "322a23",
+       "textColor3": "393839",
+       "textColor4": "564f4a",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.MVESS05.jpg?l=es-ES",
+       "width": 1080
+      },
+      "audioTraits": [],
+      "curatorName": "Apple Music Urbano latino",
+      "description": {
+       "standard": "Una revolución pop, vídeo a vídeo."
+      },
+      "editorialNotes": {
+       "name": "ROSALÍA: vídeos imprescindibles",
+       "short": "Una revolución pop, vídeo a vídeo.",
+       "standard": "Una revolución pop, vídeo a vídeo."
+      },
+      "hasCollaboration": false,
+      "isChart": false,
+      "lastModifiedDate": "2025-10-28T14:11:43Z",
+      "name": "ROSALÍA: vídeos imprescindibles",
+      "playParams": {
+       "id": "pl.48b009738a7c42af826339c6e746bd0d",
+       "kind": "playlist",
+       "versionHash": "8b6300f31367349f17d51eb9f904d06593c78687787ff04d0e7b6ecacc725904"
+      },
+      "playlistType": "editorial",
+      "supportsSing": false,
+      "url": "https://music.apple.com/es/playlist/rosal%C3%ADa-v%C3%ADdeos-imprescindibles/pl.48b009738a7c42af826339c6e746bd0d"
+     }
+    }
+   ]
+  },
+  "songs": {
+   "href": "/v1/catalog/es/search?limit=3&term=rosalia&types=songs",
+   "next": "/v1/catalog/es/search?offset=3&term=rosalia&types=songs",
+   "data": [
+    {
+     "id": "1848167530",
+     "type": "songs",
+     "href": "/v1/catalog/es/songs/1848167530",
+     "attributes": {
+      "albumArtistName": "ROSALÍA",
+      "albumName": "LUX",
+      "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+      "artwork": {
+       "bgColor": "788ea3",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "000508",
+       "textColor2": "15191a",
+       "textColor3": "182027",
+       "textColor4": "293035",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "audioLocale": "es-ES",
+      "audioTraits": [
+       "hi-res-lossless",
+       "lossless",
+       "lossy-stereo"
+      ],
+      "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez & Ryan Tedder",
+      "contentRating": "explicit",
+      "discNumber": 1,
+      "durationInMillis": 195547,
+      "genreNames": [
+       "Alternativa y rock en español",
+       "Música",
+       "Música latina",
+       "Músicas del mundo"
+      ],
+      "hasLyrics": true,
+      "hasTimeSyncedLyrics": true,
+      "isAppleDigitalMaster": false,
+      "isMasteredForItunes": false,
+      "isVocalAttenuationAllowed": false,
+      "isrc": "USSM12504035",
+      "name": "La Perla",
+      "playParams": {
+       "id": "1848167530",
+       "kind": "song"
+      },
+      "releaseDate": "2025-11-06",
+      "trackNumber": 7,
+      "url": "https://music.apple.com/es/album/la-perla/1848167516?i=1848167530"
+     }
+    },
+    {
+     "id": "1636782444",
+     "type": "songs",
+     "href": "/v1/catalog/es/songs/1636782444",
+     "attributes": {
+      "albumArtistName": "ROSALÍA",
+      "albumName": "DESPECHÁ - Single",
+      "artistName": "ROSALÍA",
+      "artwork": {
+       "bgColor": "181713",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "f7b593",
+       "textColor2": "67bcf6",
+       "textColor3": "ca9679",
+       "textColor4": "579bc9",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/46/1d/66/461d668b-32e7-6642-158e-b6e7b74c95de/196589348883.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "audioLocale": "es-ES",
+      "audioTraits": [
+       "lossless",
+       "lossy-stereo"
+      ],
+      "composerName": "ROSALÍA, Chris Jedi, Gaby Music, Noah Goldstein, Dylan Wiggins, Nino Segarra & David Rodriguez",
+      "contentRating": "explicit",
+      "discNumber": 1,
+      "durationInMillis": 157018,
+      "genreNames": [
+       "Pop en español",
+       "Música",
+       "Música latina"
+      ],
+      "hasLyrics": true,
+      "hasTimeSyncedLyrics": true,
+      "isAppleDigitalMaster": false,
+      "isMasteredForItunes": false,
+      "isVocalAttenuationAllowed": true,
+      "isrc": "USSM12207207",
+      "name": "DESPECHÁ",
+      "playParams": {
+       "id": "1636782444",
+       "kind": "song"
+      },
+      "releaseDate": "2022-07-28",
+      "trackNumber": 1,
+      "url": "https://music.apple.com/es/album/despech%C3%A1/1636782253?i=1636782444"
+     }
+    },
+    {
+     "id": "1848167528",
+     "type": "songs",
+     "href": "/v1/catalog/es/songs/1848167528",
+     "attributes": {
+      "albumArtistName": "ROSALÍA",
+      "albumName": "LUX",
+      "artistName": "ROSALÍA, Björk & Yves Tumor",
+      "artwork": {
+       "bgColor": "788ea3",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "000508",
+       "textColor2": "15191a",
+       "textColor3": "182027",
+       "textColor4": "293035",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "audioLocale": "es-ES",
+      "audioTraits": [
+       "hi-res-lossless",
+       "lossless",
+       "lossy-stereo"
+      ],
+      "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, Björk Guðmundsdóttir & Jake Miller",
+      "contentRating": "explicit",
+      "discNumber": 1,
+      "durationInMillis": 178853,
+      "genreNames": [
+       "Alternativa y rock en español",
+       "Música",
+       "Música latina",
+       "Músicas del mundo"
+      ],
+      "hasLyrics": true,
+      "hasTimeSyncedLyrics": true,
+      "isAppleDigitalMaster": false,
+      "isMasteredForItunes": false,
+      "isVocalAttenuationAllowed": false,
+      "isrc": "USSM12504034",
+      "name": "Berghain",
+      "playParams": {
+       "id": "1848167528",
+       "kind": "song"
+      },
+      "releaseDate": "2025-10-27",
+      "trackNumber": 6,
+      "url": "https://music.apple.com/es/album/berghain/1848167516?i=1848167528"
+     }
+    }
+   ]
+  },
+  "topResults": {
+   "data": [
+    {
+     "id": "313845115",
+     "type": "artists",
+     "href": "/v1/catalog/es/artists/313845115",
+     "attributes": {
+      "artwork": {
+       "bgColor": "e3e3e3",
+       "defaultCropCode": "bb",
+       "hasP3": false,
+       "height": 2400,
+       "textColor1": "0e0e0e",
+       "textColor2": "322a23",
+       "textColor3": "393839",
+       "textColor4": "564f4a",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}bb.jpg",
+       "width": 2400
+      },
+      "genreNames": [
+       "Pop"
+      ],
+      "name": "ROSALÍA",
+      "url": "https://music.apple.com/es/artist/rosal%C3%ADa/313845115"
+     },
+     "relationships": {
+      "albums": {
+       "href": "/v1/catalog/es/artists/313845115/albums",
+       "next": "/v1/catalog/es/artists/313845115/albums?offset=25",
+       "data": [
+        {
+         "id": "1848167516",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/1848167516"
+        },
+        {
+         "id": "1457085973",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/1457085973"
+        },
+        {
+         "id": "1436309944",
+         "type": "albums",
+         "href": "/v1/catalog/es/albums/1436309944"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": "1848167516",
+     "type": "albums",
+     "href": "/v1/catalog/es/albums/1848167516",
+     "attributes": {
+      "artistName": "ROSALÍA",
+      "artwork": {
+       "bgColor": "788ea3",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "000508",
+       "textColor2": "15191a",
+       "textColor3": "182027",
+       "textColor4": "293035",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "audioTraits": [
+       "hi-res-lossless",
+       "lossless",
+       "lossy-stereo"
+      ],
+      "availableTrackCount": 15,
+      "contentRating": "explicit",
+      "copyright": "℗ 2025 Columbia Records, a Division of Sony Music Entertainment",
+      "editorialNotes": {
+       "short": "La estrella se inspira en obras teológicas: “Lux es puro maximalismo”.",
+       "standard": "<i>LUX</i>, el cuarto álbum de larga duración de ROSALÍA, solo tiene “algunos fragmentos” de ella en las letras de sus canciones; y la artista prefiere que así sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “El disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad; pero lo cierto es que va mucho más sobre otras que sobre mí”.\n\nCon “otras”, ROSALÍA se refiere a varias santas, como Anandamayi Ma, Santa Rosa de Lima, Hildegard von Bingen, la mística sufí Rabia al Adawiyya y otras mártires de diferentes culturas, siglos y continentes, a quienes estudió con ahínco tras su tercer álbum. En lugar de escribir sobre la situación emocional que atravesaba después del lanzamiento de <i>MOTOMAMI </i>(2022), incluida la ruptura con su antiguo colaborador y prometido, Rauw Alejandro, la artista encontró la inspiración para su siguiente proyecto en los libros de teología. Tras un arduo estudio, ROSALÍA mezcló las experiencias y lenguas de estas mujeres religiosas con las suyas propias. “¿De dónde venían? ¿Qué idiomas hablaban?”, se preguntó. “Había muchas mujeres, que eran monjas, que eran poetas, y me resultaban interesantísimas. Y me propuse leer lo que escribieron e intentar contar sus historias”.\n\nROSALÍA invoca a estas santas en <i>LUX</i> en varios idiomas: además de en sus lenguas maternas (español y catalán), también canta en árabe, japonés, francés, portugués, italiano, ucraniano, alemán, etcétera, a través de las cuales cuenta historias de funerales con infinidad de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. La artista presentó al mundo entero su singular fusión de flamenco y pop con <i>EL MAL QUERER </i>(2018) e introdujo el reggaetón en su discografía con <i>MOTOMAMI</i>; y ahora <i>LUX</i> continúa la estela de sus predecesores a partir de una base operística de gran dramatismo, que combina la intensidad lírica con destreza vocal y florituras orquestales. En muchos temas, el cajón flamenco y las palmas casan a la perfección con una base urbana, el autotune y una música de cuerda sombría, como ocurre en “De Madrugá”. Su voz se eleva sobre cada melisma flamenco con total facilidad (“La Rumba Del Perdón”), se entreteje con un violonchelo siniestro (“Porcelana”), viaja sin aliento a través de un suave rasgueo de vals (“La Perla”) o alcanza notas operísticas tanto en la exquisita “Reliquia” como en “Mio Cristo Piange Diamanti” (su versión de un aria) y la cruda y surrealista “Berghain” (en colaboración con Björk e Yves Tumor).\n\nLa colaboración con la Orquesta Sinfónica de Londres sirvió a ROSALÍA para dar a <i>LUX</i> la profundidad sinfónica que merecía y, en ocasiones, la envergadura del proyecto le resultaba infranqueable. “Se me puso la piel de gallina muchas veces mientras grababa las partes vocales”, dice. “No creo que nunca antes haya llorado tanto haciendo un álbum; ni creo que haya llorado tanto grabando las partes vocales. Quizás no quería pasar por esto antes. Pensaba que no estaba lista. Sabía que tenía que hacer un álbum como este, pero aún no me sentía preparada”.\n\nDa igual si se dio cuenta o no en ese momento, pero sin duda estaba preparada para <i>LUX</i> y todo su halo de gloria. Ha ido trazando su rumbo hacia este álbum a través de la escritura, sin cortarse con la instrumentación, la devastación ni el lenguaje. “<i>MOTOMAMI</i> era minimalista”, dice. “<i>LUX</i> es puro maximalismo”.",
+       "tagline": "Nuevo álbum"
+      },
+      "genreNames": [
+       "Alternativa y rock en español",
+       "Música",
+       "Música latina",
+       "Músicas del mundo"
+      ],
+      "isCompilation": false,
+      "isComplete": true,
+      "isMasteredForItunes": false,
+      "isPrerelease": false,
+      "isReleaseCountdownEnabled": false,
+      "isSingle": false,
+      "name": "LUX",
+      "playParams": {
+       "id": "1848167516",
+       "kind": "album"
+      },
+      "recordLabel": "Columbia",
+      "releaseDate": "2025-11-07",
+      "trackCount": 15,
+      "upc": "196873722672",
+      "url": "https://music.apple.com/es/album/lux/1848167516"
+     }
+    },
+    {
+     "id": "1848167530",
+     "type": "songs",
+     "href": "/v1/catalog/es/songs/1848167530",
+     "attributes": {
+      "albumArtistName": "ROSALÍA",
+      "albumName": "LUX",
+      "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+      "artwork": {
+       "bgColor": "788ea3",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "000508",
+       "textColor2": "15191a",
+       "textColor3": "182027",
+       "textColor4": "293035",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "audioLocale": "es-ES",
+      "audioTraits": [
+       "hi-res-lossless",
+       "lossless",
+       "lossy-stereo"
+      ],
+      "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez & Ryan Tedder",
+      "contentRating": "explicit",
+      "discNumber": 1,
+      "durationInMillis": 195547,
+      "genreNames": [
+       "Alternativa y rock en español",
+       "Música",
+       "Música latina",
+       "Músicas del mundo"
+      ],
+      "hasLyrics": true,
+      "hasTimeSyncedLyrics": true,
+      "isAppleDigitalMaster": false,
+      "isMasteredForItunes": false,
+      "isVocalAttenuationAllowed": false,
+      "isrc": "USSM12504035",
+      "name": "La Perla",
+      "playParams": {
+       "id": "1848167530",
+       "kind": "song"
+      },
+      "releaseDate": "2025-11-06",
+      "trackNumber": 7,
+      "url": "https://music.apple.com/es/album/la-perla/1848167516?i=1848167530"
+     }
+    }
+   ]
+  }
+ },
+ "meta": {
+  "results": {
+   "order": [
+    "topResults",
+    "songs",
+    "albums",
+    "playlists",
+    "music-videos",
+    "artists"
+   ],
+   "rawOrder": [
+    "topResults",
+    "songs",
+    "albums",
+    "playlists",
+    "music-videos",
+    "artists"
+   ]
+  }
+ }
+}

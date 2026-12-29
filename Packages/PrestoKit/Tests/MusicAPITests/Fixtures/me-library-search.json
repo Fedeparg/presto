@@ -1,0 +1,95 @@
+{
+ "results": {
+  "library-albums": {
+   "href": "/v1/me/library/search?limit=5&term=a",
+   "data": [
+    {
+     "id": "l.FAKE1",
+     "type": "library-albums",
+     "href": "/v1/me/library/albums/l.FAKE1",
+     "attributes": {
+      "name": "Álbum Inventado 1",
+      "artistName": "Artista Inventado",
+      "artwork": {
+       "width": 1200,
+       "height": 1200,
+       "url": "https://example.com/image/a/{w}x{h}bb.jpg",
+       "hasP3": false
+      },
+      "dateAdded": "2024-05-01T10:20:30Z",
+      "genreNames": [
+       "Pop"
+      ],
+      "isReleaseCountdownEnabled": false,
+      "playParams": {
+       "id": "l.FAKE1",
+       "isLibrary": true,
+       "kind": "album"
+      },
+      "releaseDate": "2020-01-01",
+      "trackCount": 2
+     }
+    }
+   ]
+  },
+  "library-songs": {
+   "href": "/v1/me/library/search?limit=5&term=a",
+   "data": [
+    {
+     "id": "i.FAKE1",
+     "type": "library-songs",
+     "href": "/v1/me/library/songs/i.FAKE1",
+     "attributes": {
+      "name": "Canción inventada 1",
+      "artistName": "Artista Inventado",
+      "albumName": "Álbum Inventado",
+      "artwork": {
+       "width": 1200,
+       "height": 1200,
+       "url": "https://example.com/image/s/{w}x{h}bb.jpg",
+       "hasP3": false
+      },
+      "discNumber": 1,
+      "trackNumber": 1,
+      "durationInMillis": 180001,
+      "genreNames": [
+       "Pop"
+      ],
+      "hasLyrics": true,
+      "playParams": {
+       "id": "i.FAKE1",
+       "kind": "song",
+       "isLibrary": true,
+       "reporting": true,
+       "catalogId": "9000001",
+       "reportingId": "9000001"
+      },
+      "releaseDate": "2020-01-01"
+     }
+    }
+   ]
+  },
+  "library-artists": {
+   "href": "/v1/me/library/search?limit=5&term=a",
+   "data": [
+    {
+     "id": "r.FAKE1",
+     "type": "library-artists",
+     "href": "/v1/me/library/artists/r.FAKE1",
+     "attributes": {
+      "name": "Artista Inventado 1"
+     }
+    }
+   ]
+  }
+ },
+ "meta": {
+  "results": {
+   "order": [
+    "library-songs",
+    "library-artists",
+    "library-albums"
+   ]
+  }
+ }
+}

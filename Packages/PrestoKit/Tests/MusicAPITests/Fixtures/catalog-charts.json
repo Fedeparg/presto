@@ -1,0 +1,597 @@
+{
+ "results": {
+  "albums": [
+   {
+    "chart": "most-played",
+    "data": [
+     {
+      "id": "6817338538",
+      "type": "albums",
+      "href": "/v1/catalog/es/albums/6817338538",
+      "attributes": {
+       "artistName": "Lucho RK",
+       "artwork": {
+        "bgColor": "a50601",
+        "hasP3": false,
+        "height": 3000,
+        "textColor1": "f7ddb6",
+        "textColor2": "fdc593",
+        "textColor3": "e7b292",
+        "textColor4": "eb9f76",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/1b/ca/0d/1bca0dcb-fa2d-df63-46c5-5accb98d45b3/1200220209156.jpg/{w}x{h}bb.jpg",
+        "width": 3000
+       },
+       "audioTraits": [
+        "lossless",
+        "lossy-stereo"
+       ],
+       "availableTrackCount": 16,
+       "contentRating": "explicit",
+       "copyright": "℗ 2026 Taste The Floor Records",
+       "editorialNotes": {
+        "short": "Un exuberante debut que viaja del R&B al reggaetón y del bolero al afrobeat."
+       },
+       "genreNames": [
+        "Urbano latino",
+        "Música",
+        "Música latina"
+       ],
+       "isCompilation": false,
+       "isComplete": true,
+       "isMasteredForItunes": false,
+       "isPrerelease": false,
+       "isReleaseCountdownEnabled": false,
+       "isSingle": false,
+       "name": "SORDO DE UN PIE",
+       "playParams": {
+        "id": "6817338538",
+        "kind": "album"
+       },
+       "recordLabel": "Lucho RK.",
+       "releaseDate": "2026-10-09",
+       "trackCount": 16,
+       "upc": "1200220209156",
+       "url": "https://music.apple.com/es/album/sordo-de-un-pie/6817338538"
+      }
+     },
+     {
+      "id": "6839341139",
+      "type": "albums",
+      "href": "/v1/catalog/es/albums/6839341139",
+      "attributes": {
+       "artistName": "Anuel AA",
+       "artwork": {
+        "bgColor": "1e0b0c",
+        "hasP3": false,
+        "height": 3000,
+        "textColor1": "6b94f0",
+        "textColor2": "3172f4",
+        "textColor3": "5b78c3",
+        "textColor4": "285dc5",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/05/b9/53/05b9530f-a9b2-37a4-3f91-fdbbac74f231/711641426653.jpg/{w}x{h}bb.jpg",
+        "width": 3000
+       },
+       "audioTraits": [
+        "lossless",
+        "lossy-stereo"
+       ],
+       "availableTrackCount": 23,
+       "contentRating": "explicit",
+       "copyright": "℗ 2026 Real Hasta La Muerte LLC",
+       "editorialNotes": {
+        "short": "Emmanuel reclama el trono con una bomba de trap callejero y caribeño.",
+        "standard": "El álbum original <i>Real Hasta La Muerte</i>, que difiere de la mixtape anterior con el mismo nombre, llegó en un punto de inflexión en la vida personal y profesional de <b>Anuel AA</b>. Al mismo tiempo que se iba popularizando el trap latino, la reputación del rapero puertorriqueño no hizo más que crecer durante su encarcelación. Por eso, el lanzamiento sorpresa de su álbum debut el mismo día que salió de la cárcel en 2018 demostró que estaba listo para lidiar con la competencia. Los éxitos que siguieron, como las colaboraciones pop “China” y “Secreto”, lo convirtieron en toda una estrella.\n\nOcho años después, <i>Real Hasta La Muerte II </i>reafirma a Anuel como un artista callejero a quien la fama y la fortuna no han suavizado. La intensidad y la violencia explícita de <b>“Los Diablos”</b>, el tema que abre el álbum, ponen los pelos de punta desde el principio, a través del sonido de los disparos (muy presente en la banda sonora de esta secuela) y del regreso de productores como Chris Jedi y Gaby Music. La canción de título explícito <b>“Se Toco El T#tito Con Mi Gl*ck”</b> está líricamente a la altura de su nombre y, por su parte, en la pulida y fanfarrona <b>“Y Que?”</b> parece encogerse de hombros ante el éxito.\n\nSu carácter de chico malo fluye naturalmente con los ecos omnipresentes del reggaetón en <b>“Bichote”</b>, con un sonido vintage y la mezcla de negocios de gánsteres con placeres de capo. Los temas intencionalmente más comerciales, como <b>“Odio Cuando Te Vas”</b>, y las canciones producidas por <b>Ovy On the Drums</b>, <b>“Dile”</b> y <b>“Neblina”</b>, nos recuerdan que, si quiere, puede ser todo un romántico callejero. Esa sensación aumenta cuando se pone sentimental en la confesional <b>“Vuelve”</b>, con toques de R&B y un punto explícito.\n\nMientras que las colaboraciones con nuevos creadores, como <b>Blessd</b> y <b>De La Rose</b>, aportan frescura a Anuel, la energía aumenta por segundos junto a los veteranos <b>Chencho Corleone</b> y <b>Ñengo Flow</b> en el temazo con tintes de dancehall <b>“La Llevo al Cielo”</b>. Su mundo crudo y glamuroso también cuenta con colaboradores inesperados, como el gigante de la música mexicana <b>Fuerza Regida</b> en la morbosamente premonitoria <b>“Si Me Matan A Balazos”</b>.\n\n<b>Nuestra canción favorita:</b> Con sus impulsos más hedonistas, <b>“Las más bonitas son p#tas”</b> cabalga sobre una interpolación del todo reconocible de Flo Rida y T-Pain y cuenta con un séquito de bellezas y chicas malas a su alrededor."
+       },
+       "genreNames": [
+        "Urbano latino",
+        "Música",
+        "Música latina"
+       ],
+       "isCompilation": false,
+       "isComplete": true,
+       "isMasteredForItunes": false,
+       "isPrerelease": false,
+       "isReleaseCountdownEnabled": false,
+       "isSingle": false,
+       "name": "Real Hasta La Muerte II",
+       "playParams": {
+        "id": "6839341139",
+        "kind": "album"
+       },
+       "recordLabel": "Real Hasta La Muerte, LLC",
+       "releaseDate": "2026-11-26",
+       "trackCount": 23,
+       "upc": "711641426653",
+       "url": "https://music.apple.com/es/album/real-hasta-la-muerte-ii/6839341139"
+      }
+     },
+     {
+      "id": "6830438487",
+      "type": "albums",
+      "href": "/v1/catalog/es/albums/6830438487",
+      "attributes": {
+       "artistName": "Alleh",
+       "artwork": {
+        "bgColor": "b6b5b4",
+        "hasP3": false,
+        "height": 3000,
+        "textColor1": "021b36",
+        "textColor2": "0b2135",
+        "textColor3": "263a4f",
+        "textColor4": "2d3f4e",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/36/be/4d/36be4d07-145c-f740-9655-075e986d1905/196874962947.jpg/{w}x{h}bb.jpg",
+        "width": 3000
+       },
+       "audioTraits": [
+        "atmos",
+        "lossless",
+        "lossy-stereo",
+        "spatial"
+       ],
+       "availableTrackCount": 14,
+       "copyright": "℗ 2026 LA PRESHUR LLC. Distributed by Sony Music Entertainment US Latin LLC",
+       "editorialNotes": {
+        "short": "Su debut en solitario abre un espacio singular en la escena.",
+        "standard": "El dúo de artistas venezolanos Yorghaki y Alleh se convirtió en un auténtico fenómeno del pop con los sencillos “capaz (merenguetón)” y “una noche”. Tras el éxito internacional de estos hits irresistibles, el salto de <b>Alleh</b> al estrellato parecía inevitable. En su soñador álbum debut en solitario, <i>CUANDO SEA GRANDE</i>, presenta una serie de canciones evocadoras y melódicas en las que demuestra su gran talento.\n\nMuchos de los mejores temas del álbum se caracterizan por sus sintetizadores deslumbrantes y sus ritmos con toques de club. La canción de apertura, <b>“MUY RÁPIDO”</b>, y el expresivo romanticismo de <b>“Monalisa”</b> difuminan las fronteras entre lo futurista y lo tropical. Los sencillos <b>“amoureux”</b> y <b>“uno+1”</b> están a la altura del ritmo imparable del álbum, por muy románticos que sean.\n\nEsta característica mezcla, con ritmos hipnóticos y toques melodramáticos, es un éxito asegurado que da como resultado la coqueta <b>“princesa <3”</b>, la enamoradiza <b>“angelical”</b> y la trágica <b>“confundida?”</b>. El último tema, <b>“desaparecer”</b>, es una balada esperanzadora que amplía el registro sonoro y pone el broche final con una tranquilidad de lo más gratificante."
+       },
+       "genreNames": [
+        "Pop en español",
+        "Música",
+        "Música latina"
+       ],
+       "isCompilation": false,
+       "isComplete": true,
+       "isMasteredForItunes": false,
+       "isPrerelease": false,
+       "isReleaseCountdownEnabled": false,
+       "isSingle": false,
+       "name": "CUANDO SEA GRANDE",
+       "playParams": {
+        "id": "6830438487",
+        "kind": "album"
+       },
+       "recordLabel": "LA PRESHUR LLC/Sony Music Latin",
+       "releaseDate": "2026-12-01",
+       "trackCount": 14,
+       "upc": "196874962947",
+       "url": "https://music.apple.com/es/album/cuando-sea-grande/6830438487"
+      }
+     }
+    ],
+    "href": "/v1/catalog/es/charts?chart=most-played&limit=3&types=albums",
+    "name": "Top álbumes",
+    "shortName": "Top álbumes",
+    "next": "/v1/catalog/es/charts?chart=most-played&limit=3&offset=3&types=albums",
+    "orderId": "most-played:albums"
+   }
+  ],
+  "music-videos": [
+   {
+    "chart": "most-played",
+    "data": [
+     {
+      "id": "1896817434",
+      "type": "music-videos",
+      "href": "/v1/catalog/es/music-videos/1896817434",
+      "attributes": {
+       "artistName": "Shakira & Burna Boy",
+       "artwork": {
+        "bgColor": "423f4d",
+        "hasP3": false,
+        "height": 2160,
+        "textColor1": "e2d4e3",
+        "textColor2": "dbaf37",
+        "textColor3": "c2b6c5",
+        "textColor4": "bd983c",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Video211/v4/99/33/b4/9933b445-a7c9-017d-efb5-a37464cd68c3/1968743286060101.jpg/{w}x{h}mv.jpg",
+        "width": 3840
+       },
+       "durationInMillis": 237547,
+       "genreNames": [
+        "Pop en español"
+       ],
+       "has4K": true,
+       "hasHDR": false,
+       "isrc": "USQX92602560",
+       "name": "Dai Dai",
+       "playParams": {
+        "id": "1896817434",
+        "kind": "musicVideo"
+       },
+       "releaseDate": "2026-05-23",
+       "url": "https://music.apple.com/es/music-video/dai-dai/1896817434",
+       "videoTraits": [
+        "4K"
+       ]
+      }
+     },
+     {
+      "id": "6837352006",
+      "type": "music-videos",
+      "href": "/v1/catalog/es/music-videos/6837352006",
+      "attributes": {
+       "artistName": "The Weeknd",
+       "artwork": {
+        "bgColor": "0c0915",
+        "hasP3": false,
+        "height": 2152,
+        "textColor1": "8dcccd",
+        "textColor2": "a3afcc",
+        "textColor3": "73a5a8",
+        "textColor4": "848ea7",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Video221/v4/ff/30/9b/ff309b03-ff7e-0116-ed5e-4cb226c8bca0/26UM1IM42912.crop.jpg/{w}x{h}mv.jpg",
+        "width": 3232
+       },
+       "durationInMillis": 223040,
+       "genreNames": [
+        "R&B/Soul"
+       ],
+       "has4K": true,
+       "hasHDR": false,
+       "isrc": "USUMV2604962",
+       "name": "Hong Kong (feat. 王菲季候風)",
+       "playParams": {
+        "id": "6837352006",
+        "kind": "musicVideo"
+       },
+       "releaseDate": "2026-11-20",
+       "url": "https://music.apple.com/es/music-video/hong-kong-feat-%E7%8E%8B%E8%8F%B2%E5%AD%A3%E5%80%99%E9%A2%A8/6837352006",
+       "videoTraits": [
+        "4K"
+       ]
+      }
+     },
+     {
+      "id": "1789643782",
+      "type": "music-videos",
+      "href": "/v1/catalog/es/music-videos/1789643782",
+      "attributes": {
+       "artistName": "Imogen Heap",
+       "artwork": {
+        "bgColor": "0e5787",
+        "hasP3": false,
+        "height": 2160,
+        "textColor1": "fbd95e",
+        "textColor2": "f4d77b",
+        "textColor3": "cbbf66",
+        "textColor4": "c6be7d",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Video221/v4/11/88/79/118879b9-9d94-3597-b369-d8db3ae6f600/ImogenHeap_TheHappySong_STILL.jpg/{w}x{h}mv.jpg",
+        "width": 4096
+       },
+       "durationInMillis": 157974,
+       "genreNames": [
+        "Pop"
+       ],
+       "has4K": true,
+       "hasHDR": false,
+       "isrc": "GBJPX2400438",
+       "name": "The Happy Song",
+       "playParams": {
+        "id": "1789643782",
+        "kind": "musicVideo"
+       },
+       "releaseDate": "2016-10-17",
+       "url": "https://music.apple.com/es/music-video/the-happy-song/1789643782",
+       "videoTraits": [
+        "4K"
+       ]
+      }
+     }
+    ],
+    "href": "/v1/catalog/es/charts?chart=most-played&limit=3&types=music-videos",
+    "name": "Top vídeos",
+    "shortName": "Top vídeos",
+    "next": "/v1/catalog/es/charts?chart=most-played&limit=3&offset=3&types=music-videos",
+    "orderId": "most-played:music-videos"
+   }
+  ],
+  "playlists": [
+   {
+    "chart": "most-played",
+    "data": [
+     {
+      "id": "pl.9982313793754ae593492554d866d22a",
+      "type": "playlists",
+      "href": "/v1/catalog/es/playlists/pl.9982313793754ae593492554d866d22a",
+      "attributes": {
+       "artwork": {
+        "bgColor": "7bfffd",
+        "hasP3": false,
+        "height": 1080,
+        "textColor1": "000000",
+        "textColor2": "000000",
+        "textColor3": "2a3d42",
+        "textColor4": "445055",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/2c/5a/e9/2c5ae991-5b7e-7e7b-3693-ef2a4ea761ce/349fe9c0-901a-492b-9bc9-191975e4a48c.png/{w}x{h}SC.DN02.jpg?l=es-ES",
+        "width": 1080
+       },
+       "audioTraits": [],
+       "curatorName": "Apple Music",
+       "description": {
+        "short": "Quevedo nos enseñó que no hay nada más universal que las raíces compartidas.",
+        "standard": "Parece que hubiera pasado un siglo, pero hace apenas cuatro años que su ya legendaria sesión con Bizarrap convirtió a <b>Quevedo</b> en la gran revelación de una escena que entonces apenas comenzaba a tomar forma. Cuando la lógica comercial parecía indicar una evolución hacia sonidos cada vez más globales, sorprendió a propios y extraños en 2026 con <i>EL BAIFO</i> y su arrebatador collage de ritmos caribeños, verbenas canarias y sabor local. De su mano a mano con la leyenda del merengue <b>Elvis Crespo</b> a sus excursiones folclóricas junto a <b>Los Gofiones</b>, el álbum marca un antes y un después no solo en la carrera de una de las estrellas más singulares que tenemos, sino en la evolución de una música a la que la etiqueta urbana hace tiempo que se le quedó pequeña."
+       },
+       "editorialNotes": {
+        "name": "EN EÑE: lo mejor de 2026",
+        "short": "Quevedo nos enseñó que no hay nada más universal que las raíces compartidas.",
+        "standard": "Parece que hubiera pasado un siglo, pero hace apenas cuatro años que su ya legendaria sesión con Bizarrap convirtió a <b>Quevedo</b> en la gran revelación de una escena que entonces apenas comenzaba a tomar forma. Cuando la lógica comercial parecía indicar una evolución hacia sonidos cada vez más globales, sorprendió a propios y extraños en 2026 con <i>EL BAIFO</i> y su arrebatador collage de ritmos caribeños, verbenas canarias y sabor local. De su mano a mano con la leyenda del merengue <b>Elvis Crespo</b> a sus excursiones folclóricas junto a <b>Los Gofiones</b>, el álbum marca un antes y un después no solo en la carrera de una de las estrellas más singulares que tenemos, sino en la evolución de una música a la que la etiqueta urbana hace tiempo que se le quedó pequeña.",
+        "tagline": "Lo mejor de 2026"
+       },
+       "hasCollaboration": false,
+       "isChart": false,
+       "lastModifiedDate": "2026-10-29T09:27:43Z",
+       "name": "EN EÑE: lo mejor de 2026",
+       "playParams": {
+        "id": "pl.9982313793754ae593492554d866d22a",
+        "kind": "playlist",
+        "versionHash": "69e4f83b308afc093965c241e556e88bb3961cdcff335dba919b6842a6434b05"
+       },
+       "playlistType": "editorial",
+       "supportsSing": false,
+       "url": "https://music.apple.com/es/playlist/en-e%C3%B1e-lo-mejor-de-2026/pl.9982313793754ae593492554d866d22a"
+      }
+     },
+     {
+      "id": "pl.d398088b5b114e038297c05d152ba1e4",
+      "type": "playlists",
+      "href": "/v1/catalog/es/playlists/pl.d398088b5b114e038297c05d152ba1e4",
+      "attributes": {
+       "artwork": {
+        "bgColor": "a5b8c3",
+        "hasP3": false,
+        "height": 1080,
+        "textColor1": "ffffff",
+        "textColor2": "ffffff",
+        "textColor3": "383d3f",
+        "textColor4": "3f474b",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/6f/2c/de/6f2cde81-98c3-01bb-d33c-b7898fd6c606/0c288193-cc05-40f0-ac1b-0a81c8ff715e.png/{w}x{h}SC.DN02.jpg?l=es-ES",
+        "width": 1080
+       },
+       "audioTraits": [],
+       "curatorName": "Apple Music",
+       "description": {
+        "short": "Las canciones que marcaron nuestro año.",
+        "standard": "Como manda la tradición, aprovechamos el último tramo del año para echar la vista atrás y recordar las canciones que, en opinión del equipo editorial de Apple Music, han definido 2026. Entre ellas encontramos a <b>Bruno Mars</b> preguntándose si esta vez va en serio en <b>“Just Might”</b>, a <b>Olivia Dean</b> descubriendo lo fácil que es colarse por alguien en <b>“So Easy (To Fall in Love)”</b>, y a <b>Ella Langley</b> digiriendo la pérdida de su amor en brazos de otra en la omnipresente <b>“Choosin’ Texas”</b>.\n\nArtistas de todos los géneros han convertido su vulnerabilidad en oro: mientras <b>Phoebe Bridgers</b> exploraba la eterna adolescencia en <b>“Lost Boys”</b>, <b>Ariana Grande</b> aireaba sus lamentos en <b>“hate that i made you love me”</b>, y <b>Noah Kahan</b> se preguntaba en <b>“The Great Divide”</b> si podía volver a casa tras alcanzar el estrellato. Menos preocupados parecían <b>Drake</b> y <b>Don Toliver</b>, que celebraron su éxito por todo lo alto en <b>“Shabang”</b> y <b>“E85”</b>, respectivamente, mientras que <b>BTS</b> volvieron del servicio militar con la hipnótica <b>“SWIM”</b>."
+       },
+       "editorialNotes": {
+        "name": "Mejores canciones de 2026",
+        "short": "Las canciones que marcaron nuestro año.",
+        "standard": "Como manda la tradición, aprovechamos el último tramo del año para echar la vista atrás y recordar las canciones que, en opinión del equipo editorial de Apple Music, han definido 2026. Entre ellas encontramos a <b>Bruno Mars</b> preguntándose si esta vez va en serio en <b>“Just Might”</b>, a <b>Olivia Dean</b> descubriendo lo fácil que es colarse por alguien en <b>“So Easy (To Fall in Love)”</b>, y a <b>Ella Langley</b> digiriendo la pérdida de su amor en brazos de otra en la omnipresente <b>“Choosin’ Texas”</b>.\n\nArtistas de todos los géneros han convertido su vulnerabilidad en oro: mientras <b>Phoebe Bridgers</b> exploraba la eterna adolescencia en <b>“Lost Boys”</b>, <b>Ariana Grande</b> aireaba sus lamentos en <b>“hate that i made you love me”</b>, y <b>Noah Kahan</b> se preguntaba en <b>“The Great Divide”</b> si podía volver a casa tras alcanzar el estrellato. Menos preocupados parecían <b>Drake</b> y <b>Don Toliver</b>, que celebraron su éxito por todo lo alto en <b>“Shabang”</b> y <b>“E85”</b>, respectivamente, mientras que <b>BTS</b> volvieron del servicio militar con la hipnótica <b>“SWIM”</b>.",
+        "tagline": "Lo mejor de 2026"
+       },
+       "hasCollaboration": false,
+       "isChart": false,
+       "lastModifiedDate": "2026-11-04T16:42:38Z",
+       "name": "Mejores canciones de 2026",
+       "playParams": {
+        "id": "pl.d398088b5b114e038297c05d152ba1e4",
+        "kind": "playlist",
+        "versionHash": "18593c67816e0f3ae8b9ef07c696ee48e161d578a1f62c7d378b9b70f5556d2e"
+       },
+       "playlistType": "editorial",
+       "supportsSing": false,
+       "url": "https://music.apple.com/es/playlist/mejores-canciones-de-2026/pl.d398088b5b114e038297c05d152ba1e4"
+      }
+     },
+     {
+      "id": "pl.b0e04e25887741ea845e1d5c88397fd4",
+      "type": "playlists",
+      "href": "/v1/catalog/es/playlists/pl.b0e04e25887741ea845e1d5c88397fd4",
+      "attributes": {
+       "artwork": {
+        "bgColor": "e7e1d5",
+        "hasP3": false,
+        "height": 1080,
+        "textColor1": "000000",
+        "textColor2": "000000",
+        "textColor3": "375349",
+        "textColor4": "3c564c",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/7c/51/2a/7c512a2c-85dc-0b31-7c65-9661a4b1cf36/dfba94c8-75c8-42d9-ae23-31ddd13573fe.png/{w}x{h}SC.DN02.jpg?l=es-ES",
+        "width": 1080
+       },
+       "audioTraits": [],
+       "curatorName": "Apple Music Navidad",
+       "description": {
+        "short": "Música para celebrar días de magia, alegría e ilusión.",
+        "standard": "La música es una parte esencial de la tradición y las celebraciones navideñas. Esta lista reúne clásicos en la voz de crooners de la edad dorada, efervescentes joyas del pop de los 60, versiones rockeras de los villancicos que todos conocemos y nuevas canciones que ya son parte de la banda sonora de los días más mágicos del año. Saca los adornos del desván, termina la carta a los Reyes Magos y sumérgete a fondo en el espíritu y la magia de las fiestas."
+       },
+       "editorialNotes": {
+        "name": "Canciones de Navidad: imprescindibles",
+        "short": "Música para celebrar días de magia, alegría e ilusión.",
+        "standard": "La música es una parte esencial de la tradición y las celebraciones navideñas. Esta lista reúne clásicos en la voz de crooners de la edad dorada, efervescentes joyas del pop de los 60, versiones rockeras de los villancicos que todos conocemos y nuevas canciones que ya son parte de la banda sonora de los días más mágicos del año. Saca los adornos del desván, termina la carta a los Reyes Magos y sumérgete a fondo en el espíritu y la magia de las fiestas.",
+        "tagline": "Música que nos encanta"
+       },
+       "hasCollaboration": false,
+       "isChart": false,
+       "lastModifiedDate": "2026-12-18T11:20:56Z",
+       "name": "Canciones de Navidad: imprescindibles",
+       "playParams": {
+        "id": "pl.b0e04e25887741ea845e1d5c88397fd4",
+        "kind": "playlist",
+        "versionHash": "246698a96d44bb7a72528c09339f33e7f102d07f4723cab4b445e3157a30002f"
+       },
+       "playlistType": "editorial",
+       "supportsSing": false,
+       "url": "https://music.apple.com/es/playlist/canciones-de-navidad-imprescindibles/pl.b0e04e25887741ea845e1d5c88397fd4"
+      }
+     }
+    ],
+    "href": "/v1/catalog/es/charts?chart=most-played&limit=3&types=playlists",
+    "name": "Top playlists",
+    "shortName": "Top playlists",
+    "next": "/v1/catalog/es/charts?chart=most-played&limit=3&offset=3&types=playlists",
+    "orderId": "most-played:playlists"
+   }
+  ],
+  "songs": [
+   {
+    "chart": "most-played",
+    "data": [
+     {
+      "id": "6817338561",
+      "type": "songs",
+      "href": "/v1/catalog/es/songs/6817338561",
+      "attributes": {
+       "albumArtistName": "Lucho RK",
+       "albumName": "SORDO DE UN PIE",
+       "artistName": "Lucho RK",
+       "artwork": {
+        "bgColor": "a50601",
+        "hasP3": false,
+        "height": 3000,
+        "textColor1": "f7ddb6",
+        "textColor2": "fdc593",
+        "textColor3": "e7b292",
+        "textColor4": "eb9f76",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/1b/ca/0d/1bca0dcb-fa2d-df63-46c5-5accb98d45b3/1200220209156.jpg/{w}x{h}bb.jpg",
+        "width": 3000
+       },
+       "audioLocale": "es-ES",
+       "audioTraits": [
+        "lossless",
+        "lossy-stereo"
+       ],
+       "composerName": "Emilio Roca Cáceres",
+       "discNumber": 1,
+       "durationInMillis": 202200,
+       "genreNames": [
+        "Urbano latino",
+        "Música",
+        "Música latina"
+       ],
+       "hasLyrics": true,
+       "hasTimeSyncedLyrics": true,
+       "isAppleDigitalMaster": false,
+       "isMasteredForItunes": false,
+       "isVocalAttenuationAllowed": true,
+       "isrc": "BK4DA2683750",
+       "name": "RETRICA",
+       "playParams": {
+        "id": "6817338561",
+        "kind": "song"
+       },
+       "releaseDate": "2026-10-09",
+       "trackNumber": 3,
+       "url": "https://music.apple.com/es/album/retrica/6817338538?i=6817338561"
+      }
+     },
+     {
+      "id": "6796864754",
+      "type": "songs",
+      "href": "/v1/catalog/es/songs/6796864754",
+      "attributes": {
+       "albumArtistName": "KAROL G",
+       "albumName": "NO ME ARREPIENTO DE SENTIR TANTO",
+       "artistName": "KAROL G, Judeline & rusowsky",
+       "artwork": {
+        "bgColor": "bfdae6",
+        "hasP3": false,
+        "height": 3000,
+        "textColor1": "030d12",
+        "textColor2": "0e2831",
+        "textColor3": "29363c",
+        "textColor4": "324c55",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2b/66/b2/2b66b26c-ab23-faa1-c4ee-06fa2cce8f76/26UM1IM00558.rgb.jpg/{w}x{h}bb.jpg",
+        "width": 3000
+       },
+       "audioLocale": "es-ES",
+       "audioTraits": [
+        "atmos",
+        "lossless",
+        "lossy-stereo",
+        "spatial"
+       ],
+       "composerName": "Carolina Giraldo Navarro, Marco Masis, Omer Fedi, Lara Fernández Castrelo, Andres Jael Correa Rios, Ruslán Mediavilla & Cordel Dexter Burrell",
+       "discNumber": 1,
+       "durationInMillis": 225835,
+       "genreNames": [
+        "Urbano latino",
+        "Música",
+        "Música latina"
+       ],
+       "hasLyrics": true,
+       "hasTimeSyncedLyrics": true,
+       "isAppleDigitalMaster": true,
+       "isMasteredForItunes": true,
+       "isVocalAttenuationAllowed": true,
+       "isrc": "USUG12607940",
+       "name": "BbY WOW",
+       "playParams": {
+        "id": "6796864754",
+        "kind": "song"
+       },
+       "releaseDate": "2026-08-05",
+       "trackNumber": 11,
+       "url": "https://music.apple.com/es/album/bby-wow/6796864741?i=6796864754"
+      }
+     },
+     {
+      "id": "1894272112",
+      "type": "songs",
+      "href": "/v1/catalog/es/songs/1894272112",
+      "attributes": {
+       "albumArtistName": "Quevedo",
+       "albumName": "EL BAIFO",
+       "artistName": "Quevedo & Elvis Crespo",
+       "artwork": {
+        "bgColor": "eb8218",
+        "hasP3": false,
+        "height": 3000,
+        "textColor1": "070b17",
+        "textColor2": "061325",
+        "textColor3": "342318",
+        "textColor4": "342922",
+        "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/56/e5/bf/56e5bfea-2071-1224-1c62-f6119195a949/8718521173821.jpg/{w}x{h}bb.jpg",
+        "width": 3000
+       },
+       "audioLocale": "es-ES",
+       "audioTraits": [
+        "atmos",
+        "lossless",
+        "lossy-stereo",
+        "spatial"
+       ],
+       "composerName": "Elvis Crespo Díaz, Geovanny Javier Chasiloa Caza, Isaac Bueno del Pino, jader mantilla cañas, Jaime Rocha Perez, Javier Falquet Moragues & Pedro Luis Domínguez Quevedo",
+       "discNumber": 1,
+       "durationInMillis": 257713,
+       "genreNames": [
+        "Urbano latino",
+        "Música",
+        "Música latina"
+       ],
+       "hasLyrics": true,
+       "hasTimeSyncedLyrics": true,
+       "isAppleDigitalMaster": false,
+       "isMasteredForItunes": false,
+       "isVocalAttenuationAllowed": true,
+       "isrc": "ES03H2600033",
+       "name": "LA GRACIOSA",
+       "playParams": {
+        "id": "1894272112",
+        "kind": "song"
+       },
+       "releaseDate": "2026-04-23",
+       "trackNumber": 12,
+       "url": "https://music.apple.com/es/album/la-graciosa/1894271358?i=1894272112"
+      }
+     }
+    ],
+    "href": "/v1/catalog/es/charts?chart=most-played&limit=3&types=songs",
+    "name": "Top canciones",
+    "shortName": "Top canciones",
+    "next": "/v1/catalog/es/charts?chart=most-played&limit=3&offset=3&types=songs",
+    "orderId": "most-played:songs"
+   }
+  ]
+ },
+ "meta": {
+  "results": {
+   "order": [
+    "most-played:songs",
+    "most-played:playlists",
+    "most-played:albums",
+    "most-played:music-videos"
+   ]
+  }
+ }
+}

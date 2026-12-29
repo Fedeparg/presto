@@ -1,0 +1,113 @@
+{
+ "data": [
+  {
+   "id": "p.FAKE1",
+   "type": "library-playlists",
+   "href": "/v1/me/library/playlists/p.FAKE1",
+   "attributes": {
+    "name": "Playlist inventada 1",
+    "canDelete": true,
+    "canEdit": true,
+    "dateAdded": "2023-01-02T03:04:05Z",
+    "lastModifiedDate": "2024-01-02T03:04:05Z",
+    "hasCatalog": true,
+    "hasCollaboration": false,
+    "isPublic": false,
+    "playParams": {
+     "id": "p.FAKE1",
+     "isLibrary": true,
+     "kind": "playlist",
+     "globalId": "pl.u-FAKE1"
+    },
+    "description": {
+     "standard": ""
+    },
+    "artwork": {
+     "width": 1200,
+     "height": 1200,
+     "hasP3": false,
+     "url": "https://example.com/fija/sin-huecos?vkey=1"
+    }
+   },
+   "relationships": {
+    "tracks": {
+     "href": "/v1/me/library/playlists/p.FAKE1/tracks",
+     "next": "/v1/me/library/playlists/p.FAKE1/tracks?offset=100",
+     "data": [
+      {
+       "id": "i.FAKE1",
+       "type": "library-songs",
+       "href": "/v1/me/library/songs/i.FAKE1",
+       "attributes": {
+        "name": "Canción inventada 1",
+        "artistName": "Artista Inventado",
+        "albumName": "Álbum Inventado",
+        "artwork": {
+         "width": 1200,
+         "height": 1200,
+         "url": "https://example.com/image/s/{w}x{h}bb.jpg",
+         "hasP3": false
+        },
+        "discNumber": 1,
+        "trackNumber": 1,
+        "durationInMillis": 180001,
+        "genreNames": [
+         "Pop"
+        ],
+        "hasLyrics": true,
+        "playParams": {
+         "id": "i.FAKE1",
+         "kind": "song",
+         "isLibrary": true,
+         "reporting": true,
+         "catalogId": "9000001",
+         "reportingId": "9000001"
+        },
+        "releaseDate": "2020-01-01"
+       }
+      },
+      {
+       "id": "i.FAKE2",
+       "type": "library-songs",
+       "href": "/v1/me/library/songs/i.FAKE2",
+       "attributes": {
+        "name": "Canción inventada 2",
+        "artistName": "Artista Inventado",
+        "albumName": "Álbum Inventado",
+        "artwork": {
+         "width": 1200,
+         "height": 1200,
+         "url": "https://example.com/image/s/{w}x{h}bb.jpg",
+         "hasP3": false
+        },
+        "discNumber": 1,
+        "trackNumber": 2,
+        "durationInMillis": 180002,
+        "genreNames": [
+         "Pop"
+        ],
+        "hasLyrics": true,
+        "playParams": {
+         "id": "i.FAKE2",
+         "kind": "song",
+         "isLibrary": true,
+         "reporting": true,
+         "catalogId": "9000002",
+         "reportingId": "9000002"
+        },
+        "releaseDate": "2020-01-02"
+       }
+      }
+     ],
+     "meta": {
+      "total": 250
+     }
+    },
+    "catalog": {
+     "href": "/v1/me/library/playlists/p.FAKE1/catalog",
+     "data": []
+    }
+   }
+  }
+ ]
+}
