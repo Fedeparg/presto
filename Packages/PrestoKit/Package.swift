@@ -1,0 +1,36 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "PrestoKit",
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "AppCore", targets: ["AppCore"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
+        .package(url: "https://github.com/kean/Nuke.git", from: "12.8.0"),
+    ],
+    targets: [
+        // Medición: intervalos con os_signpost y memoria. Sin dependencias.
+        .target(name: "Metrics"),
+        // Cliente de la API de Apple Music, modelos y token de la app. Solo Foundation.
+        .target(name: "MusicAPI", dependencies: ["Metrics"]),
+        // SQLite: caché de respuestas y, más adelante, biblioteca local.
+        .target(name: "Store", dependencies: ["Metrics", .product(name: "GRDB", package: "GRDB.swift")]),
+        // MusicKit nativo: permiso, token de usuario y reproductor.
+        .target(name: "Engine", dependencies: ["Metrics", "MusicAPI"]),
+        // Pantallas y componentes. No conoce la API: trabaja con modelos de presentación.
+        .target(name: "PrestoUI", dependencies: ["Metrics", .product(name: "Nuke", package: "Nuke"), .product(name: "NukeUI", package: "Nuke")]),
+        // Une API, caché, motor e interfaz.
+        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Store", "Engine", "PrestoUI"]),
+        // Interfaz con datos de mentira, para desarrollarla sin red ni cuenta.
+        .executableTarget(name: "UIPreview", dependencies: ["PrestoUI"]),
+
+        .testTarget(name: "MetricsTests", dependencies: ["Metrics"]),
+        .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "StoreTests", dependencies: ["Store"]),
+        .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI"]),
+    ],
+    swiftLanguageModes: [.v6]
+)
