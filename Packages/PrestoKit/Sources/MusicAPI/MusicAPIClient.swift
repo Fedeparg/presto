@@ -1,0 +1,234 @@
+import Foundation
+import Metrics
+
+/// Cuánto insiste el cliente antes de rendirse.
+public struct RetryPolicy: Sendable, Hashable {
+    /// Reintentos ante un 429.
+    public var rateLimitRetries: Int
+    /// Reintentos ante un 5xx o una conexión cortada.
+    public var transientRetries: Int
+    /// Primera espera cuando el servidor no dice cuánto; se duplica en cada intento.
+    public var baseDelay: TimeInterval
+    /// Si el servidor pide esperar más que esto, se devuelve el error en lugar de esperar.
+    public var maximumDelay: TimeInterval
+
+    public init(rateLimitRetries: Int = 3, transientRetries: Int = 2, baseDelay: TimeInterval = 0.4, maximumDelay: TimeInterval = 15) {
+        self.rateLimitRetries = rateLimitRetries
+        self.transientRetries = transientRetries
+        self.baseDelay = baseDelay
+        self.maximumDelay = maximumDelay
+    }
+
+    func delay(attempt: Int) -> TimeInterval { min(baseDelay * pow(2, Double(attempt)), maximumDelay) }
+}
+
+/// Cliente de la API de Apple Music. No guarda respuestas: de eso se ocupa otra capa, que puede
+/// pedir los bytes con `data(for:)` y decodificarlos aparte con `APIRequest.decode(_:)`.
+///
+/// Se puede llamar desde cualquier hilo y con tantas peticiones a la vez como haga falta; la red
+/// y la decodificación nunca corren en el hilo principal.
+public final class MusicAPIClient: Sendable {
+    /// Sesión sin caché ni cookies: la caché es nuestra y duplicarla costaría memoria.
+    public static let defaultSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 20
+        return URLSession(configuration: configuration)
+    }()
+
+    public static let defaultBaseURL = URL(string: "https://amp-api.music.apple.com")!
+
+    /// Idioma que se añade a las peticiones que no llevan uno.
+    public let language: String?
+
+    private let developerTokens: any DeveloperTokenProviding
+    private let userTokens: (any UserTokenProviding)?
+    private let session: URLSession
+    private let baseURL: String
+    private let retryPolicy: RetryPolicy
+    private let storefrontCache: StorefrontCache
+
+    /// - Parameters:
+    ///   - storefront: Tienda ya conocida, p. ej. la de la última vez. Evita una petición al arrancar.
+    ///   - language: Idioma de los textos, p. ej. `es-ES`. Sin él, Apple usa el de la tienda.
+    public init(
+        developerTokens: any DeveloperTokenProviding,
+        userTokens: (any UserTokenProviding)?,
+        storefront: String? = nil,
+        language: String? = nil,
+        session: URLSession = MusicAPIClient.defaultSession,
+        baseURL: URL = MusicAPIClient.defaultBaseURL,
+        retryPolicy: RetryPolicy = RetryPolicy()
+    ) {
+        self.developerTokens = developerTokens
+        self.userTokens = userTokens
+        self.language = language
+        self.session = session
+        self.baseURL = baseURL.absoluteString.hasSuffix("/") ? String(baseURL.absoluteString.dropLast()) : baseURL.absoluteString
+        self.retryPolicy = retryPolicy
+        storefrontCache = StorefrontCache(storefront)
+    }
+
+    /// Tienda del usuario. Se pregunta una sola vez, aunque la pidan varias peticiones a la vez.
+    @concurrent
+    public func storefront() async throws -> String {
+        try await storefrontCache.value { [self] in
+            guard let id = try await fetch(.userStorefront).data.first?.id else {
+                throw MusicAPIError.decoding("la respuesta no trae ninguna tienda")
+            }
+            return id
+        }
+    }
+
+    /// La petición tal como se va a enviar, con tienda e idioma. Su `cacheKey` es la que hay que
+    /// usar en la caché. Solo espera a la red si falta la tienda y aún no se conoce.
+    @concurrent
+    public func resolve<Response>(_ request: APIRequest<Response>) async throws -> APIRequest<Response> {
+        request.resolved(storefront: request.needsStorefront ? try await storefront() : nil, language: language)
+    }
+
+    /// Descarga y decodifica.
+    @concurrent
+    public func fetch<Response>(_ request: APIRequest<Response>) async throws -> Response {
+        try request.decode(try await data(for: request))
+    }
+
+    /// Bytes de la respuesta, sin tocar.
+    @concurrent
+    public func data<Response>(for request: APIRequest<Response>) async throws -> Data {
+        let request = try await resolve(request)
+        guard let url = URL(string: baseURL + request.cacheKey) else { throw MusicAPIError.invalidRequest(request.path) }
+
+        // Cada token se renueva como mucho una vez por petición.
+        var rejectedDeveloperToken: String?
+        var didRenewDeveloperToken = false
+        var mustRenewUserToken = false
+        var didRenewUserToken = false
+        var rateLimitAttempts = 0
+        var transientAttempts = 0
+
+        while true {
+            try Task.checkCancellation()
+            let developerToken = try await developerToken(replacing: rejectedDeveloperToken)
+            rejectedDeveloperToken = nil
+            var urlRequest = URLRequest(url: url)
+            urlRequest.setValue("Bearer \(developerToken)", forHTTPHeaderField: "Authorization")
+            urlRequest.setValue("https://music.apple.com", forHTTPHeaderField: "Origin")
+            if request.requiresUserToken {
+                let token = try await userToken(developerToken: developerToken, forceRefresh: mustRenewUserToken)
+                mustRenewUserToken = false
+                urlRequest.setValue(token, forHTTPHeaderField: "Music-User-Token")
+            }
+
+            let data: Data, response: HTTPURLResponse
+            do {
+                (data, response) = try await send(urlRequest, path: request.path)
+            } catch MusicAPIError.transport(let error) where error.code == .networkConnectionLost && transientAttempts < retryPolicy.transientRetries {
+                try await Task.sleep(for: .seconds(retryPolicy.delay(attempt: transientAttempts)))
+                transientAttempts += 1
+                continue
+            }
+
+            switch response.statusCode {
+            case 200..<300:
+                return data
+            case 401:
+                guard !didRenewDeveloperToken else { throw MusicAPIError.unauthorized(.developerToken, APIErrorDetail(body: data)) }
+                didRenewDeveloperToken = true
+                rejectedDeveloperToken = developerToken
+            case 403:
+                let detail = APIErrorDetail(body: data)
+                let failure = Self.classifyForbidden(detail, usesUserToken: request.requiresUserToken)
+                guard failure == .userToken, !didRenewUserToken else { throw MusicAPIError.unauthorized(failure, detail) }
+                didRenewUserToken = true
+                mustRenewUserToken = true
+            case 429:
+                let retryAfter = Self.retryAfter(response)
+                let delay = retryAfter ?? retryPolicy.delay(attempt: rateLimitAttempts)
+                guard rateLimitAttempts < retryPolicy.rateLimitRetries, delay <= retryPolicy.maximumDelay else {
+                    throw MusicAPIError.rateLimited(retryAfter: retryAfter)
+                }
+                rateLimitAttempts += 1
+                try await Task.sleep(for: .seconds(delay))
+            case 500..<600 where transientAttempts < retryPolicy.transientRetries:
+                try await Task.sleep(for: .seconds(retryPolicy.delay(attempt: transientAttempts)))
+                transientAttempts += 1
+            default:
+                throw MusicAPIError.http(status: response.statusCode, detail: APIErrorDetail(body: data))
+            }
+        }
+    }
+
+    private func send(_ request: URLRequest, path: String) async throws -> (Data, HTTPURLResponse) {
+        let interval = Metrics.begin("api.request", path)
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            interval.end("HTTP \(response.statusCode), \(data.count) B")
+            return (data, response)
+        } catch {
+            interval.end("sin respuesta")
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            throw MusicAPIError.transport(error as? URLError ?? URLError(.unknown))
+        }
+    }
+
+    private func developerToken(replacing rejected: String?) async throws -> String {
+        do {
+            return try await developerTokens.developerToken(replacing: rejected)
+        } catch {
+            try Task.checkCancellation()
+            throw MusicAPIError.developerTokenUnavailable(error)
+        }
+    }
+
+    private func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
+        guard let userTokens else { throw MusicAPIError.userTokenUnavailable(nil) }
+        do {
+            return try await userTokens.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
+        } catch {
+            try Task.checkCancellation()
+            throw MusicAPIError.userTokenUnavailable(error)
+        }
+    }
+
+    /// Apple responde 403 con el código 40300 tanto si falta el token de usuario como si no vale.
+    static func classifyForbidden(_ detail: APIErrorDetail?, usesUserToken: Bool) -> AuthorizationFailure {
+        let text = [detail?.title, detail?.detail].compactMap { $0 }.joined(separator: " ")
+        if text.localizedCaseInsensitiveContains("subscription") { return .subscription }
+        return usesUserToken ? .userToken : .forbidden
+    }
+
+    /// `Retry-After` puede venir en segundos o como fecha.
+    static func retryAfter(_ response: HTTPURLResponse, now: Date = Date()) -> TimeInterval? {
+        guard let value = response.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespaces) else { return nil }
+        if let seconds = TimeInterval(value) { return max(0, seconds) }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter.date(from: value).map { max(0, $0.timeIntervalSince(now)) }
+    }
+}
+
+/// Recuerda la tienda y evita preguntarla dos veces a la vez. Si falla, se vuelve a intentar
+/// en la siguiente petición.
+private actor StorefrontCache {
+    private var known: String?
+    private var pending: Task<String, any Error>?
+
+    init(_ known: String?) { self.known = known }
+
+    func value(_ load: @escaping @Sendable () async throws -> String) async throws -> String {
+        if let known { return known }
+        if let pending { return try await pending.value }
+        let task = Task { try await load() }
+        pending = task
+        defer { pending = nil }
+        let value = try await task.value
+        known = value
+        return value
+    }
+}
