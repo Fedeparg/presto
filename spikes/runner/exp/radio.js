@@ -1,0 +1,24 @@
+music.volume = 0.15;
+const names = {}; for (const [k, v] of Object.entries(MusicKit.PlaybackStates || {})) if (typeof v === 'number') names[v] = k;
+music.addEventListener('playbackStateDidChange', (e) => log('   evento estado:', names[e.state] || e.state));
+music.addEventListener('mediaPlaybackError', (e) => log('   evento mediaPlaybackError:', String(e && (e.message || e.errorCode || e.name)), JSON.stringify(e).slice(0, 300)));
+const intento = async (nombre, fn) => {
+  log('--- ' + nombre);
+  const t0 = performance.now();
+  const r = await T(fn, null, 14000);
+  const it = music.nowPlayingItem;
+  log('   resultado:', r);
+  log('   cola:', (music.queue && music.queue.items || []).slice(0, 2).map(i => ({id: i.id, type: i.type, isLive: i.attributes && i.attributes.isLive, format: i.attributes && i.attributes.playParams && i.attributes.playParams.format, kind: i.attributes && i.attributes.playParams && i.attributes.playParams.kind})));
+  log('   elementos:', media());
+  log('   red:\n' + timeline(t0, 40));
+  const ok = !!r.audioMs;
+  if (ok) await sleep(3000);
+  await stop(); await sleep(800);
+  return ok;
+};
+const id = 'ra.978194965', url = 'https://music.apple.com/' + music.storefrontId + '/station/apple-music-1/' + id;
+const res = {};
+res.station = await intento('setQueue({station}) con startPlaying', () => music.setQueue({station: id, startPlaying: true}));
+res.stationPlay = await intento('setQueue({station}) y luego play()', async () => { await music.setQueue({station: id}); await music.play(); });
+res.url = await intento('setQueue({url}) como hace la web de Apple', () => music.setQueue({url, startPlaying: true}));
+return JSON.stringify(res);
