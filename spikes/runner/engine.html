@@ -1,0 +1,72 @@
+<!doctype html><html><head><meta charset="utf-8"><script>
+const post = (o) => webkit.messageHandlers.presto.postMessage(o);
+// Evita que otro reproductor del mismo origen pause a este (aviso mk-player-tsid entre pestañas).
+const guard = (win) => win.addEventListener('storage', (e) => { if (e.key === 'mk-player-tsid') e.stopImmediatePropagation(); }, true);
+guard(window);
+const log = (...x) => post({ev:'log', msg: x.map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(' ')});
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const mem = async (label) => { post({ev:'mem', label}); await sleep(250); };
+window.onerror = (m) => post({ev:'log', msg:'JSERROR ' + String(m)});
+window.addEventListener('unhandledrejection', (e) => post({ev:'log', msg:'UNHANDLED ' + String(e.reason && (e.reason.message || e.reason)).slice(0,300)}));
+for (const k of ['error','warn']) { const o = console[k]; console[k] = (...x) => { try { post({ev:'log', msg:'console.'+k+' '+x.map(String).join(' ').slice(0,300)}); } catch(e) {} o.apply(console, x); }; }
+
+// --- instrumentación de red, medios y DRM
+const NET = [];
+const short = (u) => { try { const x = new URL(u, location.href); return x.host + x.pathname.slice(0, 80); } catch(e) { return String(u).slice(0, 100); } };
+const mark = (u) => NET.push({u, s: performance.now(), e: performance.now()});
+const of = window.fetch;
+window.fetch = async function(input, init) { const e = {u: short(typeof input === 'string' ? input : (input && input.url)), s: performance.now(), m: (init && init.method) || 'GET'}; NET.push(e); try { const r = await of.apply(this, arguments); e.e = performance.now(); e.st = r.status; return r; } catch (x) { e.e = performance.now(); e.st = 'ERR'; throw x; } };
+const xo = XMLHttpRequest.prototype.open, xs = XMLHttpRequest.prototype.send;
+XMLHttpRequest.prototype.open = function(m, u) { this.__e = {u: short(u), m}; return xo.apply(this, arguments); };
+XMLHttpRequest.prototype.send = function() { const e = this.__e || {u:'?'}; e.s = performance.now(); NET.push(e); this.addEventListener('loadend', () => { e.e = performance.now(); e.st = this.status; try { e.b = (this.response && (this.response.byteLength || this.response.length)) || 0; } catch(x) {} }); return xs.apply(this, arguments); };
+for (const ev of ['loadstart','loadedmetadata','canplay','playing','waiting','encrypted','webkitneedkey','error','stalled','emptied'])
+  document.addEventListener(ev, (e) => mark('MEDIA ' + ev + ' <' + (e.target.tagName || '?').toLowerCase() + '>'), true);
+if (window.MediaKeySession) { const g = MediaKeySession.prototype.generateRequest, up = MediaKeySession.prototype.update;
+  MediaKeySession.prototype.generateRequest = function() { mark('EME generateRequest'); return g.apply(this, arguments); };
+  MediaKeySession.prototype.update = function() { mark('EME update (licencia aplicada)'); return up.apply(this, arguments); }; }
+if (window.WebKitMediaKeys) { const cs = WebKitMediaKeys.prototype.createSession; WebKitMediaKeys.prototype.createSession = function() { mark('EME(webkit) createSession'); return cs.apply(this, arguments); }; }
+if (window.WebKitMediaKeySession) { const up = WebKitMediaKeySession.prototype.update; WebKitMediaKeySession.prototype.update = function() { mark('EME(webkit) update (licencia aplicada)'); return up.apply(this, arguments); }; }
+const timeline = (t0, max) => NET.filter(e => e.s >= t0).slice(0, max || 60).map(e => `      ${String(Math.round(e.s - t0)).padStart(5)} → ${e.e !== undefined ? String(Math.round(e.e - t0)).padStart(5) : '  ...'}  ${e.st || '   '} ${(e.m || '').padEnd(4)} ${e.u}${e.b ? ' (' + Math.round(e.b/1024) + ' KB)' : ''}`).join('\n');
+const media = () => [...document.querySelectorAll('audio,video')].map(a => ({tag: a.tagName.toLowerCase(), src: (a.currentSrc || a.src || '').slice(0, 70), paused: a.paused, ready: a.readyState, net: a.networkState, t: +a.currentTime.toFixed(1), err: a.error && a.error.code}));
+
+// Mide desde la llamada hasta que el audio avanza de verdad.
+const T = async (start, expectId, timeoutMs, maxPos) => {
+  const r = {}; const t = performance.now(); let done = false;
+  const call = start().then(() => { r.llamadaMs = Math.round(performance.now() - t); }, (e) => { r.err = String(e && (e.message || e)).slice(0, 200); }).finally(() => { done = true; });
+  let base = null, el = null;
+  while (performance.now() - t < (timeoutMs || 20000) && !r.err) {
+    const item = music.nowPlayingItem; const match = !expectId || (item && item.id === expectId);
+    const a = [...document.querySelectorAll('audio,video')].find(x => !x.paused);
+    if (a && match && (maxPos === undefined || a.currentTime < maxPos)) { if (a !== el) { el = a; base = null; } if (base === null || a.currentTime < base) base = a.currentTime; else if (a.currentTime > base + 0.03) { r.audioMs = Math.round(performance.now() - t); break; } } else base = null;
+    await sleep(8);
+  }
+  if (!done) await Promise.race([call, sleep(1500)]);
+  r.estado = music.playbackState; r.kbps = music.bitrate; r.item = music.nowPlayingItem && music.nowPlayingItem.attributes && music.nowPlayingItem.attributes.name;
+  r.t0 = t; return r;
+};
+const stop = async () => { try { await Promise.race([music.stop(), sleep(3000)]); } catch (e) {} };
+
+const MODE = '__MODE__', OPTS = __OPTS__;
+for (const k of ['mk-console-logging','mk-force-audio-mse','mk-safari-modern-eme','mk-hlsjs-song-playback','mk-hlsjs-item-preloading','mk-hlsjs-version','mk-bag-features-overrides']) localStorage.removeItem(k);
+if (OPTS.ls) { for (const [k, v] of Object.entries(OPTS.ls)) localStorage.setItem(k, v); delete OPTS.ls; }
+if (OPTS.verbose) { delete OPTS.verbose; for (const k of ['log','info','debug']) { const o = console[k]; console[k] = (...x) => { try { const m = x.map(v => typeof v === 'string' ? v : (v && v.message) || JSON.stringify(v)).join(' '); if (/error|fail|hls|radio|station|reject|denied|unsupported|keySystem/i.test(m)) post({ev:'log', msg:'   mk.'+k+' '+m.slice(0,260)}); } catch(e) {} o.apply(console, x); }; } }
+(async () => {
+  try {
+    const t = performance.now();
+    const base = { developerToken: '__TOKEN__', app: { name: 'Presto', version: '1.0', build: '0.0.1' } };
+    let music;
+    if (MODE === 'apple') {
+      const sg = await import('__SG__'); sg.setupMusicKitGlobal();
+      const mk = await import('__MK__');
+      window.MK = mk;
+      music = await mk.configure({ ...base, ...OPTS });
+      if (!window.MusicKit) window.MusicKit = globalThis.MusicKit || mk;
+    } else {
+      await new Promise((res, rej) => { document.addEventListener('musickitloaded', res, {once: true}); const s = document.createElement('script'); s.src = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js'; s.async = true; s.onerror = () => rej(new Error('no carga musickit.js')); document.head.appendChild(s); });
+      music = await MusicKit.configure({ ...base, ...OPTS });
+    }
+    window.music = music;
+    post({ev:'ready', v: (window.MusicKit && MusicKit.version) || '?', auth: music.isAuthorized, sf: music.storefrontId || '', ms: Math.round(performance.now() - t)});
+  } catch (e) { post({ev:'log', msg:'FALLO AL ARRANCAR EL MOTOR: ' + String(e && (e.stack || e)).slice(0, 500)}); post({ev:'ready', v:'FALLO', auth:false, sf:'', ms:0}); }
+})();
+</script></head><body></body></html>
