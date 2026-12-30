@@ -1,0 +1,363 @@
+import Foundation
+import LibrarySync
+import LibraryTestSupport
+import MusicAPI
+import PrestoUI
+import Store
+import Testing
+@testable import AppCore
+
+private typealias FakeLibrary = LibraryTestSupport.FakeAppleMusic
+
+/// La app con su biblioteca local. La sincronización habla con `music`; las pantallas que aún salen de
+/// la API, con `api`, que por defecto no tiene red: lo que se vea entonces solo puede venir de SQLite.
+@MainActor
+private final class Fixture {
+    let store: LocalStore
+    let music: FakeLibrary
+    let tokens = UserTokenWatch()
+    let service: LibraryService
+    let pages: LivePageSource
+    let access: APIAccess
+
+    init(_ content: FakeLibrary.Content = .small(), store: LocalStore = .inMemory(), window: Duration = .milliseconds(20), api: StubServer = StubServer { _, _ in .offline }) throws {
+        self.store = store
+        music = FakeLibrary(content)
+        try store.state.set(testContext, for: .apiContext)
+        access = makeAccess(api, store: store)
+        service = LibraryService(store: store.library, transport: music, tokens: tokens, window: window)
+        pages = LivePageSource(access: access, cache: store.responses, library: service)
+    }
+
+    /// Lee la biblioteca entera sin pasar por la app, como si fuera de otro arranque.
+    func synced() async throws -> Self {
+        try await LibrarySynchronizer(library: store.library, transport: music).sync()
+        _ = music.takeRequests()
+        return self
+    }
+
+    func sync() async throws {
+        service.start()
+        let service = service
+        let ended = await eventually { await service.lastSync != nil }
+        #expect(ended)
+        #expect(service.lastSync?.outcome == .finished)
+    }
+}
+
+private func day(_ day: Int) -> Date { Date(timeIntervalSince1970: Double(day) * 86_400) }
+
+private func stationID(_ account: String) -> String { "ra.u-\(account)" }
+
+@MainActor
+@Suite struct LibraryPagesTests {
+    @Test func firstFrameComesFromTheLocalLibraryWithoutNetwork() async throws {
+        let fixture = try await Fixture().synced()
+        let pages = fixture.pages
+
+        let albums = try #require(pages.cachedState(for: .libraryAlbums))
+        #expect(albums.content?.cardTitles.count == 100 && albums.isRefreshing, "las 100 primeras; faltan 20")
+        #expect(pages.cachedState(for: .libraryArtists)?.content?.cardTitles.count == 30)
+        guard case .grid(_, let artists) = pages.cachedState(for: .libraryArtists)?.content else { Issue.record("Artistas no es una rejilla"); return }
+        #expect(artists[0].shape == .circle && artists[0].artwork != nil)
+        #expect(artists[0].route == .artist(id: artists[0].id, library: true))
+        #expect(pages.cachedState(for: .recentlyAdded)?.content?.cardTitles.count == 100)
+        guard case .detail(let header, let tracks, _) = pages.cachedState(for: .album(id: "l.a7", library: true))?.content else { Issue.record("Falta el álbum"); return }
+        #expect(header.title == "Álbum 7" && header.subtitle == "Artista 7" && header.caption == "Pop · 2020")
+        #expect(header.description == "Reseña de Álbum 7", "la reseña viene del catálogo, sin etiquetas")
+        #expect(header.artwork?.backgroundHex == "102030" && header.footnote != nil)
+        #expect(tracks.count == 3)
+        #expect(tracks.allSatisfy { $0.number == 1 && $0.artwork == nil && $0.isPlayable })
+        #expect(fixture.music.requestCount == 0)
+    }
+
+    @Test func longListsPaintTheFirstHundredAndBringTheRestWithoutMovingThem() async throws {
+        let fixture = try await Fixture().synced()
+        let first = try #require(fixture.pages.cachedState(for: .librarySongs)?.content)
+        #expect(first.trackTitles.count == 100)
+
+        let states = await collect(fixture.pages.states(for: .librarySongs)) { !$0.isRefreshing }
+        let whole = try #require(states.last?.content)
+        #expect(whole.trackTitles.count == 250)
+        #expect(Array(whole.trackTitles.prefix(100)) == first.trackTitles)
+        let saved = try fixture.store.library.songs(by: .title).map(\.title)
+        #expect(whole.trackTitles == saved)
+        // Al volver está entera, para poder recuperar el punto por el que se iba.
+        #expect(fixture.pages.cachedState(for: .librarySongs)?.content == whole)
+    }
+
+    @Test func recentlyAddedMixesAlbumsAndPlaylistsByDate() async throws {
+        let store = LocalStore.inMemory()
+        try await store.library.write { transaction in
+            try transaction.save([LibraryAlbumRecord(id: "l.1", title: "Antiguo", artist: "A", dateAdded: day(1)), LibraryAlbumRecord(id: "l.3", title: "Nuevo", artist: "A", dateAdded: day(3))])
+            try transaction.save([LibraryPlaylistRecord(id: "p.2", name: "Lista", dateAdded: day(2)), LibraryPlaylistRecord(id: "p.0", name: "Sin fecha")])
+            for kind in [LibraryKind.albums, .playlists] { try transaction.updateSyncState(kind) { $0.isComplete = true } }
+        }
+        let fixture = try Fixture(store: store)
+        guard case .grid(_, let cards) = fixture.pages.cachedState(for: .recentlyAdded)?.content else { Issue.record("No es una rejilla"); return }
+        #expect(cards.map(\.title) == ["Nuevo", "Lista", "Antiguo", "Sin fecha"])
+        #expect(cards[1].route == .playlist(id: "p.2", library: true))
+    }
+
+    @Test func pagesRefreshWhenTheSyncFindsChanges() async throws {
+        let fixture = try await Fixture().synced()
+        let states = fixture.pages.states(for: .libraryAlbums)
+        fixture.music.change { $0.addAlbum(7_777, songs: 2) }
+        try await fixture.sync()
+        let seen = await collect(states) { $0.content?.cardTitles.contains("Álbum 7777") == true }
+        #expect(seen.last?.content?.cardTitles.count == 121)
+        #expect(seen.last?.isRefreshing == false)
+    }
+
+    @Test func aFullReadDoesNotRepaintOncePerPage() async throws {
+        // 31 páginas de canciones: con los avisos agrupados, las pantallas se enteran unas pocas veces.
+        let fixture = try Fixture(.realSize, window: .milliseconds(200))
+        let deliveries = Shared(0)
+        let forward = fixture.service.onChange
+        fixture.service.onChange = { changes in
+            deliveries.withLock { $0 += 1 }
+            forward?(changes)
+        }
+        let start = ContinuousClock.now
+        try await fixture.sync()
+        try await Task.sleep(for: .milliseconds(300))
+        let elapsed = start.duration(to: .now)
+        let count = deliveries.withLock { $0 }
+        #expect(count > 0 && count <= Int(elapsed / .milliseconds(200)) + 1)
+        #expect(fixture.service.lastSync?.requests == 129)
+        #expect(fixture.service.lastSync?.isInitial == true)
+    }
+
+    // MARK: Primer arranque
+
+    /// API con una lista de álbumes de una página, un álbum con pistas y un artista.
+    private static let api = StubServer { url, _ in
+        switch url.path {
+        case "/v1/me/library/albums": .json(Sample.page([Sample.album("l.api")], total: 1))
+        case "/v1/me/library/albums/l.a0": .json(Sample.page([Sample.album("l.a0", name: "Desde la API", relationships: ["tracks": ["data": [Sample.song("i.api")]]])]))
+        case "/v1/me/library/artists/r.0": .json(Sample.page([["id": "r.0", "type": "library-artists", "attributes": ["name": "Artista API"], "relationships": ["albums": ["data": [Sample.album("l.api")]]]]]))
+        case "/v1/me/library/playlist-folders/p.playlistsroot/children": .json(Sample.page([Sample.playlist("p.api", name: "De la API")]))
+        case "/v1/me/library/playlists/p.1": .json(Sample.page([Sample.playlist("p.1", name: "Corta", relationships: ["tracks": ["data": [Sample.song("i.api")]]])]))
+        default: .offline
+        }
+    }
+
+    @Test func withNothingSavedPagesComeFromTheAPIUntilTheListIsWhole() async throws {
+        let fixture = try Fixture(api: Self.api)
+        #expect(fixture.pages.cachedState(for: .libraryAlbums)?.content == nil)
+        let stream = fixture.pages.states(for: .libraryAlbums)
+        #expect(await eventually { await fixture.pages.cachedState(for: .libraryAlbums)?.content?.cardTitles == ["Álbum l.api"] })
+
+        // La lectura inicial guarda la primera página y se queda ahí: media lista no se enseña.
+        fixture.music.intercept { request, _ in
+            if request.contains("library/albums?"), request.contains("offset=") { throw MusicAPIError.transport(URLError(.notConnectedToInternet)) }
+            return nil
+        }
+        fixture.service.start()
+        #expect(await eventually { await fixture.service.lastSync?.outcome == .failed })
+        #expect(try fixture.store.library.count(of: .albums(.title)) == 100)
+        #expect(fixture.pages.cachedState(for: .libraryAlbums)?.content?.cardTitles == ["Álbum l.api"])
+
+        // Cuando termina, la misma página abierta pasa a la biblioteca local.
+        fixture.music.intercept(nil)
+        fixture.service.stop()
+        fixture.service.start()
+        let states = await collect(stream) { $0.content?.cardTitles.count == 120 }
+        #expect(states.last?.content?.cardTitles.count == 120)
+        #expect(states.allSatisfy { state in
+            let count = state.content?.cardTitles.count ?? 1
+            return count == 1 || count == 120
+        })
+    }
+
+    @Test func sidebarStartsWithTheAPIAndMovesToTheLocalLibrary() async throws {
+        var content = FakeLibrary.Content.small()
+        content.folders = ["p.playlistsroot": [.playlist("p.3"), .folder("f.1", "Carpeta")], "f.1": [.playlist("p.2"), .playlist("p.1")]]
+        let fixture = try Fixture(content, api: Self.api)
+        let stream = fixture.pages.sidebarPlaylists()
+        let fromAPI = await collect(stream) { !$0.isEmpty }
+        #expect(fromAPI.last?.map(\.name) == ["De la API"])
+
+        let second = fixture.pages.sidebarPlaylists()
+        try await fixture.sync()
+        let tree = try #require(await collect(second) { $0.count == 2 }.last)
+        #expect(tree.map(\.name) == ["Vacía", "Carpeta"])
+        #expect(tree[1].route == nil)
+        #expect(tree[1].children.map(\.name) == ["Larga", "Corta"])
+        #expect(tree[1].children[0].route == .playlist(id: "p.2", library: true))
+        // En el siguiente arranque sale de la biblioteca a la primera.
+        let relaunched = await collect(fixture.pages.sidebarPlaylists()) { _ in true }
+        #expect(relaunched.first == tree)
+    }
+
+    @Test func anAlbumWhoseTracksHaveNotArrivedIsAskedToTheAPI() async throws {
+        let fixture = try Fixture(api: Self.api)
+        // Álbumes guardados; las canciones fallan.
+        fixture.music.intercept { request, _ in
+            if request.contains("library/songs?") { throw MusicAPIError.transport(URLError(.notConnectedToInternet)) }
+            return nil
+        }
+        fixture.service.start()
+        #expect(await eventually { await fixture.service.lastSync?.outcome == .failed })
+        #expect(try fixture.store.library.album(id: "l.a0") != nil)
+
+        let route = Route.album(id: "l.a0", library: true)
+        let stream = fixture.pages.states(for: route)
+        #expect(await eventually { await fixture.pages.cachedState(for: route)?.content?.trackTitles == ["Canción i.api"] })
+
+        fixture.music.intercept(nil)
+        fixture.service.stop()
+        fixture.service.start()
+        let states = await collect(stream) { $0.content?.trackTitles.count == 3 }
+        #expect(states.last?.content?.trackTitles.count == 3)
+        #expect(states.allSatisfy { $0.content?.trackTitles.isEmpty != true }, "nunca se enseña vacío")
+    }
+
+    // MARK: Playlists
+
+    @Test func openingAPlaylistShowsTheSavedOneAndBringsItUpToDate() async throws {
+        let fixture = try await Fixture().synced()
+        let route = Route.playlist(id: "p.2", library: true)
+        guard case .detail(let header, let rows, _) = fixture.pages.cachedState(for: route)?.content else { Issue.record("Falta la playlist"); return }
+        #expect(header.subtitle == "Quien la firma" && header.footnote == nil && rows.count == 100, "con parte de las pistas no se dice cuánto dura")
+
+        fixture.music.change { $0.edit(playlist: "p.2") { $0.tracks.removeFirst(30) } }
+        let states = await collect(fixture.pages.states(for: route)) { $0.content?.trackTitles.count == 200 }
+        #expect(states.last?.content?.trackTitles.count == 200)
+        #expect(fixture.music.takeRequests().first == "/v1/me/library/playlists/p.2?include=catalog,tracks")
+
+        // Volver enseguida no la comprueba otra vez.
+        _ = await collect(fixture.pages.states(for: route), timeout: .milliseconds(100)) { _ in false }
+        #expect(fixture.music.requestCount == 0)
+    }
+
+    @Test func aPlaylistWithoutTracksYetComesFromTheAPI() async throws {
+        let store = LocalStore.inMemory()
+        try await store.library.write { _ = try $0.save([LibraryPlaylistRecord(id: "p.1", name: "Corta")]) }
+        let fixture = try Fixture(store: store, api: Self.api)
+        let states = await collect(fixture.pages.states(for: .playlist(id: "p.1", library: true))) { $0.content != nil && !$0.isRefreshing }
+        #expect(states.last?.content?.trackTitles == ["Canción i.api"])
+    }
+
+    @Test func aFailedPlaylistCheckKeepsWhatIsSaved() async throws {
+        let fixture = try await Fixture().synced()
+        fixture.music.intercept { _, _ in throw MusicAPIError.transport(URLError(.notConnectedToInternet)) }
+        let states = await collect(fixture.pages.states(for: .playlist(id: "p.1", library: true)), timeout: .milliseconds(200)) { _ in false }
+        #expect(states.last?.content?.trackTitles.count == 4 && states.last?.errorMessage == nil)
+    }
+
+    // MARK: Artista
+
+    @Test func libraryArtistShowsTheirLibraryAlbums() async throws {
+        let fixture = try await Fixture().synced()
+        guard case .grid(let title, let cards) = fixture.pages.cachedState(for: .artist(id: "r.3", library: true))?.content else { Issue.record("Falta el artista"); return }
+        #expect(title == "Artista 3")
+        #expect(Set(cards.map(\.id)) == ["l.a3", "l.a33", "l.a63", "l.a93"])
+        #expect(cards.allSatisfy { $0.route == .album(id: $0.id, library: true) })
+    }
+
+    @Test func libraryArtistComesFromTheAPIBeforeTheFirstRead() async throws {
+        let fixture = try Fixture(api: Self.api)
+        let states = await collect(fixture.pages.states(for: .artist(id: "r.0", library: true))) { $0.content != nil && !$0.isRefreshing }
+        guard case .grid(let title, let cards) = states.last?.content else { Issue.record("Falta el artista"); return }
+        #expect(title == "Artista API")
+        #expect(cards.map(\.id) == ["l.api"])
+    }
+
+    // MARK: Búsqueda
+
+    @Test func searchReturnsWhatTheInterfacePaints() async throws {
+        let fixture = try await Fixture().synced()
+        let found = fixture.pages.searchLibrary("artista 3", limitPerKind: 5)
+        #expect(found.artists.first?.title == "Artista 3")
+        #expect(found.artists.first?.route == .artist(id: "r.3", library: true))
+        #expect(found.songs.count == 5)
+        // Las palabras pueden estar en columnas distintas: «Artista 5» en «Álbum 35» también vale.
+        #expect(found.songs.allSatisfy { "\($0.title) \($0.artist) \($0.album ?? "")".contains(/\b3/) })
+        #expect(found.songs.allSatisfy { $0.artwork != nil })
+        #expect(found.albums.allSatisfy { $0.route == .album(id: $0.id, library: true) })
+        #expect(fixture.pages.searchLibrary("LÁRG").playlists.map(\.route) == [.playlist(id: "p.2", library: true)])
+        #expect(fixture.pages.searchLibrary("").isEmpty && fixture.pages.searchLibrary("zzz").isEmpty)
+        #expect(fixture.music.requestCount == 0)
+    }
+}
+
+@MainActor
+@Suite struct LibraryAccountTests {
+    private func content(station: String?) -> FakeLibrary.Content {
+        var content = FakeLibrary.Content.small(songs: 20, albums: 10, artists: 5)
+        content.stationID = station
+        return content
+    }
+
+    @Test func onlyADigestOfTheAccountIsSaved() async throws {
+        let fixture = try Fixture(content(station: stationID("uno")))
+        try await fixture.sync()
+        let saved = try #require(try fixture.store.library.accountID())
+        #expect(saved == AccountIdentity.digest(stationID("uno")) && saved.count == 64 && !saved.contains("uno"))
+        #expect(fixture.music.takeRequests().first?.hasPrefix("/v1/me/recommendations") == true, "se pregunta antes de leer nada")
+    }
+
+    @Test func anotherAccountStartsFromScratch() async throws {
+        let store = LocalStore.inMemory()
+        let before = try Fixture(content(station: stationID("uno")), store: store)
+        try await before.sync()
+        before.service.stop()
+        try await store.responses.store(Data("{}".utf8), forKey: "/v1/me/recommendations?l=en-GB")
+        try await store.responses.store(Data("{}".utf8), forKey: "/v1/catalog/es/albums/1")
+
+        var other = content(station: stationID("dos"))
+        other.albums = [.init(id: "l.otro", title: "De la otra cuenta", artist: "Nadie")]
+        let after = try Fixture(other, store: store)
+        #expect(after.pages.cachedState(for: .libraryAlbums)?.content?.cardTitles.count == 10, "hasta preguntar se enseña lo guardado")
+        let states = after.pages.states(for: .libraryAlbums)
+        try await after.sync()
+        let seen = await collect(states) { $0.content?.cardTitles == ["De la otra cuenta"] }
+        #expect(seen.last?.content?.cardTitles == ["De la otra cuenta"])
+        #expect(try store.library.accountID() == AccountIdentity.digest(stationID("dos")))
+        #expect(after.service.lastSync?.isInitial == true)
+        #expect(try await store.responses.loadResponse(forKey: "/v1/me/recommendations?l=en-GB") == nil)
+        #expect(try await store.responses.loadResponse(forKey: "/v1/catalog/es/albums/1") != nil, "el catálogo no es de nadie")
+    }
+
+    @Test func startingOfflineKeepsTheLibrary() async throws {
+        let store = LocalStore.inMemory()
+        let before = try Fixture(content(station: stationID("uno")), store: store)
+        try await before.sync()
+        before.service.stop()
+
+        let after = try Fixture(content(station: stationID("uno")), store: store)
+        after.music.intercept { _, _ in throw MusicAPIError.transport(URLError(.notConnectedToInternet)) }
+        after.service.start()
+        #expect(await eventually { after.music.requestCount == 1 })
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(after.service.lastSync == nil && after.music.requestCount == 1, "sin saber de quién es no se sincroniza")
+        #expect(after.pages.cachedState(for: .libraryAlbums)?.content?.cardTitles.count == 10)
+        #expect(try store.library.accountID() == AccountIdentity.digest(stationID("uno")))
+    }
+
+    @Test func anAccountWithoutPersonalStationKeepsWhatIsThere() async throws {
+        let store = LocalStore.inMemory()
+        let before = try Fixture(content(station: stationID("uno")), store: store)
+        try await before.sync()
+        before.service.stop()
+        let after = try Fixture(content(station: nil), store: store)
+        try await after.sync()
+        #expect(after.service.lastSync?.isInitial == false && after.service.lastSync?.changedParts == 0)
+        #expect(try store.library.accountID() == AccountIdentity.digest(stationID("uno")))
+    }
+
+    @Test func theAccountIsAskedOncePerLaunchAndAgainIfTheSystemChangesToken() async throws {
+        let fixture = try Fixture(content(station: stationID("uno")))
+        fixture.tokens.note("primero")
+        try await fixture.service.verifyAccount()
+        fixture.tokens.note("primero")
+        try await fixture.service.verifyAccount()
+        #expect(fixture.music.requestCount == 1)
+        fixture.tokens.note("segundo")
+        fixture.music.change { $0.stationID = stationID("dos") }
+        try await fixture.service.verifyAccount()
+        #expect(fixture.music.requestCount == 2)
+        #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("dos")))
+    }
+}

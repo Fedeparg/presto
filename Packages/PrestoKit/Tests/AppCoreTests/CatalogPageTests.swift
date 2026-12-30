@@ -148,7 +148,9 @@ import Testing
     }
 
     @Test func libraryArtistIsResolvedToTheCatalogFirst() throws {
-        let recipe = try #require(Recipes.recipe(for: .artist(id: "r.abc", library: true)) as? ArtistRecipe)
+        // La ruta de un artista de biblioteca enseña sus álbumes de la biblioteca; esta receta
+        // queda para llevarlo desde ahí a su página del catálogo.
+        let recipe = ArtistRecipe(id: "r.abc", isLibrary: true, freshness: .zero)
         let (output, keys) = try run(recipe) { try fixture($0.contains("/me/library/") ? "me-library-artist-catalog" : "artist-detail") }
         #expect(keys.count == 2)
         #expect(keys[0] == "/v1/me/library/artists/r.abc/catalog?l=en-GB")

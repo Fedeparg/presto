@@ -55,9 +55,35 @@ if warm.get("screenLocked"):
     row[2] += " 🔒"
 
 print("| " + " | ".join(row) + " |")
+
+
+def sync_text(run):
+    sync = run.get("sync")
+    if not sync:
+        return "sin terminar"
+    kind = "lectura inicial" if sync["isInitial"] else "comprobación"
+    counts = ", ".join(f"{sync[key]} {name}" for key, name in [
+        ("albums", "álbumes"), ("songs", "canciones"), ("artists", "artistas"), ("playlists", "playlists"), ("playlistTracks", "pistas de playlist")])
+    return f"{kind} ({sync['outcome']}): {sync['ms'] / 1000:.1f} s, {sync['requests']} peticiones; {counts}"
+
+
+def library_reads(run):
+    """Mediana de las lecturas de SQLite de cada pantalla: la primera parte y la lista entera."""
+    groups = {}
+    for read in run.get("libraryReads", []):
+        groups.setdefault(read["detail"], []).append(read["ms"])
+    return {detail: round(statistics.median(values), 2) for detail, values in sorted(groups.items())}
+
+
+print("Sincronización:")
+for name, run in runs.items():
+    print(f"  {name}: {sync_text(run)}")
+print("Lecturas de la biblioteca local (con-cache-2, ms):")
+for detail, value in library_reads(warm).items():
+    print(f"  {detail}: {value}")
 if os.environ.get("PRESTO_MEASURE_DRY") == "1":
     # Solo mirar: no se apunta nada en docs/.
-    print(json.dumps({name: {"launch": run["launch"], "memoryAfterLaunch": run.get("memoryAfterLaunch"), "memoryAfterNavigation": run.get("memoryAfterNavigation"), "memoryAfterPurge": run.get("memoryAfterPurge"), "steps": run["steps"], "cacheReads": run["cacheReads"]} for name, run in runs.items()}, indent=1, ensure_ascii=False))
+    print(json.dumps({name: {"launch": run["launch"], "sync": run.get("sync"), "libraryReads": library_reads(run), "memoryAfterLaunch": run.get("memoryAfterLaunch"), "memoryAfterNavigation": run.get("memoryAfterNavigation"), "memoryAfterPurge": run.get("memoryAfterPurge"), "steps": run["steps"], "cacheReads": run["cacheReads"]} for name, run in runs.items()}, indent=1, ensure_ascii=False))
     sys.exit(0)
 
 log = root / "docs" / "MEDICIONES.md"

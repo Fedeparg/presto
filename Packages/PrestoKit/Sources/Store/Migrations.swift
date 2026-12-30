@@ -2,24 +2,8 @@ import GRDB
 
 /// Historia del esquema de la base de datos.
 ///
-/// Para añadir tablas (la biblioteca de la fase 3, por ejemplo) se registra una migración
-/// nueva AL FINAL, sin tocar las anteriores: GRDB apunta en cada fichero cuáles se han
-/// aplicado y solo ejecuta las que faltan.
-///
-///     migrator.registerMigration("v2-library") { db in
-///         try db.create(table: "librarySong") { t in
-///             t.primaryKey("id", .text)
-///             t.column("title", .text).notNull()
-///             t.column("artistName", .text).notNull()
-///         }
-///         // Índice de búsqueda que se mantiene solo, con disparadores, a partir de la tabla.
-///         try db.create(virtualTable: "librarySongSearch", using: FTS5()) { t in
-///             t.synchronize(withTable: "librarySong")
-///             t.tokenizer = .unicode61()
-///             t.column("title")
-///             t.column("artistName")
-///         }
-///     }
+/// Para añadir tablas se registra una migración nueva AL FINAL, sin tocar las anteriores: GRDB
+/// apunta en cada fichero cuáles se han aplicado y solo ejecuta las que faltan.
 ///
 /// Las reglas son dos:
 /// - Una migración publicada no se edita ni se renombra. Si estaba mal, se corrige con otra.
@@ -53,6 +37,8 @@ enum Migrations {
                 ) WITHOUT ROWID;
                 """)
         }
+
+        migrator.registerMigration("v2-library", migrate: LibrarySchema.create)
 
         return migrator
     }

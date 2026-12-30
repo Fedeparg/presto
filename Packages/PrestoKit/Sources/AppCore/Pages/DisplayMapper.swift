@@ -150,7 +150,7 @@ enum DisplayMapper {
             .joined(separator: "\n")
     }
 
-    private static func footnote(_ rows: [TrackRow]) -> String? {
+    static func footnote(_ rows: [TrackRow]) -> String? {
         guard !rows.isEmpty else { return nil }
         return Strings.footnote(songs: rows.count, milliseconds: rows.reduce(0) { $0 + ($1.durationMs ?? 0) })
     }

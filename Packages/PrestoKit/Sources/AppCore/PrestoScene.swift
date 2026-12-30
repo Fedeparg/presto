@@ -82,6 +82,7 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        AppEnvironment.shared.library.stop()
         // Lo último que se cambió (ancho de la barra lateral, tienda) aún puede estar solo en memoria.
         try? AppEnvironment.shared.store.flushBlocking()
     }

@@ -222,6 +222,12 @@ func makeAccess(_ server: StubServer, store: LocalStore, preferredLanguages: [St
     APIAccess(state: store.state, preferredLanguages: preferredLanguages) { makeClient(server, context: $0) }
 }
 
+/// Biblioteca local que se lee de la misma API de mentira. No sincroniza hasta que se le pide.
+@MainActor
+func makeLibrary(_ store: LocalStore, access: APIAccess) -> LibraryService {
+    LibraryService(store: store.library, transport: AppLibraryTransport(access: access))
+}
+
 /// Valor compartido entre el test y el servidor de mentira.
 final class Shared<Value: Sendable>: Sendable {
     private let storage: Mutex<Value>

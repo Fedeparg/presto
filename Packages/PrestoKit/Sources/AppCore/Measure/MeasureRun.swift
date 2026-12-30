@@ -28,6 +28,8 @@ enum MeasureRun {
             /// `retained` (seguía en memoria), `cache` (leída del disco) o `waited` (hubo que esperar a la red).
             var origin: String
             var paintMs: Double
+            /// Segundos desde que nació el proceso.
+            var at: Double
         }
 
         struct Timing: Codable {
@@ -42,10 +44,29 @@ enum MeasureRun {
             var totalMB: Double
         }
 
+        /// Sincronización de la biblioteca: tiempos y recuentos, sin nada que diga qué hay en ella.
+        struct Sync: Codable {
+            /// Es la lectura inicial, o la continuación de una que se quedó a medias.
+            var isInitial: Bool
+            var outcome: String
+            var ms: Double
+            var requests: Int
+            /// Desde que nace el proceso hasta que acaba.
+            var finishedAtMs: Double
+            var albums = 0
+            var songs = 0
+            var artists = 0
+            var playlists = 0
+            var playlistTracks = 0
+        }
+
         var launch = Launch()
         var steps: [Step] = []
         /// Lecturas de página desde la caché en disco (decodificación incluida).
         var cacheReads: [Timing] = []
+        /// Lecturas de página desde la biblioteca local, con la traducción a lo que se pinta incluida.
+        var libraryReads: [Timing] = []
+        var sync: Sync?
         /// Cargas completas de página desde la red.
         var networkLoads: [Timing] = []
         var apiRequestCount = 0
@@ -58,6 +79,8 @@ enum MeasureRun {
     }
 
     static func run(output: URL) async -> Never {
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Medición")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         var report = Report()
         report.screenLocked = PrestoAppDelegate.isScreenLocked
         // Por si algo se queda colgado: el guion de medición no debe dejar la app abierta.
@@ -66,6 +89,7 @@ enum MeasureRun {
             exit(2)
         }
 
+        let samples = SampleLog()
         guard await waitForPaint(after: 0, timeout: .seconds(30)) != nil else {
             report.notes.append("La primera página no llegó a pintarse en 30 s.")
             finish(report, output: output, code: 1)
@@ -91,16 +115,20 @@ enum MeasureRun {
             report.notes.append("No había álbumes en la biblioteca: sin medir la página de álbum.")
         }
         await settle()
+        // La lectura inicial dura unos 30 s y el recorrido se hace a la vez, como le pasaría a alguien.
+        report.sync = await waitForSync(timeout: .seconds(120))
+        if report.sync == nil { report.notes.append("La sincronización de la biblioteca no terminó en 120 s.") }
         report.memoryAfterNavigation = memory()
 
         ArtworkPipeline.purgeMemoryCache()
         try? await Task.sleep(for: .milliseconds(500))
         report.memoryAfterPurge = memory()
 
-        let samples = Metrics.recent
-        report.cacheReads = samples.filter { $0.name == "page.fromCache" }.map { .init(name: $0.name, detail: anonymous($0.detail), ms: $0.milliseconds) }
-        report.networkLoads = samples.filter { $0.name == "page.fromNetwork" || $0.name == "sidebar.fromNetwork" }.map { .init(name: $0.name, detail: anonymous($0.detail), ms: $0.milliseconds) }
-        let requests = samples.filter { $0.name == "api.request" }.map(\.milliseconds).sorted()
+        let all = samples.finish()
+        report.libraryReads = all.filter { $0.name == "page.fromLibrary" }.map { .init(name: $0.name, detail: anonymous($0.detail), ms: $0.milliseconds) }
+        report.cacheReads = all.filter { $0.name == "page.fromCache" }.map { .init(name: $0.name, detail: anonymous($0.detail), ms: $0.milliseconds) }
+        report.networkLoads = all.filter { $0.name == "page.fromNetwork" || $0.name == "sidebar.fromNetwork" }.map { .init(name: $0.name, detail: anonymous($0.detail), ms: $0.milliseconds) }
+        let requests = all.filter { $0.name == "api.request" }.map(\.milliseconds).sorted()
         report.apiRequestCount = requests.count
         report.apiRequestMedianMs = requests.isEmpty ? nil : requests[requests.count / 2]
         finish(report, output: output, code: 0)
@@ -121,7 +149,7 @@ enum MeasureRun {
         }
         // El detalle de la medida es «ruta · origen».
         let origin = paint.detail.split(separator: " · ").last.map(String.init) ?? ""
-        report.steps.append(.init(action: action, route: Self.anonymous(route), origin: origin, paintMs: paint.milliseconds))
+        report.steps.append(.init(action: action, route: Self.anonymous(route), origin: origin, paintMs: paint.milliseconds, at: AppBootstrap.millisecondsSinceProcessStart() / 1000))
         try? await Task.sleep(for: .milliseconds(150))
     }
 
@@ -144,21 +172,45 @@ enum MeasureRun {
         return nil
     }
 
-    /// Espera a que no quede ninguna carga de red en marcha (ninguna medida nueva durante un rato).
+    /// Espera a que no quede ninguna página cargando y no haya medidas nuevas durante un rato. Las de
+    /// la sincronización no cuentan: va en segundo plano.
     private static func settle(quiet: Duration = .milliseconds(1500), timeout: Duration = .seconds(60)) async {
         let start = ContinuousClock.now
-        var last = Metrics.recent.last?.id ?? 0
+        func latest() -> UInt64 {
+            Metrics.recent.last { sample in !["library.", "api.", "music.", "page.fromLibrary"].contains { sample.name.hasPrefix($0) } }?.id ?? 0
+        }
+        var last = latest()
         var lastChange = ContinuousClock.now
         while start.duration(to: .now) < timeout {
             try? await Task.sleep(for: .milliseconds(100))
-            let current = Metrics.recent.last?.id ?? 0
-            if current != last {
+            let current = latest()
+            if current != last || AppEnvironment.shared.pages.isLoading {
                 last = current
                 lastChange = .now
             } else if lastChange.duration(to: .now) >= quiet {
                 return
             }
         }
+    }
+
+    private static func waitForSync(timeout: Duration) async -> Report.Sync? {
+        let library = AppEnvironment.shared.library
+        let start = ContinuousClock.now
+        while start.duration(to: .now) < timeout {
+            guard let last = library.lastSync else {
+                try? await Task.sleep(for: .milliseconds(50))
+                continue
+            }
+            var sync = Report.Sync(isInitial: last.isInitial, outcome: last.outcome.rawValue, ms: last.milliseconds, requests: last.requests, finishedAtMs: last.finishedAt)
+            sync.albums = (try? library.store.count(of: .albums(.title))) ?? 0
+            sync.songs = (try? library.store.count(of: .songs(.title))) ?? 0
+            sync.artists = (try? library.store.count(of: .artists)) ?? 0
+            let playlists = (try? library.store.recentlyAddedPlaylists(limit: .max)) ?? []
+            sync.playlists = playlists.count
+            sync.playlistTracks = playlists.reduce(0) { $0 + ($1.trackCount ?? 0) }
+            return sync
+        }
+        return nil
     }
 
     // MARK: Lecturas
@@ -179,6 +231,34 @@ enum MeasureRun {
     private static func memory() -> Report.Memory {
         let reading = MemoryProbe.read()
         return .init(appMB: reading.appMB, audioServiceMB: reading.audioServiceMB, totalMB: reading.totalMB)
+    }
+
+    /// Copia de todas las medidas. `Metrics` solo recuerda las 300 últimas y la lectura inicial de la
+    /// biblioteca hace más del doble.
+    @MainActor
+    private final class SampleLog {
+        private var samples: [Metrics.Sample] = []
+        private var task: Task<Void, Never>?
+
+        init() {
+            task = Task { [weak self] in
+                while !Task.isCancelled {
+                    self?.collect()
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+            }
+        }
+
+        func finish() -> [Metrics.Sample] {
+            task?.cancel()
+            collect()
+            return samples
+        }
+
+        private func collect() {
+            let last = samples.last?.id ?? 0
+            samples += Metrics.recent.filter { $0.id > last }
+        }
     }
 
     private static func finish(_ report: Report, output: URL, code: Int32) -> Never {

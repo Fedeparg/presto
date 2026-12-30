@@ -30,7 +30,8 @@ private func catalogServer(account: Bool = true, fails: @escaping @Sendable (URL
 @Suite struct CatalogLoadingTests {
     private func makeSource(_ server: StubServer, _ store: LocalStore) throws -> LivePageSource {
         try store.state.set(testContext, for: .apiContext)
-        return LivePageSource(access: makeAccess(server, store: store), cache: store.responses)
+        let access = makeAccess(server, store: store)
+        return LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
     }
 
     private func load(_ route: Route, _ source: LivePageSource) async -> PageState? {
@@ -44,15 +45,15 @@ private func catalogServer(account: Bool = true, fails: @escaping @Sendable (URL
     @Test func pagesPaintFromDiskOnTheNextLaunch() async throws {
         let store = try LocalStore.temporary()
         let first = try makeSource(catalogServer(), store)
-        for route in [Route.browse, .radio, .artist(id: "r.1", library: true)] { #expect(await load(route, first)?.errorMessage == nil) }
-        // Novedades, tres de Radio y dos del artista de la biblioteca.
-        #expect(await entries(store, 6))
+        for route in [Route.browse, .radio, .artist(id: "9200001", library: false)] { #expect(await load(route, first)?.errorMessage == nil) }
+        // Novedades, tres de Radio y una del artista.
+        #expect(await entries(store, 5))
 
         let offline = catalogServer { _ in true }
         let second = try makeSource(offline, store)
         #expect(second.cachedState(for: .browse)?.content?.shelves.count == 8)
         #expect(second.cachedState(for: .radio)?.content?.shelves.map(\.id).contains("own-stations") == true)
-        #expect(second.cachedState(for: .artist(id: "r.1", library: true))?.content?.title == "ROSALÍA")
+        #expect(second.cachedState(for: .artist(id: "9200001", library: false))?.content?.title == "ROSALÍA")
         // Todo es reciente y está completo: no se pide nada.
         #expect(await load(.radio, second)?.errorMessage == nil)
         #expect(offline.received.isEmpty)

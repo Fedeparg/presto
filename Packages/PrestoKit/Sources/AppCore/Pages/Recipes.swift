@@ -64,8 +64,15 @@ enum Recipes {
             return editorial(.editorialBrowse, title: Strings.text("page.browse"), freshness: browseFreshness)
         case .radio:
             return RadioRecipe(freshness: radioFreshness, title: Strings.text("page.radio"))
-        case .artist(let id, let library):
-            return ArtistRecipe(id: id, isLibrary: library, freshness: catalogFreshness)
+        case .artist(let id, library: true):
+            // Un artista de la biblioteca enseña lo que hay suyo en la biblioteca, que es lo que
+            // sale de SQLite en cuanto está sincronizada. Esta receta solo se usa antes de eso.
+            // `ArtistRecipe` sabe llevarlo a su página del catálogo; falta decidir desde dónde.
+            return ListRecipe(first: .libraryArtist(id: id), freshness: libraryFreshness) { artists in
+                DisplayMapper.grid(artists.first?.albums?.data.map(Resource.album) ?? [], title: artists.first?.name ?? "")
+            }
+        case .artist(let id, library: false):
+            return ArtistRecipe(id: id, isLibrary: false, freshness: catalogFreshness)
         case .station:
             // Una emisora no tiene página: se reproduce. La ruta dice cuál es y `MediaCard.playable`, cómo.
             return placeholder(Strings.text("page.station"))
