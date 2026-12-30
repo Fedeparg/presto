@@ -208,6 +208,7 @@ enum L10n: String, CaseIterable {
     case nowPlayingMenu = "menu.nowPlayingSong"
     case newMenu = "menu.new"
     case playlistFromSelection = "menu.playlistFromSelection"
+    case nowPlaying = "dock.nowPlaying"
 
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }

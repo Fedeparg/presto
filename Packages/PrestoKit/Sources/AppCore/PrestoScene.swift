@@ -112,6 +112,9 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
         try? AppEnvironment.shared.store.flushBlocking()
     }
 
+    /// Lo que suena y sus botones, en el icono del Dock.
+    public func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { DockMenu.make(for: AppEnvironment.shared.player.bar) }
+
     /// Como en Música: cerrar la ventana no cierra la app ni para lo que suena.
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

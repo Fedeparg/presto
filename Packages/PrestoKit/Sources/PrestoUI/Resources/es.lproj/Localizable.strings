@@ -193,3 +193,4 @@
 "menu.nowPlayingSong" = "Canción que suena";
 "menu.new" = "Nueva";
 "menu.playlistFromSelection" = "Playlist a partir de la selección…";
+"dock.nowPlaying" = "Ahora suena";

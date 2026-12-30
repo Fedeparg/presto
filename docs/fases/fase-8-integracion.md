@@ -104,6 +104,7 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `MiniPlayer/WindowLevelSetter.swift` | Mantener el minirreproductor delante |
 | `Snapshot/WindowSnapshot.swift` | Las capturas |
 | `AppCore/PrestoScene.swift` (`PrestoAppDelegate`) | El delegado de la app: capturas y mediciones, cerrar la última ventana y volver a abrirla. `App/PrestoApp.swift` solo lo conecta |
+| `Support/DockMenu.swift` y `PrestoAppDelegate.applicationDockMenu` | El menú del icono en el Dock: SwiftUI no tiene con qué ponerlo |
 | `AppCore/Video/VideoCoordinator.swift` | Abrir la dirección de un vídeo fuera de Presto. Lo quita `trabajo/fase-8-arreglos-verificacion` (`3a997df`): esta fila sobra al fusionarla |
 | `AppCore/Measure/*` | Herramientas de medida: buscan la ventana, la minimizan y cambian de app. No corren en el uso normal |
 

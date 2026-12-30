@@ -172,4 +172,39 @@ struct MenuCommandsTests {
         root.newPlaylistFromSelection()
         #expect(root.editing.prompt == nil)
     }
+    // MARK: Menú del Dock
+
+    private func dock(_ now: NowPlaying?, log: @escaping @MainActor (String) -> Void = { _ in }) -> [NSMenuItem] {
+        DockMenu.make(for: player(now, log: log)).items.filter { !$0.isSeparatorItem }
+    }
+
+    @Test func elDockEnseñaLoQueSuenaYSusBotones() {
+        let items = dock(playing())
+        #expect(items.map(\.title) == [L10n.nowPlaying.text, "Faro", "Ana", L10n.pause.text, L10n.next.text, L10n.previous.text])
+        #expect(items.map(\.isEnabled) == [false, false, false, true, true, true])
+        #expect(dock(playing(isPlaying: false)).map(\.title).contains(L10n.play.text))
+    }
+
+    @Test func enElDockSeApagaLoQueNoSePuede() {
+        #expect(dock(nil).map(\.title) == [L10n.play.text, L10n.next.text, L10n.previous.text])
+        #expect(dock(nil).allSatisfy { !$0.isEnabled })
+        #expect(dock(playing(isLive: true)).suffix(3).map(\.isEnabled) == [true, false, false])
+    }
+
+    @Test func lasÓrdenesDelDockLleganAlReproductor() throws {
+        var log: [String] = []
+        let menu = DockMenu.make(for: player(playing()) { log.append($0) })
+        #expect(!menu.autoenablesItems)
+        for title in [L10n.pause, .next, .previous] {
+            let index = try #require(menu.items.firstIndex { $0.title == title.text })
+            menu.performActionForItem(at: index)
+        }
+        #expect(log == ["play", "next", "previous"])
+    }
+
+    @Test func unTítuloLargoSeAcortaEnElDock() {
+        let long = String(repeating: "a", count: 200)
+        #expect(DockMenu.shortened(long).count == DockMenu.maximumTitleLength && DockMenu.shortened(long).hasSuffix("…"))
+        #expect(DockMenu.shortened("Faro") == "Faro")
+    }
 }

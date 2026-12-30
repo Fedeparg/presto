@@ -193,3 +193,4 @@
 "menu.nowPlayingSong" = "Current Song";
 "menu.new" = "New";
 "menu.playlistFromSelection" = "Playlist from Selection…";
+"dock.nowPlaying" = "Now Playing";
