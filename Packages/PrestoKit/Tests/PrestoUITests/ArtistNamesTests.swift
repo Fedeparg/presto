@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import PrestoUI
 
@@ -13,6 +14,24 @@ struct ArtistNamesTests {
         #expect(parts("Ana y Eva", "Ana", "Eva") == ["Ana→Ana", " y ", "Eva→Eva"])
         #expect(parts("Eva, Ana y Los Faros en directo", "Ana", "los faros", "Eva") == ["Eva→Eva", ", ", "Ana→Ana", " y ", "Los Faros→los faros", " en directo"])
         #expect(parts("Ana y Eva", "Ana", "Otra") == ["Ana→Ana", " y Eva"])
+    }
+
+    /// Las comas van pegadas a la palabra anterior: no pueden quedarse solas en su línea.
+    @Test func laFirmaSeParteEnPalabras() {
+        let header = DetailHeader(title: "Disco", subtitle: "Ana Faro, Eva y Los 3", artists: ["Ana Faro", "Eva", "Los 3"].map { ArtistLink(name: $0, route: .artist(id: $0, library: false)) })
+        let words = SubtitleWord.split(header.subtitleParts)
+        #expect(words.map(\.text) == ["Ana\u{A0}", "Faro", ",\u{A0}", "Eva\u{A0}", "y\u{A0}", "Los\u{A0}", "3"])
+        #expect(words.map(\.isGlued) == [false, false, true, false, false, false, false])
+        #expect(words.map { $0.artist?.name } == ["Ana Faro", "Ana Faro", nil, "Eva", nil, "Los 3", "Los 3"])
+        #expect(words.map(\.isFirst) == [true, false, true, true, true, true, false])
+    }
+
+    @Test func lasPalabrasFluyenComoUnTexto() {
+        let sizes = [40, 40, 10, 50, 200].map { CGSize(width: $0, height: 20) }
+        let origins = WordFlow.origins(sizes: sizes, isGlued: [false, false, true, false, false], width: 85)
+        // La segunda cabría, pero no con la coma que lleva pegada.
+        #expect(origins == [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 20), CGPoint(x: 40, y: 20), CGPoint(x: 0, y: 40), CGPoint(x: 0, y: 60)])
+        #expect(WordFlow.origins(sizes: sizes, isGlued: Array(repeating: false, count: 5), width: .infinity).allSatisfy { $0.y == 0 })
     }
 
     /// Se anuncia el artista al que lleva, aunque el enlace sea la firma entera.

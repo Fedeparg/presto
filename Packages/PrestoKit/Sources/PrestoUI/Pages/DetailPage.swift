@@ -61,24 +61,57 @@ private struct HeaderSubtitle: View {
     let parts: [DetailHeader.SubtitlePart]
 
     var body: some View {
-        if parts.count < 2 {
-            content
-        } else {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 0) { content }.lineLimit(1)
-                VStack(alignment: .leading, spacing: 0) { content }
-            }
-        }
-    }
-
-    private var content: some View {
-        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+        if parts.count == 1, let part = parts.first {
             if let artist = part.artist {
                 HeaderLink(title: part.text, name: artist.name.isEmpty ? part.text : artist.name, route: artist.route)
             } else {
                 Text(verbatim: part.text)
             }
+        } else if !parts.isEmpty {
+            let words = SubtitleWord.split(parts)
+            WordFlow {
+                ForEach(words) { word in
+                    Group {
+                        if let artist = word.artist {
+                            HeaderWordLink(word: word, artist: artist, hovered: $hovered)
+                        } else {
+                            Text(verbatim: word.text)
+                        }
+                    }
+                    .layoutValue(key: WordFlow.IsGlued.self, value: word.isGlued)
+                }
+            }
         }
+    }
+
+    /// El artista con el ratón encima: se subrayan todas las palabras de su nombre.
+    @State private var hovered: Int?
+}
+
+/// Una palabra del nombre de un artista. Todas llevan a él, pero para el teclado y VoiceOver solo
+/// cuenta la primera: si no, un nombre de tres palabras serían tres enlaces.
+private struct HeaderWordLink: View {
+    let word: SubtitleWord
+    let artist: ArtistLink
+    @Binding var hovered: Int?
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
+        Button { root.open(artist.route) } label: {
+            Text(verbatim: word.text).underline(hovered == word.part).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(word.isFirst)
+        .pointerStyle(.link)
+        .onHover { inside in
+            if inside { hovered = word.part } else if hovered == word.part { hovered = nil }
+            root.prefetcher.hover(artist.route, isInside: inside)
+        }
+        .accessibilityLabel(L10n.goToArtist.text(artist.name))
+        .accessibilityInputLabels([Text(verbatim: artist.name), Text(verbatim: L10n.goToArtist.text(artist.name))])
+        .accessibilityAddTraits(.isLink)
+        .accessibilityHidden(!word.isFirst)
     }
 }
 
