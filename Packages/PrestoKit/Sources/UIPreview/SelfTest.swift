@@ -52,6 +52,7 @@ enum SelfTest {
 
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "sidebar" {
             await SidebarSelfTest.run(source: source, isActive: isActive)
+            await SidebarSelfTest.accessibility()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
@@ -152,6 +153,7 @@ enum SelfTest {
         ArtworkPipeline.purgeMemoryCache()
         await pause(300)
         print("Tras vaciar carátulas: \(Int(MemoryProbe.footprintMB())) MB")
+        await SidebarSelfTest.accessibility()
         finish()
     }
 
@@ -334,7 +336,7 @@ enum SelfTest {
 
     static func hover(x: CGFloat, y: CGFloat) { mouse(.mouseMoved, x, y) }
 
-    private static func keyEvent(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags) -> NSEvent? {
+    static func keyEvent(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) -> NSEvent? {
         NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
