@@ -582,6 +582,54 @@ struct PlayerEngineTests {
         #expect(engine.position > 60 && engine.position < 65)
     }
 
+    // MARK: Órdenes de fuera a mitad de una carga
+
+    /// Tecla multimedia o auriculares antes de que la orden se dé por buena.
+    @Test(arguments: [true, false]) func pausaExternaMientrasSeConfirma(isJump: Bool) async {
+        engine.play(tracks("ABC"))
+        if isJump {
+            await settle()
+            engine.skipToNext()
+        }
+        await clock.advance(milliseconds: 400)
+        #expect(engine.hasPendingOrder)
+        backend.clearLog()
+        backend.pause()
+        await clock.advance(by: .seconds(1))
+        #expect(engine.status == .paused)
+        await clock.advance(by: .seconds(15))
+        #expect(engine.status == .paused)
+        #expect(!backend.isPlaying, "no vuelve a sonar sola")
+        #expect(engine.lastError == nil, "ni es un error")
+        #expect(engine.currentTrack?.id == (isJump ? "B" : "A"))
+        #expect(!backend.log.contains { $0.hasPrefix("cola") || $0 == "play" })
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing)
+    }
+
+    @Test func siguienteExternoMientrasSeConfirmaUnaColaNueva() async {
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 400)
+        #expect(engine.hasPendingOrder)
+        backend.externalMove(to: 1)
+        await settle()
+        #expect(engine.lastError == nil, "antes, «no se puede reproducir»")
+        #expect(engine.currentTrack?.id == "B")
+        #expect(engine.status == .playing)
+        #expect(engine.queue.history.ids == "A")
+    }
+
+    /// Una canción de menos de un segundo se acaba antes de poder darla por buena.
+    @Test func unaPistaMuyCortaAcabaSinError() async {
+        engine.play([track("A", duration: 0.6)])
+        await clock.advance(milliseconds: 600)
+        backend.reachEnd()
+        await clock.advance(by: .seconds(1))
+        #expect(engine.status == .stopped)
+        #expect(engine.lastError == nil)
+    }
+
     @Test func pararVaciaLaCola() async {
         engine.play(tracks("AB"))
         await settle()

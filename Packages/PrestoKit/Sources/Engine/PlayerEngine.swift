@@ -86,6 +86,8 @@ public final class PlayerEngine {
     static let orderTimeout = 12.0
     /// Pasado este tiempo sin que el salto surta efecto, se carga la pista con una cola nueva.
     static let jumpTimeout = 1.5
+    /// Lo que tiene que durar una pausa a mitad de una orden para creérsela.
+    static let leavingTime = 0.5
     /// Segundos sin los que no da tiempo a comprobar que una pista suena: se acaba antes.
     static let unconfirmableTail = StartDetector.settleTime + 0.7
 
@@ -521,6 +523,8 @@ public final class PlayerEngine {
     /// Vigila el reloj hasta estar seguro de que la pista pedida suena.
     private func confirm(_ order: Order, metric: String, since start: ContinuousClock.Instant, title: String) async {
         var detector = StartDetector(base: order.base)
+        // Ha llegado a sonar en esta orden, y desde cuándo ha dejado de hacerlo.
+        var soundsSince: Double?, hasSounded = false, leftSince: Double?
         // Una cola nueva que tenía que empezar a mitad y ha empezado desde el principio.
         var fromStart = order.isFresh && order.base > 1 ? StartDetector(base: 0) : nil
         while self.order?.id == order.id, !Task.isCancelled {
@@ -535,7 +539,19 @@ public final class PlayerEngine {
             if isStation {
                 // Una emisora no tiene posición fiable: basta con que el sistema diga que suena.
                 if backend.isPlaying, backend.currentIndex != nil || backend.currentTitle != nil { return finish(order, metric, elapsed) }
+            } else if hasSounded, hasLeft(order) {
+                // Pausa o «siguiente» desde fuera (tecla multimedia, auriculares): manda quien lo ha
+                // pedido. Se espera un poco por si es el sistema, que aún está cargando.
+                leftSince = leftSince ?? elapsed
+                if elapsed - leftSince! > Self.leavingTime { return release(order, at: sample.position) }
             } else if let index = backend.currentIndex, index == order.index || !order.isJump {
+                leftSince = nil
+                if backend.isPlaying, index == order.index, backend.entryCount == window.slots.count {
+                    soundsSince = soundsSince ?? elapsed
+                    hasSounded = hasSounded || detector.hasAdvanced || elapsed - soundsSince! > 0.25
+                } else {
+                    soundsSince = nil
+                }
                 // En una cola nueva el sistema tarda en enseñar las entradas de alrededor, y
                 // mientras tanto la actual aparece en la posición 0.
                 if let sound = detector.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) {
@@ -552,7 +568,7 @@ public final class PlayerEngine {
                 if detector.hasAdvanced { orderPosition = sample.position }
                 if detector.hasAdvanced, status == .loading { status = .playing }
             }
-            if order.isJump, !detector.hasAdvanced, elapsed > Self.jumpTimeout,
+            if order.isJump, !hasSounded, !detector.hasAdvanced, elapsed > Self.jumpTimeout,
                backend.currentIndex != order.index || !backend.isPlaying {
                 Metrics.event("player.jumpFailed", order.name)
                 return startFresh(order.name + " (rehecha)", canRetry: false, from: order.base)
@@ -560,6 +576,29 @@ public final class PlayerEngine {
             if elapsed > Self.orderTimeout { return fail(.timedOut(title: title)) }
             try? await clock.sleep(for: .milliseconds(15))
         }
+    }
+
+    /// Lo pedido ya no suena, o el sistema está en otra pista de la misma ventana.
+    private func hasLeft(_ order: Order) -> Bool {
+        !backend.isPlaying || backend.entryCount == window.slots.count && backend.currentIndex != order.index
+    }
+
+    /// La orden se cumplió, pero antes de darla por buena alguien ha pausado o cambiado de pista
+    /// desde fuera. No es un error: se recoge como cualquier otro cambio.
+    private func release(_ order: Order, at position: TimeInterval) {
+        Metrics.event("player.released", order.name)
+        // De vuelta al segundo 0 y en pausa: la última pista, muy corta, ha acabado.
+        let hasEnded = !backend.isPlaying && orderPosition - position > 0.3 && queue.next(1).isEmpty
+        queue.markCurrentHeard()
+        cancelOrder()
+        status = .playing
+        if hasEnded { return finishQueue() }
+        if !backend.isPlaying, backend.currentIndex == window.index {
+            status = .paused
+            wantsToPlay = false
+        }
+        scheduleReconcile()
+        scheduleSync()
     }
 
     private func finish(_ order: Order, _ metric: String, _ seconds: Double) {
