@@ -108,6 +108,17 @@ extension LibraryTransaction {
         try db.execute(sql: """
             INSERT OR REPLACE INTO librarySync (kind, total, newestID, discrepancy, isComplete, needsRelist, checkedAt) VALUES (?, ?, ?, ?, ?, ?, ?)
             """, arguments: [kind.rawValue, state.total, state.newestID, state.discrepancy, state.isComplete, state.needsRelist, state.checkedAt?.timeIntervalSince1970])
+        // Las canciones guardadas son las que tiene Apple: ya se sabe si cada álbum está vacío.
+        if kind == .songs, state.isComplete, !state.needsRelist, state.storedCount + state.discrepancy == state.total { try settleAwaitedAlbums() }
+    }
+
+    /// Deja de esperar las canciones de los álbumes que ya las tienen y de los que siguen sin ellas
+    /// pasado el tiempo que las listas de Apple tardan en enterarse de un cambio.
+    private func settleAwaitedAlbums() throws {
+        try db.execute(sql: """
+            DELETE FROM libraryAwaitedAlbum WHERE since < ?
+            OR EXISTS (SELECT 1 FROM librarySong WHERE isInLibrary = 1 AND albumID = libraryAwaitedAlbum.id)
+            """, arguments: [Date().addingTimeInterval(-LibraryStore.confirmedEditLifetime).timeIntervalSince1970])
     }
 
     package func updateSyncState(_ kind: LibraryKind, _ change: (inout LibrarySyncState) -> Void) throws {

@@ -468,6 +468,22 @@ struct LibraryEditorTests {
 
     // MARK: Cuánto tarda
 
+    /// Añadir un álbum desde su tarjeta, sin haber abierto su página: no se conocen sus canciones.
+    @Test func unÁlbumAñadidoSinSusCancionesSigueALaVistaAlConfirmarse() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.reply("POST", #"{"data":[{"id":"l.nuevo","type":"library-albums"}]}"#)
+        fixture.writes.hold()
+        fixture.editor.add(LibraryAlbumRecord(id: "local.70", title: "Disco", artist: "Artista Nuevo", dateAdded: Date(), catalogID: "70"), songs: [])
+        #expect(try fixture.library.albums().map(\.id).contains("local.70"))
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(try fixture.library.albums().map(\.id).contains("l.nuevo"))
+        #expect(try fixture.library.membership(ofAlbum: .init(id: "70", catalogID: "70"))?.id == "l.nuevo")
+        // Una sincronización que aún no sabe nada de él no lo quita ni lo esconde.
+        _ = try await fixture.sync.sync()
+        #expect(try fixture.library.membership(ofAlbum: .init(id: "70", catalogID: "70"))?.id == "l.nuevo")
+    }
+
     /// Con una biblioteca del tamaño de la real y la base en disco. El tiempo es el que la orden
     /// ocupa el hilo principal: aplicar el cambio y encolar el envío.
     @Test func elCambioLocalCabeDeSobraEnUnFotograma() async throws {
