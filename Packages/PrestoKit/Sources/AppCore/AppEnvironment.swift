@@ -43,7 +43,7 @@ public final class AppEnvironment {
         let developerTokens = WebDeveloperTokenProvider(cacheFile: paths.developerToken)
         let tokenWatch = UserTokenWatch()
         let userTokens = WatchedUserTokens(base: SystemUserTokens(), watch: tokenWatch)
-        // Escribir en la biblioteca está apagado mientras no se pida expresamente.
+        // Escribir en la biblioteca viene encendido, menos cuando la app se maneja sola.
         let allowsWrites = LibraryEditor.writesAllowed(environment)
         access = APIAccess(state: store.state) { context in
             MusicAPIClient(developerTokens: developerTokens, userTokens: userTokens, storefront: context?.storefront, language: context?.language, allowsWrites: allowsWrites)

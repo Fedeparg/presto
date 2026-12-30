@@ -1,8 +1,9 @@
 import Foundation
 
 // Peticiones que cambian la biblioteca. Las formas salen de la documentación de la Apple Music API
-// y del JavaScript del cliente web de Apple Music. **Ninguna se ha ejecutado todavía contra la API
-// real**: antes de fiarse de una, hay que probarla.
+// y del JavaScript del cliente web de Apple Music. Se probaron contra la API real el 30-12-2026
+// (`docs/fases/fase-5-letras.md`), menos marcar como favorito algo que no sea una canción y lo que
+// toca a los vídeos: eso está **sin probar**.
 
 /// Tipos que se pueden añadir a la biblioteca, quitar de ella o marcar como favoritos. Los artistas,
 /// solo marcar: a la biblioteca llegan con su música.
