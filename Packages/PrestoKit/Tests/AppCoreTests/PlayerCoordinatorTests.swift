@@ -537,9 +537,19 @@ struct PlayerCoordinatorPreparationTests {
         try? await Task.sleep(for: .milliseconds(ms))
     }
 
+    /// Espera a que la preparación llegue al reproductor del sistema. Con todas las pruebas a la
+    /// vez el hilo principal va cargado y un tiempo fijo no basta.
+    private func prepared(timeout: Duration = .seconds(10)) async {
+        let deadline = ContinuousClock.now + timeout
+        while !backend.log.contains("preparar"), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        await settle(100)
+    }
+
     @Test func elRatonEncimaPreparaSinCambiarLaBarraNiLaCola() async {
         coordinator.prepare(rows("X")[0])
-        await settle()
+        await prepared()
         #expect(backend.log == ["cola X", "preparar"])
         #expect(coordinator.bar.nowPlaying == nil)
         #expect(coordinator.bar.queue.current == nil)
@@ -549,7 +559,7 @@ struct PlayerCoordinatorPreparationTests {
     @Test func pulsarLaPreparadaNoVuelveACargarLaCola() async {
         let page = PageContent.tracks(title: "Canciones", rows("WXYZ"))
         coordinator.prepare(rows("X")[0])
-        await settle()
+        await prepared()
         backend.clearLog()
         coordinator.play(rows("X")[0], in: page, routeName: "prueba")
         await settle()
@@ -563,7 +573,7 @@ struct PlayerCoordinatorPreparationTests {
             coordinator.prepare(row)
             try? await Task.sleep(for: .milliseconds(20))
         }
-        await settle()
+        await prepared()
         #expect(backend.log == ["cola P", "preparar"])
     }
 
@@ -573,7 +583,7 @@ struct PlayerCoordinatorPreparationTests {
         coordinator.prepare(all[0])
         coordinator.prepare(all[1])
         coordinator.cancelPreparation(of: all[0])
-        await settle()
+        await prepared()
         #expect(backend.log == ["cola B", "preparar"])
     }
 
