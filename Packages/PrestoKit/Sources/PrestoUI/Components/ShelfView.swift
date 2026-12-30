@@ -8,20 +8,34 @@ struct ShelfView: View {
 
     @Environment(\.pageLayout) private var layout
     @Environment(RootModel.self) private var root
+    @FocusState private var focusedItem: String?
 
     var body: some View {
         let _ = BodyCount.add("ShelfView")
+        let items = uniqueItems(shelf.items)
         VStack(alignment: .leading, spacing: 10) {
             header.padding(.horizontal, margin)
-            ShelfScroller(shelf: shelf, page: page, margin: margin, itemWidth: itemSize.width, spacing: spacing, height: rowHeight) {
-                ForEach(uniqueItems(shelf.items)) { item in
-                    switch shelf.style {
-                    case .cards: MediaCardView(card: item.value, side: layout.cardSide)
-                    case .largeCards: LargeCardView(card: item.value, size: itemSize)
+            ShelfScroller(shelf: shelf, page: page, margin: margin, itemWidth: itemSize.width, spacing: spacing, height: rowHeight) { direction in
+                // Con el teclado en una tarjeta, las flechas pasan a la de al lado.
+                guard let index = items.firstIndex(where: { $0.id == focusedItem }),
+                      let target = KeyboardStep.target(from: index, direction, columns: items.count, count: items.count) else { return nil }
+                // Un momento después: si estaba fuera de la vista, aún no existe.
+                Task { focusedItem = items[target].id }
+                return target
+            } content: {
+                ForEach(items) { item in
+                    Group {
+                        switch shelf.style {
+                        case .cards: MediaCardView(card: item.value, side: layout.cardSide)
+                        case .largeCards: LargeCardView(card: item.value, size: itemSize)
+                        }
                     }
+                    .focused($focusedItem, equals: item.id)
                 }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(shelf.title)
     }
 
     private var itemSize: CGSize {
@@ -68,6 +82,8 @@ private struct ShelfScroller<Content: View>: View {
     let itemWidth: CGFloat
     let spacing: CGFloat
     let height: CGFloat
+    /// Mueve el foco y devuelve la tarjeta que lo recibe.
+    let move: (MoveCommandDirection) -> Int?
     let content: Content
 
     @State private var position: ScrollPosition
@@ -77,13 +93,14 @@ private struct ShelfScroller<Content: View>: View {
 
     private struct Edges: Equatable { var canGoLeft: Bool; var canGoRight: Bool }
 
-    init(shelf: Shelf, page: PageModel, margin: CGFloat, itemWidth: CGFloat, spacing: CGFloat, height: CGFloat, @ViewBuilder content: () -> Content) {
+    init(shelf: Shelf, page: PageModel, margin: CGFloat, itemWidth: CGFloat, spacing: CGFloat, height: CGFloat, move: @escaping (MoveCommandDirection) -> Int?, @ViewBuilder content: () -> Content) {
         self.shelf = shelf
         self.page = page
         self.margin = margin
         self.itemWidth = itemWidth
         self.spacing = spacing
         self.height = height
+        self.move = move
         self.content = content()
         let offset = page.shelfOffsets[shelf.id] ?? 0
         _position = State(initialValue: offset > 0 ? ScrollPosition(x: offset) : ScrollPosition())
@@ -106,6 +123,14 @@ private struct ShelfScroller<Content: View>: View {
         .overlay(alignment: .leading) { arrow(.scrollLeft, symbol: "chevron.compact.left", direction: -1, isVisible: edges.canGoLeft) }
         .overlay(alignment: .trailing) { arrow(.scrollRight, symbol: "chevron.compact.right", direction: 1, isVisible: edges.canGoRight) }
         .onHover { isHovering = $0 }
+        .onMoveCommand { if let index = move($0) { reveal(index) } }
+    }
+
+    private func reveal(_ index: Int) {
+        let current = page.shelfOffsets[shelf.id] ?? 0
+        let target = KeyboardStep.offset(revealing: index, from: current, step: itemWidth + spacing, itemWidth: itemWidth, visibleWidth: page.viewportWidth - 2 * margin)
+        guard target != current else { return }
+        withAnimation(Motion.scroll(reduceMotion: reduceMotion)) { position.scrollTo(x: target) }
     }
 
     private func arrow(_ label: L10n, symbol: String, direction: CGFloat, isVisible: Bool) -> some View {

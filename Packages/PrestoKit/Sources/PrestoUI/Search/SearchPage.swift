@@ -44,6 +44,7 @@ struct SearchPage: View {
             focusField()
         }
         .onChange(of: search.focusRequest) { focusField() }
+        .modifier(SearchAnnouncements(search: search))
     }
 
     private func focusField() {
@@ -53,6 +54,22 @@ struct SearchPage: View {
         if isFieldFocused { isFieldFocused = false }
         // En la misma pasada en que aparece, el campo aún no puede recibir el foco.
         Task { isFieldFocused = true }
+    }
+}
+
+/// Lo que con VoiceOver no se sabría. Va aparte para no volver a evaluar la página con cada letra.
+private struct SearchAnnouncements: ViewModifier {
+    let search: SearchModel
+
+    func body(content: Content) -> some View {
+        content
+            // Las flechas mueven la selección sin sacar el teclado del campo.
+            .onChange(of: search.selectedTitle) { _, title in
+                if let title { AccessibilityNotification.Announcement(title).post() }
+            }
+            .onChange(of: search.hasNoResults) { _, isEmpty in
+                if isEmpty { AccessibilityNotification.Announcement(L10n.searchNoResults.text(search.text)).post() }
+            }
     }
 }
 
@@ -211,26 +228,14 @@ private struct SearchRow: View {
     private var isTerm: Bool { if case .suggestion(.term) = item { true } else { false } }
     private var height: CGFloat { isTerm ? 28 : 42 }
 
-    private var card: MediaCard? {
-        switch item {
-        case .suggestion(.item(let card)), .libraryCard(let card): card
-        default: nil
-        }
-    }
+    private var card: MediaCard? { item.card }
 
     private var title: String {
-        switch item {
-        case .suggestion(.term(_, let display)): display
-        case .librarySong(let track): track.title
-        default: card?.title ?? ""
-        }
+        item.title
     }
 
     private var subtitle: String? {
-        switch item {
-        case .librarySong(let track): track.artist
-        default: card?.subtitle
-        }
+        item.subtitle
     }
 
     private var isExplicit: Bool {
@@ -240,7 +245,7 @@ private struct SearchRow: View {
 
     @ViewBuilder private var leading: some View {
         if isTerm {
-            Image(systemName: "magnifyingglass").font(.subheadline).frame(width: 34).opacity(0.6)
+            Image(systemName: "magnifyingglass").font(.subheadline).frame(width: 34).opacity(0.6).accessibilityHidden(true)
         } else if case .librarySong(let track) = item {
             ArtworkView(track.artwork, side: TrackColumns.artwork, cornerRadius: 4).id(track.artwork)
         } else {
@@ -284,5 +289,37 @@ struct NoResultsView: View {
             Text(verbatim: L10n.searchNoResultsHint.text)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension SearchModel.Item {
+    var card: MediaCard? {
+        switch self {
+        case .suggestion(.item(let card)), .libraryCard(let card): card
+        default: nil
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .suggestion(.term(_, let display)): display
+        case .librarySong(let track): track.title
+        default: card?.title ?? ""
+        }
+    }
+
+    var subtitle: String? {
+        switch self {
+        case .librarySong(let track): track.artist
+        default: card?.subtitle
+        }
+    }
+}
+
+extension SearchModel {
+    /// Lo que está elegido con las flechas mientras se escribe, para anunciarlo.
+    var selectedTitle: String? {
+        guard mode == .typing, selection != nil, let item = selectedItem else { return nil }
+        return [item.title, item.subtitle].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

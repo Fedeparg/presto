@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 @testable import PrestoUI
 
@@ -154,5 +155,35 @@ struct HoverPrefetcherTests {
         prefetcher.hover(.home, isInside: false)
         try await Task.sleep(for: .milliseconds(500))
         #expect(requested == [.radio])
+    }
+}
+
+struct KeyboardStepTests {
+    @Test func arrowsStayInsideTheGrid() {
+        // Diez tarjetas en filas de cuatro.
+        func go(_ index: Int, _ direction: MoveCommandDirection) -> Int? { KeyboardStep.target(from: index, direction, columns: 4, count: 10) }
+        #expect(go(0, .left) == nil && go(0, .up) == nil)
+        #expect(go(0, .right) == 1 && go(0, .down) == 4 && go(5, .up) == 1)
+        #expect(go(7, .down) == nil, "debajo no hay ninguna")
+        #expect(go(9, .right) == nil)
+    }
+
+    @Test func aRowHasNothingAboveOrBelow() {
+        #expect(KeyboardStep.target(from: 2, .down, columns: 5, count: 5) == nil)
+        #expect(KeyboardStep.target(from: 2, .up, columns: 5, count: 5) == nil)
+    }
+
+    @Test func revealingMovesAsLittleAsPossible() {
+        // Tarjetas de 100 cada 120 puntos, con 340 a la vista: caben tres.
+        func offset(_ index: Int, from offset: CGFloat) -> CGFloat { KeyboardStep.offset(revealing: index, from: offset, step: 120, itemWidth: 100, visibleWidth: 340) }
+        #expect(offset(1, from: 0) == 0)
+        #expect(offset(3, from: 0) == 120)
+        #expect(offset(1, from: 240) == 120)
+    }
+}
+
+struct AccessibilityTests {
+    @Test func increasedContrastBrightensTheOtherLines() {
+        #expect(LyricsStyle.dimmed(.increased) > LyricsStyle.dimmed(.standard))
     }
 }

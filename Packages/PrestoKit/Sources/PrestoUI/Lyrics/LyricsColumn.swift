@@ -12,7 +12,8 @@ struct LyricsStyle: Equatable {
     static let panel = LyricsStyle(fontSize: 22, spacing: 22, margin: 18, anchor: 0.22)
     static let fullScreen = LyricsStyle(fontSize: 32, spacing: 34, margin: 24, anchor: 0.3)
 
-    static let dimmed = 0.32
+    /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más.
+    static func dimmed(_ contrast: ColorSchemeContrast) -> Double { contrast == .increased ? 0.65 : 0.32 }
 }
 
 /// La letra de lo que suena, en el estado en que esté: la comparten el panel y la pantalla completa.
@@ -70,6 +71,7 @@ private struct LyricsLoading: View {
             try? await Task.sleep(for: .milliseconds(250))
             if !Task.isCancelled { isSlow = true }
         }
+        .accessibilityElement()
         .accessibilityLabel(L10n.loading.text)
     }
 }
@@ -173,7 +175,14 @@ private struct FollowsLyrics: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.onChange(of: follower.scrollRequest) { _, request in
+        content
+            // Para ir con VoiceOver a la línea que suena. No se anuncia en cada cambio: taparía la música.
+            .accessibilityRotor(L10n.currentLine.text) {
+                ForEach(follower.highlighted, id: \.self) { index in
+                    AccessibilityRotorEntry(Text(verbatim: follower.lyrics.lines[index].main.text), id: index)
+                }
+            }
+            .onChange(of: follower.scrollRequest) { _, request in
             guard let request else { return }
             let point = UnitPoint(x: 0, y: anchor)
             withAnimation(request.isAnimated ? Motion.scroll(reduceMotion: reduceMotion) : nil) {
@@ -190,6 +199,8 @@ private struct LyricRow: View {
     let style: LyricsStyle
     let canSeek: Bool
     let action: () -> Void
+
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let _ = BodyCount.add("LyricRow")
@@ -216,6 +227,7 @@ private struct LyricRow: View {
             .allowsHitTesting(canSeek)
             .accessibilityRemoveTraits(canSeek ? [] : .isButton)
             .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
+            .accessibilityHint(canSeek ? L10n.goToLine.text : "")
         }
         // Las estrofas se separan algo más que las líneas. Lo que se funde al cambiar de línea es
         // solo la opacidad: la lista no se vuelve a montar.
@@ -237,7 +249,7 @@ private struct LyricRow: View {
         }
         // Al encenderse una letra por sílabas no hay fundido: ya sale atenuada y se va encendiendo.
         .animation(isActive && follower.lyrics.timing == .word ? nil : Motion.replace) {
-            $0.opacity(isActive ? 1 : LyricsStyle.dimmed)
+            $0.opacity(isActive ? 1 : LyricsStyle.dimmed(contrast))
         }
         .font(.system(size: size, weight: .bold))
         .fixedSize(horizontal: false, vertical: true)
@@ -251,20 +263,22 @@ struct SungText: View {
     let line: Int
     let isBackground: Bool
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
         let _ = BodyCount.add("SungText")
         let sung = follower.sung[line]
-        Text(Self.attributed(part, through: (isBackground ? sung?.background : sung?.main) ?? -1))
+        Text(Self.attributed(part, through: (isBackground ? sung?.background : sung?.main) ?? -1, dimmed: LyricsStyle.dimmed(contrast)))
     }
 
-    static func attributed(_ part: Lyrics.Part, through syllable: Int) -> AttributedString {
+    static func attributed(_ part: Lyrics.Part, through syllable: Int, dimmed: Double = LyricsStyle.dimmed(.standard)) -> AttributedString {
         let text = part.text
         let syllables = part.syllables
         let end = syllable < 0 ? text.startIndex : syllable >= syllables.count - 1 ? text.endIndex : syllables[syllable].range(in: text).upperBound
         var result = AttributedString(text[..<end])
         result.foregroundColor = .primary
         var rest = AttributedString(text[end...])
-        rest.foregroundColor = .primary.opacity(LyricsStyle.dimmed)
+        rest.foregroundColor = .primary.opacity(dimmed)
         result.append(rest)
         return result
     }
@@ -275,11 +289,13 @@ private struct InterludeDots: View {
     let isActive: Bool
     let size: CGFloat
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
         HStack(spacing: size * 0.8) {
             ForEach(0..<3, id: \.self) { _ in Circle().frame(width: size, height: size) }
         }
-        .foregroundStyle(.primary.opacity(isActive ? 1 : LyricsStyle.dimmed))
+        .foregroundStyle(.primary.opacity(isActive ? 1 : LyricsStyle.dimmed(contrast)))
         .accessibilityHidden(true)
     }
 }

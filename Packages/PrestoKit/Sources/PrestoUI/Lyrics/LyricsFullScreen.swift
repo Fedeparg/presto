@@ -25,6 +25,7 @@ struct LyricsFullScreen: View {
         .onTapGesture {}
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { root.toggleLyricsFullScreen() }
     }
 
     /// Cabe en su mitad y deja sitio debajo para el título, el progreso y los botones.

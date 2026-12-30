@@ -200,6 +200,15 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(model.selection == nil)
     }
 
+    @Test func theChosenRowHasATitleToAnnounce() async {
+        let model = await typed().model
+        #expect(model.selectedTitle == nil)
+        model.move(1)
+        #expect(model.selectedTitle == "uno")
+        model.move(1); model.move(1)
+        #expect(model.selectedTitle == "Canción 0, Artista")
+    }
+
     @Test func arrowsDoNothingOnTheCategories() {
         #expect(!Fixture().model.move(1))
     }

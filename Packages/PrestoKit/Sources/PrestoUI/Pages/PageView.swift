@@ -149,15 +149,28 @@ struct GridPage: View {
     let page: PageModel
 
     @Environment(\.pageLayout) private var layout
+    @FocusState private var focusedItem: String?
 
     var body: some View {
-        PageScrollView(page: page) {
-            VStack(alignment: .leading, spacing: 18) {
-                PageTitle(title: title)
-                LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
-                    ForEach(uniqueItems(cards)) { MediaCardView(card: $0.value, side: layout.cardSide) }
+        let items = uniqueItems(cards)
+        ScrollViewReader { reader in
+            PageScrollView(page: page) {
+                VStack(alignment: .leading, spacing: 18) {
+                    PageTitle(title: title)
+                    LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
+                        ForEach(items) { item in
+                            MediaCardView(card: item.value, side: layout.cardSide).focused($focusedItem, equals: item.id)
+                        }
+                    }
+                    .padding(.horizontal, PageLayout.margin)
                 }
-                .padding(.horizontal, PageLayout.margin)
+            }
+            // Con el teclado en una tarjeta, las flechas recorren la rejilla.
+            .onMoveCommand { direction in
+                guard let index = items.firstIndex(where: { $0.id == focusedItem }),
+                      let target = KeyboardStep.target(from: index, direction, columns: layout.columns, count: items.count) else { return }
+                reader.scrollTo(items[target].id)
+                Task { focusedItem = items[target].id }
             }
         }
     }
@@ -237,5 +250,6 @@ private struct StaleNotice: View {
             .padding(.vertical, 6)
             .background(.regularMaterial, in: .capsule)
             .padding(.top, 4)
+            .onAppear { AccessibilityNotification.Announcement(L10n.showingSaved.text).post() }
     }
 }
