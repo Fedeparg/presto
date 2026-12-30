@@ -100,6 +100,16 @@ final class LibraryRouteLoader: RouteLoading {
         if state != nil || !subscribers.isEmpty { readAll() }
     }
 
+    /// Lee en el acto, en el hilo principal: con las 3.031 canciones son unos 10 ms.
+    func libraryEdited(_ changes: Set<LibraryChange>) {
+        guard !page.dependsOn.isDisjoint(with: changes), state != nil || !subscribers.isEmpty else { return }
+        // Una lectura en marcha puede ser de antes del cambio.
+        reading?.cancel()
+        reading = nil
+        publish(Self.read(page, from: library.store, limit: isWhole ? nil : page.firstLimit, name: name), isWhole: isWhole || page.firstLimit == nil)
+        if state != nil, !isWhole, !subscribers.isEmpty { readAll() }
+    }
+
     // MARK: Leer la biblioteca
 
     private func readFirstIfNeeded() {
@@ -129,15 +139,15 @@ final class LibraryRouteLoader: RouteLoading {
         }
     }
 
-    private func publish(_ content: PageContent?) {
+    private func publish(_ content: PageContent?, isWhole whole: Bool = true) {
         guard let content else {
             // Ya no está en la biblioteca, o se ha vaciado al cambiar de cuenta: lo que diga la API.
             state = nil
             for id in Array(subscribers.keys) where subscribers[id]?.forwarding == nil { forwardFallback(to: id) }
             return
         }
-        let new = PageState(content: content)
-        isWhole = true
+        let new = PageState(content: content, isRefreshing: !whole)
+        isWhole = whole
         guard new != state else { return }
         state = new
         dropFallback()

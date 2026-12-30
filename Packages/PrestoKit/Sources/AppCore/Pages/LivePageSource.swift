@@ -20,6 +20,12 @@ public final class LivePageSource: PageSource {
     private let capacity: Int
     /// Quien reproduce. Sin él, pulsar una canción no hace nada.
     var player: PlayerCoordinator?
+    /// Quien edita la biblioteca. Sin él, o desactivado, no se ofrece ninguna orden.
+    var editor: LibraryEditor? {
+        didSet {
+            editor?.onChange = { [weak self] in self?.libraryEdited($0) }
+        }
+    }
     /// Tarjeta pulsada cuyas canciones se están pidiendo. Otra orden de reproducir la cancela.
     private var cardTask: Task<Void, Never>?
 
@@ -148,6 +154,33 @@ public final class LivePageSource: PageSource {
     private func libraryChanged(_ changes: Set<LibraryChange>) {
         loaders.values.forEach { $0.libraryChanged(changes) }
         sidebar.libraryChanged(changes)
+    }
+
+    private func libraryEdited(_ changes: Set<LibraryChange>) {
+        loaders.values.forEach { $0.libraryEdited(changes) }
+        sidebar.libraryChanged(changes)
+    }
+
+    // MARK: Editar la biblioteca
+
+    public var canEditLibrary: Bool { editor?.isEnabled == true }
+
+    public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? {
+        editor?.menu(for: target)
+    }
+
+    public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {
+        // La página de la que sale, o la de la tarjeta, si está montada: de ella salen la carátula
+        // del álbum y sus canciones.
+        let route: Route? = switch target {
+        case .track(_, let route): route
+        case .card(let card): card.route
+        }
+        editor?.perform(command, on: target, content: route.flatMap { loaders[$0]?.cachedState()?.content })
+    }
+
+    public func libraryNotices() -> AsyncStream<LibraryNotice> {
+        editor?.notices() ?? AsyncStream { $0.finish() }
     }
 
     /// La cuenta del sistema es otra: fuera las respuestas guardadas de la anterior.

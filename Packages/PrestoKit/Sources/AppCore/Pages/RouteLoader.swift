@@ -19,6 +19,12 @@ protocol RouteLoading: AnyObject {
     func invalidate()
     /// Ha cambiado algo en la biblioteca local.
     func libraryChanged(_ changes: Set<LibraryChange>)
+    /// Lo ha cambiado el usuario: tiene que verse ya, sin esperar a una lectura en segundo plano.
+    func libraryEdited(_ changes: Set<LibraryChange>)
+}
+
+extension RouteLoading {
+    func libraryEdited(_ changes: Set<LibraryChange>) { libraryChanged(changes) }
 }
 
 /// Estado de una página y su ciclo «pintar lo guardado, revalidar con la red».

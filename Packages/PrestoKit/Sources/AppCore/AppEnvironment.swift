@@ -43,8 +43,10 @@ public final class AppEnvironment {
         let developerTokens = WebDeveloperTokenProvider(cacheFile: paths.developerToken)
         let tokenWatch = UserTokenWatch()
         let userTokens = SystemUserTokens(watch: tokenWatch)
+        // Escribir en la biblioteca está apagado mientras no se pida expresamente.
+        let allowsWrites = LibraryEditor.writesAllowed(environment)
         access = APIAccess(state: store.state) { context in
-            MusicAPIClient(developerTokens: developerTokens, userTokens: userTokens, storefront: context?.storefront, language: context?.language)
+            MusicAPIClient(developerTokens: developerTokens, userTokens: userTokens, storefront: context?.storefront, language: context?.language, allowsWrites: allowsWrites)
         }
         library = LibraryService(store: store.library, transport: AppLibraryTransport(access: access), tokens: tokenWatch)
         pages = LivePageSource(access: access, cache: store.responses, library: library)
@@ -53,6 +55,7 @@ public final class AppEnvironment {
             PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
         }
         pages.player = player
+        pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), isEnabled: allowsWrites)
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
         interval.end("\(store.opening)")
         // La primera fecha que se escribe carga los datos de idioma del sistema (unos 7 ms). Se hace
