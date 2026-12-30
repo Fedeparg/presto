@@ -34,7 +34,7 @@ let package = Package(
         .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StoreTests", dependencies: ["Store"]),
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI"]),
-        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MusicAPI", "Store", "PrestoUI"]),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MusicAPI", "Store", "PrestoUI", "Engine"]),
         .testTarget(name: "EngineTests", dependencies: ["Engine"]),
     ],
     swiftLanguageModes: [.v6]
