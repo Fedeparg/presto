@@ -100,7 +100,6 @@ Dos pruebas de `AnimatedArtworkWiringTests` ya fallaban en la base con el Mac en
 - **Cerrar e iniciar sesión con una cuenta real.** Está probado con datos de mentira.
 - **VoiceOver y el recorrido con el teclado, a mano.** El autotest lee nombres y valores y pulsa los controles por accesibilidad, no con el teclado.
 - **La ventana activa.** Las capturas son en segundo plano y los interruptores salen grises, sin color de acento.
-- **Un posible aviso doble de VoiceOver** al cambiar el tamaño del texto con Ajustes y la ventana principal abiertas: cada ventana lo anuncia.
 
 ## 8. Cómo deshacerlo
 

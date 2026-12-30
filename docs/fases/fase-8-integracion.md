@@ -104,7 +104,6 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `MiniPlayer/WindowLevelSetter.swift` | Mantener el minirreproductor delante |
 | `Snapshot/WindowSnapshot.swift` | Las capturas |
 | `AppCore/PrestoScene.swift` (`PrestoAppDelegate`) | El delegado de la app: capturas y mediciones, cerrar la última ventana y volver a abrirla. `App/PrestoApp.swift` solo lo conecta |
-| `AppCore/Video/VideoCoordinator.swift` | Abrir la dirección de un vídeo fuera de Presto. Lo quita `trabajo/fase-8-arreglos-verificacion` (`3a997df`): esta fila sobra al fusionarla |
 | `AppCore/Measure/*` | Herramientas de medida: buscan la ventana, la minimizan y cambian de app. No corren en el uso normal |
 
 ## Verificación
@@ -160,18 +159,62 @@ No se han probado los clics ni los atajos que exigen la app delante.
 
 **No se ofrece:** añadir un vídeo a la biblioteca ni marcarlo, porque no se ha probado cómo lo pide Apple; compartir un artista desde su tarjeta, porque la orden no sabe su dirección; y ningún menú en los términos sugeridos al buscar, que no son nada que se pueda reproducir ni guardar.
 
+## Cierre
+
+Rama `trabajo/fase-8-cierre`. Junta lo que faltaba y arregla lo que solo se veía con todo dentro.
+
+| Pieza | Rama | Hasta | Fusión |
+| --- | --- | --- | --- |
+| [Ajustes](fase-8-ajustes.md) | `trabajo/fase-8-ajustes` | `d7678bc` | `b24323b` |
+| Arreglos del vídeo, el minirreproductor, la letra y la cola | `trabajo/fase-8-arreglos-verificacion` | `4487eb0` y `897c55f` | `b39b5a6`, `3f841a0` |
+
+### Cómo se han resuelto los choques
+
+| Dónde | Qué pedía cada una | Qué ha quedado |
+| --- | --- | --- |
+| Tokens de la cuenta | Ajustes: su sesión por debajo. Barra lateral: vigilar los cambios | Las dos cosas, una encima de otra: cerrar la sesión en Ajustes va por el mismo camino que cuando la cierra el sistema |
+| Menú de las playlists de la barra lateral | Ajustes: que no se ponga ni se quite al apagar la edición. Los arreglos: que salga también sin edición | El de los arreglos, que ya cumple lo otro |
+| Esquina de la barra de herramientas | Los arreglos: la «×» de la letra a pantalla completa. Aquí: el botón de rendimiento, solo si se pide | La «×» con la letra; si no, el botón o su hueco. Siempre hay un elemento, que mantiene el alto de la barra |
+| Bajo consumo en las pruebas | Cada rama tenía su forma de fijarlo | Solo `MotionSettings.lowPowerOverride` |
+| Montar vistas en las pruebas | Dos clases `Mounted` | Una, que apaga la accesibilidad del proceso cuando ya no la usa nadie |
+
+### Qué se ha arreglado
+
+| Qué pasaba | Cómo queda | Commit |
+| --- | --- | --- |
+| Ajustes cambiaba entre dos editores de la biblioteca y volvía a montar la página | Un solo `LibraryEditor`, que mira el interruptor en cada orden. Los menús y las estrellas se enteran solos | `cc3bdd3` |
+| Al cerrar la sesión, la cola y la letra se quedaban abiertas y vacías, y los menús no dejaban cerrarlas | Se cierran. Si la música sigue, no se tocan. Lo abierto siempre se puede cerrar desde el menú | `f17ec1d` |
+| La pregunta de cerrar sesión no decía que la música se para y que se borran las imágenes | Lo dice, en los dos idiomas | `9c86002` |
+| La foto del artista salía oscurecida entera y con un corte arriba | Solo se oscurece detrás del nombre | `713294f` |
+| El icono de la fila elegida de la barra lateral no se veía con el foco en ella | Blanco sobre el color de énfasis | `89eb930` |
+| La cola se quedaba en su título, sin seguir a la canción, si cambiaba dos veces casi a la vez | Mira cuatro veces en 1,2 s si se ha quedado ahí y repite el salto | `da48b65`, `8afa82d` |
+| El botón del panel de rendimiento salía siempre | Solo con `PRESTO_DEBUG_PANEL=1`. ⇧⌘D sigue en Visualización | `99e416a` |
+| Comentarios, pruebas y el plan llevaban los recuentos exactos de una biblioteca real | Órdenes de magnitud y cifras inventadas | `342b021` |
+
+Cerrar e iniciar sesión tiene una prueba de extremo a extremo (`SidebarPrivacyTests`): desde Ajustes, con una canción sonando, un vídeo, historial, un diálogo a medias y la cola, la letra o la pantalla completa abiertas. Todo queda vacío o cerrado, y al volver a entrar vuelve la biblioteca y se puede reproducir. Con una sesión de mentira.
+
+### Verificación
+
+- **`swift test`: 1.286 pruebas**, dos pasadas en `8afa82d`. En la primera pasan todas. En la segunda falla `theLatePlaylistsOfThePreviousAccountAreNotShown`, que ya fallaba a ratos; a solas, pasa las cinco veces. La arregla `trabajo/fase-8-remates`.
+- **Autotest en Release**, en `5efc193`: hasta que se apagó la pantalla, 402 comprobaciones bien y un fallo, el conocido de Buscar (20 ms por tecla; el tope es 16). Incluye el reproductor, la cola, las páginas, la letra y el vídeo.
+- **Sin una pasada válida en la punta: el texto al 150 y al 200 % en ventanas de 760, y el minirreproductor.** La pantalla se apagó a mitad, y así el sistema no da las ventanas a la accesibilidad. En `9c86002`, antes de la segunda fusión, pasaban. El último arreglo de la cola (`8afa82d`) solo lo cubren las pruebas.
+- **La app firmada no se ha abierto**, ni se ha usado una cuenta real.
+
 ## Pendiente
 
-**Fallo sin arreglar, de la rama del reproductor.** Con una cola corta y una ventana alta, la cola se abre enseñando el historial y no lo siguiente: no hay recorrido para dejarlo arriba. Pasa con los datos de `UIPreview` (3 canciones oídas y unas diez por oír) a 1326 × 826; a 1326 × 500, no. Haría falta dejar hueco debajo de la última (`Queue/QueuePanel.swift`).
+- **Con la pantalla apagada, la app de pruebas se cierra** al final de la parte `player`: «more Update Constraints in Window passes than there are views in the window». Pasa siempre, también en otras ramas que no llevan los arreglos de aquí. Hace falta la secuencia entera de `hoverButtons()` y cambiar de canción; no se cierra con 40 canciones seguidas (con la cola, la letra o nada abierto), ni abriendo y cerrando la cola, ni navegando. No se sabe la causa ni si le puede pasar a la app real.
+- **Con una tarjeta cargando, el botón de pausa no hace nada** y la tarjeta suena al llegar.
+- **La «×» de la letra a pantalla completa no se ha pulsado con el ratón**: el autotest cierra con Escape.
+- **El panel del minirreproductor** no se cierra solo al cerrar la sesión: se queda vacío, y su botón lo cierra.
+- **A 760 de ancho con la cola o la letra abierta**, el texto de las tarjetas de recomendaciones se monta sobre el dibujo de la carátula. Se lee.
 
-- **Ajustes.** No hay escena `Settings`: pulsar la cuenta en la barra lateral no abre nada. `openSettings()` solo está probado con un doble.
 - **Carátulas de playlists subidas por el usuario.** Su dirección caduca a las 24 horas y solo se renueva al cambiar o abrir la playlist. Además se descargan enteras también para las miniaturas (una pesa 16 MB). Propuesta: renovarlas una vez al día en la sincronización y guardarlas por la dirección sin firma, en `Artwork/`.
 - **Descargas.** Falta la prueba que exige reiniciar el Mac: [DESCARGAS.md](../DESCARGAS.md).
 - **`PRESTO_SELFTEST_FRONT=1` con el ejecutable suelto** no pone la app delante, y lo que lo necesita se salta diciendo «Todo correcto». Hay que convertir ese salto en un fallo, y hacer esas pasadas desde un `.app` abierto con `open`.
 - **El autotest comparte preferencias y sitio** con cualquier otra copia que se llame igual: dos a la vez se estorban. Aquí se ha lanzado con otro nombre de ejecutable. Debería usar siempre un dominio propio y desechable, y una posición que no coincida.
 - **Tamaño del texto.** El panel de rendimiento no lo sigue. A 760 × 480, al 200 % y con la cola abierta, las tarjetas de recomendaciones solo enseñan dos o tres letras del nombre.
 - **Reabrir la columna mientras se cierra** espera a que el sistema acabe, unos 0,3 s.
-- **Código que ya no usa nadie**: `PlayerBarOverlay.trailingInset`.
+- **Código que ya no usa nadie**: `PlayerBarOverlay.trailingInset`. Lo quita `trabajo/fase-8-remates` (`ca699e0`).
 - **La app real** con música, videoclips y la cuenta: nada de eso se ha probado aquí.
 
 ### Para la ronda de optimización
