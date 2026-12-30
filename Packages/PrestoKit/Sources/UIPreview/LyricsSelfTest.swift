@@ -11,9 +11,8 @@ enum LyricsSelfTest {
     private static var model: PlayerBarModel { PreviewPlayer.shared.model }
     private static var now: NowPlaying? { model.nowPlaying }
 
-    /// El botón de la letra, con el panel cerrado y abierto (la barra se aparta).
+    /// El botón de la letra. Con el panel abierto está en el mismo sitio.
     private static let button = CGPoint(x: 982, y: 780)
-    private static let openButton = CGPoint(x: 847, y: 780)
     private static let pageViews = ["PageView", "DetailPage", "TrackRowView", "TrackLeadingCell"]
 
     static func run() async {
@@ -48,7 +47,7 @@ enum LyricsSelfTest {
         print("  abrir la letra sin caché (150 ms de «red» incluidos): \(format(times("lyrics.paint").last ?? -1)) ms")
         SelfTest.shot("letra")
 
-        SelfTest.click(x: openButton.x, y: openButton.y)
+        SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(300)
         SelfTest.check("el mismo botón la cierra y la suelta", !UIAutomation.isLyricsVisible && model.lyrics.entryID == nil)
         var opened: [Double] = []
@@ -64,10 +63,10 @@ enum LyricsSelfTest {
 
         SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(400)
-        SelfTest.click(x: 883, y: 780)
+        SelfTest.click(x: 1018, y: 780)
         await SelfTest.pause(400)
         SelfTest.check("abrir la cola cierra la letra", UIAutomation.isQueueVisible && !UIAutomation.isLyricsVisible)
-        SelfTest.click(x: openButton.x, y: openButton.y)
+        SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(600)
         SelfTest.check("y abrir la letra cierra la cola", UIAutomation.isLyricsVisible && !UIAutomation.isQueueVisible)
     }
@@ -198,7 +197,7 @@ enum LyricsSelfTest {
         let paints = count("page.paint")
         BodyCount.reset()
         // El botón de la esquina del panel.
-        SelfTest.click(x: 1301, y: 801)
+        SelfTest.click(x: 1301, y: 725)
         await SelfTest.pause(1500)
         SelfTest.check("el botón del panel abre la pantalla completa", UIAutomation.isLyricsFullScreen && lines != nil)
         SelfTest.check("sin repintar la página", count("page.paint") == paints && pageViews.allSatisfy { BodyCount.counts[$0] == nil })

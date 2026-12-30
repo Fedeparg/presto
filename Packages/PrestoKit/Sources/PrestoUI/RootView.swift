@@ -21,14 +21,15 @@ public struct RootView: View {
     }
 
     public var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $root.sidebarVisibility) {
             SidebarView(root: root)
                 .toolbar(removing: .sidebarToggle)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [root] in root.sidebarWidth = $0 }
+                // Lo último: con algo por fuera, el sistema no lo encuentra y la columna encoge.
                 .navigationSplitViewColumnWidth(min: 180, ideal: 208, max: 320)
         } detail: {
             ContentArea(root: root)
-                .overlay { if let player { PlayerOverlay(player: player, root: root) } }
-                // Va dentro y fuera del inspector: cada columna se aloja aparte y no lo hereda.
+                // Se repite en cada pieza: la página, el panel y la barra se alojan aparte y no lo heredan.
                 .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
                 .inspector(isPresented: Binding { root.isPanelVisible } set: { if !$0 { root.closePanel() } }) {
                     if let player {
@@ -41,12 +42,22 @@ public struct RootView: View {
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+        // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen
+        // de ella un momento.
+        .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+        // En la ventana y no en la columna de contenido, que cambia de ancho mientras se abre el
+        // panel: la barra se movería debajo del ratón.
+        .overlay {
+            if let player {
+                PlayerOverlay(player: player, root: root)
+                    .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
+            }
+        }
         .overlay {
             ZStack {
                 if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root).transition(Motion.fade) }
             }
         }
-        .frame(minWidth: 760, minHeight: 480)
         .modifier(LibraryDialogs(root: root))
         .environment(root)
         .focusedSceneValue(root)
@@ -93,15 +104,18 @@ private struct SidePanel: View {
     }
 }
 
-/// Barra del reproductor, por encima de la página.
+/// Barra del reproductor: centrada en todo lo que queda a la derecha de la barra lateral, panel
+/// incluido. Los paneles dejan abajo `PageLayout.playerClearance` para que no les tape nada.
 private struct PlayerOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
 
     var body: some View {
-        // Ancho cero: la cola y la letra ya no tapan la página, así que no hay que apartarse de ellas.
+        // Ancho cero: no hay que apartarse de ningún panel.
         PlayerBarOverlay(player: player, root: root, width: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .padding(.leading, root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth)
+            .animation(Motion.replace, value: root.sidebarVisibility)
     }
 }
 

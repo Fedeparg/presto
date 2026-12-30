@@ -1,5 +1,6 @@
 import Metrics
 import Observation
+import SwiftUI
 
 /// Estado de una ventana: historial, página de cada entrada y barra lateral.
 @MainActor
@@ -16,6 +17,10 @@ final class RootModel {
     private(set) var isLyricsVisible = false
     /// La letra a pantalla completa, por encima de toda la ventana.
     private(set) var isLyricsFullScreen = false
+    /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no
+    /// con la posición: al abrir un panel en una ventana estrecha, el sistema la desliza un momento.
+    var sidebarWidth: CGFloat = 0
+    var sidebarVisibility = NavigationSplitViewVisibility.automatic
     @ObservationIgnored private var lyricsPaint: Metrics.Interval?
     /// Con la ventana tapada, minimizada o la pantalla bloqueada, nada avanza solo.
     var isWindowVisible = true

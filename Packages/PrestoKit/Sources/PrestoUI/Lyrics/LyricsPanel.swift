@@ -31,7 +31,9 @@ struct LyricsPanel: View {
                 .buttonBorderShape(.circle)
                 .help(L10n.fullScreenLyrics.text)
                 .accessibilityLabel(L10n.fullScreenLyrics.text)
-                .padding(10)
+                .padding(.trailing, 10)
+                // En una ventana estrecha la barra del reproductor pasa por encima del panel.
+                .padding(.bottom, PageLayout.playerClearance - 10)
             }
             .panelMaterial()
             .accessibilityElement(children: .contain)

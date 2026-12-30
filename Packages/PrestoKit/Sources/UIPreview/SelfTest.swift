@@ -57,6 +57,7 @@ enum SelfTest {
 
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
+            await PlayerSelfTest.narrowWindows()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
@@ -159,6 +160,7 @@ enum SelfTest {
         ArtworkPipeline.purgeMemoryCache()
         await pause(300)
         print("Tras vaciar carátulas: \(Int(MemoryProbe.footprintMB())) MB")
+        await PlayerSelfTest.narrowWindows()
         finish()
     }
 
@@ -287,6 +289,58 @@ enum SelfTest {
     static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
 
     static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
+
+    // MARK: Accesibilidad
+
+    struct Element {
+        let role: String
+        let label: String
+        let value: String
+        /// Medido desde arriba a la izquierda de la ventana.
+        let frame: CGRect
+    }
+
+    /// Lo que un lector de pantalla encuentra en la ventana, por el mismo camino que él. Desde que
+    /// se pide por primera vez, SwiftUI mantiene ese árbol al día y todo cuesta más: hay que hacerlo
+    /// después de medir.
+    static func accessibleElements() -> [Element] {
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        func point(_ element: AXUIElement) -> CGPoint {
+            var point = CGPoint.zero
+            if let value = attribute(element, kAXPositionAttribute) { AXValueGetValue(value as! AXValue, .cgPoint, &point) }
+            return point
+        }
+        func size(_ element: AXUIElement) -> CGSize {
+            var size = CGSize.zero
+            if let value = attribute(element, kAXSizeAttribute) { AXValueGetValue(value as! AXValue, .cgSize, &size) }
+            return size
+        }
+        var found: [Element] = []
+        func walk(_ element: AXUIElement, in origin: CGPoint, depth: Int) {
+            guard depth < 60 else { return }
+            let position = point(element), extent = size(element)
+            found.append(Element(
+                role: attribute(element, kAXRoleAttribute) as? String ?? "",
+                label: [attribute(element, kAXDescriptionAttribute), attribute(element, kAXTitleAttribute)].compactMap { $0 as? String }.first { !$0.isEmpty } ?? "",
+                value: attribute(element, kAXValueAttribute).map { "\($0)" } ?? "",
+                frame: CGRect(x: (position.x - origin.x).rounded(), y: (position.y - origin.y).rounded(), width: extent.width.rounded(), height: extent.height.rounded())
+            ))
+            for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child, in: origin, depth: depth + 1) }
+        }
+        let windows = attribute(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute) as? [AXUIElement] ?? []
+        for window in windows where size(window).width == self.window.frame.width { walk(window, in: point(window), depth: 0) }
+        return found
+    }
+
+    /// Los botones de la barra del reproductor, de izquierda a derecha.
+    static func playerControls(from x: CGFloat = 200) -> [CGRect] {
+        accessibleElements()
+            .filter { $0.role == kAXButtonRole && abs($0.frame.midY - (window.frame.height - 46)) < 8 && $0.frame.minX > x && $0.frame.width < 60 }
+            .map(\.frame).sorted { $0.minX < $1.minX }
+    }
 
     // MARK: Scroll
 

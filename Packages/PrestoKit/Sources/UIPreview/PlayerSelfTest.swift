@@ -10,14 +10,13 @@ enum PlayerSelfTest {
     private static var model: PlayerBarModel { PreviewPlayer.shared.model }
     private static var now: NowPlaying? { model.nowPlaying }
 
-    /// Centros de los botones de la barra. Con la cola abierta se mueve a la izquierda.
+    /// Centros de los botones de la barra. No se mueven al abrir la cola ni la letra.
     private enum Bar {
         static let y: CGFloat = 780
         static let lineY: CGFloat = 799
         static let shuffle: CGFloat = 444, previous: CGFloat = 478, play: CGFloat = 512, next: CGFloat = 546, repeatMode: CGFloat = 580
         static let queue: CGFloat = 1018, volume: CGFloat = 1090
         static let line: ClosedRange<CGFloat> = 607...955
-        static let shiftWithQueue: CGFloat = -135
     }
 
     private static func rowY(_ number: Int) -> CGFloat { 372 + CGFloat(number - 1) * 46 }
@@ -41,7 +40,60 @@ enum PlayerSelfTest {
         UIAutomation.isWindowVisible = false
     }
 
+    /// Espera a que acabe una animación del sistema, sin saber cuánto dura.
+    private static func settles(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<25 {
+            if condition() { return true }
+            await SelfTest.pause(120)
+        }
+        return condition()
+    }
+
+    private static func sidebar() -> NSSplitViewController? {
+        func find(_ view: NSView) -> NSSplitViewController? {
+            if let split = view as? NSSplitView, let controller = split.delegate as? NSSplitViewController { return controller }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return find(SelfTest.window.contentView!)
+    }
+
     // MARK: Pasos
+
+    /// Con cualquier panel abierto y en la ventana más pequeña, la barra está entera y donde estaba.
+    static func narrowWindows() async {
+        print("\nBarra en ventanas pequeñas:")
+        for width in [760, 900, 1326] {
+            SelfTest.window.setContentSize(CGSize(width: width, height: width == 1326 ? 826 : 480))
+            await SelfTest.pause(700)
+            let closed = SelfTest.playerControls()
+            SelfTest.check("a \(width) puntos la barra tiene sus diez botones (\(closed.count))", closed.count == 10)
+            print("  \(closed.map { "\(Int($0.minX))–\(Int($0.maxX))" }.joined(separator: " "))")
+            for (name, toggle) in [("la cola", UIAutomation.toggleQueue), ("la letra", UIAutomation.toggleLyrics)] {
+                toggle()
+                var frames: [[CGRect]] = []
+                for _ in 0..<8 {
+                    await SelfTest.pause(90)
+                    frames.append(SelfTest.playerControls())
+                }
+                let bounds = CGRect(x: 0, y: 0, width: CGFloat(width), height: 826)
+                SelfTest.check("a \(width) con \(name), todos dentro de la ventana y pulsables", frames.last!.count == 10 && frames.last!.allSatisfy { bounds.contains($0) && $0.width >= 20 && $0.height >= 20 })
+                if let moved = frames.first(where: { $0 != closed }) { print("  se han movido a \(moved.map { "\(Int($0.minX))–\(Int($0.maxX)) y \(Int($0.minY))" }.joined(separator: " "))") }
+                SelfTest.check("y no se han movido en ningún momento", !closed.isEmpty && frames.allSatisfy { $0 == closed })
+                SelfTest.shot("barra-\(width)-\(name == "la cola" ? "cola" : "letra")")
+                toggle()
+                await SelfTest.pause(500)
+            }
+            // Con la barra lateral oculta, la barra se centra en la ventana.
+            sidebar()?.toggleSidebar(nil)
+            func isCentered(_ frames: [CGRect]) -> Bool { frames.count == 10 && abs((frames.first!.minX + frames.last!.maxX) / 2 - CGFloat(width) / 2) < 8 }
+            let centered = await settles { isCentered(SelfTest.playerControls(from: 0)) }
+            SelfTest.check("a \(width) sin barra lateral queda centrada en la ventana", centered)
+            SelfTest.shot("barra-\(width)-sin-lateral")
+            sidebar()?.toggleSidebar(nil)
+            let returned = await settles { SelfTest.playerControls() == closed }
+            SelfTest.check("y al volver, donde estaba", returned)
+        }
+    }
 
     private static func rows() async {
         SelfTest.click(x: 700, y: rowY(2))
@@ -189,7 +241,7 @@ enum PlayerSelfTest {
         await SelfTest.pause(200)
         SelfTest.check("vaciar", player.log.last == "clear" && model.queue.upcoming.isEmpty && now != nil)
         SelfTest.shot("cola-vacia")
-        SelfTest.click(x: Bar.queue + Bar.shiftWithQueue, y: Bar.y)
+        SelfTest.click(x: Bar.queue, y: Bar.y)
         await SelfTest.pause(200)
         SelfTest.check("el botón cierra la cola", !UIAutomation.isQueueVisible)
         await SelfTest.pause(500)
