@@ -174,7 +174,7 @@ import Testing
 
 Run it with `swift test --filter languageFallsBackToTheStorefront`. A test must not depend on the wall clock: inject a clock or a date, or wait for a condition.
 
-**Self-test.** `PRESTO_SELFTEST=1 swift run -c release UIPreview` drives the interface with simulated clicks and keys and prints timings, repaint counts and memory. `PRESTO_SELFTEST_ONLY=player` runs one part; the names are in `UIPreview/SelfTest.swift`. It exits with 2 if the window was not visible.
+**Self-test.** `PRESTO_SELFTEST=1 swift run -c release UIPreview` drives the interface with simulated clicks and keys and prints timings, repaint counts and memory. `PRESTO_SELFTEST_ONLY=player` runs one part; the names are in `UIPreview/SelfTest.swift`. It exits with 2, without testing, if its window is on another Space (for instance behind a full-screen app).
 
 **Screenshots.** `PRESTO_SNAPSHOT=/tmp/a.png PRESTO_ROUTE=library-albums swift run UIPreview` saves the window and quits.
 

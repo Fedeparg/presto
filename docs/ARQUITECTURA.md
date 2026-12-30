@@ -174,7 +174,7 @@ import Testing
 
 Se lanza con `swift test --filter siNingunIdiomaCasaSeUsaElDeLaTienda`. Una prueba no debe depender del reloj real: inyecta un reloj o una fecha, o espera a una condición.
 
-**Autotest.** `PRESTO_SELFTEST=1 swift run -c release UIPreview` maneja la interfaz con clics y teclas simulados e imprime tiempos, repintados y memoria. `PRESTO_SELFTEST_ONLY=player` ejecuta una sola parte; los nombres están en `UIPreview/SelfTest.swift`. Sale con 2 si la ventana no estaba visible.
+**Autotest.** `PRESTO_SELFTEST=1 swift run -c release UIPreview` maneja la interfaz con clics y teclas simulados e imprime tiempos, repintados y memoria. `PRESTO_SELFTEST_ONLY=player` ejecuta una sola parte; los nombres están en `UIPreview/SelfTest.swift`. Sale con 2, sin probar nada, si su ventana está en otro espacio (por ejemplo, con otra app a pantalla completa).
 
 **Capturas.** `PRESTO_SNAPSHOT=/tmp/a.png PRESTO_ROUTE=library-albums swift run UIPreview` guarda la ventana y sale.
 
