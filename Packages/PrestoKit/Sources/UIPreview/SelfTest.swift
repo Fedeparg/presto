@@ -1,0 +1,213 @@
+import AppKit
+import Metrics
+import PrestoUI
+
+/// Prueba la interfaz de verdad con clics y teclas simulados dentro del propio proceso:
+/// no mueve el ratón del usuario ni necesita permisos. Imprime el resultado de cada paso
+/// y los tiempos medidos, y termina con código 1 si algo falla.
+@MainActor
+enum SelfTest {
+    private static var failures = 0
+    private static var window: NSWindow!
+
+    static func run(source: PreviewSource) async {
+        while window == nil {
+            window = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }
+            await pause(50)
+        }
+        window.setContentSize(CGSize(width: 1326, height: 826))
+        // Los menús y las listas solo responden en la app activa.
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        await pause(1500)
+let isActive = NSApp.isActive && window.isKeyWindow
+        if !isActive { print("La app no ha podido activarse (¿pantalla bloqueada?): sin probar los atajos ni los clics en la barra lateral.") }
+        check("inicio pintado tras el esqueleto", last("page.paint")?.detail == "home · waited")
+
+        // Ratón encima: una sola precarga aunque el ratón se mueva dentro de la tarjeta.
+        for x in stride(from: 300, through: 380, by: 10) { hover(x: CGFloat(x), y: 616) }
+        await pause(200)
+        // El sistema solo avisa del ratón real, así que esto informa pero no cuenta como fallo.
+        print("  precargas al simular el ratón encima: \(source.prefetched.map(\.name))")
+
+        // Bajar en Inicio, abrir un álbum y volver.
+        scrollPage(to: 700)
+        await pause(300)
+        click(x: 336, y: 400)
+        await pause(900)
+        check("clic en una tarjeta abre su página (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("album:") == true)
+        check("la página nueva empieza arriba", pageOffset < 1)
+
+        click(x: 700, y: 463)
+        click(x: 700, y: 463, count: 2)
+        await pause(200)
+        check("doble clic reproduce una vez (\(source.played))", source.played.count == 1)
+        key("\r", code: 36)
+        await pause(100)
+        check("Intro reproduce la canción seleccionada (\(source.played))", source.played.count == 2 && Set(source.played).count == 1)
+        key(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125)
+        key("\r", code: 36)
+        await pause(100)
+        check("flecha abajo e Intro reproducen la siguiente (\(source.played))", source.played.count == 3 && source.played.last != source.played.first)
+
+        shot("album-seleccion")
+        if isActive { shortcut("[") } else { click(x: 234, y: 26) }
+        await pause(600)
+        check("\(isActive ? "⌘[" : "el botón de volver") vuelve a Inicio (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · retained")
+        shot("inicio-restaurado")
+        check("Inicio conserva el scroll (\(pageOffset))", abs(pageOffset - 700) < 2)
+        if isActive {
+            shortcut("]")
+            await pause(600)
+            check("⌘] avanza (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("album:") == true && last("page.paint")?.detail.hasSuffix("retained") == true)
+
+        }
+
+        // Pulsar la sección ya elegida vuelve a su primera página.
+        if isActive {
+            click(x: 80, y: 101)
+        } else {
+            openSection(row: 3)
+            await pause(600)
+            openSection(row: 1)
+        }
+        await pause(600)
+        check("pulsar Inicio en la barra lateral reinicia (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · cache")
+        check("y empieza arriba (\(pageOffset))", pageOffset < 1)
+        isActive ? click(x: 80, y: 292) : openSection(row: 7)
+        await pause(1200)
+        check("pulsar Álbumes navega (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("library-albums") == true)
+        await scrollBenchmark("rejilla de 800")
+        isActive ? click(x: 80, y: 324) : openSection(row: 8)
+        await pause(1500)
+        check("pulsar Canciones navega (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("library-songs") == true)
+        await scrollBenchmark("lista de 3000")
+
+        // Segunda vuelta por las secciones: todo sale de la caché.
+        for row in [1, 7, 8, 1, 7, 8] {
+            openSection(row: row)
+            await pause(500)
+        }
+
+        print("\nMedidas:")
+        for sample in Metrics.recent where sample.name == "page.paint" {
+            print("  \(sample.detail.padding(toLength: 60, withPad: " ", startingAt: 0)) \(sample.milliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
+        }
+        // Navegar mucho no debe hacer crecer la memoria: si crece, alguna página no se libera.
+        let before = MemoryProbe.footprintMB()
+        for _ in 0..<20 {
+            for row in [1, 7, 8] {
+                openSection(row: row)
+                await pause(120)
+            }
+        }
+        await pause(500)
+        let after = MemoryProbe.footprintMB()
+        print("Memoria de la app: \(Int(before)) MB; tras 60 cambios de página, \(Int(after)) MB")
+        check("la memoria no crece al navegar", after < before + 15)
+        ArtworkPipeline.purgeMemoryCache()
+        await pause(300)
+        print("Tras vaciar carátulas: \(Int(MemoryProbe.footprintMB())) MB")
+        print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
+        exit(failures == 0 ? 0 : 1)
+    }
+
+    // MARK: Comprobaciones
+
+    /// Guarda la ventana en la carpeta `PRESTO_SELFTEST_SHOTS`, si se ha indicado.
+    private static func shot(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] else { return }
+        try? WindowSnapshot.png(of: window).write(to: URL(filePath: folder).appending(path: "\(name).png"))
+    }
+
+    private static func check(_ name: String, _ passed: Bool) {
+        print("\(passed ? "✓" : "✗ FALLO:") \(name)")
+        if !passed { failures += 1 }
+    }
+
+    private static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
+
+    private static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
+
+    // MARK: Scroll
+
+    /// El scroll vertical de la página: el más ancho de los que ocupan toda la altura.
+    private static var pageScrollView: NSScrollView? {
+        func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+        return all(window.contentView!).filter { $0.frame.height > 700 }.max { $0.frame.width < $1.frame.width }
+    }
+
+    private static var pageOffset: CGFloat {
+        guard let scroll = pageScrollView else { return -1 }
+        return scroll.contentView.bounds.minY + scroll.contentInsets.top
+    }
+
+    private static func scrollPage(to offset: CGFloat) {
+        guard let scroll = pageScrollView else { return }
+        scroll.contentView.scroll(to: CGPoint(x: scroll.contentView.bounds.minX, y: offset - scroll.contentInsets.top))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    /// Trabajo del hilo principal por paso de scroll. No mide fotogramas perdidos en pantalla.
+    private static func scrollBenchmark(_ name: String) async {
+        var times: [Double] = []
+        for step in 1...300 {
+            let start = ContinuousClock.now
+            scrollPage(to: CGFloat(step) * 60)
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
+            CATransaction.flush()
+            times.append((ContinuousClock.now - start) / .milliseconds(1))
+            await pause(4)
+        }
+        times.sort()
+        let text = [("mediana", times[150]), ("p95", times[285]), ("máximo", times[299])].map { "\($0.0) \($0.1.formatted(.number.precision(.fractionLength(1)))) ms" }
+        print("  scroll, \(name): \(text.joined(separator: ", ")) (llega a \(Int(pageOffset)) pt)")
+        check("el scroll avanza", pageOffset > 17_000)
+    }
+
+    /// Elige una fila de la barra lateral a través de su lista, sin ratón.
+    private static func openSection(row: Int) {
+        func table(in view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
+        table(in: window.contentView!)?.selectRowIndexes([row], byExtendingSelection: false)
+    }
+
+    // MARK: Eventos. `y` se mide desde arriba.
+
+    private static func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: window.contentView!.bounds.height - y) }
+
+    private static func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, count: Int = 1) {
+        guard let event = NSEvent.mouseEvent(
+            with: type, location: point(x, y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0
+        ) else { return }
+        window.sendEvent(event)
+    }
+
+    private static func click(x: CGFloat, y: CGFloat, count: Int = 1) {
+        // Las listas de AppKit esperan el «soltar» en la cola mientras procesan el «pulsar».
+        if let up = NSEvent.mouseEvent(
+            with: .leftMouseUp, location: point(x, y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 0
+        ) { NSApp.postEvent(up, atStart: false) }
+        mouse(.leftMouseDown, x, y, count: count)
+    }
+
+    private static func hover(x: CGFloat, y: CGFloat) { mouse(.mouseMoved, x, y) }
+
+    private static func keyEvent(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags) -> NSEvent? {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+        )
+    }
+
+    private static func key(_ characters: String, code: UInt16) {
+        if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }
+    }
+
+    private static func shortcut(_ character: String) {
+        guard let event = keyEvent(character, code: character == "[" ? 33 : 30, modifiers: .command) else { return }
+        if NSApp.mainMenu?.performKeyEquivalent(with: event) != true { print("  (ningún menú ha respondido a ⌘\(character))") }
+    }
+}
