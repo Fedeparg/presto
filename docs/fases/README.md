@@ -22,6 +22,8 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 8. Ámbito de la búsqueda y ⇧⌘0 | `trabajo/fase-8-busqueda-ambito` | [fase-8-auditoria.md](fase-8-auditoria.md) |
 | 8. Videoclips | `trabajo/fase-8-videoclips` | [fase-8-videoclips.md](fase-8-videoclips.md) |
 | 8. Minirreproductor | `trabajo/fase-8-minirreproductor` | [fase-8-minirreproductor.md](fase-8-minirreproductor.md) |
+| 8. Ajustes | `trabajo/fase-8-ajustes` | [fase-8-ajustes.md](fase-8-ajustes.md) |
+| 8. Cierre: Ajustes y arreglos, juntos | `trabajo/fase-8-cierre` | [fase-8-integracion.md](fase-8-integracion.md#cierre) |
 | 8. Icono | `diseno/icono` | [../../design/icono/README.md](../../design/icono/README.md) |
 | 8. Descargas (solo la investigación) | `fase-8-interfaz` | [../DESCARGAS.md](../DESCARGAS.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |

@@ -40,9 +40,10 @@ No había ninguna orden para cerrarla. Lo que existía era la reacción de `Libr
 
 - «Cerrar sesión» guarda `account.signedOut`. `SessionUserTokens`, por debajo de `WatchedUserTokens`, contesta entonces lo mismo que el sistema cuando no hay sesión, y el borrado va **por el camino que ya había**. No se ha escrito otro.
 - Hace falta guardarlo: si no, la sesión volvería sola en la siguiente petición. Por eso también hay «Iniciar sesión», que vuelve a usar la cuenta del Mac y descarga la biblioteca.
-- Antes pregunta, con `confirmationDialog` y botón destructivo: «Se borrarán de este Mac la copia local de la biblioteca y los datos guardados de tu cuenta. En Apple Music no se borra nada, y la app Música sigue con la sesión iniciada».
-- **Se borra:** la biblioteca local, las respuestas guardadas de la cuenta (`/v1/me/`) y la tienda. **No se borra:** las carátulas y las respuestas del catálogo guardadas en disco.
-- **Lo que esté sonando no se para:** es del reproductor, que esta rama no toca.
+- Antes pregunta, con `confirmationDialog` y botón destructivo: «La música se parará, y se borrarán de este Mac la copia local de la biblioteca, las imágenes y los datos guardados de tu cuenta. En Apple Music no se borra nada, y la app Música sigue con la sesión iniciada».
+- **Se borra:** la biblioteca local, las respuestas guardadas de la cuenta (`/v1/me/`), la tienda y todas las imágenes. **No se borra:** las respuestas del catálogo guardadas en disco.
+- **Se para y se cierra:** la música y su cola, la ventana del vídeo, el panel de la cola o de la letra, la pantalla completa, lo escrito en Buscar, el historial y cualquier diálogo de edición a medias. Lo juntó la [integración](fase-8-integracion.md): en esta rama la música seguía sonando.
+- Al iniciar la sesión vuelve la biblioteca. Lo que sonaba, no.
 - El texto de error «sin sesión» (`error.session`) ahora menciona Ajustes.
 
 ## 4. Cómo está hecho
@@ -56,13 +57,9 @@ Componentes del sistema: escena `Settings`, `openSettings()`, `Form` con `.formS
 | `PrestoUI/Settings/SettingsModel.swift` | La cuenta, la confirmación y las explicaciones |
 | `PrestoUI/Settings/SwitchSetting.swift` | Un interruptor guardado que se puede fijar desde fuera |
 | `PrestoUI/Settings/AccountSession.swift`, `AppCore/Settings/AccountSession+Tokens.swift` | La sesión cerrada en Presto |
-| `AppCore/Settings/LibraryEditingSwitch.swift` | Encender y apagar la edición en marcha |
 | `PrestoUI/Navigation/AccountAvatar.swift` | La foto, sacada de `SidebarView` para usarla en los dos sitios |
 
-Dos rodeos, los dos porque `AppCore/Library/` y `LivePageSource` no se podían tocar en esta rama:
-
-- `LibraryEditor.isEnabled` no cambia después de crearse. Hay dos editores y se pone uno u otro, con un relevo de avisos. Si `isEnabled` leyera el interruptor, sobrarían el segundo editor y el relevo. Límite: varios cambios seguidos en el mismo instante, con avisos en medio, podrían repetir o perder alguno.
-- `canEditLibrary` no avisa de sus cambios. La página que se ve se vuelve a montar al cambiar la edición.
+Hay un solo `LibraryEditor`, que mira el interruptor antes de cada orden, y `canEditLibrary` avisa de sus cambios: los menús y las estrellas se ponen al día sin volver a montar la página. En esta rama había dos editores con un relevo de avisos y la página se montaba otra vez, porque `AppCore/Library/` no se podía tocar; se quitó al integrar.
 
 Con la edición apagada, lo que impide escribir es el editor. El cliente de la API conserva el permiso con el que se abrió la app. Lo que ya se había pedido se termina de enviar.
 

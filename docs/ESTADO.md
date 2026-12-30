@@ -17,7 +17,7 @@ Las fases 1 a 6 están en `main`: la app abre, navega por tu biblioteca y por el
 | 5. Letras y edición | Panel de letra sincronizada y pantalla completa. Edición de biblioteca hecha y, desde el 30-12 por la mañana, encendida | Que la letra vaya a tiempo con el sonido. La edición se probó contra tu cuenta el 30-12 por la mañana (21 de 23 pasos bien; la cuenta quedó como estaba), pero nadie ha visto los menús |
 | 6. Rendimiento | La canción se prepara con el ratón encima; la app suelta memoria si el sistema avisa; muestreador propio | Que posar el ratón de verdad dispare la preparación |
 
-Fuera, sin empezar: minirreproductor, ajustes, icono, y la fase 7 (README completo, compilación automática, publicar). En GitHub están `main`, las fases y las primeras ramas de trabajo, algunas por detrás de la copia local; las últimas de la fase 8, no ([guía rápida](GUIA-RAPIDA.md)).
+La fase 8 (interfaz) está terminada en su rama, sin fusionar en `main`: minirreproductor, videoclips, carátulas animadas, Ajustes, icono y el repaso de cada pantalla. Qué trae, qué se ha comprobado y qué falta: [fase-8-integracion.md](fases/fase-8-integracion.md). La fase 7 (README completo, compilación automática, publicar) va en otra rama. En GitHub están `main`, las fases y las primeras ramas de trabajo, algunas por detrás de la copia local; las últimas de la fase 8, no ([guía rápida](GUIA-RAPIDA.md)).
 
 ## Presupuestos
 

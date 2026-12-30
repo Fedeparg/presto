@@ -41,9 +41,9 @@ es donde se nota que la sesión se ha cerrado o que el token es otro.
 
 | Qué pasa | Cuándo se nota | Qué se olvida |
 | --- | --- | --- |
-| Sesión cerrada, o permiso retirado | Con la primera petición que no consigue token porque no hay sesión | Tienda, respuestas de `/v1/me/`, nombre, fijados, favorita, biblioteca local, páginas montadas, historial, lo escrito y encontrado en Buscar, e imágenes guardadas |
+| Sesión cerrada, o permiso retirado | Con la primera petición que no consigue token porque no hay sesión | Tienda, respuestas de `/v1/me/`, nombre, fijados, favorita, biblioteca local, páginas montadas, historial, lo escrito y encontrado en Buscar, diálogos a medias e imágenes guardadas. Se paran la música y el vídeo, y se cierran la cola y la letra |
 | Otra cuenta | Al llegar un token distinto se comprueba en el acto, y siempre al arrancar | Lo mismo. La tienda se vuelve a preguntar |
-| Cuenta sin emisora personal: no se sabe si es otra | En los mismos momentos | Todo menos la biblioteca local |
+| Cuenta sin emisora personal: no se sabe si es otra | En los mismos momentos | Todo menos la biblioteca local. La música y el vídeo siguen: puede ser la cuenta de siempre |
 | El sistema no da el token por otro motivo | | Nada |
 
 - El orden es: respuestas guardadas, biblioteca, y lo que hay en memoria y en pantalla. No se espera a la red hasta el
@@ -160,9 +160,8 @@ el botón y la tarjeta entera hacen lo mismo: abrir el vídeo.
 - Las animaciones en movimiento. Se han comprobado el estado final y las capturas, no la fluidez.
 - «Reducir movimiento» activado: no se han tocado los ajustes del sistema.
 - La foto del perfil: la cuenta usada no tiene, así que solo se ha visto con iniciales.
-- La ventana de Ajustes: la escena no está en esta rama, se añade en `PrestoScene.swift` al fusionar. Hasta entonces, pulsar la
-  cuenta no abre nada. `openSettings()` solo está probado con un doble: se sabe que al pulsar la fila se pide abrirla, no que
-  se abra. **Hay que comprobarlo al fusionar.**
+- La ventana de Ajustes con la app real. La escena llegó al [integrar](fase-8-integracion.md) y en `UIPreview` se abre con
+  `openSettings()`.
 - Cerrar la sesión o cambiar de cuenta en un Mac de verdad: todo está probado con una sesión de mentira. En concreto, no
   se sabe cuánto tarda MusicKit en decir que no hay sesión después de cerrarla, ni si antes sigue dando el token viejo.
   Mientras lo dé y Apple lo acepte, para Presto la sesión sigue abierta.
