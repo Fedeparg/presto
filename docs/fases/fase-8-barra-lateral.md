@@ -29,7 +29,7 @@ Detalles que no se ven a simple vista:
 ## Componentes del sistema
 
 Usados: `List` con `.listStyle(.sidebar)`, `Section`, `DisclosureGroup`, `Label`, SF Symbols,
-`safeAreaBar(edge: .bottom)` para la cuenta (pone el material y el borde del sistema), `@AppStorage` para
+`safeAreaBar(edge: .bottom)` para la cuenta (con `scrollEdgeEffectStyle(.hard)`: con el borde suave se leía la fila de detrás), `@AppStorage` para
 recordar si Fijados está desplegado y `PersonNameComponents` para las iniciales.
 
 Propios:
