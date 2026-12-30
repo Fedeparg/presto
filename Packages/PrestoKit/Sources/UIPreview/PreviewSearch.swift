@@ -25,6 +25,8 @@ final class PreviewSearch: SearchSource {
     private lazy var artists = (0..<300).map { (key: Self.key(PreviewData.artistCard($0).title), card: PreviewData.artistCard($0)) }
 
     static let librarySearchPrefix = "library-search:"
+    static let libraryAlbumsPrefix = "library-search-albums:"
+    static let libraryArtistsPrefix = "library-search-artists:"
 
     func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent {
         let words = Self.words(text).filter { $0 != "error" }
@@ -36,7 +38,9 @@ final class PreviewSearch: SearchSource {
             albums: Array(albums.lazy.filter { matches($0.key) }.prefix(limitPerKind).map(\.card)),
             artists: Array(artists.lazy.filter { matches($0.key) }.prefix(limitPerKind).map(\.card)),
             playlists: Array(PreviewData.playlists.lazy.filter { $0.route != nil && matches(Self.key($0.name)) }.prefix(limitPerKind).map { MediaCard(id: $0.id, title: $0.name, route: $0.route) }),
-            songsRoute: found.isEmpty ? nil : .shelf(id: Self.librarySearchPrefix + text, title: text)
+            songsRoute: found.isEmpty ? nil : .shelf(id: Self.librarySearchPrefix + text, title: text),
+            albumsRoute: .shelf(id: Self.libraryAlbumsPrefix + text, title: text),
+            artistsRoute: .shelf(id: Self.libraryArtistsPrefix + text, title: text)
         )
     }
 

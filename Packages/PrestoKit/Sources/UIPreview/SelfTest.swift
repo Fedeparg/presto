@@ -29,6 +29,11 @@ enum SelfTest {
             await pause(50)
         }
         window.setContentSize(CGSize(width: 1326, height: 826))
+        switch ProcessInfo.processInfo.environment["PRESTO_APPEARANCE"] {
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        default: break
+        }
         // El que dejara otra pasada descoloca los clics.
         UIAutomation.textSize = 100
         // Los menús y las listas solo responden en la app activa, pero ponerse delante le quita
@@ -562,16 +567,28 @@ enum SelfTest {
         if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }
     }
 
-    /// Por la cola de eventos de la app. El evento sale del código de la tecla, como los de verdad: a
-    /// uno hecho a mano, los menús de SwiftUI no siempre responden. Solo si el teclado no tiene ese
-    /// carácter en esa tecla se hace a mano.
+    /// Un atajo por la cola de eventos de la app. El evento sale del código de la tecla, como los de
+    /// verdad: a uno hecho a mano, los menús de SwiftUI no siempre responden. Solo si el teclado no
+    /// tiene ese carácter en esa tecla se hace a mano.
     static func command(_ characters: String, code: UInt16) {
-        let real = CGEvent(keyboardEventSource: CGEventSource(stateID: .privateState), virtualKey: code, keyDown: true).flatMap { event in
-            event.flags = .maskCommand
-            return NSEvent(cgEvent: event)
-        }
+        let real = realEvent(code: code, flags: .maskCommand)
         let event = real?.charactersIgnoringModifiers == characters ? real : keyEvent(characters, code: code, modifiers: .command)
         if let event { NSApp.postEvent(event, atStart: false) }
+    }
+
+    /// Una tecla del teclado que haya puesto, por su código y con lo que escriba. Detrás no hay ventana
+    /// activa a la que llegue, y se entrega en el mismo orden que sigue el sistema: la ventana y el menú.
+    static func press(code: UInt16, _ flags: CGEventFlags) {
+        guard let event = realEvent(code: code, flags: flags) else { return }
+        if wantsFront { return NSApp.postEvent(event, atStart: false) }
+        if !window.performKeyEquivalent(with: event) { _ = NSApp.mainMenu?.performKeyEquivalent(with: event) }
+    }
+
+    private static func realEvent(code: UInt16, flags: CGEventFlags) -> NSEvent? {
+        CGEvent(keyboardEventSource: CGEventSource(stateID: .privateState), virtualKey: code, keyDown: true).flatMap { event in
+            event.flags = flags
+            return NSEvent(cgEvent: event)
+        }
     }
 
     static func shortcut(_ character: String) {

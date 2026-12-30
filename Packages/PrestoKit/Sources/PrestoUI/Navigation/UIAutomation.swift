@@ -55,6 +55,11 @@ public enum UIAutomation {
     }
     /// Los tamaños que hay.
     public static var textSizes: [Int] { TextSize.steps }
+    /// Buscar solo en la biblioteca, como con el selector de ámbito. Se guarda, como al elegirlo.
+    public static var isSearchingLibrary: Bool {
+        get { root?.search.scope == .library }
+        set { root?.search.setScope(newValue ? .library : .appleMusic) }
+    }
     /// Lo escrito en el buscador.
     public static var searchText: String { root?.search.text ?? "" }
     /// Las sugerencias que se ven.

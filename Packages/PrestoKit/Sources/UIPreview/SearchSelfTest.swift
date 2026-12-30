@@ -14,21 +14,26 @@ enum SearchSelfTest {
         print("\nBuscador:")
         // La biblioteca de mentira se prepara al usarla la primera vez; la de verdad está en disco.
         _ = search.searchLibrary("x", limitPerKind: 1)
+        let wasSearchingLibrary = UIAutomation.isSearchingLibrary
+        UIAutomation.isSearchingLibrary = false
+        defer { UIAutomation.isSearchingLibrary = wasSearchingLibrary }
         memory("antes de buscar")
-        await open(source: source)
+        await open()
         memory("en Buscar, con las categorías")
-        await typing()
+        await catalogTyping()
+        await library(source: source)
         memory("escribiendo")
-        await keyboard(source: source)
+        await catalogResults(source: source)
         memory("tras los resultados")
-        await states()
+        await states(source: source)
+        await escapeInFullScreenLyrics()
         await navigation()
         memory("antes del artista")
         await artist()
     }
 
-    private static func open(source: PreviewSource) async {
-        SelfTest.shortcut("f")
+    private static func open() async {
+        SelfTest.command("f", code: 3)
         await SelfTest.pause(500)
         if UIAutomation.currentRoute != .search {
             print("  ⌘F no ha llegado por el menú (app sin activar): se llama a la orden")
@@ -36,20 +41,41 @@ enum SearchSelfTest {
         }
         await SelfTest.pause(900)
         SelfTest.check("⌘F lleva a Buscar", UIAutomation.currentRoute == .search)
-        SelfTest.check("y el cursor queda en el campo", (SelfTest.window.firstResponder as? NSText)?.isEditable == true)
+        SelfTest.check("y el cursor queda en el campo", isFieldFocused)
         SelfTest.shot("buscar-categorias")
     }
 
-    private static func typing() async {
-        var requested = search.suggestionRequests.count
+    private static var isFieldFocused: Bool { (SelfTest.window.firstResponder as? NSText)?.isEditable == true }
+
+    /// En Apple Music: solo sugerencias, y pedidas una vez.
+    private static func catalogTyping() async {
+        await type("marea")
+        await SelfTest.pause(600)
+        SelfTest.check("el texto queda escrito (\(UIAutomation.searchText))", UIAutomation.searchText == "marea")
+        SelfTest.check("teclear seguido pide sugerencias una sola vez, para el texto entero (\(search.suggestionRequests))", search.suggestionRequests == ["marea"])
+        SelfTest.check("en Apple Music se ven las sugerencias (\(UIAutomation.searchSuggestionCount)) y nada de la biblioteca", UIAutomation.searchSuggestionCount == 6 && UIAutomation.searchLibraryCount == 0)
+        SelfTest.shot("buscar-escribiendo")
+    }
+
+    /// En la biblioteca: al instante y sin pedir nada.
+    private static func library(source: PreviewSource) async {
+        let suggestions = search.suggestionRequests.count, pages = source.requested.count
+        clickScope(library: true)
+        await SelfTest.pause(300)
+        SelfTest.check("un clic en el selector busca lo mismo en la biblioteca (\(UIAutomation.searchLibraryCount))", UIAutomation.isSearchingLibrary && UIAutomation.searchText == "marea" && UIAutomation.searchLibraryCount > 0)
+        SelfTest.check("sin sacar el cursor del campo", isFieldFocused)
+        SelfTest.shot("buscar-biblioteca")
+
+        SelfTest.key("\u{1B}", code: 53)
+        await SelfTest.pause(500)
+        SelfTest.check("Esc borra el texto", UIAutomation.searchText.isEmpty)
+        SelfTest.shot("buscar-biblioteca-sin-texto")
         // La primera vez que se crean las filas cuesta más (código y fuentes sin cargar): se mide
         // aparte de las siguientes.
         await type("marea")
         print("  primera vez, por tecla: \(keyLatencies.map(format).joined(separator: ", "))")
-        await SelfTest.pause(600)
         SelfTest.key("\u{1B}", code: 53)
         await SelfTest.pause(600)
-        requested = search.suggestionRequests.count
         await type("marea")
         let sorted = keyLatencies.sorted()
         let worst = sorted.last ?? .infinity
@@ -57,16 +83,8 @@ enum SearchSelfTest {
         print("  tecla → resultados de biblioteca pintados: mediana \(format(sorted[sorted.count / 2])), máximo \(format(worst)) (\(sorted.count) teclas)")
         // La primera tecla crea las filas y pasa algo de un fotograma; las demás tienen que caber.
         SelfTest.check("cada tecla enseña la biblioteca enseguida (mediana bajo 16 ms)", sorted.count == 5 && sorted[sorted.count / 2] < 16 && worst < 80)
-        SelfTest.check("el texto queda escrito (\(UIAutomation.searchText))", UIAutomation.searchText == "marea")
-        await SelfTest.pause(600)
         print("  de eso, buscar en la biblioteca de mentira: \(Metrics.recent.filter { $0.name == "search.query" }.map { format($0.milliseconds) }.joined(separator: ", "))")
-        let asked = Array(search.suggestionRequests.dropFirst(requested))
-        SelfTest.check("teclear seguido pide sugerencias una sola vez, para el texto entero (\(asked))", asked == ["marea"])
-        SelfTest.check("llegan las sugerencias (\(UIAutomation.searchSuggestionCount)) junto a la biblioteca (\(UIAutomation.searchLibraryCount))", UIAutomation.searchSuggestionCount == 6 && UIAutomation.searchLibraryCount > 0)
-        SelfTest.shot("buscar-escribiendo")
-    }
 
-    private static func keyboard(source: PreviewSource) async {
         SelfTest.key(down, code: 125)
         SelfTest.key(down, code: 125)
         await SelfTest.pause(200)
@@ -75,9 +93,9 @@ enum SearchSelfTest {
         await SelfTest.pause(100)
         SelfTest.check("Esc suelta la selección sin borrar", UIAutomation.searchText == "marea" && !UIAutomation.isShowingSearchResults)
         SelfTest.key("\r", code: 36)
-        await SelfTest.pause(1100)
-        SelfTest.check("Intro abre los resultados", UIAutomation.isShowingSearchResults)
-        SelfTest.shot("buscar-resultados")
+        await SelfTest.pause(900)
+        SelfTest.check("Intro abre los resultados", UIAutomation.isShowingSearchResults && !UIAutomation.hasNoSearchResults)
+        SelfTest.shot("buscar-biblioteca-resultados")
 
         let played = source.played.count
         SelfTest.key(down, code: 125)
@@ -91,20 +109,26 @@ enum SearchSelfTest {
         SelfTest.key("\r", code: 36)
         await SelfTest.pause(200)
         SelfTest.check("y la flecha baja a la siguiente", source.played.count == played + 2 && source.played.last != source.played.dropLast().last)
+        SelfTest.command("r", code: 15)
+        await SelfTest.pause(300)
+        SelfTest.check("en la biblioteca no se pide nada a la red (\(source.requested.dropFirst(pages).map(\.name)))", search.suggestionRequests.count == suggestions && source.requested.count == pages)
+    }
 
-        // La primera fila de canciones del catálogo, con el ratón.
-        scroll(to: 560)
-        await SelfTest.pause(400)
-        SelfTest.shot("buscar-resultados-catalogo")
-        scroll(to: 1060)
-        await SelfTest.pause(500)
-        let before = source.played.count
-        SelfTest.click(x: 700, y: 385)
-        SelfTest.click(x: 700, y: 385, count: 2)
-        await SelfTest.pause(400)
-        SelfTest.check("doble clic en una canción del catálogo la reproduce (\(source.played.last ?? "-"))", source.played.count == before + 1 && source.played.last?.hasPrefix("track-5") == true)
+    /// De vuelta a Apple Music sin salir de los resultados.
+    private static func catalogResults(source: PreviewSource) async {
+        clickScope(library: false)
+        await SelfTest.pause(1100)
+        SelfTest.check("al volver a Apple Music siguen los resultados, los del catálogo", !UIAutomation.isSearchingLibrary && UIAutomation.isShowingSearchResults && UIAutomation.searchLibraryCount == 0 && UIAutomation.searchText == "marea")
+        SelfTest.shot("buscar-resultados")
+        let played = source.played.count
+        UIAutomation.showSearch()
+        await SelfTest.pause(200)
+        SelfTest.key(down, code: 125)
+        await SelfTest.pause(200)
+        SelfTest.key("\r", code: 36)
+        await SelfTest.pause(300)
+        SelfTest.check("flecha e Intro reproducen la primera del catálogo (\(source.played.last ?? "-"))", source.played.count == played + 1)
         SelfTest.check("con las demás de la fila en la cola (\(PreviewPlayer.shared.model.queue.upcoming.count))", PreviewPlayer.shared.model.queue.upcoming.count > 2)
-        SelfTest.shot("buscar-catalogo-canciones")
         SelfTest.key("\u{1B}", code: 53)
         await SelfTest.pause(100)
         SelfTest.key("\u{1B}", code: 53)
@@ -112,25 +136,49 @@ enum SearchSelfTest {
         SelfTest.check("Esc dos veces vuelve a las categorías", UIAutomation.searchText.isEmpty && !UIAutomation.isShowingSearchResults)
     }
 
-    private static func states() async {
-        UIAutomation.showSearch()
-        await SelfTest.pause(300)
-        await type("zzz")
-        await SelfTest.pause(600)
-        SelfTest.check("sin resultados mientras se escribe", UIAutomation.hasNoSearchResults)
-        SelfTest.key("\r", code: 36)
-        await SelfTest.pause(900)
-        SelfTest.check("y en los resultados", UIAutomation.isShowingSearchResults && UIAutomation.hasNoSearchResults)
-        SelfTest.shot("buscar-sin-resultados")
-
+    private static func states(source: PreviewSource) async {
+        for library in [false, true] {
+            let place = library ? "en la biblioteca" : "en Apple Music"
+            UIAutomation.isSearchingLibrary = library
+            await replace(with: "zzz")
+            await SelfTest.pause(600)
+            SelfTest.check("sin resultados mientras se escribe, \(place)", UIAutomation.hasNoSearchResults)
+            SelfTest.shot("buscar-sin-resultados\(library ? "-biblioteca" : "")")
+        }
+        // La biblioteca de mentira no tiene en cuenta la palabra «error», que hace fallar a la red.
         await replace(with: "mar error")
+        await SelfTest.pause(400)
+        SelfTest.check("sin red la biblioteca sigue entera", UIAutomation.searchLibraryCount > 0 && !UIAutomation.hasNoSearchResults)
+        UIAutomation.isSearchingLibrary = false
         await SelfTest.pause(600)
-        SelfTest.check("sin red siguen los resultados de la biblioteca", UIAutomation.searchLibraryCount > 0 && UIAutomation.searchSuggestionCount == 0 && !UIAutomation.hasNoSearchResults)
+        SelfTest.check("y Apple Music avisa, sin decir que no hay nada", UIAutomation.searchSuggestionCount == 0 && !UIAutomation.hasNoSearchResults)
         SelfTest.shot("buscar-sin-red-escribiendo")
         SelfTest.key("\r", code: 36)
         await SelfTest.pause(900)
-        SelfTest.check("también en los resultados", UIAutomation.isShowingSearchResults && UIAutomation.searchLibraryCount > 0)
+        SelfTest.check("también en los resultados", UIAutomation.isShowingSearchResults && !UIAutomation.hasNoSearchResults)
         SelfTest.shot("buscar-sin-red-resultados")
+    }
+
+    /// Con el cursor en el campo y la letra a pantalla completa por encima, Esc es de la letra.
+    private static func escapeInFullScreenLyrics() async {
+        await replace(with: "marea")
+        UIAutomation.toggleLyricsFullScreen()
+        await SelfTest.pause(700)
+        SelfTest.key("\u{1B}", code: 53)
+        await SelfTest.pause(500)
+        SelfTest.check("Esc cierra la letra a pantalla completa y no toca la búsqueda (\(UIAutomation.searchText))", !UIAutomation.isLyricsFullScreen && UIAutomation.searchText == "marea")
+        if UIAutomation.isLyricsFullScreen { UIAutomation.toggleLyricsFullScreen() }
+        await SelfTest.pause(500)
+    }
+
+    /// Un clic en el selector de ámbito, donde esté.
+    private static func clickScope(library: Bool) {
+        func all(_ view: NSView) -> [NSSegmentedControl] { ((view as? NSSegmentedControl).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+        guard let content = SelfTest.window.contentView, let control = all(content).first(where: { $0.segmentCount == 2 && !$0.isHiddenOrHasHiddenAncestor }) else {
+            return SelfTest.check("hay un selector de ámbito", false)
+        }
+        let frame = control.convert(control.bounds, to: nil)
+        SelfTest.click(x: frame.minX + frame.width * (library ? 0.75 : 0.25), y: SelfTest.window.frame.height - frame.midY)
     }
 
     private static func navigation() async {
@@ -139,7 +187,7 @@ enum SearchSelfTest {
         await SelfTest.pause(900)
         UIAutomation.open(.album(id: "2", library: false))
         await SelfTest.pause(800)
-        SelfTest.shortcut("f")
+        SelfTest.command("f", code: 3)
         await SelfTest.pause(200)
         if UIAutomation.currentRoute != .search { UIAutomation.showSearch() }
         await SelfTest.pause(700)
