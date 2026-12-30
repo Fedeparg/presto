@@ -153,6 +153,7 @@ son marcas de Apple Inc.
 
 **Las sugerencias son muy bienvenidas.** Ideas, fallos, cosas que Música hace mejor, una comparación en tu Mac:
 [abre una incidencia](../../issues/new/choose), en español o en inglés. No hace falta saber programar.
+La [hoja de ruta](ROADMAP.es.md) enseña qué está en curso, qué podría venir y qué no está previsto.
 Si quieres cambiar algo tú, empieza por [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia

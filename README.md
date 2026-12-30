@@ -157,6 +157,7 @@ trademarks of Apple Inc.
 
 **Suggestions are very welcome.** Ideas, bugs, things that Music does better, a comparison on your Mac:
 [open an issue](../../issues/new/choose), in English or Spanish. You do not need to know how to code.
+The [roadmap](ROADMAP.md) shows what is in progress, what could come next and what is not planned.
 If you want to change something yourself, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
