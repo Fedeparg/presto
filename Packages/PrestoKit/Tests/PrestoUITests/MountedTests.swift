@@ -46,7 +46,8 @@ final class Mounted {
     }
 
     /// Lo mismo que recibe VoiceOver, leído desde dentro.
-    func accessible(_ matches: (Accessible) -> Bool) -> [Accessible] {
+    /// - Parameter root: desde dónde mirar; si no, desde la ventana.
+    func accessible(in root: NSView? = nil, _ matches: (Accessible) -> Bool) -> [Accessible] {
         var found: [Accessible] = []
         func visit(_ object: NSObject, _ depth: Int) {
             guard depth < 60 else { return }
@@ -54,7 +55,7 @@ final class Mounted {
             if matches(element) { found.append(element) }
             for child in element.read("accessibilityChildren") as? [NSObject] ?? [] { visit(child, depth + 1) }
         }
-        if let view = window.contentView { visit(view, 0) }
+        if let view = root ?? window.contentView { visit(view, 0) }
         return found
     }
 
@@ -214,6 +215,74 @@ final class Mounted {
             #expect(await mounted.until { mounted.window.contentView?.frame.height == 800 })
             try? await Task.sleep(for: .milliseconds(200))
             #expect(list.contentView.bounds.minY == 0, "\(list.contentView.bounds.minY)")
+        }
+    }
+
+    /// Ha sonado todo: la lista solo tiene historial, y no debe parecer que es lo que viene ahora.
+    @MainActor struct FinishedQueueTests {
+        private func entries(_ name: String, _ count: Int) -> [QueueEntry] {
+            (0..<count).map { QueueEntry(id: "\(name)\($0)", title: "Canción \($0)", artist: "Alguien") }
+        }
+
+        private func panel(_ player: PlayerBarModel) -> Mounted {
+            Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 270, height: 500), isAccessible: true)
+        }
+
+        private func isVisible(row: Int, _ mounted: Mounted) -> Bool {
+            guard let table = mounted.views(NSTableView.self).first, let list = table.enclosingScrollView, (0..<table.numberOfRows).contains(row) else { return false }
+            var visible = list.contentView.bounds
+            visible.origin.y += list.contentInsets.top
+            visible.size.height -= list.contentInsets.top + list.contentInsets.bottom
+            return visible.insetBy(dx: 0, dy: -1).contains(table.rect(ofRow: row).insetBy(dx: 0, dy: 4))
+        }
+
+        private func says(_ text: String, _ mounted: Mounted) -> Bool {
+            // La tabla no da sus filas al recorrerla entera: se mira dentro de cada una.
+            ([nil] + mounted.views(NSTableRowView.self)).contains { !mounted.accessible(in: $0) { $0.value == text || $0.label == text }.isEmpty }
+        }
+
+        /// Las filas son el historial, el título y el aviso.
+        @Test(arguments: [3, 40]) func opensAtTheEndSayingThereIsNothingNext(count: Int) async {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+            player.queue = PlaybackQueue(history: entries("h", count), sourceTitle: "Disco")
+            let mounted = panel(player)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == count + 2 && isVisible(row: count + 1, mounted) })
+            #expect(isVisible(row: count - 1, mounted), "también se ve lo último que ha sonado")
+            #expect(await mounted.until { says(L10n.queueEmpty.text, mounted) })
+            #expect(says(L10n.history.text, mounted), "el título de arriba dice que es el historial")
+        }
+
+        @Test func followsWhenTheQueueRunsOutAndWhenItIsFilledAgain() async throws {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+            let all = entries("e", 32)
+            player.queue = PlaybackQueue(history: Array(all[..<30]), current: all[30], upcoming: [all[31]])
+            let mounted = panel(player)
+            defer { mounted.close() }
+            #expect(await mounted.until { isVisible(row: 31, mounted) && !isVisible(row: 29, mounted) })
+            #expect(!says(L10n.queueEmpty.text, mounted))
+            // Empieza la última.
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31])
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 33 && isVisible(row: 32, mounted) })
+            // Se añaden muchas: vuelve a empezar por lo siguiente.
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31], upcoming: entries("n", 60))
+            let table = try #require(mounted.views(NSTableView.self).first)
+            func top() -> Int { table.row(at: CGPoint(x: 100, y: table.enclosingScrollView!.contentView.bounds.minY + table.enclosingScrollView!.contentInsets.top + 25)) }
+            #expect(await mounted.until { table.numberOfRows == 92 && top() == 32 }, "\(table.numberOfRows), \(top())")
+            #expect(!says(L10n.queueEmpty.text, mounted))
+            // Se vacía desde más abajo: también se ve que ya no queda nada.
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31])
+            #expect(await mounted.until { table.numberOfRows == 33 && isVisible(row: 32, mounted) && says(L10n.queueEmpty.text, mounted) })
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31], upcoming: entries("n", 60))
+            #expect(await mounted.until { table.numberOfRows == 92 && top() == 32 }, "\(table.numberOfRows), \(top())")
+            // Quien está mirando el historial no se mueve de ahí.
+            table.enclosingScrollView!.contentView.scroll(to: .zero)
+            table.enclosingScrollView!.reflectScrolledClipView(table.enclosingScrollView!.contentView)
+            try? await Task.sleep(for: .milliseconds(200))
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31])
+            #expect(await mounted.until { table.numberOfRows == 33 })
+            try? await Task.sleep(for: .milliseconds(200))
+            #expect(top() == 0, "\(top())")
         }
     }
 
