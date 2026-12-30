@@ -94,6 +94,57 @@ private func temporary() -> URL { FileManager.default.temporaryDirectory.appendi
     return files.filter { !$0.lastPathComponent.hasPrefix(".") }.compactMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
 }
 
+/// Contesta sin red a la descarga de verdad: el último trozo de la ruta es el estado. A `/colgada` no
+/// contesta nunca, y apunta que se la han cancelado.
+private final class StubProtocol: URLProtocol, @unchecked Sendable {
+    static let cancelled = Mutex<Set<URL>>([])
+    static let started = Mutex<Set<URL>>([])
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let url = request.url!
+        Self.started.withLock { _ = $0.insert(url) }
+        guard let status = Int(url.lastPathComponent) else { return }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("cuerpo \(status)".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {
+        Self.cancelled.withLock { _ = $0.insert(request.url!) }
+    }
+}
+
+@MainActor
+struct ArtworkDownloadTests {
+    private var download: ArtworkDownload {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        return ReducedArtworkStore.download(with: configuration)
+    }
+
+    @Test("La descarga de verdad da los bytes y el estado que contesta el servidor", arguments: [200, 403, 404, 503])
+    func reportsTheStatus(status: Int) async throws {
+        let (data, answered) = try await download(URL(string: "https://caratulas.example.com/\(status)")!)
+        #expect(answered == status)
+        #expect(data == Data("cuerpo \(status)".utf8))
+    }
+
+    @Test("La descarga de verdad se cancela con la tarea que la espera")
+    func cancelsWithItsTask() async throws {
+        let url = URL(string: "https://caratulas.example.com/colgada")!
+        let download = download
+        let task = Task { try await download(url) }
+        #expect(await eventually { StubProtocol.started.withLock { $0.contains(url) } })
+        task.cancel()
+        #expect(await eventually { StubProtocol.cancelled.withLock { $0.contains(url) } })
+        await #expect(throws: (any Error).self) { try await task.value }
+    }
+}
+
 struct ArtworkIdentityTests {
     private func id(_ address: String) -> String { ArtworkPipeline.resourceID(of: URL(string: address)!) }
 

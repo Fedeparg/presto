@@ -1,6 +1,7 @@
 import Foundation
 import LibraryTestSupport
 import LibrarySync
+import PrestoUI
 import Store
 import Testing
 @testable import AppCore
@@ -42,5 +43,22 @@ private func address(_ signature: String) -> String {
         let other = URL(string: "https://store-1.blobstore.example.com/u/otra/image?X-Amz-Signature=x")!
         #expect(try await service.freshArtworkAddress(replacing: other) == nil)
         #expect(music.requestCount == 0)
+    }
+
+    /// Con una playlist local, que no se pide a Apple: ni red ni cuenta.
+    @Test("La app engancha la renovación a su biblioteca")
+    func theAppWiresTheRenewal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "AppCoreTests-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var configured: ArtworkPipeline.Configuration?
+        let app = AppEnvironment(environment: ["PRESTO_DATA_DIR": directory.path, "PRESTO_ALLOW_LIBRARY_WRITES": "0"]) { configured = $0 }
+        try await app.store.library.write { transaction in
+            try transaction.save([
+                LibraryPlaylistRecord(id: LibraryEditor.localPrefix + "1", name: "Lista", artwork: LibraryArtwork(urlTemplate: address("nueva"))),
+            ])
+        }
+        let renew = try #require(configured?.renew)
+        #expect(try await renew(URL(string: address("vieja"))!) == address("nueva"))
+        #expect(configured?.directory?.path.hasPrefix(directory.path) == true)
     }
 }
