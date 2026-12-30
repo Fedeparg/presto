@@ -1,4 +1,5 @@
 import Foundation
+import LibraryTestSupport
 import MusicAPI
 import Store
 import Testing
@@ -96,7 +97,8 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         #expect(try fixture.library.count(of: .songs(.title)) == saved)
         fixture.server.intercept(nil)
         let summary = try await fixture.sync.sync()
-        #expect(summary.isInitial == (failingRequest < 46))
+        // También cuando solo faltaban pistas de playlists: la primera lectura no había terminado.
+        #expect(summary.isInitial)
         try fixture.checkMatchesServer()
         // Se repiten, como mucho, las cuatro que estaban en el aire, la que da el total y las
         // comprobaciones de lo que ya estaba completo. Las pistas se guardan por playlists enteras: si

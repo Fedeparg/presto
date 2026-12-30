@@ -1,4 +1,5 @@
 import Foundation
+import LibraryTestSupport
 import MusicAPI
 import Store
 import Synchronization
@@ -82,10 +83,39 @@ import Testing
     @Test func keepUpdatedRepeatsAndSurvivesFailures() async throws {
         let fixture = SyncFixture(.small())
         fixture.server.intercept { _, index in if index == 0 { throw MusicAPIError.http(status: 500, detail: nil) } else { nil } }
-        let task = Task { [sync = fixture.sync] in await sync.keepUpdated(every: .milliseconds(20)) }
+        let task = Task { [sync = fixture.sync] in await sync.keepUpdated(every: .milliseconds(20), retryAfter: .milliseconds(5)) }
         while try fixture.library.count(of: .songs(.title)) < 250 { try await Task.sleep(for: .milliseconds(5)) }
         fixture.server.change { $0.addAlbum(2_000, songs: 4) }
         while try fixture.library.count(of: .songs(.title)) < 254 { try await Task.sleep(for: .milliseconds(5)) }
+        task.cancel()
+        await task.value
+    }
+
+    @Test func keepUpdatedDoesNotReadUntilItsPreparationSucceeds() async throws {
+        let fixture = SyncFixture(.small())
+        let attempts = Mutex(0)
+        let task = Task { [sync = fixture.sync, server = fixture.server] in
+            await sync.keepUpdated(every: .seconds(60), retryAfter: .milliseconds(5)) {
+                let attempt = attempts.withLock { $0 += 1; return $0 }
+                #expect(server.requestCount == 0)
+                if attempt < 3 { throw MusicAPIError.transport(URLError(.notConnectedToInternet)) }
+            }
+        }
+        while try !fixture.library.isComplete([.songs]) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(attempts.withLock { $0 } == 3)
+        task.cancel()
+        await task.value
+    }
+
+    @Test func keepUpdatedWaitsTheWholeIntervalWhenRateLimited() async throws {
+        let fixture = SyncFixture(.small())
+        fixture.server.intercept { _, _ in throw MusicAPIError.rateLimited(retryAfter: nil) }
+        let task = Task { [sync = fixture.sync] in await sync.keepUpdated(every: .seconds(60), retryAfter: .milliseconds(1)) }
+        while fixture.server.requestCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(100))
+        let requests = fixture.server.requestCount
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(fixture.server.requestCount == requests)
         task.cancel()
         await task.value
     }

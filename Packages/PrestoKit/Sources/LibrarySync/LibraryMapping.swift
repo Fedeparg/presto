@@ -42,8 +42,8 @@ extension LibraryAlbumRecord {
             id: album.id, title: album.name, artist: album.artistName,
             artwork: artwork.map { LibraryArtwork(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.bgColor ?? catalog?.artwork?.bgColor) },
             isExplicit: (album.contentRating ?? catalog?.contentRating) == .explicit, trackCount: album.trackCount, genre: mainGenre(album.genreNames),
-            releaseDate: album.releaseDate, dateAdded: album.dateAdded.flatMap(APIDate.timestamp), catalogID: album.playParams?.catalogId ?? catalog?.id,
-            playParameters: album.playParams.map(LibraryPlayParameters.init)
+            releaseDate: album.releaseDate ?? catalog?.releaseDate, dateAdded: album.dateAdded.flatMap(APIDate.timestamp), catalogID: album.playParams?.catalogId ?? catalog?.id,
+            playParameters: album.playParams.map(LibraryPlayParameters.init), notes: (album.editorialNotes ?? catalog?.editorialNotes)?.brief
         )
     }
 }
@@ -57,12 +57,20 @@ extension LibraryArtistRecord {
 
 extension LibraryPlaylistRecord {
     init(_ playlist: Playlist) {
+        let catalog = playlist.catalog?.data.first
         self.init(
-            id: playlist.id, name: playlist.name, description: playlist.description?.standard ?? playlist.description?.short,
-            artwork: playlist.artwork.map(LibraryArtwork.init), canEdit: playlist.canEdit, dateAdded: playlist.dateAdded.flatMap(APIDate.timestamp),
+            id: playlist.id, name: playlist.name,
+            description: (playlist.description ?? playlist.editorialNotes ?? catalog?.description ?? catalog?.editorialNotes)?.brief,
+            curator: playlist.curatorName ?? catalog?.curatorName,
+            artwork: (playlist.artwork ?? catalog?.artwork).map(LibraryArtwork.init), canEdit: playlist.canEdit, dateAdded: playlist.dateAdded.flatMap(APIDate.timestamp),
             lastModified: playlist.lastModifiedDate, catalogID: playlist.playParams?.globalId, playParameters: playlist.playParams.map(LibraryPlayParameters.init)
         )
     }
+}
+
+extension EditorialNotes {
+    /// La versión corta si la hay: en pantalla solo caben tres líneas.
+    var brief: String? { short ?? standard }
 }
 
 extension LibraryArtwork {

@@ -14,8 +14,9 @@ struct PlaylistReader: Sendable {
 
     /// Devuelve si han cambiado la playlist o sus pistas.
     func refresh(_ id: String, always: Bool) async throws -> Bool {
-        // La cabecera trae la carátula, la descripción y las primeras 100 pistas.
-        guard let head = try await transport.fetch(.libraryPlaylist(id: id, include: ["tracks"])).data.first else {
+        // La cabecera trae la carátula, la descripción y las primeras 100 pistas. Quién la firma solo
+        // lo dice el catálogo; pedirlo a la vez añade 1 KB.
+        guard let head = try await transport.fetch(.libraryPlaylist(id: id, include: ["tracks", "catalog"])).data.first else {
             throw MusicAPIError.http(status: 404, detail: nil)
         }
         let first = try await firstPage(of: id, in: head)
@@ -28,7 +29,7 @@ struct PlaylistReader: Sendable {
         // caduca, pero no cuenta como cambio.
         let old = try library.playlist(id: id)
         let isHeadChanged = old?.name != record.name || (record.description != nil && old?.description != record.description)
-            || (record.artwork != nil && old?.artwork == nil)
+            || (record.artwork != nil && old?.artwork == nil) || (record.curator != nil && old?.curator != record.curator)
 
         if !always, let before, !before.needsTracks, before.serverTrackCount == first.total ?? first.receivedCount {
             let saved = try library.tracks(ofPlaylist: id, limit: first.data.count).map(\.song.id)

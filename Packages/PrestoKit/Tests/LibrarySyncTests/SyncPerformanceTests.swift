@@ -1,5 +1,6 @@
 import Foundation
 import Metrics
+import LibraryTestSupport
 import MusicAPI
 import Store
 import Synchronization

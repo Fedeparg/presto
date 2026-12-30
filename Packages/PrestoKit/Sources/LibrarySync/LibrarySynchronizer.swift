@@ -83,11 +83,24 @@ public actor LibrarySynchronizer {
     }
 
     /// Sincroniza ahora y cada `interval` hasta que se cancele la tarea. Los fallos se avisan por
-    /// `events()` y se reintentan a la siguiente.
-    public func keepUpdated(every interval: Duration = .seconds(300)) async {
+    /// `events()` y se reintentan a los `retryInterval`: suele ser que no hay red, y al volver no hay
+    /// que esperar cinco minutos.
+    /// - Parameter prepare: se llama antes de cada vuelta, por ejemplo para comprobar de quién es la
+    ///   cuenta. Si falla, esa vuelta no sincroniza.
+    public func keepUpdated(
+        every interval: Duration = .seconds(300), retryAfter retryInterval: Duration = .seconds(30), prepare: @Sendable () async throws -> Void = {}
+    ) async {
         while !Task.isCancelled {
-            _ = try? await sync()
-            try? await Task.sleep(for: interval)
+            do {
+                try await prepare()
+                try await sync()
+                try await Task.sleep(for: interval)
+            } catch MusicAPIError.rateLimited {
+                // Apple ha pedido calma: insistir antes lo empeora.
+                try? await Task.sleep(for: interval)
+            } catch {
+                try? await Task.sleep(for: retryInterval)
+            }
         }
     }
 

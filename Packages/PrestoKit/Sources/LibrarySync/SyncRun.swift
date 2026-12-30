@@ -32,7 +32,8 @@ struct SyncRun: Sendable {
 
     @concurrent
     func callAsFunction() async throws -> LibrarySyncSummary {
-        let isInitial = try LibraryKind.allCases.contains { try !library.syncState($0).isComplete }
+        // Las pistas de las playlists son lo último que se lee: si faltan, la lectura inicial se quedó ahí.
+        let isInitial = try !library.isComplete(Set(LibraryKind.allCases)) || library.playlistSyncStates().contains { $0.trackCount == nil }
         send(.started(isInitial: isInitial))
         if mode == .full {
             try await library.write(ifEpoch: epoch) { transaction in
@@ -150,7 +151,7 @@ struct SyncRun: Sendable {
             try await store(page, at: offset)
         }
 
-        return try await library.write(ifEpoch: epoch) { [isUntouched] transaction in
+        let isSettled = try await library.write(ifEpoch: epoch) { [isUntouched] transaction in
             try transaction.forgetPages(kind)
             var state = try transaction.syncState(kind)
             let isSettled = isUntouched && !state.needsRelist && state.storedCount == total
@@ -161,6 +162,8 @@ struct SyncRun: Sendable {
             try transaction.setSyncState(state, for: kind)
             return isSettled
         }
+        send(.changed([listing.change]))
+        return isSettled
     }
 
     /// Compara con el servidor y trae solo lo que haya cambiado. Devuelve si ha cambiado algo.
@@ -326,7 +329,7 @@ struct SyncRun: Sendable {
             return changed
         }
         if isInitial { send(.progress(.init(phase: .playlists, completed: records.count, total: records.count))) }
-        if changed { send(.changed([.playlists])) }
+        if changed || isInitial { send(.changed([.playlists])) }
         return changed
     }
 

@@ -30,7 +30,8 @@ public enum LibrarySyncEvent: Sendable {
     case started(isInitial: Bool)
     /// Solo durante la lectura inicial.
     case progress(LibrarySyncProgress)
-    /// Ya se puede leer de la base de datos. En la lectura inicial llega uno por página.
+    /// Ya se puede leer de la base de datos. En la lectura inicial llega uno por página y otro al
+    /// terminar cada lista, cuando ya consta como completa.
     case changed(Set<LibraryChange>)
     case finished(LibrarySyncSummary)
     case cancelled

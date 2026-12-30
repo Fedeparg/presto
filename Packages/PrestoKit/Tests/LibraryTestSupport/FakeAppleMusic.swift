@@ -2,41 +2,59 @@ import Foundation
 import MusicAPI
 import Store
 import Synchronization
-import Testing
-@testable import LibrarySync
+import LibrarySync
 
 /// Biblioteca de mentira en el servidor, con las mismas reglas que se han medido en la API: máximo
 /// 100 por página, total en `meta`, orden por fecha solo en álbumes y canciones, carátula de
 /// playlist distinta en cada petición y relaciones solo si se piden. Todos los datos son inventados.
-final class FakeAppleMusic: LibraryTransport {
-    struct Song: Sendable, Equatable {
-        var id: String
-        var title: String
-        var artist: String
-        var album: String
-        var albumID: String
-        var artistIDs: [String]
-        var track = 1
-        var isVideo = false
+package final class FakeAppleMusic: LibraryTransport {
+    package struct Song: Sendable, Equatable {
+        package var id: String
+        package var title: String
+        package var artist: String
+        package var album: String
+        package var albumID: String
+        package var artistIDs: [String]
+        package var track = 1
+        package var isVideo = false
     }
 
-    struct Album: Sendable { var id: String, title: String, artist: String, added = 0 }
-    struct Artist: Sendable { var id: String, name: String }
-    struct Playlist: Sendable { var id: String, name: String, modified: String, tracks: [Song] }
-    enum Node: Sendable { case playlist(String), folder(String, String) }
+    package struct Album: Sendable {
+        package var id: String, title: String, artist: String, added: Int
 
-    struct Content: Sendable {
+        package init(id: String, title: String, artist: String, added: Int = 0) {
+            (self.id, self.title, self.artist, self.added) = (id, title, artist, added)
+        }
+    }
+
+    package struct Artist: Sendable { package var id: String, name: String }
+
+    package struct Playlist: Sendable {
+        package var id: String, name: String, modified: String, tracks: [Song]
+
+        package init(id: String, name: String, modified: String, tracks: [Song]) {
+            (self.id, self.name, self.modified, self.tracks) = (id, name, modified, tracks)
+        }
+    }
+
+    package enum Node: Sendable { case playlist(String), folder(String, String) }
+
+    package struct Content: Sendable {
         /// Lo más reciente, primero.
-        var songs: [Song] = []
-        var albums: [Album] = []
-        var artists: [Artist] = []
-        var playlists: [Playlist] = []
+        package var songs: [Song] = []
+        package var albums: [Album] = []
+        package var artists: [Artist] = []
+        package var playlists: [Playlist] = []
         /// Contenido de cada carpeta. Si falta la raíz, son todas las playlists.
-        var folders: [String: [Node]] = [:]
+        package var folders: [String: [Node]] = [:]
         /// Se suma al total de canciones que dice el servidor.
-        var songTotalError = 0
+        package var songTotalError = 0
+        /// Emisora personal, distinta en cada cuenta. `nil`: la cuenta no tiene.
+        package var stationID: String?
 
-        mutating func edit(playlist id: String, modified: String? = nil, _ change: (inout Playlist) -> Void) {
+        package init() {}
+
+        package mutating func edit(playlist id: String, modified: String? = nil, _ change: (inout Playlist) -> Void) {
             let index = playlists.firstIndex { $0.id == id }!
             change(&playlists[index])
             if let modified { playlists[index].modified = modified }
@@ -54,24 +72,24 @@ final class FakeAppleMusic: LibraryTransport {
     private let state: Mutex<State>
     private let delay: Duration?
 
-    init(_ content: Content = Content(), delay: Duration? = nil) {
+    package init(_ content: Content = Content(), delay: Duration? = nil) {
         state = Mutex(State(content: content))
         self.delay = delay
     }
 
-    var content: Content { state.withLock { $0.content } }
-    func change(_ body: (inout Content) -> Void) { state.withLock { body(&$0.content) } }
+    package var content: Content { state.withLock { $0.content } }
+    package func change(_ body: (inout Content) -> Void) { state.withLock { body(&$0.content) } }
 
     /// Peticiones recibidas desde la última vez que se preguntó.
-    func takeRequests() -> [String] { state.withLock { state in defer { state.requests = [] }; return state.requests } }
-    var requestCount: Int { state.withLock { $0.requests.count } }
-    var maximumActive: Int { state.withLock { $0.maximumActive } }
+    package func takeRequests() -> [String] { state.withLock { state in defer { state.requests = [] }; return state.requests } }
+    package var requestCount: Int { state.withLock { $0.requests.count } }
+    package var maximumActive: Int { state.withLock { $0.maximumActive } }
 
     /// Se llama antes de contestar, con la petición y cuántas hubo antes. Puede lanzar un error,
     /// cambiar el contenido o dar otra respuesta.
-    func intercept(_ body: (@Sendable (_ request: String, _ index: Int) async throws -> Data?)?) { state.withLock { $0.intercept = body } }
+    package func intercept(_ body: (@Sendable (_ request: String, _ index: Int) async throws -> Data?)?) { state.withLock { $0.intercept = body } }
 
-    func data<Response>(for request: APIRequest<Response>) async throws -> Data {
+    package func data<Response>(for request: APIRequest<Response>) async throws -> Data {
         // Un `cacheKey` codifica los corchetes: se comparan las peticiones ya legibles.
         let name = request.cacheKey.removingPercentEncoding!
         let (index, intercept) = state.withLock { state in
@@ -104,6 +122,13 @@ final class FakeAppleMusic: LibraryTransport {
             return try JSONSerialization.data(withJSONObject: page)
         }
 
+        if path == "/v1/me/recommendations" {
+            let stations = content.stationID.map { [["id": $0, "type": "stations", "attributes": ["name": "Emisora inventada"]] as [String: Any]] } ?? []
+            return try JSONSerialization.data(withJSONObject: ["data": [
+                ["id": "1", "type": "personal-recommendation", "attributes": ["kind": "music-recommendations"], "relationships": ["contents": ["data": stations]]] as [String: Any],
+            ]])
+        }
+
         let parts = path.dropFirst(Self.library.count).split(separator: "/").map(String.init)
         switch (parts.first, parts.count) {
         case ("songs", 1):
@@ -124,7 +149,11 @@ final class FakeAppleMusic: LibraryTransport {
             if include.contains("tracks") {
                 var tracks: [String: Any] = ["data": playlist.tracks.prefix(100).map { Self.json($0, include: []) }, "meta": ["total": playlist.tracks.count]]
                 if playlist.tracks.count > 100 { tracks["next"] = "\(path)/tracks?offset=100" }
-                json["relationships"] = ["tracks": tracks]
+                var relationships: [String: Any] = ["tracks": tracks]
+                if include.contains("catalog") {
+                    relationships["catalog"] = ["data": [["id": "pl.u-\(playlist.id)", "type": "playlists", "attributes": ["name": playlist.name, "curatorName": "Quien la firma"]] as [String: Any]]]
+                }
+                json["relationships"] = relationships
             }
             return try JSONSerialization.data(withJSONObject: ["data": [json]])
         case ("playlists", 3):
@@ -170,7 +199,7 @@ final class FakeAppleMusic: LibraryTransport {
             "dateAdded": Date(timeIntervalSince1970: 1_700_000_000 + Double(album.added)).formatted(.iso8601), "playParams": ["id": album.id, "kind": "album", "isLibrary": true],
         ] as [String: Any]]
         if includeCatalog {
-            json["relationships"] = ["catalog": ["data": [["id": catalogID(album.id), "type": "albums", "attributes": ["artwork": artwork("catalogo", color: "102030"), "contentRating": "explicit"]] as [String: Any]]]]
+            json["relationships"] = ["catalog": ["data": [["id": catalogID(album.id), "type": "albums", "attributes": ["artwork": artwork("catalogo", color: "102030"), "contentRating": "explicit", "editorialNotes": ["short": "Reseña de <i>\(album.title)</i>", "standard": "Larga"]]] as [String: Any]]]]
         }
         return json
     }
@@ -197,13 +226,13 @@ final class FakeAppleMusic: LibraryTransport {
 }
 
 extension FakeAppleMusic.Content {
-    static func song(_ index: Int, album: Int, artist: Int, prefix: String = "s", track: Int = 1) -> FakeAppleMusic.Song {
+    package static func song(_ index: Int, album: Int, artist: Int, prefix: String = "s", track: Int = 1) -> FakeAppleMusic.Song {
         .init(id: "i.\(prefix)\(1_000_000 + index)", title: "Canción inventada \(prefix)\(index)", artist: "Artista \(artist)", album: "Álbum \(album)", albumID: "l.a\(album)", artistIDs: ["r.\(artist)"], track: track)
     }
 
     /// Del tamaño de la biblioteca real: 3.031 canciones, 780 álbumes, 426 artistas y 30 playlists
     /// con 6.715 pistas, de las que 8 son vídeos y muchas no están en la biblioteca.
-    static let realSize: Self = {
+    package static let realSize: Self = {
         var content = Self()
         content.songs = (0..<3_031).map { song($0, album: $0 % 780, artist: $0 % 780 % 426, track: $0 / 780 + 1) }
         content.albums = (0..<780).map { .init(id: "l.a\($0)", title: "Álbum \($0)", artist: "Artista \($0 % 426)", added: -$0 * 60) }
@@ -229,7 +258,7 @@ extension FakeAppleMusic.Content {
     }()
 
     /// Pequeña, para lo que no depende del tamaño.
-    static func small(songs: Int = 250, albums: Int = 120, artists: Int = 30) -> Self {
+    package static func small(songs: Int = 250, albums: Int = 120, artists: Int = 30) -> Self {
         var content = Self()
         content.songs = (0..<songs).map { song($0, album: $0 % albums, artist: $0 % albums % artists) }
         content.albums = (0..<albums).map { .init(id: "l.a\($0)", title: "Álbum \($0)", artist: "Artista \($0 % artists)", added: -$0 * 60) }
@@ -243,92 +272,9 @@ extension FakeAppleMusic.Content {
     }
 
     /// Añade un álbum nuevo con sus canciones y un artista nuevo.
-    mutating func addAlbum(_ number: Int, songs count: Int) {
+    package mutating func addAlbum(_ number: Int, songs count: Int) {
         albums.insert(.init(id: "l.a\(number)", title: "Álbum \(number)", artist: "Artista \(number)", added: number), at: 0)
         songs.insert(contentsOf: (0..<count).map { Self.song(number * 1_000 + $0, album: number, artist: number, prefix: "n", track: $0 + 1) }, at: 0)
         artists.append(.init(id: "r.\(number)", name: "Artista \(number)"))
     }
-}
-
-// MARK: - Comprobaciones
-
-/// Almacén en una carpeta temporal, que se puede cerrar y volver a abrir.
-final class SyncFixture {
-    let server: FakeAppleMusic
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LibrarySyncTests-\(UUID().uuidString)")
-    private(set) var store: LocalStore
-    private(set) var sync: LibrarySynchronizer
-
-    var library: LibraryStore { store.library }
-    var databaseURL: URL { folder.appendingPathComponent("presto.sqlite") }
-
-    init(_ content: FakeAppleMusic.Content, delay: Duration? = nil) {
-        server = FakeAppleMusic(content, delay: delay)
-        store = LocalStore.open(at: folder.appendingPathComponent("presto.sqlite"))
-        sync = LibrarySynchronizer(library: store.library, transport: server)
-    }
-
-    deinit { try? FileManager.default.removeItem(at: folder) }
-
-    /// Como cerrar la app y volver a abrirla.
-    func relaunch() {
-        store = LocalStore.open(at: databaseURL)
-        sync = LibrarySynchronizer(library: store.library, transport: server)
-        #expect(store.opening == .existing)
-    }
-
-    /// Lo guardado es exactamente lo que hay en el servidor.
-    func checkMatchesServer(tracks: Bool = true, sourceLocation: SourceLocation = #_sourceLocation) throws {
-        let content = server.content
-        let songs = try library.songs(by: .dateAdded)
-        #expect(songs.map(\.id) == content.songs.map(\.id), sourceLocation: sourceLocation)
-        #expect(songs.map(\.title) == content.songs.map(\.title), sourceLocation: sourceLocation)
-        #expect(songs.map(\.albumID) == content.songs.map(\.albumID), sourceLocation: sourceLocation)
-        #expect(Set(try library.albums().map(\.id)) == Set(content.albums.map(\.id)), sourceLocation: sourceLocation)
-        #expect(try library.count(of: .albums(.title)) == content.albums.count, sourceLocation: sourceLocation)
-        #expect(Set(try library.artists().map(\.id)) == Set(content.artists.map(\.id)), sourceLocation: sourceLocation)
-        #expect(try library.playlistSyncStates().count == content.playlists.count, sourceLocation: sourceLocation)
-        for playlist in content.playlists {
-            let saved = try #require(try library.playlist(id: playlist.id), sourceLocation: sourceLocation)
-            #expect(saved.name == playlist.name, sourceLocation: sourceLocation)
-            guard tracks else { continue }
-            #expect(saved.trackCount == playlist.tracks.count, sourceLocation: sourceLocation)
-            #expect(try library.tracks(ofPlaylist: playlist.id).map(\.song.id) == playlist.tracks.map(\.id), sourceLocation: sourceLocation)
-        }
-    }
-}
-
-/// Recoge los avisos de una sincronización.
-final class EventLog: Sendable {
-    private let events = Mutex<[LibrarySyncEvent]>([])
-    private let task: Mutex<Task<Void, Never>?> = Mutex(nil)
-
-    init(_ sync: LibrarySynchronizer) {
-        let stream = sync.events()
-        task.withLock { $0 = Task { [weak self] in for await event in stream { self?.events.withLock { $0.append(event) } } } }
-    }
-
-    deinit { task.withLock { $0?.cancel() } }
-
-    /// Espera a que llegue el aviso final, que se manda antes de que `sync()` vuelva.
-    func all() async throws -> [LibrarySyncEvent] {
-        for _ in 0..<500 {
-            let events = events.withLock { $0 }
-            switch events.last {
-            case .finished, .failed, .cancelled: return events
-            default: try await Task.sleep(for: .milliseconds(2))
-            }
-        }
-        return events.withLock { $0 }
-    }
-
-    func changes() async throws -> Set<LibraryChange> {
-        try await all().reduce(into: []) { if case .changed(let changes) = $1 { $0.formUnion(changes) } }
-    }
-}
-
-final class SharedCounts: Sendable {
-    private let storage = Mutex<[Int]>([])
-    var values: [Int] { storage.withLock { $0 } }
-    func add(_ value: Int) { storage.withLock { $0.append(value) } }
 }
