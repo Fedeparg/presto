@@ -12,16 +12,27 @@ enum PlayableMapper {
     static func track(_ row: TrackRow, fallbackArtwork: ArtworkSpec? = nil) -> PlayableTrack? {
         guard row.isPlayable else { return nil }
         let isLibrary = row.id.hasPrefix("i.")
+        // Una canción de una playlist que no está en la biblioteca llega como `a.` más su número
+        // de catálogo (3.319 de las 6.173 canciones de playlists de la cuenta de prueba). Se pide
+        // por ese número, que es el camino ya probado de las canciones de catálogo.
+        let id = catalogID(fromPlaylistID: row.id) ?? row.id
         return PlayableTrack(
-            id: row.id,
+            id: id,
             kind: isLibrary ? .librarySong : .song,
-            playParams: .init(id: row.id, kind: "song", isLibrary: isLibrary),
+            playParams: .init(id: id, kind: "song", isLibrary: isLibrary),
             title: row.title,
             artist: row.artist,
             album: row.album ?? "",
             duration: row.durationMs.map { Double($0) / 1000 },
             artworkTemplate: (row.artwork ?? fallbackArtwork)?.urlTemplate
         )
+    }
+
+    /// Número de catálogo de un identificador `a.<número>`. `nil` si no tiene esa forma.
+    static func catalogID(fromPlaylistID id: String) -> String? {
+        guard id.hasPrefix("a.") else { return nil }
+        let number = id.dropFirst(2)
+        return !number.isEmpty && number.allSatisfy(\.isASCII) && number.allSatisfy(\.isNumber) ? String(number) : nil
     }
 
     /// Emisora a partir de su tarjeta. `nil` si la tarjeta no es de una emisora.
@@ -126,6 +137,15 @@ enum PlayableMapper {
         }
     }
 
+    /// Identificadores con los que la pista puede salir en una página: el suyo; si es de la
+    /// biblioteca, también el del catálogo; y si es del catálogo, el `a.<número>` de las playlists.
+    static func rowIDs(of track: PlayableTrack) -> [String] {
+        var ids = [track.id]
+        if let catalogID = track.playParams?.catalogID, catalogID != track.id { ids.append(catalogID) }
+        if track.kind == .song, track.id.allSatisfy(\.isNumber) { ids.append("a." + track.id) }
+        return ids
+    }
+
     /// Lo que enseña la barra de una entrada de la cola. La posición se pone aparte.
     static func nowPlaying(_ item: QueueItem, stationTitle: String?, isShuffled: Bool, repeatMode: Engine.RepeatMode) -> NowPlaying {
         let track = item.track
@@ -134,7 +154,7 @@ enum PlayableMapper {
             id: entryID(item.id),
             // Con qué identificadores puede salir en una página: el suyo y, si es de la
             // biblioteca, también el del catálogo.
-            trackIDs: [track.id] + [track.playParams?.catalogID].compactMap(\.self).filter { $0 != track.id },
+            trackIDs: rowIDs(of: track),
             title: track.title,
             // En una emisora, lo que suena ahora va en la segunda línea.
             artist: stationTitle ?? track.artist,

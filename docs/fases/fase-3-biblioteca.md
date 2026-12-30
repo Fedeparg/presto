@@ -116,7 +116,7 @@ Con 2,4 MB no compensa leer por ventanas: se pintan las 100 primeras y el resto 
 - **Artistas:** `include=catalog` arrastraba todos sus álbumes. Con `omit[resource:artists]=relationships` la petición baja de 282 KB y 955 ms a 71 KB y 421 ms.
 - **Playlists:** quién las firma solo viene del catálogo; se pide junto con las pistas.
 - **Álbumes:** las reseñas (150 de 780) y algunas fechas también vienen solo del catálogo.
-- **Pistas de playlist:** llevan identificador de biblioteca (`i.`) casi solo si están en la biblioteca; 3.319 llevan el de catálogo.
+- **Canciones de playlist que no están en la biblioteca:** llevan `a.` más su número de catálogo (3.319 de las 6.173 canciones distintas de las playlists), con `isLibrary` puesto en sus parámetros de reproducción. Comprobado con una consulta de formas y recuentos sobre una base recién sincronizada. El reproductor las habría pedido al catálogo como `a.123`, que no existe: ahora `PlayableMapper` las pide por su número (el camino ya probado de las canciones de catálogo) y la fila se sigue marcando como «sonando». **Sin probar con sonido real:** reproducir una de esas canciones cambiaría el historial de escucha.
 
 ### Cambios visibles frente a la fase 1
 
