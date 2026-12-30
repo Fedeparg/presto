@@ -297,9 +297,11 @@ struct CrossfadeEngineTests {
         #expect(await until { backend.text == "[A]XB" }, "lejos del final se prepara, con fundido o sin él: \(backend.text)")
 
         backend.setTime(77)
+        backend.clearLog()
         engine.prepare(track("Y"))
-        let expected = crossfade == nil ? "[A]YB" : "[A]B"
-        #expect(await until { backend.text == expected }, "\(backend.text)")
+        // El primer cambio de la cola: esperar a que quede sin Y no vale, porque la preparada caduca sola.
+        #expect(await until { backend.log.contains("editar") })
+        #expect(backend.text == (crossfade == nil ? "[A]YB" : "[A]B"))
     }
 }
 
