@@ -37,6 +37,8 @@ Sin `PRESTO_SELFTEST` abre la misma interfaz para mirarla a mano, sin tocar la c
 | Arranque, navegación y memoria de la app real | `Scripts/measure.sh "qué ha cambiado"` (añade una fila a [MEDICIONES.md](MEDICIONES.md)) |
 | Lo mismo sin apuntarlo | `PRESTO_MEASURE_DRY=1 Scripts/measure.sh` |
 | Clic → suena, pausa, memoria sonando | `Scripts/playback-check.sh` (reproduce 4 s la última canción del historial; exige el Mac silenciado) |
+| Un videoclip en la app real: avance, calidad y memoria (cuenta como un dispositivo sonando) | `Scripts/video-check.sh --con-mi-cuenta` |
+| La ventana de vídeo con un vídeo de mentira | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=video swift run -c release UIPreview` |
 | Clic → suena con la canción preparada | `Scripts/playback-check.sh --prepared` |
 | La letra real de la canción que suena (tipo y tiempos, no el texto) | `Scripts/playback-check.sh --lyrics` |
 | La edición contra la cuenta real (**escribe en la cuenta** y lo deshace; `--ensayo` solo lee) | `Scripts/edit-check.sh --contra-mi-cuenta` |
@@ -56,6 +58,7 @@ Se pasan con `open -n Presto.app --env NOMBRE=valor`.
 | `PRESTO_MEASURE=/ruta.json` | Recorre la app, mide y sale |
 | `PRESTO_PLAYBACK_CHECK=/ruta.json` | Reproduce la última canción del historial, mide y sale |
 | `PRESTO_PLAYBACK_LYRICS=only` | Con la anterior: pide la letra de las cinco últimas canciones del historial sin reproducir nada |
+| `PRESTO_VIDEO_CHECK=/ruta.json` | Abre un videoclip sin sonido, mide y sale; mejor con `Scripts/video-check.sh`. `PRESTO_VIDEO_ID` elige cuál |
 | `PRESTO_PROFILE=/ruta.txt` | Muestreador del hilo principal |
 | `PRESTO_ALLOW_LIBRARY_WRITES=1` | **Activa la edición de la biblioteca.** Apagada por defecto. Probada contra la cuenta el 30-12-2026 |
 | `PRESTO_EDIT_CHECK=/ruta.json` | Prueba de la edición contra la cuenta; mejor con `Scripts/edit-check.sh` |

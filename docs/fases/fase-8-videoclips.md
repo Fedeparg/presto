@@ -1,6 +1,9 @@
 # Fase 8: videoclips
 
-Cómo reproducir los videoclips de Apple Music dentro de Presto. Investigación y pruebas del 30 de diciembre de 2026.
+Presto abre los videoclips en su propia ventana. Investigación, pruebas y construcción del 30 de diciembre de 2026.
+
+**Estado:** construido y probado con datos de mentira. La app real todavía no ha abierto ningún videoclip: lo que hay de la
+cuenta sale de un banco de pruebas aparte.
 
 ## Lo que se sabe
 
@@ -53,8 +56,8 @@ usa tal como lo sirve Apple: se carga de su servidor, sin copiarlo en la app ni 
 
 ## Pruebas con la cuenta real
 
-Banco de pruebas aparte, fuera del repositorio, con un videoclip de la biblioteca. Solo peticiones GET, el Mac silenciado y la
-ventana aparcada en una esquina.
+Banco de pruebas aparte, fuera del repositorio, con los videoclips de la biblioteca. El Mac silenciado y la ventana aparcada en una
+esquina. Las peticiones del banco son solo GET, pero MusicKit JS hace además las suyas al reproducir (ver «Historial»).
 
 ### Sesión
 
@@ -93,12 +96,37 @@ Lista de calidades que entrega Apple para los seis videoclips de la biblioteca q
 | --- | --- | --- | --- |
 | 4, de 2008 y 2010 | 4 | 638 × 358 o 640 × 360 | La mejor, desde el principio |
 | 1, con fecha de 2010 | 12 | 1920 × 820 | 1466 × 626 al empezar y 1920 × 820 antes de 10 s |
-| 1, de 2023 y 22 segundos | 12 | 1920 × 816 | No arrancó en tres intentos; no se sabe por qué |
+| 1, de 2023 y 22 segundos | 12 | 1920 × 816 | 1468 × 624 al empezar y 1920 × 816 a los 10 s |
 
 - El tamaño de la ventana no influye: con 480, 960 y 1600 puntos de ancho acaba en 1920 × 820.
 - `music.bitrate` no cambia el vídeo, y en el código de MusicKit JS no se ha visto otro ajuste de calidad. No hay nada que forzar.
 - Las calidades de 1172 puntos de ancho o más piden HDCP («TYPE-0»). En la pantalla del portátil funcionan; en una externa no se ha probado.
 - Ninguno de los seis está en 4K, así que no se sabe si llega por esta vía. No se ha encontrado una cifra oficial de Apple.
+
+### Límite de dispositivos (3062)
+
+Apple limita cuántos dispositivos pueden sonar a la vez con una cuenta. Al pasarse, MusicKit JS da `UNKNOWN_ERROR` con
+`failureType` 3062 y el vídeo no empieza. Salió doce veces con vídeos distintos en una serie de pruebas seguidas.
+
+| Prueba | Arrancó |
+| --- | --- |
+| Otra vista con el mismo almacén de datos | 4 de 4 |
+| Otra vista con un almacén nuevo | 1 de 2 (la otra, 3062) |
+| Cambiar de vídeo en la misma vista | 2 de 2 |
+
+Encaja con que cada almacén nuevo cuente como otro dispositivo, y con que el anterior siga contando un rato: en una prueba falló hasta
+unos 60 s después de pararlo y arrancó a los 90. Por eso el motor usa un solo almacén mientras Presto está abierto.
+
+No se sabe cuántos dispositivos permite Apple ni si el motor nativo cuenta como otro. A la misma hora, otra prueba con el motor nativo
+y la misma cuenta recibió también el 3062. **No hay que lanzar pruebas de reproducción a la vez ni muchas seguidas.** Las pruebas con la
+cuenta se pararon por esto a las 15:00.
+
+### Historial
+
+MusicKit JS avisa a Apple de lo que se reproduce. Después de las pruebas, el historial de vídeos de la cuenta tenía seis entradas, cuyos
+años coinciden con los seis vídeos probados; no se miró antes, así que no es seguro que las pusieran las pruebas. Con
+`privateEnabled: true` al configurar, MusicKit JS marca la escucha como privada; falta comprobar que así no queda en el historial.
+Presto lo usa solo en `video-check.sh`. En el uso normal el vídeo queda en el historial, como en Música.
 
 ### Memoria
 
@@ -121,11 +149,70 @@ Al destruir la vista desaparecen los procesos de contenido y de red. Queda el de
 - **Los dos pueden sonar a la vez:** si se reanuda la canción con el vídeo en marcha, los dos avanzan. El sistema no pausa ninguno,
   así que lo hace Presto: al reproducir el vídeo pausa el motor nativo, y al reanudar el nativo pausa el vídeo.
 - El vídeo publica su título y su estado en `navigator.mediaSession`.
+- El audio nativo de un videoclip ocupa 153–154 MB: 67–70 la app y 84–86 `RemotePlayerService`. Cada app que usa el motor nativo tiene
+  su propio `RemotePlayerService`; viendo solo vídeo web no aparece ninguno. `MemoryProbe` los suma todos, también los de otras apps.
+
+## Lo construido
+
+| Pieza | Qué hace |
+| --- | --- |
+| `VideoEngine` (módulo nuevo) | Vista web con MusicKit JS y el puente de estados y órdenes. Es lo único que usa WebKit |
+| `PrestoUI/Video` | La ventana, los controles y su menú. No sabe quién reproduce |
+| `AppCore/Video` | Une las dos, resuelve el número de catálogo y reparte el sonido con la música |
+| `Scripts/video-check.sh` | Prueba con la cuenta: avance, calidad y memoria. Escrita y sin ejecutar |
+
+- **Dónde se abren:** al pulsar un videoclip en Vídeos musicales, en la página de un artista o en la búsqueda, y con doble clic o Intro en
+  una lista de canciones. Los que no se pueden reproducir no son botones, y los vídeos que suben los artistas tampoco.
+- **Número de catálogo:** MusicKit JS solo reproduce por ese número. Se usa el que venga en la respuesta; si no, se pide
+  `/v1/me/library/music-videos/{id}/catalog`. Si Apple dice que en esa tienda es otro, se busca con `filter[equivalents]` una vez.
+- **Sonido:** abrir un vídeo pausa la música, y si la música empieza, se pausa el vídeo. Al cerrar, la música no se reanuda sola. El
+  volumen es el mismo de la barra del reproductor.
+- **Memoria:** la vista web se crea al abrir el primer vídeo y se destruye al cerrar la ventana.
+- **Fallos:** cada uno con su frase, «Reintentar» y «Abrir en Música».
+- **La cola no mezcla canciones y vídeos.** Antes, un videoclip dentro de un álbum o de una lista entraba en la cola como una canción más;
+  ahora «Reproducir» se lo salta y hay que pulsarlo.
+
+### Componentes
+
+Del sistema: `Window`, `windowLevel` para «Mantener siempre encima», `ContentUnavailableView`, `Slider`, `Toggle`, menús y cristal. La
+barra de controles es propia, porque `AVPlayerView` solo funciona con `AVPlayer` y el vídeo está en una página web.
+
+AppKit, en tres sitios:
+
+- `VideoEngine.swift`: `WKWebView`. La configuración de la `WebView` de SwiftUI no tiene en macOS cómo permitir que un vídeo empiece sin
+  un clic dentro de la página (`mediaTypesRequiringUserActionForPlayback`), y aquí el clic es fuera.
+- `VideoSurface.swift`: mete esa vista en la ventana, y pide y lee la pantalla completa, que SwiftUI no ofrece en macOS.
+- `VideoCoordinator.swift`: `NSWorkspace` para «Abrir en Música».
+
+### Accesibilidad
+
+- El vídeo se lee como un elemento con título, artista y estado; su acción es reproducir o pausar. Todos los controles tienen nombre.
+- Los controles se esconden a los tres segundos de reproducir sin mover el ratón. Con VoiceOver o Control por botón no se esconden nunca,
+  y al pulsar el tabulador vuelven.
+- Teclado: Espacio, flechas (10 segundos), ⌘ y flechas arriba o abajo (volumen). Todo está también en el menú Controles.
+- Solo hay fundidos, así que «Reducir movimiento» no cambia nada. En reposo no hay trabajo por fotograma: la línea de tiempo se repinta
+  una vez por segundo.
+- No se ha escuchado con VoiceOver real: la prueba automática lee los elementos que recibiría.
+
+### Cómo quitarlo
+
+Quitar `VideoScene` y `.opensVideos` de `PrestoScene.swift`, y devolver `nil` en `DisplayMapper.playable(_:)`: los vídeos vuelven a no hacer
+nada al pulsarlos. Después se pueden borrar `VideoEngine`, `PrestoUI/Video` y `AppCore/Video`.
 
 ## Sin comprobar
 
+- **La app real con un videoclip:** que arranque, su memoria con el vídeo abierto y al cerrar, y el reparto de sonido con el motor nativo de
+  verdad. Se mide con `Scripts/video-check.sh --con-mi-cuenta`, sin nada más sonando con la cuenta.
+- Que el almacén compartido evita el 3062 en la app: solo se ha visto en el banco.
+- Que la escucha privada no deja rastro en el historial.
+- En la ventana de vídeo, con la app delante: Espacio desde el menú, «Mantener siempre encima» y el paso a pantalla completa.
 - Si la app Música enseña con más calidad los vídeos que aquí solo llegan a 640 × 360.
 - Vídeos en 4K y pantallas externas.
-- Pantalla completa, e imagen en imagen con la ventana delante. Con la ventana aparcada, el vídeo dice que no admite imagen en imagen.
+- Imagen en imagen con la ventana delante. Con la ventana aparcada, el vídeo dice que no la admite.
 - Qué enseña «Ahora suena» y a quién obedecen las teclas multimedia.
 - El enlace `music://` a un videoclip: abriría la app Música del usuario.
+
+## Lo que falta
+
+- Cola que mezcle canciones y vídeos.
+- Imagen en imagen y AirPlay: la vista web permite AirPlay, pero no hay botón ni se ha probado.
