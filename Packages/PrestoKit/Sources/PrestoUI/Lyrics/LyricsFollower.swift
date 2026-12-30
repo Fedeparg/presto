@@ -36,6 +36,13 @@ final class LyricsFollower {
     /// El scroll acompaña a la canción. Deja de hacerlo mientras el usuario lo mueve.
     private(set) var isFollowing = true
 
+    /// Una por línea: cada fila solo mira la suya.
+    @ObservationIgnored let states: [LyricLineState]
+    /// Dónde ha quedado colocada cada fila, dentro de la lista. Lo escribe la vista.
+    @ObservationIgnored var frames: [Int: CGRect] = [:]
+    /// Alto a la vista y altura, de 0 a 1, a la que queda la línea que suena.
+    @ObservationIgnored var viewport: (height: CGFloat, anchor: CGFloat) = (0, 0)
+
     @ObservationIgnored let lyrics: Lyrics
     /// Líneas precedidas por una pausa que merece enseñarse.
     @ObservationIgnored let interludes: Set<Int>
@@ -47,18 +54,17 @@ final class LyricsFollower {
     @ObservationIgnored private var clock: PlaybackClock?
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var timer: Task<Void, Never>?
-    @ObservationIgnored private var resumeTask: Task<Void, Never>?
+    /// Desde cuándo está quieta la lista que ha movido el usuario. `nil` mientras la mueve.
+    @ObservationIgnored private var quietSince: Date?
     @ObservationIgnored let now: () -> Date
-    @ObservationIgnored private let resumeDelay: Duration
 
     /// A partir de esta duración, en milisegundos, un hueco sin letra es una pausa instrumental.
     nonisolated static let interludeLength = 7000
-    nonisolated static let resumeDelay = Duration.seconds(4)
 
-    init(lyrics: Lyrics, clock: PlaybackClock? = nil, resumeDelay: Duration = LyricsFollower.resumeDelay, now: @escaping () -> Date = { Date.now }) {
+    init(lyrics: Lyrics, clock: PlaybackClock? = nil, now: @escaping () -> Date = { Date.now }) {
         self.lyrics = lyrics
         self.now = now
-        self.resumeDelay = resumeDelay
+        states = lyrics.lines.map { _ in LyricLineState() }
         interludes = Self.interludes(in: lyrics)
         self.clock = clock
         playhead = Self.stopped(clock, at: now())
@@ -89,34 +95,36 @@ final class LyricsFollower {
     func stop() {
         timer?.cancel()
         timer = nil
-        resumeTask?.cancel()
-        resumeTask = nil
     }
 
     // MARK: Scroll
 
-    /// El usuario ha empezado a mover la lista: no se le pelea mientras dure, tarde lo que tarde.
+    /// El usuario ha empezado a mover la lista: no se le pelea mientras dure, tarde lo que tarde, y la
+    /// letra se ve nítida.
     func userScrollBegan() {
-        if isFollowing { isFollowing = false }
-        resumeTask?.cancel()
-        resumeTask = nil
+        quietSince = nil
+        guard isFollowing else { return }
+        isFollowing = false
+        updateLooks(isManual: true)
     }
 
-    /// La lista se ha parado. Si la movía el usuario, vuelve a seguir pasados unos segundos.
+    /// La lista se ha parado. Si la movía el usuario, volverá a seguir en un cambio de línea: ver
+    /// `isReadyToResume`.
     func scrollEnded() {
-        guard !isFollowing else { return }
-        resumeTask?.cancel()
-        resumeTask = Task { [weak self, resumeDelay] in
-            try? await Task.sleep(for: resumeDelay)
-            if !Task.isCancelled { self?.resume() }
-        }
+        if !isFollowing { quietSince = now() }
+    }
+
+    /// Lleva quieta lo bastante. No se vuelve al cumplirse el plazo, sino en el siguiente cambio de
+    /// línea, para no mover la letra sin motivo a quien la está leyendo.
+    private var isReadyToResume: Bool {
+        quietSince.map { now().timeIntervalSince($0) >= LyricsTuning.quietTime } ?? false
     }
 
     func resume() {
-        resumeTask?.cancel()
-        resumeTask = nil
+        quietSince = nil
         isFollowing = true
         if let focus { scroll(to: focus, animated: true) }
+        updateLooks()
     }
 
     /// El usuario ha pulsado una línea para saltar a ella: se vuelve a seguir desde ahí.
@@ -128,6 +136,11 @@ final class LyricsFollower {
     /// La vista acaba de aparecer: que empiece en su sitio, sin animación.
     func appeared() {
         if let focus, isFollowing { scroll(to: focus, animated: false) }
+    }
+
+    /// Posición de la lista en la que una línea queda en su sitio.
+    private func offset(of line: Int) -> CGFloat? {
+        frames[line].map { max(0, $0.minY + ($0.height - viewport.height) * viewport.anchor) }
     }
 
     private func scroll(to line: Int, animated: Bool) {
@@ -187,12 +200,52 @@ final class LyricsFollower {
                 target = lyrics.lines.isEmpty ? nil : 0
             }
         }
-        if lines != highlighted { highlighted = lines }
+        let isNewLine = lines != highlighted
+        if isNewLine { highlighted = lines }
         if syllables != sung { sung = syllables }
         if pause != interlude { interlude = pause }
         if target != focus {
+            let previous = focus
             focus = target
+            let resumes = !isFollowing && isReadyToResume
+            if resumes {
+                quietSince = nil
+                isFollowing = true
+            }
             if isFollowing, let target { scroll(to: target, animated: animated) }
+            // En cascada solo al pasar a la línea siguiente: tras un salto o al volver de otro sitio, la
+            // letra se mueve entera.
+            let isNext = previous.map { target == $0 + 1 } ?? false
+            updateLooks(cascadingFrom: animated && isFollowing && !resumes && isNext ? previous : nil)
+        } else if isNewLine {
+            updateLooks()
+        }
+    }
+
+    /// Reparte entre las líneas lo que le toca a cada una. Solo escribe en las que cambian.
+    private func updateLooks(cascadingFrom previous: Int? = nil, isManual: Bool = false) {
+        let shift = focus.flatMap(offset)
+        let previousShift = previous.flatMap(offset)
+        let near = focus.map { $0 - LyricsTuning.linesAbove...$0 + LyricsTuning.linesBelow }
+        for (index, state) in states.enumerated() {
+            var look = state.look
+            look.isHighlighted = highlighted.contains(index)
+            look.isManual = isManual
+            if let focus, let near, near.contains(index) {
+                // Con dos voces a la vez hay dos líneas actuales.
+                let distance = highlighted.map { abs($0 - index) }.min() ?? abs(focus - index)
+                look.distance = isFollowing ? distance : 0
+                if let shift, shift != look.cascade.shift {
+                    // Una fila que acaba de acercarse trae el sitio de hace rato: se pone al día sin moverse.
+                    let isUpToDate = look.cascade.shift == previousShift
+                    look.cascade = .init(shift: shift, rank: max(0, index - focus), isAnimated: isUpToDate)
+                }
+            } else {
+                look.distance = 0
+            }
+            // Que un cambio de motivo, sin nada más, no la repinte.
+            if look.distance == state.look.distance { look.isManual = state.look.isManual }
+            state.set(look)
         }
     }
 
