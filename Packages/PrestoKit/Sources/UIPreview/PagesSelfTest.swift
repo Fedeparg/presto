@@ -123,6 +123,18 @@ enum PagesSelfTest {
         play.forEach { print("    " + $0.description) }
         SelfTest.check("el botón grande dice a quién reproduce", play.contains { $0.frame.width == $0.frame.height })
         SelfTest.check("y con ella puesta, pausa", model.nowPlaying?.id == "ra.a-3" && model.nowPlaying?.isPlaying == false)
+        // Ni las canciones de un álbum ni las sueltas llevan el identificador de lo que se pulsó.
+        for (id, what) in [("con-album", "un álbum"), ("sin-emisora", "sus canciones")] {
+            UIAutomation.open(.artist(id: id, library: false))
+            await SelfTest.pause(1000)
+            SelfTest.click(x: artistPlay.x, y: artistPlay.y)
+            await SelfTest.pause(700)
+            let song = model.nowPlaying?.id
+            SelfTest.check("el botón grande con \(what) lo reproduce, con el resto en la cola", model.nowPlaying?.isPlaying == true && model.nowPlaying?.isLive == false && model.queue.upcoming.count >= 9)
+            SelfTest.click(x: artistPlay.x, y: artistPlay.y)
+            await SelfTest.pause(50)
+            SelfTest.check("y al pulsarlo otra vez pausa, sin empezar de nuevo", song != nil && model.nowPlaying?.id == song && model.nowPlaying?.isPlaying == false)
+        }
         UIAutomation.open(.artist(id: "sin-foto", library: false))
         await SelfTest.pause(1000)
         SelfTest.shot("artista-sin-foto")

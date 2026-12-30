@@ -17,6 +17,8 @@ final class PreviewPlayer {
     /// Identificador de canción de cada entrada de la cola.
     private var trackIDs: [QueueEntry.ID: String] = [:]
     private var nextEntry = 0
+    /// La tarjeta desde la que se puso lo que suena.
+    private var sourceMark: String?
     /// Fin de la carga o de la canción, lo que toque.
     private var pending: Task<Void, Never>?
 
@@ -49,8 +51,9 @@ final class PreviewPlayer {
 
     // MARK: Desde las páginas
 
-    func start(_ tracks: [TrackRow], at index: Int, from header: DetailHeader?, isShuffled: Bool = false) {
+    func start(_ tracks: [TrackRow], at index: Int, from header: DetailHeader?, isShuffled: Bool = false, card: MediaCard? = nil) {
         guard tracks.indices.contains(index) else { return }
+        sourceMark = card?.markID
         let entries = tracks.map { entry($0, artwork: header?.artwork) }
         model.queue = PlaybackQueue(
             history: model.queue.history + [model.queue.current].compactMap(\.self),
@@ -62,7 +65,7 @@ final class PreviewPlayer {
 
     func startLive(_ card: MediaCard) {
         model.queue = PlaybackQueue(history: model.queue.history)
-        model.nowPlaying = NowPlaying(id: card.id, trackIDs: [card.id], title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true, isLive: true)
+        model.nowPlaying = NowPlaying(id: card.id, trackIDs: [card.id, card.markID], title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true, isLive: true)
         finishLoadingLater()
     }
 
@@ -139,7 +142,7 @@ final class PreviewPlayer {
     private func loadCurrent() {
         guard let entry = model.queue.current else { return stop() }
         model.nowPlaying = NowPlaying(
-            id: entry.id, trackIDs: [trackIDs[entry.id]].compactMap(\.self), title: entry.title, artist: entry.artist, album: entry.album, artwork: entry.artwork,
+            id: entry.id, trackIDs: [trackIDs[entry.id], sourceMark].compactMap(\.self), title: entry.title, artist: entry.artist, album: entry.album, artwork: entry.artwork,
             isPlaying: true, isLoading: true, duration: entry.durationMs.map { Double($0) / 1000 },
             isShuffled: model.nowPlaying?.isShuffled ?? false, repeatMode: model.nowPlaying?.repeatMode ?? .off
         )

@@ -122,11 +122,21 @@ enum PreviewData {
     // MARK: Artista
 
     /// Artista del catálogo, con foto apaisada: una carátula que el servidor recorta.
+    /// Con qué se llena el botón de un artista: su emisora, un álbum (`con-album`) o, sin ninguna de
+    /// las dos cosas, sus canciones (`sin-emisora`).
+    private static func artistPlayable(_ id: String, _ index: Int) -> MediaCard {
+        switch id {
+        case "con-album": album(5)
+        case "sin-emisora": MediaCard(id: "top-songs:\(id)", title: artist(index), playable: .tracks((0..<10).map { track(500 + $0) }))
+        default: MediaCard(id: "ra.a-\(id)", title: artist(index), artwork: artwork(index), route: .station(id: "ra.a-\(id)"))
+        }
+    }
+
     static func artistPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
         let (path, hex) = covers[(index * 7 + 3) % covers.count]
         let photo = ArtworkSpec(urlTemplate: "https://is1-ssl.mzstatic.com/image/thumb/\(path)/{w}x{h}sr.{f}", width: 3000, height: 3000, backgroundHex: hex)
-        return .artist(ArtistHeader(id: id, name: artist(index), artwork: id == "sin-foto" ? nil : photo, playable: MediaCard(id: "ra.a-\(id)", title: artist(index), artwork: artwork(index), route: .station(id: "ra.a-\(id)"))), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
+        return .artist(ArtistHeader(id: id, name: artist(index), artwork: id == "sin-foto" ? nil : photo, playable: artistPlayable(id, index)), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
     }
 
     // MARK: Barra lateral
