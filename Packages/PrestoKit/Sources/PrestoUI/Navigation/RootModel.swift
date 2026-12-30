@@ -9,7 +9,7 @@ final class RootModel {
     var isDebugPanelVisible: Bool
     /// Lo que la barra lateral enseña del usuario.
     private(set) var sidebar: SidebarContents
-    /// Fijado elegido en la barra lateral, mientras se siga en su sección.
+    /// Fijado elegido en la barra lateral, hasta que se elija otra sección: solo se cambia con `select(section:)`.
     private var selectedPin: SidebarPin?
     /// Carpeta marcada, hasta que se vaya a otra página por el medio que sea.
     private var selectedFolder: String?
@@ -82,7 +82,7 @@ final class RootModel {
     /// dispositivo), la de la sección: siempre hay que marcar una fila que exista.
     var sidebarItem: SidebarItem {
         if let selectedFolder, sidebar.playlists.contains(where: { $0.contains(folder: selectedFolder) }) { return .folder(id: selectedFolder) }
-        if let selectedPin, selectedPin.route == navigation.section, sidebar.pins.contains(where: { $0.id == selectedPin.id }) { return .pin(id: selectedPin.id) }
+        if let selectedPin, sidebar.pins.contains(where: { $0.id == selectedPin.id }) { return .pin(id: selectedPin.id) }
         return .section(navigation.section)
     }
 

@@ -7,7 +7,7 @@ import Testing
 
 /// Sin sesión no hay cuenta que enseñar; al iniciarla, aparece sin esperar.
 @MainActor
-@Suite struct SidebarSessionTests {
+@Suite(.timeLimit(.minutes(1))) struct SidebarSessionTests {
     @Test func withoutSessionThereIsNoAccountRow() async throws {
         let server = SidebarServer(), store = LocalStore.inMemory()
         server.hasSession.withLock { $0 = false }
@@ -25,7 +25,7 @@ import Testing
 }
 
 @MainActor
-@Suite struct SidebarRetryTests {
+@Suite(.timeLimit(.minutes(1))) struct SidebarRetryTests {
     private final class Clock { var now = Date(timeIntervalSince1970: 1_800_000_000) }
 
     @Test func theWaitGrowsUpToWhatTheDataLasts() {

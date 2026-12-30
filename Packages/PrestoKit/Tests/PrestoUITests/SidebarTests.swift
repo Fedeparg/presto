@@ -57,6 +57,11 @@ struct SidebarTests {
         #expect(root.sidebarItem == .section(Self.playlist))
         root.select(.section(.pins))
         #expect(root.sidebarItem == .section(.pins))
+        // Una sección que no se elige en la barra lateral también lo desmarca.
+        root.select(.pin(id: "p.1"))
+        root.showSearch()
+        #expect(root.sidebarItem == .section(.search))
+        root.select(.section(.pins))
         // Uno que ya no está no lleva a ninguna parte.
         root.select(.pin(id: "p.9"))
         #expect(root.sidebarItem == .section(.pins))
