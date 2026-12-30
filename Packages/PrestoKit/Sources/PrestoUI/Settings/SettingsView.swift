@@ -28,8 +28,8 @@ struct SettingsView: View {
                 SettingsFooter(L10n.libraryEditingFooter.text)
             }
             Section {
-                Toggle(isOn: $miniPlayerStaysOnTop) { SettingsLabel(L10n.miniPlayerOnTop.text) }
-                Toggle(isOn: $videoStaysOnTop) { SettingsLabel(L10n.videoOnTop.text) }
+                SettingsToggle(title: .miniPlayerOnTop, isOn: $miniPlayerStaysOnTop)
+                SettingsToggle(title: .videoOnTop, isOn: $videoStaysOnTop)
             } header: {
                 SettingsHeader(.settingsWindows)
             }
@@ -46,7 +46,8 @@ struct SettingsView: View {
     static let idealHeight: CGFloat = 700
 }
 
-/// Los textos de un formulario no crecen solos: cada uno lleva su estilo del sistema, ampliado.
+/// Los textos de un formulario no crecen solos: cada uno lleva su estilo del sistema, ampliado. En un botón
+/// tiene que ir dentro: el estilo del sistema no hace caso de la letra puesta por fuera.
 private struct SettingsLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -68,25 +69,43 @@ private struct SettingsFooter: View {
     }
 }
 
-/// Un interruptor. Si no se puede cambiar en esta ejecución, va desactivado y dice por qué.
+private struct SettingsToggle: View {
+    let title: L10n
+    /// Por qué no se puede cambiar, si no se puede.
+    var reason: String?
+    @Binding var isOn: Bool
+
+    @Environment(\.textScale) private var textScale
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            SettingsLabel(title.text)
+            if let reason { Text(verbatim: reason).prestoFont(.subheadline).fixedSize(horizontal: false, vertical: true) }
+        }
+        // En un formulario, el sistema deja el texto aparte y el interruptor, sin nombre.
+        .accessibilityLabel(title.text)
+        .accessibilityHint(reason ?? "")
+        // El pequeño es el que pone el sistema en un formulario. No crece con el texto, así que se cambia por otro.
+        .controlSize(textScale < 1.5 ? .mini : .regular)
+        .disabled(reason != nil)
+    }
+}
+
+/// Uno de los que Presto puede fijar al abrirse: entonces va desactivado y dice por qué.
 private struct SwitchRow: View {
     let title: L10n
     @Bindable var setting: SwitchSetting
 
-    var body: some View {
-        let reason = SettingsModel.explanation(of: setting.lock)
-        Toggle(isOn: $setting.isOn) {
-            SettingsLabel(title.text)
-            if let reason { Text(verbatim: reason).prestoFont(.subheadline).fixedSize(horizontal: false, vertical: true) }
-        }
-        .disabled(setting.lock != nil)
-    }
+    var body: some View { SettingsToggle(title: title, reason: SettingsModel.explanation(of: setting.lock), isOn: $setting.isOn) }
 }
 
 /// Las mismas órdenes que en el menú Visualización, con el tamaño que hay puesto.
 private struct TextSizeSection: View {
     @AppStorage(TextSize.key) private var percent = TextSize.standard
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.textScale) private var textScale
+    /// Las dos letras miden distinto: sin un sitio común, cada botón tendría su alto.
+    @TextScaled private var symbolSide = 16.0
 
     private var value: String { (Double(TextSize.normalized(percent)) / 100).formatted(.percent.precision(.fractionLength(0)).locale(L10n.locale)) }
 
@@ -102,6 +121,7 @@ private struct TextSizeSection: View {
                     button(.increase, symbol: "textformat.size.larger")
                     button(.actual)
                 }
+                .controlSize(textScale < 1.5 ? .regular : .large)
             } label: {
                 SettingsLabel(L10n.settingsTextSize.text)
             }
@@ -113,12 +133,11 @@ private struct TextSizeSection: View {
     private func button(_ command: TextSizeCommand, symbol: String? = nil) -> some View {
         Button { command.perform() } label: {
             if let symbol {
-                Label(command.title.text, systemImage: symbol).labelStyle(.iconOnly)
+                Label(command.title.text, systemImage: symbol).labelStyle(.iconOnly).prestoFont(.body).frame(width: symbolSide, height: symbolSide)
             } else {
-                Text(verbatim: command.title.text)
+                SettingsLabel(command.title.text)
             }
         }
-        .prestoFont(.body)
         .help(command.title.text)
         .disabled(command.target(from: percent) == nil)
     }
@@ -127,17 +146,21 @@ private struct TextSizeSection: View {
 private struct AccountSection: View {
     @Bindable var model: SettingsModel
 
+    @Environment(\.textScale) private var textScale
     @TextScaled private var side = 36.0
 
     var body: some View {
         let account = model.account
         Section {
             LabeledContent {
-                switch account {
-                case .signedIn: Button(L10n.signOut.text, role: .destructive) { model.askToSignOut() }.prestoFont(.body)
-                case .signedOut: Button(L10n.signIn.text) { model.signIn() }.prestoFont(.body)
-                case .none: EmptyView()
+                Group {
+                    switch account {
+                    case .signedIn: Button(role: .destructive) { model.askToSignOut() } label: { SettingsLabel(L10n.signOut.text) }
+                    case .signedOut: Button { model.signIn() } label: { SettingsLabel(L10n.signIn.text) }
+                    case .none: EmptyView()
+                    }
                 }
+                .controlSize(textScale < 1.5 ? .regular : .large)
             } label: {
                 HStack(spacing: 10) {
                     AccountAvatar(account: shown, side: side)

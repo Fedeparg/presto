@@ -164,7 +164,7 @@
 
 /* Ajustes */
 "settings.textSize" = "Tamaño del texto";
-"settings.textSize.shortcuts" = "También con ⌘+ y ⌘− y, para volver al tamaño real, ⇧⌘0.";
+"settings.textSize.shortcuts" = "También con ⌘+ y ⌘−. Con ⇧⌘0 vuelve al tamaño real.";
 "settings.artwork" = "Carátulas";
 "settings.artwork.animated" = "Carátulas animadas";
 "settings.artwork.footer" = "Algunos álbumes, artistas y mezclas tienen una carátula en movimiento. Tampoco se mueven con «Reducir movimiento» o el modo de bajo consumo del sistema.";
