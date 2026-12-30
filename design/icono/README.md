@@ -13,8 +13,13 @@ La idea: el símbolo habitual de «música» son dos corcheas unidas por **una**
 
 ## Icono elegido
 
-**2.1, Dos cuñas, en amarillo**, afinado. Está en `App/AppIcon.icon`, conectado a la app en `project.yml`, y se ve
-entero en `final.png`. El usuario eligió el dibujo; el amarillo es la propuesta por defecto, a falta de que diga otro.
+**2.1, Dos cuñas, en naranja**, afinado. Está en `App/AppIcon.icon`, conectado a la app en `project.yml`, y se ve
+entero en `final.png`. El usuario eligió el dibujo y el naranja «por ahora»: antes de publicar se puede cambiar.
+El color está en un solo sitio (`colorElegido` en `generar.swift`; `swift design/icono/generar.swift final`
+regenera el icono y la hoja). La versión amarilla anterior queda en la etiqueta de git `icono-2.1-amarillo`, y
+todas las propuestas de las dos rondas siguen en esta carpeta (`svg/`, `icon/`, `png/` y las hojas) para
+recuperarlas si hace falta. Tras cambiar el color y compilar, el sistema puede seguir devolviendo el icono
+antiguo desde su caché hasta que cambia la fecha del paquete (`touch Presto.app`).
 
 **Qué se afinó** (antes y después, en `final.png`):
 
