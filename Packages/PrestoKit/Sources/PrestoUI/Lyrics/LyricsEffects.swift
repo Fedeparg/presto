@@ -128,12 +128,15 @@ final class LyricsGlide {
 }
 
 /// Corre lo que se dibuja. No vale `offset`: dos seguidos con animaciones distintas no se animan (medido).
+///
+/// En marcha va de cuarto en cuarto de punto, medio píxel. Un muelle tarda más de dos segundos en
+/// asentarse del todo; así, en cuanto lo que falta no se ve, SwiftUI deja de mover nada.
 struct Shift: GeometryEffect {
     var y: CGFloat
 
     var animatableData: CGFloat {
         get { y }
-        set { y = newValue }
+        set { y = (newValue * 4).rounded() / 4 }
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: 0, y: y)) }

@@ -146,6 +146,16 @@ final class LyricsFollower {
         frames[line].map { max(0, $0.minY + ($0.height - viewport.height) * viewport.anchor) }
     }
 
+    /// Las filas se han colocado. La última puede ser la de los autores.
+    func place(_ rows: [CGRect]) {
+        frames = Dictionary(uniqueKeysWithValues: zip(lyrics.lines.indices, rows))
+    }
+
+    /// Si la fila se ve con la lista en esa posición.
+    private func isInView(_ line: Int, at offset: CGFloat) -> Bool {
+        frames[line].map { $0.maxY > offset && $0.minY < offset + viewport.height } ?? false
+    }
+
     private func scroll(to line: Int, animated: Bool) {
         scrollRequest = ScrollRequest(number: (scrollRequest?.number ?? 0) + 1, line: line, isAnimated: animated)
     }
@@ -241,7 +251,10 @@ final class LyricsFollower {
                 if let shift, shift != look.cascade.shift {
                     // Una fila que acaba de acercarse trae el sitio de hace rato: se pone al día sin moverse.
                     let isUpToDate = look.cascade.shift == previousShift
-                    look.cascade = .init(shift: shift, rank: max(0, index - focus), isAnimated: isUpToDate)
+                    // Las de arriba van con la lista, y las que no se ven, sin animar: cada fila que se
+                    // anima cuesta en cada fotograma.
+                    let rank = index - focus
+                    look.cascade = .init(shift: shift, rank: max(0, rank), isAnimated: isUpToDate && rank > 0 && isInView(index, at: shift))
                 }
             } else {
                 look.distance = 0

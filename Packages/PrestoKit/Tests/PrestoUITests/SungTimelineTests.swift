@@ -50,22 +50,6 @@ struct SungTimelineTests {
         #expect(timeline.syllable(at: 3) == 0 && timeline.syllable(at: 4) == nil && timeline.syllable(at: 5) == 1)
     }
 
-    @Test("Entre dos sílabas la posición no cambia, y dentro va a saltos de un sesentavo")
-    func steps() {
-        #expect(timeline.visible(500) == 0)
-        #expect(timeline.visible(1200) == 1200)
-        #expect(timeline.visible(2200) == 2200 && timeline.visible(2299) == 2200)
-        #expect(timeline.visible(5000) == 2700)
-        #expect(timeline.visible(1216) == 1200 && timeline.visible(1217) > 1216)
-        // Nunca adelanta a la canción ni retrocede.
-        var last = 0.0
-        for position in stride(from: 900.0, through: 2800, by: 3) {
-            let visible = timeline.visible(position)
-            #expect(visible <= position && visible >= last)
-            last = visible
-        }
-    }
-
     @Test("Una sílaba sin duración se enciende de golpe, y una línea sin sílabas no tiene nada que rellenar")
     func degenerate() {
         let instant = SungTimeline(lyricPart([("ya ", 1000..<1000), ("sí ", 1000..<1500)]))
@@ -74,7 +58,7 @@ struct SungTimelineTests {
         <tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1.000" end="2.000">una línea</p></div></body></tt>
         """.utf8))
         let empty = SungTimeline(lineTimed.lines[0].main)
-        #expect(empty.syllables.isEmpty && empty.end == 0 && empty.syllable(at: 0) == nil && empty.visible(1500) == 0)
+        #expect(empty.syllables.isEmpty && empty.end == 0 && empty.syllable(at: 0) == nil)
     }
 }
 
@@ -177,8 +161,6 @@ struct SungLayoutTests {
         let layout = SungLayout(glyphs: glyphs(10), timeline: SungTimeline(lyricPart([("can", 1000..<1200), ("tar ", 1200..<2200), ("sol ", 2300..<2700)])), softness: 11)
         #expect(lit(layout, glyphs(10), at: 1000).values.allSatisfy { $0 == 0 })
         #expect(lit(layout, glyphs(10), at: 2700).values.allSatisfy { $0 == 1 })
-        #expect(layout.spans.map { layout.fill(of: $0, front: layout.fronts(at: 2250)[$0.word]) } == [.sung, .pending])
-        #expect(layout.spans.map { layout.fill(of: $0, front: layout.fronts(at: 1150)[$0.word]) } == [.partial, .pending])
         var last: [CGFloat] = [0, 0]
         for position in stride(from: 900.0, through: 2800, by: 5) {
             let fronts = layout.fronts(at: position)
@@ -206,8 +188,6 @@ struct SungLayoutTests {
         #expect(layout.spans.map(\.line) == [0, 1])
         #expect(layout.spans.map(\.lower) == [0, 50] && layout.spans.map(\.upper) == [50, 80])
         let middle = layout.fronts(at: 410)[0], later = layout.fronts(at: 610)[0]
-        #expect(layout.spans.map { layout.fill(of: $0, front: middle) } == [.partial, .pending])
-        #expect(layout.spans.map { layout.fill(of: $0, front: later) } == [.sung, .partial])
         #expect(abs(layout.spans[1].x(at: later) - 11) < 0.01)
     }
 
@@ -217,5 +197,93 @@ struct SungLayoutTests {
         let layout = SungLayout(glyphs: glyphs(4), timeline: SungTimeline(lyricPart(text)), softness: 4)
         #expect(layout.wordWidths == [40] && layout.spans.count == 1)
         #expect(abs(layout.fronts(at: 500)[0] - 27.5) < 0.001)
+    }
+
+    // MARK: Máscaras
+
+    private func layout(_ pieces: [(String, Range<Int>)], count: Int, perLine: Int = .max, rightToLeft: Bool = false, softness: CGFloat = 11) -> SungLayout {
+        let glyphs = glyphs(count, perLine: perLine, rightToLeft: rightToLeft)
+        let lines = (0...(glyphs.map(\.line).max() ?? 0)).map { line in
+            let row = glyphs.filter { $0.line == line }
+            return SungLayout.Line(bounds: CGRect(x: 0, y: CGFloat(line) * 30, width: row.map(\.maxX).max()!, height: 26), baseline: CGFloat(line) * 30 + 20, isRightToLeft: rightToLeft)
+        }
+        return SungLayout(glyphs: glyphs, lines: lines, timeline: SungTimeline(lyricPart(pieces)), softness: softness)
+    }
+
+    /// Lo que deja ver la cortina de una palabra en un punto: 1 detrás del degradado y 0 delante.
+    private func shown(_ layout: SungLayout, _ span: SungLayout.Span, x: CGFloat, at position: Double) -> CGFloat {
+        let area = layout.area(of: span, margin: 2, height: 22)
+        let shift = layout.curtain(of: span, in: area, margin: 2).value(at: position)
+        let start = area.minX + shift, end = start + area.width + layout.softness
+        guard start <= x, x <= end else { return 0 }
+        let tip = span.isRightToLeft ? start : end
+        return min(max((span.isRightToLeft ? x - tip : tip - x) / layout.softness, 0), 1)
+    }
+
+    @Test("La cortina deja ver en cada punto lo mismo que dice el corte", arguments: [(false, Int.max), (true, Int.max), (false, 5)])
+    func curtains(rightToLeft: Bool, perLine: Int) {
+        let layout = layout([("can", 1000..<1200), ("tar ", 1200..<2200), ("sol ", 2300..<2700)], count: 10, perLine: perLine, rightToLeft: rightToLeft)
+        #expect(layout.spans.count == (perLine == 5 ? 3 : 2))
+        for position in stride(from: 900.0, through: 2900, by: 7) {
+            let fronts = layout.fronts(at: position)
+            for span in layout.spans {
+                for x in stride(from: span.minX, through: span.maxX, by: 3) {
+                    let distance = span.lower + (span.isRightToLeft ? span.maxX - x : x - span.minX)
+                    let front = fronts[span.word]
+                    #expect(abs(shown(layout, span, x: x, at: position) - layout.lit(at: distance, front: front)) < 0.001)
+                }
+            }
+        }
+    }
+
+    @Test("Sin empezar no asoma por el margen, y acabada lo cubre")
+    func curtainEnds() {
+        let layout = layout([("sol ", 1000..<1500), ("mar ", 1500..<2000)], count: 8)
+        let span = layout.spans[0]
+        #expect(shown(layout, span, x: span.minX - 2, at: 900) == 0)
+        #expect(shown(layout, span, x: span.maxX + 2, at: 1500) == 1)
+    }
+
+    @Test("Cada máscara solo se mueve mientras le toca, a saltos de un sesentavo")
+    func steps() {
+        let layout = layout([("sol ", 1000..<1500), ("mar ", 1700..<2000)], count: 8)
+        let paths = layout.spans.map { layout.curtain(of: $0, in: layout.area(of: $0, margin: 2, height: 22), margin: 2) }
+        func moves(_ path: SungPath, _ range: ClosedRange<Int>) -> Int {
+            Set(range.map { path.visible(Double($0)) }).count - 1
+        }
+        #expect(moves(paths[0], 0...999) == 0 && moves(paths[1], 0...1699) == 0, "ninguna antes de su palabra")
+        #expect((29...31).contains(moves(paths[0], 1000...1500)))
+        #expect(moves(paths[0], 1500...5000) == 0, "ni después")
+        #expect((17...20).contains(moves(paths[1], 1700...2000)))
+        // Nunca adelanta a la canción ni retrocede.
+        var last = -CGFloat.infinity
+        for position in stride(from: 900.0, through: 2100, by: 3) {
+            let value = paths[0].value(at: paths[0].visible(position))
+            #expect(value >= last && value <= paths[0].value(at: position) + 0.001)
+            last = value
+        }
+    }
+
+    @Test("El brillo va con el corte, no retrocede entre palabras y pasa de un renglón a otro")
+    func halo() {
+        let layout = layout([("sol ", 1000..<1500), ("mar ", 1500..<2000)], count: 7, perLine: 4)
+        let paths = layout.lines.indices.map { layout.halo(ofLine: $0, stripWidth: 200, margin: 15) }
+        /// Dónde cae la punta.
+        func tip(_ line: Int, _ position: Double) -> CGFloat { paths[line].value(at: position) + 200 }
+        #expect(tip(0, 1000) <= -15 && tip(1, 1500) <= -15, "escondida hasta que le toca")
+        #expect(abs(tip(0, 1250) - layout.fronts(at: 1250)[0]) < 0.001 && abs(tip(0, 1500) - 41) < 0.001, "pegada al corte")
+        #expect(tip(1, 2000) > 30)
+        for path in paths {
+            let values = stride(from: 900.0, through: 2100, by: 5).map(path.value)
+            #expect(zip(values, values.dropFirst()).allSatisfy { $0 <= $1 })
+        }
+    }
+
+    @Test("Una sílaba sin duración mueve la cortina de golpe")
+    func instant() {
+        let layout = layout([("sol ", 1000..<1000), ("mar ", 1000..<1500)], count: 8)
+        let path = layout.curtain(of: layout.spans[0], in: layout.area(of: layout.spans[0], margin: 2, height: 22), margin: 2)
+        #expect(path.progress(at: 999) == 0 && path.progress(at: 1000) == 1)
+        #expect(SungPath(stops: []).value(at: 5) == 0 && SungPath(stops: []).visible(5) == 0)
     }
 }

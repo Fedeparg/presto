@@ -65,7 +65,19 @@ struct SungTextRenderingTests {
         #expect(edges.first == 0)
         #expect(zip(edges, edges.dropFirst()).allSatisfy { $0 < $1 }, "\(edges)")
         let all = try picture(word, at: 1000, name: "palabra")
-        #expect(abs(edges.last! - all.columns(above: 40).last!) <= 1)
+        #expect(abs(edges.last! - all.columns(above: 60).last!) <= 1, "por encima de 60 ya es letra y no brillo")
+    }
+
+    @Test("Con palabras de distinto ancho, cada una se enciende en su sitio")
+    func unevenWords() throws {
+        let line = [("mmmmm ", 0..<500), ("mm ", 500..<1000), ("mmm ", 1000..<1500)]
+        let done = try picture(line, at: 1500, name: "desiguales") { $0._accessibilityReduceTransparency = true }
+        // Encendida entera: lo que hay por encima de lo apagado es todo lo que hay.
+        #expect(done.columns(above: 180).count > done.columns(above: 60).count * 9 / 10)
+        let half = try picture(line, at: 1000, name: "desiguales") { $0._accessibilityReduceTransparency = true }
+        let lit = half.columns(above: 180), ink = half.columns(above: 60)
+        #expect(abs(Double(lit.count) / Double(ink.count) - 0.7) < 0.06, "siete letras de diez")
+        #expect(lit.last! < ink[ink.count * 3 / 4])
     }
 
     @Test("En árabe y hebreo avanza de derecha a izquierda")
@@ -102,11 +114,11 @@ struct SungTextRenderingTests {
         #expect(left.max()! - left.min()! <= 1 && right.max()! - right.min()! <= 1, "\(left) \(right)")
     }
 
-    @Test("El sitio que se deja para el brillo no mueve el texto, tampoco alineado a la derecha")
+    @Test("El brillo no mueve el texto, tampoco alineado a la derecha")
     func glowKeepsPlace() throws {
         let line = (0..<5).map { ("mmmm ", $0 * 200..<$0 * 200 + 200) }
         for alignment in [TextAlignment.leading, .trailing] {
-            // Sin empezar no brilla nada. Con «Reducir transparencia» no se deja sitio.
+            // Sin empezar no brilla nada.
             let edges = try [false, true].map { reducesTransparency in
                 let picture = try picture(line, at: 0, width: 330, name: "sitio-\(alignment)-\(reducesTransparency)", alignment: alignment) {
                     $0._accessibilityReduceTransparency = reducesTransparency
@@ -115,9 +127,6 @@ struct SungTextRenderingTests {
             }
             #expect(zip(edges[0], edges[1]).allSatisfy { abs($0 - $1) <= 1 }, "\(edges)")
         }
-        let padding = EdgeInsets(top: 0, leading: 15, bottom: 0, trailing: 15)
-        #expect(SungRenderer.misplacement(minX: 30.6, padding: padding) == 30)
-        #expect(SungRenderer.misplacement(minX: 0.6, padding: padding) == 0)
     }
 
     @Test("Lo cantado brilla por fuera de las letras; con «Aumentar contraste» o «Reducir transparencia», no")

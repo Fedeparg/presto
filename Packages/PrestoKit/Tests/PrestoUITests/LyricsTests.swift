@@ -167,10 +167,11 @@ struct LyricsFollowerTests {
         move(follower, to: 10)
         // La fila 1 queda a 50 + (40 − 100) × 0,2 = 38.
         #expect(cascades().map(\.shift) == [38, 38, 38, 38] && cascades().map(\.rank) == [0, 0, 1, 2])
-        // Al empezar, las filas y la lista están en el mismo sitio: la primera ya sale en cascada.
-        #expect(cascades().allSatisfy { $0.isAnimated })
+        // La que suena y las de encima van con la lista. Las de debajo, solo si se ven: la fila 3
+        // empieza en 150 y se ve hasta 138.
+        #expect(cascades().map(\.isAnimated) == [false, false, true, false])
         move(follower, to: 13)
-        #expect(cascades().map(\.shift) == [88, 88, 88, 88] && cascades().allSatisfy { $0.isAnimated })
+        #expect(cascades().map(\.shift) == [88, 88, 88, 88] && cascades().map(\.isAnimated) == [false, false, false, true])
         // Un salto atrás mueve la letra entera.
         move(follower, to: 8)
         #expect(cascades().map(\.shift) == [0, 0, 0, 0] && cascades().allSatisfy { !$0.isAnimated })
