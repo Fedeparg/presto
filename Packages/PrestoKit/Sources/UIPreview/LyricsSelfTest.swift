@@ -95,14 +95,11 @@ enum LyricsSelfTest {
             player.log.filter { $0.hasPrefix("seek") }.count == seeks + 1 && position > before && starts.contains { position - $0 >= 0 && position - $0 < 1.2 }
         )
 
-        // La rueda: el aviso es el de verdad; lo que movería la lista, se hace desde código,
-        // porque una ventana sin componer no desplaza con eventos fabricados.
         let following = scroll.contentView.bounds.minY
-        wheel(x: 1180, y: 400, delta: 600)
-        scroll.contentView.scroll(to: CGPoint(x: 0, y: following + 600))
-        scroll.reflectScrolledClipView(scroll.contentView)
+        await wheel(scroll, delta: 600)
         await SelfTest.pause(500)
         let moved = scroll.contentView.bounds.minY
+        SelfTest.check("la rueda mueve la lista (\(Int(following)) → \(Int(moved)))", moved > following + 300)
         await SelfTest.pause(2500)
         SelfTest.check("y la canción no la recupera al cambiar de línea (\(Int(scroll.contentView.bounds.minY)))", abs(scroll.contentView.bounds.minY - moved) < 2)
         await SelfTest.pause(2200)
@@ -272,15 +269,14 @@ enum LyricsSelfTest {
         return all(SelfTest.window.contentView!).last { abs($0.frame.width - 270) < 2 }
     }
 
-    /// Gira la rueda sobre un punto sin mover el ratón de verdad. Un evento fabricado no lleva
-    /// ventana, así que su posición se da ya en coordenadas de la ventana.
-    private static func wheel(x: CGFloat, y: CGFloat, delta: Int32) {
+    /// Gira la rueda sobre la lista. El evento va directo a ella: por la aplicación, una ventana
+    /// sin componer no desplaza con eventos fabricados.
+    private static func wheel(_ scroll: NSScrollView, delta: Int32) async {
         for _ in 0..<6 {
-            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -delta / 6, wheel2: 0, wheel3: 0) else { return }
-            let height = SelfTest.window.contentView!.bounds.height
-            cg.location = CGPoint(x: x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - (height - y))
-            guard let event = NSEvent(cgEvent: cg) else { return }
-            NSApp.sendEvent(event)
+            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -delta / 6, wheel2: 0, wheel3: 0),
+                  let event = NSEvent(cgEvent: cg) else { return }
+            scroll.scrollWheel(with: event)
+            await SelfTest.pause(16)
         }
     }
 

@@ -83,9 +83,16 @@ final class LyricsFollower {
 
     // MARK: Scroll
 
-    /// El usuario está moviendo la lista: no se le pelea. Vuelve a seguir pasados unos segundos.
-    func userScrolled() {
+    /// El usuario ha empezado a mover la lista: no se le pelea mientras dure, tarde lo que tarde.
+    func userScrollBegan() {
         if isFollowing { isFollowing = false }
+        resumeTask?.cancel()
+        resumeTask = nil
+    }
+
+    /// La lista se ha parado. Si la movía el usuario, vuelve a seguir pasados unos segundos.
+    func scrollEnded() {
+        guard !isFollowing else { return }
         resumeTask?.cancel()
         resumeTask = Task { [weak self, resumeDelay] in
             try? await Task.sleep(for: resumeDelay)

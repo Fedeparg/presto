@@ -132,9 +132,14 @@ private struct LyricsScroller: View {
                 }
                 .scrollIndicators(.never)
                 .onScrollPhaseChange { _, phase in
-                    if phase == .interacting { follower.userScrolled() }
+                    // Vale igual para el trackpad que para la rueda. Lo que mueve la canción es
+                    // `.animating`, y la inercia, `.decelerating`.
+                    switch phase {
+                    case .interacting: follower.userScrollBegan()
+                    case .idle: follower.scrollEnded()
+                    default: break
+                    }
                 }
-                .background { ScrollWheelSensor { follower.userScrolled() } }
                 .modifier(FollowsLyrics(follower: follower, scroller: scroller, anchor: style.anchor))
                 .onAppear { follower.appeared() }
             }
@@ -271,45 +276,5 @@ private struct InterludeDots: View {
         }
         .foregroundStyle(.primary.opacity(isActive ? 1 : LyricsStyle.dimmed))
         .accessibilityHidden(true)
-    }
-}
-
-/// Avisa de la rueda y del trackpad sobre su zona. SwiftUI no dice si un scroll es del usuario
-/// cuando viene de una rueda.
-private struct ScrollWheelSensor: NSViewRepresentable {
-    let action: () -> Void
-
-    func makeNSView(context: Context) -> SensorView { SensorView() }
-
-    func updateNSView(_ view: SensorView, context: Context) { view.action = action }
-
-    static func dismantleNSView(_ view: SensorView, coordinator: ()) { view.stop() }
-
-    final class SensorView: NSView {
-        var action: (() -> Void)?
-        private var monitor: Any?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stop()
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-                MainActor.assumeIsolated {
-                    // Los eventos fabricados por la prueba automática no llevan ventana.
-                    if let self, event.window === self.window || (UIAutomation.acceptsGesturesWhileInactive && event.window == nil),
-                       self.bounds.contains(self.convert(event.locationInWindow, from: nil)) {
-                        self.action?()
-                    }
-                }
-                return event
-            }
-        }
-
-        func stop() {
-            monitor.map(NSEvent.removeMonitor)
-            monitor = nil
-        }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
