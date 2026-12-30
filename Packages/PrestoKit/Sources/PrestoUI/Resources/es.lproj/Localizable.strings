@@ -190,3 +190,4 @@
 "menu.repeat.all" = "Todo";
 "menu.repeat.one" = "Una";
 "menu.goToCurrentSong" = "Ir a la canción actual";
+"menu.nowPlayingSong" = "Canción que suena";

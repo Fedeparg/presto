@@ -66,4 +66,26 @@ extension RootModel {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
+
+    /// La que suena, si hay algo que hacer con ella: en directo o sin nada, no.
+    var playingSong: (player: PlayerBarModel, now: NowPlaying)? {
+        guard let player, let now = player.nowPlaying, SongMenuItems.row(now, isExplicit: false) != nil else { return nil }
+        return (player, now)
+    }
+}
+
+/// «Canción que suena», al final del menú «Canción»: lo mismo que el «…» de la barra. Es la manera de
+/// marcarla como favorita o añadirla a la biblioteca sin buscarla en una lista, y con el teclado.
+struct NowPlayingSongMenu: View {
+    let root: RootModel?
+
+    var body: some View {
+        if let root, let (player, now) = root.playingSong {
+            // La marca puede cambiar desde la estrella: así se entera.
+            let _ = root.source.favorites?.isFavorite(track: now.trackIDs.first ?? "")
+            Menu(L10n.nowPlayingMenu.text) { SongMenuItems(player: player, now: now, root: root) }
+        } else {
+            Button(L10n.nowPlayingMenu.text) {}.disabled(true)
+        }
+    }
 }

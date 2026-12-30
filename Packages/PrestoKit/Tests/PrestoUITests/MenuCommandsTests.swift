@@ -143,4 +143,11 @@ struct MenuCommandsTests {
         full.toggleLyricsFullScreen()
         #expect(!full.canGoToCurrentSong && full.goToCurrentSong() == nil && selected(full) == nil)
     }
+    // MARK: La canción que suena
+
+    @Test func elSubmenúDeLaQueSuenaNecesitaUnaCanción() {
+        #expect(root().playingSong?.now.trackIDs == ["500"])
+        #expect(root(.home, nil).playingSong == nil)
+        #expect(root(.home, playing(isLive: true)).playingSong == nil)
+    }
 }

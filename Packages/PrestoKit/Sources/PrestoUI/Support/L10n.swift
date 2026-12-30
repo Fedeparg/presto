@@ -205,6 +205,7 @@ enum L10n: String, CaseIterable {
     case repeatChoiceAll = "menu.repeat.all"
     case repeatChoiceOne = "menu.repeat.one"
     case goToCurrentSong = "menu.goToCurrentSong"
+    case nowPlayingMenu = "menu.nowPlayingSong"
 
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }

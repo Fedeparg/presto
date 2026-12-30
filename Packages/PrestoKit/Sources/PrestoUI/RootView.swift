@@ -196,7 +196,11 @@ public struct PrestoCommands: Commands {
                 PlaybackMenu(player: player)
             }
         }
-        CommandMenu(L10n.songMenu.text) { SongMenu(root: root) }
+        CommandMenu(L10n.songMenu.text) {
+            SongMenu(root: root)
+            Divider()
+            NowPlayingSongMenu(root: root)
+        }
         MiniPlayerCommands()
         // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.
         SidebarCommands()
