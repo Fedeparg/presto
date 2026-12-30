@@ -100,7 +100,7 @@ enum IdleCostSelfTest {
         // Que los topes a cero de abajo no pasen porque nadie cuente.
         BodyCount.reset()
         await goHome()
-        SelfTest.check("el recuento de la barra lateral funciona: cambiar de sección la evalúa (\(BodyCount.counts.filter { $0.key.hasPrefix("Sidebar") }))", BodyCount.counts.keys.contains { $0.hasPrefix("Sidebar") })
+        if BodyCount.isEnabled { SelfTest.check("el recuento de la barra lateral funciona: cambiar de sección la evalúa (\(BodyCount.counts.filter { $0.key.hasPrefix("Sidebar") }))", BodyCount.counts.keys.contains { $0.hasPrefix("Sidebar") }) }
         // Cuatro mezclas en la fila grande y una en la normal.
         if settings.isEnabled {
             await wait(8000) { settings.videos.count >= 5 && settings.videos.allSatisfy(\.isPlaying) }
@@ -213,7 +213,8 @@ enum IdleCostSelfTest {
         rewind()
         await SelfTest.pause(1000)
         let singing = await measure("Álbum con la letra cantando en el panel")
-        SelfTest.check("se ha medido con la letra rellenándose", singing.draws > 0)
+        // El relleno solo se apunta cuando se cuenta.
+        if BodyCount.isEnabled { SelfTest.check("se ha medido con la letra rellenándose", singing.draws > 0) }
         if !isQuick {
             await withoutSidebar(before: rewind)
             UIAutomation.toggleLyricsFullScreen()
@@ -278,6 +279,8 @@ enum IdleCostSelfTest {
     /// Todo lo contado que no esté en `moving` es de más: una lista de lo que no puede evaluarse dejaba
     /// fuera la cápsula del reproductor, y lo que se añada después.
     private static func checkQuiet(_ name: String, _ reading: Reading, besides moving: Set<String> = []) {
+        // Con `PRESTO_BODY_COUNT=0` no hay nada que juzgar.
+        guard BodyCount.isEnabled else { return }
         let strays = reading.bodies.filter { !moving.contains($0.key) }.sorted { $0.key < $1.key }
         SelfTest.check("\(name) (de más: \(strays.map { "\($0.key) \($0.value)" }.joined(separator: ", ")))", strays.isEmpty)
     }
