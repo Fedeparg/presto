@@ -31,6 +31,10 @@ enum SelfTest {
         if !isActive { print("La app no ha podido activarse (¿pantalla bloqueada?): sin probar los atajos ni los clics en la barra lateral.") }
         check("inicio pintado tras el esqueleto", last("page.paint")?.detail == "home · waited")
 
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "nav" {
+            await navigationBenchmark()
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
             finish()
@@ -125,7 +129,81 @@ enum SelfTest {
         finish()
     }
 
+    /// Banco de pruebas de la navegación: va y vuelve entre secciones y resume lo que tarda cada una
+    /// en estar pintada y cuántas vistas ha habido que construir. `PRESTO_SELFTEST_ONLY=nav`.
+    private static func navigationBenchmark() async {
+        let rows = [1, 7, 8]
+        for row in rows {
+            openSection(row: row)
+            await pause(1500)
+        }
+        var times: [String: [Double]] = [:]
+        var built: [String: [String: Int]] = [:]
+        func visit(_ row: Int, label: String = "") async {
+            BodyCount.reset()
+            openSection(row: row)
+            await pause(350)
+            guard let sample = last("page.paint") else { return }
+            times[sample.detail + label, default: []].append(sample.milliseconds)
+            built[sample.detail + label] = BodyCount.counts
+        }
+        for _ in 0..<15 {
+            for row in rows { await visit(row) }
+        }
+        // El peor caso: la sección se dejó con el scroll movido.
+        for _ in 0..<8 {
+            for row in rows {
+                scrollPage(to: 2400)
+                await pause(250)
+                await visit(row == rows.last ? rows[0] : rows[rows.firstIndex(of: row)! + 1], label: " (la anterior, con scroll)")
+            }
+        }
+        print("\nNavegación entre secciones (ms hasta estar pintada):")
+        for (detail, values) in times.sorted(by: { $0.key < $1.key }) {
+            let sorted = values.sorted()
+            func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) }
+            let counts = (built[detail] ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+            print("  \(detail.padding(toLength: 52, withPad: " ", startingAt: 0)) mediana \(number(sorted[sorted.count / 2])), mín. \(number(sorted[0])), máx. \(number(sorted[sorted.count - 1]))  [\(counts)]")
+        }
+        print("Memoria: \(Int(MemoryProbe.footprintMB())) MB")
+        await coreCheck()
+    }
+
+    /// ¿En qué núcleos corre el hilo principal? Con la pantalla bloqueada el sistema puede dejarlo
+    /// en los de bajo consumo, y entonces todas las medidas salen infladas. Compara el mismo cálculo
+    /// en el hilo principal, en un hilo de máxima prioridad y en uno de fondo.
+    private static func coreCheck() async {
+        @Sendable func spin() -> Double {
+            let start = ContinuousClock.now
+            var value: UInt64 = 88172645463325252
+            for _ in 0..<60_000_000 {
+                value ^= value << 13
+                value ^= value >> 7
+                value ^= value << 17
+            }
+            if value == 0 { print("") }
+            let elapsed = start.duration(to: .now)
+            return Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+        }
+        func onThread(_ quality: QualityOfService) async -> Double {
+            await withCheckedContinuation { continuation in
+                let thread = Thread { continuation.resume(returning: spin()) }
+                thread.qualityOfService = quality
+                thread.start()
+            }
+        }
+        func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0))) }
+        var main: [Double] = [], fast: [Double] = [], slow: [Double] = []
+        for _ in 0..<5 {
+            main.append(spin())
+            fast.append(await onThread(.userInteractive))
+            slow.append(await onThread(.background))
+        }
+        print("Mismo cálculo: hilo principal \(number(main.min()!)) ms, hilo de máxima prioridad \(number(fast.min()!)) ms, hilo de fondo \(number(slow.min()!)) ms")
+    }
+
     private static func finish() -> Never {
+        MainThreadProfiler.writeReport()
         print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
         exit(failures == 0 ? 0 : 1)
     }

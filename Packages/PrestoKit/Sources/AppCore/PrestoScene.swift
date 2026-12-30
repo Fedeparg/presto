@@ -62,6 +62,7 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
         if let snapshot = options.snapshot {
             Task { await WindowSnapshot.run(snapshot) }
         } else if let output = options.measureOutput {
+            MainThreadProfiler.startIfRequested()
             Task { await MeasureRun.run(output: output) }
         } else if let output = options.playbackCheckOutput {
             Task { await PlaybackCheck.run(output: output) }

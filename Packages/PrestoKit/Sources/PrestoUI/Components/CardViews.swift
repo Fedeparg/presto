@@ -12,6 +12,7 @@ struct MediaCardView: View {
     static func height(side: CGFloat) -> CGFloat { side + textGap + textHeight }
 
     var body: some View {
+        let _ = BodyCount.add("MediaCardView")
         CardLink(card: card) {
             VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
                 ArtworkView(card.artwork, side: side, isCircle: card.shape == .circle, placeholder: card.shape == .circle ? "music.microphone" : "music.note")
@@ -40,6 +41,7 @@ struct LargeCardView: View {
     let size: CGSize
 
     var body: some View {
+        let _ = BodyCount.add("LargeCardView")
         CardLink(card: card) {
             ZStack(alignment: .bottomLeading) {
                 artwork

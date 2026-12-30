@@ -10,6 +10,7 @@ struct ShelfView: View {
     @Environment(RootModel.self) private var root
 
     var body: some View {
+        let _ = BodyCount.add("ShelfView")
         VStack(alignment: .leading, spacing: 10) {
             header.padding(.horizontal, margin)
             ShelfScroller(shelf: shelf, page: page, margin: margin, itemWidth: itemSize.width, spacing: spacing, height: rowHeight) {

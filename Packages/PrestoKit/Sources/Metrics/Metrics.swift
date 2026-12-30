@@ -18,10 +18,13 @@ public enum Metrics {
         let detail: String
         let start: ContinuousClock.Instant
         let state: OSSignpostIntervalState
+        /// Solo con el muestreador en marcha y si esta medida es de las que vigila.
+        var profiled: UInt64?
 
         @discardableResult
         public func end(_ extra: String = "") -> Double {
             signposter.endInterval(name, state)
+            if let profiled { MainThreadProfiler.intervalEnded("\(name)", detail: extra.isEmpty ? detail : (detail.isEmpty ? extra : detail + " · " + extra), start: profiled) }
             let elapsed = start.duration(to: .now)
             let ms = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
             let text = extra.isEmpty ? detail : (detail.isEmpty ? extra : detail + " · " + extra)
@@ -36,7 +39,8 @@ public enum Metrics {
 
     public static func begin(_ name: StaticString, _ detail: String = "") -> Interval {
         let state = signposter.beginInterval(name, id: signposter.makeSignpostID())
-        return Interval(name: name, detail: detail, start: .now, state: state)
+        let profiled = MainThreadProfiler.isRunning ? MainThreadProfiler.intervalBegan("\(name)") : nil
+        return Interval(name: name, detail: detail, start: .now, state: state, profiled: profiled)
     }
 
     public static func measure<T>(_ name: StaticString, _ detail: String = "", _ operation: () async throws -> T) async rethrows -> T {
