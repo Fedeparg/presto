@@ -275,7 +275,7 @@ struct MotionRampTests {
 @MainActor
 @Suite("Reproductor de carátulas", .serialized)
 struct MotionPlayerTests {
-    private static func movie(seconds: Double = 0.5) async throws -> URL {
+    static func movie(seconds: Double = 0.5) async throws -> URL {
         let file = FileManager.default.temporaryDirectory.appending(path: "presto-test-\(UUID().uuidString).mp4")
         let writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
