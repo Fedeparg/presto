@@ -124,6 +124,74 @@ struct LivePagePlaybackTests {
         #expect(bar.nowPlaying?.trackIDs.first == expected)
     }
 
+    enum BarOrder: CaseIterable { case next, previous, entry }
+
+    /// Lo mismo desde la barra y desde la cola, con algo sonando antes de pulsar la tarjeta.
+    @Test("Ni pisa lo que se elige después en la barra o en la cola", arguments: BarOrder.allCases)
+    func barOrderBeatsPendingCard(order: BarOrder) async throws {
+        let other = Route.album(id: "l.2", library: true)
+        await loadAlbum(other)
+        source.playAll(in: other, shuffled: false)
+        if order == .previous { bar.actions.next?() }
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        #expect(bar.nowPlaying?.title == "Lenta")
+        switch order {
+        case .next: bar.actions.next?()
+        case .previous: bar.actions.previous?()
+        case .entry: bar.actions.playEntry?(try #require(bar.queue.upcoming.first).id)
+        }
+        let expected = order == .previous ? "i.21" : "i.22"
+        #expect(bar.nowPlaying?.trackIDs.first == expected)
+        #expect(await loadAlbum().count == 2, "las canciones de la tarjeta han llegado")
+        for _ in 0..<50 { await Task.yield() }
+        #expect(bar.nowPlaying?.trackIDs.first == expected && bar.nowPlaying?.isPlaying == true)
+    }
+
+    @Test("«Siguiente» en la última canción no hace nada, y la tarjeta acaba sonando")
+    func nextOnTheLastSongKeepsThePendingCard() async {
+        source.play(Self.songs)
+        bar.actions.next?()
+        bar.actions.next?()
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        bar.actions.next?()
+        #expect(bar.nowPlaying?.title == "Lenta")
+        await loadAlbum()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(bar.nowPlaying?.trackIDs.first == "i.1")
+    }
+
+    @Test("Con la cola vacía, añadir una canción la pone, y la tarjeta ya no la quita")
+    func enqueueingOnAnEmptyQueueBeatsPendingCard() async {
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        source.playNext(TrackRow(id: "77", title: "Suelta", artist: "Ana"), in: .home)
+        await loadAlbum()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(bar.nowPlaying?.trackIDs.first == "77")
+    }
+
+    /// Ordenar la cola no cambia lo que suena: la tarjeta sigue su curso, y la barra la sigue enseñando.
+    @Test("Lo que no cambia lo que suena no la cancela", arguments: [true, false])
+    func otherOrdersKeepThePendingCard(removes: Bool) async throws {
+        let other = Route.album(id: "l.2", library: true)
+        await loadAlbum(other)
+        source.playAll(in: other, shuffled: false)
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        if removes { bar.actions.removeEntry?(try #require(bar.queue.upcoming.first).id) } else { bar.actions.toggleShuffle?() }
+        #expect(bar.nowPlaying?.title == "Lenta" && bar.nowPlaying?.isLoading == true)
+        await loadAlbum()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(bar.nowPlaying?.trackIDs.first.map(["i.1", "i.2"].contains) == true)
+    }
+
+    @Test("Pulsar una fila que no se puede reproducir no deja la tarjeta cargando para siempre")
+    func unplayableRowKeepsThePendingCard() async {
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        source.play(TrackRow(id: "88", title: "Retirada", artist: "Ana", isPlayable: false), in: .home)
+        await loadAlbum()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(bar.nowPlaying?.trackIDs.first == "i.1")
+    }
+
     @Test("El botón de un artista pone su emisora y queda marcada para poder pausarla")
     func artistStation() async {
         let card = MediaCard(id: "ra.a-1", title: "Artista", route: .station(id: "ra.a-1"), playable: .station(id: "ra.a-1", isLive: false))

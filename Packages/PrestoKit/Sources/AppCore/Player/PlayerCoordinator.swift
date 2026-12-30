@@ -41,8 +41,8 @@ public final class PlayerCoordinator {
     private var lastQueue: Engine.PlaybackQueue?
     /// Hay una tarjeta cargándose: la barra enseña su nombre hasta que llegan sus canciones.
     private var isShowingCard = false
-    /// Las canciones de esa tarjeta, que se están pidiendo: al llegar, suenan. La cancela cualquier otra orden
-    /// de reproducir, también la de un vídeo.
+    /// Las canciones de esa tarjeta, que se están pidiendo: al llegar, suenan. La cancela cualquier orden que
+    /// cambie lo que suena, venga de una página, de la barra, de la cola o de un vídeo.
     var cardTask: Task<Void, Never>?
     /// Un fallo del que hay que avisar.
     var onError: (@MainActor (PlayerError) -> Void)?
@@ -182,6 +182,9 @@ public final class PlayerCoordinator {
     }
 
     private func start(title: String?, rows: [TrackRow], from card: MediaCard? = nil, _ order: (PlayerEngine) -> Void) {
+        // Si es la propia tarjeta la que empieza, su tarea ya ha acabado: cancelarla no cambia nada.
+        cardTask?.cancel()
+        cardTask = nil
         isShowingCard = false
         sourceTitle = title
         sourceMark = card?.markID
@@ -259,7 +262,10 @@ public final class PlayerCoordinator {
     }
 
     private func next() {
+        let before = engine?.queue.current?.id
         run { $0.skipToNext() }
+        // En la última canción no hace nada, y la tarjeta sigue siendo lo último que se ha elegido.
+        if engine?.queue.current?.id != before { cancelLoading() }
     }
 
     private func toggleShuffle() {
@@ -281,7 +287,10 @@ public final class PlayerCoordinator {
     }
 
     private func playEntry(_ name: QueueEntry.ID) {
-        onEntry(name) { engine, item in engine.skip(to: item.id) }
+        onEntry(name) { engine, item in
+            engine.skip(to: item.id)
+            cancelLoading()
+        }
     }
 
     private func removeEntry(_ name: QueueEntry.ID) {
@@ -290,10 +299,10 @@ public final class PlayerCoordinator {
 
     /// «Anterior» vuelve al principio de la canción si lleva más de 3 segundos; lo decide el motor.
     private func previous() {
-        guard let engine else { return }
-        let before = engine.queue.current?.id
+        guard let engine, let before = engine.queue.current?.id else { return }
         engine.skipToPrevious()
-        if engine.queue.current?.id == before, !isShowingCard, bar.nowPlaying != nil {
+        cancelLoading()
+        if engine.queue.current?.id == before, bar.nowPlaying != nil {
             bar.nowPlaying?.position = 0
             bar.nowPlaying?.positionDate = .now
         }
@@ -333,7 +342,6 @@ public final class PlayerCoordinator {
         guard let engine else { return }
         let queue = engine.queue
         if let item = (queue.upcoming + queue.previous).first(where: { PlayableMapper.entryID($0.id) == name }) {
-            isShowingCard = false
             order(engine, item)
         }
         sync(with: engine, afterOrder: true)

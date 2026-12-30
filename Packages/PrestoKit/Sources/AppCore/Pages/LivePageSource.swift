@@ -147,7 +147,6 @@ public final class LivePageSource: PageSource {
             if track.isPlayable { videos?.open(VideoItem(id: track.id, title: track.title, artist: track.artist)) }
             return
         }
-        player?.cardTask?.cancel()
         // La página pulsada está montada: su contenido sale de memoria, sin leer el disco.
         player?.play(track, in: cachedState(for: route)?.content, routeName: route.name)
     }
@@ -157,7 +156,6 @@ public final class LivePageSource: PageSource {
     public func cancelPreparation(of track: TrackRow) { player?.cancelPreparation(of: track) }
 
     public func playAll(in route: Route, shuffled: Bool) {
-        player?.cardTask?.cancel()
         player?.playAll(in: cachedState(for: route)?.content, shuffled: shuffled, routeName: route.name)
     }
 
@@ -277,7 +275,6 @@ public final class LivePageSource: PageSource {
             return
         }
         guard let player else { return }
-        player.cardTask?.cancel()
         start(card, with: player) { [weak self] in
             guard let self, let next = others.first else { return false }
             Metrics.event("player.fallback", next.id)
@@ -300,6 +297,7 @@ public final class LivePageSource: PageSource {
         // Si la página ya está guardada, suena en el acto.
         if player.playAll(in: cachedState(for: route)?.content, shuffled: false, from: card, routeName: route.name) { return }
         player.showLoading(card)
+        player.cardTask?.cancel()
         player.cardTask = Task { [weak self] in
             guard let self else { return }
             var message: String?
