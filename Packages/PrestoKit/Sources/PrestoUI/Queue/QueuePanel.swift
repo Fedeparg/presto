@@ -211,15 +211,15 @@ private struct QueueList: View {
     }
 
     /// Si la cola cambia dos veces casi a la vez, la tabla recoloca las filas después del salto y se queda en el
-    /// título, una fila antes. Se mira cuando ya está quieta y, si es así, se repite. En cualquier otro sitio, es
-    /// que alguien se ha ido a mirarlo.
+    /// título, una fila antes. Se mira varias veces, porque con el Mac ocupado tarda en recolocarlas, y si está ahí
+    /// se repite el salto. En cualquier otro sitio, es que alguien se ha ido a mirarlo.
     private func settle(with reader: ScrollViewProxy) {
         scroll.settling?.cancel()
         scroll.settling = Task {
-            for _ in 0..<3 {
-                try? await Task.sleep(for: .milliseconds(80))
-                guard !Task.isCancelled, !player.queue.upcoming.isEmpty, scroll.viewport.isAtTitle(of: player.queue) else { return }
-                scrollToNext(with: reader)
+            for delay in [80, 160, 320, 640] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard !Task.isCancelled else { return }
+                if !player.queue.upcoming.isEmpty, scroll.viewport.isAtTitle(of: player.queue) { scrollToNext(with: reader) }
             }
         }
     }

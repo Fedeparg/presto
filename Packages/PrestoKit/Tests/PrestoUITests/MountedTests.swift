@@ -125,15 +125,22 @@ import Testing
             defer { mounted.close() }
             #expect(await mounted.until { top(mounted, player) == 0 })
             var places: [Int?] = []
+            /// Dónde se queda: se le da tiempo a llegar y se vuelve a mirar por si luego se mueve.
+            func settled() async {
+                try? await Task.sleep(for: .milliseconds(300))
+                _ = await mounted.until { top(mounted, player) == 0 }
+                try? await Task.sleep(for: .milliseconds(100))
+                places.append(top(mounted, player))
+            }
             for delay in stride(from: 0, to: 60, by: 6) {
                 player.queue = PlaybackQueue(history: history, current: long[0], upcoming: Array(long[1...5]))
                 try? await Task.sleep(for: .milliseconds(delay))
                 player.queue = PlaybackQueue(history: history + [long[0]], current: long[1], upcoming: Array(long[2...5]))
-                try? await Task.sleep(for: .milliseconds(400))
-                places.append(top(mounted, player))
+                // El Mac ocupado: la tabla recoloca las filas tarde.
+                if delay % 12 == 0 { usleep(100_000) }
+                await settled()
                 player.queue = whole
-                try? await Task.sleep(for: .milliseconds(300))
-                places.append(top(mounted, player))
+                await settled()
             }
             #expect(places.allSatisfy { $0 == 0 }, "\(places)")
         }
