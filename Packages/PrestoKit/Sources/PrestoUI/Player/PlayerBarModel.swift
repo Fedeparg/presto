@@ -131,8 +131,14 @@ public final class PlayerBarModel {
     }
     /// La cola. Solo la observa su panel, mientras está abierto.
     public var queue: PlaybackQueue {
-        didSet { queueChanged() }
+        didSet {
+            if queue.isRearrangement(of: oldValue) { queueArrangement += 1 }
+            queueChanged()
+        }
     }
+    /// Cambia cuando la cola es otra o se ha barajado: su panel rehace entonces las filas en vez
+    /// de moverlas una a una.
+    private(set) var queueArrangement = 0
     /// Volumen de 0 a 1. `nil` si no se puede controlar, o mientras no se sabe: el altavoz sale desactivado.
     public var volume: Double?
     /// La letra. Solo la observa su vista, mientras está abierta.

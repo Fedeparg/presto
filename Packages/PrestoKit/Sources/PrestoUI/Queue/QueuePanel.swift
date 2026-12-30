@@ -55,7 +55,7 @@ private struct QueueList: View {
     let isVisible: Bool
     @Binding var isShowingHistory: Bool
 
-    @State private var selection: QueueEntry.ID?
+    @State private var selection = QueueSelection()
     /// No se pinta: fuera del estado de la vista, el scroll no la recalcula.
     @State private var scroll = Scroll()
     @ScaledMetric(relativeTo: .body) private var rowHeight = QueueRow.height
@@ -66,10 +66,17 @@ private struct QueueList: View {
     var body: some View {
         let _ = BodyCount.add("QueueList")
         let queue = player.queue
+        // Las filas que `List` conserva mientras todo cambia a su alrededor (otra cola, o la misma
+        // barajada) hacen que toque su tabla dentro de un aviso de la propia tabla: el sistema avisa de
+        // una «reentrant operation», que en el futuro será un cierre. De ahí el `id` del título y que
+        // «a continuación» cuelgue del número de `queueArrangement`: en esos casos son filas nuevas.
+        // Poner ese número como `id` de la lista o del `ForEach` no vale: con 2.000 entradas da el
+        // aviso igual, o deja la app parada. Barajando miles de entradas sale a veces de todos modos:
+        // es la propia tabla, que se llama a sí misma al calcular alturas.
         ScrollViewReader { reader in
-            List(selection: $selection) {
+            List(selection: $selection.entry) {
                 if !queue.history.isEmpty {
-                    ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player) }
+                    ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player, selection: selection) }
                     Text(verbatim: L10n.queue.text)
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
@@ -77,10 +84,13 @@ private struct QueueList: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                         .listRowSeparator(.hidden)
                         .selectionDisabled()
+                        .id("titulo-\(queue.history.count)-\(player.queueArrangement)")
                 }
-                ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player) }
-                    .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: $0, to: $1) })
-                    .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: $0) })
+                ForEach([player.queueArrangement], id: \.self) { _ in
+                    ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player, selection: selection) }
+                        .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: $0, to: $1) })
+                        .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: $0) })
+                }
             }
             .environment(\.defaultMinListRowHeight, rowHeight)
             .scrollContentBackground(.hidden)
@@ -91,15 +101,17 @@ private struct QueueList: View {
                 if let id = ids.first { player.playEntry(id) }
             }
             .onDeleteCommand {
-                guard let selection else { return }
-                withAnimation(PlayerMotion.control) { self.selection = player.removeEntryAndSelectNext(selection) }
+                guard let entry = selection.entry else { return }
+                withAnimation(PlayerMotion.control) { selection.entry = player.removeEntryAndSelectNext(entry) }
             }
             .onScrollGeometryChange(for: QueueViewport.self) { [rowHeight] in QueueViewport(offset: $0.contentOffset.y + $0.contentInsets.top, rowHeight: rowHeight) } action: { _, new in
                 scroll.viewport = new
                 updateHeader()
             }
             .onChange(of: player.queue) { old, new in
-                if isVisible, let entry = scroll.viewport.anchor(from: old, to: new) {
+                if new.isRearrangement(of: old) {
+                    if let first = new.upcoming.first { reader.scrollTo(first.id, anchor: .top) }
+                } else if isVisible, let entry = scroll.viewport.anchor(from: old, to: new) {
                     withAnimation(reduceMotion ? nil : PlayerMotion.panel) { reader.scrollTo(entry, anchor: .top) }
                 }
                 updateHeader()
@@ -107,7 +119,7 @@ private struct QueueList: View {
             .onChange(of: isVisible, initial: true) {
                 // Se abre siempre por lo siguiente y sin nada elegido.
                 guard isVisible else { return }
-                selection = nil
+                selection.entry = nil
                 if let first = player.queue.upcoming.first { reader.scrollTo(first.id, anchor: .top) }
             }
         }
@@ -122,6 +134,13 @@ private struct QueueList: View {
         let isHistory = scroll.viewport.isShowingHistory(of: player.queue)
         if isHistory != isShowingHistory { isShowingHistory = isHistory }
     }
+}
+
+/// Entrada elegida. Aparte del estado de la lista: al cambiar solo se repintan las filas a la vista.
+@MainActor
+@Observable
+final class QueueSelection {
+    var entry: QueueEntry.ID?
 }
 
 /// Título fijo del panel. Mientras se mira el historial, lo dice.

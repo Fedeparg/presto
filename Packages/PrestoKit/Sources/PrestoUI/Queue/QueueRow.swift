@@ -6,6 +6,9 @@ struct QueueRow: View {
     /// Del historial: ya ha sonado.
     let isPast: Bool
     let player: PlayerBarModel
+    let selection: QueueSelection
+
+    @State private var isHovering = false
 
     /// Con el tamaño de texto normal; crece con él.
     nonisolated static let height: CGFloat = 50
@@ -14,7 +17,8 @@ struct QueueRow: View {
 
     var body: some View {
         let _ = BodyCount.add("QueueRow")
-        HStack(spacing: 12) {
+        let showsMenu = isHovering || selection.entry == entry.id || UIAutomation.simulatesHover
+        HStack(spacing: 8) {
             ArtworkView(entry.artwork, side: 36, cornerRadius: 4).opacity(isPast ? 0.6 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
@@ -29,20 +33,17 @@ struct QueueRow: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            Menu {
-                QueueEntryMenu(id: entry.id, player: player)
-            } label: {
-                Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(Rectangle())
+            .padding(.leading, 4)
+            if showsMenu { menu }
+            if let duration = entry.durationMs {
+                Text(verbatim: DurationText.format(milliseconds: duration))
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(isPast ? .tertiary : .secondary)
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .foregroundStyle(.secondary)
-            .help(L10n.more.text)
-            .accessibilityLabel(L10n.more.text)
         }
         .frame(height: height)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         // Un solo elemento: se activa para reproducir y lleva el menú como acciones.
         .accessibilityElement(children: .ignore)
@@ -50,6 +51,20 @@ struct QueueRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { player.playEntry(entry.id) }
         .accessibilityActions { QueueEntryMenu(id: entry.id, player: player) }
+    }
+
+    private var menu: some View {
+        Menu {
+            QueueEntryMenu(id: entry.id, player: player)
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(.secondary)
+        .help(L10n.more.text)
     }
 }
 
