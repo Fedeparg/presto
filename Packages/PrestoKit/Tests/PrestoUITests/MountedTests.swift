@@ -114,6 +114,30 @@ import Testing
             #expect(top(mounted, player) == -sizes.history - 1)
         }
 
+        /// La cola se acorta y, casi a la vez, avanza la canción: la tabla recoloca las filas después del salto y se
+        /// quedaba en el título.
+        @Test func neverStopsAtTheTitle() async throws {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+            let history = entries("h", 20), long = entries("e", 380)
+            let whole = PlaybackQueue(history: history, current: long[0], upcoming: Array(long[1...]))
+            player.queue = whole
+            let mounted = Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 270, height: 826))
+            defer { mounted.close() }
+            #expect(await mounted.until { top(mounted, player) == 0 })
+            var places: [Int?] = []
+            for delay in stride(from: 0, to: 60, by: 6) {
+                player.queue = PlaybackQueue(history: history, current: long[0], upcoming: Array(long[1...5]))
+                try? await Task.sleep(for: .milliseconds(delay))
+                player.queue = PlaybackQueue(history: history + [long[0]], current: long[1], upcoming: Array(long[2...5]))
+                try? await Task.sleep(for: .milliseconds(400))
+                places.append(top(mounted, player))
+                player.queue = whole
+                try? await Task.sleep(for: .milliseconds(300))
+                places.append(top(mounted, player))
+            }
+            #expect(places.allSatisfy { $0 == 0 }, "\(places)")
+        }
+
         @Test func staysThereWhenTheSongOrTheWindowChange() async throws {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
             let all = entries("e", 12)

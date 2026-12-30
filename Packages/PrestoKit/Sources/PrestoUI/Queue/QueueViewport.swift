@@ -15,6 +15,9 @@ struct QueueViewport: Equatable {
     /// Arriba está la primera entrada pendiente, y no una de más abajo ni el historial.
     func isAtNext(of queue: PlaybackQueue) -> Bool { topRow == (queue.history.isEmpty ? 0 : queue.history.count + 1) }
 
+    /// Arriba está el título de «a continuación».
+    func isAtTitle(of queue: PlaybackQueue) -> Bool { !queue.history.isEmpty && topRow == queue.history.count }
+
     /// Entrada que debe quedar arriba al cambiar la cola, o `nil` si no hay que mover la lista.
     ///
     /// Al avanzar la canción el historial crece por arriba y lo empujaría todo: se mantiene a la

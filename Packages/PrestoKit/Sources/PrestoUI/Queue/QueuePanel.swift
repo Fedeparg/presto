@@ -71,6 +71,8 @@ private struct QueueList: View {
         /// Lo siguiente está arriba, o tiene que estarlo: se acaba de abrir y la lista aún no ha llegado. Sin
         /// nada a continuación, es el final de la lista, donde se dice.
         var isAtNext = true
+        /// La comprobación de que el último salto ha llegado.
+        var settling: Task<Void, Never>?
     }
 
     private struct Position: Equatable {
@@ -167,7 +169,9 @@ private struct QueueList: View {
             .onChange(of: [height, bottomRoom]) { if scroll.isAtNext { showNext(with: reader) } }
             .onChange(of: player.queueArrangement) { _, new in arrangement = new }
             .onChange(of: arrangement) {
-                if let first = player.queue.upcoming.first { reader.scrollTo(first.id, anchor: .top) }
+                guard let first = player.queue.upcoming.first else { return }
+                reader.scrollTo(first.id, anchor: .top)
+                settle(with: reader)
             }
             .onChange(of: player.queue) { old, new in
                 // Al acabarse lo pendiente y al volver a haberlo, lo siguiente cambia de sitio en la lista.
@@ -186,6 +190,7 @@ private struct QueueList: View {
                 selection.entry = nil
                 scroll.isAtNext = true
                 scrollToNext(with: reader)
+                if isVisible { settle(with: reader) }
                 if player.queue.upcoming.isEmpty { updateHeader() }
             }
         }
@@ -199,7 +204,24 @@ private struct QueueList: View {
     /// La tabla recibe el margen después que las filas, y hasta entonces no hay recorrido: se espera a que
     /// acabe esta pasada. Sin animación, que saldría hacia el recorrido de antes.
     private func showNext(with reader: ScrollViewProxy) {
-        Task { scrollToNext(with: reader) }
+        Task {
+            scrollToNext(with: reader)
+            settle(with: reader)
+        }
+    }
+
+    /// Si la cola cambia dos veces casi a la vez, la tabla recoloca las filas después del salto y se queda en el
+    /// título, una fila antes. Se mira cuando ya está quieta y, si es así, se repite. En cualquier otro sitio, es
+    /// que alguien se ha ido a mirarlo.
+    private func settle(with reader: ScrollViewProxy) {
+        scroll.settling?.cancel()
+        scroll.settling = Task {
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled, !player.queue.upcoming.isEmpty, scroll.viewport.isAtTitle(of: player.queue) else { return }
+                scrollToNext(with: reader)
+            }
+        }
     }
 
     private func scrollToNext(with reader: ScrollViewProxy) {
