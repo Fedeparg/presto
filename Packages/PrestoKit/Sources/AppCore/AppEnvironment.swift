@@ -74,7 +74,9 @@ public final class AppEnvironment {
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {
             (try? libraryStore.song(id: $0))?.catalogID
         })
-        ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
+        ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)) { [library] in
+            try await library.freshArtworkAddress(replacing: $0)
+        })
         memoryPressure = MemoryPressureWatcher(relief: MemoryRelief(
             releaseAnimatedArtwork: { MotionSettings.shared.relieveMemory() },
             purgeArtwork: { ArtworkPipeline.purgeMemoryCache() },
