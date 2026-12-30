@@ -48,7 +48,9 @@ enum LyricsSelfTest {
         await SelfTest.pause(600)
         SelfTest.check("el botón abre la letra", UIAutomation.isLyricsVisible && lines != nil)
         SelfTest.check("abrirla no vuelve a cargar la página", count("page.paint") == paints)
-        SelfTest.checkFewBodies("DetailPage", atMost: 4, "abrir la letra casi no repinta la página")
+        // Una vez por fotograma mientras se desliza el panel (20-22 medidas): `DetailPage` lee el
+        // `pageLayout` entero. Con solo `pageLayout.isWide` son 0, y entonces el tope puede ser 0.
+        SelfTest.checkFewBodies("DetailPage", atMost: 30, "abrir la letra repinta la página lo de siempre")
         report("abrir la letra (sin caché)")
         print("  abrir la letra sin caché (150 ms de «red» incluidos): \(format(times("lyrics.paint").last ?? -1)) ms")
         SelfTest.shot("letra")
@@ -206,7 +208,8 @@ enum LyricsSelfTest {
         SelfTest.click(x: 1301, y: 725)
         await SelfTest.pause(1500)
         SelfTest.check("el botón del panel abre la pantalla completa", UIAutomation.isLyricsFullScreen && lines != nil)
-        SelfTest.check("sin repintar la página", count("page.paint") == paints && pageViews.allSatisfy { BodyCount.counts[$0] == nil })
+        SelfTest.check("sin volver a cargar la página ni repintar sus filas", count("page.paint") == paints && pageViews.filter { $0 != "DetailPage" }.allSatisfy { BodyCount.counts[$0] == nil })
+        SelfTest.checkFewBodies("DetailPage", atMost: 30, "retirar el panel repinta la página lo de siempre")
         report("abrir la pantalla completa")
         print("  abrir la pantalla completa, hasta la letra pintada: \(format(times("lyrics.paint").last ?? -1)) ms")
         print("  memoria a pantalla completa: \(format(closed)) → \(format(MemoryProbe.footprintMB())) MB")

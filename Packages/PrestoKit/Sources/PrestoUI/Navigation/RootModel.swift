@@ -179,6 +179,8 @@ final class RootModel {
     }
 
     func toggleLyricsFullScreen() {
+        // El panel de la letra se retira y vuelve.
+        defer { panelChangedAt = .now }
         if !isLyricsFullScreen { lyricsPaint = Metrics.begin("lyrics.paint", "full") }
         isLyricsFullScreen.toggle()
         updateLyricsPresentation()

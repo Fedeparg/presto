@@ -26,6 +26,17 @@ import Testing
         #expect(root.isLyricsVisible && !root.isQueueVisible)
     }
 
+    /// La pantalla completa retira el panel de la letra: al volver enseguida, el aviso es de antes.
+    @Test func leavingFullScreenQuicklyKeepsTheLyrics() async throws {
+        let pages = Pages(), root = RootModel(source: pages, initialRoute: .home, isDebugPanelVisible: false)
+        root.toggleLyrics()
+        try await Task.sleep(for: .milliseconds(1100))
+        root.toggleLyricsFullScreen()
+        root.toggleLyricsFullScreen()
+        root.systemClosedPanel()
+        #expect(root.isLyricsVisible && !root.isLyricsFullScreen)
+    }
+
     @Test func aPanelThatWasSettledDoesClose() {
         let pages = Pages(), root = RootModel(source: pages, initialRoute: .home, isDebugPanelVisible: false)
         root.toggleQueue()
