@@ -125,7 +125,7 @@ enum LyricsSelfTest {
         await movement("en el panel")
     }
 
-    /// Cómo se mueve la lista al cambiar de línea, leyendo su posición a cada rato: arranca deprisa,
+    /// Cómo se mueve la letra al cambiar de línea, leyendo su posición a cada rato: arranca deprisa,
     /// frena despacio y no retrocede ni salta.
     private static func movement(_ place: String) async {
         guard !isScreenLocked, let scroll, let lines, lines.count > 12 else { return print("  (sin probar el movimiento \(place))") }
@@ -133,32 +133,64 @@ enum LyricsSelfTest {
         defer { UIAutomation.disablesAnimations = true }
         // Sin contar las que van tras una pausa instrumental: ahí se cambia antes.
         guard let next = lines.indices.dropFirst(8).first(where: { lines[$0].start - lines[$0 - 1].end < 1000 && lines[$0].start - lines[$0 - 1].start > 1200 }) else { return }
-        seek(to: Double(lines[next].start) / 1000 - 1.1)
-        await SelfTest.pause(900)
-        var path: [(time: Double, y: Double)] = [(0, scroll.contentView.bounds.minY)]
+        let change = Double(lines[next].start) / 1000
+        seek(to: change - 1.3)
+        await SelfTest.pause(1100)
+        // Lo que se ve, leído de las capas: la lista va de golpe y el contenido hace el recorrido.
+        let texts = visibleTexts(scroll)
+        guard let upper = texts.first, let lower = texts.last, texts.count > 4 else { return SelfTest.check("se encuentran las líneas \(place)", false) }
+        func height(_ layer: CALayer) -> Double { (layer.presentation() ?? layer).frame.minY - scroll.contentView.bounds.minY }
+        var path: [(time: Double, upper: Double, lower: Double)] = []
         let start = Date.now
-        while Date.now.timeIntervalSince(start) < 1.4 {
-            let y = scroll.contentView.bounds.minY
-            if y != path.last!.y { path.append((Date.now.timeIntervalSince(start), y)) }
+        while Date.now.timeIntervalSince(start) < 1.6 {
+            let point = (time: Date.now.timeIntervalSince(start), upper: height(upper), lower: height(lower))
+            if point.upper != path.last?.upper || point.lower != path.last?.lower { path.append(point) }
             await SelfTest.pause(4)
         }
-        guard path.count > 2 else { return SelfTest.check("la lista se mueve \(place)", false) }
-        path.removeFirst()
-        let from = path.first!, to = path.last!, distance = to.y - from.y
-        let steps = zip(path, path.dropFirst()).map { $1.y - $0.y }
-        func reached(_ part: Double) -> Double { path.first { $0.y - from.y >= distance * part }!.time - from.time }
-        print("  recorrido \(place): \(Int(distance)) puntos en \(path.count) pasos; la mitad a los \(Int(reached(0.5) * 1000)) ms, el 90 % a los \(Int(reached(0.9) * 1000)) ms y el 99 % a los \(Int(reached(0.99) * 1000)) ms; paso mayor, \(format(steps.max()!)) puntos")
-        SelfTest.check("la letra pasa de línea sin saltar ni retroceder \(place)", path.count > 15 && steps.allSatisfy { $0 > 0 } && steps.max()! < distance / 3)
-        SelfTest.check("arranca deprisa y frena despacio \(place)", reached(0.5) < reached(0.99) * 0.4)
+        guard upper.superlayer != nil, lower.superlayer != nil, path.count > 2, path.first!.upper - path.last!.upper > 20 else { return SelfTest.check("la letra se mueve \(place)", false) }
+        let distance = path.first!.upper - path.last!.upper, began = path.first { path.first!.upper - $0.upper > 1 }!.time
+        /// Cuándo ha hecho una línea esa parte del recorrido.
+        func reached(_ part: Double, _ line: KeyPath<(time: Double, upper: Double, lower: Double), Double>) -> Double {
+            path.first { path.first![keyPath: line] - $0[keyPath: line] >= distance * part }.map { $0.time - began } ?? .infinity
+        }
+        let steps = zip(path, path.dropFirst()).flatMap { [$0.upper - $1.upper, $0.lower - $1.lower] }
+        let half = reached(0.5, \.upper), most = reached(0.9, \.upper), whole = reached(0.99, \.upper), late = reached(0.5, \.lower) - half
+        // «Delante» solo vale si la app está activa: lanzada como ejecutable suelto, no llega a estarlo.
+        print("  recorrido \(place) (app \(NSApp.isActive && SelfTest.window.isKeyWindow ? "activa" : "en segundo plano")): \(Int(distance)) puntos en \(path.count) pasos; la mitad a los \(Int(half * 1000)) ms, el 90 % a los \(Int(most * 1000)) ms y el 99 % a los \(Int(whole * 1000)) ms; entre \(format(steps.min()!)) y \(format(steps.max()!)) puntos por paso; la línea de más abajo, \(Int(late * 1000)) ms por detrás")
+        SelfTest.check("la letra pasa de línea sin saltar ni retroceder \(place)", path.count > 15 && steps.min()! > -2 && steps.max()! < distance / 3)
+        SelfTest.check("arranca deprisa y frena despacio \(place)", half < whole * 0.4)
+        SelfTest.check("las de abajo salen después \(place)", late > 0.03 && late < 0.5)
+
+        // Atrás a mitad del paso, y adelante a mitad de la vuelta: SwiftUI perdía el segundo desplazamiento.
+        let after = scroll.contentView.bounds.minY
+        seek(to: change - 1.3)
+        await SelfTest.pause(1200)
+        let before = scroll.contentView.bounds.minY
+        var ends: [Double] = []
+        for time in [change + 0.01, change - 1.3, change + 0.01] {
+            seek(to: time)
+            await SelfTest.pause(120)
+            if time < change { ends.append(scroll.contentView.bounds.minY) }
+        }
+        await SelfTest.pause(1000)
+        ends.append(scroll.contentView.bounds.minY)
+        SelfTest.check("con saltos encadenados acaba en su sitio \(place) (\(ends.map { Int($0) }))", after > before && ends == [before, after])
 
         // Para mirarlo. Una captura por pasada: hacerla ocupa el hilo principal y para la animación.
         for delay in [0, 40, 80, 120, 180, 250, 350, 500, 800] {
-            let moment = Double(lines[next].start + delay) / 1000
-            seek(to: moment - 0.9)
+            let moment = change + Double(delay) / 1000
+            seek(to: change - 1.3)
             while (now?.elapsed(at: .now) ?? .infinity) < moment { await SelfTest.pause(2) }
             guard let data = try? WindowSnapshot.png(of: SelfTest.window) else { continue }
             SelfTest.save(data, as: "movimiento-\(place.replacing(" ", with: "-"))-\(delay)")
         }
+    }
+
+    /// Las capas de texto que se ven enteras, de arriba abajo.
+    private static func visibleTexts(_ scroll: NSScrollView) -> [CALayer] {
+        let list = scroll.documentView?.layer?.sublayers?.flatMap { $0.sublayers ?? [] } ?? []
+        return list.filter { String(describing: type(of: $0)) == "CGDrawingLayer" && $0.frame.height > 15 && scroll.contentView.bounds.contains($0.frame) }
+            .sorted { $0.frame.minY < $1.frame.minY }
     }
 
     /// Lo marcados que están los bordes de las letras en la parte de abajo de la lista, de 0 a 1.
