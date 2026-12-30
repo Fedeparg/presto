@@ -8,16 +8,17 @@
 #
 # CUENTA COMO UN DISPOSITIVO SONANDO. Apple limita cuántos pueden sonar a la vez con una cuenta y responde
 # con el error 3062: no la lances con otras pruebas de reproducción en marcha ni varias veces seguidas.
-# La ventana sale en pantalla durante medio minuto. No apunta nada en docs/.
+# Presto se pone delante durante algo más de un minuto: sin ventana a la vista no hay vídeo que medir. No
+# apunta nada en docs/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[[ "${1:-}" == "--con-mi-cuenta" ]] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ "${1:-}" == "--con-mi-cuenta" ]] || { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 [[ $(osascript -e 'output muted of (get volume settings)') == "true" ]] || { echo "El Mac no está silenciado." >&2; exit 1; }
 
 APP=$(Scripts/build.sh Release | tail -1)
 OUT=$(mktemp -d)/video.json
-open -g -n -W "$APP" --env PRESTO_VIDEO_CHECK="$OUT" --env PRESTO_VIDEO_ID="${2:-}" --env PRESTO_ALLOW_LIBRARY_WRITES=0
+open -n -W "$APP" --env PRESTO_VIDEO_CHECK="$OUT" --env PRESTO_VIDEO_ID="${2:-}" --env PRESTO_ALLOW_LIBRARY_WRITES=0
 [[ -f "$OUT" ]] || { echo "La prueba no ha dejado resultado" >&2; exit 1; }
 python3 - "$OUT" <<'PY'
 import json, sys

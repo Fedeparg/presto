@@ -96,7 +96,7 @@ Lista de calidades que entrega Apple para los seis videoclips de la biblioteca q
 | --- | --- | --- | --- |
 | 4, de 2008 y 2010 | 4 | 638 × 358 o 640 × 360 | La mejor, desde el principio |
 | 1, con fecha de 2010 | 12 | 1920 × 820 | 1466 × 626 al empezar y 1920 × 820 antes de 10 s |
-| 1, de 2023 y 22 segundos | 12 | 1920 × 816 | 1468 × 624 al empezar y 1920 × 816 a los 10 s |
+| 1, de 2023: un tráiler de 22 segundos | 12 | 1920 × 816 | 1468 × 624 al empezar y 1920 × 816 a los 10 s |
 
 - El tamaño de la ventana no influye: con 480, 960 y 1600 puntos de ancho acaba en 1920 × 820.
 - `music.bitrate` no cambia el vídeo, y en el código de MusicKit JS no se ha visto otro ajuste de calidad. No hay nada que forzar.
@@ -172,6 +172,16 @@ Al destruir la vista desaparecen los procesos de contenido y de red. Queda el de
 - **La cola no mezcla canciones y vídeos.** Antes, un videoclip dentro de un álbum o de una lista entraba en la cola como una canción más;
   ahora «Reproducir» se lo salta y hay que pulsarlo.
 
+### Coste sin abrir ningún vídeo
+
+App real en primer plano, tres arranques de cada versión, memoria de la app en MB (el proceso de audio no se cuenta: había otras apps
+usándolo):
+
+| Momento | Antes (`e1db7bd`) | Con la ventana de vídeo |
+| --- | --- | --- |
+| Tras arrancar | 47–48 | 48–51 |
+| Tras navegar | 73 | 74 |
+
 ### Componentes
 
 Del sistema: `Window`, `windowLevel` para «Mantener siempre encima», `ContentUnavailableView`, `Slider`, `Toggle`, menús y cristal. La
@@ -207,6 +217,7 @@ nada al pulsarlos. Después se pueden borrar `VideoEngine`, `PrestoUI/Video` y `
 - Que la escucha privada no deja rastro en el historial.
 - En la ventana de vídeo, con la app delante: Espacio desde el menú, «Mantener siempre encima» y el paso a pantalla completa.
 - Si la app Música enseña con más calidad los vídeos que aquí solo llegan a 640 × 360.
+- Un videoclip moderno completo: el único de 2023 es un tráiler, y los demás son de 2008 a 2010.
 - Vídeos en 4K y pantallas externas.
 - Imagen en imagen con la ventana delante. Con la ventana aparcada, el vídeo dice que no la admite.
 - Qué enseña «Ahora suena» y a quién obedecen las teclas multimedia.
