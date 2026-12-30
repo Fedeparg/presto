@@ -105,6 +105,12 @@ final class PreviewSource: PageSource {
     func playNext(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: true) }
     func playLast(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: false) }
 
+    /// La canción `track-44` no tiene artista, para probar el aviso.
+    func links(ofSong ids: [String]) async -> SongLinks {
+        try? await Task.sleep(for: .milliseconds(100))
+        return SongLinks(album: .album(id: "7", library: false), artist: ids == ["track-44"] ? nil : .artist(id: "5", library: false))
+    }
+
     private func playable(in route: Route) -> (tracks: [TrackRow], header: DetailHeader?) {
         switch cache[route] ?? content(for: route) {
         case .tracks(_, let tracks): (tracks.filter(\.isPlayable), nil)

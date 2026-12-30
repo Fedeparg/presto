@@ -42,8 +42,7 @@ final class PreviewPlayer {
             moveEntry: { [unowned self] id, target in log.append("move \(id) \(target ?? "end")") },
             clearUpcoming: { [unowned self] in log.append("clear") },
             showLyrics: { [unowned self] in lyrics.show() },
-            hideLyrics: { [unowned self] in lyrics.hide() },
-            showOutput: {}, showMore: {}
+            hideLyrics: { [unowned self] in lyrics.hide() }
         )
     }
 

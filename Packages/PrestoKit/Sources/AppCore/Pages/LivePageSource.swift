@@ -1,6 +1,7 @@
 import Foundation
 import LibrarySync
 import Metrics
+import MusicAPI
 import PrestoUI
 import Store
 
@@ -80,6 +81,30 @@ public final class LivePageSource: PageSource {
 
     public func playLast(_ track: TrackRow, in route: Route) {
         player?.enqueue(track, in: cachedState(for: route)?.content, next: false)
+    }
+
+    /// Primero la biblioteca, que está en el disco. Lo que no sepa ella se le pregunta al catálogo, y
+    /// la respuesta se guarda: el álbum de una canción no cambia.
+    public func links(ofSong ids: [String]) async -> SongLinks {
+        let saved = ids.lazy.filter { $0.hasPrefix("i.") }.compactMap { [library] in try? library.store.song(id: $0) }.first
+        var links = saved.map(LibraryMapper.links) ?? SongLinks()
+        if links.album != nil, links.artist != nil { return links }
+        var catalogID = saved?.catalogID
+        if catalogID == nil, case .catalog(let id) = LyricsSongID(trackIDs: ids) { catalogID = id }
+        guard let catalogID, let song = await catalogSong(catalogID) else { return links }
+        links.album = links.album ?? (song.albums?.data.first?.id).map { .album(id: $0, library: false) }
+        links.artist = links.artist ?? (song.artists?.data.first?.id).map { .artist(id: $0, library: false) }
+        return links
+    }
+
+    private func catalogSong(_ id: String) async -> Song? {
+        guard let ready = try? await access.ready() else { return nil }
+        let request = RawRequest(.catalogSong(id: id), context: ready.context)
+        func song(_ body: Data) -> Song? { (try? MusicAPIDecoder.decode(Page<Song>.self, from: body))?.data.first }
+        if let hit = try? cache.response(forKey: request.cacheKey), let song = song(hit.body) { return song }
+        guard let body = try? await request.fetch(ready.client), let found = song(body) else { return nil }
+        try? await cache.store(body, forKey: request.cacheKey)
+        return found
     }
 
     /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.

@@ -97,10 +97,10 @@ public struct PlayerBarActions {
     public var showLyrics: Action?
     /// La letra se ha cerrado.
     public var hideLyrics: Action?
+    /// Elegir por dónde suena. Sin ella no hay botón.
     public var showOutput: Action?
-    public var showMore: Action?
 
-    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, showLyrics: Action? = nil, hideLyrics: Action? = nil, showOutput: Action? = nil, showMore: Action? = nil) {
+    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, showLyrics: Action? = nil, hideLyrics: Action? = nil, showOutput: Action? = nil) {
         self.togglePlayPause = togglePlayPause
         self.next = next
         self.previous = previous
@@ -115,7 +115,6 @@ public struct PlayerBarActions {
         self.showLyrics = showLyrics
         self.hideLyrics = hideLyrics
         self.showOutput = showOutput
-        self.showMore = showMore
     }
 }
 
@@ -139,7 +138,7 @@ public final class PlayerBarModel {
     /// Cambia cuando la cola es otra o se ha barajado: su panel rehace entonces las filas en vez
     /// de moverlas una a una.
     private(set) var queueArrangement = 0
-    /// Volumen de 0 a 1. `nil` si no se puede controlar, o mientras no se sabe: el altavoz sale desactivado.
+    /// Volumen de 0 a 1. `nil` si no se puede controlar: el altavoz sale desactivado.
     public var volume: Double?
     /// La letra. Solo la observa su vista, mientras está abierta.
     public let lyrics = LyricsModel()

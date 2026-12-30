@@ -234,6 +234,10 @@ public protocol PageSource: AnyObject {
     /// El ratón ha salido de esa canción.
     func cancelPreparation(of track: TrackRow)
 
+    /// Las páginas del álbum y del artista de una canción, a partir de los identificadores de
+    /// `NowPlaying.trackIDs`. Puede tocar la red.
+    func links(ofSong ids: [String]) async -> SongLinks
+
     // Edición de la biblioteca. Ver `LibraryEditing.swift`.
 
     /// Se puede editar la biblioteca. Con `false` no se enseña ningún menú de edición.
@@ -254,6 +258,7 @@ extension PageSource {
     public func play(_ card: MediaCard) {}
     public func playNext(_ track: TrackRow, in route: Route) {}
     public func playLast(_ track: TrackRow, in route: Route) {}
+    public func links(ofSong ids: [String]) async -> SongLinks { SongLinks() }
     public var canEditLibrary: Bool { false }
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}

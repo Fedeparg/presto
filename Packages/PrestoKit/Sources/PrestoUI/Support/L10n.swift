@@ -76,6 +76,10 @@ enum L10n: String, CaseIterable {
     case paused = "status.paused"
     case live = "status.live"
 
+    case songGoToAlbum = "menu.goToAlbum"
+    case songGoToArtist = "menu.goToArtist"
+    case songAlbumNotFound = "notice.albumNotFound"
+    case songArtistNotFound = "notice.artistNotFound"
     case addToLibrary = "menu.addToLibrary"
     case removeFromLibrary = "menu.removeFromLibrary"
     case favorite = "menu.favorite"

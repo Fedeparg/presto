@@ -21,7 +21,7 @@ struct PlayerBarOverlay: View {
             .padding(.horizontal, 24)
             .padding(.bottom, Self.bottomMargin)
             .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: hasPanel))
-            .animation(reduceMotion ? nil : PlayerMotion.panel, value: hasPanel)
+            .animation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion), value: hasPanel)
     }
 
     /// Con el panel abierto la cápsula se centra en lo que queda de página.
@@ -55,7 +55,7 @@ struct PlayerBarView: View {
             PanelControls(player: player, root: root, canOpenLyrics: now != nil && player.actions.showLyrics != nil, canOpenQueue: now != nil || player.summary.hasQueue)
         }
         // Abrir el volumen aparta los botones de al lado.
-        .animation(reduceMotion ? nil : PlayerMotion.control, value: root.isVolumeExpanded)
+        .animation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion), value: root.isVolumeExpanded)
         .padding(.horizontal, 12)
         .frame(height: height)
         .modifier(CapsuleSurface())
@@ -166,7 +166,10 @@ private struct PanelControls: View {
         HStack(spacing: 6) {
             PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, isOn: root.isLyricsVisible, isToggle: true, value: PlayerSpeech.toggle(root.isLyricsVisible), action: canOpenLyrics || root.isLyricsVisible ? root.toggleLyrics : nil)
             PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, isToggle: true, value: PlayerSpeech.toggle(root.isQueueVisible), action: canOpenQueue || root.isQueueVisible ? root.toggleQueue : nil)
-            PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: player.actions.showOutput)
+            // Hoy nadie la da: ver «AirPlay» en `docs/fases/fase-8-reproductor.md`.
+            if let showOutput = player.actions.showOutput {
+                PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: showOutput)
+            }
             VolumeControl(player: player, root: root)
         }
     }
@@ -242,7 +245,7 @@ private struct PlayingSong: View {
             .accessibilityLabel(song?.spoken ?? PlayerSpeech.song(title: nil))
             .accessibilityValue(song?.status ?? "")
             if song?.isLive == true { LiveBadge() }
-            PlayerButton(label: .more, symbol: "ellipsis", size: 14, action: song == nil ? nil : player.actions.showMore)
+            SongMenuButton(player: player, root: root, song: song?.isLive == false ? song?.id : nil)
         }
         .padding(.bottom, 2)
         .frame(maxHeight: .infinity)
@@ -331,7 +334,7 @@ struct PlaybackTimes: View {
                     Text(verbatim: labels.remaining).contentTransition(.numericText(countsDown: true))
                 }
                 // Al arrastrar, las cifras van con el ratón.
-                .animation(rollsDigits && !reduceMotion && dragged == nil ? PlayerMotion.control : nil, value: labels.elapsed)
+                .animation(rollsDigits && dragged == nil ? PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion) : nil, value: labels.elapsed)
             }
         }
         .font(.callout.monospacedDigit())

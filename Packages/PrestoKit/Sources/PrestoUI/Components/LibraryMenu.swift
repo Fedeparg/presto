@@ -42,13 +42,15 @@ final class LibraryEditingModel {
 
     /// Enseña los avisos hasta que se cancele la tarea.
     func follow(_ notices: AsyncStream<LibraryNotice>) async {
-        for await incoming in notices {
-            notice = incoming
-            dismissal?.cancel()
-            dismissal = Task { [weak self] in
-                try? await Task.sleep(for: Self.noticeDuration)
-                if !Task.isCancelled { self?.notice = nil }
-            }
+        for await incoming in notices { show(incoming) }
+    }
+
+    func show(_ incoming: LibraryNotice) {
+        notice = incoming
+        dismissal?.cancel()
+        dismissal = Task { [weak self] in
+            try? await Task.sleep(for: Self.noticeDuration)
+            if !Task.isCancelled { self?.notice = nil }
         }
     }
 
