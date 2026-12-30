@@ -39,6 +39,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.presto.Presto
         PRODUCT_NAME: Presto
+        # App/AppIcon.icon, generado por design/icono/generar.swift.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Firma ad hoc para que compile en cualquier Mac. Scripts/build.sh vuelve a firmar
         # con un certificado local estable si está configurado.
         CODE_SIGN_STYLE: Manual
