@@ -107,7 +107,10 @@ Ninguna vista de AppKit. `UIPreview/AccessibilityTree.swift` también usa AppKit
 
 - `swift test --no-parallel`: 799 pruebas, todas pasan. Después solo se han tocado el nombre de una medida (13 pruebas de favoritos repetidas) y el ancho de una línea.
 - Autotest de páginas (`PRESTO_SELFTEST_ONLY=pages`): «Todo correcto».
-- Autotest entero: 3 fallos, los 3 en la parte del reproductor y por la prueba: contaba las barritas a los 60 ms, cuando las de la fila anterior aún se están fundiendo. Ahora exige que la marca nueva esté ya y que, tras el fundido, quede solo esa. Repetida esa parte: «Todo correcto». Con la app detrás no se prueban atajos ni barra lateral.
+- Autotest entero, dos pasadas con la máquina muy cargada (carga 40). No ha salido limpio ninguna de las dos:
+  - En la primera, 3 fallos del reproductor por la prueba: contaba las barritas a los 60 ms, cuando las de la fila anterior aún se están fundiendo. Ahora exige que la marca nueva esté ya y que después quede solo esa. En la segunda pasada, bien.
+  - Uno distinto en cada pasada, los dos de las letras: «en pausa no se repinta nada» (la primera) y «con la letra a la vista» (la segunda; cambió la canción durante los 20 s que mide). Cada uno pasa en la otra pasada y con las letras solas. Parecen de la carga; la causa no está demostrada. Hay que repetirlo con el Mac tranquilo.
+  - Con la app detrás no se prueban atajos ni barra lateral.
 - App real con la cuenta, solo lectura: el botón del artista aparece y la página de Canciones pinta su estrella. De las 100 primeras, 99 se preguntaron por el catálogo y 1 por la biblioteca, porque no está en el catálogo; volvieron 3 favoritas en 299 ms y se guardaron. La estrella de un artista favorito no se ha visto con la cuenta real.
 
 Nuevas: `DoubleTapTests`, `FavoriteMarksTests`, `TrackAccessibilityTests`, `FavoriteFeedTests` y casos en `ArtistHeaderTests`, `DisplayMapperTests`, `LibraryPagesTests`, `LivePagePlaybackTests`, `LibraryWriteTests` y `PageRequestTests`.
@@ -119,6 +122,7 @@ Con el Mac tranquilo, comparando `376d412` con esta rama.
 | Cambio | Riesgo | Cómo medirlo |
 | --- | --- | --- |
 | La fila tiene más vistas: estrella, animaciones y accesibilidad | Tiempo por fotograma al desplazar 3.000 canciones | Autotest de UIPreview, «lista de 3000»: mediana, p95 y máximo |
+| Lo mismo, dato suelto | En la segunda pasada: mediana 5,6 ms, p95 7,7, máximo 9,0, compilado en depuración y con carga 40. Antes de los cambios salió 1,4 / 1,8 / 6,3 en otras condiciones: no se pueden comparar, pero conviene empezar por aquí | Igual, en Release las dos |
 | La duración con palabras se calcula en cada fila aunque nadie la escuche | Igual | Lo mismo, quitando `TrackSpeech.spoken` para comparar |
 | `FavoriteMarks` y el registro de filas de `FavoriteFeed` | Memoria con toda la lista recorrida | Memoria del autotest antes y después de recorrerla |
 | `loadFavorite` por fila que aparece | Hilo principal; el primero de cada tramo pide las filas de la página | `Metrics`, y una lista de 3.000 en frío |
