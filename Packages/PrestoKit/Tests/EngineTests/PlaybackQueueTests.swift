@@ -1,0 +1,248 @@
+import Testing
+@testable import Engine
+
+@Suite("Cola de reproducción")
+struct PlaybackQueueTests {
+    private var rng = SeededRNG(state: 7)
+
+    private mutating func queue(_ ids: String, at index: Int = 0) -> PlaybackQueue {
+        var q = PlaybackQueue()
+        q.load(tracks(ids), startingAt: index, using: &rng)
+        return q
+    }
+
+    @Test mutating func cargarDesdeElMedio() {
+        let q = queue("ABCDE", at: 2)
+        #expect(q.text == "AB|C|DE")
+        #expect(q.history.isEmpty)
+    }
+
+    @Test mutating func cargarConIndiceFueraDeRangoSeAjusta() {
+        #expect(queue("ABC", at: 9).text == "AB|C|")
+        #expect(queue("ABC", at: -1).text == "|A|BC")
+        #expect(queue("").isEmpty)
+    }
+
+    @Test mutating func avanzarYVolver() {
+        var q = queue("ABC")
+        #expect(q.goBack() == false)
+        #expect(q.advance() == true)
+        #expect(q.text == "A|B|C")
+        #expect(q.advance() == true)
+        #expect(q.advance() == false)
+        #expect(q.text == "AB|C|")
+        #expect(q.goBack() == true)
+        #expect(q.text == "A|B|C")
+    }
+
+    @Test mutating func repetirTodoDaLaVuelta() {
+        var q = queue("ABC", at: 1)
+        q.repeatMode = .all
+        #expect(q.next(5).ids == "CABCA")
+        q.advance()
+        q.advance()
+        #expect(q.text == "|A|BC")
+    }
+
+    @Test mutating func repetirTodoConUnaSolaPista() {
+        var q = queue("A")
+        q.repeatMode = .all
+        #expect(q.next(2).ids == "AA")
+        #expect(q.advance() == true)
+        #expect(q.text == "|A|")
+    }
+
+    @Test mutating func repetirUnaNoCambiaLaSiguiente() {
+        var q = queue("ABC")
+        q.repeatMode = .one
+        #expect(q.next(2).ids == "BC")
+        #expect(q.advance() == true)
+        #expect(q.current?.track.id == "B")
+    }
+
+    /// `next` tiene que anunciar exactamente lo que luego hace `advance`.
+    @Test(arguments: [RepeatMode.off, .one, .all]) mutating func nextCoincideConAdvance(mode: RepeatMode) {
+        var q = queue("ABCD", at: 1)
+        q.repeatMode = mode
+        let expected = q.next(10).ids
+        var seen = ""
+        for _ in 0..<10 where q.advance() { seen += q.current!.track.id }
+        #expect(seen == expected)
+    }
+
+    @Test mutating func saltarAdelanteYAtras() throws {
+        var q = queue("ABCDE", at: 1)
+        let d = q.upcoming[1].id
+        #expect(q.jump(to: d) == true)
+        #expect(q.text == "ABC|D|E")
+        let a = q.previous[0].id
+        #expect(q.jump(to: a) == true)
+        #expect(q.text == "|A|BCDE")
+        #expect(q.jump(to: a) == true, "saltar a la actual no hace nada")
+        #expect(q.text == "|A|BCDE")
+        #expect(q.jump(to: .init(rawValue: 999)) == false)
+    }
+
+    @Test mutating func reproducirAContinuacionYAlFinal() {
+        var q = queue("ABC")
+        q.playNext(tracks("XY"))
+        q.playNext(tracks("Z"))
+        q.append(tracks("W"))
+        #expect(q.text == "|A|ZXYBCW")
+    }
+
+    @Test mutating func laMismaCancionDosVecesSeDistingue() {
+        var q = queue("ABA")
+        #expect(q.current?.id != q.upcoming[1].id)
+        q.remove(q.upcoming[1].id)
+        #expect(q.text == "|A|B")
+    }
+
+    @Test mutating func quitar() {
+        var q = queue("ABCD", at: 1)
+        #expect(q.remove(q.upcoming[0].id) == true)
+        #expect(q.remove(q.previous[0].id) == true)
+        #expect(q.text == "|B|D")
+        #expect(q.remove(q.current!.id) == false, "la actual no se quita")
+        #expect(q.remove(.init(rawValue: 999)) == false)
+    }
+
+    @Test(arguments: [(0, 2, "CDB"), (2, 0, "DBC"), (1, 1, "BCD"), (0, 99, "CDB"), (2, -5, "DBC")])
+    mutating func mover(from: Int, to: Int, expected: String) {
+        var q = queue("ABCD")
+        let moved = q.moveUpcoming(q.upcoming[from].id, to: to)
+        #expect(q.upcoming.ids == expected)
+        #expect(moved == (expected != "BCD"))
+    }
+
+    @Test mutating func vaciarPendientes() {
+        var q = queue("ABCD", at: 1)
+        q.clearUpcoming()
+        #expect(q.text == "A|B|")
+    }
+
+    // MARK: Aleatorio
+
+    @Test mutating func aleatorioSoloBarajaLoPendienteYSeDeshace() {
+        var q = queue("ABCDEFGHIJ", at: 3)
+        q.setShuffled(true, using: &rng)
+        #expect(q.previous.ids == "ABC")
+        #expect(q.current?.track.id == "D")
+        #expect(q.upcoming.ids != "EFGHIJ")
+        #expect(String(q.upcoming.ids.sorted()) == "EFGHIJ")
+        q.setShuffled(false, using: &rng)
+        #expect(q.text == "ABC|D|EFGHIJ")
+    }
+
+    @Test mutating func quitarElAleatorioSigueDesdeLaActual() {
+        var q = queue("ABCDEF")
+        q.setShuffled(true, using: &rng)
+        q.advance()
+        q.advance()
+        let now = q.current!.track.id
+        q.setShuffled(false, using: &rng)
+        #expect(q.previous.ids + now + q.upcoming.ids == "ABCDEF")
+    }
+
+    @Test mutating func editarEnAleatorioSobreviveAlQuitarlo() {
+        var q = queue("ABCDE")
+        q.setShuffled(true, using: &rng)
+        q.remove(q.upcoming.first { $0.track.id == "C" }!.id)
+        q.playNext(tracks("X"))
+        q.append(tracks("Y"))
+        #expect(q.upcoming.first?.track.id == "X")
+        q.setShuffled(false, using: &rng)
+        #expect(q.text == "|A|XBDEY")
+    }
+
+    @Test mutating func cargarConAleatorioEmpiezaPorLaElegida() {
+        var q = queue("ABCDEFGH")
+        q.setShuffled(true, using: &rng)
+        q.load(tracks("MNOPQRST"), startingAt: 4, using: &rng)
+        #expect(q.current?.track.id == "Q")
+        #expect(q.previous.isEmpty)
+        #expect(String(q.upcoming.ids.sorted()) == "MNOPRST")
+        q.setShuffled(false, using: &rng)
+        #expect(q.text == "MNOP|Q|RST")
+    }
+
+    @Test mutating func vaciarEnAleatorioNoResucita() {
+        var q = queue("ABCD")
+        q.setShuffled(true, using: &rng)
+        q.clearUpcoming()
+        q.setShuffled(false, using: &rng)
+        #expect(q.text == "|A|")
+    }
+
+    // MARK: Historial y final
+
+    @Test mutating func soloLoQueHaSonadoVaAlHistorial() {
+        var q = queue("ABC")
+        q.markCurrentHeard()
+        q.advance()
+        q.advance()
+        q.markCurrentHeard()
+        q.load(tracks("XY"), startingAt: 0, using: &rng)
+        #expect(q.history.ids == "AC")
+        q.clearHistory()
+        #expect(q.history.isEmpty)
+    }
+
+    @Test mutating func elHistorialTieneTope() {
+        var q = queue("A")
+        q.repeatMode = .all
+        for _ in 0..<(PlaybackQueue.historyLimit + 20) {
+            q.markCurrentHeard()
+            q.advance()
+        }
+        #expect(q.history.count == PlaybackQueue.historyLimit)
+    }
+
+    @Test mutating func acabarYVolverAEmpezar() {
+        var q = queue("ABC", at: 2)
+        q.finish()
+        #expect(q.text == "ABC|-|")
+        #expect(q.restart() == true)
+        #expect(q.text == "|A|BC")
+        q.clear()
+        #expect(q.isEmpty)
+        #expect(q.restart() == false)
+    }
+
+    @Test mutating func anadirTrasAcabarSiguePorLoNuevo() {
+        var q = queue("AB", at: 1)
+        q.finish()
+        q.append(tracks("C"))
+        #expect(q.advance() == true)
+        #expect(q.text == "AB|C|")
+    }
+
+    /// Operaciones al azar: nunca se pierde ni se duplica ninguna pista.
+    @Test(arguments: 1...40) func operacionesAlAzarConservanLasPistas(seed: Int) {
+        var rng = SeededRNG(state: UInt64(seed))
+        var q = PlaybackQueue()
+        q.load(tracks("ABCDEFGH"), startingAt: seed % 8, using: &rng)
+        var alive = Set((q.previous + [q.current!] + q.upcoming).map(\.id))
+        for _ in 0..<200 {
+            let before = Set((q.previous + [q.current].compactMap(\.self) + q.upcoming).map(\.id))
+            switch Int.random(in: 0..<9, using: &rng) {
+            case 0: q.advance()
+            case 1: q.goBack()
+            case 2: q.setShuffled(.random(using: &rng), using: &rng)
+            case 3: q.repeatMode = RepeatMode.allCases.randomElement(using: &rng)!
+            case 4: if let i = q.upcoming.randomElement(using: &rng) { q.moveUpcoming(i.id, to: .random(in: 0..<10, using: &rng)) }
+            case 5: if let i = (q.previous + q.upcoming).randomElement(using: &rng) { q.jump(to: i.id) }
+            case 6:
+                q.playNext(tracks("X"))
+                alive.insert(q.upcoming[0].id)
+            case 7: if let i = (q.previous + q.upcoming).randomElement(using: &rng) { q.remove(i.id); alive.remove(i.id) }
+            default:
+                q.append(tracks("Y"))
+                alive.insert(q.upcoming.last!.id)
+            }
+            let all = q.previous + [q.current].compactMap(\.self) + q.upcoming
+            #expect(Set(all.map(\.id)) == alive, "partía de \(before.count)")
+            #expect(all.count == alive.count)
+        }
+    }
+}
