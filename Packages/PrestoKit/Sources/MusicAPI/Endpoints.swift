@@ -306,7 +306,7 @@ extension APIRequest where Response == Page<Artist> {
         ]
     ) -> Self {
         let own = query([
-            "views": list(views), "include": "default-playable-content", "extend": "editorialArtwork",
+            "views": list(views), "include": "default-playable-content,station", "extend": "editorialArtwork",
             "fields[artists]": "name,artwork,url,genreNames,editorialArtwork",
         ])
         return Self(path: APIPath.catalog("artists", id), parameters: merge(web, withoutExtras, FieldSet.cards, own))
