@@ -88,7 +88,7 @@ jerarquía y el estado de los grupos.
 | Teclear en la lista | Salta a la fila que empieza así (del sistema) |
 | Cuenta | Botón. La etiqueta es el nombre, que es lo que se ve (Control por voz), y la pista dice que abre los Ajustes |
 | Tarjetas | Un botón con título y autor. Pulsarlo abre; «Reproducir» es una acción suya |
-| Vídeos musicales | Un botón con título y artista. Pulsarlo abre el vídeo en su ventana |
+| Vídeos musicales | Un botón con título y artista. Pulsarlo abre el vídeo en su ventana. El que no se puede ver no es botón |
 | Botón de reproducir de la tarjeta | Sale también con el foco del teclado, y se llega a él con el tabulador |
 | Tamaño de la barra lateral (Ajustes del Sistema) | La lista cambia texto, símbolos y filas. Las miniaturas la siguen: 18, 22 o 26 puntos; el avatar, 6 más |
 | Texto | Estilos del sistema (`.body`, `.callout`). La tarjeta crece si el texto crece. Las iniciales van a la medida del círculo |
@@ -120,8 +120,8 @@ lateral activados de verdad.
 | Tarjetas de las rejillas nuevas al pasar el ratón | Lo mismo que el resto de tarjetas: aparece el botón de reproducir, hoy sin animación | Igual |
 
 Al abrir la app no se anima nada: lo guardado ya está puesto. En reposo no hay trabajo por fotograma. Animar el
-botón de las tarjetas afecta a toda la app, así que no se ha cambiado solo aquí. Los vídeos musicales no
-tienen ese botón: la tarjeta entera ya abre el vídeo.
+botón de las tarjetas afecta a toda la app, así que no se ha cambiado solo aquí. En los vídeos musicales,
+el botón y la tarjeta entera hacen lo mismo: abrir el vídeo.
 
 ## Comprobado
 
