@@ -59,8 +59,9 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(albums.content?.cardTitles.count == 100 && albums.isRefreshing, "las 100 primeras; faltan 20")
         #expect(pages.cachedState(for: .libraryArtists)?.content?.cardTitles.count == 30)
         guard case .grid(_, let artists) = pages.cachedState(for: .libraryArtists)?.content else { Issue.record("Artistas no es una rejilla"); return }
-        #expect(artists[0].shape == .circle && artists[0].artwork != nil)
-        #expect(artists[0].route == .artist(id: artists[0].id, library: true))
+        let artist = try #require(artists.first)
+        #expect(artist.shape == .circle && artist.artwork != nil)
+        #expect(artist.route == .artist(id: artist.id, library: true))
         #expect(pages.cachedState(for: .recentlyAdded)?.content?.cardTitles.count == 100)
         guard case .detail(let header, let tracks, _) = pages.cachedState(for: .album(id: "l.a7", library: true))?.content else { Issue.record("Falta el álbum"); return }
         #expect(header.title == "Álbum 7" && header.subtitle == "Artista 7" && header.caption == "Pop · 2020")
@@ -116,7 +117,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         }
         let fixture = try Fixture(store: store)
         guard case .grid(_, let cards) = fixture.pages.cachedState(for: .recentlyAdded)?.content else { Issue.record("No es una rejilla"); return }
-        #expect(cards.map(\.title) == ["Nuevo", "Lista", "Antiguo", "Sin fecha"])
+        try #require(cards.map(\.title) == ["Nuevo", "Lista", "Antiguo", "Sin fecha"])
         #expect(cards[1].route == .playlist(id: "p.2", library: true))
     }
 
@@ -202,16 +203,16 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         let second = fixture.pages.sidebarPlaylists()
         try await fixture.sync()
         let tree = try #require(await collect(second) { $0.count == 2 }.last)
-        #expect(tree.map(\.name) == ["Vacía", "Carpeta"])
+        try #require(tree.map(\.name) == ["Vacía", "Carpeta"])
         #expect(tree[1].route == nil)
         #expect(tree[1].children.map(\.name) == ["Larga", "Corta"])
-        #expect(tree[1].children[0].route == .playlist(id: "p.2", library: true))
+        #expect(tree[1].children.first?.route == .playlist(id: "p.2", library: true))
         // Cada una con su miniatura.
         #expect(tree[1].children.allSatisfy { $0.artwork?.urlTemplate.isEmpty == false })
         #expect(tree[1].artwork == nil)
         // En el siguiente arranque sale de la biblioteca a la primera.
         let relaunched = try #require(await collect(fixture.pages.sidebarPlaylists()) { _ in true }.first)
-        #expect(relaunched.map(\.id) == tree.map(\.id))
+        try #require(relaunched.map(\.id) == tree.map(\.id))
         #expect(relaunched[1].children.map(\.route) == tree[1].children.map(\.route))
     }
 
@@ -477,7 +478,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(title == "artista 3")
         // Las mismas que encuentra el buscador, pero sin su tope.
         let found = fixture.pages.searchLibrary("artista 3", limitPerKind: 500).songs
-        #expect(rows == found && rows.count > 5)
+        try #require(rows == found && rows.count > 5)
         let queue = PlayableMapper.queue(startingAt: rows[2], in: fixture.pages.cachedState(for: route)?.content)
         #expect(queue.start == 2 && queue.tracks.count == rows.filter(\.isPlayable).count)
         #expect(fixture.music.requestCount == 0)

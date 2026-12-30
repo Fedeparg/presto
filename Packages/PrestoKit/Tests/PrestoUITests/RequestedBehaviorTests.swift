@@ -138,13 +138,13 @@ extension MountedTests {
         /// En una ventana que no se ve no avanza ninguna animación. Se mira la que se pide, de dónde a dónde y en
         /// cuánto tiempo, y así no depende de lo ocupado que esté el Mac.
         @Test func theFillAdvancesWithTheSong() async throws {
-            let lyrics = timedLyrics([("mmmmmmmmmm ", 0..<2000)]), date = Date(timeIntervalSinceReferenceDate: 0)
+            let lyrics = try timedLyrics([("mmmmmmmmmm ", 0..<2000)]), date = Date(timeIntervalSinceReferenceDate: 0)
             func fill(isRunning: Bool, from position: Double) async throws -> (animations: [Animation], lit: Double) {
                 let clock = PlaybackClock(position: position, date: date, duration: 200, isRunning: isRunning)
                 let follower = LyricsFollower(lyrics: lyrics, clock: clock, now: { date }), seen = Seen()
                 follower.update(clock: clock, isVisible: true)
                 defer { follower.stop() }
-                let view = SungText(part: lyrics.lines[0].main, follower: follower, line: 0, isBackground: false, size: 40)
+                let view = SungText(part: try #require(lyrics.lines.first).main, follower: follower, line: 0, isBackground: false, size: 40)
                     .font(.system(size: 40, weight: .bold)).padding(10).background(.black)
                     .environment(\.colorScheme, .dark)
                     // Se apunta la animación y se quita: lo que se pinta es adonde llega.

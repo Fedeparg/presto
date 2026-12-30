@@ -90,8 +90,9 @@ struct LivePagePlaybackTests {
     }
 
     @Test("Pulsar una canción mientras carga una tarjeta gana la canción")
-    func rowBeatsPendingCard() async {
+    func rowBeatsPendingCard() async throws {
         let rows = await loadAlbum()
+        try #require(rows.count == 2)
         source.play(MediaCard(id: "c", title: "Lenta", route: .album(id: "l.404", library: true)))
         source.play(rows[1], in: album)
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
@@ -251,8 +252,9 @@ struct LivePagePlaybackTests {
     }
 
     @Test("Si el usuario pone otra cosa entretanto, la reserva se olvida")
-    func anotherOrderForgetsTheFallback() async {
+    func anotherOrderForgetsTheFallback() async throws {
         let rows = await loadAlbum()
+        try #require(rows.count == 2)
         source.play(Self.station, orElse: [Self.songs])
         backend.refused = ["i.2"]
         source.play(rows[1], in: album)
@@ -276,9 +278,9 @@ struct LivePagePlaybackTests {
     }
 
     @Test("Reproducir y aleatorio de la cabecera, y los dos «añadir a la cola»")
-    func headerAndMenu() async {
+    func headerAndMenu() async throws {
         let rows = await loadAlbum()
-        #expect(rows.count == 2)
+        try #require(rows.count == 2)
         source.playAll(in: album, shuffled: false)
         #expect(bar.nowPlaying?.trackIDs == ["i.1"])
         #expect(bar.nowPlaying?.isShuffled == false)

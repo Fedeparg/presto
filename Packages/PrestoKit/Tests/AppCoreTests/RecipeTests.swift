@@ -42,9 +42,9 @@ import Testing
         Sample.data(Sample.page(ids.map { Sample.album($0) }, next: next, total: total))
     }
 
-    @Test func startsWithTheFirstPage() {
+    @Test func startsWithTheFirstPage() throws {
         let steps = recipe.pendingSteps(after: recipe.start(), context: testContext)
-        #expect(steps.map(\.id) == [0])
+        try #require(steps.map(\.id) == [0])
         #expect(steps[0].request.cacheKey.contains("/v1/me/library/albums"))
         #expect(steps[0].request.cacheKey.contains("limit=2"))
         #expect(recipe.output(from: recipe.start()) == nil)
@@ -75,7 +75,7 @@ import Testing
         var progress = recipe.start()
         try recipe.absorb(body(["a", "b"], next: "/v1/me/library/albums?offset=2"), step: 0, into: &progress)
         var steps = recipe.pendingSteps(after: progress, context: testContext)
-        #expect(steps.map(\.id) == [1])
+        try #require(steps.map(\.id) == [1])
         #expect(steps[0].request.cacheKey.contains("offset=2"))
         // Apple no repite `limit` en `next`: hay que reponerlo.
         #expect(steps[0].request.cacheKey.contains("limit=2"))
@@ -146,12 +146,12 @@ import Testing
         var progress = recipe.start()
         try recipe.absorb(head(tracks: ["i.1"], next: "/v1/me/library/playlists/p.1/tracks?offset=1"), step: 0, into: &progress)
         var steps = recipe.pendingSteps(after: progress, context: testContext)
-        #expect(steps.map(\.id) == [1])
+        try #require(steps.map(\.id) == [1])
         #expect(steps[0].request.cacheKey.contains("/v1/me/library/playlists/p.1/tracks"))
         #expect(steps[0].request.cacheKey.contains("offset=1"))
         try recipe.absorb(Sample.data(Sample.page([Sample.song("i.2")], next: "/v1/me/library/playlists/p.1/tracks?offset=2")), step: 1, into: &progress)
         steps = recipe.pendingSteps(after: progress, context: testContext)
-        #expect(steps.map(\.id) == [2])
+        try #require(steps.map(\.id) == [2])
         #expect(steps[0].request.cacheKey.contains("offset=2"))
         try recipe.absorb(Sample.data(Sample.page([Sample.song("i.3")])), step: 2, into: &progress)
         #expect(recipe.pendingSteps(after: progress, context: testContext).isEmpty)
@@ -187,13 +187,13 @@ import Testing
     @Test func loadsRootThenEachFolder() throws {
         var progress = recipe.start()
         var steps = recipe.pendingSteps(after: progress, context: testContext)
-        #expect(steps.map(\.id) == [0])
+        try #require(steps.map(\.id) == [0])
         #expect(steps[0].request.cacheKey.contains("p.playlistsroot"))
         #expect(recipe.output(from: progress) == nil)
 
         try recipe.absorb(Sample.data(Sample.page([Sample.playlist("p.1", name: "Suelta"), Sample.folder("p.f1", name: "Carpeta"), Sample.folder("p.f2", name: "Otra")])), step: 0, into: &progress)
         steps = recipe.pendingSteps(after: progress, context: testContext)
-        #expect(steps.map(\.id) == [1000, 2000])
+        try #require(steps.map(\.id) == [1000, 2000])
         #expect(steps[0].request.cacheKey.contains("p.f1"))
         // Con solo la raíz ya se puede pintar; las carpetas salen vacías de momento.
         #expect(recipe.output(from: progress)?.map(\.name) == ["Suelta", "Carpeta", "Otra"])
@@ -206,11 +206,11 @@ import Testing
         #expect(recipe.pendingSteps(after: progress, context: testContext).isEmpty)
 
         let tree = try #require(recipe.output(from: progress))
-        #expect(tree.map(\.name) == ["Suelta", "Carpeta", "Otra"])
+        try #require(tree.map(\.name) == ["Suelta", "Carpeta", "Otra"])
         #expect(tree[0].route == .playlist(id: "p.1", library: true))
         #expect(tree[1].route == nil)
         #expect(tree[1].children.map(\.name) == ["Dentro", "Subcarpeta"])
-        #expect(tree[1].children[1].children.map(\.name) == ["Muy dentro"])
+        #expect(tree[1].children.last?.children.map(\.name) == ["Muy dentro"])
         #expect(tree[2].children.isEmpty)
     }
 
@@ -218,7 +218,7 @@ import Testing
         var progress = recipe.start()
         try recipe.absorb(Sample.data(Sample.page([Sample.playlist("p.1")], next: "/v1/me/library/playlist-folders/p.playlistsroot/children?offset=1")), step: 0, into: &progress)
         let steps = recipe.pendingSteps(after: progress, context: testContext)
-        #expect(steps.map(\.id) == [1])
+        try #require(steps.map(\.id) == [1])
         #expect(steps[0].request.cacheKey.contains("offset=1"))
         try recipe.absorb(Sample.data(Sample.page([Sample.playlist("p.2")])), step: 1, into: &progress)
         #expect(recipe.pendingSteps(after: progress, context: testContext).isEmpty)

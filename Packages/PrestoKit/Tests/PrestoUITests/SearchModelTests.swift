@@ -160,7 +160,7 @@ private func terms(_ model: SearchModel) -> [String] {
     }
 
     /// La biblioteca ha cambiado entre medias: sigue elegida la misma canción, en su sitio nuevo.
-    @Test func theSelectionFollowsTheSongAfterAReload() {
+    @Test func theSelectionFollowsTheSongAfterAReload() throws {
         let fixture = Fixture(.library)
         fixture.search.library = { FakeSearch.content($0, songs: 4) }
         fixture.model.setText("la")
@@ -182,10 +182,10 @@ private func terms(_ model: SearchModel) -> [String] {
         fixture.model.escape()
         fixture.model.submit()
         fixture.model.move(1); fixture.model.move(1)
-        let song = fixture.model.songRows[1].id
+        let song = try #require(fixture.model.songRows.dropFirst().first).id
         shift()
         fixture.model.reload()
-        #expect(fixture.model.resultsPage?.selectedTrack == 2 && fixture.model.songRows[2].id == song)
+        #expect(fixture.model.resultsPage?.selectedTrack == 2 && fixture.model.songRows.dropFirst(2).first?.id == song)
         // Si ya no está, no queda elegida otra.
         fixture.search.library = { _ in LibrarySearchContent() }
         fixture.model.reload()

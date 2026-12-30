@@ -236,14 +236,15 @@ struct PlayerEngineTests {
 
     // MARK: Cola
 
-    @Test func editarLaColaSeRefleja() async {
+    @Test func editarLaColaSeRefleja() async throws {
         engine.play(tracks("ABCD"))
         await settle()
         engine.playNext(tracks("X"))
         engine.append(tracks("Y"))
         await settle()
         #expect(backend.text == "[A]XB")
-        engine.remove(engine.queue.upcoming[0].id)
+        engine.remove(try #require(engine.queue.upcoming.first).id)
+        try #require(engine.queue.upcoming.count == 4)
         engine.moveUpcoming(engine.queue.upcoming[2].id, to: 0)
         await settle()
         #expect(backend.text == "[A]DB")
@@ -252,16 +253,17 @@ struct PlayerEngineTests {
         #expect(backend.text == "[A]")
     }
 
-    @Test func saltarAUnaFilaLejana() async {
+    @Test func saltarAUnaFilaLejana() async throws {
         engine.play(tracks("ABCDEFGH"))
         await settle()
+        try #require(engine.queue.upcoming.count == 7)
         engine.skip(to: engine.queue.upcoming[4].id)
         await settle()
         #expect(engine.queue.text == "ABCDE|F|GH")
         #expect(backend.text == "E[F]GH")
     }
 
-    @Test func aleatorioYRepeticion() async {
+    @Test func aleatorioYRepeticion() async throws {
         engine.play(tracks("ABCD"))
         await settle()
         engine.setShuffled(true)
@@ -273,6 +275,7 @@ struct PlayerEngineTests {
         #expect(backend.repeatsCurrent)
         #expect(backend.text == "[A]BC")
         engine.setRepeatMode(.all)
+        try #require(engine.queue.upcoming.count == 3)
         engine.skip(to: engine.queue.upcoming[2].id)
         await settle()
         #expect(backend.text == "C[D]AB")

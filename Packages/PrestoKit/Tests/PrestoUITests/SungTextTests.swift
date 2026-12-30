@@ -31,9 +31,9 @@ struct SungTextRenderingTests {
     }
 
     private func picture(_ pieces: [(String, Range<Int>)], at position: Int, width: CGFloat? = nil, name: String, alignment: TextAlignment = .leading, _ change: @escaping (inout EnvironmentValues) -> Void = { _ in }) throws -> Picture {
-        let lyrics = timedLyrics(pieces)
+        let lyrics = try timedLyrics(pieces)
         let follower = LyricsFollower(lyrics: lyrics, clock: PlaybackClock(position: Double(position) / 1000, date: epoch, duration: 200, isRunning: false), now: { epoch })
-        let view = SungText(part: lyrics.lines[0].main, follower: follower, line: 0, isBackground: false, size: Self.size)
+        let view = SungText(part: try #require(lyrics.lines.first).main, follower: follower, line: 0, isBackground: false, size: Self.size)
             .font(.system(size: Self.size, weight: .bold))
             .multilineTextAlignment(alignment)
             .fixedSize(horizontal: false, vertical: true)

@@ -165,7 +165,7 @@ import Testing
             #expect(try !$0.replaceTracks(ofPlaylist: "p.no", with: tracks))
         }
         let saved = try library.tracks(ofPlaylist: "p.1")
-        #expect(saved.map(\.song.id) == ["i.2", "i.1", "i.2", "i.3", "i.2"])
+        try #require(saved.map(\.song.id) == ["i.2", "i.1", "i.2", "i.3", "i.2"])
         #expect(saved.map(\.id) == [0, 1, 2, 3, 4])
         #expect(try library.tracks(ofPlaylist: "p.1", offset: 1, limit: 2) == Array(saved[1...2]))
         #expect(try library.playlist(id: "p.1")?.trackCount == 5)
@@ -209,7 +209,7 @@ import Testing
         let moved = try await library.write { try $0.arrangePlaylists([.playlist(id: "p.1"), .folder(id: "f.2", name: "Otra", children: [.playlist(id: "p.2")])]) }
         #expect(moved)
         #expect(outline(try library.playlistTree()) == "p.1 f.2(p.2) p.3 p.4")
-        #expect(try library.playlistTree()[1].name == "Otra")
+        #expect(try library.playlistTree().dropFirst().first?.name == "Otra")
     }
 
     @Test func treeSurvivesMissingFoldersAndCycles() async throws {

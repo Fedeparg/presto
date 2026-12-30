@@ -84,10 +84,10 @@ struct PageLayoutTests {
 }
 
 struct UniqueItemsTests {
-    @Test func repeatedItemsGetDifferentIdentifiers() {
+    @Test func repeatedItemsGetDifferentIdentifiers() throws {
         let rows = ["a", "b", "a", "a"].map { TrackRow(id: $0, title: $0, artist: "") }
         let items = uniqueItems(rows)
-        #expect(Set(items.map(\.id)).count == 4)
+        try #require(Set(items.map(\.id)).count == 4)
         #expect(items[0].id == "a")
         #expect(items.map(\.index) == [0, 1, 2, 3])
     }

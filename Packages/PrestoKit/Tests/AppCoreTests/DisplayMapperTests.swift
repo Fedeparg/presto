@@ -16,7 +16,7 @@ import Testing
         #expect(title == "Home")
         // La recomendación vacía no se pinta.
         #expect(shelves.map(\.id) == ["rec-1", "rec-2"])
-        #expect(shelves.map(\.title) == ["Top Picks", "Recently Played"])
+        try #require(shelves.map(\.title) == ["Top Picks", "Recently Played"])
         #expect(shelves[0].style == .largeCards)
         #expect(shelves[1].style == .cards)
         #expect(shelves[0].seeAll == nil)

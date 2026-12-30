@@ -73,9 +73,10 @@ struct PlaybackQueueTests {
 
     @Test mutating func saltarAdelanteYAtras() throws {
         var q = queue("ABCDE", at: 1)
+        try #require(q.text == "A|B|CDE")
         let d = q.upcoming[1].id
         #expect(q.jump(to: d) == true)
-        #expect(q.text == "ABC|D|E")
+        try #require(q.text == "ABC|D|E")
         let a = q.previous[0].id
         #expect(q.jump(to: a) == true)
         #expect(q.text == "|A|BCDE")
@@ -92,15 +93,17 @@ struct PlaybackQueueTests {
         #expect(q.text == "|A|ZXYBCW")
     }
 
-    @Test mutating func laMismaCancionDosVecesSeDistingue() {
+    @Test mutating func laMismaCancionDosVecesSeDistingue() throws {
         var q = queue("ABA")
+        try #require(q.text == "|A|BA")
         #expect(q.current?.id != q.upcoming[1].id)
         q.remove(q.upcoming[1].id)
         #expect(q.text == "|A|B")
     }
 
-    @Test mutating func quitar() {
+    @Test mutating func quitar() throws {
         var q = queue("ABCD", at: 1)
+        try #require(q.text == "A|B|CD")
         #expect(q.remove(q.upcoming[0].id) == true)
         #expect(q.remove(q.previous[0].id) == true)
         #expect(q.text == "|B|D")
@@ -219,7 +222,7 @@ struct PlaybackQueueTests {
     }
 
     /// Operaciones al azar: nunca se pierde ni se duplica ninguna pista.
-    @Test(arguments: 1...40) func operacionesAlAzarConservanLasPistas(seed: Int) {
+    @Test(arguments: 1...40) func operacionesAlAzarConservanLasPistas(seed: Int) throws {
         var rng = SeededRNG(state: UInt64(seed))
         var q = PlaybackQueue()
         q.load(tracks("ABCDEFGH"), startingAt: seed % 8, using: &rng)
@@ -235,11 +238,11 @@ struct PlaybackQueueTests {
             case 5: if let i = (q.previous + q.upcoming).randomElement(using: &rng) { q.jump(to: i.id) }
             case 6:
                 q.playNext(tracks("X"))
-                alive.insert(q.upcoming[0].id)
+                alive.insert(try #require(q.upcoming.first).id)
             case 7: if let i = (q.previous + q.upcoming).randomElement(using: &rng) { q.remove(i.id); alive.remove(i.id) }
             default:
                 q.append(tracks("Y"))
-                alive.insert(q.upcoming.last!.id)
+                alive.insert(try #require(q.upcoming.last).id)
             }
             let all = q.previous + [q.current].compactMap(\.self) + q.upcoming
             #expect(Set(all.map(\.id)) == alive, "partía de \(before.count)")

@@ -18,7 +18,7 @@ import Testing
         #expect(page.id == "651")
         #expect(page.droppedCount == 0)
         #expect(page.shelves.map(\.kind) == [.heroShelf, .shelf, .trackShelf, .shelf, .shelf, .shelf, .shelf, .shelf])
-        #expect(page.shelves.map(\.title) == [
+        try #require(page.shelves.map(\.title) == [
             nil, "Best of 2026", "Best New Songs", "New This Week", "Everyone’s Listening To...", "New Radio Episodes", "Watch Interviews", "New Music Videos",
         ])
         #expect(page.shelves.allSatisfy { ($0.contents?.droppedCount ?? 0) == 0 && ($0.children?.droppedCount ?? 0) == 0 })
@@ -37,8 +37,8 @@ import Testing
 
     @Test func editorialShelvesMixTypes() throws {
         let page: EditorialPage = try single("editorial-grouping-music")
-        let videos = try #require(page.shelves[6].contents?.data)
-        #expect(videos.map(\.type) == [.uploadedVideos, .musicVideos])
+        let videos = try #require(page.shelves.dropFirst(6).first?.contents?.data)
+        try #require(videos.map(\.type) == [.uploadedVideos, .musicVideos])
         guard case .musicVideo(let uploaded) = videos[0] else { Issue.record("no es un vídeo"); return }
         #expect(uploaded.name == "Kings of Leon on performing at Apple Music Hall")
         #expect(uploaded.artistName == "Kings of Leon")
@@ -49,11 +49,11 @@ import Testing
 
     @Test func editorialRadio() throws {
         let page: EditorialPage = try single("editorial-grouping-radio")
-        #expect(page.shelves.map(\.kind) == [.heroShelf, .liveStationShelf, .shelf, .shelf, .shelf, .shelf, .linkList])
+        try #require(page.shelves.map(\.kind) == [.heroShelf, .liveStationShelf, .shelf, .shelf, .shelf, .shelf, .linkList])
 
         let heroes = try #require(page.shelves[0].children?.data)
         #expect(heroes.map(\.kind) == [.appleMusicOneHero, .customHero])
-        #expect(heroes.map(\.badge) == ["EXCLUSIVE", "LISTEN NOW"])
+        try #require(heroes.map(\.badge) == ["EXCLUSIVE", "LISTEN NOW"])
         #expect(heroes[0].artwork == nil && heroes[1].artwork != nil)
         #expect(heroes[1].tagline == "Our brand-new home for hits, hits and more hits.")
 
@@ -74,7 +74,7 @@ import Testing
         let page: EditorialPage = try single("editorial-multiroom")
         #expect(page.type == .multirooms)
         #expect(page.name == "New Year’s Eve 2027: Soulection")
-        #expect(page.shelves.map(\.kind) == [.paragraph, .roomShelf, .roomShelf])
+        try #require(page.shelves.map(\.kind) == [.paragraph, .roomShelf, .roomShelf])
         #expect(page.shelves[0].text?.hasPrefix("Ring in the new year") == true)
         #expect(page.shelves[1].title == "Trailer")
         #expect(page.shelves[1].contents?.data.first?.type == .musicVideos)
@@ -117,7 +117,7 @@ import Testing
         // Se descartan el elemento de otro tipo y el que no tiene identificador.
         #expect(page.droppedCount == 2)
         #expect(page.shelves.map(\.id) == ["e1", "e2", "e4", "e5"])
-        #expect(page.shelves.map(\.kind) == [.unknown("9999"), .shelf, .unknown(""), .linkList])
+        try #require(page.shelves.map(\.kind) == [.unknown("9999"), .shelf, .unknown(""), .linkList])
         #expect(page.shelves[0].contents?.data.count == 1)
         #expect(page.shelves[1].contents?.data.map(\.id) == ["x1", "9100002"])
         #expect(page.shelves[1].contents?.droppedCount == 2)
@@ -230,7 +230,7 @@ import Testing
 
     @Test func suggestions() throws {
         let result = try MusicAPIDecoder.decode(SearchSuggestions.self, from: try fixture("search-suggestions"))
-        #expect(result.droppedCount == 0 && result.suggestions.count == 8)
+        try #require(result.droppedCount == 0 && result.suggestions.count == 8)
         #expect(result.suggestions[1] == .term(search: "rosalia lux", display: "rosalia lux"))
         let resources = result.suggestions.compactMap { if case .resource(let value) = $0 { value } else { nil } }
         #expect(resources.map(\.type) == [.artists, .albums, .albums, .songs, .playlists])
@@ -264,7 +264,7 @@ import Testing
         #expect(landing.sections.map(\.contents.data.count) == [1, 1, 5])
         #expect(landing.sections.allSatisfy { $0.contents.droppedCount == 0 })
         let items = landing.sections.flatMap(\.contents.data)
-        #expect(items.map(\.name) == ["DJ Mixes", "Dance", "Spatial Audio", "Spanish Pop", "Flamenco", "Charts", "Spanish Rock"])
+        try #require(items.map(\.name) == ["DJ Mixes", "Dance", "Spatial Audio", "Spanish Pop", "Flamenco", "Charts", "Spanish Rock"])
         #expect(items.allSatisfy { $0.artwork != nil && $0.artwork?.width == $0.artwork?.height })
         guard case .link(let charts) = items[5] else { Issue.record("no es un enlace"); return }
         #expect(charts.link?.destination == .charts(genre: "34"))

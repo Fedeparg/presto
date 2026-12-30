@@ -129,7 +129,7 @@ struct FavoriteFeedTests {
         let rows = await app.rows()
         #expect(rows.count == 700)
         await app.show(rows)
-        #expect(app.asked.map(\.path) == ["/v1/me/ratings/songs"])
+        try #require(app.asked.map(\.path) == ["/v1/me/ratings/songs"])
         #expect(ids(app.asked[0]).count == 300)
         // Las vecinas ya están preguntadas.
         await app.show(rows, from: 200)

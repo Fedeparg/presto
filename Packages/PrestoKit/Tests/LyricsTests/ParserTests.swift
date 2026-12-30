@@ -92,7 +92,7 @@ import Lyrics
         """)
         #expect(lyrics.lines.map(\.text) == ["uno", "dos"])
         #expect(lyrics.translations.map(\.language) == ["en", "fr"])
-        #expect(lyrics.translations.map(\.isAutomatic) == [true, false])
+        try #require(lyrics.translations.map(\.isAutomatic) == [true, false])
         #expect(lyrics.translations[0][line: 0] == nil)
         #expect(lyrics.translations[0][line: 1]?.text == "two")
         #expect(lyrics.translations[1][line: 0]?.text == "un")
@@ -140,8 +140,9 @@ import Lyrics
         // Declarada estática: los tiempos que traiga no cuentan.
         let declared = try lyrics(timing: "None", body: "<p begin=\"1\" end=\"2\"><span begin=\"1\" end=\"2\">uno</span></p>")
         #expect(declared.timing == .unsynced)
-        #expect(declared.lines[0].end == 0)
-        #expect(declared.lines[0].main.syllables.isEmpty)
+        let line = try #require(declared.lines.first)
+        #expect(line.end == 0)
+        #expect(line.main.syllables.isEmpty)
     }
 
     @Test(arguments: ["", " \n ", "<tt/>", "<tt><head/></tt>", "<tt><body/></tt>", "<otro><cosa/></otro>", "<tt><body><div><p/></div></body></tt>"])
