@@ -19,7 +19,12 @@ public final class LivePageSource: PageSource {
     /// Páginas que se conservan montadas en memoria para volver a ellas sin leer el disco.
     private let capacity: Int
     /// Quien reproduce. Sin él, pulsar una canción no hace nada.
-    var player: PlayerCoordinator?
+    var player: PlayerCoordinator? {
+        didSet { player?.onError = { [weak self] in self?.notices.send(ErrorText.describe($0)) } }
+    }
+    /// Avisos que no son de la edición de la biblioteca: lo que no se ha podido reproducir.
+    private let ownNotices = NoticeHub()
+    private var notices: NoticeHub { editor?.hub ?? ownNotices }
     /// Quien edita la biblioteca. Sin él, o desactivado, no se ofrece ninguna orden.
     var editor: LibraryEditor? {
         didSet {
@@ -85,10 +90,23 @@ public final class LivePageSource: PageSource {
         player?.enqueue(track, in: cachedState(for: route)?.content, next: false)
     }
 
+    public func play(_ card: MediaCard) { play(card, orElse: []) }
+
     /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.
-    public func play(_ card: MediaCard) {
+    public func play(_ card: MediaCard, orElse others: [MediaCard]) {
         guard let player else { return }
         cardTask?.cancel()
+        start(card, with: player) { [weak self] in
+            guard let self, let next = others.first else { return false }
+            Metrics.event("player.fallback", next.id)
+            self.play(next, orElse: Array(others.dropFirst()))
+            return true
+        }
+    }
+
+    /// - Parameter fallback: qué hacer si no llega a sonar. Devuelve `false` si no queda nada que probar.
+    private func start(_ card: MediaCard, with player: PlayerCoordinator, fallback: @escaping @MainActor () -> Bool) {
+        defer { player.fallback = fallback }
         // Una canción suelta (resultados de búsqueda, listas de éxitos) suena ella sola.
         if case .track(let row) = card.playable { return player.play(row, in: nil, routeName: "card") }
         if case .tracks(let rows) = card.playable {
@@ -102,13 +120,20 @@ public final class LivePageSource: PageSource {
         player.showLoading(card)
         cardTask = Task { [weak self] in
             guard let self else { return }
+            var message: String?
             for await state in self.states(for: route) {
                 if Task.isCancelled { return }
-                if player.playAll(in: state.content, shuffled: false, from: card, routeName: route.name) { return }
+                if player.playAll(in: state.content, shuffled: false, from: card, routeName: route.name) {
+                    player.fallback = fallback
+                    return
+                }
                 // Ha llegado la página y no tiene nada reproducible, o ha fallado sin nada guardado.
-                if state.errorMessage != nil || (state.content != nil && !state.isRefreshing) { break }
+                message = state.errorMessage
+                if message != nil || (state.content != nil && !state.isRefreshing) { break }
             }
-            if !Task.isCancelled { player.cancelLoading() }
+            guard !Task.isCancelled, !fallback() else { return }
+            player.cancelLoading()
+            self.notices.send(message ?? Strings.text("error.playback"))
         }
     }
 
@@ -201,7 +226,7 @@ public final class LivePageSource: PageSource {
     }
 
     public func libraryNotices() -> AsyncStream<LibraryNotice> {
-        editor?.notices() ?? AsyncStream { $0.finish() }
+        notices.notices()
     }
 
     // MARK: Favoritos

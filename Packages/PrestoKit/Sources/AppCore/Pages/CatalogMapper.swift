@@ -99,19 +99,24 @@ extension DisplayMapper {
 
     static func artist(_ artist: Artist) -> PageContent {
         let shelves = shelves(artist.views, order: artist.viewOrder) { .artistView(id: artist.id, view: $0) }
-        let header = ArtistHeader(id: artist.type.isLibrary ? nil : artist.id, name: artist.name, artwork: heroArtwork(artist.wideArtwork ?? artist.artwork), playable: playable(artist))
+        let header = ArtistHeader(id: artist.type.isLibrary ? nil : artist.id, name: artist.name, artwork: heroArtwork(artist.wideArtwork ?? artist.artwork), playables: playables(artist))
         return .artist(header, shelves)
     }
 
-    /// Lo que suena con el botón de reproducir de un artista.
+    /// Lo que suena con el botón de reproducir de un artista: lo primero que llegue a sonar.
     ///
     /// Primero lo mismo que en la web de Apple, que es una emisora o un álbum. Esa relación no está
-    /// documentada: si un día no llega, su emisora, que sí lo está, y si no sus canciones más
-    /// escuchadas, que ya vienen en la página.
-    private static func playable(_ artist: Artist) -> MediaCard? {
-        if let card = (artist.playableContent?.data.first).flatMap(playable) ?? (artist.station?.data.first).flatMap(playable) { return card }
+    /// documentada: detrás van su emisora, que sí lo está, y sus canciones más escuchadas, que ya
+    /// vienen en la página.
+    private static func playables(_ artist: Artist) -> [MediaCard] {
+        var cards: [MediaCard] = []
+        for content in [artist.playableContent?.data.first, artist.station?.data.first] {
+            // Suelen ser la misma emisora: probarla dos veces no sirve de nada.
+            if let card = content.flatMap(playable), !cards.contains(where: { $0.id == card.id }) { cards.append(card) }
+        }
         let songs = (artist.views[ViewName.topSongs]?.page.data ?? []).compactMap { track($0, showsArtwork: true, showsNumber: false) }.filter(\.isPlayable)
-        return songs.isEmpty ? nil : MediaCard(id: "top-songs:" + artist.id, title: artist.name, artwork: artwork(artist.artwork), playable: .tracks(songs))
+        if !songs.isEmpty { cards.append(MediaCard(id: "top-songs:" + artist.id, title: artist.name, artwork: artwork(artist.artwork), playable: .tracks(songs))) }
+        return cards
     }
 
     private static func playable(_ content: Resource) -> MediaCard? {

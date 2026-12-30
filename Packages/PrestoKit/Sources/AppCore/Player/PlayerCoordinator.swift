@@ -41,6 +41,13 @@ public final class PlayerCoordinator {
     private var lastQueue: Engine.PlaybackQueue?
     /// Hay una tarjeta cargándose: la barra enseña su nombre hasta que llegan sus canciones.
     private var isShowingCard = false
+    /// Un fallo del que hay que avisar.
+    var onError: (@MainActor (PlayerError) -> Void)?
+    /// Qué probar si lo último que se ha puesto no llega a sonar. Devuelve `false` si no queda nada.
+    /// Deja de valer en cuanto suena o el usuario da otra orden.
+    var fallback: (@MainActor () -> Bool)?
+    /// El fallo del que ya se ha avisado.
+    private var reportedError: PlayerError?
     private var pendingVolume: Double?
     private var volumeTask: Task<Void, Never>?
     /// Quien da la letra de lo que suena. Sin él, el botón de la letra sale desactivado.
@@ -147,6 +154,8 @@ public final class PlayerCoordinator {
     /// Da una orden al motor y copia a la interfaz cómo ha quedado, sin esperar a que suene.
     private func run(_ order: (PlayerEngine) -> Void) {
         let engine = activeEngine()
+        fallback = nil
+        reportedError = nil
         order(engine)
         sync(with: engine, afterOrder: true)
     }
@@ -189,6 +198,8 @@ public final class PlayerCoordinator {
 
     private func togglePlayPause() {
         guard let engine, var shown = bar.nowPlaying, !isShowingCard else { return }
+        fallback = nil
+        reportedError = nil
         let now = Date.now
         if shown.isPlaying {
             // La barra ya sabe por dónde iba. Preguntárselo al sistema recién pausado ocupa el
@@ -314,8 +325,23 @@ public final class PlayerCoordinator {
                 guard let self, let engine else { return }
                 self.sync(with: engine, afterOrder: false)
                 self.observe(engine)
+                self.checkFailure(of: engine)
             }
         }
+    }
+
+    /// Si lo que se ha puesto no ha llegado a sonar, prueba lo siguiente. Si no hay más, avisa.
+    private func checkFailure(of engine: PlayerEngine) {
+        if engine.status == .playing { fallback = nil }
+        guard let error = engine.lastError else { return reportedError = nil }
+        guard error != reportedError else { return }
+        reportedError = error
+        // Sin permiso o sin suscripción tampoco sonaría lo demás.
+        if error != .notAuthorized, error != .noSubscription, let next = fallback {
+            fallback = nil
+            if next() { return }
+        }
+        onError?(error)
     }
 
     /// Copia a la interfaz el estado del motor. Solo escribe lo que ha cambiado, para no

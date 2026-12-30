@@ -26,7 +26,7 @@ import Testing
 
     @Test func anArtistWithoutPhotoStillHasItsHeader() throws {
         let header = try header(of: nil)
-        #expect(header.name == "Sin foto" && header.artwork == nil && header.playable == nil)
+        #expect(header.name == "Sin foto" && header.artwork == nil && header.playables.isEmpty)
     }
 
     /// Cabecera de un artista cuyo botón reproduce esto.
@@ -43,14 +43,14 @@ import Testing
 
     @Test func thePlayButtonPlaysWhatAppleSays() throws {
         let station: [String: Any] = ["id": "ra.a-1", "type": "stations", "attributes": ["name": "Sin foto", "isLive": false, "playParams": ["id": "ra.a-1", "kind": "radioStation", "format": "tracks"]]]
-        let card = try #require(try header(of: station).playable)
+        let card = try #require(try header(of: station).playables.first)
         #expect(card.playable == .station(id: "ra.a-1", isLive: false))
         #expect(PlayableMapper.station(card)?.id == "ra.a-1")
 
-        #expect(try header(of: Sample.album("5", library: false)).playable?.route == .album(id: "5", library: false))
+        #expect(try header(of: Sample.album("5", library: false)).playables.first?.route == .album(id: "5", library: false))
         // Ni una referencia sin datos ni algo de otra clase dan un botón que no haría nada.
-        #expect(try header(of: ["id": "ra.a-1", "type": "stations"]).playable == nil)
-        #expect(try header(of: ["id": "9", "type": "songs", "attributes": ["name": "Una"]]).playable == nil)
+        #expect(try header(of: ["id": "ra.a-1", "type": "stations"]).playables.isEmpty)
+        #expect(try header(of: ["id": "9", "type": "songs", "attributes": ["name": "Una"]]).playables.isEmpty)
     }
 
     /// `default-playable-content` no está documentado: sin él, el botón sigue estando.
@@ -59,12 +59,13 @@ import Testing
             ["id": id, "type": "stations", "attributes": ["name": "Emisora", "isLive": false, "playParams": ["id": id, "kind": "radioStation", "format": "tracks"]]]
         }
         let songs = ["11", "12", "13"].map { Sample.song($0, library: false, playable: $0 != "12") }
-        #expect(try header(of: station("ra.a-1"), station: station("ra.1"), songs: songs).playable?.id == "ra.a-1", "manda lo mismo que en la web")
-        #expect(try header(of: nil, station: station("ra.1"), songs: songs).playable?.playable == .station(id: "ra.1", isLive: false))
-        let card = try #require(try header(of: nil, songs: songs).playable)
+        #expect(try header(of: station("ra.a-1"), station: station("ra.1"), songs: songs).playables.map(\.id) == ["ra.a-1", "ra.1", "top-songs:1"], "manda lo mismo que en la web")
+        #expect(try header(of: station("ra.1"), station: station("ra.1"), songs: songs).playables.map(\.id) == ["ra.1", "top-songs:1"], "la misma emisora no se prueba dos veces")
+        #expect(try header(of: nil, station: station("ra.1"), songs: songs).playables.first?.playable == .station(id: "ra.1", isLive: false))
+        let card = try #require(try header(of: nil, songs: songs).playables.first)
         guard case .tracks(let rows) = card.playable else { Issue.record("no son sus canciones"); return }
         #expect(rows.map(\.id) == ["11", "13"], "solo las que se pueden reproducir")
         #expect(card.title == "Sin foto" && card.route == nil)
-        #expect(try header(of: nil, songs: [songs[1]]).playable == nil)
+        #expect(try header(of: nil, songs: [songs[1]]).playables.isEmpty)
     }
 }

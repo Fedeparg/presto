@@ -171,14 +171,14 @@ public struct ArtistHeader: Hashable, Sendable {
     public var name: String
     /// Apaisada, o cuadrada que el servidor recorta al hueco. `nil`: el artista no tiene foto.
     public var artwork: ArtworkSpec?
-    /// Lo que suena con el botón de reproducir. `nil`: no hay botón.
-    public var playable: MediaCard?
+    /// Lo que suena con el botón de reproducir: lo primero que llegue a sonar. Vacío, no hay botón.
+    public var playables: [MediaCard]
 
-    public init(id: String? = nil, name: String, artwork: ArtworkSpec? = nil, playable: MediaCard? = nil) {
+    public init(id: String? = nil, name: String, artwork: ArtworkSpec? = nil, playables: [MediaCard] = []) {
         self.id = id
         self.name = name
         self.artwork = artwork
-        self.playable = playable
+        self.playables = playables
     }
 }
 
@@ -252,6 +252,8 @@ public protocol PageSource: AnyObject {
     /// que llevan `playable` (canción o emisora) o cuya `route` es un álbum, una playlist o
     /// una emisora.
     func play(_ card: MediaCard)
+    /// Lo mismo y, si no llega a sonar, prueba con estas, por orden. Si no suena ninguna, avisa.
+    func play(_ card: MediaCard, orElse others: [MediaCard])
     /// Pone la canción en la cola justo después de la que suena.
     func playNext(_ track: TrackRow, in route: Route)
     /// Pone la canción al final de la cola.
@@ -288,6 +290,7 @@ extension PageSource {
     public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}
     public func play(_ card: MediaCard) {}
+    public func play(_ card: MediaCard, orElse others: [MediaCard]) { play(card) }
     public func playNext(_ track: TrackRow, in route: Route) {}
     public func playLast(_ track: TrackRow, in route: Route) {}
     public var canEditLibrary: Bool { false }
