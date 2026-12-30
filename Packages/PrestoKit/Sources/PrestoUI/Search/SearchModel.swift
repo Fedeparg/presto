@@ -56,6 +56,10 @@ final class SearchModel {
     private(set) var focusRequest = 0
     /// La última petición de foco que el campo ha atendido.
     @ObservationIgnored var handledFocusRequest = 0
+    /// El cursor está en el campo. Lo pone la vista.
+    var isFieldFocused = false
+    /// Hay algo que Escape puede quitar aquí: una selección o lo escrito.
+    var hasSomethingToEscape: Bool { selection != nil || songSelection != nil || !text.isEmpty }
 
     /// Resultados del catálogo. También guarda el scroll y la canción seleccionada.
     private(set) var catalogPage: PageModel?

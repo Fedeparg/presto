@@ -124,13 +124,16 @@ public struct PlayerBarActions {
 @MainActor
 @Observable
 public final class PlayerBarModel {
-    /// Lo que suena o se está cargando. `nil` cuando no hay nada: la barra no se muestra.
+    /// Lo que suena o se está cargando. `nil` cuando no hay nada: la barra sigue a la vista,
+    /// vacía y con los controles desactivados.
     public var nowPlaying: NowPlaying? {
         didSet { nowPlayingChanged(from: oldValue) }
     }
     /// La cola. Solo la observa su panel, mientras está abierto.
-    public var queue: PlaybackQueue
-    /// Volumen de 0 a 1. `nil` si no se puede controlar: el control no se muestra.
+    public var queue: PlaybackQueue {
+        didSet { queueChanged() }
+    }
+    /// Volumen de 0 a 1. `nil` si no se puede controlar, o mientras no se sabe: el altavoz sale desactivado.
     public var volume: Double?
     /// La letra. Solo la observa su vista, mientras está abierta.
     public let lyrics = LyricsModel()
@@ -146,6 +149,8 @@ public final class PlayerBarModel {
         var hasContent = false
         var isPlaying = false
         var isLive = false
+        /// Hay algo que enseñar en el panel de la cola, suene algo o no.
+        var hasQueue = false
     }
 
     public init(nowPlaying: NowPlaying? = nil, queue: PlaybackQueue = PlaybackQueue(), volume: Double? = nil, actions: PlayerBarActions = PlayerBarActions()) {
@@ -154,11 +159,20 @@ public final class PlayerBarModel {
         self.volume = volume
         self.actions = actions
         nowPlayingChanged(from: nil)
+        queueChanged()
+    }
+
+    private func queueChanged() {
+        let hasQueue = !queue.upcoming.isEmpty || !queue.history.isEmpty
+        if hasQueue != summary.hasQueue { summary.hasQueue = hasQueue }
     }
 
     private func nowPlayingChanged(from old: NowPlaying?) {
         guard nowPlaying != old else { return }
-        let updated = nowPlaying.map { Summary(hasContent: true, isPlaying: $0.isPlaying, isLive: $0.isLive) } ?? Summary()
+        var updated = summary
+        updated.hasContent = nowPlaying != nil
+        updated.isPlaying = nowPlaying?.isPlaying == true
+        updated.isLive = nowPlaying?.isLive == true
         if updated != summary { summary = updated }
         marks.update(ids: nowPlaying?.trackIDs ?? [], mark: nowPlaying.map(TrackMark.init))
         if lyrics.isPresented, nowPlaying?.id != old?.id || nowPlaying?.trackIDs != old?.trackIDs { actions.showLyrics?() }
@@ -176,11 +190,15 @@ extension PlayerBarModel {
     var canTogglePlayPause: Bool { summary.hasContent && actions.togglePlayPause != nil }
     var canGoNext: Bool { summary.hasContent && !summary.isLive && actions.next != nil }
     var canGoPrevious: Bool { summary.hasContent && !summary.isLive && actions.previous != nil }
+    var canToggleShuffle: Bool { summary.hasContent && !summary.isLive && actions.toggleShuffle != nil }
+    var canCycleRepeat: Bool { summary.hasContent && !summary.isLive && actions.cycleRepeat != nil }
     var canChangeVolume: Bool { volume != nil && actions.setVolume != nil }
 
     func togglePlayPause() { if canTogglePlayPause { actions.togglePlayPause?() } }
     func next() { if canGoNext { actions.next?() } }
     func previous() { if canGoPrevious { actions.previous?() } }
+    func toggleShuffle() { if canToggleShuffle { actions.toggleShuffle?() } }
+    func cycleRepeat() { if canCycleRepeat { actions.cycleRepeat?() } }
 
     /// Abre o cierra la letra: con ella cerrada no se pide ni se guarda nada.
     func setLyricsPresented(_ isPresented: Bool) {
@@ -225,6 +243,39 @@ extension PlayerBarModel {
     func moveEntry(_ id: QueueEntry.ID, before target: QueueEntry.ID?) {
         guard let moveEntry = actions.moveEntry, queue.move(id, before: target) else { return }
         moveEntry(id, target)
+    }
+
+    /// Quita una entrada y devuelve la que debe quedar elegida, la siguiente, para poder quitar
+    /// varias seguidas con el teclado. Lo del historial no se quita.
+    func removeEntryAndSelectNext(_ id: QueueEntry.ID) -> QueueEntry.ID? {
+        guard actions.removeEntry != nil, let index = queue.upcoming.firstIndex(where: { $0.id == id }) else { return id }
+        removeEntry(id)
+        let left = queue.upcoming
+        return left.isEmpty ? nil : left[min(index, left.count - 1)].id
+    }
+
+    // Lo que pide la lista del sistema, que habla de puestos y no de entradas.
+
+    func removeUpcoming(at offsets: IndexSet) {
+        for id in offsets.map({ queue.upcoming[$0].id }) { removeEntry(id) }
+    }
+
+    /// `destination` es el puesto, antes de mover nada, delante del que se ha soltado.
+    func moveUpcoming(from offsets: IndexSet, to destination: Int) {
+        let upcoming = queue.upcoming
+        let target = upcoming.indices.contains(destination) ? upcoming[destination].id : nil
+        for id in offsets.map({ upcoming[$0].id }) { moveEntry(id, before: target) }
+    }
+
+    /// Un puesto arriba o abajo: lo mismo que arrastrar, para quien usa el teclado o VoiceOver.
+    func canMoveEntry(_ id: QueueEntry.ID, by step: Int) -> Bool {
+        guard actions.moveEntry != nil, let index = queue.upcoming.firstIndex(where: { $0.id == id }) else { return false }
+        return queue.upcoming.indices.contains(index + step)
+    }
+
+    func moveEntry(_ id: QueueEntry.ID, by step: Int) {
+        guard canMoveEntry(id, by: step), let index = queue.upcoming.firstIndex(where: { $0.id == id }) else { return }
+        moveUpcoming(from: [index], to: step > 0 ? index + step + 1 : index + step)
     }
 
     func clearUpcoming() {

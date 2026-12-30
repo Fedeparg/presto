@@ -29,6 +29,12 @@ struct PlaybackClock: Hashable, Sendable {
     /// Instante en el que se llegó, o se llegará, a un segundo de la canción.
     func moment(of second: TimeInterval) -> Date { date.addingTimeInterval(second - position) }
 
+    /// Posición y duración para VoiceOver.
+    func spokenPosition(at now: Date, fraction: Double? = nil) -> String {
+        guard let duration, let labels = labels(at: now, fraction: fraction) else { return "" }
+        return PlayerSpeech.position(elapsed: labels.elapsed, duration: DurationText.format(seconds: Int(duration)))
+    }
+
     /// Textos de tiempo transcurrido y restante. Los dos cambian a la vez y siempre suman
     /// la duración. `fraction` sustituye a la posición real mientras se arrastra.
     func labels(at now: Date, fraction: Double? = nil) -> (elapsed: String, remaining: String)? {

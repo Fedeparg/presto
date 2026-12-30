@@ -76,6 +76,12 @@ final class PreviewPlayer {
         model.queue.insert((0..<count).map { entry(PreviewData.track(1000 + $0), artwork: nil) }, next: false)
     }
 
+    /// Como recién abierta la app: ni canción, ni cola, ni historial.
+    func clear() {
+        model.queue = PlaybackQueue()
+        stop()
+    }
+
     /// Estado con el que se abre la ventana.
     func prepare(environment: [String: String]) {
         let mode = environment["PRESTO_PLAYER"] ?? "playing"

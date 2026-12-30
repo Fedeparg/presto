@@ -94,6 +94,8 @@ private struct SearchField: View {
                 .onKeyPress(.upArrow) { search.move(-1) ? .handled : .ignored }
                 .onKeyPress(.escape) { escape() }
                 .onExitCommand { _ = escape() }
+                .onChange(of: isFocused.wrappedValue, initial: true) { search.isFieldFocused = isFocused.wrappedValue }
+                .onDisappear { search.isFieldFocused = false }
             if !search.text.isEmpty {
                 Button {
                     search.setText("")

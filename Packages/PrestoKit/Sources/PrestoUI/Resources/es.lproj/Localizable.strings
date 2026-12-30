@@ -46,6 +46,15 @@
 "queue.empty" = "No hay nada a continuación";
 "queue.clear" = "Vaciar";
 "queue.remove" = "Quitar de la cola";
+"queue.moveUp" = "Mover arriba";
+"queue.moveDown" = "Mover abajo";
+
+"accessibility.on" = "Activado";
+"accessibility.off" = "Desactivado";
+"accessibility.repeatAll" = "Todas las canciones";
+"accessibility.repeatOne" = "Una canción";
+"accessibility.nothingPlaying" = "No suena nada";
+"accessibility.positionOf" = "%1$@ de %2$@";
 
 "status.loading" = "Cargando";
 "status.loadFailed" = "No se ha podido cargar esta página";

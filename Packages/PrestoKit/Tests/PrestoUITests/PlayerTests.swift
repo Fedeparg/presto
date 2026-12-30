@@ -220,6 +220,53 @@ struct PlayerBarModelTests {
         #expect(!live.canSkip && log.calls.count == calls)
     }
 
+    @Test func withNothingLoadedNoOrderReachesTheEngine() {
+        let log = Log(), player = player(log)
+        player.actions.toggleShuffle = { log.calls.append("shuffle") }
+        player.actions.cycleRepeat = { log.calls.append("repeat") }
+        #expect(player.canToggleShuffle && player.canCycleRepeat)
+        player.nowPlaying = nil
+        #expect(!player.canTogglePlayPause && !player.canGoNext && !player.canGoPrevious && !player.canToggleShuffle && !player.canCycleRepeat)
+        player.togglePlayPause()
+        player.next()
+        player.previous()
+        player.toggleShuffle()
+        player.cycleRepeat()
+        player.seek(to: 0.5)
+        #expect(log.calls.isEmpty)
+        // El volumen no depende de que haya una canción.
+        #expect(player.canChangeVolume)
+        player.nowPlaying = playing(isLive: true)
+        #expect(player.canTogglePlayPause && !player.canToggleShuffle && !player.canCycleRepeat)
+    }
+
+    @Test func theSummaryKnowsIfTheQueueHasAnythingToShow() {
+        let player = PlayerBarModel()
+        #expect(player.summary == PlayerBarModel.Summary())
+        player.queue = PlaybackQueue(current: entries(1...1)[0])
+        #expect(!player.summary.hasQueue)
+        player.queue.insert(entries(2...3), next: true)
+        #expect(player.summary.hasQueue)
+        // Cambiar de canción no la olvida.
+        player.nowPlaying = playing()
+        player.nowPlaying = nil
+        #expect(player.summary.hasQueue && !player.summary.hasContent)
+        player.queue.clearUpcoming()
+        #expect(!player.summary.hasQueue)
+        #expect(PlayerBarModel(queue: PlaybackQueue(history: entries(1...1))).summary.hasQueue)
+    }
+
+    @Test func queueEditsThatLeaveSomethingDoNotNotifyTheBar() {
+        let player = player(Log())
+        nonisolated(unsafe) var isNotified = false
+        withObservationTracking { _ = player.summary } onChange: { isNotified = true }
+        player.removeEntry("2")
+        player.moveEntry("1", before: nil)
+        #expect(!isNotified)
+        player.clearUpcoming()
+        #expect(isNotified)
+    }
+
     @Test func liveStationsOnlyPlayAndPause() {
         let log = Log(), player = player(log, isLive: true)
         player.seek(to: 0.5)
@@ -310,152 +357,226 @@ struct PlayerBarModelTests {
     }
 }
 
-struct QueueLayoutTests {
-    private let layout = QueueLayout(historyCount: 2, upcomingCount: 3)
-
-    @Test(arguments: [
-        (-1, nil), (0, .history(0)), (99, .history(1)), (100, nil), (139, nil), (140, .upcoming(0)), (289, .upcoming(2)), (290, nil),
-    ] as [(CGFloat, QueueLayout.Position?)])
-    func findsRows(y: CGFloat, expected: QueueLayout.Position?) {
-        #expect(layout.position(at: y) == expected)
+struct PlaybackScrubTests {
+    @Test func draggingJumpsOnceWhenReleased() {
+        var scrub = PlaybackScrub()
+        let steps = [scrub.editingChanged(true), scrub.change(to: 0.3), scrub.change(to: 0.6)]
+        #expect(steps == [nil, nil, nil])
+        #expect(scrub.dragged == 0.6)
+        let target = scrub.editingChanged(false)
+        #expect(target == 0.6)
+        #expect(scrub == PlaybackScrub())
     }
 
-    @Test func withoutHistoryThereIsNoSeparator() {
-        let layout = QueueLayout(historyCount: 0, upcomingCount: 1)
-        #expect(layout.upcomingStart == 0)
-        #expect(layout.height == 50)
-        #expect(layout.position(at: 0) == .upcoming(0))
+    @Test func releasingWithoutMovingDoesNotJump() {
+        var scrub = PlaybackScrub()
+        let steps = [scrub.editingChanged(true), scrub.editingChanged(false)]
+        #expect(steps == [nil, nil])
     }
 
-    @Test func onlyVisibleRowsAreCreated() {
-        let layout = QueueLayout(historyCount: 100, upcomingCount: 10_000)
-        let rows = layout.rows(from: layout.upcomingStart + 500, to: layout.upcomingStart + 1200)
-        #expect(rows.history.isEmpty)
-        #expect(rows.upcoming == 10..<24)
-        #expect(layout.rows(from: -200, to: 120).history == 0..<3)
-        #expect(layout.rows(from: layout.height + 100, to: layout.height + 900).upcoming.isEmpty)
-    }
-
-    @Test func dragShiftsTheRowsInBetween() {
-        let upcoming = entries(0...5)
-        var drag = QueueDrag(entry: upcoming[1], from: 1, target: 3)
-        #expect((0...5).map(drag.shift) == [0, 0, -1, -1, 0, 0])
-        #expect(drag.successor(in: upcoming) == "4")
-        drag.target = 0
-        #expect((0...5).map(drag.shift) == [1, 0, 0, 0, 0, 0])
-        #expect(drag.successor(in: upcoming) == "0")
-        drag.target = 5
-        #expect(drag.successor(in: upcoming) == nil)
-    }
-
-    @Test(arguments: [(-300, 0), (24, 0), (26, 1), (149, 3), (9000, 5)] as [(CGFloat, Int)])
-    func dragTarget(top: CGFloat, expected: Int) {
-        #expect(QueueDrag.target(forTop: top, count: 6) == expected)
+    @Test func aChangeWithoutDraggingJumpsAtOnce() {
+        var scrub = PlaybackScrub()
+        let target = scrub.change(to: 0.4)
+        #expect(target == 0.4 && scrub.dragged == nil)
     }
 }
 
 @MainActor
-struct QueuePanelModelTests {
-    private func makePanel(_ log: @escaping @MainActor (String) -> Void = { _ in }) -> QueuePanelModel {
-        let player = PlayerBarModel(
-            queue: PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...40)),
-            actions: PlayerBarActions(removeEntry: { log("remove \($0)") }, moveEntry: { log("move \($0) \($1 ?? "end")") })
+struct EqualizerTests {
+    private func bars(_ motion: EqualizerView.Motion) -> [CALayer] {
+        let view = EqualizerView()
+        view.configure(color: .controlAccentColor, motion: motion)
+        return view.layer?.sublayers ?? []
+    }
+
+    @Test func threeBarsThatFillTheIcon() {
+        let bars = bars(.still)
+        #expect(bars.count == 3)
+        #expect(bars.first?.frame.minX == 0 && bars.last?.frame.maxX == EqualizerView.size.width)
+        #expect(bars.allSatisfy { $0.frame.minY == 0 && $0.frame.height <= EqualizerView.size.height })
+    }
+
+    @Test func onlyMovesWhilePlayingOrLoading() {
+        #expect(bars(.still).allSatisfy { $0.animationKeys() == nil })
+        #expect(bars(.bouncing).allSatisfy { ($0.animation(forKey: "motion") as? CAPropertyAnimation)?.keyPath == "transform.scale.y" })
+        #expect(bars(.pulsing).allSatisfy { ($0.animation(forKey: "motion") as? CAPropertyAnimation)?.keyPath == "opacity" })
+    }
+}
+
+/// Qué se está mirando de la cola y qué queda arriba cuando cambia.
+struct QueueViewportTests {
+    private let queue = PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...9))
+
+    private func advanced(_ queue: PlaybackQueue) -> PlaybackQueue {
+        var next = queue
+        _ = next.jump(to: queue.upcoming[0].id)
+        return next
+    }
+
+    @Test(arguments: [(0, 0), (24, 0), (26, 1), (150, 3), (-40, 0)] as [(CGFloat, Int)])
+    func theTopRowFollowsTheScroll(offset: CGFloat, row: Int) {
+        #expect(QueueViewport(offset: offset).topRow == row)
+    }
+
+    @Test func historyIsWhatIsAboveItsTitle() {
+        #expect(QueueViewport(offset: 0).isShowingHistory(of: queue))
+        #expect(QueueViewport(offset: 50).isShowingHistory(of: queue))
+        #expect(!QueueViewport(offset: 100).isShowingHistory(of: queue))
+        #expect(!QueueViewport(offset: 0).isShowingHistory(of: PlaybackQueue(upcoming: entries(1...3))))
+    }
+
+    @Test func advancingLeavesTheNextSongOnTop() {
+        // Arriba está la primera de «a continuación» (dos del historial y su título), que pasa a sonar.
+        #expect(QueueViewport(offset: 150).anchor(from: queue, to: advanced(queue)) == "5")
+        // Sin historial no hay título.
+        let fresh = PlaybackQueue(current: entries(3...3)[0], upcoming: entries(4...9))
+        #expect(QueueViewport().anchor(from: fresh, to: advanced(fresh)) == "5")
+    }
+
+    @Test func advancingDoesNotMoveWhatIsBeingRead() {
+        #expect(QueueViewport(offset: 250).anchor(from: queue, to: advanced(queue)) == "6")
+        #expect(QueueViewport(offset: 0).anchor(from: queue, to: advanced(queue)) == nil)
+    }
+
+    @Test func editingWhatComesNextDoesNotScroll() {
+        var edited = queue
+        _ = edited.remove("5")
+        #expect(QueueViewport(offset: 150).anchor(from: queue, to: edited) == nil)
+    }
+
+    @Test func theEndOfTheQueueHasNothingToAnchor() {
+        let last = PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...4))
+        #expect(QueueViewport(offset: 150).anchor(from: last, to: advanced(last)) == nil)
+    }
+}
+
+/// Lo que piden la lista del sistema y el teclado.
+@MainActor
+struct QueueEditingTests {
+    private func makePlayer(_ log: @escaping @MainActor (String) -> Void = { _ in }) -> PlayerBarModel {
+        PlayerBarModel(
+            queue: PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...8)),
+            actions: PlayerBarActions(removeEntry: { log("remove \($0)") }, moveEntry: { log("move \($0) \($1 ?? "-")") })
         )
-        let panel = QueuePanelModel(player: player)
-        panel.viewportHeight = 600
-        return panel
     }
 
-    @Test func opensAtWhatComesNext() {
-        let panel = makePanel()
-        #expect(panel.offset == 140)
-        #expect(panel.entry(at: CGPoint(x: 50, y: 10))?.id == "4")
-        #expect(!panel.isShowingHistory)
-        panel.scrolled(to: 0)
-        #expect(panel.isShowingHistory)
-        #expect(panel.entry(at: CGPoint(x: 50, y: 10))?.id == "1")
-    }
-
-    @Test func theRemoveButtonIsNotPartOfTheRow() {
-        let panel = makePanel()
-        #expect(panel.entry(at: CGPoint(x: 260, y: 10)) == nil)
-        // En el historial no hay botón.
-        panel.scrolled(to: 0)
-        #expect(panel.entry(at: CGPoint(x: 260, y: 10))?.id == "1")
-    }
-
-    @Test func draggingReorders() {
+    @Test func removingSelectsTheNextOne() {
         var log: [String] = []
-        let panel = makePanel { log.append($0) }
-        panel.dragMoved(from: 60, to: 70)
-        #expect(panel.drag?.entry.id == "5")
-        panel.dragMoved(from: 60, to: 215)
-        #expect(panel.drag?.target == 4)
-        panel.dragEnded()
-        #expect(ids(panel.player.queue.upcoming).prefix(6) == ["4", "6", "7", "8", "5", "9"])
-        #expect(log == ["move 5 9"])
-        #expect(panel.drag == nil)
+        let player = makePlayer { log.append($0) }
+        #expect(player.removeEntryAndSelectNext("5") == "6")
+        #expect(player.removeEntryAndSelectNext("8") == "7")
+        #expect(ids(player.queue.upcoming) == ["4", "6", "7"])
+        #expect(log == ["remove 5", "remove 8"])
     }
 
-    @Test func historyCannotBeDragged() {
-        let panel = makePanel()
-        panel.scrolled(to: 0)
-        panel.dragMoved(from: 60, to: 300)
-        #expect(panel.drag == nil)
-        panel.dragEnded()
+    @Test func removingTheLastOneLeavesNothingSelected() {
+        let player = makePlayer()
+        player.queue = PlaybackQueue(upcoming: entries(4...4))
+        #expect(player.removeEntryAndSelectNext("4") == nil)
+        #expect(player.queue.upcoming.isEmpty)
     }
 
-    @Test func aQueueChangeCancelsTheDragUntilReleased() {
-        let panel = makePanel()
-        panel.dragMoved(from: 60, to: 100)
-        panel.player.queue.jump(to: "4")
-        panel.queueChanged(from: QueueLayout(historyCount: 2, upcomingCount: 37), to: QueueLayout(historyCount: 3, upcomingCount: 36))
-        panel.dragMoved(from: 60, to: 200)
-        #expect(panel.drag == nil)
-        panel.dragEnded()
-        panel.dragMoved(from: 60, to: 100)
-        #expect(panel.drag != nil)
-        panel.dragEnded()
+    @Test func historyCannotBeRemoved() {
+        var log: [String] = []
+        let player = makePlayer { log.append($0) }
+        #expect(player.removeEntryAndSelectNext("1") == "1")
+        #expect(ids(player.queue.history) == ["1", "2"] && log.isEmpty)
     }
 
-    @Test func advancingKeepsWhatIsOnScreenUnlessLookingAtHistory() {
-        let panel = makePanel()
-        let old = QueueLayout(panel.player.queue)
-        panel.player.queue.jump(to: "4")
-        panel.queueChanged(from: old, to: QueueLayout(panel.player.queue))
-        #expect(panel.scrollRequest?.y == 190)
-        #expect(panel.offset == 190)
-        panel.scrolled(to: 0)
-        let request = panel.scrollRequest
-        let before = QueueLayout(panel.player.queue)
-        panel.player.queue.jump(to: "5")
-        panel.queueChanged(from: before, to: QueueLayout(panel.player.queue))
-        #expect(panel.scrollRequest == request)
+    @Test func removesByPosition() {
+        let player = makePlayer()
+        player.removeUpcoming(at: [0, 2])
+        #expect(ids(player.queue.upcoming) == ["5", "7", "8"])
     }
 
-    @Test func removingKeepsTheSelectionInPlace() {
-        let panel = makePanel()
-        panel.selection = "5"
-        panel.removeSelection()
-        #expect(panel.selection == "6")
-        panel.removeSelection()
-        #expect(ids(panel.player.queue.upcoming).prefix(2) == ["4", "7"])
-        // Lo del historial no se quita.
-        panel.selection = "1"
-        panel.removeSelection()
-        #expect(panel.player.queue.history.count == 2)
+    /// El puesto de destino es el que da la lista: delante de qué fila se suelta, contando la movida.
+    @Test(arguments: [
+        (0, 2, ["5", "4", "6", "7", "8"], ["move 4 6"]),
+        (3, 0, ["7", "4", "5", "6", "8"], ["move 7 4"]),
+        (1, 5, ["4", "6", "7", "8", "5"], ["move 5 -"]),
+        (1, 1, ["4", "5", "6", "7", "8"], []),
+        (1, 2, ["4", "5", "6", "7", "8"], []),
+    ] as [(Int, Int, [String], [String])])
+    func movesByPosition(from: Int, to: Int, expected: [String], sent: [String]) {
+        var log: [String] = []
+        let player = makePlayer { log.append($0) }
+        player.moveUpcoming(from: [from], to: to)
+        #expect(ids(player.queue.upcoming) == expected)
+        #expect(log == sent)
+    }
+}
+
+/// Lo que oye quien usa VoiceOver, y lo que sustituye al ratón.
+@MainActor
+struct PlayerAccessibilityTests {
+    @Test func theSongIsReadInOneGo() {
+        #expect(PlayerSpeech.song(title: "T", artist: "A", album: "D") == "T, A, D")
+        #expect(PlayerSpeech.song(title: "T", artist: "", album: nil) == "T")
+        #expect(PlayerSpeech.song(title: nil) == L10n.nothingPlaying.text)
     }
 
-    @Test func autoscrollGrowsTowardsTheEdges() {
-        #expect(QueuePanelModel.autoscrollSpeed(pointer: 300, height: 600) == 0)
-        #expect(QueuePanelModel.autoscrollSpeed(pointer: 18, height: 600) == -7)
-        #expect(QueuePanelModel.autoscrollSpeed(pointer: 700, height: 600) == 14)
+    @Test func theStatusSaysWhatTheIconsShow() {
+        #expect(PlayerSpeech.status(isPlaying: true, isLoading: false, isLive: false) == L10n.playing.text)
+        #expect(PlayerSpeech.status(isPlaying: true, isLoading: true, isLive: false) == L10n.loading.text)
+        // En pausa no carga nada, aunque el motor aún lo diga.
+        #expect(PlayerSpeech.status(isPlaying: false, isLoading: true, isLive: false) == L10n.paused.text)
+        #expect(PlayerSpeech.status(isPlaying: true, isLoading: false, isLive: true).hasPrefix(L10n.playing.text + ", "))
     }
 
-    @Test func autoscrollMakesUpForLateFrames() {
-        #expect(QueuePanelModel.autoscrollSteps(in: .zero) == 1)
-        #expect(QueuePanelModel.autoscrollSteps(in: .milliseconds(48)) == 3)
-        #expect(QueuePanelModel.autoscrollSteps(in: .seconds(5)) == 6)
+    @Test func togglesSayTheirState() {
+        #expect(PlayerSpeech.toggle(true) != PlayerSpeech.toggle(false))
+        #expect(Set([.off, .all, .one].map(PlayerSpeech.repeatMode)).count == 3)
+    }
+
+    @Test func thePositionHasTimeAndDuration() {
+        let clock = PlaybackClock(position: 83, date: .now, duration: 225, isRunning: false)
+        #expect(clock.spokenPosition(at: .now) == L10n.positionOf.text("1:23", "3:45"))
+        #expect(clock.spokenPosition(at: .now, fraction: 0) == L10n.positionOf.text("0:00", "3:45"))
+        #expect(PlaybackClock(position: 83, date: .now, duration: nil, isRunning: true).spokenPosition(at: .now).isEmpty)
+    }
+
+    @Test func theVolumeIsAPercentage() {
+        #expect(PlayerSpeech.volume(0.5) == 0.5.formatted(.percent))
+        #expect(PlayerSpeech.volume(1.4) == 1.0.formatted(.percent))
+    }
+
+    @Test func queueEntriesSayIfTheyAreExplicit() {
+        let track = QueueEntry(id: "1", track: TrackRow(id: "t", title: "T", artist: "A", isExplicit: true), artwork: nil)
+        #expect(PlayerSpeech.entry(track) == "T, \(L10n.explicit.text), A")
+        #expect(PlayerSpeech.entry(entries(1...1)[0]) == "Canción 1, A")
+    }
+
+    @Test func entriesMoveWithoutDragging() {
+        var log: [String] = []
+        let player = PlayerBarModel(
+            queue: PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...6)),
+            actions: PlayerBarActions(moveEntry: { log.append("move \($0) \($1 ?? "-")") })
+        )
+        #expect(!player.canMoveEntry("4", by: -1) && player.canMoveEntry("4", by: 1))
+        #expect(player.canMoveEntry("6", by: -1) && !player.canMoveEntry("6", by: 1))
+        #expect(!player.canMoveEntry("1", by: 1))
+        player.moveEntry("4", by: 1)
+        player.moveEntry("6", by: -1)
+        player.moveEntry("6", by: 1)
+        player.moveEntry("5", by: -1)
+        #expect(ids(player.queue.upcoming) == ["5", "4", "6"])
+        #expect(log == ["move 4 6", "move 6 4", "move 6 -"])
+    }
+
+    @Test func rowsGrowWithTheText() {
+        #expect(QueueViewport(offset: 150, rowHeight: 75).topRow == 2)
+    }
+}
+
+/// Con «Reducir movimiento» hay fundidos, no desplazamientos; el autotest las quita del todo.
+@MainActor
+@Suite(.serialized)
+struct PlayerMotionTests {
+    @Test func theSelfTestTurnsThemOff() {
+        #expect(PlayerMotion.panel != nil && PlayerMotion.song != nil && PlayerMotion.control != nil)
+        UIAutomation.disablesAnimations = true
+        defer { UIAutomation.disablesAnimations = false }
+        #expect(PlayerMotion.panel == nil && PlayerMotion.song == nil && PlayerMotion.control == nil)
     }
 }
 
@@ -490,6 +611,94 @@ struct RootPlayerTests {
         #expect(root.isQueueVisible && root.isQueueLoaded)
         root.toggleQueue()
         #expect(!root.isQueueVisible && root.isQueueLoaded)
+    }
+
+    // MARK: Escape
+
+    private func window(_ route: Route = .home, canChangeVolume: Bool = true) -> RootModel {
+        let actions = canChangeVolume ? PlayerBarActions(setVolume: { _ in }) : PlayerBarActions()
+        let player = PlayerBarModel(nowPlaying: playing(), volume: 0.5, actions: actions)
+        return RootModel(source: Source(), initialRoute: route, player: player, isDebugPanelVisible: false)
+    }
+
+    @Test func escapeWithNothingOpenDoesNothing() {
+        let root = window()
+        #expect(root.escapeTarget == .nothing)
+        root.escape()
+        #expect(!root.isQueueVisible && !root.isLyricsVisible && !root.isVolumeExpanded)
+    }
+
+    @Test func escapeClosesTheOpenPanel() {
+        let root = window()
+        root.toggleQueue()
+        #expect(root.escapeTarget == .queue)
+        root.escape()
+        #expect(!root.isQueueVisible)
+        root.toggleLyrics()
+        #expect(root.escapeTarget == .lyrics)
+        root.escape()
+        #expect(!root.isLyricsVisible && root.escapeTarget == .nothing)
+    }
+
+    @Test func escapeClosesTheNewestFirst() {
+        let root = window()
+        root.toggleQueue()
+        root.isVolumeExpanded = true
+        root.escape()
+        #expect(!root.isVolumeExpanded && root.isQueueVisible)
+        root.isVolumeExpanded = true
+        // Pasar de la cola a la letra es abrir otro panel: ahora lo último es la letra.
+        root.toggleLyrics()
+        root.escape()
+        #expect(root.isVolumeExpanded && !root.isLyricsVisible)
+        root.escape()
+        #expect(!root.isVolumeExpanded && root.escapeTarget == .nothing)
+    }
+
+    @Test func escapeSkipsAVolumeThatCannotBeSeen() {
+        let root = window(canChangeVolume: false)
+        root.isVolumeExpanded = true
+        #expect(root.escapeTarget == .nothing)
+        root.toggleQueue()
+        #expect(root.escapeTarget == .queue)
+    }
+
+    @Test func escapeIsLeftToFullScreenAndDialogs() {
+        let root = window()
+        root.toggleQueue()
+        root.toggleLyricsFullScreen()
+        #expect(root.escapeTarget == .other)
+        root.escape()
+        #expect(root.isQueueVisible && root.isLyricsFullScreen)
+        root.toggleLyricsFullScreen()
+        root.editing.ask(.newPlaylist(.track(TrackRow(id: "t", title: "", artist: ""), route: .home)))
+        #expect(root.escapeTarget == .other)
+        root.editing.prompt = nil
+        #expect(root.escapeTarget == .queue)
+    }
+
+    @Test func escapeEmptiesTheSearchBeforeClosingThePanel() {
+        let root = window(.search)
+        root.toggleQueue()
+        root.search.setText("algo")
+        root.search.isFieldFocused = true
+        #expect(root.escapeTarget == .other)
+        root.search.isFieldFocused = false
+        #expect(root.escapeTarget == .search)
+        root.escape()
+        #expect(root.search.text.isEmpty && root.isQueueVisible)
+        root.escape()
+        #expect(!root.isQueueVisible)
+    }
+
+    /// Lo que quedó escrito en Buscar no cuenta si se está en otra página.
+    @Test func escapeIgnoresASearchThatIsNotOnScreen() {
+        let root = window(.search)
+        root.search.setText("algo")
+        root.select(section: .home)
+        root.toggleQueue()
+        root.escape()
+        #expect(!root.isQueueVisible && root.search.text == "algo")
     }
 }
 

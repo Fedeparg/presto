@@ -63,6 +63,9 @@ public enum UIAutomation {
     /// Como pulsar el altavoz.
     public static func toggleVolume() { root?.isVolumeExpanded.toggle() }
 
+    public static var isVolumeExpanded: Bool { root?.isVolumeExpanded == true }
+    public static var isSearchFieldFocused: Bool { root?.search.isFieldFocused == true }
+
     /// Como pulsar el botón de la letra.
     public static func toggleLyrics() { root?.toggleLyrics() }
     /// Como pulsar el botón de pantalla completa de la letra, o cerrarla.

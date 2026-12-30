@@ -428,10 +428,15 @@ enum SelfTest {
         check("el scroll avanza", pageOffset > 17_000)
     }
 
+    /// Listas del sistema a la vista, de izquierda a derecha: la barra lateral es la primera y la cola, la última.
+    static var tables: [NSTableView] {
+        func tables(in view: NSView) -> [NSTableView] { (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables) }
+        return tables(in: window.contentView!).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
+
     /// Elige una fila de la barra lateral a través de su lista, sin ratón.
     static func openSection(row: Int) {
-        func table(in view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
-        table(in: window.contentView!)?.selectRowIndexes([row], byExtendingSelection: false)
+        tables.first?.selectRowIndexes([row], byExtendingSelection: false)
     }
 
     // MARK: Eventos. `y` se mide desde arriba.
@@ -483,6 +488,11 @@ enum SelfTest {
             windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
         )
     }
+
+    static var escapeEvent: NSEvent { keyEvent("\u{1B}", code: 53, modifiers: [])! }
+
+    /// Por la app y no por la ventana, como una pulsación de verdad: así pasa antes por los atajos.
+    static func escape() { NSApp.sendEvent(escapeEvent) }
 
     static func key(_ characters: String, code: UInt16) {
         if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }

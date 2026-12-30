@@ -15,7 +15,7 @@ public struct RootView: View {
     /// - Parameters:
     ///   - source: de dónde salen los datos.
     ///   - initialRoute: sección con la que se abre la ventana.
-    ///   - player: lo que suena. Sin él, o mientras no tenga nada, la barra del reproductor no se muestra.
+    ///   - player: lo que suena. Sin él no hay barra del reproductor; con él está siempre, aunque no suene nada.
     ///   - search: el buscador. Sin él, la página Buscar solo tiene las categorías.
     ///   - showsDebugPanel: abre también la ventana del panel de rendimiento.
     public init(source: any PageSource, initialRoute: Route = .home, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, showsDebugPanel: Bool = false) {
@@ -63,6 +63,7 @@ public struct RootView: View {
             }
         }
         .modifier(LibraryDialogs(root: root))
+        .background { EscapeKey(root: root) }
         .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)

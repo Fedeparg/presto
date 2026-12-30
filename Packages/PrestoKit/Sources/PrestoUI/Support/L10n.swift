@@ -50,6 +50,8 @@ enum L10n: String, CaseIterable {
     case queueEmpty = "queue.empty"
     case clearQueue = "queue.clear"
     case removeFromQueue = "queue.remove"
+    case moveUp = "queue.moveUp"
+    case moveDown = "queue.moveDown"
 
     case lyricsUnavailable = "lyrics.unavailable"
     case lyricsFailed = "lyrics.failed"
@@ -57,6 +59,15 @@ enum L10n: String, CaseIterable {
     case writtenBy = "lyrics.writtenBy"
     case fullScreenLyrics = "lyrics.fullScreen"
     case closeFullScreen = "lyrics.closeFullScreen"
+
+    /// Lo que solo dice VoiceOver.
+    case on = "accessibility.on"
+    case off = "accessibility.off"
+    case repeatAll = "accessibility.repeatAll"
+    case repeatOne = "accessibility.repeatOne"
+    case nothingPlaying = "accessibility.nothingPlaying"
+    /// Lleva el tiempo transcurrido y la duración.
+    case positionOf = "accessibility.positionOf"
 
     case loading = "status.loading"
     case loadFailed = "status.loadFailed"
@@ -131,4 +142,7 @@ enum L10n: String, CaseIterable {
 
     /// Textos con un hueco (`%@`).
     func text(_ argument: String) -> String { String(format: text, argument) }
+
+    /// Textos con dos huecos (`%1$@`, `%2$@`).
+    func text(_ first: String, _ second: String) -> String { String(format: text, first, second) }
 }
