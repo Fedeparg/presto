@@ -1,0 +1,131 @@
+{
+ "data": [
+  {
+   "id": "1",
+   "type": "groupings",
+   "attributes": {
+    "name": "Página inventada"
+   },
+   "relationships": {
+    "tabs": {
+     "data": [
+      {
+       "id": "t",
+       "type": "editorial-elements",
+       "attributes": {
+        "editorialElementKind": "382"
+       },
+       "relationships": {
+        "children": {
+         "data": [
+          {
+           "id": "e1",
+           "type": "editorial-elements",
+           "attributes": {
+            "editorialElementKind": "9999",
+            "name": "Clase del futuro"
+           },
+           "relationships": {
+            "contents": {
+             "data": [
+              {
+               "id": "9100001",
+               "type": "albums",
+               "attributes": {
+                "name": "Álbum inventado 1",
+                "artistName": "Artista inventado 1",
+                "artwork": {
+                 "url": "https://example.com/1/{w}x{h}bb.jpg",
+                 "width": 1000,
+                 "height": 1000
+                },
+                "playParams": {
+                 "id": "9100001",
+                 "kind": "album"
+                }
+               }
+              }
+             ]
+            }
+           }
+          },
+          {
+           "id": "e2",
+           "type": "editorial-elements",
+           "attributes": {
+            "editorialElementKind": "326",
+            "name": "Con elementos raros"
+           },
+           "relationships": {
+            "contents": {
+             "data": [
+              {
+               "id": "x1",
+               "type": "tipo-del-futuro"
+              },
+              {
+               "type": "albums"
+              },
+              "texto",
+              {
+               "id": "9100002",
+               "type": "albums",
+               "attributes": {
+                "name": "Álbum inventado 2",
+                "artistName": "Artista inventado 2",
+                "artwork": {
+                 "url": "https://example.com/2/{w}x{h}bb.jpg",
+                 "width": 1000,
+                 "height": 1000
+                },
+                "playParams": {
+                 "id": "9100002",
+                 "kind": "album"
+                }
+               }
+              }
+             ]
+            },
+            "room": {
+             "data": []
+            }
+           }
+          },
+          {
+           "id": "e3",
+           "type": "otra-cosa"
+          },
+          {
+           "type": "editorial-elements"
+          },
+          {
+           "id": "e4",
+           "type": "editorial-elements"
+          },
+          {
+           "id": "e5",
+           "type": "editorial-elements",
+           "attributes": {
+            "editorialElementKind": "391",
+            "name": 7,
+            "links": [
+             {
+              "label": "Sin dirección"
+             },
+             {
+              "url": "https://example.com/otra"
+             },
+             null
+            ]
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

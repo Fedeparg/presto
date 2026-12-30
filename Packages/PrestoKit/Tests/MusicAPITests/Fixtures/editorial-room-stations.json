@@ -1,0 +1,139 @@
+{
+ "data": [
+  {
+   "id": "6737577917",
+   "type": "rooms",
+   "href": "/v1/editorial/es/rooms/6737577917?l=en-GB",
+   "attributes": {
+    "defaultSort": "featured",
+    "doNotFilter": false,
+    "editorialElementKind": "345",
+    "lastModifiedDate": "2025-06-13T11:10:53Z",
+    "resourceTypes": [
+     "stations"
+    ],
+    "sorts": [
+     "alphabet",
+     "releaseDate",
+     "featured"
+    ],
+    "title": "Alternative & Indie"
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/editorial/es/rooms/6737577917/contents?l=en-GB",
+     "data": [
+      {
+       "id": "ra.985484166",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.985484166?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "b9ae00",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "ffffff",
+         "textColor2": "ffffff",
+         "textColor3": "2e2c00",
+         "textColor4": "343107",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/d9/6d/ad/d96dad09-d6a0-87e4-7437-f302aeb65ead/e2dac7b6-8839-404a-92fa-47d70f0d2962.png/{w}x{h}sr.jpg",
+         "width": 4320
+        },
+        "editorialNotes": {
+         "name": "Alternative Station",
+         "short": "Apple Music Alternative",
+         "standard": "The margins to mainstream.",
+         "tagline": "Non-Stop Music"
+        },
+        "isLive": false,
+        "mediaKind": "audio",
+        "name": "Alternative Station",
+        "playParams": {
+         "format": "tracks",
+         "hasDrm": false,
+         "id": "ra.985484166",
+         "kind": "radioStation",
+         "mediaType": 0,
+         "stationHash": "CgkIBBoFhpf11QMQAg"
+        },
+        "url": "https://music.apple.com/es/station/alternative/ra.985484166?l=en-GB"
+       }
+      },
+      {
+       "id": "ra.985484187",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.985484187?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "b9ae00",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "ffffff",
+         "textColor2": "ffffff",
+         "textColor3": "2c2a00",
+         "textColor4": "2d2b01",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/0d/9c/7d/0d9c7d18-0be7-66ba-6faa-dab9bd06fe60/4d4edd42-050a-4db7-8246-e79261e4260a.png/{w}x{h}sr.jpg",
+         "width": 4320
+        },
+        "editorialNotes": {
+         "name": "Classic Alternative Station",
+         "short": "Apple Music Alternative",
+         "standard": "R.E.M., The Smiths, Pixies & more.",
+         "tagline": "Non-Stop Music"
+        },
+        "isLive": false,
+        "mediaKind": "audio",
+        "name": "Classic Alternative Station",
+        "playParams": {
+         "format": "tracks",
+         "hasDrm": false,
+         "id": "ra.985484187",
+         "kind": "radioStation",
+         "mediaType": 0,
+         "stationHash": "CgkIBBoFm5f11QMQAg"
+        },
+        "url": "https://music.apple.com/es/station/classic-alternative/ra.985484187?l=en-GB"
+       }
+      },
+      {
+       "id": "ra.1055204843",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.1055204843?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e94979",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "ffffff",
+         "textColor2": "ffffff",
+         "textColor3": "38111d",
+         "textColor4": "39121e",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/65/a1/bc/65a1bc86-41ca-e4f3-991a-8bada97f201a/9da751fc-c417-48f7-9ce1-28bde12bd665.png/{w}x{h}sr.jpg",
+         "width": 4320
+        },
+        "editorialNotes": {
+         "name": "New Wave Station",
+         "short": "Apple Music Alternative",
+         "standard": "Songs that revolutionised ’80s pop.",
+         "tagline": "Apple Music Alternative"
+        },
+        "isLive": false,
+        "mediaKind": "audio",
+        "name": "New Wave Station",
+        "playParams": {
+         "format": "tracks",
+         "hasDrm": false,
+         "id": "ra.1055204843",
+         "kind": "radioStation",
+         "mediaType": 0,
+         "stationHash": "CgkIBBoF68uU9wMQAg"
+        },
+        "url": "https://music.apple.com/es/station/new-wave/ra.1055204843?l=en-GB"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

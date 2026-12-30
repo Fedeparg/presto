@@ -1,0 +1,41 @@
+{
+ "data": [
+  {
+   "id": "ra.u-00000000000000000000000000000000",
+   "type": "stations",
+   "href": "/v1/catalog/es/stations/ra.u-00000000000000000000000000000000?l=en-GB",
+   "attributes": {
+    "name": "Emisora personal inventada",
+    "artwork": {
+     "url": "https://example.com/ra.u-00000000000000000000000000000000/{w}x{h}bb.jpg",
+     "width": 1000,
+     "height": 1000
+    },
+    "isLive": false,
+    "kind": "user",
+    "mediaKind": "audio",
+    "requiresSubscription": true,
+    "playParams": {
+     "id": "ra.u-00000000000000000000000000000000",
+     "kind": "radioStation",
+     "format": "tracks",
+     "stationHash": "inventado",
+     "hasDrm": false,
+     "mediaType": 0
+    }
+   }
+  }
+ ],
+ "meta": {
+  "filters": {
+   "identity": {
+    "personal": [
+     {
+      "id": "ra.u-00000000000000000000000000000000",
+      "type": "stations"
+     }
+    ]
+   }
+  }
+ }
+}

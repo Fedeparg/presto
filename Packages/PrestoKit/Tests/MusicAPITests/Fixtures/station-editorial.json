@@ -1,0 +1,102 @@
+{
+ "data": [
+  {
+   "id": "ra.985484166",
+   "type": "stations",
+   "href": "/v1/catalog/es/stations/ra.985484166?l=en-GB",
+   "attributes": {
+    "artwork": {
+     "bgColor": "b9ae00",
+     "hasP3": false,
+     "height": 1080,
+     "textColor1": "ffffff",
+     "textColor2": "ffffff",
+     "textColor3": "2e2c00",
+     "textColor4": "343107",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/d9/6d/ad/d96dad09-d6a0-87e4-7437-f302aeb65ead/e2dac7b6-8839-404a-92fa-47d70f0d2962.png/{w}x{h}sr.jpg",
+     "width": 4320
+    },
+    "editorialArtwork": {
+     "subscriptionCover": {
+      "bgColor": "b9ae00",
+      "hasP3": false,
+      "height": 1080,
+      "textColor1": "ffffff",
+      "textColor2": "ffffff",
+      "textColor3": "2e2c00",
+      "textColor4": "343107",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/d9/6d/ad/d96dad09-d6a0-87e4-7437-f302aeb65ead/e2dac7b6-8839-404a-92fa-47d70f0d2962.png/{w}x{h}sr.jpg",
+      "width": 4320
+     },
+     "subscriptionHero": {
+      "bgColor": "bdb40d",
+      "hasP3": true,
+      "height": 1080,
+      "textColor1": "0a0900",
+      "textColor2": "0c0b00",
+      "textColor3": "2d2b03",
+      "textColor4": "2f2d02",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/92/1a/9c/921a9c64-6e39-1a26-a9a5-d7fcefeffdb9/19a88ef8-eff1-4dcb-85d3-aaeeb2f7e076.png/{w}x{h}sr.jpg",
+      "width": 4320
+     },
+     "superHeroTall": {
+      "bgColor": "a09909",
+      "hasP3": true,
+      "height": 2240,
+      "imageTraits": [
+       "hasTitle"
+      ],
+      "textColor1": "0a0900",
+      "textColor2": "12120b",
+      "textColor3": "282602",
+      "textColor4": "2e2d0b",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/5b/7b/8f/5b7b8f23-8e70-7efe-bc93-57f0f9111968/57c16663-fab9-4bdd-b498-f8896056b9cb.png/{w}x{h}sr.jpg",
+      "width": 1680
+     },
+     "superHeroWide": {
+      "bgColor": "b8b00b",
+      "hasP3": true,
+      "height": 1800,
+      "textColor1": "0a0900",
+      "textColor2": "0c0b00",
+      "textColor3": "2d2b02",
+      "textColor4": "2e2c03",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/04/4b/4c/044b4c6a-eef5-f59e-37fb-befaa7d33c7b/504521c8-9406-4b6c-9d94-aa2c9f74c46b.png/{w}x{h}sr.jpg",
+      "width": 4320
+     }
+    },
+    "editorialNotes": {
+     "name": "Alternative Station",
+     "short": "Apple Music Alternative",
+     "standard": "The margins to mainstream.",
+     "tagline": "Non-Stop Music"
+    },
+    "isLive": false,
+    "kind": "editorial",
+    "mediaKind": "audio",
+    "name": "Alternative Station",
+    "playParams": {
+     "format": "tracks",
+     "hasDrm": false,
+     "id": "ra.985484166",
+     "kind": "radioStation",
+     "mediaType": 0,
+     "stationHash": "CgkIBBoFhpf11QMQAg"
+    },
+    "radioUrl": "itsradio://music.apple.com/es/station/ra.985484166?l=en-GB",
+    "requiresSubscription": true,
+    "url": "https://music.apple.com/es/station/alternative/ra.985484166?l=en-GB"
+   },
+   "relationships": {
+    "events": {
+     "href": "/v1/catalog/es/stations/ra.985484166/events?l=en-GB",
+     "data": []
+    },
+    "radio-show": {
+     "href": "/v1/catalog/es/stations/ra.985484166/radio-show?l=en-GB",
+     "data": []
+    }
+   }
+  }
+ ]
+}

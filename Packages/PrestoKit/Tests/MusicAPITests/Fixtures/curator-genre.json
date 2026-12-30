@@ -1,0 +1,61 @@
+{
+ "data": [
+  {
+   "id": "988984973",
+   "type": "apple-curators",
+   "href": "/v1/catalog/es/apple-curators/988984973?l=en-GB",
+   "attributes": {
+    "artwork": {
+     "bgColor": "e46689",
+     "hasP3": true,
+     "height": 1080,
+     "textColor1": "060204",
+     "textColor2": "160a0d",
+     "textColor3": "33161e",
+     "textColor4": "3f1c26",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/32/03/64/3203643b-e686-efb6-1e14-8c197187389c/5e9d3bb3-1768-4a37-81c6-b1a8cdf2a0fc.png/{w}x{h}bb.jpg",
+     "width": 1080
+    },
+    "editorialNotes": {
+     "short": "The hottest Spanish-language tracks from every latitude.",
+     "standard": "Think of Latin pop as existing in two even playing fields: music that’s as good as, and almost indistinguishable from, anything you’d hear on the Top 40 radio…"
+    },
+    "kind": "Genre",
+    "name": "Apple Music Spanish Pop",
+    "shortName": "Spanish Pop",
+    "url": "https://music.apple.com/es/curator/apple-music-spanish-pop/988984973?l=en-GB"
+   },
+   "relationships": {
+    "grouping": {
+     "href": "/v1/catalog/es/apple-curators/988984973/grouping?l=en-GB",
+     "data": [
+      {
+       "id": "172112",
+       "type": "groupings",
+       "href": "/v1/editorial/es/groupings/172112?l=en-GB",
+       "attributes": {
+        "genreNames": [],
+        "name": "Spanish Pop"
+       },
+       "relationships": {
+        "tabs": {
+         "href": "/v1/editorial/es/groupings/172112/tabs?l=en-GB",
+         "data": [
+          {
+           "id": "default",
+           "type": "editorial-elements",
+           "attributes": {
+            "doNotFilter": false,
+            "editorialElementKind": "382"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,105 @@
+{
+ "data": [
+  {
+   "id": "0-inventada",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/0-inventada?l=en-GB",
+   "attributes": {
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2030-01-01T00:00:00Z",
+    "resourceTypes": [
+     "albums",
+     "stations",
+     "playlists"
+    ],
+    "title": {
+     "stringForDisplay": "Escuchado hace poco"
+    },
+    "version": 2
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/0-inventada/contents?l=en-GB",
+     "data": [
+      {
+       "id": "l.inventado1",
+       "type": "library-albums",
+       "attributes": {
+        "name": "Álbum inventado 1",
+        "artistName": "Artista inventado 1",
+        "artwork": {
+         "url": "https://example.com/1/{w}x{h}bb.jpg",
+         "width": 1000,
+         "height": 1000
+        },
+        "playParams": {
+         "id": "l.inventado1",
+         "kind": "album",
+         "isLibrary": true
+        }
+       }
+      },
+      {
+       "id": "9100002",
+       "type": "albums",
+       "attributes": {
+        "name": "Álbum inventado 2",
+        "artistName": "Artista inventado 2",
+        "artwork": {
+         "url": "https://example.com/2/{w}x{h}bb.jpg",
+         "width": 1000,
+         "height": 1000
+        },
+        "playParams": {
+         "id": "9100002",
+         "kind": "album"
+        }
+       }
+      },
+      {
+       "id": "ra.9000001",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.9000001?l=en-GB",
+       "attributes": {
+        "name": "Emisora inventada",
+        "artwork": {
+         "url": "https://example.com/ra.9000001/{w}x{h}bb.jpg",
+         "width": 1000,
+         "height": 1000
+        },
+        "isLive": false,
+        "kind": "artistSeeded",
+        "mediaKind": "audio",
+        "requiresSubscription": true,
+        "playParams": {
+         "id": "ra.9000001",
+         "kind": "radioStation",
+         "format": "tracks",
+         "stationHash": "inventado",
+         "hasDrm": false,
+         "mediaType": 0
+        }
+       }
+      },
+      {
+       "id": "p.inventada1",
+       "type": "library-playlists",
+       "attributes": {
+        "name": "Playlist inventada",
+        "canEdit": true,
+        "playParams": {
+         "id": "p.inventada1",
+         "kind": "playlist",
+         "isLibrary": true
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "meta": {}
+}

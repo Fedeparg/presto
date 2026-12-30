@@ -1,0 +1,37 @@
+{
+ "data": [
+  {
+   "id": "ra.1488408568",
+   "type": "stations",
+   "href": "/v1/catalog/es/stations/ra.1488408568?l=en-GB",
+   "attributes": {
+    "artwork": {
+     "bgColor": "e08e27",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "0f0802",
+     "textColor2": "1d1003",
+     "textColor3": "392309",
+     "textColor4": "44290a",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/a6/6e/bf/a66ebf79-5008-8948-b352-a790fc87446b/19UM1IM04638.rgb.jpg/{w}x{h}AM.RSSB04.jpg",
+     "width": 3000
+    },
+    "isLive": false,
+    "kind": "songSeeded",
+    "mediaKind": "audio",
+    "name": "Blinding Lights Station",
+    "playParams": {
+     "format": "tracks",
+     "hasDrm": false,
+     "id": "ra.1488408568",
+     "kind": "radioStation",
+     "mediaType": 0,
+     "stationHash": "CgkIARoF-J_dxQUQAQ"
+    },
+    "radioUrl": "itsradio://music.apple.com/es/station/ra.1488408568?l=en-GB",
+    "requiresSubscription": true,
+    "url": "https://music.apple.com/es/station/blinding-lights-station/ra.1488408568?l=en-GB"
+   }
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "data": [
+  {
+   "id": "9200001",
+   "type": "artists",
+   "href": "/v1/catalog/es/artists/9200001?l=en-GB",
+   "attributes": {
+    "name": "Artista inventado",
+    "genreNames": [
+     "Pop"
+    ],
+    "artwork": {
+     "url": "https://example.com/a/{w}x{h}bb.jpg",
+     "width": 1000,
+     "height": 1000
+    },
+    "url": "https://example.com/artist/9200001"
+   },
+   "relationships": {
+    "albums": {
+     "href": "/v1/catalog/es/artists/9200001/albums?l=en-GB",
+     "data": [
+      {
+       "id": "9100001",
+       "type": "albums"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
