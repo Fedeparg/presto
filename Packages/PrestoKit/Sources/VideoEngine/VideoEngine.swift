@@ -94,7 +94,7 @@ public final class VideoEngine: NSObject, VideoPlaying {
         guard !isClosed else { return }
         // MusicKit JS se queda con los tokens con los que se configura. Para darle otros se carga la página otra vez
         // en esta misma vista: ni otra vista ni otro almacén, que para Apple sería otro dispositivo.
-        if let pageSession, pageSession != session { loadPage() }
+        if status.phase.losesPage || pageSession.map({ $0 != session }) == true { loadPage() }
         pageSession = session
         update(VideoStatus())
         startWatchdog()
@@ -206,6 +206,17 @@ extension VideoEngine: WKNavigationDelegate, WKUIDelegate {
         guard !isClosed else { return }
         isReady = false
         update(status.applying(.failure(.crashed)))
+    }
+}
+
+extension VideoStatus.Phase {
+    /// Tras estos fallos la página no sirve para otro intento: puede faltarle la biblioteca de Apple, que solo se
+    /// pide al cargarla, o haberse quedado sin sesión. Con los demás sigue valiendo.
+    fileprivate var losesPage: Bool {
+        switch self {
+        case .failed(.crashed), .failed(.network), .failed(.timeout), .failed(.unauthorized): true
+        default: false
+        }
     }
 }
 

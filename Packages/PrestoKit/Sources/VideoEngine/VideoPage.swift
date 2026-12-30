@@ -3,24 +3,28 @@ import Foundation
 /// La página que se carga en la vista web: el hueco del vídeo, el MusicKit JS de Apple tal como lo sirve Apple y
 /// un puente propio que recibe órdenes y manda avisos.
 public struct VideoPage: Sendable {
-    /// Etiqueta `<script>` que trae MusicKit.
-    let library: String
+    /// Etiqueta `<script>` que trae MusicKit. Se pide con cada carga de la página.
+    private let library: @Sendable () -> String
     let baseURL: URL
 
     /// La de verdad. MusicKit JS se pide siempre a Apple: su licencia no deja copiarlo en la app.
     /// El origen es el de la web de Apple Music, que es para quien vale el token de la app.
     public static let apple = VideoPage(
-        library: #"<script src="https://js-cdn.music.apple.com/musickit/v3/musickit.js" async onerror="presto.fail('SCRIPT')"></script>"#,
+        library: { #"<script src="https://js-cdn.music.apple.com/musickit/v3/musickit.js" async onerror="presto.fail('SCRIPT')"></script>"# },
         baseURL: URL(string: "https://music.apple.com/")!
     )
 
     /// Para las pruebas: el mismo puente con un MusicKit de mentira, sin red.
     init(fakeLibrary script: String) {
-        library = "<script>\(script)</script>"
-        baseURL = URL(string: "about:blank")!
+        self.init { "<script>\(script)</script>" }
     }
 
-    private init(library: String, baseURL: URL) {
+    /// Para las pruebas: la etiqueta entera, que puede cambiar de una carga a otra.
+    init(fakeTag library: @escaping @Sendable () -> String) {
+        self.init(library: library, baseURL: URL(string: "about:blank")!)
+    }
+
+    private init(library: @escaping @Sendable () -> String, baseURL: URL) {
         self.library = library
         self.baseURL = baseURL
     }
@@ -33,7 +37,7 @@ public struct VideoPage: Sendable {
         #apple-music-video-container,video{width:100%;height:100%}
         video{object-fit:contain}
         </style><script>const pageNumber = \(number);\(Self.bridge)</script></head>
-        <body><div id="apple-music-video-container"></div>\(library)</body></html>
+        <body><div id="apple-music-video-container"></div>\(library())</body></html>
         """
     }
 

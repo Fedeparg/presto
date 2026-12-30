@@ -3,11 +3,11 @@ import MusicAPI
 import PrestoUI
 import Store
 import Testing
-import VideoEngine
 
 @testable import AppCore
 @testable import Engine
 @testable import EngineTestSupport
+@testable import VideoEngine
 
 /// Motor de vídeo de mentira: apunta lo que se le pide y cuenta lo que la prueba le diga.
 @MainActor
@@ -24,6 +24,85 @@ private final class FakeVideo: VideoPlaying {
     func close() { log.append("close") }
     func say(_ phase: VideoStatus.Phase, at position: Double = 0) { onChange?(VideoStatus(phase: phase, position: position, duration: 200)) }
     var loads: [String] { log.filter { $0.hasPrefix("load") } }
+}
+
+/// Con el motor de verdad y su vista web, y un MusicKit de mentira en la página. Sin red ni cuenta.
+@MainActor
+@Suite("Abrir vídeos con el motor de verdad", .serialized)
+struct VideoCoordinatorEngineTests {
+    /// Solo acepta el token «nuevo».
+    private nonisolated static let library = """
+    <script>
+    const listeners = {}, music = {
+      playbackState: 0, currentPlaybackTime: 0, currentPlaybackDuration: 200, volume: 1,
+      addEventListener(name, f) { listeners[name] = f },
+      async me() {},
+      async setQueue() { if (this.musicUserToken !== 'nuevo') throw {reason: 'AUTHORIZATION_ERROR'} },
+      async play() { this.playbackState = 2; listeners.playbackStateDidChange() }
+    };
+    window.MusicKit = {async configure() { return music }};
+    </script>
+    """
+    private nonisolated static let missingLibrary = #"<script src="presto-sin-red://musickit.js" async onerror="presto.fail('SCRIPT')"></script>"#
+
+    @MainActor private final class Rig {
+        let videos: VideoCoordinator
+
+        init(tag: @escaping @Sendable () -> String, session: @escaping VideoCoordinator.SessionProvider) {
+            let store = LocalStore.inMemory(), backend = FakeBackend(), made = Shared<[VideoEngine]>([])
+            videos = VideoCoordinator(
+                player: PlayerCoordinator { PlayerEngine(backend: backend) }, access: makeAccess(StubServer { _, _ in .init() }, store: store), session: session,
+                makeEngine: {
+                    let engine = VideoEngine(page: VideoPage(fakeTag: tag))
+                    made.withLock { $0.append(engine) }
+                    return engine
+                }
+            )
+            self.made = made
+        }
+
+        private let made: Shared<[VideoEngine]>
+        var engine: VideoEngine? { made.withLock { $0.last } }
+        var count: Int { made.withLock { $0.count } }
+    }
+
+    private func wait(_ what: Comment, until condition: () -> Bool) async {
+        let limit = ContinuousClock.now + .seconds(12)
+        while !condition(), ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(condition(), what)
+    }
+
+    @Test("El token caduca con la ventana abierta: se pide otro y el vídeo suena, con el mismo motor")
+    func expiredToken() async {
+        let rig = Rig(tag: { Self.library }) { VideoSession(developerToken: "app", userToken: $0 ? "nuevo" : "viejo", storefront: "es") }
+        rig.videos.open(VideoItem(id: "42", title: "Vídeo"))
+        await wait("suena") { rig.videos.video.phase == .playing }
+        #expect(rig.count == 1)
+        rig.videos.video.actions.close()
+    }
+
+    /// Lo que tarda la cuenta en contestar lo decide la prueba.
+    @Test("Si la biblioteca falla mientras se pide la sesión, se dice que no hay conexión; y «Reintentar» funciona cuando vuelve")
+    func failsWhileAskingForTheSession() async {
+        let isUp = Shared(false), (answers, answer) = AsyncStream<Void>.makeStream()
+        let rig = Rig(tag: { isUp.withLock { $0 } ? Self.library : Self.missingLibrary }) { _ in
+            for await _ in answers { break }
+            return VideoSession(developerToken: "app", userToken: "nuevo", storefront: "es")
+        }
+        rig.videos.open(VideoItem(id: "42", title: "Vídeo"))
+        await wait("la biblioteca falla antes de que haya sesión") { rig.engine?.status.phase == .failed(.network) }
+        #expect(rig.videos.video.phase == .loading)
+        answer.yield()
+        let message = Strings.text("error.offline")
+        await wait("lo dice sin agotar la espera") { rig.videos.video.phase == .failed(message: message) }
+
+        isUp.withLock { $0 = true }
+        rig.videos.video.actions.retry()
+        answer.yield()
+        await wait("suena") { rig.videos.video.phase == .playing }
+        #expect(rig.count == 1)
+        rig.videos.video.actions.close()
+    }
 }
 
 @MainActor

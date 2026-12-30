@@ -1,3 +1,4 @@
+import Synchronization
 import Testing
 import WebKit
 @testable import VideoEngine
@@ -7,7 +8,7 @@ import WebKit
 @Suite("Motor de vídeo con una página de mentira", .serialized)
 struct VideoEngineTests {
     /// Reproduce con un reloj propio y apunta lo que se le pide.
-    private static let fakeLibrary = """
+    private nonisolated static let fakeLibrary = """
     window.calls = [];
     const listeners = {};
     const emit = (name, e) => (listeners[name] || []).forEach(f => f(e || {}));
@@ -115,6 +116,47 @@ struct VideoEngineTests {
         engine.load(id: "2", session: VideoSession(developerToken: "app", userToken: "other", storefront: "us"), volume: 1)
         await wait("suena el segundo") { engine.status.phase == .playing }
         #expect(await calls(engine).prefix(4) == ["configure app us", "token other", "me", "queue 2"])
+        engine.close()
+    }
+
+    /// Una biblioteca que no se descarga hasta que vuelve la red.
+    private final class Network: Sendable {
+        let isUp = Mutex(false)
+        let downloads = Mutex(0)
+
+        var page: VideoPage {
+            VideoPage { [self] in
+                downloads.withLock { $0 += 1 }
+                return isUp.withLock { $0 } ? "<script>\(VideoEngineTests.fakeLibrary)</script>" : #"<script src="presto-sin-red://musickit.js" async onerror="presto.fail('SCRIPT')"></script>"#
+            }
+        }
+    }
+
+    @Test("Sin red falla en el acto, y al volver, «Reintentar» pide otra vez la biblioteca")
+    func downloadsAgain() async {
+        let network = Network()
+        let engine = VideoEngine(page: network.page)
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("dice que no hay red") { engine.status.phase == .failed(.network) }
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("sigue sin haberla") { engine.status.phase == .failed(.network) }
+        network.isUp.withLock { $0 = true }
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena") { engine.status.phase == .playing }
+        #expect(network.downloads.withLock { $0 } == 3)
+        engine.close()
+    }
+
+    @Test("Tras un fallo que no es de la página, se sigue con la misma")
+    func keepsThePage() async {
+        let network = Network()
+        network.isUp.withLock { $0 = true }
+        let engine = VideoEngine(page: network.page)
+        engine.load(id: "busy", session: session, volume: 1)
+        await wait("suena en otros dispositivos") { engine.status.phase == .failed(.deviceLimit) }
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena") { engine.status.phase == .playing }
+        #expect(network.downloads.withLock { $0 } == 1)
         engine.close()
     }
 
