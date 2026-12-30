@@ -111,6 +111,7 @@ private struct ShelfScroller<Content: View>: View {
         .frame(height: height)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, offset in
             page.shelfOffsets[shelf.id] = offset
+            MotionSettings.shared.scrolled()
         }
         .onScrollGeometryChange(for: Edges.self) { geometry in
             Edges(canGoLeft: geometry.contentOffset.x > 1, canGoRight: geometry.contentOffset.x < geometry.contentSize.width - geometry.containerSize.width - 1)

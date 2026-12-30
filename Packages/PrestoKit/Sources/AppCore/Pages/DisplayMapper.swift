@@ -12,15 +12,24 @@ enum DisplayMapper {
         return ArtworkSpec(urlTemplate: artwork.urlTemplate, width: artwork.width, height: artwork.height, backgroundHex: artwork.bgColor)
     }
 
+    /// Dónde buscar su carátula en movimiento. Lo de la biblioteca, si está en el catálogo.
+    private static func motion(_ album: Album) -> MotionSource? {
+        MotionSource(.album, catalogID: album.type.isLibrary ? album.catalog?.data.first?.id ?? album.playParams?.catalogId : album.id)
+    }
+
+    private static func motion(_ playlist: Playlist) -> MotionSource? {
+        MotionSource(.playlist, catalogID: playlist.type.isLibrary ? playlist.catalog?.data.first?.id ?? playlist.playParams?.globalId : playlist.id)
+    }
+
     /// Tarjeta de un recurso. `nil` para lo que no se sabe pintar.
     static func card(_ resource: Resource) -> MediaCard? {
         switch resource {
         case .album(let album):
             guard !album.isReference else { return nil }
-            return MediaCard(id: album.id, title: album.name, subtitle: album.artistName.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.contentRating == .explicit, route: .album(id: album.id, library: album.type.isLibrary))
+            return MediaCard(id: album.id, title: album.name, subtitle: album.artistName.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.contentRating == .explicit, route: .album(id: album.id, library: album.type.isLibrary), motion: motion(album))
         case .playlist(let playlist):
             guard !playlist.isReference else { return nil }
-            return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary), motion: MotionSource(mix: playlist.type.isLibrary ? playlist.playParams?.globalId : playlist.id))
+            return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary), motion: motion(playlist))
         case .station(let station):
             guard !station.isReference else { return nil }
             return MediaCard(id: station.id, title: station.name, subtitle: subtitle(of: station), artwork: artwork(station.artwork), isExplicit: station.contentRating == .explicit, route: .station(id: station.id), playable: .station(id: station.id, isLive: station.playback == .live))
@@ -124,7 +133,7 @@ enum DisplayMapper {
             artwork: artwork(album.artwork ?? catalog?.artwork),
             description: plainText((album.editorialNotes ?? catalog?.editorialNotes).flatMap { $0.short ?? $0.standard }),
             footnote: albumFootnote(album, rows: rows),
-            motion: MotionSource(.album, catalogID: album.type.isLibrary ? catalog?.id ?? album.playParams?.catalogId : album.id)
+            motion: motion(album)
         )
         return .detail(header, tracks: rows, more: shelves(album.views, order: album.viewOrder) { .albumView(id: album.id, view: $0) })
     }
@@ -148,7 +157,7 @@ enum DisplayMapper {
             artwork: artwork(playlist.artwork ?? catalog?.artwork),
             description: plainText(notes.flatMap { $0.short ?? $0.standard }),
             footnote: footnote(rows),
-            motion: MotionSource(.playlist, catalogID: playlist.type.isLibrary ? catalog?.id ?? playlist.playParams?.globalId : playlist.id)
+            motion: motion(playlist)
         )
         return .detail(header, tracks: rows, more: shelves(playlist.views, order: playlist.viewOrder) { .playlistView(id: playlist.id, view: $0) })
     }

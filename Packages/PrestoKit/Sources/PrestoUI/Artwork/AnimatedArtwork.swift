@@ -53,7 +53,16 @@ private struct AnimatedArtwork: ViewModifier {
                         .accessibilityHidden(true)
                 }
             }
-            .onScrollVisibilityChange(threshold: 0.1) { isOnScreen = $0 }
+            .background(alignment: .bottom) {
+                // El sistema no cuenta como visible lo que queda en el margen que la página reserva
+                // para la barra del reproductor, aunque se vea. Esta zona, que sube ese mismo
+                // margen por encima de la carátula, sí se cuenta en cuanto la carátula asoma.
+                Color.clear
+                    .frame(width: size.width, height: size.height + PageLayout.playerClearance)
+                    .onScrollVisibilityChange(threshold: 0.1) { isOnScreen = $0 }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .onChange(of: source) { motion.reset() }
             .task(id: Trigger(source: source, plan: plan, turn: motion.turn)) { await follow(plan) }
             .onDisappear { motion.reset() }

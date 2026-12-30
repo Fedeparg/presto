@@ -9,9 +9,17 @@ import Observation
 public final class MotionSettings {
     public static let shared = MotionSettings()
 
-    /// Salvaguarda contra una página con decenas de vídeos: en Inicio se ven cuatro o cinco mezclas.
+    /// Tope de seguridad, no de diseño: se mueven todas las carátulas a la vista. En una cuadrícula a
+    /// pantalla completa se ven 24 en un portátil de 14 pulgadas y 66 en un monitor de 2560×1440.
     /// Las que no caben se quedan con la carátula fija y hacen cola hasta que haya sitio.
-    static let maximumVideos = 8
+    nonisolated static let defaultMaximumVideos = 72
+    /// Para medir con otro: `PRESTO_MOTION_MAXIMUM=8`.
+    let maximumVideos: Int
+
+    /// Desplazándose no arranca ninguna hasta que lleva este tiempo quieto.
+    static let settling: Duration = .milliseconds(200)
+    /// Entre el arranque de una y el de la siguiente, para que no aparezcan todas de golpe.
+    static let stagger: Duration = .milliseconds(60)
 
     /// `PRESTO_ANIMATED_ARTWORK=0` las apaga del todo: ni se pregunta a Apple si existen.
     public let isEnabled: Bool
@@ -32,6 +40,9 @@ public final class MotionSettings {
     /// Quienes se han quedado sin sitio, por orden de llegada. Dejar de verse los saca de la cola.
     @ObservationIgnored private var waiting: [Waiting] = []
 
+    @ObservationIgnored private var lastScroll: ContinuousClock.Instant?
+    @ObservationIgnored private var lastStart: ContinuousClock.Instant?
+
     private struct Waiting { weak var player: MotionPlayer? }
 
     /// El aviso de energía se escucha aquí, y no en las carátulas, para que valga también el que
@@ -42,6 +53,7 @@ public final class MotionSettings {
     ) {
         isEnabled = Self.isEnabled(environment)
         brake = MotionBrake(environment)
+        maximumVideos = environment["PRESTO_MOTION_MAXIMUM"].flatMap(Int.init) ?? Self.defaultMaximumVideos
         self.memoryPause = memoryPause
         self.readLowPower = readLowPower
         isLowPower = readLowPower()
@@ -60,7 +72,7 @@ public final class MotionSettings {
     /// Tanto quien lo recibe como quien espera tiene que irse con `leave`.
     func claim(_ player: MotionPlayer) -> Bool {
         if players.contains(where: { $0 === player }) { return true }
-        guard players.count < Self.maximumVideos else {
+        guard players.count < maximumVideos else {
             // Quien ya esperaba conserva su puesto.
             if !waiting.contains(where: { $0.player === player }) { waiting.append(Waiting(player: player)) }
             return false
@@ -78,6 +90,31 @@ public final class MotionSettings {
         guard !waiting.isEmpty, let next = waiting.removeFirst().player else { return }
         players.append(next)
         next.gotPlace()
+    }
+
+    // MARK: Ritmo
+
+    /// La página o una de sus filas se ha movido.
+    func scrolled() { lastScroll = .now }
+
+    /// Espera a que el desplazamiento se calme.
+    func settled() async {
+        while let lastScroll, !Task.isCancelled {
+            let end = lastScroll + Self.settling
+            guard end > .now else { return }
+            try? await Task.sleep(until: end)
+        }
+    }
+
+    /// Espera su turno para arrancar: el primero no espera y cada uno sale un poco después del anterior.
+    func turnToStart() async {
+        try? await Task.sleep(until: nextTurn(after: .now))
+    }
+
+    func nextTurn(after now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        let turn = max(now, lastStart.map { $0 + Self.stagger } ?? now)
+        lastStart = turn
+        return turn
     }
 
     // MARK: Memoria
@@ -104,6 +141,8 @@ public final class MotionSettings {
         /// 1 es la velocidad normal, y 0, parado.
         public var rate: Double
         public var isPlaying: Bool
+        /// Lo que se ha bajado de la red para él.
+        public var bytes: Int64
     }
 
     /// Los vídeos que hay ahora mismo, se muevan o no.

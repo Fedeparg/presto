@@ -11,15 +11,19 @@ enum PreviewMotion {
     /// La que está en una fila normal. Su vídeo mide distinto para poder reconocerlo.
     static let smallMix = mixPrefix + "fila"
     static let smallSide = 360.0
+    /// Tarjetas de álbum con vídeo: las de `album:motion-fila`, o todas con `PRESTO_PREVIEW_MOTION=all`.
+    static let cardPrefix = "motion-tarjeta-"
+    static let shelfAlbum = "motion-fila"
+    static let coversEverything = ProcessInfo.processInfo.environment["PRESTO_PREVIEW_MOTION"] == "all"
     static let tallSize = CGSize(width: 486, height: 648)
     static let seconds = 3.0
 
     static func video(for source: MotionSource) async -> URL? {
-        guard source.id == id || source.id.hasPrefix(mixPrefix) else { return nil }
+        guard source.id == id || source.id.hasPrefix(mixPrefix) || source.id.hasPrefix(cardPrefix) else { return nil }
         let size = switch source {
         case _ where source.kind == .artist: CGSize(width: 1024, height: 576)
         case _ where source.isTall: tallSize
-        case _ where source.id == smallMix: CGSize(width: smallSide, height: smallSide)
+        case _ where source.id == smallMix || source.id.hasPrefix(cardPrefix): CGSize(width: smallSide, height: smallSide)
         default: CGSize(width: 486, height: 486)
         }
         let file = FileManager.default.temporaryDirectory.appending(path: "presto-motion-\(Int(size.width))x\(Int(size.height)).mp4")

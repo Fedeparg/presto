@@ -63,6 +63,7 @@ Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app det
 | `PRESTO_ANIMATED_ARTWORK=0` | Apaga las carátulas animadas. Encendidas por defecto |
 | `PRESTO_MOTION_BRAKE=rate` | Cómo se paran las carátulas animadas al pasar a otra app: `rate` (frenan, por defecto), `fade` (fundido con la fija) o `cut` (en seco) |
 | `PRESTO_MOTION_CHECK=/ruta.json` | Con `PRESTO_ROUTE`: mide las carátulas animadas de esa página, guarda dos capturas y sale |
+| `PRESTO_MOTION_MAXIMUM=8` | Otro tope de carátulas animadas a la vez, para medir. Por defecto, 72 |
 | `PRESTO_MOTION_PLAY=1` | Con la anterior: reproduce mientras mide la canción más reciente del historial. Solo con el Mac silenciado |
 | `PRESTO_MOTION_SWITCH=1` | Con `PRESTO_MOTION_CHECK`: en vez de medir, pasa al Finder y vuelve con cada modo de frenado, minimiza y oculta, y guarda las capturas. Pone ventanas delante |
 | `PRESTO_MOTION_WAIT=60` | Con `PRESTO_MOTION_CHECK`: espera esos segundos antes de medir, para poner una canción a mano |

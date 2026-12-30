@@ -82,6 +82,10 @@ enum SelfTest {
             await MotionSelfTest.run()
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "motion-count" {
+            await MotionSelfTest.count()
+            finish()
+        }
         // Se deja un momento a las carátulas antes de medir.
         await pause(2500)
         print("Memoria de la app en reposo, en Inicio: \(Int(MemoryProbe.footprintMB())) MB")

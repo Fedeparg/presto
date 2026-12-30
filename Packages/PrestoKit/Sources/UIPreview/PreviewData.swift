@@ -33,7 +33,7 @@ enum PreviewData {
     // MARK: Tarjetas
 
     static func album(_ index: Int, library: Bool = false) -> MediaCard {
-        MediaCard(id: "album-\(index)", title: title(index), subtitle: artist(index), artwork: artwork(index), isExplicit: index % 5 == 2, route: .album(id: "\(index)", library: library))
+        MediaCard(id: "album-\(index)", title: title(index), subtitle: artist(index), artwork: artwork(index), isExplicit: index % 5 == 2, route: .album(id: "\(index)", library: library), motion: PreviewMotion.coversEverything ? MotionSource(kind: .album, id: PreviewMotion.cardPrefix + "\(index)") : nil)
     }
 
     static func artistCard(_ index: Int) -> MediaCard {
@@ -85,13 +85,17 @@ enum PreviewData {
     /// Uno de cada diez lo firman dos artistas.
     static func albumPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
+        var more = [shelf(40 + index % 7, title: "Más de \(artist(index))"), shelf(50 + index % 7, title: "También te puede gustar", seeAll: false)]
+        if id == PreviewMotion.shelfAlbum {
+            for item in more[0].items.indices { more[0].items[item].motion = MotionSource(kind: .album, id: PreviewMotion.cardPrefix + "\(item)") }
+        }
         let artists = index % 10 == 9 ? [index, index + 1] : [index]
         let signature = artists.map(artist).joined(separator: " y ")
         let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), artists: $0 == 4 ? [index, index + 1] : [index], album: id, hasArtwork: false) }
         return .detail(
             DetailHeader(title: title(index), subtitle: signature, artists: artists.map { ArtistLink(name: artist($0), route: .artist(id: "\($0)", library: false)) }, caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados", motion: MotionSource(kind: .album, id: id)),
             tracks: tracks,
-            more: [shelf(40 + index % 7, title: "Más de \(artist(index))"), shelf(50 + index % 7, title: "También te puede gustar", seeAll: false)]
+            more: more
         )
     }
 

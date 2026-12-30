@@ -127,10 +127,12 @@ enum MotionSelfTest {
         SelfTest.check("volver atrás la pone en marcha", video?.isPlaying == true)
 
         await brakes()
+        await cards()
 
         UIAutomation.select(section: .home)
-        await wait(6000) { settings.videos.count >= 3 && settings.videos.allSatisfy(\.isPlaying) }
-        SelfTest.check("en Inicio se mueven a la vez todas las mezclas a la vista (\(settings.videos.count))", settings.videos.count >= 3 && settings.videos.allSatisfy(\.isPlaying))
+        // Cuatro en la fila grande y una en la normal.
+        await wait(6000) { settings.videos.count >= 5 && settings.videos.allSatisfy(\.isPlaying) }
+        SelfTest.check("en Inicio se mueven a la vez todas las mezclas a la vista (\(settings.videos.count))", settings.videos.count == 5 && settings.videos.allSatisfy(\.isPlaying))
         await wait(4000) { settings.videos.contains { $0.size.width == PreviewMotion.smallSide && $0.isPlaying } }
         SelfTest.check("también la que está en una fila normal", settings.videos.contains { $0.size.width == PreviewMotion.smallSide && $0.isPlaying })
         await SelfTest.pause(1500)
@@ -175,6 +177,77 @@ enum MotionSelfTest {
         SelfTest.check("un aviso de memoria la suelta y no vuelve", video == nil)
         let after = await cpu(seconds: 4)
         print("  procesador tras soltarla: \(text(after)) ms por segundo")
+    }
+
+    /// Una fila de tarjetas normales, todas con vídeo: arrancan escalonadas y solo las que se ven, no
+    /// mientras la página se desplaza, y se paran al salir de la vista y con otra app delante.
+    private static func cards() async {
+        let expected = 6
+        func playing() -> Int { settings.videos.count { $0.rate == 1 } }
+        UIAutomation.open(.album(id: PreviewMotion.shelfAlbum, library: false))
+        await SelfTest.pause(1500)
+        SelfTest.check("con la fila fuera de la vista no arranca ninguna tarjeta", settings.videos.isEmpty)
+
+        // Dos segundos de ir y venir sin dejar de moverse, pasando por la fila.
+        var most = 0
+        for step in 0..<60 {
+            SelfTest.scrollPage(to: 700 + (step % 2 == 0 ? 0 : 40))
+            await SelfTest.pause(33)
+            most = max(most, settings.videos.count)
+        }
+        SelfTest.check("mientras se desplaza no arranca ninguna", most == 0)
+
+        let clock = ContinuousClock()
+        var arrivals: [ContinuousClock.Instant] = []
+        for _ in 0..<400 where arrivals.count < expected {
+            while arrivals.count < settings.videos.count { arrivals.append(clock.now) }
+            await SelfTest.pause(10)
+        }
+        await SelfTest.pause(1500)
+        SelfTest.shot("motion-fila")
+        SelfTest.check("al parar se mueven las \(expected) que se ven, y ninguna más (\(settings.videos.count))", settings.videos.count == expected && playing() == expected)
+        let spread = arrivals.first.map { $0.duration(to: arrivals.last!) / .milliseconds(1) } ?? 0
+        SelfTest.check("arrancan escalonadas (\(Int(spread)) ms de la primera a la última)", spread >= 200)
+        SelfTest.check("con la resolución más pequeña", settings.videos.allSatisfy { $0.size.width == PreviewMotion.smallSide })
+
+        settings.treatsAppAsActive = false
+        await SelfTest.pause(900)
+        SelfTest.check("con otra app delante se paran todas", settings.videos.count == expected && settings.videos.allSatisfy { $0.rate == 0 })
+        settings.treatsAppAsActive = true
+        await wait(2000) { playing() == expected }
+        SelfTest.check("y al volver siguen todas", playing() == expected)
+
+        SelfTest.scrollPage(to: 0)
+        await SelfTest.pause(500)
+        SelfTest.check("al salir de la vista se paran", playing() == 0)
+        await SelfTest.pause(2500)
+        SelfTest.check("y se sueltan", settings.videos.isEmpty)
+    }
+
+    /// Cuántas carátulas se ven a la vez en cada página y lo que cuestan si todas tienen vídeo. De aquí
+    /// sale el tope de seguridad. Con `PRESTO_SELFTEST_ONLY=motion-count`, `PRESTO_PREVIEW_MOTION=all` y
+    /// `PRESTO_MOTION_MAXIMUM=500`.
+    static func count() async {
+        settings.treatsAppAsActive = true
+        UIAutomation.ignoresOcclusion = true
+        UIAutomation.isWindowVisible = true
+        _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.cardPrefix))
+        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix))
+        decoders = Set(MemoryProbe.pids(named: "VTDecoderXPCService"))
+        for size in [CGSize(width: 1326, height: 900), CGSize(width: 1512, height: 982), CGSize(width: 2560, height: 1440)] {
+            SelfTest.window.setContentSize(size)
+            for route in [Route.home, .browse, .libraryAlbums] {
+                UIAutomation.select(section: .search)
+                await SelfTest.pause(3500)
+                let before = MemoryProbe.footprintMB()
+                UIAutomation.select(section: route)
+                await SelfTest.pause(6000)
+                let usage = await cpu(seconds: 4)
+                let frame = SelfTest.window.contentLayoutRect.size
+                print("  \(Int(frame.width))×\(Int(frame.height)) \(route.name): \(settings.videos.count) a la vista, \(settings.videos.count(where: \.isPlaying)) en marcha; app \(text(before)) → \(text(MemoryProbe.footprintMB())) MB, decodificador \(text(decoderMB)) MB, procesador \(text(usage)) ms/s")
+                SelfTest.shot("count-\(Int(size.width))-\(route.name)")
+            }
+        }
     }
 
     /// Con otra app delante: se para como diga cada modo, se suelta a los cinco segundos y al volver
