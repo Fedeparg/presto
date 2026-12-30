@@ -275,4 +275,20 @@ struct FirstRunLiveTests {
         try await rig.library.verifyAccount()
         #expect(rig.model.step == nil)
     }
+
+    /// Lo que quedó a medias con la sesión anterior no se enseña en la siguiente.
+    @Test func alCerrarseLaSesiónSeOlvidaLaSincronizaciónEnPausa() async throws {
+        let rig = Rig()
+        rig.music.intercept { request, _ in
+            if request.contains("/songs"), request.contains("offset=100") { throw MusicAPIError.transport(URLError(.networkConnectionLost)) }
+            return nil
+        }
+        await #expect(throws: (any Error).self) { try await rig.library.sync() }
+        #expect(await eventually { rig.model.sync == .paused })
+
+        rig.tokens.note("uno")
+        rig.tokens.noteClosed()
+        #expect(await eventually { rig.model.step == .noSession })
+        #expect(rig.library.syncStatus == nil && rig.model.sync == nil)
+    }
 }

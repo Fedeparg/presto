@@ -202,6 +202,8 @@ final class LibraryService {
                 Metrics.event("library.account", "closed")
                 await willForgetAccount?(.closed)
                 try? await synchronizer.forgetAccount()
+                // Una lectura en pausa era de la sesión que se ha cerrado.
+                syncStatus = nil
                 await didForgetAccount?(.closed)
                 // Olvidar tarda: si mientras tanto ha vuelto a haber sesión, el aviso ya no vale.
                 if tokens.isClosed { onSession?(.closed) }
