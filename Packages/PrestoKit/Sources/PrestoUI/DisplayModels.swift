@@ -38,6 +38,13 @@ public enum Route: Hashable, Sendable, Codable {
     case shelf(id: String, title: String)
 }
 
+/// Lo que suena al pulsar algo que no abre página.
+public indirect enum Playable: Hashable, Sendable {
+    case track(TrackRow)
+    /// `isLive`: emisión en directo, sin cola ni posición.
+    case station(id: String, isLive: Bool)
+}
+
 /// Tarjeta con carátula: álbum, playlist, artista, emisora…
 public struct MediaCard: Identifiable, Hashable, Sendable {
     public enum Shape: Hashable, Sendable { case square, circle }
@@ -50,8 +57,12 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     public var isExplicit: Bool
     /// Adónde lleva el clic. `nil` si la tarjeta no navega.
     public var route: Route?
+    /// Lo que suena si es una canción o una emisora.
+    public var playable: Playable?
+    /// Antetítulo de una tarjeta destacada, p. ej. «PLAYLIST ACTUALIZADA».
+    public var badge: String?
 
-    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil) {
+    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -59,6 +70,8 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
         self.shape = shape
         self.isExplicit = isExplicit
         self.route = route
+        self.playable = playable
+        self.badge = badge
     }
 }
 
