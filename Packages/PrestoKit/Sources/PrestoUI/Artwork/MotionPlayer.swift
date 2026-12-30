@@ -48,10 +48,18 @@ final class MotionPlayer {
     /// Si el vídeo admite velocidades intermedias. Los de Apple, sí (comprobado con uno de álbum,
     /// uno de artista y uno de playlist); si alguno no, se funde con la carátula fija.
     private let canChangeSpeed: @MainActor (AVPlayerItem) -> Bool
+    /// Espera hasta el siguiente paso de un cambio de velocidad. Para poder pararlo a medias al probarlo.
+    private let pace: @MainActor (ContinuousClock.Instant) async -> Void
 
-    init(patience: Duration = .seconds(15), canChangeSpeed: @escaping @MainActor (AVPlayerItem) -> Bool = { $0.canPlaySlowForward }) {
+    init(patience: Duration = .seconds(15), canChangeSpeed: @escaping @MainActor (AVPlayerItem) -> Bool = { $0.canPlaySlowForward }, pace: @escaping @MainActor (ContinuousClock.Instant) async -> Void = MotionPlayer.pace) {
         self.patience = patience
         self.canChangeSpeed = canChangeSpeed
+        self.pace = pace
+    }
+
+    /// Sin `try`: si se cancela la tarea, quien la sustituye decide qué hacer.
+    static func pace(until next: ContinuousClock.Instant) async {
+        try? await ContinuousClock().sleep(until: next, tolerance: .milliseconds(2))
     }
 
     // MARK: Arranque
@@ -180,13 +188,11 @@ final class MotionPlayer {
     @discardableResult
     private func follow(_ steps: [MotionRamp.Step], upTo speed: Double, ramp current: Int) async -> Bool {
         guard let player, current == ramps else { return false }
-        let clock = ContinuousClock()
-        var next = clock.now
+        var next = ContinuousClock.now
         for step in steps {
             player.rate = Float(step.speed)
             next += .seconds(step.seconds)
-            // Sin `try`: si se cancela la tarea, quien la sustituye decide qué hacer.
-            try? await clock.sleep(until: next, tolerance: .milliseconds(2))
+            await pace(next)
             guard current == ramps, !Task.isCancelled else { return false }
         }
         player.rate = Float(speed)
