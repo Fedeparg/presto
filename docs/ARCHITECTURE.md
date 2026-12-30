@@ -75,7 +75,7 @@ When a lower layer needs something from above, it declares a protocol or a struc
 3. `PlayableMapper.queue(startingAt:in:)` turns the page's `TrackRow`s into `PlayableTrack`s: the rest of the page becomes the queue.
 4. `PlayerCoordinator` creates the `PlayerEngine` on first use, calls `play(_:startingAt:)` and at once copies its state into `PlayerBarModel`: the bar shows the song loading before any sound.
 5. `PlayerEngine.play` loads its `PlaybackQueue` and takes the shortest route: a track prepared in advance, a seek to zero if it is already current, a jump if it is the next one in the system queue, or else a new queue.
-6. The order first yields for a millisecond, to paint. `MusicKitBackend` builds a minimal JSON resource (`PlayableTrack.resourceJSON()`), decodes it into a MusicKit `Song` or `Station`, sets `ApplicationMusicPlayer.shared.queue` and calls `play()`.
+6. The order first yields for a millisecond, to paint. When it needs a new queue, `MusicKitBackend` builds a minimal JSON resource (`PlayableTrack.resourceJSON()`), decodes it into a MusicKit `Song` or `Station`, sets `ApplicationMusicPlayer.shared.queue` and calls `play()`. The other routes only seek, skip or play.
 7. At the first movement of the player's clock the engine sets `.playing`; the coordinator observes it and updates the bar. The order stays open until `StartDetector` sees a stable clock. A radio station has no reliable clock: there it is enough for the system to say it is playing.
 
 Hovering over a row prepares the song before the click (`PageSource.prepare`).
