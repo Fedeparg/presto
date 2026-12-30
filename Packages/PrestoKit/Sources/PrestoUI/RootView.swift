@@ -135,13 +135,7 @@ private struct HistoryToolbar: ToolbarContent {
     let root: RootModel
 
     var body: some ToolbarContent {
-        if root.isLyricsFullScreen {
-            ToolbarItem(placement: .navigation) {
-                Button { root.toggleLyricsFullScreen() } label: { Label(L10n.closeFullScreen.text, systemImage: "xmark") }
-                    .help(L10n.closeFullScreen.text)
-                    .keyboardShortcut(.cancelAction)
-            }
-        } else if root.navigation.canGoBack {
+        if root.navigation.canGoBack, !root.isLyricsFullScreen {
             ToolbarItem(placement: .navigation) {
                 Button { root.goBack() } label: { Label(L10n.back.text, systemImage: "chevron.left") }
                     .help(L10n.back.text)
@@ -150,8 +144,18 @@ private struct HistoryToolbar: ToolbarContent {
         ToolbarSpacer(.flexible)
         // Además de abrir el panel, mantiene la altura de la barra: sin ningún elemento encoge
         // y todo el contenido saltaría 20 puntos al aparecer el botón de volver.
-        ToolbarItem(placement: .primaryAction) { DebugPanelButton().opacity(root.isLyricsFullScreen ? 0 : 1) }
-            .sharedBackgroundVisibility(.hidden)
+        if root.isLyricsFullScreen {
+            // En la esquina, a la altura del semáforo. A la izquierda no puede ir: ahí la barra de herramientas
+            // empieza donde acaba la barra lateral, aunque la letra la tape, y quedaba suelta en medio.
+            ToolbarItem(placement: .primaryAction) {
+                Button { root.toggleLyricsFullScreen() } label: { Label(L10n.closeFullScreen.text, systemImage: "xmark") }
+                    .help(L10n.closeFullScreen.text)
+                    .keyboardShortcut(.cancelAction)
+            }
+        } else {
+            ToolbarItem(placement: .primaryAction) { DebugPanelButton() }
+                .sharedBackgroundVisibility(.hidden)
+        }
     }
 }
 
