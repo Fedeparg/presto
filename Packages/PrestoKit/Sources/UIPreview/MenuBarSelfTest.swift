@@ -124,9 +124,13 @@ enum MenuBarSelfTest {
         await SelfTest.pause(400)
         UIAutomation.goForward()
         await SelfTest.pause(600)
+        // Sin nada elegido, para ver que la segunda vez hace algo: atrás y adelante conservan la selección.
+        UIAutomation.deselectTrack()
+        let entry = UIAutomation.currentEntry
         UIAutomation.goToCurrentSong()
         await SelfTest.pause(600)
-        SelfTest.check("en su propia lista no abre nada más", UIAutomation.selectedTrackID.map(ids.contains) == true)
+        SelfTest.check("en su propia lista la vuelve a seleccionar", UIAutomation.selectedTrackID.map(ids.contains) == true)
+        SelfTest.check("y no abre otra página", UIAutomation.currentEntry == entry)
         SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
     }
 
