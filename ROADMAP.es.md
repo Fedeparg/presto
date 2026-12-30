@@ -80,11 +80,11 @@ parte de ello puedes ayudar sin escribir código.
 - Una página para cada carpeta de playlists.
 - Añadir videoclips a la biblioteca, marcarlos como favoritos y quitarlos.
 - Enseñar los créditos de una canción.
-- Comprar en iTunes Store y sincronizar con dispositivos es cosa de Apple; lo hace Música.
 
 **No previsto**
 
 - **Quitar una sola copia de una canción que está dos veces en una playlist.** La API de Apple no distingue una de otra.
+- **Comprar en iTunes Store y sincronizar con dispositivos.** Apple no lo ofrece a una app como esta; lo hace Música.
 
 ## Búsqueda
 

@@ -80,11 +80,11 @@ You can help with many of them without writing code.
 - A page for each playlist folder.
 - Add music videos to the library, mark them as favorites and remove them.
 - Show song credits.
-- Buying from the iTunes Store and syncing with devices are Apple's job; Music does them.
 
 **Not planned**
 
 - **Removing just one copy of a song that appears twice in a playlist.** Apple's API cannot tell the two apart.
+- **Buying from the iTunes Store and syncing with devices.** Apple does not offer them to an app like this one; Music does them.
 
 ## Search
 
