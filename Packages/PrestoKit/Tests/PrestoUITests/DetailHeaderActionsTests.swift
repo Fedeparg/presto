@@ -19,7 +19,7 @@ struct DetailHeaderActionsTests {
     @Test func laTarjetaEsLaDeLaPágina() throws {
         let album = try #require(Self.header.card(for: .album(id: "7", library: false), tracks: Self.tracks))
         #expect(album == MediaCard(id: "7", title: "Disco", subtitle: "Ana", isExplicit: true, route: .album(id: "7", library: false)))
-        #expect(Self.header.card(for: .playlist(id: "p.1", library: true), tracks: Self.tracks)?.isLibraryEditable == true)
+        #expect(Self.header.card(for: .playlist(id: "p.1", library: true), tracks: Self.tracks)?.hasMenu == true)
         #expect(Self.header.card(for: .librarySongs, tracks: Self.tracks) == nil)
     }
 

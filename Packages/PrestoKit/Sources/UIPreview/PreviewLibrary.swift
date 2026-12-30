@@ -71,7 +71,12 @@ final class PreviewLibrary {
         }
     }
 
-    func menu(for target: LibraryTarget) -> LibraryMenuState {
+    /// Lo mismo que se puede hacer de verdad: con un artista, marcarlo; con la tarjeta de un vídeo, nada.
+    func menu(for target: LibraryTarget) -> LibraryMenuState? {
+        if case .card(let card) = target {
+            if case .artist = card.route { return LibraryMenuState(isFavorite: favorites.contains(identifier(target))) }
+            if case .video = card.playable { return nil }
+        }
         let id = identifier(target)
         var isPlaylist = false, inPlaylist = false, hasTracks = false
         switch target {

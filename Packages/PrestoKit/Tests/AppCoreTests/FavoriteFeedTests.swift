@@ -313,8 +313,9 @@ struct FavoriteFeedTests {
         app.pages.editLibrary(.setFavorite(true), on: artist("8"))
         await app.editor.idle()
         #expect(app.writes == ["DELETE /v1/me/favorites ids[artists]=7", "POST /v1/me/favorites ids[artists]=8"])
-        // En la rejilla no se sabe si lo es: no hay menú que pueda mentir.
-        #expect(app.pages.libraryMenu(for: artist("7")) == nil)
+        // Su tarjeta ofrece lo contrario de lo que es, y nada más: un artista no se añade a la biblioteca.
+        #expect(app.pages.libraryMenu(for: artist("7")) == LibraryMenuState(isFavorite: false))
+        #expect(app.pages.libraryMenu(for: artist("8")) == LibraryMenuState(isFavorite: true))
     }
 
     // MARK: Álbumes y playlists

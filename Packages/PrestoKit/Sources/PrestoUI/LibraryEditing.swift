@@ -23,7 +23,7 @@ public struct LibraryMenuState: Hashable, Sendable {
     public enum Membership: Hashable, Sendable { case canAdd, canRemove }
 
     public var membership: Membership?
-    /// `nil` si no se puede marcar. Solo se conocen las marcadas desde Presto.
+    /// `nil` si no se puede marcar.
     public var isFavorite: Bool?
     /// Playlists a las que se puede añadir. `nil` si esto no se puede añadir a ninguna.
     public var playlists: [LibraryPlaylistChoice]?

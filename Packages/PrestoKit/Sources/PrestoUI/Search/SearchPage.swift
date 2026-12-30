@@ -240,7 +240,7 @@ private struct SearchTypingView: View {
     }
 
     private func row(_ item: SearchModel.Item, index: Int, selection: Int?) -> some View {
-        SearchRow(item: item, isSelected: index == selection) { search.activate(item) }
+        SearchRow(item: item, isSelected: index == selection, target: item.target(in: search.library.songsRoute), root: root) { search.activate(item) }
             .id(index)
     }
 }
@@ -249,6 +249,9 @@ private struct SearchTypingView: View {
 private struct SearchRow: View {
     let item: SearchModel.Item
     let isSelected: Bool
+    /// Sobre qué es el menú. `nil` en un término: solo se puede buscar.
+    let target: LibraryTarget?
+    let root: RootModel
     let action: () -> Void
 
     @Environment(\.textScale) private var textScale
@@ -284,6 +287,7 @@ private struct SearchRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, action)
+        .modifier(SearchRowMenu(target: target, isSelected: isSelected, root: root))
     }
 
     private var isTerm: Bool { if case .suggestion(.term) = item { true } else { false } }
@@ -310,6 +314,33 @@ private struct SearchRow: View {
             ArtworkView(track.artwork, side: TrackColumns.artwork, cornerRadius: 4).id(track.artwork)
         } else {
             ArtworkView(card?.artwork, side: TrackColumns.artwork, cornerRadius: 4, isCircle: card?.shape == .circle, placeholder: card?.shape == .circle ? "music.microphone" : "music.note").id(card?.artwork)
+        }
+    }
+}
+
+/// El menú de lo que hay en la fila, el mismo que en cualquier otro sitio.
+private struct SearchRowMenu: ViewModifier {
+    let target: LibraryTarget?
+    let isSelected: Bool
+    let root: RootModel
+
+    func body(content: Content) -> some View {
+        content
+            // Siempre puesto, aunque salga vacío y entonces no se abra: las filas cambian de contenido con
+            // cada letra, y poner y quitar el menú las crearía otra vez.
+            .contextMenu { if let target { LibraryMenuItems(target: target, root: root) } }
+            // Si es favorito se pregunta al acercarse a ella y no al salir: sería una petición por letra.
+            .onHover { if $0 { load() } }
+            .onChange(of: isSelected) { if isSelected { load() } }
+            .modifier(MenuAccessibility(target: target, root: root))
+    }
+
+    private func load() {
+        guard root.source.canEditLibrary else { return }
+        switch target {
+        case .track(let track, let route): root.source.loadFavorite(of: track, at: 0, in: route)
+        case .card(let card): root.source.loadFavorite(of: card)
+        case nil: break
         }
     }
 }
@@ -373,6 +404,12 @@ struct NoResultsView: View {
 }
 
 extension SearchModel.Item {
+    /// - Parameter songs: la lista de la que salen las canciones de la biblioteca: es lo que suena detrás.
+    func target(in songs: Route?) -> LibraryTarget? {
+        if case .librarySong(let track) = self { return .track(track, route: songs ?? .search) }
+        return card.flatMap { $0.hasMenu ? .card($0) : nil }
+    }
+
     var card: MediaCard? {
         switch self {
         case .suggestion(.item(let card)), .libraryCard(let card): card

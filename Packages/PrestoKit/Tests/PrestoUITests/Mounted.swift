@@ -37,6 +37,33 @@ final class Mounted {
         return found
     }
 
+    /// Lo que ofrece el clic derecho en un punto, contado desde arriba a la izquierda, sin enseñarlo.
+    /// Vacío si no hay menú.
+    func menu(x: CGFloat, y: CGFloat) -> [String] {
+        guard let content = window.contentView, let event = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: CGPoint(x: x, y: content.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ) else { return [] }
+        var view = content.hitTest(event.locationInWindow)
+        while let current = view {
+            if let menu = current.menu(for: event) {
+                menu.update()
+                // Lo que no lleva símbolo se nota: todas las órdenes tienen el suyo.
+                return menu.items.filter { !$0.isSeparatorItem }.map { ($0.image == nil ? "(sin símbolo) " : "") + $0.title }
+            }
+            view = current.superview
+        }
+        return []
+    }
+
+    /// Los menús distintos que salen al recorrer la vista de arriba abajo por esa columna.
+    func menus(x: CGFloat) -> [[String]] {
+        stride(from: 4, to: window.frame.height, by: 6).reduce(into: []) { found, y in
+            let menu = menu(x: x, y: y)
+            if !menu.isEmpty, found.last != menu { found.append(menu) }
+        }
+    }
+
     func element(_ label: String) -> Element? { elements.first { $0.label == label } }
 
     @MainActor
@@ -52,6 +79,9 @@ final class Mounted {
         var isEnabled: Bool { (object.value(forKey: "accessibilityEnabled") as? NSNumber)?.boolValue ?? false }
         var actions: [NSAccessibilityCustomAction] { read("accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? [] }
         var children: [Element] { (read("accessibilityChildren") as? [NSObject] ?? []).map(Element.init) }
+
+        /// VoiceOver ofrece abrir su menú contextual.
+        var opensMenu: Bool { (object as AnyObject).isAccessibilitySelectorAllowed?(#selector(NSAccessibilityProtocol.accessibilityPerformShowMenu)) == true }
 
         func press() { object.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress)) }
 
@@ -74,7 +104,7 @@ final class Mounted {
 
 /// Una fuente que apunta lo que se le pide y no contesta más que lo que se le ha dicho.
 @MainActor
-final class RecordingSource: PageSource {
+final class RecordingSource: PageSource, SearchSource {
     var canEditLibrary = true
     var favorites: FavoriteMarks? = FavoriteMarks()
     var menu: LibraryMenuState? = LibraryMenuState(membership: .canAdd, isFavorite: false)
@@ -87,11 +117,23 @@ final class RecordingSource: PageSource {
     func cachedState(for route: Route) -> PageState? { nil }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
     func prefetch(_ route: Route) {}
+    var sidebar = SidebarContents()
+    func cachedSidebar() -> SidebarContents { sidebar }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
     func play(_ track: TrackRow, in route: Route) {}
     func play(_ card: MediaCard) { played.append(card) }
-    func links(of target: LibraryTarget) -> MusicLinks { known }
+    private(set) var linked: [LibraryTarget] = []
+    func links(of target: LibraryTarget) -> MusicLinks {
+        linked.append(target)
+        return known
+    }
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { menu }
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { orders.append((command, target)) }
+
+    var foundInLibrary = LibrarySearchContent()
+    var suggested: [SearchSuggestion] = []
+    func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent { foundInLibrary }
+    func suggestions(for text: String) async throws -> [SearchSuggestion] { suggested }
+    func results(for text: String) -> Route? { nil }
     func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) { asked.append(card) }
 }

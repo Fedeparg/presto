@@ -172,9 +172,12 @@ enum SidebarSelfTest {
         SelfTest.check("cada videoclip es un botón con «Reproducir», y el que no se puede ver no (\(buttons.count) de \(clips.count))", clips.count == 9 && buttons.count == 8)
 
         let cards = await page(Row.madeForYou).filter { !$0.actions.isEmpty && $0.name.contains(", ") }
-        SelfTest.check("cada playlist es un botón con título, autor y «Reproducir» (\(cards.count))", cards.count == 7 && cards.allSatisfy { $0.role == "AXButton" && $0.actions.count == 1 })
+        SelfTest.check("cada playlist es un botón con título, autor y «Reproducir» (\(cards.count))", cards.count == 7 && cards.allSatisfy { $0.role == "AXButton" && $0.actions.contains("Reproducir") })
+        SelfTest.check("y sus demás órdenes: \(cards.first?.actions.sorted() ?? [])", cards.allSatisfy { $0.actions.count == 4 })
+        let rows = SelfTest.sidebarTable.map { SidebarElement.all(in: $0) } ?? []
+        print("  acciones de las filas de la barra lateral: \(Set(rows.flatMap(\.actions)).sorted())")
         let before = PreviewPlayer.shared.model.nowPlaying?.id
-        cards.first?.perform(action: 0)
+        if let card = cards.first, let play = card.actions.firstIndex(of: "Reproducir") { card.perform(action: play) }
         await SelfTest.pause(300)
         SelfTest.check("la acción reproduce sin abrir la página", PreviewPlayer.shared.model.nowPlaying?.id != before && UIAutomation.currentRoute == .madeForYou)
         cards.first?.press()

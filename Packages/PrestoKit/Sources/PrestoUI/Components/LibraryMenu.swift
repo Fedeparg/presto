@@ -75,27 +75,68 @@ extension LibraryTarget {
 }
 
 extension MediaCard {
-    /// Puede tener órdenes de la biblioteca: canciones, álbumes y playlists.
-    var isLibraryEditable: Bool {
+    /// Tiene algún menú: no lo tienen las emisoras ni las que llevan a una lista.
+    var hasMenu: Bool {
         switch route {
-        case .album, .playlist: return true
-        case nil: if case .track = playable { return true } else { return false }
+        case .album, .playlist, .artist: return true
+        case nil:
+            switch playable {
+            case .track, .video: return true
+            default: return false
+            }
         default: return false
         }
     }
 }
 
-/// Menú contextual de una tarjeta de canción, álbum o playlist.
+/// Menú contextual de una tarjeta de canción, vídeo, álbum, playlist o artista.
 struct LibraryCardMenu: ViewModifier {
     let card: MediaCard
 
     @Environment(RootModel.self) private var root
 
     func body(content: Content) -> some View {
-        if card.isLibraryEditable {
-            content.contextMenu { LibraryMenuItems(target: .card(card), root: root) }
+        if card.hasMenu {
+            content
+                .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
+                .modifier(MenuAccessibility(target: .card(card), root: root))
         } else {
             content
+        }
+    }
+}
+
+/// Las órdenes del menú como acciones de VoiceOver, para quien no sabe que hay un menú. Solo las que se
+/// saben sin preguntar nada: leer la biblioteca por cada tarjeta que aparece sería trabajo tirado. Las
+/// demás están en el menú, que VoiceOver también abre.
+struct MenuAccessibility: ViewModifier {
+    /// `nil`: nada.
+    let target: LibraryTarget?
+    let root: RootModel
+
+    func body(content: Content) -> some View {
+        let isFavorite = favorite
+        content.accessibilityActions {
+            if let isFavorite { button(.favorite(!isFavorite)) }
+            if target?.isQueueable == true {
+                button(.playNext)
+                button(.addToQueue)
+            }
+        }
+    }
+
+    private func button(_ command: MenuCommand) -> some View {
+        Button(command.title.text) { if let target { root.perform(command, on: target) } }
+    }
+
+    /// `nil` si no se puede marcar.
+    private var favorite: Bool? {
+        guard root.source.canEditLibrary, let favorites = root.source.favorites else { return nil }
+        switch target {
+        case .track(let track, _): return favorites.isFavorite(track: track.id)
+        // Los vídeos no se editan.
+        case .card(let card): return target?.isVideo == true ? nil : favorites.isFavorite(card)
+        case nil: return nil
         }
     }
 }

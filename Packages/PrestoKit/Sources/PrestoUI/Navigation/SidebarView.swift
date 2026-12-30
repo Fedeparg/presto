@@ -164,6 +164,7 @@ private struct SidebarPins: View {
             ForEach(root.sidebar.pins) { pin in
                 SidebarLabel(title: pin.title, symbol: pin.shape.placeholder, artwork: pin.artwork, isCircle: pin.shape == .circle)
                     .modifier(SidebarItemRow(item: .pin(id: pin.id), route: pin.route, root: root))
+                    .modifier(LibrarySidebarMenu(card: MediaCard(id: pin.id, title: pin.title, artwork: pin.artwork, shape: pin.shape, route: pin.route), root: root))
             }
         } label: {
             // El sistema da por cabecera lo que se despliega; en VoiceOver solo lo son «Biblioteca» y «Playlists».
@@ -263,14 +264,18 @@ private struct SidebarPlaylistRow: View {
     }
 }
 
-/// Cambiar el nombre, borrar y demás, desde la barra lateral.
+/// El menú de lo que hay en la barra lateral: el de su tarjeta. Con la edición apagada queda lo demás:
+/// reproducir, ir y compartir.
 private struct LibrarySidebarMenu: ViewModifier {
     let card: MediaCard
     let root: RootModel
 
     func body(content: Content) -> some View {
-        if root.source.canEditLibrary {
-            content.contextMenu { LibraryMenuItems(target: .card(card), root: root) }
+        if card.hasMenu {
+            content
+                .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
+                .modifier(MenuAccessibility(target: .card(card), root: root))
+                .modifier(CardFavoriteLoad(card: card))
         } else {
             content
         }

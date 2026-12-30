@@ -239,7 +239,7 @@ struct LibraryEditingPageTests {
         #expect(other.membership == .canAdd && !other.canRename && !other.isOwnPlaylist)
 
         #expect(app.pages.libraryMenu(for: .card(MediaCard(id: "ra.1", title: "Emisora", route: .station(id: "ra.1")))) == nil)
-        #expect(app.pages.libraryMenu(for: .card(MediaCard(id: "1", title: "Artista", route: .artist(id: "1", library: false)))) == nil)
+        #expect(app.pages.libraryMenu(for: .card(MediaCard(id: "1", title: "Artista", route: .artist(id: "1", library: false)))) == LibraryMenuState(isFavorite: false), "un artista solo se marca")
         let song = MediaCard(id: "500", title: "x", playable: .track(catalogRow))
         #expect(app.pages.libraryMenu(for: .card(song))?.membership == .canAdd)
 

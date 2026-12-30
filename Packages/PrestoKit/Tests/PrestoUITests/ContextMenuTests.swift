@@ -1,0 +1,105 @@
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+/// El clic derecho de verdad en lo que antes no tenía menú, y lo que VoiceOver ofrece en su lugar.
+@MainActor
+@Suite("Menús contextuales", .serialized)
+struct ContextMenuTests {
+    private let source = RecordingSource()
+    private let artist = MediaCard(id: "9", title: "Ana", shape: .circle, route: .artist(id: "9", library: false))
+    private let video = MediaCard(id: "v", title: "Faro", subtitle: "Ana", shape: .wide, playable: .video(VideoItem(id: "i.v", catalogID: "77", title: "Faro", artist: "Ana")))
+
+    private func mount(_ view: some View, route: Route = .home) async -> Mounted {
+        let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
+        let mounted = Mounted(view.environment(root).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading), size: CGSize(width: 300, height: 300))
+        await mounted.settle()
+        return mounted
+    }
+
+    @Test func laTarjetaDeUnArtista() async {
+        source.menu = LibraryMenuState(isFavorite: false)
+        let mounted = await mount(MediaCardView(card: artist, side: 160))
+        defer { mounted.close() }
+        #expect(mounted.menu(x: 60, y: 60) == [L10n.addToFavorites.text, L10n.goToItsArtist.text])
+        #expect(mounted.elements.first { $0.role == "AXButton" }?.opensMenu == true, "VoiceOver también lo abre")
+        #expect(mounted.elements.contains { $0.perform(L10n.addToFavorites.text) })
+        #expect(source.orders.map(\.command) == [.setFavorite(true)] && source.orders.first?.target == .card(artist))
+    }
+
+    @Test func enSuPropiaPáginaNoOfreceIrAlArtista() {
+        #expect(MenuCommand.groups(for: .card(artist), on: .artist(id: "9", library: false), links: MusicLinks(), library: nil).isEmpty)
+        #expect(MenuCommand.groups(for: .card(artist), on: .home, links: MusicLinks(), library: nil) == [[.goToArtist([ArtistLink(name: "Ana", route: .artist(id: "9", library: false))])]])
+    }
+
+    /// Lo mismo que en una lista: verlo, ir al artista y compartirlo. No se edita.
+    @Test func laTarjetaDeUnVídeo() async {
+        source.menu = nil
+        source.known = MusicLinks(artists: [ArtistLink(name: "Ana", route: .artist(id: "9", library: false))], address: URL(string: "https://music.apple.com/es/music-video/77"))
+        let mounted = await mount(MediaCardView(card: video, side: 160))
+        defer { mounted.close() }
+        #expect(mounted.menu(x: 60, y: 40) == [L10n.play.text, L10n.goToItsArtist.text, L10n.share.text])
+        #expect(source.linked.last == .track(TrackRow(id: "77", title: "Faro", artist: "Ana", isVideo: true), route: .libraryMusicVideos), "se pregunta por el vídeo, no por la tarjeta")
+        let actions = Set(mounted.elements.flatMap { $0.actions.map(\.name) })
+        #expect(actions == [L10n.play.text], "ni se marca ni va a la cola")
+    }
+
+    @Test func lasSugerenciasDeBuscar() async {
+        source.menu = LibraryMenuState(membership: .canAdd, isFavorite: false)
+        let song = MediaCard(id: "5", title: "Una", playable: .track(TrackRow(id: "5", title: "Una", artist: "Ana")))
+        source.suggested = [.term(search: "ana", display: "ana"), .item(artist), .item(song)]
+        let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false, defaults: .temporary())
+        root.search.setScope(.appleMusic)
+        let mounted = Mounted(SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root), size: CGSize(width: 700, height: 500))
+        defer { mounted.close() }
+        await mounted.settle()
+        root.search.setText("ana")
+        await mounted.settle(20)
+        let first = [L10n.addToLibrary.text, L10n.addToFavorites.text]
+        // El primero es el del campo de texto.
+        #expect(mounted.menus(x: 200).dropFirst() == [first + [L10n.goToItsArtist.text], [L10n.play.text, L10n.playNext.text, L10n.playLast.text] + first], "un término solo se puede buscar")
+        #expect(mounted.elements.first { $0.label.contains("Una") }?.perform(L10n.addToFavorites.text) == true)
+        #expect(source.orders.map(\.command) == [.setFavorite(true)])
+    }
+
+    @Test func lasCancionesDeLaBibliotecaMientrasSeEscribe() async {
+        source.menu = LibraryMenuState(membership: .canRemove, isFavorite: true)
+        source.foundInLibrary = LibrarySearchContent(songs: [TrackRow(id: "i.5", title: "Una", artist: "Ana")], songsRoute: .librarySongs)
+        let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false, defaults: .temporary())
+        root.search.setScope(.library)
+        let mounted = Mounted(SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root), size: CGSize(width: 700, height: 500))
+        defer { mounted.close() }
+        root.search.setText("una")
+        await mounted.settle(20)
+        #expect(mounted.menus(x: 200).dropFirst() == [[L10n.play.text, L10n.playNext.text, L10n.playLast.text, L10n.removeFromFavorites.text, L10n.removeFromLibrary.text]])
+    }
+
+    /// Lo fijado y las playlists de la barra lateral. Con la edición apagada queda lo que no edita.
+    @Test(arguments: [true, false]) func laBarraLateral(_ canEdit: Bool) async throws {
+        source.canEditLibrary = canEdit
+        source.menu = LibraryMenuState(membership: .canRemove, isFavorite: false)
+        source.sidebar = SidebarContents(
+            playlists: [SidebarPlaylist(id: "p.1", name: "Mía", route: .playlist(id: "p.1", library: true))],
+            pins: [SidebarPin(id: "9", title: "Ana", shape: .circle, route: .artist(id: "9", library: false))]
+        )
+        let name = "presto.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: "sidebar.pins.expanded")
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+        let mounted = Mounted(SidebarView(root: root).environment(root).defaultAppStorage(defaults), size: CGSize(width: 240, height: 800))
+        defer { mounted.close() }
+        await mounted.settle(20)
+        let play = [L10n.play.text, L10n.playNext.text, L10n.playLast.text]
+        #expect(mounted.menus(x: 120) == (canEdit
+            ? [[L10n.addToFavorites.text, L10n.goToItsArtist.text, L10n.removeFromLibrary.text], play + [L10n.addToFavorites.text, L10n.removeFromLibrary.text]]
+            : [[L10n.goToItsArtist.text], play]))
+        #expect(Set(source.asked.map(\.id)) == (canEdit ? ["9", "p.1"] : []), "sin edición no se enseña si es favorita: no se pregunta")
+    }
+
+    /// Lo que no tiene nada que ofrecer sigue sin menú.
+    @Test func unaEmisoraNoTiene() {
+        #expect(!MediaCard(id: "ra.1", title: "Emisora", playable: .station(id: "ra.1", isLive: false)).hasMenu)
+        #expect(!MediaCard(id: "s", title: "Lista", route: .shelf(id: "s", title: "Lista")).hasMenu)
+    }
+}

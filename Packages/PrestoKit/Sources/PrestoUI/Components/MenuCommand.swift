@@ -63,8 +63,7 @@ enum MenuCommand: Hashable {
     ///   - library: `nil` si la biblioteca no se puede editar.
     static func groups(for target: LibraryTarget, on page: Route, links: MusicLinks, library: LibraryMenuState?) -> [[MenuCommand]] {
         var play: [MenuCommand] = [], edit: [MenuCommand] = [], go: [MenuCommand] = [], share: [MenuCommand] = [], remove: [MenuCommand] = []
-        // La cola aún no mezcla canciones y vídeos: solo se pueden ver.
-        if target.isPlayable { play = target.isVideo ? [.play] : [.play, .playNext, .addToQueue] }
+        if target.isPlayable { play = target.isQueueable ? [.play, .playNext, .addToQueue] : [.play] }
         if let library {
             if library.membership == .canAdd { edit.append(.addToLibrary) }
             if let playlists = library.playlists { edit.append(.addToPlaylist(playlists)) }
@@ -83,7 +82,9 @@ enum MenuCommand: Hashable {
         if !target.isPlaylist {
             let others = links.artists.filter { $0.route != page }
             // Sin saber quién es no se puede saber si es el de esta página.
-            if !others.isEmpty || (links.artists.isEmpty && links.canFindMore && !page.isArtist) { go.append(.goToArtist(others)) }
+            if let artist = target.artist {
+                if artist.route != page { go.append(.goToArtist([artist])) }
+            } else if !others.isEmpty || (links.artists.isEmpty && links.canFindMore && !page.isArtist) { go.append(.goToArtist(others)) }
         }
         if let address = links.address { share.append(.share(address)) }
         return [play, edit, go, share, remove].filter { !$0.isEmpty }
@@ -114,6 +115,22 @@ extension LibraryTarget {
         return false
     }
 
+    /// Se puede poner en la cola, que aún no mezcla canciones y vídeos.
+    var isQueueable: Bool { isPlayable && !isVideo }
+
+    /// El artista, si es la tarjeta de uno.
+    var artist: ArtistLink? {
+        if case .card(let card) = self, let route = card.route, route.isArtist { return ArtistLink(name: card.title, route: route) }
+        return nil
+    }
+
+    /// Por quién se pregunta para saber adónde lleva: la tarjeta de un vídeo es lo mismo que su fila en una
+    /// lista, que ya se sabe de quién es y cuál es su dirección.
+    var linked: LibraryTarget {
+        guard case .card(let card) = self, case .video(let item) = card.playable else { return self }
+        return .track(TrackRow(id: item.catalogID ?? item.id, title: item.title, artist: item.artist, isVideo: true), route: .libraryMusicVideos)
+    }
+
     var isPlaylist: Bool {
         if case .card(let card) = self, case .playlist = card.route { return true }
         return false
@@ -128,7 +145,7 @@ extension Route {
 extension RootModel {
     func menuCommands(for target: LibraryTarget) -> [[MenuCommand]] {
         let page = if case .track(_, let route) = target { route } else { navigation.current.route }
-        return MenuCommand.groups(for: target, on: page, links: source.links(of: target), library: source.canEditLibrary ? source.libraryMenu(for: target) : nil)
+        return MenuCommand.groups(for: target, on: page, links: source.links(of: target.linked), library: source.canEditLibrary ? source.libraryMenu(for: target) : nil)
     }
 
     func perform(_ command: MenuCommand, on target: LibraryTarget) {
@@ -170,7 +187,7 @@ extension RootModel {
     private func openWhenFound(_ target: LibraryTarget, orSay message: L10n, _ route: @escaping (MusicLinks) -> Route?) {
         let origin = navigation.current.id
         Task { [weak self, source] in
-            guard let links = await source.findLinks(of: target), let self, navigation.current.id == origin else { return }
+            guard let links = await source.findLinks(of: target.linked), let self, navigation.current.id == origin else { return }
             if let found = route(links) { open(found) } else { editing.show(LibraryNotice(message: message.text)) }
         }
     }

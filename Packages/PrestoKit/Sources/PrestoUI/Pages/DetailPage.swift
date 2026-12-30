@@ -336,7 +336,9 @@ private struct HeaderMoreButton: View {
 private struct HeaderMenu: ViewModifier {
     let card: MediaCard?
 
+    @Environment(RootModel.self) private var root
+
     func body(content: Content) -> some View {
-        if let card { content.modifier(LibraryCardMenu(card: card)) } else { content }
+        if let card { content.contextMenu { LibraryMenuItems(target: .card(card), root: root) } } else { content }
     }
 }

@@ -95,9 +95,9 @@ extension LibraryEditor {
                     isFavorite: key.catalogID != nil || key.id.hasPrefix("p.") ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
                     canRename: isOwn, isOwnPlaylist: isOwn
                 )
-            case .artist, nil:
-                // De un artista solo se sabe si es favorito en su página: un menú en la rejilla podría mentir.
-                return nil
+            // Un artista no se añade a la biblioteca: está si lo está algo suyo.
+            case .artist(let key): return LibraryMenuState(isFavorite: (try? store.isFavorite(.artist, key)) ?? false)
+            case nil: return nil
             }
         }
     }
