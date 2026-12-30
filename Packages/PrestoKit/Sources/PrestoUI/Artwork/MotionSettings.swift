@@ -145,6 +145,12 @@ public final class MotionSettings {
 
     // MARK: Pruebas y mediciones
 
+    /// Da por terminada la espera de `relieveMemory`, para que una prueba no dependa de la anterior.
+    public func endMemoryPause() {
+        memoryTask?.cancel()
+        isMemoryShort = false
+    }
+
     public struct Video: Sendable {
         public var size: CGSize
         /// Por dónde va.

@@ -90,6 +90,9 @@ enum SettingsSelfTest {
         let power = settings.readLowPower
         settings.readLowPower = { false }
         NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        // En la pasada entera, la parte de las carátulas acaba de simular un aviso de memoria, que las apaga
+        // cinco minutos.
+        settings.endMemoryPause()
         settings.treatsAppAsActive = true
         UIAutomation.isWindowVisible = true
         defer {
