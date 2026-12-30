@@ -157,4 +157,5 @@ Si quieres cambiar algo tú, empieza por [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia
 
-[MIT](LICENSE). Presto usa [GRDB](https://github.com/groue/GRDB.swift) y [Nuke](https://github.com/kean/Nuke), también MIT.
+[MIT](LICENSE). Presto usa [GRDB](https://github.com/groue/GRDB.swift) y [Nuke](https://github.com/kean/Nuke), también MIT. Sus
+avisos, y los del código que GRDB toma de otros proyectos, están en [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (en inglés).
