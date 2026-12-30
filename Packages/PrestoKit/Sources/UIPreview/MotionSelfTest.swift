@@ -16,7 +16,13 @@ enum MotionSelfTest {
     static func run() async {
         print("\nCarátulas animadas:")
         settings.treatsAppAsActive = true
+        // La ventana está detrás: quien use el Mac puede taparla en cualquier momento.
+        UIAutomation.ignoresOcclusion = true
         UIAutomation.isWindowVisible = true
+        defer {
+            UIAutomation.ignoresOcclusion = false
+            print("  avisos de ventana tapada que se han pasado por alto: \(UIAutomation.ignoredOcclusions)")
+        }
         defer { settings.treatsAppAsActive = false }
         let systemPower = settings.readLowPower
         defer { settings.readLowPower = systemPower }
@@ -158,7 +164,8 @@ enum MotionSelfTest {
 
     /// Con otra app delante: frena en un segundo, se suelta a los cinco y al volver sigue donde estaba.
     private static func brakes() async {
-        await wait(3000) { video?.rate == 1 }
+        // Con imagen: antes del primer fotograma no hay nada que frenar y se para sin más.
+        await wait(3000) { video?.rate == 1 && (video?.seconds ?? 0) > 0.3 }
         settings.treatsAppAsActive = false
         var speeds: [Double] = []
         for _ in 0..<14 {

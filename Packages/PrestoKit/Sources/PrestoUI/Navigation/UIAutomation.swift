@@ -57,6 +57,18 @@ public enum UIAutomation {
     public static var isLyricsVisible: Bool { root?.isLyricsVisible == true }
     public static var isLyricsFullScreen: Bool { root?.isLyricsFullScreen == true }
     public static var isQueueVisible: Bool { root?.isQueueVisible == true }
+    /// Que cuente solo lo que se ponga en `isWindowVisible`, y no que otra ventana la tape.
+    public static var ignoresOcclusion = false
+    public private(set) static var ignoredOcclusions = 0
+
+    static func windowVisibilityChanged(_ isVisible: Bool, in root: RootModel) {
+        if ignoresOcclusion {
+            if !isVisible { ignoredOcclusions += 1 }
+        } else {
+            root.isWindowVisible = isVisible
+        }
+    }
+
     /// Si la ventana se ve. Con la pantalla bloqueada el sistema dice que no; ponerlo a mano
     /// permite probar lo que solo avanza con la ventana a la vista.
     public static var isWindowVisible: Bool {
