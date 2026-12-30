@@ -33,7 +33,6 @@ struct ShelfView: View {
                     }
                     .focused($focusedItem, equals: item.id)
                 }
-                .padding(.horizontal, margin)
             }
         }
         .accessibilityElement(children: .contain)

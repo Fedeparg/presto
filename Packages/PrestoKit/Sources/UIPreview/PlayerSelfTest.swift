@@ -674,12 +674,15 @@ enum PlayerSelfTest {
         let upcoming = model.queue.upcoming.count
         if let menu = contextMenu(x: 700, y: rowY(6)) {
             print("  menú contextual: \(menu.items.map { $0.isSeparatorItem ? "—" : $0.title })")
-            menu.performActionForItem(at: 2)
+            func choose(_ titles: [String]) {
+                if let index = menu.items.firstIndex(where: { titles.contains($0.title) }) { menu.performActionForItem(at: index) }
+            }
+            choose(["Play Next", "Reproducir a continuación"])
             await SelfTest.pause(100)
             SelfTest.check("«Reproducir a continuación»", model.queue.upcoming.count == upcoming + 1 && model.queue.upcoming.first?.title == "Cassette")
-            menu.performActionForItem(at: 3)
+            choose(["Add to Queue", "Añadir a la cola"])
             await SelfTest.pause(100)
-            SelfTest.check("«Añadir al final»", model.queue.upcoming.count == upcoming + 2 && model.queue.upcoming.last?.title == "Cassette")
+            SelfTest.check("«Añadir a la cola»", model.queue.upcoming.count == upcoming + 2 && model.queue.upcoming.last?.title == "Cassette")
         } else {
             print("  (el sistema no ha dado el menú contextual: sin probar)")
         }
