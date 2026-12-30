@@ -47,7 +47,9 @@ extension RootModel {
         let origin = navigation.current.id
         let target = LibraryTarget.track(row, route: .home)
         perform(.goToAlbum(source.links(of: target).album), on: target)
-        return Task { await revealInAlbum(now.trackIDs, from: origin) }
+        // Si ya se sabía cuál es, está abierto: es el único en el que se puede seleccionar.
+        let opened = navigation.current.id == origin ? nil : navigation.current.id
+        return Task { await revealInAlbum(now.trackIDs, from: origin, opened: opened) }
     }
 
     /// La lista de canciones que se ve y la página que guarda su selección. En Buscar con resultados no
@@ -69,8 +71,8 @@ extension RootModel {
 
     /// El álbum puede tardar en saberse cuál es y en llegar. Si mientras tanto se va a otra página,
     /// se deja estar.
-    private func revealInAlbum(_ ids: [String], from origin: NavigationModel.Entry.ID) async {
-        var album: NavigationModel.Entry.ID?
+    private func revealInAlbum(_ ids: [String], from origin: NavigationModel.Entry.ID, opened: NavigationModel.Entry.ID?) async {
+        var album = opened
         for _ in 0..<100 {
             let current = navigation.current
             if current.id != origin {

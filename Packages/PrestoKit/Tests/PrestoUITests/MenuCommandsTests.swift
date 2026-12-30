@@ -134,6 +134,18 @@ struct MenuCommandsTests {
         #expect(root.navigation.current.route == .librarySongs && selected(root) == nil && root.revealRequest == nil)
     }
 
+    /// Aunque el otro álbum tenga la canción, no se le selecciona nada a quien se ha ido a mirarlo.
+    @Test func siSeVaAOtroÁlbumMientrasLlegaTampocoSeLeSelecciona() async {
+        source.pages[album] = nil
+        let third = Route.album(id: "72", library: false)
+        source.pages[third] = [TrackRow(id: "500", title: "Canción 500", artist: "Ana")]
+        let root = root(.home)
+        let task = root.goToCurrentSong()
+        root.open(third)
+        await task?.value
+        #expect(root.navigation.current.route == third && selected(root) == nil && root.revealRequest == nil)
+    }
+
     @Test func soloConUnaCanciónYConLaPáginaALaVista() {
         #expect(root().canGoToCurrentSong)
         #expect(!root(.home, nil).canGoToCurrentSong, "sin nada que suene")
@@ -206,7 +218,7 @@ struct MenuCommandsTests {
     }
 
     @Test func lasÓrdenesDelDockLleganAlReproductor() throws {
-        // Sin aplicación, el sistema no envía la orden: a solas no llegaba ninguna.
+        // Sin aplicación, el sistema no envía la orden: a solas no había ninguna.
         _ = NSApplication.shared
         var log: [String] = []
         let menu = DockMenu.make(for: player(playing()) { log.append($0) })
