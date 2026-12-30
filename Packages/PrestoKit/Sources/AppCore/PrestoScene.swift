@@ -28,6 +28,7 @@ public struct PrestoScene: Scene {
         MiniPlayerScene(player: AppEnvironment.shared.player.bar)
         DebugPanelScene()
         VideoScene(video: AppEnvironment.shared.videos.video)
+        PrestoSettingsScene(model: AppEnvironment.shared.settings)
     }
 }
 

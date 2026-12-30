@@ -40,6 +40,9 @@ private final class Rig {
     let server: StubServer
     let music: FakeLibrary
     let tokens = UserTokenWatch()
+    /// La sesión tal como la lleva Ajustes, con sus propias preferencias.
+    let preferences = "presto.tests.\(UUID().uuidString)"
+    let sessionHere: AccountSession
     let access: APIAccess
     let service: LibraryService
     let source: LivePageSource
@@ -64,7 +67,10 @@ private final class Rig {
         }
         music = FakeLibrary(Self.library(owner: "Vieja", station: station))
         if knowsStorefront { try store.state.set(testContext, for: .apiContext) }
-        let userTokens = WatchedUserTokens(base: session, watch: tokens), server = server
+        let preferences = preferences
+        sessionHere = AccountSession(defaults: UserDefaults(suiteName: preferences)!)
+        let gate = SessionUserTokens(base: session) { UserDefaults(suiteName: preferences)!.bool(forKey: AccountSession.key) }
+        let userTokens = WatchedUserTokens(base: gate, watch: tokens), server = server
         access = APIAccess(state: store.state, preferredLanguages: ["en-GB"]) { context in
             MusicAPIClient(
                 developerTokens: FakeTokens(), userTokens: userTokens, storefront: context?.storefront, language: context?.language, session: server.session,
@@ -77,6 +83,7 @@ private final class Rig {
             return nil
         }
         service = LibraryService(store: store.library, transport: music, tokens: tokens, window: .milliseconds(20))
+        sessionHere.connect(tokens: userTokens, library: service)
         source = LivePageSource(access: access, cache: store.responses, library: service)
         root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false)
         root.start()
@@ -124,6 +131,7 @@ private final class Rig {
         service.stop()
         following?.cancel()
         root.stop()
+        UserDefaults(suiteName: preferences)?.removePersistentDomain(forName: preferences)
     }
 }
 
@@ -167,6 +175,36 @@ private final class Rig {
         let relaunched = try Rig(store: rig.store, knowsStorefront: false)
         defer { relaunched.stop() }
         #expect(relaunched.sidebar == SidebarContents() && relaunched.texts.isEmpty)
+    }
+
+    /// Cerrarla en Ajustes olvida lo mismo y en el acto, aunque el Mac siga con la suya abierta. Y no vuelve
+    /// sola en la siguiente vuelta de la sincronización.
+    @Test func signingOutInSettingsForgetsEverythingAtOnce() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        #expect(await rig.until { $0.saved(Rig.accountKey).contains("Vieja") })
+
+        rig.sessionHere.signOut()
+        #expect(await rig.until { $0.sidebar == SidebarContents() && $0.texts.isEmpty && (try? $0.store.library.accountID()) == .some(nil) })
+        #expect(rig.saved(Rig.accountKey) == "nada" && rig.saved(Rig.pinsKey) == "nada" && rig.store.state.value(for: .apiContext) == nil)
+        rig.round()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(rig.sidebar == SidebarContents() && rig.texts.isEmpty)
+        #expect(UserDefaults(suiteName: rig.preferences)!.bool(forKey: AccountSession.key), "se recuerda al volver a abrir la app")
+    }
+
+    @Test func signingInInSettingsBringsEverythingBack() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        rig.sessionHere.signOut()
+        #expect(await rig.until { $0.sidebar == SidebarContents() && $0.texts.isEmpty })
+
+        rig.sessionHere.signIn()
+        #expect(await rig.showsEverythingOf("Vieja"))
     }
 
     /// La sesión se cerró con la app cerrada: se nota con la primera petición.
