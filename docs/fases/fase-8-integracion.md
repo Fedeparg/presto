@@ -63,6 +63,14 @@ La cola, la barra del reproductor, las tarjetas y la barra lateral crecen ya has
 
 Los iconos de la barra lateral y de la cápsula no crecen: la lista del sistema les guarda una columna fija y taparían el nombre, y en la cápsula no caben a 760 puntos. Al 100 %, la barra lateral sigue el tamaño elegido en Ajustes del Sistema.
 
+Tampoco siguen el texto, o no del todo:
+
+- **La estrella de una fila** crece hasta una vez y media. Su hueco es el margen de la fila, que no crece: más grande pisaría el número o la carátula. Vista al 200 % en un álbum y en una playlist.
+- **El botón de reproducir de una tarjeta y las flechas de una estantería** no crecen. Van sobre la carátula, que tampoco crece, y no acompañan a ningún texto. Solo salen con el ratón encima: no se han visto al 200 %.
+- **El símbolo de una carátula que falta** va a la medida de la carátula.
+
+La flecha junto al título de una estantería sí lo sigue.
+
 ## Pegamento
 
 - Orden «Favorito» en el menú Controles, para la canción seleccionada. Sin atajo, como en Música.
@@ -89,12 +97,15 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `Support/TextSize.swift` (`TextSizeAlternateKey`) | ⇧⌘0 en cualquier distribución de teclado |
 | `Components/MenuCommand.swift` | «Copiar enlace»: el portapapeles |
 | `Player/PlayerCommands.swift` | Órdenes que ceden ante un campo de texto |
-| `Player/EqualizerIcon.swift` | Animar el ecualizador en Core Animation, sin repintar |
+| `Player/EqualizerIcon.swift` | Animar el ecualizador en Core Animation, sin repintar. Recibe un `Color` y lo convierte para la capa |
 | `Artwork/AnimatedArtwork.swift` y `ArtworkPipeline.swift` | La capa de vídeo y las imágenes ya decodificadas |
+| `Artwork/ArtworkView.swift` y `Lyrics/LyricsFullScreen.swift` | `NSImage`: es lo que entrega Nuke en macOS. La primera la pinta y la segunda saca de ella los colores del fondo |
 | `Video/VideoSurface.swift`, `VideoPlayerModel.swift` | Colocar en la ventana la vista web del vídeo, que crea el módulo `VideoEngine` |
 | `MiniPlayer/WindowLevelSetter.swift` | Mantener el minirreproductor delante |
 | `Snapshot/WindowSnapshot.swift` | Las capturas |
-| `App/PrestoApp.swift` | El delegado de la app |
+| `AppCore/PrestoScene.swift` (`PrestoAppDelegate`) | El delegado de la app: capturas y mediciones, cerrar la última ventana y volver a abrirla. `App/PrestoApp.swift` solo lo conecta |
+| `AppCore/Video/VideoCoordinator.swift` | Abrir la dirección de un vídeo fuera de Presto. Lo quita `trabajo/fase-8-arreglos-verificacion` (`3a997df`): esta fila sobra al fusionarla |
+| `AppCore/Measure/*` | Herramientas de medida: buscan la ventana, la minimizan y cambian de app. No corren en el uso normal |
 
 ## Verificación
 
@@ -114,6 +125,31 @@ Los fallos del autotest dependen del momento:
 - **«Playlist: la duración no se mueve»**, en una: compara píxel a píxel dos capturas. A solas, tres de tres bien. No se sabe qué cambió.
 
 La app sin ventana que se vio una vez no ha vuelto a salir. Con `UIPreview` se ha comprobado una causa posible: otra app a pantalla completa. Con la app real no se ha probado.
+
+## Arreglos tras la verificación independiente
+
+Rama `trabajo/fase-8-arreglos-verificacion-2`, desde `b83ceab`. Los del vídeo, el minirreproductor, la letra y la caché de imágenes van en `trabajo/fase-8-arreglos-verificacion`. Cada arreglo tiene una prueba que falla sin él, menos los colores, que se han comparado con capturas de antes y después en claro y en oscuro.
+
+| Qué pasaba | Cómo queda | Commit |
+| --- | --- | --- |
+| Al cerrar la sesión, Buscar seguía con lo escrito y lo encontrado por la cuenta anterior | Se vacía con lo demás | `e510da1` |
+| Las estanterías volvían al principio al regresar a una página | Un solo desplazamiento horizontal, `HorizontalScroller`, que recuerda dónde estaba | `70a0688` |
+| La edición quedaba encendida al medir vídeos y carátulas animadas | `PRESTO_VIDEO_CHECK` y `PRESTO_MOTION_CHECK` la apagan. Una prueba busca en el código los modos que falten | `cb53bcf` |
+| La misma sección tenía dos nombres | «Añadido recientemente» y «Vídeos musicales» en toda la interfaz | `eee8bb8` |
+| No se sabía si un álbum o una playlist eran favoritos | Se pregunta a Apple por los que se ven, como con las canciones | `5e5ef8a` |
+| La cabecera de un álbum y de una playlist no tenía estrella ni menú | Los tiene, junto a «Reproducir» | `e7f756a` |
+| El botón de añadir el último lanzamiento no se enteraba de lo hecho en su menú | Mira la biblioteca cada vez que cambia | `9ca1d07` |
+| VoiceOver decía que algo era favorito antes de que Apple lo aceptara | Lo dice al aceptarlo; si falla, sale el aviso de siempre | `a1daceb` |
+| Sin menú contextual: artistas, vídeos, Buscar mientras se escribe, fijados y, sin edición, las playlists de la barra lateral | El de siempre, con las órdenes que ya había. Lo que no pregunta nada es además una acción de VoiceOver | `97b70ba` |
+| Colores de AppKit donde SwiftUI tiene los suyos | `.windowBackground` y `Color.accentColor` | `d3bc7ed` |
+| La migración a la v4 solo se probaba desde una base sin biblioteca | Prueba desde la v3 con datos | `0fb9170` |
+| Al 200 %, la estrella de una fila se quedaba en 10 puntos | Crece hasta una vez y media: ver «Tamaño del texto» | `36919c9` |
+
+`swift test`: 1208 pruebas, todas pasan. Las partes `pages`, `sidebar`, `menu` y `search` del autotest, en segundo plano y en Release: 79, 32, 27 y 29 comprobaciones, sin fallos. No se han probado los clics ni los atajos que exigen la app delante.
+
+**Sin comprobar con la cuenta:** los favoritos de álbumes, playlists y artistas. La petición es la de las canciones con otro tipo, y está probada con respuestas inventadas. Tampoco se han oído con VoiceOver los anuncios ni las acciones nuevas.
+
+**No se ofrece:** compartir un artista desde su tarjeta, porque la orden no sabe su dirección; y ningún menú en los términos sugeridos al buscar, que no son nada que se pueda reproducir ni guardar.
 
 ## Pendiente
 
