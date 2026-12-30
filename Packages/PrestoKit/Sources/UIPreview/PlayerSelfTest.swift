@@ -589,11 +589,17 @@ enum PlayerSelfTest {
         } else {
             print("  (el sistema no ha dado el menú contextual: sin probar)")
         }
-        let controls = NSApp.mainMenu?.items.first { ["Controls", "Controles"].contains($0.title) }?.submenu
-        controls?.update()
-        let items = controls?.items.filter { !$0.isSeparatorItem } ?? []
+        let items = controlsMenu
         print("  menú Controles: \(items.map { "\($0.title) [\($0.keyEquivalentModifierMask.contains(.command) ? "⌘" : "")\($0.keyEquivalent.unicodeScalars.map { String($0.value, radix: 16) }.joined())] \($0.isEnabled ? "activa" : "inactiva")" })")
         SelfTest.check("el menú Controles tiene sus cinco órdenes", items.count == 5)
+    }
+
+    static var controlsMenu: [NSMenuItem] {
+        let controls = NSApp.mainMenu?.items.first { ["Controls", "Controles"].contains($0.title) }?.submenu
+        // Es lo que hace el sistema antes de abrir un menú o de buscar en él un atajo: con `update()`,
+        // SwiftUI no pone al día sus órdenes y salen todas desactivadas.
+        if let controls { controls.delegate?.menuNeedsUpdate?(controls) }
+        return controls?.items.filter { !$0.isSeparatorItem } ?? []
     }
 
     private static func hoverButtons() async {

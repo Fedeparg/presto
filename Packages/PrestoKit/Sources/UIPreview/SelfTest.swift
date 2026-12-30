@@ -379,8 +379,15 @@ enum SelfTest {
     }
 
     /// Una tecla por la cola de eventos de la app: pasa por los menús, los atajos y el foco.
+    /// Con el código de la tecla, como llega de un teclado: a un evento hecho a mano, los menús de
+    /// SwiftUI no siempre responden. Solo si esa tecla no da ese carácter se hace a mano.
     static func type(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) {
-        if let event = keyEvent(characters, code: code, modifiers: modifiers) { NSApp.postEvent(event, atStart: false) }
+        let real = CGEvent(keyboardEventSource: CGEventSource(stateID: .privateState), virtualKey: code, keyDown: true).flatMap { event in
+            event.flags = CGEventFlags(rawValue: UInt64(modifiers.rawValue)).union(event.flags.intersection([.maskSecondaryFn, .maskNumericPad]))
+            return NSEvent(cgEvent: event)
+        }
+        let event = real?.charactersIgnoringModifiers == characters ? real : keyEvent(characters, code: code, modifiers: modifiers)
+        if let event { NSApp.postEvent(event, atStart: false) }
     }
 
     static func shortcut(_ character: String) {
