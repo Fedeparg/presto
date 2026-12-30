@@ -84,9 +84,16 @@ final class ReducedArtworkStore: Sendable {
         .eraseToAnyPublisher()
     }
 
+    /// Si ya está la copia reducida en disco. Solo mira si existe el archivo.
+    func hasCopy(of resource: String, side: Int) -> Bool {
+        disk?.containsData(for: Self.key(resource, side: side)) == true
+    }
+
+    private static func key(_ resource: String, side: Int) -> String { "reducida|\(side)|\(resource)" }
+
     /// La copia reducida: del disco o, si no está, bajada de `url`.
     func data(for resource: String, side: Int, from url: URL) async throws -> Data {
-        let key = "reducida|\(side)|\(resource)"
+        let key = Self.key(resource, side: side)
         let generation = state.withLock { $0.generation }
         if let data = disk?.cachedData(for: key) { return data }
         let original = try await original(from: url)

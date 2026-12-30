@@ -325,6 +325,27 @@ extension ArtworkPipelineTests {
         #expect(asked.withLock { $0 } == 1)
         #expect(requests.withLock { $0 } == [signed("vieja"), signed("nueva"), signed("nueva")])
     }
+
+    @Test("La copia que ya está en disco no espera detrás de las descargas")
+    func storedCopyDoesNotQueue() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = configureHeld(directory: directory)
+        defer { server.release() }
+        let stored = try request(signed("a", object: "guardada"), side: 40)
+        _ = try await stored.load()
+        ArtworkPipeline.purgeMemoryCache()
+        let loads = try held(0..<6).map { pending in Task { try await pending.load() } }
+        defer { loads.forEach { $0.cancel() } }
+        #expect(await eventually { server.started == 7 })
+        let shown = Mutex(false)
+        let load = Task {
+            _ = try await stored.load()
+            shown.withLock { $0 = true }
+        }
+        defer { load.cancel() }
+        #expect(await eventually { shown.withLock { $0 } })
+    }
 }
 
 /// Espera a que se cumpla algo que pasa en otro hilo, sin depender de cuánto tarde.

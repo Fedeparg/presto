@@ -104,8 +104,9 @@ struct ArtworkRequest: Hashable {
         decodeSize = ArtworkURL.isResizable(artwork.urlTemplate) ? nil : target
     }
 
+    /// - Parameter lookingOnDisk: `false` cuando solo se va a mirar la memoria, para no tocar el disco.
     @MainActor
-    func imageRequest(priority: ImageRequest.Priority) -> ImageRequest {
+    func imageRequest(priority: ImageRequest.Priority, lookingOnDisk: Bool = true) -> ImageRequest {
         var userInfo: [ImageRequest.UserInfoKey: Any] = [:]
         guard let decodeSize else { return ImageRequest(url: url, priority: priority) }
         userInfo[.thumbnailKey] = ImageRequest.ThumbnailOptions(
@@ -117,16 +118,16 @@ struct ArtworkRequest: Hashable {
         let resource = ReducedArtworkStore.resourceID(of: url)
         let side = ReducedArtworkStore.side(covering: max(decodeSize.width, decodeSize.height))
         let data = ReducedArtworkStore.publisher { [url] in try await store.data(for: resource, side: side, from: url) }
-        return ImageRequest(
-            id: "\(side)|\(resource)", dataPublisher: data,
-            priority: priority, options: [.disableDiskCacheReads, .disableDiskCacheWrites], userInfo: userInfo
-        )
+        var options: ImageRequest.Options = [.disableDiskCacheReads, .disableDiskCacheWrites]
+        // La cola de carga es la de las descargas: leer lo que ya está en disco no espera turno en ella.
+        if lookingOnDisk, store.hasCopy(of: resource, side: side) { options.insert(.skipDataLoadingQueue) }
+        return ImageRequest(id: "\(side)|\(resource)", dataPublisher: data, priority: priority, options: options, userInfo: userInfo)
     }
 
     /// Imagen ya decodificada en memoria, si la hay. No toca el disco.
     @MainActor
     var cachedImage: NSImage? {
-        ArtworkPipeline.pipeline.cache.cachedImage(for: imageRequest(priority: .normal), caches: .memory)?.image
+        ArtworkPipeline.pipeline.cache.cachedImage(for: imageRequest(priority: .normal, lookingOnDisk: false), caches: .memory)?.image
     }
 
     @MainActor
