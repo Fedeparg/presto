@@ -38,6 +38,9 @@ final class LyricsFollower {
 
     /// Una por línea: cada fila solo mira la suya.
     @ObservationIgnored let states: [LyricLineState]
+    @ObservationIgnored let glide = LyricsGlide()
+    /// Por dónde va la lista, contando desde el principio del contenido. Lo escribe la vista.
+    @ObservationIgnored var contentOffset: CGFloat = 0
     /// Dónde ha quedado colocada cada fila, dentro de la lista. Lo escribe la vista.
     @ObservationIgnored var frames: [Int: CGRect] = [:]
     /// Alto a la vista y altura, de 0 a 1, a la que queda la línea que suena.
@@ -138,8 +141,8 @@ final class LyricsFollower {
         if let focus, isFollowing { scroll(to: focus, animated: false) }
     }
 
-    /// Posición de la lista en la que una línea queda en su sitio.
-    private func offset(of line: Int) -> CGFloat? {
+    /// Posición de la lista en la que una línea queda en su sitio. `nil` si aún no se ha colocado.
+    func offset(of line: Int) -> CGFloat? {
         frames[line].map { max(0, $0.minY + ($0.height - viewport.height) * viewport.anchor) }
     }
 

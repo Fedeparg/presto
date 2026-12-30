@@ -129,7 +129,8 @@ private struct LyricsScroller: View {
             ScrollViewReader { scroller in
                 ScrollView {
                     // No es perezosa: al crear una fila en mitad de un desplazamiento corregía su altura
-                    // y cortaba la animación, y la letra saltaba (medido). Son unas decenas de textos.
+                    // y la letra saltaba (medido), y para moverla hay que saber dónde está cada línea.
+                    // Son unas decenas de textos.
                     VStack(alignment: .leading, spacing: style.spacing) {
                         ForEach(follower.lyrics.lines) { line in
                             LyricRow(line: line, follower: follower, style: style, canSeek: isSynced && player.actions.seek != nil) {
@@ -151,6 +152,7 @@ private struct LyricsScroller: View {
                     .padding(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : PageLayout.playerClearance)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .coordinateSpace(.named(Self.list))
+                    .modifier(Glides(glide: follower.glide))
                 }
                 .scrollIndicators(.never)
                 .onScrollPhaseChange { _, phase in
@@ -185,6 +187,18 @@ private struct LyricsScroller: View {
     }
 }
 
+/// Lleva el contenido de la lista desde donde estaba hasta su sitio. Va aparte para no volver a montarla.
+private struct Glides: ViewModifier {
+    let glide: LyricsGlide
+    @LyricsEffectsReader private var effects
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(Shift(y: -glide.distance).animation(effects.scroll))
+            .modifier(Shift(y: glide.distance))
+    }
+}
+
 /// Lleva la lista adonde pide el seguidor. Va aparte para que cada cambio de línea no vuelva a
 /// montar la lista entera.
 private struct FollowsLyrics: ViewModifier {
@@ -193,9 +207,12 @@ private struct FollowsLyrics: ViewModifier {
     let anchor: CGFloat
 
     @LyricsEffectsReader private var effects
+    @State private var position = ScrollPosition()
 
     func body(content: Content) -> some View {
         content
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { follower.contentOffset = $1 }
             // Para ir con VoiceOver a la línea que suena. No se anuncia en cada cambio: taparía la música.
             .accessibilityRotor(L10n.currentLine.text) {
                 ForEach(follower.highlighted, id: \.self) { index in
@@ -203,12 +220,14 @@ private struct FollowsLyrics: ViewModifier {
                 }
             }
             .onChange(of: follower.scrollRequest) { _, request in
-            guard let request else { return }
-            let point = UnitPoint(x: 0, y: anchor)
-            withAnimation(request.isAnimated ? effects.scroll : nil) {
-                scroller.scrollTo(request.line, anchor: point)
+                guard let request else { return }
+                guard request.isAnimated, effects.scroll != nil, let target = follower.offset(of: request.line) else {
+                    return scroller.scrollTo(request.line, anchor: UnitPoint(x: 0, y: anchor))
+                }
+                // La lista va de golpe y su contenido hace el recorrido: ver `LyricsGlide`.
+                follower.glide.move(by: target - follower.contentOffset)
+                position.scrollTo(y: target)
             }
-        }
     }
 }
 

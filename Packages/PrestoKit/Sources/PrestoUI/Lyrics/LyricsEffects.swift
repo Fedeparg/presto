@@ -112,6 +112,33 @@ final class LyricLineState {
     }
 }
 
+/// El recorrido de la lista al cambiar de línea.
+///
+/// No se anima el desplazamiento de la lista: en macOS, si llega otro antes de que acabe, SwiftUI pierde
+/// el segundo y la letra se queda donde no toca (medido con `ScrollViewReader` y con `ScrollPosition`).
+/// En su lugar la lista va de golpe a su sitio y el contenido se dibuja donde estaba, corrido lo mismo, y
+/// recorre esa distancia con el muelle. Los recorridos encadenados se suman.
+@MainActor
+@Observable
+final class LyricsGlide {
+    /// Todo lo recorrido desde el principio.
+    private(set) var distance: CGFloat = 0
+
+    func move(by distance: CGFloat) { self.distance += distance }
+}
+
+/// Corre lo que se dibuja. No vale `offset`: dos seguidos con animaciones distintas no se animan (medido).
+struct Shift: GeometryEffect {
+    var y: CGFloat
+
+    var animatableData: CGFloat {
+        get { y }
+        set { y = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: 0, y: y)) }
+}
+
 /// Retrasa una línea respecto a las de encima mientras la letra se desplaza.
 ///
 /// Son dos desplazamientos opuestos hacia el mismo sitio, uno con el muelle de la lista y otro con ese
@@ -123,8 +150,8 @@ struct CascadeEffect: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .animation(cascade.isAnimated ? effects.scroll : nil) { $0.offset(y: cascade.shift) }
-            .animation(cascade.isAnimated ? effects.cascade(cascade.rank) : nil) { $0.offset(y: -cascade.shift) }
+            .modifier(Shift(y: cascade.shift).animation(cascade.isAnimated ? effects.scroll : nil))
+            .modifier(Shift(y: -cascade.shift).animation(cascade.isAnimated ? effects.cascade(cascade.rank) : nil))
     }
 }
 
