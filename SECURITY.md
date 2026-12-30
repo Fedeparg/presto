@@ -45,5 +45,25 @@ la pestaña **Security** de este repositorio, **Report a vulnerability**. Solo l
 el botón, abre una incidencia que solo diga que tienes un fallo de seguridad que contar, sin detalles, y pide una vía privada.
 
 Indica la versión de Presto y de macOS, cómo reproducirlo y qué se podría hacer con él. **No pegues tokens ni datos de tu
-cuenta.** Solo se corrigen la última versión publicada y la rama `main`. No se promete un plazo de respuesta. Qué entra y qué no
-está en las secciones de arriba (*In scope*, *Out of scope*); puedes escribir en español.
+cuenta.** Solo se corrigen la última versión publicada y la rama `main`. No se promete un plazo de respuesta. Puedes escribir
+en español.
+
+**Qué entra:**
+
+- Que el token de tu cuenta o tus datos se escriban donde no deben, salgan en los registros o se envíen a alguien que no sea Apple.
+- Que Presto cambie tu biblioteca o tu cuenta sin que lo pidas.
+- Que un contenido llegado de la red (respuestas de la API, letras, imágenes, la página del videoclip) consiga que Presto
+  ejecute código, lea o escriba archivos o actúe sobre tu cuenta.
+- Problemas en el zip publicado o en los guiones de compilación y publicación, como que se empaquete algo que no debería ir.
+
+**Qué no entra:**
+
+- Los fallos de los servicios de Apple, de MusicKit o de macOS: [comunícalos a Apple](https://support.apple.com/es-es/102549).
+- Lo que el README ya cuenta: el uso del token público del reproductor web y de una API sin documentar, y que la app no esté
+  notarizada.
+- Los fallos propios de [GRDB](https://github.com/groue/GRDB.swift) o [Nuke](https://github.com/kean/Nuke): comunícalos a esos
+  proyectos. Avisa aquí si Presto tiene que actualizarse o le afectan de una forma particular.
+- Los ataques que necesitan que alguien ya controle tu Mac o tu cuenta de usuario.
+
+**Límites conocidos**, para que nadie tenga que avisar de ellos: Presto no usa App Sandbox, no se firma con el *hardened
+runtime* y no cifra los archivos que guarda en tu Mac. Las propuestas para mejorarlo son bienvenidas como incidencias normales.
