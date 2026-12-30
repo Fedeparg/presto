@@ -2,7 +2,8 @@ import Foundation
 import GRDB
 import Metrics
 
-/// Base de datos local de Presto: caché de respuestas de la API y estado pequeño de la app.
+/// Base de datos local de Presto: biblioteca del usuario, caché de respuestas de la API y estado
+/// pequeño de la app.
 ///
 /// Se crea una vez al arrancar y se puede usar desde cualquier hilo o actor.
 public final class LocalStore: Sendable {
@@ -43,6 +44,7 @@ public final class LocalStore: Sendable {
 
     public let responses: ResponseCache
     public let state: StateStore
+    public let library: LibraryStore
     public let opening: Opening
     /// `nil` si la base de datos vive en memoria.
     public var fileURL: URL? { connection.fileURL }
@@ -54,7 +56,8 @@ public final class LocalStore: Sendable {
     /// Abre la base de datos, o la crea junto con su carpeta. Nunca falla:
     ///
     /// - Si el fichero está dañado, es de una versión futura o no se puede migrar, lo borra y
-    ///   lo crea vacío. Se pierden la caché y el estado, que no son datos únicos del usuario.
+    ///   lo crea vacío. Se pierden la caché, el estado y la copia de la biblioteca, que no son
+    ///   datos únicos del usuario.
     /// - Si el problema es otro (sin permisos, disco lleno, fichero bloqueado), NO borra nada
     ///   y trabaja en memoria hasta el próximo arranque, con la caché limitada a 8 MB.
     public static func open(at fileURL: URL, configuration: Configuration = Configuration()) -> LocalStore {
@@ -124,6 +127,7 @@ public final class LocalStore: Sendable {
         self.opening = opening
         responses = ResponseCache(connection: connection, configuration: configuration)
         state = try StateStore(connection: connection)
+        library = LibraryStore(connection: connection)
         // Deja abierta una conexión de lectura con la consulta preparada: sin esto, ese coste
         // lo pagaría la primera lectura, que es la del primer fotograma.
         try responses.warmUp()

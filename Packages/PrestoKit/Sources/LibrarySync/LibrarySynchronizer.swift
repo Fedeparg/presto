@@ -1,0 +1,165 @@
+import Foundation
+import Metrics
+import MusicAPI
+import Store
+
+/// Mantiene la biblioteca local al día con la de Apple Music. Solo lee de Apple: nunca escribe en
+/// la cuenta del usuario.
+///
+///     let sync = LibrarySynchronizer(library: store.library, transport: client)
+///     Task { for await event in sync.events() { … } }
+///     try await sync.useAccount(id)
+///     await sync.keepUpdated()
+public actor LibrarySynchronizer {
+    public enum Mode: Int, Sendable, Comparable {
+        /// Continúa la lectura inicial si no terminó; si no, comprueba si hay cambios y trae solo esos.
+        case changes
+        /// Vuelve a leer toda la biblioteca. Recoge también lo que la comprobación no puede ver,
+        /// como un título corregido por Apple.
+        case full
+
+        public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    private let library: LibraryStore
+    private let transport: any LibraryTransport
+    private let hub = LibraryEventHub()
+
+    private var current: (mode: Mode, task: SharedTask<LibrarySyncSummary>)?
+    private var playlists: [String: SharedTask<Bool>] = [:]
+
+    public init(library: LibraryStore, transport: any LibraryTransport) {
+        self.library = library
+        self.transport = transport
+    }
+
+    // MARK: - Avisos
+
+    /// Avisos a partir de ahora, y el avance si hay una lectura inicial en marcha. Cada llamada da
+    /// un flujo independiente, que termina cuando se libera el sincronizador.
+    public nonisolated func events() -> AsyncStream<LibrarySyncEvent> { hub.subscribe() }
+
+    /// Avance de la lectura inicial. `nil` si no hay ninguna en marcha.
+    public nonisolated var progress: LibrarySyncProgress? { hub.progress }
+
+    // MARK: - Sincronizar
+
+    /// Pone la biblioteca al día y termina cuando está todo, también las pistas de las playlists.
+    ///
+    /// Nunca hay dos a la vez: si ya hay una en marcha, espera a esa. Si falla o se cancela, lo
+    /// guardado se queda y la siguiente continúa desde ahí. Los errores son los del transporte.
+    @discardableResult
+    public func sync(_ mode: Mode = .changes) async throws -> LibrarySyncSummary {
+        while let running = current {
+            if running.mode >= mode, running.task.join() { return try await running.task.value() }
+            // La que hay es menos completa que esta, o se está cancelando.
+            await running.task.finished()
+        }
+        try Task.checkCancellation()
+        let task = SharedTask(Task(priority: .utility) { try await self.run(mode) })
+        _ = task.join()
+        current = (mode, task)
+        return try await task.value()
+    }
+
+    private func run(_ mode: Mode) async throws -> LibrarySyncSummary {
+        defer { current = nil }
+        let interval = Metrics.begin("library.sync", "\(mode)")
+        do {
+            let run = try SyncRun(library: library, transport: transport, mode: mode, send: { [hub] in hub.send($0) }) { [self] id in
+                try await refresh(playlist: id, always: true)
+            }
+            let summary = try await run()
+            interval.end(summary.changes.isEmpty ? "sin cambios" : "\(summary.changes.count) cambios")
+            hub.send(.finished(summary))
+            return summary
+        } catch {
+            // Si la biblioteca ha cambiado de dueño a la mitad, este trabajo ya no interesa a nadie.
+            let isCancelled = error is CancellationError || (error as? StoreError) == .libraryChangedOwner
+            interval.end(isCancelled ? "cancelada" : "error")
+            hub.send(isCancelled ? .cancelled : .failed(error))
+            throw isCancelled ? CancellationError() : error
+        }
+    }
+
+    /// Sincroniza ahora y cada `interval` hasta que se cancele la tarea. Los fallos se avisan por
+    /// `events()` y se reintentan a los `retryInterval`: suele ser que no hay red, y al volver no hay
+    /// que esperar cinco minutos.
+    /// - Parameter prepare: se llama antes de cada vuelta, por ejemplo para comprobar de quién es la
+    ///   cuenta. Si falla, esa vuelta no sincroniza.
+    public func keepUpdated(
+        every interval: Duration = .seconds(300), retryAfter retryInterval: Duration = .seconds(30), prepare: @Sendable () async throws -> Void = {}
+    ) async {
+        while !Task.isCancelled {
+            do {
+                try await prepare()
+                try await sync()
+                try await Task.sleep(for: interval)
+            } catch MusicAPIError.rateLimited {
+                // Apple ha pedido calma: insistir antes lo empeora.
+                try? await Task.sleep(for: interval)
+            } catch {
+                try? await Task.sleep(for: retryInterval)
+            }
+        }
+    }
+
+    // MARK: - Una playlist
+
+    /// Pone al día las pistas de una playlist que se acaba de abrir. No espera a la sincronización
+    /// general. Devuelve si ha cambiado algo; en ese caso avisa además con `.playlist(id:)`.
+    ///
+    /// Si parece igual que la guardada, cuesta una sola petición. «Parece» quiere decir misma fecha
+    /// de modificación en la última comprobación, mismo total y mismas primeras 100 pistas.
+    /// - Parameter always: la vuelve a leer entera aunque parezca igual.
+    @discardableResult
+    public func refreshPlaylist(id: String, always: Bool = false) async throws -> Bool {
+        try await refresh(playlist: id, always: always)
+    }
+
+    private func refresh(playlist id: String, always: Bool) async throws -> Bool {
+        while let running = playlists[id] {
+            if running.join() { return try await running.value() }
+            await running.finished()
+        }
+        try Task.checkCancellation()
+        let task = SharedTask(Task { try await self.load(playlist: id, always: always) })
+        _ = task.join()
+        playlists[id] = task
+        return try await task.value()
+    }
+
+    private func load(playlist id: String, always: Bool) async throws -> Bool {
+        defer { playlists[id] = nil }
+        do {
+            let changed = try await PlaylistReader(library: library, transport: transport, epoch: library.epoch()).refresh(id, always: always)
+            if changed { hub.send(.changed([.playlist(id: id)])) }
+            return changed
+        } catch StoreError.libraryChangedOwner {
+            throw CancellationError()
+        }
+    }
+
+    // MARK: - Parar y cambiar de cuenta
+
+    /// Cancela todo lo que esté en marcha y espera a que pare.
+    public func cancel() async {
+        current?.task.cancel()
+        playlists.values.forEach { $0.cancel() }
+        await current?.task.finished()
+        for task in Array(playlists.values) { await task.finished() }
+    }
+
+    /// Asocia la biblioteca a una cuenta. Si lo guardado es de otra, cancela lo que esté en marcha y
+    /// la vacía; devuelve si había algo. Hay que llamarla antes de la primera sincronización, y
+    /// después de un cambio de cuenta hay que pedir otra con `sync()`.
+    /// - Parameter id: identificador opaco; solo se guarda y se compara.
+    @discardableResult
+    public func useAccount(_ id: String) async throws -> Bool {
+        guard try library.accountID() != id else { return false }
+        await cancel()
+        let hadData = try await library.useAccount(id)
+        if hadData { hub.send(.changed([.albums, .songs, .artists, .playlists])) }
+        return hadData
+    }
+}

@@ -20,7 +20,8 @@ struct LivePagePlaybackTests {
 
     init() {
         let backend = backend
-        source = LivePageSource(access: makeAccess(music.server, store: store), cache: store.responses)
+        let access = makeAccess(music.server, store: store)
+        source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
         player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: backend) }
         source.player = player
     }

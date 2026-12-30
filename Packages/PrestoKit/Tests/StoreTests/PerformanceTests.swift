@@ -217,9 +217,9 @@ import Testing
     }
 }
 
-private func report(_ name: String, _ value: String) { print("MEDIDA \(name): \(value)") }
+func report(_ name: String, _ value: String) { print("MEDIDA \(name): \(value)") }
 
-private func times(_ count: Int, _ operation: () throws -> Void) rethrows -> [Double] {
+func times(_ count: Int, _ operation: () throws -> Void) rethrows -> [Double] {
     var result: [Double] = []
     for _ in 0..<count {
         let start = ContinuousClock.now
@@ -229,11 +229,11 @@ private func times(_ count: Int, _ operation: () throws -> Void) rethrows -> [Do
     return result
 }
 
-private extension ContinuousClock.Instant {
+extension ContinuousClock.Instant {
     var elapsedMilliseconds: Double { duration(to: .now) / .milliseconds(1) }
 }
 
-private extension [Double] {
+extension [Double] {
     var median: Double { (percentile(0.5) * 1000).rounded() / 1000 }
     func percentile(_ fraction: Double) -> Double { isEmpty ? 0 : sorted()[Int(Double(count - 1) * fraction)] }
     var summary: String {

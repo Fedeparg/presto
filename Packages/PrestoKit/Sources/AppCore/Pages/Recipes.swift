@@ -50,6 +50,10 @@ enum Recipes {
             return placeholder("page.browse")
         case .radio:
             return placeholder("page.radio")
+        case .artist(let id, library: true):
+            return ListRecipe(first: .libraryArtist(id: id), freshness: libraryFreshness) { artists in
+                DisplayMapper.grid(artists.first?.albums?.data.map(Resource.album) ?? [], title: artists.first?.name ?? "")
+            }
         case .artist:
             return placeholder("page.artist")
         case .station:

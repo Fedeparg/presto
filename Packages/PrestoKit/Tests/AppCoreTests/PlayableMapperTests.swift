@@ -22,6 +22,31 @@ struct PlayableMapperTests {
         #expect(track.album == "Álbum")
     }
 
+    @Test("Una canción de playlist que no está en la biblioteca se pide por su número de catálogo")
+    func playlistOnlySong() throws {
+        let track = try #require(PlayableMapper.track(row("a.1440857781")))
+        #expect(track.kind == .song)
+        #expect(track.id == "1440857781")
+        #expect(track.playParams == .init(id: "1440857781", kind: "song"))
+        #expect(track.isPlayable)
+        // La fila de la playlist se sigue marcando como «sonando».
+        #expect(PlayableMapper.rowIDs(of: track) == ["1440857781", "a.1440857781"])
+        // Lo que no tiene exactamente esa forma no se toca.
+        #expect(PlayableMapper.catalogID(fromPlaylistID: "a.") == nil)
+        #expect(PlayableMapper.catalogID(fromPlaylistID: "a.12x") == nil)
+        #expect(PlayableMapper.catalogID(fromPlaylistID: "i.123") == nil)
+        #expect(PlayableMapper.catalogID(fromPlaylistID: "123") == nil)
+        #expect(PlayableMapper.track(row("a.12x"))?.id == "a.12x")
+    }
+
+    @Test("La cola de una playlist empieza por la fila pulsada aunque su identificador sea `a.`")
+    func playlistQueueStart() {
+        let rows = [row("i.aaa"), row("a.200"), row("a.300")]
+        let queue = PlayableMapper.queue(startingAt: rows[1], in: .tracks(title: "Playlist", rows))
+        #expect(queue.tracks.map(\.id) == ["i.aaa", "200", "300"])
+        #expect(queue.start == 1)
+    }
+
     @Test("Una canción de la biblioteca se reconoce por su identificador")
     func librarySong() throws {
         let track = try #require(PlayableMapper.track(row("i.abc123")))
@@ -99,7 +124,7 @@ struct PlayableMapperTests {
         let item = try #require(loaded(["1"]).current)
         let playing = PlayableMapper.nowPlaying(item, stationTitle: nil, isShuffled: true, repeatMode: .one)
         #expect(playing.id == PlayableMapper.entryID(item.id))
-        #expect(playing.trackIDs == ["1"])
+        #expect(playing.trackIDs == ["1", "a.1"])
         #expect(playing.title == "Título 1")
         #expect(playing.artist == "Artista")
         #expect(playing.album == "Álbum")
