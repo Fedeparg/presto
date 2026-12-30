@@ -137,16 +137,21 @@ Todas las mediciones, con su fecha y su commit, están en [docs/MEDICIONES.md](d
 
 Conviene leerlo antes de usar Presto.
 
-Toda petición a Apple Music necesita un *token de desarrollador*. La vía oficial para tenerlo es una cuenta de Apple Developer de pago.
-Presto no la tiene: **al funcionar, lee el token público que usa el reproductor web de music.apple.com** y llama a la misma API
-que esa página, que en parte no está documentada.
+Toda petición a Apple Music necesita un *token de desarrollador*, que dice qué app pregunta. La vía oficial para tenerlo es una
+cuenta de Apple Developer de pago. Presto no la tiene, así que **al funcionar lee el token público que usa el reproductor web de
+music.apple.com** y llama a la misma API que esa página, que en parte no está documentada.
 
-- **Puede dejar de funcionar en cualquier momento**, si Apple cambia su web u otra pieza sin documentar de la que Presto depende, como
-  la que hay detrás de su control de volumen.
-- **Apple no ha aprobado este uso**, y puede que no cumpla sus condiciones. Usar Presto es decisión tuya y bajo tu responsabilidad.
-- **No hay ningún token en este repositorio ni en la descarga.** Cada copia consigue el suyo y lo guarda en tu Mac.
-- **Tu contraseña nunca pasa por Presto.** macOS te pide permiso y da a la app un token de tu cuenta, que Presto solo envía a Apple.
-- **Sin analítica y sin servidores propios.** Las peticiones de Presto van solo a Apple.
+- **Qué puede fallar:** si Apple cambia su web, su API u otra pieza sin documentar de la que Presto depende (como la que hay detrás
+  de su control de volumen), una parte de Presto, o todo, puede dejar de funcionar en cualquier momento y seguir así hasta que se
+  actualice, si es que se puede.
+- **Qué dice Apple:** Apple no ha aprobado este uso. Las [condiciones de sus servicios multimedia](https://www.apple.com/legal/internet-services/itunes/us/terms.html)
+  (versión de Estados Unidos, en inglés; mira la de tu país) dicen que solo se puede acceder a ellos con software de Apple, y Apple
+  puede suspender o cerrar las cuentas que las incumplan. Usar Presto es decisión tuya y bajo tu responsabilidad.
+- **Dónde está cada token:** no hay ninguno en este repositorio ni en la descarga. Cada copia lee el del reproductor web cuando
+  funciona y lo guarda en tu Mac.
+- **Tu cuenta:** tu contraseña nunca pasa por Presto. macOS te pide permiso y da a la app un token de tu cuenta, que Presto solo
+  envía a Apple.
+- **Sin analítica y sin servidores propios.** Ver [Privacidad](#privacidad).
 
 Presto es un proyecto independiente, **sin relación con Apple, ni patrocinado ni aprobado por ella**. Apple, Apple Music, AirPlay, Mac,
 macOS, MusicKit, Swift, SwiftUI y Xcode son marcas de Apple Inc., registradas en Estados Unidos y en otros países y regiones.
