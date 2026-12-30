@@ -79,7 +79,7 @@ final class RootModel {
     }
 
     /// Fila elegida de la barra lateral. Si el fijado o la carpeta ya no están (se han quitado en otro
-    /// dispositivo), la de la sección: siempre hay que marcar una fila que exista.
+    /// dispositivo), la de la sección, que para una playlist es su propia fila.
     var sidebarItem: SidebarItem {
         if let selectedFolder, sidebar.playlists.contains(where: { $0.contains(folder: selectedFolder) }) { return .folder(id: selectedFolder) }
         if let selectedPin, sidebar.pins.contains(where: { $0.id == selectedPin.id }) { return .pin(id: selectedPin.id) }

@@ -28,7 +28,8 @@ Detalles que no se ven a simple vista:
   caducar ese dato (los fijados, siempre un cuarto de hora). Estar sin conexión o sin sesión no cuenta como fallo.
 - Al cambiar de cuenta se olvidan los fijados, la favorita y el nombre.
 - La fila de la cuenta está siempre que haya sesión. Si Apple no da el nombre, se lee «Cuenta» y el avatar es un símbolo.
-- Si el fijado marcado se quita en otro dispositivo, se marca la fila de su sección. Una carpeta deja de estar
+- Si el fijado marcado se quita en otro dispositivo, se marca su playlist. Si era un álbum, un artista o una canción no hay otra
+  fila que lo represente, y no queda ninguna marcada mientras siga abierta su página. Una carpeta deja de estar
   marcada en cuanto se cambia de página.
 - «Hecho para ti» solo enseña lo que está en la biblioteca. Las mezclas semanales que no se han añadido
   siguen en Inicio.
@@ -116,13 +117,14 @@ enseñan porque no se pueden reproducir.
 
 | Qué pasaba | Cómo queda |
 | --- | --- |
-| Al quitarse en otro dispositivo el fijado marcado, ninguna fila quedaba marcada | Se marca la de su sección |
+| Al quitarse en otro dispositivo el fijado marcado, ninguna fila quedaba marcada | Si es una playlist, se marca la suya. Un álbum o un artista no tienen otra fila |
 | Una carpeta seguía marcada al abrir otra página o volver atrás en la misma sección | Se desmarca con cualquier cambio de página |
 | Sin nombre en el perfil no había fila, y un fallo se repetía en cada vuelta | Fila «Cuenta» y espera creciente |
 | La cuenta abría la web de Apple | Abre los Ajustes de la app. Decisión del usuario: pantalla propia, solo con lo que Presto puede cambiar |
 | Se podían quitar varias conexiones sin que fallara ninguna prueba | Cada una tiene la suya: el aviso de cada vuelta, el olvido al cambiar de cuenta (de punta a punta), los parámetros de las cuatro peticiones y la favorita recién creada |
 
-Cada prueba nueva se ha comprobado rompiendo a propósito lo que vigila.
+Se han hecho 21 roturas a propósito y todas las detecta alguna prueba. No se han roto la escala de la espera, el perfil sin
+nombre ni las comprobaciones del autotest.
 
 ## Sin comprobar
 
