@@ -55,6 +55,9 @@ struct FirstRunLayoutTests {
             permission: { .authorized }, requestPermission: { .authorized }, hasConnected: { true }, connect: { nil }, canPlayCatalog: { true },
             retrySync: { retries += 1 }
         ))
+        // Ya puesto al montar: un cambio se anuncia, y los anuncios son de todo el proceso, donde otras
+        // pruebas que van a la vez los oyen.
+        model.sync = .paused
         let mounted = Mounted(
             FirstRunGate(model: model) { RootView(source: RecordingSource()) },
             size: CGSize(width: 900, height: 600), styleMask: [.titled, .fullSizeContentView], isAccessible: true
@@ -65,9 +68,6 @@ struct FirstRunLayoutTests {
         let frame = try #require(mounted.window.contentView?.superview)
         let toolbarHeight = mounted.window.frame.height - mounted.window.contentLayoutRect.height
         func retry() -> Mounted.Element? { mounted.elements(in: frame).first { $0.label == L10n.retry.text } }
-        #expect(retry() == nil)
-
-        model.sync = .paused
         #expect(await mounted.until { retry() != nil })
         let button = try #require(retry())
         let position = try #require(button.object.value(forKey: "accessibilityFrame") as? NSValue).rectValue
