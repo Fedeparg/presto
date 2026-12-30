@@ -72,11 +72,16 @@ final class MotionPlayer {
         }
         generation += 1
         let current = generation
-        beginWaiting()
-        interval = Metrics.begin("motion.start")
+        await settings.settled()
+        guard current == generation, !Task.isCancelled else { return abandon("cancelado", ifStill: current) }
         guard let list = await source(), current == generation, !Task.isCancelled else { return abandon("sin vídeo", ifStill: current) }
         self.settings = settings
-        guard settings.claim(self) else { return stopWaiting("no hay sitio", ifStill: current) }
+        guard settings.claim(self) else { return }
+        // Hasta aquí no hay nada que esperar: la mayoría de las tarjetas no tiene vídeo.
+        beginWaiting()
+        interval = Metrics.begin("motion.start")
+        await settings.turnToStart()
+        guard current == generation, !Task.isCancelled else { return abandon("cancelado", ifStill: current) }
         guard let (item, frameRate) = await Self.item(for: list, target: target) else { return abandon("ninguna variante sirve", ifStill: current) }
         guard current == generation, !Task.isCancelled else { return abandon("cancelado", ifStill: current) }
 
@@ -284,7 +289,7 @@ final class MotionPlayer {
 
     var status: MotionSettings.Video? {
         guard let player, let item = player.currentItem else { return nil }
-        return .init(size: item.presentationSize, seconds: item.currentTime().seconds, rate: Double(player.rate), isPlaying: player.timeControlStatus == .playing)
+        return .init(size: item.presentationSize, seconds: item.currentTime().seconds, rate: Double(player.rate), isPlaying: player.timeControlStatus == .playing, bytes: item.accessLog()?.events.reduce(0) { $0 + max(0, $1.numberOfBytesTransferred) } ?? 0)
     }
 
     // MARK: Espera

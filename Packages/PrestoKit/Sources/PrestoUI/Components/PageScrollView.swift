@@ -26,6 +26,7 @@ struct PageScrollView<Content: View>: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
             // Las primeras medidas llegan antes de recuperar la posición y la pisarían.
             if isTracking { page.scrollOffset = max(0, offset) }
+            MotionSettings.shared.scrolled()
         }
         .onAppear {
             if !isTracking { AfterCommit.run { isTracking = true } }

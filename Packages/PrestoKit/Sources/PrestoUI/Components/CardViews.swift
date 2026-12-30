@@ -37,7 +37,7 @@ struct MediaCardView: View {
 
     @ViewBuilder private var artwork: some View {
         let still = ArtworkView(card.artwork, side: side, isCircle: card.shape == .circle, placeholder: card.shape == .circle ? "music.microphone" : "music.note")
-        // Las demás tarjetas, que son casi todas, no cargan ni con el modificador.
+        // Artistas, emisoras y canciones no cargan ni con el modificador.
         if let motion = card.motion {
             still.animatedArtwork(motion, size: CGSize(width: side, height: side), cornerRadius: still.cornerRadius, hasBorder: true)
         } else {

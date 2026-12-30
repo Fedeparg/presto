@@ -42,13 +42,6 @@ public struct MotionSource: Hashable, Sendable {
         guard let catalogID, !catalogID.isEmpty, !catalogID.hasPrefix("pl.u-") else { return nil }
         self.init(kind: kind, id: catalogID)
     }
-
-    /// Solo si es una de las mezclas que Apple hace para el usuario, aunque la haya guardado en su
-    /// biblioteca. De las demás tarjetas no se sabe si tienen vídeo sin preguntarlo.
-    public init?(mix catalogID: String?) {
-        guard let catalogID, catalogID.hasPrefix("pl.pm-") else { return nil }
-        self.init(kind: .playlist, id: catalogID)
-    }
 }
 
 /// Destino de navegación.

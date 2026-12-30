@@ -30,6 +30,8 @@ enum MotionCheck {
             /// Tamaño de cada vídeo que hay, y por dónde va.
             var videos: [String]
             var positions: [Double]
+            /// Lo que se ha bajado de la red para esos vídeos, en KB.
+            var videoKB: Double
         }
 
         var isEnabled = false
@@ -70,7 +72,8 @@ enum MotionCheck {
             return .init(
                 at: at, appMB: memory.appMB, decoderMB: decoderMB, audioMB: memory.audioServiceMB, totalMB: memory.appMB + memory.audioServiceMB + decoderMB,
                 appCPU: (app - previous.app) / elapsed, decoderCPU: max(0, decoder - previous.decoder) / elapsed,
-                videos: videos.map { "\(Int($0.size.width))x\(Int($0.size.height))\($0.isPlaying ? "" : " parado")" }, positions: videos.map(\.seconds)
+                videos: videos.map { "\(Int($0.size.width))x\(Int($0.size.height))\($0.isPlaying ? "" : " parado")" }, positions: videos.map(\.seconds),
+                videoKB: Double(videos.reduce(0) { $0 + $1.bytes }) / 1024
             )
         }
 
