@@ -46,6 +46,10 @@ final class FakeBackend: PlayerBackend {
     var ignoresJumps = false
     var isVolumeControlAvailable = true
     private(set) var volumes: [Double] = []
+    /// El sistema tiene la función del fundido entre canciones.
+    var isCrossfadeAvailable = true
+    /// Lo que se le ha pedido, por orden. `nil`, sin fundido.
+    private(set) var crossfades: [Double?] = []
     private(set) var log: [String] = []
 
     private var startedAt: Date?
@@ -146,6 +150,10 @@ final class FakeBackend: PlayerBackend {
     func skipToPrevious() async throws { log.append("anterior"); if !ignoresJumps { move(to: currentIndex! - 1, playing: isPlaying) } }
     func select(_ index: Int) { log.append("elegir \(index)"); if !ignoresJumps { move(to: index, playing: isPlaying) } }
     func setVolume(_ volume: Double) { volumes.append(volume) }
+    func setCrossfade(_ seconds: Double?) {
+        log.append("fundido " + (seconds.map { $0 == $0.rounded() ? "\(Int($0))" : "\($0)" } ?? "no"))
+        crossfades.append(seconds)
+    }
     func accountProblem() async -> PlayerError? { problem }
 
     /// La pista llega sola a su final.

@@ -42,6 +42,27 @@ public final class PlayerEngine {
 
     public var isVolumeControlAvailable: Bool { backend.isVolumeControlAvailable }
 
+    /// Segundos de fundido entre una canción y la siguiente, de 1 a 12. `nil`, sin fundido, que es
+    /// como nace. No hace nada si el reproductor del sistema no tiene la función.
+    ///
+    /// Al sistema se le dice justo antes de darle una cola nueva, que es cuando lo lee. Por eso
+    /// cambiarlo con música sonando no toca lo que suena: vale desde la siguiente cola, y la
+    /// siguiente orden que cambie de canción (elegir una, siguiente, anterior) lleva cola nueva. No
+    /// cuentan las teclas multimedia ni que la lista avance sola: eso lo hace el sistema con la cola
+    /// que ya tiene, y rehacerla en ese momento cortaría la canción que empieza.
+    @ObservationIgnored public var crossfade: Double? {
+        didSet {
+            let normalized = CrossfadeControl.normalized(crossfade)
+            if normalized != crossfade { crossfade = normalized }
+        }
+    }
+
+    /// El reproductor del sistema tiene fundido entre canciones. Se puede preguntar sin crear el
+    /// motor, que arrancaría el servicio de audio.
+    public static var isCrossfadeAvailable: Bool { CrossfadeControl.isAvailable() }
+    /// Los segundos que admite el sistema.
+    public nonisolated static let crossfadeRange = CrossfadeControl.range
+
     /// Segundo actual. No es observable a propósito: la interfaz lo consulta mientras se vea.
     /// Leerlo no sale del proceso (el reproductor lo extrapola).
     public var position: TimeInterval {
@@ -105,6 +126,10 @@ public final class PlayerEngine {
     @ObservationIgnored private var preparationTask: Task<Void, Never>?
     @ObservationIgnored private var loneLoadTask: Task<Void, Never>?
     @ObservationIgnored private var isStation = false
+    /// El fundido que tiene el sistema porque se le ha pedido. `nil`, ninguno, que es como arranca.
+    @ObservationIgnored private var systemCrossfade: Double?
+    /// El sistema aún no tiene el fundido que se quiere: hace falta una cola nueva para decírselo.
+    private var isCrossfadePending: Bool { backend.isCrossfadeAvailable && crossfade != systemCrossfade }
 
     /// - Parameter developerToken: el token de app que usa el cliente de la API.
     public convenience init(developerToken: @escaping @Sendable () async throws -> String) {
@@ -128,7 +153,9 @@ public final class PlayerEngine {
         queue.load(playable, startingAt: start, using: &rng)
         if target.kind == .station { return startFresh("emisora") }
 
-        if isPreparedAlone, prepared?.isSameRecording(as: target) == true {
+        // Con un cambio de fundido pendiente no valen los atajos: tiene que ser una cola nueva.
+        let canReuse = !isCrossfadePending
+        if canReuse, isPreparedAlone, prepared?.isSameRecording(as: target) == true {
             window.slots = [slot(for: queue.current!)]
             window.index = 0
             isWindowSent = true
@@ -136,7 +163,7 @@ public final class PlayerEngine {
             return begin("preparada", at: 0) { try await $0.play() }
         }
         // Es la misma que ya está sonando o en pausa: basta con volver al principio.
-        if canJump, window.slots[window.index].track.isSameRecording(as: target) {
+        if canReuse, canJump, window.slots[window.index].track.isSameRecording(as: target) {
             window.slots[window.index] = slot(for: queue.current!)
             forgetPreparation()
             return begin("desde el principio", at: window.index) { backend in
@@ -148,7 +175,7 @@ public final class PlayerEngine {
         // cuenta aunque haya que esperar a que se asimile: una cola nueva competiría con esa carga
         // (medido: 925 ms con el ratón encima 0,3 s, peor que sin preparar).
         let next = window.index + 1
-        if order == nil, timeUntilJump != nil, window.slots.indices.contains(next), window.slots[next].track.isSameRecording(as: target) {
+        if canReuse, order == nil, timeUntilJump != nil, window.slots.indices.contains(next), window.slots[next].track.isSameRecording(as: target) {
             window.slots[next] = slot(for: queue.current!)
             forgetPreparation()
             return jump(to: next, "preparada")
@@ -304,8 +331,10 @@ public final class PlayerEngine {
         // Con una orden en marcha, primero que suene lo que se ha pedido.
         await waitForPendingOrder()
         guard !Task.isCancelled else { return }
-        // Pegada al final de la actual podría llegar a sonar sin que nadie la pulse.
-        let isNearEnd = duration.map { $0 - backend.time < Self.preparationLifetime.seconds + 5 } ?? false
+        // Pegada al final de la actual podría llegar a sonar sin que nadie la pulse. Con fundido,
+        // la siguiente entra esos segundos antes.
+        let margin = Self.preparationLifetime.seconds + 5 + (systemCrossfade ?? 0)
+        let isNearEnd = duration.map { $0 - backend.time < margin } ?? false
         // La actual y la siguiente de verdad ya están cargadas: no hay nada que hacer.
         let isLoaded = ([queue.current] + queue.next(1)).contains { $0?.track.isSameRecording(as: track) == true }
         prepared = isNearEnd || isLoaded ? nil : track
@@ -321,6 +350,7 @@ public final class PlayerEngine {
         guard queue.current == nil else { return }
         let interval = Metrics.begin("player.prepare", track.title)
         do {
+            sendCrossfade()
             try backend.setQueue([track], startingAt: 0)
             lastEdit = clock.now
             prepared = track
@@ -362,7 +392,7 @@ public final class PlayerEngine {
         guard let item = queue.current else { return }
         let shouldPlay = forcePlay || wantsToPlay
         forgetPreparation()
-        if canJump, let i = window.position(of: item.id, near: window.index) {
+        if canJump, !isCrossfadePending, let i = window.position(of: item.id, near: window.index) {
             jump(to: i, name, playing: shouldPlay)
         } else {
             startFresh(name, playing: shouldPlay)
@@ -401,6 +431,7 @@ public final class PlayerEngine {
         isWindowSent = false
         let tracks = window.slots.map(\.track)
         begin(name, at: index, canRetry: canRetry, playing: playing) { [weak self] backend in
+            self?.sendCrossfade()
             try backend.setQueue(tracks, startingAt: index)
             self?.lastEdit = self?.clock.now
             self?.isWindowSent = true
@@ -411,6 +442,14 @@ public final class PlayerEngine {
             }
             if playing { try await backend.play() } else { try await backend.prepare() }
         }
+    }
+
+    /// Antes de cada cola nueva. Encendido se repite en todas, porque el servicio puede haberse
+    /// reiniciado; apagado y sin haberlo encendido antes, no se llama a la función interna.
+    private func sendCrossfade() {
+        guard backend.isCrossfadeAvailable, crossfade != nil || systemCrossfade != nil else { return }
+        backend.setCrossfade(crossfade)
+        systemCrossfade = crossfade
     }
 
     private func cancelOrder() {

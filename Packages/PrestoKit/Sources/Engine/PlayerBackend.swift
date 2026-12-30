@@ -41,6 +41,12 @@ protocol PlayerBackend: AnyObject {
     var isVolumeControlAvailable: Bool { get }
     func setVolume(_ volume: Double)
 
+    /// El reproductor del sistema sabe fundir una canción con la siguiente.
+    var isCrossfadeAvailable: Bool { get }
+    /// Segundos de fundido entre canciones, de 1 a 12; `nil`, sin fundido. El sistema lo lee al
+    /// asignarle una cola: hay que pedirlo antes de `setQueue`.
+    func setCrossfade(_ seconds: Double?)
+
     /// Motivo por el que no se puede reproducir nada, si lo hay.
     func accountProblem() async -> PlayerError?
 }
@@ -66,6 +72,7 @@ final class MusicKitBackend: PlayerBackend {
     // atados al hilo principal. Aquí solo se toca desde el hilo principal.
     private nonisolated(unsafe) let player = ApplicationMusicPlayer.shared
     private let volumeControl = RelativeVolumeControl()
+    private let crossfadeControl = CrossfadeControl()
     private var stateObserver: AnyCancellable?
     private var queueObserver: AnyCancellable?
     private let decoder = JSONDecoder()
@@ -150,6 +157,9 @@ final class MusicKitBackend: PlayerBackend {
 
     var isVolumeControlAvailable: Bool { volumeControl.isAvailable }
     func setVolume(_ volume: Double) { volumeControl.set(volume) }
+
+    var isCrossfadeAvailable: Bool { crossfadeControl.isAvailable }
+    func setCrossfade(_ seconds: Double?) { crossfadeControl.set(seconds) }
 
     func accountProblem() async -> PlayerError? {
         guard MusicAuthorization.currentStatus == .authorized else { return .notAuthorized }
