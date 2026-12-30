@@ -8,7 +8,7 @@ Paths are relative to `Packages/PrestoKit/Sources/`, except `App/`, `Packages/`,
 
 ## Building
 
-You need macOS 26, Swift 6.2 and, for the `.app`, XcodeGen: `Presto.xcodeproj` is generated from `project.yml`.
+You need macOS 26 or later, Xcode 27 (Xcode 26 is untested) and, for the `.app`, XcodeGen: `Presto.xcodeproj` is generated from `project.yml`.
 
 ```bash
 cd Packages/PrestoKit && swift test          # unit tests
@@ -16,7 +16,7 @@ cd Packages/PrestoKit && swift run UIPreview # the interface with fake data, no 
 Scripts/build.sh Release                     # prints the path of Presto.app
 ```
 
-`Scripts/local-signing.env.example` shows how to stop macOS asking for the Apple Music permission after each build. Almost all the code is in `Packages/PrestoKit`.
+[docs/COMPILAR.md](COMPILAR.md) (in Spanish) shows how to stop macOS asking for the Apple Music permission after each build. Almost all the code is in `Packages/PrestoKit`.
 
 ## Modules
 

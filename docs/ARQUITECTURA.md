@@ -8,7 +8,7 @@ Rutas relativas a `Packages/PrestoKit/Sources/`, salvo `App/`, `Packages/`, `Scr
 
 ## Compilar
 
-Hace falta macOS 26, Swift 6.2 y, para la `.app`, XcodeGen: `Presto.xcodeproj` se genera a partir de `project.yml`.
+Hace falta macOS 26 o posterior, Xcode 27 (con Xcode 26 no se ha probado) y, para la `.app`, XcodeGen: `Presto.xcodeproj` se genera a partir de `project.yml`.
 
 ```bash
 cd Packages/PrestoKit && swift test          # pruebas unitarias
@@ -16,7 +16,7 @@ cd Packages/PrestoKit && swift run UIPreview # la interfaz con datos de mentira,
 Scripts/build.sh Release                     # imprime la ruta de Presto.app
 ```
 
-`Scripts/local-signing.env.example` explica cómo evitar que macOS pida el permiso de Apple Music tras cada compilación. Casi todo el código está en `Packages/PrestoKit`.
+[COMPILAR.md](COMPILAR.md) explica cómo evitar que macOS pida el permiso de Apple Music tras cada compilación. Casi todo el código está en `Packages/PrestoKit`.
 
 ## Módulos
 
