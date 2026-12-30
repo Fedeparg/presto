@@ -195,7 +195,7 @@ Las cifras actuales están en el [README](README.es.md#rendimiento).
 **Más adelante**
 
 - Abaratar en procesador las animaciones, como la de la letra sincronizada.
-- Medir el gasto de batería y la memoria de las carátulas animadas.
+- Medir el gasto de batería de las carátulas animadas.
 - Responder antes a la primera letra que se escribe en Buscar.
 
 ## Interfaz, menús y ventanas

@@ -192,7 +192,7 @@ The current figures are in the [README](README.md#performance).
 **Later**
 
 - Lower the processor cost of animations such as synced lyrics.
-- Measure battery use and the memory taken by animated artwork.
+- Measure battery use with animated artwork.
 - Respond faster to the first letter typed in Search.
 
 ## Interface, menus and windows
