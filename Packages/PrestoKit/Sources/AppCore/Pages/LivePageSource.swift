@@ -74,9 +74,12 @@ public final class LivePageSource: PageSource {
 
     /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.
     public func play(_ card: MediaCard) {
-        guard let player, let route = card.route else { return }
+        guard let player else { return }
         cardTask?.cancel()
-        if case .station = route { return player.playStation(card) }
+        // Una canción suelta (resultados de búsqueda, listas de éxitos) suena ella sola.
+        if case .track(let row) = card.playable { return player.play(row, in: nil, routeName: "card") }
+        if PlayableMapper.station(card) != nil { return player.playStation(card) }
+        guard let route = card.route else { return }
         // Si la página ya está guardada, suena en el acto.
         if player.playAll(in: cachedState(for: route)?.content, shuffled: false, routeName: route.name) { return }
         player.showLoading(card)

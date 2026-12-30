@@ -12,7 +12,7 @@ struct MediaCardView: View {
     static func height(side: CGFloat) -> CGFloat { side + textGap + textHeight }
 
     var body: some View {
-        CardLink(route: card.route) {
+        CardLink(card: card) {
             VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
                 ArtworkView(card.artwork, side: side, isCircle: card.shape == .circle, placeholder: card.shape == .circle ? "music.microphone" : "music.note")
                 VStack(alignment: card.shape == .circle ? .center : .leading, spacing: 0) {
@@ -40,7 +40,7 @@ struct LargeCardView: View {
     let size: CGSize
 
     var body: some View {
-        CardLink(route: card.route) {
+        CardLink(card: card) {
             ZStack(alignment: .bottomLeading) {
                 artwork
                 VStack(alignment: .leading, spacing: 2) {
@@ -97,15 +97,19 @@ struct LargeCardView: View {
     }
 }
 
-/// Clic para navegar y precarga al pasar el ratón.
+/// Clic para navegar, con precarga al pasar el ratón. Las tarjetas que no tienen página
+/// (una canción, una emisora) se reproducen al pulsarlas.
 private struct CardLink<Label: View>: View {
-    let route: Route?
+    let card: MediaCard
     @ViewBuilder let label: Label
 
     @Environment(RootModel.self) private var root
 
     var body: some View {
-        if let route {
+        if card.playsOnClick {
+            Button { root.source.play(card) } label: { label }
+                .buttonStyle(CardButtonStyle())
+        } else if let route = card.route {
             Button { root.open(route) } label: { label }
                 .buttonStyle(CardButtonStyle())
                 .onHover { root.prefetcher.hover(route, isInside: $0) }

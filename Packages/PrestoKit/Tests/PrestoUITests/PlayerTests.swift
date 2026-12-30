@@ -476,3 +476,27 @@ struct RootPlayerTests {
         #expect(!root.isQueueVisible && root.isQueueLoaded)
     }
 }
+
+@Suite("Tarjetas que suenan")
+struct PlayableCardTests {
+    private let row = TrackRow(id: "1", title: "Canción", artist: "Artista")
+
+    @Test("Una canción o una emisora no tienen página: pulsarlas las reproduce")
+    func playsOnClick() {
+        #expect(MediaCard(id: "s", title: "Canción", playable: .track(row)).playsOnClick)
+        #expect(MediaCard(id: "r", title: "Radio", route: .station(id: "ra.1")).playsOnClick)
+        #expect(MediaCard(id: "r", title: "Radio", route: .station(id: "ra.1"), playable: .station(id: "ra.1", isLive: true)).playsOnClick)
+        #expect(!MediaCard(id: "a", title: "Álbum", route: .album(id: "1", library: false)).playsOnClick)
+        #expect(!MediaCard(id: "x", title: "Suelta").playsOnClick)
+    }
+
+    @Test("El botón de reproducir sale en álbumes, playlists, emisoras y canciones")
+    func isPlayable() {
+        #expect(MediaCard(id: "s", title: "Canción", playable: .track(row)).isPlayable)
+        #expect(MediaCard(id: "a", title: "Álbum", route: .album(id: "1", library: false)).isPlayable)
+        #expect(MediaCard(id: "p", title: "Playlist", route: .playlist(id: "1", library: true)).isPlayable)
+        #expect(MediaCard(id: "r", title: "Radio", route: .station(id: "ra.1")).isPlayable)
+        #expect(!MediaCard(id: "ar", title: "Artista", route: .artist(id: "1", library: false)).isPlayable)
+        #expect(!MediaCard(id: "x", title: "Suelta").isPlayable)
+    }
+}

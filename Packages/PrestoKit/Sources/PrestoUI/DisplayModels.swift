@@ -206,8 +206,9 @@ public protocol PageSource: AnyObject {
     /// Reproduce todas las canciones de una página de álbum o playlist: en orden, desde la
     /// primera, o barajadas.
     func playAll(in route: Route, shuffled: Bool)
-    /// Reproduce lo que representa una tarjeta (álbum, playlist o emisora) sin entrar en
-    /// ella. Solo se llama con tarjetas cuya `route` es de esos tipos.
+    /// Reproduce lo que representa una tarjeta sin entrar en ella. Solo se llama con tarjetas
+    /// que llevan `playable` (canción o emisora) o cuya `route` es un álbum, una playlist o
+    /// una emisora.
     func play(_ card: MediaCard)
     /// Pone la canción en la cola justo después de la que suena.
     func playNext(_ track: TrackRow, in route: Route)
@@ -226,9 +227,16 @@ extension PageSource {
 extension MediaCard {
     /// Se puede reproducir sin entrar en ella.
     var isPlayable: Bool {
+        if playable != nil { return true }
         switch route {
-        case .album, .playlist, .station: true
-        default: false
+        case .album, .playlist, .station: return true
+        default: return false
         }
+    }
+
+    /// No tiene página propia: pulsarla la reproduce.
+    var playsOnClick: Bool {
+        if case .station = route { return true }
+        return route == nil && playable != nil
     }
 }
