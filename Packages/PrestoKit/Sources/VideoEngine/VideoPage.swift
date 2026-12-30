@@ -43,6 +43,8 @@ public struct VideoPage: Sendable {
     const presto = {
       post(message) { webkit.messageHandlers.\(handler).postMessage(message) },
       fail(reason) { this.post({kind: 'error', reason: String(reason || 'UNKNOWN')}) },
+      // Lo que MusicKit no sabe nombrar trae al menos el número del servidor.
+      failed(e) { this.fail(e && (e.reason === 'UNKNOWN_ERROR' && e.data && e.data.failureType || e.reason || e.name)) },
       video() { return document.querySelector('#apple-music-video-container video') },
       time() {
         const v = this.video(), m = this.music;
@@ -54,30 +56,32 @@ public struct VideoPage: Sendable {
         for (let i = 0; i < 300 && typeof MusicKit === 'undefined'; i++) await new Promise(r => setTimeout(r, 50));
         if (typeof MusicKit === 'undefined') throw {reason: 'TIMEOUT'};
       },
-      async open(app, user, store) {
+      async open(app, user, store, isPrivate) {
         if (this.music) return this.music;
         await this.library();
-        const m = await MusicKit.configure({developerToken: app, app: {name: 'Presto', build: '1'}, storefrontId: store});
+        const m = await MusicKit.configure({developerToken: app, app: {name: 'Presto', build: '1'}, storefrontId: store,
+          // Los fallos los cuenta Presto, no un diálogo de la página.
+          suppressErrorDialog: true, privateEnabled: isPrivate});
         m.musicUserToken = user;
         // Sin esto cree que la cuenta es de la tienda «us» y rechaza los vídeos de cualquier otra.
         await m.me();
         m.addEventListener('playbackStateDidChange', () => { this.time(); this.post({kind: 'state', value: m.playbackState}) });
         m.addEventListener('playbackTimeDidChange', () => this.time());
         m.addEventListener('playbackDurationDidChange', () => this.time());
-        m.addEventListener('mediaPlaybackError', e => this.fail(e && (e.reason || e.name)));
+        m.addEventListener('mediaPlaybackError', e => this.failed(e));
         return this.music = m;
       },
-      async start(app, user, store, id, volume) {
+      async start(app, user, store, id, volume, isPrivate) {
         try {
-          const m = await this.open(app, user, store);
+          const m = await this.open(app, user, store, isPrivate);
           m.volume = volume;
           await m.setQueue({musicVideo: id});
           if (m.previewOnly) throw {reason: 'PREVIEW_ONLY'};
           await m.play();
-        } catch (e) { this.fail(e && (e.reason || e.name)) }
+        } catch (e) { this.failed(e) }
       },
       async run(order) {
-        try { if (this.music) await order(this.music) } catch (e) { this.fail(e && (e.reason || e.name)) }
+        try { if (this.music) await order(this.music) } catch (e) { this.failed(e) }
       }
     };
     """

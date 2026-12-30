@@ -12,6 +12,8 @@ public enum VideoError: Error, Sendable, Hashable {
     case subscriptionRequired
     /// No se puede en esta región, por la edad o porque la pantalla no admite la protección.
     case restricted
+    /// Apple cree que la cuenta ya suena en todos los dispositivos que puede a la vez.
+    case deviceLimit
     case network
     /// La página no ha contestado a tiempo.
     case timeout
@@ -27,7 +29,8 @@ public enum VideoError: Error, Sendable, Hashable {
         case "CONTENT_EQUIVALENT": .needsEquivalent
         case "AUTHORIZATION_ERROR", "UNAUTHORIZED_ERROR", "TOKEN_EXPIRED", "ACCESS_DENIED", "SIGN_IN": .unauthorized
         case "SUBSCRIPTION_ERROR", "PREVIEW_ONLY": .subscriptionRequired
-        case "CONTENT_RESTRICTED", "GEO_BLOCK", "AGE_GATE", "OUTPUT_RESTRICTED", "DEVICE_LIMIT": .restricted
+        case "CONTENT_RESTRICTED", "GEO_BLOCK", "AGE_GATE", "OUTPUT_RESTRICTED": .restricted
+        case "DEVICE_LIMIT", "3059", "3062": .deviceLimit
         case "NETWORK_ERROR", "SERVER_ERROR", "SERVICE_UNAVAILABLE", "SCRIPT": .network
         case "TIMEOUT": .timeout
         default: .other(reason)

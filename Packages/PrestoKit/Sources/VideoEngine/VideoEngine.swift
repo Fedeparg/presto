@@ -7,12 +7,24 @@ public struct VideoSession: Sendable {
     public var developerToken: String
     public var userToken: String
     public var storefront: String
+    /// Con `false`, Apple no lo apunta en el historial de la cuenta. Para las comprobaciones.
+    public var recordsHistory: Bool
 
-    public init(developerToken: String, userToken: String, storefront: String) {
+    public init(developerToken: String, userToken: String, storefront: String, recordsHistory: Bool = true) {
         self.developerToken = developerToken
         self.userToken = userToken
         self.storefront = storefront
+        self.recordsHistory = recordsHistory
     }
+}
+
+/// Segundo, tamaño y fotogramas del vídeo que se está pintando.
+public struct VideoPicture: Sendable {
+    public var time: Double
+    public var width: Int
+    public var height: Int
+    public var frames: Int
+    public var dropped: Int
 }
 
 /// Quien reproduce vídeos. Es un protocolo para probar lo demás sin vista web.
@@ -43,6 +55,10 @@ public final class VideoEngine: NSObject, VideoPlaying {
     public var view: NSView { web }
     public private(set) var status = VideoStatus()
 
+    /// Nada en disco: ni cookies ni el token de la cuenta. Es el mismo para todas las vistas porque Apple
+    /// cuenta cada almacén nuevo como otro dispositivo sonando y, al volver a abrir un vídeo, lo rechaza (3062).
+    private static let dataStore = WKWebsiteDataStore.nonPersistent()
+
     private let web: PassiveWebView
     private let page: VideoPage
     /// La página está cargada y `presto` existe.
@@ -58,8 +74,7 @@ public final class VideoEngine: NSObject, VideoPlaying {
         self.startTimeout = startTimeout
         let configuration = WKWebViewConfiguration()
         configuration.mediaTypesRequiringUserActionForPlayback = []
-        // Nada en disco: ni cookies ni el token de la cuenta.
-        configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore = Self.dataStore
         configuration.allowsAirPlayForMediaPlayback = true
         web = PassiveWebView(frame: .zero, configuration: configuration)
         super.init()
@@ -77,8 +92,8 @@ public final class VideoEngine: NSObject, VideoPlaying {
         startWatchdog()
         whenReady { [weak self] in
             self?.run(
-                "presto.start(app, user, store, id, volume)",
-                ["app": session.developerToken, "user": session.userToken, "store": session.storefront, "id": id, "volume": volume]
+                "presto.start(app, user, store, id, volume, isPrivate)",
+                ["app": session.developerToken, "user": session.userToken, "store": session.storefront, "id": id, "volume": volume, "isPrivate": !session.recordsHistory]
             )
         }
     }
@@ -93,6 +108,18 @@ public final class VideoEngine: NSObject, VideoPlaying {
     }
 
     public func setVolume(_ volume: Double) { run("presto.run(m => { m.volume = v })", ["v": min(max(volume, 0), 1)]) }
+
+    /// Lo que está pintando la página. `nil` si aún no hay vídeo.
+    public func picture() async -> VideoPicture? {
+        guard !isClosed, isReady else { return nil }
+        let script = """
+            const v = presto.video(); if (!v) return null;
+            const q = v.getVideoPlaybackQuality();
+            return [v.currentTime, v.videoWidth, v.videoHeight, q.totalVideoFrames, q.droppedVideoFrames]
+            """
+        guard let values = try? await web.callAsyncJavaScript(script, contentWorld: .page) as? [Double], values.count == 5 else { return nil }
+        return VideoPicture(time: values[0], width: Int(values[1]), height: Int(values[2]), frames: Int(values[3]), dropped: Int(values[4]))
+    }
 
     public func close() {
         guard !isClosed else { return }

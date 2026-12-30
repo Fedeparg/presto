@@ -21,6 +21,7 @@ struct VideoEngineTests {
         calls.push('queue ' + q.musicVideo);
         if (!this.known) throw {reason: 'CONTENT_EQUIVALENT'};
         if (q.musicVideo === 'missing') throw {reason: 'NOT_FOUND'};
+        if (q.musicVideo === 'busy') throw {reason: 'UNKNOWN_ERROR', data: {failureType: '3062'}};
         this.previewOnly = q.musicVideo === 'preview';
         this.currentPlaybackTime = 0; this.currentPlaybackDuration = 200; this.set(1);
       },
@@ -34,7 +35,7 @@ struct VideoEngineTests {
       async pause() { calls.push('pause'); clearInterval(this.clock); this.set(3) },
       async seekToTime(t) { calls.push('seek ' + t); this.currentPlaybackTime = t; emit('playbackTimeDidChange') }
     };
-    window.MusicKit = {async configure(o) { calls.push('configure ' + o.developerToken + ' ' + o.storefrontId); return instance }};
+    window.MusicKit = {async configure(o) { calls.push('configure ' + o.developerToken + ' ' + o.storefrontId + (o.privateEnabled ? ' private' : '')); return instance }};
     """
 
     private let session = VideoSession(developerToken: "app", userToken: "user", storefront: "es")
@@ -95,6 +96,8 @@ struct VideoEngineTests {
         let engine = engine()
         engine.load(id: "missing", session: session, volume: 1)
         await wait("no existe") { engine.status.phase == .failed(.notFound) }
+        engine.load(id: "busy", session: session, volume: 1)
+        await wait("suena en otros dispositivos") { engine.status.phase == .failed(.deviceLimit) }
         engine.load(id: "preview", session: session, volume: 1)
         await wait("solo el avance") { engine.status.phase == .failed(.subscriptionRequired) }
         engine.load(id: "3", session: session, volume: 1)
@@ -124,6 +127,27 @@ struct VideoEngineTests {
             view = engine.view
         }
         await wait("no queda nada") { released == nil && view == nil }
+    }
+
+    @Test("Todas las vistas usan el mismo almacén: Apple cuenta cada uno como un dispositivo")
+    func sharedStore() {
+        let first = engine(), second = engine()
+        let stores = [first, second].map { ($0.view as? WKWebView)?.configuration.websiteDataStore }
+        #expect(stores[0] != nil && stores[0] === stores[1])
+        #expect(stores[0]?.isPersistent == false)
+        first.close()
+        second.close()
+    }
+
+    @Test("Las comprobaciones no entran en el historial de la cuenta")
+    func privateListening() async {
+        let engine = engine()
+        var session = session
+        session.recordsHistory = false
+        engine.load(id: "42", session: session, volume: 0)
+        await wait("suena") { engine.status.phase == .playing }
+        #expect(await calls(engine).first == "configure app es private")
+        engine.close()
     }
 
     @Test("El vídeo no acepta ratón ni teclado: son de los controles")
