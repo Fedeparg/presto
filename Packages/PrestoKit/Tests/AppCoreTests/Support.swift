@@ -264,7 +264,7 @@ func run<Recipe: PageRecipe>(_ recipe: Recipe, _ answer: (String) throws -> Data
 extension PageContent {
     var shelves: [Shelf] {
         switch self {
-        case .shelves(_, let shelves), .detail(_, _, let shelves): shelves
+        case .shelves(_, let shelves), .detail(_, _, let shelves), .artist(_, let shelves): shelves
         default: []
         }
     }
@@ -277,6 +277,7 @@ extension PageContent {
         switch self {
         case .shelves(let title, _), .grid(let title, _), .tracks(let title, _), .placeholder(let title, _): title
         case .detail(let header, _, _): header.title
+        case .artist(let header, _): header.name
         }
     }
 }

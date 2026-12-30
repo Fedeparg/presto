@@ -98,7 +98,20 @@ extension DisplayMapper {
     // MARK: Vistas
 
     static func artist(_ artist: Artist) -> PageContent {
-        .shelves(title: artist.name, shelves(artist.views, order: artist.viewOrder) { .artistView(id: artist.id, view: $0) })
+        let shelves = shelves(artist.views, order: artist.viewOrder) { .artistView(id: artist.id, view: $0) }
+        guard let photo = heroArtwork(artist.wideArtwork ?? artist.artwork) else { return .shelves(title: artist.name, shelves) }
+        return .artist(ArtistHeader(name: artist.name, artwork: photo), shelves)
+    }
+
+    /// La foto para una cabecera apaisada. La plantilla suele pedir la imagen encajada (`bb`), que
+    /// en un hueco ancho obliga a bajar una mucho mayor de lo que se ve; con `sr` el servidor la
+    /// recorta y llega justo lo pedido.
+    static func heroArtwork(_ artwork: Artwork?) -> ArtworkSpec? {
+        guard var spec = self.artwork(artwork) else { return nil }
+        for fitted in ["{w}x{h}bb", "{w}x{h}{c}"] {
+            spec.urlTemplate = spec.urlTemplate.replacingOccurrences(of: fitted, with: "{w}x{h}sr")
+        }
+        return spec
     }
 
     /// Vistas de un artista o del pie de un álbum o playlist, en el orden de Apple. Las vacías se

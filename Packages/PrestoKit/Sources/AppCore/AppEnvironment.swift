@@ -48,7 +48,7 @@ public final class AppEnvironment {
         }
         library = LibraryService(store: store.library, transport: AppLibraryTransport(access: access), tokens: tokenWatch)
         pages = LivePageSource(access: access, cache: store.responses, library: library)
-        search = LiveSearchSource(access: access)
+        search = LiveSearchSource(access: access) { [pages] in pages.searchLibrary($0, limitPerKind: $1) }
         player = PlayerCoordinator(state: store.state) {
             PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
         }

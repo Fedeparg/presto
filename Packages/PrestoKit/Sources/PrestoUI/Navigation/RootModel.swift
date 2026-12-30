@@ -17,6 +17,7 @@ final class RootModel {
 
     @ObservationIgnored let source: any PageSource
     @ObservationIgnored let player: PlayerBarModel?
+    @ObservationIgnored let search: SearchModel
     @ObservationIgnored let prefetcher: HoverPrefetcher
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
@@ -31,12 +32,14 @@ final class RootModel {
     /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
     private static let queueRetention = Duration.seconds(60)
 
-    init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, isDebugPanelVisible: Bool) {
+    init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool) {
         self.source = source
         self.player = player
         self.isDebugPanelVisible = isDebugPanelVisible
         navigation = NavigationModel(section: initialRoute)
         prefetcher = HoverPrefetcher { [weak source] in source?.prefetch($0) }
+        self.search = SearchModel(source: search, pages: source)
+        self.search.open = { [weak self] in self?.open($0) }
     }
 
     /// Página de una entrada del historial. Se crea la primera vez que se pide.
@@ -53,6 +56,12 @@ final class RootModel {
     func select(section route: Route) { move { navigation.select(section: route) } }
     func goBack() { move { navigation.goBack() } }
     func goForward() { move { navigation.goForward() } }
+
+    /// ⌘F: la página Buscar con el cursor en el campo, se esté donde se esté.
+    func showSearch() {
+        if navigation.current.route != .search { select(section: .search) }
+        search.requestFocus()
+    }
 
     // MARK: Reproducción
 

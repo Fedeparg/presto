@@ -1,5 +1,6 @@
 import Engine
 import Foundation
+import MusicAPI
 import PrestoUI
 
 /// Convierte lo que pinta la interfaz en lo que entiende el motor del reproductor, y al revés.
@@ -68,8 +69,16 @@ enum PlayableMapper {
         switch content {
         case .tracks(let title, let rows): PageTracks(rows: rows, title: title)
         case .detail(let header, let rows, _): PageTracks(rows: rows, artwork: header.artwork, title: header.title)
+        // Los resultados del catálogo: la cola de una de sus canciones son las demás de esa fila.
+        case .shelves(let title, let shelves): PageTracks(rows: songs(in: shelves), title: title)
         default: PageTracks()
         }
+    }
+
+    /// Las canciones de la fila «songs», la de los resultados de una búsqueda.
+    private static func songs(in shelves: [Shelf]) -> [TrackRow] {
+        let items = shelves.first { $0.id == ResourceType.songs.rawValue }?.items ?? []
+        return items.compactMap { if case .track(let row) = $0.playable { row } else { nil } }
     }
 
     /// Todas las reproducibles de una página.

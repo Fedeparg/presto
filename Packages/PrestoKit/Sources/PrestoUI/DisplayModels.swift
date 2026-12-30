@@ -142,6 +142,18 @@ public struct DetailHeader: Hashable, Sendable {
     }
 }
 
+/// Cabecera de una página de artista: su nombre sobre su foto.
+public struct ArtistHeader: Hashable, Sendable {
+    public var name: String
+    /// Apaisada, o cuadrada que el servidor recorta al hueco.
+    public var artwork: ArtworkSpec
+
+    public init(name: String, artwork: ArtworkSpec) {
+        self.name = name
+        self.artwork = artwork
+    }
+}
+
 /// Lo que puede pintar una página.
 public enum PageContent: Hashable, Sendable {
     /// Filas de tarjetas: Inicio, Novedades, Radio.
@@ -152,6 +164,8 @@ public enum PageContent: Hashable, Sendable {
     case tracks(title: String, [TrackRow])
     /// Álbum o playlist: cabecera, canciones y filas relacionadas.
     case detail(DetailHeader, tracks: [TrackRow], more: [Shelf])
+    /// Artista con foto: cabecera grande y filas.
+    case artist(ArtistHeader, [Shelf])
     /// Sección que aún no existe.
     case placeholder(title: String, message: String)
 }

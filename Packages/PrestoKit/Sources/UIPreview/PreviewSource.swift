@@ -18,6 +18,8 @@ final class PreviewSource: PageSource {
     var latency: Duration = .milliseconds(400)
 
     func cachedState(for route: Route) -> PageState? {
+        // Las canciones encontradas en la biblioteca salen del disco, sin esperas.
+        if case .shelf(let id, _) = route, id.hasPrefix(PreviewSearch.librarySearchPrefix) { return PageState(content: content(for: route)) }
         if case .album("stale", _) = route { return PageState(content: PreviewData.albumPage("3"), isRefreshing: true) }
         return cache[route].map { PageState(content: $0, isRefreshing: true) }
     }
@@ -27,6 +29,11 @@ final class PreviewSource: PageSource {
             let task = Task {
                 if let cached = cachedState(for: route) { continuation.yield(cached) }
                 switch route {
+                case .shelf(let id, _) where id.hasPrefix("search:") && id.contains("error"):
+                    try await Task.sleep(for: latency)
+                    continuation.yield(PageState(errorMessage: "The Internet connection appears to be offline."))
+                    continuation.finish()
+                    return
                 case .album("slow", _): try await Task.sleep(for: .seconds(60))
                 case .album("error", _), .album("stale", _):
                     try await Task.sleep(for: latency)
@@ -81,6 +88,11 @@ final class PreviewSource: PageSource {
     }
 
     func play(_ card: MediaCard) {
+        // Una canción suelta (sugerencias, mejores resultados) suena ella sola.
+        if case .track(let row) = card.playable {
+            played.append(row.id)
+            return player.start([row], at: 0, from: nil)
+        }
         switch card.route {
         case .station: player.startLive(card)
         case let route?: playAll(in: route, shuffled: false)
@@ -95,6 +107,7 @@ final class PreviewSource: PageSource {
         switch cache[route] ?? content(for: route) {
         case .tracks(_, let tracks): (tracks.filter(\.isPlayable), nil)
         case .detail(let header, let tracks, _): (tracks.filter(\.isPlayable), header)
+        case .shelves(_, let shelves): (shelves.filter { $0.id == "songs" }.flatMap(\.items).compactMap { if case .track(let row) = $0.playable { row } else { nil } }, nil)
         default: ([], nil)
         }
     }
@@ -104,15 +117,19 @@ final class PreviewSource: PageSource {
         case .home: PreviewData.home
         case .browse: .shelves(title: PreviewText.browse, (20..<30).map { PreviewData.shelf($0, title: "Selección \($0 - 19)") })
         case .radio: .shelves(title: PreviewText.radio, [Shelf(id: "stations", title: "Emisoras", items: (0..<12).map(PreviewData.station))])
-        case .search: .placeholder(title: PreviewText.search, message: "La búsqueda llega en la fase 4.")
+        case .search: PreviewData.searchLanding
         case .recentlyAdded: .grid(title: PreviewText.recentlyAdded, (0..<60).map { PreviewData.album($0, library: true) })
         case .libraryArtists: .grid(title: PreviewText.artists, (0..<300).map(PreviewData.artistCard))
         case .libraryAlbums: .grid(title: PreviewText.albums, (0..<800).map { PreviewData.album($0, library: true) })
         case .librarySongs: PreviewData.songs(3000)
         case .album(let id, _): PreviewData.albumPage(id)
         case .playlist(let id, _): PreviewData.playlistPage(id)
-        case .artist(let id, _): .shelves(title: PreviewData.artist(Int(id) ?? 0), (60..<64).map { PreviewData.shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
+        case .artist(let id, library: false): PreviewData.artistPage(id)
+        case .artist(let id, library: true): .grid(title: PreviewData.artist(Int(id) ?? 0), (0..<12).map { PreviewData.album((Int(id) ?? 0) * 7 + $0, library: true) })
         case .station: .placeholder(title: "Emisora", message: "Las emisoras llegan en la fase 6.")
+        case .shelf(let id, let title) where id.hasPrefix(PreviewSearch.librarySearchPrefix):
+            .tracks(title: title, PreviewSearch.shared.librarySongs(String(id.dropFirst(PreviewSearch.librarySearchPrefix.count))))
+        case .shelf(let id, _) where id.hasPrefix("search:"): PreviewData.searchResults(String(id.dropFirst("search:".count)))
         case .shelf(let id, let title): .grid(title: title, (0..<40).map { PreviewData.album((Int(id) ?? 0) * 31 + $0) })
         }
     }

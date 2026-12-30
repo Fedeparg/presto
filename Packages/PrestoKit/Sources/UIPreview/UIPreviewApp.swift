@@ -24,6 +24,7 @@ struct UIPreviewApp: App {
                 source: source,
                 initialRoute: AppDelegate.snapshot?.route ?? .home,
                 player: player,
+                search: PreviewSearch.shared,
                 showsDebugPanel: AppDelegate.snapshot?.showsDebugPanel ?? false
             )
         }

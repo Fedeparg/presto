@@ -35,8 +35,16 @@ enum SelfTest {
             await navigationBenchmark()
             finish()
         }
+        // Se deja un momento a las carátulas antes de medir.
+        await pause(2500)
+        print("Memoria de la app en reposo, en Inicio: \(Int(MemoryProbe.footprintMB())) MB")
+
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
+            await SearchSelfTest.run(source: source)
             finish()
         }
 
@@ -110,6 +118,7 @@ enum SelfTest {
             print("  \(sample.detail.padding(toLength: 60, withPad: " ", startingAt: 0)) \(sample.milliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
         }
         await PlayerSelfTest.run()
+        await SearchSelfTest.run(source: source)
 
         // Navegar mucho no debe hacer crecer la memoria: si crece, alguna página no se libera.
         let before = MemoryProbe.footprintMB()
@@ -315,7 +324,7 @@ enum SelfTest {
     }
 
     static func shortcut(_ character: String) {
-        guard let event = keyEvent(character, code: character == "[" ? 33 : 30, modifiers: .command) else { return }
+        guard let event = keyEvent(character, code: character == "[" ? 33 : character == "f" ? 3 : 30, modifiers: .command) else { return }
         if NSApp.mainMenu?.performKeyEquivalent(with: event) != true { print("  (ningún menú ha respondido a ⌘\(character))") }
     }
 }
