@@ -76,7 +76,7 @@ Cuando una capa de abajo necesita algo de arriba, declara un protocolo o un stru
 4. `PlayerCoordinator` crea el `PlayerEngine` la primera vez, llama a `play(_:startingAt:)` y copia en el acto su estado a `PlayerBarModel`: la barra muestra la canción cargando antes de que suene.
 5. `PlayerEngine.play` carga su `PlaybackQueue` y toma el camino más corto: una pista preparada de antemano, volver al segundo cero si ya es la actual, un salto si es la siguiente en la cola del sistema o, si no, una cola nueva.
 6. La orden cede antes un milisegundo para pintar. `MusicKitBackend` construye un recurso JSON mínimo (`PlayableTrack.resourceJSON()`), lo decodifica como `Song` o `Station` de MusicKit, asigna `ApplicationMusicPlayer.shared.queue` y llama a `play()`.
-7. Cuando `StartDetector` está seguro de que el reloj del reproductor avanza, el motor pasa a `.playing`; el coordinador lo observa y actualiza la barra.
+7. Al primer avance del reloj del reproductor el motor pasa a `.playing`; el coordinador lo observa y actualiza la barra. La orden sigue abierta hasta que `StartDetector` ve el reloj estable. Una emisora no tiene un reloj fiable: en ella basta con que el sistema diga que suena.
 
 Pasar el ratón por una fila prepara la canción antes del clic (`PageSource.prepare`).
 
