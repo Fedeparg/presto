@@ -253,6 +253,6 @@ private struct StaleNotice: View {
             .padding(.vertical, 6)
             .background(.regularMaterial, in: .capsule)
             .padding(.top, 4)
-            .onAppear { AccessibilityNotification.Announcement(L10n.showingSaved.text).post() }
+            .onAppear { Announcer.post(L10n.showingSaved.text) }
     }
 }

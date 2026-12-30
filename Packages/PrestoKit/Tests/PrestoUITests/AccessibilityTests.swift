@@ -1,0 +1,112 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+@MainActor
+struct ReduceMotionTests {
+    @Test func scrollingJumpsInsteadOfMoving() {
+        #expect(Motion.scroll(reduceMotion: true) == nil)
+        #expect(Motion.scroll(reduceMotion: false) != nil)
+    }
+
+    @Test func noticesOnlyFade() {
+        #expect(Motion.noticeEdge(reduceMotion: true) == nil)
+        #expect(Motion.noticeEdge(reduceMotion: false) == .top)
+    }
+}
+
+struct SliderScrubTests {
+    @Test func draggingWaitsForTheRelease() {
+        var scrub = SliderScrub()
+        #expect(scrub.editingChanged(true) == nil)
+        #expect(scrub.move(to: 0.2) == nil && scrub.move(to: 0.6) == nil)
+        #expect(scrub.dragged == 0.6)
+        #expect(scrub.editingChanged(false) == 0.6)
+        #expect(scrub == SliderScrub(), "y queda listo para otro")
+    }
+
+    @Test func theKeyboardAndVoiceOverJumpAtOnce() {
+        var scrub = SliderScrub()
+        #expect(scrub.move(to: 0.3) == 0.3 && scrub.dragged == nil)
+    }
+
+    @Test func pressingWithoutMovingDoesNotJump() {
+        var scrub = SliderScrub()
+        _ = scrub.editingChanged(true)
+        #expect(scrub.editingChanged(false) == nil)
+    }
+}
+
+@MainActor
+struct MenuCommandTests {
+    @Test func seekingGoesWhereTheArrowPoints() {
+        #expect(SeekCommand.forward.seconds == 10 && SeekCommand.forward.key == .rightArrow && SeekCommand.forward.title == .seekForward)
+        #expect(SeekCommand.backward.seconds == -10 && SeekCommand.backward.key == .leftArrow && SeekCommand.backward.title == .seekBackward)
+    }
+
+    @Test func volumeExtremes() {
+        #expect(VolumeExtreme.maximum.volume == 1 && VolumeExtreme.maximum.key == .upArrow)
+        #expect(VolumeExtreme.minimum.volume == 0 && VolumeExtreme.minimum.key == .downArrow)
+        // Mientras se escribe, ⇧⌘↑ selecciona texto.
+        #expect(PlayerKeyGuard.isPlayerShortcut(keyCode: 126, modifiers: [.command, .shift]))
+    }
+
+    @Test func sectionsHaveTheShortcutsOfMusic() {
+        #expect(SectionCommand.appleMusic.map(\.route) == [.home, .browse, .radio])
+        #expect(SectionCommand.library.map(\.route) == [.recentlyAdded, .libraryArtists, .libraryAlbums, .librarySongs])
+        for commands in [SectionCommand.appleMusic, SectionCommand.library] { #expect(commands.map(\.number) == Array(1...commands.count)) }
+    }
+}
+
+/// Lo que oiría alguien con VoiceOver, con la vista de verdad montada fuera de la pantalla.
+@MainActor
+@Suite(.serialized) struct AnnouncementTests {
+    private final class Heard { var texts: [String] = [] }
+
+    private final class Source: PageSource, SearchSource {
+        func cachedState(for route: Route) -> PageState? { PageState(content: .shelves(title: "Buscar", [])) }
+        func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+        func prefetch(_ route: Route) {}
+        func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+        func play(_ track: TrackRow, in route: Route) {}
+        func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent {
+            guard text == "la" else { return LibrarySearchContent() }
+            return LibrarySearchContent(songs: [TrackRow(id: "1", title: "Lagartija", artist: "Nadie")])
+        }
+        func suggestions(for text: String) async throws -> [SearchSuggestion] { [] }
+        func results(for text: String) -> Route? { nil }
+    }
+
+    /// Monta la vista en una ventana que no se enseña y deja que se actualice tras cada paso.
+    private func listen(to view: some View, _ steps: [() -> Void]) async -> [String] {
+        let heard = Heard(), original = Announcer.post
+        Announcer.post = { heard.texts.append($0) }
+        defer { Announcer.post = original }
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        for step in [{}] + steps {
+            step()
+            for _ in 0..<5 {
+                window.contentView?.layoutSubtreeIfNeeded()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        window.contentView = nil
+        return heard.texts
+    }
+
+    @Test func searchSaysWhatIsSelectedAndWhenThereIsNothing() async {
+        let source = Source()
+        let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false)
+        let page = SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root)
+        let texts = await listen(to: page, [
+            { root.search.setText("la") },
+            { root.search.move(1) },
+            { root.search.setText("zzz") },
+        ])
+        #expect(texts == ["Lagartija, Nadie", L10n.searchNoResults.text("zzz")])
+    }
+}

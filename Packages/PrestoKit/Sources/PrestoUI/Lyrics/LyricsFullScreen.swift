@@ -125,32 +125,29 @@ private struct FullScreenProgress: View {
     let root: RootModel
     let clock: PlaybackClock
 
-    @State private var dragged: Double?
-    @State private var isEditing = false
+    @State private var scrub = SliderScrub()
 
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
         VStack(spacing: 2) {
-            TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: root.isWindowVisible && dragged == nil)) { context in
-                Slider(value: Binding { dragged ?? clock.progress(at: max(context.date, clock.date)) } set: { move(to: $0) }) { editing in
-                    isEditing = editing
-                    guard !editing, let target = dragged else { return }
-                    player.seek(to: target)
-                    dragged = nil
+            TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: root.isWindowVisible && scrub.dragged == nil)) { context in
+                let date = max(context.date, clock.date)
+                Slider(value: Binding { scrub.dragged ?? clock.progress(at: date) } set: { seek(to: scrub.move(to: $0)) }) {
+                    seek(to: scrub.editingChanged($0))
                 }
+                // Aquí dentro y no fuera: así VoiceOver oye el mismo segundo que se ve.
+                .accessibilityLabel(L10n.playbackPosition.text)
+                .accessibilityValue(clock.labels(at: date, fraction: scrub.dragged)?.elapsed ?? "")
             }
             .controlSize(.mini)
             .tint(.white)
             .labelsHidden()
             .disabled(!canSeek)
-            .accessibilityLabel(L10n.playbackPosition.text)
-            .accessibilityValue(clock.labels(at: .now)?.elapsed ?? "")
-            PlaybackTimes(clock: clock, dragged: dragged, isVisible: root.isWindowVisible)
+            PlaybackTimes(clock: clock, dragged: scrub.dragged, isVisible: root.isWindowVisible)
         }
     }
 
-    /// Con el ratón, el salto espera a que suelte. Con el teclado o VoiceOver no hay nada que soltar.
-    private func move(to fraction: Double) {
-        if isEditing { dragged = fraction } else { player.seek(to: fraction) }
+    private func seek(to fraction: Double?) {
+        if let fraction { player.seek(to: fraction) }
     }
 }

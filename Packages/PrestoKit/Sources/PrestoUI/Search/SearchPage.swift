@@ -66,10 +66,10 @@ private struct SearchAnnouncements: ViewModifier {
         content
             // Las flechas mueven la selección sin sacar el teclado del campo.
             .onChange(of: search.selectedTitle) { _, title in
-                if let title { AccessibilityNotification.Announcement(title).post() }
+                if let title { Announcer.post(title) }
             }
             .onChange(of: search.hasNoResults) { _, isEmpty in
-                if isEmpty { AccessibilityNotification.Announcement(L10n.searchNoResults.text(search.text)).post() }
+                if isEmpty { Announcer.post(L10n.searchNoResults.text(search.text)) }
             }
     }
 }

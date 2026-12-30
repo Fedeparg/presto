@@ -92,13 +92,16 @@ struct LyricsFollowerTests {
     }
 
     @Test("Pulsar una línea vuelve a seguir desde ella en el acto")
-    func jump() {
-        let follower = follower(at: 8)
+    func jump() async {
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(8), resumeDelay: .milliseconds(80), now: { epoch })
         follower.userScrollBegan()
         follower.jump(to: 2)
-        // Al pararse la lista ya está siguiendo: no hay nada que reanudar.
+        // Al pararse la lista ya está siguiendo: no hay nada que reanudar, ni ahora ni después.
+        let number = follower.scrollRequest?.number
         follower.scrollEnded()
         #expect(follower.isFollowing && follower.scrollRequest?.line == 2)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(follower.scrollRequest?.number == number, "pararse no pide otro desplazamiento")
         #expect(follower.start(ofLine: 2) == 13)
         follower.stop()
     }

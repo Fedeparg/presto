@@ -15,6 +15,9 @@ enum Motion {
     /// Desplazamiento que no ha hecho el usuario. Con «Reducir movimiento» se salta al sitio.
     static func scroll(reduceMotion: Bool) -> Animation? { reduceMotion ? nil : animation(.smooth) }
 
+    /// Por dónde entra un aviso. Con «Reducir movimiento», por ninguna parte.
+    nonisolated static func noticeEdge(reduceMotion: Bool) -> Edge? { reduceMotion ? nil : .top }
+
     private static func animation(_ animation: Animation) -> Animation? {
         UIAutomation.disablesAnimations ? nil : animation
     }
@@ -23,6 +26,7 @@ enum Motion {
 extension AnyTransition {
     /// Entra desde arriba. Con «Reducir movimiento», solo un fundido.
     static func notice(reduceMotion: Bool) -> AnyTransition {
-        reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)
+        guard let edge = Motion.noticeEdge(reduceMotion: reduceMotion) else { return .opacity }
+        return .move(edge: edge).combined(with: .opacity)
     }
 }

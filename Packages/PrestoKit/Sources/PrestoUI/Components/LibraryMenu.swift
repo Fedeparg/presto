@@ -173,7 +173,7 @@ struct LibraryDialogs: ViewModifier {
             }
             // El aviso se va solo a los pocos segundos: con VoiceOver hay que oírlo sin ir a buscarlo.
             .onChange(of: editing.notice?.message) { _, message in
-                if let message { AccessibilityNotification.Announcement(message).post() }
+                if let message { Announcer.post(message) }
             }
             .task { await editing.follow(root.source.libraryNotices()) }
     }
