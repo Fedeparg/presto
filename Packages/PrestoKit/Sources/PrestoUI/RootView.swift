@@ -181,6 +181,8 @@ public struct PrestoCommands: Commands {
             VolumeExtremesMenu(player: root?.player)
             Divider()
             PlaybackMenu(player: root?.player)
+            Divider()
+            FavoriteMenuItem(root: root)
         }
         // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.
         SidebarCommands()

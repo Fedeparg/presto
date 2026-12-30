@@ -469,7 +469,7 @@ enum PlayerSelfTest {
         controls?.update()
         let items = controls?.items.filter { !$0.isSeparatorItem } ?? []
         print("  menú Controles: \(items.map { "\($0.title) [\($0.keyEquivalentModifierMask.contains(.command) ? "⌘" : "")\($0.keyEquivalent.unicodeScalars.map { String($0.value, radix: 16) }.joined())] \($0.isEnabled ? "activa" : "inactiva")" })")
-        SelfTest.check("el menú Controles tiene sus once órdenes", items.count == 11)
+        SelfTest.check("el menú Controles tiene sus doce órdenes, la última la de favorito", items.count == 12 && ["Favorite", "Favorito", "Remove from Favorites", "Quitar de favoritos"].contains(items.last?.title))
 
         // Actúan sobre la ventana activa: con la app detrás, el sistema las tiene desactivadas.
         guard NSApp.isActive, SelfTest.window.isKeyWindow else {
