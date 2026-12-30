@@ -418,7 +418,25 @@ enum PlayerSelfTest {
         await SelfTest.pause(200)
         SelfTest.check("el botón cierra la cola", !UIAutomation.isQueueVisible)
         await SelfTest.pause(500)
+        await shortQueue()
         player.fillQueue(40)
+    }
+
+    /// Una cola corta cabe entera en esta ventana, con su historial. Aun así se abre por lo siguiente.
+    private static func shortQueue() async {
+        player.fillQueue(5)
+        await SelfTest.pause(200)
+        UIAutomation.toggleQueue()
+        await SelfTest.pause(700)
+        guard let table = SelfTest.tables.last, let list = table.enclosingScrollView else { return SelfTest.check("se encuentra la lista de la cola corta", false) }
+        func top() -> Int { table.row(at: CGPoint(x: 100, y: list.contentView.bounds.minY + list.contentView.contentInsets.top + 25)) - model.queue.history.count - 1 }
+        SelfTest.check("con una cola corta también se abre por lo siguiente (historial \(model.queue.history.count), puesto \(top()))", !model.queue.history.isEmpty && top() == 0)
+        SelfTest.shot("cola-corta")
+        model.actions.next?()
+        await SelfTest.pause(700)
+        SelfTest.check("y al avanzar la sigue (\(top()))", model.queue.upcoming.count == 4 && top() == 0)
+        UIAutomation.toggleQueue()
+        await SelfTest.pause(500)
     }
 
     /// Al avanzar la canción el historial crece por arriba: la lista tiene que moverse para seguir

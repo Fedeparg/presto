@@ -124,6 +124,73 @@ final class Mounted {
     }
 }
 
+/// Con pocas canciones y una ventana alta, todo cabe a la vez: aun así, el historial tiene que quedar por
+/// encima, fuera de la vista.
+@MainActor
+@Suite(.serialized) struct ShortQueueTests {
+    private func entries(_ name: String, _ count: Int) -> [QueueEntry] {
+        (0..<count).map { QueueEntry(id: "\(name)\($0)", title: "Canción \($0)", artist: "Alguien") }
+    }
+
+    /// Primera entrada pendiente a la vista: 0 es la siguiente. Negativo si es el historial o su título.
+    private func top(_ mounted: Mounted, _ player: PlayerBarModel) -> Int? {
+        guard let table = mounted.views(NSTableView.self).first, let clip = table.enclosingScrollView?.contentView else { return nil }
+        return table.row(at: CGPoint(x: 100, y: clip.bounds.minY + clip.contentInsets.top + 25)) - player.queue.history.count - 1
+    }
+
+    @Test(arguments: [(3, 5, 1.0), (12, 1, 1), (1, 2, 1), (3, 5, 2), (40, 60, 1)], [true, false])
+    func opensAtWhatComesNext(sizes: (history: Int, upcoming: Int, scale: CGFloat), hasBar: Bool) async throws {
+        let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+        player.queue = PlaybackQueue(history: entries("h", sizes.history), upcoming: entries("u", sizes.upcoming))
+        let mounted = Mounted(
+            QueuePanel(player: player, isVisible: true).environment(\.textScale, sizes.scale).environment(\.hasPlayerBar, hasBar),
+            size: CGSize(width: 270, height: 826)
+        )
+        defer { mounted.close() }
+        #expect(await mounted.until { top(mounted, player) == 0 }, "\(top(mounted, player) ?? -99)")
+        // Y no hay más recorrido del que hace falta, salvo el margen propio de la lista: no se puede dejar en blanco.
+        let list = try #require(mounted.views(NSTableView.self).first?.enclosingScrollView)
+        if sizes.upcoming < 10 {
+            let end = list.documentView!.frame.height + list.contentInsets.bottom - list.contentView.bounds.height
+            #expect(abs(end - list.contentView.bounds.minY) <= 10, "\(end), \(list.contentView.bounds.minY)")
+        }
+        // El historial sigue ahí, subiendo.
+        list.contentView.scroll(to: CGPoint(x: 0, y: -list.contentInsets.top))
+        #expect(top(mounted, player) == -sizes.history - 1)
+    }
+
+    @Test func staysThereWhenTheSongOrTheWindowChange() async throws {
+        let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+        let all = entries("e", 12)
+        func advance(to index: Int) { player.queue = PlaybackQueue(history: Array(all[..<index]), current: all[index], upcoming: Array(all[(index + 1)...])) }
+        advance(to: 3)
+        let mounted = Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 270, height: 500))
+        defer { mounted.close() }
+        #expect(await mounted.until { top(mounted, player) == 0 })
+        for index in 4...6 {
+            advance(to: index)
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 12 && top(mounted, player) == 0 }, "al avanzar a \(index): \(top(mounted, player) ?? -99)")
+            // Que no sea un momento de la animación.
+            try? await Task.sleep(for: .milliseconds(400))
+            #expect(top(mounted, player) == 0)
+        }
+        mounted.window.setContentSize(CGSize(width: 270, height: 900))
+        #expect(await mounted.until { mounted.window.contentView?.frame.height == 900 && top(mounted, player) == 0 }, "al crecer: \(top(mounted, player) ?? -99)")
+        advance(to: 7)
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 12 && top(mounted, player) == 0 }, "al avanzar: \(top(mounted, player) ?? -99)")
+        // Quien está mirando el historial no se mueve de ahí.
+        let list = try #require(mounted.views(NSTableView.self).first?.enclosingScrollView)
+        list.contentView.scroll(to: .zero)
+        list.reflectScrolledClipView(list.contentView)
+        try? await Task.sleep(for: .milliseconds(200))
+        mounted.window.setContentSize(CGSize(width: 270, height: 800))
+        #expect(await mounted.until { mounted.window.contentView?.frame.height == 800 })
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(list.contentView.bounds.minY == 0, "\(list.contentView.bounds.minY)")
+    }
+}
+
 /// Las tres posiciones que hay se tienen que oír y ajustar igual.
 @MainActor
 @Suite(.serialized) struct PlaybackPositionAccessibilityTests {
