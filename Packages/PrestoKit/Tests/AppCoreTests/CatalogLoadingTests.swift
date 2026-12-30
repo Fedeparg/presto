@@ -78,7 +78,7 @@ private func catalogServer(account: Bool = true, fails: @escaping @Sendable (URL
         #expect(await entries(store, 3))
         let recipe = RadioRecipe(freshness: .zero, title: "")
         let output = try await RecipeRunner.load(recipe, client: makeClient(catalogServer(account: false)), context: testContext, cache: store.responses)
-        #expect(output?.shelves[1].id == "own-stations")
+        #expect(output?.shelves.dropFirst().first?.id == "own-stations")
     }
 
     @Test func aFailedMainPartIsAnError() async throws {
@@ -118,10 +118,10 @@ private func catalogServer(account: Bool = true, fails: @escaping @Sendable (URL
 
     @Test func suggestionsMixTextsAndItems() async throws {
         let suggestions = try await source(server()).suggestions(for: "rosal")
-        #expect(suggestions.count == 8)
+        try #require(suggestions.count == 8)
         #expect(suggestions[1] == .term(search: "rosalia lux", display: "rosalia lux"))
         let items = suggestions.compactMap { if case .item(let card) = $0 { card } else { nil } }
-        #expect(items.map(\.title) == ["ROSALÍA", "LUX", "LUX (Complete Works)", "La Perla", "ROSALÍA Essentials"])
+        try #require(items.map(\.title) == ["ROSALÍA", "LUX", "LUX (Complete Works)", "La Perla", "ROSALÍA Essentials"])
         #expect(items[0].subtitle == Strings.text("kind.artist") && items[0].shape == .circle)
         #expect(items[1].subtitle == Strings.text("kind.album") + " · ROSALÍA")
         guard case .track? = items[3].playable else { Issue.record("la canción no se puede reproducir"); return }

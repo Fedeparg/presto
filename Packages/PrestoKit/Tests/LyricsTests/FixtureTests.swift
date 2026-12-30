@@ -24,7 +24,7 @@ import Lyrics
         #expect(lyrics.lines.map(\.end) == [6_045, 15_034, 19_844, 24_257, 92_431, 101_240])
         #expect(lyrics.lines.map(\.voice) == [.second, .second, .second, .second, .lead, .group])
         #expect(lyrics.lines.map(\.songPart) == [.intro, .verse, .verse, .verse, .verse, .verse])
-        #expect(lyrics.lines.map(\.section) == [0, 1, 1, 1, 2, 2])
+        try #require(lyrics.lines.map(\.section) == [0, 1, 1, 1, 2, 2])
         #expect(lyrics.lines[0].text == "uno, dos")
         #expect(lyrics.lines.allSatisfy { $0.main.syllables.isEmpty && $0.background == nil })
         #expect(lyrics.agents.map(\.id) == ["v1", "v2", "v1000"])
@@ -46,7 +46,7 @@ import Lyrics
         let lyrics = try lyrics(response: "lyrics-line-clock-format")
         #expect(lyrics.timing == .line)
         #expect(lyrics.lines.map(\.start) == [3_412, 4_691, 11_413, 16_834])
-        #expect(lyrics.lines.map(\.end) == [4_635, 6_011, 14_187, 19_536])
+        try #require(lyrics.lines.map(\.end) == [4_635, 6_011, 14_187, 19_536])
         // En la versión por línea, el fondo llega como texto normal entre paréntesis.
         #expect(lyrics.lines[0].text == "(uno dos)")
         #expect(lyrics.duration == 197_773)
@@ -57,7 +57,7 @@ import Lyrics
         #expect(lyrics.timing == .word)
         #expect(lyrics.lines.count == 6)
         #expect(lyrics.lines.map(\.main.syllables.count) == [2, 8, 9, 8, 9, 9])
-        #expect(lyrics.lines.map(\.voice) == [.second, .second, .second, .second, .lead, .group])
+        try #require(lyrics.lines.map(\.voice) == [.second, .second, .second, .second, .lead, .group])
 
         let first = lyrics.lines[0]
         #expect((first.start, first.end) == (3_432, 6_045))
@@ -87,9 +87,9 @@ import Lyrics
     @Test func backgroundVocals() throws {
         let lyrics = try lyrics(response: "lyrics-syllable-background")
         #expect(lyrics.timing == .word)
-        #expect(lyrics.lines.count == 3)
+        try #require(lyrics.lines.count == 3)
         #expect(lyrics.agents == [lyrics.lines[0].agent])
-        #expect(lyrics.agents[0].name == "Cantante")
+        #expect(lyrics.agents.first?.name == "Cantante")
         #expect(lyrics.lines[0].background == nil)
         #expect(lyrics.lines[1].text == "cinco seis siete ocho nueve diez uno dostres")
 
@@ -109,7 +109,7 @@ import Lyrics
         let lyrics = try lyrics(response: "lyrics-syllable-localizations")
         #expect(lyrics.timing == .word)
         #expect(lyrics.lines.map(\.start) == [6_677, 8_240, 9_882, 22_929])
-        #expect(lyrics.lines.map(\.end) == [8_240, 9_882, 11_485, 25_886])
+        try #require(lyrics.lines.map(\.end) == [8_240, 9_882, 11_485, 25_886])
         #expect(lyrics.lines[0].text == "sieteocho nuevediezuno")
         #expect(lyrics.lines[3].background?.text == "(nueve-diez, uno-dos)")
         #expect(lyrics.lines[3].background?.syllables.map(\.isJoinedToNext) == [true, false, true, false])

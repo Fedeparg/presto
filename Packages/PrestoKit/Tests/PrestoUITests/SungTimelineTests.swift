@@ -6,16 +6,16 @@ import Testing
 
 /// Una línea inventada. Cada trozo lleva su texto y sus milisegundos; sin espacio detrás, el
 /// siguiente es de la misma palabra.
-func lyricPart(_ pieces: [(String, Range<Int>)]) -> Lyrics.Part { timedLyrics(pieces).lines[0].main }
+func lyricPart(_ pieces: [(String, Range<Int>)]) throws -> Lyrics.Part { try #require(try timedLyrics(pieces).lines.first).main }
 
-func timedLyrics(_ pieces: [(String, Range<Int>)]) -> Lyrics {
+func timedLyrics(_ pieces: [(String, Range<Int>)]) throws -> Lyrics {
     func time(_ ms: Int) -> String { String(format: "%d.%03d", ms / 1000, ms % 1000) }
     let spans = pieces.map { "<span begin=\"\(time($1.lowerBound))\" end=\"\(time($1.upperBound))\">\($0.trimmingCharacters(in: .whitespaces))</span>\($0.hasSuffix(" ") ? " " : "")" }.joined()
     let ttml = """
     <tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="Word">\
     <body><div><p begin="\(time(pieces[0].1.lowerBound))" end="\(time(pieces.last!.1.upperBound))">\(spans)</p></div></body></tt>
     """
-    return try! LyricsParser.parse(ttml: Data(ttml.utf8))
+    return try LyricsParser.parse(ttml: Data(ttml.utf8))
 }
 
 private let epoch = Date(timeIntervalSinceReferenceDate: 0)
@@ -23,7 +23,9 @@ private let epoch = Date(timeIntervalSinceReferenceDate: 0)
 @Suite("Tiempos del relleno")
 struct SungTimelineTests {
     /// «cantar sol»: dos sílabas pegadas, un silencio de 100 ms y otra palabra.
-    private let timeline = SungTimeline(lyricPart([("can", 1000..<1200), ("tar ", 1200..<2200), ("sol ", 2300..<2700)]))
+    private let timeline: SungTimeline
+
+    init() throws { timeline = SungTimeline(try lyricPart([("can", 1000..<1200), ("tar ", 1200..<2200), ("sol ", 2300..<2700)])) }
 
     @Test("Cada sílaba avanza con su propia duración")
     func progress() {
@@ -44,20 +46,20 @@ struct SungTimelineTests {
     }
 
     @Test("Las posiciones van en UTF-16, como las de los glifos")
-    func utf16() {
-        let timeline = SungTimeline(lyricPart([("ñu🎸 ", 0..<100), ("día ", 100..<200)]))
+    func utf16() throws {
+        let timeline = SungTimeline(try lyricPart([("ñu🎸 ", 0..<100), ("día ", 100..<200)]))
         #expect(timeline.syllables.map(\.textStart) == [0, 5])
         #expect(timeline.syllable(at: 3) == 0 && timeline.syllable(at: 4) == nil && timeline.syllable(at: 5) == 1)
     }
 
     @Test("Una sílaba sin duración se enciende de golpe, y una línea sin sílabas no tiene nada que rellenar")
-    func degenerate() {
-        let instant = SungTimeline(lyricPart([("ya ", 1000..<1000), ("sí ", 1000..<1500)]))
+    func degenerate() throws {
+        let instant = SungTimeline(try lyricPart([("ya ", 1000..<1000), ("sí ", 1000..<1500)]))
         #expect(instant.progress(of: 0, at: 999) == 0 && instant.progress(of: 0, at: 1000) == 1)
-        let lineTimed = try! LyricsParser.parse(ttml: Data("""
+        let lineTimed = try LyricsParser.parse(ttml: Data("""
         <tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1.000" end="2.000">una línea</p></div></body></tt>
         """.utf8))
-        let empty = SungTimeline(lineTimed.lines[0].main)
+        let empty = SungTimeline(try #require(lineTimed.lines.first).main)
         #expect(empty.syllables.isEmpty && empty.end == 0 && empty.syllable(at: 0) == nil)
     }
 }
@@ -146,9 +148,10 @@ struct SungLayoutTests {
     }
 
     @Test("El corte cae dentro de la palabra, y cada sílaba lleva su ritmo")
-    func insideTheWord() {
+    func insideTheWord() throws {
         // «cantar»: la primera sílaba en 200 ms, la segunda en un segundo.
-        let layout = SungLayout(glyphs: glyphs(6), timeline: SungTimeline(lyricPart([("can", 1000..<1200), ("tar ", 1200..<2200)])), softness: 0.001)
+        let layout = SungLayout(glyphs: glyphs(6), timeline: SungTimeline(try lyricPart([("can", 1000..<1200), ("tar ", 1200..<2200)])), softness: 0.001)
+        try #require(layout.fronts(at: 1100).count == 1)
         #expect(abs(layout.fronts(at: 1100)[0] - 15) < 0.01)
         #expect(abs(layout.fronts(at: 1200)[0] - 30) < 0.01)
         #expect(abs(layout.fronts(at: 1700)[0] - 45) < 0.01)
@@ -157,8 +160,8 @@ struct SungLayoutTests {
     }
 
     @Test("Con el borde suave empieza apagada, acaba encendida y nunca retrocede")
-    func softEdge() {
-        let layout = SungLayout(glyphs: glyphs(10), timeline: SungTimeline(lyricPart([("can", 1000..<1200), ("tar ", 1200..<2200), ("sol ", 2300..<2700)])), softness: 11)
+    func softEdge() throws {
+        let layout = SungLayout(glyphs: glyphs(10), timeline: SungTimeline(try lyricPart([("can", 1000..<1200), ("tar ", 1200..<2200), ("sol ", 2300..<2700)])), softness: 11)
         #expect(lit(layout, glyphs(10), at: 1000).values.allSatisfy { $0 == 0 })
         #expect(lit(layout, glyphs(10), at: 2700).values.allSatisfy { $0 == 1 })
         var last: [CGFloat] = [0, 0]
@@ -172,42 +175,42 @@ struct SungLayoutTests {
     }
 
     @Test("De derecha a izquierda se enciende antes lo de la derecha")
-    func rightToLeft() {
+    func rightToLeft() throws {
         let line = glyphs(8, rightToLeft: true)
-        let layout = SungLayout(glyphs: line, timeline: SungTimeline(lyricPart([("מילה ", 0..<400), ("אחת ", 400..<700)])), softness: 0.001)
+        let layout = SungLayout(glyphs: line, timeline: SungTimeline(try lyricPart([("מילה ", 0..<400), ("אחת ", 400..<700)])), softness: 0.001)
         let letters = lit(layout, line, at: 210)
         #expect((0..<4).map { letters[$0]! } == [1, 1, 0, 0])
-        #expect(layout.spans.map(\.minX) == [40, 0] && layout.spans.map(\.maxX) == [80, 30])
+        try #require(layout.spans.map(\.minX) == [40, 0] && layout.spans.map(\.maxX) == [80, 30])
         #expect(layout.spans[0].x(at: 0) == 80 && layout.spans[0].x(at: 10) == 70)
     }
 
     @Test("Una palabra partida en dos renglones sigue en el de abajo donde lo dejó arriba")
-    func wraps() {
+    func wraps() throws {
         let line = glyphs(8, perLine: 5)
-        let layout = SungLayout(glyphs: line, timeline: SungTimeline(lyricPart([("cantaras ", 0..<800)])), softness: 0.001)
+        let layout = SungLayout(glyphs: line, timeline: SungTimeline(try lyricPart([("cantaras ", 0..<800)])), softness: 0.001)
         #expect(layout.spans.map(\.line) == [0, 1])
-        #expect(layout.spans.map(\.lower) == [0, 50] && layout.spans.map(\.upper) == [50, 80])
-        let middle = layout.fronts(at: 410)[0], later = layout.fronts(at: 610)[0]
+        try #require(layout.spans.map(\.lower) == [0, 50] && layout.spans.map(\.upper) == [50, 80])
+        let later = try #require(layout.fronts(at: 610).first)
         #expect(abs(layout.spans[1].x(at: later) - 11) < 0.01)
     }
 
     @Test("Sin espacios, la línea entera es una palabra y el corte la recorre sin escalones")
-    func noSpaces() {
+    func noSpaces() throws {
         let text = "一二三四".enumerated().map { (String($1), $0 * 200..<$0 * 200 + 200) }
-        let layout = SungLayout(glyphs: glyphs(4), timeline: SungTimeline(lyricPart(text)), softness: 4)
-        #expect(layout.wordWidths == [40] && layout.spans.count == 1)
+        let layout = SungLayout(glyphs: glyphs(4), timeline: SungTimeline(try lyricPart(text)), softness: 4)
+        try #require(layout.wordWidths == [40] && layout.spans.count == 1)
         #expect(abs(layout.fronts(at: 500)[0] - 27.5) < 0.001)
     }
 
     // MARK: Máscaras
 
-    private func layout(_ pieces: [(String, Range<Int>)], count: Int, perLine: Int = .max, rightToLeft: Bool = false, softness: CGFloat = 11) -> SungLayout {
+    private func layout(_ pieces: [(String, Range<Int>)], count: Int, perLine: Int = .max, rightToLeft: Bool = false, softness: CGFloat = 11) throws -> SungLayout {
         let glyphs = glyphs(count, perLine: perLine, rightToLeft: rightToLeft)
         let lines = (0...(glyphs.map(\.line).max() ?? 0)).map { line in
             let row = glyphs.filter { $0.line == line }
             return SungLayout.Line(bounds: CGRect(x: 0, y: CGFloat(line) * 30, width: row.map(\.maxX).max()!, height: 26), baseline: CGFloat(line) * 30 + 20, isRightToLeft: rightToLeft)
         }
-        return SungLayout(glyphs: glyphs, lines: lines, timeline: SungTimeline(lyricPart(pieces)), softness: softness)
+        return SungLayout(glyphs: glyphs, lines: lines, timeline: SungTimeline(try lyricPart(pieces)), softness: softness)
     }
 
     /// Lo que deja ver la cortina de una palabra en un punto: 1 detrás del degradado y 0 delante.
@@ -221,8 +224,8 @@ struct SungLayoutTests {
     }
 
     @Test("La cortina deja ver en cada punto lo mismo que dice el corte", arguments: [(false, Int.max), (true, Int.max), (false, 5)])
-    func curtains(rightToLeft: Bool, perLine: Int) {
-        let layout = layout([("can", 1000..<1200), ("tar ", 1200..<2200), ("sol ", 2300..<2700)], count: 10, perLine: perLine, rightToLeft: rightToLeft)
+    func curtains(rightToLeft: Bool, perLine: Int) throws {
+        let layout = try layout([("can", 1000..<1200), ("tar ", 1200..<2200), ("sol ", 2300..<2700)], count: 10, perLine: perLine, rightToLeft: rightToLeft)
         #expect(layout.spans.count == (perLine == 5 ? 3 : 2))
         for position in stride(from: 900.0, through: 2900, by: 7) {
             let fronts = layout.fronts(at: position)
@@ -237,17 +240,18 @@ struct SungLayoutTests {
     }
 
     @Test("Sin empezar no asoma por el margen, y acabada lo cubre")
-    func curtainEnds() {
-        let layout = layout([("sol ", 1000..<1500), ("mar ", 1500..<2000)], count: 8)
-        let span = layout.spans[0]
+    func curtainEnds() throws {
+        let layout = try layout([("sol ", 1000..<1500), ("mar ", 1500..<2000)], count: 8)
+        let span = try #require(layout.spans.first)
         #expect(shown(layout, span, x: span.minX - 2, at: 900) == 0)
         #expect(shown(layout, span, x: span.maxX + 2, at: 1500) == 1)
     }
 
     @Test("Cada máscara solo se mueve mientras le toca, a saltos de un sesentavo")
-    func steps() {
-        let layout = layout([("sol ", 1000..<1500), ("mar ", 1700..<2000)], count: 8)
+    func steps() throws {
+        let layout = try layout([("sol ", 1000..<1500), ("mar ", 1700..<2000)], count: 8)
         let paths = layout.spans.map { layout.curtain(of: $0, in: layout.area(of: $0, margin: 2, height: 22), margin: 2) }
+        try #require(paths.count == 2)
         func moves(_ path: SungPath, _ range: ClosedRange<Int>) -> Int {
             Set(range.map { path.visible(Double($0)) }).count - 1
         }
@@ -265,9 +269,10 @@ struct SungLayoutTests {
     }
 
     @Test("El brillo va con el corte, no retrocede entre palabras y pasa de un renglón a otro")
-    func halo() {
-        let layout = layout([("sol ", 1000..<1500), ("mar ", 1500..<2000)], count: 7, perLine: 4)
+    func halo() throws {
+        let layout = try layout([("sol ", 1000..<1500), ("mar ", 1500..<2000)], count: 7, perLine: 4)
         let paths = layout.lines.indices.map { layout.halo(ofLine: $0, stripWidth: 200, margin: 15) }
+        try #require(paths.count == 2 && layout.fronts(at: 1250).count == 2)
         /// Dónde cae la punta.
         func tip(_ line: Int, _ position: Double) -> CGFloat { paths[line].value(at: position) + 200 }
         #expect(tip(0, 1000) <= -15 && tip(1, 1500) <= -15, "escondida hasta que le toca")
@@ -280,9 +285,10 @@ struct SungLayoutTests {
     }
 
     @Test("Una sílaba sin duración mueve la cortina de golpe")
-    func instant() {
-        let layout = layout([("sol ", 1000..<1000), ("mar ", 1000..<1500)], count: 8)
-        let path = layout.curtain(of: layout.spans[0], in: layout.area(of: layout.spans[0], margin: 2, height: 22), margin: 2)
+    func instant() throws {
+        let layout = try layout([("sol ", 1000..<1000), ("mar ", 1000..<1500)], count: 8)
+        let span = try #require(layout.spans.first)
+        let path = layout.curtain(of: span, in: layout.area(of: span, margin: 2, height: 22), margin: 2)
         #expect(path.progress(at: 999) == 0 && path.progress(at: 1000) == 1)
         #expect(SungPath(stops: []).value(at: 5) == 0 && SungPath(stops: []).visible(5) == 0)
     }

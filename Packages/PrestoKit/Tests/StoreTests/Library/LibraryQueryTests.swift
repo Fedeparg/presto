@@ -154,6 +154,7 @@ import Testing
         }
         try await save(songs: [record("i.1"), record("i.2")])
         let songs = try library.songs()
+        try #require(songs.count == 2)
         #expect(songs[0].artwork === songs[1].artwork)
     }
 
@@ -196,7 +197,7 @@ import Testing
         // El 1 va después del 2: a igual título, por artista.
         let expected = expected.replacingOccurrences(of: "1 2", with: order == .title ? "2 1" : "1 2")
         #expect(try library.albums(by: order, reversed: reversed).map { String($0.id.dropFirst(2)) }.joined(separator: " ") == expected)
-        #expect(try library.albums(by: order, reversed: reversed, offset: 1, limit: 3) == Array(try library.albums(by: order, reversed: reversed)[1..<4]))
+        #expect(try library.albums(by: order, reversed: reversed, offset: 1, limit: 3) == Array(try library.albums(by: order, reversed: reversed).dropFirst().prefix(3)))
         #expect(try library.count(of: .albums(order)) == 5)
         #expect(try library.recentlyAddedAlbums(limit: 2).map(\.id) == ["l.3", "l.1"])
     }
@@ -276,7 +277,7 @@ import Testing
         // Del revés puede ordenar los desempates («LAST … TERMS»), pero no la lista.
         func check(_ clauses: String, table: String, reversed: Bool) throws {
             let steps = try plan("SELECT * FROM \(table) \(clauses) LIMIT 100")
-            #expect(steps[0].contains("USING INDEX"), "\(clauses): \(steps)")
+            #expect(steps.first?.contains("USING INDEX") == true, "\(clauses): \(steps)")
             #expect(steps.filter { $0.contains("TEMP B-TREE") }.allSatisfy { reversed && $0.contains("LAST") }, "\(clauses): \(steps)")
             // Mirar si un álbum tiene canciones es una búsqueda en un índice, no un recorrido.
             #expect(steps.dropFirst().allSatisfy { !$0.hasPrefix("SCAN") }, "\(clauses): \(steps)")

@@ -75,7 +75,7 @@ import Testing
     @Test func recommendations() throws {
         let rows = try page("me-recommendations", of: Recommendation.self).data
         #expect(rows.map(\.title) == ["Escuchado hace poco", "Para ti"])
-        #expect(rows.map(\.displayKind) == ["MusicCoverShelf", "MusicNotesHeroShelf"])
+        try #require(rows.map(\.displayKind) == ["MusicCoverShelf", "MusicNotesHeroShelf"])
         #expect(rows[0].hasSeeAll && !rows[1].hasSeeAll)
         #expect(rows[0].contents?.data.map(\.type) == [.albums, .stations])
         #expect(rows[0].resourceTypes == [.albums, .stations])
@@ -113,7 +113,7 @@ import Testing
 
     @Test func badElementsDoNotBreakThePage() throws {
         let page = try MusicAPIDecoder.decode(Page<Resource>.self, from: try fixture("tolerance"))
-        #expect(page.data.map(\.id) == ["x1", "s1", "a1", "a2"])
+        try #require(page.data.map(\.id) == ["x1", "s1", "a1", "a2"])
         #expect(page.droppedCount == 4)
         #expect(page.data[0] == .unknown(id: "x1", type: ResourceType(rawValue: "tipo-del-futuro")))
         guard case .song(let song) = page.data[1], case .album(let reference) = page.data[2], case .album(let broken) = page.data[3] else {

@@ -155,9 +155,9 @@ struct VideoCoordinatorTests {
         #expect(condition(), what)
     }
 
-    private func open(_ item: VideoItem = VideoItem(id: "42", title: "Vídeo")) async -> FakeVideo {
+    private func open(_ item: VideoItem = VideoItem(id: "42", title: "Vídeo")) async throws -> FakeVideo {
         videos.open(item)
-        let engine = box.engines.last!
+        let engine = try #require(box.engines.last)
         let before = engine.loads.count
         await wait("se carga") { engine.loads.count > before }
         return engine
@@ -166,38 +166,38 @@ struct VideoCoordinatorTests {
     private func isFailed(_ key: String) -> Bool { model.phase == .failed(message: Strings.text(key)) }
 
     @Test("El motor nace con el primer vídeo y se suelta al cerrar la ventana")
-    func lifetime() async {
+    func lifetime() async throws {
         #expect(!videos.isOpen && box.engines.isEmpty)
-        let engine = await open()
+        let engine = try await open()
         #expect(videos.isOpen && model.surface === engine.view && model.phase == .loading)
         #expect(engine.loads == ["load 42 es user 1.0"])
         engine.say(.playing, at: 3)
         #expect(model.phase == .playing && model.position >= 3)
 
         // Otro vídeo usa el mismo motor.
-        _ = await open(VideoItem(id: "43", title: "Otro"))
+        _ = try await open(VideoItem(id: "43", title: "Otro"))
         #expect(box.engines.count == 1 && engine.loads.count == 2)
 
         model.actions.close()
         #expect(!videos.isOpen && engine.log.last == "close" && model.surface == nil && model.item == nil)
-        _ = await open()
+        _ = try await open()
         #expect(box.engines.count == 2)
     }
 
     @Test("Cerrar mientras se carga no deja nada detrás")
-    func closingWhileLoading() async {
+    func closingWhileLoading() async throws {
         videos.open(VideoItem(id: "i.1", title: "Vídeo"))
-        let engine = box.engines[0]
+        let engine = try #require(box.engines.first)
         model.actions.close()
         try? await Task.sleep(for: .milliseconds(200))
         #expect(engine.loads.isEmpty && !videos.isOpen)
     }
 
     @Test("Abrir un vídeo calla la música, y no la reanuda al cerrar")
-    func silencesMusic() async {
+    func silencesMusic() async throws {
         player.play(song, in: nil, routeName: "test")
         await wait("suena la canción") { player.engineStatus == .playing }
-        _ = await open()
+        _ = try await open()
         #expect(player.bar.nowPlaying?.isPlaying == false)
         await wait("el motor de música se para") { player.engineStatus == .paused }
         model.actions.close()
@@ -205,9 +205,9 @@ struct VideoCoordinatorTests {
     }
 
     @Test("Si la música vuelve a sonar, el vídeo se pausa; y al darle al vídeo, calla la música")
-    func takesTurns() async {
+    func takesTurns() async throws {
         player.play(song, in: nil, routeName: "test")
-        let engine = await open()
+        let engine = try await open()
         engine.say(.playing, at: 10)
         player.bar.actions.togglePlayPause?()
         await wait("el vídeo se pausa") { model.phase == .paused }
@@ -237,9 +237,9 @@ struct VideoCoordinatorTests {
     }
 
     @Test("Una tarjeta que se estaba cargando no interrumpe el vídeo al que se da a reproducir")
-    func pendingCardDoesNotInterrupt() async {
+    func pendingCardDoesNotInterrupt() async throws {
         let music = FakeAppleMusic(), source = pages(music), album = Route.album(id: "l.1", library: true)
-        let engine = await open()
+        let engine = try await open()
         engine.say(.playing, at: 10)
         source.play(MediaCard(id: "c", title: "Lenta", route: album))
         // Lo pausa la tarjeta; se vuelve a dar al vídeo antes de que lleguen sus canciones.
@@ -274,7 +274,7 @@ struct VideoCoordinatorTests {
         await wait("suena la canción") { player.engineStatus == .playing }
         player.bar.actions.next?()
         #expect(!player.bar.queue.history.isEmpty)
-        let engine = await open()
+        let engine = try await open()
         engine.say(.playing, at: 10)
         #expect(videos.isOpen)
         await library.didForgetAccount?(change)
@@ -298,20 +298,20 @@ struct VideoCoordinatorTests {
     /// Al arrancar es lo normal en una cuenta sin emisora; con la app abierta, puede ser solo un token renovado:
     /// el que se pide al caducar el del propio vídeo.
     @Test("Si no se sabe si la cuenta es otra, no se corta nada", arguments: [true, false])
-    func unknownAccount(isNewToken: Bool) async {
+    func unknownAccount(isNewToken: Bool) async throws {
         let access = makeAccess(server, store: store), library = makeLibrary(store, access: access)
         let source = LivePageSource(access: access, cache: store.responses, library: library)
         source.player = player
         source.videos = videos
         player.play(song, in: nil, routeName: "test")
-        _ = await open()
+        _ = try await open()
         await library.didForgetAccount?(.unknown(isNewToken: isNewToken))
         #expect(videos.isOpen && player.bar.nowPlaying != nil)
     }
 
     @Test("Pausar un vídeo que aún se carga lo deja parado cuando empieza")
-    func pausedWhileLoading() async {
-        let engine = await open()
+    func pausedWhileLoading() async throws {
+        let engine = try await open()
         model.togglePlayPause()
         engine.say(.loading)
         #expect(model.phase == .paused)
@@ -322,8 +322,8 @@ struct VideoCoordinatorTests {
     @Test("El número de catálogo: el que ya se sabe, el de las playlists o el que diga Apple", arguments: [
         (VideoItem(id: "i.9", catalogID: "5", title: ""), "5"), (VideoItem(id: "a.6", title: ""), "6"), (VideoItem(id: "7", title: ""), "7"), (VideoItem(id: "i.1", title: ""), "100"),
     ])
-    func resolvesTheCatalogID(item: VideoItem, id: String) async {
-        let engine = await open(item)
+    func resolvesTheCatalogID(item: VideoItem, id: String) async throws {
+        let engine = try await open(item)
         #expect(engine.loads == ["load \(id) es user 1.0"])
         #expect(server.received.contains { $0.path.contains("music-videos") } == (item.id == "i.1"))
     }
@@ -332,12 +332,12 @@ struct VideoCoordinatorTests {
     func notInTheCatalog() async {
         videos.open(VideoItem(id: "i.404", title: "Vídeo"))
         await wait("lo dice") { isFailed("error.notFound") }
-        #expect(box.engines[0].loads.isEmpty)
+        #expect(box.engines.first?.loads.isEmpty == true)
     }
 
     @Test("Si en esta tienda tiene otro número, se prueba con él una vez")
-    func equivalent() async {
-        let engine = await open(VideoItem(id: "200", title: "Vídeo"))
+    func equivalent() async throws {
+        let engine = try await open(VideoItem(id: "200", title: "Vídeo"))
         engine.say(.failed(.needsEquivalent))
         await wait("prueba el otro") { engine.loads.count == 2 }
         #expect(engine.loads.last == "load 201 es user 1.0" && model.phase == .loading)
@@ -346,8 +346,8 @@ struct VideoCoordinatorTests {
     }
 
     @Test("Con el token caducado se pide otro una vez")
-    func freshTokens() async {
-        let engine = await open()
+    func freshTokens() async throws {
+        let engine = try await open()
         engine.say(.failed(.unauthorized))
         await wait("prueba con otro") { engine.loads.count == 2 }
         #expect(engine.loads.last == "load 42 es nuevo 1.0" && box.refreshes == [false, true])
@@ -356,8 +356,8 @@ struct VideoCoordinatorTests {
     }
 
     @Test("Cada fallo con su frase, y Reintentar vuelve a empezar")
-    func failures() async {
-        let engine = await open()
+    func failures() async throws {
+        let engine = try await open()
         engine.say(.failed(.deviceLimit))
         #expect(isFailed("error.deviceLimit"))
         model.actions.retry()
@@ -377,16 +377,16 @@ struct VideoCoordinatorTests {
     }
 
     @Test("«Abrir en Música» lleva a ese vídeo en la tienda de la cuenta y pausa el de aquí")
-    func openInMusic() async {
-        let engine = await open(VideoItem(id: "i.1", title: "Vídeo"))
+    func openInMusic() async throws {
+        let engine = try await open(VideoItem(id: "i.1", title: "Vídeo"))
         engine.say(.playing)
         #expect(model.actions.openInMusic()?.absoluteString == "music://music.apple.com/es/music-video/100")
         #expect(model.phase == .paused)
     }
 
     @Test("El volumen es el de la app, y se recuerda")
-    func volume() async {
-        let engine = await open()
+    func volume() async throws {
+        let engine = try await open()
         #expect(engine.loads == ["load 42 es user 1.0"])
         model.actions.setVolume(0.25)
         #expect(player.bar.volume == 0.25, "la barra enseña el mismo")
@@ -399,8 +399,8 @@ struct VideoCoordinatorTests {
     }
 
     @Test("Mover el volumen en la barra cambia el del vídeo, y no vuelve de rebote")
-    func volumeFromTheBar() async {
-        let engine = await open()
+    func volumeFromTheBar() async throws {
+        let engine = try await open()
         player.bar.volume = 0.5
         player.bar.actions.setVolume?(0.5)
         await wait("llega al vídeo") { engine.log.last == "volume 0.5" }
@@ -420,9 +420,9 @@ struct VideoCoordinatorTests {
     }
 
     @Test("Un vídeo abierto sin sonido sigue así aunque la barra tenga otro volumen")
-    func mutedForChecks() async {
+    func mutedForChecks() async throws {
         videos.open(VideoItem(id: "42", title: "Vídeo"), volume: 0)
-        let engine = box.engines[0]
+        let engine = try #require(box.engines.first)
         await wait("se carga") { engine.loads.count == 1 }
         for _ in 0..<50 { await Task.yield() }
         #expect(model.volume == 0 && engine.loads == ["load 42 es user 0.0"] && !engine.log.contains { $0.hasPrefix("volume") })

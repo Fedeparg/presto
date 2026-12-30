@@ -76,7 +76,7 @@ import Testing
         let artist = try Sample.decode(Artist.self, ["id": "1", "type": "artists", "attributes": ["name": "Ana"], "views": ["top-songs": view("Top canciones", songs)]])
         let content = DisplayMapper.artist(artist)
         let rows = PlayableMapper.rows(in: content).rows
-        #expect(rows.map(\.id) == ["1", "2", "3", "4", "5"])
+        try #require(rows.map(\.id) == ["1", "2", "3", "4", "5"])
         let queue = PlayableMapper.queue(startingAt: rows[2], in: content)
         #expect(queue.tracks.count == 5 && queue.start == 2)
         #expect(content.shelves.isEmpty)

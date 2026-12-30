@@ -54,12 +54,12 @@ struct QueueWindowTests {
         #expect(w.dropMissing(comparedTo: [("C", "C")]) == nil, "falta la actual")
     }
 
-    @Test func alAvanzarSoloAnadePorDetras() {
+    @Test func alAvanzarSoloAnadePorDetras() throws {
         var (q, w) = setUp("ABCDE", at: 0)
         q.advance()
         w.index = 1
         let edits = apply(&w, q)
-        #expect(edits.count == 1)
+        try #require(edits.count == 1)
         #expect(edits[0].range == 3..<3, "la siguiente, ya precargada, no se toca")
         #expect(text(w) == "A[B]CD")
     }

@@ -121,7 +121,7 @@ enum LyricsSelfTest {
         }
         let stopped = Date.now, moved = last
         SelfTest.check("la rueda mueve la lista (\(Int(following)) → \(Int(moved)))", moved > following + 300)
-        let sharp = sharpness("letra-desplazada")
+        let pictures = SelfTest.poorPictures, sharp = await sharpness("letra-desplazada")
         while abs(scroll.contentView.bounds.minY - moved) < 2, Date.now.timeIntervalSince(stopped) < 12 {
             // Si algo tapa la ventana, la letra se para, y hace bien: no es lo que se prueba.
             if !UIAutomation.isWindowVisible {
@@ -135,8 +135,8 @@ enum LyricsSelfTest {
         SelfTest.check("quieta dos segundos, vuelve al cambiar de línea y no antes (a los \(format(quiet)) s, \(Int(late * 1000)) ms después de empezar una)", quiet >= 1.95 && quiet < 12 && late < 0.3)
         await SelfTest.pause(600)
         SelfTest.check("vuelve adonde se canta (\(Int(scroll.contentView.bounds.minY)))", scroll.contentView.bounds.minY < moved - 100)
-        let soft = sharpness("letra-de-vuelta")
-        SelfTest.check("lo lejano, nítido al desplazar y difuminado al volver (\(percent(sharp)) y \(percent(soft)))", sharp > soft * 1.3)
+        let soft = await sharpness("letra-de-vuelta")
+        SelfTest.checkPictures("lo lejano, nítido al desplazar y difuminado al volver (\(percent(sharp)) y \(percent(soft)))", since: pictures, sharp > soft * 1.3)
         await movement("en el panel")
     }
 
@@ -209,9 +209,8 @@ enum LyricsSelfTest {
     }
 
     /// Lo marcados que están los bordes de las letras en la parte de abajo de la lista, de 0 a 1.
-    private static func sharpness(_ name: String) -> Double {
-        guard let data = try? WindowSnapshot.png(of: SelfTest.window), let image = NSBitmapImageRep(data: data)?.cgImage else { return -1 }
-        SelfTest.save(data, as: name)
+    private static func sharpness(_ name: String) async -> Double {
+        guard let image = await SelfTest.picture(saving: name) else { return -1 }
         let scale = CGFloat(image.width) / SelfTest.window.frame.width, width = scroll?.frame.width ?? 270
         guard let (pixels, columns) = gray(image, in: CGRect(x: CGFloat(image.width) - (width - 20) * scale, y: 480 * scale, width: (width - 40) * scale, height: 200 * scale)) else { return -1 }
         let range = Double(pixels.max()!) - Double(pixels.min()!)
@@ -279,9 +278,10 @@ enum LyricsSelfTest {
         BodyCount.reset()
         LyricsDrawing.reset()
         let start = Date.now
+        let pictures = SelfTest.poorPictures
         let burst = await burst("relleno", count: 8, every: 100)
         let cuts = LyricsDrawing.cuts, rate = Double(LyricsDrawing.count) / Date.now.timeIntervalSince(start)
-        SelfTest.check("el relleno avanza sin retroceder (\(burst))", zip(burst, burst.dropFirst()).allSatisfy { $0 < $1 })
+        SelfTest.checkPictures("el relleno avanza sin retroceder (\(burst))", since: pictures, zip(burst, burst.dropFirst()).allSatisfy { $0 < $1 })
         SelfTest.check(
             "y por dentro de la palabra (del \(percent(cuts.first)) al \(percent(cuts.last)), \(cuts.count) pasos)",
             cuts.count > 40 && zip(cuts, cuts.dropFirst()).allSatisfy { $0 <= $1 } && zip(cuts, cuts.dropFirst()).allSatisfy { $1 - $0 < 0.1 }
@@ -295,16 +295,18 @@ enum LyricsSelfTest {
         await SelfTest.pause(300)
         LyricsDrawing.reset()
         BodyCount.reset()
-        let paused = brightness("relleno-pausa-1")
+        let paused = await brightness("relleno-pausa-1")
         await SelfTest.pause(1500)
-        let later = brightness("relleno-pausa-2")
+        let later = await brightness("relleno-pausa-2")
         // El panel es translúcido: si cambia lo de detrás, algún borde cruza el umbral con el que se cuenta.
-        SelfTest.check("en pausa no cambia el texto (\(paused) y \(later)) ni se pinta nada (\(LyricsDrawing.count))", abs(paused - later) <= 5 && LyricsDrawing.count == 0 && BodyCount.counts.isEmpty)
+        SelfTest.checkPictures("en pausa no cambia el texto (\(paused) y \(later))", since: pictures, abs(paused - later) <= 5)
+        SelfTest.check("en pausa no se pinta nada (\(LyricsDrawing.count))", LyricsDrawing.count == 0 && BodyCount.counts.isEmpty)
         model.actions.togglePlayPause?()
         await SelfTest.pause(60)
-        let resumed = brightness("relleno-reanudado")
+        let resumed = await brightness("relleno-reanudado")
         await SelfTest.pause(600)
-        SelfTest.check("al reanudar sigue desde ahí (\(later) → \(resumed) → \(brightness(nil)))", resumed >= later && resumed < burst.last! && brightness(nil) > resumed)
+        let ahead = await brightness(nil)
+        SelfTest.checkPictures("al reanudar sigue desde ahí (\(later) → \(resumed) → \(ahead))", since: pictures, resumed >= later && resumed < burst.last! && ahead > resumed)
 
         // Saltos dentro de la misma línea, adelante y atrás.
         seek(to: seconds(.uneven, 3000))
@@ -321,7 +323,7 @@ enum LyricsSelfTest {
         for (item, offsets) in [(PreviewLyrics.Case.long, [1500, 3400, 5000]), (.rightToLeft, [400, 1200, 2200]), (.background, [1300, 2000]), (.second, [600]), (.noSpaces, [1100, 3000]), (.noSyllables, [800])] {
             for offset in offsets {
                 await play(item, from: offset)
-                _ = brightness("relleno-\(item)-\(offset)")
+                _ = await brightness("relleno-\(item)-\(offset)")
             }
         }
         player.lyrics.forced = .word
@@ -336,10 +338,11 @@ enum LyricsSelfTest {
         model.actions.next?()
         await SelfTest.pause(900)
         await play(.uneven, from: 500)
+        let pictures = SelfTest.poorPictures
         let burst = await burst("relleno-completa", count: 5, every: 200)
-        SelfTest.check("a pantalla completa también avanza (\(burst))", zip(burst, burst.dropFirst()).allSatisfy { $0 < $1 })
+        SelfTest.checkPictures("a pantalla completa también avanza (\(burst))", since: pictures, zip(burst, burst.dropFirst()).allSatisfy { $0 < $1 })
         await play(.long, from: 3400)
-        _ = brightness("relleno-completa-larga")
+        _ = await brightness("relleno-completa-larga")
         // Al final: pedir el árbol de accesibilidad encarece todo lo que venga después.
         await play(.background, from: 1300)
         func labels() -> [String] { SelfTest.accessibleElements().map(\.label).filter { $0.contains("delante") || $0.contains("detrás") } }
@@ -365,17 +368,15 @@ enum LyricsSelfTest {
     private static func burst(_ name: String, count: Int, every milliseconds: Int) async -> [Int] {
         var result: [Int] = []
         for index in 1...count {
-            result.append(brightness("\(name)-\(index)"))
+            result.append(await brightness("\(name)-\(index)"))
             if index < count { await SelfTest.pause(milliseconds) }
         }
         return result
     }
 
     /// Cuántos píxeles de la mitad de la letra se ven a plena intensidad: los de lo ya cantado.
-    private static func brightness(_ name: String?) -> Int {
-        guard let data = try? WindowSnapshot.png(of: SelfTest.window) else { return -1 }
-        if let name { SelfTest.save(data, as: name) }
-        guard let image = NSBitmapImageRep(data: data)?.cgImage else { return -1 }
+    private static func brightness(_ name: String?) async -> Int {
+        guard let image = await SelfTest.picture(saving: name) else { return -1 }
         let scale = CGFloat(image.width) / SelfTest.window.frame.width
         // El panel se ensancha con el tamaño del texto.
         let width = scroll?.frame.width ?? 270

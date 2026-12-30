@@ -39,7 +39,7 @@ private final class Fixture {
     func sync() async throws {
         service.start()
         let service = service
-        let ended = await eventually(timeout: .seconds(20)) { await service.lastSync != nil }
+        let ended = await eventually(turns: 2_000) { await service.lastSync != nil }
         #expect(ended)
         #expect(service.lastSync?.outcome == .finished)
     }
@@ -59,8 +59,9 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(albums.content?.cardTitles.count == 100 && albums.isRefreshing, "las 100 primeras; faltan 20")
         #expect(pages.cachedState(for: .libraryArtists)?.content?.cardTitles.count == 30)
         guard case .grid(_, let artists) = pages.cachedState(for: .libraryArtists)?.content else { Issue.record("Artistas no es una rejilla"); return }
-        #expect(artists[0].shape == .circle && artists[0].artwork != nil)
-        #expect(artists[0].route == .artist(id: artists[0].id, library: true))
+        let artist = try #require(artists.first)
+        #expect(artist.shape == .circle && artist.artwork != nil)
+        #expect(artist.route == .artist(id: artist.id, library: true))
         #expect(pages.cachedState(for: .recentlyAdded)?.content?.cardTitles.count == 100)
         guard case .detail(let header, let tracks, _) = pages.cachedState(for: .album(id: "l.a7", library: true))?.content else { Issue.record("Falta el álbum"); return }
         #expect(header.title == "Álbum 7" && header.subtitle == "Artista 7" && header.caption == "Pop · 2020")
@@ -116,7 +117,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         }
         let fixture = try Fixture(store: store)
         guard case .grid(_, let cards) = fixture.pages.cachedState(for: .recentlyAdded)?.content else { Issue.record("No es una rejilla"); return }
-        #expect(cards.map(\.title) == ["Nuevo", "Lista", "Antiguo", "Sin fecha"])
+        try #require(cards.map(\.title) == ["Nuevo", "Lista", "Antiguo", "Sin fecha"])
         #expect(cards[1].route == .playlist(id: "p.2", library: true))
     }
 
@@ -202,16 +203,16 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         let second = fixture.pages.sidebarPlaylists()
         try await fixture.sync()
         let tree = try #require(await collect(second) { $0.count == 2 }.last)
-        #expect(tree.map(\.name) == ["Vacía", "Carpeta"])
+        try #require(tree.map(\.name) == ["Vacía", "Carpeta"])
         #expect(tree[1].route == nil)
         #expect(tree[1].children.map(\.name) == ["Larga", "Corta"])
-        #expect(tree[1].children[0].route == .playlist(id: "p.2", library: true))
+        #expect(tree[1].children.first?.route == .playlist(id: "p.2", library: true))
         // Cada una con su miniatura.
         #expect(tree[1].children.allSatisfy { $0.artwork?.urlTemplate.isEmpty == false })
         #expect(tree[1].artwork == nil)
         // En el siguiente arranque sale de la biblioteca a la primera.
         let relaunched = try #require(await collect(fixture.pages.sidebarPlaylists()) { _ in true }.first)
-        #expect(relaunched.map(\.id) == tree.map(\.id))
+        try #require(relaunched.map(\.id) == tree.map(\.id))
         #expect(relaunched[1].children.map(\.route) == tree[1].children.map(\.route))
     }
 
@@ -261,7 +262,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(fixture.music.takeRequests().first == "/v1/me/library/playlists/p.2?include=catalog,tracks")
 
         // Volver enseguida no la comprueba otra vez.
-        _ = await collect(fixture.pages.states(for: route), timeout: .milliseconds(100)) { _ in false }
+        _ = await collect(fixture.pages.states(for: route), turns: 10) { _ in false }
         #expect(fixture.music.requestCount == 0)
     }
 
@@ -276,7 +277,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
     @Test func aFailedPlaylistCheckKeepsWhatIsSaved() async throws {
         let fixture = try await Fixture().synced()
         fixture.music.intercept { _, _ in throw MusicAPIError.transport(URLError(.notConnectedToInternet)) }
-        let states = await collect(fixture.pages.states(for: .playlist(id: "p.1", library: true)), timeout: .milliseconds(200)) { _ in false }
+        let states = await collect(fixture.pages.states(for: .playlist(id: "p.1", library: true)), turns: 20) { _ in false }
         #expect(states.last?.content?.trackTitles.count == 4 && states.last?.errorMessage == nil)
     }
 
@@ -477,7 +478,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(title == "artista 3")
         // Las mismas que encuentra el buscador, pero sin su tope.
         let found = fixture.pages.searchLibrary("artista 3", limitPerKind: 500).songs
-        #expect(rows == found && rows.count > 5)
+        try #require(rows == found && rows.count > 5)
         let queue = PlayableMapper.queue(startingAt: rows[2], in: fixture.pages.cachedState(for: route)?.content)
         #expect(queue.start == 2 && queue.tracks.count == rows.filter(\.isPlayable).count)
         #expect(fixture.music.requestCount == 0)

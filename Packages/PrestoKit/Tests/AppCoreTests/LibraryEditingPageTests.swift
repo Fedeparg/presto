@@ -142,7 +142,7 @@ struct LibraryEditingPageTests {
             #expect(app.writes.count > sent, "\(command): no se envía")
         }
         #expect(app.store.library.pendingEditCount == 0)
-        let received = await collect(notices, timeout: .milliseconds(300)) { _ in false }
+        let received = await collect(notices, turns: 30) { _ in false }
         #expect(received.count == everyCommand.count)
     }
 

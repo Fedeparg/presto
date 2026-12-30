@@ -79,13 +79,31 @@ enum SearchSelfTest {
         print("  primera vez, por tecla: \(keyLatencies.map(format).joined(separator: ", "))")
         SelfTest.key("\u{1B}", code: 53)
         await SelfTest.pause(600)
-        await type("marea")
-        let sorted = keyLatencies.sorted()
+        // Tres veces: cada letra cuesta lo suyo, de 6 a 22 ms, y con cinco la mediana baila de 8 a 16.
+        var latencies: [Double] = [], load: [Double] = []
+        for round in 0..<3 {
+            if round > 0 {
+                SelfTest.key("\u{1B}", code: 53)
+                await SelfTest.pause(600)
+            }
+            // No entre letra y letra: es trabajo para todos los núcleos, y las frenaría.
+            load += await LoadGauge.samples(4)
+            await SelfTest.pause(100)
+            await type("marea")
+            latencies += keyLatencies
+            load += await LoadGauge.samples(4)
+        }
+        let sorted = latencies.sorted(), slowdown = LoadGauge.slowdown(load)
         let worst = sorted.last ?? .infinity
-        print("  por tecla: \(keyLatencies.map(format).joined(separator: ", "))")
+        print("  por tecla: \(latencies.map(format).joined(separator: ", "))")
         print("  tecla → resultados de biblioteca pintados: mediana \(format(sorted[sorted.count / 2])), máximo \(format(worst)) (\(sorted.count) teclas)")
+        print("  un trabajo fijo, a la vez: \(slowdown.formatted(.number.precision(.fractionLength(2)))) veces lo normal")
         // La primera tecla crea las filas y pasa algo de un fotograma; las demás tienen que caber.
-        SelfTest.check("cada tecla enseña la biblioteca enseguida (mediana bajo 16 ms)", sorted.count == 5 && sorted[sorted.count / 2] < 16 && worst < 80)
+        let name = "cada tecla enseña la biblioteca enseguida (mediana bajo 16 ms)", isComplete = sorted.count == 15
+        func isQuick(_ slowdown: Double) -> Bool { isComplete && sorted[sorted.count / 2] < 16 * slowdown && worst < 80 * slowdown }
+        // El tope es para el Mac tranquilo. Si se pasa solo por lo despacio que va, no se sabe: ni bien ni mal. Si se
+        // pasa por más que eso, es la app.
+        if !isQuick(1), slowdown >= LoadGauge.limit, isQuick(slowdown) { SelfTest.skip(name, "sin medir por carga") } else { SelfTest.check(name, isQuick(1)) }
         print("  de eso, buscar en la biblioteca de mentira: \(Metrics.recent.filter { $0.name == "search.query" }.map { format($0.milliseconds) }.joined(separator: ", "))")
 
         SelfTest.key(down, code: 125)

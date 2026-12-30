@@ -11,6 +11,7 @@ import Synchronization
 @MainActor
 enum SelfTest {
     private static var failures = 0
+    private static var skipped = 0
     /// Con la ventana tapada o la pantalla bloqueada, macOS frena la app (App Nap) al cabo de
     /// unos segundos y todo tarda unas siete veces más. Se evita para medir lo que tarda delante.
     private static var activity: (any NSObjectProtocol)?
@@ -400,6 +401,7 @@ enum SelfTest {
         MainThreadProfiler.writeReport()
         if wantsFront { check("ha seguido delante toda la prueba (\(timesLooked - timesBehind) de \(timesLooked) veces)", timesBehind == 0 && timesLooked > 0) }
         print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
+        if skipped > 0 { print("Sin comprobar: \(skipped). Hay que repetir la pasada con el Mac tranquilo.") }
         if timesHidden > 0 { print("La ventana no se veía en \(timesHidden) de \(timesLooked) miradas.\(failures == 0 ? "" : " Los fallos de esta pasada pueden venir de ahí: hay que repetirla.")") }
         exit(failures == 0 ? 0 : 1)
     }
@@ -470,6 +472,39 @@ enum SelfTest {
     static func save(_ png: Data, as name: String) {
         guard let folder = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] else { return }
         try? png.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+    }
+
+    /// Las veces que el sistema no ha dado una captura entera, ni repitiéndola.
+    private(set) static var poorPictures = 0
+
+    /// La ventana, para comparar sus píxeles. Con el Mac muy ocupado el sistema da a veces la imagen a menos resolución
+    /// de la que tiene la ventana: comparada con una buena, todo parece haberse movido. Se repite unas pocas veces.
+    static func picture(saving name: String? = nil) async -> CGImage? {
+        let expected = window.frame.width * window.backingScaleFactor
+        var width = 0
+        for attempt in 0..<5 {
+            if attempt > 0 { await pause(100) }
+            guard let data = try? WindowSnapshot.png(of: window), let image = NSBitmapImageRep(data: data)?.cgImage else { continue }
+            width = image.width
+            guard abs(CGFloat(width) - expected) <= 2 else { continue }
+            if attempt > 0 { print("  (captura repetida \(attempt) veces hasta tenerla entera)") }
+            if let name { save(data, as: name) }
+            return image
+        }
+        poorPictures += 1
+        print("  (el sistema da la captura a \(width) píxeles de ancho y la ventana tiene \(Int(expected)))")
+        return nil
+    }
+
+    /// Como `check`, para lo que compara capturas hechas con `picture` desde que `poorPictures` valía `mark`.
+    static func checkPictures(_ name: String, since mark: Int, _ passed: Bool) {
+        if poorPictures == mark { check(name, passed) } else { skip(name, "el sistema no ha dado la captura entera") }
+    }
+
+    /// Lo que no se ha podido comprobar no es un fallo, pero tampoco está bien: se dice aparte y al acabar.
+    static func skip(_ name: String, _ reason: String) {
+        print("– SIN COMPROBAR, \(reason): \(name)")
+        skipped += 1
     }
 
     static func check(_ name: String, _ passed: Bool) {

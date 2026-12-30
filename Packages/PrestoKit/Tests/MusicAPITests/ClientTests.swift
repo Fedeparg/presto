@@ -23,6 +23,7 @@ import Testing
         let client = client(server, language: "es-ES")
         _ = try await client.fetch(.librarySongs(limit: 5))
         _ = try await client.fetch(.catalogAlbum(id: "1", include: []))
+        try #require(server.received.count == 2)
         let library = server.received[0], catalog = server.received[1]
         #expect(library.url?.absoluteString == "https://amp-api.music.apple.com/v1/me/library/songs?l=es-ES&limit=5")
         #expect(library.value(forHTTPHeaderField: "Authorization") == "Bearer app-0")

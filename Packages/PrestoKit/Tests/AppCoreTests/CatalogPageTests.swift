@@ -20,28 +20,29 @@ import Testing
         #expect(content.shelves.map(\.title) == [
             "", "Best of 2026", "Best New Songs", "New This Week", "Everyone’s Listening To...", "New Radio Episodes", "Watch Interviews", "New Music Videos",
         ])
-        #expect(content.shelves.map(\.style) == [.largeCards] + Array(repeating: .cards, count: 7))
+        try #require(content.shelves.map(\.style) == [.largeCards] + Array(repeating: .cards, count: 7))
         #expect(content.shelves[0].seeAll == nil)
         #expect(content.shelves[3].seeAll == .shelf(id: "room:6851889799", title: "New This Week"))
     }
 
     @Test func heroCardsCarryBadgeAndTagline() throws {
         let browse = DisplayMapper.editorial(try page("editorial-grouping-music"), title: "New")
-        let hero = try #require(browse.shelves[0].items.first)
+        let hero = try #require(browse.shelves.first?.items.first)
         #expect(hero.badge == "UPDATED PLAYLIST")
         #expect(hero.title == "Today’s Hits" && hero.subtitle == "Apple Music Hits")
         #expect(hero.route == .playlist(id: "pl.f4d106fed2bd41149aaacabb233eb5eb", library: false))
 
         // Una con frase e imagen propias.
         let radio = try page("editorial-grouping-radio")
-        let custom = try #require(DisplayMapper.shelf(radio.shelves[0])?.items.last)
+        let source = try #require(radio.shelves.first)
+        let custom = try #require(DisplayMapper.shelf(source)?.items.last)
         #expect(custom.badge == "LISTEN NOW")
         #expect(custom.subtitle == "Our brand-new home for hits, hits and more hits.")
-        #expect(custom.artwork?.urlTemplate == radio.shelves[0].children?.data[1].artwork?.urlTemplate)
+        #expect(custom.artwork?.urlTemplate == source.children?.data.last?.artwork?.urlTemplate)
     }
 
     @Test func songCardsCanBePlayed() throws {
-        let songs = DisplayMapper.editorial(try page("editorial-grouping-music"), title: "").shelves[2]
+        let songs = try #require(DisplayMapper.editorial(try page("editorial-grouping-music"), title: "").shelves.dropFirst(2).first)
         let card = try #require(songs.items.first)
         #expect(card.title == "Solamente Tú (Sinfønico)" && card.subtitle == "Pablo Alborán" && card.route == nil)
         guard case .track(let row)? = card.playable else { Issue.record("no se puede reproducir"); return }
@@ -54,13 +55,13 @@ import Testing
         let recent = try MusicAPIDecoder.decode(Page<Station>.self, from: try fixture("me-recent-radio-stations")).data
         let personal = try MusicAPIDecoder.decode(Page<Station>.self, from: try fixture("me-personal-station")).data
         let content = DisplayMapper.radio(radio, recent: recent, personal: personal, title: "Radio")
-        #expect(content.shelves.map(\.title) == [
+        try #require(content.shelves.map(\.title) == [
             "On Air Now", Strings.text("shelf.ownStations"), "Latest Radio Episodes", "Watch Interviews", "Apple Music Sessions", "Shows Hosted by Artists", "More to Explore",
         ])
         let live = content.shelves[0].items
         #expect(live.map(\.title) == ["Apple Music 1", "Apple Música Uno"])
         #expect(live.map(\.subtitle) == ["The new music that matters.", "The culture that moves you."])
-        #expect(live.map(\.playable) == [.station(id: "ra.978194965", isLive: true), .station(id: "ra.1740613864", isLive: true)])
+        try #require(live.map(\.playable) == [.station(id: "ra.978194965", isLive: true), .station(id: "ra.1740613864", isLive: true)])
         #expect(live[0].route == .station(id: "ra.978194965"))
 
         // La emisora personal va la primera; un episodio no es una emisión en directo.
@@ -72,7 +73,9 @@ import Testing
     @Test func personalStationIsNotRepeated() throws {
         let radio = try page("editorial-grouping-radio")
         let recent = try MusicAPIDecoder.decode(Page<Station>.self, from: try fixture("me-recent-radio-stations")).data
+        try #require(recent.count == 3)
         let shelves = DisplayMapper.radio(radio, recent: recent, personal: [recent[1]], title: "Radio").shelves
+        try #require(shelves.count > 1)
         #expect(shelves[1].items.map(\.id) == [recent[1].id, recent[0].id, recent[2].id])
     }
 
@@ -101,14 +104,14 @@ import Testing
         #expect(show.title == "Rocket Hour")
         #expect(show.route == .shelf(id: "curator:993269779", title: "Rocket Hour"))
         let links = try #require(shelves.last?.items)
-        #expect(links.map(\.title) == ["Acoustic", "African", "Alternative & Indie"])
+        try #require(links.map(\.title) == ["Acoustic", "African", "Alternative & Indie"])
         #expect(links[0].route == .shelf(id: "room:6737578234", title: "Acoustic"))
     }
 
     @Test func unknownAndEmptyShelvesAreSkipped() throws {
         let content = DisplayMapper.editorial(try page("editorial-tolerance"), title: "New")
         // Queda solo la estantería conocida; la desconocida lleva contenido, pero no se sabe pintar.
-        #expect(content.shelves.map(\.id) == ["e2"])
+        try #require(content.shelves.map(\.id) == ["e2"])
         #expect(content.shelves[0].seeAll == nil)
         let multiroom = DisplayMapper.editorial(try page("editorial-multiroom"), title: "NYE")
         #expect(multiroom.shelves.first?.title == "Trailer" && multiroom.shelves.count == 2)
@@ -134,7 +137,7 @@ import Testing
         #expect(keys.count == 1 && keys[0].hasPrefix("/v1/catalog/es/artists/313845115?"))
         let content = try #require(output)
         #expect(content.title == "ROSALÍA")
-        #expect(content.shelves.map(\.id) == [
+        try #require(content.shelves.map(\.id) == [
             ViewName.fullAlbums, ViewName.topMusicVideos,
             ViewName.playlists, ViewName.singles, ViewName.appearsOnAlbums, ViewName.similarArtists,
         ])
@@ -155,7 +158,7 @@ import Testing
         // queda para llevarlo desde ahí a su página del catálogo.
         let recipe = ArtistRecipe(id: "r.abc", isLibrary: true, freshness: .zero)
         let (output, keys) = try run(recipe) { try fixture($0.contains("/me/library/") ? "me-library-artist-catalog" : "artist-detail") }
-        #expect(keys.count == 2)
+        try #require(keys.count == 2)
         #expect(keys[0] == "/v1/me/library/artists/r.abc/catalog?l=en-GB")
         #expect(keys[1].hasPrefix("/v1/catalog/es/artists/9200001?"))
         #expect(output?.title == "ROSALÍA")
@@ -180,11 +183,12 @@ import Testing
         guard case .detail(let header, let tracks, let more)? = output else { Issue.record("no es un álbum"); return }
         #expect(tracks.map(\.number) == [1, 2])
         let lines = try #require(header.footnote).split(separator: "\n").map(String.init)
-        #expect(lines.first == Strings.releaseDate("2025-11-07"))
+        try #require(lines.count == 3)
+        #expect(lines[0] == Strings.releaseDate("2025-11-07"))
         #expect(lines[1].hasPrefix(Strings.count("count.songs", 2)))
         #expect(lines[2].hasPrefix("℗ 2025 Columbia Records"))
         // «Otras versiones» llega vacía y no sale.
-        #expect(more.map(\.id) == [ViewName.relatedVideos, ViewName.moreByArtist, ViewName.appearsOn, ViewName.youMightAlsoLike])
+        try #require(more.map(\.id) == [ViewName.relatedVideos, ViewName.moreByArtist, ViewName.appearsOn, ViewName.youMightAlsoLike])
         #expect(more[1].title == "More by ROSALÍA")
         #expect(more[1].seeAll == .shelf(id: "album:more-by-artist:1848167516", title: "More by ROSALÍA"))
         #expect(more[3].items.map(\.title) == ["VERANO SAUDADE - EP", "EUSEXUA"])
@@ -207,7 +211,7 @@ import Testing
         let (output, _) = try run(try recipe(.playlist(id: id, library: false), Playlist.self)) { _ in try fixture("playlist-detail") }
         guard case .detail(let header, let tracks, let more)? = output else { Issue.record("no es una playlist"); return }
         #expect(header.title == "ROSALÍA Essentials" && header.description != nil && tracks.count == 4)
-        #expect(more.map(\.title) == ["Featured Artists"])
+        try #require(more.map(\.title) == ["Featured Artists"])
         #expect(more[0].items.map(\.title) == ["ROSALÍA", "Björk", "Yves Tumor", "Yahritza Y Su Esencia"])
         #expect(more[0].seeAll == .shelf(id: "playlist:featured-artists:" + id, title: "Featured Artists"))
     }
@@ -222,7 +226,7 @@ import Testing
             Sample.data(Sample.page([key.contains("/tracks?") ? Sample.song("2", library: false) : head]))
         }
         #expect(output?.trackTitles == ["Canción 1", "Canción 2"])
-        #expect(keys.count == 2)
+        try #require(keys.count == 2)
         let second = try #require(APIRequest<Page<Resource>>(relativeURL: keys[1]))
         #expect(second.path == "/v1/catalog/es/playlists/pl.1/tracks" && second["offset"] == "300")
         #expect(second["fields[songs]"]?.contains("artistName") == true && second["omit[resource]"] == "autos" && second["platform"] == "web")
@@ -264,7 +268,7 @@ import Testing
         #expect(output?.title == "New This Week")
         #expect(output?.cards.count == 8)
         #expect(output?.cards.first?.title == "HOMELESS" && output?.cards.last?.title == "A Little Closer")
-        #expect(keys.count == 3)
+        try #require(keys.count == 3)
         #expect(keys[1].hasPrefix("/v1/editorial/es/rooms/6851889799/contents?") && keys[1].contains("limit=100") && keys[1].contains("offset=100"))
         #expect(keys.allSatisfy { $0.contains("fields%5Balbums%5D") })
     }
@@ -286,7 +290,7 @@ import Testing
         }
         #expect(output?.title == "Top Songs")
         #expect(output?.trackTitles == ["La Yugular", "DESPECHÁ", "Antes de Morirme (feat. ROSALÍA)", "Omega (feat. Ralphie Choo)"])
-        #expect(keys.count == 2 && keys[0].hasPrefix("/v1/catalog/es/artists/313845115/view/top-songs?") && keys[0].contains("limit=100"))
+        try #require(keys.count == 2 && keys[0].hasPrefix("/v1/catalog/es/artists/313845115/view/top-songs?") && keys[0].contains("limit=100"))
         #expect(keys[1].contains("offset=30") && keys[1].contains("fields%5Bsongs%5D"))
     }
 
@@ -313,7 +317,7 @@ import Testing
         let grouping = String(decoding: try fixture("editorial-grouping-music"), as: UTF8.self)
         let recipe = try #require(Recipes.recipe(for: .shelf(id: "curator:1", title: "Pop")) as? SingleRecipe<Page<Curator>>)
         let (output, keys) = try run(recipe) { _ in Data(#"{"data":[{"id":"1","type":"apple-curators","attributes":{"name":"Apple Music Pop"},"relationships":{"grouping":\#(grouping)}}]}"#.utf8) }
-        #expect(keys[0].hasPrefix("/v1/catalog/es/apple-curators/1?"))
+        #expect(keys.first?.hasPrefix("/v1/catalog/es/apple-curators/1?") == true)
         #expect(output?.title == "Pop" && output?.shelves.count == 8)
         var progress = recipe.start()
         #expect(throws: RecipeError.notFound) { try recipe.absorb(Data(#"{"data":[{"id":"1","type":"apple-curators"}]}"#.utf8), step: 0, into: &progress) }
@@ -322,7 +326,7 @@ import Testing
     @Test func charts() throws {
         let recipe = try #require(Recipes.recipe(for: .shelf(id: "charts:34", title: "Charts")) as? SingleRecipe<Charts>)
         let (output, keys) = try run(recipe) { _ in try fixture("catalog-charts") }
-        #expect(keys[0].contains("genre=34"))
+        #expect(keys.first?.contains("genre=34") == true)
         let shelves = try #require(output?.shelves)
         #expect(!shelves.isEmpty && shelves.allSatisfy { !$0.items.isEmpty && !$0.title.isEmpty })
         #expect(Set(shelves.map(\.id)).count == shelves.count)
@@ -335,7 +339,7 @@ import Testing
         let (output, keys) = try run(recipe) { _ in try fixture("search-landing") }
         #expect(keys.count == 1 && keys[0].hasPrefix("/v1/recommendations/es?"))
         let cards = try #require(output?.cards)
-        #expect(cards.map(\.title) == ["DJ Mixes", "Dance", "Spatial Audio", "Spanish Pop", "Flamenco", "Charts", "Spanish Rock"])
+        try #require(cards.map(\.title) == ["DJ Mixes", "Dance", "Spatial Audio", "Spanish Pop", "Flamenco", "Charts", "Spanish Rock"])
         #expect(cards[5].route == .shelf(id: "charts:34", title: "Charts"))
         #expect(cards.allSatisfy { $0.artwork != nil && $0.route != nil })
     }
@@ -343,10 +347,11 @@ import Testing
     @Test func resultsKeepAppleOrderAndLinkToEachType() throws {
         let recipe = try #require(Recipes.recipe(for: .shelf(id: "search:rosalia", title: "rosalia")) as? SingleRecipe<SearchResults>)
         let (output, keys) = try run(recipe) { _ in try fixture("search-top-results") }
-        #expect(keys[0].contains("term=rosalia") && keys[0].contains("with=topResults"))
+        let key = try #require(keys.first)
+        #expect(key.contains("term=rosalia") && key.contains("with=topResults"))
         let shelves = try #require(output?.shelves)
         #expect(shelves.map(\.id) == ["topResults", "artists", "songs", "albums", "playlists", "music-videos"])
-        #expect(shelves.map(\.title) == ["topResults", "artists", "songs", "albums", "playlists", "music-videos"].map { Strings.text("search." + $0) })
+        try #require(shelves.map(\.title) == ["topResults", "artists", "songs", "albums", "playlists", "music-videos"].map { Strings.text("search." + $0) })
         #expect(shelves[0].seeAll == nil && shelves[1].seeAll == nil)
         #expect(shelves[2].seeAll == .shelf(id: "search-songs:rosalia", title: Strings.text("search.songs")))
         #expect(shelves[0].items.map(\.subtitle).first == Strings.text("kind.artist"))
@@ -366,7 +371,7 @@ import Testing
             return page == 1 ? try fixture("search-songs-page2") : Data(#"{"results":{}}"#.utf8)
         }
         #expect(output?.title == "Songs" && output?.trackTitles.first == "BAGDAD (Cap.7: Liturgia)")
-        #expect(keys.count == 2)
+        try #require(keys.count == 2)
         #expect(keys[0].contains("types=songs") && keys[0].contains("limit=50") && !keys[0].contains("with="))
         #expect(keys[1].contains("offset=50") && keys[1].contains("limit=50") && keys[1].contains("fields%5Bsongs%5D"))
     }

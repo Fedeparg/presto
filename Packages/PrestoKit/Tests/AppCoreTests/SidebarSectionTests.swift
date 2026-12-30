@@ -20,7 +20,7 @@ import Testing
             answers.first { key.contains($0.key) }.map { Sample.data($0.value) }
         }
         let tree = try #require(playlists)
-        #expect(tree.map(\.name) == ["Con carátula", "Vacía", "Carpeta"])
+        try #require(tree.map(\.name) == ["Con carátula", "Vacía", "Carpeta"])
         #expect(tree[0].artwork?.urlTemplate == "https://example.com/p1/{w}x{h}bb.jpg")
         #expect(tree[1].artwork == nil)
         #expect(tree[2].artwork == nil)
@@ -37,14 +37,14 @@ import Testing
         #expect(content?.cards.first?.route == .playlist(id: "p.1", library: true))
     }
 
-    @Test func theFavoritesPlaylistGoesFirstWhereverItIs() {
+    @Test func theFavoritesPlaylistGoesFirstWhereverItIs() throws {
         let tree = [
             SidebarPlaylist(id: "p.1", name: "Una"),
             SidebarPlaylist(id: "f.1", name: "Carpeta", children: [SidebarPlaylist(id: "p.2", name: "Dentro"), SidebarPlaylist(id: "p.3", name: "Favoritas")]),
         ]
         let arranged = LibraryMapper.favoritesFirst(tree, ids: ["p.3"])
         #expect(arranged.map(\.name) == ["Favoritas", "Una", "Carpeta"])
-        #expect(arranged.map(\.isFavorites) == [true, false, false])
+        try #require(arranged.map(\.isFavorites) == [true, false, false])
         #expect(arranged[2].children.map(\.name) == ["Dentro"])
         // Sin saber cuál es, o si ya no está, todo se queda como estaba.
         #expect(LibraryMapper.favoritesFirst(tree, ids: []) == tree)
@@ -154,7 +154,7 @@ final class SidebarServer: Sendable {
             // Como en la web de Apple Music, una canción y un vídeo abren su álbum.
             .album(id: "l.9", library: true), .album(id: "l.9", library: true),
         ])
-        #expect(pins.map(\.shape) == [.square, .square, .circle, .square, .square])
+        try #require(pins.map(\.shape) == [.square, .square, .circle, .square, .square])
         #expect(pins[2].artwork?.urlTemplate.contains("foto") == true)
     }
 
@@ -171,7 +171,7 @@ final class SidebarServer: Sendable {
         #expect(relaunched.cachedSidebar().pins.count == 5)
         // La página sale de la misma respuesta. En ella una canción se reproduce al pulsarla.
         let cards = relaunched.cachedState(for: .pins)?.content?.cards ?? []
-        #expect(cards.map(\.title) == ["Una", "Disco", "Artista", "Canción", "Vídeo", "Sin álbum"])
+        try #require(cards.map(\.title) == ["Una", "Disco", "Artista", "Canción", "Vídeo", "Sin álbum"])
         #expect(cards[3].route == nil && cards[3].playable != nil)
     }
 
@@ -188,7 +188,7 @@ final class SidebarServer: Sendable {
 
     /// Todo lo que llegue en 200 ms.
     private func collectLater<T: Sendable>(_ stream: AsyncStream<T>) -> Task<[T], Never> {
-        Task { await collect(stream, timeout: .milliseconds(200)) { _ in false } }
+        Task { await collect(stream, turns: 20) { _ in false } }
     }
 }
 

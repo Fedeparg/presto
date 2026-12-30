@@ -164,9 +164,9 @@ struct LyricsFollowerTests {
     private func distances(_ follower: LyricsFollower) -> [Int] { follower.states.map(\.look.distance) }
 
     @Test("Cada línea sabe a cuántas está de la actual; al desplazar a mano, todas nítidas")
-    func lineDistances() {
+    func lineDistances() throws {
         let follower = follower(at: 10)
-        #expect(distances(follower) == [1, 0, 1, 2])
+        try #require(distances(follower) == [1, 0, 1, 2])
         #expect(follower.states.map(\.look.isHighlighted) == [false, true, false, false])
         follower.userScrollBegan()
         #expect(distances(follower) == [0, 0, 0, 0] && follower.states[3].look.isManual)
@@ -205,7 +205,7 @@ struct LyricsFollowerTests {
     }
 
     @Test("Solo se mueven las filas que se ven en el camino, y las de debajo, una detrás de otra")
-    func glides() {
+    func glides() throws {
         var date = epoch
         let follower = LyricsFollower(lyrics: sample(), clock: clock(8), now: { date })
         follower.viewport = (100, 0.2)
@@ -215,7 +215,7 @@ struct LyricsFollowerTests {
         // La fila 1 queda a 50 + (40 − 100) × 0,2 = 38: se ve hasta 138.
         follower.glide(to: follower.offset(of: 1)!, line: 1, isCascading: true)
         follower.contentOffset = 38
-        #expect(travels() == [38, 38, 38, 0, 0] && follower.glides.map(\.travel.rank) == [0, 0, 1, 0, 0])
+        try #require(travels() == [38, 38, 38, 0, 0] && follower.glides.map(\.travel.rank) == [0, 0, 1, 0, 0])
         // Enseguida, a la siguiente: la primera sigue a la vista, porque la lista aún viene de camino.
         follower.glide(to: 88, line: 2, isCascading: true)
         follower.contentOffset = 88
@@ -327,8 +327,8 @@ struct LyricsFollowerTests {
         <p begin="1.000" end="3.000"><span begin="1.000" end="1.500">can</span><span begin="1.500" end="2.000">tar</span>\
         <span ttm:role="x-bg"><span begin="2.000" end="3.000">(sol)</span></span></p></div></body></tt>
         """
-        #expect(try LyricsParser.parse(ttml: Data(ttml.utf8)).lines[0].spokenText == "cantar, (sol)")
-        #expect(sample().lines[0].spokenText == "uno dos")
+        #expect(try LyricsParser.parse(ttml: Data(ttml.utf8)).lines.first?.spokenText == "cantar, (sol)")
+        #expect(sample().lines.first?.spokenText == "uno dos")
     }
 
     @Test("Pasado el final de la canción no se sigue despertando")
@@ -340,8 +340,8 @@ struct LyricsFollowerTests {
     }
 
     @Test("El texto de una línea se parte por la última sílaba cantada")
-    func attributed() {
-        let part = sample().lines[0].main
+    func attributed() throws {
+        let part = try #require(sample().lines.first).main
         #expect(LyricsColumnText.sung(part, -1) == "")
         #expect(LyricsColumnText.sung(part, 0) == "uno")
         #expect(LyricsColumnText.sung(part, 1) == "uno dos")

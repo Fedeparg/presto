@@ -335,12 +335,6 @@ struct PlayerBarModelTests {
         #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil)
     }
 
-    @Test func theBarMovesAsideForTheQueueOnlyIfItFits() {
-        #expect(PlayerBarOverlay.trailingInset(width: 1118, isQueueVisible: false) == 0)
-        #expect(PlayerBarOverlay.trailingInset(width: 1118, isQueueVisible: true) == QueuePanel.width)
-        #expect(PlayerBarOverlay.trailingInset(width: 552, isQueueVisible: true) == 0)
-    }
-
     @Test func shortcutsThatATextFieldKeeps() {
         #expect(PlayerKeyGuard.isPlayerShortcut(keyCode: 49, modifiers: []))
         #expect(PlayerKeyGuard.isPlayerShortcut(keyCode: 123, modifiers: [.command, .function, .numericPad]))

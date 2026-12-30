@@ -129,7 +129,7 @@ struct FavoriteFeedTests {
         let rows = await app.rows()
         #expect(rows.count == 700)
         await app.show(rows)
-        #expect(app.asked.map(\.path) == ["/v1/me/ratings/songs"])
+        try #require(app.asked.map(\.path) == ["/v1/me/ratings/songs"])
         #expect(ids(app.asked[0]).count == 300)
         // Las vecinas ya están preguntadas.
         await app.show(rows, from: 200)
@@ -227,7 +227,7 @@ struct FavoriteFeedTests {
         #expect(app.marks.isFavorite(track: "500") && app.marks.isFavorite(artist: "7"))
         await app.editor.idle()
         #expect(!app.marks.isFavorite(track: "500") && !app.marks.isFavorite(artist: "7"))
-        #expect(await collect(notices, timeout: .milliseconds(300)) { _ in false }.count == 2)
+        #expect(await collect(notices, turns: 30) { _ in false }.count == 2)
     }
 
     /// Lo que se le dice a quien usa VoiceOver: que está hecho, cuando Apple lo acepta; o que no se ha podido.

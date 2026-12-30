@@ -108,14 +108,101 @@ private struct SearchHeader: View {
         let arrangement = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
         arrangement {
             SearchField(search: search, isFocused: isFocused)
-            Picker(L10n.searchScope.text, selection: Binding { search.scope } set: { search.setScope($0) }) {
-                ForEach(SearchScope.allCases, id: \.self) { Text(verbatim: $0.title.text).prestoFont(.body) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(textScale > 1.25 ? .extraLarge : .large)
-            .fixedSize()
+            ScopePicker(scope: Binding { search.scope } set: { search.setScope($0) }, room: layout.width - 2 * PageLayout.margin)
         }
+    }
+}
+
+/// Dónde se busca. Si los dos nombres no caben a lo ancho, un menú, que solo enseña el elegido.
+struct ScopePicker: View {
+    @Binding var scope: SearchScope
+    /// Lo que hay a lo ancho.
+    let room: CGFloat
+
+    @Environment(\.textScale) private var textScale
+    /// La del control de al lado.
+    private var menuHeight: CGFloat { textScale > 1.25 ? 36 : 28 }
+
+    var body: some View {
+        // Con `ViewThatFits` se volvían a medir los dos con cada letra que se escribe: 2 ms de los 13 de una tecla.
+        if ScopeSegments.width(textScale: textScale) <= room {
+            ScopeSegments(scope: $scope, textScale: textScale).fixedSize().controlSize(ScopeSegments.size(textScale: textScale))
+        } else {
+            Menu {
+                Picker(L10n.searchScope.text, selection: $scope) {
+                    ForEach(SearchScope.allCases, id: \.self) { Text(verbatim: $0.title.text) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: scope.title.text).lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(.secondary)
+                }
+                .prestoFont(.body)
+                .padding(.horizontal, 14)
+                .frame(height: menuHeight)
+                .background(.quaternary.opacity(0.7), in: .capsule)
+                .contentShape(.capsule)
+            }
+            // Con el borde del sistema tampoco haría caso de la letra.
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityLabel(L10n.searchScope.text)
+            .accessibilityValue(scope.title.text)
+        }
+    }
+}
+
+/// El control segmentado del sistema. Es el mismo que pone `Picker` con `.segmented`, que no hace caso de la
+/// letra que se le pida: con el texto al 200 %, los nombres se quedaban a 13 puntos.
+private struct ScopeSegments: NSViewRepresentable {
+    @Binding var scope: SearchScope
+    let textScale: CGFloat
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    static func size(textScale: CGFloat) -> ControlSize { textScale > 1.25 ? .extraLarge : .large }
+
+    private static var widths: [CGFloat: CGFloat] = [:]
+    /// Lo que ocupa con ese tamaño de texto.
+    static func width(textScale: CGFloat) -> CGFloat {
+        if let width = widths[textScale] { return width }
+        let control = control(textScale: textScale)
+        control.controlSize = textScale > 1.25 ? .extraLarge : .large
+        widths[textScale] = control.intrinsicContentSize.width
+        return control.intrinsicContentSize.width
+    }
+
+    private static func control(textScale: CGFloat) -> NSSegmentedControl {
+        let control = NSSegmentedControl(labels: SearchScope.allCases.map(\.title.text), trackingMode: .selectOne, target: nil, action: nil)
+        control.font = font(textScale: textScale)
+        return control
+    }
+
+    private static func font(textScale: CGFloat) -> NSFont { .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize * textScale) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = Self.control(textScale: textScale)
+        control.target = context.coordinator
+        control.action = #selector(Coordinator.choose)
+        // Lo que lee VoiceOver es la celda.
+        control.cell?.setAccessibilityLabel(L10n.searchScope.text)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.choice = $scope
+        control.selectedSegment = SearchScope.allCases.firstIndex(of: scope) ?? 0
+        control.font = Self.font(textScale: textScale)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var choice: Binding<SearchScope>?
+
+        @objc func choose(_ control: NSSegmentedControl) { choice?.wrappedValue = SearchScope.allCases[control.selectedSegment] }
     }
 }
 
@@ -127,8 +214,16 @@ private struct SearchField: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField(search.scope.prompt.text, text: Binding { search.text } set: { search.setText($0) })
+            TextField(search.scope.prompt.text, text: Binding { search.text } set: { search.setText($0) }, prompt: Text(verbatim: ""))
                 .textFieldStyle(.plain)
+                // Con el cursor en el campo, el sistema corta su texto de ayuda a media letra en vez de
+                // acortarlo.
+                .accessibilityLabel(search.scope.prompt.text)
+                .background(alignment: .leading) {
+                    if search.text.isEmpty {
+                        Text(verbatim: search.scope.prompt.text).lineLimit(1).foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
+                }
                 .focused(isFocused)
                 .onSubmit {
                     search.submit()

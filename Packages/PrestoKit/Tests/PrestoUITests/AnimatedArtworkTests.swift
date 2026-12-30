@@ -170,8 +170,9 @@ struct MotionSettingsTests {
     }
 
     @Test("Pasado el tope de seguridad, el hueco es para quien más tiempo lleva esperando")
-    func queue() {
+    func queue() throws {
         let (settings, players) = full()
+        try #require(players.count > 3)
         let first = MotionPlayer(), second = MotionPlayer(), third = MotionPlayer()
         #expect([first, second, third].allSatisfy { !settings.claim($0) })
         // Volver a pedirlo no lo manda al final.
@@ -292,8 +293,9 @@ struct MotionRampTests {
     }
 
     @Test("Cae despacio al principio y rápido al final")
-    func shape() {
+    func shape() throws {
         let speeds = ramp.braking(from: 1, position: 0, frameRate: 30).map(\.speed)
+        try #require(speeds.count >= 2)
         #expect(speeds[speeds.count / 2] > 0.7)
         #expect(speeds[0] - speeds[1] < speeds[speeds.count - 2] - speeds[speeds.count - 1])
     }
@@ -302,7 +304,7 @@ struct MotionRampTests {
     func starting(frameRate: Double) throws {
         let speeds = ramp.starting(from: 0, frameRate: frameRate).map(\.speed)
         #expect(try #require(speeds.first) * frameRate >= ramp.minimumFrameRate)
-        #expect(zip(speeds, speeds.dropFirst()).allSatisfy { $0 < $1 } && speeds.last! < 1 && speeds.count >= 8)
+        #expect(zip(speeds, speeds.dropFirst()).allSatisfy { $0 < $1 } && (speeds.last ?? 1) < 1 && speeds.count >= 8)
     }
 
     @Test("A medias sigue desde la velocidad que lleve")

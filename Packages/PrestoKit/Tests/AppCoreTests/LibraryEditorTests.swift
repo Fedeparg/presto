@@ -371,7 +371,7 @@ struct LibraryEditorTests {
         await fixture.editor.idle()
         #expect(try fixture.playlistIDs() == before)
         #expect(fixture.writes.sent.count == 1)
-        #expect(await collect(notices, timeout: .milliseconds(100)) { _ in false }.isEmpty)
+        #expect(await collect(notices, turns: 10) { _ in false }.isEmpty)
     }
 
     @Test func loQueQuitaElUsuarioNoProvocaReleerLaBiblioteca() async throws {

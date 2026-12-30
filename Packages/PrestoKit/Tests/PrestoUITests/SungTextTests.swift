@@ -31,9 +31,9 @@ struct SungTextRenderingTests {
     }
 
     private func picture(_ pieces: [(String, Range<Int>)], at position: Int, width: CGFloat? = nil, name: String, alignment: TextAlignment = .leading, _ change: @escaping (inout EnvironmentValues) -> Void = { _ in }) throws -> Picture {
-        let lyrics = timedLyrics(pieces)
+        let lyrics = try timedLyrics(pieces)
         let follower = LyricsFollower(lyrics: lyrics, clock: PlaybackClock(position: Double(position) / 1000, date: epoch, duration: 200, isRunning: false), now: { epoch })
-        let view = SungText(part: lyrics.lines[0].main, follower: follower, line: 0, isBackground: false, size: Self.size)
+        let view = SungText(part: try #require(lyrics.lines.first).main, follower: follower, line: 0, isBackground: false, size: Self.size)
             .font(.system(size: Self.size, weight: .bold))
             .multilineTextAlignment(alignment)
             .fixedSize(horizontal: false, vertical: true)
@@ -65,7 +65,7 @@ struct SungTextRenderingTests {
         #expect(edges.first == 0)
         #expect(zip(edges, edges.dropFirst()).allSatisfy { $0 < $1 }, "\(edges)")
         let all = try picture(word, at: 1000, name: "palabra")
-        #expect(abs(edges.last! - all.columns(above: 60).last!) <= 1, "por encima de 60 ya es letra y no brillo")
+        #expect(try abs(#require(edges.last) - #require(all.columns(above: 60).last)) <= 1, "por encima de 60 ya es letra y no brillo")
     }
 
     @Test("Con palabras de distinto ancho, cada una se enciende en su sitio")
@@ -76,8 +76,9 @@ struct SungTextRenderingTests {
         #expect(done.columns(above: 180).count > done.columns(above: 60).count * 9 / 10)
         let half = try picture(line, at: 1000, name: "desiguales") { $0._accessibilityReduceTransparency = true }
         let lit = half.columns(above: 180), ink = half.columns(above: 60)
+        try #require(!ink.isEmpty)
         #expect(abs(Double(lit.count) / Double(ink.count) - 0.7) < 0.06, "siete letras de diez")
-        #expect(lit.last! < ink[ink.count * 3 / 4])
+        #expect(try #require(lit.last) < ink[ink.count * 3 / 4])
     }
 
     @Test("En árabe y hebreo avanza de derecha a izquierda")
@@ -85,10 +86,12 @@ struct SungTextRenderingTests {
         let line = [("מילה ", 0..<500), ("אחת ", 500..<1000)]
         let half = try picture(line, at: 500, name: "hebreo")
         let ink = half.columns(above: 40), lit = half.columns(above: 150)
-        #expect(abs(lit.last! - ink.last!) <= 1, "lo primero que se lee ya está")
+        let start = try #require(ink.last)
+        #expect(try abs(#require(lit.last) - start) <= 1, "lo primero que se lee ya está")
         #expect(try #require(lit.first) > ink[ink.count / 4], "lo último, no")
         let quarter = try picture(line, at: 250, name: "hebreo").columns(above: 150)
-        #expect(try #require(quarter.first) > lit.first! && abs(quarter.last! - ink.last!) <= 1)
+        #expect(try #require(quarter.first) > #require(lit.first))
+        #expect(try abs(#require(quarter.last) - start) <= 1)
     }
 
     @Test("Con varios renglones acaba el de arriba antes de empezar el de abajo")
@@ -99,7 +102,7 @@ struct SungTextRenderingTests {
         try #require(rows.count == 3, "\(rows)")
         #expect(!first.columns(above: 150, rows: rows[0]).isEmpty && first.columns(above: 150, rows: rows[1]).isEmpty)
         let second = try picture(line, at: 700, width: 330, name: "renglones")
-        #expect(abs(second.columns(above: 150, rows: rows[0]).last! - second.columns(above: 40, rows: rows[0]).last!) <= 1)
+        #expect(try abs(#require(second.columns(above: 150, rows: rows[0]).last) - #require(second.columns(above: 40, rows: rows[0]).last)) <= 1)
         #expect(!second.columns(above: 150, rows: rows[1]).isEmpty && second.columns(above: 150, rows: rows[2]).isEmpty)
     }
 
@@ -109,7 +112,7 @@ struct SungTextRenderingTests {
         // Sin brillo, que se sale del texto y taparía lo que se mide.
         let pictures = try [0, 600, 1500].map { try picture(line, at: $0, name: "tamaño") { $0._accessibilityReduceTransparency = true } }
         #expect(Set(pictures.map(\.width)).count == 1 && Set(pictures.map(\.height)).count == 1)
-        let left = pictures.map { $0.columns(above: 30).first! }, right = pictures.map { $0.columns(above: 30).last! }
+        let left = try pictures.map { try #require($0.columns(above: 30).first) }, right = try pictures.map { try #require($0.columns(above: 30).last) }
         // El suavizado de los bordes se nota un píxel más en lo encendido.
         #expect(left.max()! - left.min()! <= 1 && right.max()! - right.min()! <= 1, "\(left) \(right)")
     }
@@ -123,7 +126,7 @@ struct SungTextRenderingTests {
                 let picture = try picture(line, at: 0, width: 330, name: "sitio-\(alignment)-\(reducesTransparency)", alignment: alignment) {
                     $0._accessibilityReduceTransparency = reducesTransparency
                 }
-                return [picture.columns(above: 40).first!, picture.columns(above: 40).last!]
+                return [try #require(picture.columns(above: 40).first), try #require(picture.columns(above: 40).last)]
             }
             #expect(zip(edges[0], edges[1]).allSatisfy { abs($0 - $1) <= 1 }, "\(edges)")
         }
@@ -158,9 +161,9 @@ struct SungTextRenderingTests {
         let line = [("mm", 0..<500), ("mm ", 500..<1000), ("mm ", 1000..<1500)]
         func columns(_ position: Int) throws -> [Int] { try picture(line, at: position, name: "sin-movimiento") { $0._accessibilityReduceMotion = true }.columns(above: 150) }
         let early = try columns(10)
-        #expect(!early.isEmpty)
+        let edge = try #require(early.last, "nada encendido en el primer instante")
         #expect(try columns(490) == early && columns(990) == early, "ni avanza ni se parte por sílabas")
-        #expect(try #require(columns(1010).last) > early.last!)
+        #expect(try #require(columns(1010).last) > edge)
     }
 
     @Test("Con «Aumentar contraste» o «Diferenciar sin color», lo cantado va además subrayado")
@@ -169,10 +172,10 @@ struct SungTextRenderingTests {
         func hasUnderline(_ reducesMotion: Bool, _ change: @escaping (inout EnvironmentValues) -> Void) throws -> [Bool] {
             let picture = try picture(line, at: 499, name: "subrayado\(reducesMotion)") { $0._accessibilityReduceMotion = reducesMotion; change(&$0) }
             // Una «m» no baja de la línea base: ahí solo puede haber un subrayado.
-            let ink = picture.columns(above: 40), text = 10..<picture.height
-            let base = text.last { y in !picture.columns(above: 200, rows: y..<y + 1).isEmpty }!
+            let ink = picture.columns(above: 40), end = try #require(ink.last), text = 10..<picture.height
+            let base = try #require(text.last { y in !picture.columns(above: 200, rows: y..<y + 1).isEmpty })
             let row = base - 1..<base
-            return [picture.columns(above: 200, rows: row).count > ink.count / 4, picture.columns(above: 40, rows: row).last.map { $0 > ink.last! * 3 / 4 } ?? false]
+            return [picture.columns(above: 200, rows: row).count > ink.count / 4, picture.columns(above: 40, rows: row).last.map { $0 > end * 3 / 4 } ?? false]
         }
         for reducesMotion in [false, true] {
             #expect(try hasUnderline(reducesMotion) { $0._accessibilityDifferentiateWithoutColor = true } == [true, false])

@@ -171,7 +171,7 @@ final class FakeAppleMusic: Sendable {
         #expect(cached.content?.cardTitles == ["Álbum 100"])
 
         // Lo guardado es reciente: no se vuelve a pedir y no hay error aunque no haya red.
-        let states = await collect(second.states(for: .home), timeout: .milliseconds(300)) { _ in false }
+        let states = await collect(second.states(for: .home), turns: 30) { _ in false }
         #expect(states.count == 1)
         #expect(states.first?.isRefreshing == false)
         #expect(states.first?.errorMessage == nil)
@@ -394,14 +394,14 @@ final class FakeAppleMusic: Sendable {
         #expect(await waitForCache(store, entries: 1))
 
         let relaunched = makeSource(music, store: store)
-        let second = await collect(relaunched.sidebarPlaylists(), timeout: .milliseconds(300)) { _ in false }
+        let second = await collect(relaunched.sidebarPlaylists(), turns: 30) { _ in false }
         #expect(!second.isEmpty && second.allSatisfy { $0.map(\.name) == ["Favoritas"] })
         #expect(music.server.count(path: "/v1/me/library/playlist-folders/p.playlistsroot/children") == 2)
 
         // Sin red: se queda con lo guardado.
         music.offline.withLock { $0 = true }
         let disconnected = makeSource(music, store: store)
-        let offline = await collect(disconnected.sidebarPlaylists(), timeout: .milliseconds(300)) { _ in false }
+        let offline = await collect(disconnected.sidebarPlaylists(), turns: 30) { _ in false }
         #expect(offline.map { $0.map(\.name) } == [["Favoritas"]])
     }
 

@@ -46,13 +46,21 @@ struct HexColorTests {
 }
 
 struct PageLayoutTests {
-    /// La ventana mínima con el panel abierto: dos tarjetas enteras, sin salirse de la página.
-    @Test(arguments: [283.0, 300, 330, 400]) func narrowPagesKeepTheirCardsInside(_ width: Double) {
-        let layout = PageLayout(width: width)
-        #expect(layout.columns == 2)
-        #expect(PageLayout.margin + 2 * layout.cardSide + layout.cardSpacing <= width)
-        #expect(PageLayout.margin + 2 * layout.largeCardWidth + layout.largeCardSpacing <= width)
-        #expect(2 * PageLayout.margin + 2 * layout.cardSide + layout.gridSpacing <= width)
+    /// Desde la ventana mínima con el panel abierto (252 puntos de página) hasta que caben de sobra: ninguna se
+    /// sale ni queda tan estrecha que no se lea, y la tarjeta grande deja debajo de la carátula sitio para el texto.
+    @Test(arguments: Array(stride(from: CGFloat(252), through: 900, by: 9)), [1, 1.25, 1.5, 2] as [CGFloat])
+    func narrowPagesDropColumnsInsteadOfSquashingCards(_ width: CGFloat, textScale: CGFloat) {
+        let layout = PageLayout(width: width, textScale: textScale), inside = width - 2 * PageLayout.margin
+        #expect(layout.cardSide >= 120 && layout.cardSide <= inside)
+        #expect(layout.largeCardWidth >= 160 && layout.largeCardWidth <= inside)
+        #expect(CGFloat(layout.columns) * layout.cardSide + CGFloat(layout.columns - 1) * layout.gridSpacing <= inside)
+        #expect(layout.cardSpacing >= 18 && layout.gridSpacing >= 18 && layout.largeCardSpacing >= 18)
+        #expect(layout.largeCardHeight - layout.largeCardWidth >= 78 * textScale - 1)
+    }
+
+    @Test func theNarrowestPageHasOneColumn() {
+        #expect(PageLayout(width: 252).columns == 1 && PageLayout(width: 252, textScale: 2).columns == 1)
+        #expect(PageLayout(width: 552).columns == 2)
     }
 
     @Test func matchesMusicAtItsReferenceWidth() {
@@ -76,10 +84,10 @@ struct PageLayoutTests {
 }
 
 struct UniqueItemsTests {
-    @Test func repeatedItemsGetDifferentIdentifiers() {
+    @Test func repeatedItemsGetDifferentIdentifiers() throws {
         let rows = ["a", "b", "a", "a"].map { TrackRow(id: $0, title: $0, artist: "") }
         let items = uniqueItems(rows)
-        #expect(Set(items.map(\.id)).count == 4)
+        try #require(Set(items.map(\.id)).count == 4)
         #expect(items[0].id == "a")
         #expect(items.map(\.index) == [0, 1, 2, 3])
     }
