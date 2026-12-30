@@ -17,7 +17,10 @@ private final class FakeRatings: Sendable {
         var disliked: Set<String> = []
         var status = 200
         var writeStatus = 202
+        /// Lo que contesta a cada escritura, por orden. Después, `writeStatus`.
+        var nextWrites: [Int] = []
         var delay: TimeInterval = 0
+        var writeDelay: TimeInterval = 0
     }
 
     let state: Mutex<State>
@@ -28,7 +31,9 @@ private final class FakeRatings: Sendable {
 
     func reply(_ url: URL) -> StubServer.Reply {
         state.withLock { state in
-            guard url.path.hasPrefix("/v1/me/ratings/") else { return .init(status: state.writeStatus, body: Data()) }
+            guard url.path.hasPrefix("/v1/me/ratings/") else {
+                return .init(status: state.nextWrites.isEmpty ? state.writeStatus : state.nextWrites.removeFirst(), body: Data(), delay: state.writeDelay)
+            }
             guard state.status == 200 else { return .init(status: state.status, delay: state.delay) }
             let type = url.lastPathComponent
             // Como Apple: solo vuelven los que tienen valoración.
@@ -223,6 +228,53 @@ struct FavoriteFeedTests {
     }
 
     // MARK: Artistas
+
+    /// Las peticiones de una misma página van una detrás de otra: lo marcado mientras se espera a la
+    /// primera no se pregunta en la segunda, que puede traer lo de antes.
+    @Test func loMarcadoEntreDosPeticionesNoSePregunta() async throws {
+        let app = try await App(FakeRatings())
+        app.ratings.state.withLock { $0.delay = 0.3 }
+        app.pages.loadFavorite(of: row("500"), at: 0, in: .search)
+        app.pages.loadFavorite(ofArtist: "9")
+        let isWaiting = await eventually { @MainActor in app.asked.count == 1 }
+        #expect(isWaiting)
+        app.pages.editLibrary(.setFavorite(true), on: artist("9"))
+        await app.editor.idle()
+        #expect(app.asked.count == 1, "Apple ya ha aceptado la marca y la segunda petición aún no ha salido")
+        await app.feed.idle()
+        #expect(app.marks.isFavorite(artist: "9"))
+        #expect(try app.store.library.isFavorite(.artist, .init(id: "9", catalogID: "9")))
+        #expect(app.asked.map(\.path) == ["/v1/me/ratings/songs"])
+    }
+
+    /// Dos pulsaciones seguidas, la segunda antes de que Apple conteste a la primera: queda lo que
+    /// Apple haya aceptado, en la estrella y en lo guardado.
+    @Test(arguments: [([202, 202], false), ([500, 202], false), ([202, 500], true), ([500, 500], false)])
+    func dosPulsacionesSeguidas(_ codes: [Int], _ isFavorite: Bool) async throws {
+        let app = try await App(FakeRatings())
+        app.ratings.state.withLock { ($0.nextWrites, $0.writeDelay) = (codes, 0.2) }
+        app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        #expect(app.marks.isFavorite(track: "500"))
+        let isSent = await eventually { @MainActor in app.writes.count == 1 }
+        #expect(isSent)
+        app.pages.editLibrary(.setFavorite(false), on: song("500"))
+        #expect(!app.marks.isFavorite(track: "500"), "lo último pulsado se ve al volver")
+        await app.editor.idle()
+        #expect(app.marks.isFavorite(track: "500") == isFavorite)
+        #expect(try app.store.library.isFavorite(.song, .init(id: "500", catalogID: "500")) == isFavorite)
+    }
+
+    @Test func tresPulsacionesSeguidasConLaPrimeraRechazada() async throws {
+        let app = try await App(FakeRatings())
+        app.ratings.state.withLock { ($0.nextWrites, $0.writeDelay) = ([500, 202, 202], 0.2) }
+        for isFavorite in [true, false, true] {
+            app.pages.editLibrary(.setFavorite(isFavorite), on: song("500"))
+            #expect(app.marks.isFavorite(track: "500") == isFavorite)
+        }
+        await app.editor.idle()
+        #expect(app.marks.isFavorite(track: "500"))
+        #expect(try app.store.library.isFavorite(.song, .init(id: "500", catalogID: "500")))
+    }
 
     @Test func artistaFavorito() async throws {
         let app = try await App(FakeRatings(artists: ["7"]))

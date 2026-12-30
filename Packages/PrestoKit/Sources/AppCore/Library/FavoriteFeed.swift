@@ -157,6 +157,9 @@ final class FavoriteFeed {
     }
 
     private func ask(_ batch: [Item], type: LibraryItemType, isLibraryIDs: Bool, _ current: Int) async {
+        // Se mira otra vez justo antes de pedir: mientras se esperaba a la petición anterior se ha podido
+        // marcar algo, y las lecturas de Apple tardan en enterarse aunque ya lo haya aceptado.
+        let batch = batch.filter(isStale)
         guard let kind = batch.first?.kind else { return }
         let start = ContinuousClock.now
         let interval = Metrics.begin("favorites.fetch", "\(isLibraryIDs ? "library-" : "")\(type.rawValue) \(batch.count)")
