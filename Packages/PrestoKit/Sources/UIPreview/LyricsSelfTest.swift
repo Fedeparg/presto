@@ -97,13 +97,92 @@ enum LyricsSelfTest {
 
         let following = scroll.contentView.bounds.minY
         await wheel(scroll, delta: 600)
-        await SelfTest.pause(500)
-        let moved = scroll.contentView.bounds.minY
+        var last = scroll.contentView.bounds.minY
+        // Hasta que se para del todo.
+        while true {
+            await SelfTest.pause(100)
+            if scroll.contentView.bounds.minY == last { break }
+            last = scroll.contentView.bounds.minY
+        }
+        let stopped = Date.now, moved = last
         SelfTest.check("la rueda mueve la lista (\(Int(following)) → \(Int(moved)))", moved > following + 300)
-        await SelfTest.pause(2500)
-        SelfTest.check("y la canción no la recupera al cambiar de línea (\(Int(scroll.contentView.bounds.minY)))", abs(scroll.contentView.bounds.minY - moved) < 2)
-        await SelfTest.pause(2200)
-        SelfTest.check("pasados unos segundos vuelve a seguir (\(Int(scroll.contentView.bounds.minY)))", scroll.contentView.bounds.minY < moved - 100)
+        let sharp = sharpness("letra-desplazada")
+        while abs(scroll.contentView.bounds.minY - moved) < 2, Date.now.timeIntervalSince(stopped) < 12 {
+            // Si algo tapa la ventana, la letra se para, y hace bien: no es lo que se prueba.
+            if !UIAutomation.isWindowVisible {
+                print("  (la ventana ha quedado tapada a los \(format(Date.now.timeIntervalSince(stopped))) s)")
+                UIAutomation.isWindowVisible = true
+            }
+            await SelfTest.pause(10)
+        }
+        let quiet = Date.now.timeIntervalSince(stopped), song = now?.elapsed(at: .now) ?? 0
+        let late = starts.map { song - $0 }.filter { $0 > -0.05 }.min() ?? 99
+        SelfTest.check("quieta dos segundos, vuelve al cambiar de línea y no antes (a los \(format(quiet)) s, \(Int(late * 1000)) ms después de empezar una)", quiet >= 1.95 && quiet < 12 && late < 0.3)
+        await SelfTest.pause(600)
+        SelfTest.check("vuelve adonde se canta (\(Int(scroll.contentView.bounds.minY)))", scroll.contentView.bounds.minY < moved - 100)
+        let soft = sharpness("letra-de-vuelta")
+        SelfTest.check("lo lejano, nítido al desplazar y difuminado al volver (\(percent(sharp)) y \(percent(soft)))", sharp > soft * 1.3)
+        await movement("en el panel")
+    }
+
+    /// Cómo se mueve la lista al cambiar de línea, leyendo su posición a cada rato: arranca deprisa,
+    /// frena despacio y no retrocede ni salta.
+    private static func movement(_ place: String) async {
+        guard !isScreenLocked, let scroll, let lines, lines.count > 12 else { return print("  (sin probar el movimiento \(place))") }
+        UIAutomation.disablesAnimations = false
+        defer { UIAutomation.disablesAnimations = true }
+        // Sin contar las que van tras una pausa instrumental: ahí se cambia antes.
+        guard let next = lines.indices.dropFirst(8).first(where: { lines[$0].start - lines[$0 - 1].end < 1000 && lines[$0].start - lines[$0 - 1].start > 1200 }) else { return }
+        seek(to: Double(lines[next].start) / 1000 - 1.1)
+        await SelfTest.pause(900)
+        var path: [(time: Double, y: Double)] = [(0, scroll.contentView.bounds.minY)]
+        let start = Date.now
+        while Date.now.timeIntervalSince(start) < 1.4 {
+            let y = scroll.contentView.bounds.minY
+            if y != path.last!.y { path.append((Date.now.timeIntervalSince(start), y)) }
+            await SelfTest.pause(4)
+        }
+        guard path.count > 2 else { return SelfTest.check("la lista se mueve \(place)", false) }
+        path.removeFirst()
+        let from = path.first!, to = path.last!, distance = to.y - from.y
+        let steps = zip(path, path.dropFirst()).map { $1.y - $0.y }
+        func reached(_ part: Double) -> Double { path.first { $0.y - from.y >= distance * part }!.time - from.time }
+        print("  recorrido \(place): \(Int(distance)) puntos en \(path.count) pasos; la mitad a los \(Int(reached(0.5) * 1000)) ms, el 90 % a los \(Int(reached(0.9) * 1000)) ms y el 99 % a los \(Int(reached(0.99) * 1000)) ms; paso mayor, \(format(steps.max()!)) puntos")
+        SelfTest.check("la letra pasa de línea sin saltar ni retroceder \(place)", path.count > 15 && steps.allSatisfy { $0 > 0 } && steps.max()! < distance / 3)
+        SelfTest.check("arranca deprisa y frena despacio \(place)", reached(0.5) < reached(0.99) * 0.4)
+
+        // Para mirarlo. Una captura por pasada: hacerla ocupa el hilo principal y para la animación.
+        for delay in [0, 40, 80, 120, 180, 250, 350, 500, 800] {
+            let moment = Double(lines[next].start + delay) / 1000
+            seek(to: moment - 0.9)
+            while (now?.elapsed(at: .now) ?? .infinity) < moment { await SelfTest.pause(2) }
+            guard let data = try? WindowSnapshot.png(of: SelfTest.window) else { continue }
+            SelfTest.save(data, as: "movimiento-\(place.replacing(" ", with: "-"))-\(delay)")
+        }
+    }
+
+    /// Lo marcados que están los bordes de las letras en la parte de abajo de la lista, de 0 a 1.
+    private static func sharpness(_ name: String) -> Double {
+        guard let data = try? WindowSnapshot.png(of: SelfTest.window), let image = NSBitmapImageRep(data: data)?.cgImage else { return -1 }
+        SelfTest.save(data, as: name)
+        let scale = CGFloat(image.width) / SelfTest.window.frame.width, width = scroll?.frame.width ?? 270
+        guard let (pixels, columns) = gray(image, in: CGRect(x: CGFloat(image.width) - (width - 20) * scale, y: 480 * scale, width: (width - 40) * scale, height: 200 * scale)) else { return -1 }
+        let range = Double(pixels.max()!) - Double(pixels.min()!)
+        // El borde más brusco de cada fila, de media en las que tienen texto.
+        let edges = stride(from: 0, to: pixels.count, by: columns).map { row in
+            (row + 1..<row + columns).reduce(0) { max($0, abs(Int(pixels[$1]) - Int(pixels[$1 - 1]))) }
+        }.filter { Double($0) > range * 0.05 }
+        return edges.isEmpty ? 0 : Double(edges.reduce(0, +)) / Double(edges.count) / range
+    }
+
+    private static func gray(_ image: CGImage, in area: CGRect) -> (pixels: [UInt8], columns: Int)? {
+        guard let crop = image.cropping(to: area) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: crop.width * crop.height)
+        pixels.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: crop.width, height: crop.height, bitsPerComponent: 8, bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+                .draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+        }
+        return (pixels, crop.width)
     }
 
     private static func songs() async {
@@ -253,12 +332,7 @@ enum LyricsSelfTest {
         // El panel se ensancha con el tamaño del texto.
         let width = scroll?.frame.width ?? 270
         let area = CGRect(x: CGFloat(image.width) - width * scale, y: 60 * scale, width: (width - 20) * scale, height: 400 * scale)
-        guard let crop = image.cropping(to: area) else { return -1 }
-        var pixels = [UInt8](repeating: 0, count: crop.width * crop.height)
-        pixels.withUnsafeMutableBytes {
-            CGContext(data: $0.baseAddress, width: crop.width, height: crop.height, bitsPerComponent: 8, bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
-                .draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
-        }
+        guard let (pixels, _) = gray(image, in: area) else { return -1 }
         // El fondo es lo que más hay.
         var histogram = [Int](repeating: 0, count: 256)
         for pixel in pixels { histogram[Int(pixel)] += 1 }
@@ -370,6 +444,7 @@ enum LyricsSelfTest {
         }
         model.actions.togglePlayPause?()
         await SelfTest.pause(300)
+        await movement("a pantalla completa")
         await fullScreenSweep()
 
         // Esc.
