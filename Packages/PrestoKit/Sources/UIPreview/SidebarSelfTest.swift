@@ -88,6 +88,46 @@ enum SidebarSelfTest {
         SelfTest.check("teclear «r» salta a la primera fila que empieza así (\(outline?.selectedRow ?? -1))", outline?.selectedRow == Row.radio)
     }
 
+    /// Lo que solo se puede probar con la app delante: el ratón y el teclado de verdad, por la ventana.
+    static func front(source: PreviewSource) async {
+        print("\nCon la app delante:")
+        SelfTest.click(x: 90, y: Row.y(Row.madeForYou))
+        await SelfTest.pause(900)
+        SelfTest.check("un clic en una fila la abre", UIAutomation.currentRoute == .madeForYou)
+        SelfTest.check("y la lista se queda con el teclado", SelfTest.window.firstResponder === SelfTest.sidebarTable)
+        SelfTest.key("\u{F700}", code: 126)
+        await SelfTest.pause(700)
+        SelfTest.check("flecha arriba pasa a Videoclips y la abre", SelfTest.sidebarTable?.selectedRow == Row.musicVideos && UIAutomation.currentRoute == .libraryMusicVideos)
+        SelfTest.key("\u{F701}", code: 125)
+        await SelfTest.pause(900)
+        SelfTest.check("flecha abajo vuelve", UIAutomation.currentRoute == .madeForYou)
+
+        let rows = SelfTest.sidebarTable?.numberOfRows ?? 0
+        for (name, count) in [("despliega", PreviewData.pins.count), ("pliega", 0)] {
+            SelfTest.click(x: 18, y: Row.y(Row.pins))
+            await SelfTest.pause(900)
+            SelfTest.check("un clic en el triángulo de Fijados los \(name), sin cambiar de página", SelfTest.sidebarTable?.numberOfRows == rows + count && UIAutomation.currentRoute == .madeForYou)
+        }
+
+        // Con «Navegación con teclado» activada en el sistema, el tabulador recorre también los botones.
+        guard NSApp.isFullKeyboardAccessEnabled else { return print("  (sin «Navegación con teclado» en el sistema: no se prueba el tabulador)") }
+        var path: [String] = []
+        while path.count < 14, path.last?.contains(", ") != true {
+            SelfTest.key("\t", code: 48)
+            await SelfTest.pause(350)
+            path.append(focusedName)
+        }
+        SelfTest.shot("barra-foco-tarjeta")
+        SelfTest.check("el tabulador llega de la barra lateral a la primera tarjeta (\(path))", path.last?.contains(", ") == true)
+        SelfTest.key(" ", code: 49)
+        await SelfTest.pause(900)
+        SelfTest.check("y la barra espaciadora la abre (\(UIAutomation.currentRoute?.name ?? "-"))", UIAutomation.currentRoute != .madeForYou)
+    }
+
+    private static var focusedName: String {
+        (NSApp.accessibilityFocusedUIElement as? NSObject).map { SidebarElement(object: $0).name } ?? "-"
+    }
+
     /// Lo que recorre VoiceOver en la barra lateral y en las rejillas.
     ///
     /// SwiftUI solo monta el árbol de accesibilidad si alguien lo pide, y desde entonces lo mantiene. Afecta
@@ -144,7 +184,7 @@ enum SidebarSelfTest {
 /// `AccessibleElement`, también entiende las listas de AppKit, que responden a los atributos antiguos.
 @MainActor
 struct SidebarElement {
-    private let object: NSObject
+    fileprivate let object: NSObject
 
     var role: String { text("Role") }
     var help: String { text("Help") }

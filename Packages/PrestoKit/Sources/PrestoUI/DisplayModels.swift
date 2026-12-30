@@ -360,6 +360,9 @@ public protocol PageSource: AnyObject {
     /// Vídeo de una carátula: una lista HLS o un fichero. `nil` si no tiene o no se ha podido saber.
     /// Solo se llama con la cabecera a la vista y las carátulas animadas encendidas.
     func motionVideo(for source: MotionSource) async -> URL?
+    /// Nada de lo que hay en pantalla vale: la cuenta es otra o se ha cerrado la sesión. La página abierta
+    /// se monta de cero, en vez de conservar lo que se ve hasta que llegue lo nuevo.
+    func pageResets() -> AsyncStream<Void>
 
     // Reproducción. Todas deben volver enseguida, con `PlayerBarModel` ya cambiado a
     // «cargando» (o la cola actualizada): lo que tarde el motor va aparte.
@@ -414,6 +417,7 @@ extension PageSource {
     public func sidebarPins() -> AsyncStream<[SidebarPin]> { AsyncStream { $0.finish() } }
     public func sidebarAccount() -> AsyncStream<SidebarAccount?> { AsyncStream { $0.finish() } }
     public func motionVideo(for source: MotionSource) async -> URL? { nil }
+    public func pageResets() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
     public func prepare(_ track: TrackRow, in route: Route) {}
     public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}

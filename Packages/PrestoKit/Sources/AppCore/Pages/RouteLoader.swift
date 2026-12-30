@@ -146,9 +146,9 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         let hadContent = state?.content != nil
         do {
             let ready = try await access.ready()
-            let content = try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache) { [weak self] partial in
-                guard !hadContent else { return }
-                await self?.publish(PageState(content: partial, isRefreshing: true))
+            let content = try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache) { @MainActor [weak self] partial in
+                guard !hadContent, !Task.isCancelled else { return }
+                self?.publish(PageState(content: partial, isRefreshing: true))
             }
             guard let content else { throw RecipeError.notFound }
             guard !Task.isCancelled else { return }

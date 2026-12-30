@@ -24,15 +24,35 @@ Detalles que no se ven a simple vista:
   pide después del primer contenido y solo si ha caducado: fijados, 2 minutos; favoritas y cuenta, 24 horas.
   Son tres peticiones. La sincronización da una vuelta cada 5 minutos, así que los fijados se piden en todas.
   La que busca la favorita trae las etiquetas de 100 en 100 playlists: con más de 100 son varias peticiones.
-- Si una falla, se espera antes de repetirla: un cuarto de hora, una hora, cuatro… y como mucho lo que tarda en
-  caducar ese dato (los fijados, siempre un cuarto de hora). Estar sin conexión o sin sesión no cuenta como fallo.
-- Al cambiar de cuenta se olvidan los fijados, la favorita y el nombre.
-- La fila de la cuenta está siempre que haya sesión. Si Apple no da el nombre, se lee «Cuenta» y el avatar es un símbolo.
-- Si el fijado marcado se quita en otro dispositivo, se marca su playlist. Si era un álbum, un artista o una canción no hay otra
-  fila que lo represente, y no queda ninguna marcada mientras siga abierta su página. Una carpeta deja de estar
-  marcada en cuanto se cambia de página.
+- Si una falla, se espera antes de repetirla: un cuarto de hora la primera vez y una hora las siguientes (los fijados,
+  siempre un cuarto de hora). Solo cuenta si Apple ha contestado: no haber conexión, o que el sistema no dé el token, no
+  es un fallo, y se pide en la vuelta siguiente.
+- La fila de la cuenta está mientras haya sesión, que es mientras se sepa la tienda de la cuenta. Si Apple no da el
+  nombre, se lee «Cuenta» y el avatar es un símbolo.
+- Si el fijado marcado se quita en otro dispositivo, se marca su playlist. Un álbum, un artista o una canción no tienen
+  otra fila: se marca «Fijados». Una carpeta deja de estar marcada en cuanto se cambia de página.
 - «Hecho para ti» solo enseña lo que está en la biblioteca. Las mezclas semanales que no se han añadido
   siguen en Inicio.
+
+## Cerrar la sesión y cambiar de cuenta
+
+Nadie puede ver nada de la cuenta de otra persona. Todas las peticiones piden el token en `WatchedUserTokens`, y ahí
+es donde se nota que la sesión se ha cerrado o que el token es otro.
+
+| Qué pasa | Cuándo se nota | Qué se olvida |
+| --- | --- | --- |
+| Sesión cerrada, o permiso retirado | Con la primera petición que no consigue token porque no hay sesión | Tienda, respuestas de `/v1/me/`, nombre, fijados, favorita, biblioteca local, páginas montadas e historial |
+| Otra cuenta | Al llegar un token distinto se comprueba en el acto, y siempre al arrancar | Lo mismo. La tienda se vuelve a preguntar |
+| Cuenta sin emisora personal: no se sabe si es otra | En los mismos momentos | Todo menos la biblioteca local |
+| El sistema no da el token por otro motivo | | Nada |
+
+- El orden es: respuestas guardadas, biblioteca, y lo que hay en memoria y en pantalla. No se espera a la red hasta el
+  final. Si la app se cierra a mitad de un cambio de cuenta, al abrirla se empieza otra vez.
+- Una respuesta de la cuenta anterior que llega tarde se cancela. Si aun así llega, no se puede guardar: cada carga coge
+  un `ResponseCache.Ticket` al empezar, y deja de valer cuando se borra su clave.
+- La ventana empieza de cero en la misma sección, o en Inicio si la sección era una playlist, porque una página abierta
+  conserva lo que se ve hasta que llega algo nuevo.
+- Al volver la sesión, la sincronización lo nota en 30 segundos como mucho, y en esa vuelta se pide todo.
 
 ## Componentes del sistema
 
@@ -102,7 +122,7 @@ enseñan porque no se pueden reproducir.
 
 ## Comprobado
 
-- `swift test`: 801 pruebas en verde (769 antes de empezar).
+- `swift test`: 817 pruebas en verde (769 antes de empezar).
 - Autotest entero, en segundo plano y con datos de mentira: 128 comprobaciones en Debug y 119 en Release, sin
   fallos. Las nueve de diferencia, «en pausa» entre ellas, solo existen en Debug, porque `BodyCount.isEnabled` es
   falso en Release.
@@ -110,37 +130,57 @@ enseñan porque no se pueden reproducir.
   fallo. También pasa en la base (2 de 5), así que no es de esta rama.
 - La parte de la barra lateral (`PRESTO_SELFTEST_ONLY=sidebar`) cubre las secciones nuevas, los fijados, los cambios
   con el grupo desplegado, el teclado, el árbol de accesibilidad y la cuenta, con y sin nombre.
-- App real, con la cuenta en modo solo lectura y antes de los cambios de accesibilidad: Fijados, Videoclips, Hecho para ti y Todas las playlists enseñan sus
-  datos, con la favorita en su sitio y la cuenta abajo.
+- Con la app delante y datos de mentira: un clic abre la fila y la lista se queda con el teclado, las flechas cambian de
+  página, un clic en el triángulo despliega y pliega Fijados sin cambiar de página, y el tabulador llega a la primera
+  tarjeta, que enseña el anillo de foco y su botón, y la barra espaciadora la abre. Hay que abrir UIPreview con `open`, dentro de un
+  `.app`: lanzado suelto, el sistema no lo activa y estas pruebas se saltan.
+- App real, con la cuenta en modo solo lectura y después de los cambios de la verificación: Fijados (tres playlists y un álbum),
+  Videoclips (8), Hecho para ti (7) y Todas las playlists (30) enseñan sus datos, con la favorita en su sitio y la cuenta
+  abajo. Las respuestas tienen la forma que esperan las pruebas; no ha hecho falta cambiar los datos de ejemplo.
 
 ## Cambios tras la verificación
 
 | Qué pasaba | Cómo queda |
 | --- | --- |
-| Al quitarse en otro dispositivo el fijado marcado, ninguna fila quedaba marcada | Si es una playlist, se marca la suya. Un álbum o un artista no tienen otra fila |
+| Al quitarse en otro dispositivo el fijado marcado, ninguna fila quedaba marcada | Se marca su playlist y, si no es una playlist, «Fijados» |
 | Una carpeta seguía marcada al abrir otra página o volver atrás en la misma sección | Se desmarca con cualquier cambio de página |
-| Sin nombre en el perfil no había fila, y un fallo se repetía en cada vuelta | Fila «Cuenta» y espera creciente |
+| Sin nombre en el perfil no había fila, y un fallo se repetía en cada vuelta | Fila «Cuenta», y entre intentos un cuarto de hora y después una hora |
 | La cuenta abría la web de Apple | Abre los Ajustes de la app. Decisión del usuario: pantalla propia, solo con lo que Presto puede cambiar |
-| Se podían quitar varias conexiones sin que fallara ninguna prueba | Cada una tiene la suya: el aviso de cada vuelta, el olvido al cambiar de cuenta (de punta a punta), los parámetros de las cuatro peticiones y la favorita recién creada |
-
-Se han hecho 21 roturas a propósito y todas las detecta alguna prueba. No se han roto la escala de la espera, el perfil sin
-nombre ni las comprobaciones del autotest.
+| Con la sesión cerrada seguían el nombre, los fijados y la biblioteca, también al reabrir la app | Se olvida todo |
+| Las playlists y la página de Fijados de la cuenta anterior podían llegar después del cambio, verse y guardarse | Se cancelan, y la caché no las admite |
+| La página abierta y las del historial seguían enseñando lo de la cuenta anterior | La ventana empieza de cero |
+| Una cuenta nueva sin emisora personal heredaba el nombre y los fijados | Se vuelven a pedir |
+| Se podían quitar varias conexiones sin que fallara ninguna prueba | Cada conexión, y cada paso de «Cerrar la sesión y cambiar de cuenta», se ha roto a propósito y alguna prueba lo detecta. En la primera ronda de arreglos faltaba la cancelación de las descargas |
 
 ## Sin comprobar
 
 - Las animaciones en movimiento. Se han comprobado el estado final y las capturas, no la fluidez.
 - «Reducir movimiento» activado: no se han tocado los ajustes del sistema.
 - La foto del perfil: la cuenta usada no tiene, así que solo se ha visto con iniciales.
-- El clic real en el triángulo de Fijados y los atajos de teclado: las pruebas van en segundo plano y eso necesita la
-  app delante (`PRESTO_SELFTEST_FRONT=1`). El triángulo sí se ha probado con las flechas y con la preferencia.
 - La ventana de Ajustes: la escena no está en esta rama, se añade en `PrestoScene.swift` al fusionar. Hasta entonces, pulsar la
-  cuenta no abre nada. Lo comprobado, con un doble, es que al pulsar la fila se pide abrirla.
-- La app real tras los cambios de la verificación: no se ha abierto.
+  cuenta no abre nada. `openSettings()` solo está probado con un doble: se sabe que al pulsar la fila se pide abrirla, no que
+  se abra. **Hay que comprobarlo al fusionar.**
+- Cerrar la sesión o cambiar de cuenta en un Mac de verdad: todo está probado con una sesión de mentira. En concreto, no
+  se sabe cuánto tarda MusicKit en decir que no hay sesión después de cerrarla, ni si antes sigue dando el token viejo.
+  Mientras lo dé y Apple lo acepte, para Presto la sesión sigue abierta.
+- Artistas y canciones fijados, y carpetas, con datos de Apple: la cuenta usada no tiene ninguno. Solo se han visto
+  playlists y un álbum; lo demás está probado con respuestas inventadas.
 - Una de las tres capturas de Todas las playlists salió con una playlist abierta. Las otras dos, hechas
   después, salieron bien. Lo más probable es un clic del usuario en la ventana, pero no está demostrado.
+- Una de las ocho veces que se abrió la app real para esto, arrancó sin ventana visible y la captura se rindió a los 20 segundos. No se ha
+  repetido y no se sabe la causa. Fue la apertura siguiente a cerrar la app con una señal.
 
 ## Límites conocidos
 
+- **La biblioteca de una cuenta anterior, si la nueva no tiene emisora personal.** Caso exacto: se usa la app con una cuenta,
+  se cambia a otra a la que Apple no le da emisora personal (`ra.u-…`), y en medio la app no ha llegado a ver la sesión
+  cerrada. Siguen los álbumes, artistas, canciones y playlists de la primera hasta que la sincronización los sustituye.
+  Venía de antes de esta fase. Haría falta otro identificador de la cuenta, por ejemplo el del perfil social, guardado junto
+  al de la emisora. Vaciar la biblioteca siempre que no haya emisora obligaría a esas cuentas a leerla entera en cada arranque.
+- **Una cuenta sin emisora personal vuelve a pedir lo suyo en cada arranque**, aunque sea la misma.
+- **Si la sesión se cierra con la app cerrada**, al abrirla se ve lo guardado hasta que falla la primera petición. Para
+  evitarlo habría que esperar a la red antes del primer fotograma.
+- **Lo que esté sonando** no se para al cerrar la sesión: es del reproductor.
 - **Videoclips no se reproducen.** El motor es solo de audio. Haría falta un reproductor de vídeo (`VideoPlayer`
   de AVKit) con vídeo protegido con FairPlay, y el catálogo solo da la vista previa; o ver si MusicKit
   puede reproducirlos. La tarjeta no se puede pulsar.
@@ -148,8 +188,13 @@ nombre ni las comprobaciones del autotest.
 - **Fijar y desfijar** no está: es escritura.
 - Apple dice por cada fijado si pulsarlo abre, reproduce o reproduce en aleatorio. Se ignora: en la barra
   lateral siempre se abre.
-- Algunas playlists (4 de 30 en la cuenta usada) tienen una carátula con dirección firmada que caduca. Si
-  caduca y no está en la caché de disco, la miniatura queda como un cuadro de color.
+- **Carátulas subidas por el usuario.** 4 de las 30 playlists de la cuenta usada tienen una dirección firmada y fija, sin
+  tamaño que elegir. Dos de ellas dicen caducar a las 24 horas. La biblioteca guarda la dirección y solo la renueva al
+  cambiar la playlist o abrirla, así que una carátula que no se haya visto el primer día, o que ya no esté en la
+  caché de disco, quedaría como un cuadro de color. No se ha visto pasar: la más antigua que había tenía 10 horas y
+  funcionaba. Haría falta que la sincronización renovara esas direcciones una vez al día.
+- Esas mismas carátulas se descargan enteras aunque sea para una miniatura: una pesa 16 MB. Como se guardan por su
+  dirección, se vuelven a descargar cuando Apple la firma de nuevo. Habría que guardarlas por la dirección sin la firma, en `Artwork/`.
 - Si los fijados cambian con el grupo desplegado, AppKit puede escribir en el registro «reentrant operation in
   its NSTableView delegate». No se ha visto ningún efecto en pantalla.
 

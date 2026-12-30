@@ -31,7 +31,16 @@ public final class ResponseCache: Sendable {
     /// Tamaño máximo de un cuerpo sin comprimir.
     public static let maximumBodySize = 64 * 1_048_576
 
+    /// Momento en que se pide una respuesta. Si después se borra su clave con `removeAll`, ya no se puede
+    /// guardar: era de otra cuenta.
+    public struct Ticket: Sendable {
+        fileprivate let removals: Int
+    }
+
     private struct Pending {
+        /// Borrados hechos, y el número del último de cada prefijo.
+        var removals = 0
+        var lastRemoval: [String: Int] = [:]
         /// Último acceso de cada clave leída que aún no se ha escrito.
         var accesses: [String: Double] = [:]
         /// Bytes escritos desde la última poda automática. `nil`: aún no se ha podado en esta sesión.
@@ -126,14 +135,29 @@ public final class ResponseCache: Sendable {
 
     // MARK: - Escritura
 
+    /// Hay que cogerlo antes de pedir la respuesta y entregarlo al guardarla.
+    public func ticket() -> Ticket { Ticket(removals: pending.withLock { $0.removals }) }
+
+    private func noteRemoval(prefix: String) {
+        pending.withLock {
+            $0.removals += 1
+            $0.lastRemoval[prefix] = $0.removals
+        }
+    }
+
+    private func isValid(_ ticket: Ticket, forKey key: String) -> Bool {
+        pending.withLock { state in !state.lastRemoval.contains { $1 > ticket.removals && key.hasPrefix($0) } }
+    }
+
     /// Guarda una respuesta y sustituye la que hubiera con esa clave. Comprime fuera del actor
     /// que llama y no bloquea a los lectores.
     ///
     /// Si dos escrituras de la misma clave se cruzan, gana la de `fetchedAt` más reciente.
     /// De vez en cuando poda la caché, en la misma escritura, para mantenerla bajo su tope.
     /// Si se cancela la tarea que llama, lanza `CancellationError` y la respuesta no se guarda.
+    /// - Parameter ticket: el de cuando se pidió. Si la clave se ha borrado desde entonces, no hace nada.
     @concurrent
-    public func store(_ body: Data, forKey key: String, fetchedAt: Date? = nil) async throws {
+    public func store(_ body: Data, forKey key: String, fetchedAt: Date? = nil, ticket: Ticket? = nil) async throws {
         guard body.count <= Self.maximumBodySize else { throw StoreError.bodyTooLarge(bytes: body.count) }
         let interval = Metrics.begin("store.write", key)
         defer { interval.end("\(body.count) bytes") }
@@ -142,6 +166,8 @@ public final class ResponseCache: Sendable {
         let fetched = fetchedAt?.timeIntervalSince1970 ?? now
         let encoded = BodyCodec.encode(body)
         try await connection.writeAsync { [self] db in
+            // Aquí dentro: las escrituras van de una en una, así que ningún borrado se cuela en medio.
+            if let ticket, !isValid(ticket, forKey: key) { return }
             try writeAccesses(db)
             // Una fecha guardada que esté en el futuro (el reloj se ha atrasado) no impide sustituir.
             let id = try Int64.fetchOne(db.cachedStatement(sql: """
@@ -177,7 +203,8 @@ public final class ResponseCache: Sendable {
     /// Devuelve cuántas. Con un prefijo vacío las elimina todas.
     @discardableResult
     public func removeAll(withPrefix prefix: String) async throws -> Int {
-        try await connection.writeAsync { db in
+        noteRemoval(prefix: prefix)
+        return try await connection.writeAsync { db in
             // `key >= ?` deja que el índice salte hasta el prefijo; `substr` descarta el resto
             // sin tener que escapar comodines, como pasaría con LIKE o GLOB.
             try db.execute(
@@ -195,6 +222,7 @@ public final class ResponseCache: Sendable {
         let interval = Metrics.begin("store.removeAll")
         defer { interval.end() }
         pending.withLock { $0.accesses.removeAll() }
+        noteRemoval(prefix: "")
         try await connection.writeAsync { db in
             try db.execute(sql: "DELETE FROM response")
             try Self.returnFreeSpace(db)

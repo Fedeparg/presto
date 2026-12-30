@@ -52,6 +52,8 @@ enum RecipeRunner {
         report: @Sendable (Recipe.Output) async -> Void = { _ in }
     ) async throws -> Recipe.Output? {
         var progress = recipe.start()
+        // Si la cuenta cambia a mitad, lo que se haya pedido con la anterior no se guarda.
+        let ticket = cache.ticket()
         while true {
             let steps = recipe.pendingSteps(after: progress, context: context)
             if steps.isEmpty { break }
@@ -78,7 +80,7 @@ enum RecipeRunner {
                     do {
                         let body = try done.result.get()
                         try recipe.absorb(body, step: done.step.id, into: &progress)
-                        save(body, forKey: done.step.request.cacheKey, in: cache)
+                        save(body, forKey: done.step.request.cacheKey, in: cache, ticket: ticket)
                     } catch where done.step.isOptional {
                         // Mejor lo de la última vez que nada.
                         let saved = try? cache.response(forKey: done.step.request.cacheKey)
@@ -96,7 +98,7 @@ enum RecipeRunner {
 
     /// Guarda en una tarea aparte: si el usuario sale de la página y se cancela la carga, lo que
     /// ya se ha descargado se guarda igualmente.
-    private static func save(_ body: Data, forKey key: String, in cache: ResponseCache) {
-        Task.detached(priority: .utility) { try? await cache.store(body, forKey: key) }
+    private static func save(_ body: Data, forKey key: String, in cache: ResponseCache, ticket: ResponseCache.Ticket) {
+        Task.detached(priority: .utility) { try? await cache.store(body, forKey: key, ticket: ticket) }
     }
 }

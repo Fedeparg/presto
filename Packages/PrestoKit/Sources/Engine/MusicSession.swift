@@ -19,6 +19,11 @@ public enum MusicAccess: Sendable, Hashable {
     }
 }
 
+/// En el Mac no hay ninguna sesión de Apple Music, o ya no vale. Pedir el token otra vez no lo arregla.
+public struct MusicSessionClosed: Error {
+    public init() {}
+}
+
 /// Sesión de Apple Music del propio Mac. Presto no tiene inicio de sesión: usa la
 /// cuenta que ya está configurada en el sistema y le pide a MusicKit el token de usuario.
 ///
@@ -39,10 +44,15 @@ public struct MusicSession: Sendable {
     }
 
     /// Token de usuario para el token de app dado. El sistema lo guarda: medido en 20 ms
-    /// la primera vez y menos de 1 ms después.
+    /// la primera vez y menos de 1 ms después. Lanza `MusicSessionClosed` si no hay sesión; cualquier
+    /// otro error (sin red, servicio caído) no dice nada de la sesión.
     public func userToken(developerToken: String, forceRefresh: Bool = false) async throws -> String {
         let interval = Metrics.begin("music.userToken", forceRefresh ? "forzado" : "")
         defer { interval.end() }
-        return try await MusicUserTokenProvider().userToken(for: developerToken, options: forceRefresh ? [.ignoreCache] : [])
+        do {
+            return try await MusicUserTokenProvider().userToken(for: developerToken, options: forceRefresh ? [.ignoreCache] : [])
+        } catch let error as MusicTokenRequestError where [.userNotSignedIn, .userTokenRevoked, .permissionDenied].contains(error) {
+            throw MusicSessionClosed()
+        }
     }
 }

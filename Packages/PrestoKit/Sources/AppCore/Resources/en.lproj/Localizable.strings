@@ -42,6 +42,7 @@
 
 "error.offline" = "Couldn’t connect to Apple Music.";
 "error.access" = "Presto needs permission to use Apple Music. Allow it in System Settings › Privacy & Security › Media & Apple Music.";
+"error.session" = "This Mac isn’t signed in to Apple Music. Sign in using the Music app.";
 "error.subscription" = "This needs an Apple Music subscription.";
 "error.notFound" = "This item is no longer available.";
 "error.generic" = "Apple Music didn’t respond as expected.";

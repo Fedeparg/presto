@@ -28,7 +28,7 @@ final class APIAccess {
     private var bootstrap: Task<Ready, any Error>?
     private var didVerify = false
 
-    /// Tienda e idioma conocidos; `nil` hasta que termina el primer arranque con red.
+    /// Tienda e idioma conocidos; `nil` hasta que termina el primer arranque con red y al cerrar la sesión.
     private(set) var context: APIContext?
 
     /// Se llama cuando la cuenta ha cambiado de tienda: lo que hay en memoria ya no vale.
@@ -50,19 +50,36 @@ final class APIAccess {
             return ready
         }
         if let bootstrap { return try await bootstrap.value }
-        let task = Task { try await self.discover() }
+        let task = Task {
+            let ready = try await self.discover()
+            self.bootstrap = nil
+            return ready
+        }
         bootstrap = task
-        defer { bootstrap = nil }
-        return try await task.value
+        do { return try await task.value } catch {
+            if bootstrap == task { bootstrap = nil }
+            throw error
+        }
+    }
+
+    /// La sesión se ha cerrado: ni en memoria ni en disco queda de qué tienda era.
+    func forget() {
+        bootstrap?.cancel()
+        bootstrap = nil
+        current = nil
+        context = nil
+        didVerify = false
+        state.remove(.apiContext)
     }
 
     /// Comprueba, una vez por arranque, que la tienda guardada sigue siendo la de la cuenta.
     /// Devuelve `true` si ha cambiado.
+    /// - Parameter again: aunque ya se haya comprobado, porque la cuenta es otra.
     @discardableResult
-    func verifyStorefront() async -> Bool {
-        guard !didVerify, let known = context, let client = current?.client else { return false }
+    func verifyStorefront(again: Bool = false) async -> Bool {
+        guard again || !didVerify, let known = context, let client = current?.client else { return false }
         didVerify = true
-        guard let fresh = try? await Self.context(from: client, preferredLanguages: preferredLanguages), fresh != known else { return false }
+        guard let fresh = try? await Self.context(from: client, preferredLanguages: preferredLanguages), fresh != known, context == known else { return false }
         Metrics.event("api.storefrontChanged")
         adopt(fresh)
         onContextChange?()
@@ -73,6 +90,7 @@ final class APIAccess {
         let interval = Metrics.begin("api.discoverStorefront")
         defer { interval.end() }
         let fresh = try await Self.context(from: makeClient(nil), preferredLanguages: preferredLanguages)
+        try Task.checkCancellation()
         didVerify = true
         return adopt(fresh)
     }

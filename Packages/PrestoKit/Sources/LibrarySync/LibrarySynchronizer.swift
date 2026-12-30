@@ -162,4 +162,11 @@ public actor LibrarySynchronizer {
         if hadData { hub.send(.changed([.albums, .songs, .artists, .playlists])) }
         return hadData
     }
+
+    /// La sesión se ha cerrado: cancela lo que esté en marcha y vacía la biblioteca.
+    public func forgetAccount() async throws {
+        await cancel()
+        try await library.removeAll()
+        hub.send(.changed([.albums, .songs, .artists, .playlists]))
+    }
 }

@@ -1,0 +1,371 @@
+import Engine
+import Foundation
+import LibraryTestSupport
+import MusicAPI
+import Store
+import Testing
+@testable import AppCore
+@testable import PrestoUI
+
+private typealias FakeLibrary = LibraryTestSupport.FakeAppleMusic
+
+/// La sesión del Mac: se puede cerrar, o ser de otra persona.
+private struct FakeSession: UserTokenProviding {
+    let token = Shared<String?>("uno")
+    /// El sistema no contesta: ni sí ni no.
+    let isBroken = Shared(false)
+    let refusals = Shared(0)
+
+    func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
+        if isBroken.withLock({ $0 }) {
+            refusals.withLock { $0 += 1 }
+            throw URLError(.timedOut)
+        }
+        guard let token = token.withLock({ $0 }) else { throw MusicSessionClosed() }
+        return token
+    }
+}
+
+/// La app con la ventana abierta, y una cuenta de la que todo lo que llega lleva el nombre de su dueño.
+@MainActor
+private final class Rig {
+    static let accountKey = RawRequest(APIRequest.socialProfile, context: testContext).cacheKey
+    static let pinsKey = RawRequest(APIRequest.libraryPins, context: testContext).cacheKey
+    nonisolated static let childrenPath = "/v1/me/library/playlist-folders/p.playlistsroot/children"
+
+    let store: LocalStore
+    let session = FakeSession()
+    let owner = Shared("Vieja")
+    let delays = Shared<[String: TimeInterval]>([:])
+    let server: StubServer
+    let music: FakeLibrary
+    let tokens = UserTokenWatch()
+    let access: APIAccess
+    let service: LibraryService
+    let source: LivePageSource
+    let root: RootModel
+    private var following: Task<Void, Never>?
+
+    /// - Parameter route: página abierta al empezar.
+    init(store: LocalStore = .inMemory(), knowsStorefront: Bool = true, station: String? = "ra.u-uno", route: Route = .madeForYou) throws {
+        self.store = store
+        let owner = owner, delays = delays
+        server = StubServer { url, _ in
+            let who = owner.withLock { $0 }
+            var reply: StubServer.Reply = switch url.path {
+            case "/v1/me/storefront": .json(Sample.storefront)
+            case "/v1/me/social/profile": .json(Sample.page([["id": "sp", "type": "personal-social-profiles", "attributes": ["name": who]]]))
+            case "/v1/me/library/pins": .json(Sample.page([Sample.playlist("p.\(who)", name: "Fijado \(who)")]))
+            case let path where path.contains("playlist"): .json(Sample.page([Sample.playlist("p.\(who)", name: "Lista \(who)")], total: 1))
+            default: .json(Sample.page([]))
+            }
+            reply.delay = delays.withLock { $0[url.path] ?? 0 }
+            return reply
+        }
+        music = FakeLibrary(Self.library(owner: "Vieja", station: station))
+        if knowsStorefront { try store.state.set(testContext, for: .apiContext) }
+        let userTokens = WatchedUserTokens(base: session, watch: tokens), server = server
+        access = APIAccess(state: store.state, preferredLanguages: ["en-GB"]) { context in
+            MusicAPIClient(
+                developerTokens: FakeTokens(), userTokens: userTokens, storefront: context?.storefront, language: context?.language, session: server.session,
+                retryPolicy: RetryPolicy(rateLimitRetries: 0, transientRetries: 0, baseDelay: 0.01, maximumDelay: 0.05)
+            )
+        }
+        // La biblioteca también necesita la sesión, como la de verdad.
+        music.intercept { _, _ in
+            do { _ = try await userTokens.userToken(developerToken: "", forceRefresh: false) } catch { throw MusicAPIError.userTokenUnavailable(error) }
+            return nil
+        }
+        service = LibraryService(store: store.library, transport: music, tokens: tokens, window: .milliseconds(20))
+        source = LivePageSource(access: access, cache: store.responses, library: service)
+        root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false)
+        root.start()
+        let root = root
+        following = Task { await root.followSidebar() }
+    }
+
+    private static func library(owner: String, station: String?) -> FakeLibrary.Content {
+        var content = FakeLibrary.Content()
+        content.stationID = station
+        content.playlists = [.init(id: "p.\(owner)", name: "Lista \(owner)", modified: "2026-01-01T00:00:00Z", tracks: [])]
+        content.folders = ["p.playlistsroot": [.playlist("p.\(owner)")]]
+        return content
+    }
+
+    func signOut() { session.token.withLock { $0 = nil } }
+    func signIn(owner name: String, token: String, station: String?) {
+        owner.withLock { $0 = name }
+        music.change { $0 = Self.library(owner: name, station: station) }
+        session.token.withLock { $0 = token }
+    }
+
+    /// Una vuelta de la sincronización.
+    func round() {
+        service.stop()
+        service.start()
+    }
+
+    var sidebar: SidebarContents { root.sidebar }
+    /// La que pinta la ventana.
+    var page: PageModel { root.page(for: root.navigation.current) }
+    /// Todo lo que se lee en la ventana.
+    var texts: [String] {
+        [sidebar.account?.name].compactMap { $0 } + sidebar.pins.map(\.title) + sidebar.playlists.map(\.name) + (page.state.content?.cardTitles ?? [])
+    }
+    func shows(_ text: String) -> Bool { texts.contains { $0.contains(text) } }
+    func saved(_ key: String) -> String { (try? store.responses.response(forKey: key)).flatMap { String(data: $0.body, encoding: .utf8) } ?? "nada" }
+    func until(_ condition: @escaping @MainActor (Rig) -> Bool) async -> Bool { await eventually { [self] in await condition(self) } }
+
+    func showsEverythingOf(_ name: String) async -> Bool {
+        await until { $0.sidebar.account?.name == name && $0.sidebar.pins.map(\.title) == ["Fijado \(name)"] && $0.sidebar.playlists.map(\.name) == ["Lista \(name)"] && $0.page.state.content?.cardTitles == ["Lista \(name)"] }
+    }
+
+    func stop() {
+        service.stop()
+        following?.cancel()
+        root.stop()
+    }
+}
+
+/// Nadie puede ver nada de la cuenta de otra persona. Todos los datos son inventados.
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct SidebarPrivacyTests {
+    /// Las estrellas también son de la cuenta: ni en pantalla ni en el disco.
+    @Test func signingOutForgetsTheFavorites() async throws {
+        let rig = try Rig()
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        try await rig.store.library.write { try $0.saveFavorites(.artist, checked: ["7"], favorites: ["7"]) }
+        // Apple no llega a contestar: lo que se ve es lo guardado.
+        rig.delays.withLock { $0["/v1/me/ratings/artists"] = 30 }
+        rig.source.loadFavorite(ofArtist: "7")
+        #expect(await rig.until { $0.source.favorites?.isFavorite(artist: "7") == true })
+
+        rig.signOut()
+        rig.round()
+        #expect(await rig.until { $0.sidebar.account == nil && $0.source.favorites?.isFavorite(artist: "7") == false })
+        #expect(try rig.store.library.favorites(.artist).isEmpty)
+        rig.stop()
+    }
+
+    /// Cerrar la sesión con la app abierta: no queda nada, tampoco en la página que se está viendo ni al
+    /// abrir la app otra vez.
+    @Test func signingOutForgetsEverything() async throws {
+        let rig = try Rig()
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        #expect(await rig.until { $0.saved(Rig.accountKey).contains("Vieja") && $0.saved(Rig.pinsKey).contains("Vieja") })
+
+        rig.signOut()
+        rig.round()
+        #expect(await rig.until { $0.sidebar == SidebarContents() && $0.texts.isEmpty })
+        #expect(await rig.until { (try? $0.store.library.accountID()) == .some(nil) })
+        #expect(rig.saved(Rig.accountKey) == "nada" && rig.saved(Rig.pinsKey) == "nada")
+        #expect(rig.store.state.value(for: .apiContext) == nil)
+        rig.stop()
+
+        let relaunched = try Rig(store: rig.store, knowsStorefront: false)
+        defer { relaunched.stop() }
+        #expect(relaunched.sidebar == SidebarContents() && relaunched.texts.isEmpty)
+    }
+
+    /// La sesión se cerró con la app cerrada: se nota con la primera petición.
+    @Test func openingTheAppAfterSigningOutForgetsEverything() async throws {
+        let before = try Rig()
+        before.round()
+        #expect(await before.showsEverythingOf("Vieja"))
+        #expect(await before.until { $0.saved(Rig.accountKey).contains("Vieja") })
+        before.stop()
+
+        let rig = try Rig(store: before.store)
+        defer { rig.stop() }
+        rig.signOut()
+        rig.round()
+        #expect(await rig.until { $0.sidebar == SidebarContents() && $0.texts.isEmpty && $0.saved(Rig.accountKey) == "nada" })
+    }
+
+    /// Al volver la sesión se pide todo en esa misma vuelta, también la página que se había quedado con el error.
+    @Test func signingInAgainAsksForEverythingAtOnce() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        rig.signOut()
+        rig.round()
+        #expect(await rig.until { $0.texts.isEmpty && $0.page.state.errorMessage != nil })
+
+        rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
+        rig.round()
+        #expect(await rig.showsEverythingOf("Nueva"))
+        #expect(!rig.shows("Vieja"))
+    }
+
+    /// Que el sistema no dé un token no quiere decir que no haya sesión: no se borra nada ni se espera.
+    @Test func aSystemFailureIsNotASignOut() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        rig.session.isBroken.withLock { $0 = true }
+        rig.source.refreshSidebar()
+        rig.round()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await rig.showsEverythingOf("Vieja"))
+        #expect(try rig.store.library.accountID() != nil)
+    }
+
+    /// El perfil no llegó a pedirse porque no había token: en cuanto lo hay, se pide.
+    @Test func havingNoTokenIsNotAnAnswer() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        rig.session.isBroken.withLock { $0 = true }
+        rig.source.refreshSidebar()
+        #expect(await eventually { rig.session.refusals.withLock { $0 } >= 3 })
+        rig.session.isBroken.withLock { $0 = false }
+        // Más de una vez: la petición fallida puede estar acabando.
+        #expect(await rig.until {
+            $0.source.refreshSidebar()
+            return $0.sidebar.account?.name == "Vieja"
+        })
+    }
+
+    /// El sistema da otro token con la app abierta: se comprueba la cuenta sin esperar a la vuelta siguiente.
+    @Test func anotherTokenChecksTheAccountAtOnce() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
+        // Una petición cualquiera, como la de abrir una página.
+        _ = try await rig.access.ready().client.fetch(.userStorefront)
+        #expect(await rig.showsEverythingOf("Nueva"))
+        #expect(!rig.shows("Vieja"))
+    }
+
+    /// Perfil y fijados de la cuenta anterior que llegan después del cambio.
+    @Test func lateAnswersOfThePreviousAccountAreDropped() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        try await rig.service.verifyAccount()
+        rig.delays.withLock { $0 = ["/v1/me/social/profile": 0.3, "/v1/me/library/pins": 0.3] }
+        rig.source.refreshSidebar()
+        #expect(await eventually { rig.server.count(path: "/v1/me/social/profile") == 1 && rig.server.count(path: "/v1/me/library/pins") == 1 })
+        rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
+        rig.tokens.note("dos")
+        try await rig.service.verifyAccount()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(rig.saved(Rig.accountKey) == "nada" && rig.saved(Rig.pinsKey) == "nada")
+        #expect(rig.sidebar.account == .unnamed && rig.sidebar.pins.isEmpty)
+    }
+
+    /// La página de Fijados comparte respuesta guardada con la barra, y se estaba pidiendo al cambiar de cuenta
+    /// con la tienda tardando en contestar.
+    @Test func theLatePinsPageOfThePreviousAccountIsNotSaved() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        try await rig.service.verifyAccount()
+        _ = try await rig.access.ready()
+        rig.delays.withLock { $0 = ["/v1/me/library/pins": 0.2, "/v1/me/storefront": 0.8] }
+        rig.source.prefetch(.pins)
+        #expect(await eventually { rig.server.count(path: "/v1/me/library/pins") == 1 })
+        rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
+        rig.tokens.note("dos")
+        let service = rig.service
+        let change = Task { try await service.verifyAccount() }
+        // Ha dado tiempo a que llegue la respuesta vieja, y la tienda aún no ha contestado.
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!rig.saved(Rig.pinsKey).contains("Vieja"))
+        #expect(rig.source.cachedState(for: .pins)?.content == nil)
+        rig.delays.withLock { $0 = [:] }
+        try await change.value
+        rig.source.refreshSidebar()
+        #expect(await rig.until { $0.sidebar.pins.map(\.title) == ["Fijado Nueva"] })
+    }
+
+    /// Aunque nadie cancele la carga, lo que se pidió antes de olvidar la cuenta no llega al disco.
+    @Test func aLoadStartedBeforeForgettingIsNotSaved() async throws {
+        let rig = try Rig(route: .home)
+        defer { rig.stop() }
+        let ready = try await rig.access.ready(), cache = rig.store.responses
+        rig.delays.withLock { $0 = ["/v1/me/library/pins": 0.2] }
+        async let old = RecipeRunner.load(Recipes.pins, client: ready.client, context: ready.context, cache: cache)
+        #expect(await eventually { rig.server.count(path: "/v1/me/library/pins") == 1 })
+        try await cache.removeAll(withPrefix: "/v1/me/")
+        #expect(try await old?.count == 1)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(rig.saved(Rig.pinsKey) == "nada")
+
+        _ = try await RecipeRunner.load(Recipes.pins, client: ready.client, context: ready.context, cache: cache)
+        #expect(await rig.until { $0.saved(Rig.pinsKey) != "nada" })
+    }
+
+    /// La sesión vuelve mientras aún se está borrando: primero se acaba de borrar y luego se comprueba la
+    /// cuenta. Al revés, la biblioteca se quedaría sin dueño.
+    @Test func signingInWhileForgettingWaits() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        try await rig.service.verifyAccount()
+        let forget = rig.service.willForgetAccount
+        rig.service.willForgetAccount = { change in
+            await forget?(change)
+            if change == .closed { try? await Task.sleep(for: .milliseconds(200)) }
+        }
+        rig.tokens.noteClosed()
+        #expect(await rig.until { $0.access.context == nil })
+        rig.tokens.note("uno")
+        try await rig.service.verifyAccount()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try rig.store.library.accountID() != nil)
+    }
+
+    /// Antes de terminar la primera sincronización, las playlists salen de la API.
+    @Test func theLatePlaylistsOfThePreviousAccountAreNotShown() async throws {
+        let rig = try Rig(route: .home)
+        defer { rig.stop() }
+        rig.delays.withLock { $0 = [Rig.childrenPath: 0.3] }
+        let shown = Shared<[String]>([])
+        let stream = rig.source.sidebarPlaylists()
+        let listening = Task { for await playlists in stream { shown.withLock { $0 += playlists.map(\.name) } } }
+        defer { listening.cancel() }
+        try await rig.service.verifyAccount()
+        #expect(await eventually { rig.server.count(path: Rig.childrenPath) >= 1 })
+        rig.delays.withLock { $0 = [:] }
+        rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
+        rig.tokens.note("dos")
+        try await rig.service.verifyAccount()
+        #expect(await eventually { shown.withLock { $0.contains("Lista Nueva") } })
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!shown.withLock { $0.contains("Lista Vieja") })
+        #expect(rig.source.cachedSidebar().playlists.map(\.name) == ["Lista Nueva"])
+    }
+
+    /// Sin emisora personal no se sabe si es otra cuenta: lo que lleva nombre se vuelve a pedir.
+    @Test(arguments: [true, false]) func anAccountWithoutStationDoesNotInheritTheName(isOpen: Bool) async throws {
+        let before = try Rig()
+        before.round()
+        #expect(await before.showsEverythingOf("Vieja"))
+        #expect(await before.until { $0.saved(Rig.accountKey).contains("Vieja") && $0.saved(Rig.pinsKey).contains("Vieja") })
+        if !isOpen { before.stop() }
+        let rig = isOpen ? before : try Rig(store: before.store)
+        defer { rig.stop() }
+        rig.signIn(owner: "Nueva", token: "dos", station: nil)
+        rig.tokens.note("dos")
+        rig.round()
+        #expect(await rig.until { $0.sidebar.account?.name == "Nueva" && $0.sidebar.pins.map(\.title) == ["Fijado Nueva"] })
+        #expect(await rig.until { $0.page.state.content?.cardTitles == ["Lista Nueva"] })
+    }
+}
+
+@Suite struct UserTokenWatchTests {
+    @Test func tellsEachChangeOnce() {
+        let watch = UserTokenWatch(), seen = Shared<[UserTokenWatch.Change]>([])
+        watch.onChange { change in seen.withLock { $0.append(change) } }
+        for token in ["a", "a", "b"] { watch.note(token) }
+        #expect(seen.withLock { $0 } == [.another] && watch.changes == 2)
+        watch.noteClosed()
+        watch.noteClosed()
+        // El mismo token de antes: vuelve a haber sesión y hay que comprobar de quién es.
+        watch.note("b")
+        #expect(seen.withLock { $0 } == [.another, .closed, .another] && watch.changes == 4)
+    }
+}

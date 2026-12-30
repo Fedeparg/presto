@@ -1,3 +1,4 @@
+import Engine
 import Foundation
 import MusicAPI
 
@@ -14,6 +15,8 @@ enum ErrorText {
         switch error {
         case is MusicAccessDenied:
             return "error.access"
+        case is MusicSessionClosed:
+            return "error.session"
         case RecipeError.notFound:
             return "error.notFound"
         case let error as MusicAPIError:
@@ -21,7 +24,12 @@ enum ErrorText {
             case .transport: return "error.offline"
             case .unauthorized(.subscription, _): return "error.subscription"
             case .unauthorized(.userToken, _): return "error.access"
-            case .userTokenUnavailable(let underlying): return underlying is MusicAccessDenied ? "error.access" : "error.generic"
+            case .userTokenUnavailable(let underlying): 
+                switch underlying {
+                case is MusicAccessDenied: return "error.access"
+                case is MusicSessionClosed: return "error.session"
+                default: return "error.generic"
+                }
             case .http(status: 404, _): return "error.notFound"
             case .developerTokenUnavailable(let underlying): return underlying is URLError ? "error.offline" : "error.generic"
             default: return "error.generic"

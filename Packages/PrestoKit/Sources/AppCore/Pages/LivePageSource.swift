@@ -34,6 +34,10 @@ public final class LivePageSource: PageSource {
     let favoriteFeed: FavoriteFeed
     /// Tarjeta pulsada cuyas canciones se están pidiendo. Otra orden de reproducir la cancela.
     private var cardTask: Task<Void, Never>?
+    /// A quién avisar de que lo que hay en pantalla ya no vale.
+    private var resetListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
+    /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
+    private var wasClosed = false
 
     init(access: APIAccess, cache: ResponseCache, library: LibraryService, capacity: Int = 24, recipes: @escaping (Route) -> any PageRecipe<PageContent> = Recipes.recipe(for:)) {
         self.access = access
@@ -48,8 +52,9 @@ public final class LivePageSource: PageSource {
         motionVideos = MotionVideoRepository(access: access, cache: cache)
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
-        library.onAccountChange = { [weak self] in await self?.accountChanged() }
-        library.onRound = { [weak self] in self?.refreshSidebar() }
+        library.willForgetAccount = { [weak self] in await self?.willForgetAccount($0) }
+        library.didForgetAccount = { [weak self] in await self?.didForgetAccount($0) }
+        library.onRound = { [weak self] in self?.roundStarted() }
     }
 
     public func cachedState(for route: Route) -> PageState? {
@@ -91,8 +96,31 @@ public final class LivePageSource: PageSource {
         }
     }
 
-    /// Se sabe la tienda de la cuenta, de este arranque o de otro: Apple solo la da con la sesión abierta.
+    public func pageResets() -> AsyncStream<Void> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        resetListeners[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.resetListeners[id] = nil }
+        }
+        return stream
+    }
+
+    private func resetPages() { resetListeners.values.forEach { $0.yield() } }
+
+    /// Se sabe la tienda de la cuenta: Apple solo la da con la sesión abierta, y al cerrarse se olvida
+    /// (`willForgetAccount`). Si se cerró con la app cerrada, se nota con la primera petición.
     private var hasSession: Bool { access.context != nil }
+
+    /// Empieza una vuelta de la sincronización: hay sesión y se sabe de quién es.
+    private func roundStarted() {
+        if wasClosed {
+            wasClosed = false
+            loaders.values.forEach { $0.invalidate() }
+            resetPages()
+        }
+        refreshSidebar()
+    }
 
     /// Pone al día lo de la barra lateral que no trae la sincronización.
     func refreshSidebar() {
@@ -283,15 +311,27 @@ public final class LivePageSource: PageSource {
 
     public func loadFavorite(ofArtist id: String) { favoriteFeed.show(artist: id) }
 
-    /// La cuenta del sistema es otra: fuera las respuestas guardadas de la anterior.
-    private func accountChanged() async {
-        favoriteFeed.reset()
+    /// Primero el disco: si la app se cierra a mitad, al abrirla se vuelve a empezar por aquí. Lo que se
+    /// pidió con la cuenta anterior ya no se puede guardar, aunque llegue después (`ResponseCache.Ticket`).
+    private func willForgetAccount(_ change: LibraryService.AccountChange) async {
+        if change == .closed { access.forget() }
         _ = try? await cache.removeAll(withPrefix: "/v1/me/")
-        sidebar.reset()
         pins.reset()
         account.reset()
-        await access.verifyStorefront()
+    }
+
+    /// Lo montado en memoria se suelta antes de esperar a la red.
+    private func didForgetAccount(_ change: LibraryService.AccountChange) async {
+        wasClosed = change == .closed
+        cardTask?.cancel()
+        sidebar.reset(change)
+        // Después de vaciar la biblioteca: antes volvería a leer de ella las estrellas de la anterior.
+        favoriteFeed.reset()
         loaders.values.forEach { $0.invalidate() }
+        // Al arrancar sin saber de quién es la cuenta, lo normal es que sea la de siempre: la página
+        // abierta se vuelve a pedir, pero no se quita de la vista.
+        if change != .unknown(isNewToken: false) { resetPages() }
+        if change != .closed { await access.verifyStorefront(again: true) }
     }
 
     /// La cuenta ha cambiado de tienda: nada de lo montado vale.
@@ -300,5 +340,6 @@ public final class LivePageSource: PageSource {
         loaders.values.forEach { $0.cancel() }
         loaders = [:]
         recency = []
+        resetPages()
     }
 }

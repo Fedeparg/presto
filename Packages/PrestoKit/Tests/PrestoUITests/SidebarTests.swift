@@ -9,6 +9,7 @@ private final class FakeSidebar: PageSource {
     let playlists = AsyncStream<[SidebarPlaylist]>.makeStream()
     let pins = AsyncStream<[SidebarPin]>.makeStream()
     let account = AsyncStream<SidebarAccount?>.makeStream()
+    let resets = AsyncStream<Void>.makeStream()
 
     func cachedState(for route: Route) -> PageState? { nil }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
@@ -17,6 +18,7 @@ private final class FakeSidebar: PageSource {
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlists.stream }
     func sidebarPins() -> AsyncStream<[SidebarPin]> { pins.stream }
     func sidebarAccount() -> AsyncStream<SidebarAccount?> { account.stream }
+    func pageResets() -> AsyncStream<Void> { resets.stream }
     func play(_ track: TrackRow, in route: Route) {}
 }
 
@@ -105,8 +107,24 @@ struct SidebarTests {
         #expect(root.sidebarItem == .folder(id: "f.1"))
     }
 
+    /// Al cambiar de cuenta, el historial y las páginas abiertas son de otra persona.
+    @Test func anotherAccountStartsAnEmptyHistory() async {
+        for (section, expected) in [(Route.libraryAlbums, Route.libraryAlbums), (Self.playlist, .home)] {
+            let source = FakeSidebar(), root = root(source)
+            let following = Task { await root.followSidebar() }
+            defer { following.cancel() }
+            root.select(.section(section))
+            root.open(.album(id: "1", library: true))
+            let (entry, page) = (root.navigation.current, root.page(for: root.navigation.current))
+            source.resets.continuation.yield()
+            for _ in 0..<400 where root.navigation.current == entry { try? await Task.sleep(for: .milliseconds(5)) }
+            #expect(root.navigation.current.route == expected && !root.navigation.canGoBack)
+            #expect(root.navigation.current.id != entry.id && root.page(for: root.navigation.current) !== page)
+        }
+    }
+
     /// Lo elegido se quita en otro dispositivo con su página abierta: se marca una fila que exista.
-    @Test func aRowThatDisappearsLeavesTheSectionMarked() async {
+    @Test func aRowThatDisappearsLeavesAnotherMarked() async {
         let source = FakeSidebar()
         source.contents = SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist), SidebarPlaylist(id: "f.1", name: "Carpeta")], pins: [Self.pin])
         let root = root(source)
@@ -120,6 +138,19 @@ struct SidebarTests {
         #expect(root.navigation.current.route == Self.playlist)
         #expect(root.sidebarItem == .section(Self.playlist))
 
+        // Un álbum no tiene fila propia: queda marcado «Fijados», y se puede pulsar para ir a su página.
+        let album = SidebarPin(id: "l.1", title: "Disco", route: .album(id: "l.1", library: true))
+        source.pins.continuation.yield([album])
+        for _ in 0..<400 where root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        root.select(.pin(id: "l.1"))
+        source.pins.continuation.yield([])
+        for _ in 0..<400 where !root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.navigation.current.route == album.route)
+        #expect(root.sidebarItem == .section(.pins))
+        root.select(.section(.pins))
+        #expect(root.navigation.current.route == .pins)
+
+        root.select(.section(Self.playlist))
         root.select(.folder(id: "f.1"))
         source.playlists.continuation.yield([SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist)])
         for _ in 0..<400 where root.sidebar.playlists.count > 1 { try? await Task.sleep(for: .milliseconds(5)) }

@@ -22,6 +22,17 @@ final class LibraryService {
         var changedParts: Int
     }
 
+    /// Por qué hay que olvidar lo que se sabía de la cuenta.
+    enum AccountChange: Sendable, Equatable {
+        /// Es otra.
+        case another
+        /// No se sabe si es otra, porque no tiene emisora personal. `isNewToken`: el sistema ha
+        /// cambiado de token con la app abierta. La biblioteca local se queda.
+        case unknown(isNewToken: Bool)
+        /// No hay sesión.
+        case closed
+    }
+
     nonisolated let store: LibraryStore
     private let synchronizer: LibrarySynchronizer
     private let transport: CountingTransport
@@ -32,6 +43,8 @@ final class LibraryService {
     private var listening: Task<Void, Never>?
     /// Valor de `tokens.changes` cuando se comprobó la cuenta. `nil`: aún no se ha comprobado.
     private var verifiedTokens: Int?
+    /// Lo que se está olvidando por haberse cerrado la sesión.
+    private var closing: Task<Void, Never>?
 
     private var pending: Set<LibraryChange> = []
     private var delivery: Task<Void, Never>?
@@ -43,9 +56,11 @@ final class LibraryService {
 
     /// Avisos de cambio ya agrupados.
     var onChange: (@MainActor (Set<LibraryChange>) -> Void)?
-    /// La cuenta es otra. Se espera a que termine antes de vaciar la biblioteca: es el momento de
-    /// olvidar lo que hubiera guardado de la anterior.
-    var onAccountChange: (@MainActor () async -> Void)?
+    /// Hay que olvidar la cuenta. Se espera a que termine antes de vaciar la biblioteca y de apuntar la
+    /// nueva: es el momento de borrar lo guardado de la anterior.
+    var willForgetAccount: (@MainActor (AccountChange) async -> Void)?
+    /// La biblioteca ya no tiene nada de la anterior: el momento de soltar lo que haya en pantalla.
+    var didForgetAccount: (@MainActor (AccountChange) async -> Void)?
     /// Antes de cada vuelta de la sincronización, con la cuenta ya comprobada: el momento de poner al
     /// día lo que es de la cuenta y no está en la biblioteca local.
     var onRound: (@MainActor () -> Void)?
@@ -60,6 +75,9 @@ final class LibraryService {
         let events = synchronizer.events()
         listening = Task { [weak self] in
             for await event in events { self?.receive(event) }
+        }
+        tokens.onChange { [weak self] change in
+            Task { @MainActor in self?.tokenChanged(change) }
         }
     }
 
@@ -107,28 +125,69 @@ final class LibraryService {
         guard keepingUpdated != nil else { return }
         Task(priority: .utility) { [weak self] in
             guard let self else { return }
-            try? await verifyAccount()
+            // Sin saber de quién es la cuenta no se sincroniza.
+            guard (try? await prepareSync()) != nil else { return }
             _ = try? await synchronizer.sync()
         }
     }
+
+    // MARK: Cuenta
 
     /// Comprueba de quién es la cuenta: una petición por arranque, y otra si el sistema cambia de
     /// token. Si es distinta de la guardada, vacía la biblioteca. Si no se puede preguntar, lanza un
     /// error y esa vuelta no sincroniza: lo guardado se sigue viendo y no se toca.
     func verifyAccount() async throws {
-        guard verifiedTokens == nil || verifiedTokens != tokens.changes else { return }
-        guard let account = try await AccountIdentity.current(from: transport) else {
-            // Sin emisora personal no se sabe de quién es: se da por buena la guardada.
+        while let closing {
+            await closing.value
+            if self.closing == closing { self.closing = nil }
+        }
+        let previous = verifiedTokens
+        guard previous == nil || previous != tokens.changes else { return }
+        var account: String?
+        var asked: Int
+        // Si el token cambia mientras se pregunta, la respuesta puede ser de la cuenta de antes.
+        repeat {
+            asked = tokens.changes
+            account = try await AccountIdentity.current(from: transport)
+        } while asked != 0 && asked != tokens.changes
+        let verified = tokens.changes
+
+        if let account {
+            if let known = try store.accountID(), known != account {
+                Metrics.event("library.account", "changed")
+                await willForgetAccount?(.another)
+                try await synchronizer.useAccount(account)
+                await didForgetAccount?(.another)
+            } else if try await synchronizer.useAccount(account) {
+                // Lo guardado no tenía dueño: lo demás tampoco se sabe de quién es.
+                await willForgetAccount?(.another)
+                await didForgetAccount?(.another)
+            }
+        } else {
+            // Sin emisora personal no se sabe de quién es. La biblioteca se da por buena, porque leerla
+            // entera cuesta; lo que lleva nombre se vuelve a pedir, que son unas pocas peticiones.
             Metrics.event("library.account", "unknown")
-            verifiedTokens = tokens.changes
-            return
+            let change = AccountChange.unknown(isNewToken: previous != nil)
+            await willForgetAccount?(change)
+            await didForgetAccount?(change)
         }
-        if let known = try store.accountID(), known != account {
-            Metrics.event("library.account", "changed")
-            await onAccountChange?()
+        verifiedTokens = verified
+    }
+
+    private func tokenChanged(_ change: UserTokenWatch.Change) {
+        switch change {
+        case .another:
+            syncSoon()
+        case .closed:
+            let previous = closing
+            closing = Task {
+                await previous?.value
+                Metrics.event("library.account", "closed")
+                await willForgetAccount?(.closed)
+                try? await synchronizer.forgetAccount()
+                await didForgetAccount?(.closed)
+            }
         }
-        try await synchronizer.useAccount(account)
-        verifiedTokens = tokens.changes
     }
 
     // MARK: Avisos
