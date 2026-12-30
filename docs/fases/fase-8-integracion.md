@@ -1,18 +1,23 @@
 # Fase 8: integración
 
-Rama `trabajo/fase-8-integracion`, desde `fase-8-interfaz` (`952d9a5`). Junta cinco ramas que se hicieron a la vez y el icono. Cada una tiene su documento; aquí solo está lo que ha pasado al unirlas.
+Rama `trabajo/fase-8-integracion`, desde `fase-8-interfaz` (`952d9a5`). Junta nueve ramas que se hicieron a la vez y el icono. Cada una tiene su documento; aquí solo está lo que ha pasado al unirlas.
 
 ## Qué se ha fusionado
 
-| Pieza | Rama | Hasta | Fusión |
+| Pieza | Rama | Hasta | Fusiones |
 | --- | --- | --- | --- |
-| [Auditoría](fase-8-auditoria.md) | `trabajo/fase-8-auditoria` | `4f8baac` | `b559bb5` |
-| [Reproductor y cola](fase-8-reproductor.md) | `trabajo/fase-8-reproductor` | `d23b852` | `11149e7`, `d02fd9a` |
+| [Auditoría](fase-8-auditoria.md) | `trabajo/fase-8-auditoria` | `4f8baac` | `b559bb5`, `298ca40`, `0b2532f` |
+| [Reproductor y cola](fase-8-reproductor.md) | `trabajo/fase-8-reproductor` | `6019752` | `11149e7`, `d02fd9a`, `c715048` |
 | [Canciones, álbum y artista](fase-8-paginas.md) | `trabajo/fase-8-paginas` | `8449b8d` | `8390c8b` |
 | [Barra lateral](fase-8-barra-lateral.md) | `trabajo/fase-8-barra-lateral` | `f53ff82` | `62f92bf`, `bd9fe96` |
-| [Carátulas animadas](fase-8-caratulas-animadas.md) | `trabajo/fase-8-caratulas` | `e0dfe3d` | `5b2f6ac`, `de9b4ed` |
+| [Carátulas animadas](fase-8-caratulas-animadas.md) | `trabajo/fase-8-caratulas` | `70a0419` | `5b2f6ac`, `de9b4ed`, `fd9ef41`, `68881a2` |
+| [Lo destacado del artista y el menú de las canciones](fase-8-artista.md) | `trabajo/fase-8-artista` | `7a1e61e`, y sus fusiones de ensayo `1793a0e` | `875a27f` |
+| Ámbito de la búsqueda y ⇧⌘0 (en la [auditoría](fase-8-auditoria.md)) | `trabajo/fase-8-busqueda-ambito` | `35f3a6c` | `9fc5bb3`, `5fc767f` |
+| [La letra](fase-8-letra-relleno.md) | `trabajo/fase-8-letra-relleno` | `26f8136` | `1b95382`, `23b3216` |
+| [Videoclips](fase-8-videoclips.md) | `trabajo/fase-8-videoclips` | `329db80` | `0ce9781` |
+| [Minirreproductor](fase-8-minirreproductor.md) | `trabajo/fase-8-minirreproductor` | `956b8d6` | `a8d31a8` |
 | [Icono](../../design/icono/README.md) | `diseno/icono` | `e8276c1` | `a602b10` |
-| Bloqueo al acabarse una canción | `fase-8-interfaz` | `3bb1285` | `56dd128` |
+| Bloqueo al acabarse una canción; [descargas](../DESCARGAS.md) (solo la investigación) | `fase-8-interfaz` | `92f4290` | `56dd128`, `7d2d8cd` |
 
 ## Cómo se han resuelto los choques
 
@@ -27,6 +32,13 @@ Cada rama manda en su zona. Donde dos pedían cosas distintas:
 | Artista sin foto | Base: página de estantes. Páginas: cabecera sin foto | La de páginas |
 | Tarjetas | Auditoría: crecen con el texto. Barra lateral: apaisadas en los videoclips. Carátulas: las mezclas se mueven | Las tres cosas; el vídeo usa la forma de su tarjeta |
 | Animaciones | Auditoría y páginas traían cada una su `Motion.swift` | Uno solo, el de la auditoría, con el cambio de símbolo de páginas |
+| Clic en la carátula de la barra | Letra: pantalla completa. Mini: el minirreproductor | El minirreproductor, como en Música. La pantalla completa sigue en Visualización y en el panel de la letra |
+| La columna debajo de la pantalla completa | Letra: sigue abierta. Búsqueda: no cerrarla si se sale deprisa. Aquí: un segundo estado | Lo de la letra. Con la columna quieta, lo demás sobra |
+| Menú de una canción | Auditoría, páginas, cola, barra y artista tenían el suyo | Uno solo, el de la rama del artista |
+| Menú Controles | Cada rama añadía órdenes | Once órdenes, y las de la canción seleccionada en su propio menú, «Canción» |
+| Videoclips y cola | Un vídeo no cabe en la cola de canciones | Se abren en su ventana. Al reproducir una lista, la cola se los salta |
+| Arrastrar la posición en el minirreproductor | Traía el `SliderScrub` antiguo | El mismo `PlaybackScrub` que la barra: no salta si ya suena otra canción |
+| Repintados al abrir un panel | Auditoría: tope holgado. Letra: ninguno | Ninguno: al abrir la cola, la letra o la pantalla completa la página no se evalúa |
 | Doble clic en la cola | Páginas proponía `DoubleTapDetector` para los gestos de la cola antigua | No hace falta: la cola es una `List` y el doble clic es el del sistema, con el plazo del usuario |
 
 ## Fallos que solo salían al juntarlas
@@ -38,31 +50,90 @@ Cada rama manda en su zona. Donde dos pedían cosas distintas:
 | Abrir la letra a pantalla completa recolocaba toda la página de debajo | La columna se cerraba y la página se ensanchaba | La columna se queda. Hasta ver la letra, de 117 a 75 ms |
 | Al cambiar de cuenta quedarían las estrellas de la anterior | Favoritos es de páginas y el olvido de la cuenta, de la barra lateral | `FavoriteFeed.reset()` tras vaciar la biblioteca, con prueba |
 
-Lo de la letra viene de la rama de la auditoría. No se veía porque el autotest no contaba los repintados en Release hasta `952d9a5`.
+| Al abrir la cola o la letra, un álbum se evaluaba más de veinte veces | Las páginas leían el ancho exacto, que cambia en cada fotograma | `\.pageBreakpoints`: solo avisa al cruzar un corte. Ahora, cero |
+| Los títulos de las estanterías no coincidían con las tarjetas | El margen, puesto dos veces | `4d364a3`. Lo trajo una fusión de ensayo; ninguna rama lo tenía |
+| La carátula de la barra no respondía durante la carga | El velo de carga, que es una vista de AppKit, se quedaba los clics | `LoadingVeil` ya no los recibe. El fallo era anterior; lo descubrió el clic que abre el minirreproductor |
+| Cambiar el volumen fallaba en una prueba | Videoclips y reproductor lo ponían cada uno por su lado | Una sola función |
+
+Lo de la letra a pantalla completa viene de la rama de la auditoría. No se veía porque el autotest no contaba los repintados en Release hasta `952d9a5`.
+
+## Tamaño del texto
+
+La cola, la barra del reproductor, las tarjetas y la barra lateral crecen ya hasta el 200 %, como las páginas y la letra. La cola se ensancha como la letra. Las listas dejan debajo el alto real de la barra (`@PlayerClearance`).
+
+Los iconos de la barra lateral y de la cápsula no crecen: la lista del sistema les guarda una columna fija y taparían el nombre, y en la cápsula no caben a 760 puntos. Al 100 %, la barra lateral sigue el tamaño elegido en Ajustes del Sistema.
 
 ## Pegamento
 
 - Orden «Favorito» en el menú Controles, para la canción seleccionada. Sin atajo, como en Música.
 - En el autotest, Álbumes y Canciones son ahora las filas 8 y 9 de la barra lateral. La barra del reproductor tiene diez botones: AirPlay se oculta y «…» es un menú.
 - `SidebarElement` es el lector de accesibilidad de la barra lateral: el de páginas se llamaba igual.
+- La posición que lee VoiceOver en la barra ya se calculaba con la hora del repintado: no hacía falta tocarla. La «x» de cada fila de la cola tampoco existe: se quita con el menú, Suprimir o deslizando.
 - El autotest de carátulas espera a que el árbol de accesibilidad esté montado antes de comparar.
 
-Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la cola antigua (las sustituyó el reproductor al pasar a `List`), «abrirla no repinta la página» (la auditoría la cambió por «no vuelve a cargar la página») y la del artista sin foto (páginas).
+Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la cola antigua (las sustituyó el reproductor al pasar a `List`), la del artista sin foto (páginas).
+
+### El autotest
+
+- **Una app a pantalla completa delante dejaba la ventana en otro espacio**, y macOS no la pintaba: 44 fallos sin relación con el código. Aparcado, `UIPreview` es ahora una app accesoria desde antes de crear la ventana, y así nace en el espacio que se ve. Si aun así no está, acaba enseguida con un solo mensaje y código 2.
+- Que otra ventana tape la suya ya no cuenta, si está aparcado: lo simulan las propias comprobaciones.
+- Saber si una página se ha pintado ya no depende de un registro con tope, que en la pasada entera se llenaba.
+- Los clics de la letra fijan el texto al 100 % por su cuenta.
+
+## Excepciones de AppKit en la interfaz
+
+| Dónde | Para qué |
+| --- | --- |
+| `Support/WindowVisibility.swift` | Saber si la ventana se ve, para no trabajar tapada |
+| `Support/DoubleTap.swift` | El plazo del doble clic elegido por el usuario |
+| `Support/TextSize.swift` (`TextSizeAlternateKey`) | ⇧⌘0 en cualquier distribución de teclado |
+| `Components/MenuCommand.swift` | «Copiar enlace»: el portapapeles |
+| `Player/PlayerCommands.swift` | Órdenes que ceden ante un campo de texto |
+| `Player/EqualizerIcon.swift` | Animar el ecualizador en Core Animation, sin repintar |
+| `Artwork/AnimatedArtwork.swift` y `ArtworkPipeline.swift` | La capa de vídeo y las imágenes ya decodificadas |
+| `Video/VideoSurface.swift`, `VideoPlayerModel.swift` | Colocar en la ventana la vista web del vídeo, que crea el módulo `VideoEngine` |
+| `MiniPlayer/WindowLevelSetter.swift` | Mantener el minirreproductor delante |
+| `Snapshot/WindowSnapshot.swift` | Las capturas |
+| `App/PrestoApp.swift` | El delegado de la app |
 
 ## Verificación
 
-@@VERIFICACION@@
+El 30-12-2026, en macOS 27.3, todo en segundo plano y sin reproducir nada con la cuenta.
+
+| Qué | Resultado |
+| --- | --- |
+| `swift test` | 1179 pruebas, todas pasan |
+| Autotest completo en Release, dos pasadas | 474 bien y 1 fallo; 473 bien y 2 fallos |
+| `Scripts/build.sh Release` | Compila y firma |
+| La app real, abierta con `open -g`, con datos vacíos y la edición apagada | 8 de 8 veces con ventana a la vista, sin quitar el foco y sin cierres inesperados |
+| Capturas de `UIPreview`: Inicio, álbum, artista, canciones, cola y letra | Vistas a 1326 × 826 y 760 × 480. También a 900 con panel, y al 150 y 200 % |
+
+Los fallos del autotest dependen del momento:
+
+- **«Cada tecla enseña la biblioteca enseguida (mediana bajo 16 ms)»**, en las dos: 18,7 y 18,3 ms. A solas, 17,5, 12,1 y 10,6 ms: pasa dos de tres. Son cinco teclas y un tope muy justo; hay que medirlo con el Mac tranquilo.
+- **«Playlist: la duración no se mueve»**, en una: compara píxel a píxel dos capturas. A solas, tres de tres bien. No se sabe qué cambió.
+
+La app sin ventana que se vio una vez no ha vuelto a salir. Con `UIPreview` se ha comprobado una causa posible: otra app a pantalla completa. Con la app real no se ha probado.
 
 ## Pendiente
 
+**Fallo sin arreglar, de la rama del reproductor.** Con una cola corta y una ventana alta, la cola se abre enseñando el historial y no lo siguiente: no hay recorrido para dejarlo arriba. Pasa con los datos de `UIPreview` (3 canciones oídas y unas diez por oír) a 1326 × 826; a 1326 × 500, no. Haría falta dejar hueco debajo de la última (`Queue/QueuePanel.swift`).
+
 - **Ajustes.** No hay escena `Settings`: pulsar la cuenta en la barra lateral no abre nada. `openSettings()` solo está probado con un doble.
 - **Carátulas de playlists subidas por el usuario.** Su dirección caduca a las 24 horas y solo se renueva al cambiar o abrir la playlist. Además se descargan enteras también para las miniaturas (una pesa 16 MB). Propuesta: renovarlas una vez al día en la sincronización y guardarlas por la dirección sin firma, en `Artwork/`.
-- **Arranque sin ventana.** En una de ocho aperturas de la app real, justo después de cerrarla con una señal, no hubo ventana visible en 20 segundos. Sin causa. No se ha intentado reproducir aquí: la app no se ha abierto.
+- **Descargas.** Falta la prueba que exige reiniciar el Mac: [DESCARGAS.md](../DESCARGAS.md).
 - **`PRESTO_SELFTEST_FRONT=1` con el ejecutable suelto** no pone la app delante, y lo que lo necesita se salta diciendo «Todo correcto». Hay que convertir ese salto en un fallo, y hacer esas pasadas desde un `.app` abierto con `open`.
-- **Tamaño del texto** en la barra lateral, las carátulas, las páginas y el reproductor: solo lo siguen las vistas de la auditoría.
-- **A 760 puntos con un panel abierto** la cabecera del álbum se corta. Ya lo decía la auditoría.
+- **El autotest comparte preferencias y sitio** con cualquier otra copia que se llame igual: dos a la vez se estorban. Aquí se ha lanzado con otro nombre de ejecutable. Debería usar siempre un dominio propio y desechable, y una posición que no coincida.
+- **Tamaño del texto.** El panel de rendimiento no lo sigue. A 760 × 480, al 200 % y con la cola abierta, las tarjetas de recomendaciones solo enseñan dos o tres letras del nombre.
 - **Reabrir la columna mientras se cierra** espera a que el sistema acabe, unos 0,3 s.
-- **Código que ya no usa nadie**: `SliderScrub` (con sus pruebas), `PlaybackLine`, `PlayerBarOverlay.width` y `trailingInset`. Se quita cuando acaben las ramas que lo tocan.
-- **Migraciones.** Aquí se llega a la `v3`. `trabajo/fase-8-artista` trae `v4-library-awaited-albums`: si otra rama añade una `v4`, hay que ordenarlas.
-- **Por entrar:** `trabajo/fase-8-artista`, `trabajo/fase-8-busqueda-ambito` y `trabajo/fase-8-videoclips`.
-- Rendimiento sin medir: el Mac estaba cargado. Lo que hay que medir está en el documento de cada rama.
+- **Código que ya no usa nadie**: `PlayerBarOverlay.trailingInset`.
+- **La app real** con música, videoclips y la cuenta: nada de eso se ha probado aquí.
+
+### Para la ronda de optimización
+
+Sin medir en esta rama, porque el Mac estaba cargado. De la rama de la letra, en millones de instrucciones por segundo:
+
+- Cualquier animación viva en la ventana completa cuesta unos 165, frente a 45–56 en una vista mínima. De la diferencia, unos 60 son la `List` de la barra lateral (una lista cualquiera de 14 textos cuesta lo mismo), entre 15 y 50 la página y unos 18 la cápsula.
+- `compositingGroup` no cambia nada. `drawingGroup` baja las instrucciones pero dobla los milisegundos.
+
+Lo demás que hay que medir está en el documento de cada rama.

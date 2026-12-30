@@ -39,7 +39,6 @@ En el menú Ventana hay **dos** órdenes distintas [Música]: «Minirreproductor
 | Delante de las demás ventanas | En Ajustes | En Ventana y en Más: Presto no tiene Ajustes |
 | Abrirlo sin canción | No | Sí, con «No se está reproduciendo nada» y el transporte desactivado |
 | Botón verde: pantalla completa | Sí | No (apartado 7) |
-| Abrirlo desde la ilustración de la barra | Sí | No (apartado 7) |
 | Buscar canciones | Sí | No (apartado 7) |
 | Órdenes de la canción (añadir, favorito) en Más | [supuesto] | No (apartado 7) |
 

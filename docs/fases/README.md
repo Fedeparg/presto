@@ -11,7 +11,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 4. Catálogo | `fase-4-catalogo` | [fase-4-catalogo.md](fase-4-catalogo.md) |
 | 5. Letras y edición | `fase-5-letras` | [fase-5-letras.md](fase-5-letras.md) |
 | 6. Rendimiento y pulido | `fase-6-rendimiento` | [fase-6-rendimiento.md](fase-6-rendimiento.md) |
-| 8. Integración de las cinco ramas y el icono | `trabajo/fase-8-integracion` | [fase-8-integracion.md](fase-8-integracion.md) |
+| 8. Integración de las nueve ramas y el icono | `trabajo/fase-8-integracion` | [fase-8-integracion.md](fase-8-integracion.md) |
 | 8. Auditoría: componentes de Apple, menús, texto y animaciones | `trabajo/fase-8-auditoria` | [fase-8-auditoria.md](fase-8-auditoria.md) |
 | 8. Interfaz: reproductor y cola | `trabajo/fase-8-reproductor` | [fase-8-reproductor.md](fase-8-reproductor.md) |
 | 8. Canciones, álbum y artista | `trabajo/fase-8-paginas` | [fase-8-paginas.md](fase-8-paginas.md) |
@@ -19,6 +19,11 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 8. Carátulas animadas | `trabajo/fase-8-caratulas` | [fase-8-caratulas-animadas.md](fase-8-caratulas-animadas.md) |
 | 8. Lo destacado del artista y el menú de las canciones | `trabajo/fase-8-artista` | [fase-8-artista.md](fase-8-artista.md) |
 | 8. La letra: relleno, desplazamiento, brillo y desenfoque | `trabajo/fase-8-letra-relleno` | [fase-8-letra-relleno.md](fase-8-letra-relleno.md) |
+| 8. Ámbito de la búsqueda y ⇧⌘0 | `trabajo/fase-8-busqueda-ambito` | [fase-8-auditoria.md](fase-8-auditoria.md) |
+| 8. Videoclips | `trabajo/fase-8-videoclips` | [fase-8-videoclips.md](fase-8-videoclips.md) |
+| 8. Minirreproductor | `trabajo/fase-8-minirreproductor` | [fase-8-minirreproductor.md](fase-8-minirreproductor.md) |
+| 8. Icono | `diseno/icono` | [../../design/icono/README.md](../../design/icono/README.md) |
+| 8. Descargas (solo la investigación) | `fase-8-interfaz` | [../DESCARGAS.md](../DESCARGAS.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
