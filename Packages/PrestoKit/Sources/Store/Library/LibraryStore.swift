@@ -89,6 +89,13 @@ public final class LibraryStore: Sendable {
         try read("library.artist") { try Self.artists($0, "WHERE id = ?", [id]).first }
     }
 
+    /// Los que se llaman así, sin distinguir mayúsculas ni acentos.
+    public func artists(named names: [String]) throws -> [LibraryArtist] {
+        try read("library.artistsNamed") { db in
+            try names.flatMap { try Self.artists(db, "WHERE nameSort = ? ORDER BY key", [TextKey.sort($0)]) }
+        }
+    }
+
     // MARK: - Playlists
 
     public func playlist(id: String) throws -> LibraryPlaylist? {
