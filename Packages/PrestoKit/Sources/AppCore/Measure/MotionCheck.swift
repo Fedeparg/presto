@@ -49,8 +49,9 @@ enum MotionCheck {
 
     static func run(output: URL) async -> Never {
         if ProcessInfo.processInfo.environment["PRESTO_MOTION_SWITCH"] == "1" { await MotionSwitchCheck.run(output: output) }
-        // Como si la app estuviera delante: puede que alguien esté usando el Mac.
+        // Como si la app estuviera delante y a la vista: puede que alguien esté usando el Mac.
         MotionSettings.shared.treatsAppAsActive = true
+        MotionSettings.shared.treatsWindowAsVisible = true
         if let wait = ProcessInfo.processInfo.environment["PRESTO_MOTION_WAIT"].flatMap(Double.init) {
             try? await Task.sleep(for: .seconds(wait))
         }
