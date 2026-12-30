@@ -23,6 +23,7 @@ enum VideoSelfTest {
         let content = window.contentView!.bounds.size
         SelfTest.check("el vídeo llena la ventana (\(Int(content.width))×\(Int(content.height)))", video.model.surface?.frame.size == content)
         SelfTest.shot("video-ventana")
+        await onTop(window)
 
         SelfTest.key(" ", code: 49)
         await SelfTest.pause(200)
@@ -78,6 +79,18 @@ enum VideoSelfTest {
         VideoSelfTest.window?.performClose(nil)
         await SelfTest.pause(500)
         SelfTest.check("la ventana principal sigue abierta", main.isVisible)
+    }
+
+    /// Solo se mira el nivel de la ventana: sigue aparcada y no se activa.
+    private static func onTop(_ window: NSWindow) async {
+        let stayedOnTop = UIAutomation.videoStaysOnTop
+        defer { UIAutomation.videoStaysOnTop = stayedOnTop }
+        for isOnTop in [false, true, false] {
+            UIAutomation.videoStaysOnTop = isOnTop
+            await SelfTest.pause(300)
+            SelfTest.check("«Mantener siempre encima» \(isOnTop ? "encendido" : "apagado") con el vídeo abierto (nivel \(window.level.rawValue))", window.level == (isOnTop ? .floating : .normal))
+        }
+        window.orderBack(nil)
     }
 
     /// SwiftUI prepara sus elementos la primera vez que alguien pregunta por ellos. Los botones de la ventana salen sin nombre.

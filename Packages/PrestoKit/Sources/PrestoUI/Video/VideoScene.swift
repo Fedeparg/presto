@@ -6,14 +6,12 @@ public struct VideoScene: Scene {
     static let staysOnTopKey = "video.staysOnTop"
 
     private let video: VideoPlayerModel
-    @AppStorage(staysOnTopKey) private var staysOnTop = false
 
     public init(video: VideoPlayerModel) { self.video = video }
 
     public var body: some Scene {
         Window(L10n.video.text, id: Self.windowID) { VideoWindow(video: video) }
             .windowStyle(.hiddenTitleBar)
-            .windowLevel(staysOnTop ? .floating : .normal)
             .windowBackgroundDragBehavior(.enabled)
             .windowResizability(.contentMinSize)
             .defaultSize(width: 960, height: 540)
@@ -41,6 +39,7 @@ private struct VideoOpener: ViewModifier {
 struct VideoWindow: View {
     let video: VideoPlayerModel
 
+    @AppStorage(VideoScene.staysOnTopKey) private var staysOnTop = false
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
@@ -71,6 +70,7 @@ struct VideoWindow: View {
         .ignoresSafeArea()
         .frame(minWidth: 480, minHeight: 270)
         .environment(\.colorScheme, .dark)
+        .background { WindowLevelSetter(staysOnTop: staysOnTop) }
         .navigationTitle(video.item?.title ?? L10n.video.text)
         .pointerVisibility(areControlsVisible ? .automatic : .hidden)
         .onContinuousHover { if case .active = $0 { noteActivity() } }
