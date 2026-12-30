@@ -49,6 +49,8 @@ public enum UIAutomation {
     /// Como pulsar el altavoz.
     public static func toggleVolume() { root?.isVolumeExpanded.toggle() }
 
+    /// Cómo llama VoiceOver al deslizador del progreso.
+    public static var playbackPositionLabel: String { L10n.playbackPosition.text }
     public static var isVolumeExpanded: Bool { root?.isVolumeExpanded == true }
     public static var isSearchFieldFocused: Bool { root?.search.isFieldFocused == true }
 
@@ -60,6 +62,12 @@ public enum UIAutomation {
     public static var isLyricsVisible: Bool { root?.isLyricsVisible == true }
     public static var isLyricsFullScreen: Bool { root?.isLyricsFullScreen == true }
     public static var isQueueVisible: Bool { root?.isQueueVisible == true }
+    /// Si Presto cuenta como en primer plano, para lo que solo se mueve entonces: las pruebas van en
+    /// segundo plano. `nil`, lo que diga el sistema.
+    public static var isAppActive: Bool? {
+        get { root?.simulatedActivity }
+        set { root?.simulatedActivity = newValue }
+    }
     /// Si la ventana se ve. Con la pantalla bloqueada el sistema dice que no; ponerlo a mano
     /// permite probar lo que solo avanza con la ventana a la vista.
     public static var isWindowVisible: Bool {
