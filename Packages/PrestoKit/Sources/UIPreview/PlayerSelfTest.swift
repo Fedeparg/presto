@@ -302,7 +302,8 @@ enum PlayerSelfTest {
         UIAutomation.toggleQueue()
         await SelfTest.pause(300)
         print("  memoria con la cola cerrada: \(format(MemoryProbe.footprintMB())) MB")
-        UIAutomation.toggleQueue()
+        let stall = await longestStall { UIAutomation.toggleQueue() }
+        SelfTest.check("reabrirla tras recorrerla no para la app (\(format(stall)) ms, \(format(MemoryProbe.footprintMB())) MB)", stall < 1000)
         // Se ha pedido a medio cerrar: el sistema acaba de cerrarla y luego la vuelve a abrir.
         SelfTest.check("cerrarla y volver a abrirla enseguida la deja abierta", await settles { isPanelOpen } && UIAutomation.isQueueVisible)
         await SelfTest.pause(300)
@@ -431,6 +432,18 @@ enum PlayerSelfTest {
         await SelfTest.pause(700)
         SelfTest.check("la primera canción llena la cápsula", now?.trackIDs == ["track-42"])
         player.fillQueue(40)
+    }
+
+    /// Lo máximo que el hilo principal tarda en volver a atender, durante el segundo siguiente.
+    private static func longestStall(after action: () -> Void) async -> Double {
+        var last = ContinuousClock.now, longest = Duration.zero
+        action()
+        for _ in 0..<50 {
+            await SelfTest.pause(20)
+            longest = max(longest, ContinuousClock.now - last)
+            last = .now
+        }
+        return longest / .milliseconds(1)
     }
 
     private static func becomes(_ condition: () -> Bool) async -> Bool {

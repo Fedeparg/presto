@@ -104,8 +104,9 @@ private struct QueueList: View {
                 updateHeader()
             }
             .onChange(of: isVisible, initial: true) {
-                // Se abre siempre por lo siguiente y sin nada elegido.
-                guard isVisible else { return }
+                // Se abre siempre por lo siguiente y sin nada elegido. Se vuelve ahí ya al cerrar: si la
+                // lista está lejos del principio, dar ese salto mientras la columna se abre hace que el
+                // sistema mida todas las filas (con 2.000, seis segundos parado y 1 GB).
                 selection = nil
                 if let first = player.queue.upcoming.first { reader.scrollTo(first.id, anchor: .top) }
             }
