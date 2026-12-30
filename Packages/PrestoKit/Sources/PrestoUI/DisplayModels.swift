@@ -125,6 +125,8 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
 public struct DetailHeader: Hashable, Sendable {
     public var title: String
     public var subtitle: String?
+    /// Adónde lleva pulsar el subtítulo: la página del artista de un álbum. `nil`: solo es texto.
+    public var subtitleRoute: Route?
     /// Línea pequeña bajo el subtítulo, p. ej. «Pop · 2024».
     public var caption: String?
     public var artwork: ArtworkSpec?
@@ -132,9 +134,10 @@ public struct DetailHeader: Hashable, Sendable {
     /// Pie de la lista, p. ej. «12 canciones, 43 minutos».
     public var footnote: String?
 
-    public init(title: String, subtitle: String? = nil, caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil) {
+    public init(title: String, subtitle: String? = nil, subtitleRoute: Route? = nil, caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil) {
         self.title = title
         self.subtitle = subtitle
+        self.subtitleRoute = subtitleRoute
         self.caption = caption
         self.artwork = artwork
         self.description = description

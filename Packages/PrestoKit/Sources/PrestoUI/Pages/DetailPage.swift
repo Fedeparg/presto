@@ -53,6 +53,28 @@ private struct DetailTint: View {
     }
 }
 
+/// El artista de un álbum: parece texto, como en Música, y se subraya con el ratón encima.
+private struct HeaderLink: View {
+    let title: String
+    let route: Route
+
+    @Environment(RootModel.self) private var root
+    @State private var isHovering = false
+
+    var body: some View {
+        Button { root.open(route) } label: {
+            Text(verbatim: title).underline(isHovering).multilineTextAlignment(.leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointerStyle(.link)
+        .onHover { inside in
+            isHovering = inside
+            root.prefetcher.hover(route, isInside: inside)
+        }
+        .accessibilityAddTraits(.isLink)
+    }
+}
+
 struct DetailHeaderView: View {
     let header: DetailHeader
     let tracks: [TrackRow]
@@ -76,7 +98,15 @@ struct DetailHeaderView: View {
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle = header.subtitle {
-                    Text(verbatim: subtitle).font(.system(size: 24)).lineLimit(2)
+                    Group {
+                        if let route = header.subtitleRoute {
+                            HeaderLink(title: subtitle, route: route)
+                        } else {
+                            Text(verbatim: subtitle)
+                        }
+                    }
+                    .font(.system(size: 24))
+                    .lineLimit(2)
                 }
                 if let caption = header.caption {
                     Text(verbatim: caption).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 5)

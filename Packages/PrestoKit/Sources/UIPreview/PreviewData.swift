@@ -79,7 +79,7 @@ enum PreviewData {
         let index = Int(id) ?? 0
         let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), hasArtwork: false) }
         return .detail(
-            DetailHeader(title: title(index), subtitle: artist(index), caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados"),
+            DetailHeader(title: title(index), subtitle: artist(index), subtitleRoute: .artist(id: "\(index)", library: false), caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados"),
             tracks: tracks,
             more: [shelf(40 + index % 7, title: "Más de \(artist(index))"), shelf(50 + index % 7, title: "También te puede gustar", seeAll: false)]
         )

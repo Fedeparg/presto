@@ -10,6 +10,15 @@ enum PagesSelfTest {
     static func run(source: PreviewSource) async {
         print("\nPáginas:")
         await doubleClicks(source: source)
+        await artistLink()
+    }
+
+    private static func artistLink() async {
+        SelfTest.click(x: 600, y: 175)
+        await SelfTest.pause(50)
+        SelfTest.check("pulsar el artista de un álbum abre su página", UIAutomation.currentRoute == .artist(id: "3", library: false))
+        await SelfTest.pause(1200)
+        SelfTest.shot("artista-desde-album")
     }
 
     /// Un doble clic de verdad deja que la fila se repinte (seleccionada y con el foco) entre un clic

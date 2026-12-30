@@ -107,6 +107,34 @@ import Testing
         #expect(header.footnote == nil)
     }
 
+    /// Adónde lleva pulsar el artista en la página de un álbum.
+    private func artistRoute(library: Bool = false, _ relationships: [String: Any]?) throws -> Route? {
+        let album = try Sample.decode(Album.self, Sample.album("1", library: library, relationships: relationships))
+        guard case .detail(let header, _, _) = DisplayMapper.album(album, tracks: []) else { return nil }
+        return header.subtitleRoute
+    }
+
+    @Test func elArtistaDelÁlbumLlevaASuPágina() throws {
+        let one: [String: Any] = ["id": "7", "type": "artists"], other: [String: Any] = ["id": "8", "type": "artists"]
+        let saved: [String: Any] = ["id": "r.7", "type": "library-artists", "attributes": ["name": "Artista Inventado"]]
+        #expect(try artistRoute(["artists": ["data": [one, other]]]) == .artist(id: "7", library: false))
+        #expect(try artistRoute(library: true, ["artists": ["data": [saved]]]) == .artist(id: "r.7", library: true))
+        // Un álbum de la biblioteca prefiere el artista del catálogo, si llega.
+        let catalog = Sample.album("77", library: false, relationships: ["artists": ["data": [one]]])
+        #expect(try artistRoute(library: true, ["artists": ["data": [saved]], "catalog": ["data": [catalog]]]) == .artist(id: "7", library: false))
+        #expect(try artistRoute(["artists": ["data": [Any]()]]) == nil)
+        #expect(try artistRoute(nil) == nil)
+    }
+
+    @Test func quiénFirmaUnÁlbumDeLaBiblioteca() {
+        #expect(LibraryMapper.mainArtist(in: "Hotel Norte", among: ["Ana", "hotel norte"]) == 1)
+        #expect(LibraryMapper.mainArtist(in: "Los Faros y Hotel Norte", among: ["Hotel Norte", "Los Faros"]) == 1)
+        #expect(LibraryMapper.mainArtist(in: "Los Faros, Ana", among: ["Los", "Los Faros"]) == 1)
+        #expect(LibraryMapper.mainArtist(in: "Fairground", among: ["Air"]) == nil)
+        #expect(LibraryMapper.mainArtist(in: "Varios artistas", among: ["Ana", ""]) == nil)
+        #expect(LibraryMapper.mainArtist(in: "", among: ["", "Ana"]) == nil)
+    }
+
     @Test func playlistDetailShowsArtworkPerTrack() throws {
         let playlist = try Sample.decode(Playlist.self, [
             "id": "p.1", "type": "library-playlists",
