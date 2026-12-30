@@ -6,6 +6,11 @@ import Synchronization
 import Testing
 @testable import AppCore
 
+extension SwitchSetting {
+    /// Uno que no se puede mover y que no guarda nada.
+    static func fixed(_ isOn: Bool) -> SwitchSetting { SwitchSetting(key: "presto.tests.fixed", lock: .variable("PRUEBA", isOn: isOn)) }
+}
+
 // MARK: Servidor de mentira
 
 /// Responde a las peticiones del cliente sin red. Cada uno tiene su sesión, así que los tests van en paralelo.

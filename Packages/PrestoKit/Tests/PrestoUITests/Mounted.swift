@@ -105,7 +105,12 @@ final class Mounted {
 /// Una fuente que apunta lo que se le pide y no contesta más que lo que se le ha dicho.
 @MainActor
 final class RecordingSource: PageSource, SearchSource {
-    var canEditLibrary = true
+    var canEditLibrary: Bool {
+        get { editing.isOn }
+        set { editing.isOn = newValue }
+    }
+    /// Como el de Ajustes, sin guardar nada.
+    let editing = SwitchSetting(key: SwitchSetting.libraryEditingKey, defaults: .temporary())
     var favorites: FavoriteMarks? = FavoriteMarks()
     var menu: LibraryMenuState? = LibraryMenuState(membership: .canAdd, isFavorite: false)
     var known = MusicLinks()
@@ -114,9 +119,14 @@ final class RecordingSource: PageSource, SearchSource {
     private(set) var asked: [MediaCard] = []
     private(set) var played: [MediaCard] = []
 
-    func cachedState(for route: Route) -> PageState? { nil }
+    /// La misma para cualquier ruta.
+    var page: PageContent?
+    func cachedState(for route: Route) -> PageState? { page.map { PageState(content: $0) } }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
     func prefetch(_ route: Route) {}
+    /// Una por cada fila que aparece.
+    private(set) var askedTracks: [String] = []
+    func loadFavorite(of track: TrackRow, at index: Int, in route: Route) { askedTracks.append(track.id) }
     var sidebar = SidebarContents()
     func cachedSidebar() -> SidebarContents { sidebar }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }

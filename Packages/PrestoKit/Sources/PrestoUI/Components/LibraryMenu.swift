@@ -168,9 +168,14 @@ struct CardFavoriteLoad: ViewModifier {
     @Environment(RootModel.self) private var root
 
     func body(content: Content) -> some View {
-        content.onAppear {
-            if root.source.canEditLibrary { root.source.loadFavorite(of: card, at: index, among: cards ?? [card]) }
-        }
+        content
+            .onAppear(perform: load)
+            // Se puede encender en Ajustes con la tarjeta a la vista.
+            .onChange(of: root.source.canEditLibrary, load)
+    }
+
+    private func load() {
+        if root.source.canEditLibrary { root.source.loadFavorite(of: card, at: index, among: cards ?? [card]) }
     }
 }
 

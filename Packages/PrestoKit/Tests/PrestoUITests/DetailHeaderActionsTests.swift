@@ -57,4 +57,28 @@ struct DetailHeaderActionsTests {
         mounted.element(L10n.isFavorite.text)?.press()
         #expect(source.orders.isEmpty)
     }
+
+    /// Ajustes está en otra ventana: el cambio se tiene que ver en la página que ya hay, y sin montarla otra
+    /// vez, que perdería la posición y lo elegido.
+    @Test func encenderYApagarLaEdiciónSeVeSinMontarLaPáginaOtraVez() async throws {
+        let source = RecordingSource()
+        source.page = .detail(Self.header, tracks: Self.tracks, more: [Shelf(id: "más", title: "Más", items: [MediaCard(id: "8", title: "Otro", route: .album(id: "8", library: false))])])
+        source.canEditLibrary = false
+        let mounted = Mounted(RootView(source: source, initialRoute: .album(id: "7", library: false)), size: CGSize(width: 1000, height: 900))
+        defer { mounted.close() }
+        await mounted.settle(20)
+        func row() -> [String] { mounted.elements.first { $0.label.hasPrefix("Una") && !$0.actions.isEmpty }?.actions.map(\.name) ?? [] }
+        #expect(source.askedTracks == ["1"] && !row().isEmpty && !row().contains(L10n.addToFavorites.text))
+        #expect(mounted.element(L10n.isFavorite.text) == nil)
+        let asked = source.asked.map(\.id)
+
+        source.canEditLibrary = true
+        await mounted.settle(20)
+        #expect(row().contains(L10n.addToFavorites.text) && mounted.element(L10n.isFavorite.text) != nil)
+        #expect(source.asked.map(\.id) == asked + ["8"], "de las tarjetas que ya se ven se pregunta ahora")
+        source.canEditLibrary = false
+        await mounted.settle(20)
+        #expect(!row().contains(L10n.addToFavorites.text) && mounted.element(L10n.isFavorite.text) == nil)
+        #expect(source.askedTracks == ["1"], "es la misma página")
+    }
 }

@@ -24,7 +24,9 @@ extension MusicAPIClient: LibraryWriteTransport {}
 /// - Lo que aún no se ha confirmado, o se acaba de confirmar, lo protege el diario de `LibraryStore`
 ///   de una sincronización que todavía no lo sepa.
 ///
-/// Desactivado, no hace nada: ni cambia la base de datos ni toca la red.
+/// Si se puede editar lo dice un interruptor, que se mira en cada orden: se enciende y se apaga con la app
+/// abierta. Apagado, no hace nada: ni cambia la base de datos ni toca la red. Lo que ya se había pedido al
+/// apagarlo se termina de enviar, porque el usuario lo vio hecho.
 @MainActor
 final class LibraryEditor {
     /// Variable de entorno que enciende (`1`) o apaga (`0`) las escrituras.
@@ -51,6 +53,18 @@ final class LibraryEditor {
         }
     }
 
+    /// El interruptor de Ajustes, fijado si lo decide quien abre la app.
+    static func editing(_ environment: [String: String], defaults: UserDefaults = .standard) -> SwitchSetting {
+        SwitchSetting(key: SwitchSetting.libraryEditingKey, lock: lock(environment), defaults: defaults)
+    }
+
+    /// Lo mismo que decide `writesAllowed`, y además por qué. `nil`: decide el usuario.
+    private static func lock(_ environment: [String: String]) -> SwitchSetting.Lock? {
+        let isAllowed = writesAllowed(environment)
+        if ["0", "1"].contains(environment[environmentKey]) { return .variable(environmentKey, isOn: isAllowed) }
+        return isAllowed ? nil : .unattended
+    }
+
     /// Una orden pendiente de enviar.
     private struct Order {
         var tokens: [LibraryEditToken]
@@ -74,7 +88,9 @@ final class LibraryEditor {
 
     private struct NotYetInLibrary: Error {}
 
-    let isEnabled: Bool
+    let editing: SwitchSetting
+    /// Se puede observar: quien lo lee al pintarse se entera de los cambios.
+    var isEnabled: Bool { editing.isOn }
     let store: LibraryStore
     private let transport: any LibraryWriteTransport
     private let library: LibraryService
@@ -90,11 +106,11 @@ final class LibraryEditor {
     /// Un favorito ha cambiado en local, o Apple lo ha aceptado o rechazado.
     var onFavoriteChange: (@MainActor (LibraryFavoriteKind, LibraryItemKey) -> Void)?
 
-    init(library: LibraryService, transport: some LibraryWriteTransport, isEnabled: Bool) {
+    init(library: LibraryService, transport: some LibraryWriteTransport, editing: SwitchSetting) {
         self.library = library
         store = library.store
         self.transport = transport
-        self.isEnabled = isEnabled
+        self.editing = editing
     }
 
     /// Espera a que no quede nada por enviar.

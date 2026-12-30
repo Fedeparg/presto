@@ -78,7 +78,7 @@ private struct Fixture {
         store = onDisk ? try LocalStore.temporary() : LocalStore.inMemory()
         server = LibraryTestSupport.FakeAppleMusic(content)
         service = LibraryService(store: store.library, transport: server)
-        editor = LibraryEditor(library: service, transport: writes, isEnabled: isEnabled)
+        editor = LibraryEditor(library: service, transport: writes, editing: .fixed(isEnabled))
         sync = LibrarySynchronizer(library: store.library, transport: server)
         try await sync.sync()
         _ = server.takeRequests()

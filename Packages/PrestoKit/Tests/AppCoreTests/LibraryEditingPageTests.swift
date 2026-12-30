@@ -2,6 +2,7 @@ import Foundation
 import LibrarySync
 import LibraryTestSupport
 import MusicAPI
+import Observation
 import PrestoUI
 import Store
 import Testing
@@ -33,7 +34,7 @@ private struct App {
 
     init(
         _ content: LibraryTestSupport.FakeAppleMusic.Content = .small(songs: 6, albums: 2, artists: 2), isEnabled: Bool = true,
-        clientAllowsWrites: Bool? = nil, onDisk: Bool = false, write: @escaping @Sendable (URL) -> StubServer.Reply = { _ in .init(status: 204, body: Data()) }
+        editing: SwitchSetting? = nil, clientAllowsWrites: Bool? = nil, onDisk: Bool = false, write: @escaping @Sendable (URL) -> StubServer.Reply = { _ in .init(status: 204, body: Data()) }
     ) async throws {
         store = onDisk ? try LocalStore.temporary() : LocalStore.inMemory()
         stub = StubServer { url, _ in url.path == "/v1/me/storefront" ? .json(Sample.storefront) : write(url) }
@@ -47,7 +48,7 @@ private struct App {
         }
         fake = LibraryTestSupport.FakeAppleMusic(content)
         service = LibraryService(store: store.library, transport: fake)
-        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), isEnabled: isEnabled)
+        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), editing: editing ?? .fixed(isEnabled))
         try await LibrarySynchronizer(library: store.library, transport: fake).sync()
         pages = LivePageSource(access: access, cache: store.responses, library: service)
         pages.editor = editor
@@ -160,21 +161,18 @@ struct LibraryEditingPageTests {
 
     // MARK: Interruptor de Ajustes
 
-    private func withSwitch(_ environment: [String: String] = [:], saved: Bool? = nil, _ body: (App, LibraryEditingSwitch) async throws -> Void) async throws {
+    private func withSwitch(_ environment: [String: String] = [:], saved: Bool? = nil, _ body: (App, SwitchSetting) async throws -> Void) async throws {
         let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         if let saved { defaults.set(saved, forKey: SwitchSetting.libraryEditingKey) }
-        let app = try await App()
-        let editing = LibraryEditingSwitch(environment: environment, defaults: defaults, pages: app.pages) { isEnabled in
-            isEnabled ? app.editor : LibraryEditor(library: app.service, transport: AppLibraryTransport(access: app.access), isEnabled: false)
-        }
-        try await body(app, editing)
+        let editing = LibraryEditor.editing(environment, defaults: defaults)
+        try await body(try await App(editing: editing), editing)
     }
 
     @Test func apagarlaEnAjustesQuitaLosMenúsYEncenderlaLosDevuelve() async throws {
         try await withSwitch { app, editing in
-            #expect(app.pages.canEditLibrary && editing.setting.isOn && editing.setting.lock == nil)
-            editing.setting.isOn = false
+            #expect(app.pages.canEditLibrary && editing.isOn && editing.lock == nil)
+            editing.isOn = false
             let before = try app.snapshot()
             #expect(!app.pages.canEditLibrary)
             for (command, target) in everyCommand {
@@ -185,7 +183,7 @@ struct LibraryEditingPageTests {
             await app.editor.idle()
             #expect(app.writes.isEmpty)
 
-            editing.setting.isOn = true
+            editing.isOn = true
             #expect(app.pages.canEditLibrary && app.pages.libraryMenu(for: ownPlaylist) != nil)
             app.pages.editLibrary(.addToLibrary, on: catalogTarget)
             await app.editor.idle()
@@ -195,8 +193,8 @@ struct LibraryEditingPageTests {
 
     @Test func apagadaDeOtraVezSeAbreApagada() async throws {
         try await withSwitch(saved: false) { app, editing in
-            #expect(!app.pages.canEditLibrary && !editing.setting.isOn)
-            editing.setting.isOn = true
+            #expect(!app.pages.canEditLibrary && !editing.isOn)
+            editing.isOn = true
             #expect(app.pages.canEditLibrary)
         }
     }
@@ -207,9 +205,40 @@ struct LibraryEditingPageTests {
         try await withSwitch { app, editing in
             var notices = app.pages.libraryNotices().makeAsyncIterator()
             for isOn in [false, true, false, true] {
-                editing.setting.isOn = isOn
+                editing.isOn = isOn
                 app.pages.editor?.hub.send("con la edición \(isOn)")
                 #expect(await notices.next()?.message == "con la edición \(isOn)")
+            }
+        }
+    }
+
+    /// Cambios y avisos en el mismo instante, sin dar tiempo a nadie: llega cada uno, una vez, en su orden y
+    /// tal como era. Uno que solo se dice en voz alta no puede acabar saliendo en pantalla.
+    @Test func cambiosSeguidosNoPierdenNiRepitenAvisos() async throws {
+        try await withSwitch { app, editing in
+            var notices = app.pages.libraryNotices().makeAsyncIterator()
+            for number in 0..<20 {
+                editing.isOn.toggle()
+                app.pages.editor?.hub.send(LibraryNotice(message: "\(number)", isSpokenOnly: number.isMultiple(of: 2)))
+                editing.isOn.toggle()
+                editing.isOn.toggle()
+            }
+            app.pages.editor?.hub.send("fin")
+            var received: [LibraryNotice] = []
+            while let notice = await notices.next(), notice.message != "fin" { received.append(notice) }
+            #expect(received.map(\.message) == (0..<20).map(String.init))
+            #expect(received.map(\.isSpokenOnly) == (0..<20).map { $0.isMultiple(of: 2) })
+        }
+    }
+
+    /// Quien pregunta al pintarse si se puede editar se entera de que ha cambiado, sin montarse otra vez.
+    @Test func quienPreguntaSiSePuedeEditarSeEnteraDelCambio() async throws {
+        try await withSwitch { app, editing in
+            for isOn in [false, true] {
+                let changes = Shared(0)
+                withObservationTracking { _ = app.pages.canEditLibrary } onChange: { changes.withLock { $0 += 1 } }
+                editing.isOn = isOn
+                #expect(changes.withLock { $0 } == 1 && app.pages.canEditLibrary == isOn)
             }
         }
     }
@@ -218,7 +247,7 @@ struct LibraryEditingPageTests {
     @Test func loPedidoAntesDeApagarlaSeTermina() async throws {
         try await withSwitch { app, editing in
             app.pages.editLibrary(.addToLibrary, on: catalogTarget)
-            editing.setting.isOn = false
+            editing.isOn = false
             await app.editor.idle()
             #expect(app.writes == ["POST"])
         }
@@ -233,10 +262,10 @@ struct LibraryEditingPageTests {
     ])
     func loQueFijaLaEjecuciónManda(environment: [String: String], saved: Bool, lock: SwitchSetting.Lock) async throws {
         try await withSwitch(environment, saved: saved) { app, editing in
-            #expect(editing.setting.lock == lock)
+            #expect(editing.lock == lock)
             #expect(app.pages.canEditLibrary == !saved)
             #expect(LibraryEditor.writesAllowed(environment) == !saved)
-            editing.setting.isOn.toggle()
+            editing.isOn.toggle()
             #expect(app.pages.canEditLibrary == !saved)
         }
     }

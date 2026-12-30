@@ -78,7 +78,7 @@ private struct App {
         let fake = LibraryTestSupport.FakeAppleMusic(.small(songs: songs, albums: 2, artists: 2))
         service = LibraryService(store: store.library, transport: fake)
         try await LibrarySynchronizer(library: store.library, transport: fake).sync()
-        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), isEnabled: isEnabled)
+        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), editing: .fixed(isEnabled))
         pages = LivePageSource(access: access, cache: store.responses, library: service)
         pages.editor = editor
     }

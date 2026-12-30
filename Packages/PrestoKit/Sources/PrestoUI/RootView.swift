@@ -83,11 +83,6 @@ private struct ContentArea: View {
     let root: RootModel
 
     @Environment(\.textScale) private var textScale
-    @AppStorage(SwitchSetting.libraryEditingKey) private var allowsEditing = true
-
-    /// Encender o apagar la edición monta la página otra vez: estrellas, botones y menús preguntan si se
-    /// puede editar al pintarse, y a la fuente no se la puede observar.
-    private struct Identity: Hashable { var entry: Int; var allowsEditing: Bool }
 
     var body: some View {
         // El ancho hace falta antes de pintar la primera tarjeta, y así se conoce en la primera pasada.
@@ -95,7 +90,7 @@ private struct ContentArea: View {
         GeometryReader { proxy in
             let page = root.page(for: entry)
             PageView(page: page)
-                .id(Identity(entry: entry.id, allowsEditing: allowsEditing))
+                .id(entry.id)
                 .environment(\.pageLayout, PageLayout(width: proxy.size.width, textScale: textScale))
                 .environment(\.pageBreakpoints, PageBreakpoints(width: proxy.size.width, textScale: textScale))
                 // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
