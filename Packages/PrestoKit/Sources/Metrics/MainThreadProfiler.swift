@@ -28,8 +28,8 @@ public enum MainThreadProfiler {
 
     /// Hay que llamarla desde el hilo principal, al arrancar.
     public static func startIfRequested(environment: [String: String] = ProcessInfo.processInfo.environment) {
-        guard let path = environment["PRESTO_PROFILE"], !path.isEmpty, Thread.isMainThread else { return }
-        let names = Set((environment["PRESTO_PROFILE_METRICS"] ?? "page.paint").split(separator: ",").map(String.init))
+        guard let path = environment["PRESTO_PROFILE"], !path.isEmpty, Thread.isMainThread, !isRunning else { return }
+        let names = Set((environment["PRESTO_PROFILE_METRICS"] ?? "page.paint,launch.profile").split(separator: ",").map(String.init))
         let sampler = Sampler()
         state.withLock { $0 = Session(output: URL(fileURLWithPath: path), names: names, sampler: sampler) }
         sampler.start()
