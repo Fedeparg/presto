@@ -164,9 +164,46 @@ La rama incorpora ya el reproductor y la biblioteca local. Lo que hubo que decid
 
 ## Lo que le falta a la interfaz
 
-1. Campo de búsqueda con sugerencias y teclado, y un «sin resultados» propio (en curso).
-2. Cabecera de artista con foto (la imagen ancha ya llega) (en curso).
-3. Fila de canciones en columnas de tres o cuatro líneas.
-4. Tarjeta destacada apaisada con su antetítulo, y tarjeta de emisora «en directo».
-5. Vídeos en 16:9.
-6. Esqueleto de lista para «Ver todo» de canciones.
+1. Fila de canciones en columnas de tres o cuatro líneas.
+2. Tarjeta destacada apaisada con su antetítulo, y tarjeta de emisora «en directo».
+3. Vídeos en 16:9.
+4. Esqueleto de lista para «Ver todo» de canciones.
+
+## Interfaz de la búsqueda y cabecera de artista
+
+Hecha en la rama `trabajo/fase-4-busqueda`.
+
+### Decisiones y por qué
+
+- **Todo pasa en la página Buscar.** El campo va arriba y debajo se ven las categorías, lo encontrado mientras se escribe o los resultados. El buscador vive en la ventana (`SearchModel`), así que al volver atrás está todo como se dejó.
+- **Mientras se escribe, dos columnas:** sugerencias a la izquierda y biblioteca a la derecha. Las sugerencias llegan después; en una sola columna empujarían lo que ya se ve.
+- **Los resultados de la biblioteca se calculan en la propia pulsación** (SQLite, sin esperas). Las sugerencias las pide `LiveSearchSource`, que espera 80 ms y cancela la petición anterior; el modelo descarta además cualquier respuesta de un texto que ya no está.
+- **Las canciones de la biblioteca encontradas son una página** (`library-search:TEXTO`, `LibraryPage`): sirve de cola al reproducir una y de «Ver todo», sin órdenes nuevas en `PageSource`. En el catálogo, la cola es la fila de canciones de los resultados.
+- **Las filas de «mientras se escribe» se identifican por posición** y la vista está montada desde el principio: crear filas nuevas en cada letra costaba varias veces más que cambiarlas.
+- **Foto del artista:** recortada por el servidor y con tope de 1.600 píxeles de ancho (a 2× pasaría de 7 MB decodificada). Sin foto, la página queda como antes.
+
+### Mediciones (UIPreview, Release, pantalla bloqueada, con otra prueba corriendo a la vez)
+
+| Qué | Antes | Después |
+| --- | --- | --- |
+| Memoria en reposo, en Inicio | 49 MB | 49 MB |
+| Scroll, rejilla de 800 (mediana / p95) | 2,4–2,5 / 9,2–9,4 ms | 2,4–2,5 / 9,3 ms |
+| Scroll, lista de 3.000 (mediana / p95) | 3,9 / 5,6 ms | 3,8 / 5,4–5,6 ms |
+| Tecla → biblioteca pintada (mediana) | | 12–15 ms |
+| La primera letra de una búsqueda | | 20–43 ms |
+| Memoria: Buscar / escribiendo / resultados / artista | | 53 / 57 / 64 / 71 MB |
+
+**La primera letra no cumple los 16 ms:** es la que crea las filas. Las siguientes, sí.
+
+### Sin comprobar
+
+- La app real con la cuenta: ni la búsqueda ni la foto del artista se han visto con datos de Apple.
+- Teclado y ratón de verdad, el cristal y el modo claro (todo con eventos simulados y en oscuro).
+
+### Comprobado en la app real (por el orquestador, tras fusionar)
+
+- 628 pruebas en verde y la app compilada con Xcode (`Scripts/build.sh Release`).
+- Capturas con datos de Apple, solo con peticiones de lectura y un término genérico: la página Buscar, los resultados de «beatles» (mejores resultados, artistas, canciones) y la página del artista con su foto y el nombre encima. Se ven como se espera.
+- Medición con la búsqueda dentro (30-12-2026 04:10, pantalla bloqueada): arranque 437 ms, primera visita 84 ms, sección ya visitada 77 ms, abrir álbum 84 ms, 46 MB tras navegar. Sin regresión frente a la anterior (461 ms, 82, 77, 87, 45 MB).
+
+**Sigue sin comprobar:** escribir en el campo con el teclado de verdad en la app real (solo en la interfaz de prueba), ⌘F desde el menú, el modo claro y el cristal. La primera letra de una búsqueda tarda entre 20 y 43 ms en pintarse en la interfaz de prueba, por encima del objetivo de 16 ms; las siguientes, entre 12 y 15.

@@ -94,6 +94,41 @@ enum PreviewData {
         )
     }
 
+    // MARK: Búsqueda
+
+    /// Las categorías que se ven antes de escribir.
+    static var searchLanding: PageContent {
+        .grid(title: PreviewText.search, genres.enumerated().map { index, genre in
+            MediaCard(id: "genre-\(index)", title: genre, artwork: artwork(index * 4 + 2), route: .shelf(id: "\(index)", title: genre))
+        })
+    }
+
+    static func searchResults(_ term: String) -> PageContent {
+        if term.contains("zzz") { return .placeholder(title: term, message: "Sin resultados.") }
+        let songs = (0..<12).map { index in
+            let row = track(5000 + index)
+            return MediaCard(id: "catalog-\(row.id)", title: row.title, subtitle: row.artist, artwork: row.artwork, playable: .track(row))
+        }
+        return .shelves(title: term, [
+            Shelf(id: "topResults", title: "Mejores resultados", items: [artistCard(3), album(70), album(71)]),
+            Shelf(id: "songs", title: songsTitle, items: songs, seeAll: .shelf(id: "search-songs:\(term)", title: songsTitle)),
+            shelf(71, title: PreviewText.albums),
+            Shelf(id: "artists", title: PreviewText.artists, items: (10..<22).map(artistCard)),
+        ])
+    }
+
+    private static var songsTitle: String { PreviewText.songs }
+
+    // MARK: Artista
+
+    /// Artista del catálogo, con foto apaisada: una carátula que el servidor recorta.
+    static func artistPage(_ id: String) -> PageContent {
+        let index = Int(id) ?? 0
+        let (path, hex) = covers[(index * 7 + 3) % covers.count]
+        let photo = ArtworkSpec(urlTemplate: "https://is1-ssl.mzstatic.com/image/thumb/\(path)/{w}x{h}sr.{f}", width: 3000, height: 3000, backgroundHex: hex)
+        return .artist(ArtistHeader(name: artist(index), artwork: photo), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
+    }
+
     // MARK: Barra lateral
 
     static let playlists: [SidebarPlaylist] = [

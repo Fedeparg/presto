@@ -24,6 +24,22 @@ public enum UIAutomation {
     public static func goBack() { root?.goBack() }
     /// Como ⌘].
     public static func goForward() { root?.goForward() }
+    /// Como ⌘F.
+    public static func showSearch() { root?.showSearch() }
+    /// Lo escrito en el buscador.
+    public static var searchText: String { root?.search.text ?? "" }
+    /// Las sugerencias que se ven.
+    public static var searchSuggestionCount: Int { root?.search.shownSuggestions.count ?? 0 }
+    /// Canciones, álbumes, artistas y playlists de la biblioteca que se han encontrado.
+    public static var searchLibraryCount: Int {
+        guard let library = root?.search.library else { return 0 }
+        return library.songs.count + library.albums.count + library.artists.count + library.playlists.count
+    }
+    /// Si se ven resultados (no las categorías ni la lista de mientras se escribe).
+    public static var isShowingSearchResults: Bool { if case .results = root?.search.mode { true } else { false } }
+    public static var hasNoSearchResults: Bool { root?.search.hasNoResults == true }
+    /// La ruta que se ve.
+    public static var currentRoute: Route? { root?.navigation.current.route }
     /// Como pulsar el botón de la cola.
     public static func toggleQueue() { root?.toggleQueue() }
     /// Como pulsar el altavoz.

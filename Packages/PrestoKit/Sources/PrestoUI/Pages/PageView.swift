@@ -1,11 +1,26 @@
 import SwiftUI
 
-/// Página de cualquier ruta: contenido si lo hay, esqueleto si aún no, error si falla.
+/// Página de cualquier ruta. La de Buscar lleva el campo encima de su contenido.
 struct PageView: View {
     let page: PageModel
 
+    @Environment(RootModel.self) private var root
+
     var body: some View {
         let _ = BodyCount.add("PageView")
+        if page.route == .search, root.search.source != nil {
+            SearchPage(landing: page, search: root.search)
+        } else {
+            PageStateView(page: page)
+        }
+    }
+}
+
+/// Contenido si lo hay, esqueleto si aún no, error si falla.
+struct PageStateView: View {
+    let page: PageModel
+
+    var body: some View {
         ZStack {
             if let content = page.state.content {
                 PageContentView(content: content, page: page)
@@ -41,6 +56,7 @@ private struct PageContentView: View {
             case .grid(let title, let cards): GridPage(title: title, cards: cards, page: page)
             case .tracks(let title, let tracks): TracksPage(title: title, tracks: tracks, page: page)
             case .detail(let header, let tracks, let more): DetailPage(header: header, tracks: tracks, more: more, page: page)
+            case .artist(let header, let shelves): ArtistPage(header: header, shelves: shelves, page: page)
             case .placeholder(let title, let message): PlaceholderPage(title: title, message: message)
             }
         }
@@ -84,6 +100,8 @@ enum ArtworkForecast {
         case .detail(_, let tracks, let more):
             for track in tracks.prefix(limit / 2) { add(track.artwork, TrackColumns.artwork) }
             add(more)
+        // La foto se ve desde el primer momento: solo hace falta adelantar las filas.
+        case .artist(_, let shelves): add(shelves)
         case .placeholder: break
         }
         return requests
