@@ -98,6 +98,10 @@ enum SelfTest {
             await MotionSelfTest.count()
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "reposo" {
+            await IdleCostSelfTest.run()
+            finish()
+        }
         // Se deja un momento a las carátulas antes de medir.
         await pause(2500)
         print("Memoria de la app en reposo, en Inicio: \(Int(MemoryProbe.footprintMB())) MB")
@@ -265,6 +269,8 @@ enum SelfTest {
         await SidebarSelfTest.accessibility(source: source)
         await SettingsSelfTest.run(source: source)
         await MiniPlayerSelfTest.run()
+        // Al final: cambia de canción y de página, y así no se lo cambia a las partes de arriba.
+        await IdleCostSelfTest.run(quick: true)
         finish()
     }
 
