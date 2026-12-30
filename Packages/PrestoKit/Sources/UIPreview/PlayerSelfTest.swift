@@ -284,6 +284,10 @@ enum PlayerSelfTest {
         print("  menú Controles: \(items.map { "\($0.title) [\($0.keyEquivalentModifierMask.contains(.command) ? "⌘" : "")\($0.keyEquivalent.unicodeScalars.map { String($0.value, radix: 16) }.joined())] \($0.isEnabled ? "activa" : "inactiva")" })")
         SelfTest.check("el menú Controles tiene sus once órdenes", items.count == 11)
 
+        // Actúan sobre la ventana activa: con la app detrás, el sistema las tiene desactivadas.
+        guard NSApp.isActive, SelfTest.window.isKeyWindow else {
+            return print("  (app en segundo plano: sin elegir las órdenes del menú; su contenido lo cubren las pruebas de PrestoUI)")
+        }
         /// Elige la orden que tenga ese atajo, como si se pulsara.
         func choose(_ key: Int, _ modifiers: NSEvent.ModifierFlags) async -> [String] {
             let before = player.log.count

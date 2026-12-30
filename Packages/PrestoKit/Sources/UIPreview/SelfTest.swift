@@ -488,6 +488,11 @@ enum SelfTest {
         if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }
     }
 
+    /// Por la cola de eventos de la app, donde lo ven los que vigilan el teclado.
+    static func command(_ characters: String, code: UInt16) {
+        if let event = keyEvent(characters, code: code, modifiers: .command) { NSApp.postEvent(event, atStart: false) }
+    }
+
     static func shortcut(_ character: String) {
         guard let event = keyEvent(character, code: character == "[" ? 33 : character == "f" ? 3 : 30, modifiers: .command) else { return }
         guard NSApp.mainMenu?.performKeyEquivalent(with: event) != true else { return }

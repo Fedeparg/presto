@@ -21,6 +21,7 @@ enum TextSizeSelfTest {
         SelfTest.check("al 200 % el texto mide el doble", normal.width > 0 && (1.8...2.2).contains(double.width / normal.width) && (1.7...2.3).contains(double.height / normal.height))
         SelfTest.check("y las tarjetas de una estantería no pisan el título de la siguiente", shelvesAreSeparate())
 
+        await menu()
         for (width, height) in [(1326, 826), (760, 480)] {
             SelfTest.window.setContentSize(CGSize(width: width, height: height))
             for percent in [100, 150, 200] {
@@ -51,6 +52,38 @@ enum TextSizeSelfTest {
         UIAutomation.select(section: .home)
         await SelfTest.pause(900)
         SelfTest.check("y al volver al 100 % mide lo de antes", title() == normal)
+    }
+
+    /// Las órdenes de Visualización. No dependen de la ventana activa, así que funcionan también detrás.
+    private static func menu() async {
+        guard let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.items.contains { $0.keyEquivalent == "+" } }) else {
+            return SelfTest.check("Visualización tiene las órdenes de tamaño", false)
+        }
+        func item(_ key: String) -> NSMenuItem? {
+            // Lo mismo que hace el sistema antes de abrir el menú o de buscar un atajo en él: es
+            // cuando SwiftUI pone al día sus órdenes.
+            menu.delegate?.menuNeedsUpdate?(menu)
+            return menu.items.first { $0.keyEquivalent == key }
+        }
+        func choose(_ key: String) async -> Int {
+            if let item = item(key) { menu.performActionForItem(at: menu.index(of: item)) }
+            await SelfTest.pause(250)
+            return UIAutomation.textSize
+        }
+        UIAutomation.textSize = 100
+        await SelfTest.pause(250)
+        SelfTest.check("al 100 % solo se puede ampliar", item("+")?.isEnabled == true && item("-")?.isEnabled == false && item("0")?.isEnabled == false)
+        SelfTest.check("«Tamaño real» lleva ⇧⌘0", item("0")?.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control]) == [.command, .shift])
+        var sizes = [await choose("+"), await choose("+"), await choose("-")]
+        SelfTest.check("ampliar y reducir van de paso en paso (\(sizes))", sizes == [110, 125, 110])
+        SelfTest.command("=", code: 24)
+        await SelfTest.pause(250)
+        SelfTest.check("⌘= amplía como ⌘+ (\(UIAutomation.textSize))", UIAutomation.textSize == 125)
+        UIAutomation.textSize = 200
+        await SelfTest.pause(250)
+        SelfTest.check("al 200 % no se puede ampliar más", item("+")?.isEnabled == false && item("-")?.isEnabled == true)
+        sizes = [await choose("0")]
+        SelfTest.check("«Tamaño real» vuelve al 100 % (\(sizes))", sizes == [100])
     }
 
     /// El título grande de la página: el texto más alto de la zona de contenido.
