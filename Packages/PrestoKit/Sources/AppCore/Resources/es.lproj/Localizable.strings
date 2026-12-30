@@ -1,0 +1,25 @@
+"page.search" = "Buscar";
+"page.home" = "Inicio";
+"page.browse" = "Novedades";
+"page.radio" = "Radio";
+"page.recentlyAdded" = "Añadido recientemente";
+"page.artists" = "Artistas";
+"page.albums" = "Álbumes";
+"page.songs" = "Canciones";
+"page.artist" = "Artista";
+"page.station" = "Emisora";
+
+"placeholder.later" = "Esta sección llega en una fase posterior.";
+
+"count.songs.one" = "%d canción";
+"count.songs.other" = "%d canciones";
+"count.minutes.one" = "%d minuto";
+"count.minutes.other" = "%d minutos";
+"count.hours.one" = "%d hora";
+"count.hours.other" = "%d horas";
+
+"error.offline" = "No se ha podido conectar con Apple Music.";
+"error.access" = "Presto necesita permiso para usar Apple Music. Concédelo en Ajustes del Sistema › Privacidad y seguridad › Contenido multimedia y Apple Music.";
+"error.subscription" = "Hace falta una suscripción a Apple Music.";
+"error.notFound" = "Este contenido ya no está disponible.";
+"error.generic" = "Apple Music no ha respondido como se esperaba.";

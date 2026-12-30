@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PrestoKit",
+    defaultLocalization: "en",
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "AppCore", targets: ["AppCore"]),
@@ -23,7 +24,7 @@ let package = Package(
         // Pantallas y componentes. No conoce la API: trabaja con modelos de presentación.
         .target(name: "PrestoUI", dependencies: ["Metrics", .product(name: "Nuke", package: "Nuke"), .product(name: "NukeUI", package: "Nuke")]),
         // Une API, caché, motor e interfaz.
-        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Store", "Engine", "PrestoUI"]),
+        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Store", "Engine", "PrestoUI"], resources: [.process("Resources")]),
         // Interfaz con datos de mentira, para desarrollarla sin red ni cuenta.
         .executableTarget(name: "UIPreview", dependencies: ["PrestoUI"]),
 
@@ -31,6 +32,7 @@ let package = Package(
         .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StoreTests", dependencies: ["Store"]),
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI"]),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MusicAPI", "Store", "PrestoUI"]),
     ],
     swiftLanguageModes: [.v6]
 )
