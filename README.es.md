@@ -175,9 +175,10 @@ Lo que queda en tu Mac, sin cifrar:
 
 Presto no escribe en sus archivos tu contraseña ni el token de tu cuenta.
 
-**Cerrar la sesión** (en Ajustes) borra de tu Mac la copia de la biblioteca, las imágenes guardadas y los datos de tu cuenta, y
-deja la app Música y Apple Music como están. Conserva tus preferencias, el token público y las respuestas del catálogo guardadas,
-que pueden dejar ver qué buscaste o miraste.
+**Cerrar la sesión** (en Ajustes) borra de tu Mac la copia de la biblioteca, las imágenes guardadas y las respuestas guardadas
+sobre tu cuenta, y deja la app Música y Apple Music como están. Conserva tus preferencias, el token público y las respuestas del
+catálogo guardadas. Estas pueden dejar ver qué buscaste o miraste, y entre ellas puede estar tu emisora personal, que identifica
+tu cuenta.
 
 **Para borrarlo todo**, cierra Presto, mueve la app a la papelera y ejecuta esto en Terminal:
 

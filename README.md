@@ -177,9 +177,10 @@ What stays on your Mac, unencrypted:
 
 Presto does not write your password or your account's token to its files.
 
-**Signing out** (in Settings) deletes from your Mac the copy of your library, the saved pictures and your account's data, and
-leaves the Music app and Apple Music as they are. It keeps your preferences, the public token and saved catalog responses, which
-can show what you searched for or looked at.
+**Signing out** (in Settings) deletes from your Mac the copy of your library, the saved pictures and the saved responses about
+your account, and leaves the Music app and Apple Music as they are. It keeps your preferences, the public token and saved
+catalog responses. Those can show what you searched for or looked at, and may include your personal radio station, which
+identifies your account.
 
 **To delete everything**, quit Presto, move the app to the Trash and run this in Terminal:
 
