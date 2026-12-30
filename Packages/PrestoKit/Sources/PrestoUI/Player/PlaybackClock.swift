@@ -68,6 +68,9 @@ struct PlaybackSchedule: TimelineSchedule, Equatable {
         guard elapsed < duration else { return nil }
         // El margen evita repetir el mismo paso por el redondeo de las fechas.
         let second = min((((elapsed + 0.001) / step).rounded(.down) + 1) * step, duration)
-        return clock.moment(of: second)
+        let moment = clock.moment(of: second)
+        // El redondeo puede dejar la fecha del final una millonésima antes de la duración. Entonces lo
+        // siguiente sería esa misma fecha, sin parar, y `TimelineView` bloquearía la app pidiéndola.
+        return moment > current ? moment : nil
     }
 }
