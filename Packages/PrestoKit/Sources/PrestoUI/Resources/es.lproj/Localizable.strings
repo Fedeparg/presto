@@ -184,3 +184,31 @@
 "settings.account.signOut.confirm" = "Cerrar sesión";
 "settings.account.signOut.title" = "¿Cerrar la sesión en Presto?";
 "settings.account.signOut.message" = "La música se parará, y se borrarán de este Mac la copia local de la biblioteca, las imágenes y los datos guardados de tu cuenta. En Apple Music no se borra nada, y la app Música sigue con la sesión iniciada.";
+
+/* La primera ejecución */
+"firstRun.continue" = "Continuar";
+"firstRun.openSettings" = "Abrir Ajustes del Sistema";
+"firstRun.openMusic" = "Abrir Música";
+"firstRun.checkAgain" = "Volver a comprobar";
+"firstRun.connecting" = "Conectando con Apple Music…";
+"firstRun.welcome.title" = "Te damos la bienvenida a Presto";
+"firstRun.welcome.message" = "Presto es un reproductor de Apple Music para tu Mac, no hecho por Apple.\n\nPara enseñarte tu biblioteca y reproducir música necesita tu permiso para usar Apple Music. macOS te lo pedirá a continuación. Presto nunca pide ni ve tu contraseña.";
+"firstRun.denied.title" = "Presto no puede usar Apple Music";
+"firstRun.denied.message" = "Activa Presto en Ajustes del Sistema › Privacidad y seguridad › Multimedia y Apple Music. Si no cambia nada, sal de Presto y vuelve a abrirlo.";
+"firstRun.restricted.title" = "Apple Music está restringido en este Mac";
+"firstRun.restricted.message" = "Una restricción, como Tiempo de Uso o un perfil de gestión, no deja que las apps usen Apple Music. Puede cambiarlo quien administre este Mac.";
+"firstRun.signedOut.title" = "Has cerrado la sesión en Presto";
+"firstRun.signedOut.message" = "Presto no está usando tu cuenta de Apple Music. La cuenta de este Mac sigue igual.";
+"firstRun.noSession.title" = "No hay cuenta de Apple Music";
+"firstRun.noSession.message" = "Inicia sesión con tu cuenta de Apple en Ajustes del Sistema o en la app Música y vuelve a intentarlo. Presto nunca pide tu contraseña.";
+"firstRun.privacy.title" = "Termina de configurar Apple Music";
+"firstRun.privacy.message" = "Abre la app Música, acepta el aviso de privacidad de Apple Music y vuelve.";
+"firstRun.offline.title" = "No se puede conectar con Apple Music";
+"firstRun.offline.message" = "Comprueba la conexión a internet y vuelve a intentarlo.";
+"firstRun.unavailable.title" = "Apple Music no ha respondido";
+"firstRun.unavailable.message" = "Presto no ha podido obtener de Apple lo que necesita. Vuelve a intentarlo en un momento. Si sigue pasando, mira si hay una versión más nueva de Presto.";
+"firstRun.noSubscription.title" = "Sin suscripción a Apple Music";
+"firstRun.noSubscription.message" = "Para reproducir música de Apple Music hace falta una suscripción. Sin ella puedes explorar el catálogo y buscar en él.";
+"librarySync.title" = "Sincronizando tu biblioteca";
+"librarySync.detail" = "%1$@: %2$@ de %3$@";
+"librarySync.paused" = "Sincronización de la biblioteca en pausa";

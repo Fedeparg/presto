@@ -200,6 +200,35 @@ enum L10n: String, CaseIterable {
     case signOutTitle = "settings.account.signOut.title"
     case signOutMessage = "settings.account.signOut.message"
 
+    // La primera ejecución.
+    case firstRunContinue = "firstRun.continue"
+    case firstRunOpenSettings = "firstRun.openSettings"
+    case firstRunOpenMusic = "firstRun.openMusic"
+    case firstRunCheckAgain = "firstRun.checkAgain"
+    case firstRunConnecting = "firstRun.connecting"
+    case firstRunWelcomeTitle = "firstRun.welcome.title"
+    case firstRunWelcomeMessage = "firstRun.welcome.message"
+    case firstRunDeniedTitle = "firstRun.denied.title"
+    case firstRunDeniedMessage = "firstRun.denied.message"
+    case firstRunRestrictedTitle = "firstRun.restricted.title"
+    case firstRunRestrictedMessage = "firstRun.restricted.message"
+    case firstRunSignedOutTitle = "firstRun.signedOut.title"
+    case firstRunSignedOutMessage = "firstRun.signedOut.message"
+    case firstRunNoSessionTitle = "firstRun.noSession.title"
+    case firstRunNoSessionMessage = "firstRun.noSession.message"
+    case firstRunPrivacyTitle = "firstRun.privacy.title"
+    case firstRunPrivacyMessage = "firstRun.privacy.message"
+    case firstRunOfflineTitle = "firstRun.offline.title"
+    case firstRunOfflineMessage = "firstRun.offline.message"
+    case firstRunUnavailableTitle = "firstRun.unavailable.title"
+    case firstRunUnavailableMessage = "firstRun.unavailable.message"
+    case firstRunNoSubscriptionTitle = "firstRun.noSubscription.title"
+    case firstRunNoSubscriptionMessage = "firstRun.noSubscription.message"
+    case librarySyncing = "librarySync.title"
+    /// Lleva qué se está leyendo, cuánto va y cuánto hay.
+    case librarySyncDetail = "librarySync.detail"
+    case librarySyncPaused = "librarySync.paused"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

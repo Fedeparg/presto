@@ -184,3 +184,31 @@
 "settings.account.signOut.confirm" = "Sign Out";
 "settings.account.signOut.title" = "Sign Out of Presto?";
 "settings.account.signOut.message" = "Playback will stop, and the local copy of your library, saved images, and your account’s data will be deleted from this Mac. Nothing is deleted from Apple Music, and the Music app stays signed in.";
+
+/* La primera ejecución */
+"firstRun.continue" = "Continue";
+"firstRun.openSettings" = "Open System Settings";
+"firstRun.openMusic" = "Open Music";
+"firstRun.checkAgain" = "Check Again";
+"firstRun.connecting" = "Connecting to Apple Music…";
+"firstRun.welcome.title" = "Welcome to Presto";
+"firstRun.welcome.message" = "Presto is an Apple Music player for your Mac, not made by Apple.\n\nTo show your library and play music it needs your permission to use Apple Music. macOS asks for it next. Presto never asks for or sees your password.";
+"firstRun.denied.title" = "Presto Can’t Use Apple Music";
+"firstRun.denied.message" = "Turn on Presto in System Settings › Privacy & Security › Media & Apple Music. If nothing changes, quit Presto and open it again.";
+"firstRun.restricted.title" = "Apple Music Is Restricted on This Mac";
+"firstRun.restricted.message" = "A restriction, such as Screen Time or a management profile, doesn’t let apps use Apple Music. Whoever manages this Mac can change it.";
+"firstRun.signedOut.title" = "Signed Out of Presto";
+"firstRun.signedOut.message" = "Presto isn’t using your Apple Music account. The account on this Mac hasn’t changed.";
+"firstRun.noSession.title" = "No Apple Music Account";
+"firstRun.noSession.message" = "Sign in with your Apple Account in System Settings or in the Music app, then try again. Presto never asks for your password.";
+"firstRun.privacy.title" = "Finish Setting Up Apple Music";
+"firstRun.privacy.message" = "Open the Music app, accept the Apple Music privacy notice and come back.";
+"firstRun.offline.title" = "Can’t Connect to Apple Music";
+"firstRun.offline.message" = "Check your internet connection and try again.";
+"firstRun.unavailable.title" = "Apple Music Didn’t Respond";
+"firstRun.unavailable.message" = "Presto couldn’t get what it needs from Apple. Try again in a moment. If it keeps happening, look for a newer version of Presto.";
+"firstRun.noSubscription.title" = "No Apple Music Subscription";
+"firstRun.noSubscription.message" = "Playing music from Apple Music needs a subscription. Without one you can still browse and search the catalog.";
+"librarySync.title" = "Syncing Your Library";
+"librarySync.detail" = "%1$@: %2$@ of %3$@";
+"librarySync.paused" = "Library sync paused";
