@@ -24,12 +24,19 @@ enum SelfTest {
             await pause(50)
         }
         window.setContentSize(CGSize(width: 1326, height: 826))
-        // Los menús y las listas solo responden en la app activa.
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        // Los menús y las listas solo responden en la app activa, pero ponerse delante le quita
+        // el foco a quien esté usando el Mac: solo se hace si se pide con PRESTO_SELFTEST_FRONT=1.
+        // Sin eso la ventana se queda detrás y los atajos y los clics de la barra lateral se
+        // prueban por el camino alternativo.
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_FRONT"] == "1" {
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.orderBack(nil)
+        }
         await pause(1500)
         let isActive = NSApp.isActive && window.isKeyWindow
-        if !isActive { print("La app no ha podido activarse (¿pantalla bloqueada?): sin probar los atajos ni los clics en la barra lateral.") }
+        if !isActive { print("La app está en segundo plano (o la pantalla, bloqueada): sin probar los atajos ni los clics en la barra lateral. Con PRESTO_SELFTEST_FRONT=1 se pone delante y los prueba.") }
         check("inicio pintado tras el esqueleto", last("page.paint")?.detail == "home · waited")
 
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "nav" {
