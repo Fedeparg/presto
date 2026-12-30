@@ -35,6 +35,9 @@ final class ReducedArtworkStore: Sendable {
         var givenUp: Set<URL> = []
     }
 
+    /// Los estados que quieren decir que esa dirección ya no vale. El resto (500, 503, 429…) son pasajeros.
+    private static let expiredStatuses: Set<Int> = [400, 401, 403, 404, 410]
+
     private let disk: DataCache?
     private let download: ArtworkDownload
     private let renew: ArtworkRenewal?
@@ -106,7 +109,7 @@ final class ReducedArtworkStore: Sendable {
         let (address, isGivenUp) = state.withLock { ($0.renewed[url] ?? url, $0.givenUp.contains(url)) }
         do {
             return try await fetch(address)
-        } catch let failure as Failure where [400, 401, 403, 404, 410].contains(failure.status) && !isGivenUp {
+        } catch let failure as Failure where Self.expiredStatuses.contains(failure.status) && !isGivenUp {
             guard let renew, !Task.isCancelled else { throw failure }
             let generation = state.withLock { $0.generation }
             let text: String?
@@ -115,13 +118,13 @@ final class ReducedArtworkStore: Sendable {
                 state.withLock { if $0.generation == generation { _ = $0.givenUp.insert(url) } }
                 throw failure
             }
+            // Se apunta antes de probarla: si falla por algo pasajero, la próxima vez se va directo a ella.
+            state.withLock { if $0.generation == generation { $0.renewed[url] = fresh } }
             do {
-                let data = try await fetch(fresh)
-                state.withLock { if $0.generation == generation { $0.renewed[url] = fresh } }
-                return data
-            } catch is Failure {
+                return try await fetch(fresh)
+            } catch let rejected as Failure where Self.expiredStatuses.contains(rejected.status) {
                 state.withLock { if $0.generation == generation { _ = $0.givenUp.insert(url) } }
-                throw failure
+                throw rejected
             }
         }
     }

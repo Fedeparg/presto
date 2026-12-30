@@ -301,6 +301,30 @@ extension ArtworkPipelineTests {
         prefetcher.stop()
         #expect(await eventually { server.cancelled == server.started }, "\(server.cancelled) canceladas de \(server.started)")
     }
+
+    @Test("Un error pasajero con la dirección ya renovada no la da por perdida", arguments: [500, 503, 429])
+    func keepsTheRenewedAddressAfterATransientError(status: Int) async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let image = noise(300, 300)
+        let requests = Mutex<[String]>([])
+        let asked = Mutex(0)
+        var configuration = ArtworkPipeline.Configuration(directory: directory) { _ in
+            asked.withLock { $0 += 1 }
+            return signed("nueva")
+        }
+        configuration.download = { url in
+            let count = requests.withLock { $0.append(url.absoluteString); return $0.count }
+            if url.absoluteString == signed("vieja") { return (Data(), 403) }
+            // La nueva falla la primera vez y luego va bien.
+            return count == 2 ? (Data(), status) : (image, 200)
+        }
+        ArtworkPipeline.configure(configuration)
+        await #expect(throws: (any Error).self) { try await request(signed("vieja"), side: 40).load() }
+        #expect(width(try await request(signed("vieja"), side: 40).load()) == 80)
+        #expect(asked.withLock { $0 } == 1)
+        #expect(requests.withLock { $0 } == [signed("vieja"), signed("nueva"), signed("nueva")])
+    }
 }
 
 /// Espera a que se cumpla algo que pasa en otro hilo, sin depender de cuánto tarde.
