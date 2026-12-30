@@ -152,6 +152,7 @@ extension PageContent {
         case .grid(_, let cards): cards.count
         case .tracks(_, let tracks): tracks.count
         case .detail(_, let tracks, let more): tracks.count + more.reduce(0) { $0 + $1.items.count }
+        case .artist(_, let shelves): shelves.reduce(0) { $0 + $1.items.count }
         case .placeholder: 0
         }
     }

@@ -41,6 +41,7 @@ private struct PageContentView: View {
             case .grid(let title, let cards): GridPage(title: title, cards: cards, page: page)
             case .tracks(let title, let tracks): TracksPage(title: title, tracks: tracks, page: page)
             case .detail(let header, let tracks, let more): DetailPage(header: header, tracks: tracks, more: more, page: page)
+            case .artist(let header, let shelves): ArtistPage(header: header, shelves: shelves, page: page)
             case .placeholder(let title, let message): PlaceholderPage(title: title, message: message)
             }
         }
@@ -84,6 +85,8 @@ enum ArtworkForecast {
         case .detail(_, let tracks, let more):
             for track in tracks.prefix(limit / 2) { add(track.artwork, TrackColumns.artwork) }
             add(more)
+        // La foto se ve desde el primer momento: solo hace falta adelantar las filas.
+        case .artist(_, let shelves): add(shelves)
         case .placeholder: break
         }
         return requests

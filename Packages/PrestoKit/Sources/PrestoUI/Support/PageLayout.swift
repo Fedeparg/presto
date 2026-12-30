@@ -17,6 +17,8 @@ struct PageLayout: Hashable, Sendable {
     private static let minimumSpacing: CGFloat = 18
     private static let step: CGFloat = 4
 
+    /// Ancho de la página.
+    let width: CGFloat
     let columns: Int
     let cardSide: CGFloat
     let cardSpacing: CGFloat
@@ -28,6 +30,7 @@ struct PageLayout: Hashable, Sendable {
     var largeCardHeight: CGFloat { (largeCardWidth * 4 / 3).rounded() }
 
     init(width: CGFloat) {
+        self.width = width
         let available = max(300, width - Self.margin - Self.peek)
         let count = max(2, Int(((available + 20) / (Self.targetSide + 20)).rounded()))
         (cardSide, cardSpacing) = Self.fit(count: count, in: available)

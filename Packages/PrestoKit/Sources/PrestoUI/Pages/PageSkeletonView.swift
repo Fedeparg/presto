@@ -7,11 +7,12 @@ struct PageSkeletonView: View {
 
     @Environment(\.pageLayout) private var layout
 
-    enum Shape { case shelves, grid(isCircle: Bool), tracks, detail }
+    enum Shape { case shelves, grid(isCircle: Bool), tracks, detail, artist }
 
     static func shape(for route: Route) -> Shape {
         switch route {
-        case .home, .browse, .radio, .artist, .station: .shelves
+        case .home, .browse, .radio, .artist(_, library: true), .station: .shelves
+        case .artist(_, library: false): .artist
         case .search, .recentlyAdded, .libraryAlbums, .shelf: .grid(isCircle: false)
         case .libraryArtists: .grid(isCircle: true)
         case .librarySongs: .tracks
@@ -28,6 +29,7 @@ struct PageSkeletonView: View {
                 case .grid(let isCircle): grid(isCircle: isCircle)
                 case .tracks: tracks
                 case .detail: detail
+                case .artist: artist
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -43,6 +45,14 @@ struct PageSkeletonView: View {
             PageTitle(title: title)
         } else {
             SkeletonBar(width: 220, height: 26).frame(height: 41).padding(.horizontal, PageLayout.margin)
+        }
+    }
+
+    private var artist: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            Rectangle().fill(.quaternary)
+                .frame(height: ArtistHero.height(width: layout.width) - ArtistHero.toolbarHeight)
+            ForEach(0..<2, id: \.self) { _ in shelf(isLarge: false) }
         }
     }
 
