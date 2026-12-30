@@ -19,8 +19,6 @@ final class PageModel {
     /// Posiciones de scroll. No se observan: solo se leen al volver a crear la vista.
     @ObservationIgnored var scrollOffset: CGFloat = 0
     @ObservationIgnored var shelfOffsets: [String: CGFloat] = [:]
-    /// Ancho visible de la página, para avanzar las filas de pantalla en pantalla.
-    @ObservationIgnored var viewportWidth: CGFloat = 1000
 
     @ObservationIgnored private let source: any PageSource
     @ObservationIgnored private var subscription: Task<Void, Never>?

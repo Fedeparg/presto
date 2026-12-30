@@ -88,7 +88,6 @@ private struct ContentArea: View {
         let entry = root.navigation.current
         GeometryReader { proxy in
             let page = root.page(for: entry)
-            let _ = page.viewportWidth = proxy.size.width
             PageView(page: page)
                 .id(entry.id)
                 .environment(\.pageLayout, PageLayout(width: proxy.size.width, textScale: textScale))

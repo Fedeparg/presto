@@ -54,6 +54,7 @@ struct TrackFavoriteStar: View {
     let isHovering: Bool
 
     @Environment(RootModel.self) private var root
+    @Environment(\.textScale) private var textScale
 
     var body: some View {
         let _ = BodyCount.add("TrackFavoriteStar")
@@ -66,7 +67,7 @@ struct TrackFavoriteStar: View {
                 FavoriteStar(isFavorite: isFavorite, canEdit: canEdit) {
                     source.editLibrary(.setFavorite($0), on: .track(track, route: route))
                 }
-                .font(.caption)
+                .font(.caption.scaled(by: TrackColumns.starScale(textScale)))
                 .foregroundStyle(isSelected ? AnyShapeStyle(.white) : isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
                 .transition(.opacity)
             }

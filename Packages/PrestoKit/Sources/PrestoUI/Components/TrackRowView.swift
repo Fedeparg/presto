@@ -274,6 +274,8 @@ enum TrackColumns {
     /// A la izquierda deja el hueco de la estrella.
     static let inset: CGFloat = 20
     static let star: CGFloat = 16
+    /// La estrella crece con el texto hasta llenar su hueco, que es el margen de la fila y no crece.
+    static func starScale(_ textScale: CGFloat) -> CGFloat { min(textScale, 1.5) }
     static let number: CGFloat = 24
     static let artwork: CGFloat = 34
     static let time: CGFloat = 52

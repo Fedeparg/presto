@@ -25,7 +25,6 @@ private final class Rig {
         let source = Source()
         root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
         page = PageModel(route: .home, source: source)
-        page.viewportWidth = Self.width
         window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: Self.sidebar + Self.width, height: 400), styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
     }
