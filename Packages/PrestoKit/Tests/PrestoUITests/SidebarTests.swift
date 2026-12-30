@@ -65,7 +65,9 @@ struct SidebarTests {
     /// Una carpeta no tiene página, pero tiene que poder marcarse: si no, las flechas se la saltan y no
     /// hay forma de desplegarla con el teclado.
     @Test func aFolderIsMarkedWithoutLeavingThePage() {
-        let root = root(FakeSidebar())
+        let source = FakeSidebar()
+        source.contents.playlists = [SidebarPlaylist(id: "f.0", name: "Fuera", children: [SidebarPlaylist(id: "f.1", name: "Dentro")])]
+        let root = root(source)
         root.select(.section(.libraryAlbums))
         root.open(.album(id: "1", library: true))
         root.select(.folder(id: "f.1"))
@@ -78,6 +80,45 @@ struct SidebarTests {
         root.select(.folder(id: "f.1"))
         root.showSearch()
         #expect(root.sidebarItem == .section(.search))
+    }
+
+    /// Ir a otra página de la misma sección, por el medio que sea, desmarca la carpeta.
+    @Test func movingWithinTheSectionUnmarksTheFolder() {
+        let source = FakeSidebar()
+        source.contents.playlists = [SidebarPlaylist(id: "f.1", name: "Carpeta")]
+        let root = root(source)
+        root.select(.section(.libraryAlbums))
+        for move in [{ root.open(.album(id: "1", library: true)) }, { root.goBack() }, { root.goForward() }] {
+            root.select(.folder(id: "f.1"))
+            #expect(root.sidebarItem == .folder(id: "f.1"))
+            move()
+            #expect(root.sidebarItem == .section(.libraryAlbums))
+        }
+        // Un botón que no lleva a ninguna parte no cambia nada.
+        root.select(.folder(id: "f.1"))
+        root.goForward()
+        #expect(root.sidebarItem == .folder(id: "f.1"))
+    }
+
+    /// Lo elegido se quita en otro dispositivo con su página abierta: se marca una fila que exista.
+    @Test func aRowThatDisappearsLeavesTheSectionMarked() async {
+        let source = FakeSidebar()
+        source.contents = SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist), SidebarPlaylist(id: "f.1", name: "Carpeta")], pins: [Self.pin])
+        let root = root(source)
+        let following = Task { await root.followSidebar() }
+        defer { following.cancel() }
+
+        root.select(.pin(id: "p.1"))
+        #expect(root.sidebarItem == .pin(id: "p.1"))
+        source.pins.continuation.yield([])
+        for _ in 0..<400 where !root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.navigation.current.route == Self.playlist)
+        #expect(root.sidebarItem == .section(Self.playlist))
+
+        root.select(.folder(id: "f.1"))
+        source.playlists.continuation.yield([SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist)])
+        for _ in 0..<400 where root.sidebar.playlists.count > 1 { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.sidebarItem == .section(Self.playlist))
     }
 
     /// Las miniaturas siguen el tamaño de barra lateral que haya en Ajustes del Sistema.

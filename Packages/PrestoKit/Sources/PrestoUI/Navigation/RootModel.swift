@@ -11,8 +11,8 @@ final class RootModel {
     private(set) var sidebar: SidebarContents
     /// Fijado elegido en la barra lateral, mientras se siga en su sección.
     private var selectedPin: SidebarPin?
-    /// Carpeta marcada y la sección que había en ese momento.
-    private var selectedFolder: (id: String, section: Route)?
+    /// Carpeta marcada, hasta que se vaya a otra página por el medio que sea.
+    private var selectedFolder: String?
     private(set) var isQueueVisible = false
     /// El panel está creado, se vea o no.
     private(set) var isQueueLoaded = false
@@ -78,10 +78,11 @@ final class RootModel {
         move { navigation.select(section: route) }
     }
 
-    /// Fila elegida de la barra lateral.
+    /// Fila elegida de la barra lateral. Si el fijado o la carpeta ya no están (se han quitado en otro
+    /// dispositivo), la de la sección: siempre hay que marcar una fila que exista.
     var sidebarItem: SidebarItem {
-        if let selectedFolder, selectedFolder.section == navigation.section { return .folder(id: selectedFolder.id) }
-        if let selectedPin, selectedPin.route == navigation.section { return .pin(id: selectedPin.id) }
+        if let selectedFolder, sidebar.playlists.contains(where: { $0.contains(folder: selectedFolder) }) { return .folder(id: selectedFolder) }
+        if let selectedPin, selectedPin.route == navigation.section, sidebar.pins.contains(where: { $0.id == selectedPin.id }) { return .pin(id: selectedPin.id) }
         return .section(navigation.section)
     }
 
@@ -96,7 +97,7 @@ final class RootModel {
             selectedPin = pin
         case .folder(let id):
             // Sin página: se queda la que hay. Se puede marcar para llegar a ella con las flechas y desplegarla.
-            selectedFolder = (id, navigation.section)
+            selectedFolder = id
         }
     }
     func goBack() { move { navigation.goBack() } }
@@ -230,6 +231,7 @@ final class RootModel {
 
     private func move(_ change: () -> Bool) {
         guard change() else { return }
+        selectedFolder = nil
         activateCurrentPage()
     }
 
@@ -259,4 +261,9 @@ enum SidebarItem: Hashable {
     case section(Route)
     case pin(id: String)
     case folder(id: String)
+}
+
+private extension SidebarPlaylist {
+    /// Si es esa carpeta o la tiene dentro.
+    func contains(folder id: String) -> Bool { route == nil && (self.id == id || children.contains { $0.contains(folder: id) }) }
 }
