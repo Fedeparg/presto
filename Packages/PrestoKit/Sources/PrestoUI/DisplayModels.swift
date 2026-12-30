@@ -207,6 +207,9 @@ public protocol PageSource: AnyObject {
     func cachedState(for route: Route) -> PageState?
     /// Estados sucesivos de la página: primero la caché (si hay), luego la respuesta de la red, y más valores según llegan más elementos.
     func states(for route: Route) -> AsyncStream<PageState>
+    /// Vuelve a pedir la página aunque lo que hay sea reciente (⌘R). Lo nuevo llega por `states(for:)`;
+    /// mientras tanto no se quita nada de lo que se ve.
+    func reload(_ route: Route)
     /// Aviso de que el usuario probablemente abra esta página (ratón encima). No debe bloquear.
     func prefetch(_ route: Route)
     /// Playlists de la barra lateral: primero la caché, luego la red.
@@ -248,6 +251,7 @@ public protocol PageSource: AnyObject {
 
 // Una fuente sin reproductor solo tiene que implementar lo demás.
 extension PageSource {
+    public func reload(_ route: Route) {}
     public func prepare(_ track: TrackRow, in route: Route) {}
     public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}

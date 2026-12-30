@@ -16,7 +16,7 @@ struct SearchResultsView: View {
             if search.hasNoResults {
                 NoResultsView(text: search.text)
             } else if search.library.isEmpty, case .failed(let message) = search.catalog {
-                PageErrorView(message: message) { page.retry() }
+                PageErrorView(message: message) { page.reload() }
             } else {
                 list
             }
@@ -100,7 +100,7 @@ struct SearchResultsView: View {
         case .failed(let message):
             HStack(spacing: 12) {
                 Label { Text(verbatim: L10n.searchFailed.text) } icon: { Image(systemName: "wifi.exclamationmark") }
-                Button(L10n.retry.text) { page.retry() }
+                Button(L10n.retry.text) { page.reload() }
             }
             .font(.callout)
             .foregroundStyle(.secondary)

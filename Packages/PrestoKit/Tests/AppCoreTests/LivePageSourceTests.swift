@@ -1,6 +1,6 @@
 import Foundation
 import MusicAPI
-import PrestoUI
+@testable import PrestoUI
 import Store
 import Synchronization
 import Testing
@@ -229,6 +229,53 @@ final class FakeAppleMusic: Sendable {
         #expect(retried.last?.errorMessage == nil)
         // El error anterior no se vuelve a enseñar mientras se reintenta.
         #expect(retried.allSatisfy { $0.errorMessage == nil })
+    }
+
+    @Test func reloadingAsksAgainEvenWhenThePageIsRecent() async throws {
+        let music = FakeAppleMusic(delay: 0.02)
+        let source = makeSource(music, store: LocalStore.inMemory())
+        _ = await collect(source.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        #expect(music.server.count(path: "/v1/me/recommendations") == 1)
+
+        music.homeTitle.withLock { $0 = "Nuevo título" }
+        let page = PageModel(route: .home, source: source)
+        page.activate(paint: nil)
+        page.reload()
+        var titles: [[String]] = []
+        #expect(await eventually {
+            await MainActor.run {
+                guard case .shelves(_, let shelves) = page.state.content else { return false }
+                titles.append(shelves.map(\.title))
+                return titles.last == ["Nuevo título"] && !page.state.isRefreshing
+            }
+        })
+        // Lo anterior ha estado a la vista hasta que ha llegado lo nuevo.
+        #expect(titles.first == ["Top Picks"])
+        #expect(music.server.count(path: "/v1/me/recommendations") == 2)
+        page.deactivate()
+    }
+
+    @Test func reloadingWithoutNetworkKeepsWhatIsShown() async throws {
+        let music = FakeAppleMusic()
+        let source = makeSource(music, store: LocalStore.inMemory())
+        _ = await collect(source.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        music.offline.withLock { $0 = true }
+        let states = source.states(for: .home)
+        source.reload(.home)
+        let last = try #require(await collect(states) { $0.errorMessage != nil }.last)
+        #expect(last.content?.cardTitles == ["Álbum 100"])
+        #expect(last.errorMessage == Strings.text("error.offline"))
+    }
+
+    @Test func reloadingTwiceInARowAsksOnce() async throws {
+        let music = FakeAppleMusic(delay: 0.05)
+        let source = makeSource(music, store: LocalStore.inMemory())
+        _ = await collect(source.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        let states = source.states(for: .home)
+        source.reload(.home)
+        source.reload(.home)
+        _ = await collect(states) { !$0.isRefreshing && $0.content != nil }
+        #expect(music.server.count(path: "/v1/me/recommendations") == 2)
     }
 
     @Test func aMissingResourceSaysSo() async throws {

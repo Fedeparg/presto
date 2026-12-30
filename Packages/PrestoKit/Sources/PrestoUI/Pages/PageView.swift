@@ -35,7 +35,7 @@ struct PageStateView: View {
                     }
                     .transition(Motion.fade)
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {
-                PageErrorView(message: message) { page.retry() }
+                PageErrorView(message: message) { page.reload() }
                     .onAppear { page.errorAppeared() }
             } else {
                 PageSkeletonView(route: page.route)

@@ -49,6 +49,10 @@ public final class LivePageSource: PageSource {
         loader(for: route).subscribe()
     }
 
+    public func reload(_ route: Route) {
+        loader(for: route).reload()
+    }
+
     public func prefetch(_ route: Route) {
         loader(for: route).prefetch()
     }

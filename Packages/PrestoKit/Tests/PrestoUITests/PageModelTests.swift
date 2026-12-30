@@ -7,6 +7,7 @@ private final class FakeSource: PageSource {
     var cached: PageState?
     private(set) var subscriptions = 0
     private(set) var cancellations = 0
+    private(set) var reloads: [Route] = []
     private(set) var continuation: AsyncStream<PageState>.Continuation?
 
     func cachedState(for route: Route) -> PageState? { cached }
@@ -20,6 +21,7 @@ private final class FakeSource: PageSource {
         }
     }
     func prefetch(_ route: Route) {}
+    func reload(_ route: Route) { reloads.append(route) }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
     func play(_ track: TrackRow, in route: Route) {}
 }
@@ -65,6 +67,20 @@ struct PageModelTests {
         page.activate(paint: nil)
         #expect(source.subscriptions == 2)
         page.deactivate()
+    }
+
+    @Test func reloadingAsksTheSourceAndKeepsTheContent() async {
+        let source = FakeSource()
+        source.cached = PageState(content: tracks(["a"]))
+        let root = RootModel(source: source, initialRoute: .librarySongs, isDebugPanelVisible: false)
+        root.start()
+        root.reloadPage()
+        #expect(source.reloads == [.librarySongs])
+        let page = root.page(for: root.navigation.current)
+        #expect(page.state.content == tracks(["a"]))
+        source.continuation?.yield(PageState(content: tracks(["b"])))
+        #expect(await eventually { page.state.content == tracks(["b"]) })
+        root.stop()
     }
 
     @Test func releasedContentComesBackFromTheCache() {

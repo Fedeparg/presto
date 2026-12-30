@@ -91,8 +91,15 @@ final class RootModel {
         }
     }
 
-    /// Vuelve a pedir la página que se ve, sin quitar lo que enseña.
-    func reloadPage() { page(for: navigation.current).retry() }
+    /// ⌘R: vuelve a pedir lo que se ve, sin quitarlo mientras llega. En Buscar con texto escrito, eso
+    /// no es la página de categorías, que está debajo.
+    func reloadPage() {
+        if navigation.current.route == .search, search.source != nil, search.mode != .landing {
+            search.reload()
+        } else {
+            page(for: navigation.current).reload()
+        }
+    }
 
     func toggleQueue() {
         if !isQueueVisible, isLyricsVisible { toggleLyrics() }

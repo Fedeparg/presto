@@ -80,6 +80,20 @@ final class LibraryRouteLoader: RouteLoading {
         if state == nil { currentFallback().prefetch() } else { checkPlaylist() }
     }
 
+    /// Lo que hay aquí ya es lo último guardado: recargar es preguntar a Apple si ha cambiado. Si es
+    /// así, llega por `libraryChanged`.
+    func reload() {
+        readFirstIfNeeded()
+        guard state != nil else { return currentFallback().reload() }
+        readAll()
+        if page.playlistID == nil {
+            library.syncSoon()
+        } else {
+            playlistCheckedAt = nil
+            checkPlaylist()
+        }
+    }
+
     func cancel() {
         reading?.cancel()
         reading = nil
