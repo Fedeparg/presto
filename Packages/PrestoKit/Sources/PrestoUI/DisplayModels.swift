@@ -173,12 +173,53 @@ public struct ArtistHeader: Hashable, Sendable {
     public var artwork: ArtworkSpec?
     /// Lo que suena con el botón de reproducir: lo primero que llegue a sonar. Vacío, no hay botón.
     public var playables: [MediaCard]
+    /// Lo primero que se ve bajo la cabecera. `nil`: ni lanzamiento ni canciones.
+    public var highlights: ArtistHighlights?
 
-    public init(id: String? = nil, name: String, artwork: ArtworkSpec? = nil, playables: [MediaCard] = []) {
+    public init(id: String? = nil, name: String, artwork: ArtworkSpec? = nil, playables: [MediaCard] = [], highlights: ArtistHighlights? = nil) {
         self.id = id
         self.name = name
         self.artwork = artwork
         self.playables = playables
+        self.highlights = highlights
+    }
+}
+
+/// Primer bloque de la página de un artista: un lanzamiento destacado y sus canciones más populares.
+public struct ArtistHighlights: Hashable, Sendable {
+    public struct Release: Hashable, Sendable {
+        /// «Último lanzamiento», «Playlist destacada»…
+        public var heading: String
+        /// El álbum o la playlist: título, carátula y adónde lleva.
+        public var card: MediaCard
+        /// Fecha de salida, ya escrita.
+        public var date: String?
+        /// «16 canciones», o la frase que describe una playlist.
+        public var detail: String?
+
+        public init(heading: String, card: MediaCard, date: String? = nil, detail: String? = nil) {
+            self.heading = heading
+            self.card = card
+            self.date = date
+            self.detail = detail
+        }
+    }
+
+    public var release: Release?
+    /// Título de las canciones.
+    public var title: String
+    public var songs: [TrackRow]
+    /// Segunda línea de cada canción, «Lover · 2019». Tantas como canciones.
+    public var details: [String]
+    /// La lista entera, si hay más.
+    public var seeAll: Route?
+
+    public init(release: Release? = nil, title: String, songs: [TrackRow], details: [String], seeAll: Route? = nil) {
+        self.release = release
+        self.title = title
+        self.songs = songs
+        self.details = details
+        self.seeAll = seeAll
     }
 }
 

@@ -296,20 +296,23 @@ extension APIRequest where Response == Page<Artist> {
         Self(path: APIPath.catalog("artists", id), parameters: query(["views": list(views)]))
     }
 
-    /// Página de un artista con lo justo para pintarla: foto ancha, hasta 10 elementos por vista y lo
-    /// que suena con su botón de reproducir.
+    /// Página de un artista con lo justo para pintarla: foto ancha, hasta 10 elementos por vista (24
+    /// canciones populares, las que enseña la web de Apple) y lo que suena con su botón de reproducir.
     public static func catalogArtistPage(
         id: String,
         views: [String] = [
-            ViewName.topSongs, ViewName.latestRelease, ViewName.fullAlbums, ViewName.singles,
+            ViewName.featuredRelease, ViewName.latestRelease, ViewName.topSongs, ViewName.fullAlbums, ViewName.singles,
             ViewName.playlists, ViewName.topMusicVideos, ViewName.appearsOnAlbums, ViewName.similarArtists,
         ]
     ) -> Self {
         let own = query([
             "views": list(views), "include": "default-playable-content,station", "extend": "editorialArtwork",
-            "fields[artists]": "name,artwork,url,genreNames,editorialArtwork",
+            "fields[artists]": "name,artwork,url,genreNames,editorialArtwork", "limit[\(ViewName.topSongs)]": "24",
         ])
-        return Self(path: APIPath.catalog("artists", id), parameters: merge(web, withoutExtras, FieldSet.cards, own))
+        var fields = FieldSet.cards
+        // Lo que se dice del lanzamiento destacado y el año de cada canción.
+        for (type, extra) in [("albums", ",trackCount"), ("playlists", ",description"), ("songs", ",releaseDate")] { fields["fields[\(type)]", default: ""] += extra }
+        return Self(path: APIPath.catalog("artists", id), parameters: merge(web, withoutExtras, fields, own))
     }
 
     /// Artista del catálogo que corresponde a uno de la biblioteca.

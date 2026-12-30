@@ -13,7 +13,86 @@ enum PagesSelfTest {
         await favorites(source: source)
         await artistLink()
         await severalArtists()
+        await highlights(source: source)
     }
+
+    // MARK: Lo destacado de un artista
+
+    /// Las canciones populares a la vista, de arriba abajo y de izquierda a derecha.
+    private static func topSongs() -> [AccessibleElement] {
+        find { $0.role == "AXButton" && $0.label.contains(", ") && $0.actions.count > 1 && $0.frame.height == 54 }
+    }
+
+    private static func center(_ element: AccessibleElement) -> CGPoint {
+        CGPoint(x: element.frame.midX - SelfTest.window.frame.minX, y: SelfTest.window.frame.maxY - element.frame.midY)
+    }
+
+    private static func highlights(source: PreviewSource) async {
+        let route = Route.artist(id: "4", library: false)
+        UIAutomation.open(route)
+        await SelfTest.pause(1200)
+        guard case .artist(let header, _)? = source.cachedState(for: route)?.content, let all = header.highlights?.songs else { return SelfTest.check("el artista tiene canciones populares", false) }
+        SelfTest.shot("artista-destacado")
+        let songs = topSongs()
+        songs.prefix(2).forEach { print("    " + $0.description) }
+        SelfTest.check("las canciones populares van en columnas de tres (\(songs.count) montadas de \(all.count))", songs.count >= 6 && songs[0].frame.minX == songs[2].frame.minX && songs[3].frame.minX > songs[0].frame.minX && songs[3].frame.minY == songs[0].frame.minY)
+        let release = find { $0.role == "AXButton" && $0.label.hasSuffix(" 2026, 16 canciones") }
+        release.forEach { print("    " + $0.description) }
+        SelfTest.check("el lanzamiento es un solo elemento, con su fecha y su título", release.count == 1)
+        guard let first = songs.first else { return }
+
+        let spot = center(first), played = source.played.count
+        await doubleClick(x: spot.x, y: spot.y, gap: 150)
+        await SelfTest.pause(700)
+        SelfTest.check("doble clic en una popular la reproduce una vez, con las demás en la cola", source.played.count == played + 1 && source.played.last == all[0].id && PreviewPlayer.shared.model.queue.upcoming.count >= 15)
+        arrow(NSRightArrowFunctionKey, 124)
+        arrow(NSDownArrowFunctionKey, 125)
+        SelfTest.key("\r", code: 36)
+        await SelfTest.pause(200)
+        SelfTest.check("flecha derecha, flecha abajo e Intro reproducen la quinta", source.played.last == all[4].id)
+        await SelfTest.pause(400)
+        SelfTest.shot("artista-popular-elegida")
+        for _ in 0..<4 { arrow(NSRightArrowFunctionKey, 124); await SelfTest.pause(450) }
+        await SelfTest.pause(700)
+        let chosen = topSongs().first(where: \.isSelected)
+        SelfTest.check("con las flechas, la elegida se queda a la vista", chosen.map { SelfTest.window.frame.contains($0.frame) } == true)
+        SelfTest.shot("artista-populares-desplazadas")
+        let title = find { $0.role == "AXHeading" && $0.label == header.highlights?.title }.first
+        print("    " + (title?.description ?? "sin título"), title?.frame ?? .zero)
+        if let title {
+            // El título acompaña al desplazamiento: se pulsa donde se ve, que es el margen de la página.
+            SelfTest.click(x: 208 + 34 + 40, y: SelfTest.window.frame.maxY - title.frame.midY)
+            await SelfTest.pause(300)
+            SelfTest.check("pulsar el título, ya desplazado, abre la lista entera (\(UIAutomation.currentRoute?.name ?? "-"))", UIAutomation.currentRoute == .shelf(id: "top-songs", title: title.label))
+            UIAutomation.goBack()
+            await SelfTest.pause(700)
+            SelfTest.shot("artista-al-volver")
+            topSongs().filter(\.isSelected).forEach { print("    " + $0.description, $0.frame, SelfTest.window.frame) }
+            SelfTest.check("al volver sigue desplazada", topSongs().contains { $0.isSelected && SelfTest.window.frame.contains($0.frame) })
+        }
+        if let star = topSongs().first, let mark = favoriteAction(star) {
+            let before = source.library.commands.count
+            star.perform(mark)
+            await SelfTest.pause(300)
+            SelfTest.check("una popular se puede marcar como favorita", source.library.commands.count == before + 1)
+        } else { SelfTest.check("una popular ofrece marcarla", false) }
+
+        for (id, columns, name) in [("sin-lanzamiento", 3, "sin lanzamiento, las canciones empiezan en el margen"), ("con-2", 1, "con dos canciones hay una columna")] {
+            UIAutomation.open(.artist(id: id, library: false))
+            await SelfTest.pause(1200)
+            SelfTest.shot("artista-\(id)")
+            let cells = topSongs(), seen = Set(cells.map(\.frame.minX)).count
+            SelfTest.check("\(name) (\(cells.count) canciones, \(seen) columnas)", columns == 1 ? cells.count == 2 && seen == 1 : seen >= columns && (cells.first?.frame.minX ?? 0) - SelfTest.window.frame.minX < 230)
+        }
+        UIAutomation.open(.artist(id: "con-playlist", library: false))
+        await SelfTest.pause(1200)
+        SelfTest.shot("artista-con-playlist")
+        find { $0.role == "AXButton" && $0.label.contains("imprescindibles") }.first?.press()
+        await SelfTest.pause(200)
+        SelfTest.check("lo destacado abre su página", UIAutomation.currentRoute == .playlist(id: "3", library: false))
+    }
+
+    private static func arrow(_ character: Int, _ code: UInt16) { SelfTest.key(String(UnicodeScalar(character)!), code: code) }
 
     private static func severalArtists() async {
         UIAutomation.open(.album(id: "9", library: false))

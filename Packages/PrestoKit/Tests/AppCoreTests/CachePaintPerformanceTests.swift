@@ -18,7 +18,7 @@ import Testing
     func recordedPages() async throws {
         try await measure("Novedades", .browse, ["new-tiles-min"], minimum: 18)
         try await measure("Radio", .radio, ["radio-tiles-min"], minimum: 15)
-        try await measure("artista", .artist(id: "313845115", library: false), ["artist-norel"], minimum: 8)
+        try await measure("artista", .artist(id: "313845115", library: false), ["artist-norel"], minimum: 6)
         try await measure("álbum con pie", .album(id: "1848167516", library: false), ["album-norel"], minimum: 4)
         try await measure("resultados de búsqueda", .shelf(id: "search:rosalia", title: ""), ["search-final"], minimum: 6)
     }

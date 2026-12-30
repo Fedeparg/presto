@@ -22,6 +22,7 @@ struct ArtistPage: View {
                             ArtistActions(header: header).padding(.horizontal, PageLayout.margin)
                         }
                     }
+                    if let highlights = header.highlights { ArtistHighlightsView(highlights: highlights, page: page) }
                     ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
                 }
                 // La foto empieza en el borde de la ventana, por debajo de la barra de herramientas.

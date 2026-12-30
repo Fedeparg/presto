@@ -87,6 +87,8 @@ struct TrackRowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if style.artistColumn { column(track.artist, isSelected) }
                 if style.albumColumn { column(track.album ?? "", isSelected) }
+                // El hueco de «…», que va encima: la duración no se mueve al aparecer.
+                Color.clear.frame(width: TrackColumns.more, height: 1)
                 Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
                     .monospacedDigit()
                     .foregroundStyle(secondary(isSelected))
@@ -116,22 +118,24 @@ struct TrackRowView: View {
         }
         .contentShape(Rectangle())
         .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.selectedTrack = index } doubleTap: { root.play(track, in: page.route) }
+        .contextMenu { TrackMenu(track: track, route: page.route, root: root) }
+        .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected))
+        // Encima de la fila y no dentro: pulsarlo no la selecciona ni cuenta para el doble clic, y
+        // Control por voz y el teclado lo encuentran aunque la fila sea un solo elemento.
+        .overlay(alignment: .trailing) {
+            if isSelected || isHovering || UIAutomation.simulatesHover {
+                TrackMoreButton(track: track, route: page.route)
+                    .foregroundStyle(secondary(isSelected))
+                    .padding(.trailing, TrackColumns.inset + style.timeWidth + 12)
+            }
+        }
         .onHover { inside in
             isHovering = inside
             guard track.isPlayable else { return }
             // Con el ratón encima se deja lista: si se pulsa, suena casi al instante.
             if inside { root.source.prepare(track, in: page.route) } else { root.source.cancelPreparation(of: track) }
         }
-        .contextMenu { TrackMenu(track: track, route: page.route, root: root) }
         .padding(.horizontal, style.margin)
-        .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected))
-    }
-
-    /// Dónde se pulsa. Con la canción: si la lista cambia entre los dos clics, el segundo es en otra.
-    private struct TrackTap: Hashable {
-        let page: ObjectIdentifier
-        let index: Int
-        let id: TrackRow.ID
     }
 
     private func secondary(_ isSelected: Bool) -> AnyShapeStyle {
@@ -147,7 +151,7 @@ struct TrackRowView: View {
 /// encima, el botón de reproducir o pausar.
 ///
 /// Es una vista aparte porque es la única parte de la fila que depende del reproductor.
-private struct TrackLeadingCell: View {
+struct TrackLeadingCell: View {
     let track: TrackRow
     let index: Int
     let leading: TrackRowStyle.Leading
@@ -181,7 +185,7 @@ private struct TrackLeadingCell: View {
             .animation(.snappy, value: showsButton)
             .animation(.snappy, value: mark != nil)
         case .artwork:
-            ArtworkView(track.artwork, side: TrackColumns.artwork, cornerRadius: 4)
+            ArtworkView(track.artwork, side: width, cornerRadius: 4)
                 .allowsHitTesting(false)
                 .overlay {
                     ZStack {
@@ -214,7 +218,40 @@ private struct TrackLeadingCell: View {
     }
 }
 
-private struct TrackMenu: View {
+/// Dónde se pulsa. Con la canción: si la lista cambia entre los dos clics, el segundo es en otra.
+struct TrackTap: Hashable {
+    let page: ObjectIdentifier
+    let index: Int
+    let id: TrackRow.ID
+}
+
+/// «…»: el menú contextual de una canción con un clic normal.
+struct TrackMoreButton: View {
+    let track: TrackRow
+    let route: Route
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
+        let _ = BodyCount.add("TrackMoreButton")
+        Menu { TrackMenu(track: track, route: route, root: root) } label: {
+            Label(L10n.more.text, systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+                .font(.body)
+                .frame(width: TrackColumns.more, height: 24)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(L10n.more.text)
+        .accessibilityLabel(L10n.more.text)
+    }
+}
+
+/// Órdenes de una canción: lo mismo con el clic derecho que con «…».
+struct TrackMenu: View {
     let track: TrackRow
     let route: Route
     let root: RootModel
@@ -242,6 +279,7 @@ enum TrackColumns {
     static let number: CGFloat = 24
     static let artwork: CGFloat = 34
     static let time: CGFloat = 52
+    static let more: CGFloat = 24
 }
 
 struct TrackColumnHeader: View {
@@ -253,6 +291,7 @@ struct TrackColumnHeader: View {
             title(.columnTitle)
             if style.artistColumn { title(.columnArtist) }
             if style.albumColumn { title(.columnAlbum) }
+            Color.clear.frame(width: TrackColumns.more, height: 1)
             Text(verbatim: L10n.columnTime.text).frame(width: style.timeWidth, alignment: .trailing)
         }
         .font(.subheadline.weight(.medium))
@@ -270,9 +309,35 @@ struct TrackColumnHeader: View {
     }
 }
 
+/// Adónde lleva cada flecha.
+enum TrackStep {
+    /// `nil` si no hay nada que elegir. En los bordes se queda donde está.
+    ///
+    /// - Parameter rows: canciones de cada columna; se llenan de arriba abajo. `nil`: una sola lista.
+    static func next(from current: Int?, _ direction: MoveCommandDirection, count: Int, rows: Int?) -> Int? {
+        guard count > 0 else { return nil }
+        guard let current else { return 0 }
+        let isFirst = rows.map { current % $0 == 0 } ?? false, isLast = rows.map { current % $0 == $0 - 1 } ?? false
+        switch direction {
+        case .down: return isLast ? current : min(current + 1, count - 1)
+        case .up: return isFirst ? current : max(current - 1, 0)
+        case .right:
+            // La última columna puede ser más corta: se va a su última canción.
+            guard let rows, current / rows < (count - 1) / rows else { return current }
+            return min(current + rows, count - 1)
+        case .left:
+            guard let rows, current >= rows else { return current }
+            return current - rows
+        @unknown default: return current
+        }
+    }
+}
+
 /// Teclado en una lista de canciones: flechas para moverse, Intro para reproducir.
 struct TrackKeyboard: ViewModifier {
     let page: PageModel
+    /// Canciones de cada columna, si están en columnas: entonces también valen las flechas laterales.
+    var rows: Int?
     let scrollTo: (Int) -> Void
 
     @Environment(RootModel.self) private var root
@@ -284,8 +349,10 @@ struct TrackKeyboard: ViewModifier {
             .focused($isFocused)
             // Con una fila seleccionada, el foco se ve en ella; sin ninguna, en el marco del sistema.
             .focusEffectDisabled(page.selectedTrack != nil)
-            .onKeyPress(.downArrow) { move(1) }
-            .onKeyPress(.upArrow) { move(-1) }
+            .onKeyPress(.downArrow) { move(.down) }
+            .onKeyPress(.upArrow) { move(.up) }
+            .onKeyPress(.rightArrow) { rows == nil ? .ignored : move(.right) }
+            .onKeyPress(.leftArrow) { rows == nil ? .ignored : move(.left) }
             .onKeyPress(.return) {
                 let tracks = page.state.content?.tracks ?? []
                 guard let index = page.selectedTrack, tracks.indices.contains(index) else { return .ignored }
@@ -297,10 +364,8 @@ struct TrackKeyboard: ViewModifier {
             }
     }
 
-    private func move(_ step: Int) -> KeyPress.Result {
-        let count = page.state.content?.tracks.count ?? 0
-        guard count > 0 else { return .ignored }
-        let next = page.selectedTrack.map { min(max($0 + step, 0), count - 1) } ?? 0
+    private func move(_ direction: MoveCommandDirection) -> KeyPress.Result {
+        guard let next = TrackStep.next(from: page.selectedTrack, direction, count: page.state.content?.tracks.count ?? 0, rows: rows) else { return .ignored }
         page.selectedTrack = next
         scrollTo(next)
         return .handled

@@ -80,6 +80,8 @@ public enum ViewName {
     // Artista
     public static let topSongs = "top-songs"
     public static let latestRelease = "latest-release"
+    /// Lo que Apple prefiere destacar en lugar del último lanzamiento: un álbum o una playlist.
+    public static let featuredRelease = "featured-release"
     public static let fullAlbums = "full-albums"
     public static let singles = "singles"
     public static let playlists = "playlists"

@@ -44,7 +44,8 @@ struct LiveCatalogTests {
 
         // «Ver todo» de cada clase de página, un programa de radio y los enlaces de la búsqueda.
         var routes = [browse.shelves.first { $0.seeAll != nil }?.seeAll, radio.shelves.last?.items.first?.route]
-        routes += [ViewName.topSongs, ViewName.similarArtists].map { id in artist.shelves.first { $0.id == id }?.seeAll }
+        guard case .artist(let header, _) = artist else { throw CocoaError(.coderInvalidValue) }
+        routes += [header.highlights?.seeAll, artist.shelves.first { $0.id == ViewName.similarArtists }?.seeAll]
         routes += [album, playlist].map { $0.shelves.last { $0.seeAll != nil }?.seeAll }
         routes += ["songs", "albums"].map { id in results.shelves.first { $0.id == id }?.seeAll }
         routes += [landing.cards.first?.route, landing.cards.first { $0.title == "Charts" }?.route]

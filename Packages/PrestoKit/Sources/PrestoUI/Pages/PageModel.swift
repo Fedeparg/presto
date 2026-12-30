@@ -152,7 +152,7 @@ extension PageContent {
         case .grid(_, let cards): cards.count
         case .tracks(_, let tracks): tracks.count
         case .detail(_, let tracks, let more): tracks.count + more.reduce(0) { $0 + $1.items.count }
-        case .artist(_, let shelves): shelves.reduce(0) { $0 + $1.items.count }
+        case .artist(let header, let shelves): shelves.reduce(header.highlights?.songs.count ?? 0) { $0 + $1.items.count }
         case .placeholder: 0
         }
     }
@@ -160,6 +160,7 @@ extension PageContent {
     var tracks: [TrackRow] {
         switch self {
         case .tracks(_, let tracks), .detail(_, let tracks, _): tracks
+        case .artist(let header, _): header.highlights?.songs ?? []
         default: []
         }
     }

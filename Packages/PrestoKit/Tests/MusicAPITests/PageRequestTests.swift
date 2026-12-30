@@ -95,7 +95,7 @@ import Testing
         #expect(path == "/v1/catalog/{storefront}/artists/313845115")
         #expect(own == [
             "platform": "web", "omit[resource]": "autos", "extend": "editorialArtwork", "include": "default-playable-content,station",
-            "views": "appears-on-albums,full-albums,latest-release,playlists,similar-artists,singles,top-music-videos,top-songs",
+            "limit[top-songs]": "24", "views": "appears-on-albums,featured-release,full-albums,latest-release,playlists,similar-artists,singles,top-music-videos,top-songs",
         ])
         #expect(fields == cards.union(["artists"]))
         #expect(request["fields[artists]"] == "artwork,editorialArtwork,genreNames,name,url")

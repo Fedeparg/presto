@@ -113,6 +113,7 @@ final class PreviewSource: PageSource {
         case .tracks(_, let tracks): (tracks.filter(\.isPlayable), nil)
         case .detail(let header, let tracks, _): (tracks.filter(\.isPlayable), header)
         case .shelves(_, let shelves): (shelves.filter { $0.id == "songs" }.flatMap(\.items).compactMap { if case .track(let row) = $0.playable { row } else { nil } }, nil)
+        case .artist(let header, _): (header.highlights?.songs.filter(\.isPlayable) ?? [], nil)
         default: ([], nil)
         }
     }
@@ -135,6 +136,7 @@ final class PreviewSource: PageSource {
         case .shelf(let id, let title) where id.hasPrefix(PreviewSearch.librarySearchPrefix):
             .tracks(title: title, PreviewSearch.shared.librarySongs(String(id.dropFirst(PreviewSearch.librarySearchPrefix.count))))
         case .shelf(let id, _) where id.hasPrefix("search:"): PreviewData.searchResults(String(id.dropFirst("search:".count)))
+        case .shelf("top-songs", let title): .tracks(title: title, (0..<100).map { PreviewData.track(700 + $0 * 9) })
         case .shelf(let id, let title): .grid(title: title, (0..<40).map { PreviewData.album((Int(id) ?? 0) * 31 + $0) })
         }
     }

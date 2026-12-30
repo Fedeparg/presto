@@ -135,11 +135,29 @@ enum PreviewData {
         }
     }
 
+    /// Un lanzamiento y 24 canciones. `sin-lanzamiento`: solo canciones; `con-playlist`: lo destacado es
+    /// una playlist; `con-2`: dos canciones; `sin-foto`: ni una cosa ni la otra.
+    private static func highlights(_ id: String, _ index: Int) -> ArtistHighlights? {
+        guard id != "sin-foto" else { return nil }
+        let songs = (0..<(id == "con-2" ? 2 : 24)).map { track(700 + index * 30 + $0 * 9, artist: artist(index)) }
+        let release: ArtistHighlights.Release? = switch id {
+        case "sin-lanzamiento": nil
+        case "con-playlist":
+            .init(heading: "Playlist destacada", card: MediaCard(id: "pl.3", title: "\(artist(index)): imprescindibles", artwork: artwork(44), route: .playlist(id: "3", library: false)), detail: "Una selección inventada con lo mejor de una carrera que nunca existió.")
+        default:
+            .init(heading: "Último lanzamiento", card: album(90 + index), date: "24 sept 2026", detail: "16 canciones")
+        }
+        return ArtistHighlights(
+            release: release, title: "Canciones más populares", songs: songs, details: songs.enumerated().map { "\($1.album ?? "") · \(2026 - $0)" },
+            seeAll: songs.count < 24 ? nil : .shelf(id: "top-songs", title: "Canciones más populares")
+        )
+    }
+
     static func artistPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
         let (path, hex) = covers[(index * 7 + 3) % covers.count]
         let photo = ArtworkSpec(urlTemplate: "https://is1-ssl.mzstatic.com/image/thumb/\(path)/{w}x{h}sr.{f}", width: 3000, height: 3000, backgroundHex: hex)
-        return .artist(ArtistHeader(id: id, name: artist(index), artwork: id == "sin-foto" ? nil : photo, playables: [artistPlayable(id, index)]), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
+        return .artist(ArtistHeader(id: id, name: artist(index), artwork: id == "sin-foto" ? nil : photo, playables: [artistPlayable(id, index)], highlights: highlights(id, index)), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
     }
 
     // MARK: Barra lateral

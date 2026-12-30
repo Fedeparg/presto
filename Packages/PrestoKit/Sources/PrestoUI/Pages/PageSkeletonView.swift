@@ -53,8 +53,52 @@ struct PageSkeletonView: View {
         VStack(alignment: .leading, spacing: 26) {
             Rectangle().fill(.quaternary)
                 .frame(height: ArtistHero.height(width: layout.width) - ArtistHero.toolbarHeight)
+            highlights
             ForEach(0..<2, id: \.self) { _ in shelf(isLarge: false) }
         }
+    }
+
+    /// El último lanzamiento y las canciones populares, colocados como en `ArtistHighlightsView`.
+    private var highlights: some View {
+        let sizes = ArtistHighlightsLayout(width: layout.width, textScale: textScale)
+        let release = VStack(alignment: .leading, spacing: ArtistHighlightsLayout.titleGap) {
+            SkeletonBar(width: 130, height: 13).frame(height: sizes.titleHeight)
+            HStack(spacing: 16) {
+                SkeletonBlock(width: ArtistHighlightsLayout.releaseSide, height: ArtistHighlightsLayout.releaseSide, cornerRadius: 8)
+                VStack(alignment: .leading, spacing: 8) {
+                    SkeletonBar(width: 70, height: 10)
+                    SkeletonBar(width: 120, height: 13)
+                    SkeletonBar(width: 80, height: 11)
+                }
+            }
+        }
+        let songs = VStack(alignment: .leading, spacing: ArtistHighlightsLayout.titleGap) {
+            SkeletonBar(width: 170, height: 13).frame(height: sizes.titleHeight)
+            HStack(spacing: ArtistHighlightsLayout.gap) {
+                ForEach(0..<max(1, sizes.columns - 1), id: \.self) { _ in
+                    VStack(spacing: 0) {
+                        ForEach(0..<ArtistHighlightsLayout.rows, id: \.self) { row in
+                            HStack(spacing: 12) {
+                                SkeletonBlock(width: ArtistHighlightsLayout.songSide, height: ArtistHighlightsLayout.songSide, cornerRadius: 4)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    SkeletonBar(width: [150, 110, 170][row % 3], height: 11)
+                                    SkeletonBar(width: [90, 130, 100][row % 3], height: 10)
+                                }
+                            }
+                            .frame(width: sizes.columnWidth, height: sizes.rowHeight, alignment: .leading)
+                        }
+                    }
+                }
+            }
+        }
+        return Group {
+            if sizes.isStacked {
+                VStack(alignment: .leading, spacing: 22) { release; songs }
+            } else {
+                HStack(alignment: .top, spacing: ArtistHighlightsLayout.gap) { release.frame(width: sizes.columnWidth, alignment: .leading); songs }
+            }
+        }
+        .padding(.horizontal, PageLayout.margin)
     }
 
     private var shelves: some View {

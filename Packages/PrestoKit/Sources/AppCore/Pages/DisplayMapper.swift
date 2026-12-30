@@ -155,7 +155,7 @@ enum DisplayMapper {
         let copyright = album.copyright ?? catalog?.copyright
         // El copyright casi siempre nombra ya al sello.
         let label = (album.recordLabel ?? catalog?.recordLabel).flatMap { copyright?.localizedCaseInsensitiveContains($0) == true ? nil : $0 }
-        return [(album.releaseDate ?? catalog?.releaseDate).flatMap(Strings.releaseDate), tracks, copyright, label]
+        return [(album.releaseDate ?? catalog?.releaseDate).flatMap { Strings.releaseDate($0) }, tracks, copyright, label]
             .compactMap(\.self)
             .joined(separator: "\n")
     }

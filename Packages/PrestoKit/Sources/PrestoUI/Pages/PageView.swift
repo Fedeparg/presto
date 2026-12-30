@@ -101,7 +101,10 @@ enum ArtworkForecast {
             for track in tracks.prefix(limit / 2) { add(track.artwork, TrackColumns.artwork) }
             add(more)
         // La foto se ve desde el primer momento: solo hace falta adelantar las filas.
-        case .artist(_, let shelves): add(shelves)
+        case .artist(let header, let shelves):
+            add(header.highlights?.release?.card.artwork, ArtistHighlightsLayout.releaseSide)
+            for track in header.highlights?.songs ?? [] { add(track.artwork, ArtistHighlightsLayout.songSide) }
+            add(shelves)
         case .placeholder: break
         }
         return requests

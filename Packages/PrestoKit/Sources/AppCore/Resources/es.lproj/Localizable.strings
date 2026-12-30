@@ -11,6 +11,9 @@
 
 "placeholder.later" = "Esta sección llega en una fase posterior.";
 
+"artist.topSongs" = "Canciones más populares";
+"artist.upcomingRelease" = "Próximo lanzamiento";
+
 "shelf.ownStations" = "Tus emisoras";
 
 "search.topResults" = "Mejores resultados";
