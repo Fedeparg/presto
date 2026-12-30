@@ -1,0 +1,296 @@
+import Lyrics
+import SwiftUI
+
+/// Tamaño de la letra según dónde se enseñe.
+struct LyricsStyle: Equatable {
+    var fontSize: CGFloat
+    var spacing: CGFloat
+    var margin: CGFloat
+    /// Altura, de 0 a 1, a la que queda la línea que suena.
+    var anchor: CGFloat
+
+    static let panel = LyricsStyle(fontSize: 22, spacing: 22, margin: 18, anchor: 0.22)
+    static let fullScreen = LyricsStyle(fontSize: 32, spacing: 34, margin: 24, anchor: 0.3)
+
+    static let dimmed = 0.32
+}
+
+/// La letra de lo que suena, en el estado en que esté: la comparten el panel y la pantalla completa.
+struct LyricsContent: View {
+    let player: PlayerBarModel
+    let root: RootModel
+    let style: LyricsStyle
+
+    var body: some View {
+        let _ = BodyCount.add("LyricsContent")
+        let model = player.lyrics
+        // Al cambiar de canción puede pasar un instante con la letra de la anterior.
+        let state: LyricsState = model.entryID == player.nowPlaying?.id ? model.state : .loading
+        Group {
+            switch state {
+            case .loading: LyricsLoading()
+            case .unavailable: LyricsMessage(text: L10n.lyricsUnavailable.text)
+            case .failed:
+                LyricsMessage(text: L10n.lyricsFailed.text) {
+                    Button(L10n.retry.text) { player.actions.showLyrics?() }
+                }
+            case .ready(let lyrics):
+                LyricsScroller(player: player, root: root, lyrics: lyrics, style: style)
+                    // Otra canción empieza con su propio scroll.
+                    .id(model.entryID)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: model.entryID, initial: true) { root.lyricsAppeared(state) }
+        .onChange(of: state.isReady) { root.lyricsAppeared(state) }
+    }
+}
+
+extension LyricsState {
+    var isReady: Bool {
+        if case .ready = self { true } else { false }
+    }
+
+    var isLoading: Bool {
+        if case .loading = self { true } else { false }
+    }
+}
+
+/// Solo enseña el indicador si la espera se nota.
+private struct LyricsLoading: View {
+    @State private var isSlow = false
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            if isSlow { ProgressView().controlSize(.small) }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(250))
+            if !Task.isCancelled { isSlow = true }
+        }
+        .accessibilityLabel(L10n.loading.text)
+    }
+}
+
+private struct LyricsMessage<Actions: View>: View {
+    let text: String
+    @ViewBuilder var actions: Actions
+
+    init(text: String, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+        self.text = text
+        self.actions = actions()
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(verbatim: text).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            actions
+        }
+        .padding(20)
+    }
+}
+
+/// Las líneas y su scroll. El seguidor vive lo que la letra de una canción esté a la vista.
+private struct LyricsScroller: View {
+    let player: PlayerBarModel
+    let root: RootModel
+    let style: LyricsStyle
+    @State private var follower: LyricsFollower
+
+    init(player: PlayerBarModel, root: RootModel, lyrics: Lyrics, style: LyricsStyle) {
+        self.player = player
+        self.root = root
+        self.style = style
+        _follower = State(initialValue: LyricsFollower(lyrics: lyrics, clock: player.nowPlaying?.clock))
+    }
+
+    var body: some View {
+        let _ = BodyCount.add("LyricsScroller")
+        let isSynced = follower.lyrics.timing != .unsynced
+        GeometryReader { proxy in
+            ScrollViewReader { scroller in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: style.spacing) {
+                        ForEach(follower.lyrics.lines) { line in
+                            LyricRow(line: line, follower: follower, style: style, canSeek: isSynced && player.actions.seek != nil) {
+                                seek(to: line.index)
+                            }
+                        }
+                        if !follower.lyrics.songwriters.isEmpty {
+                            Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and))))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, style.margin)
+                }
+                .scrollIndicators(.never)
+                // Abajo sobra sitio para que la última línea pueda subir hasta donde se lee.
+                .contentMargins(.top, 24, for: .scrollContent)
+                .contentMargins(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : PageLayout.playerClearance, for: .scrollContent)
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { follower.userScrolled() }
+                }
+                .background { ScrollWheelSensor { follower.userScrolled() } }
+                .onChange(of: follower.scrollRequest) { _, request in
+                    guard let request else { return }
+                    let anchor = UnitPoint(x: 0, y: style.anchor)
+                    if request.isAnimated {
+                        withAnimation(.smooth(duration: 0.45)) { scroller.scrollTo(request.line, anchor: anchor) }
+                    } else {
+                        scroller.scrollTo(request.line, anchor: anchor)
+                    }
+                }
+                .onAppear { follower.appeared() }
+            }
+        }
+        .onChange(of: player.nowPlaying?.clock, initial: true) { update() }
+        .onChange(of: root.isWindowVisible) { update() }
+        .onDisappear { follower.stop() }
+    }
+
+    private func update() {
+        guard let clock = player.nowPlaying?.clock else { return }
+        follower.update(clock: clock, isVisible: root.isWindowVisible)
+    }
+
+    private func seek(to line: Int) {
+        guard let start = follower.start(ofLine: line), let duration = player.nowPlaying?.clock.duration else { return }
+        follower.jump(to: line)
+        // Un milisegundo dentro de la línea: el redondeo no puede dejarla en la anterior.
+        player.seek(to: (start + 0.001) / duration)
+    }
+}
+
+/// Una línea, con la pausa instrumental que la preceda y la separación de estrofa.
+private struct LyricRow: View {
+    let line: Lyrics.Line
+    let follower: LyricsFollower
+    let style: LyricsStyle
+    let canSeek: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let _ = BodyCount.add("LyricRow")
+        let isSynced = follower.lyrics.timing != .unsynced
+        let isActive = !isSynced || follower.highlighted.contains(line.index)
+        let alignment: HorizontalAlignment = line.voice == .second ? .trailing : .leading
+        VStack(alignment: alignment, spacing: style.spacing) {
+            if follower.interludes.contains(line.index) {
+                InterludeDots(isActive: follower.interlude == line.index, size: style.fontSize / 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            VStack(alignment: alignment, spacing: 4) {
+                if !line.main.text.isEmpty { text(line.main, isActive: isActive, isBackground: false) }
+                if let background = line.background { text(background, isActive: isActive, isBackground: true) }
+            }
+            .multilineTextAlignment(line.voice == .second ? .trailing : .leading)
+            .frame(maxWidth: .infinity, alignment: line.voice == .second ? .trailing : .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { if canSeek { action() } }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(canSeek ? .isButton : [])
+            .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
+            .accessibilityAction { if canSeek { action() } }
+        }
+        // Las estrofas se separan algo más que las líneas.
+        .padding(.top, startsSection ? style.spacing * 0.6 : 0)
+        .animation(.easeOut(duration: 0.2), value: isActive)
+    }
+
+    private var startsSection: Bool {
+        line.index > 0 && follower.lyrics.lines[line.index - 1].section != line.section
+    }
+
+    @ViewBuilder private func text(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool) -> some View {
+        let size = isBackground ? style.fontSize * 0.68 : style.fontSize
+        Group {
+            if isActive, follower.lyrics.timing == .word, !part.syllables.isEmpty {
+                SungText(part: part, follower: follower, line: line.index, isBackground: isBackground)
+            } else {
+                Text(verbatim: part.text).foregroundStyle(.primary.opacity(isActive ? 1 : LyricsStyle.dimmed))
+            }
+        }
+        .font(.system(size: size, weight: .bold))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Texto de una línea activa, con lo ya cantado resaltado. Es lo único que se repinta en cada sílaba.
+private struct SungText: View {
+    let part: Lyrics.Part
+    let follower: LyricsFollower
+    let line: Int
+    let isBackground: Bool
+
+    var body: some View {
+        let _ = BodyCount.add("SungText")
+        let sung = follower.sung[line]
+        Text(Self.attributed(part, through: (isBackground ? sung?.background : sung?.main) ?? -1))
+    }
+
+    static func attributed(_ part: Lyrics.Part, through syllable: Int) -> AttributedString {
+        let text = part.text
+        let syllables = part.syllables
+        let end = syllable < 0 ? text.startIndex : syllable >= syllables.count - 1 ? text.endIndex : syllables[syllable].range(in: text).upperBound
+        var result = AttributedString(text[..<end])
+        result.foregroundColor = .primary
+        var rest = AttributedString(text[end...])
+        rest.foregroundColor = .primary.opacity(LyricsStyle.dimmed)
+        result.append(rest)
+        return result
+    }
+}
+
+/// Tres puntos mientras no canta nadie, como en Música.
+private struct InterludeDots: View {
+    let isActive: Bool
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: size * 0.8) {
+            ForEach(0..<3, id: \.self) { _ in Circle().frame(width: size, height: size) }
+        }
+        .foregroundStyle(.primary.opacity(isActive ? 1 : LyricsStyle.dimmed))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Avisa de la rueda y del trackpad sobre su zona. SwiftUI no dice si un scroll es del usuario
+/// cuando viene de una rueda.
+private struct ScrollWheelSensor: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> SensorView { SensorView() }
+
+    func updateNSView(_ view: SensorView, context: Context) { view.action = action }
+
+    static func dismantleNSView(_ view: SensorView, coordinator: ()) { view.stop() }
+
+    final class SensorView: NSView {
+        var action: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                MainActor.assumeIsolated {
+                    if let self, event.window === self.window, self.bounds.contains(self.convert(event.locationInWindow, from: nil)) {
+                        self.action?()
+                    }
+                }
+                return event
+            }
+        }
+
+        func stop() {
+            monitor.map(NSEvent.removeMonitor)
+            monitor = nil
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}

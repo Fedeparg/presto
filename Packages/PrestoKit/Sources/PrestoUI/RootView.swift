@@ -68,6 +68,7 @@ private struct PlayerOverlay: View {
         GeometryReader { proxy in
             ZStack(alignment: .bottom) {
                 QueuePanelOverlay(player: player, root: root).frame(maxWidth: .infinity, alignment: .trailing)
+                LyricsPanelOverlay(player: player, root: root).frame(maxWidth: .infinity, alignment: .trailing)
                 PlayerBarOverlay(player: player, root: root, width: proxy.size.width)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

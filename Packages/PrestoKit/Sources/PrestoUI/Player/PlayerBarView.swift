@@ -18,7 +18,7 @@ struct PlayerBarOverlay: View {
                 .frame(maxWidth: Self.maximumWidth)
                 .padding(.horizontal, 24)
                 .padding(.bottom, Self.bottomMargin)
-                .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: root.isQueueVisible))
+                .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: root.isQueueVisible || root.isLyricsVisible))
         }
     }
 
@@ -110,7 +110,7 @@ private struct PanelControls: View {
         let _ = BodyCount.add("PanelControls")
         let actions = player.actions
         HStack(spacing: 6) {
-            PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, action: actions.showLyrics)
+            PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, isOn: root.isLyricsVisible, action: actions.showLyrics == nil ? nil : root.toggleLyrics)
             PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, action: root.toggleQueue)
             PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: actions.showOutput)
             VolumeControl(player: player, root: root)

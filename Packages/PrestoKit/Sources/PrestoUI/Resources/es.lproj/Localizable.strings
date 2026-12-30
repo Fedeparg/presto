@@ -59,3 +59,9 @@
 "debug.audio" = "Proceso de audio";
 "debug.total" = "Total";
 "debug.noSamples" = "Aún no hay medidas";
+
+"lyrics.unavailable" = "Sin letra";
+"lyrics.failed" = "No se ha podido cargar la letra";
+"lyrics.writtenBy" = "Escrita por %@";
+"lyrics.fullScreen" = "Ver a pantalla completa";
+"lyrics.closeFullScreen" = "Cerrar la pantalla completa";

@@ -29,6 +29,13 @@ public enum UIAutomation {
     /// Como pulsar el altavoz.
     public static func toggleVolume() { root?.isVolumeExpanded.toggle() }
 
+    /// Como pulsar el botón de la letra.
+    public static func toggleLyrics() { root?.toggleLyrics() }
+    /// Como pulsar el botón de pantalla completa de la letra, o cerrarla.
+    public static func toggleLyricsFullScreen() { root?.toggleLyricsFullScreen() }
+
+    public static var isLyricsVisible: Bool { root?.isLyricsVisible == true }
+    public static var isLyricsFullScreen: Bool { root?.isLyricsFullScreen == true }
     public static var isQueueVisible: Bool { root?.isQueueVisible == true }
     /// Si la ventana se ve. Con la pantalla bloqueada el sistema dice que no; ponerlo a mano
     /// permite probar lo que solo avanza con la ventana a la vista.

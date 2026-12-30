@@ -12,6 +12,11 @@ final class RootModel {
     /// El panel está creado, se vea o no.
     private(set) var isQueueLoaded = false
     var isVolumeExpanded = false
+    /// La letra en el panel lateral. Excluyente con la cola.
+    private(set) var isLyricsVisible = false
+    /// La letra a pantalla completa, por encima de toda la ventana.
+    private(set) var isLyricsFullScreen = false
+    @ObservationIgnored private var lyricsPaint: Metrics.Interval?
     /// Con la ventana tapada, minimizada o la pantalla bloqueada, nada avanza solo.
     var isWindowVisible = true
 
@@ -71,6 +76,7 @@ final class RootModel {
     }
 
     func toggleQueue() {
+        if !isQueueVisible, isLyricsVisible { toggleLyrics() }
         if !isQueueVisible { queuePaint = Metrics.begin("queue.paint", "\(player?.queue.upcoming.count ?? 0)") }
         isQueueVisible.toggle()
         queueUnload?.cancel()
@@ -92,6 +98,36 @@ final class RootModel {
         }
     }
 
+    // MARK: Letra
+
+    func toggleLyrics() {
+        if !isLyricsVisible {
+            if isQueueVisible { toggleQueue() }
+            lyricsPaint = Metrics.begin("lyrics.paint")
+        }
+        isLyricsVisible.toggle()
+        updateLyricsPresentation()
+    }
+
+    func toggleLyricsFullScreen() {
+        if !isLyricsFullScreen { lyricsPaint = Metrics.begin("lyrics.paint", "full") }
+        isLyricsFullScreen.toggle()
+        updateLyricsPresentation()
+    }
+
+    /// La letra ya está en pantalla. Mientras solo se vea el indicador de carga no cuenta.
+    func lyricsAppeared(_ state: LyricsState) {
+        guard !state.isLoading, lyricsPaint != nil else { return }
+        AfterCommit.run { [self] in
+            lyricsPaint?.end()
+            lyricsPaint = nil
+        }
+    }
+
+    private func updateLyricsPresentation() {
+        player?.setLyricsPresented(isLyricsVisible || isLyricsFullScreen)
+    }
+
     // MARK: Ciclo de vida
 
     /// Activa la página inicial. Se puede llamar más de una vez.
@@ -103,6 +139,9 @@ final class RootModel {
     }
 
     func stop() {
+        player?.setLyricsPresented(false)
+        isLyricsVisible = false
+        isLyricsFullScreen = false
         keyGuard.stop()
         active?.deactivate()
         active = nil

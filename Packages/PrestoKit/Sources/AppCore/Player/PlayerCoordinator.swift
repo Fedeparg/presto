@@ -36,6 +36,8 @@ public final class PlayerCoordinator {
     private var isShowingCard = false
     private var pendingVolume: Double?
     private var volumeTask: Task<Void, Never>?
+    /// Quien da la letra de lo que suena. Sin él, el botón de la letra sale desactivado.
+    var lyrics: LyricsService?
 
     /// Mínimo entre dos cambios de volumen seguidos. Arrastrando llegan decenas por segundo.
     static let volumeInterval = Duration.milliseconds(30)
@@ -149,6 +151,10 @@ public final class PlayerCoordinator {
         actions.removeEntry = { [weak self] id in self?.removeEntry(id) }
         actions.moveEntry = { [weak self] id, before in self?.move(id, before: before) }
         actions.clearUpcoming = { [weak self] in self?.clearUpcoming() }
+        if let lyrics {
+            actions.showLyrics = { lyrics.show() }
+            actions.hideLyrics = { lyrics.hide() }
+        }
         bar.actions = actions
         observe(engine)
         interval.end()
