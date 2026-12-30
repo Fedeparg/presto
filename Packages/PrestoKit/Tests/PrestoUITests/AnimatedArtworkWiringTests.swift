@@ -166,6 +166,9 @@ struct AnimatedArtworkWiringTests {
         let grid = LazyVGrid(columns: columns, spacing: 0) { ForEach(cards, id: \.id) { MediaCardView(card: $0, side: 130) } }
         // Filas de 170: la cuarta empieza en 510 y enseña 90 puntos de carátula.
         #expect(Set(await asked(by: grid, count: 8).map(\.id)) == Set((0..<8).map(String.init)))
+        // También si la página las construye todas, se vean o no.
+        let all = VStack(spacing: 0) { ForEach(cards.prefix(12), id: \.id) { MediaCardView(card: $0, side: 130) } }
+        #expect(Set(await asked(by: all, count: 4).map(\.id)) == Set((0..<4).map(String.init)))
         // Y en una fila horizontal dentro de la página: dos enteras y 40 puntos de la tercera.
         let row = ScrollView(.horizontal) { LazyHStack(spacing: 20) { ForEach(cards, id: \.id) { MediaCardView(card: $0, side: 160) } } }.frame(height: 200)
         #expect(Set(await asked(by: row, count: 3).map(\.id)) == ["0", "1", "2"])

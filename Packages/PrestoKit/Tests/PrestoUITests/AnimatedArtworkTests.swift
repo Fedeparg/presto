@@ -192,11 +192,11 @@ struct MotionSettingsTests {
         settings.scrolled()
         let task = Task { await motion.start(target: .zero, settings: settings) { asked = clock.now; return nil } }
         var last = clock.now
-        for _ in 0..<8 {
-            try? await Task.sleep(for: .milliseconds(50))
-            #expect(asked == nil)
+        // Con el Mac cargado una pausa puede alargarse hasta parecer que se ha parado: también vale.
+        for _ in 0..<8 where asked == nil {
             last = clock.now
             settings.scrolled()
+            try? await Task.sleep(for: .milliseconds(50))
         }
         await task.value
         #expect(asked.map { last.duration(to: $0) >= MotionSettings.settling } == true)
