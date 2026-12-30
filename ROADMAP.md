@@ -30,10 +30,6 @@ You can help with many of them without writing code.
 
 ## Playback
 
-**In progress**
-
-- A setting to crossfade from one song into the next.
-
 **Next**
 
 - Check the queue, next and previous, shuffle, radio stations, media keys and Control Center with real sound, including long
@@ -47,6 +43,8 @@ You can help with many of them without writing code.
 
 - Keep playing similar music when the queue ends, like autoplay in Music.
 - Look into an AirPlay button. Today you choose the output in Control Center.
+- Crossfade between songs. MusicKit marks its crossfade setting as unavailable on macOS. An experiment got it working through a
+  private function of the system, which any macOS update could break, and it has not been judged by ear.
 
 **Not planned**
 

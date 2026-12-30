@@ -30,10 +30,6 @@ parte de ello puedes ayudar sin escribir código.
 
 ## Reproducción
 
-**En curso**
-
-- Un ajuste para fundir el final de una canción con el principio de la siguiente.
-
 **Siguiente**
 
 - Comprobar con sonido real la cola, siguiente y anterior, el aleatorio, las emisoras, las teclas multimedia y el Centro de
@@ -47,6 +43,8 @@ parte de ello puedes ayudar sin escribir código.
 
 - Seguir con música parecida cuando se acaba la cola, como la reproducción automática de Música.
 - Estudiar un botón de AirPlay. Hoy la salida se elige en el Centro de control.
+- Fundir una canción con la siguiente. MusicKit marca su ajuste de fundido como no disponible en macOS. Un experimento lo ha
+  conseguido con una función privada del sistema, que cualquier actualización de macOS puede romper, y no se ha juzgado de oído.
 
 **No previsto**
 
