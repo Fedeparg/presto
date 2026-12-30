@@ -22,6 +22,8 @@ struct LyricsFullScreen: View {
         }
         .background { ArtworkBackdrop(artwork: player.nowPlaying?.artwork) }
         .environment(\.colorScheme, .dark)
+        // La barra queda debajo, y los controles van a la izquierda: nada tapa el final de la letra.
+        .environment(\.hasPlayerBar, false)
         // Lo que hay debajo no recibe ni clics ni rueda.
         .contentShape(Rectangle())
         .onTapGesture {}

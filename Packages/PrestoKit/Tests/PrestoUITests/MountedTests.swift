@@ -113,20 +113,26 @@ final class Mounted {
             #expect(await mounted.until { list.contentInsets.bottom == (isMini ? 0 : PageLayout.playerClearance) }, "\(list.contentInsets.bottom)")
         }
 
-        @Test(arguments: [true, false]) func neitherDoTheLyrics(isMini: Bool) async throws {
+        enum LyricsPlace: CaseIterable { case window, mini, fullScreen }
+
+        @Test(arguments: LyricsPlace.allCases) func neitherDoTheLyrics(place: LyricsPlace) async throws {
             let player = player()
             let root = RootModel(source: EmptySource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
-            let view = isMini ? AnyView(mini(player, showing: .lyrics)) : AnyView(LyricsContent(player: player, root: root, style: .mini))
+            let view = switch place {
+            case .window: AnyView(LyricsContent(player: player, root: root, style: .mini))
+            case .mini: AnyView(mini(player, showing: .lyrics))
+            case .fullScreen: AnyView(LyricsFullScreen(player: player, root: root))
+            }
             player.setLyricsPresented(true)
             let lyrics = try LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p>una</p></div></body></tt>".utf8))
             #expect(lyrics.timing == .unsynced)
             player.lyrics.show(.ready(lyrics), for: "1")
-            let mounted = Mounted(view, size: CGSize(width: 300, height: 700))
+            let mounted = Mounted(view, size: CGSize(width: place == .fullScreen ? 1000 : 300, height: 700))
             defer { mounted.close() }
             /// La línea y sus márgenes.
             func height() -> CGFloat? { mounted.views(NSScrollView.self).first?.documentView?.frame.height }
             #expect(await mounted.until { (height() ?? 0) > 0 })
-            #expect(isMini ? height()! < 100 : height()! > PageLayout.playerClearance + 24, "\(height()!)")
+            #expect(place == .window ? height()! > PageLayout.playerClearance + 24 : height()! < 100, "\(height()!)")
         }
 
         private func mini(_ player: PlayerBarModel, showing panel: MiniPlayerPanel) -> some View {
