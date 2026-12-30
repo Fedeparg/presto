@@ -51,3 +51,4 @@ Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descri
 | 30-12 04:10 | `4b8e0c0` | Fase 4 completa: búsqueda y cabecera de artista 🔒 | 3014 ms | 258 ms | 437 ms | 84 ms (máx. 87 ms) | 77 ms (máx. 95 ms) | 84 ms (máx. 84 ms) | 46 MB | 46 MB |
 | 30-12 04:22 | `dc17bef` | Fase 6: preparación con el ratón, avisos de memoria y muestreador 🔒 | 1440 ms | 258 ms | 439 ms | 79 ms (máx. 94 ms) | 83 ms (máx. 100 ms) | 90 ms (máx. 90 ms) | 45 MB | 45 MB |
 | 30-12 05:07 | `104bfe5` | Fase 5 completa: letras, edición, búsqueda y fase 6 🔒 | 1474 ms | 258 ms | 438 ms | 79 ms (máx. 86 ms) | 81 ms (máx. 106 ms) | 88 ms (máx. 92 ms) | 46 MB | 46 MB |
+| 30-12 05:15 | `caecf79` | main con las fases 1 a 6 🔒 | 2200 ms | 267 ms | 446 ms | 85 ms (máx. 86 ms) | 73 ms (máx. 106 ms) | 65 ms (máx. 88 ms) | 45 MB | 45 MB |
