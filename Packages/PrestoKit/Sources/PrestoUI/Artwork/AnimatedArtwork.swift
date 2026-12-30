@@ -92,7 +92,11 @@ private struct PlayerLayer: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {}
+    /// Si se suelta uno y llega otro antes de repintar, la vista es la misma.
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let layer = view.layer as? AVPlayerLayer, layer.player !== player else { return }
+        layer.player = player
+    }
 
     static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
         coordinator.observation = nil
