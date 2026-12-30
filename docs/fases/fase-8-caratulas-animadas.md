@@ -57,7 +57,8 @@ y con el interruptor apagado no hay ni una petición de más. Se guarda siete d�
 |---|---|
 | Sale de pantalla, o la ventana se oculta o se minimiza | Se para al momento y se suelta a los 2 s |
 | Otra app delante | Frena en 1 s hasta pararse. Si a los 5 s sigue así, se funde con la carátula fija y se suelta |
-| Se vuelve a Presto, o la carátula vuelve a verse | Sigue por donde iba y arranca en 1 s, igual de suave |
+| Se vuelve a Presto | Sigue por donde iba, aunque se hubiera soltado, y arranca en 1 s, igual de suave |
+| La carátula vuelve a verse tras desplazarse | Igual si solo se había apartado un poco; si la página ya la había desmontado, empieza de nuevo |
 | «Reducir movimiento», «Atenuar luces intermitentes» o imágenes animadas desactivadas en Accesibilidad | No se reproduce: solo la carátula fija |
 | Modo de bajo consumo | Igual |
 | Aviso de poca memoria | Se suelta lo primero de todo y no vuelve en 5 minutos |
