@@ -78,9 +78,21 @@ private struct SidebarLabel: View {
                 ArtworkView(artwork, side: rowSize.thumbnailSide, cornerRadius: 4, isCircle: isCircle, placeholder: symbol)
             } else {
                 // Decorativo: el nombre está al lado.
-                Image(systemName: symbol).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+                SidebarSymbol(name: symbol).accessibilityHidden(true)
             }
         }
+    }
+}
+
+/// Del color de énfasis, como en Música; el sistema los pone del color del texto. En la fila elegida, con la
+/// ventana activa y el foco en la lista, el fondo es de ese mismo color y el símbolo va en blanco, como el nombre.
+private struct SidebarSymbol: View {
+    let name: String
+
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        Image(systemName: name).foregroundStyle(prominence == .increased ? AnyShapeStyle(.white) : AnyShapeStyle(Color.accentColor))
     }
 }
 
