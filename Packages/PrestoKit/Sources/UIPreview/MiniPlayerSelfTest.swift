@@ -180,7 +180,14 @@ enum MiniPlayerSelfTest {
         await SelfTest.pause(200)
         check("que enseña el volumen de la app", elements().contains { $0.role == kAXSliderRole && Double($0.value) == 0.25 })
         model.volume = volume
-        UIAutomation.toggleMiniPlayerVolume()
+        UIAutomation.toggleMiniPlayerPanel("queue")
+        await SelfTest.pause(500)
+        pressEscape()
+        await SelfTest.pause(400)
+        check("Escape cierra primero el volumen", elements().filter { $0.role == kAXSliderRole }.count == 1 && UIAutomation.miniPlayerPanel != nil)
+        pressEscape()
+        await SelfTest.pause(500)
+        check("y después la cola", UIAutomation.miniPlayerPanel == nil)
     }
 
     private static func pressEscape() {

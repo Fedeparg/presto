@@ -59,7 +59,11 @@ extension MiniPlayerModel: EscapeHandling {
     /// pantalla completa de la que salir.
     var takesEscape: Bool { true }
 
-    func escape() { panel.map(toggle) }
+    /// De uno en uno: primero el volumen desplegado, luego el panel. Sin volumen que cambiar no se ve, aunque
+    /// se quedara desplegado.
+    func escape() {
+        if isVolumeExpanded, player.volume != nil { isVolumeExpanded = false } else { panel.map(toggle) }
+    }
 }
 
 /// Escape en toda la ventana, esté donde esté el foco: la acción de cancelar del sistema.

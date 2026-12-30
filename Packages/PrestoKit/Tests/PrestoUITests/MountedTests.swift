@@ -85,7 +85,9 @@ final class Mounted {
         }
 
         @Test func escapeClosesThePanelAndNothingElse() async throws {
-            let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false })
+            let player = player()
+            player.volume = 0.5
+            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
             let mounted = Mounted(MiniPlayerView(model: model).defaultAppStorage(.temporary()), size: CGSize(width: 300, height: 700))
             defer { mounted.close() }
             let escape = try #require(NSEvent.keyEvent(
@@ -98,6 +100,13 @@ final class Mounted {
                 #expect(await mounted.until { mounted.window.performKeyEquivalent(with: escape) })
                 #expect(await mounted.until { model.panel == nil })
             }
+            // Con el volumen desplegado, primero él: es lo último que se ha abierto y lo más pequeño.
+            model.toggle(.queue)
+            model.isVolumeExpanded = true
+            #expect(mounted.window.performKeyEquivalent(with: escape))
+            #expect(await mounted.until { !model.isVolumeExpanded } && model.panel == .queue)
+            #expect(mounted.window.performKeyEquivalent(with: escape))
+            #expect(await mounted.until { model.panel == nil })
             #expect(mounted.window.performKeyEquivalent(with: escape), "sin nada abierto también se la queda: si no, el sistema pita")
             #expect(model.panel == nil)
         }
