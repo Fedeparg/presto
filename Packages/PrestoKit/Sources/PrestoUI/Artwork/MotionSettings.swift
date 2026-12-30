@@ -21,8 +21,10 @@ public final class MotionSettings {
     /// Entre el arranque de una y el de la siguiente, para que no aparezcan todas de golpe.
     static let stagger: Duration = .milliseconds(60)
 
-    /// `PRESTO_ANIMATED_ARTWORK=0` las apaga del todo: ni se pregunta a Apple si existen.
-    public let isEnabled: Bool
+    /// El interruptor de Ajustes. Apagado, ni se pregunta a Apple si existen. `PRESTO_ANIMATED_ARTWORK`
+    /// lo fija en esa ejecución: `0`, apagadas; `1`, encendidas.
+    @ObservationIgnored public let animated: SwitchSetting
+    public var isEnabled: Bool { animated.isOn }
     /// Cómo se paran con otra app delante. No se observa: vale para la próxima vez.
     @ObservationIgnored public var brake: MotionBrake
     private(set) var isLowPower: Bool
@@ -51,9 +53,9 @@ public final class MotionSettings {
     /// llega cuando no hay ninguna en pantalla.
     init(
         environment: [String: String] = ProcessInfo.processInfo.environment, memoryPause: Duration = .seconds(300),
-        notifications: NotificationCenter = .default, readLowPower: @escaping @MainActor () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }
+        notifications: NotificationCenter = .default, defaults: UserDefaults = .standard, readLowPower: @escaping @MainActor () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }
     ) {
-        isEnabled = Self.isEnabled(environment)
+        animated = SwitchSetting(key: SwitchSetting.animatedArtworkKey, lock: Self.lock(environment), defaults: defaults)
         brake = MotionBrake(environment)
         maximumVideos = environment["PRESTO_MOTION_MAXIMUM"].flatMap(Int.init) ?? Self.defaultMaximumVideos
         self.memoryPause = memoryPause
@@ -66,7 +68,14 @@ public final class MotionSettings {
         }
     }
 
-    nonisolated static func isEnabled(_ environment: [String: String]) -> Bool { environment["PRESTO_ANIMATED_ARTWORK"] != "0" }
+    nonisolated static func lock(_ environment: [String: String]) -> SwitchSetting.Lock? {
+        let variable = "PRESTO_ANIMATED_ARTWORK"
+        return switch environment[variable] {
+        case "0": .variable(variable, isOn: false)
+        case "1": .variable(variable, isOn: true)
+        default: nil
+        }
+    }
 
     // MARK: Sitio
 
