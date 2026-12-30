@@ -43,6 +43,12 @@ enum PlayerSelfTest {
 
     // MARK: Pasos
 
+    /// La marca anterior se funde: hasta que acaba, hay dos. Después no puede quedar ninguna vieja.
+    private static func checkOnlyMarked(_ row: Int) async {
+        await SelfTest.pause(600)
+        SelfTest.check("y al acabar el fundido solo queda marcada esa fila (\(markedRows))", markedRows == [row])
+    }
+
     private static func rows() async {
         SelfTest.click(x: 700, y: rowY(2))
         SelfTest.click(x: 700, y: rowY(2), count: 2)
@@ -51,14 +57,14 @@ enum PlayerSelfTest {
         // La marca de la anterior se está fundiendo: aún puede estar.
         SelfTest.check("y la fila ya está marcada (\(markedRows))", markedRows.contains(2))
         SelfTest.shot("reproductor-cargando")
-        await SelfTest.pause(600)
+        await checkOnlyMarked(2)
         SelfTest.check("después suena", now?.isLoading == false && now?.isPlaying == true)
-        SelfTest.check("y solo queda marcada esa fila (\(markedRows))", markedRows == [2])
 
         SelfTest.click(x: 663, y: 304)
         await SelfTest.pause(60)
         SelfTest.check("el botón Play del álbum empieza por la primera", now?.trackIDs == ["track-42"] && markedRows.contains(1))
         SelfTest.check("y deja el resto en la cola", model.queue.upcoming.count == 12)
+        await checkOnlyMarked(1)
         SelfTest.click(x: 568, y: 304)
         await SelfTest.pause(60)
         SelfTest.check("el botón aleatorio del álbum reproduce barajado", now?.isShuffled == true && model.queue.upcoming.count == 12)
@@ -74,6 +80,7 @@ enum PlayerSelfTest {
         SelfTest.check("siguiente", now?.trackIDs == ["track-43"] && markedRows.contains(2))
         await SelfTest.pause(600)
         reportBodies("cambiar de canción")
+        SelfTest.check("tras «siguiente» solo queda marcada la nueva (\(markedRows))", markedRows == [2])
         if BodyCount.isEnabled {
             let counts = BodyCount.counts
             SelfTest.check("cambiar de canción no repinta la página ni las filas", ["PageView", "DetailPage", "TrackRowView"].allSatisfy { counts[$0] == nil })
@@ -85,7 +92,7 @@ enum PlayerSelfTest {
         SelfTest.click(x: Bar.previous, y: Bar.y)
         await SelfTest.pause(60)
         SelfTest.check("anterior", now?.trackIDs == ["track-42"] && markedRows.contains(1))
-        await SelfTest.pause(600)
+        await checkOnlyMarked(1)
         BodyCount.reset()
         SelfTest.click(x: Bar.play, y: Bar.y)
         await SelfTest.pause(60)
