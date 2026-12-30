@@ -36,7 +36,7 @@ import Testing
         let radio = try page("editorial-grouping-radio")
         let custom = try #require(DisplayMapper.shelf(radio.shelves[0])?.items.last)
         #expect(custom.badge == "LISTEN NOW")
-        #expect(custom.subtitle == "Our brand-new home for hits, hits and more hits.")
+        #expect(custom.subtitle == "In between there are eleven small stories about.")
         #expect(custom.artwork?.urlTemplate == radio.shelves[0].children?.data[1].artwork?.urlTemplate)
     }
 
@@ -59,7 +59,7 @@ import Testing
         ])
         let live = content.shelves[0].items
         #expect(live.map(\.title) == ["Apple Music 1", "Apple Música Uno"])
-        #expect(live.map(\.subtitle) == ["The new music that matters.", "The culture that moves you."])
+        #expect(live.map(\.subtitle) == ["In between there are eleven.", "They say it was a guest."])
         #expect(live.map(\.playable) == [.station(id: "ra.978194965", isLive: true), .station(id: "ra.1740613864", isLive: true)])
         #expect(live[0].route == .station(id: "ra.978194965"))
 

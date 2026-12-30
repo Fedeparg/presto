@@ -16,7 +16,7 @@
        "id": "6845254106",
        "type": "editorial-elements",
        "attributes": {
-        "description": "Ring in the new year with an exclusive broadcast of DJ sets curated by the artist collective Soulection, live from Apple Music Studios in Los Angeles. Stream…",
+        "description": "Anyone reading this for an opinion will not find one: these are filler words, put here so that the tests have something to read. This text is made up and only",
         "displayStyle": "large",
         "editorialElementKind": "404",
         "lastModifiedDate": "2026-12-15T16:11:01Z"
@@ -101,7 +101,7 @@
             },
             "editorialNotes": {
              "name": "NYE 2027: Soulection",
-             "short": "Ring in the new year with DJ sets, live from our LA studio.",
+             "short": "This text is made up and only stands where a review would.",
              "tagline": "Watch Now"
             },
             "isLive": true,

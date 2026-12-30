@@ -55,7 +55,7 @@ import Testing
         #expect(heroes.map(\.kind) == [.appleMusicOneHero, .customHero])
         #expect(heroes.map(\.badge) == ["EXCLUSIVE", "LISTEN NOW"])
         #expect(heroes[0].artwork == nil && heroes[1].artwork != nil)
-        #expect(heroes[1].tagline == "Our brand-new home for hits, hits and more hits.")
+        #expect(heroes[1].tagline == "In between there are eleven small stories about.")
 
         let live = page.shelves[1]
         #expect(live.title == "On Air Now")
@@ -75,7 +75,7 @@ import Testing
         #expect(page.type == .multirooms)
         #expect(page.name == "New Year’s Eve 2027: Soulection")
         #expect(page.shelves.map(\.kind) == [.paragraph, .roomShelf, .roomShelf])
-        #expect(page.shelves[0].text?.hasPrefix("Ring in the new year") == true)
+        #expect(page.shelves[0].text?.hasPrefix("Anyone reading this") == true)
         #expect(page.shelves[1].title == "Trailer")
         #expect(page.shelves[1].contents?.data.first?.type == .musicVideos)
     }
