@@ -48,6 +48,8 @@ struct ArtistHighlightsLayout: Hashable {
 struct ArtistHighlightsView: View {
     let highlights: ArtistHighlights
     let page: PageModel
+    /// Lleva estas canciones a la vista en la página, en vertical. En horizontal lo hace la propia fila.
+    let reveal: () -> Void
 
     @Environment(\.pageLayout) private var pageLayout
     @Environment(\.textScale) private var textScale
@@ -102,7 +104,7 @@ struct ArtistHighlightsView: View {
             .padding(.leading, release == nil ? PageLayout.margin - ArtistHighlightsLayout.gap : PageLayout.margin)
             .padding(.trailing, PageLayout.margin)
         }
-        .modifier(TrackKeyboard(page: page, rows: ArtistHighlightsLayout.rows) { _ in })
+        .modifier(TrackKeyboard(page: page, rows: ArtistHighlightsLayout.rows) { _ in reveal() })
     }
 }
 

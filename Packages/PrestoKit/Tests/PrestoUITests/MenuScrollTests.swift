@@ -55,4 +55,39 @@ struct MenuScrollTests {
         #expect(page.selectedTrack == 50)
         #expect(await mounted.until { offset(scroll) > 500 })
     }
+
+    @Test func enLaPáginaDeUnArtistaBajaYSube() async throws {
+        let root = root(artist, playing: "1")
+        let header = ArtistHeader(name: "Ana", highlights: ArtistHighlights(title: "Populares", songs: Array(songs.prefix(9)), details: []))
+        let shelves = (0..<12).map { shelf in
+            Shelf(id: "\(shelf)", title: "Fila \(shelf)", items: (0..<4).map { MediaCard(id: "\(shelf)-\($0)", title: "Disco", route: .album(id: "\($0)", library: false)) })
+        }
+        let source = ArtistSource(content: .artist(header, shelves))
+        let rootOfArtist = RootModel(source: source, initialRoute: artist, player: root.player, isDebugPanelVisible: false, defaults: .temporary())
+        let page = rootOfArtist.page(for: rootOfArtist.navigation.current)
+        let mounted = await mount(ArtistPage(header: header, shelves: shelves, page: page), rootOfArtist, height: 420)
+        defer { mounted.close() }
+        let scroll = try scroll(mounted)
+        // Bajada del todo: las canciones quedan por encima.
+        let bottom = try #require(scroll.documentView).frame.height - scroll.contentView.bounds.height
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: bottom))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        await mounted.settle()
+        let before = offset(scroll)
+        #expect(before > 500)
+        rootOfArtist.goToCurrentSong()
+        #expect(rootOfArtist.navigation.current.route == artist && page.selectedTrack == 1)
+        #expect(await mounted.until { offset(scroll) < 300 }, "\(before) → \(offset(scroll))")
+    }
+}
+
+@MainActor
+private final class ArtistSource: PageSource {
+    let content: PageContent
+    init(content: PageContent) { self.content = content }
+    func cachedState(for route: Route) -> PageState? { PageState(content: content) }
+    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+    func prefetch(_ route: Route) {}
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+    func play(_ track: TrackRow, in route: Route) {}
 }

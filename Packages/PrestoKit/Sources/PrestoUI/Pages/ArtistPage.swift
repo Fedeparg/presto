@@ -12,24 +12,32 @@ struct ArtistPage: View {
     var body: some View {
         let _ = BodyCount.add("ArtistPage")
         GeometryReader { proxy in
-            PageScrollView(page: page) {
-                LazyVStack(alignment: .leading, spacing: 26) {
-                    if header.artwork != nil {
-                        ArtistHero(header: header, width: layout.width)
-                    } else {
-                        VStack(alignment: .leading, spacing: 12) {
-                            PageTitle(title: header.name)
-                            ArtistActions(header: header).padding(.horizontal, PageLayout.margin)
+            ScrollViewReader { reader in
+                PageScrollView(page: page) {
+                    LazyVStack(alignment: .leading, spacing: 26) {
+                        if header.artwork != nil {
+                            ArtistHero(header: header, width: layout.width)
+                        } else {
+                            VStack(alignment: .leading, spacing: 12) {
+                                PageTitle(title: header.name)
+                                ArtistActions(header: header).padding(.horizontal, PageLayout.margin)
+                            }
                         }
+                        if let highlights = header.highlights {
+                            ArtistHighlightsView(highlights: highlights, page: page) { reader.scrollTo(Self.highlightsID) }
+                                .id(Self.highlightsID)
+                        }
+                        ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
                     }
-                    if let highlights = header.highlights { ArtistHighlightsView(highlights: highlights, page: page) }
-                    ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
+                    // La foto empieza en el borde de la ventana, por debajo de la barra de herramientas.
+                    .padding(.top, header.artwork == nil ? 0 : -proxy.safeAreaInsets.top)
                 }
-                // La foto empieza en el borde de la ventana, por debajo de la barra de herramientas.
-                .padding(.top, header.artwork == nil ? 0 : -proxy.safeAreaInsets.top)
             }
         }
     }
+
+    /// Las canciones populares, para llevarlas a la vista (⌘L y las flechas).
+    private static let highlightsID = "highlights"
 }
 
 struct ArtistHero: View {
