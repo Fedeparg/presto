@@ -7,8 +7,8 @@ import SwiftUI
 /// frena y arranca poco a poco.
 ///
 /// Es un `AVPlayer` que salta al principio al acabar, y no `AVPlayerLooper`: así conserva lo
-/// descargado (460 KB una vez, medido; con los de más de 40 s parece que no), mientras que cada vuelta del bucle de sistema crea otro
-/// elemento y lo pide de nuevo a la red.
+/// descargado (ver `keepWhole`), mientras que cada vuelta del bucle de sistema crea otro elemento y
+/// pide a la red todos los trozos otra vez, aunque el vídeo sea corto.
 @MainActor
 @Observable
 final class MotionPlayer {
@@ -22,6 +22,7 @@ final class MotionPlayer {
     @ObservationIgnored private var hasFrame = false
 
     @ObservationIgnored private var endObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var wholeObserver: Any?
     /// Cambia con cada arranque y cada parada: lo que llegue de una carga anterior se descarta.
     @ObservationIgnored private var generation = 0
     /// Cambia con cada fundido: al acabar uno que se interrumpió no hay que soltar nada.
@@ -94,6 +95,7 @@ final class MotionPlayer {
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak player] _ in
             player?.seek(to: .zero)
         }
+        keepWhole(item, in: player)
         self.player = player
         self.frameRate = frameRate
         if let resumePosition {
@@ -106,7 +108,29 @@ final class MotionPlayer {
         await giveUpIfBlank()
     }
 
-    /// Ya tiene sitio de los ocho.
+    /// Segundos de vídeo que se bajan por adelantado al principio.
+    static let firstBuffer = 2.0
+    /// Quien llega hasta aquí se queda a mirarlo: merece la pena tenerlo entero.
+    static let wholeAfter = 10.0
+
+    /// Que las vueltas siguientes no pidan nada a la red.
+    ///
+    /// Con poco búfer por delante, `AVPlayer` también tira lo que ha dejado unos 35 s atrás. Un vídeo
+    /// más largo llegaba al final sin su principio y se volvía a bajar entero en cada vuelta. Con un
+    /// búfer que lo abarca todo, no tira nada. No se pide así desde el principio para que un vistazo
+    /// de unos segundos no baje el vídeo entero.
+    private func keepWhole(_ item: AVPlayerItem, in player: AVPlayer) {
+        // Si se retoma a mitad cuenta también desde ahí: el segundo diez puede haber pasado ya.
+        let moments = [0, resumePosition?.seconds ?? 0].map { NSValue(time: CMTime(seconds: $0 + Self.wholeAfter, preferredTimescale: 600)) }
+        wholeObserver = player.addBoundaryTimeObserver(forTimes: moments, queue: .main) { [weak item] in
+            MainActor.assumeIsolated {
+                guard let item, item.duration.isNumeric else { return }
+                item.preferredForwardBufferDuration = max(Self.firstBuffer, item.duration.seconds)
+            }
+        }
+    }
+
+    /// Ya tiene sitio.
     func gotPlace() { turn += 1 }
 
     /// El vídeo con la resolución que toca y sus fotogramas por segundo. `nil` si es una lista en la
@@ -120,7 +144,7 @@ final class MotionPlayer {
         // Un fichero suelto no tiene variantes y se reproduce tal cual.
         guard choice != nil || list.pathExtension.lowercased() != "m3u8" else { return nil }
         let item = AVPlayerItem(asset: choice.map { AVURLAsset(url: $0.url, options: options) } ?? asset)
-        item.preferredForwardBufferDuration = 2
+        item.preferredForwardBufferDuration = firstBuffer
         return (item, choice?.frameRate ?? MotionRamp.assumedFrameRate)
     }
 
@@ -259,6 +283,8 @@ final class MotionPlayer {
         endObserver = nil
         settings?.leave(self)
         guard let player else { return }
+        if let wholeObserver { player.removeTimeObserver(wholeObserver) }
+        wholeObserver = nil
         // Sin fotograma sigue valiendo el punto de la vez anterior: aún no se había retomado.
         if hasFrame { resumePosition = isResting ? player.currentTime() : nil }
         isResting = false
