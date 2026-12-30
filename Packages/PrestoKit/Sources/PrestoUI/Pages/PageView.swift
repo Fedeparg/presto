@@ -33,13 +33,16 @@ struct PageStateView: View {
                         }
                         .animation(Motion.appear, value: page.state.errorMessage != nil)
                     }
-                    .transition(Motion.fade)
+                    // Entero desde el primer fotograma: lo que se funde es el esqueleto, por encima.
+                    .transition(.identity)
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {
                 PageErrorView(message: message) { page.reload() }
                     .onAppear { page.errorAppeared() }
             } else {
                 PageSkeletonView(route: page.route)
                     .onAppear { page.skeletonAppeared() }
+                    .allowsHitTesting(false)
+                    .zIndex(1)
                     .transition(Motion.fade)
             }
         }

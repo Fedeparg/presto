@@ -83,9 +83,9 @@ private struct ContentArea: View {
             PageView(page: page)
                 .id(entry.id)
                 .environment(\.pageLayout, PageLayout(width: proxy.size.width))
-                // Un fundido y no un desplazamiento: se navega a menudo, y así la página nueva se
-                // ve y se puede usar desde el primer fotograma.
-                .transition(Motion.fade)
+                // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
+                // ve entera en el primer fotograma y la anterior se suelta en ese momento.
+                .transition(.identity)
         }
     }
 }

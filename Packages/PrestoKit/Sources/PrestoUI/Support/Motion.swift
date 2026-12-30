@@ -4,11 +4,11 @@ import SwiftUI
 /// ha hecho: nada espera a que terminen.
 @MainActor
 enum Motion {
-    /// Algo que ocupa el sitio de otra cosa: páginas, contenido por esqueleto, letra a pantalla completa.
+    /// Algo que deja su sitio a otra cosa: el esqueleto, la letra a pantalla completa. Tarda alrededor
+    /// de medio segundo en asentarse. Las páginas no la usan: cambian de golpe.
     static var replace: Animation? { animation(.smooth(duration: 0.25)) }
     /// El fundido de lo anterior. La animación va en la transición y no en la vista que la contiene:
-    /// así lo de dentro nace ya en su sitio. Si no, una página que recupera su scroll iría hasta él
-    /// animada, y se guardaría una posición a medio camino.
+    /// así lo de dentro nace ya en su sitio.
     static var fade: AnyTransition { .opacity.animation(replace) }
     /// Algo que aparece o se va: flechas, avisos.
     static var appear: Animation? { animation(.snappy) }

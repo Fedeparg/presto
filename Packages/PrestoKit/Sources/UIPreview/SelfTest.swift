@@ -131,6 +131,8 @@ enum SelfTest {
         check("pulsar Canciones navega (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("library-songs") == true)
         await scrollBenchmark("lista de 3000")
 
+        await pageChanges()
+
         // Segunda vuelta por las secciones: todo sale de la caché.
         for row in [1, 7, 8, 1, 7, 8] {
             openSection(row: row)
@@ -215,7 +217,46 @@ enum SelfTest {
             print("  \(detail.padding(toLength: 44, withPad: " ", startingAt: 0)) mediana \(number(sorted[sorted.count / 2])), mín. \(number(sorted[0])), máx. \(number(sorted[sorted.count - 1])); procesador: mediana \(number(work[work.count / 2])), mín. \(number(work[0]))  [\(counts)]")
         }
         print("Memoria: \(Int(MemoryProbe.footprintMB())) MB")
+        await pageChanges()
         await coreCheck()
+    }
+
+    /// Cambiar de página es instantáneo: al acabar `page.paint` la nueva se ve entera y la anterior ya
+    /// no está, ni siquiera cambiando sin parar.
+    private static func pageChanges() async {
+        var most = 0, wrong: [String] = []
+        for step in 0..<20 {
+            let previous = lastPaint?.id
+            switch step % 4 {
+            case 0: openSection(row: 7)
+            case 1: UIAutomation.open(.album(id: "\(step)", library: false))
+            case 2: UIAutomation.goBack()
+            default: openSection(row: 1)
+            }
+            let start = ContinuousClock.now
+            var isPainted = false
+            while start.duration(to: .now) < .milliseconds(100) {
+                await pause(4)
+                let pages = livePages()
+                most = max(most, pages.count)
+                guard !isPainted, let paint = lastPaint, paint.id != previous else { continue }
+                isPainted = true
+                if pages.count != 1 || pages[0] < 0.99 { wrong.append("\(paint.detail): \(pages)") }
+            }
+        }
+        check("con 20 cambios de página cada 100 ms nunca hay más de 2 a la vez (\(most))", (1...2).contains(most))
+        check("al darse por pintada, la página se ve entera y sola (\(wrong))", wrong.isEmpty)
+        await pause(600)
+    }
+
+    /// La última página que ha llegado a pintarse, sin las que se dejaron a medias.
+    private static var lastPaint: Metrics.Sample? { Metrics.recent.last { $0.name == "page.paint" && !$0.detail.hasSuffix("abandoned") } }
+
+    /// Las páginas que hay en la ventana, cada una con la opacidad que se ve en pantalla.
+    private static func livePages() -> [Float] {
+        pageScrollViews.map { scroll in
+            sequence(first: scroll as NSView, next: \.superview).reduce(1) { $0 * (($1.layer?.presentation() ?? $1.layer)?.opacity ?? 1) }
+        }
     }
 
     /// ¿En qué núcleos corre el hilo principal? Con la pantalla bloqueada el sistema puede dejarlo
@@ -345,9 +386,12 @@ enum SelfTest {
     // MARK: Scroll
 
     /// El scroll vertical de la página: el más ancho de los que ocupan toda la altura.
-    private static var pageScrollView: NSScrollView? {
+    private static var pageScrollView: NSScrollView? { pageScrollViews.max { $0.frame.width < $1.frame.width } }
+
+    /// Los que son tan altos como la ventana y más anchos que la barra lateral.
+    private static var pageScrollViews: [NSScrollView] {
         func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        return all(window.contentView!).filter { $0.frame.height > 700 }.max { $0.frame.width < $1.frame.width }
+        return all(window.contentView!).filter { $0.frame.height > 700 && $0.frame.width > 400 }
     }
 
     private static var pageOffset: CGFloat {
