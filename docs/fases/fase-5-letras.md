@@ -173,7 +173,7 @@ Las no documentadas salen de lo que hace la web de Apple Music (ver `spikes/api-
 
 ### Lo que tarda el cambio local
 
-Biblioteca inventada del tamaño de la real (3.031 canciones), base en disco, Release, hilo principal:
+Biblioteca inventada del tamaño de la real (unas 3.000 canciones), base en disco, Release, hilo principal:
 
 | Orden | ms |
 | --- | --- |
@@ -184,7 +184,7 @@ Biblioteca inventada del tamaño de la real (3.031 canciones), base en disco, Re
 | Crear playlist | 0,73–0,80 |
 | Añadir álbum (12 canciones) | 1,6–1,7 |
 | Borrar playlist (2.853 pistas) | 2,0–2,1 |
-| Quitar canción releyendo la página de 3.031 abierta | 4,3–4,9 |
+| Quitar canción releyendo la página de unas 3.000 abierta | 4,3–4,9 |
 
 Todo cabe de sobra en un fotograma (16 ms). No incluye el pintado de SwiftUI.
 
@@ -214,7 +214,7 @@ Todo cabe de sobra en un fotograma (16 ms). No incluye el pintado de SwiftUI.
 4. Al acabar vuelve a leer la cuenta, la compara y borra lo que sobre y sea de la prueba.
 5. Deja un `.state.json` con lo tocado: `--limpiar` repite solo los pasos 4 y 5. `--ensayo` solo lee.
 
-**Resultado: 21 de 23 pasos bien, y los dos «fallos» son de la comprobación, no de la orden.** Tiempos en milisegundos, Release, biblioteca de 3.031 canciones:
+**Resultado: 21 de 23 pasos bien, y los dos «fallos» son de la comprobación, no de la orden.** Tiempos en milisegundos, Release, biblioteca de unas 3.000 canciones:
 
 | Paso | Cambio local | Apple contesta | Una lectura ya lo ve |
 | --- | --- | --- | --- |
@@ -249,11 +249,11 @@ La pantalla cambia con el cambio local (1 a 20 ms); la red, entre 0,3 y 0,7 s, v
 - **Añadir un álbum tarda 5,4 s en verse** en `/library`, frente a 0,4 s de una canción.
 - **Quitar la última canción de un álbum puede dejar el álbum vacío en la lista** (`trackCount: 0`, sin artista), y `DELETE` sobre ese álbum responde 204 sin hacer nada. Pasó con una de las dos canciones de prueba. Se arregló devolviéndole la canción y quitando después canción y álbum. Presto pintaría ese álbum vacío: hay que ocultar los álbumes sin canciones.
 - **Marcar una favorita cambia la fecha de la playlist «Favourite Songs»**, que no es editable. Al desmarcarla la canción sale, pero la fecha no vuelve atrás.
-- **Pedir la lista de canciones con `fields[library-songs]=playParams` esconde las que no se pueden reproducir** (2.991 de 3.031). Sin `fields` salen todas.
+- **Pedir la lista de canciones con `fields[library-songs]=playParams` esconde las que no se pueden reproducir** (alrededor del 1 %). Sin `fields` salen todas.
 
 **Cómo quedó la cuenta**
 
-Igual que antes en canciones (3.031), álbumes (780) y playlists (30), identificador por identificador, comprobado dos veces con minutos de diferencia. Hizo falta una limpieza a mano para el álbum vacío. Lo único que no se puede deshacer es la fecha de cambio de la playlist de favoritas (21-12 → 30-12).
+Igual que antes en canciones, álbumes y playlists, identificador por identificador, comprobado dos veces con minutos de diferencia. Hizo falta una limpieza a mano para el álbum vacío. Lo único que no se puede deshacer es la fecha de cambio de la playlist de favoritas, que pasó a ser la del día de la prueba.
 
 **Para deshacerlo:** `git revert -m 1` de la fusión de `trabajo/fase-5-edicion-real` quita la prueba y el script; la edición no cambia.
 
