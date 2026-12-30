@@ -159,7 +159,7 @@ final class FavoriteFeed {
     private func ask(_ batch: [Item], type: LibraryItemType, isLibraryIDs: Bool, _ current: Int) async {
         guard let kind = batch.first?.kind else { return }
         let start = ContinuousClock.now
-        let interval = Metrics.begin("favorites.fetch", "\(type.rawValue) \(batch.count)")
+        let interval = Metrics.begin("favorites.fetch", "\(isLibraryIDs ? "library-" : "")\(type.rawValue) \(batch.count)")
         do {
             let epoch = try store.epoch()
             let ratings = try await access.ready().client.fetch(.ratings(type, ids: batch.map(\.id), isLibraryIDs: isLibraryIDs)).data

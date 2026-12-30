@@ -48,14 +48,16 @@ enum PlayerSelfTest {
         SelfTest.click(x: 700, y: rowY(2), count: 2)
         await SelfTest.pause(60)
         SelfTest.check("doble clic en una fila: la barra ya la enseña, cargando (\(now?.title ?? "-"))", now?.trackIDs == ["track-43"] && now?.isLoading == true)
-        SelfTest.check("y la fila ya está marcada (\(markedRows))", markedRows == [2])
+        // La marca de la anterior se está fundiendo: aún puede estar.
+        SelfTest.check("y la fila ya está marcada (\(markedRows))", markedRows.contains(2))
         SelfTest.shot("reproductor-cargando")
         await SelfTest.pause(600)
         SelfTest.check("después suena", now?.isLoading == false && now?.isPlaying == true)
+        SelfTest.check("y solo queda marcada esa fila (\(markedRows))", markedRows == [2])
 
         SelfTest.click(x: 663, y: 304)
         await SelfTest.pause(60)
-        SelfTest.check("el botón Play del álbum empieza por la primera", now?.trackIDs == ["track-42"] && markedRows == [1])
+        SelfTest.check("el botón Play del álbum empieza por la primera", now?.trackIDs == ["track-42"] && markedRows.contains(1))
         SelfTest.check("y deja el resto en la cola", model.queue.upcoming.count == 12)
         SelfTest.click(x: 568, y: 304)
         await SelfTest.pause(60)
@@ -69,7 +71,7 @@ enum PlayerSelfTest {
         let paints = Metrics.recent.filter { $0.name == "page.paint" }.count
         SelfTest.click(x: Bar.next, y: Bar.y)
         await SelfTest.pause(60)
-        SelfTest.check("siguiente", now?.trackIDs == ["track-43"] && markedRows == [2])
+        SelfTest.check("siguiente", now?.trackIDs == ["track-43"] && markedRows.contains(2))
         await SelfTest.pause(600)
         reportBodies("cambiar de canción")
         if BodyCount.isEnabled {
@@ -82,7 +84,7 @@ enum PlayerSelfTest {
 
         SelfTest.click(x: Bar.previous, y: Bar.y)
         await SelfTest.pause(60)
-        SelfTest.check("anterior", now?.trackIDs == ["track-42"] && markedRows == [1])
+        SelfTest.check("anterior", now?.trackIDs == ["track-42"] && markedRows.contains(1))
         await SelfTest.pause(600)
         BodyCount.reset()
         SelfTest.click(x: Bar.play, y: Bar.y)

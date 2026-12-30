@@ -253,7 +253,7 @@ struct TrackColumnHeader: View {
         .lineLimit(1)
         .padding(.horizontal, TrackColumns.inset)
         .frame(height: (24 * style.textScale).rounded())
-        .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5).padding(.horizontal, TrackColumns.inset - 10) }
         .padding(.horizontal, style.margin)
         .accessibilityHidden(true)
     }
