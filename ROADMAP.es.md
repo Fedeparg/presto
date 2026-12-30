@@ -124,6 +124,7 @@ parte de ello puedes ayudar sin escribir código.
 **Más adelante**
 
 - Las órdenes de biblioteca para vídeos (ver [Biblioteca](#biblioteca)).
+- Imagen en imagen y AirPlay en los videoclips.
 
 **No previsto**
 
@@ -218,6 +219,7 @@ Las cifras actuales están en el [README](README.es.md#rendimiento).
 - Un tinte más vivo en álbumes y playlists en modo claro, una cabecera de artista más alta y tarjetas de Inicio con más información.
 - Volver a abrir en la sección en la que estabas.
 - Un control del tamaño del texto más sencillo en Ajustes.
+- Separar por discos los álbumes que tienen varios, y marcar el contenido explícito junto al título del álbum.
 - Minirreproductor: un fondo que siga a la carátula, búsqueda, más órdenes sobre la canción y cambiar de tamaño con la
   ilustración grande.
 

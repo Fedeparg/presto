@@ -124,6 +124,7 @@ You can help with many of them without writing code.
 **Later**
 
 - Library actions for videos (see [Library](#library)).
+- Picture in picture and AirPlay for videos.
 
 **Not planned**
 
@@ -215,6 +216,7 @@ The current figures are in the [README](README.md#performance).
 - A stronger album and playlist tint in light mode, a taller artist header and richer cards on Home.
 - Reopen on the section you were in.
 - A simpler text size control in Settings.
+- Show disc headings in albums with several discs, and the explicit mark next to the album title.
 - Mini player: a background that follows the cover, search, more song actions and resizing with large artwork.
 
 ## Distribution and security
