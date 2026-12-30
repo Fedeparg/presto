@@ -223,6 +223,48 @@ struct VideoCoordinatorTests {
         #expect(model.phase == .playing)
     }
 
+    /// Una página con la música y los vídeos conectados.
+    private func pages(_ music: FakeAppleMusic) -> LivePageSource {
+        let access = makeAccess(music.server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        source.player = player
+        source.videos = videos
+        return source
+    }
+
+    /// Las canciones del álbum han llegado, y quien las esperase ya ha podido ponerlas.
+    private func albumArrives(_ source: LivePageSource, _ album: Route) async {
+        for await state in source.states(for: album) where state.content != nil && !state.isRefreshing { break }
+        for _ in 0..<50 { await Task.yield() }
+    }
+
+    @Test("Una tarjeta que se estaba cargando no interrumpe el vídeo al que se da a reproducir")
+    func pendingCardDoesNotInterrupt() async {
+        let music = FakeAppleMusic(), source = pages(music), album = Route.album(id: "l.1", library: true)
+        let engine = await open()
+        engine.say(.playing, at: 10)
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        // Lo pausa la tarjeta; se vuelve a dar al vídeo antes de que lleguen sus canciones.
+        if model.phase == .playing { model.togglePlayPause() }
+        model.togglePlayPause()
+        #expect(model.phase == .playing && player.bar.nowPlaying == nil)
+        await albumArrives(source, album)
+        #expect(model.phase == .playing && engine.log.last == "play" && player.bar.nowPlaying == nil)
+    }
+
+    @Test("Ni suena si lo que se pulsa después es un vídeo", arguments: [true, false])
+    func openingAVideoCancelsThePendingCard(isCard: Bool) async {
+        let music = FakeAppleMusic(), source = pages(music), album = Route.album(id: "l.1", library: true)
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        if isCard {
+            source.play(MediaCard(id: "v", title: "", playable: .video(VideoItem(id: "43", title: "Vídeo"))))
+        } else {
+            source.play(TrackRow(id: "43", title: "Vídeo", artist: "", isVideo: true), in: .librarySongs)
+        }
+        await albumArrives(source, album)
+        #expect(player.bar.nowPlaying == nil && model.phase == .loading && model.item?.id == "43")
+    }
+
     @Test("Pausar un vídeo que aún se carga lo deja parado cuando empieza")
     func pausedWhileLoading() async {
         let engine = await open()

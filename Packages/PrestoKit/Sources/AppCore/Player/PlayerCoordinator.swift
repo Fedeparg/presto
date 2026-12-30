@@ -41,6 +41,9 @@ public final class PlayerCoordinator {
     private var lastQueue: Engine.PlaybackQueue?
     /// Hay una tarjeta cargándose: la barra enseña su nombre hasta que llegan sus canciones.
     private var isShowingCard = false
+    /// Las canciones de esa tarjeta, que se están pidiendo: al llegar, suenan. La cancela cualquier otra orden
+    /// de reproducir, también la de un vídeo.
+    var cardTask: Task<Void, Never>?
     /// Un fallo del que hay que avisar.
     var onError: (@MainActor (PlayerError) -> Void)?
     /// Qué probar si lo último que se ha puesto no llega a sonar. Devuelve `false` si no queda nada.
@@ -157,8 +160,11 @@ public final class PlayerCoordinator {
         bar.nowPlaying = NowPlaying(id: "card:\(card.id)", title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true)
     }
 
-    /// La tarjeta no ha traído nada que reproducir: la barra vuelve a lo que hubiera.
+    /// La tarjeta ya no va a sonar, porque no ha traído nada o porque se ha pedido otra cosa: la barra vuelve a
+    /// lo que hubiera.
     func cancelLoading() {
+        cardTask?.cancel()
+        cardTask = nil
         guard isShowingCard else { return }
         isShowingCard = false
         if let engine { sync(with: engine, afterOrder: true) }

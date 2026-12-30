@@ -34,9 +34,10 @@ struct LivePagePlaybackTests {
         #expect(condition(), what)
     }
 
-    private func loadAlbum() async -> [TrackRow] {
+    @discardableResult
+    private func loadAlbum(_ route: Route? = nil) async -> [TrackRow] {
         var rows: [TrackRow] = []
-        for await state in source.states(for: album) {
+        for await state in source.states(for: route ?? album) {
             if case .detail(_, let tracks, _) = state.content, !state.isRefreshing {
                 rows = tracks
                 break
@@ -96,6 +97,31 @@ struct LivePagePlaybackTests {
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
         try? await Task.sleep(for: .milliseconds(300))
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
+    }
+
+    enum Order: CaseIterable { case row, page, card }
+
+    /// La tarjeta tiene canciones y llegan de verdad después: si nadie la cancela, suenan ellas.
+    @Test("Una tarjeta que se estaba cargando no pisa lo que se pone después", arguments: Order.allCases)
+    func laterOrderBeatsPendingCard(order: Order) async {
+        let other = Route.album(id: "l.2", library: true)
+        await loadAlbum(other)
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        #expect(bar.nowPlaying?.title == "Lenta")
+        switch order {
+        case .row: source.play(TrackRow(id: "77", title: "Suelta", artist: "Ana"), in: .home)
+        case .page: source.playAll(in: other, shuffled: false)
+        case .card: source.play(Self.songs)
+        }
+        let expected = switch order {
+        case .row: "77"
+        case .page: "i.21"
+        case .card: "11"
+        }
+        #expect(bar.nowPlaying?.trackIDs.first == expected)
+        #expect(await loadAlbum().count == 2, "las canciones de la tarjeta han llegado")
+        for _ in 0..<50 { await Task.yield() }
+        #expect(bar.nowPlaying?.trackIDs.first == expected)
     }
 
     @Test("El botón de un artista pone su emisora y queda marcada para poder pausarla")
