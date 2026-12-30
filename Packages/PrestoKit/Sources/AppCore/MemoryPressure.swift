@@ -4,8 +4,8 @@ import PrestoUI
 
 /// Qué se suelta cuando el sistema avisa de que queda poca memoria.
 ///
-/// Lo primero, la carátula animada: con el decodificador del sistema ocupa 18–30 MB y en su sitio
-/// queda la fija. Lo demás se puede volver a leer del disco en milisegundos: carátulas ya
+/// Lo primero, las carátulas animadas: cada una ocupa entre 14 y 30 MB, contando el decodificador
+/// del sistema, y en su sitio queda la fija. Lo demás se puede volver a leer del disco en milisegundos: carátulas ya
 /// decodificadas (hasta 20 MB), páginas montadas que nadie está mirando y, si el aviso es grave,
 /// las cachés de SQLite. El resto de lo que está en pantalla no se toca.
 @MainActor

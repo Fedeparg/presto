@@ -43,7 +43,7 @@ struct LaunchOptions {
     /// Con `PRESTO_EDIT_CHECK=/ruta.json` y la edición activada, prueba la edición contra la
     /// cuenta con cosas de prueba, lo deshace todo y sale.
     let editCheckOutput: URL?
-    /// Con `PRESTO_MOTION_CHECK=/ruta.json` y `PRESTO_ROUTE`, mide la carátula animada de esa página y sale.
+    /// Con `PRESTO_MOTION_CHECK=/ruta.json` y `PRESTO_ROUTE`, mide las carátulas animadas de esa página y sale.
     let motionCheckOutput: URL?
 
     init(environment: [String: String]) {
