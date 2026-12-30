@@ -12,9 +12,9 @@ Rama `trabajo/fase-8-atajos-menus`, desde `9c86002`. Objetivo: que la barra de m
 | «Canción que suena»: favorito, biblioteca, playlist, álbum, artista y compartir | Canción |
 | «Nueva › Playlist a partir de la selección…» (⇧⌘N) | Archivo |
 | Menú del Dock: la canción, pausa, siguiente y anterior | Icono del Dock |
-| Con la letra a pantalla completa, Atrás, Adelante, Buscar, Recargar y las secciones se apagan | Ir |
+| Con la letra a pantalla completa, Atrás, Adelante, Buscar, Recargar y las secciones se apagan, y «Ir al álbum» e «Ir al artista» no se ofrecen | Ir, Canción |
 
-**⌘L** selecciona la canción en la lista que se ve y la lleva a la vista. Si no está en ella, abre su álbum. Música vuelve a la lista desde la que se puso; Presto no la guarda. Para desplazarse hace falta una línea en `Components/TrackRowView.swift` (`TrackKeyboard`).
+**⌘L** selecciona la canción en la lista que se ve (también en los resultados de Buscar y en las populares de un artista) y la lleva a la vista. Si no está en ella, abre su álbum. Música vuelve a la lista desde la que se puso; Presto no la guarda. El desplazamiento está en `TrackKeyboard` (`Components/TrackRowView.swift`), en `Search/SearchResultsView.swift` y, para el artista, en `Pages/ArtistPage.swift`.
 
 **Silenciar** no tiene orden propia: Música tampoco. Es «Volumen al mínimo» (⇧⌘↓).
 
@@ -26,20 +26,20 @@ Las rutas cuelgan de `Packages/PrestoKit/Sources/`. Los nombres son los de la in
 | --- | --- | --- | --- |
 | Presto | Ajustes… | ⌘, | `AppCore/PrestoScene.swift:31` (escena `Settings`) |
 | Presto | Acerca de, Servicios, Ocultar, Salir | ⌘H, ⌥⌘H, ⌘Q | Sistema |
-| Archivo | Nueva › Playlist a partir de la selección… | ⇧⌘N | `PrestoUI/Support/AppMenus.swift:110` |
+| Archivo | Nueva › Playlist a partir de la selección… | ⇧⌘N | `PrestoUI/Support/AppMenus.swift:131` |
 | Archivo | Cerrar | ⌘W | Sistema |
 | Edición | Deshacer, rehacer, cortar, copiar, pegar, seleccionar todo | ⌘Z, ⇧⌘Z, ⌘X, ⌘C, ⌘V, ⌘A | Sistema |
-| Visualización | Mostrar u ocultar la barra lateral | ⌃⌘S | `PrestoUI/RootView.swift:207` (`SidebarCommands`) |
-| Visualización | Letra | ⌃⌘U | `PrestoUI/RootView.swift:209` |
-| Visualización | A continuación | ⌥⌘U | `PrestoUI/RootView.swift:212` |
-| Visualización | Letra a pantalla completa | ⇧⌘F | `PrestoUI/RootView.swift:215` |
+| Visualización | Mostrar u ocultar la barra lateral | ⌃⌘S | `PrestoUI/RootView.swift:195` (`SidebarCommands`) |
+| Visualización | Letra | ⌃⌘U | `PrestoUI/RootView.swift:197` |
+| Visualización | A continuación | ⌥⌘U | `PrestoUI/RootView.swift:200` |
+| Visualización | Letra a pantalla completa | ⇧⌘F | `PrestoUI/RootView.swift:203` |
 | Visualización | Aumentar, reducir y tamaño real del texto | ⌘+, ⌘−, ⇧⌘0 | `PrestoUI/Support/TextSize.swift:130` |
-| Visualización | Panel de rendimiento | ⇧⌘D | `PrestoUI/RootView.swift:221` |
-| Ir | Atrás, Adelante | ⌘[, ⌘] | `PrestoUI/RootView.swift:173`, `:176` |
-| Ir | Recargar la página | ⌘R | `PrestoUI/RootView.swift:179` |
-| Ir | Buscar | ⌘F | `PrestoUI/RootView.swift:183` |
-| Ir | Inicio, Novedades, Radio | ⌥⌘1 a ⌥⌘3 | `PrestoUI/Navigation/SectionMenu.swift:13` |
-| Ir | Añadido recientemente, Artistas, Álbumes, Canciones, Vídeos musicales | ⌃⌘1 a ⌃⌘4 y ⌃⌘7 | `PrestoUI/Navigation/SectionMenu.swift:20` |
+| Visualización | Panel de rendimiento | ⇧⌘D | `PrestoUI/RootView.swift:209` |
+| Ir | Atrás, Adelante | ⌘[, ⌘] | `PrestoUI/Navigation/SectionMenu.swift:35`, `:38` |
+| Ir | Recargar la página | ⌘R | `PrestoUI/Navigation/SectionMenu.swift:41` |
+| Ir | Buscar | ⌘F | `PrestoUI/Navigation/SectionMenu.swift:45` |
+| Ir | Inicio, Novedades, Radio | ⌥⌘1 a ⌥⌘3 | `PrestoUI/Navigation/SectionMenu.swift:54` |
+| Ir | Añadido recientemente, Artistas, Álbumes, Canciones, Vídeos musicales | ⌃⌘1 a ⌃⌘4 y ⌃⌘7 | `PrestoUI/Navigation/SectionMenu.swift:56` |
 | Controles | Reproducir o pausar | Espacio | `PrestoUI/Player/PlayerCommands.swift:12` |
 | Controles | Siguiente, Anterior | ⌘→, ⌘← | `PrestoUI/Player/PlayerCommands.swift:15`, `:18` |
 | Controles | Ir a la canción actual | ⌘L | `PrestoUI/Player/PlayerCommands.swift:21` |
@@ -55,6 +55,20 @@ Las rutas cuelgan de `Packages/PrestoKit/Sources/`. Los nombres son los de la in
 | Ventana | Presto | ⌘0 | `PrestoUI/MiniPlayer/MiniPlayerCommands.swift:79` |
 | Dock | Ahora suena, pausa, siguiente, anterior | — | `PrestoUI/Support/DockMenu.swift` |
 
+Teclas que no están en la barra de menús:
+
+| Dónde | Tecla | Qué hace | Archivo |
+| --- | --- | --- | --- |
+| Ventana principal | Esc | Cierra el volumen, la cola o la letra; en Buscar suelta la selección o borra lo escrito | `PrestoUI/Navigation/EscapeKey.swift` |
+| Minirreproductor | Esc | Cierra su panel | `PrestoUI/Navigation/EscapeKey.swift` |
+| Letra a pantalla completa | Esc | La cierra | `PrestoUI/RootView.swift` (`HistoryToolbar`) |
+| Listas de canciones | ↑, ↓, Intro; ← y → en las columnas de un artista | Moverse y reproducir | `PrestoUI/Components/TrackRowView.swift` (`TrackKeyboard`) |
+| Buscar | ↑, ↓, Intro, Esc | Moverse, abrir, soltar o borrar | `PrestoUI/Search/SearchPage.swift`, `SearchResultsView.swift` |
+| Rejillas y estanterías | Flechas | Pasar de una tarjeta a otra | `PrestoUI/Pages/PageView.swift`, `PrestoUI/Components/ShelfView.swift` |
+| Cola | Suprimir | Quita la elegida | `PrestoUI/Queue/QueuePanel.swift` (`onDeleteCommand`) |
+| Ventana de vídeo | ←, → | Retroceder y avanzar 10 segundos | `PrestoUI/Video/VideoScene.swift` |
+| Campo de texto | Espacio y ⌘ con flechas | Van al texto, no al reproductor | `PrestoUI/Player/PlayerCommands.swift` (`PlayerKeyGuard`) |
+
 ## 2. Lo que tiene Música
 
 Leído del `MainMenu.nib` de Música en macOS 27.3 (sin abrirla) y contrastado con la [guía de funciones rápidas](https://support.apple.com/guide/music/keyboard-shortcuts-mus1019/mac), consultada el 30-12-2026. Los nombres son los de su traducción al español.
@@ -62,11 +76,11 @@ Leído del `MainMenu.nib` de Música en macOS 27.3 (sin abrirla) y contrastado c
 | Menú | Órdenes y atajos |
 | --- | --- |
 | Archivo | Nueva ▸ Playlist ⌘N, Playlist a partir de la selección ⇧⌘N, Playlist inteligente ⌥⌘N, Carpeta, Genius · Abrir URL ⌘U · Importar ⌘O · Grabar ⌘S · Mostrar en el Finder ⇧⌘R · Imprimir ⌘P · Biblioteca ▸ |
-| Canción | Añadir a la biblioteca · Añadir a playlist ▸ · Compartir ▸ · Reproducir a continuación · Añadir a la cola · Crear emisora · Obtener información ⌘I · Favorita · No me gusta · Valoración ▸ · Mostrar artista, álbum o en Apple Music · Eliminar de la playlist o de la biblioteca · Descargar |
+| Canción | Añadir a la biblioteca · Añadir a playlist ▸ · Compartir ▸ · Reproducir a continuación · Añadir a la cola · Crear emisora · Obtener información ⌘I · Favorita · No me gusta · Valoración ▸ · Mostrar artista, álbum o en Apple Music · Mostrar en playlist ▸ · Eliminar de la playlist o de la biblioteca · Descargar |
 | Visualización | Toda la música o solo descargada · Ordenar por ▸ · Filtrar · Opciones de visualización ⌘J · Buscar ⌥⌘F · Navegador de columnas ⌘B · Mostrar a continuación ⌥⌘U · Mostrar letra ⌃⌘U · Ilustración grande ⌥⌘A · Barra de estado ⌘/ |
 | Controles | Reproducir Espacio · Detener ⌘. · Siguiente ⌘→ · Anterior ⌘← · Genius aleatorio ⌥Espacio · Ir a la canción actual ⌘L · Volumen ⌘↑ y ⌘↓, máximo ⇧⌘↑, mínimo ⇧⌘↓ · Aleatorio ▸ · Repetir ▸ · Atrás ⌘[ |
 | Ventana | Música ⌘0 · Ecualizador ⌥⌘E · Minirreproductor ⌥⌘M · Actividad ⌥⌘L · Visualizador ⌘T · Cambiar a minirreproductor ⇧⌘M · Ahora suena ⇧⌘F |
-| Sin verse | Buscar ⌘F · Secciones ⌥⌘1 a ⌥⌘3 y ⌃⌘1 a ⌃⌘8 · Avanzar y retroceder ⌥⌘→ y ⌥⌘← · Eliminar sin confirmación ⌘⌫ · Expulsar ⌘E |
+| Sin verse | Buscar ⌘F · Secciones ⌥⌘1 a ⌥⌘3 y ⌃⌘1 a ⌃⌘8 · Avanzar y retroceder ⌥⌘→ y ⌥⌘← · Ítem siguiente y anterior ⇧⌘] y ⇧⌘[ · Pantalla completa, atajo antiguo, ⌃⌘F · Obtener información ⌥⌘I · Comprar el ítem seleccionado ⇧⌘B · Eliminar sin confirmación ⌘⌫ · Expulsar ⌘E |
 | Dock | Ahora suena · Valoración, Favorita, No me gusta · Repetir ▸, Aleatorio ▸ · Reproducir, Siguiente, Anterior |
 
 ## 3. Diferencias
@@ -90,7 +104,10 @@ Leído del `MainMenu.nib` de Música en macOS 27.3 (sin abrirla) y contrastado c
 | Playlist vacía ⌘N, inteligente, carpeta | Falta la función |
 | Detener ⌘. | Falta la función |
 | Álbum siguiente y anterior ⌥→, ⌥← | Falta la función |
-| Crear emisora, información ⌘I, no me gusta, valoración, descargar | Falta la función |
+| Crear emisora, información ⌘I y ⌥⌘I, no me gusta, valoración, descargar | Falta la función |
+| Mostrar en playlist ▸ | Falta la función |
+| Ítem siguiente y anterior ⇧⌘] y ⇧⌘[ | Falta la función |
+| Pantalla completa con ⌃⌘F (atajo antiguo) | Presto no lo declara; sin comprobar si el sistema lo acepta |
 | Ordenar, filtrar, opciones ⌘J, buscar en la página ⌥⌘F, columnas ⌘B, barra de estado | Falta la función |
 | Ilustración grande ⌥⌘A (en la ventana principal) | Falta la función |
 | Géneros y Compositores ⌃⌘5 y 6, Películas y TV ⌃⌘8 | Falta la función |
@@ -114,11 +131,22 @@ Cada orden nueva es un elemento de menú del sistema, así que se alcanza con el
 ## Pruebas
 
 - `MenuCommandsTests`: cuándo se ofrece cada orden y qué hace, incluido el menú del Dock.
+- `MenuScrollTests`: ⌘L baja hasta la canción en una lista, en los resultados de Buscar y en la página de un artista, mirado en la vista del sistema.
+- `NavigationMenuTests`: las órdenes de «Ir», montadas, se apagan con la letra a pantalla completa.
+- `DockMenuDelegateTests`: el delegado de la app da el menú del Dock.
 - `PRESTO_SELFTEST_ONLY=menubar`: la barra que monta SwiftUI (cada atajo, ninguno repetido), el menú del Dock pedido al delegado y ⌘L hasta ver la fila.
 
 En segundo plano el sistema apaga en la barra todo lo que actúa sobre la ventana activa: el autotest no puede ver cómo se encienden.
 
 ## Sin comprobar
+
+Con la pantalla apagada el autotest no vale. Queda pasarlo, también su comprobación nueva del segundo ⌘L, con la pantalla encendida (desde `Packages/PrestoKit`, con el ejecutable copiado con otro nombre):
+
+```sh
+swift build -c release --product UIPreview
+B=.build/out/Products/Release && cp -f $B/UIPreview $B/UIPreviewAtajos
+for p in menubar keys text mini pages menu player; do PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=$p $B/UIPreviewAtajos; done
+```
 
 Con la app delante: pulsar cada atajo nuevo, que las órdenes se enciendan y apaguen en la barra, las marcas de Repetir, el submenú «Canción que suena» relleno y el diálogo de ⇧⌘N desde el menú. Con la app real: el menú del Dock (se ha pedido al delegado de UIPreview, que no sale en el Dock) y ⌘L contra la cuenta.
 
