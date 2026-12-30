@@ -49,6 +49,8 @@ row = [
     f"{memory.get('appMB', 0):.0f} MB",
     f"{memory.get('totalMB', 0):.0f} MB",
 ]
+if warm.get("screenLocked"):
+    row[2] += " 🔒"
 
 log = root / "docs" / "MEDICIONES.md"
 text = log.read_text().rstrip("\n") + "\n| " + " | ".join(row) + " |\n"
@@ -65,4 +67,4 @@ notes = [note for run in runs.values() for note in run.get("notes", [])]
 if notes:
     print("Avisos:", *notes, sep="\n  ")
 if warm.get("screenLocked"):
-    print("Aviso: la app no estaba activa (¿pantalla bloqueada?); los tiempos de pintado pueden diferir de los reales.")
+    print("Aviso: la pantalla estaba bloqueada; los tiempos de pintado pueden diferir de los reales.")

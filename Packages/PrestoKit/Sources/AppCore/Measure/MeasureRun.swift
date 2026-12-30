@@ -59,7 +59,7 @@ enum MeasureRun {
 
     static func run(output: URL) async -> Never {
         var report = Report()
-        report.screenLocked = !NSApp.isActive
+        report.screenLocked = PrestoAppDelegate.isScreenLocked
         // Por si algo se queda colgado: el guion de medición no debe dejar la app abierta.
         Task.detached {
             try? await Task.sleep(for: .seconds(240))
