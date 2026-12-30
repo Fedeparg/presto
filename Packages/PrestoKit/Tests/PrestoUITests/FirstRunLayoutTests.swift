@@ -45,4 +45,38 @@ struct FirstRunLayoutTests {
         // Con el tamaño normal cabe todo y queda centrado, como antes; solo si no cabe se desplaza.
         #expect(views(named: "HostingScrollView", in: screen).isEmpty == (textScale == 1), "\(views(named: "HostingScrollView", in: screen).count)")
     }
+
+    /// El aviso va en la barra de herramientas de la ventana: dentro del contenido tapaba el título de la página.
+    @Test func elAvisoDeSincronizaciónVaEnLaBarraDeHerramientasYNoTapaLaPágina() async throws {
+        let defaults = "presto.tests.firstrun.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: defaults) }
+        var retries = 0
+        let model = FirstRunModel(session: AccountSession(defaults: UserDefaults(suiteName: defaults)!), probes: FirstRunProbes(
+            permission: { .authorized }, requestPermission: { .authorized }, hasConnected: { true }, connect: { nil }, canPlayCatalog: { true },
+            retrySync: { retries += 1 }
+        ))
+        let mounted = Mounted(
+            FirstRunGate(model: model) { RootView(source: RecordingSource()) },
+            size: CGSize(width: 900, height: 600), styleMask: [.titled, .fullSizeContentView], isAccessible: true
+        )
+        defer { mounted.close() }
+        await mounted.settle(20)
+        // La barra de herramientas está en el marco de la ventana, no en su contenido.
+        let frame = try #require(mounted.window.contentView?.superview)
+        let toolbarHeight = mounted.window.frame.height - mounted.window.contentLayoutRect.height
+        func retry() -> Mounted.Element? { mounted.elements(in: frame).first { $0.label == L10n.retry.text } }
+        #expect(retry() == nil)
+
+        model.sync = .paused
+        #expect(await mounted.until { retry() != nil })
+        let button = try #require(retry())
+        let position = try #require(button.object.value(forKey: "accessibilityFrame") as? NSValue).rectValue
+        #expect(position.minY >= mounted.window.frame.maxY - toolbarHeight, "por debajo de la barra: \(position), \(mounted.window.frame)")
+        button.press()
+        #expect(await mounted.until { retries == 1 })
+
+        model.sync = nil
+        #expect(await mounted.until { retry() == nil })
+        #expect(mounted.window.frame.height - mounted.window.contentLayoutRect.height == toolbarHeight, "la barra no cambia de alto")
+    }
 }

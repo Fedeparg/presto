@@ -27,7 +27,7 @@ public struct FirstRunGate<Content: View>: View {
                     .modifier(TextSizing())
                     .background { TextSizeAlternateKey() }
             } else {
-                content().overlay(alignment: .topTrailing) { LibrarySyncNotice(model: model) }
+                content().modifier(LibrarySyncToolbar(model: model))
             }
         }
         .onAppear { model.start() }
@@ -39,52 +39,52 @@ public struct FirstRunGate<Content: View>: View {
     }
 }
 
-/// El avance de la primera lectura de la biblioteca, arriba a la derecha, sin tapar el reproductor.
+/// Pone el aviso en la barra de herramientas mientras hay algo que contar. Como modificador, cada avance
+/// lo repinta a él y no vuelve a construir la app.
+private struct LibrarySyncToolbar: ViewModifier {
+    let model: FirstRunModel
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                if model.sync != nil {
+                    ToolbarItem(placement: .primaryAction) { LibrarySyncNotice(model: model) }
+                }
+            }
+            .onChange(of: model.sync == nil) { _, isDone in if !isDone { Announcer.post(L10n.librarySyncing.text) } }
+            .onChange(of: model.sync == .paused) { _, isPaused in if isPaused { Announcer.post(L10n.librarySyncPaused.text) } }
+    }
+}
+
+/// El avance de la primera lectura de la biblioteca. Va en la barra de herramientas, donde no tapa nada de
+/// la página ni del panel. Con el tamaño de letra del sistema, como el resto de la barra: no crece en alto.
 struct LibrarySyncNotice: View {
     let model: FirstRunModel
 
-    @AppStorage(TextSize.key) private var textSize = TextSize.standard
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        ZStack {
-            if let status = model.sync {
-                notice(status)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(.regularMaterial, in: .rect(cornerRadius: 14, style: .continuous))
-                    .padding(12)
-                    .transition(.opacity)
-            }
-        }
-        .animation(reduceMotion ? nil : .smooth, value: model.sync == nil)
-        .environment(\.textScale, TextSize.scale(textSize))
-        .onChange(of: model.sync == nil) { _, isDone in if !isDone { Announcer.post(L10n.librarySyncing.text) } }
-        .onChange(of: model.sync == .paused) { _, isPaused in if isPaused { Announcer.post(L10n.librarySyncPaused.text) } }
+        if let status = model.sync { notice(status).padding(.horizontal, 6) }
     }
 
     @ViewBuilder private func notice(_ status: LibrarySyncStatus) -> some View {
         switch status {
         case .reading(let part, let completed, let total):
             let detail = Self.detail(part, completed: completed, total: total)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 ProgressView(value: Double(min(completed, total)), total: Double(max(total, 1)))
                     .progressViewStyle(.circular)
                     .controlSize(.small)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: L10n.librarySyncing.text).prestoFont(.subheadline.weight(.semibold))
-                    Text(verbatim: detail).prestoFont(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                }
+                Text(verbatim: detail).font(.subheadline.monospacedDigit()).lineLimit(1)
             }
+            .help(L10n.librarySyncing.text)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.librarySyncing.text)
             .accessibilityValue(detail)
             .accessibilityAddTraits([.isStaticText, .updatesFrequently])
         case .paused:
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.arrow.triangle.2.circlepath").accessibilityHidden(true)
-                Text(verbatim: L10n.librarySyncPaused.text).prestoFont(.subheadline)
-                Button { model.retrySync() } label: { Text(verbatim: L10n.retry.text).prestoFont(.subheadline) }
+                Text(verbatim: L10n.librarySyncPaused.text).font(.subheadline).lineLimit(1)
+                Button(L10n.retry.text) { model.retrySync() }
             }
         }
     }
