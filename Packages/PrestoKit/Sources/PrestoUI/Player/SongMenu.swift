@@ -34,9 +34,17 @@ struct SongMenuItems: View {
 
     var body: some View {
         if let row = Self.row(now, isExplicit: player.queue.current?.isExplicit == true) {
-            // La fila ya lleva su carátula y su álbum: da igual desde qué página se pida.
-            LibraryMenuItems(target: .track(row, route: .home), root: root)
+            LibraryMenuItems(target: Self.target(row, in: root), root: root)
         }
+    }
+
+    /// La canción, con la página que se ve solo si es la de su álbum o la de quien la firma: así no se ofrece ir
+    /// adonde ya se está. Las demás no son de donde ha salido: en una playlist propia se ofrecería quitarla de
+    /// ella, y en otro álbum no se ofrecería ir al suyo. La fila ya lleva su carátula y su álbum.
+    static func target(_ row: TrackRow, in root: RootModel) -> LibraryTarget {
+        let page = root.navigation.current.route, links = root.source.links(of: .track(row, route: .home))
+        let isItsPage = links.album == page || links.artists.contains { $0.route == page }
+        return .track(row, route: isItsPage ? page : .home)
     }
 
     /// Lo que suena, como fila de una página, para las órdenes de la biblioteca.

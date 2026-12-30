@@ -64,6 +64,24 @@ struct LibraryMenuCommandTests {
         #expect(go(playlist, MusicLinks()).isEmpty, "ni en la biblioteca ni en el catálogo")
     }
 
+    /// El «…» de la barra: la canción que suena no ha salido de la página que se ve.
+    @Test func laQueSuenaNoOfreceIrADondeYaSeEstá() {
+        func commands(_ page: Route, _ links: MusicLinks = whole) -> [MenuCommand] {
+            source.known = links
+            let root = RootModel(source: source, initialRoute: page, isDebugPanelVisible: false)
+            return root.menuCommands(for: SongMenuItems.target(row, in: root)).flatMap(\.self)
+        }
+        #expect(!commands(album).contains(.goToAlbum(album)) && commands(album).contains(.goToArtist([ana])))
+        #expect(commands(ana.route).contains(.goToAlbum(album)) && !commands(ana.route).contains(.goToArtist([ana])))
+        #expect(commands(.librarySongs).contains(.goToAlbum(album)))
+        // En el álbum de otra, aunque aún no se sepa cuál es el suyo, se ofrece.
+        let other = Route.album(id: "71", library: true)
+        #expect(commands(other).contains(.goToAlbum(album)) && commands(other, MusicLinks(canFindMore: true)).contains(.goToAlbum(nil)))
+        // Y a la biblioteca no se le dice que ha salido de la playlist que se ve.
+        let root = RootModel(source: source, initialRoute: playlist, isDebugPanelVisible: false)
+        #expect(SongMenuItems.target(row, in: root) == .track(row, route: .home))
+    }
+
     @Test func noDisponibleYSinEdición() {
         let missing = TrackRow(id: "5", title: "Faro", artist: "Ana", isPlayable: false)
         #expect(groups(.track(missing, route: playlist), on: playlist) == [[.goToAlbum(album), .goToArtist([ana])], [.share(address)]])
