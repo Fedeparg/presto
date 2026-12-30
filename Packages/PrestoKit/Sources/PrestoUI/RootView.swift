@@ -172,17 +172,17 @@ public struct PrestoCommands: Commands {
         CommandMenu(L10n.navigationMenu.text) {
             Button(L10n.back.text) { root?.goBack() }
                 .keyboardShortcut("[", modifiers: .command)
-                .disabled(root?.navigation.canGoBack != true)
+                .disabled(root?.canGoBackFromMenu != true)
             Button(L10n.forward.text) { root?.goForward() }
                 .keyboardShortcut("]", modifiers: .command)
-                .disabled(root?.navigation.canGoForward != true)
+                .disabled(root?.canGoForwardFromMenu != true)
             Button(L10n.reload.text) { root?.reloadPage() }
                 .keyboardShortcut("r", modifiers: .command)
-                .disabled(root == nil)
+                .disabled(root?.canNavigate != true)
             Divider()
             Button(L10n.search.text) { root?.showSearch() }
                 .keyboardShortcut("f", modifiers: .command)
-                .disabled(root == nil)
+                .disabled(root?.canNavigate != true)
             Divider()
             SectionMenu(root: root)
         }

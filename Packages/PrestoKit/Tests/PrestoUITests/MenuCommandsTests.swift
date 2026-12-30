@@ -81,4 +81,15 @@ struct MenuCommandsTests {
         player(playing(isLive: true)) { log.append($0) }.setRepeatMode(.one)
         #expect(log.isEmpty)
     }
+    // MARK: Navegación
+
+    @Test func conLaLetraAPantallaCompletaNoSeNavega() {
+        let root = root()
+        root.open(album)
+        root.open(otherAlbum)
+        root.goBack()
+        #expect(root.canNavigate && root.canGoBackFromMenu && root.canGoForwardFromMenu)
+        root.toggleLyricsFullScreen()
+        #expect(!root.canNavigate && !root.canGoBackFromMenu && !root.canGoForwardFromMenu)
+    }
 }

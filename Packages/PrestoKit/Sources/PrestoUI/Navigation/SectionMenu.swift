@@ -38,7 +38,7 @@ struct SectionMenu: View {
         ForEach(commands, id: \.self) { command in
             Button(command.title.text) { root?.select(section: command.route) }
                 .keyboardShortcut(command.key, modifiers: modifiers)
-                .disabled(root == nil)
+                .disabled(root?.canNavigate != true)
         }
     }
 }
