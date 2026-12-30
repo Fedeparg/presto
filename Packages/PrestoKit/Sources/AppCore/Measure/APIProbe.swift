@@ -255,6 +255,23 @@ enum APIProbe {
                 describeCredits(direct.json, "/credits, \(name), \(token)")
             }
         }
+        for language in ["en-GB", "es-ES"] {
+            let reply = try await read("/credits en \(language)", catalog("songs/\(songs[0])/credits"), ["l": language], user: false)
+            describeCredits(reply.json, "/credits en \(language)")
+        }
+        // ¿Qué contesta cuando no hay? Se busca una entre las listas de varios géneros.
+        var asked = 0
+        for genre in [nil, "5", "11", "7", "6"] {
+            for song in try await chart("songs", limit: 30, genre: genre) {
+                asked += 1
+                let reply = try await exchange("GET", catalog("songs/\(song)/credits"), [:], body: nil, user: false)
+                guard reply.status != 200 || reply.data.isEmpty else { continue }
+                try await read("Una canción sin créditos, /credits", catalog("songs/\(song)/credits"), user: false)
+                try await read("Una canción sin créditos, include=credits", catalog("songs/\(song)"), ["include": "credits"], user: false)
+                return finding("La primera canción sin créditos es la número \(asked) de las preguntadas")
+            }
+        }
+        finding("Las \(asked) canciones de las listas preguntadas tienen créditos: no se ha visto qué contesta cuando no hay")
     }
 
     /// Grupos y cuántas personas, sin sus nombres. Los títulos de los grupos los pone Apple.
@@ -284,8 +301,8 @@ enum APIProbe {
                 continue
             }
             state.permit.invented.insert(id)
-            let reply = try await write("Borrar un identificador inventado de \(kind)", "DELETE", "/v1/me/library/\(kind)/\(id)", expecting: 200...499)
-            finding("DELETE \(kind)/{inventado}: \(reply.status)")
+            let reply = try await write("Borrar un identificador inventado de \(kind)", "DELETE", "/v1/me/library/\(kind)/\(id)", expecting: 200...599)
+            finding("DELETE \(kind)/{inventado}: \(reply.status) \(report.calls[reply.call].error ?? "")")
         }
     }
 
@@ -437,6 +454,7 @@ enum APIProbe {
         let original = state.before.pins
         guard try await pinned() == original else { throw Stop("los fijados han cambiado desde la foto") }
         finding("Fijados al empezar: \(original.count)")
+        try await read("Los fijados, con lo que hace cada uno al pulsarlo", pinsPath, ["limit": "25", "meta": "libraryPin"])
         let name = ProbePermit.namePrefix + state.permit.token
         let first = try await create("playlists", name: name + " fijada", note: "Crear una playlist para fijarla")
 
@@ -594,7 +612,8 @@ enum APIProbe {
             call.status = reply.status
             call.milliseconds = ms(.now - start)
             if let error = (reply.json["errors"] as? [[String: Any]])?.first {
-                call.error = JSONShape.anonymous([error["code"], error["title"], error["detail"]].compactMap { $0 as? String }.joined(separator: " · "))
+                let text = JSONShape.anonymous([error["title"], error["detail"]].compactMap { $0 as? String }.joined(separator: " · "))
+                call.error = "\(error["code"] ?? "sin código") · \(text)"
             }
             call.shape = JSONShape.lines(reply.json)
             reply.call = report.calls.count
@@ -610,7 +629,7 @@ enum APIProbe {
     /// Las lecturas se repiten ante un token caducado, un 429 o un 5xx. Las escrituras, nunca.
     private static func exchange(_ method: String, _ path: String, _ query: [String: String], body: Data?, user: Bool) async throws -> Reply {
         var parameters = query
-        if let language = context.language { parameters["l"] = language }
+        if let language = context.language, parameters["l"] == nil { parameters["l"] = language }
         guard let url = URL(string: MusicAPIClient.defaultBaseURL.absoluteString + APIRequest<Loose>(path: path, parameters: parameters).cacheKey) else { throw Stop("ruta no válida") }
         var attempt = 0
         while true {

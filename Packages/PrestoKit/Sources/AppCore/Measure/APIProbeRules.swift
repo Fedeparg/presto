@@ -171,6 +171,8 @@ enum JSONShape {
             return literal.contains(key) ? "\(number)" : "número"
         }
         guard let text = value as? String else { return "otro" }
+        // El código de un error es un número largo, pero no identifica nada.
+        if key == "code" { return "«\(text)»" }
         if literal.contains(key) { return "«\(anonymous(text))»" }
         if key == "id" || key.hasSuffix("Id") || key.hasSuffix("ID") {
             if text.allSatisfy(\.isNumber) { return "id numérico" }
