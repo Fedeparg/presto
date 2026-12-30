@@ -43,8 +43,8 @@ private struct ArtistFavoriteStar: View {
     }
 }
 
-/// Reproduce lo que Apple dice que suena al pulsarlo: la emisora con canciones del artista. Con ella
-/// ya puesta, pausa y reanuda.
+/// Reproduce lo que Apple dice que suena al pulsarlo: una emisora con canciones del artista o un
+/// álbum suyo. Con ello ya puesto, pausa y reanuda.
 private struct ArtistPlayButton: View {
     let card: MediaCard
     let name: String
@@ -54,8 +54,10 @@ private struct ArtistPlayButton: View {
     @ScaledMetric(relativeTo: .title) private var symbol = 24.0
 
     var body: some View {
-        // La marca es la misma con la que se señala en una lista la canción que suena.
-        let mark = root.player?.marks.mark(for: card.id)
+        // La marca es la misma con la que se señala en una lista la canción que suena. Una emisora
+        // puesta desde otro sitio lleva su propio identificador.
+        let marks = root.player?.marks
+        let mark = marks?.mark(for: card.markID) ?? marks?.mark(for: card.id)
         let isPlaying = mark != nil && mark != .paused
         Button {
             if mark != nil, let player = root.player, player.canTogglePlayPause { player.togglePlayPause() } else { root.source.play(card) }

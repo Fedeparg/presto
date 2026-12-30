@@ -91,16 +91,20 @@ public final class LivePageSource: PageSource {
         cardTask?.cancel()
         // Una canción suelta (resultados de búsqueda, listas de éxitos) suena ella sola.
         if case .track(let row) = card.playable { return player.play(row, in: nil, routeName: "card") }
+        if case .tracks(let rows) = card.playable {
+            player.playAll(in: .tracks(title: card.title, rows), shuffled: false, from: card, routeName: "card")
+            return
+        }
         if PlayableMapper.station(card) != nil { return player.playStation(card) }
         guard let route = card.route else { return }
         // Si la página ya está guardada, suena en el acto.
-        if player.playAll(in: cachedState(for: route)?.content, shuffled: false, routeName: route.name) { return }
+        if player.playAll(in: cachedState(for: route)?.content, shuffled: false, from: card, routeName: route.name) { return }
         player.showLoading(card)
         cardTask = Task { [weak self] in
             guard let self else { return }
             for await state in self.states(for: route) {
                 if Task.isCancelled { return }
-                if player.playAll(in: state.content, shuffled: false, routeName: route.name) { return }
+                if player.playAll(in: state.content, shuffled: false, from: card, routeName: route.name) { return }
                 // Ha llegado la página y no tiene nada reproducible, o ha fallado sin nada guardado.
                 if state.errorMessage != nil || (state.content != nil && !state.isRefreshing) { break }
             }

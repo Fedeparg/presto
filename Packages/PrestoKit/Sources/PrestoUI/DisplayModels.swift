@@ -43,6 +43,8 @@ public indirect enum Playable: Hashable, Sendable {
     case track(TrackRow)
     /// `isLive`: emisión en directo, sin cola ni posición.
     case station(id: String, isLive: Bool)
+    /// Varias canciones seguidas, empezando por la primera.
+    case tracks([TrackRow])
 }
 
 /// Tarjeta con carátula: álbum, playlist, artista, emisora…
@@ -73,6 +75,10 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
         self.playable = playable
         self.badge = badge
     }
+
+    /// Lo que añade a `NowPlaying.trackIDs` quien reproduce esta tarjeta, para que su botón sepa que
+    /// lo que suena salió de ella: las canciones de un álbum no llevan el identificador del álbum.
+    public var markID: String { "card:" + id }
 }
 
 /// Fila horizontal de tarjetas con título, como las de Inicio.

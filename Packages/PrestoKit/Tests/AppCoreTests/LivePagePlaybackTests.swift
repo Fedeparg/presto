@@ -55,14 +55,29 @@ struct LivePagePlaybackTests {
         #expect(bar.queue.current != nil)
         #expect(bar.queue.upcoming.count == 1)
         #expect(bar.queue.sourceTitle == "Disco")
+        #expect(bar.nowPlaying?.trackIDs == ["i.1", card.markID])
+        // Sigue siendo lo que se puso con esa tarjeta aunque cambie de canción, y hasta poner otra cosa.
+        bar.actions.next?()
+        #expect(bar.nowPlaying?.trackIDs.last == card.markID && bar.nowPlaying?.trackIDs.first != "i.1")
+        source.playAll(in: album, shuffled: false)
         #expect(bar.nowPlaying?.trackIDs == ["i.1"])
+    }
+
+    @Test("Las canciones más escuchadas de un artista suenan en orden, sin pedir ninguna página")
+    func artistSongs() {
+        let rows = ["11", "12", "13"].map { TrackRow(id: $0, title: "Canción \($0)", artist: "Ana") }
+        let card = MediaCard(id: "top-songs:1", title: "Ana", playable: .tracks(rows))
+        source.play(card)
+        #expect(bar.nowPlaying?.trackIDs == ["11", "a.11", card.markID])
+        #expect(bar.queue.upcoming.map(\.title) == ["Canción 12", "Canción 13"] && bar.queue.sourceTitle == "Ana")
+        #expect(music.server.received.isEmpty)
     }
 
     @Test("Una tarjeta de un álbum ya guardado suena en la misma llamada")
     func cardAlreadyLoaded() async {
         _ = await loadAlbum()
         source.play(MediaCard(id: "c", title: "Tarjeta", route: album))
-        #expect(bar.nowPlaying?.trackIDs == ["i.1"])
+        #expect(bar.nowPlaying?.trackIDs == ["i.1", "card:c"])
         #expect(bar.nowPlaying?.isLoading == true)
     }
 
@@ -87,12 +102,12 @@ struct LivePagePlaybackTests {
     func artistStation() async {
         let card = MediaCard(id: "ra.a-1", title: "Artista", route: .station(id: "ra.a-1"), playable: .station(id: "ra.a-1", isLive: false))
         source.play(card)
-        #expect(bar.nowPlaying?.trackIDs == [card.id])
+        #expect(bar.nowPlaying?.trackIDs == [card.id, card.markID])
         await wait("suena") { bar.nowPlaying?.isLoading == false }
         #expect(bar.nowPlaying?.isPlaying == true)
         bar.actions.togglePlayPause?()
         #expect(bar.nowPlaying?.isPlaying == false)
-        #expect(bar.nowPlaying?.trackIDs == [card.id])
+        #expect(bar.nowPlaying?.trackIDs == [card.id, card.markID])
     }
 
     @Test("La tarjeta de una emisora suena sin pedir ninguna página")
