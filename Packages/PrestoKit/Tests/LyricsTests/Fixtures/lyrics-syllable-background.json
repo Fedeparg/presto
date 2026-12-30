@@ -1,0 +1,17 @@
+{
+ "data": [
+  {
+   "id": "1488408568",
+   "type": "syllable-lyrics",
+   "attributes": {
+    "playParams": {
+     "catalogId": "1488408568",
+     "displayType": 3,
+     "id": "AP_1488408568",
+     "kind": "lyric"
+    },
+    "ttml": "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:itunes=\"http://music.apple.com/lyric-ttml-internal\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\" itunes:timing=\"Word\" xml:lang=\"en\"><head><metadata><ttm:agent type=\"person\" xml:id=\"v1\"><ttm:name type=\"full\">Cantante</ttm:name></ttm:agent><iTunesMetadata xmlns=\"http://music.apple.com/lyric-ttml-internal\" leadingSilence=\"0\"><translations/><songwriters><songwriter>Autor</songwriter><songwriter>Autor</songwriter><songwriter>Autor</songwriter><songwriter>Autor</songwriter><songwriter>Autor</songwriter></songwriters><audio lyricOffset=\"1.115\" role=\"spatial\"/></iTunesMetadata></metadata></head><body dur=\"3:21.570\"><div begin=\"27.395\" end=\"48.621\" itunes:songPart=\"Verse\"><p begin=\"27.395\" end=\"28.960\" itunes:key=\"L1\" ttm:agent=\"v1\"><span begin=\"27.395\" end=\"27.549\">uno</span> <span begin=\"27.549\" end=\"27.740\">dos</span> <span begin=\"27.740\" end=\"28.077\">tres</span> <span begin=\"28.077\" end=\"28.960\">cuatro</span></p><p begin=\"30.189\" end=\"32.529\" itunes:key=\"L2\" ttm:agent=\"v1\"><span begin=\"30.189\" end=\"30.396\">cinco</span> <span begin=\"30.396\" end=\"30.642\">seis</span> <span begin=\"30.642\" end=\"30.799\">siete</span> <span begin=\"30.799\" end=\"30.984\">ocho</span> <span begin=\"30.984\" end=\"31.245\">nueve</span> <span begin=\"31.245\" end=\"31.498\">diez</span> <span begin=\"31.498\" end=\"31.839\">uno</span> <span begin=\"31.839\" end=\"31.996\">dos</span><span begin=\"31.996\" end=\"32.529\">tres</span></p></div><div begin=\"2:19.610\" end=\"2:30.254\" itunes:songPart=\"Bridge\"><p begin=\"2:19.610\" end=\"2:23.809\" itunes:key=\"L27\" ttm:agent=\"v1\"><span begin=\"2:19.610\" end=\"2:19.899\">cuatro</span> <span begin=\"2:19.899\" end=\"2:20.059\">cinco</span> <span begin=\"2:20.059\" end=\"2:20.353\">seis</span> <span begin=\"2:20.353\" end=\"2:20.726\">siete</span> <span begin=\"2:20.726\" end=\"2:20.906\">ocho</span> <span begin=\"2:20.906\" end=\"2:21.228\">nueve</span> <span begin=\"2:21.228\" end=\"2:21.445\">diez</span> <span begin=\"2:21.445\" end=\"2:22.261\">uno</span> <span ttm:role=\"x-bg\"><span begin=\"2:21.720\" end=\"2:22.154\">(dos</span> <span begin=\"2:22.154\" end=\"2:22.295\">tres</span> <span begin=\"2:22.295\" end=\"2:22.706\">cuatro</span> <span begin=\"2:22.706\" end=\"2:22.889\">cinco</span> <span begin=\"2:22.889\" end=\"2:23.809\">seis)</span></span></p></div></body></tt>"
+   }
+  }
+ ]
+}
