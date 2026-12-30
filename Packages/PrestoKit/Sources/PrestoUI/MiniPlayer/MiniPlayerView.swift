@@ -27,6 +27,7 @@ struct MiniPlayerView: View {
         .windowResizeAnchor(.top)
         .windowFullScreenBehavior(.disabled)
         .background { WindowLevelSetter(staysOnTop: staysOnTop) }
+        .background { EscapeKey(model: model) }
         .background { WindowVisibilityReader { [host = model.host] in if !UIAutomation.ignoresOcclusion { host.isWindowVisible = $0 } } }
         .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
         .accessibilityElement(children: .contain)

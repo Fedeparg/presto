@@ -57,6 +57,34 @@ final class Mounted {
     }
 }
 
+@MainActor
+@Suite(.serialized) struct MiniPlayerPanelTests {
+    private func player() -> PlayerBarModel {
+        let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+        player.actions.showLyrics = {}
+        player.queue = PlaybackQueue(upcoming: (1...30).map { QueueEntry(id: "e\($0)", title: "Canción \($0)", artist: "Alguien") })
+        return player
+    }
+
+    @Test func escapeClosesThePanelAndNothingElse() async throws {
+        let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false })
+        let mounted = Mounted(MiniPlayerView(model: model).defaultAppStorage(.temporary()), size: CGSize(width: 300, height: 700))
+        defer { mounted.close() }
+        let escape = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: mounted.window.windowNumber, context: nil,
+            characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53
+        ))
+        for panel in [MiniPlayerPanel.queue, .lyrics] {
+            model.toggle(panel)
+            #expect(model.panel == panel)
+            #expect(await mounted.until { mounted.window.performKeyEquivalent(with: escape) })
+            #expect(await mounted.until { model.panel == nil })
+        }
+        #expect(mounted.window.performKeyEquivalent(with: escape), "sin nada abierto también se la queda: si no, el sistema pita")
+        #expect(model.panel == nil)
+    }
+}
+
 /// Las tres posiciones que hay se tienen que oír y ajustar igual.
 @MainActor
 @Suite(.serialized) struct PlaybackPositionAccessibilityTests {

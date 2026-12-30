@@ -63,7 +63,7 @@ public struct RootView: View {
             }
         }
         .modifier(LibraryDialogs(root: root))
-        .background { EscapeKey(root: root) }
+        .background { EscapeKey(model: root) }
         .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)

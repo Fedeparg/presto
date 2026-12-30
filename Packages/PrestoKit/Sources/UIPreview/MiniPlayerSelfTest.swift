@@ -158,10 +158,19 @@ enum MiniPlayerSelfTest {
             SelfTest.shot("mini-\(key)", of: mini)
         }
         let top = mini?.frame.maxY
-        UIAutomation.toggleMiniPlayerPanel("lyrics")
+        pressEscape()
         await SelfTest.pause(700)
+        check("Escape la cierra", UIAutomation.miniPlayerPanel == nil)
         check("al cerrarla la ventana vuelve a su tamaño (\(size)) sin mover el borde de arriba", size == CGSize(width: 300, height: 300) && mini?.frame.maxY == top)
         check("y la letra se suelta", model.lyrics.entryID == nil)
+        UIAutomation.toggleMiniPlayerPanel("queue")
+        await SelfTest.pause(500)
+        pressEscape()
+        await SelfTest.pause(300)
+        check("Escape también cierra la cola", UIAutomation.miniPlayerPanel == nil)
+        pressEscape()
+        await SelfTest.pause(300)
+        check("y sin nada abierto no cierra la ventana", mini != nil && UIAutomation.miniPlayerPanel == nil)
 
         let volume = model.volume
         UIAutomation.toggleMiniPlayerVolume()
@@ -172,6 +181,10 @@ enum MiniPlayerSelfTest {
         check("que enseña el volumen de la app", elements().contains { $0.role == kAXSliderRole && Double($0.value) == 0.25 })
         model.volume = volume
         UIAutomation.toggleMiniPlayerVolume()
+    }
+
+    private static func pressEscape() {
+        if let mini { SelfTest.inWindow(mini) { SelfTest.escape() } }
     }
 
     private static func sizes() async {
