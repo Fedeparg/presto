@@ -11,6 +11,15 @@ extension View {
             glassEffect(isInteractive ? .regular.interactive() : .regular, in: shape)
         }
     }
+
+    /// Fondo translúcido de un panel lateral, que llega hasta los bordes de la ventana.
+    @ViewBuilder func panelMaterial() -> some View {
+        if FlatGlass.isEnabled {
+            background { Rectangle().fill(Color(nsColor: .controlBackgroundColor)).ignoresSafeArea() }
+        } else {
+            background { Rectangle().fill(.regularMaterial).ignoresSafeArea() }
+        }
+    }
 }
 
 private enum FlatGlass {

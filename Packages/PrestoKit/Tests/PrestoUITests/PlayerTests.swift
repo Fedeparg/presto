@@ -1,0 +1,478 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+private func entries(_ range: ClosedRange<Int>) -> [QueueEntry] {
+    range.map { QueueEntry(id: "\($0)", title: "Canción \($0)", artist: "A", durationMs: 200_000) }
+}
+
+private func ids(_ entries: [QueueEntry]) -> [String] { entries.map(\.id) }
+
+private func playing(_ id: String = "e", tracks: [String] = ["t"], isPlaying: Bool = true, isLoading: Bool = false, isLive: Bool = false) -> NowPlaying {
+    NowPlaying(id: id, trackIDs: tracks, title: "T", artist: "A", isPlaying: isPlaying, isLoading: isLoading, position: 10, duration: 200, isLive: isLive)
+}
+
+struct PlaybackQueueTests {
+    private let queue = PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...8))
+
+    /// `#expect` no admite funciones que modifican el valor directamente.
+    private func apply(_ queue: inout PlaybackQueue, _ change: (inout PlaybackQueue) -> Bool) -> Bool { change(&queue) }
+
+    @Test func removes() {
+        var queue = queue
+        #expect(apply(&queue) { $0.remove("5") })
+        #expect(ids(queue.upcoming) == ["4", "6", "7", "8"])
+        // Lo que suena y el historial no se quitan.
+        let before = queue
+        let results = [queue.remove("3"), queue.remove("1"), queue.remove("5")]
+        #expect(results == [false, false, false])
+        #expect(queue == before)
+    }
+
+    @Test(arguments: [
+        ("4", "7", ["5", "6", "4", "7", "8"]),
+        ("7", "4", ["7", "4", "5", "6", "8"]),
+        ("4", nil, ["5", "6", "7", "8", "4"]),
+        ("8", "7", ["4", "5", "6", "8", "7"]),
+    ] as [(String, String?, [String])])
+    func moves(id: String, before target: String?, expected: [String]) {
+        var queue = queue
+        #expect(apply(&queue) { $0.move(id, before: target) })
+        #expect(ids(queue.upcoming) == expected)
+    }
+
+    @Test(arguments: [("4", "4"), ("4", "5"), ("8", nil), ("3", "5"), ("nada", nil), ("4", "nada"), ("4", "1")] as [(String, String?)])
+    func movesThatChangeNothing(id: String, before target: String?) {
+        var changed = queue
+        #expect(!apply(&changed) { $0.move(id, before: target) })
+        #expect(changed == queue)
+    }
+
+    @Test func jumpsForwardAndBack() {
+        var queue = queue
+        #expect(apply(&queue) { $0.jump(to: "6") })
+        #expect(ids(queue.history) == ["1", "2", "3", "4", "5"])
+        #expect(queue.current?.id == "6")
+        #expect(ids(queue.upcoming) == ["7", "8"])
+        #expect(apply(&queue) { $0.jump(to: "2") })
+        #expect(ids(queue.history) == ["1"])
+        #expect(queue.current?.id == "2")
+        #expect(ids(queue.upcoming) == ["3", "4", "5", "6", "7", "8"])
+        #expect(!apply(&queue) { $0.jump(to: "2") })
+        #expect(!apply(&queue) { $0.jump(to: "nada") })
+    }
+
+    @Test func clearsAndInserts() {
+        var queue = queue
+        #expect(apply(&queue) { $0.clearUpcoming() })
+        #expect(!apply(&queue) { $0.clearUpcoming() })
+        #expect(queue.current?.id == "3")
+        queue.insert(entries(10...10), next: false)
+        queue.insert(entries(11...12), next: true)
+        #expect(ids(queue.upcoming) == ["11", "12", "10"])
+    }
+
+    @Test func entriesTakeTheHeaderArtworkOnlyIfTheTrackHasNone() {
+        let cover = ArtworkSpec(urlTemplate: "álbum"), own = ArtworkSpec(urlTemplate: "propia")
+        #expect(QueueEntry(id: "1", track: TrackRow(id: "t", title: "", artist: ""), artwork: cover).artwork == cover)
+        #expect(QueueEntry(id: "1", track: TrackRow(id: "t", title: "", artist: "", artwork: own), artwork: cover).artwork == own)
+    }
+}
+
+struct PlaybackClockTests {
+    private let start = Date(timeIntervalSinceReferenceDate: 1000)
+    private func clock(_ position: TimeInterval, duration: TimeInterval? = 200, isRunning: Bool = true) -> PlaybackClock {
+        PlaybackClock(position: position, date: start, duration: duration, isRunning: isRunning)
+    }
+
+    @Test func staysInsideTheSong() {
+        #expect(clock(50).elapsed(at: start.addingTimeInterval(10)) == 60)
+        #expect(clock(50).elapsed(at: start.addingTimeInterval(-10)) == 50)
+        #expect(clock(190).elapsed(at: start.addingTimeInterval(60)) == 200)
+        #expect(clock(-5, isRunning: false).elapsed(at: start) == 0)
+        #expect(clock(50, duration: 0).progress(at: start) == 0)
+    }
+
+    @Test func doesNotAdvanceWhileLoading() {
+        let now = NowPlaying(id: "1", title: "", artist: "", isPlaying: true, isLoading: true, position: 5, positionDate: start, duration: 100)
+        #expect(now.elapsed(at: start.addingTimeInterval(30)) == 5)
+    }
+
+    @Test func liveStationsHaveNoDuration() {
+        #expect(playing(isLive: true).clock.duration == nil)
+        #expect(playing(isLive: true).clock.labels(at: start) == nil)
+    }
+
+    @Test(arguments: [(0.0, "0:00", "−3:20"), (74.9, "1:14", "−2:06"), (200, "3:20", "−0:00")])
+    func labelsAlwaysAddUp(position: TimeInterval, elapsed: String, remaining: String) throws {
+        let labels = try #require(clock(position, isRunning: false).labels(at: start))
+        #expect(labels.elapsed == elapsed)
+        #expect(labels.remaining == remaining)
+    }
+
+    @Test func labelsFollowTheDrag() throws {
+        let labels = try #require(clock(10).labels(at: start, fraction: 0.5))
+        #expect(labels.elapsed == "1:40")
+        #expect(labels.remaining == "−1:40")
+    }
+
+    @Test func ticksOnTheSecondsOfTheSongAndStopsAtTheEnd() {
+        let schedule = PlaybackSchedule(clock: clock(197.4), step: 1, isVisible: true)
+        let offsets = Array(schedule.entries(from: start, mode: .normal)).map { ($0.timeIntervalSince(start) * 10).rounded() / 10 }
+        #expect(offsets == [0, 0.6, 1.6, 2.6])
+    }
+
+    @Test func doesNotTickWhenNothingMoves() {
+        func count(_ clock: PlaybackClock, isVisible: Bool = true) -> Int {
+            Array(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible).entries(from: start, mode: .normal)).count
+        }
+        #expect(count(clock(50, isRunning: false)) == 1)
+        #expect(count(clock(50), isVisible: false) == 1)
+        #expect(count(clock(50, duration: nil)) == 1)
+        #expect(count(clock(0)) == 401)
+    }
+}
+
+@MainActor
+struct TrackMarksTests {
+    @Test func marksEveryIdentifierOfTheSong() {
+        let player = PlayerBarModel(nowPlaying: playing(tracks: ["catálogo", "i.biblioteca"]))
+        #expect(player.marks.mark(for: "catálogo") == .playing)
+        #expect(player.marks.mark(for: "i.biblioteca") == .playing)
+        #expect(player.marks.mark(for: "otra") == nil)
+        player.nowPlaying?.isPlaying = false
+        #expect(player.marks.mark(for: "catálogo") == .paused)
+        player.nowPlaying = nil
+        #expect(player.marks.mark(for: "catálogo") == nil)
+    }
+
+    @Test func loadingOnlyCountsIfItIsGoingToPlay() {
+        #expect(TrackMark(playing(isLoading: true)) == .loading)
+        #expect(TrackMark(playing(isPlaying: false, isLoading: true)) == .paused)
+    }
+
+    /// Cuántas de las filas observadas se enteran de un cambio.
+    private func notified(_ marks: TrackMarks, rows: [String], by change: () -> Void) -> Set<String> {
+        let changed = Changed()
+        for row in rows {
+            withObservationTracking { _ = marks.mark(for: row) } onChange: { MainActor.assumeIsolated { _ = changed.rows.insert(row) } }
+        }
+        change()
+        return changed.rows
+    }
+
+    @MainActor private final class Changed { var rows: Set<String> = [] }
+
+    @Test func changingSongOnlyNotifiesTwoRows() {
+        let rows = (0..<40).map { "t\($0)" }
+        let player = PlayerBarModel(nowPlaying: playing("1", tracks: ["t3"]))
+        let changed = notified(player.marks, rows: rows) { player.nowPlaying = playing("2", tracks: ["t4"]) }
+        #expect(changed.isSuperset(of: ["t3", "t4"]))
+        // Con 512 casillas, que otras compartan una de las dos es raro; que lo hagan muchas, un error.
+        #expect(changed.count <= 5)
+    }
+
+    @Test func seekingNotifiesNoRow() {
+        let player = PlayerBarModel(nowPlaying: playing(), actions: PlayerBarActions(seek: { _ in }))
+        #expect(notified(player.marks, rows: ["t"]) { player.seek(to: 0.5) }.isEmpty)
+    }
+}
+
+@MainActor
+struct PlayerBarModelTests {
+    private final class Log { var calls: [String] = [] }
+
+    private func player(_ log: Log, isLive: Bool = false) -> PlayerBarModel {
+        PlayerBarModel(
+            nowPlaying: playing(isLive: isLive), queue: PlaybackQueue(upcoming: entries(1...4)), volume: 0.5,
+            actions: PlayerBarActions(
+                togglePlayPause: { log.calls.append("toggle") }, next: { log.calls.append("next") }, previous: { log.calls.append("previous") },
+                seek: { log.calls.append("seek \($0)") }, setVolume: { log.calls.append("volume \($0)") }, playEntry: { log.calls.append("play \($0)") },
+                removeEntry: { log.calls.append("remove \($0)") }, moveEntry: { log.calls.append("move \($0) \($1 ?? "end")") }, clearUpcoming: { log.calls.append("clear") }
+            )
+        )
+    }
+
+    @Test func seekingMovesThePositionBeforeTellingTheEngine() {
+        let log = Log(), player = player(log)
+        player.seek(to: 0.25)
+        #expect(player.nowPlaying?.position == 50)
+        player.seek(to: 7)
+        #expect(player.nowPlaying?.position == 200)
+        #expect(log.calls == ["seek 0.25", "seek 1.0"])
+    }
+
+    @Test func liveStationsOnlyPlayAndPause() {
+        let log = Log(), player = player(log, isLive: true)
+        player.seek(to: 0.5)
+        player.next()
+        player.previous()
+        player.togglePlayPause()
+        #expect(log.calls == ["toggle"])
+    }
+
+    @Test func volumeStaysInRangeAndSkipsRepeatedValues() {
+        let log = Log(), player = player(log)
+        player.changeVolume(steps: 1)
+        #expect(player.volume == 0.5625)
+        player.setVolume(3)
+        player.changeVolume(steps: 1)
+        #expect(player.volume == 1)
+        #expect(log.calls == ["volume 0.5625", "volume 1.0"])
+        player.volume = nil
+        player.changeVolume(steps: -1)
+        #expect(player.volume == nil)
+        #expect(!player.canChangeVolume)
+    }
+
+    @Test func queueChangesAreAppliedBeforeTellingTheEngine() {
+        let log = Log(), player = player(log)
+        player.removeEntry("2")
+        player.moveEntry("1", before: nil)
+        #expect(ids(player.queue.upcoming) == ["3", "4", "1"])
+        // Ni lo que ya no está ni lo que no cambia nada llegan al motor.
+        player.removeEntry("2")
+        player.moveEntry("1", before: nil)
+        player.clearUpcoming()
+        player.clearUpcoming()
+        #expect(log.calls == ["remove 2", "move 1 end", "clear"])
+    }
+
+    @Test func withoutActionsNothingChanges() {
+        let player = PlayerBarModel(nowPlaying: playing(), queue: PlaybackQueue(upcoming: entries(1...2)), volume: 0.5)
+        let before = (player.nowPlaying, player.queue)
+        player.togglePlayPause()
+        player.seek(to: 0.5)
+        player.setVolume(0)
+        player.removeEntry("1")
+        player.moveEntry("1", before: nil)
+        player.clearUpcoming()
+        #expect(player.nowPlaying == before.0)
+        #expect(player.queue == before.1)
+        #expect(player.volume == 0.5)
+        #expect(!player.canTogglePlayPause && !player.canGoNext && !player.canGoPrevious)
+    }
+
+    @Test func theMenuIsNotToldAboutEverySong() {
+        let player = player(Log())
+        nonisolated(unsafe) var isNotified = false
+        withObservationTracking { _ = player.summary } onChange: { isNotified = true }
+        player.nowPlaying = playing("otra", tracks: ["t2"])
+        player.nowPlaying?.position = 3
+        #expect(!isNotified)
+        player.nowPlaying?.isPlaying = false
+        #expect(isNotified)
+    }
+
+    @Test(arguments: [(0.0, "speaker.slash.fill"), (0.1, "speaker.wave.1.fill"), (0.5, "speaker.wave.2.fill"), (1, "speaker.wave.3.fill")])
+    func volumeSymbol(volume: Double, symbol: String) {
+        #expect(VolumeControl.symbol(for: volume) == symbol)
+        #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil)
+    }
+
+    @Test func theBarMovesAsideForTheQueueOnlyIfItFits() {
+        #expect(PlayerBarOverlay.trailingInset(width: 1118, isQueueVisible: false) == 0)
+        #expect(PlayerBarOverlay.trailingInset(width: 1118, isQueueVisible: true) == QueuePanel.width)
+        #expect(PlayerBarOverlay.trailingInset(width: 552, isQueueVisible: true) == 0)
+    }
+
+    @Test func shortcutsThatATextFieldKeeps() {
+        #expect(PlayerKeyGuard.isPlayerShortcut(keyCode: 49, modifiers: []))
+        #expect(PlayerKeyGuard.isPlayerShortcut(keyCode: 123, modifiers: [.command, .function, .numericPad]))
+        #expect(!PlayerKeyGuard.isPlayerShortcut(keyCode: 49, modifiers: .command))
+        #expect(!PlayerKeyGuard.isPlayerShortcut(keyCode: 123, modifiers: []))
+        #expect(!PlayerKeyGuard.isPlayerShortcut(keyCode: 123, modifiers: [.command, .shift]))
+        #expect(!PlayerKeyGuard.isPlayerShortcut(keyCode: 0, modifiers: []))
+    }
+
+    @Test func onlyAlbumsPlaylistsAndStationsPlayFromTheirCard() {
+        func isPlayable(_ route: Route?) -> Bool { MediaCard(id: "1", title: "", route: route).isPlayable }
+        #expect(isPlayable(.album(id: "1", library: false)) && isPlayable(.playlist(id: "1", library: true)) && isPlayable(.station(id: "1")))
+        #expect(!isPlayable(.artist(id: "1", library: false)) && !isPlayable(nil))
+    }
+}
+
+struct QueueLayoutTests {
+    private let layout = QueueLayout(historyCount: 2, upcomingCount: 3)
+
+    @Test(arguments: [
+        (-1, nil), (0, .history(0)), (99, .history(1)), (100, nil), (139, nil), (140, .upcoming(0)), (289, .upcoming(2)), (290, nil),
+    ] as [(CGFloat, QueueLayout.Position?)])
+    func findsRows(y: CGFloat, expected: QueueLayout.Position?) {
+        #expect(layout.position(at: y) == expected)
+    }
+
+    @Test func withoutHistoryThereIsNoSeparator() {
+        let layout = QueueLayout(historyCount: 0, upcomingCount: 1)
+        #expect(layout.upcomingStart == 0)
+        #expect(layout.height == 50)
+        #expect(layout.position(at: 0) == .upcoming(0))
+    }
+
+    @Test func onlyVisibleRowsAreCreated() {
+        let layout = QueueLayout(historyCount: 100, upcomingCount: 10_000)
+        let rows = layout.rows(from: layout.upcomingStart + 500, to: layout.upcomingStart + 1200)
+        #expect(rows.history.isEmpty)
+        #expect(rows.upcoming == 10..<24)
+        #expect(layout.rows(from: -200, to: 120).history == 0..<3)
+        #expect(layout.rows(from: layout.height + 100, to: layout.height + 900).upcoming.isEmpty)
+    }
+
+    @Test func dragShiftsTheRowsInBetween() {
+        let upcoming = entries(0...5)
+        var drag = QueueDrag(entry: upcoming[1], from: 1, target: 3)
+        #expect((0...5).map(drag.shift) == [0, 0, -1, -1, 0, 0])
+        #expect(drag.successor(in: upcoming) == "4")
+        drag.target = 0
+        #expect((0...5).map(drag.shift) == [1, 0, 0, 0, 0, 0])
+        #expect(drag.successor(in: upcoming) == "0")
+        drag.target = 5
+        #expect(drag.successor(in: upcoming) == nil)
+    }
+
+    @Test(arguments: [(-300, 0), (24, 0), (26, 1), (149, 3), (9000, 5)] as [(CGFloat, Int)])
+    func dragTarget(top: CGFloat, expected: Int) {
+        #expect(QueueDrag.target(forTop: top, count: 6) == expected)
+    }
+}
+
+@MainActor
+struct QueuePanelModelTests {
+    private func makePanel(_ log: @escaping @MainActor (String) -> Void = { _ in }) -> QueuePanelModel {
+        let player = PlayerBarModel(
+            queue: PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...40)),
+            actions: PlayerBarActions(removeEntry: { log("remove \($0)") }, moveEntry: { log("move \($0) \($1 ?? "end")") })
+        )
+        let panel = QueuePanelModel(player: player)
+        panel.viewportHeight = 600
+        return panel
+    }
+
+    @Test func opensAtWhatComesNext() {
+        let panel = makePanel()
+        #expect(panel.offset == 140)
+        #expect(panel.entry(at: CGPoint(x: 50, y: 10))?.id == "4")
+        #expect(!panel.isShowingHistory)
+        panel.scrolled(to: 0)
+        #expect(panel.isShowingHistory)
+        #expect(panel.entry(at: CGPoint(x: 50, y: 10))?.id == "1")
+    }
+
+    @Test func theRemoveButtonIsNotPartOfTheRow() {
+        let panel = makePanel()
+        #expect(panel.entry(at: CGPoint(x: 260, y: 10)) == nil)
+        // En el historial no hay botón.
+        panel.scrolled(to: 0)
+        #expect(panel.entry(at: CGPoint(x: 260, y: 10))?.id == "1")
+    }
+
+    @Test func draggingReorders() {
+        var log: [String] = []
+        let panel = makePanel { log.append($0) }
+        panel.dragMoved(from: 60, to: 70)
+        #expect(panel.drag?.entry.id == "5")
+        panel.dragMoved(from: 60, to: 215)
+        #expect(panel.drag?.target == 4)
+        panel.dragEnded()
+        #expect(ids(panel.player.queue.upcoming).prefix(6) == ["4", "6", "7", "8", "5", "9"])
+        #expect(log == ["move 5 9"])
+        #expect(panel.drag == nil)
+    }
+
+    @Test func historyCannotBeDragged() {
+        let panel = makePanel()
+        panel.scrolled(to: 0)
+        panel.dragMoved(from: 60, to: 300)
+        #expect(panel.drag == nil)
+        panel.dragEnded()
+    }
+
+    @Test func aQueueChangeCancelsTheDragUntilReleased() {
+        let panel = makePanel()
+        panel.dragMoved(from: 60, to: 100)
+        panel.player.queue.jump(to: "4")
+        panel.queueChanged(from: QueueLayout(historyCount: 2, upcomingCount: 37), to: QueueLayout(historyCount: 3, upcomingCount: 36))
+        panel.dragMoved(from: 60, to: 200)
+        #expect(panel.drag == nil)
+        panel.dragEnded()
+        panel.dragMoved(from: 60, to: 100)
+        #expect(panel.drag != nil)
+        panel.dragEnded()
+    }
+
+    @Test func advancingKeepsWhatIsOnScreenUnlessLookingAtHistory() {
+        let panel = makePanel()
+        let old = QueueLayout(panel.player.queue)
+        panel.player.queue.jump(to: "4")
+        panel.queueChanged(from: old, to: QueueLayout(panel.player.queue))
+        #expect(panel.scrollRequest?.y == 190)
+        #expect(panel.offset == 190)
+        panel.scrolled(to: 0)
+        let request = panel.scrollRequest
+        let before = QueueLayout(panel.player.queue)
+        panel.player.queue.jump(to: "5")
+        panel.queueChanged(from: before, to: QueueLayout(panel.player.queue))
+        #expect(panel.scrollRequest == request)
+    }
+
+    @Test func removingKeepsTheSelectionInPlace() {
+        let panel = makePanel()
+        panel.selection = "5"
+        panel.removeSelection()
+        #expect(panel.selection == "6")
+        panel.removeSelection()
+        #expect(ids(panel.player.queue.upcoming).prefix(2) == ["4", "7"])
+        // Lo del historial no se quita.
+        panel.selection = "1"
+        panel.removeSelection()
+        #expect(panel.player.queue.history.count == 2)
+    }
+
+    @Test func autoscrollGrowsTowardsTheEdges() {
+        #expect(QueuePanelModel.autoscrollSpeed(pointer: 300, height: 600) == 0)
+        #expect(QueuePanelModel.autoscrollSpeed(pointer: 18, height: 600) == -7)
+        #expect(QueuePanelModel.autoscrollSpeed(pointer: 700, height: 600) == 14)
+    }
+
+    @Test func autoscrollMakesUpForLateFrames() {
+        #expect(QueuePanelModel.autoscrollSteps(in: .zero) == 1)
+        #expect(QueuePanelModel.autoscrollSteps(in: .milliseconds(48)) == 3)
+        #expect(QueuePanelModel.autoscrollSteps(in: .seconds(5)) == 6)
+    }
+}
+
+@MainActor
+@Suite(.serialized)
+struct RootPlayerTests {
+    private final class Source: PageSource {
+        var played: [String] = []
+        func cachedState(for route: Route) -> PageState? { nil }
+        func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+        func prefetch(_ route: Route) {}
+        func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+        func play(_ track: TrackRow, in route: Route) { played.append(track.id) }
+    }
+
+    @Test func aRowButtonPausesTheSongThatIsPlaying() {
+        let source = Source()
+        var toggles = 0
+        let player = PlayerBarModel(nowPlaying: playing(tracks: ["t1"]), actions: PlayerBarActions(togglePlayPause: { toggles += 1 }))
+        let root = RootModel(source: source, initialRoute: .home, player: player, isDebugPanelVisible: false)
+        root.playOrPause(TrackRow(id: "t1", title: "", artist: ""), in: .home)
+        #expect(toggles == 1 && source.played.isEmpty)
+        root.playOrPause(TrackRow(id: "t2", title: "", artist: ""), in: .home)
+        root.playOrPause(TrackRow(id: "t3", title: "", artist: "", isPlayable: false), in: .home)
+        #expect(toggles == 1 && source.played == ["t2"])
+    }
+
+    @Test func theQueuePanelStaysLoadedForAWhile() {
+        let root = RootModel(source: Source(), initialRoute: .home, isDebugPanelVisible: false)
+        #expect(!root.isQueueLoaded)
+        root.toggleQueue()
+        #expect(root.isQueueVisible && root.isQueueLoaded)
+        root.toggleQueue()
+        #expect(!root.isQueueVisible && root.isQueueLoaded)
+    }
+}

@@ -12,8 +12,10 @@ import SwiftUI
 /// - `PRESTO_SNAPSHOT_SIZE`: tamaño de la ventana en puntos, p. ej. `1326x826`.
 /// - `PRESTO_FLAT_GLASS`: `1` para pintar el cristal liso, si la pantalla está bloqueada.
 /// - `PRESTO_DEBUG_PANEL`: `1` para abrir el panel de rendimiento.
+/// - `PRESTO_PLAYER_PANEL`: `queue` para abrir el panel de la cola; `volume`, el deslizador de volumen.
 public struct SnapshotRequest: Sendable {
     public enum Phase: String, Sendable { case skeleton, content }
+    public enum PlayerPanel: String, Sendable { case queue, volume }
 
     public var file: URL
     public var route: Route?
@@ -21,14 +23,16 @@ public struct SnapshotRequest: Sendable {
     public var phase: Phase
     public var windowSize: CGSize
     public var showsDebugPanel: Bool
+    public var playerPanel: PlayerPanel?
 
-    public init(file: URL, route: Route? = nil, isDark: Bool? = nil, phase: Phase = .content, windowSize: CGSize = CGSize(width: 1326, height: 826), showsDebugPanel: Bool = false) {
+    public init(file: URL, route: Route? = nil, isDark: Bool? = nil, phase: Phase = .content, windowSize: CGSize = CGSize(width: 1326, height: 826), showsDebugPanel: Bool = false, playerPanel: PlayerPanel? = nil) {
         self.file = file
         self.route = route
         self.isDark = isDark
         self.phase = phase
         self.windowSize = windowSize
         self.showsDebugPanel = showsDebugPanel
+        self.playerPanel = playerPanel
     }
 
     /// `nil` si no se ha pedido ninguna captura.
@@ -43,6 +47,7 @@ public struct SnapshotRequest: Sendable {
         }
         phase = environment["PRESTO_SNAPSHOT_PHASE"].flatMap(Phase.init(rawValue:)) ?? .content
         showsDebugPanel = environment["PRESTO_DEBUG_PANEL"] == "1"
+        playerPanel = environment["PRESTO_PLAYER_PANEL"].flatMap(PlayerPanel.init(rawValue:))
         if let parts = environment["PRESTO_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), parts.count == 2, parts.allSatisfy({ $0 > 0 }) {
             windowSize = CGSize(width: parts[0], height: parts[1])
         }
@@ -65,6 +70,16 @@ public enum WindowSnapshot {
             let settled: Bool = switch request.phase {
             case .skeleton: await PaintMonitor.shared.waitUntilSettled(.skeleton, quiet: .milliseconds(150), timeout: .seconds(5))
             case .content: await PaintMonitor.shared.waitUntilSettled(.content, quiet: .milliseconds(600), timeout: .seconds(15))
+            }
+            switch request.playerPanel {
+            case .queue: UIAutomation.toggleQueue()
+            case .volume: UIAutomation.toggleVolume()
+            case nil: break
+            }
+            // Las carátulas del panel también tienen que llegar.
+            if request.playerPanel != nil {
+                PaintMonitor.shared.painted(.content)
+                _ = await PaintMonitor.shared.waitUntilSettled(.content, quiet: .milliseconds(600), timeout: .seconds(10))
             }
             if !settled { log("se ha agotado el plazo; se captura lo que haya") }
             // El panel tarda una vuelta en leer la memoria.

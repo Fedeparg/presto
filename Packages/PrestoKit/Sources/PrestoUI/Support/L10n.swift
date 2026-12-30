@@ -16,6 +16,7 @@ enum L10n: String, CaseIterable {
     case back = "navigation.back"
     case forward = "navigation.forward"
     case navigationMenu = "navigation.menu"
+    case controlsMenu = "controls.menu"
 
     case play = "action.play"
     case pause = "action.pause"
@@ -28,6 +29,10 @@ enum L10n: String, CaseIterable {
     case queue = "action.queue"
     case output = "action.output"
     case volume = "action.volume"
+    case volumeUp = "action.volumeUp"
+    case volumeDown = "action.volumeDown"
+    case playNext = "action.playNext"
+    case playLast = "action.playLast"
     case retry = "action.retry"
     case scrollLeft = "action.scrollLeft"
     case scrollRight = "action.scrollRight"
@@ -37,11 +42,21 @@ enum L10n: String, CaseIterable {
     case columnAlbum = "column.album"
     case columnTime = "column.time"
 
+    case history = "queue.history"
+    /// Lleva el nombre del álbum o playlist.
+    case queueFrom = "queue.from"
+    case queueEmpty = "queue.empty"
+    case clearQueue = "queue.clear"
+    case removeFromQueue = "queue.remove"
+
     case loading = "status.loading"
     case loadFailed = "status.loadFailed"
     case showingSaved = "status.showingSaved"
     case explicit = "status.explicit"
     case playbackPosition = "status.playbackPosition"
+    case playing = "status.playing"
+    case paused = "status.paused"
+    case live = "status.live"
 
     case debugPanel = "debug.panel"
     case debugApp = "debug.app"
@@ -61,4 +76,7 @@ enum L10n: String, CaseIterable {
     }()
 
     var text: String { Self.localized.localizedString(forKey: rawValue, value: nil, table: nil) }
+
+    /// Textos con un hueco (`%@`).
+    func text(_ argument: String) -> String { String(format: text, argument) }
 }
