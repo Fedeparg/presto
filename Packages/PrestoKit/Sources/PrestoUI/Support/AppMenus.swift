@@ -7,9 +7,63 @@ import SwiftUI
 // Órdenes de los menús que no son de una sola pieza. Los nombres, los atajos y el sitio son los de
 // Música: están en su `MainMenu.nib`, dentro de macOS.
 
+/// Los atajos con letra de las órdenes de este archivo y de «Controles».
+enum MenuShortcut {
+    static let goToCurrentSong: KeyEquivalent = "l"
+}
+
+/// La fila que hay que dejar a la vista en una página.
+struct RevealRequest: Equatable {
+    let page: ObjectIdentifier
+    let index: Int
+}
+
 extension RootModel {
     /// Con la letra a pantalla completa la página no se ve: lo que la cambia no se ofrece.
     var canNavigate: Bool { !isLyricsFullScreen }
     var canGoBackFromMenu: Bool { canNavigate && navigation.canGoBack }
     var canGoForwardFromMenu: Bool { canNavigate && navigation.canGoForward }
+
+    /// Solo mira si suena algo, no qué: el menú «Controles» no se rehace con cada canción.
+    var canGoToCurrentSong: Bool { canNavigate && player?.summary.hasContent == true && player?.summary.isLive == false }
+
+    /// ⌘L. Si la canción está en la lista que se ve, la selecciona y la enseña; si no, abre su álbum
+    /// y hace lo mismo allí. Presto no sabe desde qué lista se puso.
+    ///
+    /// Devuelve la tarea que espera al álbum, si hay que esperarlo.
+    @discardableResult
+    func goToCurrentSong() -> Task<Void, Never>? {
+        guard canGoToCurrentSong, let now = player?.nowPlaying, let row = SongMenuItems.row(now, isExplicit: false) else { return nil }
+        if reveal(now.trackIDs) { return nil }
+        let origin = navigation.current.id
+        let target = LibraryTarget.track(row, route: .home)
+        perform(.goToAlbum(source.links(of: target).album), on: target)
+        return Task { await revealInAlbum(now.trackIDs, from: origin) }
+    }
+
+    @discardableResult
+    private func reveal(_ ids: [String]) -> Bool {
+        let page = page(for: navigation.current)
+        guard let index = page.state.content?.tracks.firstIndex(where: { ids.contains($0.id) }) else { return false }
+        page.selectedTrack = index
+        revealRequest = RevealRequest(page: ObjectIdentifier(page), index: index)
+        return true
+    }
+
+    /// El álbum puede tardar en saberse cuál es y en llegar. Si mientras tanto se va a otra página,
+    /// se deja estar.
+    private func revealInAlbum(_ ids: [String], from origin: NavigationModel.Entry.ID) async {
+        var album: NavigationModel.Entry.ID?
+        for _ in 0..<100 {
+            let current = navigation.current
+            if current.id != origin {
+                guard current.route.isAlbum, album == nil || album == current.id else { return }
+                album = current.id
+            } else if album != nil {
+                return
+            }
+            if current.route.isAlbum, reveal(ids) { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
 }

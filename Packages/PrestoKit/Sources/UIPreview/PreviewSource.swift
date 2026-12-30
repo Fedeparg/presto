@@ -166,7 +166,11 @@ final class PreviewSource: PageSource {
 
     func findLinks(of target: LibraryTarget) async -> MusicLinks? {
         try? await Task.sleep(for: .milliseconds(200))
-        return MusicLinks(album: .album(id: "7", library: false), artists: [ArtistLink(name: PreviewData.artist(7), route: .artist(id: "7", library: false))])
+        // El álbum que de verdad la tiene (`PreviewData.albumPage` pone catorce en cada uno): así
+        // «Ir a la canción actual» llega a ella.
+        var album = "7"
+        if case .track(let track, _) = target, let number = Int(track.id.dropFirst("track-".count)) { album = "\(number / 14)" }
+        return MusicLinks(album: .album(id: album, library: false), artists: [ArtistLink(name: PreviewData.artist(7), route: .artist(id: "7", library: false))])
     }
 
     private func playable(in route: Route) -> (tracks: [TrackRow], header: DetailHeader?) {

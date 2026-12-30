@@ -709,7 +709,7 @@ enum PlayerSelfTest {
         let controls = controlsSubmenu
         let items = controlsMenu
         print("  menú Controles: \(items.map { "\($0.title) [\($0.keyEquivalentModifierMask.contains(.command) ? "⌘" : "")\($0.keyEquivalent.unicodeScalars.map { String($0.value, radix: 16) }.joined())] \($0.isEnabled ? "activa" : "inactiva")" })")
-        SelfTest.check("el menú Controles tiene sus once órdenes", items.count == 11)
+        SelfTest.check("el menú Controles tiene sus doce órdenes", items.count == 12)
 
         // Actúan sobre la ventana activa: con la app detrás, el sistema las tiene desactivadas.
         guard NSApp.isActive, SelfTest.window.isKeyWindow else {

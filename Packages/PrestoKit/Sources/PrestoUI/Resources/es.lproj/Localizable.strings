@@ -189,3 +189,4 @@
 "menu.repeat.off" = "Desactivado";
 "menu.repeat.all" = "Todo";
 "menu.repeat.one" = "Una";
+"menu.goToCurrentSong" = "Ir a la canción actual";

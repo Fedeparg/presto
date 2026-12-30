@@ -190,7 +190,7 @@ public struct PrestoCommands: Commands {
             if let video {
                 VideoMenu(video: video)
             } else {
-                PlayerMenu(player: player)
+                PlayerMenu(player: player, root: root)
                 VolumeExtremesMenu(player: player)
                 Divider()
                 PlaybackMenu(player: player)

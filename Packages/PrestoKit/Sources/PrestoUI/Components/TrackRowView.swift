@@ -362,6 +362,12 @@ struct TrackKeyboard: ViewModifier {
             .onChange(of: page.selectedTrack) { _, new in
                 ListFocus.follow(selection: new, isFocused: isFocused) { isFocused = true }
             }
+            // «Ir a la canción actual» (⌘L): la fila puede estar fuera de la vista.
+            .onChange(of: root.revealRequest, initial: true) { _, request in
+                guard let request, request.page == ObjectIdentifier(page), request.index < page.state.content?.tracks.count ?? 0 else { return }
+                root.revealRequest = nil
+                scrollTo(request.index)
+            }
     }
 
     private func move(_ direction: MoveCommandDirection) -> KeyPress.Result {

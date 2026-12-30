@@ -35,6 +35,10 @@ public enum UIAutomation {
     public static func goBack() { root?.goBack() }
     /// Como ⌘].
     public static func goForward() { root?.goForward() }
+    /// Como ⌘L.
+    public static func goToCurrentSong() { root?.goToCurrentSong() }
+    /// La canción seleccionada en lo que se ve.
+    public static var selectedTrackID: String? { root?.selectedTrack?.track.id }
     /// Como ⌘R.
     public static func reload() { root?.reloadPage() }
     /// La página que se ve está esperando a que la actualicen porque lo ha pedido el usuario.

@@ -92,4 +92,55 @@ struct MenuCommandsTests {
         root.toggleLyricsFullScreen()
         #expect(!root.canNavigate && !root.canGoBackFromMenu && !root.canGoForwardFromMenu)
     }
+    // MARK: Ir a la canción actual
+
+    @Test func siEstáEnLaListaQueSeVeLaSeleccionaSinMoverse() {
+        let root = root(.librarySongs)
+        let task = root.goToCurrentSong()
+        #expect(task == nil && root.navigation.current.route == .librarySongs && selected(root) == "500")
+        #expect(root.revealRequest?.index == 2, "y pide que se vea")
+    }
+
+    @Test func siNoEstáAbreSuÁlbumYLaSelecciona() async {
+        let root = root(.home)
+        await root.goToCurrentSong()?.value
+        #expect(root.navigation.current.route == album && selected(root) == "500" && root.revealRequest?.index == 1)
+        #expect(root.navigation.canGoBack, "se puede volver")
+    }
+
+    @Test func esperaAQueSeSepaElÁlbumYAQueLlegueSuContenido() async {
+        source.late[album] = source.pages.removeValue(forKey: album)
+        source.known = MusicLinks(canFindMore: true)
+        source.answer = MusicLinks(album: album)
+        let root = root(.home)
+        await root.goToCurrentSong()?.value
+        #expect(root.navigation.current.route == album && selected(root) == "500")
+    }
+
+    @Test func desdeElÁlbumDeOtraTambiénLlega() async {
+        source.known = MusicLinks(canFindMore: true)
+        source.answer = MusicLinks(album: album)
+        let root = root(otherAlbum)
+        await root.goToCurrentSong()?.value
+        #expect(root.navigation.current.route == album && selected(root) == "500")
+    }
+
+    @Test func siSeVaAOtraPáginaMientrasLlegaSeDejaEstar() async {
+        source.pages[album] = nil
+        let root = root(.home)
+        let task = root.goToCurrentSong()
+        root.select(section: .librarySongs)
+        await task?.value
+        #expect(root.navigation.current.route == .librarySongs && selected(root) == nil && root.revealRequest == nil)
+    }
+
+    @Test func soloConUnaCanciónYConLaPáginaALaVista() {
+        #expect(root().canGoToCurrentSong)
+        #expect(!root(.home, nil).canGoToCurrentSong, "sin nada que suene")
+        #expect(!root(.home, playing(isLive: true)).canGoToCurrentSong, "en directo")
+        #expect(!RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false).canGoToCurrentSong, "sin reproductor")
+        let full = root(.librarySongs)
+        full.toggleLyricsFullScreen()
+        #expect(!full.canGoToCurrentSong && full.goToCurrentSong() == nil && selected(full) == nil)
+    }
 }
