@@ -336,7 +336,7 @@ enum PagesSelfTest {
             // Con la app delante, el ratón de verdad puede estar encima de otra fila.
             let others = moreButtons().filter { !rows[2].frame.contains($0.frame) }.count
             if !NSApp.isActive { SelfTest.check("\(name): sin ratón ni selección no hay «…»", others == 0) }
-            let still = strip(of: rows[2])
+            let pictures = SelfTest.poorPictures, still = await strip(of: rows[2])
             SelfTest.point(x: 700, y: 20)
             await SelfTest.pause(200)
             BodyCount.reset()
@@ -348,7 +348,8 @@ enum PagesSelfTest {
             SelfTest.shot("mas-\(name)")
             let shown = moreButtons().filter { rows[2].frame.contains($0.frame) }
             SelfTest.check("\(name): con el ratón encima sale en su fila", shown.count == 1 && moreButtons().count <= 1 + others)
-            SelfTest.check("\(name): la duración no se mueve", still != nil && strip(of: rows[2]) == still)
+            let now = await strip(of: rows[2])
+            SelfTest.checkPictures("\(name): la duración no se mueve", since: pictures, still != nil && now == still)
             BodyCount.reset()
             await SelfTest.pause(1500)
             if BodyCount.isEnabled { SelfTest.check("\(name): quieto encima no se repinta nada", BodyCount.counts["TrackRowView"] == nil && BodyCount.counts["TrackMoreButton"] == nil) }
@@ -365,8 +366,8 @@ enum PagesSelfTest {
     }
 
     /// Los píxeles de la duración de una fila.
-    private static func strip(of row: AccessibleElement) -> Data? {
-        guard let image = NSImage(data: (try? WindowSnapshot.png(of: SelfTest.window)) ?? Data())?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+    private static func strip(of row: AccessibleElement) async -> Data? {
+        guard let image = await SelfTest.picture() else { return nil }
         let scale = CGFloat(image.width) / SelfTest.window.frame.width, middle = center(row)
         let right = row.frame.maxX - SelfTest.window.frame.minX
         guard let part = image.cropping(to: CGRect(x: (right - 72) * scale, y: (middle.y - 10) * scale, width: 60 * scale, height: 20 * scale)) else { return nil }
