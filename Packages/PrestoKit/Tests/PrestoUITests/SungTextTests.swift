@@ -1,0 +1,173 @@
+import AppKit
+import Lyrics
+import SwiftUI
+import Testing
+
+@testable import PrestoUI
+
+private let epoch = Date(timeIntervalSinceReferenceDate: 0)
+
+/// El texto pintado de verdad, fuera de pantalla. Blanco sobre negro: lo cantado es lo que brilla.
+@MainActor
+@Suite("El relleno, pintado")
+struct SungTextRenderingTests {
+    private static let size: CGFloat = 40
+
+    struct Picture {
+        let width: Int, height: Int
+        let pixels: [UInt8]
+
+        func columns(above level: UInt8, rows: Range<Int>? = nil) -> [Int] {
+            (0..<width).filter { x in (rows ?? 0..<height).contains { pixels[$0 * width + x] > level } }
+        }
+        /// Filas con texto, agrupadas en renglones.
+        var lines: [Range<Int>] {
+            var result: [Range<Int>] = []
+            for y in 0..<height where (0..<width).contains(where: { pixels[y * width + $0] > 40 }) {
+                if let last = result.last, y - last.upperBound < 6 { result[result.count - 1] = last.lowerBound..<y + 1 } else { result.append(y..<y + 1) }
+            }
+            return result
+        }
+    }
+
+    private func picture(_ pieces: [(String, Range<Int>)], at position: Int, width: CGFloat? = nil, name: String, alignment: TextAlignment = .leading, _ change: @escaping (inout EnvironmentValues) -> Void = { _ in }) throws -> Picture {
+        let lyrics = timedLyrics(pieces)
+        let follower = LyricsFollower(lyrics: lyrics, clock: PlaybackClock(position: Double(position) / 1000, date: epoch, duration: 200, isRunning: false), now: { epoch })
+        let view = SungText(part: lyrics.lines[0].main, follower: follower, line: 0, isBackground: false, size: Self.size)
+            .font(.system(size: Self.size, weight: .bold))
+            .multilineTextAlignment(alignment)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: width, alignment: alignment == .trailing ? .trailing : .leading)
+            .padding(10)
+            .background(.black)
+            .environment(\.colorScheme, .dark)
+            .transformEnvironment(\.self, transform: change)
+        let renderer = ImageRenderer(content: view)
+        let image = try #require(renderer.cgImage)
+        if let folder = ProcessInfo.processInfo.environment["PRESTO_LYRICS_SHOTS"] {
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name)-\(position).png"))
+        }
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height)
+        pixels.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+                .draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return Picture(width: image.width, height: image.height, pixels: pixels)
+    }
+
+    @Test("El borde encendido avanza de izquierda a derecha por dentro de una palabra")
+    func sweeps() throws {
+        let word = [("mmmmmmmm ", 0..<1000)]
+        var edges: [Int] = []
+        for position in stride(from: 0, through: 1000, by: 125) {
+            edges.append(try picture(word, at: position, name: "palabra").columns(above: 150).last ?? 0)
+        }
+        #expect(edges.first == 0)
+        #expect(zip(edges, edges.dropFirst()).allSatisfy { $0 < $1 }, "\(edges)")
+        let all = try picture(word, at: 1000, name: "palabra")
+        #expect(abs(edges.last! - all.columns(above: 40).last!) <= 1)
+    }
+
+    @Test("En árabe y hebreo avanza de derecha a izquierda")
+    func rightToLeft() throws {
+        let line = [("מילה ", 0..<500), ("אחת ", 500..<1000)]
+        let half = try picture(line, at: 500, name: "hebreo")
+        let ink = half.columns(above: 40), lit = half.columns(above: 150)
+        #expect(abs(lit.last! - ink.last!) <= 1, "lo primero que se lee ya está")
+        #expect(try #require(lit.first) > ink[ink.count / 4], "lo último, no")
+        let quarter = try picture(line, at: 250, name: "hebreo").columns(above: 150)
+        #expect(try #require(quarter.first) > lit.first! && abs(quarter.last! - ink.last!) <= 1)
+    }
+
+    @Test("Con varios renglones acaba el de arriba antes de empezar el de abajo")
+    func wraps() throws {
+        let line = (0..<6).map { ("mmmm ", $0 * 200..<$0 * 200 + 200) }
+        let first = try picture(line, at: 300, width: 330, name: "renglones")
+        let rows = first.lines
+        try #require(rows.count == 3, "\(rows)")
+        #expect(!first.columns(above: 150, rows: rows[0]).isEmpty && first.columns(above: 150, rows: rows[1]).isEmpty)
+        let second = try picture(line, at: 700, width: 330, name: "renglones")
+        #expect(abs(second.columns(above: 150, rows: rows[0]).last! - second.columns(above: 40, rows: rows[0]).last!) <= 1)
+        #expect(!second.columns(above: 150, rows: rows[1]).isEmpty && second.columns(above: 150, rows: rows[2]).isEmpty)
+    }
+
+    @Test("El texto ocupa lo mismo apagado, a medias y encendido")
+    func layoutIsStable() throws {
+        let line = [("can", 0..<200), ("tar ", 200..<1000), ("sol ", 1000..<1500)]
+        // Sin brillo, que se sale del texto y taparía lo que se mide.
+        let pictures = try [0, 600, 1500].map { try picture(line, at: $0, name: "tamaño") { $0._accessibilityReduceTransparency = true } }
+        #expect(Set(pictures.map(\.width)).count == 1 && Set(pictures.map(\.height)).count == 1)
+        let left = pictures.map { $0.columns(above: 30).first! }, right = pictures.map { $0.columns(above: 30).last! }
+        // El suavizado de los bordes se nota un píxel más en lo encendido.
+        #expect(left.max()! - left.min()! <= 1 && right.max()! - right.min()! <= 1, "\(left) \(right)")
+    }
+
+    @Test("El sitio que se deja para el brillo no mueve el texto, tampoco alineado a la derecha")
+    func glowKeepsPlace() throws {
+        let line = (0..<5).map { ("mmmm ", $0 * 200..<$0 * 200 + 200) }
+        for alignment in [TextAlignment.leading, .trailing] {
+            // Sin empezar no brilla nada. Con «Reducir transparencia» no se deja sitio.
+            let edges = try [false, true].map { reducesTransparency in
+                let picture = try picture(line, at: 0, width: 330, name: "sitio-\(alignment)-\(reducesTransparency)", alignment: alignment) {
+                    $0._accessibilityReduceTransparency = reducesTransparency
+                }
+                return [picture.columns(above: 40).first!, picture.columns(above: 40).last!]
+            }
+            #expect(zip(edges[0], edges[1]).allSatisfy { abs($0 - $1) <= 1 }, "\(edges)")
+        }
+        let padding = EdgeInsets(top: 0, leading: 15, bottom: 0, trailing: 15)
+        #expect(SungRenderer.misplacement(minX: 30.6, padding: padding) == 30)
+        #expect(SungRenderer.misplacement(minX: 0.6, padding: padding) == 0)
+    }
+
+    @Test("Lo cantado brilla por fuera de las letras; con «Aumentar contraste» o «Reducir transparencia», no")
+    func glows() throws {
+        let line = [("mmmm ", 0..<500), ("mmmm ", 500..<1000)]
+        // Puntos apagados pero no negros alrededor del texto: el halo.
+        func halo(_ position: Int, _ change: @escaping (inout EnvironmentValues) -> Void) throws -> Int {
+            try picture(line, at: position, name: "brillo", change).pixels.count { (6..<60).contains($0) }
+        }
+        let plain = try halo(500) { $0._accessibilityReduceTransparency = true }
+        #expect(try halo(500) { _ in } > plain * 2)
+        #expect(try halo(500) { $0._colorSchemeContrast = .increased } < plain * 2)
+    }
+
+    @Test("El texto que se anima cabe en el hueco del que manda sin partirse por otro sitio")
+    func sameWrapping() {
+        let text = "una línea de relleno bastante más larga que las otras para que ocupe varios renglones"
+        func size(_ width: CGFloat) -> CGSize {
+            NSHostingController(rootView: Text(verbatim: text).font(.system(size: Self.size, weight: .bold)).fixedSize(horizontal: false, vertical: true)).sizeThatFits(in: CGSize(width: width, height: 10_000))
+        }
+        for width in stride(from: 200, through: 900, by: 23) {
+            let outer = size(CGFloat(width))
+            #expect(size(outer.width) == outer)
+        }
+    }
+
+    @Test("Con «Reducir movimiento» se enciende la palabra entera de golpe")
+    func reducedMotion() throws {
+        let line = [("mm", 0..<500), ("mm ", 500..<1000), ("mm ", 1000..<1500)]
+        func columns(_ position: Int) throws -> [Int] { try picture(line, at: position, name: "sin-movimiento") { $0._accessibilityReduceMotion = true }.columns(above: 150) }
+        let early = try columns(10)
+        #expect(!early.isEmpty)
+        #expect(try columns(490) == early && columns(990) == early, "ni avanza ni se parte por sílabas")
+        #expect(try #require(columns(1010).last) > early.last!)
+    }
+
+    @Test("Con «Aumentar contraste» o «Diferenciar sin color», lo cantado va además subrayado")
+    func underline() throws {
+        let line = [("mm ", 0..<500), ("mm ", 500..<1000)]
+        func hasUnderline(_ reducesMotion: Bool, _ change: @escaping (inout EnvironmentValues) -> Void) throws -> [Bool] {
+            let picture = try picture(line, at: 499, name: "subrayado\(reducesMotion)") { $0._accessibilityReduceMotion = reducesMotion; change(&$0) }
+            // Una «m» no baja de la línea base: ahí solo puede haber un subrayado.
+            let ink = picture.columns(above: 40), text = 10..<picture.height
+            let base = text.last { y in !picture.columns(above: 200, rows: y..<y + 1).isEmpty }!
+            let row = base - 1..<base
+            return [picture.columns(above: 200, rows: row).count > ink.count / 4, picture.columns(above: 40, rows: row).last.map { $0 > ink.last! * 3 / 4 } ?? false]
+        }
+        for reducesMotion in [false, true] {
+            #expect(try hasUnderline(reducesMotion) { $0._accessibilityDifferentiateWithoutColor = true } == [true, false])
+            #expect(try hasUnderline(reducesMotion) { $0._colorSchemeContrast = .increased } == [true, false])
+        }
+    }
+}

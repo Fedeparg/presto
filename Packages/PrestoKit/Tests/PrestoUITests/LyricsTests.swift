@@ -1,5 +1,6 @@
 import Foundation
 import Lyrics
+import SwiftUI
 import Testing
 
 @testable import PrestoUI
@@ -75,35 +76,108 @@ struct LyricsFollowerTests {
         #expect(follower.scrollRequest?.line == 1 && follower.scrollRequest?.isAnimated == true)
     }
 
-    @Test("Mientras el usuario desplaza no se mueve; pasado un rato, vuelve a la línea")
-    func manualScroll() async {
-        let follower = LyricsFollower(lyrics: sample(), clock: clock(8), resumeDelay: .milliseconds(80), now: { epoch })
+    @Test("Tras desplazar a mano vuelve en el siguiente cambio de línea, y solo si lleva dos segundos quieta")
+    func manualScroll() {
+        var date = epoch
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(8), now: { date })
         follower.appeared()
         let number = follower.scrollRequest?.number
         follower.userScrollBegan()
-        move(follower, to: 13)
-        try? await Task.sleep(for: .milliseconds(200))
-        #expect(!follower.isFollowing && follower.scrollRequest?.number == number, "la espera no empieza hasta que suelta")
+        date += 60
+        move(follower, to: 10)
+        #expect(!follower.isFollowing && follower.scrollRequest?.number == number, "mientras la mueve, nunca")
+        #expect(follower.highlighted == [1], "lo resaltado sigue a la canción aunque el scroll no")
+
         follower.scrollEnded()
+        date += 1.9
+        move(follower, to: 13)
+        #expect(!follower.isFollowing && follower.scrollRequest?.number == number, "aún no lleva dos segundos")
+        date += 5
+        move(follower, to: 13.6)
+        #expect(!follower.isFollowing && follower.scrollRequest?.number == number, "ya los lleva, pero sigue la misma línea")
+        move(follower, to: 30)
+        #expect(follower.isFollowing && follower.scrollRequest?.line == 3 && follower.scrollRequest?.isAnimated == true)
+    }
+
+    @Test("Volver a desplazar pone la espera a cero")
+    func scrollAgain() {
+        var date = epoch
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(8), now: { date })
+        follower.userScrollBegan()
+        follower.scrollEnded()
+        date += 3
+        follower.userScrollBegan()
+        move(follower, to: 10)
         #expect(!follower.isFollowing)
-        #expect(follower.highlighted == [2], "lo resaltado sigue a la canción aunque el scroll no")
-        for _ in 0..<100 where !follower.isFollowing { try? await Task.sleep(for: .milliseconds(10)) }
-        #expect(follower.isFollowing && follower.scrollRequest?.line == 2)
+        follower.scrollEnded()
+        date += 1
+        move(follower, to: 13)
+        #expect(!follower.isFollowing)
     }
 
     @Test("Pulsar una línea vuelve a seguir desde ella en el acto")
-    func jump() async {
-        let follower = LyricsFollower(lyrics: sample(), clock: clock(8), resumeDelay: .milliseconds(80), now: { epoch })
+    func jump() {
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(8), now: { epoch })
         follower.userScrollBegan()
         follower.jump(to: 2)
-        // Al pararse la lista ya está siguiendo: no hay nada que reanudar, ni ahora ni después.
+        // Al pararse la lista ya está siguiendo: no hay nada que reanudar.
         let number = follower.scrollRequest?.number
         follower.scrollEnded()
         #expect(follower.isFollowing && follower.scrollRequest?.line == 2)
-        try? await Task.sleep(for: .milliseconds(200))
         #expect(follower.scrollRequest?.number == number, "pararse no pide otro desplazamiento")
         #expect(follower.start(ofLine: 2) == 13)
         follower.stop()
+    }
+
+    private func distances(_ follower: LyricsFollower) -> [Int] { follower.states.map(\.look.distance) }
+
+    @Test("Cada línea sabe a cuántas está de la actual; al desplazar a mano, todas nítidas")
+    func lineDistances() {
+        let follower = follower(at: 10)
+        #expect(distances(follower) == [1, 0, 1, 2])
+        #expect(follower.states.map(\.look.isHighlighted) == [false, true, false, false])
+        follower.userScrollBegan()
+        #expect(distances(follower) == [0, 0, 0, 0] && follower.states[3].look.isManual)
+        // Con la letra nítida, avanzar de línea no la vuelve a difuminar.
+        move(follower, to: 13)
+        #expect(distances(follower) == [0, 0, 0, 0] && follower.states[2].look.isHighlighted)
+        follower.jump(to: 2)
+        #expect(distances(follower) == [2, 1, 0, 1] && !follower.states[0].look.isManual)
+        // En una pausa instrumental la nítida es la que viene.
+        move(follower, to: 20)
+        #expect(distances(follower) == [3, 2, 1, 0])
+    }
+
+    @Test("Lo que está fuera de la vista ni se difumina ni se toca")
+    func farLines() {
+        let lines = (0..<60).map { "<p begin=\"\($0 + 1).000\" end=\"\($0 + 2).000\">x</p>" }.joined()
+        let lyrics = try! LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(lines)</div></body></tt>".utf8))
+        let follower = LyricsFollower(lyrics: lyrics, clock: clock(21.5, duration: 90), now: { epoch })
+        #expect(follower.highlighted == [20])
+        let blurred = follower.states.indices.filter { follower.states[$0].look.distance > 0 }
+        #expect(blurred.first == 20 - LyricsTuning.linesAbove && blurred.last == 20 + LyricsTuning.linesBelow)
+    }
+
+    @Test("En cascada solo al pasar a la línea siguiente, y solo las de debajo")
+    func cascade() {
+        let follower = follower(at: 8)
+        follower.viewport = (100, 0.2)
+        for index in 0..<4 { follower.frames[index] = CGRect(x: 0, y: CGFloat(index) * 50, width: 100, height: 40) }
+        func cascades() -> [LyricLineState.Cascade] { follower.states.map(\.look.cascade) }
+        move(follower, to: 10)
+        // La fila 1 queda a 50 + (40 − 100) × 0,2 = 38.
+        #expect(cascades().map(\.shift) == [38, 38, 38, 38] && cascades().map(\.rank) == [0, 0, 1, 2])
+        // Al empezar, las filas y la lista están en el mismo sitio: la primera ya sale en cascada.
+        #expect(cascades().allSatisfy { $0.isAnimated })
+        move(follower, to: 13)
+        #expect(cascades().map(\.shift) == [88, 88, 88, 88] && cascades().allSatisfy { $0.isAnimated })
+        // Un salto atrás mueve la letra entera.
+        move(follower, to: 8)
+        #expect(cascades().map(\.shift) == [0, 0, 0, 0] && cascades().allSatisfy { !$0.isAnimated })
+        // Mientras el usuario desplaza, nada.
+        follower.userScrollBegan()
+        move(follower, to: 10)
+        #expect(cascades().allSatisfy { !$0.isAnimated })
     }
 
     @Test("Una letra estática no resalta, no mueve el scroll ni salta")
@@ -138,6 +212,38 @@ struct LyricsFollowerTests {
         follower.stop()
     }
 
+    @Test("El reloj del relleno solo cambia al reproducir, pausar o saltar, y se para con la ventana tapada")
+    func playhead() {
+        var date = epoch
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(8, running: true), now: { date })
+        #expect(!follower.playhead.isRunning, "sin saber aún si se ve, quieto")
+        follower.update(clock: clock(8, running: true), isVisible: true)
+        #expect(follower.playhead == clock(8, running: true))
+        date += 1.5
+        follower.update(clock: clock(8, running: true), isVisible: false)
+        #expect(!follower.playhead.isRunning && follower.playhead.position == 9.5)
+        date += 0.5
+        follower.update(clock: clock(8, running: true), isVisible: true)
+        #expect(follower.playhead == clock(8, running: true), "al volver a verse va por donde va la canción")
+        // En pausa es el mismo reloj, se vea o no: taparla y destaparla no cambia nada.
+        for isVisible in [true, false, true] {
+            follower.update(clock: clock(10), isVisible: isVisible)
+            #expect(follower.playhead == clock(10))
+        }
+        follower.stop()
+    }
+
+    @Test("VoiceOver lee la línea entera, con la voz de fondo detrás")
+    func spokenText() throws {
+        let ttml = """
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>\
+        <p begin="1.000" end="3.000"><span begin="1.000" end="1.500">can</span><span begin="1.500" end="2.000">tar</span>\
+        <span ttm:role="x-bg"><span begin="2.000" end="3.000">(sol)</span></span></p></div></body></tt>
+        """
+        #expect(try LyricsParser.parse(ttml: Data(ttml.utf8)).lines[0].spokenText == "cantar, (sol)")
+        #expect(sample().lines[0].spokenText == "uno dos")
+    }
+
     @Test("Pasado el final de la canción no se sigue despertando")
     func pastTheEnd() {
         let lyrics = sample()
@@ -160,8 +266,43 @@ struct LyricsFollowerTests {
 @MainActor
 private enum LyricsColumnText {
     static func sung(_ part: Lyrics.Part, _ syllable: Int) -> String {
-        let text = SungText.attributed(part, through: syllable)
+        let text = SungText.attributed(part, through: syllable, look: SungLook(dimmed: 0.3, size: 20, isUnderlined: false))
         return text.runs.filter { $0.foregroundColor == .primary }.map { String(text[$0.range].characters) }.joined()
+    }
+}
+
+@MainActor
+@Suite("Efectos de la letra")
+struct LyricsEffectsTests {
+    private func effects(reduceMotion: Bool = false, reduceTransparency: Bool = false, contrast: ColorSchemeContrast = .standard, scheme: ColorScheme = .dark) -> LyricsEffects {
+        LyricsEffects(reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, contrast: contrast, colorScheme: scheme)
+    }
+
+    @Test("El desenfoque crece con la distancia hasta un tope y con el tamaño de la letra")
+    func blur() {
+        let radii = (0...20).map { effects().blur(distance: $0, fontSize: 20) }
+        #expect(radii[0] == 0 && radii[1] == LyricsTuning.blurPerLine * 20)
+        #expect(zip(radii, radii.dropFirst()).allSatisfy { $0 <= $1 } && radii[20] == LyricsTuning.blurLimit * 20)
+        #expect(effects().blur(distance: 3, fontSize: 40) == 2 * radii[3])
+    }
+
+    @Test("Cada ajuste de accesibilidad quita lo suyo")
+    func accessibility() {
+        #expect(effects().isAnimated && effects().isBlurred && effects().isGlowing && effects().scroll != nil)
+        let still = effects(reduceMotion: true)
+        #expect(still.scroll == nil && still.cascade(3) == nil && still.isBlurred)
+        for plain in [effects(reduceTransparency: true), effects(contrast: .increased)] {
+            #expect(!plain.isBlurred && !plain.isGlowing && plain.blur(distance: 5, fontSize: 20) == 0 && plain.isAnimated)
+        }
+        #expect(!effects(scheme: .light).isGlowing && effects(scheme: .light).isBlurred)
+        #expect(LyricsStyle.dimmed(.increased) > LyricsStyle.dimmed(.standard, reduceTransparency: true))
+        #expect(LyricsStyle.dimmed(.standard, reduceTransparency: true) > LyricsStyle.dimmed(.standard))
+    }
+
+    @Test("Las líneas salen una detrás de otra, hasta un tope")
+    func cascade() {
+        #expect(effects().cascade(2) == LyricsEffects.spring.delay(2 * LyricsTuning.cascadeStep))
+        #expect(effects().cascade(50) == effects().cascade(LyricsTuning.cascadeLimit))
     }
 }
 

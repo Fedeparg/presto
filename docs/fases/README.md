@@ -18,6 +18,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 8. Barra lateral | `trabajo/fase-8-barra-lateral` | [fase-8-barra-lateral.md](fase-8-barra-lateral.md) |
 | 8. Carátulas animadas | `trabajo/fase-8-caratulas` | [fase-8-caratulas-animadas.md](fase-8-caratulas-animadas.md) |
 | 8. Lo destacado del artista y el menú de las canciones | `trabajo/fase-8-artista` | [fase-8-artista.md](fase-8-artista.md) |
+| 8. La letra: relleno, desplazamiento, brillo y desenfoque | `trabajo/fase-8-letra-relleno` | [fase-8-letra-relleno.md](fase-8-letra-relleno.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).

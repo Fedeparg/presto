@@ -19,8 +19,11 @@ struct LyricsStyle: Equatable {
         return style
     }
 
-    /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más.
-    static func dimmed(_ contrast: ColorSchemeContrast) -> Double { contrast == .increased ? 0.65 : 0.32 }
+    /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más; con «Reducir
+    /// transparencia», algo más.
+    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false) -> Double {
+        contrast == .increased ? 0.65 : reduceTransparency ? 0.5 : 0.32
+    }
 }
 
 /// La letra de lo que suena, en el estado en que esté: la comparten el panel y la pantalla completa.
@@ -110,6 +113,8 @@ private struct LyricsScroller: View {
     let style: LyricsStyle
     @State private var follower: LyricsFollower
 
+    nonisolated private static let list = "lyrics"
+
     init(player: PlayerBarModel, root: RootModel, lyrics: Lyrics, style: LyricsStyle) {
         self.player = player
         self.root = root
@@ -123,11 +128,15 @@ private struct LyricsScroller: View {
         GeometryReader { proxy in
             ScrollViewReader { scroller in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: style.spacing) {
+                    // No es perezosa: al crear una fila en mitad de un desplazamiento corregía su altura
+                    // y la letra saltaba (medido), y para moverla hay que saber dónde está cada línea.
+                    // Son unas decenas de textos.
+                    VStack(alignment: .leading, spacing: style.spacing) {
                         ForEach(follower.lyrics.lines) { line in
                             LyricRow(line: line, follower: follower, style: style, canSeek: isSynced && player.actions.seek != nil) {
                                 seek(to: line.index)
                             }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.list)) } action: { follower.frames[line.index] = $0 }
                         }
                         if !follower.lyrics.songwriters.isEmpty {
                             Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and))))
@@ -141,6 +150,9 @@ private struct LyricsScroller: View {
                     // entrega los clics, y ocuparía casi todo el panel.
                     .padding(.top, 24)
                     .padding(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : PageLayout.playerClearance)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .coordinateSpace(.named(Self.list))
+                    .modifier(Glides(glide: follower.glide))
                 }
                 .scrollIndicators(.never)
                 .onScrollPhaseChange { _, phase in
@@ -154,6 +166,7 @@ private struct LyricsScroller: View {
                 }
                 .modifier(FollowsLyrics(follower: follower, scroller: scroller, anchor: style.anchor))
                 .onAppear { follower.appeared() }
+                .onChange(of: proxy.size.height, initial: true) { _, height in follower.viewport = (height, style.anchor) }
             }
         }
         .onChange(of: player.nowPlaying?.clock, initial: true) { update() }
@@ -174,6 +187,18 @@ private struct LyricsScroller: View {
     }
 }
 
+/// Lleva el contenido de la lista desde donde estaba hasta su sitio. Va aparte para no volver a montarla.
+private struct Glides: ViewModifier {
+    let glide: LyricsGlide
+    @LyricsEffectsReader private var effects
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(Shift(y: -glide.distance).animation(effects.scroll))
+            .modifier(Shift(y: glide.distance))
+    }
+}
+
 /// Lleva la lista adonde pide el seguidor. Va aparte para que cada cambio de línea no vuelva a
 /// montar la lista entera.
 private struct FollowsLyrics: ViewModifier {
@@ -181,10 +206,13 @@ private struct FollowsLyrics: ViewModifier {
     let scroller: ScrollViewProxy
     let anchor: CGFloat
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @LyricsEffectsReader private var effects
+    @State private var position = ScrollPosition()
 
     func body(content: Content) -> some View {
         content
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { follower.contentOffset = $1 }
             // Para ir con VoiceOver a la línea que suena. No se anuncia en cada cambio: taparía la música.
             .accessibilityRotor(L10n.currentLine.text) {
                 ForEach(follower.highlighted, id: \.self) { index in
@@ -192,12 +220,14 @@ private struct FollowsLyrics: ViewModifier {
                 }
             }
             .onChange(of: follower.scrollRequest) { _, request in
-            guard let request else { return }
-            let point = UnitPoint(x: 0, y: anchor)
-            withAnimation(request.isAnimated ? Motion.scroll(reduceMotion: reduceMotion) : nil) {
-                scroller.scrollTo(request.line, anchor: point)
+                guard let request else { return }
+                guard request.isAnimated, effects.scroll != nil, let target = follower.offset(of: request.line) else {
+                    return scroller.scrollTo(request.line, anchor: UnitPoint(x: 0, y: anchor))
+                }
+                // La lista va de golpe y su contenido hace el recorrido: ver `LyricsGlide`.
+                follower.glide.move(by: target - follower.contentOffset)
+                position.scrollTo(y: target)
             }
-        }
     }
 }
 
@@ -210,11 +240,14 @@ private struct LyricRow: View {
     let action: () -> Void
 
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @LyricsEffectsReader private var effects
 
     var body: some View {
         let _ = BodyCount.add("LyricRow")
         let isSynced = follower.lyrics.timing != .unsynced
-        let isActive = !isSynced || follower.highlighted.contains(line.index)
+        let look = follower.states[line.index].look
+        let isActive = !isSynced || look.isHighlighted
         let alignment: HorizontalAlignment = line.voice == .second ? .trailing : .leading
         VStack(alignment: alignment, spacing: style.spacing) {
             if follower.interludes.contains(line.index) {
@@ -234,6 +267,8 @@ private struct LyricRow: View {
             }
             .buttonStyle(.plain)
             .allowsHitTesting(canSeek)
+            // La línea entera y siempre igual, se esté rellenando o no.
+            .accessibilityLabel(line.spokenText)
             .accessibilityRemoveTraits(canSeek ? [] : .isButton)
             .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
             .accessibilityHint(canSeek ? L10n.goToLine.text : "")
@@ -241,56 +276,40 @@ private struct LyricRow: View {
         // Las estrofas se separan algo más que las líneas. Lo que se funde al cambiar de línea es
         // solo la opacidad: la lista no se vuelve a montar.
         .padding(.top, startsSection ? style.spacing * 0.6 : 0)
+        .modifier(DistanceBlur(look: look, effects: effects, fontSize: style.fontSize))
+        .modifier(CascadeEffect(cascade: look.cascade, effects: effects))
     }
 
     private var startsSection: Bool {
         line.index > 0 && follower.lyrics.lines[line.index - 1].section != line.section
     }
 
-    @ViewBuilder private func text(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool) -> some View {
+    private func text(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool) -> some View {
         let size = isBackground ? style.fontSize * 0.68 : style.fontSize
-        Group {
-            if isActive, follower.lyrics.timing == .word, !part.syllables.isEmpty {
-                SungText(part: part, follower: follower, line: line.index, isBackground: isBackground)
-            } else {
-                Text(verbatim: part.text)
+        // Sin sílabas (letra por líneas, o una línea suelta que no las trae) se enciende entera.
+        let isSung = isActive && !part.syllables.isEmpty
+        return Text(verbatim: part.text)
+            // Lo que se rellena no se funde al encenderse: ya sale atenuado y se va encendiendo.
+            .animation(part.syllables.isEmpty ? Motion.replace : nil) {
+                $0.opacity(isSung ? 0 : isActive ? 1 : LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency))
             }
-        }
-        // Al encenderse una letra por sílabas no hay fundido: ya sale atenuada y se va encendiendo.
-        .animation(isActive && follower.lyrics.timing == .word ? nil : Motion.replace) {
-            $0.opacity(isActive ? 1 : LyricsStyle.dimmed(contrast))
-        }
-        .font(.system(size: size, weight: .bold))
-        .fixedSize(horizontal: false, vertical: true)
+            // Encima y no en su lugar: el tamaño de la línea sigue siendo el de este texto, que no
+            // cambia. Si dependiera del que se anima, la lista entera se recolocaría en cada
+            // fotograma (un tercio más de procesador, medido).
+            .overlay(alignment: line.voice == .second ? .topTrailing : .topLeading) {
+                if isSung {
+                    SungText(part: part, follower: follower, line: line.index, isBackground: isBackground, size: size)
+                        .transition(.asymmetric(insertion: .identity, removal: Motion.fade))
+                }
+            }
+            .font(.system(size: size, weight: .bold))
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// Texto de una línea activa, con lo ya cantado resaltado. Es lo único que se repinta en cada sílaba.
-struct SungText: View {
-    let part: Lyrics.Part
-    let follower: LyricsFollower
-    let line: Int
-    let isBackground: Bool
-
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        let _ = BodyCount.add("SungText")
-        let sung = follower.sung[line]
-        Text(Self.attributed(part, through: (isBackground ? sung?.background : sung?.main) ?? -1, dimmed: LyricsStyle.dimmed(contrast)))
-    }
-
-    static func attributed(_ part: Lyrics.Part, through syllable: Int, dimmed: Double = LyricsStyle.dimmed(.standard)) -> AttributedString {
-        let text = part.text
-        let syllables = part.syllables
-        let end = syllable < 0 ? text.startIndex : syllable >= syllables.count - 1 ? text.endIndex : syllables[syllable].range(in: text).upperBound
-        var result = AttributedString(text[..<end])
-        result.foregroundColor = .primary
-        var rest = AttributedString(text[end...])
-        rest.foregroundColor = .primary.opacity(dimmed)
-        result.append(rest)
-        return result
-    }
+extension Lyrics.Line {
+    /// Lo que lee VoiceOver: la voz principal y, detrás, la de fondo.
+    var spokenText: String { [main.text, background?.text ?? ""].filter { !$0.isEmpty }.joined(separator: ", ") }
 }
 
 /// Tres puntos mientras no canta nadie, como en Música.

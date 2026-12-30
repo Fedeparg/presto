@@ -435,8 +435,13 @@ enum SelfTest {
 
     /// Guarda la ventana en la carpeta `PRESTO_SELFTEST_SHOTS`, si se ha indicado.
     static func shot(_ name: String, of other: NSWindow? = nil) {
+        guard ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] != nil, let data = try? WindowSnapshot.png(of: other ?? window) else { return }
+        save(data, as: name)
+    }
+
+    static func save(_ png: Data, as name: String) {
         guard let folder = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] else { return }
-        try? WindowSnapshot.png(of: other ?? window).write(to: URL(filePath: folder).appending(path: "\(name).png"))
+        try? png.write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
 
     static func check(_ name: String, _ passed: Bool) {

@@ -37,6 +37,7 @@ enum LyricsSelfTest {
         await panel()
         await follow()
         await songs()
+        await sweep()
         await cost()
         await memory()
         await fullScreen()
@@ -104,13 +105,124 @@ enum LyricsSelfTest {
 
         let following = scroll.contentView.bounds.minY
         await wheel(scroll, delta: 600)
-        await SelfTest.pause(500)
-        let moved = scroll.contentView.bounds.minY
+        var last = scroll.contentView.bounds.minY
+        // Hasta que se para del todo.
+        while true {
+            await SelfTest.pause(100)
+            if scroll.contentView.bounds.minY == last { break }
+            last = scroll.contentView.bounds.minY
+        }
+        let stopped = Date.now, moved = last
         SelfTest.check("la rueda mueve la lista (\(Int(following)) → \(Int(moved)))", moved > following + 300)
-        await SelfTest.pause(2500)
-        SelfTest.check("y la canción no la recupera al cambiar de línea (\(Int(scroll.contentView.bounds.minY)))", abs(scroll.contentView.bounds.minY - moved) < 2)
-        await SelfTest.pause(2200)
-        SelfTest.check("pasados unos segundos vuelve a seguir (\(Int(scroll.contentView.bounds.minY)))", scroll.contentView.bounds.minY < moved - 100)
+        let sharp = sharpness("letra-desplazada")
+        while abs(scroll.contentView.bounds.minY - moved) < 2, Date.now.timeIntervalSince(stopped) < 12 {
+            // Si algo tapa la ventana, la letra se para, y hace bien: no es lo que se prueba.
+            if !UIAutomation.isWindowVisible {
+                print("  (la ventana ha quedado tapada a los \(format(Date.now.timeIntervalSince(stopped))) s)")
+                UIAutomation.isWindowVisible = true
+            }
+            await SelfTest.pause(10)
+        }
+        let quiet = Date.now.timeIntervalSince(stopped), song = now?.elapsed(at: .now) ?? 0
+        let late = starts.map { song - $0 }.filter { $0 > -0.05 }.min() ?? 99
+        SelfTest.check("quieta dos segundos, vuelve al cambiar de línea y no antes (a los \(format(quiet)) s, \(Int(late * 1000)) ms después de empezar una)", quiet >= 1.95 && quiet < 12 && late < 0.3)
+        await SelfTest.pause(600)
+        SelfTest.check("vuelve adonde se canta (\(Int(scroll.contentView.bounds.minY)))", scroll.contentView.bounds.minY < moved - 100)
+        let soft = sharpness("letra-de-vuelta")
+        SelfTest.check("lo lejano, nítido al desplazar y difuminado al volver (\(percent(sharp)) y \(percent(soft)))", sharp > soft * 1.3)
+        await movement("en el panel")
+    }
+
+    /// Cómo se mueve la letra al cambiar de línea, leyendo su posición a cada rato: arranca deprisa,
+    /// frena despacio y no retrocede ni salta.
+    private static func movement(_ place: String) async {
+        guard !isScreenLocked, let scroll, let lines, lines.count > 12 else { return print("  (sin probar el movimiento \(place))") }
+        UIAutomation.disablesAnimations = false
+        defer { UIAutomation.disablesAnimations = true }
+        // Sin contar las que van tras una pausa instrumental: ahí se cambia antes.
+        guard let next = lines.indices.dropFirst(8).first(where: { lines[$0].start - lines[$0 - 1].end < 1000 && lines[$0].start - lines[$0 - 1].start > 1200 }) else { return }
+        let change = Double(lines[next].start) / 1000
+        seek(to: change - 1.3)
+        await SelfTest.pause(1100)
+        // Lo que se ve, leído de las capas: la lista va de golpe y el contenido hace el recorrido.
+        let texts = visibleTexts(scroll)
+        guard let upper = texts.first, let lower = texts.last, texts.count > 4 else { return SelfTest.check("se encuentran las líneas \(place)", false) }
+        func height(_ layer: CALayer) -> Double { (layer.presentation() ?? layer).frame.minY - scroll.contentView.bounds.minY }
+        var path: [(time: Double, upper: Double, lower: Double)] = []
+        let start = Date.now
+        while Date.now.timeIntervalSince(start) < 1.6 {
+            let point = (time: Date.now.timeIntervalSince(start), upper: height(upper), lower: height(lower))
+            if point.upper != path.last?.upper || point.lower != path.last?.lower { path.append(point) }
+            await SelfTest.pause(4)
+        }
+        guard upper.superlayer != nil, lower.superlayer != nil, path.count > 2, path.first!.upper - path.last!.upper > 20 else { return SelfTest.check("la letra se mueve \(place)", false) }
+        let distance = path.first!.upper - path.last!.upper, began = path.first { path.first!.upper - $0.upper > 1 }!.time
+        /// Cuándo ha hecho una línea esa parte del recorrido.
+        func reached(_ part: Double, _ line: KeyPath<(time: Double, upper: Double, lower: Double), Double>) -> Double {
+            path.first { path.first![keyPath: line] - $0[keyPath: line] >= distance * part }.map { $0.time - began } ?? .infinity
+        }
+        let steps = zip(path, path.dropFirst()).flatMap { [$0.upper - $1.upper, $0.lower - $1.lower] }
+        let half = reached(0.5, \.upper), most = reached(0.9, \.upper), whole = reached(0.99, \.upper), late = reached(0.5, \.lower) - half
+        // «Delante» solo vale si la app está activa: lanzada como ejecutable suelto, no llega a estarlo.
+        print("  recorrido \(place) (app \(NSApp.isActive && SelfTest.window.isKeyWindow ? "activa" : "en segundo plano")): \(Int(distance)) puntos en \(path.count) pasos; la mitad a los \(Int(half * 1000)) ms, el 90 % a los \(Int(most * 1000)) ms y el 99 % a los \(Int(whole * 1000)) ms; entre \(format(steps.min()!)) y \(format(steps.max()!)) puntos por paso; la línea de más abajo, \(Int(late * 1000)) ms por detrás")
+        SelfTest.check("la letra pasa de línea sin saltar ni retroceder \(place)", path.count > 15 && steps.min()! > -2 && steps.max()! < distance / 3)
+        SelfTest.check("arranca deprisa y frena despacio \(place)", half < whole * 0.4)
+        SelfTest.check("las de abajo salen después \(place)", late > 0.03 && late < 0.5)
+
+        // Atrás a mitad del paso, y adelante a mitad de la vuelta: SwiftUI perdía el segundo desplazamiento.
+        let after = scroll.contentView.bounds.minY
+        seek(to: change - 1.3)
+        await SelfTest.pause(1200)
+        let before = scroll.contentView.bounds.minY
+        var ends: [Double] = []
+        for time in [change + 0.01, change - 1.3, change + 0.01] {
+            seek(to: time)
+            await SelfTest.pause(120)
+            if time < change { ends.append(scroll.contentView.bounds.minY) }
+        }
+        await SelfTest.pause(1000)
+        ends.append(scroll.contentView.bounds.minY)
+        SelfTest.check("con saltos encadenados acaba en su sitio \(place) (\(ends.map { Int($0) }))", after > before && ends == [before, after])
+
+        // Para mirarlo. Una captura por pasada: hacerla ocupa el hilo principal y para la animación.
+        for delay in [0, 40, 80, 120, 180, 250, 350, 500, 800] {
+            let moment = change + Double(delay) / 1000
+            seek(to: change - 1.3)
+            while (now?.elapsed(at: .now) ?? .infinity) < moment { await SelfTest.pause(2) }
+            guard let data = try? WindowSnapshot.png(of: SelfTest.window) else { continue }
+            SelfTest.save(data, as: "movimiento-\(place.replacing(" ", with: "-"))-\(delay)")
+        }
+    }
+
+    /// Las capas de texto que se ven enteras, de arriba abajo.
+    private static func visibleTexts(_ scroll: NSScrollView) -> [CALayer] {
+        let list = scroll.documentView?.layer?.sublayers?.flatMap { $0.sublayers ?? [] } ?? []
+        return list.filter { String(describing: type(of: $0)) == "CGDrawingLayer" && $0.frame.height > 15 && scroll.contentView.bounds.contains($0.frame) }
+            .sorted { $0.frame.minY < $1.frame.minY }
+    }
+
+    /// Lo marcados que están los bordes de las letras en la parte de abajo de la lista, de 0 a 1.
+    private static func sharpness(_ name: String) -> Double {
+        guard let data = try? WindowSnapshot.png(of: SelfTest.window), let image = NSBitmapImageRep(data: data)?.cgImage else { return -1 }
+        SelfTest.save(data, as: name)
+        let scale = CGFloat(image.width) / SelfTest.window.frame.width, width = scroll?.frame.width ?? 270
+        guard let (pixels, columns) = gray(image, in: CGRect(x: CGFloat(image.width) - (width - 20) * scale, y: 480 * scale, width: (width - 40) * scale, height: 200 * scale)) else { return -1 }
+        let range = Double(pixels.max()!) - Double(pixels.min()!)
+        // El borde más brusco de cada fila, de media en las que tienen texto.
+        let edges = stride(from: 0, to: pixels.count, by: columns).map { row in
+            (row + 1..<row + columns).reduce(0) { max($0, abs(Int(pixels[$1]) - Int(pixels[$1 - 1]))) }
+        }.filter { Double($0) > range * 0.05 }
+        return edges.isEmpty ? 0 : Double(edges.reduce(0, +)) / Double(edges.count) / range
+    }
+
+    private static func gray(_ image: CGImage, in area: CGRect) -> (pixels: [UInt8], columns: Int)? {
+        guard let crop = image.cropping(to: area) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: crop.width * crop.height)
+        pixels.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: crop.width, height: crop.height, bitsPerComponent: 8, bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+                .draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+        }
+        return (pixels, crop.width)
     }
 
     private static func songs() async {
@@ -144,6 +256,137 @@ enum LyricsSelfTest {
         SelfTest.check("y reintentar la carga", state == "word")
     }
 
+    // MARK: Relleno
+
+    /// El color de «ya cantado» avanza por dentro de las palabras, se para en pausa y salta con la
+    /// canción. Con la pantalla bloqueada las animaciones no avanzan: no se puede probar.
+    private static func sweep() async {
+        guard !isScreenLocked else { return print("  (pantalla bloqueada: el relleno de la letra no se prueba, las animaciones no avanzan)") }
+        player.lyrics.forced = .cases
+        model.actions.next?()
+        await SelfTest.pause(900)
+        guard state == "word", lines?.count == PreviewLyrics.Case.allCases.count else { return SelfTest.check("se carga la letra con los casos del relleno", false) }
+
+        // Una sílaba de 3,2 s en medio de una palabra: todas las capturas caen dentro de ella.
+        await play(.uneven, from: 500)
+        BodyCount.reset()
+        LyricsDrawing.reset()
+        let start = Date.now
+        let burst = await burst("relleno", count: 8, every: 100)
+        let cuts = LyricsDrawing.cuts, rate = Double(LyricsDrawing.count) / Date.now.timeIntervalSince(start)
+        SelfTest.check("el relleno avanza sin retroceder (\(burst))", zip(burst, burst.dropFirst()).allSatisfy { $0 < $1 })
+        SelfTest.check(
+            "y por dentro de la palabra (del \(percent(cuts.first)) al \(percent(cuts.last)), \(cuts.count) pasos)",
+            cuts.count > 40 && zip(cuts, cuts.dropFirst()).allSatisfy { $0 <= $1 } && zip(cuts, cuts.dropFirst()).allSatisfy { $1 - $0 < 0.1 }
+        )
+        SelfTest.check("sin pintar más de 60 veces por segundo (\(Int(rate)))", rate < 66)
+        SelfTest.check("ni evaluar ninguna vista (\(BodyCount.counts))", BodyCount.counts.keys.allSatisfy { $0 == "PlaybackLine" })
+
+        // Pausa a media sílaba.
+        await play(.uneven, from: 700)
+        model.actions.togglePlayPause?()
+        await SelfTest.pause(300)
+        LyricsDrawing.reset()
+        BodyCount.reset()
+        let paused = brightness("relleno-pausa-1")
+        await SelfTest.pause(1500)
+        let later = brightness("relleno-pausa-2")
+        SelfTest.check("en pausa no cambia ni un píxel del texto (\(paused) y \(later)) ni se pinta nada (\(LyricsDrawing.count))", paused == later && LyricsDrawing.count == 0 && BodyCount.counts.isEmpty)
+        model.actions.togglePlayPause?()
+        await SelfTest.pause(60)
+        let resumed = brightness("relleno-reanudado")
+        await SelfTest.pause(600)
+        SelfTest.check("al reanudar sigue desde ahí (\(later) → \(resumed) → \(brightness(nil)))", resumed >= later && resumed < burst.last! && brightness(nil) > resumed)
+
+        // Saltos dentro de la misma línea, adelante y atrás.
+        seek(to: seconds(.uneven, 3000))
+        await SelfTest.pause(150)
+        let forward = LyricsDrawing.cuts.last ?? 0
+        LyricsDrawing.reset()
+        seek(to: seconds(.uneven, 500))
+        await SelfTest.pause(150)
+        let back = LyricsDrawing.cuts
+        // Sin barrido hacia atrás: todos los fotogramas de después caen ya en el sitio nuevo.
+        SelfTest.check("un salto recoloca el corte de golpe (\(percent(forward)) y \(percent(back.first)))", !back.isEmpty && back.allSatisfy { $0 < forward - 0.08 })
+
+        // Cada caso, para mirarlo.
+        for (item, offsets) in [(PreviewLyrics.Case.long, [1500, 3400, 5000]), (.rightToLeft, [400, 1200, 2200]), (.background, [1300, 2000]), (.second, [600]), (.noSpaces, [1100, 3000]), (.noSyllables, [800])] {
+            for offset in offsets {
+                await play(item, from: offset)
+                _ = brightness("relleno-\(item)-\(offset)")
+            }
+        }
+        player.lyrics.forced = .word
+        model.actions.next?()
+        await SelfTest.pause(900)
+    }
+
+    /// El mismo relleno con la letra grande, y lo que lee VoiceOver mientras tanto.
+    private static func fullScreenSweep() async {
+        guard !isScreenLocked else { return }
+        player.lyrics.forced = .cases
+        model.actions.next?()
+        await SelfTest.pause(900)
+        await play(.uneven, from: 500)
+        let burst = await burst("relleno-completa", count: 5, every: 200)
+        SelfTest.check("a pantalla completa también avanza (\(burst))", zip(burst, burst.dropFirst()).allSatisfy { $0 < $1 })
+        await play(.long, from: 3400)
+        _ = brightness("relleno-completa-larga")
+        // Al final: pedir el árbol de accesibilidad encarece todo lo que venga después.
+        await play(.background, from: 1300)
+        func labels() -> [String] { SelfTest.accessibleElements().map(\.label).filter { $0.contains("delante") || $0.contains("detrás") } }
+        let first = labels()
+        await SelfTest.pause(400)
+        let second = labels()
+        SelfTest.check("VoiceOver lee la línea entera, y no cambia al rellenarse (\(first))", first == ["voz de delante, (voz detrás)"] && second == first)
+        player.lyrics.forced = .word
+        model.actions.next?()
+        await SelfTest.pause(900)
+    }
+
+    private static func seconds(_ item: PreviewLyrics.Case, _ offset: Int) -> TimeInterval { Double(PreviewLyrics.caseStarts[item]! + offset) / 1000 }
+
+    /// Pone la canción en un caso y espera a que la lista llegue: la captura cae `settle` después.
+    private static func play(_ item: PreviewLyrics.Case, from offset: Int) async {
+        let settle = 250
+        if now?.isPlaying == false { model.actions.togglePlayPause?() }
+        seek(to: seconds(item, max(0, offset - settle)))
+        await SelfTest.pause(settle)
+    }
+
+    private static func burst(_ name: String, count: Int, every milliseconds: Int) async -> [Int] {
+        var result: [Int] = []
+        for index in 1...count {
+            result.append(brightness("\(name)-\(index)"))
+            if index < count { await SelfTest.pause(milliseconds) }
+        }
+        return result
+    }
+
+    /// Cuántos píxeles de la mitad de la letra se ven a plena intensidad: los de lo ya cantado.
+    private static func brightness(_ name: String?) -> Int {
+        guard let data = try? WindowSnapshot.png(of: SelfTest.window) else { return -1 }
+        if let name { SelfTest.save(data, as: name) }
+        guard let image = NSBitmapImageRep(data: data)?.cgImage else { return -1 }
+        let scale = CGFloat(image.width) / SelfTest.window.frame.width
+        // El panel se ensancha con el tamaño del texto.
+        let width = scroll?.frame.width ?? 270
+        let area = CGRect(x: CGFloat(image.width) - width * scale, y: 60 * scale, width: (width - 20) * scale, height: 400 * scale)
+        guard let (pixels, _) = gray(image, in: area) else { return -1 }
+        // El fondo es lo que más hay.
+        var histogram = [Int](repeating: 0, count: 256)
+        for pixel in pixels { histogram[Int(pixel)] += 1 }
+        let background = histogram.firstIndex(of: histogram.max()!)!
+        let strongest = pixels.reduce(0) { max($0, abs(Int($1) - background)) }
+        return pixels.reduce(0) { $0 + (abs(Int($1) - background) > strongest * 6 / 10 ? 1 : 0) }
+    }
+
+    private static func percent(_ value: Double?) -> String { value.map { "\(Int($0 * 100)) %" } ?? "-" }
+
+    private static var isScreenLocked: Bool {
+        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
+    }
+
     /// Lo que gasta con la letra a la vista, oculta y en pausa. La barra va incluida.
     private static func cost() async {
         UIAutomation.open(.album(id: "3", library: false))
@@ -155,13 +398,15 @@ enum LyricsSelfTest {
             if now?.isPlaying != isPlaying { model.actions.togglePlayPause?() }
             await SelfTest.pause(800)
             BodyCount.reset()
+            LyricsDrawing.reset()
             let start = cpuSeconds()
             await SelfTest.pause(20_000)
             let cost = (cpuSeconds() - start) / 20 * 1000
-            print("  procesador \(name): \(format(cost)) ms por segundo\(BodyCount.isEnabled ? ", repintados en 20 s \(BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" })" : "")")
+            print("  procesador \(name): \(format(cost)) ms por segundo\(BodyCount.isEnabled ? ", repintados en 20 s \(BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }), relleno pintado \(LyricsDrawing.count) veces" : "")")
             if BodyCount.isEnabled {
                 let repaints = BodyCount.counts.filter { $0.key != "PlaybackLine" }
-                SelfTest.check(name, isVisible && isPlaying ? (BodyCount.counts["SungText"] ?? 0) > 10 && BodyCount.counts["LyricsScroller"] == nil : repaints.isEmpty)
+                // En 20 s pasan siete líneas: `SungText` se evalúa al encenderse cada una, no en cada sílaba.
+                SelfTest.check(name, isVisible && isPlaying ? (5...20).contains(BodyCount.counts["SungText"] ?? 0) && BodyCount.counts["LyricsScroller"] == nil : repaints.isEmpty && LyricsDrawing.count == 0)
             }
         }
         UIAutomation.isWindowVisible = true
@@ -231,16 +476,19 @@ enum LyricsSelfTest {
             if now?.isPlaying != isPlaying { model.actions.togglePlayPause?() }
             await SelfTest.pause(800)
             BodyCount.reset()
+            LyricsDrawing.reset()
             let start = cpuSeconds()
             await SelfTest.pause(10_000)
             print("  procesador \(name): \(format((cpuSeconds() - start) / 10 * 1000)) ms por segundo")
-            if !isPlaying, BodyCount.isEnabled { SelfTest.check("en pausa no se repinta nada \(BodyCount.counts)", BodyCount.counts.isEmpty) }
+            if !isPlaying, BodyCount.isEnabled { SelfTest.check("en pausa no se repinta nada \(BodyCount.counts), \(LyricsDrawing.count) dibujos", BodyCount.counts.isEmpty && LyricsDrawing.count == 0) }
         }
+        model.actions.togglePlayPause?()
+        await SelfTest.pause(300)
+        await movement("a pantalla completa")
+        await fullScreenSweep()
         // Lo que oye alguien con VoiceOver en la línea de progreso: el tiempo, no un tanto por uno.
         let spoken = SelfTest.accessibleElements().filter { $0.role == kAXSliderRole && $0.frame.minY > 600 }.map(\.value)
         SelfTest.check("la línea de progreso dice por dónde va (\(spoken))", spoken.contains { $0.wholeMatch(of: /\d+:\d\d/) != nil })
-        model.actions.togglePlayPause?()
-        await SelfTest.pause(300)
 
         // Esc.
         SelfTest.key("\u{1B}", code: 53)
@@ -273,6 +521,8 @@ enum LyricsSelfTest {
 
     private static func seek(to seconds: TimeInterval) {
         guard var song = now, let duration = song.duration else { return }
+        // Si quien usa el Mac tapa la ventana, el sistema avisa y la letra se para.
+        if !UIAutomation.isWindowVisible { UIAutomation.isWindowVisible = true }
         song.position = seconds
         song.positionDate = .now
         model.nowPlaying = song
@@ -280,9 +530,11 @@ enum LyricsSelfTest {
     }
 
     private static var scroll: NSScrollView? {
-        func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        // La cola, recién cerrada, sigue creada debajo: la letra es la de encima.
-        return all(SelfTest.window.contentView!).last { abs($0.frame.width - 270) < 2 }
+        // La cola, recién cerrada, sigue creada y el orden varía: la letra es la que recibe los clics.
+        guard let content = SelfTest.window.contentView else { return nil }
+        var view = content.hitTest(CGPoint(x: 1180, y: content.bounds.height - 420))
+        while let current = view, !(current is NSScrollView) { view = current.superview }
+        return view as? NSScrollView
     }
 
     /// Gira la rueda sobre la lista. El evento va directo a ella: por la aplicación, una ventana
