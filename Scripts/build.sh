@@ -1,11 +1,16 @@
 #!/bin/zsh
 # Genera el proyecto, compila Presto y, si hay firma local configurada, vuelve a firmar.
+# La última línea que imprime es la ruta de la app.
+#
 # Uso: Scripts/build.sh [Debug|Release] [--publica]
 #
 # Sin --publica es la de desarrollo: lleva los modos de prueba y de medida (variables PRESTO_*).
 # Con --publica es la que se puede repartir: sin esos modos, con runtime reforzado y sin
 # get-task-allow. Siempre Release y en build/publica, para no confundirla con la otra. Al
 # terminar se comprueba que es así.
+#
+# No hace falta certificado ni cuenta de desarrollador: sin firma local, la app sale firmada ad hoc.
+# Requisitos y firma local, en docs/COMPILAR.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,7 +21,7 @@ for arg in "$@"; do
   case "$arg" in
     Debug|Release) CONFIG=$arg ;;
     --publica) PUBLICA=1 ;;
-    *) echo "No entiendo «$arg». Uso: Scripts/build.sh [Debug|Release] [--publica]" >&2; exit 2 ;;
+    *) echo "No entiendo «$arg» / Unknown argument. Uso: Scripts/build.sh [Debug|Release] [--publica]" >&2; exit 2 ;;
   esac
 done
 
@@ -39,6 +44,21 @@ if (( PUBLICA )); then
 fi
 CONFIG=${CONFIG:-Debug}
 
+# Antes de empezar, lo que falte y cómo arreglarlo: los errores de las herramientas no lo dicen claro.
+fail() { print -u2 "✗ $1"; for line in "${@:2}"; do print -u2 "  $line"; done; exit 1; }
+[[ $(uname) == Darwin ]] || fail "Presto solo se compila en macOS. / Presto only builds on macOS."
+version=$(xcodebuild -version 2>/dev/null | awk 'NR == 1 { print $2 }') || true
+if [[ -z "$version" ]]; then
+  fail "Falta Xcode, o están elegidas solo las herramientas de línea de órdenes. / Xcode is missing or not selected." \
+    "Instala Xcode 27 desde la App Store, ábrelo una vez y ejecuta / Install Xcode 27, open it once and run:" \
+    "sudo xcode-select -s /Applications/Xcode.app"
+fi
+(( ${version%%.*} >= 26 )) || fail "Xcode $version es demasiado antiguo: hace falta Xcode 27. / Xcode $version is too old: Xcode 27 is needed."
+(( ${version%%.*} >= 27 )) || print -u2 "Aviso: Presto se desarrolla con Xcode 27; con $version no se ha probado. / Untested with Xcode $version."
+command -v xcodegen > /dev/null || fail "Falta XcodeGen, que crea el proyecto de Xcode. / XcodeGen is missing." \
+  "Instálalo con Homebrew / Install it with Homebrew:  brew install xcodegen" \
+  "Otras formas / Other ways: https://github.com/yonaskolb/XcodeGen"
+
 xcodegen generate --quiet
 # En una copia recién creada la carpeta aún no existe y el registro no tendría dónde escribirse.
 mkdir -p "$DERIVED"
@@ -46,7 +66,7 @@ xcodebuild -project Presto.xcodeproj -scheme Presto -configuration "$CONFIG" \
   -derivedDataPath "$DERIVED" -skipPackagePluginValidation "${XCODE_SETTINGS[@]}" build \
   | tee "$DERIVED/last-build.log" | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
 # Si la compilación falla, la app que queda es la de antes: mejor parar que probar algo viejo.
-grep -q "BUILD SUCCEEDED" "$DERIVED/last-build.log" || { echo "La compilación ha fallado" >&2; exit 1; }
+grep -q "BUILD SUCCEEDED" "$DERIVED/last-build.log" || { echo "La compilación ha fallado: $DERIVED/last-build.log / Build failed" >&2; exit 1; }
 
 APP="$DERIVED/Build/Products/$CONFIG/Presto.app"
 [[ -d "$APP" ]] || { echo "No se ha generado $APP" >&2; exit 1; }
