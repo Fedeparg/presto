@@ -57,6 +57,29 @@ enum SidebarSelfTest {
         await keyboard(collapsed: collapsed)
         SelfTest.openSection(row: Row.home)
         await SelfTest.pause(600)
+        await bottom()
+    }
+
+    /// En la ventana mínima y con el texto al 200 %, la última fila se ve entera por encima de la cuenta.
+    private static func bottom() async {
+        let textSize = UIAutomation.textSize
+        SelfTest.window.setContentSize(CGSize(width: 760, height: 480))
+        UIAutomation.textSize = 200
+        await SelfTest.pause(900)
+        if let table = SelfTest.sidebarTable, let clip = table.enclosingScrollView?.contentView {
+            // Varias veces: el alto de las filas que no se han visto es una estimación.
+            for _ in 0..<4 {
+                clip.scroll(to: clip.constrainBoundsRect(CGRect(origin: CGPoint(x: clip.bounds.minX, y: 1e6), size: clip.bounds.size)).origin)
+                table.enclosingScrollView?.reflectScrolledClipView(clip)
+                await SelfTest.pause(200)
+            }
+            let row = table.convert(table.rect(ofRow: table.numberOfRows - 1), to: nil), covered = table.enclosingScrollView?.contentInsets.bottom ?? 0
+            SelfTest.check("al 200 % la última fila queda por encima de la cuenta (acaba a \(Int(row.minY)) puntos del borde y la cuenta ocupa \(Int(covered)))", covered > 40 && row.minY >= covered)
+        }
+        SelfTest.shot("barra-final-760-200")
+        UIAutomation.textSize = textSize
+        SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
+        await SelfTest.pause(700)
     }
 
     /// Lo que la lista del sistema hace con las teclas. Le llegan a ella directamente, así que no hace
