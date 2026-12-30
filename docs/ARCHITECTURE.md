@@ -66,7 +66,7 @@ When a lower layer needs something from above, it declares a protocol or a struc
 5. `LivePageSource` picks a loader for the route:
    - Library sections and pages (`LibraryPage`) are loaded from SQLite by `LibraryRouteLoader`: the first part synchronously (100 items in Albums and Songs), the rest off the main thread. Until the first sync, it uses the API.
    - Everything else, Home included, is a `PageRecipe` (`Recipes.recipe(for:)`) run by `RouteLoader`. It builds the page from the response cache and, if that is older than the recipe's `freshness`, fetches it again.
-6. Once a page with content is on screen, `AppBootstrap.watchFirstContent()` starts the library sync. Its changes make the affected loaders read again.
+6. The library sync starts once the first page has been painted, even an error page (or after about 30 s): `AppBootstrap.watchFirstContent()`. Its changes make the affected loaders read again.
 
 ### 2. Clicking a song until it plays
 

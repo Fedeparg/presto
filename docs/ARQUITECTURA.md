@@ -66,7 +66,7 @@ Cuando una capa de abajo necesita algo de arriba, declara un protocolo o un stru
 5. `LivePageSource` elige el cargador de la ruta:
    - Las secciones y páginas de la biblioteca (`LibraryPage`) las carga `LibraryRouteLoader` desde SQLite: lo primero de forma síncrona (100 elementos en Álbumes y Canciones) y el resto fuera del hilo principal. Hasta la primera sincronización, usa la API.
    - Todo lo demás, Inicio incluido, es una `PageRecipe` (`Recipes.recipe(for:)`) que ejecuta `RouteLoader`. Monta la página desde la caché de respuestas y, si es más vieja que la `freshness` de la receta, la vuelve a pedir.
-6. Con una página con contenido ya en pantalla, `AppBootstrap.watchFirstContent()` arranca la sincronización. Sus cambios hacen que los cargadores afectados vuelvan a leer.
+6. La sincronización arranca cuando se ha pintado la primera página, aunque sea de error (o a los 30 s): `AppBootstrap.watchFirstContent()`. Sus cambios hacen que los cargadores afectados vuelvan a leer.
 
 ### 2. Pulsar una canción hasta que suena
 
