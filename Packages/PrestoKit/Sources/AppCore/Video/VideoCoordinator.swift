@@ -28,6 +28,7 @@ public final class VideoCoordinator {
     private var engine: (any VideoPlaying)?
     private var loading: Task<Void, Never>?
     private var musicWatch: Task<Void, Never>?
+    private var volumeWatch: Task<Void, Never>?
     /// El número con el que se ha pedido, para «Abrir en Música» y para buscar otro si Apple no lo tiene.
     private var catalogID: String?
     /// Lo último que se ha pedido es que suene. Un vídeo que se está cargando no se puede pausar todavía:
@@ -78,6 +79,7 @@ public final class VideoCoordinator {
         wantsPlayback = true
         silenceMusic()
         watchMusic()
+        watchVolume()
         let engine = activeEngine()
         engine.pause()
         video.update(phase: .loading, position: 0, duration: nil)
@@ -181,6 +183,26 @@ public final class VideoCoordinator {
         if let setVolume = player.bar.actions.setVolume { setVolume(volume) } else { try? state?.set(volume, for: .playerVolume) }
     }
 
+    /// Mientras hay un vídeo abierto, sigue al de la barra lo cambie quien lo cambie: la propia barra, el
+    /// minirreproductor o el teclado. Lo que sale de la ventana de vídeo deja los dos iguales antes de llegar aquí,
+    /// así que no vuelve.
+    private func watchVolume() {
+        guard volumeWatch == nil else { return }
+        let bar = player.bar
+        // Las comprobaciones abren el vídeo sin sonido con la barra a otro volumen: solo cuentan los cambios.
+        var known = bar.volume
+        volumeWatch = Task { [weak self] in
+            for await _ in Observations({ bar.volume }) {
+                guard !Task.isCancelled, let self else { return }
+                guard let volume = bar.volume, volume != known else { continue }
+                known = volume
+                guard volume != self.video.volume else { continue }
+                self.video.show(volume: volume)
+                self.engine?.setVolume(volume)
+            }
+        }
+    }
+
     private func openInMusic() {
         if wantsPlayback { video.togglePlayPause() }
         let storefront = resolver.access.context?.storefront
@@ -194,6 +216,8 @@ public final class VideoCoordinator {
         loading = nil
         musicWatch?.cancel()
         musicWatch = nil
+        volumeWatch?.cancel()
+        volumeWatch = nil
         engine?.close()
         engine = nil
         catalogID = nil

@@ -94,6 +94,12 @@ public final class VideoPlayerModel {
         if !isSame || abs(clock.elapsed(at: date) - position) > Self.tolerance { clock = new }
     }
 
+    /// El volumen ha cambiado fuera de esta ventana. No da ninguna orden: quien lo dice ya lo ha puesto.
+    public func show(volume: Double) {
+        let volume = min(max(volume, 0), 1)
+        if volume != self.volume { self.volume = volume }
+    }
+
     // MARK: Órdenes de la interfaz
 
     var canControl: Bool {

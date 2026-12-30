@@ -313,6 +313,36 @@ struct VideoCoordinatorTests {
         await wait("se recuerda") { store.state.value(for: .playerVolume) == 0.75 }
     }
 
+    @Test("Mover el volumen en la barra cambia el del vídeo, y no vuelve de rebote")
+    func volumeFromTheBar() async {
+        let engine = await open()
+        player.bar.volume = 0.5
+        player.bar.actions.setVolume?(0.5)
+        await wait("llega al vídeo") { engine.log.last == "volume 0.5" }
+        #expect(model.volume == 0.5 && player.bar.volume == 0.5)
+        // Y al revés: la barra se mueve y el vídeo no recibe la orden otra vez.
+        model.actions.setVolume(0.75)
+        model.show(volume: 0.75)
+        player.bar.volume = 0.25
+        await wait("llega el último") { model.volume == 0.25 }
+        #expect(engine.log.filter { $0.hasPrefix("volume") } == ["volume 0.5", "volume 0.75", "volume 0.25"])
+        #expect(player.bar.volume == 0.25)
+
+        model.actions.close()
+        player.bar.volume = 1
+        for _ in 0..<50 { await Task.yield() }
+        #expect(engine.log.last == "close")
+    }
+
+    @Test("Un vídeo abierto sin sonido sigue así aunque la barra tenga otro volumen")
+    func mutedForChecks() async {
+        videos.open(VideoItem(id: "42", title: "Vídeo"), volume: 0)
+        let engine = box.engines[0]
+        await wait("se carga") { engine.loads.count == 1 }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(model.volume == 0 && engine.loads == ["load 42 es user 0.0"] && !engine.log.contains { $0.hasPrefix("volume") })
+    }
+
     @Test("Un vídeo de una lista abre la ventana y no entra en la cola")
     func rows() async {
         let source = LivePageSource(access: makeAccess(server, store: store), cache: store.responses, library: makeLibrary(store, access: makeAccess(server, store: store)))

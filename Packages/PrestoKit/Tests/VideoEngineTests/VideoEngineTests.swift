@@ -160,6 +160,21 @@ struct VideoEngineTests {
         engine.close()
     }
 
+    @Test("El volumen que se cambia mientras se carga la página también cuenta")
+    func volume() async {
+        let engine = engine()
+        func applied() async -> Double? {
+            await (try? (engine.view as? WKWebView)?.callAsyncJavaScript("return presto.music && presto.music.volume", contentWorld: .page)) as? Double
+        }
+        engine.load(id: "1", session: session, volume: 1)
+        engine.setVolume(0.5)
+        await wait("suena") { engine.status.phase == .playing }
+        #expect(await applied() == 0.5)
+        engine.setVolume(0.25)
+        #expect(await applied() == 0.25)
+        engine.close()
+    }
+
     @Test("Lo que diga una página que ya no está no cuenta")
     func latePage() async {
         let engine = engine()

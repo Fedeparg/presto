@@ -69,6 +69,8 @@ public final class VideoEngine: NSObject, VideoPlaying {
     /// Con qué se abrió la sesión en la página cargada.
     private var pageSession: VideoSession?
     private var pending: (() -> Void)?
+    /// El último pedido: puede cambiar mientras se carga la página.
+    private var volume = 1.0
     private var isClosed = false
     private var watchdog: Task<Void, Never>?
     private let startTimeout: Duration
@@ -96,12 +98,14 @@ public final class VideoEngine: NSObject, VideoPlaying {
         // en esta misma vista: ni otra vista ni otro almacén, que para Apple sería otro dispositivo.
         if status.phase.losesPage || pageSession.map({ $0 != session }) == true { loadPage() }
         pageSession = session
+        self.volume = volume
         update(VideoStatus())
         startWatchdog()
         whenReady { [weak self] in
-            self?.run(
+            guard let self else { return }
+            run(
                 "presto.start(app, user, store, id, volume, isPrivate)",
-                ["app": session.developerToken, "user": session.userToken, "store": session.storefront, "id": id, "volume": volume, "isPrivate": !session.recordsHistory]
+                ["app": session.developerToken, "user": session.userToken, "store": session.storefront, "id": id, "volume": self.volume, "isPrivate": !session.recordsHistory]
             )
         }
     }
@@ -115,7 +119,10 @@ public final class VideoEngine: NSObject, VideoPlaying {
         run("presto.run(m => m.seekToTime(t))", ["t": max(0, seconds)])
     }
 
-    public func setVolume(_ volume: Double) { run("presto.run(m => { m.volume = v })", ["v": min(max(volume, 0), 1)]) }
+    public func setVolume(_ volume: Double) {
+        self.volume = min(max(volume, 0), 1)
+        run("presto.setVolume(v)", ["v": self.volume])
+    }
 
     /// Lo que está pintando la página. `nil` si aún no hay vídeo.
     public func picture() async -> VideoPicture? {

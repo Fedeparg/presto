@@ -77,13 +77,19 @@ public struct VideoPage: Sendable {
         return this.music = m;
       },
       async start(app, user, store, id, volume, isPrivate) {
+        this.volume = volume;
         try {
           const m = await this.open(app, user, store, isPrivate);
-          m.volume = volume;
+          // El de ahora: puede haber cambiado mientras se abría la sesión.
+          m.volume = this.volume;
           await m.setQueue({musicVideo: id});
           if (m.previewOnly) throw {reason: 'PREVIEW_ONLY'};
           await m.play();
         } catch (e) { this.failed(e) }
+      },
+      setVolume(volume) {
+        this.volume = volume;
+        if (this.music) this.music.volume = volume;
       },
       async run(order) {
         try { if (this.music) await order(this.music) } catch (e) { this.failed(e) }
