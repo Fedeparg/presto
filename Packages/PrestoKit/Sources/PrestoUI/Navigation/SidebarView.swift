@@ -41,14 +41,38 @@ struct SidebarView: View {
     }
 }
 
+/// Icono y nombre. Lo que tiene carátula la enseña en miniatura en vez del símbolo.
+private struct SidebarLabel: View {
+    let title: String
+    let symbol: String
+    var artwork: ArtworkSpec?
+    var isCircle = false
+
+    /// Lado de la miniatura en Música, con el tamaño de barra lateral mediano.
+    private static let thumbnailSide: CGFloat = 22
+
+    var body: some View {
+        Label {
+            Text(verbatim: title).lineLimit(1)
+        } icon: {
+            if let artwork {
+                ArtworkView(artwork, side: Self.thumbnailSide, cornerRadius: 4, isCircle: isCircle, placeholder: symbol)
+            } else {
+                Image(systemName: symbol).foregroundStyle(Color.accentColor)
+            }
+        }
+    }
+}
+
 private struct SidebarRow: View {
     let title: String
     let symbol: String
     let route: Route
     let root: RootModel
+    var artwork: ArtworkSpec?
 
     var body: some View {
-        Label { Text(verbatim: title).lineLimit(1) } icon: { Image(systemName: symbol).foregroundStyle(Color.accentColor) }
+        SidebarLabel(title: title, symbol: symbol, artwork: artwork)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             // La lista no avisa al pulsar la sección ya elegida; Music.app vuelve a su primera página.
@@ -72,14 +96,14 @@ private struct SidebarPlaylistRow: View {
             DisclosureGroup(isExpanded: $isExpanded) {
                 ForEach(playlist.children) { SidebarPlaylistRow(playlist: $0, root: root) }
             } label: {
-                Label { Text(verbatim: playlist.name).lineLimit(1) } icon: { Image(systemName: "folder").foregroundStyle(Color.accentColor) }
+                SidebarLabel(title: playlist.name, symbol: "folder")
             }
             .selectionDisabled()
         } else if let route = playlist.route {
-            SidebarRow(title: playlist.name, symbol: "music.note.list", route: route, root: root)
+            SidebarRow(title: playlist.name, symbol: "music.note.list", route: route, root: root, artwork: playlist.artwork)
                 .modifier(LibrarySidebarMenu(card: MediaCard(id: playlist.id, title: playlist.name, route: route), root: root))
         } else {
-            Label { Text(verbatim: playlist.name).lineLimit(1) } icon: { Image(systemName: "folder").foregroundStyle(Color.accentColor) }
+            SidebarLabel(title: playlist.name, symbol: "folder")
                 .selectionDisabled()
         }
     }

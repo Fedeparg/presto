@@ -79,7 +79,7 @@ enum LibraryMapper {
     static func sidebar(_ nodes: [LibraryPlaylistNode]) -> [SidebarPlaylist] {
         nodes.map { node in
             switch node {
-            case .playlist(let playlist): SidebarPlaylist(id: playlist.id, name: playlist.name, route: playlistRoute(playlist.id, catalogID: playlist.catalogID))
+            case .playlist(let playlist): SidebarPlaylist(id: playlist.id, name: playlist.name, route: playlistRoute(playlist.id, catalogID: playlist.catalogID), artwork: artwork(playlist.artwork))
             case .folder(let id, let name, let children): SidebarPlaylist(id: id, name: name, children: sidebar(children))
             }
         }

@@ -190,12 +190,15 @@ public struct SidebarPlaylist: Identifiable, Hashable, Sendable {
     public var route: Route?
     /// Si no está vacío, es una carpeta.
     public var children: [SidebarPlaylist]
+    /// Miniatura. Las playlists vacías no tienen.
+    public var artwork: ArtworkSpec?
 
-    public init(id: String, name: String, route: Route? = nil, children: [SidebarPlaylist] = []) {
+    public init(id: String, name: String, route: Route? = nil, children: [SidebarPlaylist] = [], artwork: ArtworkSpec? = nil) {
         self.id = id
         self.name = name
         self.route = route
         self.children = children
+        self.artwork = artwork
     }
 }
 

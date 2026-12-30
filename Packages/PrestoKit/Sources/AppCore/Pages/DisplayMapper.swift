@@ -127,7 +127,7 @@ enum DisplayMapper {
         return (pages[folder] ?? []).compactMap { resource in
             switch resource {
             case .playlist(let playlist):
-                SidebarPlaylist(id: playlist.id, name: playlist.name, route: .playlist(id: playlist.id, library: playlist.type.isLibrary))
+                SidebarPlaylist(id: playlist.id, name: playlist.name, route: .playlist(id: playlist.id, library: playlist.type.isLibrary), artwork: artwork(playlist.artwork))
             case .playlistFolder(let child):
                 SidebarPlaylist(id: child.id, name: child.name, children: sidebar(folder: child.id, pages: pages, depth: depth + 1))
             default:

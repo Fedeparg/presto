@@ -132,13 +132,13 @@ enum PreviewData {
     // MARK: Barra lateral
 
     static let playlists: [SidebarPlaylist] = [
-        SidebarPlaylist(id: "p0", name: "Favoritas", route: .playlist(id: "20", library: true)),
+        SidebarPlaylist(id: "p0", name: "Favoritas", route: .playlist(id: "20", library: true), artwork: artwork(20)),
         SidebarPlaylist(id: "f1", name: "Trabajo", children: [
-            SidebarPlaylist(id: "p1", name: "Concentración", route: .playlist(id: "21", library: true)),
+            SidebarPlaylist(id: "p1", name: "Concentración", route: .playlist(id: "21", library: true), artwork: artwork(21)),
             SidebarPlaylist(id: "f2", name: "Reuniones", children: [SidebarPlaylist(id: "p2", name: "Espera telefónica", route: .playlist(id: "22", library: true))]),
         ]),
         SidebarPlaylist(id: "p3", name: "Una playlist con un nombre demasiado largo para la barra", route: .playlist(id: "23", library: true)),
-    ] + (4..<30).map { SidebarPlaylist(id: "p\($0)", name: "\(titles[$0 % titles.count].prefix(18))", route: .playlist(id: "\(20 + $0)", library: true)) }
+    ] + (4..<30).map { SidebarPlaylist(id: "p\($0)", name: "\(titles[$0 % titles.count].prefix(18))", route: .playlist(id: "\(20 + $0)", library: true), artwork: $0 % 5 == 0 ? nil : artwork(20 + $0)) }
 
     // MARK: Imágenes públicas del catálogo
 
