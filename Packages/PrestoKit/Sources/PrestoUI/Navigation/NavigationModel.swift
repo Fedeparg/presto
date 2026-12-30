@@ -52,6 +52,12 @@ public final class NavigationModel {
         return true
     }
 
+    /// Olvida el historial y empieza en esa sección, aunque ya se estuviera en ella: es una visita nueva.
+    public func restart(section route: Route) {
+        entries = [makeEntry(route)]
+        index = 0
+    }
+
     @discardableResult
     public func goBack() -> Bool {
         guard canGoBack else { return false }

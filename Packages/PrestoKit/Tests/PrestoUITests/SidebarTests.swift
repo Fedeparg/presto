@@ -9,6 +9,7 @@ private final class FakeSidebar: PageSource {
     let playlists = AsyncStream<[SidebarPlaylist]>.makeStream()
     let pins = AsyncStream<[SidebarPin]>.makeStream()
     let account = AsyncStream<SidebarAccount?>.makeStream()
+    let resets = AsyncStream<Void>.makeStream()
 
     func cachedState(for route: Route) -> PageState? { nil }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
@@ -17,6 +18,7 @@ private final class FakeSidebar: PageSource {
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlists.stream }
     func sidebarPins() -> AsyncStream<[SidebarPin]> { pins.stream }
     func sidebarAccount() -> AsyncStream<SidebarAccount?> { account.stream }
+    func pageResets() -> AsyncStream<Void> { resets.stream }
     func play(_ track: TrackRow, in route: Route) {}
 }
 
@@ -103,6 +105,22 @@ struct SidebarTests {
         root.select(.folder(id: "f.1"))
         root.goForward()
         #expect(root.sidebarItem == .folder(id: "f.1"))
+    }
+
+    /// Al cambiar de cuenta, el historial y las páginas abiertas son de otra persona.
+    @Test func anotherAccountStartsAnEmptyHistory() async {
+        for (section, expected) in [(Route.libraryAlbums, Route.libraryAlbums), (Self.playlist, .home)] {
+            let source = FakeSidebar(), root = root(source)
+            let following = Task { await root.followSidebar() }
+            defer { following.cancel() }
+            root.select(.section(section))
+            root.open(.album(id: "1", library: true))
+            let (entry, page) = (root.navigation.current, root.page(for: root.navigation.current))
+            source.resets.continuation.yield()
+            for _ in 0..<400 where root.navigation.current == entry { try? await Task.sleep(for: .milliseconds(5)) }
+            #expect(root.navigation.current.route == expected && !root.navigation.canGoBack)
+            #expect(root.navigation.current.id != entry.id && root.page(for: root.navigation.current) !== page)
+        }
     }
 
     /// Lo elegido se quita en otro dispositivo con su página abierta: se marca una fila que exista.

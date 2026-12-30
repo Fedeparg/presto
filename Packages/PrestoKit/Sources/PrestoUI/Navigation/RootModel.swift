@@ -201,13 +201,31 @@ final class RootModel {
         active = nil
     }
 
-    /// Mantiene al día la barra lateral hasta que se cancele la tarea.
+    /// Mantiene al día la barra lateral, y suelta las páginas si cambia la cuenta, hasta que se cancele la tarea.
     func followSidebar() async {
+        let pageResets = source.pageResets()
         let (allPlaylists, allPins, accounts) = (source.sidebarPlaylists(), source.sidebarPins(), source.sidebarAccount())
         async let playlists: Void = follow(allPlaylists) { $0.playlists = $1 }
         async let pins: Void = follow(allPins) { $0.pins = $1 }
         async let account: Void = follow(accounts) { $0.account = $1 }
-        _ = await (playlists, pins, account)
+        async let resets: Void = followResets(pageResets)
+        _ = await (playlists, pins, account, resets)
+    }
+
+    private func followResets(_ resets: AsyncStream<Void>) async {
+        for await _ in resets {
+            // El historial también es de la otra cuenta. Se sigue en la misma sección si es de las fijas.
+            let section: Route = switch navigation.section {
+            case .album, .artist, .playlist: .home
+            case let fixed: fixed
+            }
+            selectedPin = nil
+            selectedFolder = nil
+            pages = [:]
+            navigation.restart(section: section)
+            // Sin página activa aún no se ha enseñado nada, o ya se ha cerrado la ventana.
+            if active != nil { activateCurrentPage() }
+        }
     }
 
     private func follow<Value: Sendable>(_ updates: AsyncStream<Value>, _ change: (inout SidebarContents, Value) -> Void) async {
