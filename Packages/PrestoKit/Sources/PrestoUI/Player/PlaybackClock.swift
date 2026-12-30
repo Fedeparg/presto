@@ -29,6 +29,13 @@ struct PlaybackClock: Hashable, Sendable {
     /// Instante en el que se llegó, o se llegará, a un segundo de la canción.
     func moment(of second: TimeInterval) -> Date { date.addingTimeInterval(second - position) }
 
+    /// Segundos que avanza o retrocede cada paso con VoiceOver: los saltos habituales de los
+    /// reproductores, el menor con el que la canción entera se recorre en 60 pasos o menos.
+    /// Una canción normal va de 5 en 5; una sesión de una hora, de minuto en minuto.
+    var stepLength: TimeInterval? {
+        duration.map { duration in [5, 10, 15, 30].first { $0 * 60 >= duration } ?? 60 }
+    }
+
     /// Posición y duración para VoiceOver.
     func spokenPosition(at now: Date, fraction: Double? = nil) -> String {
         guard let duration, let labels = labels(at: now, fraction: fraction) else { return "" }

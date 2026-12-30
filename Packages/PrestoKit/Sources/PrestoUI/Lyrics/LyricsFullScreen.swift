@@ -124,10 +124,11 @@ private struct FullScreenProgress: View {
     let root: RootModel
     let clock: PlaybackClock
 
-    @State private var dragged: Double?
+    @State private var scrub = PlaybackScrub()
 
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
+        let dragged = scrub.dragged(in: player.nowPlaying?.id)
         VStack(spacing: 2) {
             PlaybackLine(clock: clock, dragged: dragged, isThick: true, isVisible: root.isWindowVisible)
                 .overlay {
@@ -137,10 +138,13 @@ private struct FullScreenProgress: View {
                                 .contentShape(Rectangle())
                                 .gesture(
                                     DragGesture(minimumDistance: 0)
-                                        .onChanged { dragged = min(max($0.location.x / max(proxy.size.width, 1), 0), 1) }
+                                        .onChanged { drag in
+                                            let song = player.nowPlaying?.id
+                                            if !scrub.isEditing { _ = scrub.editingChanged(true, in: song) }
+                                            _ = scrub.change(to: min(max(drag.location.x / max(proxy.size.width, 1), 0), 1), in: song)
+                                        }
                                         .onEnded { _ in
-                                            if let dragged { player.seek(to: dragged) }
-                                            dragged = nil
+                                            if let target = scrub.editingChanged(false, in: player.nowPlaying?.id) { player.seek(to: target) }
                                         }
                                 )
                         }

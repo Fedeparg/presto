@@ -238,6 +238,7 @@ private struct PlayingSong: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel(song?.spoken ?? PlayerSpeech.song(title: nil))
             .accessibilityValue(song?.status ?? "")
             if song?.isLive == true { LiveBadge() }
@@ -249,7 +250,7 @@ private struct PlayingSong: View {
         .animation(PlayerMotion.song, value: song?.isLoading)
         .overlay(alignment: .bottom) {
             if let song, !song.isLive {
-                PlaybackSlider(player: player, clock: song.clock, scrub: $scrub, isHovering: isHoveringLine, isVisible: root.isWindowVisible && !root.isLyricsFullScreen)
+                PlaybackSlider(player: player, song: song.id, clock: song.clock, scrub: $scrub, isHovering: isHoveringLine, isVisible: root.isWindowVisible && !root.isLyricsFullScreen)
                     .onHover { isHoveringLine = $0 }
                     .onDisappear {
                         // La canción se ha acabado con el ratón encima o a medio arrastrar.
@@ -261,12 +262,13 @@ private struct PlayingSong: View {
     }
 
     private func titles(of song: Song) -> some View {
-        let showsTimes = song.clock.duration != nil && (scrub.dragged != nil || isHoveringLine)
+        let dragged = scrub.dragged(in: song.id)
+        let showsTimes = song.clock.duration != nil && (dragged != nil || isHoveringLine)
         return VStack(alignment: .leading, spacing: 1) {
             Text(verbatim: song.title).font(.callout.weight(.semibold))
             ZStack(alignment: .leading) {
                 if showsTimes {
-                    PlaybackTimes(clock: song.clock, dragged: scrub.dragged, isVisible: root.isWindowVisible, rollsDigits: true)
+                    PlaybackTimes(clock: song.clock, dragged: dragged, isVisible: root.isWindowVisible, rollsDigits: true)
                 } else {
                     Text(verbatim: song.subtitle).font(.callout)
                 }
@@ -343,6 +345,8 @@ struct PlaybackTimes: View {
 /// dos veces por segundo.
 struct PlaybackSlider: View {
     let player: PlayerBarModel
+    /// Identificador de lo que suena: un arrastre solo vale para la canción en la que empezó.
+    let song: String
     let clock: PlaybackClock
     @Binding var scrub: PlaybackScrub
     let isHovering: Bool
@@ -353,22 +357,32 @@ struct PlaybackSlider: View {
 
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
-        TimelineView(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible && scrub.dragged == nil)) { context in
+        let dragged = scrub.dragged(in: song)
+        TimelineView(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible && dragged == nil)) { context in
             let _ = BodyCount.add("PlaybackLine")
-            let progress = scrub.dragged ?? clock.progress(at: max(context.date, clock.date))
-            Slider(value: Binding { progress } set: { seek(scrub.change(to: $0)) }, in: 0...1) {
+            let progress = dragged ?? clock.progress(at: max(context.date, clock.date))
+            // La canción se mira en el momento, no al pintar: puede cambiar justo antes de soltar.
+            Slider(value: Binding { progress } set: { seek(scrub.change(to: $0, in: player.nowPlaying?.id)) }, in: 0...1) {
                 Text(verbatim: L10n.playbackPosition.text)
             } onEditingChanged: {
-                seek(scrub.editingChanged($0))
+                seek(scrub.editingChanged($0, in: player.nowPlaying?.id))
             }
-            .accessibilityValue(clock.spokenPosition(at: max(context.date, clock.date), fraction: scrub.dragged))
+            .accessibilityValue(clock.spokenPosition(at: max(context.date, clock.date), fraction: dragged))
         }
         .focused($isFocused)
         .labelsHidden()
         .controlSize(.mini)
         .tint(.primary)
-        .sliderThumbVisibility(canSeek && (isHovering || isFocused || scrub.dragged != nil) ? .visible : .hidden)
+        .sliderThumbVisibility(canSeek && (isHovering || isFocused || dragged != nil) ? .visible : .hidden)
         .allowsHitTesting(canSeek)
+        // El paso del sistema es una décima parte de la canción.
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: player.step(by: 1)
+            case .decrement: player.step(by: -1)
+            @unknown default: break
+            }
+        }
         .accessibilityAddTraits(.updatesFrequently)
     }
 
@@ -377,26 +391,31 @@ struct PlaybackSlider: View {
     }
 }
 
-/// Decide cuándo salta la canción mientras se usa el deslizador: una sola vez, al soltar.
+/// Decide cuándo salta la canción mientras se usa el deslizador: una sola vez, al soltar, y solo si
+/// sigue sonando la canción en la que empezó el arrastre.
 struct PlaybackScrub: Equatable {
-    /// Parte de la canción bajo el ratón mientras se arrastra.
-    private(set) var dragged: Double?
-    private var isEditing = false
+    /// Lo que sonaba al empezar a arrastrar.
+    private var song: String?
+    private(set) var isEditing = false
+    private var position: Double?
+
+    /// Parte de la canción bajo el ratón, o `nil` si no se está arrastrando o ya suena otra.
+    func dragged(in song: String?) -> Double? { isEditing && self.song == song ? position : nil }
 
     /// El deslizador ha cambiado de valor. Devuelve adónde saltar, si toca ya: un cambio que no es
-    /// de un arrastre (VoiceOver, teclado) no tiene un «soltar» que esperar.
-    mutating func change(to value: Double) -> Double? {
+    /// de un arrastre (el teclado) no tiene un «soltar» que esperar.
+    mutating func change(to value: Double, in song: String?) -> Double? {
         guard isEditing else { return value }
-        dragged = value
+        position = self.song == song ? value : nil
         return nil
     }
 
     /// Empieza o acaba el arrastre. Devuelve adónde saltar.
-    mutating func editingChanged(_ isEditing: Bool) -> Double? {
-        self.isEditing = isEditing
-        guard !isEditing else { return nil }
-        defer { dragged = nil }
-        return dragged
+    mutating func editingChanged(_ isEditing: Bool, in song: String?) -> Double? {
+        let target = dragged(in: song)
+        self = PlaybackScrub()
+        if isEditing { (self.isEditing, self.song) = (true, song) }
+        return isEditing ? nil : target
     }
 }
 

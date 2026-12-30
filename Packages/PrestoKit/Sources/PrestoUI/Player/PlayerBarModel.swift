@@ -227,6 +227,12 @@ extension PlayerBarModel {
         seek(fraction)
     }
 
+    /// Un paso adelante o atrás en la canción, para quien no puede arrastrar.
+    func step(by steps: Double) {
+        guard let clock = nowPlaying?.clock, let duration = clock.duration, let length = clock.stepLength else { return }
+        seek(to: (clock.elapsed(at: .now) + steps * length) / duration)
+    }
+
     func setVolume(_ value: Double) {
         guard let setVolume = actions.setVolume, let volume else { return }
         let value = min(max(value, 0), 1)
