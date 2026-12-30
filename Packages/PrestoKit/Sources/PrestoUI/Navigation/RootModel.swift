@@ -119,8 +119,9 @@ final class RootModel {
         }
     }
 
-    /// Alguno de los dos paneles laterales. A pantalla completa la letra ya se ve, y el panel se retira.
-    var isPanelVisible: Bool { isQueueVisible || (isLyricsVisible && !isLyricsFullScreen) }
+    /// Alguno de los dos paneles laterales. A pantalla completa sigue abierto debajo, vacío: cerrarlo
+    /// cambia el ancho de la página, que no se ve, y la evalúa entera en cada paso de la animación.
+    var isPanelVisible: Bool { isQueueVisible || isLyricsVisible }
 
     /// La letra se ensancha con el texto, sin pasar del 40 % de lo que deja la barra lateral. La cola
     /// mide siempre lo mismo.
