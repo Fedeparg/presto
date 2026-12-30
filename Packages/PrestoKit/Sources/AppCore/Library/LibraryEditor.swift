@@ -78,7 +78,7 @@ final class LibraryEditor {
     private var worker: Task<Void, Never>?
     /// Identificadores de biblioteca que Apple ha dado al añadir, por `tipo:catálogo`.
     private var added: [String: String] = [:]
-    private var listeners: [UUID: AsyncStream<LibraryNotice>.Continuation] = [:]
+    let hub = NoticeHub()
 
     /// Qué partes de la biblioteca acaban de cambiar en local.
     var onChange: (@MainActor (Set<LibraryChange>) -> Void)?
@@ -97,18 +97,9 @@ final class LibraryEditor {
         while let worker { await worker.value }
     }
 
-    func notices() -> AsyncStream<LibraryNotice> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream<LibraryNotice>.makeStream()
-        listeners[id] = continuation
-        continuation.onTermination = { [weak self] _ in Task { @MainActor in self?.listeners[id] = nil } }
-        return stream
-    }
+    func notices() -> AsyncStream<LibraryNotice> { hub.notices() }
 
-    private func notify(_ message: String) {
-        let notice = LibraryNotice(message: message)
-        listeners.values.forEach { $0.yield(notice) }
-    }
+    private func notify(_ message: String) { hub.send(message) }
 
     // MARK: Canciones, álbumes y playlists en la biblioteca
 

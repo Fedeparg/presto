@@ -15,6 +15,9 @@
 
 "placeholder.later" = "This section arrives in a later phase.";
 
+"artist.topSongs" = "Top Songs";
+"artist.upcomingRelease" = "Upcoming Release";
+
 "shelf.ownStations" = "Your Stations";
 
 "search.topResults" = "Top Results";
@@ -46,6 +49,7 @@
 "error.subscription" = "This needs an Apple Music subscription.";
 "error.notFound" = "This item is no longer available.";
 "error.generic" = "Apple Music didn’t respond as expected.";
+"error.playback" = "This couldn’t be played. Try again in a moment.";
 
 "edit.add" = "Couldn’t add to your library.";
 "edit.remove" = "Couldn’t remove from your library.";

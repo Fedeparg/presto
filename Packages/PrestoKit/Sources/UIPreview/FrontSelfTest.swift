@@ -163,12 +163,12 @@ enum FrontSelfTest {
         SelfTest.check("y otra vez, la cola", !UIAutomation.isQueueVisible)
         SelfTest.click(x: 973, y: 780)
         await SelfTest.pause(900)
-        if let menu = openMenu, menu.items.count >= 2 {
-            menu.performActionForItem(at: 1)
+        if let menu = openMenu, let index = menu.items.firstIndex(where: { ["Go to Artist", "Ir al artista"].contains($0.title) }) {
+            menu.performActionForItem(at: index)
             menu.cancelTrackingWithoutAnimation()
         }
         await SelfTest.pause(900)
-        SelfTest.check("«Ir al artista» lleva a su página (\(UIAutomation.currentRoute?.name ?? "-"))", UIAutomation.currentRoute == .artist(id: "5", library: false))
+        SelfTest.check("«Ir al artista» lleva a su página (\(UIAutomation.currentRoute?.name ?? "-"))", UIAutomation.currentRoute == .artist(id: "7", library: false))
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(700)
     }

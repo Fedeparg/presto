@@ -78,6 +78,21 @@ struct TrackAccessibility: ViewModifier {
                     Button(L10n.playNext.text) { source.playNext(track, in: route) }
                     Button(L10n.playLast.text) { source.playLast(track, in: route) }
                 }
+                // Sin preguntar aquí adónde llevan, que sería una consulta por cada fila que aparece.
+                if track.album != nil, !route.isAlbum { Button(L10n.goToAlbum.text) { go { if case .goToAlbum = $0 { true } else { false } } } }
+                if route.isArtist {
+                    // Es la suya.
+                } else if track.artists.count > 1 {
+                    ForEach(track.artists, id: \.self) { artist in Button(L10n.goToArtist.text(artist.name)) { root.open(artist.route) } }
+                } else if !track.artist.isEmpty {
+                    Button(L10n.goToArtist.text(track.artist)) { go { if case .goToArtist = $0 { true } else { false } } }
+                }
             }
+    }
+
+    /// Da la orden del menú, si el menú la tiene.
+    private func go(_ isIt: (MenuCommand) -> Bool) {
+        let target = LibraryTarget.track(track, route: route)
+        if let command = root.menuCommands(for: target).joined().first(where: isIt) { root.perform(command, on: target) }
     }
 }

@@ -18,14 +18,6 @@ enum LibraryMapper {
         return .playlist(id: id, library: true)
     }
 
-    static func links(_ song: LibrarySong) -> SongLinks {
-        SongLinks(
-            // Lo recién añadido aún no tiene álbum ni artista propios en la biblioteca.
-            album: song.albumID.flatMap { $0.hasPrefix(LibraryEditor.localPrefix) ? nil : .album(id: $0, library: true) },
-            artist: song.artistID.map { .artist(id: $0, library: true) }
-        )
-    }
-
     static func artwork(_ artwork: LibraryArtwork?) -> ArtworkSpec? {
         artwork.map { ArtworkSpec(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.backgroundHex) }
     }
@@ -52,14 +44,13 @@ enum LibraryMapper {
 
     // MARK: Páginas
 
-    /// Quién firma el álbum. La biblioteca lo guarda solo por su nombre, así que se busca entre los
+    /// Quién firma un álbum o una canción. La biblioteca lo guarda solo por su nombre, así que se busca entre los
     /// artistas de sus canciones. Vacío si no es ninguno de ellos, como en las recopilaciones.
     ///
     /// - Parameters:
-    ///   - artists: los de las canciones del álbum.
+    ///   - artists: los de las canciones del álbum, o los de la canción.
     ///   - known: los de la biblioteca que se llaman como la firma o como una parte de ella.
-    static func artists(of album: LibraryAlbum, among artists: [LibraryArtist], known: [LibraryArtist]) -> [LibraryArtist] {
-        let signature = album.artist
+    static func artists(signing signature: String, among artists: [LibraryArtist], known: [LibraryArtist]) -> [LibraryArtist] {
         guard let whole = artists.first(where: { isSame($0.name, signature) }) else {
             return artists.filter { signature.range(ofName: $0.name) != nil }
         }
@@ -68,6 +59,13 @@ enum LibraryMapper {
         let parts = known.filter { !isSame($0.name, signature) && $0.catalogID != nil && signature.range(ofName: $0.name) != nil }
         guard let main = parts.first(where: { $0.catalogID == whole.catalogID }) else { return [whole] }
         return [main] + parts.filter { $0.id != main.id && $0.catalogID != main.catalogID }
+    }
+
+    /// Lo mismo, buscando en la biblioteca los que se llaman como cada parte de la firma.
+    static func artists(signing signature: String, among artists: [LibraryArtist], in library: LibraryStore) throws -> [ArtistLink] {
+        let names = names(in: signature)
+        let known = names.count > 1 ? try library.artists(named: names) : []
+        return self.artists(signing: signature, among: artists, known: known).map { ArtistLink(name: $0.name, route: route($0)) }
     }
 
     private static func isSame(_ name: String, _ other: String) -> Bool {
@@ -87,12 +85,12 @@ enum LibraryMapper {
         artist.catalogID.map { .artist(id: $0, library: false) } ?? .artist(id: artist.id, library: true)
     }
 
-    static func album(_ album: LibraryAlbum, artists: [LibraryArtist] = [], notes: String?, tracks: [LibrarySong]) -> PageContent {
+    static func album(_ album: LibraryAlbum, artists: [ArtistLink] = [], notes: String?, tracks: [LibrarySong]) -> PageContent {
         let rows = tracks.map { track($0, showsArtwork: false, showsNumber: true) }
         let header = DetailHeader(
             title: album.title,
             subtitle: album.artist.nilIfEmpty,
-            artists: artists.map { ArtistLink(name: $0.name, route: route($0)) },
+            artists: artists,
             caption: [album.genre, album.releaseYear.map(String.init)].compactMap(\.self).joined(separator: " · ").nilIfEmpty,
             artwork: artwork(album.artwork),
             description: DisplayMapper.plainText(notes),

@@ -37,9 +37,9 @@
 "action.volumeMaximum" = "Volumen al máximo";
 "action.volumeMinimum" = "Volumen al mínimo";
 "action.playNext" = "Reproducir a continuación";
-"action.playLast" = "Añadir al final";
+"action.playLast" = "Añadir a la cola";
 "action.addToFavorites" = "Añadir a favoritos";
-"action.removeFromFavorites" = "Quitar de favoritos";
+"action.removeFromFavorites" = "Eliminar de favoritos";
 "action.goToArtist" = "Ir al artista %@";
 "action.playNamed" = "Reproducir %@";
 "action.retry" = "Reintentar";
@@ -79,6 +79,7 @@
 "status.addedToFavorites" = "Añadido a favoritos";
 "status.removedFromFavorites" = "Quitado de favoritos";
 "status.unavailable" = "No disponible";
+"status.inLibrary" = "En tu biblioteca";
 "status.live" = "EN DIRECTO";
 
 "debug.panel" = "Panel de rendimiento";
@@ -88,16 +89,19 @@
 "debug.total" = "Total";
 "debug.noSamples" = "Aún no hay medidas";
 
-"menu.goToAlbum" = "Ir al álbum";
-"menu.goToArtist" = "Ir al artista";
 "notice.albumNotFound" = "No se ha podido abrir el álbum de esta canción.";
 "notice.artistNotFound" = "No se ha podido abrir el artista de esta canción.";
 "menu.addToLibrary" = "Añadir a la biblioteca";
 "menu.removeFromLibrary" = "Eliminar de la biblioteca";
-"menu.favorite" = "Favorita";
 "menu.addToPlaylist" = "Añadir a una playlist";
+"menu.goToArtist" = "Ir al artista";
+"menu.goToAlbum" = "Ir al álbum";
+"menu.share" = "Compartir";
+"menu.shareWith" = "Compartir…";
+"menu.copyLink" = "Copiar enlace";
+"menu.song" = "Canción";
 "menu.newPlaylist" = "Nueva playlist…";
-"menu.removeFromPlaylist" = "Quitar de la playlist";
+"menu.removeFromPlaylist" = "Eliminar de la playlist";
 "menu.renamePlaylist" = "Cambiar nombre…";
 "menu.deletePlaylist" = "Eliminar playlist";
 "dialog.playlistName" = "Nombre de la playlist";

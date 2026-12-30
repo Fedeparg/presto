@@ -55,6 +55,17 @@ enum Migrations {
                 """)
         }
 
+        migrator.registerMigration("v4-library-awaited-albums") { db in
+            // Álbumes añadidos desde Presto cuyas canciones aún no ha traído la sincronización: hasta
+            // entonces no se dan por vacíos. Ver `LibraryStore.hasSongs`.
+            try db.execute(sql: """
+                CREATE TABLE libraryAwaitedAlbum (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    since REAL NOT NULL
+                ) WITHOUT ROWID;
+                """)
+        }
+
         return migrator
     }
 }

@@ -95,7 +95,8 @@ import Testing
         #expect(path == "/v1/catalog/{storefront}/artists/313845115")
         #expect(own == [
             "platform": "web", "omit[resource]": "autos", "extend": "editorialArtwork", "include": "default-playable-content,station",
-            "views": "appears-on-albums,full-albums,latest-release,playlists,similar-artists,singles,top-music-videos,top-songs",
+            "include[songs]": "artists", "include[music-videos]": "artists",
+            "limit[top-songs]": "24", "views": "appears-on-albums,featured-release,full-albums,latest-release,playlists,similar-artists,singles,top-music-videos,top-songs",
         ])
         #expect(fields == cards.union(["artists"]))
         #expect(request["fields[artists]"] == "artwork,editorialArtwork,genreNames,name,url")
@@ -120,7 +121,7 @@ import Testing
         checkKey(results)
         #expect(results.path == "/v1/catalog/{storefront}/search")
         #expect(parts(results).own == [
-            "platform": "web", "omit[resource]": "autos", "term": "a", "with": "topResults", "limit": "10",
+            "platform": "web", "omit[resource]": "autos", "term": "a", "with": "topResults", "limit": "10", "include[songs]": "artists", "include[music-videos]": "artists",
             "types": "albums,artists,music-videos,playlists,songs,stations",
         ])
         let landing = APIRequest.searchLanding
@@ -136,7 +137,7 @@ import Testing
         checkKey(album)
         #expect(album.path == "/v1/catalog/{storefront}/albums/1")
         #expect(parts(album).own == [
-            "platform": "web", "omit[resource]": "autos", "include": "artists,tracks",
+            "platform": "web", "omit[resource]": "autos", "include": "artists,tracks", "include[songs]": "artists", "include[music-videos]": "artists",
             "views": "appears-on,more-by-artist,other-versions,related-videos,you-might-also-like",
         ])
         // Recortar los álbumes quitaría al principal la fecha, el sello y el copyright.
@@ -147,7 +148,7 @@ import Testing
         let playlist = APIRequest.catalogPlaylistPage(id: "pl.1")
         checkKey(playlist)
         #expect(parts(playlist).own == [
-            "platform": "web", "omit[resource]": "autos", "include": "tracks", "limit[tracks]": "300",
+            "platform": "web", "omit[resource]": "autos", "include": "tracks", "limit[tracks]": "300", "include[songs]": "artists", "include[music-videos]": "artists",
             "extend": "trackCount", "views": "featured-artists,more-by-curator",
         ])
         #expect(playlist["fields[playlists]"]?.contains("trackCount") == true)
@@ -191,7 +192,7 @@ import Testing
         let next = try #require(request.next(within: songs.page))
         let (path, own, fields) = parts(next)
         #expect(path == "/v1/catalog/es/artists/313845115/view/top-songs")
-        #expect(own == ["l": "en-GB", "offset": "10", "platform": "web", "omit[resource]": "autos"])
+        #expect(own == ["l": "en-GB", "offset": "10", "platform": "web", "omit[resource]": "autos", "include[songs]": "artists", "include[music-videos]": "artists"])
         #expect(fields == cards.union(["artists"]))
         let albums = try #require(artist.views[ViewName.fullAlbums])
         #expect(request.next(within: albums.page) == nil)
@@ -212,6 +213,7 @@ import Testing
         #expect(second.path == "/v1/catalog/es/search")
         #expect(parts(second).own == [
             "l": "en-GB", "offset": "10", "term": "rosalia", "types": "songs", "limit": "10", "platform": "web", "omit[resource]": "autos",
+            "include[songs]": "artists", "include[music-videos]": "artists",
         ])
         #expect(parts(second).fields == parts(first).fields)
         let third = second.next(of: .songs, after: try second.decode(try fixture("search-songs-page2")))

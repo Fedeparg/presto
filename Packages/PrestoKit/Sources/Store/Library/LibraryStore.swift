@@ -50,11 +50,12 @@ public final class LibraryStore: Sendable {
     /// Los que tienen alguna canción en la biblioteca. Al añadir a una playlist una canción que no
     /// está en ella, Apple apunta también su álbum, vacío.
     ///
-    /// Mientras no se hayan leído todas las canciones no se sabe cuáles son: salen todos. Y lo recién
-    /// añadido desde Presto (`local.`) puede estar aún sin las suyas.
+    /// Mientras no se hayan leído todas las canciones no se sabe cuáles son: salen todos. Y los que se
+    /// añaden desde Presto salen aunque sus canciones no hayan llegado, también cuando Apple ya los ha
+    /// confirmado (`libraryAwaitedAlbum`).
     static let hasSongs = """
         (EXISTS (SELECT 1 FROM librarySong WHERE isInLibrary = 1 AND albumID = libraryAlbum.id) \
-        OR id LIKE 'local.%' OR NOT EXISTS (SELECT 1 FROM librarySync WHERE kind = 'songs' AND isComplete = 1))
+        OR libraryAlbum.id IN (SELECT id FROM libraryAwaitedAlbum) OR NOT EXISTS (SELECT 1 FROM librarySync WHERE kind = 'songs' AND isComplete = 1))
         """
 
     public func albums(by order: LibraryAlbumOrder = .title, reversed: Bool = false, offset: Int = 0, limit: Int? = nil) throws -> [LibraryAlbum] {
@@ -103,6 +104,14 @@ public final class LibraryStore: Sendable {
     public func artists(named names: [String]) throws -> [LibraryArtist] {
         try read("library.artistsNamed") { db in
             try names.flatMap { try Self.artists(db, "WHERE nameSort = ? ORDER BY key", [TextKey.sort($0)]) }
+        }
+    }
+
+    /// Los de una canción, el principal primero.
+    public func artists(ofSong id: String) throws -> [LibraryArtist] {
+        try read("library.songArtists") { db in
+            let main = try Self.artists(db, "WHERE id = (SELECT artistID FROM librarySong WHERE id = ?)", [id])
+            return main + (try Self.artists(db, "WHERE id IN (SELECT artistID FROM librarySongExtraArtist WHERE songKey = (SELECT key FROM librarySong WHERE id = ?)) ORDER BY key", [id]))
         }
     }
 

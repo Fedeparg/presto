@@ -72,7 +72,7 @@ extension LibraryStore {
     private static func clear(_ db: Database) throws -> Bool {
         var removed = 0
         // Las pistas van antes que las canciones a las que apuntan.
-        for table in ["libraryPlaylistTrack", "libraryPlaylist", "libraryPlaylistFolder", "librarySong", "libraryAlbum", "libraryArtist", "libraryArtwork", "librarySync", "librarySyncPage", "libraryFavorite"] {
+        for table in ["libraryPlaylistTrack", "libraryPlaylist", "libraryPlaylistFolder", "librarySong", "libraryAlbum", "libraryAwaitedAlbum", "libraryArtist", "libraryArtwork", "librarySync", "librarySyncPage", "libraryFavorite"] {
             try db.execute(sql: "DELETE FROM \(table)")
             removed += db.changesCount
         }

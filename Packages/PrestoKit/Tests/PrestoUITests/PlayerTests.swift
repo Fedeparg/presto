@@ -420,47 +420,9 @@ struct PlaybackScheduleEndTests {
     }
 }
 
-/// El «…» de la cápsula: a dónde lleva y qué canción les da a las órdenes de la biblioteca.
+/// El «…» de la cápsula: qué canción les da a las órdenes de la biblioteca.
 @MainActor
 struct SongMenuTests {
-    private final class Source: PageSource {
-        var found = SongLinks(album: .album(id: "l.1", library: true))
-        var asked: [[String]] = []
-        func cachedState(for route: Route) -> PageState? { nil }
-        func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-        func prefetch(_ route: Route) {}
-        func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-        func play(_ track: TrackRow, in route: Route) {}
-        func links(ofSong ids: [String]) async -> SongLinks {
-            asked.append(ids)
-            return found
-        }
-    }
-
-    @Test func opensThePageOrSaysItCannot() async {
-        let source = Source(), finder = SongLinksFinder()
-        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
-        await finder.open(\.artist, of: ["i.1"], in: root, orSay: .songArtistNotFound)
-        #expect(root.navigation.current.route == .home && root.editing.notice?.message == L10n.songArtistNotFound.text)
-        await finder.open(\.album, of: ["i.1"], in: root, orSay: .songAlbumNotFound)
-        #expect(root.navigation.current.route == .album(id: "l.1", library: true))
-    }
-
-    /// Pasar el ratón ya lo busca, y elegir la orden no lo repite. Lo que no se encontró, sí.
-    @Test func eachSongIsLookedUpOnce() async {
-        let source = Source(), finder = SongLinksFinder()
-        source.found.artist = .artist(id: "r.1", library: true)
-        finder.prepare(["i.1"], in: source)
-        finder.prepare(["i.1"], in: source)
-        #expect(await finder.links(of: ["i.1"], in: source) == source.found)
-        #expect(await finder.links(of: ["i.1"], in: source) == source.found)
-        #expect(source.asked == [["i.1"]])
-        source.found = SongLinks()
-        _ = await finder.links(of: ["i.2"], in: source)
-        _ = await finder.links(of: ["i.2"], in: source)
-        #expect(source.asked == [["i.1"], ["i.2"], ["i.2"]])
-    }
-
     @Test func theLibraryCommandsGetTheSongThatIsPlaying() throws {
         let row = try #require(SongMenuItems.row(playing(tracks: ["i.7", "500"]), isExplicit: true))
         #expect(row.id == "i.7" && row.isExplicit && row.durationMs != nil)

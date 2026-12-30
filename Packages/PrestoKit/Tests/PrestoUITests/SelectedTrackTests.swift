@@ -33,8 +33,8 @@ private final class Search: SearchSource {
 }
 
 @MainActor
-@Suite("Marcar la canción seleccionada desde el menú")
-struct FavoriteCommandTests {
+@Suite("La canción elegida, para el menú «Canción»")
+struct SelectedTrackTests {
     private let source = Source()
 
     private func root(_ route: Route = .librarySongs) -> RootModel {
@@ -43,27 +43,26 @@ struct FavoriteCommandTests {
 
     @Test func marcaYDesmarcaLaSeleccionada() throws {
         let root = root()
-        #expect(root.favoriteCommand == nil, "sin selección no hay nada que marcar")
+        #expect(root.selectedTarget == nil, "sin selección no hay nada que marcar")
         root.page(for: root.navigation.current).selectedTrack = 1
-        let mark = try #require(root.favoriteCommand)
-        #expect(!mark.isFavorite && mark.title == L10n.isFavorite.text)
-        mark.toggle()
+        let target = try #require(root.selectedTarget)
+        #expect(target == .track(source.songs[1], route: .librarySongs))
+        root.perform(.favorite(true), on: target)
         #expect(source.marks.isFavorite(track: "2") && !source.marks.isFavorite(track: "1"))
-        #expect(source.orders.last?.target == .track(source.songs[1], route: .librarySongs))
-        let unmark = try #require(root.favoriteCommand)
-        #expect(unmark.isFavorite && unmark.title == L10n.removeFromFavorites.text)
-        unmark.toggle()
+        #expect(source.orders.last?.target == target)
+        root.perform(.favorite(false), on: target)
         #expect(!source.marks.isFavorite(track: "2"))
     }
 
-    @Test func sinEdiciónNoSeOfrece() {
+    @Test func sinEdiciónNoSeOfreceMarcarla() throws {
         let root = root()
         root.page(for: root.navigation.current).selectedTrack = 0
         source.canEditLibrary = false
-        #expect(root.favoriteCommand == nil)
+        let commands = root.menuCommands(for: try #require(root.selectedTarget)).joined()
+        #expect(commands.contains(.play) && !commands.contains { if case .favorite = $0 { true } else { false } })
     }
 
-    @Test func enElBuscadorEsLaDeLosResultados() throws {
+    @Test func enElBuscadorEsLaDeLosResultados() {
         let root = root(.search)
         let scope = root.search.scope
         defer { root.search.setScope(scope) }
@@ -72,21 +71,19 @@ struct FavoriteCommandTests {
         root.search.submit()
         root.search.move(1)
         root.search.move(1)
-        try #require(root.favoriteCommand).toggle()
-        #expect(source.marks.isFavorite(track: "9"))
+        #expect(root.selectedTarget?.track?.id == "9")
     }
 
-    /// El menú se entera sin que nadie lo rehaga: de la selección, de la marca y de cambiar de página.
+    /// El menú se entera sin que nadie lo rehaga: de la selección y de cambiar de página.
     @Test func elMenúSeEnteraDeLosCambios() {
         let root = root()
         func isNoticed(_ change: () -> Void) -> Bool {
             let changes = Mutex(0)
-            withObservationTracking { _ = root.favoriteCommand } onChange: { changes.withLock { $0 += 1 } }
+            withObservationTracking { _ = root.selectedTarget } onChange: { changes.withLock { $0 += 1 } }
             change()
             return changes.withLock { $0 } > 0
         }
         #expect(isNoticed { root.page(for: root.navigation.current).selectedTrack = 0 })
-        #expect(isNoticed { source.marks.set(track: "1", true) })
         #expect(isNoticed { root.open(.libraryAlbums) })
     }
 }

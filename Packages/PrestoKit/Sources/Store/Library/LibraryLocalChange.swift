@@ -183,6 +183,7 @@ struct LocalChangeRecorder {
             try addSong(song)
         case .addAlbum(let album, let songs):
             let id = try addAlbum(album)
+            try awaitSongs(ofAlbum: id, since: album.dateAdded ?? Date())
             for var song in songs {
                 song.albumID = id
                 try addSong(song)
@@ -197,6 +198,7 @@ struct LocalChangeRecorder {
                 for song in try Int64.fetchAll(db, sql: "SELECT key FROM librarySong WHERE isInLibrary = 1 AND albumID = ?", arguments: [id]) {
                     try removeSong(key: song)
                 }
+                try delete("libraryAwaitedAlbum", [("id", id.databaseValue)])
                 try delete("libraryAlbum", [("key", key.databaseValue)])
             }
         case .removePlaylist(let item):
@@ -274,6 +276,12 @@ struct LocalChangeRecorder {
             "artistSort": TextKey.sort(album.artist), "notes": album.notes,
         ])
         return album.id
+    }
+
+    /// El álbum se enseña aunque no tenga canciones, hasta que la sincronización diga la última palabra.
+    private mutating func awaitSongs(ofAlbum id: String, since date: Date) throws {
+        try remember("libraryAwaitedAlbum", [("id", id.databaseValue)])
+        try db.execute(sql: "INSERT OR IGNORE INTO libraryAwaitedAlbum (id, since) VALUES (?, ?)", arguments: [id, date.timeIntervalSince1970])
     }
 
     private mutating func addPlaylist(_ playlist: LibraryPlaylistRecord, isNew: Bool) throws {
