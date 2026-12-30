@@ -1,0 +1,249 @@
+import AppKit
+import Foundation
+import Nuke
+import Synchronization
+import Testing
+import UniformTypeIdentifiers
+@testable import PrestoUI
+
+/// Un servidor de mentira de carátulas subidas: apunta lo que se le pide y contesta 403 a lo caducado.
+private final class FakeUploads: Sendable {
+    private let state = Mutex<(requests: [URL], bytes: Int)>(([], 0))
+    let image: Data
+    /// Las firmas que ya no valen.
+    let expired: Set<String>
+
+    init(image: Data, expired: Set<String> = []) {
+        self.image = image
+        self.expired = expired
+    }
+
+    var requests: [URL] { state.withLock { $0.requests } }
+    var bytes: Int { state.withLock { $0.bytes } }
+
+    var download: ArtworkDownload {
+        { [self] url in
+            let isExpired = expired.contains { url.query()?.contains("X-Amz-Signature=\($0)") == true }
+            let body = isExpired ? Data("caducada".utf8) : image
+            state.withLock { $0.requests.append(url); $0.bytes += body.count }
+            return (body, isExpired ? 403 : 200)
+        }
+    }
+}
+
+private func signed(_ signature: String, object: String = "abc") -> String {
+    "https://store-1.blobstore.example.com/u/\(object)/image?X-Amz-Date=\(signature)&X-Amz-Expires=86400&X-Amz-Signature=\(signature)"
+}
+
+/// Ruido, para que pese de verdad.
+private func noise(_ width: Int, _ height: Int, type: UTType = .png) -> Data {
+    var pixels = [UInt32](repeating: 0, count: width * height)
+    pixels.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
+    let context = pixels.withUnsafeMutableBytes {
+        CGContext(data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()!
+    }
+    let data = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, context, nil)
+    CGImageDestinationFinalize(destination)
+    return data as Data
+}
+
+private func pixels(_ data: Data) -> [Int] {
+    let image = NSBitmapImageRep(data: data)
+    return [image?.pixelsWide ?? 0, image?.pixelsHigh ?? 0]
+}
+
+private func temporary() -> URL { FileManager.default.temporaryDirectory.appending(path: "PrestoUITests-\(UUID())") }
+
+/// Los archivos de la caché, con su tamaño, una vez escrito todo.
+@MainActor private func stored(in directory: URL) -> [Int] {
+    (ArtworkPipeline.pipeline.configuration.dataCache as? DataCache)?.flush()
+    let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+    return files.filter { !$0.lastPathComponent.hasPrefix(".") }.compactMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+}
+
+struct ArtworkIdentityTests {
+    private func id(_ address: String) -> String { ArtworkPipeline.resourceID(of: URL(string: address)!) }
+
+    @Test("La misma imagen con otra firma es la misma")
+    func signatureDoesNotCount() {
+        #expect(id(signed("a")) == id(signed("b")))
+        #expect(id(signed("a")) != id(signed("a", object: "otra")))
+    }
+
+    @Test("Los mosaicos comparten la ruta: los distinguen sus parámetros")
+    func mosaicsKeepTheirParameters() {
+        let path = "https://is1-ssl.example.com/image/thumb/gen/600x600AM.PDCXS01.jpg"
+        #expect(id("\(path)?c1=111111&vkey=1&signature=aa") != id("\(path)?c1=222222&vkey=1&signature=bb"))
+        #expect(id("\(path)?c1=111111&vkey=1") == id("\(path)?vkey=1&c1=111111"), "el orden no cuenta")
+    }
+
+    @Test("Se guarda con el lado corto a 1200 como mucho, sin recodificar lo que ya es pequeño")
+    func reducesOnlyWhatIsBig() throws {
+        #expect(ReducedArtworkStore.side(covering: 80) == 1200 && ReducedArtworkStore.side(covering: 1201) == 2400)
+        let wide = try #require(ReducedArtworkStore.reduced(noise(2000, 1600), side: 1200))
+        #expect(pixels(wide) == [1500, 1200])
+        let small = noise(300, 300)
+        #expect(ReducedArtworkStore.reduced(small, side: 1200) == small)
+        #expect(ReducedArtworkStore.reduced(Data("no es una imagen".utf8), side: 1200) == nil)
+    }
+}
+
+/// Con la canalización compartida: van con las demás que la configuran, de una en una.
+extension ArtworkPipelineTests {
+    private func configure(_ server: FakeUploads, directory: URL, renew: ArtworkRenewal? = nil) {
+        var configuration = ArtworkPipeline.Configuration(directory: directory, renew: renew)
+        configuration.download = server.download
+        ArtworkPipeline.configure(configuration)
+    }
+
+    private func request(_ address: String, side: CGFloat) throws -> ArtworkRequest {
+        try #require(ArtworkRequest(ArtworkSpec(urlTemplate: address), size: CGSize(width: side, height: side), scale: 2))
+    }
+
+    private func width(_ image: NSImage) -> Int { image.cgImage(forProposedRect: nil, context: nil, hints: nil)?.width ?? 0 }
+
+    @Test("Una subida grande: se baja una vez, se guarda reducida y se decodifica al tamaño que se pinta")
+    func downloadsAnUploadOnlyOnce() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = FakeUploads(image: noise(2000, 2000))
+        configure(server, directory: directory)
+
+        #expect(width(try await request(signed("a"), side: 40).load()) == 80)
+        #expect(server.bytes == server.image.count && server.bytes > 10_000_000)
+        let files = stored(in: directory)
+        #expect(files.count == 1 && files[0] < 2_000_000, "en disco, la reducida: \(files)")
+
+        // Sin memoria y con otra firma: sale del disco.
+        ArtworkPipeline.purgeMemoryCache()
+        #expect(width(try await request(signed("b"), side: 40).load()) == 80)
+        // Otro tamaño de la misma imagen, también.
+        #expect(width(try await request(signed("c"), side: 270).load()) == 540)
+        // Y con la memoria caliente sale a la primera aunque la dirección sea nueva.
+        #expect(try request(signed("d"), side: 40).cachedImage != nil)
+        #expect(server.requests.count == 1)
+    }
+
+    @Test("Dos tamaños pedidos a la vez comparten la descarga")
+    func sharesTheDownloadBetweenSizes() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = FakeUploads(image: noise(600, 600))
+        configure(server, directory: directory)
+        let small = try request(signed("a"), side: 40), big = try request(signed("a"), side: 270)
+        async let first = small.load()
+        async let second = big.load()
+        let widths = try await [width(first), width(second)]
+        #expect(widths == [80, 540] && server.requests.count == 1)
+    }
+
+    @Test("Traerlas por adelantado las deja en disco, ya reducidas")
+    func prefetchesTheReducedCopy() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = FakeUploads(image: noise(1600, 1600))
+        configure(server, directory: directory)
+        let prefetcher = ArtworkPrefetcher()
+        prefetcher.start([try request(signed("a"), side: 160)])
+        #expect(await eventually { stored(in: directory).count == 1 })
+        _ = try await request(signed("b"), side: 160).load()
+        #expect(server.requests.count == 1)
+    }
+
+    @Test("Una dirección caducada se renueva una vez")
+    func renewsAnExpiredAddress() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = FakeUploads(image: noise(300, 300), expired: ["vieja"])
+        let asked = Mutex(0)
+        configure(server, directory: directory) { _ in
+            asked.withLock { $0 += 1 }
+            return signed("nueva")
+        }
+        #expect(width(try await request(signed("vieja"), side: 40).load()) == 80)
+        #expect(asked.withLock { $0 } == 1 && server.requests.count == 2)
+        // La misma vieja a otro tamaño que no está en disco: va directa a la nueva.
+        #expect(width(try await request(signed("vieja"), side: 700).load()) == 300)
+        #expect(asked.withLock { $0 } == 1 && server.requests.count == 3)
+        #expect(server.requests.last?.query()?.contains("nueva") == true)
+    }
+
+    @Test("Si la nueva tampoco vale, o no la hay, no se insiste", arguments: [signed("tambien"), signed("vieja"), nil])
+    func asksOnlyOnce(answer: String?) async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = FakeUploads(image: noise(300, 300), expired: ["vieja", "tambien"])
+        let asked = Mutex(0)
+        configure(server, directory: directory) { _ in
+            asked.withLock { $0 += 1 }
+            return answer
+        }
+        for _ in 0..<3 { await #expect(throws: (any Error).self) { try await request(signed("vieja"), side: 40).load() } }
+        #expect(asked.withLock { $0 } == 1)
+        #expect(stored(in: directory).isEmpty, "un error no se guarda como si fuera la imagen")
+    }
+
+    @Test("Si no se pudo preguntar, se pregunta la próxima vez")
+    func asksAgainAfterAFailedQuestion() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = FakeUploads(image: noise(300, 300), expired: ["vieja"])
+        let asked = Mutex(0)
+        configure(server, directory: directory) { _ in
+            if asked.withLock({ $0 += 1; return $0 }) == 1 { throw URLError(.notConnectedToInternet) }
+            return signed("nueva")
+        }
+        await #expect(throws: (any Error).self) { try await request(signed("vieja"), side: 40).load() }
+        #expect(width(try await request(signed("vieja"), side: 40).load()) == 80)
+    }
+
+    @Test("Cerrar la sesión borra la copia reducida, de memoria y de disco")
+    func forgettingErasesTheReducedCopy() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = FakeUploads(image: noise(1600, 1600))
+        configure(server, directory: directory)
+        _ = try await request(signed("a"), side: 40).load()
+        #expect(stored(in: directory).count == 1)
+        await ArtworkPipeline.removeAll()
+        #expect(stored(in: directory).isEmpty)
+        #expect(try request(signed("a"), side: 40).cachedImage == nil)
+        _ = try await request(signed("a"), side: 40).load()
+        #expect(server.requests.count == 2)
+    }
+
+    @Test("Lo que se estaba bajando al cerrar la sesión no se guarda")
+    func forgettingDropsDownloadsInFlight() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let image = noise(300, 300)
+        let (started, start) = AsyncStream<Void>.makeStream()
+        let (finish, resume) = AsyncStream<Void>.makeStream()
+        var configuration = ArtworkPipeline.Configuration(directory: directory)
+        configuration.download = { _ in
+            start.yield()
+            for await _ in finish { break }
+            return (image, 200)
+        }
+        ArtworkPipeline.configure(configuration)
+        let pending = try request(signed("a"), side: 40)
+        let load = Task { try await pending.load() }
+        for await _ in started { break }
+        await ArtworkPipeline.removeAll()
+        resume.yield()
+        await #expect(throws: (any Error).self) { try await load.value }
+        #expect(stored(in: directory).isEmpty && pending.cachedImage == nil)
+    }
+}
+
+/// Espera a que se cumpla algo que pasa en otro hilo, sin depender de cuánto tarde.
+@MainActor private func eventually(_ condition: () -> Bool) async -> Bool {
+    for _ in 0..<2_000 {
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+    return condition()
+}
