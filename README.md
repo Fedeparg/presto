@@ -170,7 +170,7 @@ What stays on your Mac, unencrypted:
 
 | Where, inside `~/Library` | What |
 | --- | --- |
-| `Application Support/Presto` | A database with the copy of your library and saved Apple Music responses (your account name and picture, recommendations, pages, search results with what you typed, lyrics), and the web player's public token |
+| `Application Support/Presto` | A database with the copy of your library and saved Apple Music responses (your account name and picture, recommendations, pages, search results with what you typed, lyrics); and, in a separate file (`developer-token.json`), the web player's public token |
 | `Caches/app.presto.Presto` | Covers and pictures, and the network caches macOS keeps for the app |
 | `Preferences/app.presto.Presto.plist` | Settings and window positions |
 | `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Folders macOS creates for any app that uses the network or a web view |

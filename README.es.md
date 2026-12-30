@@ -168,7 +168,7 @@ Lo que queda en tu Mac, sin cifrar:
 
 | Dónde, dentro de `~/Library` | Qué |
 | --- | --- |
-| `Application Support/Presto` | Una base de datos con la copia de tu biblioteca y respuestas de Apple Music guardadas (nombre y foto de tu cuenta, recomendaciones, páginas, resultados de búsqueda con lo que escribiste, letras), y el token público del reproductor web |
+| `Application Support/Presto` | Una base de datos con la copia de tu biblioteca y respuestas de Apple Music guardadas (nombre y foto de tu cuenta, recomendaciones, páginas, resultados de búsqueda con lo que escribiste, letras); y, en un archivo aparte (`developer-token.json`), el token público del reproductor web |
 | `Caches/app.presto.Presto` | Carátulas y fotos, y las cachés de red que macOS guarda para la app |
 | `Preferences/app.presto.Presto.plist` | Ajustes y posición de las ventanas |
 | `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Carpetas que macOS crea a cualquier app que usa la red o una vista web |
