@@ -161,3 +161,26 @@
 "miniPlayer.showArtwork" = "Mostrar ilustración grande";
 "miniPlayer.hideArtwork" = "Ocultar ilustración grande";
 "miniPlayer.notPlaying" = "No se está reproduciendo nada";
+
+/* Ajustes */
+"settings.textSize" = "Tamaño del texto";
+"settings.textSize.shortcuts" = "También con ⌘+ y ⌘− y, para volver al tamaño real, ⇧⌘0.";
+"settings.artwork" = "Carátulas";
+"settings.artwork.animated" = "Carátulas animadas";
+"settings.artwork.footer" = "Algunos álbumes, artistas y mezclas tienen una carátula en movimiento. Tampoco se mueven con «Reducir movimiento» o el modo de bajo consumo del sistema.";
+"settings.library.editing" = "Permitir cambios en la biblioteca";
+"settings.library.footer" = "Añadir, quitar, marcar como favorito y editar playlists. Los cambios se hacen en tu cuenta de Apple Music y se ven en todos tus dispositivos. Apagado, Presto solo lee la biblioteca.";
+"settings.windows" = "Ventanas";
+"settings.windows.videoOnTop" = "Mantener la ventana de vídeo delante del resto de las ventanas";
+"settings.lock.variable" = "No se puede cambiar ahora: Presto se ha abierto con la variable de entorno %@.";
+"settings.lock.unattended" = "No se puede cambiar ahora: Presto se ha abierto en un modo automático, que nunca cambia la biblioteca.";
+"settings.account.footer" = "Presto usa la cuenta de Apple Music con la que has iniciado sesión en este Mac.";
+"settings.account.none" = "Sin cuenta";
+"settings.account.none.footer" = "Presto usa la cuenta de Apple Music de este Mac. Si no hay ninguna, inicia sesión en la app Música.";
+"settings.account.signedOut" = "Sesión cerrada en Presto";
+"settings.account.signedOut.footer" = "Al iniciar sesión, Presto vuelve a usar la cuenta de Apple Music de este Mac y descarga otra vez la biblioteca.";
+"settings.account.signIn" = "Iniciar sesión";
+"settings.account.signOut" = "Cerrar sesión…";
+"settings.account.signOut.confirm" = "Cerrar sesión";
+"settings.account.signOut.title" = "¿Cerrar la sesión en Presto?";
+"settings.account.signOut.message" = "Se borrarán de este Mac la copia local de la biblioteca y los datos guardados de tu cuenta. En Apple Music no se borra nada, y la app Música sigue con la sesión iniciada.";
