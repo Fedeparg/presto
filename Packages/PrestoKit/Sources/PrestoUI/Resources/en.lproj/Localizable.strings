@@ -130,3 +130,5 @@
 "menu.seekBackward" = "Back 10 Seconds";
 "accessibility.goToLine" = "Plays from this line";
 "accessibility.currentLine" = "Current Line";
+
+"artwork.of" = "Artwork for %@";

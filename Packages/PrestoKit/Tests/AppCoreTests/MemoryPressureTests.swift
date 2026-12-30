@@ -12,6 +12,7 @@ import Testing
 
     private func relief(_ log: Log) -> MemoryRelief {
         MemoryRelief(
+            releaseAnimatedArtwork: { log.actions.append("animada") },
             purgeArtwork: { log.actions.append("carátulas") },
             releaseIdlePages: { log.actions.append("páginas") },
             releaseDatabaseCaches: { log.actions.append("base") }
@@ -26,13 +27,13 @@ import Testing
     @Test func aWarningReleasesWhatIsCheapToReadAgain() {
         let log = Log()
         relief(log).relieve(.warning)
-        #expect(log.actions == ["carátulas", "páginas"])
+        #expect(log.actions == ["animada", "carátulas", "páginas"])
     }
 
     @Test func aCriticalWarningAlsoReleasesTheDatabaseCaches() {
         let log = Log()
         relief(log).relieve(.critical)
-        #expect(log.actions == ["carátulas", "páginas", "base"])
+        #expect(log.actions == ["animada", "carátulas", "páginas", "base"])
     }
 
     @Test func idlePagesAreReleasedAndComeBackFromDisk() async throws {

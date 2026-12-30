@@ -20,6 +20,34 @@ public struct ArtworkSpec: Hashable, Sendable, Codable {
     }
 }
 
+/// Recurso del catálogo cuya carátula puede tener una versión en movimiento. Que la tenga o no se
+/// averigua al ir a enseñarla: ver `PageSource.motionVideo(for:)`.
+public struct MotionSource: Hashable, Sendable {
+    public enum Kind: Hashable, Sendable { case album, playlist, artist }
+
+    public var kind: Kind
+    /// Identificador del catálogo, aunque la página sea de la biblioteca.
+    public var id: String
+
+    public init(kind: Kind, id: String) {
+        self.kind = kind
+        self.id = id
+    }
+
+    /// `nil` para lo que no está en el catálogo o nunca tiene vídeo: las playlists que crea la gente.
+    public init?(_ kind: Kind, catalogID: String?) {
+        guard let catalogID, !catalogID.isEmpty, !catalogID.hasPrefix("pl.u-") else { return nil }
+        self.init(kind: kind, id: catalogID)
+    }
+
+    /// Solo si lleva a una de las mezclas que Apple hace para el usuario. Las demás tarjetas grandes
+    /// pueden llevar una imagen propia que no se parece al vídeo.
+    init?(mix route: Route?) {
+        guard case .playlist(let id, library: false) = route, id.hasPrefix("pl.pm-") else { return nil }
+        self.init(kind: .playlist, id: id)
+    }
+}
+
 /// Destino de navegación.
 public enum Route: Hashable, Sendable, Codable {
     case search
@@ -164,8 +192,10 @@ public struct DetailHeader: Hashable, Sendable {
     public var description: String?
     /// Pie de la lista, p. ej. «12 canciones, 43 minutos».
     public var footnote: String?
+    /// De dónde sacar la carátula en movimiento. `nil` si no puede tenerla.
+    public var motion: MotionSource?
 
-    public init(title: String, subtitle: String? = nil, artists: [ArtistLink] = [], caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil) {
+    public init(title: String, subtitle: String? = nil, artists: [ArtistLink] = [], caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil, motion: MotionSource? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.artists = artists
@@ -173,6 +203,7 @@ public struct DetailHeader: Hashable, Sendable {
         self.artwork = artwork
         self.description = description
         self.footnote = footnote
+        self.motion = motion
     }
 }
 
@@ -185,12 +216,15 @@ public struct ArtistHeader: Hashable, Sendable {
     public var artwork: ArtworkSpec?
     /// Lo que suena con el botón de reproducir. `nil`: no hay botón.
     public var playable: MediaCard?
+    /// De dónde sacar la cabecera en movimiento. `nil` si no puede tenerla.
+    public var motion: MotionSource?
 
-    public init(id: String? = nil, name: String, artwork: ArtworkSpec? = nil, playable: MediaCard? = nil) {
+    public init(id: String? = nil, name: String, artwork: ArtworkSpec? = nil, playable: MediaCard? = nil, motion: MotionSource? = nil) {
         self.id = id
         self.name = name
         self.artwork = artwork
         self.playable = playable
+        self.motion = motion
     }
 }
 
@@ -317,6 +351,9 @@ public protocol PageSource: AnyObject {
     func sidebarPins() -> AsyncStream<[SidebarPin]>
     /// La cuenta, o `nil` si no hay sesión.
     func sidebarAccount() -> AsyncStream<SidebarAccount?>
+    /// Vídeo de una carátula: una lista HLS o un fichero. `nil` si no tiene o no se ha podido saber.
+    /// Solo se llama con la cabecera a la vista y las carátulas animadas encendidas.
+    func motionVideo(for source: MotionSource) async -> URL?
 
     // Reproducción. Todas deben volver enseguida, con `PlayerBarModel` ya cambiado a
     // «cargando» (o la cola actualizada): lo que tarde el motor va aparte.
@@ -366,6 +403,7 @@ extension PageSource {
     public func cachedSidebar() -> SidebarContents { SidebarContents() }
     public func sidebarPins() -> AsyncStream<[SidebarPin]> { AsyncStream { $0.finish() } }
     public func sidebarAccount() -> AsyncStream<SidebarAccount?> { AsyncStream { $0.finish() } }
+    public func motionVideo(for source: MotionSource) async -> URL? { nil }
     public func prepare(_ track: TrackRow, in route: Route) {}
     public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}

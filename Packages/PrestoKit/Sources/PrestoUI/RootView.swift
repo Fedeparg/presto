@@ -67,7 +67,7 @@ public struct RootView: View {
         .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)
-        .background { WindowVisibilityReader { [root] in root.isWindowVisible = $0 } }
+        .background { WindowVisibilityReader { [root] in UIAutomation.windowVisibilityChanged($0, in: root) } }
         .onAppear {
             root.start()
             if root.isDebugPanelVisible { openWindow(id: DebugPanelScene.id) }

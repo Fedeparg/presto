@@ -69,6 +69,11 @@ final class PreviewSource: PageSource {
         }
     }
 
+    func motionVideo(for source: MotionSource) async -> URL? {
+        try? await Task.sleep(for: latency)
+        return await PreviewMotion.video(for: source)
+    }
+
     // MARK: Barra lateral
 
     private let playlistUpdates = AsyncStream<[SidebarPlaylist]>.makeStream()

@@ -62,6 +62,7 @@ enum L10n: String, CaseIterable {
     case removeFromQueue = "queue.remove"
     case moveUp = "queue.moveUp"
     case moveDown = "queue.moveDown"
+    case artworkOf = "artwork.of"
 
     case lyricsUnavailable = "lyrics.unavailable"
     case lyricsFailed = "lyrics.failed"

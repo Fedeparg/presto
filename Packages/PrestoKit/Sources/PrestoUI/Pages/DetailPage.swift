@@ -126,7 +126,8 @@ struct DetailHeaderView: View {
         HStack(alignment: .center, spacing: 32) {
             ArtworkView(header.artwork, side: side, cornerRadius: 6)
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
-                .accessibilityHidden(true)
+                .animatedArtwork(header.motion, size: CGSize(width: side, height: side), cornerRadius: 6, hasBorder: true)
+                .artworkAccessibility(of: header.title)
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
                 Text(verbatim: header.title)

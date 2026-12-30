@@ -1,0 +1,424 @@
+import AVFoundation
+import Foundation
+import Network
+import Testing
+@testable import PrestoUI
+
+private func variant(_ width: Int, _ height: Int, kbps: Double, hevc: Bool = true, hdr: Bool = false) -> MotionVariant {
+    MotionVariant(url: URL(string: "https://example.com/\(width)x\(height)-\(Int(kbps))-\(hevc)")!, width: width, height: height, bitRate: kbps * 1000, isHEVC: hevc, isHDR: hdr)
+}
+
+@Suite("Elección de la resolución")
+struct MotionVariantTests {
+    /// Las de un álbum de verdad.
+    let square = [
+        variant(360, 360, kbps: 262, hevc: false), variant(360, 360, kbps: 139), variant(456, 456, kbps: 213), variant(486, 486, kbps: 248),
+        variant(486, 486, kbps: 666, hevc: false), variant(768, 768, kbps: 547), variant(960, 960, kbps: 864), variant(1080, 1080, kbps: 1054),
+        variant(2160, 2160, kbps: 4088),
+    ]
+    /// Las de la cabecera de un artista de verdad.
+    let wide = [
+        variant(480, 270, kbps: 217), variant(768, 432, kbps: 759), variant(1024, 576, kbps: 1460), variant(1024, 576, kbps: 2000, hevc: false),
+        variant(1280, 720, kbps: 2065), variant(1920, 1080, kbps: 2663), variant(3840, 2160, kbps: 6876),
+    ]
+
+    @Test("La más pequeña que se ve bien a cada tamaño")
+    func smallestThatLooksGood() {
+        // 270 puntos en Retina; con 486 se amplía un 11 %.
+        #expect(MotionVariant.best(for: CGSize(width: 540, height: 540), among: square)?.width == 486)
+        // 190 puntos en Retina, y 270 en una pantalla normal.
+        #expect(MotionVariant.best(for: CGSize(width: 380, height: 380), among: square)?.width == 360)
+        #expect(MotionVariant.best(for: CGSize(width: 270, height: 270), among: square)?.width == 360)
+        #expect(MotionVariant.best(for: CGSize(width: 800, height: 800), among: square)?.width == 768)
+    }
+
+    @Test("Nunca pasa del tope, aunque se quede corta")
+    func neverOverTheLimit() {
+        #expect(MotionVariant.best(for: CGSize(width: 2200, height: 800), among: wide)?.width == 1024)
+        #expect(MotionVariant.best(for: CGSize(width: 1600, height: 1600), among: square)?.width == 768)
+        #expect(MotionVariant.best(for: CGSize(width: 540, height: 540), among: [variant(1080, 1080, kbps: 100)]) == nil)
+        #expect(MotionVariant.best(for: CGSize(width: 540, height: 540), among: []) == nil)
+    }
+
+    @Test("Cuenta el lado que se queda corto al llenar el hueco")
+    func coversBothSides() {
+        // Hueco apaisado estrecho: manda el ancho. Hueco cuadrado: manda el alto.
+        #expect(MotionVariant.best(for: CGSize(width: 800, height: 200), among: wide)?.width == 768)
+        #expect(MotionVariant.best(for: CGSize(width: 432, height: 432), among: wide)?.width == 768)
+    }
+
+    @Test("A igual tamaño, HEVC y la que menos descarga; nunca HDR")
+    func prefersEfficientOnes() {
+        let options = [variant(486, 486, kbps: 100, hevc: false), variant(486, 486, kbps: 500), variant(486, 486, kbps: 300), variant(486, 486, kbps: 50, hdr: true)]
+        let best = MotionVariant.best(for: CGSize(width: 540, height: 540), among: options)
+        #expect(best?.isHEVC == true && best?.bitRate == 300_000)
+        // Sin HEVC vale H.264, como en las playlists de Apple.
+        #expect(MotionVariant.best(for: CGSize(width: 540, height: 540), among: [variant(480, 480, kbps: 0, hevc: false)])?.width == 480)
+    }
+}
+
+@Suite("Cuándo se mueve una carátula")
+struct MotionConditionsTests {
+    private func plan(_ change: (inout MotionConditions) -> Void) -> MotionPlan {
+        var conditions = MotionConditions()
+        change(&conditions)
+        return conditions.plan
+    }
+
+    @Test("A la vista y sin impedimentos, se mueve")
+    func plays() { #expect(plan { _ in } == .play) }
+
+    @Test("Lo que la apaga del todo")
+    func off() {
+        #expect(plan { $0.hasVideo = false } == .off)
+        #expect(plan { $0.isEnabled = false } == .off)
+        #expect(plan { $0.accessibility.reducesMotion = true } == .off)
+        #expect(plan { $0.accessibility.autoplaysAnimatedImages = false } == .off)
+        #expect(plan { $0.accessibility.dimsFlashingLights = true } == .off)
+        #expect(plan { $0.isLowPower = true } == .off)
+        #expect(plan { $0.isMemoryShort = true } == .off)
+    }
+
+    @Test("Si no se ve, se para al momento y se suelta enseguida")
+    func hidden() {
+        #expect(plan { $0.isOnScreen = false } == .pause(releaseAfter: MotionConditions.hiddenGrace))
+        #expect(plan { $0.isWindowVisible = false } == .pause(releaseAfter: MotionConditions.hiddenGrace))
+        // Con otra app delante y además tapada, manda lo más estricto.
+        #expect(plan { $0.isWindowVisible = false; $0.isAppActive = false } == .pause(releaseAfter: MotionConditions.hiddenGrace))
+    }
+
+    @Test("Con otra app delante frena enseguida")
+    func inactive() {
+        #expect(plan { $0.isAppActive = false } == .brake(releaseAfter: MotionConditions.inactiveGrace))
+        #expect(plan { $0.isAppActive = false; $0.isLowPower = true } == .off)
+    }
+}
+
+@Suite("Accesibilidad de las carátulas")
+struct ArtworkAccessibilityTests {
+    /// Contraste del blanco sobre un fotograma blanco oscurecido (fórmula de WCAG).
+    private func ratio(_ opacity: Double) -> Double {
+        let level = 1 - opacity
+        let luminance = level <= 0.04045 ? level / 12.92 : pow((level + 0.055) / 1.055, 2.4)
+        return 1.05 / (luminance + 0.05)
+    }
+
+    @Test("El nombre del artista se lee hasta sobre un fotograma blanco")
+    func contrast() {
+        #expect(ratio(HeroTextScrim.opacity(.standard)) >= 3)
+        #expect(ratio(HeroTextScrim.opacity(.increased)) >= 7)
+    }
+
+    @Test("La carátula dice de qué es")
+    func label() {
+        #expect(L10n.artworkOf.text("Ámbar").contains("Ámbar"))
+        #expect(L10n.artworkOf.text("Ámbar") != "Ámbar")
+    }
+}
+
+@Suite("Tarjetas que se mueven")
+struct MotionCardTests {
+    @Test("Solo las mezclas personales")
+    func mixes() {
+        #expect(MotionSource(mix: .playlist(id: "pl.pm-1", library: false)) == MotionSource(kind: .playlist, id: "pl.pm-1"))
+        #expect(MotionSource(mix: .playlist(id: "pl.123", library: false)) == nil)
+        #expect(MotionSource(mix: .playlist(id: "p.1", library: true)) == nil)
+        #expect(MotionSource(mix: .album(id: "1", library: false)) == nil)
+        #expect(MotionSource(mix: nil) == nil)
+    }
+}
+
+@MainActor
+@Suite("Ajustes comunes de las carátulas animadas")
+struct MotionSettingsTests {
+    @Test("El interruptor")
+    func environmentSwitch() {
+        #expect(MotionSettings(environment: [:]).isEnabled)
+        #expect(MotionSettings(environment: ["PRESTO_ANIMATED_ARTWORK": "1"]).isEnabled)
+        #expect(!MotionSettings(environment: ["PRESTO_ANIMATED_ARTWORK": "0"]).isEnabled)
+    }
+
+    /// Sin ninguna carátula en pantalla: antes lo escuchaba la vista, y este aviso se perdía.
+    @Test("Sigue el modo de bajo consumo por el aviso del sistema, aunque no haya ninguna carátula")
+    func lowPower() {
+        let center = NotificationCenter()
+        let settings = MotionSettings(environment: [:], notifications: center, readLowPower: { false })
+        #expect(!settings.isLowPower)
+        settings.readLowPower = { true }
+        center.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        #expect(settings.isLowPower)
+        settings.readLowPower = { false }
+        center.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        #expect(!settings.isLowPower)
+    }
+
+    @Test("Caben ocho a la vez, y al que se queda fuera se le avisa cuando hay sitio")
+    func maximum() {
+        let settings = MotionSettings(environment: [:])
+        let players = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }, extra = MotionPlayer()
+        #expect(players.allSatisfy { settings.claim($0) } && settings.claim(players[0]))
+        settings.leave(extra)
+        #expect(settings.turn == 0)
+        #expect(!settings.claim(extra))
+        settings.leave(players[3])
+        #expect(settings.turn == 1 && settings.claim(extra))
+        settings.leave(players[1])
+        #expect(settings.turn == 1, "nadie esperaba")
+    }
+
+    @Test("Un aviso de memoria la apaga un tiempo")
+    func memory() async throws {
+        let settings = MotionSettings(environment: [:], memoryPause: .milliseconds(60))
+        settings.relieveMemory()
+        #expect(settings.isMemoryShort)
+        for _ in 0..<200 where settings.isMemoryShort { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!settings.isMemoryShort)
+    }
+}
+
+/// Con un vídeo de verdad, diminuto y generado en el momento.
+@MainActor
+@Suite("Reproductor de carátulas", .serialized)
+struct MotionPlayerTests {
+    private static func movie(seconds: Double = 0.5) async throws -> URL {
+        let file = FileManager.default.temporaryDirectory.appending(path: "presto-test-\(UUID().uuidString).mp4")
+        let writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64,
+        ])
+        writer.add(input)
+        try #require(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<Int(seconds * 30) {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, try #require(adaptor.pixelBufferPool), &buffer)
+            adaptor.append(try #require(buffer), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        try #require(writer.status == .completed)
+        return file
+    }
+
+    private func wait(_ condition: () -> Bool) async throws {
+        for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test("Sin vídeo no crea nada")
+    func withoutVideo() async {
+        let player = MotionPlayer(), settings = MotionSettings(environment: [:])
+        await player.start(target: CGSize(width: 100, height: 100), settings: settings) { nil }
+        #expect(player.player == nil && !player.isShowing && settings.videos.isEmpty)
+    }
+
+    @Test("Avanza, vuelve a empezar y al soltarlo no queda nada")
+    func playsAndLoops() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer(), settings = MotionSettings(environment: [:])
+        let task = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
+        try await wait { (motion.status?.seconds ?? 0) > 0.1 }
+        #expect(motion.player?.isMuted == true)
+        #expect(motion.player?.preventsDisplaySleepDuringVideoPlayback == false)
+        var last = 0.0, wraps = 0
+        try await wait {
+            let now = motion.status?.seconds ?? 0
+            if now < last - 0.1 { wraps += 1 }
+            last = now
+            return wraps >= 2
+        }
+        #expect(wraps >= 2)
+        let hidden = Task { await motion.pause(releaseAfter: .milliseconds(200)) }
+        try await wait { motion.status?.rate == 0 }
+        #expect(motion.status?.isPlaying == false && motion.player != nil)
+        await hidden.value
+        #expect(motion.player == nil && motion.status == nil && settings.videos.isEmpty)
+        task.cancel()
+    }
+
+    /// Sin una vista detrás la animación termina al momento; interrumpirla se prueba en `UIPreview`.
+    @Test("El fundido de salida lo suelta al terminar")
+    func fadesOut() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer(), settings = MotionSettings(environment: [:])
+        let task = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
+        try await wait { motion.player != nil }
+        #expect(!motion.isShowing, "sin fotograma no tapa la carátula fija")
+        motion.becameReady()
+        #expect(motion.isShowing)
+        motion.fadeOut()
+        try await wait { motion.player == nil }
+        #expect(motion.player == nil && !motion.isShowing && settings.videos.isEmpty)
+        task.cancel()
+    }
+
+    @Test("Puede haber varios a la vez, y un aviso de memoria los suelta todos")
+    func several() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: [:]), players = [MotionPlayer(), MotionPlayer(), MotionPlayer()]
+        let tasks = players.map { player in Task { await player.start(target: CGSize(width: 64, height: 64), settings: settings) { file } } }
+        try await wait { players.allSatisfy { $0.status?.isPlaying == true } }
+        #expect(settings.videos.count == 3)
+        settings.relieveMemory()
+        #expect(players.allSatisfy { $0.player == nil } && settings.videos.isEmpty)
+        for task in tasks { task.cancel() }
+    }
+
+    /// Como cambiar de app y volver con la red caída: el primer plazo se cancela.
+    @Test("Sin fotograma se suelta aunque la espera se interrumpa y se reanude")
+    func patienceSurvivesAnInterruption() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer(patience: .milliseconds(300)), settings = MotionSettings(environment: [:]), size = CGSize(width: 64, height: 64)
+        // Sin vista, nadie avisa de que haya un fotograma.
+        let first = Task { await motion.start(target: size, settings: settings) { file } }
+        try await wait { motion.player != nil }
+        first.cancel()
+        await first.value
+        #expect(motion.player != nil)
+        await motion.start(target: size, settings: settings) { Issue.record("ya lo tenía"); return nil }
+        #expect(motion.player == nil && settings.videos.isEmpty)
+    }
+
+    @Test("Frena y arranca poco a poco, y se puede dar la vuelta a medias")
+    func brakesAndSpeedsUp() async throws {
+        let file = try await Self.movie(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer(canChangeSpeed: { _ in true }), settings = MotionSettings(environment: [:]), size = CGSize(width: 64, height: 64)
+        let start = Task { await motion.start(target: size, settings: settings) { file } }
+        try await wait { (motion.status?.seconds ?? 0) > 0.1 }
+        motion.becameReady()
+        start.cancel()
+
+        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        try await wait { (motion.status?.rate ?? 1) < 0.6 }
+        let halfway = try #require(motion.status?.rate)
+        #expect(halfway > 0, "no se corta de golpe")
+        // Vuelve antes de pararse del todo.
+        brake.cancel()
+        await motion.start(target: size, settings: settings) { nil }
+        try await wait { motion.status?.rate == 1 }
+        #expect(motion.status?.rate == 1 && motion.isShowing)
+
+        let last = Task { await motion.brake(releaseAfter: .milliseconds(100)) }
+        try await wait { motion.player == nil }
+        #expect(motion.player == nil && !motion.isShowing)
+        last.cancel()
+        motion.reset()
+    }
+
+    @Test("Un vídeo que no admite otras velocidades se funde con la carátula fija")
+    func fadesWhenItCannotBrake() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer(canChangeSpeed: { _ in false }), settings = MotionSettings(environment: [:])
+        let start = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
+        try await wait { motion.status?.isPlaying == true }
+        motion.becameReady()
+        await motion.brake(releaseAfter: .seconds(30))
+        #expect(!motion.isShowing)
+        try await wait { motion.player == nil }
+        #expect(motion.player == nil)
+        start.cancel()
+    }
+
+    @Test("La velocidad baja siempre, sube siempre y acaba justa")
+    func ramps() {
+        let down = MotionPlayer.ramp(from: 1, to: 0), up = MotionPlayer.ramp(from: 0, to: 1)
+        #expect(down.count == MotionPlayer.rampSteps && down.last == 0 && up.last == 1)
+        #expect(zip(down, down.dropFirst()).allSatisfy { $0 > $1 } && zip(up, up.dropFirst()).allSatisfy { $0 < $1 })
+        // Con curva: a la mitad ya ha perdido más de la mitad, o aún no la ha ganado.
+        #expect(down[9] < 0.5 && up[9] < 0.5)
+        #expect(MotionPlayer.ramp(from: 0.4, to: 1).first! > 0.4)
+    }
+
+    @Test("Si se suelta mientras se busca el vídeo, no aparece después")
+    func releasedWhileLoading() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer()
+        await motion.start(target: CGSize(width: 64, height: 64), settings: MotionSettings(environment: [:])) {
+            motion.release()
+            return file
+        }
+        #expect(motion.player == nil)
+    }
+}
+
+/// Sirve un texto en este mismo Mac: AVFoundation no lee listas HLS de un fichero.
+private final class LocalServer: Sendable {
+    let url: URL
+    private let listener: NWListener
+
+    init(_ text: String) async throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: \(text.utf8.count)\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data((head + text).utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        let port: UInt16 = await withCheckedContinuation { continuation in
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready: continuation.resume(returning: listener.port?.rawValue ?? 0)
+                case .failed: continuation.resume(returning: 0)
+                default: return
+                }
+                listener.stateUpdateHandler = nil
+            }
+            listener.start(queue: .global())
+        }
+        self.listener = listener
+        url = try #require(URL(string: "http://127.0.0.1:\(port)/lista.m3u8"))
+    }
+
+    func stop() { listener.cancel() }
+}
+
+/// Una lista HLS inventada, como las de Apple: la lee AVFoundation, sin salir del Mac.
+@Suite("Lista de resoluciones")
+struct MotionPlaylistTests {
+    private static let list = """
+    #EXTM3U
+    #EXT-X-VERSION:7
+    #EXT-X-INDEPENDENT-SEGMENTS
+    #EXT-X-STREAM-INF:BANDWIDTH=500000,AVERAGE-BANDWIDTH=300000,CODECS="avc1.64001e",RESOLUTION=360x360,FRAME-RATE=30.000,VIDEO-RANGE=SDR
+    a.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=900000,AVERAGE-BANDWIDTH=666000,CODECS="avc1.64001f",RESOLUTION=486x486,FRAME-RATE=30.000,VIDEO-RANGE=SDR
+    b.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=400000,AVERAGE-BANDWIDTH=248000,CODECS="hvc1.2.4.L90.B0",RESOLUTION=486x486,FRAME-RATE=30.000,VIDEO-RANGE=SDR
+    c.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=9000000,AVERAGE-BANDWIDTH=4088000,CODECS="hvc1.2.4.L150.B0",RESOLUTION=2160x2160,FRAME-RATE=30.000,VIDEO-RANGE=SDR
+    d.m3u8
+    """
+
+    @Test("Se leen tamaño, códec y descarga de cada una, y se elige la que toca")
+    @MainActor func reads() async throws {
+        let server = try await LocalServer(Self.list)
+        defer { server.stop() }
+        let variants = await MotionVariant.all(in: AVURLAsset(url: server.url))
+        #expect(variants.map(\.width).sorted() == [360, 486, 486, 2160])
+        #expect(variants.filter(\.isHEVC).count == 2 && !variants.contains(where: \.isHDR))
+        let best = try #require(MotionVariant.best(for: CGSize(width: 540, height: 540), among: variants))
+        #expect(best.url.lastPathComponent == "c.m3u8" && best.bitRate == 248_000)
+        let item = await MotionPlayer.item(for: server.url, target: CGSize(width: 540, height: 540))
+        #expect((item?.asset as? AVURLAsset)?.url.lastPathComponent == "c.m3u8")
+    }
+
+    @Test("Si solo las hay enormes, no se pone ninguna")
+    @MainActor func tooBig() async throws {
+        let lines = Self.list.split(separator: "\n", omittingEmptySubsequences: false)
+        let server = try await LocalServer((lines.prefix(3) + lines.suffix(2)).joined(separator: "\n"))
+        defer { server.stop() }
+        #expect(await MotionVariant.all(in: AVURLAsset(url: server.url)).count == 1)
+        #expect(await MotionPlayer.item(for: server.url, target: CGSize(width: 540, height: 540)) == nil)
+    }
+}

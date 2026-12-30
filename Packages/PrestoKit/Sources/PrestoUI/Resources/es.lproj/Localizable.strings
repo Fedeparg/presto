@@ -130,3 +130,5 @@
 "menu.seekBackward" = "Retroceder 10 segundos";
 "accessibility.goToLine" = "Reproduce desde esta línea";
 "accessibility.currentLine" = "Línea actual";
+
+"artwork.of" = "Carátula de %@";

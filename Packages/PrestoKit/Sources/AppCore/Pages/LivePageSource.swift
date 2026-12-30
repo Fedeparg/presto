@@ -16,6 +16,7 @@ public final class LivePageSource: PageSource {
     private let pins: SidebarDetail<ListRecipe<Resource, [SidebarPin]>>
     private let account: SidebarDetail<ListRecipe<SocialProfile, SidebarAccount>>
     private let recipes: (Route) -> any PageRecipe<PageContent>
+    private let motionVideos: MotionVideoRepository
     private var loaders: [Route: any RouteLoading] = [:]
     /// Rutas por orden de uso, la más reciente al final.
     private var recency: [Route] = []
@@ -44,6 +45,7 @@ public final class LivePageSource: PageSource {
         account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: cache)
         self.capacity = capacity
         self.recipes = recipes
+        motionVideos = MotionVideoRepository(access: access, cache: cache)
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
         library.onAccountChange = { [weak self] in await self?.accountChanged() }
@@ -97,6 +99,10 @@ public final class LivePageSource: PageSource {
         sidebar.refresh()
         pins.refresh()
         account.refresh()
+    }
+
+    public func motionVideo(for source: MotionSource) async -> URL? {
+        await motionVideos.video(for: source)
     }
 
     // MARK: Reproducir

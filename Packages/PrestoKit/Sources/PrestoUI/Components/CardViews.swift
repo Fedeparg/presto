@@ -96,6 +96,7 @@ struct LargeCardView: View {
             ZStack(alignment: .top) {
                 color
                 ArtworkView(card.artwork, side: size.width, cornerRadius: 0, hasBorder: false)
+                    .animatedArtwork(MotionSource(mix: card.route), size: CGSize(width: size.width, height: size.width))
                 LinearGradient(
                     stops: [.init(color: color.opacity(0), location: 0.45), .init(color: color, location: size.width / size.height)],
                     startPoint: .top, endPoint: .bottom

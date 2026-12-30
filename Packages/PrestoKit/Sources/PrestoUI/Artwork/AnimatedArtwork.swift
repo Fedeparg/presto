@@ -1,0 +1,109 @@
+import AVFoundation
+import SwiftUI
+
+extension View {
+    /// Pone la versión en movimiento encima de una carátula fija, si la tiene y se puede.
+    ///
+    /// La carátula de debajo se pinta como siempre, sin esperar a nada. `size` en puntos: decide
+    /// qué resolución se descarga. `hasBorder` repite encima el borde de la carátula fija.
+    func animatedArtwork(_ source: MotionSource?, size: CGSize, cornerRadius: CGFloat = 0, hasBorder: Bool = false, settings: MotionSettings = .shared) -> some View {
+        modifier(AnimatedArtwork(source: source, size: size, cornerRadius: cornerRadius, hasBorder: hasBorder, settings: settings))
+    }
+}
+
+private struct AnimatedArtwork: ViewModifier {
+    let source: MotionSource?
+    let size: CGSize
+    let cornerRadius: CGFloat
+    let hasBorder: Bool
+    let settings: MotionSettings
+
+    @Environment(RootModel.self) private var root
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.motionAccessibility) private var accessibility
+    @Environment(\.appearsActive) private var appearsActive
+    @State private var motion = MotionPlayer()
+    @State private var isOnScreen = false
+
+    private var plan: MotionPlan {
+        MotionConditions(
+            hasVideo: source != nil, isEnabled: settings.isEnabled, accessibility: accessibility,
+            isLowPower: settings.isLowPower, isMemoryShort: settings.isMemoryShort,
+            isOnScreen: isOnScreen, isWindowVisible: root.isWindowVisible && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive
+        ).plan
+    }
+
+    /// Lo que obliga a volver a decidir. El tamaño no: el vídeo se estira y no se descarga otro.
+    private struct Trigger: Hashable {
+        var source: MotionSource?
+        var plan: MotionPlan
+        var turn: Int
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if let player = motion.player {
+                    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    PlayerLayer(player: player) { motion.becameReady() }
+                        .clipShape(shape)
+                        .overlay { if hasBorder { ArtworkBorder(shape: shape) } }
+                        .opacity(motion.isShowing ? 1 : 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .onScrollVisibilityChange(threshold: 0.1) { isOnScreen = $0 }
+            .onChange(of: source) { motion.reset() }
+            .task(id: Trigger(source: source, plan: plan, turn: settings.turn)) { await follow(plan) }
+            .onDisappear { motion.reset() }
+    }
+
+    private func follow(_ plan: MotionPlan) async {
+        switch plan {
+        case .play:
+            guard let source else { return }
+            let target = CGSize(width: size.width * displayScale, height: size.height * displayScale)
+            await motion.start(target: target, settings: settings) { await root.source.motionVideo(for: source) }
+        case .pause(let delay): await motion.pause(releaseAfter: delay)
+        case .brake(let delay): await motion.brake(releaseAfter: delay)
+        case .off: motion.fadeOut()
+        }
+    }
+}
+
+/// La única pieza de AppKit de las carátulas animadas. SwiftUI solo tiene `VideoPlayer`, que en
+/// macOS siempre lleva controles; sin ellos hay que usar la capa de AVFoundation, y SwiftUI no
+/// tiene dónde ponerla. Solo pinta: cuándo, con qué fundido y durante cuánto lo decide lo de arriba.
+private struct PlayerLayer: NSViewRepresentable {
+    let player: AVPlayer
+    let onReady: @MainActor () -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let layer = AVPlayerLayer(player: player)
+        layer.videoGravity = .resizeAspectFill
+        let view = NSView()
+        view.layer = layer
+        view.wantsLayer = true
+        context.coordinator.observation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { layer, _ in
+            guard layer.isReadyForDisplay else { return }
+            Task { @MainActor in onReady() }
+        }
+        return view
+    }
+
+    /// Si se suelta uno y llega otro antes de repintar, la vista es la misma.
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let layer = view.layer as? AVPlayerLayer, layer.player !== player else { return }
+        layer.player = player
+    }
+
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+        coordinator.observation = nil
+        (view.layer as? AVPlayerLayer)?.player = nil
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    @MainActor final class Coordinator { var observation: NSKeyValueObservation? }
+}

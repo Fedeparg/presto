@@ -1,0 +1,103 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+/// Que los ajustes del sistema lleguen de verdad a la decisión: se monta la vista en una ventana que
+/// nunca se enseña y se mira si llega a preguntar por el vídeo, que es lo primero que hace.
+@MainActor
+@Suite("Ajustes del sistema en una carátula montada", .serialized)
+struct AnimatedArtworkWiringTests {
+    private final class Source: PageSource {
+        var asked = 0
+        func cachedState(for route: Route) -> PageState? { nil }
+        func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+        func prefetch(_ route: Route) {}
+        func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+        func play(_ track: TrackRow, in route: Route) {}
+        func motionVideo(for source: MotionSource) async -> URL? {
+            asked += 1
+            return nil
+        }
+    }
+
+    /// Cuántas veces pregunta por el vídeo con ese entorno.
+    private func asked(settings: MotionSettings? = nil, isActive: Bool = true, after change: (() async -> Void)? = nil, environment: @escaping (inout EnvironmentValues) -> Void = { _ in }) async -> Int {
+        let source = Source()
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
+        let content = ScrollView {
+            Color.gray.frame(width: 200, height: 200)
+                .animatedArtwork(MotionSource(kind: .album, id: "1"), size: CGSize(width: 200, height: 200), settings: settings ?? MotionSettings(environment: [:], readLowPower: { false }))
+        }
+        .environment(root)
+        .transformEnvironment(\.self) { values in
+            // Lo que tenga puesto el Mac en el que se prueba no debe contar.
+            values.motionAccessibilityOverride = MotionAccessibility()
+            values.appearsActive = isActive
+            environment(&values)
+        }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: content)
+        window.layoutIfNeeded()
+        for _ in 0..<60 where source.asked == 0 { try? await Task.sleep(for: .milliseconds(10)) }
+        if let change {
+            source.asked = 0
+            await change()
+            for _ in 0..<60 where source.asked == 0 { try? await Task.sleep(for: .milliseconds(10)) }
+        }
+        window.contentView = nil
+        return source.asked
+    }
+
+    @Test("Sin impedimentos, la pide")
+    func plays() async { #expect(await asked() == 1) }
+
+    @Test("«Reducir movimiento», del entorno de SwiftUI a la decisión")
+    func reduceMotion() async {
+        #expect(await asked(environment: {
+            $0.motionAccessibilityOverride = nil
+            $0._accessibilityReduceMotion = true
+        }) == 0)
+    }
+
+    @Test("Los otros dos ajustes de accesibilidad")
+    func otherAccessibilitySettings() async {
+        #expect(await asked(environment: { $0.motionAccessibilityOverride?.autoplaysAnimatedImages = false }) == 0)
+        #expect(await asked(environment: { $0.motionAccessibilityOverride?.dimsFlashingLights = true }) == 0)
+    }
+
+    /// SwiftUI no deja cambiarlos: se compara con lo que dice el sistema por otra vía.
+    @Test("Se leen los valores del sistema")
+    func systemValues() {
+        var values = EnvironmentValues()
+        #expect(values.motionAccessibility.autoplaysAnimatedImages == values.accessibilityPlayAnimatedImages)
+        #expect(values.motionAccessibility.dimsFlashingLights == values.accessibilityDimFlashingLights)
+        for isOn in [true, false] {
+            values._accessibilityReduceMotion = isOn
+            #expect(values.motionAccessibility.reducesMotion == isOn)
+        }
+    }
+
+    @Test("Con otra app delante no la pide, y con la app activa sí")
+    func appInactive() async { #expect(await asked(isActive: false) == 0) }
+
+    @Test("El bajo consumo, con el aviso del sistema, para una carátula que ya está puesta")
+    func lowPower() async {
+        let center = NotificationCenter()
+        let settings = MotionSettings(environment: [:], notifications: center, readLowPower: { true })
+        #expect(await asked(settings: settings) == 0)
+        #expect(await asked(settings: settings, after: {
+            settings.readLowPower = { false }
+            center.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        }) == 1)
+    }
+
+    @Test("El interruptor y la falta de memoria")
+    func switchAndMemory() async {
+        #expect(await asked(settings: MotionSettings(environment: ["PRESTO_ANIMATED_ARTWORK": "0"], readLowPower: { false })) == 0)
+        let short = MotionSettings(environment: [:], readLowPower: { false })
+        short.relieveMemory()
+        #expect(await asked(settings: short) == 0)
+    }
+}
