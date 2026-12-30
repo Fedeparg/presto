@@ -50,7 +50,7 @@ Las rutas cuelgan de `Packages/PrestoKit/Sources/`. Los nombres son los de la in
 | Controles (vídeo delante) | Reproducir, ±10 s, volumen, delante del resto, abrir en Música | Espacio, ⌘→, ⌘←, ⌘↑, ⌘↓ | `PrestoUI/Video/VideoControls.swift:127`–`141` |
 | Canción | La seleccionada: reproducir, cola, biblioteca, playlist, favorito, ir a, compartir, quitar | — | `PrestoUI/Components/MenuCommand.swift:250` |
 | Canción | Canción que suena ▸ | — | `PrestoUI/Support/AppMenus.swift`, `NowPlayingSongMenu` |
-| Ventana | MiniReproductor y cambiar a él | ⌥⌘M, ⇧⌘M | `PrestoUI/MiniPlayer/MiniPlayerCommands.swift:61`, `:63` |
+| Ventana | Minirreproductor y cambiar a él | ⌥⌘M, ⇧⌘M | `PrestoUI/MiniPlayer/MiniPlayerCommands.swift:61`, `:63` |
 | Ventana | Mantener el minirreproductor delante | — | `PrestoUI/MiniPlayer/MiniPlayerCommands.swift:66` |
 | Ventana | Presto | ⌘0 | `PrestoUI/MiniPlayer/MiniPlayerCommands.swift:79` |
 | Dock | Ahora suena, pausa, siguiente, anterior | — | `PrestoUI/Support/DockMenu.swift` |
