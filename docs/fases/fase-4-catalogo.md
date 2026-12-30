@@ -65,6 +65,34 @@ Al decodificar un recurso, comprobar si tiene atributos, relaciones o vistas se 
 
 `EditorialKind` tiene un caso `unknown`. Una clase de estantería nueva de Apple no rompe la página; la pantalla se la salta.
 
+### El tipo de «Ver todo» va dentro del identificador
+
+`Route.shelf(id:title:)` no cambia. El identificador lleva un prefijo que dice de dónde sale la lista: `home:`, `room:`, `artist:VISTA:ID`, `album:…`, `playlist:…`, `search:TEXTO`… (`ShelfSource.swift`).
+
+- **Por qué:** la interfaz no necesita saber nada nuevo; una lista de «Ver todo» es una página más. Si todo son canciones se pinta como lista; si no, como rejilla.
+
+### Radio junta tres peticiones
+
+La página editorial, las emisoras escuchadas y la emisora personal se piden a la vez. Si fallan las dos de la cuenta, la página sale igual.
+
+- **Decisión propia, no copiada:** la web de Apple no enseña la emisora personal en Radio. Aquí va la primera de una fila «Tus emisoras», delante de las escuchadas.
+
+### Sin `ETag` en la revalidación de páginas
+
+Se midió contra Apple dejando 75 segundos entre peticiones: el «no ha cambiado» tarda lo mismo que la respuesta entera (Novedades 0,6–1,2 s frente a 0,9 s; artista 0,23–0,30 s frente a 0,36–0,41 s). Los 25 ms de la investigación salían de la caché de 60 segundos de Apple, donde todo tarda 20 ms.
+
+- **Por qué no:** solo ahorra bytes (35–50 KB), no tiempo, y complica la caché. El cliente ya sabe hacerlo si algún día compensa.
+
+### Plazos de frescura
+
+Novedades y artista, 1 hora; Radio, 10 minutos (cambia por los episodios y por lo recién escuchado); categorías de búsqueda, 24 horas; resultados de búsqueda, 15 minutos. Dentro del plazo no se toca la red.
+
+- **Cómo deshacerlo:** son constantes en `Recipes.swift`.
+
+### Búsqueda: solo los datos
+
+`SearchSource` da sugerencias mientras se escribe (espera 80 ms y cancela la petición anterior), y los resultados se abren como una página más. Falta la interfaz: campo, lista de sugerencias y teclado.
+
 ## Mediciones
 
 Decodificación en Release, mediana de 31 repeticiones, con respuestas reales completas:
@@ -78,20 +106,52 @@ Decodificación en Release, mediana de 31 repeticiones, con respuestas reales co
 | Artista | 45 KB | 0,70 ms |
 | Resultados de búsqueda | 30 KB | 0,52 ms |
 
+Contra Apple, en vivo (tienda de España, sin token de la cuenta):
+
+| Respuesta | Tiempo | JSON |
+| --- | --- | --- |
+| Novedades | 396 ms | 222 KB |
+| Radio | 335 ms | 190 KB |
+| Artista | 333 ms | 45 KB |
+| Álbum con pie | 334 ms | 65 KB |
+| Playlist / con 250 canciones | 193 / 437 ms | 24 / 175 KB |
+| Sugerencias / resultados de búsqueda | 185 / 261 ms | 5 / 30 KB |
+
+Primer fotograma desde la caché (Release: leer del disco, descomprimir, decodificar y traducir a lo que se pinta):
+
+| Página | Mediana |
+| --- | --- |
+| Novedades | 4,1–4,5 ms |
+| Radio | 3,5–3,8 ms |
+| Artista | 0,8–0,9 ms |
+| Álbum con pie | 0,9–1,1 ms |
+| Resultados de búsqueda | 0,7–0,8 ms |
+
+Dos mejoras que salieron de medir: los datos de idioma del sistema se cargan en segundo plano un segundo después de arrancar (la primera fecha costaba unos 7 ms), y las etiquetas HTML solo se quitan si las hay.
+
 ## Pruebas
 
 97 pruebas en `MusicAPI` (50 de la fase 1 y 47 nuevas): decodificación de 23 respuestas reales de catálogo con valores concretos, dirección y clave de caché de cada petición, paginación con parámetros conservados, tolerancia a elementos desconocidos y respuesta 304.
 
 Las respuestas de ejemplo que dependen de la cuenta («Ver todo» de Inicio, emisoras escuchadas, emisora personal) son **inventadas** con la misma forma: el repositorio no lleva datos personales. A las de Novedades y Radio se les quitaron las direcciones de vídeo con clave de acceso.
 
+300 pruebas en total en esta rama, 48 nuevas de `AppCore`: contenido de cada página con valores concretos, lectura desde caché completa y parcial, paginación, estanterías desconocidas y artista de biblioteca resuelto a catálogo. Seis pruebas en vivo (`PRESTO_LIVE_TESTS=1`) comprueban el catálogo público contra Apple, sin cuenta.
+
+Comprobado además con la app real y la cuenta, viendo capturas: Novedades, Radio (con la emisora personal y las escuchadas), categorías de búsqueda y una página de artista.
+
 ## Sin comprobar
 
-- Ninguna petición nueva se ha lanzado aún contra Apple desde este código: en curso.
-- Si las páginas de catálogo funcionan sin el token de la cuenta.
-- El 304 real.
+- «Ver todo» de una fila de Inicio y artista de la biblioteca a catálogo: solo con datos inventados.
+- Un artista de la biblioteca que no esté en el catálogo da error; haría falta una página con sus álbumes de la biblioteca.
+- La página de evento y la de vídeos musicales no han pasado por su receta.
+- Otras tiendas distintas de España.
 
-## Pendiente
+## Lo que le falta a la interfaz
 
-- Recetas y traducción a pantallas (en curso).
-- Interfaz de búsqueda y cabecera de artista.
-- Reproducir emisoras desde sus tarjetas.
+1. Que las tarjetas de canción y de emisora suenen al pulsarlas.
+2. Cabecera de artista con foto (la imagen ancha ya llega).
+3. Fila de canciones en columnas de tres o cuatro líneas.
+4. Tarjeta destacada apaisada con su antetítulo, y tarjeta de emisora «en directo».
+5. Vídeos en 16:9.
+6. Campo de búsqueda con sugerencias y teclado, y un «sin resultados» propio.
+7. Esqueleto de lista para «Ver todo» de canciones.
