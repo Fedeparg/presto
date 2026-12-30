@@ -184,3 +184,11 @@
 "settings.account.signOut.confirm" = "Cerrar sesión";
 "settings.account.signOut.title" = "¿Cerrar la sesión en Presto?";
 "settings.account.signOut.message" = "La música se parará, y se borrarán de este Mac la copia local de la biblioteca, las imágenes y los datos guardados de tu cuenta. En Apple Music no se borra nada, y la app Música sigue con la sesión iniciada.";
+
+/* Varias canciones elegidas a la vez */
+"selection.one" = "1 canción seleccionada";
+"selection.many" = "%@ canciones seleccionadas";
+"selection.none" = "Ninguna canción seleccionada";
+"selection.add" = "Añadir a la selección";
+"selection.remove" = "Quitar de la selección";
+"selection.confirmRemove" = "¿Eliminar %@ canciones de la biblioteca?";

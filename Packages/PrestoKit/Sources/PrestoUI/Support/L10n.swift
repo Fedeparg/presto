@@ -200,6 +200,17 @@ enum L10n: String, CaseIterable {
     case signOutTitle = "settings.account.signOut.title"
     case signOutMessage = "settings.account.signOut.message"
 
+    // Varias canciones elegidas a la vez.
+    case selectionOne = "selection.one"
+    /// Lleva cuántas.
+    case selectionMany = "selection.many"
+    case selectionNone = "selection.none"
+    /// Lo que VoiceOver ofrece en cada fila en vez del ⌘clic.
+    case selectionAdd = "selection.add"
+    case selectionRemove = "selection.remove"
+    /// Lleva cuántas.
+    case confirmRemoveSeveral = "selection.confirmRemove"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 
