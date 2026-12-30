@@ -94,7 +94,7 @@ import Testing
         let (path, own, fields) = parts(request)
         #expect(path == "/v1/catalog/{storefront}/artists/313845115")
         #expect(own == [
-            "platform": "web", "omit[resource]": "autos", "extend": "editorialArtwork",
+            "platform": "web", "omit[resource]": "autos", "extend": "editorialArtwork", "include": "default-playable-content",
             "views": "appears-on-albums,full-albums,latest-release,playlists,similar-artists,singles,top-music-videos,top-songs",
         ])
         #expect(fields == cards.union(["artists"]))

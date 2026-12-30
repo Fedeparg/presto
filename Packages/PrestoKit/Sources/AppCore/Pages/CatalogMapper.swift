@@ -99,8 +99,17 @@ extension DisplayMapper {
 
     static func artist(_ artist: Artist) -> PageContent {
         let shelves = shelves(artist.views, order: artist.viewOrder) { .artistView(id: artist.id, view: $0) }
-        guard let photo = heroArtwork(artist.wideArtwork ?? artist.artwork) else { return .shelves(title: artist.name, shelves) }
-        return .artist(ArtistHeader(name: artist.name, artwork: photo), shelves)
+        let header = ArtistHeader(name: artist.name, artwork: heroArtwork(artist.wideArtwork ?? artist.artwork), playable: artist.playableContent?.data.first.flatMap(playable))
+        return .artist(header, shelves)
+    }
+
+    /// Lo que suena con el botón de reproducir de un artista. En la web de Apple es una emisora, un
+    /// álbum o nada.
+    private static func playable(_ content: Resource) -> MediaCard? {
+        switch content {
+        case .station, .album: card(content)
+        default: nil
+        }
     }
 
     /// La foto para una cabecera apaisada. La plantilla suele pedir la imagen encajada (`bb`), que

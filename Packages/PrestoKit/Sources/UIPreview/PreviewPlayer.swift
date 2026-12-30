@@ -62,7 +62,7 @@ final class PreviewPlayer {
 
     func startLive(_ card: MediaCard) {
         model.queue = PlaybackQueue(history: model.queue.history)
-        model.nowPlaying = NowPlaying(id: card.id, title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true, isLive: true)
+        model.nowPlaying = NowPlaying(id: card.id, trackIDs: [card.id], title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true, isLive: true)
         finishLoadingLater()
     }
 

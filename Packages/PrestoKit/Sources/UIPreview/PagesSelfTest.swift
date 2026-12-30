@@ -19,6 +19,7 @@ enum PagesSelfTest {
         SelfTest.check("pulsar el artista de un álbum abre su página", UIAutomation.currentRoute == .artist(id: "3", library: false))
         await SelfTest.pause(1200)
         SelfTest.shot("artista-desde-album")
+        await artistPlayButton()
     }
 
     /// Un doble clic de verdad deja que la fila se repinte (seleccionada y con el foco) entre un clic
@@ -48,6 +49,24 @@ enum PagesSelfTest {
         await SelfTest.pause(100)
         SelfTest.check("Intro reproduce la seleccionada", source.played.count == before + 1)
     }
+
+    private static func artistPlayButton() async {
+        let model = PreviewPlayer.shared.model
+        SelfTest.click(x: artistPlay.x, y: artistPlay.y)
+        await SelfTest.pause(50)
+        SelfTest.check("el botón grande pone la emisora del artista", model.nowPlaying?.id == "ra.a-3" && model.nowPlaying?.isPlaying == true)
+        await SelfTest.pause(900)
+        SelfTest.shot("artista-sonando")
+        SelfTest.click(x: artistPlay.x, y: artistPlay.y)
+        await SelfTest.pause(50)
+        SelfTest.check("y con ella puesta, pausa", model.nowPlaying?.id == "ra.a-3" && model.nowPlaying?.isPlaying == false)
+        UIAutomation.open(.artist(id: "sin-foto", library: false))
+        await SelfTest.pause(1000)
+        SelfTest.shot("artista-sin-foto")
+    }
+
+    /// Centro del botón de reproducir de un artista con foto.
+    private static let artistPlay = CGPoint(x: 767, y: 352)
 
     static func doubleClick(x: CGFloat, y: CGFloat, gap: Int) async {
         SelfTest.mouse(.leftMouseDown, x, y)

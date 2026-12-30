@@ -148,12 +148,15 @@ public struct DetailHeader: Hashable, Sendable {
 /// Cabecera de una página de artista: su nombre sobre su foto.
 public struct ArtistHeader: Hashable, Sendable {
     public var name: String
-    /// Apaisada, o cuadrada que el servidor recorta al hueco.
-    public var artwork: ArtworkSpec
+    /// Apaisada, o cuadrada que el servidor recorta al hueco. `nil`: el artista no tiene foto.
+    public var artwork: ArtworkSpec?
+    /// Lo que suena con el botón de reproducir. `nil`: no hay botón.
+    public var playable: MediaCard?
 
-    public init(name: String, artwork: ArtworkSpec) {
+    public init(name: String, artwork: ArtworkSpec? = nil, playable: MediaCard? = nil) {
         self.name = name
         self.artwork = artwork
+        self.playable = playable
     }
 }
 
@@ -167,7 +170,7 @@ public enum PageContent: Hashable, Sendable {
     case tracks(title: String, [TrackRow])
     /// Álbum o playlist: cabecera, canciones y filas relacionadas.
     case detail(DetailHeader, tracks: [TrackRow], more: [Shelf])
-    /// Artista con foto: cabecera grande y filas.
+    /// Artista: cabecera, grande si tiene foto, y filas.
     case artist(ArtistHeader, [Shelf])
     /// Sección que aún no existe.
     case placeholder(title: String, message: String)

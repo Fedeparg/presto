@@ -83,6 +83,18 @@ struct LivePagePlaybackTests {
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
     }
 
+    @Test("El botón de un artista pone su emisora y queda marcada para poder pausarla")
+    func artistStation() async {
+        let card = MediaCard(id: "ra.a-1", title: "Artista", route: .station(id: "ra.a-1"), playable: .station(id: "ra.a-1", isLive: false))
+        source.play(card)
+        #expect(bar.nowPlaying?.trackIDs == [card.id])
+        await wait("suena") { bar.nowPlaying?.isLoading == false }
+        #expect(bar.nowPlaying?.isPlaying == true)
+        bar.actions.togglePlayPause?()
+        #expect(bar.nowPlaying?.isPlaying == false)
+        #expect(bar.nowPlaying?.trackIDs == [card.id])
+    }
+
     @Test("La tarjeta de una emisora suena sin pedir ninguna página")
     func stationCard() {
         source.play(MediaCard(id: "s", title: "Radio", route: .station(id: "ra.9")))

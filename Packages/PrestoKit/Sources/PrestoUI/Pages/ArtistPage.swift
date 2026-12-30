@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Página de un artista con foto: la imagen de lado a lado, con el nombre encima, y sus filas.
+/// Página de un artista: la foto de lado a lado, con el nombre y los botones encima, y sus filas.
+/// Sin foto, el nombre va como título de página.
 struct ArtistPage: View {
     let header: ArtistHeader
     let shelves: [Shelf]
@@ -13,11 +14,18 @@ struct ArtistPage: View {
         GeometryReader { proxy in
             PageScrollView(page: page) {
                 LazyVStack(alignment: .leading, spacing: 26) {
-                    ArtistHero(header: header, width: layout.width)
+                    if header.artwork != nil {
+                        ArtistHero(header: header, width: layout.width)
+                    } else {
+                        VStack(alignment: .leading, spacing: 12) {
+                            PageTitle(title: header.name)
+                            ArtistActions(header: header).padding(.horizontal, PageLayout.margin)
+                        }
+                    }
                     ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
                 }
                 // La foto empieza en el borde de la ventana, por debajo de la barra de herramientas.
-                .padding(.top, -proxy.safeAreaInsets.top)
+                .padding(.top, header.artwork == nil ? 0 : -proxy.safeAreaInsets.top)
             }
         }
     }
@@ -59,16 +67,20 @@ struct ArtistHero: View {
                 )
             }
             .overlay(alignment: .bottom) {
-                Text(verbatim: header.name)
-                    .font(.system(size: 44, weight: .bold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                    .padding(.horizontal, PageLayout.margin)
-                    .padding(.bottom, 22)
-                    .accessibilityAddTraits(.isHeader)
+                VStack(spacing: 12) {
+                    Text(verbatim: header.name)
+                        .font(.system(size: 44, weight: .bold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
+                        .accessibilityAddTraits(.isHeader)
+                    // Sobre la foto oscurecida, los colores del modo oscuro.
+                    ArtistActions(header: header).environment(\.colorScheme, .dark)
+                }
+                .padding(.horizontal, PageLayout.margin)
+                .padding(.bottom, 22)
             }
     }
 }

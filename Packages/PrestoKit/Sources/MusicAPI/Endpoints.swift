@@ -296,7 +296,8 @@ extension APIRequest where Response == Page<Artist> {
         Self(path: APIPath.catalog("artists", id), parameters: query(["views": list(views)]))
     }
 
-    /// Página de un artista con lo justo para pintarla: foto ancha y hasta 10 elementos por vista.
+    /// Página de un artista con lo justo para pintarla: foto ancha, hasta 10 elementos por vista y lo
+    /// que suena con su botón de reproducir.
     public static func catalogArtistPage(
         id: String,
         views: [String] = [
@@ -304,7 +305,10 @@ extension APIRequest where Response == Page<Artist> {
             ViewName.playlists, ViewName.topMusicVideos, ViewName.appearsOnAlbums, ViewName.similarArtists,
         ]
     ) -> Self {
-        let own = query(["views": list(views), "extend": "editorialArtwork", "fields[artists]": "name,artwork,url,genreNames,editorialArtwork"])
+        let own = query([
+            "views": list(views), "include": "default-playable-content", "extend": "editorialArtwork",
+            "fields[artists]": "name,artwork,url,genreNames,editorialArtwork",
+        ])
         return Self(path: APIPath.catalog("artists", id), parameters: merge(web, withoutExtras, FieldSet.cards, own))
     }
 

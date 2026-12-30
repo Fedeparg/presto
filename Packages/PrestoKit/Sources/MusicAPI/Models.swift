@@ -406,6 +406,9 @@ public struct Artist: Decodable, Sendable, Hashable, Identifiable {
     /// Fuera de una petición de artista suelen ser referencias sin atributos.
     public let albums: Page<Album>?
     public let catalog: Page<Artist>?
+    /// Lo que reproduce el botón de su página: la emisora con canciones suyas (`ra.a-<id>`, de clase
+    /// `artistOnly`). Solo llega si se pide; no está en la documentación de Apple.
+    public let playableContent: Page<Resource>?
     public let views: [String: ResourceView]
     /// Claves de `views` en el orden que recomienda Apple. Incluye las que llegan vacías.
     public let viewOrder: [String]
@@ -424,6 +427,7 @@ public struct Artist: Decodable, Sendable, Hashable, Identifiable {
         url = attributes.text("url")
         albums = resource.relationships("albums")
         catalog = resource.relationships("catalog")
+        playableContent = resource.relationships("default-playable-content")
         views = resource.resourceViews()
         viewOrder = resource.viewOrder
     }
