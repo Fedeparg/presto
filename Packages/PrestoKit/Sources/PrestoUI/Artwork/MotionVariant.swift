@@ -10,6 +10,8 @@ struct MotionVariant: Hashable, Sendable {
     var bitRate: Double
     var isHEVC: Bool
     var isHDR = false
+    /// Fotogramas por segundo, si la lista lo dice.
+    var frameRate: Double?
 
     var pixels: Int { width * height }
 
@@ -51,7 +53,7 @@ extension MotionVariant {
         self.init(
             url: variant.url, width: Int(video.presentationSize.width), height: Int(video.presentationSize.height),
             bitRate: variant.averageBitRate ?? variant.peakBitRate ?? 0,
-            isHEVC: video.codecTypes.contains(kCMVideoCodecType_HEVC), isHDR: video.videoRange != .sdr
+            isHEVC: video.codecTypes.contains(kCMVideoCodecType_HEVC), isHDR: video.videoRange != .sdr, frameRate: video.nominalFrameRate
         )
     }
 }

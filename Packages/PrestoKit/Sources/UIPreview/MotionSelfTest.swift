@@ -162,44 +162,53 @@ enum MotionSelfTest {
         print("  procesador tras soltarla: \(text(after)) ms por segundo")
     }
 
-    /// Con otra app delante: frena en un segundo, se suelta a los cinco y al volver sigue donde estaba.
+    /// Con otra app delante: se para como diga cada modo, se suelta a los cinco segundos y al volver
+    /// sigue donde estaba.
     private static func brakes() async {
-        // Con imagen: antes del primer fotograma no hay nada que frenar y se para sin más.
-        await wait(3000) { video?.rate == 1 && (video?.seconds ?? 0) > 0.3 }
-        settings.treatsAppAsActive = false
+        let usual = settings.brake
+        defer { settings.brake = usual }
+        for mode in MotionBrake.allCases {
+            settings.brake = mode
+            // Con imagen: antes del primer fotograma no hay nada que frenar y se para sin más.
+            await wait(3000) { video?.rate == 1 && (video?.seconds ?? 0) > 0.3 }
+            await SelfTest.pause(500)
+            settings.treatsAppAsActive = false
+            let down = await speeds(mode, "al irse")
+            // Con el arranque y el frenado, nunca tan despacio que se vea a saltos.
+            let isGradual = zip(down, down.dropFirst()).allSatisfy { $0 >= $1 } && down.count { $0 > 0.3 && $0 < 1 } >= 4 && !down.contains { $0 > 0 && $0 < 0.3 }
+            SelfTest.check("\(mode): con otra app delante \(mode == .rate ? "frena poco a poco hasta pararse" : "se para sin frenar")", down.last == 0 && (mode == .rate ? isGradual : !down.contains { $0 > 0 && $0 < 1 }))
+            let stopped = video?.seconds ?? -1
+
+            settings.treatsAppAsActive = true
+            let up = await speeds(mode, "al volver")
+            let isGradualUp = zip(up, up.dropFirst()).allSatisfy { $0 <= $1 } && up.count { $0 > 0.3 && $0 < 1 } >= 4 && !up.contains { $0 > 0 && $0 < 0.3 }
+            SelfTest.check("\(mode): y al volver arranca igual", up.last == 1 && (mode == .rate ? isGradualUp : !up.contains { $0 > 0 && $0 < 1 }))
+
+            settings.treatsAppAsActive = false
+            await SelfTest.pause(1500)
+            let left = video?.seconds ?? -1
+            await SelfTest.pause(1500)
+            SelfTest.check("\(mode): parado de verdad (de \(text(stopped)) a \(text(left)) s)", video?.seconds == left && left >= 0)
+            await SelfTest.pause(4500)
+            SelfTest.check("\(mode): si se sigue en la otra app, se suelta", settings.videos.isEmpty)
+            settings.treatsAppAsActive = true
+            await wait(4000) { (video?.rate ?? 0) > 0 }
+            let back = video?.seconds ?? -1
+            SelfTest.check("\(mode): y al volver retoma el mismo punto (\(text(left)) → \(text(back)) s)", abs(back - left) < 0.3)
+            await wait(3000) { video?.rate == 1 }
+            SelfTest.check("\(mode): hasta la velocidad normal", video?.rate == 1)
+        }
+    }
+
+    /// La velocidad durante el segundo siguiente.
+    private static func speeds(_ mode: MotionBrake, _ moment: String) async -> [Double] {
         var speeds: [Double] = []
-        for _ in 0..<14 {
+        for _ in 0..<30 {
             speeds.append(video?.rate ?? -1)
-            await SelfTest.pause(100)
+            await SelfTest.pause(33)
         }
-        print("  velocidad al irse:", speeds.map { $0.formatted(.number.precision(.fractionLength(2))) }.joined(separator: " "))
-        let isGradual = zip(speeds, speeds.dropFirst()).allSatisfy { $0 >= $1 } && speeds.count { $0 > 0 && $0 < 1 } >= 5
-        SelfTest.check("con otra app delante frena poco a poco hasta pararse", isGradual && speeds.last == 0)
-        let stopped = video?.seconds ?? -1
-
-        settings.treatsAppAsActive = true
-        speeds = []
-        for _ in 0..<14 {
-            speeds.append(video?.rate ?? -1)
-            await SelfTest.pause(100)
-        }
-        print("  velocidad al volver:", speeds.map { $0.formatted(.number.precision(.fractionLength(2))) }.joined(separator: " "))
-        let isGradualUp = zip(speeds, speeds.dropFirst()).allSatisfy { $0 <= $1 } && speeds.count { $0 > 0 && $0 < 1 } >= 5
-        SelfTest.check("y al volver arranca igual", isGradualUp && speeds.last == 1)
-
-        settings.treatsAppAsActive = false
-        await SelfTest.pause(1500)
-        let left = video?.seconds ?? -1
-        await SelfTest.pause(1500)
-        SelfTest.check("parado de verdad (de \(text(stopped)) a \(text(left)) s), y sigue a la vista", video?.seconds == left && left >= 0)
-        await SelfTest.pause(4500)
-        SelfTest.check("si se sigue en la otra app, se suelta", settings.videos.isEmpty)
-        settings.treatsAppAsActive = true
-        await wait(4000) { (video?.rate ?? 0) > 0 }
-        let back = video?.seconds ?? -1
-        SelfTest.check("y al volver retoma el mismo punto (\(text(left)) → \(text(back)) s)", abs(back - left) < 0.3)
-        await wait(3000) { video?.rate == 1 }
-        SelfTest.check("hasta la velocidad normal", video?.rate == 1)
+        print("  \(mode), velocidad \(moment):", speeds.map { $0.formatted(.number.precision(.fractionLength(2))) }.joined(separator: " "))
+        return speeds
     }
 
     /// La orden que manda VoiceOver es de una API antigua sin sustituto: por nombre, para no dejar un aviso al compilar.

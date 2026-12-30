@@ -15,6 +15,8 @@ public final class MotionSettings {
 
     /// `PRESTO_ANIMATED_ARTWORK=0` las apaga del todo: ni se pregunta a Apple si existen.
     public let isEnabled: Bool
+    /// Cómo se paran con otra app delante. No se observa: vale para la próxima vez.
+    @ObservationIgnored public var brake: MotionBrake
     private(set) var isLowPower: Bool
     private(set) var isMemoryShort = false
     /// Para pruebas y mediciones: como si la app estuviera siempre delante.
@@ -39,6 +41,7 @@ public final class MotionSettings {
         notifications: NotificationCenter = .default, readLowPower: @escaping @MainActor () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }
     ) {
         isEnabled = Self.isEnabled(environment)
+        brake = MotionBrake(environment)
         self.memoryPause = memoryPause
         self.readLowPower = readLowPower
         isLowPower = readLowPower()
