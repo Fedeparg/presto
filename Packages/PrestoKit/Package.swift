@@ -17,6 +17,8 @@ let package = Package(
         .target(name: "Metrics"),
         // Cliente de la API de Apple Music, modelos y token de la app. Solo Foundation.
         .target(name: "MusicAPI", dependencies: ["Metrics"]),
+        // Letras: analizador del TTML de Apple Music y modelo de tiempos. Solo Foundation.
+        .target(name: "Lyrics"),
         // SQLite: caché de respuestas y, más adelante, biblioteca local.
         .target(name: "Store", dependencies: ["Metrics", .product(name: "GRDB", package: "GRDB.swift")]),
         // MusicKit nativo: permiso, token de usuario y reproductor. No depende de la API.
@@ -30,6 +32,7 @@ let package = Package(
 
         .testTarget(name: "MetricsTests", dependencies: ["Metrics"]),
         .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "LyricsTests", dependencies: ["Lyrics"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StoreTests", dependencies: ["Store"]),
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI"]),
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MusicAPI", "Store", "PrestoUI"]),
