@@ -116,7 +116,7 @@ public struct LibraryTransaction {
                 song.isExplicit, song.discNumber.map(Int16.init(clamping:)), song.trackNumber.map(Int16.init(clamping:)),
                 song.durationInMillis.map(Int32.init(clamping:)), song.genre, song.releaseDate, song.addedOrder, song.catalogID,
                 song.playParameters?.id == song.id ? nil : song.playParameters?.id, song.playParameters?.kind, song.playParameters?.isLibrary,
-                TextKey.sort(song.title), TextKey.sort(song.artist), TextKey.sort(song.album ?? ""),
+                TextKey.sort(song.title), TextKey.sort(song.artist), TextKey.sort(song.album ?? ""), false,
             ])
             guard let key else { continue }
             changed += 1
@@ -141,7 +141,7 @@ public struct LibraryTransaction {
                 album.id, album.title, album.artist, artworkKey, album.isExplicit, album.trackCount, album.genre, album.releaseDate,
                 Self.seconds(album.dateAdded), album.catalogID,
                 album.playParameters?.id == album.id ? nil : album.playParameters?.id, album.playParameters?.kind, album.playParameters?.isLibrary,
-                TextKey.sort(album.title), TextKey.sort(album.artist), album.notes,
+                TextKey.sort(album.title), TextKey.sort(album.artist), album.notes, false,
             ])
             guard let key else { continue }
             changed += 1
@@ -290,6 +290,19 @@ public struct LibraryTransaction {
         return try Set(ids.filter { try Bool.fetchOne(statement, arguments: [$0]) ?? false })
     }
 
+    /// Cuáles de estos identificadores han llegado ya de Apple con todos sus datos.
+    ///
+    /// No vale con que estén: lo añadido desde Presto se guarda en el acto con lo que enseñaba la
+    /// pantalla y toma el identificador de Apple en cuanto contesta, pero sin su álbum, sus artistas ni
+    /// su ficha. Dentro de `LibraryStore.write` esas filas ni siquiera se ven mientras sigan en el
+    /// diario; fuera de él (se ha cerrado la app, ha caducado) las señala `isLocal`.
+    package func received(_ kind: LibraryKind, among ids: some Sequence<String>) throws -> Set<String> {
+        let known = try known(kind, among: ids)
+        guard kind == .songs || kind == .albums, !known.isEmpty else { return known }
+        let statement = try db.cachedStatement(sql: "SELECT 1 FROM \(kind.table) WHERE id = ? AND isLocal = 1")
+        return try known.filter { try Bool.fetchOne(statement, arguments: [$0]) != true }
+    }
+
     /// Puesto por fecha de añadido de la canción más reciente.
     public func latestAddedOrder() throws -> Int? {
         try Int.fetchOne(db, sql: "SELECT MAX(addedOrder) FROM librarySong WHERE isInLibrary = 1")
@@ -340,11 +353,12 @@ public struct LibraryTransaction {
         .init("artistID", .keepIfNull), .init("artworkKey"), .init("isExplicit"), .init("discNumber"), .init("trackNumber"),
         .init("duration"), .init("genre"), .init("releaseDate"), .init("addedOrder", .keepIfNull), .init("catalogID"),
         .init("playID"), .init("playKind"), .init("playIsLibrary"), .init("titleSort"), .init("artistSort"), .init("albumSort"),
+        .init("isLocal"),
     ])
     private static let albums = Upsert("libraryAlbum", [
         .init("id"), .init("title"), .init("artist"), .init("artworkKey"), .init("isExplicit"), .init("trackCount"), .init("genre"),
         .init("releaseDate"), .init("dateAdded"), .init("catalogID"), .init("playID"), .init("playKind"), .init("playIsLibrary"),
-        .init("titleSort"), .init("artistSort"), .init("notes"),
+        .init("titleSort"), .init("artistSort"), .init("notes"), .init("isLocal"),
     ])
     private static let artists = Upsert("libraryArtist", [
         .init("id"), .init("name"), .init("catalogID"), .init("artworkURL"), .init("artworkWidth"), .init("artworkHeight"),

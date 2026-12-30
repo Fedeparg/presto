@@ -234,7 +234,7 @@ struct LocalChangeRecorder {
         let order = try Int.fetchOne(db, sql: "SELECT IFNULL(MAX(addedOrder), -1) + 1 FROM librarySong WHERE isInLibrary = 1")!
         if let key: Int64 = rows.first?[0] {
             // Estaba solo en alguna playlist.
-            try update("librarySong", key: key, set: ["isInLibrary": true, "addedOrder": order])
+            try update("librarySong", key: key, set: ["isInLibrary": true, "addedOrder": order, "isLocal": true])
         } else {
             try insertSong(song, isInLibrary: true, addedOrder: order)
         }
@@ -249,7 +249,7 @@ struct LocalChangeRecorder {
             "releaseDate": song.releaseDate, "addedOrder": addedOrder, "catalogID": song.catalogID,
             "playID": song.playParameters?.id == song.id ? nil : song.playParameters?.id, "playKind": song.playParameters?.kind,
             "playIsLibrary": song.playParameters?.isLibrary, "titleSort": TextKey.sort(song.title), "artistSort": TextKey.sort(song.artist),
-            "albumSort": TextKey.sort(song.album ?? ""),
+            "albumSort": TextKey.sort(song.album ?? ""), "isLocal": isInLibrary,
         ])
     }
 
@@ -273,7 +273,7 @@ struct LocalChangeRecorder {
             "dateAdded": album.dateAdded.map { Int($0.timeIntervalSince1970) }, "catalogID": album.catalogID,
             "playID": album.playParameters?.id == album.id ? nil : album.playParameters?.id, "playKind": album.playParameters?.kind,
             "playIsLibrary": album.playParameters?.isLibrary, "titleSort": TextKey.sort(album.title),
-            "artistSort": TextKey.sort(album.artist), "notes": album.notes,
+            "artistSort": TextKey.sort(album.artist), "notes": album.notes, "isLocal": true,
         ])
         return album.id
     }

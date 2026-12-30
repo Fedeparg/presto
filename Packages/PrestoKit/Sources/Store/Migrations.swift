@@ -66,6 +66,15 @@ enum Migrations {
                 """)
         }
 
+        migrator.registerMigration("v5-library-local-rows") { db in
+            // Filas que ha escrito «Añadir a la biblioteca» y no la sincronización: solo tienen lo que se
+            // veía en pantalla, aunque su identificador ya sea el de Apple. Ver `LibraryTransaction.received`.
+            try db.execute(sql: """
+                ALTER TABLE librarySong ADD COLUMN isLocal INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE libraryAlbum ADD COLUMN isLocal INTEGER NOT NULL DEFAULT 0;
+                """)
+        }
+
         return migrator
     }
 }

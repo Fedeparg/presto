@@ -183,7 +183,7 @@ struct SyncRun: Sendable {
                 try await library.write(ifEpoch: epoch) { try $0.updateSyncState(kind) { $0.checkedAt = Date() } }
                 return false
             }
-            let isNewestKnown = try newestID.map { try !library.known(kind, among: [$0]).isEmpty } ?? true
+            let isNewestKnown = if let newestID { try await !received(kind, among: [newestID]).isEmpty } else { true }
             if total > expected || !isNewestKnown { changed = try await readAdditions(listing) }
             state = try library.syncState(kind)
             if !state.needsRelist, state.storedCount + state.discrepancy == total {
@@ -200,6 +200,13 @@ struct SyncRun: Sendable {
         return try await relist(listing) || changed
     }
 
+    /// Cuáles de estos identificadores ha traído ya la sincronización. Se pregunta en una escritura porque
+    /// solo ahí se ve lo que dijo Apple sin los cambios del usuario encima: lo que acaba de añadir desde
+    /// Presto pasaría por conocido y su fila de verdad no se pediría nunca.
+    private func received(_ kind: LibraryKind, among ids: [String]) async throws -> Set<String> {
+        try await library.write(ifEpoch: epoch) { try $0.received(kind, among: ids) }
+    }
+
     /// Trae páginas desde la más reciente hasta dar con algo conocido, y las guarda de una vez: si se
     /// interrumpe, la próxima comprobación vuelve a encontrar las mismas altas.
     private func readAdditions<Item>(_ listing: Listing<Item>) async throws -> Bool {
@@ -213,7 +220,7 @@ struct SyncRun: Sendable {
             }
             let page = try await transport.fetch(listing.page(size, index * size))
             let ids = page.data.map(\.id)
-            let knownHere = try library.known(kind, among: ids)
+            let knownHere = try await received(kind, among: ids)
             // La página se aprovecha entera: el orden por fecha de los álbumes no es exacto y puede
             // haber algo nuevo por detrás de lo primero conocido.
             items += page.data

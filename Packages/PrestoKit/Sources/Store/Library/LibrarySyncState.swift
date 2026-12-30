@@ -64,11 +64,6 @@ extension LibraryStore {
         }
     }
 
-    /// Cuáles de estos identificadores están en la biblioteca.
-    package func known(_ kind: LibraryKind, among ids: [String]) throws -> Set<String> {
-        try connection.read { try LibraryTransaction($0).known(kind, among: ids) }
-    }
-
     /// Páginas ya guardadas de una lectura inicial a medias.
     package func syncedPages(_ kind: LibraryKind) throws -> Set<Int> {
         try connection.read { try Set(Int.fetchAll($0, sql: "SELECT offset FROM librarySyncPage WHERE kind = ?", arguments: [kind.rawValue])) }
