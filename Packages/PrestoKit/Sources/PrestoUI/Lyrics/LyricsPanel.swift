@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// El panel de la letra sobre la parte derecha de la página, como el de la cola: sin cambiar su
-/// tamaño. Cerrado no existe, así que no ocupa memoria ni trabaja.
+/// El panel de la letra, en la misma columna lateral que la cola. Cerrado no existe, así que no
+/// ocupa memoria ni trabaja.
 struct LyricsPanelOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
@@ -33,7 +33,6 @@ struct LyricsPanel: View {
                 .accessibilityLabel(L10n.fullScreenLyrics.text)
                 .padding(10)
             }
-            .background(alignment: .leading) { Rectangle().fill(.separator).frame(width: 0.5).ignoresSafeArea() }
             .panelMaterial()
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L10n.lyrics.text)

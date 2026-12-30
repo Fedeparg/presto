@@ -102,6 +102,14 @@ final class RootModel {
         }
     }
 
+    /// Alguno de los dos paneles laterales. A pantalla completa la letra ya se ve, y el panel se retira.
+    var isPanelVisible: Bool { isQueueVisible || (isLyricsVisible && !isLyricsFullScreen) }
+
+    func closePanel() {
+        if isQueueVisible { toggleQueue() }
+        if isLyricsVisible, !isLyricsFullScreen { toggleLyrics() }
+    }
+
     func queueAppeared() {
         AfterCommit.run { [self] in
             queuePaint?.end()

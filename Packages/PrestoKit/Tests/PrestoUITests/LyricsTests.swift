@@ -212,6 +212,25 @@ struct LyricsPresentationTests {
         #expect(root.player?.lyrics.isPresented == false)
         #expect(log.entries == ["pedir 1", "cerrar", "pedir 1", "cerrar"])
     }
+
+    @Test("La columna lateral se abre con cualquiera de los dos paneles y cerrarla los cierra")
+    func sidePanel() {
+        let root = RootModel(source: EmptySource(), initialRoute: .home, player: model(Log()), isDebugPanelVisible: false)
+        #expect(!root.isPanelVisible)
+        root.toggleQueue()
+        #expect(root.isPanelVisible)
+        root.closePanel()
+        #expect(!root.isPanelVisible && !root.isQueueVisible)
+        root.toggleLyrics()
+        root.toggleLyricsFullScreen()
+        #expect(!root.isPanelVisible, "a pantalla completa la letra ya se ve")
+        root.closePanel()
+        #expect(root.isLyricsVisible, "retirar la columna por la pantalla completa no olvida la letra")
+        root.toggleLyricsFullScreen()
+        #expect(root.isPanelVisible)
+        root.closePanel()
+        #expect(!root.isPanelVisible && root.player?.lyrics.isPresented == false)
+    }
 }
 
 @MainActor

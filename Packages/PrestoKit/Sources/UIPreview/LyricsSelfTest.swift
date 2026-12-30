@@ -43,7 +43,7 @@ enum LyricsSelfTest {
         SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(600)
         SelfTest.check("el botón abre la letra", UIAutomation.isLyricsVisible && lines != nil)
-        SelfTest.check("abrirla no repinta la página", count("page.paint") == paints && pageViews.allSatisfy { BodyCount.counts[$0] == nil })
+        SelfTest.check("abrirla no vuelve a cargar la página", count("page.paint") == paints)
         report("abrir la letra (sin caché)")
         print("  abrir la letra sin caché (150 ms de «red» incluidos): \(format(times("lyrics.paint").last ?? -1)) ms")
         SelfTest.shot("letra")

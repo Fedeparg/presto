@@ -129,7 +129,7 @@ enum PlayerSelfTest {
         await SelfTest.pause(100)
         SelfTest.check("el botón abre la cola", UIAutomation.isQueueVisible)
         reportBodies("abrir la cola")
-        SelfTest.check("abrirla no repinta la página", Metrics.recent.filter { $0.name == "page.paint" }.count == paints && ["PageView", "DetailPage", "TrackRowView", "TrackLeadingCell"].allSatisfy { BodyCount.counts[$0] == nil })
+        SelfTest.check("abrirla no vuelve a cargar la página", Metrics.recent.filter { $0.name == "page.paint" }.count == paints)
         await SelfTest.pause(1200)
         print("  memoria: \(format(memory)) MB antes de abrir la cola de 2.000, \(format(MemoryProbe.footprintMB())) MB con ella abierta")
         SelfTest.shot("cola")
@@ -182,7 +182,8 @@ enum PlayerSelfTest {
         await SelfTest.pause(300)
         print("  memoria con la cola cerrada: \(format(MemoryProbe.footprintMB())) MB")
         UIAutomation.toggleQueue()
-        await SelfTest.pause(200)
+        // La columna lateral se abre con la animación del sistema: hasta que acaba, se mueve.
+        await SelfTest.pause(600)
 
         SelfTest.click(x: 1294, y: 68)
         await SelfTest.pause(200)
@@ -191,6 +192,7 @@ enum PlayerSelfTest {
         SelfTest.click(x: Bar.queue + Bar.shiftWithQueue, y: Bar.y)
         await SelfTest.pause(200)
         SelfTest.check("el botón cierra la cola", !UIAutomation.isQueueVisible)
+        await SelfTest.pause(500)
         player.fillQueue(40)
     }
 

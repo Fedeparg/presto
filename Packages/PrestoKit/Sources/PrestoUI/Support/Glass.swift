@@ -13,12 +13,13 @@ extension View {
         }
     }
 
-    /// Fondo translúcido de un panel lateral, que llega hasta los bordes de la ventana.
+    /// Fondo de un panel lateral. Lo pone la columna del sistema (`inspector`): esto solo sirve
+    /// para las capturas sin cristal.
     @ViewBuilder func panelMaterial() -> some View {
         if FlatGlass.isEnabled {
             background { Rectangle().fill(.background.secondary).ignoresSafeArea() }
         } else {
-            background { Rectangle().fill(.regularMaterial).ignoresSafeArea() }
+            self
         }
     }
 }

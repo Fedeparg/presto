@@ -28,7 +28,15 @@ public struct RootView: View {
         } detail: {
             ContentArea(root: root)
                 .overlay { if let player { PlayerOverlay(player: player, root: root) } }
+                // Va dentro y fuera del inspector: cada columna se aloja aparte y no lo hereda.
                 .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
+                .inspector(isPresented: Binding { root.isPanelVisible } set: { if !$0 { root.closePanel() } }) {
+                    if let player {
+                        SidePanel(player: player, root: root)
+                            .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
+                            .inspectorColumnWidth(QueuePanel.width)
+                    }
+                }
                 .toolbar { HistoryToolbar(root: root) }
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -64,20 +72,29 @@ private struct ContentArea: View {
     }
 }
 
-/// Panel de la cola y barra del reproductor, por encima de la página.
+/// La cola o la letra, en la columna lateral del sistema: una a la vez.
+private struct SidePanel: View {
+    let player: PlayerBarModel
+    let root: RootModel
+
+    var body: some View {
+        ZStack {
+            QueuePanelOverlay(player: player, root: root)
+            LyricsPanelOverlay(player: player, root: root)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Barra del reproductor, por encima de la página.
 private struct PlayerOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .bottom) {
-                QueuePanelOverlay(player: player, root: root).frame(maxWidth: .infinity, alignment: .trailing)
-                LyricsPanelOverlay(player: player, root: root).frame(maxWidth: .infinity, alignment: .trailing)
-                PlayerBarOverlay(player: player, root: root, width: proxy.size.width)
-            }
+        // Ancho cero: la cola y la letra ya no tapan la página, así que no hay que apartarse de ellas.
+        PlayerBarOverlay(player: player, root: root, width: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        }
     }
 }
 
