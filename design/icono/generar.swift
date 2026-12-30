@@ -1,7 +1,8 @@
 // Genera todo lo de esta carpeta: SVG por capas, documentos .icon, PNG y hojas de contactos.
 //
-//   swift design/icono/generar.swift            (desde la raíz del repositorio; las dos rondas)
-//   swift design/icono/generar.swift 2          (solo la ronda 2; con 1, solo la primera)
+//   swift design/icono/generar.swift final      (el icono elegido: App/AppIcon.icon, plantillas y final.png)
+//   swift design/icono/generar.swift 1          (las propuestas de la primera ronda; con 2, las de la segunda)
+//   swift design/icono/generar.swift            (todo)
 //
 // No abre ninguna ventana. El cristal lo dibuja `ictool`, la herramienta de línea de órdenes que
 // viene dentro de Icon Composer (Xcode), así que lo que se ve en las hojas es el tratamiento real
@@ -232,6 +233,7 @@ struct Propuesta {
     var capas: [Capa]
     var pequena: [Capa]? = nil    // versión para 16 píxeles, ya colocada en la rejilla
     var translucida = true        // el cristal aclara los glifos oscuros: en ellos se quita la transparencia
+    var brilloOscuro = false      // con el glifo opaco, conservar el brillo del borde en oscuro y tintado
     var caja: CGFloat = 600       // lado de la caja en la que se encaja el glifo
     // La ronda 2 se numera 21, 22… y se enseña como 2.1, 2.2…
     var etiqueta: String { numero > 20 ? "2.\(numero - 20)" : "\(numero)" }
@@ -509,8 +511,47 @@ let ronda2: [Propuesta] = {
     return l
 }()
 
-let rondas = Set(CommandLine.arguments.dropFirst().compactMap(Int.init)).isEmpty
-    ? [1, 2] : Set(CommandLine.arguments.dropFirst().compactMap(Int.init))
+// MARK: - Icono elegido: la 2.1, afinada
+
+/// Como en la ronda 2, con la estela más clara en oscuro para que no se apague.
+let coloresFinales = [
+    paleta("Amarillo", como: 2, estela: (0xA56300, 0xCC9417)),
+    paleta("Turquesa", como: 8, estela: (0xA6F7E4, 0x3FB5A2)),
+    paleta("Naranja", como: 3, estela: (0xFFDD94, 0xE58335)),
+]
+/// EL COLOR DEL ICONO. Para cambiarlo, poner aquí otro nombre de la lista (o añadir una paleta) y regenerar.
+let colorElegido = coloresFinales.first { $0.nombre == "Amarillo" }!
+
+func iconoFinal(_ color: Paleta) -> Propuesta {
+    // Barra más hueco mide una unidad, que en el lienzo son dos píxeles de la rejilla de 16: así, a 16 y a 32
+    // píxeles, cada barra de la «P» y el hueco entre ellas caen en filas enteras y no se empastan.
+    let unidad = 2 * pixel
+    let p = Pareja(rx: 0.72, ry: 0.53, giro: 20, separacion: 2, subida: 0, alto: 3.46, plica: 0.46,
+                   barra: 0.49, hueco: 0.51, inclinacion: 14, esquina: 0.08)
+    let estela = [p.racha(p.alturaBarra(0), grueso: 0.49, desde: 0.27, hasta: 1.72, punta: 0.18, radio: 0.06),
+                  p.racha(p.alturaBarra(1), grueso: 0.49, desde: 0.27, hasta: 1.42, punta: 0.18, radio: 0.06)]
+    var capas = [Capa(nombre: "estela", formas: estela, claro: Color(0), oscuro: Color(0))] + conPanza(p, 1.72)
+    let todo = CGMutablePath()
+    capas.forEach { $0.formas.forEach { todo.addPath($0.cg) } }
+    let caja = todo.boundingBoxOfPath
+    // Centrado óptico: a medias entre la caja (con la estela) y el centro de masas, que cae más a la izquierda.
+    let centro: CGFloat = 512 + 6
+    let arriba = 512 - 4 * pixel   // el canto superior, en el borde de la quinta fila
+    capas = capas.map { c in
+        var c = c
+        c.formas = c.formas.map { $0.transformado { P(x: centro + ($0.x - caja.midX) * unidad, y: arriba + ($0.y - caja.minY) * unidad) } }
+        return c
+    }
+    var q = Propuesta(numero: 30, id: "final", nombre: "Presto", lema: "", fondoClaro: color.fondoClaro,
+                      fondoOscuro: color.fondoOscuro, capas: capas).con(color)
+    q.brilloOscuro = true
+    q.capas[0].mono = Color(0xD6D6D6)
+    return q
+}
+
+/// 1 y 2, las rondas de propuestas; 3, el icono final.
+let pedidas = CommandLine.arguments.dropFirst().compactMap { $0 == "final" ? 3 : Int($0) }
+let rondas = pedidas.isEmpty ? [1, 2, 3] : Set(pedidas)
 
 // MARK: - Escritura
 
@@ -523,7 +564,7 @@ func escribir(_ texto: String, _ ruta: String) {
 }
 for d in ["svg", "icon", "png"] {
     let u = raiz.appendingPathComponent(d)
-    for n in (try? fm.contentsOfDirectory(atPath: u.path)) ?? [] where rondas.contains(n == "ronda-2" ? 2 : 1) {
+    for n in (try? fm.contentsOfDirectory(atPath: u.path)) ?? [] where rondas.contains(["ronda-2": 2, "final": 3][n] ?? 1) {
         try? fm.removeItem(at: u.appendingPathComponent(n))
     }
 }
@@ -605,7 +646,13 @@ func documento(_ p: Propuesta, _ capas: [Capa], _ ruta: String) {
               ],
               "name" : "\(c.nombre)",
               "shadow" : { "kind" : "neutral", "opacity" : \(c.desvanece == nil ? 0.4 : 0) },
-              "specular" : \(vidrio),
+              \(vidrio || !p.brilloOscuro ? "\"specular\" : \(vidrio)" : """
+              "specular-specializations" : [
+                  { "value" : false },
+                  { "appearance" : "dark", "value" : true },
+                  { "appearance" : "tinted", "value" : true }
+                ]
+              """),
               "translucency" : { "enabled" : \(vidrio), "value" : 0.25 }
             }
         """)
@@ -1046,4 +1093,183 @@ if rondas.contains(2) {
     if dibujos[2] == nil { preparar(propuestas[1]) }
     hojaContexto([(ronda2[0], dibujos[21]!), (ronda2[2], dibujos[23]!), naranjas[24]!, (propuestas[1], dibujos[2]!)],
                  "ronda-2-en-contexto.png")
+}
+
+// MARK: - Icono final
+
+let iconoApp = "../../App/AppIcon.icon"
+
+/// Glifo de un solo color para la barra de menús y para usarlo dentro de la app: lienzo de 18 × 18 puntos.
+func plantilla(_ capas: [Capa], _ nombre: String) {
+    let todo = CGMutablePath()
+    capas.forEach { $0.formas.forEach { todo.addPath($0.cg) } }
+    let b = todo.boundingBoxOfPath, lado: CGFloat = 180, e = 160 / max(b.width, b.height)
+    let formas = capas.flatMap(\.formas).map { f in
+        f.transformado { P(x: lado / 2 + ($0.x - b.midX) * e, y: lado / 2 + ($0.y - b.midY) * e) }
+    }
+    // Coordenadas a décimas de punto para no perder precisión al redondear.
+    var s = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 180 180\">\n  <g id=\"glifo\" fill=\"#000000\" fill-rule=\"evenodd\">\n"
+    for f in formas { s += "    <path d=\"\(f.svg)\"/>\n" }
+    s += "  </g>\n</svg>\n"
+    let u = raiz.appendingPathComponent(nombre)
+    // El PDF lleva la fecha dentro: solo se reescribe si el dibujo cambia.
+    if fm.fileExists(atPath: u.path + ".pdf"), (try? String(contentsOfFile: u.path + ".svg", encoding: .utf8)) == s { return }
+    escribir(s, nombre + ".svg")
+    var caja = CGRect(x: 0, y: 0, width: 18, height: 18)
+    let c = CGContext(URL(fileURLWithPath: u.path + ".pdf") as CFURL, mediaBox: &caja, nil)!
+    c.beginPDFPage(nil)
+    c.translateBy(x: 0, y: 18); c.scaleBy(x: 0.1, y: -0.1)
+    c.setFillColor(gray: 0, alpha: 1)
+    for f in formas { c.addPath(f.cg); c.fillPath(using: .evenOdd) }
+    c.endPDFPage(); c.closePDF()
+}
+
+/// Un Dock simulado con el icono entre vecinos grises.
+func dock(_ h: Hoja, _ r: CGRect, _ icono: CGImage, oscuro: Bool) {
+    let grises: [UInt32] = oscuro ? [0x5C626B, 0x747B85, 0x474C54, 0x666C76] : [0xB9BEC6, 0x9AA1AB, 0xD3D7DC, 0x868D97]
+    h.c.saveGState()
+    h.c.addPath(CGPath(roundedRect: r, cornerWidth: 44, cornerHeight: 44, transform: nil)); h.c.clip()
+    h.degradado(r, oscuro ? [Color(0x1A2130), Color(0x0B0D13)] : [Color(0xDCE8F2), Color(0xB5C7D9)])
+    let ic: CGFloat = 176, paso: CGFloat = 206, dw = 5 * paso + 30, dx = r.midX - dw / 2, dy = r.midY - 118
+    h.caja(CGRect(x: dx, y: dy, width: dw, height: 236), CGColor(gray: oscuro ? 0.75 : 1, alpha: oscuro ? 0.18 : 0.5), radio: 64)
+    for k in 0..<5 {
+        let q = CGRect(x: dx + 30 + CGFloat(k) * paso, y: dy + 30, width: ic, height: ic)
+        if k == 2 { h.imagen(icono, q) } else { h.caja(q, Color(grises[k % 4]).cg, radio: ic * 0.26) }
+    }
+    h.c.restoreGState()
+}
+
+func hojaFinal(_ p: Propuesta) {
+    let ruta = "png/final/"
+    func ver(_ a: String, _ n: String) -> CGImage { dibujar(iconoApp, a, 1024, ruta + n + ".png") }
+    let claro = ver("Default", "clara"), oscuro = ver("Dark", "oscura"), tintado = ver("TintedDark", "tintada-oscura")
+    let tintadoClaro = ver("TintedLight", "tintada-clara")
+    let transpClaro = ver("ClearLight", "transparente-clara"), transpOscuro = ver("ClearDark", "transparente-oscura")
+    var tam = compilar(iconoApp)
+    for t in [512, 256, 64] { tam[t] = reducir(claro, t) }
+    tam[1024] = reducir(claro, 1024)
+    for (t, i) in tam { guardarPNG(i, ruta + "tamano-\(t).png") }
+
+    // La 2.1 de la ronda 2 con el mismo color, para que se compare solo la forma.
+    let antes = ronda2[0].con(colorElegido), rutaAntes = ruta + "antes.icon"
+    documento(antes, antes.capas, rutaAntes)
+    let antesGrande = dibujar(rutaAntes, "Default", 1024, ruta + "antes.png"), antesTam = compilar(rutaAntes)
+    print("  barras separadas a 16 px: antes \(separacion(antesTam[16]!)) %, ahora \(separacion(tam[16]!)) %")
+
+    let h = Hoja(2400, 6140)
+    h.caja(CGRect(x: 0, y: 0, width: h.w, height: h.h), Color(0xE4E6EA).cg)
+    h.texto("El icono de Presto", 60, 125, 96, .bold, tinta)
+    h.texto("2.1 «Dos cuñas», afinado", 60, 195, 48, .regular, gris)
+    var y: CGFloat = 250
+    func bloque(_ titulo: String, _ alto: CGFloat, _ nota: String = "") -> CGFloat {
+        h.caja(CGRect(x: 50, y: y, width: 2300, height: alto), blanco, radio: 44)
+        let a = h.texto(titulo, 100, y + 85, 56, .bold, tinta)
+        h.texto(nota, 130 + a, y + 85, 40, .regular, gris)
+        defer { y += alto + 40 }
+        return y + 130
+    }
+
+    var t = bloque("Apariencias", 1080)
+    for (i, (img, et)) in [(claro, "Clara"), (oscuro, "Oscura")].enumerated() {
+        let x = 100 + CGFloat(i) * 740
+        h.imagen(img, CGRect(x: x, y: t, width: 700, height: 700))
+        h.texto(et, x + 350, t + 765, 44, .medium, gris, centrado: true)
+    }
+    for (i, (a, b, et)) in [(tintado, tintadoClaro, "Tintada"), (transpOscuro, transpClaro, "Transparente")].enumerated() {
+        let yy = t + CGFloat(i) * 480
+        h.imagen(a, CGRect(x: 1590, y: yy, width: 340, height: 340))
+        h.imagen(b, CGRect(x: 1960, y: yy, width: 340, height: 340))
+        h.texto(et, 1945, yy + 400, 44, .medium, gris, centrado: true)
+    }
+
+    t = bloque("Tamaños", 1330, "de 1024 a 16 píxeles, a escala real")
+    var x: CGFloat = 85
+    for k in [1024, 512, 256, 128, 64, 32, 16] {
+        let l = CGFloat(k)
+        miniatura(h, tam[k]!, k, x, t + 1024 - l)
+        h.texto("\(k)", x + l / 2, t + 1090, 40, .medium, gris, centrado: true)
+        x += l + 34
+    }
+    for (i, k) in [32, 16].enumerated() {
+        let bx = 1230 + CGFloat(i) * 520
+        miniatura(h, tam[k]!, k, bx, t, escala: 448 / CGFloat(k))
+        h.texto("\(k) ampliado", bx + 224, t + 490, 40, .medium, gris, centrado: true)
+    }
+
+    t = bloque("Antes y después", 960)
+    for (i, (img, peq, et)) in [(antesGrande, antesTam, "Antes"), (claro, tam, "Después")].enumerated() {
+        let x = 100 + CGFloat(i) * 760
+        h.imagen(img, CGRect(x: x, y: t, width: 500, height: 500))
+        for (j, k) in [32, 16].enumerated() { miniatura(h, peq[k]!, k, x + 510, t + 10 + CGFloat(j) * 250, escala: 224 / CGFloat(k)) }
+        h.texto(et, x + 250, t + 570, 48, .semibold, tinta, centrado: true)
+        h.texto("32 y 16", x + 622, t + 570, 40, .medium, gris, centrado: true)
+    }
+    // Las dos siluetas superpuestas.
+    h.c.saveGState()
+    h.c.translateBy(x: 1660, y: t - 60); h.c.scaleBy(x: 0.62, y: 0.62)
+    h.c.setFillColor(Color(0xC9CDD3).cg)
+    for q in p.capas { for f in q.formas { h.c.addPath(f.cg); h.c.fillPath(using: .evenOdd) } }
+    h.c.setStrokeColor(Color(0xD6336C).cg); h.c.setLineWidth(5)
+    for q in antes.capas { for f in q.formas { h.c.addPath(f.cg); h.c.strokePath() } }
+    h.c.restoreGState()
+    h.texto("Gris: después. Línea: antes", 1975, t + 570, 40, .medium, gris, centrado: true)
+    for (i, l) in ["Las dos cuñas casi igual de largas y más separadas de la plica: se cuentan como dos.",
+                   "Barras y hueco encajados en la rejilla de píxeles, y estela más clara en oscuro."].enumerated() {
+        h.texto(l, 100, t + 690 + CGFloat(i) * 60, 42, .regular, tinta)
+    }
+
+    t = bloque("Colores", 760, "el elegido es el amarillo; los otros, solo para comparar")
+    for (i, c) in coloresFinales.enumerated() {
+        let q = iconoFinal(c), r = ruta + c.nombre.lowercased(), x = 100 + CGFloat(i) * 750
+        documento(q, q.capas, r + ".icon")
+        h.imagen(dibujar(r + ".icon", "Default", 1024, r + "-claro.png"), CGRect(x: x, y: t, width: 470, height: 470))
+        h.imagen(dibujar(r + ".icon", "Dark", 1024, r + "-oscuro.png"), CGRect(x: x + 490, y: t + 260, width: 210, height: 210))
+        h.imagen(reducir(dibujar(r + ".icon", "Default", 1024, r + "-claro.png"), 128), CGRect(x: x + 531, y: t + 70, width: 128, height: 128))
+        h.texto(c.nombre, x, t + 560, 52, .bold, tinta)
+    }
+
+    t = bloque("En el Dock", 660, "simulado")
+    dock(h, CGRect(x: 100, y: t, width: 1085, height: 470), claro, oscuro: false)
+    dock(h, CGRect(x: 1215, y: t, width: 1085, height: 470), oscuro, oscuro: true)
+
+    t = bloque("Sacado de la app compilada", 860, "Presto.app, sin abrirla")
+    let app = raiz.appendingPathComponent("../../build/Build/Products/Release/Presto.app").standardizedFileURL
+    if fm.fileExists(atPath: app.path) {
+        // El icono que da el sistema para el paquete, y el .icns que lleva dentro.
+        var caja = CGRect(x: 0, y: 0, width: 1024, height: 1024)
+        let icono = NSWorkspace.shared.icon(forFile: app.path)
+        icono.size = caja.size
+        let sistema = icono.cgImage(forProposedRect: &caja, context: nil, hints: nil)!
+        guardarPNG(sistema, ruta + "app-sistema.png")
+        h.imagen(sistema, CGRect(x: 100, y: t - 10, width: 620, height: 620))
+        h.texto("Icono que le da el sistema", 410, t + 670, 40, .medium, gris, centrado: true)
+        if let f = CGImageSourceCreateWithURL(app.appendingPathComponent("Contents/Resources/AppIcon.icns") as CFURL, nil) {
+            let todas = (0..<CGImageSourceGetCount(f)).compactMap { CGImageSourceCreateImageAtIndex(f, $0, nil) }.sorted { $0.width > $1.width }
+            var x: CGFloat = 860
+            for i in todas {
+                let l = CGFloat(i.width)
+                h.imagen(i, CGRect(x: x, y: t + 300 - l / 2, width: l, height: l), nitida: true)
+                h.texto("\(i.width)", x + l / 2, t + 490, 40, .medium, gris, centrado: true)
+                x += l + 70
+            }
+            h.texto("Imágenes de AppIcon.icns", 1150, t + 670, 40, .medium, gris, centrado: true)
+        }
+    } else {
+        h.texto("Sin compilar: ejecuta Scripts/build.sh Release y vuelve a generar la hoja.", 100, t + 100, 44, .regular, tinta)
+    }
+    assert(y <= h.h, "La hoja se queda corta: hacen falta \(Int(y)) píxeles de alto")
+    h.guardar("final.png")
+}
+
+if rondas.contains(3) {
+    let p = iconoFinal(colorElegido)
+    try? fm.removeItem(at: raiz.appendingPathComponent(iconoApp).standardizedFileURL)
+    documento(p, p.capas, iconoApp)
+    escribir(svg(p.capas, fondo: p.fondoClaro, .claro), "svg/final/claro.svg")
+    escribir(svg(p.capas, fondo: p.fondoOscuro, .oscuro), "svg/final/oscuro.svg")
+    escribir(svg(p.capas, fondo: nil, .mono), "svg/final/monocromo.svg")
+    plantilla(p.capas, "plantilla")
+    plantilla(p.capas.filter { $0.nombre == "glifo" }, "plantilla-sin-estela")
+    print("✓ App/AppIcon.icon y plantillas")
+    hojaFinal(p)
 }
