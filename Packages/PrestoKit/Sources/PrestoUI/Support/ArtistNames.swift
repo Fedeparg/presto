@@ -3,9 +3,19 @@ import Foundation
 extension String {
     /// Dónde aparece este nombre como palabras enteras: «Air» no está en «Fairground».
     public func range(ofName name: String) -> Range<String.Index>? {
-        guard !name.isEmpty, let range = range(of: name, options: .caseInsensitive) else { return nil }
+        range(ofName: name, where: { _ in true })
+    }
+
+    /// La primera aparición que valga: «Ana» está en «Anabel y Ana», pero no al principio.
+    func range(ofName name: String, where isAllowed: (Range<String.Index>) -> Bool) -> Range<String.Index>? {
+        guard !name.isEmpty else { return nil }
         func isEdge(_ character: Character?) -> Bool { character.map { !$0.isLetter && !$0.isNumber } ?? true }
-        return isEdge(self[..<range.lowerBound].last) && isEdge(self[range.upperBound...].first) ? range : nil
+        var start = startIndex
+        while let range = range(of: name, options: .caseInsensitive, range: start..<endIndex) {
+            if isEdge(self[..<range.lowerBound].last), isEdge(self[range.upperBound...].first), isAllowed(range) { return range }
+            start = index(after: range.lowerBound)
+        }
+        return nil
     }
 }
 
@@ -25,7 +35,7 @@ extension DetailHeader {
         if artists.count > 1 {
             // El más largo primero: en «Ana Faro y Ana», el de «Ana» no es el del principio.
             for artist in artists.sorted(by: { $0.name.count > $1.name.count }) {
-                guard let range = subtitle.range(ofName: artist.name), !found.contains(where: { $0.range.overlaps(range) }) else { continue }
+                guard let range = subtitle.range(ofName: artist.name, where: { range in !found.contains { $0.range.overlaps(range) } }) else { continue }
                 found.append((range, artist))
             }
         }

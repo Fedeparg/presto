@@ -27,5 +27,8 @@ struct ArtistNamesTests {
         #expect("Fairground".range(ofName: "Air") == nil && "Air y Ana".range(ofName: "air") != nil && "Ana".range(ofName: "") == nil)
         #expect(parts("Ana Faro y Ana", "Ana Faro", "Eva") == ["Ana Faro→Ana Faro", " y Ana"])
         #expect(parts("Ana Faro", "Ana", "Ana Faro") == ["Ana Faro→Ana Faro"])
+        // La primera aparición no es la buena: es parte de otra palabra o de otro nombre.
+        #expect(parts("Anabel y Ana", "Anabel", "Ana") == ["Anabel→Anabel", " y ", "Ana→Ana"])
+        #expect(parts("Ana Faro y Ana", "Ana", "Ana Faro") == ["Ana Faro→Ana Faro", " y ", "Ana→Ana"])
     }
 }
