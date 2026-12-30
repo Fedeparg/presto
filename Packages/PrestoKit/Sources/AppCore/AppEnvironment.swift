@@ -25,6 +25,7 @@ public final class AppEnvironment {
     public let paths: AppPaths
     public let store: LocalStore
     public let pages: LivePageSource
+    public let search: LiveSearchSource
     let access: APIAccess
 
     /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
@@ -39,8 +40,15 @@ public final class AppEnvironment {
             MusicAPIClient(developerTokens: developerTokens, userTokens: userTokens, storefront: context?.storefront, language: context?.language)
         }
         pages = LivePageSource(access: access, cache: store.responses)
+        search = LiveSearchSource(access: access)
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
         interval.end("\(store.opening)")
+        // La primera fecha que se escribe carga los datos de idioma del sistema (unos 7 ms). Se hace
+        // cuando la app ya está en pantalla, y no al abrir el primer álbum.
+        Task.detached(priority: .background) {
+            try? await Task.sleep(for: .seconds(1))
+            _ = Strings.releaseDate("2000-01-01")
+        }
     }
 
     private static func paths(environment: [String: String]) -> AppPaths {
