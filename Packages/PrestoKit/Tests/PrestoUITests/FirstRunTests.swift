@@ -238,3 +238,20 @@ struct FirstRunTests {
         #expect(text.hasPrefix(L10n.songs.text) && text.contains("050") && !text.contains("100"), "nunca más que el total")
     }
 }
+
+/// El diálogo del sistema no sale de la interfaz: su texto va en la app, en `App/<idioma>.lproj`.
+@Suite("Primera ejecución: el diálogo del sistema")
+struct FirstRunUsageDescriptionTests {
+    private static let repository = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../..").standardizedFileURL
+
+    @Test(arguments: ["en", "es"])
+    func elMotivoDelPermisoEstáEnCadaIdioma(language: String) throws {
+        let file = Self.repository.appendingPathComponent("App/\(language).lproj/InfoPlist.strings")
+        let strings = try #require(NSDictionary(contentsOf: file) as? [String: String], "\(file.path)")
+        let reason = try #require(strings["NSAppleMusicUsageDescription"])
+        #expect(!reason.isEmpty)
+        // El de por defecto, el de project.yml, es el inglés.
+        let project = try String(contentsOf: Self.repository.appendingPathComponent("project.yml"), encoding: .utf8)
+        #expect(project.contains("NSAppleMusicUsageDescription: \(reason)") == (language == "en"))
+    }
+}
