@@ -33,6 +33,7 @@ public final class AppEnvironment {
     let access: APIAccess
     /// No sincroniza hasta que se llama a `start()`: lo hace el arranque, con la primera página ya pintada.
     let library: LibraryService
+    private let memoryPressure: MemoryPressureWatcher
 
     /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
     ///   para medir un arranque sin caché sin tocar los datos de verdad.
@@ -54,6 +55,11 @@ public final class AppEnvironment {
         }
         pages.player = player
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
+        memoryPressure = MemoryPressureWatcher(relief: MemoryRelief(
+            purgeArtwork: { ArtworkPipeline.purgeMemoryCache() },
+            releaseIdlePages: { [pages] in pages.releaseIdlePages() },
+            releaseDatabaseCaches: { [store] in store.releaseMemory() }
+        ))
         interval.end("\(store.opening)")
         // La primera fecha que se escribe carga los datos de idioma del sistema (unos 7 ms). Se hace
         // cuando la app ya está en pantalla, y no al abrir el primer álbum.

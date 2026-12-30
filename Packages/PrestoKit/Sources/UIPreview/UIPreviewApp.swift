@@ -1,4 +1,5 @@
 import PrestoUI
+import Metrics
 import SwiftUI
 
 /// La interfaz de Presto con datos inventados: sin red (salvo las carátulas), sin
@@ -53,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        MainThreadProfiler.startIfRequested()
         if let snapshot = Self.snapshot {
             Task { await WindowSnapshot.run(snapshot) }
         } else if Self.isSelfTest {

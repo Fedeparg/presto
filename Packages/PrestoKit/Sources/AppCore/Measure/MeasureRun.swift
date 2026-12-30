@@ -262,6 +262,7 @@ enum MeasureRun {
     }
 
     private static func finish(_ report: Report, output: URL, code: Int32) -> Never {
+        MainThreadProfiler.writeReport()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try? encoder.encode(report).write(to: output)

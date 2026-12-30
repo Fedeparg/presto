@@ -59,6 +59,10 @@ public final class LivePageSource: PageSource {
         player?.play(track, in: cachedState(for: route)?.content, routeName: route.name)
     }
 
+    public func prepare(_ track: TrackRow, in route: Route) { player?.prepare(track) }
+
+    public func cancelPreparation(of track: TrackRow) { player?.cancelPreparation(of: track) }
+
     public func playAll(in route: Route, shuffled: Bool) {
         cardTask?.cancel()
         player?.playAll(in: cachedState(for: route)?.content, shuffled: shuffled, routeName: route.name)
@@ -143,6 +147,16 @@ public final class LivePageSource: PageSource {
             excess -= 1
         }
         recency.removeAll { loaders[$0] == nil }
+    }
+
+    /// Suelta todas las páginas montadas que nadie está mirando ni cargando. Volver a una de ellas
+    /// la lee otra vez del disco. Devuelve cuántas ha soltado.
+    @discardableResult
+    func releaseIdlePages() -> Int {
+        let idle = loaders.filter { !$0.value.isBusy }.map(\.key)
+        for route in idle { loaders[route] = nil }
+        recency.removeAll { loaders[$0] == nil }
+        return idle.count
     }
 
     private func libraryChanged(_ changes: Set<LibraryChange>) {

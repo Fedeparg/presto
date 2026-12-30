@@ -104,7 +104,12 @@ struct TrackRowView: View {
                 .simultaneousGesture(TapGesture().onEnded { page.selectedTrack = index })
         }
         .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
+        .onHover { inside in
+            isHovering = inside
+            guard track.isPlayable else { return }
+            // Con el ratón encima se deja lista: si se pulsa, suena casi al instante.
+            if inside { root.source.prepare(track, in: page.route) } else { root.source.cancelPreparation(of: track) }
+        }
         .contextMenu { TrackMenu(track: track, route: page.route, root: root) }
         .padding(.horizontal, style.margin)
         .accessibilityElement(children: .combine)

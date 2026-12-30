@@ -10,6 +10,9 @@ public enum Metrics {
         public let detail: String
         public let milliseconds: Double
         public let date: Date
+        /// Procesador gastado por el hilo que abrió y cerró la medida, si fue el mismo. No depende
+        /// de lo ocupado que esté el resto del Mac, así que sirve para comparar variantes.
+        public var cpuMilliseconds: Double?
     }
 
     /// Intervalo abierto. Hay que llamar a `end()` exactamente una vez.
@@ -18,14 +21,20 @@ public enum Metrics {
         let detail: String
         let start: ContinuousClock.Instant
         let state: OSSignpostIntervalState
+        /// Solo con el muestreador en marcha y si esta medida es de las que vigila.
+        var profiled: UInt64?
+        var cpuStart: UInt64 = 0
+        var thread: UInt = 0
 
         @discardableResult
         public func end(_ extra: String = "") -> Double {
             signposter.endInterval(name, state)
+            if let profiled { MainThreadProfiler.intervalEnded("\(name)", detail: extra.isEmpty ? detail : (detail.isEmpty ? extra : detail + " · " + extra), start: profiled) }
             let elapsed = start.duration(to: .now)
             let ms = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
             let text = extra.isEmpty ? detail : (detail.isEmpty ? extra : detail + " · " + extra)
-            Metrics.record(name: "\(name)", detail: text, milliseconds: ms)
+            let cpu = thread == UInt(bitPattern: pthread_self()) ? Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpuStart) / 1e6 : nil
+            Metrics.record(name: "\(name)", detail: text, milliseconds: ms, cpuMilliseconds: cpu)
             return ms
         }
     }
@@ -36,7 +45,8 @@ public enum Metrics {
 
     public static func begin(_ name: StaticString, _ detail: String = "") -> Interval {
         let state = signposter.beginInterval(name, id: signposter.makeSignpostID())
-        return Interval(name: name, detail: detail, start: .now, state: state)
+        let profiled = MainThreadProfiler.isRunning ? MainThreadProfiler.intervalBegan("\(name)") : nil
+        return Interval(name: name, detail: detail, start: .now, state: state, profiled: profiled, cpuStart: clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID), thread: UInt(bitPattern: pthread_self()))
     }
 
     public static func measure<T>(_ name: StaticString, _ detail: String = "", _ operation: () async throws -> T) async rethrows -> T {
@@ -52,10 +62,10 @@ public enum Metrics {
     }
 
     /// Apunta una medida ya tomada (por ejemplo, el tiempo de arranque).
-    public static func record(name: String, detail: String = "", milliseconds: Double) {
+    public static func record(name: String, detail: String = "", milliseconds: Double, cpuMilliseconds: Double? = nil) {
         buffer.withLock { state in
             state.next += 1
-            state.samples.append(Sample(id: state.next, name: name, detail: detail, milliseconds: milliseconds, date: Date()))
+            state.samples.append(Sample(id: state.next, name: name, detail: detail, milliseconds: milliseconds, date: Date(), cpuMilliseconds: cpuMilliseconds))
             if state.samples.count > capacity { state.samples.removeFirst(state.samples.count - capacity) }
         }
     }
