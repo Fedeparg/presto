@@ -421,6 +421,10 @@ public final class LivePageSource: PageSource {
         editor?.perform(command, on: target, content: route.flatMap { loaders[$0]?.cachedState()?.content })
     }
 
+    public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {
+        editor?.perform(command, on: tracks, route: route, content: loaders[route]?.cachedState()?.content)
+    }
+
     public func libraryNotices() -> AsyncStream<LibraryNotice> {
         notices.notices()
     }

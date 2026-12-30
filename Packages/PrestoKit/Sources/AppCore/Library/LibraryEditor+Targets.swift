@@ -132,6 +132,33 @@ extension LibraryEditor {
         }
     }
 
+    /// Cuántas canciones van juntas a una playlist, en una sola petición.
+    static let playlistBatchSize = 100
+
+    /// La misma orden para varias canciones de una página, en su orden. Meterlas en una playlist es una
+    /// petición por tanda, como con las canciones de un álbum; lo demás, la orden de siempre para cada una.
+    func perform(_ command: LibraryCommand, on rows: [TrackRow], route: Route, content: PageContent?) {
+        func tracks(_ rows: ArraySlice<TrackRow>, _ editor: LibraryEditor) -> [Track] {
+            rows.compactMap { row in
+                let song = editor.song(row, content: content)
+                return song.reference.map { Track(song: song.record, reference: $0) }
+            }
+        }
+        switch command {
+        case .addToPlaylist(let id):
+            inBatches(of: Self.playlistBatchSize, rows) { $0.addTracks(tracks($1, $0), toPlaylist: id) }
+        case .createPlaylist(let name):
+            // Las que no caben en la primera petición se le meten a la que se acaba de crear. Si no se llega
+            // a crear, caen con ella.
+            var created: String?
+            inBatches(of: Self.playlistBatchSize, rows) { editor, rows in
+                if let created { editor.addTracks(tracks(rows, editor), toPlaylist: created) } else { created = editor.createPlaylist(name: name, tracks: tracks(rows, editor)) }
+            }
+        default:
+            inBatches(rows) { editor, rows in for row in rows { editor.perform(command, onTrack: row, route: route, content: content) } }
+        }
+    }
+
     private func perform(_ command: LibraryCommand, onTrack row: TrackRow, route: Route, content: PageContent?) {
         let song = song(row, content: content)
         let track = song.reference.map { Track(song: song.record, reference: $0) }

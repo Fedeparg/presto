@@ -140,6 +140,12 @@ extension PreviewSource {
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { library.menu(for: target) }
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { library.perform(command, on: target) }
 
+    /// Una a una, menos crear una playlist, que es una sola.
+    func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {
+        let isNewPlaylist = if case .createPlaylist = command { true } else { false }
+        for track in isNewPlaylist ? tracks.prefix(1) : tracks[...] { library.perform(command, on: .track(track, route: route)) }
+    }
+
     func libraryNotices() -> AsyncStream<LibraryNotice> {
         let (stream, continuation) = AsyncStream<LibraryNotice>.makeStream()
         library.listener = continuation

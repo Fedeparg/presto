@@ -454,6 +454,9 @@ public protocol PageSource: AnyObject {
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState?
     /// Pide una orden. El cambio tiene que verse al volver; lo que tarde Apple va aparte.
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget)
+    /// La misma orden para varias canciones elegidas en una página, en este orden. Tiene que volver
+    /// enseguida aunque sean miles.
+    func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route)
     /// Leerlo desde el `body` de una vista la suscribe a los cambios de la biblioteca: lo que enseñe de
     /// `libraryMenu(for:)` se vuelve a preguntar. `nil` si esta fuente no los tiene.
     var libraryRevision: LibraryRevision? { get }
@@ -498,6 +501,7 @@ extension PageSource {
     public var canEditLibrary: Bool { false }
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}
+    public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {}
     public var libraryRevision: LibraryRevision? { nil }
     public func libraryNotices() -> AsyncStream<LibraryNotice> { AsyncStream { $0.finish() } }
     public var favorites: FavoriteMarks? { nil }
