@@ -6,6 +6,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | --- | --- | --- |
 | 0. Riesgo | `fase-0-riesgo` | [../../PLAN.md](../../PLAN.md) (resultados) y [../MOTOR.md](../MOTOR.md) |
 | 1. Esqueleto | `fase-1-esqueleto` | [fase-1-esqueleto.md](fase-1-esqueleto.md) |
+| 3. Biblioteca local | `fase-3-biblioteca` | [fase-3-biblioteca.md](fase-3-biblioteca.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
 
