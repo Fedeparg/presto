@@ -12,6 +12,21 @@ enum PagesSelfTest {
         await doubleClicks(source: source)
         await favorites(source: source)
         await artistLink()
+        await severalArtists()
+    }
+
+    private static func severalArtists() async {
+        UIAutomation.open(.album(id: "9", library: false))
+        await SelfTest.pause(1200)
+        SelfTest.shot("album-dos-artistas")
+        let names = [9, 10].map(PreviewData.artist)
+        let links = find { $0.role == "AXLink" && !$0.label.isEmpty }
+        links.forEach { print("    " + $0.description) }
+        SelfTest.check("un álbum de dos artistas tiene un enlace para cada uno", links.count == 2 && zip(links, names).allSatisfy { $0.label.hasSuffix(" " + $1) })
+        guard let last = links.last else { return }
+        last.press()
+        await SelfTest.pause(100)
+        SelfTest.check("y el segundo lleva al segundo", UIAutomation.currentRoute == .artist(id: "10", library: false))
     }
 
     private static func artistLink() async {
@@ -54,6 +69,7 @@ enum PagesSelfTest {
     // MARK: Favoritos y accesibilidad
 
     private static func favorites(source: PreviewSource) async {
+        let spoken = BodyCount.counts["TrackSpeech"]
         AccessibleElement.enable()
         await SelfTest.pause(300)
         let id = trackID(at: 0), marks = source.library.marks
@@ -61,6 +77,9 @@ enum PagesSelfTest {
         rows.prefix(5).forEach { print("    " + $0.description) }
         guard let row = rows.first else { return SelfTest.check("hay filas accesibles", false) }
         SelfTest.check("cada canción es un solo elemento, con sus acciones (\(rows.count))", rows.count >= 8 && rows.allSatisfy { $0.children.isEmpty })
+        if BodyCount.isEnabled {
+            SelfTest.check("nadie pone en palabras las duraciones hasta que alguien las lee (\(spoken ?? 0) antes, \(BodyCount.counts["TrackSpeech"] ?? 0) después)", spoken == nil && row.value.contains(" "))
+        }
         SelfTest.check("la fila elegida se anuncia seleccionada", row.isSelected)
         guard let mark = favoriteAction(row) else { return SelfTest.check("la fila ofrece marcarla", false) }
         let value = row.value, label = row.label
