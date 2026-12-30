@@ -11,8 +11,8 @@ import PrestoUI
 /// Para comparar dos versiones valen las **instrucciones**: los milisegundos cambian al doble según lo
 /// ocupado que esté el Mac y en qué núcleos caiga. `PRESTO_IDLE_ROUNDS` (3) y `PRESTO_IDLE_SECONDS` (5)
 /// dicen cuántas tandas y de cuánto; se da la mediana. `PRESTO_IDLE_CASES=vista,inicio,reproductor,barras,letra`
-/// elige cuáles, y `PRESTO_IDLE_VARIANTS=1` mide además el reproductor a solas con menos vídeos y menos
-/// fotogramas. El análisis, en `docs/fases/fase-8-dieta-reposo.md`.
+/// elige cuáles, y `PRESTO_IDLE_VARIANTS=1` mide el reproductor a solas (con la canción sonando) con menos
+/// vídeos, menos fotogramas, otras resoluciones y sin capa. El análisis, en `docs/fases/fase-8-dieta-reposo.md`.
 ///
 /// La prueba entera lo pasa en corto: una tanda de tres segundos, solo para las comprobaciones.
 @MainActor
@@ -140,13 +140,20 @@ enum IdleCostSelfTest {
         settings.lowPowerOverride = true
         await wait(4000) { settings.videos.isEmpty }
         defer { settings.lowPowerOverride = false }
-        let variants = ProcessInfo.processInfo.environment["PRESTO_IDLE_VARIANTS"] == "1" ? [(1, 30), (2, 30), (3, 30), (5, 30), (5, 24), (5, 15)] : [(5, 30)]
+        // Vídeos, fotogramas, lado en píxeles y si tienen capa. Las variantes se miden sonando, como la tabla
+        // del documento; el suelo de la primera tabla, en pausa como el resto.
+        let wantsVariants = ProcessInfo.processInfo.environment["PRESTO_IDLE_VARIANTS"] == "1"
+        let variants: [(Int, Int, Int, Bool)] = wantsVariants
+            ? [(1, 30, 486, true), (2, 30, 486, true), (3, 30, 486, true), (5, 30, 486, true), (5, 24, 486, true), (5, 15, 486, true), (5, 30, 360, true), (5, 30, 768, true), (5, 30, 486, false)]
+            : [(5, 30, 486, true)]
+        if wantsVariants { play(true) }
+        defer { play(false) }
         var files: Set<URL> = []
         defer { files.forEach { try? FileManager.default.removeItem(at: $0) } }
-        for (count, rate) in variants {
-            let file = FileManager.default.temporaryDirectory.appending(path: "presto-idle-486-\(rate).mp4")
+        for (count, rate, side, hasLayer) in variants {
+            let file = FileManager.default.temporaryDirectory.appending(path: "presto-idle-\(side)-\(rate).mp4")
             if !FileManager.default.fileExists(atPath: file.path) {
-                do { try await PreviewMotion.write(size: CGSize(width: 486, height: 486), to: file, rate: rate) } catch { return print("  sin vídeo de prueba") }
+                do { try await PreviewMotion.write(size: CGSize(width: side, height: side), to: file, rate: rate) } catch { return print("  sin vídeo de prueba") }
             }
             files.insert(file)
             let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
@@ -166,13 +173,14 @@ enum IdleCostSelfTest {
                 })
                 let layer = AVPlayerLayer(player: player)
                 layer.frame = CGRect(x: index * 180, y: 0, width: 180, height: 180)
-                content.layer?.addSublayer(layer)
+                if hasLayer { content.layer?.addSublayer(layer) }
                 player.play()
                 return player
             }
             window.orderBack(nil)
+            if wantsVariants { rewind() }
             await SelfTest.pause(3000)
-            _ = await measure("Solo AVPlayer a \(rate), sin SwiftUI, vídeos: \(count)")
+            _ = await measure("Solo AVPlayer a \(rate) y \(side) px\(hasLayer ? "" : " sin capa"), vídeos: \(count)")
             for player in players {
                 player.pause()
                 player.replaceCurrentItem(with: nil)
