@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Metrics
 import PrestoUI
@@ -29,6 +30,11 @@ enum MotionSelfTest {
         UIAutomation.open(.album(id: PreviewMotion.id, library: false))
         await wait(5000) { SelfTest.last("page.paint")?.detail.hasPrefix("album:\(PreviewMotion.id)") == true }
         SelfTest.check("la página se pinta sin esperar al vídeo", settings.activeVideo == nil)
+        // Lo que hace VoiceOver al conectarse: sin ello SwiftUI no construye su árbol.
+        let voiceOver = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApp.accessibilitySetValue(true, forAttribute: voiceOver)
+        await SelfTest.pause(300)
+        let still = accessibilityElements()
         guard settings.isEnabled else {
             await SelfTest.pause(3000)
             SelfTest.check("apagadas, no hay vídeo", settings.activeVideo == nil)
@@ -52,6 +58,12 @@ enum MotionSelfTest {
             last = now
         }
         SelfTest.check("vuelve a empezar sola (\(wraps) vez en 4 s; dura \(text(PreviewMotion.seconds)) s)", wraps >= 1 && settings.activeVideo?.isPlaying == true)
+        let moving = accessibilityElements()
+        let artworks = moving.filter { $0.contains("AXImage") && ($0.contains("Artwork for") || $0.contains("Carátula de")) }
+        SelfTest.check("VoiceOver encuentra una sola carátula, con su nombre (\(moving.count) elementos)", artworks.count == 1)
+        SelfTest.check("el vídeo no añade elementos (\(still.count) sin él, \(moving.count) con él)", still.count == moving.count)
+        NSApp.accessibilitySetValue(false, forAttribute: voiceOver)
+        print(moving.prefix(40))
         let playing = await cpu(seconds: 4)
         print("  memoria: \(text(before)) MB sin vídeo, \(text(MemoryProbe.footprintMB())) MB con él, y \(text(decoderMB)) MB del decodificador")
         print("  procesador: \(text(idle)) ms por segundo sin vídeo, \(text(playing)) con él")
@@ -125,6 +137,18 @@ enum MotionSelfTest {
         SelfTest.check("un aviso de memoria la suelta y no vuelve", settings.activeVideo == nil)
         let after = await cpu(seconds: 4)
         print("  procesador tras soltarla: \(text(after)) ms por segundo")
+    }
+
+    /// Papel y etiqueta de lo que la ventana ofrece a VoiceOver.
+    private static func accessibilityElements() -> [String] {
+        var found: [String] = []
+        func visit(_ element: Any, depth: Int) {
+            guard depth < 60, let element = element as? any NSAccessibilityProtocol else { return }
+            if element.isAccessibilityElement() { found.append("\(element.accessibilityRole()?.rawValue ?? "") \(element.accessibilityLabel() ?? "")") }
+            for child in element.accessibilityChildren() ?? [] { visit(child, depth: depth + 1) }
+        }
+        if let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { visit(window, depth: 0) }
+        return found
     }
 
     /// Lo que ocupan los decodificadores que han aparecido durante la prueba.

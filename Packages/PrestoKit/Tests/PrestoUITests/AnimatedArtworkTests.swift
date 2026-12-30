@@ -73,6 +73,7 @@ struct MotionConditionsTests {
         #expect(plan { $0.isEnabled = false } == .off)
         #expect(plan { $0.reducesMotion = true } == .off)
         #expect(plan { $0.autoplaysAnimatedImages = false } == .off)
+        #expect(plan { $0.dimsFlashingLights = true } == .off)
         #expect(plan { $0.isLowPower = true } == .off)
         #expect(plan { $0.isMemoryShort = true } == .off)
         #expect(plan { $0.isWanted = false } == .off)
@@ -90,6 +91,28 @@ struct MotionConditionsTests {
     func inactive() {
         #expect(plan { $0.isAppActive = false } == .linger(MotionConditions.inactiveGrace))
         #expect(plan { $0.isAppActive = false; $0.isLowPower = true } == .off)
+    }
+}
+
+@Suite("Accesibilidad de las carátulas")
+struct ArtworkAccessibilityTests {
+    /// Contraste del blanco sobre un fotograma blanco oscurecido (fórmula de WCAG).
+    private func ratio(_ opacity: Double) -> Double {
+        let level = 1 - opacity
+        let luminance = level <= 0.04045 ? level / 12.92 : pow((level + 0.055) / 1.055, 2.4)
+        return 1.05 / (luminance + 0.05)
+    }
+
+    @Test("El nombre del artista se lee hasta sobre un fotograma blanco")
+    func contrast() {
+        #expect(ratio(HeroTextScrim.opacity(.standard)) >= 3)
+        #expect(ratio(HeroTextScrim.opacity(.increased)) >= 7)
+    }
+
+    @Test("La carátula dice de qué es")
+    func label() {
+        #expect(L10n.artworkOf.text("Ámbar").contains("Ámbar"))
+        #expect(L10n.artworkOf.text("Ámbar") != "Ámbar")
     }
 }
 

@@ -93,3 +93,5 @@
 "lyrics.writtenBy" = "Written By %@";
 "lyrics.fullScreen" = "Full Screen";
 "lyrics.closeFullScreen" = "Close Full Screen";
+
+"artwork.of" = "Artwork for %@";

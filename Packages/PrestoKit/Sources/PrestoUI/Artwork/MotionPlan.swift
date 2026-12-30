@@ -21,6 +21,8 @@ struct MotionConditions: Hashable, Sendable {
     var reducesMotion = false
     /// Ajuste de accesibilidad «Reproducir automáticamente las imágenes animadas».
     var autoplaysAnimatedImages = true
+    /// Ajuste de accesibilidad «Atenuar luces intermitentes». No se sabe si un vídeo tiene destellos.
+    var dimsFlashingLights = false
     var isLowPower = false
     /// El sistema ha avisado hace poco de que falta memoria.
     var isMemoryShort = false
@@ -37,7 +39,7 @@ struct MotionConditions: Hashable, Sendable {
     static let inactiveGrace = Duration.seconds(10)
 
     var plan: MotionPlan {
-        guard hasVideo, isEnabled, !reducesMotion, autoplaysAnimatedImages, !isLowPower, !isMemoryShort, isWanted else { return .off }
+        guard hasVideo, isEnabled, !reducesMotion, autoplaysAnimatedImages, !dimsFlashingLights, !isLowPower, !isMemoryShort, isWanted else { return .off }
         guard isOnScreen, isWindowVisible else { return .pause(releaseAfter: Self.hiddenGrace) }
         return isAppActive ? .play : .linger(Self.inactiveGrace)
     }

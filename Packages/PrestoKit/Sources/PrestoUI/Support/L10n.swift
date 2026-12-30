@@ -48,6 +48,7 @@ enum L10n: String, CaseIterable {
     case queueEmpty = "queue.empty"
     case clearQueue = "queue.clear"
     case removeFromQueue = "queue.remove"
+    case artworkOf = "artwork.of"
 
     case lyricsUnavailable = "lyrics.unavailable"
     case lyricsFailed = "lyrics.failed"

@@ -70,6 +70,7 @@ struct ArtistHero: View {
                     .padding(.horizontal, PageLayout.margin)
                     .padding(.bottom, 22)
                     .accessibilityAddTraits(.isHeader)
+                    .heroTextScrim(bottom: 22)
             }
     }
 }

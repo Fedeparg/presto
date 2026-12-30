@@ -21,6 +21,7 @@ private struct AnimatedArtwork: ViewModifier {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimatedImages
+    @Environment(\.accessibilityDimFlashingLights) private var dimsFlashingLights
     @Environment(\.appearsActive) private var appearsActive
     @State private var motion = MotionPlayer()
     @State private var isOnScreen = false
@@ -30,7 +31,7 @@ private struct AnimatedArtwork: ViewModifier {
     private var plan: MotionPlan {
         MotionConditions(
             hasVideo: source != nil, isEnabled: settings.isEnabled, reducesMotion: reduceMotion,
-            autoplaysAnimatedImages: playsAnimatedImages, isLowPower: settings.isLowPower, isMemoryShort: settings.isMemoryShort,
+            autoplaysAnimatedImages: playsAnimatedImages, dimsFlashingLights: dimsFlashingLights, isLowPower: settings.isLowPower, isMemoryShort: settings.isMemoryShort,
             isOnScreen: isOnScreen, isWindowVisible: root.isWindowVisible && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive,
             isWanted: isWanted
         ).plan

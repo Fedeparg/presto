@@ -93,3 +93,5 @@
 "lyrics.writtenBy" = "Escrita por %@";
 "lyrics.fullScreen" = "Ver a pantalla completa";
 "lyrics.closeFullScreen" = "Cerrar la pantalla completa";
+
+"artwork.of" = "Carátula de %@";
