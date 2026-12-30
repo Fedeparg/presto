@@ -97,6 +97,8 @@ public final class MotionSettings {
 
     /// Los vídeos que hay ahora mismo, se muevan o no.
     public var videos: [Video] { players.compactMap(\.status) }
+    /// Sitios ocupados: los de los vídeos que hay y los de quienes aún lo están cargando.
+    var places: Int { players.count }
 }
 
 /// Deja de escuchar al desaparecer.

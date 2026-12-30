@@ -402,6 +402,20 @@ struct MotionPlayerTests {
         again.cancel()
         motion.reset()
     }
+
+    /// El primero ya tenía sitio y estaba leyendo el fichero.
+    @Test("El sitio se devuelve aunque otro arranque interrumpa al primero y no encuentre vídeo")
+    func returnsItsPlace() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: [:]), motion = MotionPlayer()
+        let first = Task { await motion.start(target: Self.size, settings: settings) { file } }
+        for _ in 0..<1000 where settings.places == 0 { await Task.yield() }
+        try #require(settings.places == 1 && motion.player == nil)
+        await motion.start(target: Self.size, settings: settings) { nil }
+        await first.value
+        #expect(motion.player == nil && settings.places == 0)
+    }
 }
 
 /// Sirve un texto en este mismo Mac: AVFoundation no lee listas HLS de un fichero.

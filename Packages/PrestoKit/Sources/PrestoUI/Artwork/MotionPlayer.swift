@@ -66,7 +66,7 @@ final class MotionPlayer {
         let current = generation
         beginWaiting()
         interval = Metrics.begin("motion.start")
-        guard let list = await source(), current == generation, !Task.isCancelled else { return stopWaiting("sin vídeo", ifStill: current) }
+        guard let list = await source(), current == generation, !Task.isCancelled else { return abandon("sin vídeo", ifStill: current) }
         guard settings.claim(self) else { return stopWaiting("no hay sitio", ifStill: current) }
         self.settings = settings
         guard let item = await Self.item(for: list, target: target) else { return abandon("ninguna variante sirve", ifStill: current) }
@@ -247,6 +247,8 @@ final class MotionPlayer {
     /// Todavía no hay reproductor: lo que se estuviera buscando ya no interesa.
     private func cancelLoading() { if isWaiting { release() } }
 
+    /// Este arranque no llega a nada. Devuelve el sitio aunque lo pidiera otro anterior, al que
+    /// interrumpió este: solo puede devolverlo el último.
     private func abandon(_ detail: String, ifStill current: Int) {
         guard current == generation else { return }
         settings?.leave(self)
