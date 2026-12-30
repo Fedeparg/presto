@@ -88,7 +88,7 @@ final class PreviewSource: PageSource {
     private let pinUpdates = AsyncStream<[SidebarPin]>.makeStream()
     private let accountUpdates = AsyncStream<SidebarAccount?>.makeStream()
 
-    func cachedSidebar() -> SidebarContents { SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins, account: SidebarAccount(name: "Laura Ejemplo")) }
+    func cachedSidebar() -> SidebarContents { Showcase.isOn ? Showcase.sidebar : SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins, account: SidebarAccount(name: "Laura Ejemplo")) }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlistUpdates.stream }
     func sidebarPins() -> AsyncStream<[SidebarPin]> { pinUpdates.stream }
     func sidebarAccount() -> AsyncStream<SidebarAccount?> { accountUpdates.stream }
@@ -166,7 +166,8 @@ final class PreviewSource: PageSource {
     }
 
     private func content(for route: Route) -> PageContent {
-        switch route {
+        if Showcase.isOn { return Showcase.content(for: route) }
+        return switch route {
         case .home: PreviewData.home
         case .browse: .shelves(title: PreviewText.browse, (20..<30).map { PreviewData.shelf($0, title: "Selección \($0 - 19)") })
         case .radio: .shelves(title: PreviewText.radio, [Shelf(id: "stations", title: "Emisoras", items: (0..<12).map(PreviewData.station))])

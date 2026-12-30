@@ -90,7 +90,7 @@ final class PreviewPlayer {
         if mode == "idle" { return }
         if mode == "live" { return startLive(PreviewData.station(4)) }
         if mode == "loading" { loadTime = .seconds(86400) }
-        guard case .detail(let header, let tracks, _) = PreviewData.albumPage("3") else { return }
+        guard case .detail(let header, let tracks, _) = Showcase.playingPage ?? PreviewData.albumPage("3") else { return }
         start(tracks, at: 4, from: header)
         model.queue = PlaybackQueue(
             history: tracks.prefix(3).map { entry($0, artwork: header.artwork) }, current: model.queue.current,

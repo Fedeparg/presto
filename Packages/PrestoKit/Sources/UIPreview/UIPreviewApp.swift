@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var parked: [Int: CGPoint] = [:]
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        ArtworkPipeline.configure()
+        GeneratedArtworkProtocol.configurePipeline()
         UIAutomation.acceptsGesturesWhileInactive = Self.isSelfTest
         PreviewPlayer.shared.prepare(environment: ProcessInfo.processInfo.environment)
         if Self.isSelfTest { SidebarSelfTest.prepare() }
@@ -95,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let snapshot = Self.snapshot, Self.showsOnlyMiniPlayer {
             Task { await MiniPlayerSnapshot.run(snapshot) }
         } else if let snapshot = Self.snapshot {
-            Task { await WindowSnapshot.run(snapshot) }
+            Task { await Showcase.prepareSnapshot(); await WindowSnapshot.run(snapshot) }
         } else if Self.isSelfTest {
             Task { await SelfTest.run(source: PreviewSource.shared) }
         } else {
