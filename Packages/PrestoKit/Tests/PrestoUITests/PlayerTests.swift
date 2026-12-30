@@ -204,6 +204,53 @@ struct PlayerBarModelTests {
         #expect(log.calls == ["seek 0.25", "seek 1.0"])
     }
 
+    @Test func withNothingLoadedNoOrderReachesTheEngine() {
+        let log = Log(), player = player(log)
+        player.actions.toggleShuffle = { log.calls.append("shuffle") }
+        player.actions.cycleRepeat = { log.calls.append("repeat") }
+        #expect(player.canToggleShuffle && player.canCycleRepeat)
+        player.nowPlaying = nil
+        #expect(!player.canTogglePlayPause && !player.canGoNext && !player.canGoPrevious && !player.canToggleShuffle && !player.canCycleRepeat)
+        player.togglePlayPause()
+        player.next()
+        player.previous()
+        player.toggleShuffle()
+        player.cycleRepeat()
+        player.seek(to: 0.5)
+        #expect(log.calls.isEmpty)
+        // El volumen no depende de que haya una canción.
+        #expect(player.canChangeVolume)
+        player.nowPlaying = playing(isLive: true)
+        #expect(player.canTogglePlayPause && !player.canToggleShuffle && !player.canCycleRepeat)
+    }
+
+    @Test func theSummaryKnowsIfTheQueueHasAnythingToShow() {
+        let player = PlayerBarModel()
+        #expect(player.summary == PlayerBarModel.Summary())
+        player.queue = PlaybackQueue(current: entries(1...1)[0])
+        #expect(!player.summary.hasQueue)
+        player.queue.insert(entries(2...3), next: true)
+        #expect(player.summary.hasQueue)
+        // Cambiar de canción no la olvida.
+        player.nowPlaying = playing()
+        player.nowPlaying = nil
+        #expect(player.summary.hasQueue && !player.summary.hasContent)
+        player.queue.clearUpcoming()
+        #expect(!player.summary.hasQueue)
+        #expect(PlayerBarModel(queue: PlaybackQueue(history: entries(1...1))).summary.hasQueue)
+    }
+
+    @Test func queueEditsThatLeaveSomethingDoNotNotifyTheBar() {
+        let player = player(Log())
+        nonisolated(unsafe) var isNotified = false
+        withObservationTracking { _ = player.summary } onChange: { isNotified = true }
+        player.removeEntry("2")
+        player.moveEntry("1", before: nil)
+        #expect(!isNotified)
+        player.clearUpcoming()
+        #expect(isNotified)
+    }
+
     @Test func liveStationsOnlyPlayAndPause() {
         let log = Log(), player = player(log, isLive: true)
         player.seek(to: 0.5)

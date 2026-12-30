@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Coloca la cápsula flotante sobre la página cuando hay algo cargado.
+/// Coloca la cápsula flotante sobre la página. Está siempre, suene algo o no, como en Música.
 struct PlayerBarOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
@@ -13,13 +13,11 @@ struct PlayerBarOverlay: View {
     static let bottomMargin: CGFloat = 20
 
     var body: some View {
-        if player.summary.hasContent {
-            PlayerBarView(player: player, root: root)
-                .frame(maxWidth: Self.maximumWidth)
-                .padding(.horizontal, 24)
-                .padding(.bottom, Self.bottomMargin)
-                .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: root.isQueueVisible || root.isLyricsVisible))
-        }
+        PlayerBarView(player: player, root: root)
+            .frame(maxWidth: Self.maximumWidth)
+            .padding(.horizontal, 24)
+            .padding(.bottom, Self.bottomMargin)
+            .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: root.isQueueVisible || root.isLyricsVisible))
     }
 
     /// Con el panel abierto la cápsula se centra en lo que queda de página.
@@ -31,6 +29,9 @@ struct PlayerBarOverlay: View {
 /// Cápsula del reproductor: transporte a la izquierda, canción en el centro, paneles a la derecha.
 ///
 /// Cada parte recibe solo los valores que pinta: al pausar o saltar, las demás no se tocan.
+///
+/// Sin nada cargado son las mismas vistas con los valores vacíos, no otra disposición: así la
+/// primera canción solo rellena los huecos y no mueve nada.
 struct PlayerBarView: View {
     let player: PlayerBarModel
     let root: RootModel
@@ -39,21 +40,16 @@ struct PlayerBarView: View {
 
     var body: some View {
         let _ = BodyCount.add("PlayerBarView")
-        if let now = player.nowPlaying {
-            HStack(spacing: 12) {
-                TransportControls(player: player, isPlaying: now.isPlaying, isLive: now.isLive, isShuffled: now.isShuffled, repeatMode: now.repeatMode)
-                PlayingSong(
-                    player: player, root: root, title: now.title,
-                    subtitle: [now.artist, now.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "),
-                    artwork: now.artwork, isLoading: now.isLoading && now.isPlaying, isLive: now.isLive, clock: now.clock
-                )
-                PanelControls(player: player, root: root)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: Self.height)
-            .floatingGlass(.capsule)
-            .accessibilityElement(children: .contain)
+        let now = player.nowPlaying
+        HStack(spacing: 12) {
+            TransportControls(player: player, isPlaying: now?.isPlaying == true, isLive: now?.isLive == true, isShuffled: now?.isShuffled == true, repeatMode: now?.repeatMode ?? .off)
+            PlayingSong(player: player, root: root, song: now.map(PlayingSong.Song.init))
+            PanelControls(player: player, root: root, canOpenLyrics: now != nil && player.actions.showLyrics != nil, canOpenQueue: now != nil || player.summary.hasQueue)
         }
+        .padding(.horizontal, 12)
+        .frame(height: Self.height)
+        .floatingGlass(.capsule)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -93,13 +89,12 @@ struct TransportControls: View {
 
     var body: some View {
         let _ = BodyCount.add("TransportControls")
-        let actions = player.actions
         HStack(spacing: spread ? 36 : 4) {
-            PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, action: isLive ? nil : actions.toggleShuffle)
+            PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, action: player.canToggleShuffle ? player.toggleShuffle : nil)
             PlayerButton(label: .previous, symbol: "backward.fill", size: 16, action: player.canGoPrevious ? player.previous : nil)
             PlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
             PlayerButton(label: .next, symbol: "forward.fill", size: 16, action: player.canGoNext ? player.next : nil)
-            PlayerButton(label: .repeatMode, symbol: repeatMode == .one ? "repeat.1" : "repeat", size: 12, isOn: repeatMode != .off, isDimmed: true, action: isLive ? nil : actions.cycleRepeat)
+            PlayerButton(label: .repeatMode, symbol: repeatMode == .one ? "repeat.1" : "repeat", size: 12, isOn: repeatMode != .off, isDimmed: true, action: player.canCycleRepeat ? player.cycleRepeat : nil)
         }
     }
 }
@@ -107,14 +102,16 @@ struct TransportControls: View {
 private struct PanelControls: View {
     let player: PlayerBarModel
     let root: RootModel
+    let canOpenLyrics: Bool
+    let canOpenQueue: Bool
 
     var body: some View {
         let _ = BodyCount.add("PanelControls")
-        let actions = player.actions
+        // Lo que ya está abierto siempre se puede cerrar, aunque la música se haya acabado.
         HStack(spacing: 6) {
-            PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, isOn: root.isLyricsVisible, action: actions.showLyrics == nil ? nil : root.toggleLyrics)
-            PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, action: root.toggleQueue)
-            PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: actions.showOutput)
+            PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, isOn: root.isLyricsVisible, action: canOpenLyrics || root.isLyricsVisible ? root.toggleLyrics : nil)
+            PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, action: canOpenQueue || root.isQueueVisible ? root.toggleQueue : nil)
+            PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: player.actions.showOutput)
             VolumeControl(player: player, root: root)
         }
     }
@@ -125,12 +122,27 @@ private struct PanelControls: View {
 private struct PlayingSong: View {
     let player: PlayerBarModel
     let root: RootModel
-    let title: String
-    let subtitle: String
-    let artwork: ArtworkSpec?
-    let isLoading: Bool
-    let isLive: Bool
-    let clock: PlaybackClock
+    /// `nil` si no hay nada cargado: hueco de la carátula y nada más.
+    let song: Song?
+
+    /// Lo que se pinta de la canción.
+    struct Song: Equatable {
+        let title: String
+        let subtitle: String
+        let artwork: ArtworkSpec?
+        let isLoading: Bool
+        let isLive: Bool
+        let clock: PlaybackClock
+
+        init(_ now: NowPlaying) {
+            title = now.title
+            subtitle = [now.artist, now.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — ")
+            artwork = now.artwork
+            isLoading = now.isLoading && now.isPlaying
+            isLive = now.isLive
+            clock = now.clock
+        }
+    }
 
     /// Parte de la canción bajo el ratón mientras se arrastra.
     @State private var dragged: Double?
@@ -138,28 +150,31 @@ private struct PlayingSong: View {
 
     var body: some View {
         let _ = BodyCount.add("PlayingSong")
-        let canSeek = player.actions.seek != nil && clock.duration != nil
         HStack(spacing: 8) {
-            ArtworkView(artwork, side: 34, cornerRadius: 4)
-                .overlay { if isLoading { LoadingVeil() } }
-                .onTapGesture { if player.actions.showLyrics != nil { root.toggleLyricsFullScreen() } }
+            ArtworkView(song?.artwork, side: 34, cornerRadius: 4)
+                .overlay { if song?.isLoading == true { LoadingVeil() } }
+                .onTapGesture { if song != nil, player.actions.showLyrics != nil { root.toggleLyricsFullScreen() } }
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: title).font(.system(size: 12, weight: .semibold))
-                if clock.duration != nil, dragged != nil || isHoveringLine {
-                    PlaybackTimes(clock: clock, dragged: dragged, isVisible: root.isWindowVisible)
-                } else {
-                    Text(verbatim: subtitle).font(.system(size: 12))
+                if let song {
+                    Text(verbatim: song.title).font(.system(size: 12, weight: .semibold))
+                    if song.clock.duration != nil, dragged != nil || isHoveringLine {
+                        PlaybackTimes(clock: song.clock, dragged: dragged, isVisible: root.isWindowVisible)
+                    } else {
+                        Text(verbatim: song.subtitle).font(.system(size: 12))
+                    }
                 }
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isLive { LiveBadge() }
-            PlayerButton(label: .more, symbol: "ellipsis", size: 14, action: player.actions.showMore)
+            if song?.isLive == true { LiveBadge() }
+            PlayerButton(label: .more, symbol: "ellipsis", size: 14, action: song == nil ? nil : player.actions.showMore)
         }
         .padding(.bottom, 2)
         .frame(maxHeight: .infinity)
         .overlay(alignment: .bottom) {
-            if !isLive {
+            if let song, !song.isLive {
+                let clock = song.clock
+                let canSeek = player.actions.seek != nil && clock.duration != nil
                 PlaybackLine(clock: clock, dragged: dragged, isThick: canSeek && (isHoveringLine || dragged != nil), isVisible: root.isWindowVisible && !root.isLyricsFullScreen)
                     .overlay { if canSeek { scrubber } }
                     .onHover { isHoveringLine = $0 }

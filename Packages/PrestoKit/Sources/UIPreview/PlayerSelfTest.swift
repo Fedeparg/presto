@@ -15,6 +15,7 @@ enum PlayerSelfTest {
         static let y: CGFloat = 780
         static let lineY: CGFloat = 799
         static let shuffle: CGFloat = 444, previous: CGFloat = 478, play: CGFloat = 512, next: CGFloat = 546, repeatMode: CGFloat = 580
+        static let artwork: CGFloat = 624, lyrics: CGFloat = 982
         static let queue: CGFloat = 1018, volume: CGFloat = 1090
         static let line: ClosedRange<CGFloat> = 607...955
         static let shiftWithQueue: CGFloat = -135
@@ -29,6 +30,7 @@ enum PlayerSelfTest {
         UIAutomation.isWindowVisible = true
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(900)
+        await empty()
         await rows()
         await transport()
         await scrubbing()
@@ -42,6 +44,44 @@ enum PlayerSelfTest {
     }
 
     // MARK: Pasos
+
+    /// Sin nada cargado la cápsula sigue ahí, pero nada de lo que depende de una canción responde.
+    private static func empty() async {
+        player.clear()
+        await SelfTest.pause(200)
+        SelfTest.shot("reproductor-vacio")
+        let log = player.log
+        for x in [Bar.shuffle, Bar.previous, Bar.play, Bar.next, Bar.repeatMode, Bar.artwork, Bar.lyrics, Bar.queue] {
+            SelfTest.click(x: x, y: Bar.y)
+            await SelfTest.pause(60)
+        }
+        await drag(from: CGPoint(x: Bar.line.lowerBound + 50, y: Bar.lineY), to: CGPoint(x: Bar.line.upperBound - 50, y: Bar.lineY)) {}
+        SelfTest.check("vacío: ni el transporte ni el progreso hacen nada", now == nil && player.log == log)
+        SelfTest.check("vacío: no se abren ni la letra ni la cola", !UIAutomation.isLyricsVisible && !UIAutomation.isLyricsFullScreen && !UIAutomation.isQueueVisible)
+        SelfTest.click(x: Bar.volume, y: Bar.y)
+        await SelfTest.pause(100)
+        SelfTest.shot("reproductor-vacio-volumen")
+        SelfTest.click(x: Bar.volume, y: Bar.y)
+        await SelfTest.pause(100)
+        // Se acaba la música con un panel abierto: se queda, se puede cerrar y ya no se vuelve a abrir.
+        for (x, isOpen) in [(Bar.lyrics, { UIAutomation.isLyricsVisible }), (Bar.queue, { UIAutomation.isQueueVisible })] {
+            model.nowPlaying = NowPlaying(id: "suelta", title: "Suelta", artist: "A", isPlaying: true, duration: 100)
+            await SelfTest.pause(100)
+            SelfTest.click(x: x, y: Bar.y)
+            await SelfTest.pause(200)
+            let wasOpen = isOpen()
+            player.clear()
+            await SelfTest.pause(200)
+            let stays = isOpen()
+            SelfTest.shot(x == Bar.lyrics ? "letra-sin-cancion" : "cola-sin-cancion")
+            SelfTest.click(x: x + Bar.shiftWithQueue, y: Bar.y)
+            await SelfTest.pause(200)
+            let closes = !isOpen()
+            SelfTest.click(x: x, y: Bar.y)
+            await SelfTest.pause(100)
+            SelfTest.check("al acabarse la música, el panel de \(x == Bar.lyrics ? "la letra" : "la cola") se queda, se cierra y no se reabre", wasOpen && stays && closes && !isOpen())
+        }
+    }
 
     private static func rows() async {
         SelfTest.click(x: 700, y: rowY(2))
