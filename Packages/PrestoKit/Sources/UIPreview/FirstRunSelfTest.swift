@@ -114,18 +114,22 @@ enum FirstRunSelfTest {
         await show(nil)
         preview.model.sync = .reading(.songs, completed: 1200, total: 3050)
         await SelfTest.pause(600)
-        let progress = AccessibleElement.find(in: SelfTest.window) { $0.value.contains("050") }
+        let progress = inWindow { $0.value.contains("050") }
         check("la primera sincronización se ve y se lee (\(progress.map(\.value)))", !progress.isEmpty)
         SelfTest.shot("primera-sincronizando")
         preview.model.sync = .paused
         await SelfTest.pause(600)
         SelfTest.shot("primera-sincronizacion-en-pausa")
         let before = preview.syncRetries
-        await press(retry)
+        let button = inWindow { $0.role == "AXButton" && (retry.contains($0.label) || retry.contains($0.title)) }.first
+        button?.press()
+        await SelfTest.pause(700)
         check("cortada, se puede reintentar", preview.syncRetries == before + 1)
+        let barTop = SelfTest.window.frame.maxY - (SelfTest.window.frame.height - SelfTest.window.contentLayoutRect.height)
+        check("el aviso está en la barra de herramientas y no tapa la página", button.map { $0.frame.minY >= barTop } == true)
         preview.model.sync = nil
         await SelfTest.pause(600)
-        check("al acabar, el aviso desaparece", AccessibleElement.find(in: SelfTest.window) { $0.value.contains("050") }.isEmpty && buttons().allSatisfy { !retry.contains($0.name) })
+        check("al acabar, el aviso desaparece", inWindow { $0.value.contains("050") || retry.contains($0.label) || retry.contains($0.title) }.isEmpty)
     }
 
     private static func largeText() async {
@@ -133,7 +137,8 @@ enum FirstRunSelfTest {
         UIAutomation.textSize = 200
         for step in [FirstRunStep.welcome, .permissionDenied, .noSession] {
             await show(step)
-            check("\(step.rawValue) al 200 % y en la ventana más pequeña: los botones siguen (\(buttons().map(\.name)))", buttons().count == step.buttonCount)
+            let visible = buttons().filter { SelfTest.window.frame.contains($0.element.frame) }
+            check("\(step.rawValue) al 200 % y en la ventana más pequeña: los botones se ven (\(visible.map(\.name)))", visible.count == step.buttonCount)
             SelfTest.shot("primera-\(step.rawValue)-200")
         }
         UIAutomation.textSize = 100
@@ -158,6 +163,18 @@ enum FirstRunSelfTest {
     }
 
     // MARK: Utilidades
+
+    /// En toda la ventana, barra de herramientas incluida: esa no está en su contenido.
+    private static func inWindow(_ matches: (AccessibleElement) -> Bool) -> [AccessibleElement] {
+        var found: [AccessibleElement] = []
+        func visit(_ element: AccessibleElement, _ depth: Int) {
+            guard depth < 60 else { return }
+            if matches(element) { found.append(element) }
+            for child in element.children { visit(child, depth + 1) }
+        }
+        if let frame = SelfTest.window.contentView?.superview { visit(AccessibleElement(object: frame), 0) }
+        return found
+    }
 
     private static func show(_ step: FirstRunStep?) async {
         preview.simulate(step)
