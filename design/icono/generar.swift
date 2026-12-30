@@ -1,6 +1,7 @@
 // Genera todo lo de esta carpeta: SVG por capas, documentos .icon, PNG y hojas de contactos.
 //
-//   swift design/icono/generar.swift            (desde la raíz del repositorio)
+//   swift design/icono/generar.swift            (desde la raíz del repositorio; las dos rondas)
+//   swift design/icono/generar.swift 2          (solo la ronda 2; con 1, solo la primera)
 //
 // No abre ninguna ventana. El cristal lo dibuja `ictool`, la herramienta de línea de órdenes que
 // viene dentro de Icon Composer (Xcode), así que lo que se ve en las hojas es el tratamiento real
@@ -187,6 +188,23 @@ struct Pareja {
     }
 }
 
+extension Pareja {
+    /// Racha horizontal detrás de la primera plica, centrada a la altura `y`. Las distancias se miden desde
+    /// el canto izquierdo de la plica; el extremo de atrás mide `punta` de grueso.
+    func racha(_ y: CGFloat, grueso g: CGFloat, desde a: CGFloat, hasta b: CGFloat, punta: CGFloat = 0.1,
+               radio: CGFloat = 0.05, arriba: Bool = false) -> Trazado {
+        let t = toques[0], w = plica / cos(inclinacion * .pi / 180)
+        func q(_ d: CGFloat, _ y: CGFloat) -> P { P(x: t.x - w + k * (t.y - y) - d, y: y) }
+        let yp = arriba ? y - (g - punta) / 2 : y   // la punta, centrada o a ras del canto superior
+        return poligono([
+            (q(b, yp + punta / 2), min(radio, punta / 2)), (q(b, yp - punta / 2), min(radio, punta / 2)),
+            (q(a, y - g / 2), radio), (q(a, y + g / 2), radio),
+        ])
+    }
+    /// Altura del centro de la barra `i` (solo con barras horizontales).
+    func alturaBarra(_ i: Int) -> CGFloat { -alto + barra / 2 + CGFloat(i) * (barra + hueco) }
+}
+
 // MARK: - Propuestas
 
 struct Color {
@@ -204,7 +222,7 @@ struct Capa {
     var formas: [Trazado]
     var claro: Color, oscuro: Color
     var mono: Color = Color(0xFFFFFF)
-    var opacidad: CGFloat = 1
+    var desvanece: (P, P)? = nil   // de opaco a transparente entre estos dos puntos
 }
 
 struct Propuesta {
@@ -215,7 +233,9 @@ struct Propuesta {
     var pequena: [Capa]? = nil    // versión para 16 píxeles, ya colocada en la rejilla
     var translucida = true        // el cristal aclara los glifos oscuros: en ellos se quita la transparencia
     var caja: CGFloat = 600       // lado de la caja en la que se encaja el glifo
-    var carpeta: String { String(format: "%02d-%@", numero, id) }
+    // La ronda 2 se numera 21, 22… y se enseña como 2.1, 2.2…
+    var etiqueta: String { numero > 20 ? "2.\(numero - 20)" : "\(numero)" }
+    var carpeta: String { numero > 20 ? "ronda-2/\(etiqueta)-\(id)" : String(format: "%02d-%@", numero, id) }
 }
 
 /// Escala el glifo y lo centra a medio camino entre su caja y su centro de masas (centrado óptico).
@@ -235,7 +255,9 @@ func encajar(_ capas: [Capa], _ lado: CGFloat) -> [Capa] {
     let centro = P(x: b.midX * 0.6 + sx / n * 0.4, y: b.midY * 0.75 + sy / n * 0.25)
     return capas.map { c in
         var c = c
-        c.formas = c.formas.map { $0.transformado { ($0 - centro) * e + P(x: 512, y: 512) } }
+        func f(_ p: P) -> P { (p - centro) * e + P(x: 512, y: 512) }
+        c.formas = c.formas.map { $0.transformado(f) }
+        c.desvanece = c.desvanece.map { (f($0.0), f($0.1)) }
         return c
     }
 }
@@ -259,6 +281,27 @@ func parejaPixel(rx: CGFloat = 1.25, ry: CGFloat = 1.05, giro: CGFloat = 0, sepa
 
 func glifo(_ p: Pareja, _ claro: UInt32, _ oscuro: UInt32) -> [Capa] {
     [Capa(nombre: "glifo", formas: [p.marco] + p.cabezas.map(\.trazado), claro: Color(claro), oscuro: Color(oscuro))]
+}
+
+/// Una semicorchea cuyas barras se cierran en la panza de una «P». `cortes` son ranuras que entran desde
+/// la izquierda: altura del centro, grueso y profundidad.
+func conPanza(_ p: Pareja, _ largo: CGFloat, cortes: [(CGFloat, CGFloat, CGFloat)] = []) -> [Capa] {
+    let t = p.toques[0], w = p.plica / cos(p.inclinacion * .pi / 180), alto = 2 * p.barra + p.hueco
+    var muescas: [(P, CGFloat)] = []
+    for (y, g, l) in cortes {   // de abajo arriba
+        func q(_ d: CGFloat, _ y: CGFloat) -> P { P(x: t.x - w + p.k * (t.y - y) + d, y: y) }
+        muescas += [(q(0, y + g / 2), 0.02), (q(l, y + g / 2), 0.02), (q(l, y - g / 2), 0.02), (q(0, y - g / 2), 0.02)]
+    }
+    var r = poligono([(P(x: t.x - w, y: t.y), 0)] + muescas + [
+        (p.enPlica(t, -w, 0), p.esquina), (p.enPlica(t, largo, 0), alto / 2),
+        (p.enPlica(t, largo, alto), alto / 2), (p.enPlica(t, 0, alto), 0.03), (t, 0),
+    ])
+    r.tramos += poligono([
+        (p.enPlica(t, 0, p.barra), 0.03), (p.enPlica(t, 0, p.barra + p.hueco), 0.03),
+        (p.enPlica(t, largo - p.barra, p.barra + p.hueco), p.hueco / 2),
+        (p.enPlica(t, largo - p.barra, p.barra), p.hueco / 2),
+    ]).tramos
+    return [Capa(nombre: "glifo", formas: [r, p.cabezas[0].trazado], claro: Color(0xFFFFFF), oscuro: Color(0x5FE9D0))]
 }
 
 let propuestas: [Propuesta] = {
@@ -346,19 +389,6 @@ let propuestas: [Propuesta] = {
         translucida: false, caja: 610))
 
     // 8. Alternativa: una sola semicorchea cuyas barras se cierran en la panza de una «P».
-    func conPanza(_ p: Pareja, _ largo: CGFloat) -> [Capa] {
-        let t = p.toques[0], w = p.plica / cos(p.inclinacion * .pi / 180), alto = 2 * p.barra + p.hueco
-        var r = poligono([
-            (P(x: t.x - w, y: t.y), 0), (p.enPlica(t, -w, 0), p.esquina), (p.enPlica(t, largo, 0), alto / 2),
-            (p.enPlica(t, largo, alto), alto / 2), (p.enPlica(t, 0, alto), 0.03), (t, 0),
-        ])
-        r.tramos += poligono([
-            (p.enPlica(t, 0, p.barra), 0.03), (p.enPlica(t, 0, p.barra + p.hueco), 0.03),
-            (p.enPlica(t, largo - p.barra, p.barra + p.hueco), p.hueco / 2),
-            (p.enPlica(t, largo - p.barra, p.barra), p.hueco / 2),
-        ]).tramos
-        return [Capa(nombre: "glifo", formas: [r, p.cabezas[0].trazado], claro: Color(0xFFFFFF), oscuro: Color(0x5FE9D0))]
-    }
     let pe = Pareja(rx: 0.74, ry: 0.54, giro: 20, separacion: 2, subida: 0, alto: 3.4, plica: 0.46,
                     barra: 0.5, hueco: 0.52, inclinacion: 10, esquina: 0.08)
     lista.append(Propuesta(
@@ -376,6 +406,112 @@ let propuestas: [Propuesta] = {
     }
 }()
 
+// MARK: - Ronda 2: la «P» con estela
+
+struct Paleta {
+    var nombre: String
+    var fondoClaro: (Color, Color), fondoOscuro: (Color, Color)
+    var glifo: (Color, Color), estela: (Color, Color)   // (clara, oscura)
+    var translucida = true
+}
+/// Los fondos y el glifo son los de la primera ronda.
+func paleta(_ nombre: String, como n: Int, estela: (UInt32, UInt32), glifo: (UInt32, UInt32)? = nil) -> Paleta {
+    let p = propuestas[n - 1], g = p.capas.first { $0.nombre == "glifo" }
+    return Paleta(nombre: nombre, fondoClaro: p.fondoClaro, fondoOscuro: p.fondoOscuro,
+                  glifo: glifo.map { (Color($0.0), Color($0.1)) } ?? (g!.claro, g!.oscuro),
+                  estela: (Color(estela.0), Color(estela.1)), translucida: p.translucida)
+}
+let turquesa = paleta("Turquesa", como: 8, estela: (0xA6F7E4, 0x2C9C8B))
+let naranja = paleta("Naranja", como: 3, estela: (0xFFDD94, 0xD9711F))
+let paletas = [
+    turquesa, naranja,
+    paleta("Amarillo", como: 2, estela: (0xA56300, 0xB5860F)),
+    paleta("Celeste", como: 4, estela: (0x1B6FB3, 0x2F86B5)),
+    paleta("Violeta", como: 5, estela: (0xFFC93C, 0xFFC145), glifo: (0xFFFFFF, 0xCFC8FF)),
+    paleta("Lima", como: 7, estela: (0x4C7F12, 0x6E9A1E)),
+]
+
+extension Propuesta {
+    func con(_ c: Paleta) -> Propuesta {
+        func pintar(_ capas: [Capa]) -> [Capa] {
+            capas.map { k in
+                var k = k
+                (k.claro, k.oscuro) = k.nombre == "estela" ? c.estela : c.glifo
+                k.mono = k.nombre == "estela" ? Color(0xB8B8B8) : Color(0xFFFFFF)
+                return k
+            }
+        }
+        var p = self
+        p.fondoClaro = c.fondoClaro; p.fondoOscuro = c.fondoOscuro; p.translucida = c.translucida
+        p.capas = pintar(p.capas); p.pequena = p.pequena.map(pintar)
+        return p
+    }
+}
+
+let ronda2: [Propuesta] = {
+    func pe(_ grados: CGFloat, plica: CGFloat = 0.46, barra: CGFloat = 0.5, hueco: CGFloat = 0.52) -> Pareja {
+        Pareja(rx: 0.74, ry: 0.54, giro: 20, separacion: 2, subida: 0, alto: 3.4, plica: plica,
+               barra: barra, hueco: hueco, inclinacion: grados, esquina: 0.08)
+    }
+    func capas(_ p: Pareja, _ largo: CGFloat, _ estela: [Trazado], cortes: [(CGFloat, CGFloat, CGFloat)] = [],
+               desvanece: (P, P)? = nil) -> [Capa] {
+        let g = conPanza(p, largo, cortes: cortes)
+        guard !estela.isEmpty else { return g }
+        return [Capa(nombre: "estela", formas: estela, claro: Color(0), oscuro: Color(0), desvanece: desvanece)] + g
+    }
+    // A 16 píxeles la estela no cabe: se funde con la plica y la «P» parece una «F». Todas usan la «P» sola.
+    let pequena = enRejilla(conPanza(parejaPixel(rx: 1.4, ry: 1.05, giro: 12, inclinacion: 6), 3.4), x: 5.7, y: 10.95)
+
+    var l: [Propuesta] = []
+    func nueva(_ id: String, _ nombre: String, _ lema: String, _ c: [Capa], caja: CGFloat) {
+        l.append(Propuesta(numero: 21 + l.count, id: id, nombre: nombre, lema: lema, fondoClaro: turquesa.fondoClaro,
+                           fondoOscuro: turquesa.fondoOscuro, capas: encajar(c, caja), pequena: pequena).con(turquesa))
+    }
+
+    let a = pe(14)
+    nueva("dos-cunas", "Dos cuñas", "Las dos barras siguen por detrás de la plica",
+          capas(a, 1.75, [a.racha(a.alturaBarra(0), grueso: 0.5, desde: 0.2, hasta: 1.75, punta: 0.14),
+                          a.racha(a.alturaBarra(1), grueso: 0.5, desde: 0.2, hasta: 1.2, punta: 0.14)]),
+          caja: 660)
+
+    let b = pe(10)
+    nueva("insinuada", "Insinuada", "Muy contenida: dos puntas que asoman",
+          [Capa(nombre: "glifo", formas: conPanza(b, 1.75)[0].formas
+                + [b.racha(b.alturaBarra(0), grueso: 0.5, desde: -0.2, hasta: 0.66, punta: 0.1, arriba: true),
+                   b.racha(b.alturaBarra(1), grueso: 0.5, desde: -0.2, hasta: 0.44, punta: 0.1, arriba: true)],
+                claro: Color(0), oscuro: Color(0))],
+          caja: 620)
+
+    let c = pe(14, plica: 0.6, barra: 0.76, hueco: 0.4)
+    nueva("cortes", "Cortes", "Una raya de carreras tallada en cada barra",
+          capas(c, 1.95, [], cortes: [(c.alturaBarra(1), 0.14, 1.35), (c.alturaBarra(0), 0.14, 1.75)]), caja: 620)
+
+    let d = pe(16)
+    let y0 = d.alturaBarra(0), y1 = d.alturaBarra(1)
+    nueva("desvanecida", "Desvanecida", "Las barras se pierden hacia atrás",
+          capas(d, 1.75, [d.racha(y0, grueso: 0.5, desde: 0, hasta: 2.5, punta: 0.5, radio: 0),
+                          d.racha(y1, grueso: 0.5, desde: 0, hasta: 2.5, punta: 0.5, radio: 0)],
+                desvanece: (P(x: 1.1, y: 0), P(x: -1.35, y: 0))),
+          caja: 720)
+
+    let e = pe(22)
+    nueva("a-la-carrera", "A la carrera", "La más expresiva: tres rachas y muy echada",
+          capas(e, 1.75, [e.racha(e.alturaBarra(0), grueso: 0.4, desde: 0.2, hasta: 2.5, punta: 0.08),
+                          e.racha(e.alturaBarra(1), grueso: 0.4, desde: 0.2, hasta: 1.9, punta: 0.08),
+                          e.racha(-1.05, grueso: 0.4, desde: 0.2, hasta: 1.3, punta: 0.08)]),
+          caja: 720)
+
+    let g = pe(14)
+    nueva("haz", "Haz", "Una sola estela ancha, del alto de la panza",
+          capas(g, 1.75, [g.racha((g.alturaBarra(0) + g.alturaBarra(1)) / 2, grueso: 1.52, desde: 0, hasta: 2.6, punta: 0.1, radio: 0)],
+                desvanece: (P(x: 1.2, y: 0), P(x: -1.5, y: 0))),
+          caja: 720)
+    return l
+}()
+
+let rondas = Set(CommandLine.arguments.dropFirst().compactMap(Int.init)).isEmpty
+    ? [1, 2] : Set(CommandLine.arguments.dropFirst().compactMap(Int.init))
+
 // MARK: - Escritura
 
 let raiz = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -385,7 +521,12 @@ func escribir(_ texto: String, _ ruta: String) {
     try! fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
     try! texto.write(to: u, atomically: true, encoding: .utf8)
 }
-for d in ["svg", "icon", "png"] { try? fm.removeItem(at: raiz.appendingPathComponent(d)) }
+for d in ["svg", "icon", "png"] {
+    let u = raiz.appendingPathComponent(d)
+    for n in (try? fm.contentsOfDirectory(atPath: u.path)) ?? [] where rondas.contains(n == "ronda-2" ? 2 : 1) {
+        try? fm.removeItem(at: u.appendingPathComponent(n))
+    }
+}
 
 enum Aspecto { case claro, oscuro, mono }
 
@@ -407,7 +548,20 @@ func svg(_ capas: [Capa], fondo: (Color, Color)?, _ a: Aspecto) -> String {
     }
     for c in capas {
         let color = switch a { case .claro: c.claro; case .oscuro: c.oscuro; case .mono: Color(0) }
-        s += "  <g id=\"\(c.nombre)\" fill=\"\(color.svg)\" fill-rule=\"evenodd\">\n"
+        var relleno = color.svg
+        if let (de, hasta) = c.desvanece {
+            relleno = "url(#desvanecido)"
+            s += """
+              <defs>
+                <linearGradient id="desvanecido" gradientUnits="userSpaceOnUse" x1="\(Int(de.x))" y1="\(Int(de.y))" x2="\(Int(hasta.x))" y2="\(Int(hasta.y))">
+                  <stop offset="0" stop-color="\(color.svg)"/>
+                  <stop offset="1" stop-color="\(color.svg)" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+
+            """
+        }
+        s += "  <g id=\"\(c.nombre)\" fill=\"\(relleno)\" fill-rule=\"evenodd\">\n"
         for f in c.formas { s += "    <path d=\"\(f.svg)\"/>\n" }
         s += "  </g>\n"
     }
@@ -420,24 +574,39 @@ func documento(_ p: Propuesta, _ capas: [Capa], _ ruta: String) {
     var grupos: [String] = []
     for (i, c) in capas.enumerated().reversed() {   // en el .icon, el primero es el de delante
         let archivo = "\(i + 1)-\(c.nombre).svg"
-        escribir(svg([c], fondo: nil, .claro), ruta + "/Assets/" + archivo)
+        var lisa = c
+        lisa.desvanece = nil   // el degradado lo pone el documento
+        escribir(svg([lisa], fondo: nil, .claro), ruta + "/Assets/" + archivo)
+        // En lo que se desvanece, el brillo del borde y la sombra delatarían el final de la forma.
+        let vidrio = p.translucida && c.desvanece == nil
+        /// Color liso o, en las capas que se desvanecen, degradado de opaco a transparente.
+        func relleno(_ k: Color) -> String {
+            guard let (de, hasta) = c.desvanece else { return "{ \"solid\" : \"\(k.icono)\" }" }
+            // Icon Composer mide la orientación sobre la caja de la capa, no sobre el lienzo.
+            let u = CGMutablePath(); c.formas.forEach { u.addPath($0.cg) }
+            let caja = u.boundingBoxOfPath
+            func x(_ p: P) -> String { String(format: "%.4f", (p.x - caja.minX) / caja.width) }
+            let nada = k.icono.replacingOccurrences(of: ",1.00000", with: ",0.00000")
+            return "{ \"linear-gradient\" : [ \"\(k.icono)\", \"\(nada)\" ], \"orientation\" : { "
+                + "\"start\" : { \"x\" : \(x(de)), \"y\" : 0.5 }, \"stop\" : { \"x\" : \(x(hasta)), \"y\" : 0.5 } } }"
+        }
         grupos.append("""
             {
               "layers" : [
                 {
                   "fill-specializations" : [
-                    { "value" : { "solid" : "\(c.claro.icono)" } },
-                    { "appearance" : "dark", "value" : { "solid" : "\(c.oscuro.icono)" } },
-                    { "appearance" : "tinted", "value" : { "solid" : "\(c.mono.icono)" } }
+                    { "value" : \(relleno(c.claro)) },
+                    { "appearance" : "dark", "value" : \(relleno(c.oscuro)) },
+                    { "appearance" : "tinted", "value" : \(relleno(c.mono)) }
                   ],
                   "image-name" : "\(archivo)",
                   "name" : "\(c.nombre)"
                 }
               ],
               "name" : "\(c.nombre)",
-              "shadow" : { "kind" : "neutral", "opacity" : 0.4 },
-              "specular" : \(p.translucida),
-              "translucency" : { "enabled" : \(p.translucida), "value" : 0.25 }
+              "shadow" : { "kind" : "neutral", "opacity" : \(c.desvanece == nil ? 0.4 : 0) },
+              "specular" : \(vidrio),
+              "translucency" : { "enabled" : \(vidrio), "value" : 0.25 }
             }
         """)
     }
@@ -564,7 +733,8 @@ struct Dibujos {
 }
 var dibujos: [Int: Dibujos] = [:]
 
-for p in propuestas {
+/// Escribe los SVG y el .icon de una propuesta y dibuja todas sus apariencias y tamaños.
+func preparar(_ p: Propuesta) {
     let base = "svg/\(p.carpeta)/"
     escribir(svg(p.capas, fondo: p.fondoClaro, .claro), base + "claro.svg")
     escribir(svg(p.capas, fondo: p.fondoOscuro, .oscuro), base + "oscuro.svg")
@@ -594,8 +764,10 @@ for p in propuestas {
         nota += "; simplificada: \(separacion(d.peq[16]!)) %"
     }
     dibujos[p.numero] = d
-    print("✓ \(p.numero) \(p.nombre): \(nota)")
+    print("✓ \(p.etiqueta) \(p.nombre): \(nota)")
 }
+
+if rondas.contains(1) { propuestas.forEach(preparar) }
 
 // MARK: - Hojas de contactos
 
@@ -697,7 +869,7 @@ func hojaPropuestas() {
     h.guardar("propuestas.png")
 }
 
-func hojaTamanos() {
+func hojaTamanos(_ propuestas: [Propuesta], _ archivo: String) {
     let fila: CGFloat = 560
     let h = Hoja(2400, Int(170 + fila * CGFloat(propuestas.count)))
     h.caja(CGRect(x: 0, y: 0, width: h.w, height: h.h), Color(0xF3F4F6).cg)
@@ -705,7 +877,7 @@ func hojaTamanos() {
     for (n, p) in propuestas.enumerated() {
         let y = 150 + CGFloat(n) * fila, d = dibujos[p.numero]!
         h.caja(CGRect(x: 1200, y: y, width: 1200, height: fila), Color(0x26282C).cg)
-        h.texto("\(p.numero). \(p.nombre)", 60, y + 60, 44, .bold, tinta)
+        h.texto("\(p.etiqueta). \(p.nombre)", 60, y + 60, 44, .bold, tinta)
         for (oscuro, x0) in [(false, CGFloat(60)), (true, 1240)] {
             var x = x0
             for t in tamanos {
@@ -717,10 +889,11 @@ func hojaTamanos() {
             } }
         }
     }
-    h.guardar("tamanos.png")
+    h.guardar(archivo)
 }
 
-func hojaContexto(_ elegidas: [Int]) {
+/// Cada elegida es una propuesta y sus dibujos.
+func hojaContexto(_ elegidas: [(Propuesta, Dibujos)], _ archivo: String) {
     let alto: CGFloat = 1040
     let h = Hoja(2400, Int(alto * 2))
     let grises: [[UInt32]] = [[0xB9BEC6, 0x9AA1AB, 0xD3D7DC, 0x868D97], [0x5C626B, 0x747B85, 0x474C54, 0x666C76]]
@@ -732,22 +905,24 @@ func hojaContexto(_ elegidas: [Int]) {
         // Barra de menús con el glifo de un solo color.
         h.caja(CGRect(x: 0, y: y, width: 2400, height: 96), CGColor(gray: oscuro ? 0 : 1, alpha: oscuro ? 0.35 : 0.45))
         h.texto(oscuro ? "Fondo oscuro" : "Fondo claro", 60, y + 66, 48, .bold, t)
-        h.texto("En la barra de menús:", 1500, y + 64, 40, .medium, t)
-        for (i, n) in elegidas.enumerated() {
-            let p = propuestas[n - 1]
+        let xMenu = 2370 - CGFloat(elegidas.count) * 130
+        h.texto("En la barra de menús:", xMenu - 480, y + 64, 40, .medium, t)
+        for (i, (p, _)) in elegidas.enumerated() {
             h.c.saveGState()
-            h.c.translateBy(x: 1980 + CGFloat(i) * 130, y: y + 8); h.c.scaleBy(x: 80 / 1024, y: 80 / 1024)
+            h.c.translateBy(x: xMenu + CGFloat(i) * 130, y: y + 8); h.c.scaleBy(x: 80 / 1024, y: 80 / 1024)
             h.c.translateBy(x: 512, y: 512); h.c.scaleBy(x: 1.45, y: 1.45); h.c.translateBy(x: -512, y: -512)
             h.c.setFillColor(t)
-            for q in p.pequena ?? p.capas { for s in q.formas { h.c.addPath(s.cg); h.c.fillPath(using: .evenOdd) } }
+            // En la ronda 2 cabe el dibujo entero, salvo que la estela se desvanezca.
+            let entero = p.numero > 20 && !p.capas.contains { $0.desvanece != nil }
+            for q in entero ? p.capas : p.pequena ?? p.capas { for s in q.formas { h.c.addPath(s.cg); h.c.fillPath(using: .evenOdd) } }
             h.c.restoreGState()
         }
         // Las elegidas en grande.
         let s: CGFloat = 400
-        for (i, n) in elegidas.enumerated() {
-            let cx = 1200 + (CGFloat(i) - CGFloat(elegidas.count - 1) / 2) * 640, d = dibujos[n]!
+        for (i, (p, d)) in elegidas.enumerated() {
+            let cx = 1200 + (CGFloat(i) - CGFloat(elegidas.count - 1) / 2) * (elegidas.count > 3 ? 560 : 640)
             h.imagen(oscuro ? d.oscuro : d.claro, CGRect(x: cx - s / 2, y: y + 160, width: s, height: s))
-            h.texto("\(n). \(propuestas[n - 1].nombre)", cx, y + 630, 50, .semibold, t, centrado: true)
+            h.texto("\(p.etiqueta). \(p.nombre)", cx, y + 630, 50, .semibold, t, centrado: true)
         }
         // El Dock: las elegidas entre vecinos grises.
         let ic: CGFloat = 176, paso: CGFloat = 206
@@ -758,46 +933,117 @@ func hojaContexto(_ elegidas: [Int]) {
         for k in 0..<total {
             let r = CGRect(x: dx + 30 + CGFloat(k) * paso, y: dy + 30, width: ic, height: ic)
             if k >= 2, k % 2 == 0, (k - 2) / 2 < elegidas.count {
-                let d = dibujos[elegidas[(k - 2) / 2]]!
+                let d = elegidas[(k - 2) / 2].1
                 h.imagen(oscuro ? d.oscuro : d.claro, r)
             } else {
                 h.caja(r, Color(grises[f][g % 4]).cg, radio: ic * 0.26); g += 1
             }
         }
     }
-    h.guardar("en-contexto.png")
+    h.guardar(archivo)
 }
 
-/// La misma forma con las demás familias de color: forma y color se pueden elegir por separado.
-func hojaPaletas(_ n: Int) {
-    let base = propuestas[n - 1]
-    let nombres = [2: "Amarillo", 3: "Naranja", 4: "Celeste", 5: "Violeta", 7: "Lima", 8: "Turquesa"]
+/// Una misma forma en varias familias de color: forma y color se pueden elegir por separado.
+func hojaPaletas(_ nombre: String, _ variantes: [(color: String, nota: String, p: Propuesta)], _ carpeta: String, _ archivo: String) {
     let h = Hoja(2400, 1880)
     h.caja(CGRect(x: 0, y: 0, width: h.w, height: h.h), Color(0xE4E6EA).cg)
-    h.texto("\(base.nombre), en otros colores", 60, 115, 84, .bold, tinta)
+    h.texto("\(nombre), en otros colores", 60, 115, 84, .bold, tinta)
     h.texto("La forma y el color se pueden elegir por separado", 60, 180, 44, .regular, gris)
-    for (i, k) in nombres.keys.sorted().enumerated() {
-        let q = propuestas[k - 1], x = 50 + CGFloat(i % 3) * 775, y = 230 + CGFloat(i / 3) * 810
-        var p = base
-        p.fondoClaro = q.fondoClaro; p.fondoOscuro = q.fondoOscuro; p.translucida = q.translucida
-        let g = q.capas.first { $0.nombre == "glifo" }
-        p.capas = p.capas.map { var c = $0; c.claro = g?.claro ?? Color(0xFFFFFF); c.oscuro = g?.oscuro ?? Color(0xFFC145); return c }
-        let ruta = "png/paletas/\(k).icon"
-        documento(p, p.capas, ruta)
-        let a = dibujar(ruta, "Default", 1024, "png/paletas/\(k)-claro.png"), b = dibujar(ruta, "Dark", 1024, "png/paletas/\(k)-oscuro.png")
+    for (i, v) in variantes.enumerated() {
+        let x = 50 + CGFloat(i % 3) * 775, y = 230 + CGFloat(i / 3) * 810
+        let ruta = "\(carpeta)/\(v.color.lowercased())"
+        documento(v.p, v.p.capas, ruta + ".icon")
+        let a = dibujar(ruta + ".icon", "Default", 1024, ruta + "-claro.png"), b = dibujar(ruta + ".icon", "Dark", 1024, ruta + "-oscuro.png")
         h.caja(CGRect(x: x, y: y, width: 750, height: 780), blanco, radio: 44)
         h.imagen(a, CGRect(x: x + 40, y: y + 40, width: 440, height: 440))
         h.imagen(b, CGRect(x: x + 500, y: y + 270, width: 210, height: 210))
         h.imagen(reducir(a, 128), CGRect(x: x + 50, y: y + 515, width: 128, height: 128))
         h.imagen(reducir(a, 64), CGRect(x: x + 210, y: y + 547, width: 64, height: 64))
         h.imagen(reducir(a, 32), CGRect(x: x + 306, y: y + 563, width: 32, height: 32))
-        let ancho = h.texto(nombres[k]!, x + 40, y + 730, 52, .bold, tinta)
-        h.texto(k == n ? "el de la propuesta" : "como la \(k)", x + 64 + ancho, y + 730, 36, .regular, gris)
+        let ancho = h.texto(v.color, x + 40, y + 730, 52, .bold, tinta)
+        h.texto(v.nota, x + 64 + ancho, y + 730, 36, .regular, gris)
     }
-    h.guardar("paletas.png")
+    h.guardar(archivo)
 }
 
-hojaPropuestas()
-hojaTamanos()
-hojaPaletas(2)
-hojaContexto([2, 3, 4])
+if rondas.contains(1) {
+    hojaPropuestas()
+    hojaTamanos(propuestas, "tamanos.png")
+    let nombres = [2: "Amarillo", 3: "Naranja", 4: "Celeste", 5: "Violeta", 7: "Lima", 8: "Turquesa"]
+    hojaPaletas("Cursiva", nombres.keys.sorted().map { k in
+        let q = propuestas[k - 1], g = q.capas.first { $0.nombre == "glifo" }
+        var p = propuestas[1]
+        p.fondoClaro = q.fondoClaro; p.fondoOscuro = q.fondoOscuro; p.translucida = q.translucida
+        p.capas = p.capas.map { var c = $0; c.claro = g?.claro ?? Color(0xFFFFFF); c.oscuro = g?.oscuro ?? Color(0xFFC145); return c }
+        return (nombres[k]!, k == 2 ? "el de la propuesta" : "como la \(k)", p)
+    }, "png/paletas", "paletas.png")
+    hojaContexto([2, 3, 4].map { (propuestas[$0 - 1], dibujos[$0]!) }, "en-contexto.png")
+}
+
+// MARK: - Hojas de la ronda 2
+
+/// La versión naranja de una variante, clara y oscura.
+func prepararNaranja(_ p: Propuesta) -> (Propuesta, Dibujos) {
+    let q = p.con(naranja), ic = "icon/\(p.carpeta)-naranja.icon", pn = "png/\(p.carpeta)/naranja-"
+    escribir(svg(q.capas, fondo: q.fondoClaro, .claro), "svg/\(p.carpeta)/naranja-claro.svg")
+    escribir(svg(q.capas, fondo: q.fondoOscuro, .oscuro), "svg/\(p.carpeta)/naranja-oscuro.svg")
+    documento(q, q.capas, ic)
+    var d = dibujos[p.numero]!
+    d.claro = dibujar(ic, "Default", 1024, pn + "claro-1024.png")
+    d.oscuro = dibujar(ic, "Dark", 1024, pn + "oscuro-1024.png")
+    return (q, d)
+}
+
+func hojaRonda2(_ naranjas: [Int: (Propuesta, Dibujos)]) {
+    let cw: CGFloat = 1130, ch: CGFloat = 1470, cab: CGFloat = 230, sep: CGFloat = 40
+    let h = Hoja(2400, Int(cab + 3 * (ch + sep) + 30))
+    h.caja(CGRect(x: 0, y: 0, width: h.w, height: h.h), Color(0xE4E6EA).cg)
+    h.texto("Ronda 2: la «P» con estela", 60, 115, 84, .bold, tinta)
+    h.texto("La nota que es una «P» (8) con el rastro de velocidad (3)", 60, 180, 44, .regular, gris)
+    for (n, p) in ronda2.enumerated() {
+        let x = 50 + CGFloat(n % 2) * (cw + sep), y = cab + CGFloat(n / 2) * (ch + sep)
+        let d = dibujos[p.numero]!, o = naranjas[p.numero]!.1
+        h.caja(CGRect(x: x, y: y, width: cw, height: ch), blanco, radio: 44)
+        h.caja(CGRect(x: x + 40, y: y + 38, width: 120, height: 84), tinta, radio: 42)
+        h.texto(p.etiqueta, x + 100, y + 97, 50, .bold, blanco, centrado: true)
+        h.texto(p.nombre, x + 184, y + 82, 56, .bold, tinta)
+        h.texto(p.lema, x + 184, y + 130, 36, .regular, gris)
+        for (i, img) in [d.claro, o.claro].enumerated() {
+            h.imagen(img, CGRect(x: x + 40 + CGFloat(i) * 545, y: y + 172, width: 505, height: 505))
+        }
+        for (i, (img, et)) in [(d.oscuro, "Oscura"), (o.oscuro, "Oscura"), (d.tintado, "Tintada")].enumerated() {
+            let ix = x + 40 + CGFloat(i) * 360
+            h.imagen(img, CGRect(x: ix, y: y + 717, width: 330, height: 330))
+            h.texto(et, ix + 165, y + 1097, 36, .medium, gris, centrado: true)
+        }
+        h.caja(CGRect(x: x + 40, y: y + 1140, width: cw - 80, height: 290), Color(0xF3F4F6).cg, radio: 28)
+        var ix = x + 64
+        for t in [128, 64, 32, 16] {
+            miniatura(h, d.tam[t]!, t, ix, y + 1262 - CGFloat(t) / 2)
+            h.texto("\(t)", ix + CGFloat(t) / 2, y + 1396, 32, .medium, gris, centrado: true)
+            ix += CGFloat(t) + 36
+        }
+        for (i, (img, t, a, b)) in [(d.tam[32]!, 32, "32", "ampliado"), (d.tam[16]!, 16, "16", "ampliado"),
+                                    (d.peq[16]!, 16, "16", "simplificada")].enumerated() {
+            let bx = x + 490 + CGFloat(i) * 200
+            miniatura(h, img, t, bx, y + 1160, escala: 192 / CGFloat(t))
+            h.texto(a, bx + 96, y + 1374, 32, .semibold, gris, centrado: true)
+            h.texto(b, bx + 96, y + 1410, 32, .medium, gris, centrado: true)
+        }
+    }
+    h.guardar("ronda-2-propuestas.png")
+}
+
+if rondas.contains(2) {
+    ronda2.forEach(preparar)
+    let naranjas = Dictionary(uniqueKeysWithValues: ronda2.map { ($0.numero, prepararNaranja($0)) })
+    hojaRonda2(naranjas)
+    hojaTamanos(ronda2, "ronda-2-tamanos.png")
+    let favorita = ronda2[0]
+    hojaPaletas("\(favorita.etiqueta) \(favorita.nombre)", paletas.map { ($0.nombre, "", favorita.con($0)) },
+                "png/ronda-2/paletas", "ronda-2-paletas.png")
+    // La Cursiva de la primera ronda, como referencia.
+    if dibujos[2] == nil { preparar(propuestas[1]) }
+    hojaContexto([(ronda2[0], dibujos[21]!), (ronda2[2], dibujos[23]!), naranjas[24]!, (propuestas[1], dibujos[2]!)],
+                 "ronda-2-en-contexto.png")
+}
