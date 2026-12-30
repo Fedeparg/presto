@@ -121,8 +121,11 @@ struct MiniPlayerTransport: View {
 
 /// Por dónde va la canción. Es lo único que se repinta mientras suena, una vez por segundo.
 /// El salto se envía al soltar.
+///
+/// No recibe el modelo de la ventana: SwiftUI retiene los cierres del deslizador después de cerrarla.
 struct MiniPlayerProgress: View {
-    let model: MiniPlayerModel
+    let player: PlayerBarModel
+    let isVisible: Bool
     let clock: PlaybackClock
     let showsTimes: Bool
     let focus: MiniPlayerFocus
@@ -130,9 +133,8 @@ struct MiniPlayerProgress: View {
     @State private var scrub = SliderScrub()
 
     var body: some View {
-        let player = model.player
         let canSeek = player.actions.seek != nil && clock.duration != nil
-        TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: model.host.isWindowVisible && scrub.dragged == nil)) { context in
+        TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: isVisible && scrub.dragged == nil)) { context in
             let _ = BodyCount.add("MiniPlayerProgress")
             // Con el reloj parado la última fecha puede ser antigua.
             let date = max(context.date, clock.date)
@@ -162,7 +164,7 @@ struct MiniPlayerProgress: View {
     }
 
     private func seek(to fraction: Double?) {
-        if let fraction { model.player.seek(to: fraction) }
+        if let fraction { player.seek(to: fraction) }
     }
 }
 
@@ -173,7 +175,7 @@ struct MiniPlayerVolume: View {
 
     var body: some View {
         let player = model.player
-        if player.canChangeVolume, let volume = player.volume {
+        if let volume = player.volume {
             let _ = BodyCount.add("MiniPlayerVolume")
             HStack(spacing: 2) {
                 if model.isVolumeExpanded {
@@ -225,15 +227,16 @@ struct MiniPlayerMore: View {
     var body: some View {
         let _ = BodyCount.add("MiniPlayerMore")
         let player = model.player
+        let extra = MiniPlayerContents(layout: layout, player: player).menuControls
         Menu {
             Button((hidesArtwork ? L10n.showLargeArtwork : .hideLargeArtwork).text) { hidesArtwork.toggle() }
             Divider()
-            if layout == .compact {
+            if !extra.isEmpty {
                 ForEach([MiniPlayerPanel.lyrics, .queue], id: \.self) { panel in
                     Toggle(panel.title.text, isOn: Binding { model.panel == panel } set: { _ in model.toggle(panel) })
                         .disabled(!model.canToggle(panel))
                 }
-                if player.canChangeVolume {
+                if extra.contains(.volume) {
                     Button(L10n.volumeUp.text) { player.changeVolume(steps: 1) }
                     Button(L10n.volumeDown.text) { player.changeVolume(steps: -1) }
                 }

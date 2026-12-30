@@ -100,11 +100,13 @@ private struct MiniPlayerArtwork: View {
     }
 
     private func controls(_ now: NowPlaying?) -> some View {
-        GlassEffectContainer {
+        let controls = MiniPlayerContents(layout: .artwork, player: model.player).controls
+        return GlassEffectContainer {
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(spacing: 2) {
-                    MiniPlayerVolume(model: model, focus: $focus)
-                    ForEach([MiniPlayerPanel.lyrics, .queue], id: \.self) { MiniPlayerPanelButton(model: model, panel: $0, focus: $focus) }
+                    if controls.contains(.volume) { MiniPlayerVolume(model: model, focus: $focus) }
+                    if controls.contains(.lyrics) { MiniPlayerPanelButton(model: model, panel: .lyrics, focus: $focus) }
+                    if controls.contains(.queue) { MiniPlayerPanelButton(model: model, panel: .queue, focus: $focus) }
                     MiniPlayerMore(model: model, layout: .artwork, focus: $focus)
                 }
                 .padding(.horizontal, 6)
@@ -113,7 +115,7 @@ private struct MiniPlayerArtwork: View {
                 Spacer(minLength: 8)
                 VStack(spacing: 4) {
                     MiniPlayerText(now: now, alignment: .center)
-                    if let now, !now.isLive { MiniPlayerProgress(model: model, clock: now.clock, showsTimes: true, focus: $focus) }
+                    if let now, controls.contains(.progress) { MiniPlayerProgress(player: model.player, isVisible: model.host.isWindowVisible, clock: now.clock, showsTimes: true, focus: $focus) }
                     MiniPlayerTransport(player: model.player, isPlaying: now?.isPlaying == true, focus: $focus)
                 }
                 .padding(.horizontal, 12)
@@ -141,6 +143,7 @@ private struct MiniPlayerCompact: View {
     var body: some View {
         let _ = BodyCount.add("MiniPlayerCompact")
         let now = model.player.nowPlaying
+        let hasProgress = MiniPlayerContents(layout: .compact, player: model.player).controls.contains(.progress)
         VStack(spacing: 4) {
             HStack(spacing: 8) {
                 ArtworkView(now?.artwork, side: metrics.thumbnailSide, cornerRadius: 6)
@@ -150,7 +153,7 @@ private struct MiniPlayerCompact: View {
                 }
             }
             if metrics.stacksControls { controls(now) }
-            if let now, !now.isLive { MiniPlayerProgress(model: model, clock: now.clock, showsTimes: false, focus: $focus) }
+            if let now, hasProgress { MiniPlayerProgress(player: model.player, isVisible: model.host.isWindowVisible, clock: now.clock, showsTimes: false, focus: $focus) }
         }
         .padding(10)
         .background { Color.clear.contentShape(.rect).gesture(WindowDragGesture()) }

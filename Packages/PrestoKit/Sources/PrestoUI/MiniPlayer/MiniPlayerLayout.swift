@@ -32,6 +32,18 @@ struct MiniPlayerContents: Equatable {
     var isLive = false
     var hasVolume = true
 
+    init(layout: MiniPlayerLayout, hasContent: Bool, isLive: Bool = false, hasVolume: Bool = true) {
+        self.layout = layout
+        self.hasContent = hasContent
+        self.isLive = isLive
+        self.hasVolume = hasVolume
+    }
+
+    @MainActor
+    init(layout: MiniPlayerLayout, player: PlayerBarModel) {
+        self.init(layout: layout, hasContent: player.summary.hasContent, isLive: player.summary.isLive, hasVolume: player.canChangeVolume)
+    }
+
     /// En el tamaño pequeño, lo que no cabe está en el botón Más.
     var controls: Set<MiniPlayerControl> {
         var controls: Set<MiniPlayerControl> = [.previous, .playPause, .next, .more]

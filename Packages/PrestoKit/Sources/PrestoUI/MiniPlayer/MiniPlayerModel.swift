@@ -93,17 +93,22 @@ final class MiniPlayerPresence {
     var isOpen: Bool { model != nil }
     /// Trae la ventana principal. Solo existe con el minirreproductor abierto.
     @ObservationIgnored private var openMainWindow: (@MainActor () -> Void)?
+    /// La ventana principal tiene el suyo, que se para al cerrarla. Con las dos abiertas, el primero que
+    /// atiende la tecla se la queda.
+    @ObservationIgnored private let textSizeKey = TextSizeKey()
 
     func open(player: PlayerBarModel, openMainWindow: @escaping @MainActor () -> Void) {
         guard model == nil else { return }
         model = MiniPlayerModel(player: player)
         self.openMainWindow = openMainWindow
+        textSizeKey.start()
     }
 
     func close() {
         model?.close()
         model = nil
         openMainWindow = nil
+        textSizeKey.stop()
     }
 
     /// Devuelve si se ha encargado de ello.

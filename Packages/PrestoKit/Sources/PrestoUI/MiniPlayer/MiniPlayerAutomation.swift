@@ -6,10 +6,11 @@ extension UIAutomation {
 
     public static var isMiniPlayerOpen: Bool { MiniPlayerPresence.shared.isOpen }
     /// Queda vivo el estado de la ventana. Cerrada, tiene que ser que no.
-    public static var isMiniPlayerAlive: Bool { lastMiniPlayer != nil }
+    public static var isMiniPlayerAlive: Bool { lastMiniPlayer != nil || lastHost != nil }
     private static weak var lastMiniPlayer: MiniPlayerModel?
+    private static weak var lastHost: RootModel?
     /// Apunta el que hay ahora, para saber después si se ha soltado.
-    public static func trackMiniPlayer() { lastMiniPlayer = mini }
+    public static func trackMiniPlayer() { (lastMiniPlayer, lastHost) = (mini, mini?.host) }
 
     /// `queue`, `lyrics` o nada.
     public static var miniPlayerPanel: String? { mini?.panel?.rawValue }

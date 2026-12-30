@@ -214,7 +214,7 @@ enum MiniPlayerSelfTest {
         UIAutomation.miniPlayerHidesArtwork = false
         UIAutomation.textSize = 100
         await SelfTest.pause(400)
-        // Con las dos ventanas abiertas hay un solo vigilante de ⌘=.
+        // Las dos ventanas vigilan ⌘=: solo puede contar una.
         SelfTest.command("=", code: 24)
         await SelfTest.pause(300)
         check("⌘= amplía un solo paso (\(UIAutomation.textSize))", UIAutomation.textSize == 110)
@@ -235,6 +235,11 @@ enum MiniPlayerSelfTest {
         await SelfTest.pause(300)
         check("⇧⌘M se llama ahora «cambiar desde»", item(.shift)?.title != item(.option)?.title && item(.option)?.state == .on)
 
+        if let mini { SelfTest.inWindow(mini) { SelfTest.command("=", code: 24) } }
+        await SelfTest.pause(300)
+        check("⌘= también amplía sin la principal (\(UIAutomation.textSize))", UIAutomation.textSize == 110)
+        UIAutomation.textSize = 100
+
         // Lo mismo que hace el sistema al pulsar el icono del Dock.
         let event = NSAppleEventDescriptor(
             eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication),
@@ -247,7 +252,9 @@ enum MiniPlayerSelfTest {
         await SelfTest.pause(500)
         await choose(menuItem { $0.keyEquivalent == "0" && $0.keyEquivalentModifierMask.intersection([.command, .shift]) == .command })
         check("y Ventana ▸ Presto (⌘0), también", main != nil && mini != nil)
-        check("con su página pintada", SelfTest.last("page.paint").map { !$0.detail.hasSuffix("abandoned") } == true)
+        SelfTest.shot("principal-reabierta", of: main)
+let texts = main.map { window in SelfTest.inWindow(window) { SelfTest.accessibleElements() } }?.count ?? 0
+        check("con la página en la que estaba (\(UIAutomation.currentRoute.map { "\($0)" } ?? "-"), \(texts) elementos)", UIAutomation.currentRoute == .album(id: "3", library: false) && texts > 50)
 
         await choose(item(.shift))
         check("⇧⌘M desde el minirreproductor vuelve a la principal", main != nil && mini == nil)
@@ -261,6 +268,11 @@ enum MiniPlayerSelfTest {
         for hover in [true, false] {
             await reopen(hover: hover)
             UIAutomation.trackMiniPlayer()
+            if hover {
+                UIAutomation.toggleMiniPlayerPanel("lyrics")
+                UIAutomation.toggleMiniPlayerVolume()
+                await SelfTest.pause(500)
+            }
             check("abierto otra vez", mini != nil && UIAutomation.isMiniPlayerAlive)
             mini?.performClose(nil)
             await SelfTest.pause(900)
