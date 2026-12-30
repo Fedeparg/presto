@@ -11,6 +11,24 @@
 
 "placeholder.later" = "This section arrives in a later phase.";
 
+"shelf.ownStations" = "Your Stations";
+
+"search.topResults" = "Top Results";
+"search.artists" = "Artists";
+"search.albums" = "Albums";
+"search.songs" = "Songs";
+"search.playlists" = "Playlists";
+"search.stations" = "Stations";
+"search.music-videos" = "Music Videos";
+"search.empty" = "No results.";
+
+"kind.song" = "Song";
+"kind.album" = "Album";
+"kind.artist" = "Artist";
+"kind.playlist" = "Playlist";
+"kind.station" = "Station";
+"kind.musicVideo" = "Music Video";
+
 "count.songs.one" = "%d song";
 "count.songs.other" = "%d songs";
 "count.minutes.one" = "%d minute";

@@ -12,7 +12,7 @@ struct MediaCardView: View {
     static func height(side: CGFloat) -> CGFloat { side + textGap + textHeight }
 
     var body: some View {
-        CardLink(route: card.route) {
+        CardLink(card: card) {
             VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
                 ArtworkView(card.artwork, side: side, isCircle: card.shape == .circle, placeholder: card.shape == .circle ? "music.microphone" : "music.note")
                 VStack(alignment: card.shape == .circle ? .center : .leading, spacing: 0) {
@@ -30,6 +30,7 @@ struct MediaCardView: View {
             }
             .contentShape(Rectangle())
         }
+        .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: side, height: side)))
     }
 }
 
@@ -39,7 +40,7 @@ struct LargeCardView: View {
     let size: CGSize
 
     var body: some View {
-        CardLink(route: card.route) {
+        CardLink(card: card) {
             ZStack(alignment: .bottomLeading) {
                 artwork
                 VStack(alignment: .leading, spacing: 2) {
@@ -59,6 +60,8 @@ struct LargeCardView: View {
             .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
             .contentShape(Rectangle())
         }
+        // Arriba: abajo está el texto.
+        .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: size.width, height: CardPlayButton.side + 2 * CardPlayButton.margin)))
     }
 
     private var background: HexColor? { HexColor(card.artwork?.backgroundHex) }
@@ -94,15 +97,19 @@ struct LargeCardView: View {
     }
 }
 
-/// Clic para navegar y precarga al pasar el ratón.
+/// Clic para navegar, con precarga al pasar el ratón. Las tarjetas que no tienen página
+/// (una canción, una emisora) se reproducen al pulsarlas.
 private struct CardLink<Label: View>: View {
-    let route: Route?
+    let card: MediaCard
     @ViewBuilder let label: Label
 
     @Environment(RootModel.self) private var root
 
     var body: some View {
-        if let route {
+        if card.playsOnClick {
+            Button { root.source.play(card) } label: { label }
+                .buttonStyle(CardButtonStyle())
+        } else if let route = card.route {
             Button { root.open(route) } label: { label }
                 .buttonStyle(CardButtonStyle())
                 .onHover { root.prefetcher.hover(route, isInside: $0) }
@@ -116,5 +123,45 @@ private struct CardLink<Label: View>: View {
 private struct CardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.brightness(configuration.isPressed ? -0.12 : 0)
+    }
+}
+
+/// Botón de reproducir sobre la carátula, solo con el ratón encima. Va por fuera del
+/// enlace de la tarjeta para que pulsarlo no la abra.
+private struct CardPlayButton: ViewModifier {
+    let card: MediaCard
+    /// Zona de la tarjeta, desde arriba, en cuya esquina inferior izquierda va el botón.
+    let artworkSize: CGSize
+
+    static let side: CGFloat = 32
+    static let margin: CGFloat = 10
+
+    @Environment(RootModel.self) private var root
+    @State private var isHovering = false
+
+    func body(content: Content) -> some View {
+        if card.isPlayable {
+            content
+                .overlay(alignment: .topLeading) {
+                    if isHovering || UIAutomation.simulatesHover {
+                        Button { root.source.play(card) } label: {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.white)
+                                .frame(width: Self.side, height: Self.side)
+                                .background(.black.opacity(0.55), in: .circle)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.play.text)
+                        .padding(.leading, Self.margin)
+                        .padding(.top, artworkSize.height - Self.side - Self.margin)
+                    }
+                }
+                .onHover { isHovering = $0 }
+                .accessibilityAction(named: Text(verbatim: L10n.play.text)) { root.source.play(card) }
+        } else {
+            content
+        }
     }
 }

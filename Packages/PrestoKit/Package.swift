@@ -21,21 +21,31 @@ let package = Package(
         .target(name: "Lyrics"),
         // SQLite: caché de respuestas y, más adelante, biblioteca local.
         .target(name: "Store", dependencies: ["Metrics", .product(name: "GRDB", package: "GRDB.swift")]),
+        // Sincronización de la biblioteca: de la API a SQLite.
+        .target(name: "LibrarySync", dependencies: ["Metrics", "MusicAPI", "Store"]),
         // MusicKit nativo: permiso, token de usuario y reproductor. No depende de la API.
         .target(name: "Engine", dependencies: ["Metrics"]),
         // Pantallas y componentes. No conoce la API: trabaja con modelos de presentación.
         .target(name: "PrestoUI", dependencies: ["Metrics", .product(name: "Nuke", package: "Nuke")], resources: [.process("Resources")]),
         // Une API, caché, motor e interfaz.
-        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Store", "Engine", "PrestoUI"], resources: [.process("Resources")]),
+        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Store", "LibrarySync", "Engine", "PrestoUI"], resources: [.process("Resources")]),
         // Interfaz con datos de mentira, para desarrollarla sin red ni cuenta.
         .executableTarget(name: "UIPreview", dependencies: ["PrestoUI", "Metrics"]),
+        // Pruebas del reproductor contra el Apple Music real. Mide y escribe un registro.
+        .executableTarget(name: "EngineProbe", dependencies: ["Engine", "Metrics"]),
 
         .testTarget(name: "MetricsTests", dependencies: ["Metrics"]),
         .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "LyricsTests", dependencies: ["Lyrics"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StoreTests", dependencies: ["Store"]),
+        // Biblioteca de Apple Music de mentira, compartida por los tests de LibrarySync y AppCore.
+        .target(name: "LibraryTestSupport", dependencies: ["LibrarySync", "MusicAPI"], path: "Tests/LibraryTestSupport"),
+        .testTarget(name: "LibrarySyncTests", dependencies: ["LibraryTestSupport", "LibrarySync", "Metrics", "MusicAPI", "Store"]),
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI"]),
-        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MusicAPI", "Store", "PrestoUI"]),
+        // El reproductor de mentira lo comparten las pruebas del motor y las del coordinador.
+        .target(name: "EngineTestSupport", dependencies: ["Engine"], path: "Tests/EngineTestSupport"),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport"]),
+        .testTarget(name: "EngineTests", dependencies: ["Engine", "EngineTestSupport"]),
     ],
     swiftLanguageModes: [.v6]
 )

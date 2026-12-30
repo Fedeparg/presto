@@ -1,0 +1,135 @@
+import Foundation
+import PrestoUI
+import Store
+import Testing
+
+@testable import AppCore
+@testable import Engine
+@testable import EngineTestSupport
+
+/// Las órdenes de reproducir que da la interfaz, con páginas de un servidor de mentira.
+@MainActor
+@Suite("Reproducir desde las páginas")
+struct LivePagePlaybackTests {
+    let music = FakeAppleMusic()
+    let store = LocalStore.inMemory()
+    let backend = FakeBackend()
+    let source: LivePageSource
+    let player: PlayerCoordinator
+    let album = Route.album(id: "l.1", library: true)
+
+    init() {
+        let backend = backend
+        let access = makeAccess(music.server, store: store)
+        source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: backend) }
+        source.player = player
+    }
+
+    private var bar: PlayerBarModel { player.bar }
+
+    private func wait(_ what: Comment, timeout: Duration = .seconds(5), until condition: () -> Bool) async {
+        let start = ContinuousClock.now
+        while !condition(), start.duration(to: .now) < timeout { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(condition(), what)
+    }
+
+    private func loadAlbum() async -> [TrackRow] {
+        var rows: [TrackRow] = []
+        for await state in source.states(for: album) {
+            if case .detail(_, let tracks, _) = state.content, !state.isRefreshing {
+                rows = tracks
+                break
+            }
+        }
+        return rows
+    }
+
+    @Test("Una tarjeta de álbum sin abrir: enseña la tarjeta cargando, pide el álbum y lo reproduce")
+    func cardNotLoaded() async {
+        let card = MediaCard(id: "c", title: "Tarjeta", subtitle: "Artista", route: album)
+        source.play(card)
+        #expect(bar.nowPlaying?.title == "Tarjeta")
+        #expect(bar.nowPlaying?.isLoading == true)
+        await wait("suena la primera canción del álbum") { bar.nowPlaying?.title != "Tarjeta" && bar.nowPlaying != nil }
+        #expect(bar.queue.current != nil)
+        #expect(bar.queue.upcoming.count == 1)
+        #expect(bar.queue.sourceTitle == "Disco")
+        #expect(bar.nowPlaying?.trackIDs == ["i.1"])
+    }
+
+    @Test("Una tarjeta de un álbum ya guardado suena en la misma llamada")
+    func cardAlreadyLoaded() async {
+        _ = await loadAlbum()
+        source.play(MediaCard(id: "c", title: "Tarjeta", route: album))
+        #expect(bar.nowPlaying?.trackIDs == ["i.1"])
+        #expect(bar.nowPlaying?.isLoading == true)
+    }
+
+    @Test("Una tarjeta que no trae nada devuelve la barra a como estaba")
+    func cardWithNothing() async {
+        source.play(MediaCard(id: "c", title: "No existe", route: .album(id: "l.404", library: true)))
+        #expect(bar.nowPlaying?.title == "No existe")
+        await wait("la barra se retira") { bar.nowPlaying == nil }
+    }
+
+    @Test("Pulsar una canción mientras carga una tarjeta gana la canción")
+    func rowBeatsPendingCard() async {
+        let rows = await loadAlbum()
+        source.play(MediaCard(id: "c", title: "Lenta", route: .album(id: "l.404", library: true)))
+        source.play(rows[1], in: album)
+        #expect(bar.nowPlaying?.trackIDs == ["i.2"])
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(bar.nowPlaying?.trackIDs == ["i.2"])
+    }
+
+    @Test("La tarjeta de una emisora suena sin pedir ninguna página")
+    func stationCard() {
+        source.play(MediaCard(id: "s", title: "Radio", route: .station(id: "ra.9")))
+        #expect(bar.nowPlaying?.title == "Radio")
+        #expect(bar.nowPlaying?.isLive == true)
+        #expect(music.server.received.isEmpty)
+    }
+
+    @Test("Reproducir y aleatorio de la cabecera, y los dos «añadir a la cola»")
+    func headerAndMenu() async {
+        let rows = await loadAlbum()
+        #expect(rows.count == 2)
+        source.playAll(in: album, shuffled: false)
+        #expect(bar.nowPlaying?.trackIDs == ["i.1"])
+        #expect(bar.nowPlaying?.isShuffled == false)
+        source.playLast(rows[0], in: album)
+        source.playNext(rows[1], in: album)
+        #expect(bar.queue.upcoming.count == 3)
+        #expect(bar.queue.upcoming.first?.title == rows[1].title)
+        #expect(bar.queue.upcoming.last?.title == rows[0].title)
+
+        source.playAll(in: album, shuffled: true)
+        #expect(bar.nowPlaying?.isShuffled == true)
+        #expect(bar.queue.upcoming.count == 1)
+    }
+
+    @Test("Una tarjeta de canción suena ella sola, sin pedir ninguna página")
+    func songCard() {
+        let row = TrackRow(id: "1440857781", title: "Canción", artist: "Artista", durationMs: 200_000)
+        source.play(MediaCard(id: row.id, title: row.title, subtitle: row.artist, playable: .track(row)))
+        #expect(bar.nowPlaying?.title == "Canción")
+        #expect(bar.nowPlaying?.isLoading == true)
+        #expect(bar.queue.upcoming.isEmpty)
+        #expect(music.server.received.isEmpty)
+    }
+
+    @Test("Una emisora del catálogo se reproduce por lo que dice la tarjeta, tenga o no destino")
+    func catalogStationCard() {
+        source.play(MediaCard(id: "ra.7", title: "En directo", playable: .station(id: "ra.7", isLive: true)))
+        #expect(bar.nowPlaying?.title == "En directo")
+        #expect(bar.nowPlaying?.isLive == true)
+        #expect(music.server.received.isEmpty)
+    }
+
+    @Test("Una tarjeta sin destino no hace nada")
+    func cardWithoutRoute() {
+        source.play(MediaCard(id: "x", title: "Suelta"))
+        #expect(bar.nowPlaying == nil)
+    }
+}

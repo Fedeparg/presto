@@ -121,7 +121,8 @@ final class FakeAppleMusic: Sendable {
 @Suite struct LivePageSourceTests {
     /// Fuente sobre un servidor de mentira. `freshness` cero obliga a revalidar siempre.
     func makeSource(_ music: FakeAppleMusic, store: LocalStore, freshness: Duration? = nil, capacity: Int = 24) -> LivePageSource {
-        LivePageSource(access: makeAccess(music.server, store: store), cache: store.responses, capacity: capacity) { route in
+        let access = makeAccess(music.server, store: store)
+        return LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access), capacity: capacity) { route in
             guard let freshness else { return Recipes.recipe(for: route) }
             switch route {
             case .home: return ListRecipe(first: .recommendations(), freshness: freshness) { DisplayMapper.home($0, title: "Home") }
@@ -286,7 +287,7 @@ final class FakeAppleMusic: Sendable {
         let store = LocalStore.inMemory()
         try store.state.set(testContext, for: .apiContext)
         let source = makeSource(music, store: store)
-        for route in [Route.search, .browse, .radio, .artist(id: "1", library: false), .station(id: "ra.1"), .shelf(id: "x", title: "Fila")] {
+        for route in [Route.station(id: "ra.1"), .shelf(id: "x", title: "Fila")] {
             guard case .placeholder(let title, let message) = source.cachedState(for: route)?.content else {
                 Issue.record("\(route.name) debería ser un aviso de sección pendiente")
                 continue
@@ -323,19 +324,19 @@ final class FakeAppleMusic: Sendable {
         let music = FakeAppleMusic()
         let store = try LocalStore.temporary()
         let source = makeSource(music, store: store)
-        let first = await collect(source.sidebarPlaylists()) { _ in false }
+        let first = await collect(source.sidebarPlaylists()) { !$0.isEmpty }
         #expect(first.map { $0.map(\.name) } == [["Favoritas"]])
         #expect(await waitForCache(store, entries: 1))
 
         let relaunched = makeSource(music, store: store)
-        let second = await collect(relaunched.sidebarPlaylists()) { _ in false }
-        #expect(second.count == 2)
-        #expect(second.allSatisfy { $0.map(\.name) == ["Favoritas"] })
+        let second = await collect(relaunched.sidebarPlaylists(), timeout: .milliseconds(300)) { _ in false }
+        #expect(!second.isEmpty && second.allSatisfy { $0.map(\.name) == ["Favoritas"] })
+        #expect(music.server.count(path: "/v1/me/library/playlist-folders/p.playlistsroot/children") == 2)
 
         // Sin red: se queda con lo guardado.
         music.offline.withLock { $0 = true }
         let disconnected = makeSource(music, store: store)
-        let offline = await collect(disconnected.sidebarPlaylists()) { _ in false }
+        let offline = await collect(disconnected.sidebarPlaylists(), timeout: .milliseconds(300)) { _ in false }
         #expect(offline.map { $0.map(\.name) } == [["Favoritas"]])
     }
 
@@ -344,7 +345,7 @@ final class FakeAppleMusic: Sendable {
         let store = LocalStore.inMemory()
         try store.state.set(APIContext(storefront: "us", language: "en-US"), for: .apiContext)
         let access = makeAccess(music.server, store: store)
-        let source = LivePageSource(access: access, cache: store.responses)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
         _ = await collect(source.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
         #expect(source.loadedRouteCount == 1)
         #expect(await access.verifyStorefront())

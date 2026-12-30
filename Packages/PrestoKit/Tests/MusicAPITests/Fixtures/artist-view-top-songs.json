@@ -1,0 +1,118 @@
+{
+ "next": "/v1/catalog/es/artists/313845115/view/top-songs?l=en-GB&offset=30",
+ "data": [
+  {
+   "id": "1848167783",
+   "type": "songs",
+   "href": "/v1/catalog/es/songs/1848167783?l=en-GB",
+   "attributes": {
+    "albumName": "LUX",
+    "artistName": "ROSALÍA",
+    "artwork": {
+     "bgColor": "788ea3",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "000508",
+     "textColor2": "15191a",
+     "textColor3": "182027",
+     "textColor4": "293035",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "durationInMillis": 258613,
+    "hasLyrics": true,
+    "name": "La Yugular",
+    "playParams": {
+     "id": "1848167783",
+     "kind": "song"
+    },
+    "url": "https://music.apple.com/es/album/la-yugular/1848167516?i=1848167783&l=en-GB"
+   }
+  },
+  {
+   "id": "1636782444",
+   "type": "songs",
+   "href": "/v1/catalog/es/songs/1636782444?l=en-GB",
+   "attributes": {
+    "albumName": "DESPECHÁ - Single",
+    "artistName": "ROSALÍA",
+    "artwork": {
+     "bgColor": "181713",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "f7b593",
+     "textColor2": "67bcf6",
+     "textColor3": "ca9679",
+     "textColor4": "579bc9",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/46/1d/66/461d668b-32e7-6642-158e-b6e7b74c95de/196589348883.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "contentRating": "explicit",
+    "durationInMillis": 157018,
+    "hasLyrics": true,
+    "name": "DESPECHÁ",
+    "playParams": {
+     "id": "1636782444",
+     "kind": "song"
+    },
+    "url": "https://music.apple.com/es/album/despech%C3%A1/1636782253?i=1636782444&l=en-GB"
+   }
+  },
+  {
+   "id": "1540122298",
+   "type": "songs",
+   "href": "/v1/catalog/es/songs/1540122298?l=en-GB",
+   "attributes": {
+    "albumName": "Antes de Morirme (feat. ROSALÍA) - Single",
+    "artistName": "C. Tangana",
+    "artwork": {
+     "bgColor": "11111e",
+     "hasP3": false,
+     "height": 2000,
+     "textColor1": "aac1ca",
+     "textColor2": "8bb8c9",
+     "textColor3": "8b9ea7",
+     "textColor4": "7397a6",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/3a/58/63/3a586312-0a08-2c3b-519e-5ba64e4ac6cb/8445162262538.jpg/{w}x{h}bb.jpg",
+     "width": 2000
+    },
+    "durationInMillis": 199994,
+    "hasLyrics": true,
+    "name": "Antes de Morirme (feat. ROSALÍA)",
+    "playParams": {
+     "id": "1540122298",
+     "kind": "song"
+    },
+    "url": "https://music.apple.com/es/album/antes-de-morirme-feat-rosal%C3%ADa/1540122284?i=1540122298&l=en-GB"
+   }
+  },
+  {
+   "id": "1769670539",
+   "type": "songs",
+   "href": "/v1/catalog/es/songs/1769670539?l=en-GB",
+   "attributes": {
+    "albumName": "Omega (feat. Ralphie Choo) - Single",
+    "artistName": "ROSALÍA",
+    "artwork": {
+     "bgColor": "e9e8f9",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "1d1b0b",
+     "textColor2": "202816",
+     "textColor3": "45443b",
+     "textColor4": "484f43",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/bf/f2/78/bff2785f-6094-ab4a-67d4-d782ea0e54cc/196872469882.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "durationInMillis": 169500,
+    "hasLyrics": true,
+    "name": "Omega (feat. Ralphie Choo)",
+    "playParams": {
+     "id": "1769670539",
+     "kind": "song"
+    },
+    "url": "https://music.apple.com/es/album/omega-feat-ralphie-choo/1769670538?i=1769670539&l=en-GB"
+   }
+  }
+ ]
+}

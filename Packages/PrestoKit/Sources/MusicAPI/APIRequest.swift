@@ -51,8 +51,9 @@ public struct APIRequest<Response: Decodable & Sendable>: Hashable, Sendable {
         return path + "?" + parameters.map { Self.encodeQuery($0.name) + "=" + Self.encodeQuery($0.value) }.joined(separator: "&")
     }
 
-    /// Las rutas `/v1/me/` necesitan el token de usuario además del de la app.
-    public var requiresUserToken: Bool { path.hasPrefix("/v1/me/") }
+    /// Las rutas `/v1/me/` necesitan el token de usuario además del de la app. También la emisora
+    /// personal, que está en una ruta de catálogo pero depende de quién la pida.
+    public var requiresUserToken: Bool { path.hasPrefix("/v1/me/") || self["filter[identity]"] == "personal" }
 
     /// Indica si falta por rellenar la tienda.
     public var needsStorefront: Bool { path.contains(APIPath.storefrontPlaceholder) }
@@ -79,8 +80,8 @@ public struct APIRequest<Response: Decodable & Sendable>: Hashable, Sendable {
 
     /// Petición de la página siguiente a partir del `next` de la respuesta.
     ///
-    /// Apple no repite en `next` parámetros como `limit` o `include`; sin reponerlos, la segunda
-    /// página llegaría con otro tamaño y sin relaciones.
+    /// Apple no repite en `next` parámetros como `limit`, `include`, `fields` o `platform`; sin
+    /// reponerlos, la segunda página llegaría con otro tamaño, sin relaciones y con todos los campos.
     public func following(_ next: String?) -> Self? {
         guard let next, let base = Self(relativeURL: next) else { return nil }
         var all = base.dictionary
@@ -116,6 +117,20 @@ extension APIRequest {
     public func next<Element>(after page: Page<Element>) -> Self? where Response == Page<Element> {
         following(page.next)
     }
+
+    /// Petición de la página siguiente de una lista que vino dentro de la respuesta: el contenido de
+    /// una sala, las canciones de una playlist, una vista de un artista… `nil` si no hay más.
+    ///
+    /// Conserva los campos pedidos en la petición principal, pero no lo que solo valía para ella:
+    /// `limit`, `include` o `extend` sin tipo se referían al recurso, no a esta lista. La página
+    /// siguiente que se pida a partir de esta ya se obtiene con `next(after:)`.
+    public func next<Element>(within page: Page<Element>, limit: Int? = nil) -> APIRequest<Page<Element>>? {
+        guard let next = page.next, let base = APIRequest<Page<Element>>(relativeURL: next) else { return nil }
+        var all = Dictionary(parameters.filter(\.isInheritedByNestedPage).map { ($0.name, $0.value) }, uniquingKeysWith: { $1 })
+        for parameter in base.parameters { all[parameter.name] = parameter.value }
+        if let limit { all["limit"] = String(limit) }
+        return APIRequest<Page<Element>>(path: base.path, parameters: all)
+    }
 }
 
 /// Parámetro de una petición, sin codificar.
@@ -127,13 +142,23 @@ public struct APIParameter: Hashable, Sendable {
     private static func base(_ name: String) -> Substring { name.prefix { $0 != "[" } }
 
     var isInheritedByNextPage: Bool {
-        ["limit", "include", "extend", "fields", "filter", "omit", "sort", "format", "art", "l"].contains(Self.base(name))
+        ["limit", "include", "extend", "fields", "filter", "omit", "sort", "format", "art", "l", "platform"].contains(Self.base(name))
+    }
+
+    /// Lo que también vale para una lista que cuelga del recurso pedido: qué campos se quieren de
+    /// cada tipo y las relaciones con tipo (`include[songs]`).
+    var isInheritedByNestedPage: Bool {
+        switch Self.base(name) {
+        case "fields", "omit", "format", "art", "l", "platform": true
+        case "include", "extend": name.hasSuffix("]")
+        default: false
+        }
     }
 
     /// Ordena las listas en las que el orden no significa nada. `ids` se deja como viene: fija
     /// el orden de la respuesta.
     static func normalize(_ value: String, for name: String) -> String {
-        guard value.contains(","), ["include", "extend", "types", "views", "with", "fields", "omit"].contains(base(name)) else { return value }
+        guard value.contains(","), ["include", "extend", "types", "kinds", "views", "with", "fields", "omit"].contains(base(name)) else { return value }
         return Set(value.split(separator: ",")).sorted().joined(separator: ",")
     }
 }
@@ -145,6 +170,11 @@ enum APIPath {
 
     /// Ruta de catálogo con la tienda por rellenar.
     static func catalog(_ components: String...) -> String { join("/v1/catalog/" + storefrontPlaceholder, components) }
+
+    /// Ruta editorial (Novedades, Radio, salas) con la tienda por rellenar.
+    static func editorial(_ components: String...) -> String { join("/v1/editorial/" + storefrontPlaceholder, components) }
+
+    static func recommendation(_ components: String...) -> String { join("/v1/me/recommendations", components) }
 
     static func library(_ components: String...) -> String { join("/v1/me/library", components) }
 

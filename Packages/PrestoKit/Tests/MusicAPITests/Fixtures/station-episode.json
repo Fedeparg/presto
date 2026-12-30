@@ -1,0 +1,229 @@
+{
+ "data": [
+  {
+   "id": "ra.6845779114",
+   "type": "stations",
+   "href": "/v1/catalog/es/stations/ra.6845779114?l=en-GB",
+   "attributes": {
+    "airTime": {
+     "end": "2026-12-18T19:00:00Z",
+     "start": "2026-12-18T18:00:00Z"
+    },
+    "artwork": {
+     "bgColor": "fdff4e",
+     "hasP3": false,
+     "height": 1080,
+     "textColor1": "000000",
+     "textColor2": "252518",
+     "textColor3": "3b3d16",
+     "textColor4": "484922",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/51/e5/a9/51e5a901-d600-21fa-9444-fe1e51dde1c9/71c3a92a-bef7-45fb-8947-201c5abaf465.png/{w}x{h}SC.DN02.jpg?l=en-GB",
+     "width": 1080
+    },
+    "durationInMillis": 3640000,
+    "editorialArtwork": {
+     "subscriptionCover": {
+      "bgColor": "fdff4e",
+      "hasP3": true,
+      "height": 1080,
+      "textColor1": "000000",
+      "textColor2": "252518",
+      "textColor3": "3b3d16",
+      "textColor4": "484922",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/51/e5/a9/51e5a901-d600-21fa-9444-fe1e51dde1c9/71c3a92a-bef7-45fb-8947-201c5abaf465.png/{w}x{h}SC.DN02.jpg?l=en-GB",
+      "width": 1080
+     },
+     "subscriptionHero": {
+      "bgColor": "fdfe5f",
+      "hasP3": true,
+      "height": 1080,
+      "textColor1": "151508",
+      "textColor2": "21210c",
+      "textColor3": "434419",
+      "textColor4": "4d4d1d",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/70/36/2f/70362fab-da4c-e2f5-aad3-40349039e011/b485003a-2447-4eca-b967-b94befebf823.png/{w}x{h}sr.jpg",
+      "width": 4320
+     },
+     "superHeroTall": {
+      "bgColor": "ffff60",
+      "hasP3": true,
+      "height": 2240,
+      "textColor1": "232324",
+      "textColor2": "26270e",
+      "textColor3": "4f4f30",
+      "textColor4": "51521e",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/ac/f6/6b/acf66bb1-bf75-239a-9868-1a5182f92216/f1e92c2e-aab5-4c62-b36c-d14fbce5b57d.png/{w}x{h}sr.jpg",
+      "width": 1680
+     },
+     "superHeroWide": {
+      "bgColor": "fdfe5f",
+      "hasP3": true,
+      "height": 1800,
+      "textColor1": "0e0e05",
+      "textColor2": "1c1c0a",
+      "textColor3": "3e3e17",
+      "textColor4": "49491b",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/b2/45/fb/b245fb5d-998d-6c57-0efb-d9e88b1a6360/60389924-4c93-4d31-9f6e-b38ebd8d8519.png/{w}x{h}sr.jpg",
+      "width": 4320
+     }
+    },
+    "editorialNotes": {
+     "name": "Best of 2026",
+     "short": "The tracks that defined the culture.",
+     "standard": "Rap Life Radio"
+    },
+    "isLive": false,
+    "kind": "streaming",
+    "mediaKind": "audio",
+    "name": "Best of 2026",
+    "playParams": {
+     "format": "stream",
+     "hasDrm": true,
+     "id": "ra.6845779114",
+     "kind": "radioStation",
+     "mediaType": 0,
+     "stationHash": "CgkIBRoFqpmpwBkQBA",
+     "streamingKind": 1
+    },
+    "radioUrl": "itsradio://music.apple.com/es/station/ra.6845779114?l=en-GB",
+    "requiresSubscription": true,
+    "streamingRadioSubType": "Episode",
+    "supportedDrms": [
+     "fairplay",
+     "playready",
+     "widevine"
+    ],
+    "url": "https://music.apple.com/es/station/best-of-2026/ra.6845779114?l=en-GB"
+   },
+   "relationships": {
+    "events": {
+     "href": "/v1/catalog/es/stations/ra.6845779114/events?l=en-GB",
+     "data": []
+    },
+    "radio-show": {
+     "href": "/v1/catalog/es/stations/ra.6845779114/radio-show?l=en-GB",
+     "data": [
+      {
+       "id": "1472071440",
+       "type": "apple-curators",
+       "href": "/v1/catalog/es/apple-curators/1472071440?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "010101",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "ffffff",
+         "textColor2": "ffffff",
+         "textColor3": "aaaa20",
+         "textColor4": "a1a220",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/8c/2b/df/8c2bdf29-5180-1f91-7980-4dc064d3383d/f59f55e4-6ac7-4c2d-9e98-1c13b803f266.png/{w}x{h}bb.jpg",
+         "width": 1080
+        },
+        "editorialArtwork": {
+         "bannerUber": {
+          "bgColor": "010101",
+          "hasP3": true,
+          "height": 1080,
+          "textColor1": "d7d850",
+          "textColor2": "c7c94a",
+          "textColor3": "acad40",
+          "textColor4": "9fa13b",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/f9/f7/37/f9f737c7-222c-b335-ce79-d93bd4be3d6d/a3937dd9-855f-406a-bbec-d65b698900cf.png/{w}x{h}sr.jpg",
+          "width": 4320
+         },
+         "brandLogo": {
+          "bgColor": "010101",
+          "hasP3": false,
+          "height": 1080,
+          "textColor1": "ffffff",
+          "textColor2": "ffffff",
+          "textColor3": "aaaa20",
+          "textColor4": "a1a220",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/8c/2b/df/8c2bdf29-5180-1f91-7980-4dc064d3383d/f59f55e4-6ac7-4c2d-9e98-1c13b803f266.png/{w}x{h}bb.jpg",
+          "width": 1080
+         },
+         "musicFullscreenStatic16x9": {
+          "bgColor": "010101",
+          "hasP3": true,
+          "height": 2160,
+          "textColor1": "e3e3e3",
+          "textColor2": "c6c6c6",
+          "textColor3": "b6b6b6",
+          "textColor4": "9f9f9f",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/7b/ee/ac/7beeac1e-757b-0c4f-6869-02f0e89d331f/cedc0f37-7512-4a38-a747-e550dca8202a.png/{w}x{h}bb.jpg",
+          "width": 3840
+         },
+         "storeFlowcase": {
+          "bgColor": "010101",
+          "hasP3": true,
+          "height": 1080,
+          "textColor1": "d5d650",
+          "textColor2": "c3c34b",
+          "textColor3": "aaab40",
+          "textColor4": "9c9c3c",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/3e/6d/78/3e6d7871-d326-6a30-da53-227d154ce244/1abf8da5-5616-4382-a6f1-3dd0970d0734.png/{w}x{h}bb.jpg",
+          "width": 4320
+         },
+         "subscriptionCover": {
+          "bgColor": "010101",
+          "hasP3": false,
+          "height": 1080,
+          "textColor1": "ffffff",
+          "textColor2": "ffffff",
+          "textColor3": "abab21",
+          "textColor4": "a2a31f",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/90/85/7f/90857f89-384f-2dc3-6629-4af208ce431d/3922cf58-bfd0-4f0f-9cde-013fd4507061.png/{w}x{h}sr.jpg",
+          "width": 4320
+         },
+         "subscriptionHero": {
+          "bgColor": "010101",
+          "hasP3": true,
+          "height": 1080,
+          "textColor1": "e7e757",
+          "textColor2": "cdcd4d",
+          "textColor3": "b9b946",
+          "textColor4": "a4a43e",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/cc/9e/1e/cc9e1ea6-0e32-bd2f-7373-217d6c6a6792/0ae8c379-8765-415a-aba7-78a94820dbec.png/{w}x{h}sr.jpg",
+          "width": 4320
+         },
+         "superHeroTall": {
+          "bgColor": "000000",
+          "hasP3": true,
+          "height": 2240,
+          "textColor1": "f2f25c",
+          "textColor2": "dfdf54",
+          "textColor3": "c2c24a",
+          "textColor4": "b3b343",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/c2/d0/57/c2d05736-4d64-1b20-06c9-563ad95492f8/d175500a-8ef4-484a-98c6-3fa929954889.png/{w}x{h}sr.jpg",
+          "width": 1680
+         },
+         "superHeroWide": {
+          "bgColor": "010101",
+          "hasP3": true,
+          "height": 1800,
+          "textColor1": "e3e355",
+          "textColor2": "d2d34f",
+          "textColor3": "b6b644",
+          "textColor4": "a8a940",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/03/02/cc/0302cc7f-4161-99d8-3d85-46c719a48e13/e0535e45-804c-4c56-8ac1-2d264fe3cfc7.png/{w}x{h}sr.jpg",
+          "width": 4320
+         }
+        },
+        "editorialNotes": {
+         "short": "If it happened this week in rap, it's on Rap Life.",
+         "standard": "Rap isn’t just a genre—it’s a way of life. And Rap Life is where people who live and breathe the culture come for their fix of everything popping in the world…",
+         "tagline": "Ebro Darden"
+        },
+        "kind": "Show",
+        "name": "Rap Life Radio with Ebro Darden",
+        "shortName": "Rap Life Radio",
+        "showHostName": "Ebro Darden",
+        "url": "https://music.apple.com/es/curator/rap-life-radio-with-ebro-darden/1472071440?l=en-GB"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

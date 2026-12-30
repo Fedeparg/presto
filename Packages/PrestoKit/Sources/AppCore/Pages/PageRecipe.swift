@@ -6,6 +6,8 @@ import PrestoUI
 struct RecipeStep: Sendable {
     let id: Int
     let request: RawRequest
+    /// Si falla, la página sigue adelante sin él (`PageRecipe.skip`).
+    var isOptional = false
 }
 
 enum RecipeError: Error { case notFound, unexpectedStep }
@@ -24,8 +26,14 @@ protocol PageRecipe<Output>: Sendable {
     /// Peticiones que se pueden hacer ya, a la vez. Vacío cuando no falta nada.
     func pendingSteps(after progress: Progress, context: APIContext) -> [RecipeStep]
     func absorb(_ body: Data, step: Int, into progress: inout Progress) throws
+    /// Da por perdido un paso opcional que ha fallado: no se vuelve a pedir en esta carga.
+    func skip(_ step: Int, in progress: inout Progress)
     /// Lo que se puede enseñar con lo que hay. `nil` si todavía no hay nada que enseñar.
     func output(from progress: Progress) -> Output?
+}
+
+extension PageRecipe {
+    func skip(_ step: Int, in progress: inout Progress) {}
 }
 
 /// Lista paginada de un solo tipo de respuesta: álbumes, canciones, añadidos recientemente.
@@ -94,10 +102,13 @@ struct ListRecipe<Element: Decodable & Sendable, Output: Sendable>: PageRecipe {
 }
 
 /// Álbum o playlist: una cabecera que trae dentro las primeras canciones, y el resto
-/// de canciones siguiendo el `next` de esa relación.
+/// de canciones siguiendo el `next` de esa relación. También sirve para las salas editoriales y
+/// «Ver todo» de Inicio, donde lo que se pagina es su contenido.
 struct CollectionRecipe<Head: Decodable & Sendable>: PageRecipe {
     let head: APIRequest<Page<Head>>
     var maximumTracks = 5000
+    /// Elementos por página a partir de la segunda. Sin él decide Apple.
+    var pageSize: Int?
     let freshness: Duration
     /// Canciones que vienen dentro de la cabecera.
     let embeddedTracks: @Sendable (Head) -> Page<Resource>?
@@ -141,7 +152,8 @@ struct CollectionRecipe<Head: Decodable & Sendable>: PageRecipe {
     private func nextRequest(in progress: Progress) -> APIRequest<Page<Resource>>? {
         guard let last = progress.pages.last else { return nil }
         if let previous = progress.requests.last { return previous.next(after: last) }
-        return last.next.flatMap { APIRequest<Page<Resource>>(relativeURL: $0) }
+        // Conserva los campos pedidos en la cabecera; `next` no los trae.
+        return head.next(within: last, limit: pageSize)
     }
 }
 

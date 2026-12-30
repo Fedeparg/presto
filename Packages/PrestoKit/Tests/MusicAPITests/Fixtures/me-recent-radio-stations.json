@@ -1,0 +1,83 @@
+{
+ "next": "/v1/me/recent/radio-stations?l=en-GB&offset=3",
+ "data": [
+  {
+   "id": "ra.9000001",
+   "type": "stations",
+   "href": "/v1/catalog/es/stations/ra.9000001?l=en-GB",
+   "attributes": {
+    "name": "Emisora por consulta inventada",
+    "artwork": {
+     "url": "https://example.com/ra.9000001/{w}x{h}bb.jpg",
+     "width": 1000,
+     "height": 1000
+    },
+    "isLive": false,
+    "kind": "query",
+    "mediaKind": "audio",
+    "requiresSubscription": true,
+    "playParams": {
+     "id": "ra.9000001",
+     "kind": "radioStation",
+     "format": "tracks",
+     "stationHash": "inventado",
+     "hasDrm": false,
+     "mediaType": 0
+    }
+   }
+  },
+  {
+   "id": "ra.9000002",
+   "type": "stations",
+   "href": "/v1/catalog/es/stations/ra.9000002?l=en-GB",
+   "attributes": {
+    "name": "Emisora en directo inventada",
+    "artwork": {
+     "url": "https://example.com/ra.9000002/{w}x{h}bb.jpg",
+     "width": 1000,
+     "height": 1000
+    },
+    "isLive": true,
+    "kind": "streaming",
+    "mediaKind": "audio",
+    "requiresSubscription": true,
+    "playParams": {
+     "id": "ra.9000002",
+     "kind": "radioStation",
+     "format": "stream",
+     "stationHash": "inventado",
+     "hasDrm": false,
+     "mediaType": 0
+    },
+    "stationProviderName": "Emisoras inventadas"
+   }
+  },
+  {
+   "id": "ra.9000003",
+   "type": "stations",
+   "href": "/v1/catalog/es/stations/ra.9000003?l=en-GB",
+   "attributes": {
+    "name": "Episodio inventado",
+    "artwork": {
+     "url": "https://example.com/ra.9000003/{w}x{h}bb.jpg",
+     "width": 1000,
+     "height": 1000
+    },
+    "isLive": false,
+    "kind": "streaming",
+    "mediaKind": "audio",
+    "requiresSubscription": true,
+    "playParams": {
+     "id": "ra.9000003",
+     "kind": "radioStation",
+     "format": "stream",
+     "stationHash": "inventado",
+     "hasDrm": false,
+     "mediaType": 0
+    },
+    "streamingRadioSubType": "Episode",
+    "durationInMillis": 3600000
+   }
+  }
+ ]
+}

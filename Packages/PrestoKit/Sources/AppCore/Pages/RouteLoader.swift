@@ -1,4 +1,5 @@
 import Foundation
+import LibrarySync
 import Metrics
 import PrestoUI
 import Store
@@ -11,7 +12,13 @@ protocol RouteLoading: AnyObject {
     func prefetch()
     /// Tiene a alguien escuchando o una carga en marcha: no se puede soltar.
     var isBusy: Bool { get }
+    /// Hay una carga de red en marcha.
+    var isLoading: Bool { get }
     func cancel()
+    /// Lo que hay es de otra cuenta: lo olvida y, si alguien está mirando, lo vuelve a pedir.
+    func invalidate()
+    /// Ha cambiado algo en la biblioteca local.
+    func libraryChanged(_ changes: Set<LibraryChange>)
 }
 
 /// Estado de una página y su ciclo «pintar lo guardado, revalidar con la red».
@@ -41,7 +48,8 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         self.cache = cache
     }
 
-    var isBusy: Bool { task != nil || !subscribers.isEmpty }
+    var isBusy: Bool { isLoading || !subscribers.isEmpty }
+    var isLoading: Bool { task != nil }
 
     func cachedState() -> PageState? {
         readCacheIfNeeded()
@@ -77,6 +85,17 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         subscribers.values.forEach { $0.finish() }
         subscribers = [:]
     }
+
+    func invalidate() {
+        task?.cancel()
+        task = nil
+        state = nil
+        freshUntil = nil
+        if !subscribers.isEmpty { refresh() }
+    }
+
+    /// Lo que sale de la API no depende de la biblioteca local.
+    func libraryChanged(_ changes: Set<LibraryChange>) {}
 
     // MARK: Caché
 

@@ -13,7 +13,7 @@ public struct RootView: View {
     ///   - player: lo que suena. Sin él, o mientras no tenga nada, la barra del reproductor no se muestra.
     ///   - showsDebugPanel: abre la ventana con el panel de rendimiento visible.
     public init(source: any PageSource, initialRoute: Route = .home, player: PlayerBarModel? = nil, showsDebugPanel: Bool = false) {
-        _root = State(initialValue: RootModel(source: source, initialRoute: initialRoute, isDebugPanelVisible: showsDebugPanel))
+        _root = State(initialValue: RootModel(source: source, initialRoute: initialRoute, player: player, isDebugPanelVisible: showsDebugPanel))
         self.player = player
     }
 
@@ -24,12 +24,11 @@ public struct RootView: View {
                 .navigationSplitViewColumnWidth(min: 180, ideal: 208, max: 320)
         } detail: {
             ContentArea(root: root)
-                .overlay(alignment: .bottom) {
-                    if let player { PlayerBarOverlay(player: player) }
-                }
+                .overlay { if let player { PlayerOverlay(player: player, root: root) } }
                 .overlay(alignment: .topTrailing) {
                     if root.isDebugPanelVisible { DebugPanel(root: root).padding(12) }
                 }
+                .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
                 .toolbar { HistoryToolbar(root: root) }
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -37,6 +36,7 @@ public struct RootView: View {
         .frame(minWidth: 760, minHeight: 480)
         .environment(root)
         .focusedSceneValue(root)
+        .background { WindowVisibilityReader { [root] in root.isWindowVisible = $0 } }
         .onAppear { root.start() }
         .onDisappear { root.stop() }
     }
@@ -59,6 +59,22 @@ private struct ContentArea: View {
     }
 }
 
+/// Panel de la cola y barra del reproductor, por encima de la página.
+private struct PlayerOverlay: View {
+    let player: PlayerBarModel
+    let root: RootModel
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .bottom) {
+                QueuePanelOverlay(player: player, root: root).frame(maxWidth: .infinity, alignment: .trailing)
+                PlayerBarOverlay(player: player, root: root, width: proxy.size.width)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+}
+
 private struct HistoryToolbar: ToolbarContent {
     let root: RootModel
 
@@ -77,7 +93,7 @@ private struct HistoryToolbar: ToolbarContent {
     }
 }
 
-/// Menús de Presto: historial y panel de rendimiento. Actúan sobre la ventana activa.
+/// Menús de Presto: historial, controles del reproductor y panel de rendimiento. Actúan sobre la ventana activa.
 public struct PrestoCommands: Commands {
     @FocusedValue(RootModel.self) private var root
 
@@ -92,6 +108,7 @@ public struct PrestoCommands: Commands {
                 .keyboardShortcut("]", modifiers: .command)
                 .disabled(root?.navigation.canGoForward != true)
         }
+        CommandMenu(L10n.controlsMenu.text) { PlayerMenu(player: root?.player) }
         CommandGroup(after: .sidebar) {
             Button(L10n.debugPanel.text) { root?.isDebugPanelVisible.toggle() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])

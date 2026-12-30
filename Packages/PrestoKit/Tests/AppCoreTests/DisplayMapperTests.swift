@@ -18,7 +18,7 @@ import Testing
         #expect(shelves[0].style == .largeCards)
         #expect(shelves[1].style == .cards)
         #expect(shelves[0].seeAll == nil)
-        #expect(shelves[1].seeAll == .shelf(id: "rec-2", title: "Recently Played"))
+        #expect(shelves[1].seeAll == .shelf(id: "home:rec-2", title: "Recently Played"))
         #expect(shelves[0].items.map(\.route) == [.album(id: "100", library: false), .album(id: "101", library: false)])
         #expect(shelves[1].items.map(\.route) == [.album(id: "102", library: false), .station(id: "ra.1")])
     }
@@ -88,7 +88,7 @@ import Testing
         #expect(header.subtitle == "Artista Inventado")
         // «Music» es el género comodín de Apple: se prefiere el específico.
         #expect(header.caption == "Pop · 2020")
-        #expect(header.footnote == Strings.footnote(songs: 2, milliseconds: 420_000))
+        #expect(header.footnote == Strings.releaseDate("2020-03-04")! + "\n" + Strings.footnote(songs: 2, milliseconds: 420_000))
         #expect(rows.map(\.number) == [1, 2])
         #expect(rows.allSatisfy { $0.artwork == nil })
         #expect(more.isEmpty)
@@ -150,7 +150,7 @@ import Testing
     }
 
     @Test func everyKeyIsTranslatedInBothLanguages() throws {
-        let keys = ["page.search", "page.home", "page.browse", "page.radio", "page.recentlyAdded", "page.artists", "page.albums", "page.songs", "page.artist", "page.station", "placeholder.later", "count.songs.one", "count.songs.other", "count.minutes.one", "count.minutes.other", "count.hours.one", "count.hours.other", "error.offline", "error.access", "error.subscription", "error.notFound", "error.generic"]
+        let keys = ["page.search", "page.home", "page.browse", "page.radio", "page.recentlyAdded", "page.artists", "page.albums", "page.songs", "page.artist", "page.station", "placeholder.later", "count.songs.one", "count.songs.other", "count.minutes.one", "count.minutes.other", "count.hours.one", "count.hours.other", "error.offline", "error.access", "error.subscription", "error.notFound", "error.generic", "shelf.ownStations", "search.topResults", "search.artists", "search.albums", "search.songs", "search.playlists", "search.stations", "search.music-videos", "search.empty", "kind.song", "kind.album", "kind.artist", "kind.playlist", "kind.station", "kind.musicVideo"]
         for language in ["en", "es"] {
             let path = try #require(Bundle.module.path(forResource: language, ofType: "lproj"), "Falta \(language).lproj")
             let bundle = try #require(Bundle(path: path))

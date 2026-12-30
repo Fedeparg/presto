@@ -1,0 +1,171 @@
+{
+ "results": {
+  "suggestions": [
+   {
+    "kind": "terms",
+    "searchTerm": "rosalia",
+    "displayTerm": "rosalia",
+    "source": "7"
+   },
+   {
+    "kind": "terms",
+    "searchTerm": "rosalia lux",
+    "displayTerm": "rosalia lux",
+    "source": "7"
+   },
+   {
+    "kind": "terms",
+    "searchTerm": "rosalia rauw",
+    "displayTerm": "rosalia rauw",
+    "source": "7"
+   },
+   {
+    "kind": "topResults",
+    "content": {
+     "id": "313845115",
+     "type": "artists",
+     "href": "/v1/catalog/es/artists/313845115?l=en-GB",
+     "attributes": {
+      "artwork": {
+       "bgColor": "e3e3e3",
+       "defaultCropCode": "bb",
+       "hasP3": false,
+       "height": 2400,
+       "textColor1": "0e0e0e",
+       "textColor2": "322a23",
+       "textColor3": "393839",
+       "textColor4": "564f4a",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}bb.jpg",
+       "width": 2400
+      },
+      "name": "ROSALÍA",
+      "url": "https://music.apple.com/es/artist/rosal%C3%ADa/313845115?l=en-GB"
+     }
+    }
+   },
+   {
+    "kind": "topResults",
+    "content": {
+     "id": "1848167516",
+     "type": "albums",
+     "href": "/v1/catalog/es/albums/1848167516?l=en-GB",
+     "attributes": {
+      "artistName": "ROSALÍA",
+      "artwork": {
+       "bgColor": "788ea3",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "000508",
+       "textColor2": "15191a",
+       "textColor3": "182027",
+       "textColor4": "293035",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "contentRating": "explicit",
+      "name": "LUX",
+      "playParams": {
+       "id": "1848167516",
+       "kind": "album"
+      },
+      "releaseDate": "2025-11-07",
+      "url": "https://music.apple.com/es/album/lux/1848167516?l=en-GB"
+     }
+    }
+   },
+   {
+    "kind": "topResults",
+    "content": {
+     "id": "1893474283",
+     "type": "albums",
+     "href": "/v1/catalog/es/albums/1893474283?l=en-GB",
+     "attributes": {
+      "artistName": "ROSALÍA",
+      "artwork": {
+       "bgColor": "cabd8f",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "0a0709",
+       "textColor2": "1b1f22",
+       "textColor3": "312b24",
+       "textColor4": "3e3e38",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/c3/89/2cc38990-47fc-11c1-d29a-e4c56e9f5fbc/196874306376.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "contentRating": "explicit",
+      "name": "LUX (Complete Works)",
+      "playParams": {
+       "id": "1893474283",
+       "kind": "album"
+      },
+      "releaseDate": "2026-04-16",
+      "url": "https://music.apple.com/es/album/lux-complete-works/1893474283?l=en-GB"
+     }
+    }
+   },
+   {
+    "kind": "topResults",
+    "content": {
+     "id": "1848167530",
+     "type": "songs",
+     "href": "/v1/catalog/es/songs/1848167530?l=en-GB",
+     "attributes": {
+      "albumName": "LUX",
+      "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+      "artwork": {
+       "bgColor": "788ea3",
+       "hasP3": false,
+       "height": 3000,
+       "textColor1": "000508",
+       "textColor2": "15191a",
+       "textColor3": "182027",
+       "textColor4": "293035",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+       "width": 3000
+      },
+      "contentRating": "explicit",
+      "durationInMillis": 195547,
+      "hasLyrics": true,
+      "name": "La Perla",
+      "playParams": {
+       "id": "1848167530",
+       "kind": "song"
+      },
+      "url": "https://music.apple.com/es/album/la-perla/1848167516?i=1848167530&l=en-GB"
+     }
+    }
+   },
+   {
+    "kind": "topResults",
+    "content": {
+     "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+     "type": "playlists",
+     "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35?l=en-GB",
+     "attributes": {
+      "artwork": {
+       "bgColor": "e3e3e3",
+       "hasP3": false,
+       "height": 1080,
+       "textColor1": "0e0e0e",
+       "textColor2": "322a23",
+       "textColor3": "393839",
+       "textColor4": "564f4a",
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.FPESS05.jpg?l=en-GB",
+       "width": 1080
+      },
+      "curatorName": "Apple Music",
+      "lastModifiedDate": "2026-04-17T12:28:20Z",
+      "name": "ROSALÍA Essentials",
+      "playParams": {
+       "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+       "kind": "playlist",
+       "versionHash": "60a165c8fd21337229125d52d24b331dfb199045d2234baba1f9264f90f96cb5"
+      },
+      "url": "https://music.apple.com/es/playlist/rosal%C3%ADa-essentials/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35?l=en-GB"
+     }
+    }
+   }
+  ]
+ },
+ "meta": {}
+}

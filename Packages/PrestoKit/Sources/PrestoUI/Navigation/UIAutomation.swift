@@ -7,6 +7,15 @@ public enum UIAutomation {
     /// La última ventana que ha aparecido.
     static weak var root: RootModel?
 
+    /// En una ventana inactiva el primer clic solo la activa y los gestos no lo reciben. Con la
+    /// pantalla bloqueada no se puede activar: sin esto, una prueba no podría usarlos. Hay que
+    /// ponerlo antes de crear la ventana.
+    public static var acceptsGesturesWhileInactive = false
+
+    /// Pinta tarjetas y filas como si el ratón estuviera encima de todas: el sistema solo avisa
+    /// del ratón de verdad. Afecta a lo que se pinte a partir de entonces.
+    public static var simulatesHover = false
+
     /// Como pulsar una sección en la barra lateral.
     public static func select(section: Route) { root?.select(section: section) }
     /// Como pulsar una tarjeta.
@@ -15,4 +24,16 @@ public enum UIAutomation {
     public static func goBack() { root?.goBack() }
     /// Como ⌘].
     public static func goForward() { root?.goForward() }
+    /// Como pulsar el botón de la cola.
+    public static func toggleQueue() { root?.toggleQueue() }
+    /// Como pulsar el altavoz.
+    public static func toggleVolume() { root?.isVolumeExpanded.toggle() }
+
+    public static var isQueueVisible: Bool { root?.isQueueVisible == true }
+    /// Si la ventana se ve. Con la pantalla bloqueada el sistema dice que no; ponerlo a mano
+    /// permite probar lo que solo avanza con la ventana a la vista.
+    public static var isWindowVisible: Bool {
+        get { root?.isWindowVisible == true }
+        set { root?.isWindowVisible = newValue }
+    }
 }

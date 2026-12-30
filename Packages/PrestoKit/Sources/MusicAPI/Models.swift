@@ -19,6 +19,13 @@ public struct ResourceType: RawRepresentable, Hashable, Sendable {
     public static let libraryPlaylists = Self(rawValue: "library-playlists")
     public static let libraryPlaylistFolders = Self(rawValue: "library-playlist-folders")
     public static let libraryMusicVideos = Self(rawValue: "library-music-videos")
+    /// Vídeos subidos por artistas. Llegan como `MusicVideo`.
+    public static let uploadedVideos = Self(rawValue: "uploaded-videos")
+    public static let editorialItems = Self(rawValue: "editorial-items")
+    public static let editorialElements = Self(rawValue: "editorial-elements")
+    public static let groupings = Self(rawValue: "groupings")
+    public static let multirooms = Self(rawValue: "multirooms")
+    public static let rooms = Self(rawValue: "rooms")
     public static let personalRecommendation = Self(rawValue: "personal-recommendation")
 
     public var isLibrary: Bool { rawValue.hasPrefix("library-") }
@@ -55,7 +62,9 @@ public struct Page<Element: Decodable & Sendable>: Decodable, Sendable {
 extension Page: Equatable where Element: Equatable {}
 extension Page: Hashable where Element: Hashable {}
 
-/// Sección de la página de un artista o un álbum (`views`): canciones más populares, sencillos…
+/// Sección de la página de un artista, un álbum o una playlist (`views`): canciones más
+/// populares, sencillos… Las claves conocidas están en `ViewName`. Para pedir lo que falta,
+/// `APIRequest.next(within:)` con `page`.
 public struct ResourceView: Decodable, Sendable, Hashable {
     public let title: String?
     public let page: Page<Resource>
@@ -64,6 +73,28 @@ public struct ResourceView: Decodable, Sendable, Hashable {
         page = try Page(from: decoder)
         title = Fields(container: try decoder.container(keyedBy: JSONKey.self)).nested("attributes").text("title")
     }
+}
+
+/// Vistas conocidas, tal como las nombra la API.
+public enum ViewName {
+    // Artista
+    public static let topSongs = "top-songs"
+    public static let latestRelease = "latest-release"
+    public static let fullAlbums = "full-albums"
+    public static let singles = "singles"
+    public static let playlists = "playlists"
+    public static let topMusicVideos = "top-music-videos"
+    public static let appearsOnAlbums = "appears-on-albums"
+    public static let similarArtists = "similar-artists"
+    // Álbum
+    public static let moreByArtist = "more-by-artist"
+    public static let youMightAlsoLike = "you-might-also-like"
+    public static let otherVersions = "other-versions"
+    public static let appearsOn = "appears-on"
+    public static let relatedVideos = "related-videos"
+    // Playlist
+    public static let featuredArtists = "featured-artists"
+    public static let moreByCurator = "more-by-curator"
 }
 
 // MARK: - Atributos compartidos
@@ -176,7 +207,7 @@ public enum Resource: Decodable, Sendable, Hashable, Identifiable {
         case .playlists, .libraryPlaylists: self = .playlist(try Playlist(from: decoder))
         case .libraryPlaylistFolders: self = .playlistFolder(try PlaylistFolder(from: decoder))
         case .stations: self = .station(try Station(from: decoder))
-        case .musicVideos, .libraryMusicVideos: self = .musicVideo(try MusicVideo(from: decoder))
+        case .musicVideos, .libraryMusicVideos, .uploadedVideos: self = .musicVideo(try MusicVideo(from: decoder))
         case .curators, .appleCurators: self = .curator(try Curator(from: decoder))
         case .personalRecommendation: self = .recommendation(try Recommendation(from: decoder))
         default: self = .unknown(id: try container.decode(String.self, forKey: "id"), type: type)
@@ -327,6 +358,8 @@ public struct Album: Decodable, Sendable, Hashable, Identifiable {
     public let artists: Page<Artist>?
     public let catalog: Page<Album>?
     public let views: [String: ResourceView]
+    /// Claves de `views` en el orden que recomienda Apple. Incluye las que llegan vacías.
+    public let viewOrder: [String]
 
     public init(from decoder: any Decoder) throws {
         let resource = try ResourceEnvelope(from: decoder, accepting: [.albums, .libraryAlbums])
@@ -354,6 +387,7 @@ public struct Album: Decodable, Sendable, Hashable, Identifiable {
         artists = resource.relationships("artists")
         catalog = resource.relationships("catalog")
         views = resource.resourceViews()
+        viewOrder = resource.viewOrder
     }
 }
 
@@ -364,6 +398,8 @@ public struct Artist: Decodable, Sendable, Hashable, Identifiable {
     public let isReference: Bool
     public let name: String
     public let artwork: Artwork?
+    /// Foto apaisada para la cabecera. Solo llega si la petición la pide, y no todos la tienen.
+    public let wideArtwork: Artwork?
     public let genreNames: [String]
     public let editorialNotes: EditorialNotes?
     public let url: String?
@@ -371,6 +407,8 @@ public struct Artist: Decodable, Sendable, Hashable, Identifiable {
     public let albums: Page<Album>?
     public let catalog: Page<Artist>?
     public let views: [String: ResourceView]
+    /// Claves de `views` en el orden que recomienda Apple. Incluye las que llegan vacías.
+    public let viewOrder: [String]
 
     public init(from decoder: any Decoder) throws {
         let resource = try ResourceEnvelope(from: decoder, accepting: [.artists, .libraryArtists])
@@ -380,12 +418,14 @@ public struct Artist: Decodable, Sendable, Hashable, Identifiable {
         isReference = resource.isReference
         name = attributes("name") ?? ""
         artwork = attributes("artwork")
+        wideArtwork = attributes.editorialArtwork(["subscriptionHero", "bannerUber", "storeFlowcase", "superHeroWide", "centeredFullscreenBackground"])
         genreNames = attributes("genreNames") ?? []
         editorialNotes = attributes("editorialNotes")
         url = attributes.text("url")
         albums = resource.relationships("albums")
         catalog = resource.relationships("catalog")
         views = resource.resourceViews()
+        viewOrder = resource.viewOrder
     }
 }
 
@@ -409,11 +449,16 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
     public let canDelete: Bool
     public let hasCatalog: Bool
     public let hasCollaboration: Bool
+    /// Total de canciones. Solo llega si la petición lo pide.
+    public let trackCount: Int?
     public let url: String?
     /// Canciones y vídeos. En playlists largas solo llega la primera página.
     public let tracks: Page<Resource>?
     public let curator: Page<Curator>?
     public let catalog: Page<Playlist>?
+    public let views: [String: ResourceView]
+    /// Claves de `views` en el orden que recomienda Apple. Incluye las que llegan vacías.
+    public let viewOrder: [String]
 
     public init(from decoder: any Decoder) throws {
         let resource = try ResourceEnvelope(from: decoder, accepting: [.playlists, .libraryPlaylists])
@@ -436,10 +481,13 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
         canDelete = attributes.flag("canDelete")
         hasCatalog = attributes.flag("hasCatalog")
         hasCollaboration = attributes.flag("hasCollaboration")
+        trackCount = attributes("trackCount")
         url = attributes.text("url")
         tracks = resource.relationships("tracks")
         curator = resource.relationships("curator")
         catalog = resource.relationships("catalog")
+        views = resource.resourceViews()
+        viewOrder = resource.viewOrder
     }
 }
 
@@ -458,12 +506,29 @@ public struct PlaylistFolder: Decodable, Sendable, Hashable, Identifiable {
 }
 
 public struct Station: Decodable, Sendable, Hashable, Identifiable {
+    /// Qué suena al ponerla.
+    public enum Playback: Sendable, Hashable {
+        /// Emisión en directo, de Apple o de una emisora externa: sin cola ni posición.
+        case live
+        /// Programa ya emitido, con principio y fin.
+        case episode
+        /// Cola de canciones que Apple va eligiendo.
+        case songs
+        case unknown
+    }
+
     public let id: String
     public let isReference: Bool
     public let name: String
     public let artwork: Artwork?
     public let isLive: Bool
+    /// `streaming`, `editorial`, `artistSeeded`, `songSeeded`, `user`… No llega en todas las
+    /// peticiones: para saber cómo se reproduce, `playback`.
     public let kind: String?
+    /// `Episode`, `Shoutcast`… Solo en algunas emisiones.
+    public let streamingRadioSubType: String?
+    /// Duración de un episodio.
+    public let durationInMillis: Int?
     public let mediaKind: String?
     public let stationProviderName: String?
     public let requiresSubscription: Bool
@@ -481,6 +546,8 @@ public struct Station: Decodable, Sendable, Hashable, Identifiable {
         artwork = attributes("artwork")
         isLive = attributes.flag("isLive")
         kind = attributes.text("kind")
+        streamingRadioSubType = attributes.text("streamingRadioSubType")
+        durationInMillis = attributes("durationInMillis")
         mediaKind = attributes.text("mediaKind")
         stationProviderName = attributes.text("stationProviderName")
         requiresSubscription = attributes.flag("requiresSubscription")
@@ -489,8 +556,21 @@ public struct Station: Decodable, Sendable, Hashable, Identifiable {
         playParams = attributes("playParams")
         url = attributes.text("url")
     }
+
+    public var playback: Playback {
+        switch playParams?.format {
+        case "tracks": .songs
+        case "stream": isLive ? .live : .episode
+        default: isLive ? .live : .unknown
+        }
+    }
+
+    /// Emisora personal del usuario.
+    public var isPersonal: Bool { kind == "user" || id.hasPrefix("ra.u-") }
 }
 
+/// Vídeo musical, o vídeo subido por un artista (`type == .uploadedVideos`), que no es del
+/// catálogo de vídeos musicales y tiene otro `kind` en `playParams`.
 public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
     public let id: String
     public let type: ResourceType
@@ -511,7 +591,7 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
     public let artists: Page<Artist>?
 
     public init(from decoder: any Decoder) throws {
-        let resource = try ResourceEnvelope(from: decoder, accepting: [.musicVideos, .libraryMusicVideos])
+        let resource = try ResourceEnvelope(from: decoder, accepting: [.musicVideos, .libraryMusicVideos, .uploadedVideos])
         let attributes = resource.attributes
         id = resource.id
         type = resource.type
@@ -520,7 +600,7 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
         artistName = attributes("artistName") ?? ""
         albumName = attributes.text("albumName")
         artwork = attributes("artwork")
-        durationInMillis = attributes("durationInMillis")
+        durationInMillis = attributes("durationInMillis") ?? attributes("durationInMilliseconds")
         trackNumber = attributes("trackNumber")
         discNumber = attributes("discNumber")
         contentRating = attributes("contentRating")
@@ -533,7 +613,8 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Curador de playlists, de Apple o de terceros.
+/// Curador de playlists, de Apple o de terceros. Los de Apple son también las categorías de la
+/// búsqueda (`kind` = `Genre`; se enseña `shortName`) y los programas de radio (`Show`).
 public struct Curator: Decodable, Sendable, Hashable, Identifiable {
     public let id: String
     public let type: ResourceType
@@ -544,6 +625,8 @@ public struct Curator: Decodable, Sendable, Hashable, Identifiable {
     public let artwork: Artwork?
     public let editorialNotes: EditorialNotes?
     public let url: String?
+    /// Estanterías de su página. Solo llegan con `APIRequest.curatorPage(id:)`.
+    public let grouping: Page<EditorialPage>?
 
     public init(from decoder: any Decoder) throws {
         let resource = try ResourceEnvelope(from: decoder, accepting: [.curators, .appleCurators])
@@ -557,6 +640,7 @@ public struct Curator: Decodable, Sendable, Hashable, Identifiable {
         artwork = attributes("artwork")
         editorialNotes = attributes("editorialNotes")
         url = attributes.text("url")
+        grouping = resource.relationships("grouping")
     }
 }
 
@@ -589,6 +673,12 @@ public struct Recommendation: Decodable, Sendable, Hashable, Identifiable {
         resourceTypes = (attributes("resourceTypes", as: [String].self) ?? []).map(ResourceType.init(rawValue:))
         nextUpdateDate = attributes.text("nextUpdateDate")
         contents = resource.relationships("contents")
+    }
+
+    /// Secciones con título propio que hay dentro de algunas filas al pedir «Ver todo». Vacío en
+    /// una fila normal, donde `contents` trae los recursos directamente.
+    public var sections: [Recommendation] {
+        (contents?.data ?? []).compactMap { if case .recommendation(let section) = $0 { section } else { nil } }
     }
 }
 
