@@ -152,10 +152,12 @@ enum SettingsSelfTest {
         check("el fundido nace apagado, con el deslizador a la vista (\(slider()?.label ?? "-"))", !setting.isOn && slider()?.label.isEmpty == false)
         await flip(names)
         check("encenderlo se guarda y pide \(setting.seconds) s", saved(CrossfadeSetting.enabledKey) == true && setting.requested == 6)
-        let before = slider()?.value ?? ""
+        // Lo que dice VoiceOver: «6 segundos», no la cifra suelta.
+        func spoken() -> String { slider().flatMap { $0.object.value(forKey: "accessibilityValueDescription") as? String } ?? "" }
+        let before = spoken()
         slider()?.object.perform(#selector(NSAccessibilityProtocol.accessibilityPerformIncrement))
         await SelfTest.pause(400)
-        check("subir el deslizador suma un segundo, y se ve (\(setting.seconds))", setting.requested == 7 && shows("7") && slider()?.value != before)
+        check("subir el deslizador suma un segundo, y lo dice («\(before)» → «\(spoken())»)", setting.requested == 7 && before.hasPrefix("6") && spoken().hasPrefix("7") && spoken().count > 2)
         SelfTest.shot("ajustes-fundido", of: window)
         await flip(names)
         check("apagarlo se guarda y no pide nada", saved(CrossfadeSetting.enabledKey) == false && setting.requested == nil)
