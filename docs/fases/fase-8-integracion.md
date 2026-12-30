@@ -167,6 +167,7 @@ Rama `trabajo/fase-8-cierre`. Junta lo que faltaba y arregla lo que solo se veí
 | --- | --- | --- | --- |
 | [Ajustes](fase-8-ajustes.md) | `trabajo/fase-8-ajustes` | `d7678bc` | `b24323b` |
 | Arreglos del vídeo, el minirreproductor, la letra y la cola | `trabajo/fase-8-arreglos-verificacion` | `4487eb0` y `897c55f` | `b39b5a6`, `3f841a0` |
+| [Remates](#remates-tras-la-verificación-de-ejecución) | `trabajo/fase-8-remates` | `1f10386` | `ed8d45b`, sin choques |
 
 ### Cómo se han resuelto los choques
 
@@ -205,25 +206,30 @@ Cerrar e iniciar sesión tiene una prueba de extremo a extremo (`SidebarPrivacyT
 
 ### Verificación
 
-- **`swift test`: 1.288 pruebas en `f9ce79d`**, una pasada, todas bien. `theLatePlaylistsOfThePreviousAccountAreNotShown` falla a ratos con el Mac cargado, y a solas pasa. La arregla `trabajo/fase-8-remates`.
+- **`swift test`: 1.303 pruebas en `ed8d45b`**, con los remates dentro. Una pasada, todas bien.
 - **Con la pantalla apagada**, la parte `player` del autotest llega al final sin cerrarse. Antes se cerraba siempre. Lo que ahí depende de la accesibilidad falla, porque el sistema no da las ventanas.
 - **Autotest en Release**, en `5efc193`: hasta que se apagó la pantalla, 402 comprobaciones bien y un fallo, el conocido de Buscar (20 ms por tecla; el tope es 16). Incluye el reproductor, la cola, las páginas, la letra y el vídeo.
-- **Sin una pasada válida en la punta: el texto al 150 y al 200 % en ventanas de 760, y el minirreproductor.** La pantalla se apagó a mitad, y así el sistema no da las ventanas a la accesibilidad. En `9c86002`, antes de la segunda fusión, pasaban. Los últimos arreglos (`8afa82d`, `6772f76` y `f9ce79d`) no se han visto con la pantalla encendida.
+- **Sin una pasada válida en la punta: el texto al 150 y al 200 % en ventanas de 760, y el minirreproductor.** La pantalla se apagó a mitad, y así el sistema no da las ventanas a la accesibilidad. En `9c86002`, antes de la segunda fusión, pasaban. Los últimos arreglos (`8afa82d`, `6772f76` y `f9ce79d`) no se han visto con la pantalla encendida, y tampoco los remates junto con lo demás.
 - **La app firmada no se ha abierto**, ni se ha usado una cuenta real.
+- **Autotest pendiente de pantalla encendida**, dos pasadas de unos 12 minutos. Desde `Packages/PrestoKit`:
+
+  ```sh
+  swift build -c release --product UIPreview
+  cp -f .build/out/Products/Release/UIPreview .build/out/Products/Release/UIPreviewCierre
+  for i in 1 2; do PRESTO_SELFTEST=1 .build/out/Products/Release/UIPreviewCierre > /tmp/autotest-$i.log 2>&1; echo "código $?"; done
+  ```
 
 ## Pendiente
 
 - **Con una tarjeta cargando, el botón de pausa no hace nada** y la tarjeta suena al llegar.
 - **La «×» de la letra a pantalla completa no se ha pulsado con el ratón**: el autotest cierra con Escape.
-- **A 760 de ancho con la cola o la letra abierta**, el texto de las tarjetas de recomendaciones se monta sobre el dibujo de la carátula. Se lee.
 
 - **Carátulas de playlists subidas por el usuario.** Su dirección caduca a las 24 horas y solo se renueva al cambiar o abrir la playlist. Además se descargan enteras también para las miniaturas (una pesa 16 MB). Propuesta: renovarlas una vez al día en la sincronización y guardarlas por la dirección sin firma, en `Artwork/`.
 - **Descargas.** Falta la prueba que exige reiniciar el Mac: [DESCARGAS.md](../DESCARGAS.md).
 - **`PRESTO_SELFTEST_FRONT=1` con el ejecutable suelto** no pone la app delante, y lo que lo necesita se salta diciendo «Todo correcto». Hay que convertir ese salto en un fallo, y hacer esas pasadas desde un `.app` abierto con `open`.
 - **El autotest comparte preferencias y sitio** con cualquier otra copia que se llame igual: dos a la vez se estorban. Aquí se ha lanzado con otro nombre de ejecutable. Debería usar siempre un dominio propio y desechable, y una posición que no coincida.
-- **Tamaño del texto.** El panel de rendimiento no lo sigue. A 760 × 480, al 200 % y con la cola abierta, las tarjetas de recomendaciones solo enseñan dos o tres letras del nombre.
+- **Tamaño del texto.** El panel de rendimiento no lo sigue.
 - **Reabrir la columna mientras se cierra** espera a que el sistema acabe, unos 0,3 s.
-- **Código que ya no usa nadie**: `PlayerBarOverlay.trailingInset`. Lo quita `trabajo/fase-8-remates` (`ca699e0`).
 - **La app real** con música, videoclips y la cuenta: nada de eso se ha probado aquí.
 
 ### Para la ronda de optimización
