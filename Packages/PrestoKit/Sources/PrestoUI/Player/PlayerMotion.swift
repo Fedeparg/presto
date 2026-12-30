@@ -15,6 +15,9 @@ enum PlayerMotion {
 
     private static func system(_ animation: Animation) -> Animation? { UIAutomation.disablesAnimations ? nil : animation }
 
+    /// Para lo que se desplaza o cambia de tamaño, que con «Reducir movimiento» no se anima.
+    static func moving(_ animation: Animation?, reduceMotion: Bool) -> Animation? { reduceMotion ? nil : animation }
+
     /// El deslizador de volumen: sale del altavoz. Con «Reducir movimiento» se abre sin animar.
     static var volumeTransition: AnyTransition { .scale(scale: 0, anchor: .trailing).combined(with: .opacity) }
 

@@ -56,6 +56,8 @@ private struct QueueList: View {
     @Binding var isShowingHistory: Bool
 
     @State private var selection = QueueSelection()
+    /// La disposición de la cola que ya está en la lista.
+    @State private var arrangement: Int
     /// No se pinta: fuera del estado de la vista, el scroll no la recalcula.
     @State private var scroll = Scroll()
     @ScaledMetric(relativeTo: .body) private var rowHeight = QueueRow.height
@@ -63,16 +65,23 @@ private struct QueueList: View {
 
     private final class Scroll { var viewport = QueueViewport() }
 
+    init(player: PlayerBarModel, isVisible: Bool, isShowingHistory: Binding<Bool>) {
+        self.player = player
+        self.isVisible = isVisible
+        _isShowingHistory = isShowingHistory
+        _arrangement = State(initialValue: player.queueArrangement)
+    }
+
     var body: some View {
         let _ = BodyCount.add("QueueList")
         let queue = player.queue
-        // Las filas que `List` conserva mientras todo cambia a su alrededor (otra cola, o la misma
-        // barajada) hacen que toque su tabla dentro de un aviso de la propia tabla: el sistema avisa de
-        // una «reentrant operation», que en el futuro será un cierre. De ahí el `id` del título y que
-        // «a continuación» cuelgue del número de `queueArrangement`: en esos casos son filas nuevas.
-        // Poner ese número como `id` de la lista o del `ForEach` no vale: con 2.000 entradas da el
-        // aviso igual, o deja la app parada. Barajando miles de entradas sale a veces de todos modos:
-        // es la propia tabla, que se llama a sí misma al calcular alturas.
+        // Cuando todo cambia de golpe (otra cola, o la misma barajada) y `List` intenta conservar alguna
+        // fila, su tabla se llama a sí misma al calcular alturas: el sistema avisa de una «reentrant
+        // operation», que en el futuro será un cierre. Por eso el título es una fila nueva, y «a
+        // continuación» se vacía y se llena en dos pasos, seguidos y antes de pintar.
+        // Poner el número de `queueArrangement` como `id` de la lista o del `ForEach` no vale: con
+        // 2.000 entradas da el aviso igual, o deja la app parada.
+        let upcoming = arrangement == player.queueArrangement ? [player.queueArrangement] : []
         ScrollViewReader { reader in
             List(selection: $selection.entry) {
                 if !queue.history.isEmpty {
@@ -86,7 +95,7 @@ private struct QueueList: View {
                         .selectionDisabled()
                         .id("titulo-\(queue.history.count)-\(player.queueArrangement)")
                 }
-                ForEach([player.queueArrangement], id: \.self) { _ in
+                ForEach(upcoming, id: \.self) { _ in
                     ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player, selection: selection) }
                         .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: $0, to: $1) })
                         .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: $0) })
@@ -108,11 +117,13 @@ private struct QueueList: View {
                 scroll.viewport = new
                 updateHeader()
             }
+            .onChange(of: player.queueArrangement) { _, new in arrangement = new }
+            .onChange(of: arrangement) {
+                if let first = player.queue.upcoming.first { reader.scrollTo(first.id, anchor: .top) }
+            }
             .onChange(of: player.queue) { old, new in
-                if new.isRearrangement(of: old) {
-                    if let first = new.upcoming.first { reader.scrollTo(first.id, anchor: .top) }
-                } else if isVisible, let entry = scroll.viewport.anchor(from: old, to: new) {
-                    withAnimation(reduceMotion ? nil : PlayerMotion.panel) { reader.scrollTo(entry, anchor: .top) }
+                if !new.isRearrangement(of: old), isVisible, let entry = scroll.viewport.anchor(from: old, to: new) {
+                    withAnimation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion)) { reader.scrollTo(entry, anchor: .top) }
                 }
                 updateHeader()
             }
