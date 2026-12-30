@@ -6,8 +6,6 @@ struct QueuePanelOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         let isVisible = root.isQueueVisible
         ZStack {
@@ -15,13 +13,13 @@ struct QueuePanelOverlay: View {
                 QueuePanel(player: player, isVisible: isVisible)
                     // Entra entero: lo que cambie dentro mientras tanto va con el panel.
                     .geometryGroup()
-                    // Cerrado sigue creado un rato, fuera de la ventana.
-                    .offset(x: isVisible || reduceMotion ? 0 : QueuePanel.width + 1)
-                    .opacity(isVisible || !reduceMotion ? 1 : 0)
+                    // Cerrado sigue creado un rato, transparente.
+                    .opacity(isVisible ? 1 : 0)
                     .allowsHitTesting(isVisible)
                     .accessibilityHidden(!isVisible)
                     .onChange(of: isVisible, initial: true) { if isVisible { root.queueAppeared() } }
-                    .transition(PlayerMotion.panelTransition(reduceMotion: reduceMotion))
+                    .onExitCommand { root.toggleQueue() }
+                    .transition(.opacity)
             }
         }
         .animation(PlayerMotion.panel, value: isVisible)
@@ -61,6 +59,7 @@ private struct QueueList: View {
     @State private var selection: QueueEntry.ID?
     /// No se pinta: fuera del estado de la vista, el scroll no la recalcula.
     @State private var scroll = Scroll()
+    @ScaledMetric(relativeTo: .body) private var rowHeight = QueueRow.height
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private final class Scroll { var viewport = QueueViewport() }
@@ -75,7 +74,7 @@ private struct QueueList: View {
                     Text(verbatim: L10n.queue.text)
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                        .frame(height: QueueRow.height)
+                        .frame(height: rowHeight)
                         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                         .listRowSeparator(.hidden)
                         .selectionDisabled()
@@ -84,7 +83,7 @@ private struct QueueList: View {
                     .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: $0, to: $1) })
                     .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: $0) })
             }
-            .environment(\.defaultMinListRowHeight, QueueRow.height)
+            .environment(\.defaultMinListRowHeight, rowHeight)
             .scrollContentBackground(.hidden)
             .safeAreaPadding(.bottom, PageLayout.playerClearance)
             .contextMenu(forSelectionType: QueueEntry.ID.self) { ids in
@@ -96,7 +95,7 @@ private struct QueueList: View {
                 guard let selection else { return }
                 withAnimation(PlayerMotion.control) { self.selection = player.removeEntryAndSelectNext(selection) }
             }
-            .onScrollGeometryChange(for: QueueViewport.self) { QueueViewport(offset: $0.contentOffset.y + $0.contentInsets.top) } action: { _, new in
+            .onScrollGeometryChange(for: QueueViewport.self) { [rowHeight] in QueueViewport(offset: $0.contentOffset.y + $0.contentInsets.top, rowHeight: rowHeight) } action: { _, new in
                 scroll.viewport = new
                 updateHeader()
             }
@@ -136,10 +135,10 @@ private struct QueueHeader: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: (isShowingHistory ? L10n.history : .queue).text)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 if let sourceTitle, !isShowingHistory {
-                    Text(verbatim: L10n.queueFrom.text(sourceTitle)).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    Text(verbatim: L10n.queueFrom.text(sourceTitle)).font(.callout).foregroundStyle(.secondary)
                 }
             }
             .lineLimit(1)
@@ -151,6 +150,7 @@ private struct QueueHeader: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 48)
+        .padding(.vertical, 4)
+        .frame(minHeight: 48)
     }
 }

@@ -267,6 +267,17 @@ extension PlayerBarModel {
         for id in offsets.map({ upcoming[$0].id }) { moveEntry(id, before: target) }
     }
 
+    /// Un puesto arriba o abajo: lo mismo que arrastrar, para quien usa el teclado o VoiceOver.
+    func canMoveEntry(_ id: QueueEntry.ID, by step: Int) -> Bool {
+        guard actions.moveEntry != nil, let index = queue.upcoming.firstIndex(where: { $0.id == id }) else { return false }
+        return queue.upcoming.indices.contains(index + step)
+    }
+
+    func moveEntry(_ id: QueueEntry.ID, by step: Int) {
+        guard canMoveEntry(id, by: step), let index = queue.upcoming.firstIndex(where: { $0.id == id }) else { return }
+        moveUpcoming(from: [index], to: step > 0 ? index + step + 1 : index + step)
+    }
+
     func clearUpcoming() {
         guard let clearUpcoming = actions.clearUpcoming, queue.clearUpcoming() else { return }
         clearUpcoming()

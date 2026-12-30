@@ -44,6 +44,15 @@
 "queue.empty" = "Nothing Playing Next";
 "queue.clear" = "Clear";
 "queue.remove" = "Remove from Queue";
+"queue.moveUp" = "Move Up";
+"queue.moveDown" = "Move Down";
+
+"accessibility.on" = "On";
+"accessibility.off" = "Off";
+"accessibility.repeatAll" = "All songs";
+"accessibility.repeatOne" = "One song";
+"accessibility.nothingPlaying" = "Nothing Playing";
+"accessibility.positionOf" = "%1$@ of %2$@";
 
 "status.loading" = "Loading";
 "status.loadFailed" = "Couldn’t Load This Page";

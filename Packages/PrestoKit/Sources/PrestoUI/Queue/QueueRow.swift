@@ -7,7 +7,10 @@ struct QueueRow: View {
     let isPast: Bool
     let player: PlayerBarModel
 
-    static let height: CGFloat = 50
+    /// Con el tamaño de texto normal; crece con él.
+    nonisolated static let height: CGFloat = 50
+
+    @ScaledMetric(relativeTo: .body) private var height = Self.height
 
     var body: some View {
         let _ = BodyCount.add("QueueRow")
@@ -18,9 +21,9 @@ struct QueueRow: View {
                     Text(verbatim: entry.title).foregroundStyle(isPast ? .secondary : .primary)
                     if entry.isExplicit { ExplicitBadge() }
                 }
-                .font(.system(size: 13))
+                .font(.body)
                 Text(verbatim: [entry.artist, entry.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "))
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(isPast ? .tertiary : .secondary)
             }
             .lineLimit(1)
@@ -39,9 +42,14 @@ struct QueueRow: View {
             .help(L10n.more.text)
             .accessibilityLabel(L10n.more.text)
         }
-        .frame(height: Self.height)
+        .frame(height: height)
         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
-        .accessibilityElement(children: .combine)
+        // Un solo elemento: se activa para reproducir y lleva el menú como acciones.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(PlayerSpeech.entry(entry))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { player.playEntry(entry.id) }
+        .accessibilityActions { QueueEntryMenu(id: entry.id, player: player) }
     }
 }
 
@@ -53,10 +61,21 @@ struct QueueEntryMenu: View {
     var body: some View {
         Button(L10n.play.text, systemImage: "play") { player.playEntry(id) }
             .disabled(player.actions.playEntry == nil)
+        // Lo mismo que arrastrar, para quien usa el teclado o VoiceOver.
+        if player.canMoveEntry(id, by: -1) {
+            Button(L10n.moveUp.text, systemImage: "arrow.up") { move(by: -1) }
+        }
+        if player.canMoveEntry(id, by: 1) {
+            Button(L10n.moveDown.text, systemImage: "arrow.down") { move(by: 1) }
+        }
         if player.actions.removeEntry != nil, player.queue.upcoming.contains(where: { $0.id == id }) {
             Button(L10n.removeFromQueue.text, systemImage: "minus.circle") {
                 withAnimation(PlayerMotion.control) { player.removeEntry(id) }
             }
         }
+    }
+
+    private func move(by step: Int) {
+        withAnimation(PlayerMotion.control) { player.moveEntry(id, by: step) }
     }
 }

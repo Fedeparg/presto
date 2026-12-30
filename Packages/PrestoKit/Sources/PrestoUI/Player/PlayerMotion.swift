@@ -6,7 +6,7 @@ import SwiftUI
 /// Con «Reducir movimiento» nada se desplaza ni cambia de tamaño: solo se funde.
 @MainActor
 enum PlayerMotion {
-    /// Un panel que entra o sale, y la cápsula que se aparta para dejarle sitio.
+    /// La cola que aparece o se va, y la cápsula que se aparta para dejarle sitio.
     static var panel: Animation? { system(.smooth) }
     /// Otra canción en la cápsula.
     static var song: Animation? { system(.smooth) }
@@ -14,9 +14,6 @@ enum PlayerMotion {
     static var control: Animation? { system(.snappy) }
 
     private static func system(_ animation: Animation) -> Animation? { UIAutomation.disablesAnimations ? nil : animation }
-
-    /// Paneles laterales: entran desde el borde de la ventana.
-    static func panelTransition(reduceMotion: Bool) -> AnyTransition { reduceMotion ? .opacity : .move(edge: .trailing) }
 
     /// El deslizador de volumen: sale del altavoz.
     static func volumeTransition(reduceMotion: Bool) -> AnyTransition {

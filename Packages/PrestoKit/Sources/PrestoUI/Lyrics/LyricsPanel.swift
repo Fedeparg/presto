@@ -6,17 +6,11 @@ struct LyricsPanelOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        ZStack {
-            // A pantalla completa la letra ya se ve: dos a la vez trabajarían el doble.
-            if root.isLyricsVisible, !root.isLyricsFullScreen {
-                LyricsPanel(player: player, root: root)
-                    .transition(PlayerMotion.panelTransition(reduceMotion: reduceMotion))
-            }
+        // A pantalla completa la letra ya se ve: dos a la vez trabajarían el doble.
+        if root.isLyricsVisible, !root.isLyricsFullScreen {
+            LyricsPanel(player: player, root: root)
         }
-        .animation(PlayerMotion.panel, value: root.isLyricsVisible)
     }
 }
 
@@ -46,5 +40,6 @@ struct LyricsPanel: View {
             .panelMaterial()
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L10n.lyrics.text)
+            .onExitCommand { root.toggleLyrics() }
     }
 }

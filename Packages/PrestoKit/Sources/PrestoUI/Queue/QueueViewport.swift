@@ -8,7 +8,7 @@ struct QueueViewport: Equatable {
     /// Primera fila a la vista.
     private(set) var topRow = 0
 
-    init(offset: CGFloat = 0) { topRow = max(0, Int((offset / QueueRow.height).rounded())) }
+    init(offset: CGFloat = 0, rowHeight: CGFloat = QueueRow.height) { topRow = max(0, Int((offset / rowHeight).rounded())) }
 
     func isShowingHistory(of queue: PlaybackQueue) -> Bool { topRow < queue.history.count }
 

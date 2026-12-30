@@ -490,6 +490,68 @@ struct QueueEditingTests {
     }
 }
 
+/// Lo que oye quien usa VoiceOver, y lo que sustituye al ratón.
+@MainActor
+struct PlayerAccessibilityTests {
+    @Test func theSongIsReadInOneGo() {
+        #expect(PlayerSpeech.song(title: "T", artist: "A", album: "D") == "T, A, D")
+        #expect(PlayerSpeech.song(title: "T", artist: "", album: nil) == "T")
+        #expect(PlayerSpeech.song(title: nil) == L10n.nothingPlaying.text)
+    }
+
+    @Test func theStatusSaysWhatTheIconsShow() {
+        #expect(PlayerSpeech.status(isPlaying: true, isLoading: false, isLive: false) == L10n.playing.text)
+        #expect(PlayerSpeech.status(isPlaying: true, isLoading: true, isLive: false) == L10n.loading.text)
+        // En pausa no carga nada, aunque el motor aún lo diga.
+        #expect(PlayerSpeech.status(isPlaying: false, isLoading: true, isLive: false) == L10n.paused.text)
+        #expect(PlayerSpeech.status(isPlaying: true, isLoading: false, isLive: true).hasPrefix(L10n.playing.text + ", "))
+    }
+
+    @Test func togglesSayTheirState() {
+        #expect(PlayerSpeech.toggle(true) != PlayerSpeech.toggle(false))
+        #expect(Set([.off, .all, .one].map(PlayerSpeech.repeatMode)).count == 3)
+    }
+
+    @Test func thePositionHasTimeAndDuration() {
+        let clock = PlaybackClock(position: 83, date: .now, duration: 225, isRunning: false)
+        #expect(clock.spokenPosition(at: .now) == L10n.positionOf.text("1:23", "3:45"))
+        #expect(clock.spokenPosition(at: .now, fraction: 0) == L10n.positionOf.text("0:00", "3:45"))
+        #expect(PlaybackClock(position: 83, date: .now, duration: nil, isRunning: true).spokenPosition(at: .now).isEmpty)
+    }
+
+    @Test func theVolumeIsAPercentage() {
+        #expect(PlayerSpeech.volume(0.5) == 0.5.formatted(.percent))
+        #expect(PlayerSpeech.volume(1.4) == 1.0.formatted(.percent))
+    }
+
+    @Test func queueEntriesSayIfTheyAreExplicit() {
+        let track = QueueEntry(id: "1", track: TrackRow(id: "t", title: "T", artist: "A", isExplicit: true), artwork: nil)
+        #expect(PlayerSpeech.entry(track) == "T, \(L10n.explicit.text), A")
+        #expect(PlayerSpeech.entry(entries(1...1)[0]) == "Canción 1, A")
+    }
+
+    @Test func entriesMoveWithoutDragging() {
+        var log: [String] = []
+        let player = PlayerBarModel(
+            queue: PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...6)),
+            actions: PlayerBarActions(moveEntry: { log.append("move \($0) \($1 ?? "-")") })
+        )
+        #expect(!player.canMoveEntry("4", by: -1) && player.canMoveEntry("4", by: 1))
+        #expect(player.canMoveEntry("6", by: -1) && !player.canMoveEntry("6", by: 1))
+        #expect(!player.canMoveEntry("1", by: 1))
+        player.moveEntry("4", by: 1)
+        player.moveEntry("6", by: -1)
+        player.moveEntry("6", by: 1)
+        player.moveEntry("5", by: -1)
+        #expect(ids(player.queue.upcoming) == ["5", "4", "6"])
+        #expect(log == ["move 4 6", "move 6 4", "move 6 -"])
+    }
+
+    @Test func rowsGrowWithTheText() {
+        #expect(QueueViewport(offset: 150, rowHeight: 75).topRow == 2)
+    }
+}
+
 /// Con «Reducir movimiento» hay fundidos, no desplazamientos; el autotest las quita del todo.
 @MainActor
 @Suite(.serialized)

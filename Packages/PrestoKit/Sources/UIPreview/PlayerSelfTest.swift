@@ -208,6 +208,11 @@ enum PlayerSelfTest {
         await SelfTest.pause(300)
         SelfTest.check("Intro la reproduce", now?.id == chosen.id)
         SelfTest.shot("cola-tras-quitar")
+        SelfTest.key("\u{1B}", code: 53)
+        await SelfTest.pause(200)
+        SelfTest.check("Escape cierra la cola", !UIAutomation.isQueueVisible)
+        if !UIAutomation.isQueueVisible { UIAutomation.toggleQueue() }
+        await SelfTest.pause(200)
 
         // Abrir y cerrar varias veces.
         let start = cpuSeconds()

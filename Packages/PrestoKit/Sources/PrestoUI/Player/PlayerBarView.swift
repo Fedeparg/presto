@@ -38,7 +38,10 @@ struct PlayerBarView: View {
     let player: PlayerBarModel
     let root: RootModel
 
+    /// Con el tamaño de texto normal; crece con él.
     static let height: CGFloat = 52
+
+    @ScaledMetric(relativeTo: .callout) private var height = Self.height
 
     var body: some View {
         let _ = BodyCount.add("PlayerBarView")
@@ -50,9 +53,28 @@ struct PlayerBarView: View {
         }
         .animation(PlayerMotion.control, value: root.isVolumeExpanded)
         .padding(.horizontal, 12)
-        .frame(height: Self.height)
-        .floatingGlass(.capsule)
+        .frame(height: height)
+        .modifier(CapsuleSurface())
+        // Escape cierra lo último que se abre desde aquí: el volumen y, si no, el panel.
+        .onExitCommand(perform: root.isVolumeExpanded ? { root.isVolumeExpanded = false } : root.isQueueVisible ? root.toggleQueue : root.isLyricsVisible ? root.toggleLyrics : nil)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(L10n.controlsMenu.text)
+    }
+}
+
+/// Fondo de la cápsula: cristal del sistema. Con «Reducir transparencia», opaco: el sistema solo
+/// promete adaptar los componentes estándar, y esta superficie es de la app.
+private struct CapsuleSurface: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(.background.secondary, in: .capsule)
+                .overlay { Capsule().strokeBorder(.separator, lineWidth: 1) }
+        } else {
+            content.floatingGlass(.capsule)
+        }
     }
 }
 
@@ -65,10 +87,17 @@ struct PlayerButton: View {
     var isDimmed = false
     /// El icono bota al pulsarlo. Para los que no cambian de aspecto, como «siguiente».
     var bounces = false
+    /// Se queda encendido o apagado, y `value` dice cómo está.
+    var isToggle = false
+    var value = ""
     let action: PlayerBarActions.Action?
 
     @State private var presses = 0
+    /// El tamaño de texto del sistema también agranda los iconos y su zona de clic.
+    @ScaledMetric(relativeTo: .callout) private var scale = 1.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let isStill = reduceMotion || UIAutomation.disablesAnimations
@@ -80,10 +109,15 @@ struct PlayerButton: View {
                 // Sin `symbolEffectsRemoved`: con él, el icono se queda a veces en el anterior.
                 .contentTransition(isStill ? .opacity : .symbolEffect(.replace))
                 .symbolEffect(.bounce, value: presses)
-                .font(.system(size: size, weight: .medium))
-                .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : isDimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                .frame(width: 30, height: 34)
+                .font(.system(size: size * scale, weight: .medium))
+                .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .frame(width: 30 * scale, height: 34 * scale)
+                .background {
+                    // El color no puede ser la única señal de que está encendido.
+                    if isOn, differentiateWithoutColor { RoundedRectangle(cornerRadius: 8).fill(.quaternary) }
+                }
                 .contentShape(Rectangle())
+                .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .disabled(action == nil)
@@ -92,7 +126,8 @@ struct PlayerButton: View {
         .animation(PlayerMotion.control, value: action == nil)
         .help(label.text)
         .accessibilityLabel(label.text)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityValue(value)
+        .accessibilityAddTraits(isToggle ? .isToggle : [])
     }
 }
 
@@ -108,11 +143,11 @@ struct TransportControls: View {
     var body: some View {
         let _ = BodyCount.add("TransportControls")
         HStack(spacing: spread ? 36 : 4) {
-            PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, action: player.canToggleShuffle ? player.toggleShuffle : nil)
+            PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(isShuffled), action: player.canToggleShuffle ? player.toggleShuffle : nil)
             PlayerButton(label: .previous, symbol: "backward.fill", size: 16, bounces: true, action: player.canGoPrevious ? player.previous : nil)
             PlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
             PlayerButton(label: .next, symbol: "forward.fill", size: 16, bounces: true, action: player.canGoNext ? player.next : nil)
-            PlayerButton(label: .repeatMode, symbol: repeatMode == .one ? "repeat.1" : "repeat", size: 12, isOn: repeatMode != .off, isDimmed: true, action: player.canCycleRepeat ? player.cycleRepeat : nil)
+            PlayerButton(label: .repeatMode, symbol: repeatMode == .one ? "repeat.1" : "repeat", size: 12, isOn: repeatMode != .off, isDimmed: true, isToggle: true, value: PlayerSpeech.repeatMode(repeatMode), action: player.canCycleRepeat ? player.cycleRepeat : nil)
         }
     }
 }
@@ -127,8 +162,8 @@ private struct PanelControls: View {
         let _ = BodyCount.add("PanelControls")
         // Lo que ya está abierto siempre se puede cerrar, aunque la música se haya acabado.
         HStack(spacing: 6) {
-            PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, isOn: root.isLyricsVisible, action: canOpenLyrics || root.isLyricsVisible ? root.toggleLyrics : nil)
-            PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, action: canOpenQueue || root.isQueueVisible ? root.toggleQueue : nil)
+            PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, isOn: root.isLyricsVisible, isToggle: true, value: PlayerSpeech.toggle(root.isLyricsVisible), action: canOpenLyrics || root.isLyricsVisible ? root.toggleLyrics : nil)
+            PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, isToggle: true, value: PlayerSpeech.toggle(root.isQueueVisible), action: canOpenQueue || root.isQueueVisible ? root.toggleQueue : nil)
             PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: player.actions.showOutput)
             VolumeControl(player: player, root: root)
         }
@@ -148,6 +183,9 @@ private struct PlayingSong: View {
         let id: String
         let title: String
         let subtitle: String
+        /// Lo que dice VoiceOver: qué es y cómo está.
+        let spoken: String
+        let status: String
         let artwork: ArtworkSpec?
         let isLoading: Bool
         let isLive: Bool
@@ -157,6 +195,8 @@ private struct PlayingSong: View {
             id = now.id
             title = now.title
             subtitle = [now.artist, now.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — ")
+            spoken = PlayerSpeech.song(title: now.title, artist: now.artist, album: now.album)
+            status = PlayerSpeech.status(isPlaying: now.isPlaying, isLoading: now.isLoading, isLive: now.isLive)
             artwork = now.artwork
             isLoading = now.isLoading && now.isPlaying
             isLive = now.isLive
@@ -172,14 +212,21 @@ private struct PlayingSong: View {
         let _ = BodyCount.add("PlayingSong")
         HStack(spacing: 8) {
             // Lo que cambia se pone encima de lo que había y se funden, sin mover nada.
-            ZStack {
-                ArtworkView(song?.artwork, side: 34, cornerRadius: 4)
-                    .id(song?.artwork)
-                    .transition(.opacity)
+            Button { root.toggleLyricsFullScreen() } label: {
+                ZStack {
+                    ArtworkView(song?.artwork, side: 34, cornerRadius: 4)
+                        .id(song?.artwork)
+                        .transition(.opacity)
+                }
+                .overlay { if song?.isLoading == true { LoadingVeil() } }
             }
-            .overlay { if song?.isLoading == true { LoadingVeil() } }
-            .onTapGesture { if song != nil, player.actions.showLyrics != nil { root.toggleLyricsFullScreen() } }
+            .buttonStyle(.plain)
+            .disabled(song == nil || player.actions.showLyrics == nil)
+            .help(L10n.fullScreenLyrics.text)
+            .accessibilityLabel(L10n.fullScreenLyrics.text)
             ZStack(alignment: .leading) {
+                // Sin canción también ocupa su sitio, para que VoiceOver diga que no suena nada.
+                Color.clear
                 if let song {
                     titles(of: song)
                         .id(song.id)
@@ -188,6 +235,9 @@ private struct PlayingSong: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(song?.spoken ?? PlayerSpeech.song(title: nil))
+            .accessibilityValue(song?.status ?? "")
             if song?.isLive == true { LiveBadge() }
             PlayerButton(label: .more, symbol: "ellipsis", size: 14, action: song == nil ? nil : player.actions.showMore)
         }
@@ -211,12 +261,12 @@ private struct PlayingSong: View {
     private func titles(of song: Song) -> some View {
         let showsTimes = song.clock.duration != nil && (scrub.dragged != nil || isHoveringLine)
         return VStack(alignment: .leading, spacing: 1) {
-            Text(verbatim: song.title).font(.system(size: 12, weight: .semibold))
+            Text(verbatim: song.title).font(.callout.weight(.semibold))
             ZStack(alignment: .leading) {
                 if showsTimes {
                     PlaybackTimes(clock: song.clock, dragged: scrub.dragged, isVisible: root.isWindowVisible, rollsDigits: true)
                 } else {
-                    Text(verbatim: song.subtitle).font(.system(size: 12))
+                    Text(verbatim: song.subtitle).font(.callout)
                 }
             }
             .animation(PlayerMotion.control, value: showsTimes)
@@ -238,19 +288,21 @@ private struct LoadingVeil: View {
                 try? await Task.sleep(for: .milliseconds(250))
                 if !Task.isCancelled { isSlow = true }
             }
-            .accessibilityLabel(L10n.loading.text)
+            .accessibilityHidden(true)
     }
 }
 
 private struct LiveBadge: View {
     var body: some View {
         Text(verbatim: L10n.live.text)
-            .font(.system(size: 9, weight: .bold))
+            .font(.caption2.weight(.bold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .overlay { Capsule().strokeBorder(.secondary, lineWidth: 1) }
             .fixedSize()
+            // Ya lo dice la canción.
+            .accessibilityHidden(true)
     }
 }
 
@@ -278,7 +330,7 @@ struct PlaybackTimes: View {
                 .animation(rollsDigits && !reduceMotion && dragged == nil ? PlayerMotion.control : nil, value: labels.elapsed)
             }
         }
-        .font(.system(size: 12).monospacedDigit())
+        .font(.callout.monospacedDigit())
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
     }
@@ -294,6 +346,9 @@ struct PlaybackSlider: View {
     let isHovering: Bool
     let isVisible: Bool
 
+    /// Con el teclado también hace falta ver dónde está el tirador.
+    @FocusState private var isFocused: Bool
+
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
         TimelineView(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible && scrub.dragged == nil)) { context in
@@ -304,13 +359,15 @@ struct PlaybackSlider: View {
             } onEditingChanged: {
                 seek(scrub.editingChanged($0))
             }
+            .accessibilityValue(clock.spokenPosition(at: max(context.date, clock.date), fraction: scrub.dragged))
         }
+        .focused($isFocused)
         .labelsHidden()
         .controlSize(.mini)
         .tint(.primary)
-        .sliderThumbVisibility(canSeek && (isHovering || scrub.dragged != nil) ? .visible : .hidden)
+        .sliderThumbVisibility(canSeek && (isHovering || isFocused || scrub.dragged != nil) ? .visible : .hidden)
         .allowsHitTesting(canSeek)
-        .accessibilityValue(clock.labels(at: .now)?.elapsed ?? "")
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     private func seek(_ target: Double?) {
