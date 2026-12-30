@@ -26,6 +26,12 @@ APP="$STAGE/Presto.app" ZIP="$OUT/Presto-$VERSION.zip"
 ditto "$BUILT" "$APP"
 # Atributos del Mac que compila: en el zip serían archivos «._» que rompen la firma al descomprimir.
 xattr -cr "$APP"
+# GRDB y Nuke van dentro del ejecutable: su licencia, MIT, pide que su aviso acompañe a cada copia.
+LICENSES="$APP/Contents/Resources/Licenses"
+mkdir -p "$LICENSES"
+cp LICENSE "$LICENSES/Presto.txt"
+cp build/SourcePackages/checkouts/GRDB.swift/LICENSE "$LICENSES/GRDB.txt"
+cp build/SourcePackages/checkouts/Nuke/LICENSE "$LICENSES/Nuke.txt"
 # La tabla de depuración guarda la ruta de cada archivo compilado, con el nombre de usuario dentro. Los
 # nombres de las funciones se quedan: sirven para leer un informe de fallo.
 strip -S "$APP/Contents/MacOS/Presto" 2> /dev/null
