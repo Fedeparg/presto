@@ -247,15 +247,10 @@ private struct LibrarySidebarMenu: ViewModifier {
     let card: MediaCard
     let root: RootModel
 
-    /// Solo para enterarse: quien decide es la fuente, que puede tenerla apagada por otro motivo.
-    @AppStorage(SwitchSetting.libraryEditingKey) private var allowsEditing = true
-
     func body(content: Content) -> some View {
-        let _ = allowsEditing
-        if root.source.canEditLibrary {
-            content.contextMenu { LibraryMenuItems(target: .card(card), root: root) }
-        } else {
-            content
+        // Se pregunta al abrirlo: la edición se puede encender y apagar en Ajustes. Vacío, no sale ningún menú.
+        content.contextMenu {
+            if root.source.canEditLibrary { LibraryMenuItems(target: .card(card), root: root) }
         }
     }
 }
