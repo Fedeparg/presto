@@ -77,7 +77,8 @@ enum SelfTest {
         view?.update()
         print("  menú Visualización: \(view?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? [])")
         check("se puede ocultar la barra lateral desde el menú", view != nil)
-        await debugPanel(in: view)
+        // Abrirlo pone una ventana flotante a la vista de quien esté usando el Mac.
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_FRONT"] == "1" { await debugPanel(in: view) }
 
         click(x: 700, y: 463)
         click(x: 700, y: 463, count: 2)
@@ -359,6 +360,14 @@ enum SelfTest {
 
     static func shortcut(_ character: String) {
         guard let event = keyEvent(character, code: character == "[" ? 33 : character == "f" ? 3 : 30, modifiers: .command) else { return }
-        if NSApp.mainMenu?.performKeyEquivalent(with: event) != true { print("  (ningún menú ha respondido a ⌘\(character))") }
+        guard NSApp.mainMenu?.performKeyEquivalent(with: event) != true else { return }
+        // El sistema adapta los atajos al teclado: con el español, ⌘[ es ⌘ñ.
+        print("  (ningún menú ha respondido a ⌘\(character): se llama a la orden)")
+        switch character {
+        case "[": UIAutomation.goBack()
+        case "]": UIAutomation.goForward()
+        case "f": UIAutomation.showSearch()
+        default: break
+        }
     }
 }
