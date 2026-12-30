@@ -220,6 +220,8 @@ marcha. El decodificador es un proceso del sistema (`VTDecoderXPCService`): mira
 - Cada vídeo cuesta unos 10 MB en Inicio, 14 en un álbum y 25 en un artista.
 - **Se suelta:** 8 s después de salir de la página el decodificador queda en 3-4 MB, y la app entre 46 y 53, frente a 44-49 con
   las carátulas apagadas.
+- **Lo de la biblioteca también se anima**, sin música: un álbum guardado, 38 MB la app y 10 el decodificador; una playlist
+  guardada, 41 y 10.
 - El proceso de audio va por su cuenta (de 57 a 144 MB, también con las carátulas apagadas hasta 88): no sirve para comparar.
 - **Peor caso, sin medir:** ocho vídeos a 14 MB serían unos 112 MB, y a los 10 de Inicio, unos 80. En Inicio se ven cinco.
 
@@ -235,7 +237,8 @@ La medición se lanza desde la carpeta del proyecto, con `Scripts/build.sh Relea
 open -n -W build/Build/Products/Release/Presto.app --env PRESTO_ROUTE=home --env PRESTO_MOTION_PLAY=1 --env PRESTO_MOTION_CHECK=/tmp/inicio.json
 ```
 
-1. [ ] Repetir la tabla con el Mac tranquilo y varias pasadas.
+1. [ ] Repetir la tabla con el Mac tranquilo y varias pasadas. Con música, **una sola copia de Presto a la vez**: el 30-12-2026 Apple
+   rechazó reproducciones por exceso de dispositivos simultáneos mientras se hacían varias pruebas con la misma cuenta.
 2. [ ] Lo que queda ocupado después de muchas páginas seguidas.
 3. [ ] Procesador en reposo y desplazamiento en Inicio, antes y después.
 4. [ ] `NSImage` y Nuke frente a `AsyncImage`.
