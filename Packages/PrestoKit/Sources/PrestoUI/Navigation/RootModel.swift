@@ -23,6 +23,10 @@ final class RootModel {
     @ObservationIgnored private var lyricsPaint: Metrics.Interval?
     /// Con la ventana tapada, minimizada o la pantalla bloqueada, nada avanza solo.
     var isWindowVisible = true
+    /// La ventana está en la pantalla completa de macOS, donde Escape es la tecla de salir.
+    var isWindowFullScreen = false
+    /// Para pruebas: si Presto cuenta como en primer plano. `nil`, lo que diga el sistema.
+    var simulatedActivity: Bool?
 
     @ObservationIgnored let source: any PageSource
     /// Preguntas y avisos de la edición de la biblioteca.

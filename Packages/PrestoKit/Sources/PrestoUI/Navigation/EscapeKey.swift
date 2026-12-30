@@ -26,6 +26,16 @@ extension RootModel {
         return panel ?? .nothing
     }
 
+    /// Si la tecla es para Presto. Con nada que cerrar también se la queda, para que el sistema no
+    /// pite, salvo en la pantalla completa de macOS: allí Escape saca a la ventana de ella.
+    var takesEscape: Bool {
+        switch escapeTarget {
+        case .other: false
+        case .nothing: !isWindowFullScreen
+        case .search, .volume, .queue, .lyrics: true
+        }
+    }
+
     func escape() {
         switch escapeTarget {
         case .other, .nothing: break
@@ -39,16 +49,15 @@ extension RootModel {
 
 /// Escape en toda la ventana, esté donde esté el foco: la acción de cancelar del sistema.
 ///
-/// Sin nada que cerrar también se la queda, para que el sistema no pite. Desactivada, la tecla
-/// sigue su camino hasta quien le toque. Los menús, avisos y ventanas emergentes no pasan por aquí:
-/// reciben el teclado antes que la ventana.
+/// Desactivada, la tecla sigue su camino hasta quien le toque. Los menús, avisos y ventanas
+/// emergentes no pasan por aquí: reciben el teclado antes que la ventana.
 struct EscapeKey: View {
     let root: RootModel
 
     var body: some View {
         Button(L10n.cancel.text) { root.escape() }
             .keyboardShortcut(.cancelAction)
-            .disabled(root.escapeTarget == .other)
+            .disabled(!root.takesEscape)
             // Solo existe para el teclado: ni se ve, ni se llega con el tabulador, ni la lee VoiceOver.
             .buttonStyle(.plain)
             .focusable(false)

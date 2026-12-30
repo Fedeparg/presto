@@ -40,7 +40,7 @@ public struct RootView: View {
         .background { EscapeKey(root: root) }
         .environment(root)
         .focusedSceneValue(root)
-        .background { WindowVisibilityReader { [root] in root.isWindowVisible = $0 } }
+        .background { WindowVisibilityReader { [root] in root.isWindowVisible = $0 } onFullScreen: { [root] in root.isWindowFullScreen = $0 } }
         .onAppear { root.start() }
         .onDisappear { root.stop() }
     }
