@@ -1,13 +1,17 @@
 import Foundation
+import LibrarySync
 import Metrics
 import PrestoUI
 import Store
 
-/// Fuente de datos real de la interfaz: la API de Apple Music con la caché delante.
+/// Fuente de datos real de la interfaz: la biblioteca local para lo que es del usuario y la API de
+/// Apple Music, con la caché delante, para lo demás.
 @MainActor
 public final class LivePageSource: PageSource {
     private let access: APIAccess
     private let cache: ResponseCache
+    private let library: LibraryService
+    private let sidebar: SidebarFeed
     private let recipes: (Route) -> any PageRecipe<PageContent>
     private var loaders: [Route: any RouteLoading] = [:]
     /// Rutas por orden de uso, la más reciente al final.
@@ -15,12 +19,16 @@ public final class LivePageSource: PageSource {
     /// Páginas que se conservan montadas en memoria para volver a ellas sin leer el disco.
     private let capacity: Int
 
-    init(access: APIAccess, cache: ResponseCache, capacity: Int = 24, recipes: @escaping (Route) -> any PageRecipe<PageContent> = Recipes.recipe(for:)) {
+    init(access: APIAccess, cache: ResponseCache, library: LibraryService, capacity: Int = 24, recipes: @escaping (Route) -> any PageRecipe<PageContent> = Recipes.recipe(for:)) {
         self.access = access
         self.cache = cache
+        self.library = library
+        sidebar = SidebarFeed(access: access, cache: cache, library: library)
         self.capacity = capacity
         self.recipes = recipes
         access.onContextChange = { [weak self] in self?.reset() }
+        library.onChange = { [weak self] in self?.libraryChanged($0) }
+        library.onAccountChange = { [weak self] in await self?.accountChanged() }
     }
 
     public func cachedState(for route: Route) -> PageState? {
@@ -36,26 +44,7 @@ public final class LivePageSource: PageSource {
     }
 
     public func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {
-        let (stream, continuation) = AsyncStream<[SidebarPlaylist]>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let recipe = SidebarRecipe()
-        if let context = access.context, let hit = RecipeRunner.cached(recipe, context: context, cache: cache) {
-            continuation.yield(hit.output)
-        }
-        let task = Task { [access, cache] in
-            let interval = Metrics.begin("sidebar.fromNetwork")
-            do {
-                let ready = try await access.ready()
-                if let playlists = try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache) {
-                    continuation.yield(playlists)
-                }
-                interval.end("ok")
-            } catch {
-                interval.end("error")
-            }
-            continuation.finish()
-        }
-        continuation.onTermination = { _ in task.cancel() }
-        return stream
+        sidebar.subscribe()
     }
 
     public func play(_ track: TrackRow, in route: Route) {
@@ -63,8 +52,17 @@ public final class LivePageSource: PageSource {
         Metrics.event("player.requested", route.name)
     }
 
+    /// Busca en la biblioteca local mientras se escribe. No toca la red y cuesta menos de 1 ms, así
+    /// que se puede llamar con cada letra desde el hilo principal.
+    public func searchLibrary(_ text: String, limitPerKind: Int = 20) -> LibrarySearchContent {
+        (try? library.store.search(text, limitPerKind: limitPerKind)).map(LibrarySearchContent.init) ?? LibrarySearchContent()
+    }
+
     /// Número de páginas montadas en memoria.
     var loadedRouteCount: Int { loaders.count }
+
+    /// Alguna página está pidiendo datos.
+    var isLoading: Bool { loaders.values.contains(where: \.isLoading) }
 
     // MARK: Cargadores
 
@@ -72,10 +70,20 @@ public final class LivePageSource: PageSource {
         recency.removeAll { $0 == route }
         recency.append(route)
         if let loader = loaders[route] { return loader }
-        let loader = makeLoader(recipes(route), name: route.name)
+        let loader: any RouteLoading
+        if let page = LibraryPage(route) {
+            loader = LibraryRouteLoader(name: route.name, page: page, library: library) { [unowned self] in apiLoader(for: route) }
+        } else {
+            loader = apiLoader(for: route)
+        }
         loaders[route] = loader
         evict()
         return loader
+    }
+
+    private func apiLoader(for route: Route) -> any RouteLoading {
+        let recipe = recipes(route)
+        return makeLoader(recipe, name: route.name)
     }
 
     private func makeLoader<Recipe: PageRecipe<PageContent>>(_ recipe: Recipe, name: String) -> any RouteLoading {
@@ -92,6 +100,18 @@ public final class LivePageSource: PageSource {
             excess -= 1
         }
         recency.removeAll { loaders[$0] == nil }
+    }
+
+    private func libraryChanged(_ changes: Set<LibraryChange>) {
+        loaders.values.forEach { $0.libraryChanged(changes) }
+        sidebar.libraryChanged(changes)
+    }
+
+    /// La cuenta del sistema es otra: fuera las respuestas guardadas de la anterior.
+    private func accountChanged() async {
+        _ = try? await cache.removeAll(withPrefix: "/v1/me/")
+        await access.verifyStorefront()
+        loaders.values.forEach { $0.invalidate() }
     }
 
     /// La cuenta ha cambiado de tienda: nada de lo montado vale.

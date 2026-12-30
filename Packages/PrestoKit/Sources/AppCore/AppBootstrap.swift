@@ -18,10 +18,13 @@ public enum AppBootstrap {
 
     /// Espera a la primera página pintada con contenido real y apunta cuánto ha tardado desde
     /// que nació el proceso. El instante es el de la medida de pintado, no el de esta comprobación.
+    ///
+    /// Entonces, y no antes, arranca la sincronización de la biblioteca.
     @MainActor
     static func watchFirstContent() {
         guard state.setOnce(\.firstContent) else { return }
         Task {
+            defer { AppEnvironment.shared.library.start() }
             let launchDate = Date().addingTimeInterval(-millisecondsSinceProcessStart() / 1000)
             for _ in 0..<3000 {
                 if let paint = Metrics.recent.first(where: { $0.name == "page.paint" && !$0.detail.hasSuffix("abandoned") }) {

@@ -8,16 +8,19 @@ import Store
 /// Token de usuario que da el sistema, pidiendo antes el permiso de Apple Music si hace falta.
 struct SystemUserTokens: UserTokenProviding {
     let session = MusicSession()
+    let watch: UserTokenWatch
 
     func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
         var access = session.access
         if access == .notDetermined { access = await session.requestAccess() }
         guard access == .authorized else { throw MusicAccessDenied() }
-        return try await session.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
+        let token = try await session.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
+        watch.note(token)
+        return token
     }
 }
 
-/// Todo lo que vive mientras la app está abierta: rutas, base de datos, cliente y fuente de páginas.
+/// Todo lo que vive mientras la app está abierta: rutas, base de datos, cliente, biblioteca y fuente de páginas.
 @MainActor
 public final class AppEnvironment {
     public static let shared = AppEnvironment()
@@ -26,6 +29,8 @@ public final class AppEnvironment {
     public let store: LocalStore
     public let pages: LivePageSource
     let access: APIAccess
+    /// No sincroniza hasta que se llama a `start()`: lo hace el arranque, con la primera página ya pintada.
+    let library: LibraryService
 
     /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
     ///   para medir un arranque sin caché sin tocar los datos de verdad.
@@ -34,11 +39,13 @@ public final class AppEnvironment {
         paths = Self.paths(environment: environment)
         store = LocalStore.open(at: paths.database)
         let developerTokens = WebDeveloperTokenProvider(cacheFile: paths.developerToken)
-        let userTokens = SystemUserTokens()
+        let tokenWatch = UserTokenWatch()
+        let userTokens = SystemUserTokens(watch: tokenWatch)
         access = APIAccess(state: store.state) { context in
             MusicAPIClient(developerTokens: developerTokens, userTokens: userTokens, storefront: context?.storefront, language: context?.language)
         }
-        pages = LivePageSource(access: access, cache: store.responses)
+        library = LibraryService(store: store.library, transport: AppLibraryTransport(access: access), tokens: tokenWatch)
+        pages = LivePageSource(access: access, cache: store.responses, library: library)
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
         interval.end("\(store.opening)")
     }
