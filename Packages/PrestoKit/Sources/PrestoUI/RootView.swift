@@ -66,7 +66,7 @@ public struct RootView: View {
         .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)
-        .background { TextSizeAlternateKeys() }
+        .background { TextSizeAlternateKey() }
         .background { WindowVisibilityReader { [root] in root.isWindowVisible = $0 } }
         .onAppear {
             root.start()

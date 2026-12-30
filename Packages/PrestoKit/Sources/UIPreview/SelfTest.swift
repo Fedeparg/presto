@@ -47,6 +47,11 @@ enum SelfTest {
             window.orderBack(nil)
             print("Ventana aparcada en \(Int(window.frame.minX)),\(Int(window.frame.minY)) (\(Int(window.frame.width))×\(Int(window.frame.height)); pantalla \(Int(window.screen?.frame.width ?? 0))×\(Int(window.screen?.frame.height ?? 0))), en pantalla: \(window.screen != nil), visible para el sistema: \(window.occlusionState.contains(.visible))")
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "shift" {
+            await pause(500)
+            await TextSizeSelfTest.actualSize()
+            finish()
+        }
         await pause(1500)
         let isActive = NSApp.isActive && window.isKeyWindow
         if !isActive { print("La app está en segundo plano (o la pantalla, bloqueada): sin probar los atajos ni los clics en la barra lateral. Con PRESTO_SELFTEST_FRONT=1 se pone delante y los prueba.") }
@@ -81,6 +86,10 @@ enum SelfTest {
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "panel" {
             await PlayerSelfTest.panelFlips()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "keys" {
+            await TextSizeSelfTest.menu()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
@@ -573,16 +582,28 @@ enum SelfTest {
     static func command(_ characters: String, code: UInt16) {
         let real = realEvent(code: code, flags: .maskCommand)
         let event = real?.charactersIgnoringModifiers == characters ? real : keyEvent(characters, code: code, modifiers: .command)
-        if let event { NSApp.postEvent(event, atStart: false) }
+        if let event { deliver(event) }
     }
 
-    /// Una tecla del teclado que haya puesto, por su código y con lo que escriba. Detrás no hay ventana
-    /// activa a la que llegue, y se entrega en el mismo orden que sigue el sistema: la ventana y el menú.
+    /// Una tecla del teclado que haya puesto, por su código y con lo que escriba.
     static func press(code: UInt16, _ flags: CGEventFlags) {
-        guard let event = realEvent(code: code, flags: flags) else { return }
-        if wantsFront { return NSApp.postEvent(event, atStart: false) }
-        if !window.performKeyEquivalent(with: event) { _ = NSApp.mainMenu?.performKeyEquivalent(with: event) }
+        if let event = realEvent(code: code, flags: flags) { deliver(event) }
     }
+
+    /// Por la cola de eventos, que es lo que lo convierte en el evento actual. Con la app detrás no hay
+    /// ventana activa y el sistema se salta el primer paso, así que se da aquí en su orden: antes la
+    /// ventana y después el menú.
+    private static func deliver(_ event: NSEvent) {
+        if !wantsFront, shortcutMonitor == nil {
+            shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard event.modifierFlags.contains(.command) else { return event }
+                return window.performKeyEquivalent(with: event) || NSApp.mainMenu?.performKeyEquivalent(with: event) == true ? nil : event
+            }
+        }
+        NSApp.postEvent(event, atStart: false)
+    }
+
+    private static var shortcutMonitor: Any?
 
     private static func realEvent(code: UInt16, flags: CGEventFlags) -> NSEvent? {
         CGEvent(keyboardEventSource: CGEventSource(stateID: .privateState), virtualKey: code, keyDown: true).flatMap { event in

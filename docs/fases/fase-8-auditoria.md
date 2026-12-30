@@ -237,6 +237,7 @@ Los mensajes de seis de estos commits acaban en «MEDIDA:P1» a «MEDIDA:P6». E
 | --- | --- | --- |
 | `WindowVisibilityReader` | `scenePhase` no avisa cuando otra ventana tapa la de Presto | Tapada, `scenePhase` sigue en `.active` [prueba]. Con el aviso, 2,0 → 0,2 ms/s (fase 2) |
 | `PrestoAppDelegate` | Guardar al salir, seguir abierta sin ventanas y reabrir con la pantalla bloqueada | No es una cuestión de rendimiento |
+| `NSApp.currentEvent` en `TextSizeAlternateKey` | Saber si ⌘= se ha pulsado con Mayúsculas: en el teclado español ⇧⌘0 es «Tamaño real» y también escribe «=» (apartado 11) | No es una cuestión de rendimiento |
 | `WindowSnapshot` | Capturar una ventana con el cristal del sistema | Herramienta de pruebas |
 | `NSImage` en carátulas y en el fondo de la letra | Es lo que entrega Nuke | Hasta migrar `Artwork/` (apartado 6) |
 | `EqualizerIcon`, `PlayerKeyGuard` y tres `Color(nsColor:)` | Están en archivos de otros agentes | Hasta la fusión (apartado 6) |
@@ -450,7 +451,16 @@ De la [guía de Música para Mac](https://support.apple.com/guide/music/keyboard
 | ⌘[ y ⌘] (atrás y adelante) | **⌘ñ y ⌘´**: los corchetes necesitan ⌥, y macOS cambia la tecla solo, en el menú y al pulsar | ⌘[ y ⌘] |
 | ⌘0, ⌥⌘1 a ⌥⌘3, ⌃⌘1 a ⌃⌘4 | Igual | Igual |
 
-⌘= no lo da el menú: con un evento simulado, ni los de SwiftUI ni los de AppKit lo toman por ⌘+ [prueba]. Lo lleva un botón de SwiftUI que no se ve ni se anuncia (`TextSizeAlternateKeys`). Con el teclado español ese botón también responde a ⇧⌘0, y la ventana ve las teclas antes que el menú: «Tamaño real» habría ampliado. Por eso está ahí también ⇧⌘0, delante. La distribución estadounidense no se ha probado con la app, porque para eso hay que cambiar la del Mac; una prueba comprueba en qué tecla está cada signo en las dos.
+⌘= no lo da el menú: con un evento simulado, ni los de SwiftUI ni los de AppKit lo toman por ⌘+ [prueba]. Lo lleva un botón de SwiftUI que no se ve ni se anuncia (`TextSizeAlternateKey`). Con el teclado español ese botón también responde a ⇧⌘0, y la ventana ve las teclas antes que el menú: «Tamaño real» habría ampliado. Por eso, al pulsarlo, mira en `NSApp.currentEvent` si Mayúsculas estaba pulsada, y entonces hace «Tamaño real».
+
+| Otra forma | Por qué no [prueba] |
+| --- | --- |
+| Un segundo botón con ⇧⌘0 | SwiftUI no siempre elige el mismo de los dos: el correcto ganó 7 de 12 arranques |
+| `onKeyPress`, con `KeyPress.modifiers` | Distingue Mayúsculas, pero solo se llama si hay algo enfocado. Sin foco no llega nada |
+| `onModifierKeysChanged` y recordar si Mayúsculas está pulsada | Con las dos teclas seguidas, el aviso llegó después de la segunda: se decide con el estado anterior |
+| Que el botón solo exista si «+» exige Mayúsculas en el teclado puesto | Serviría, pero SwiftUI no dice qué teclado hay. Harían falta Carbon (`TISCopyCurrentKeyboardLayoutInputSource` y `UCKeyTranslate`) y un aviso de AppKit (`NSTextInputContext.keyboardSelectionDidChangeNotification`): más dependencia del sistema antiguo para lo mismo |
+
+La distribución estadounidense no se ha probado con la app, porque para eso hay que cambiar la del Mac; una prueba comprueba en qué tecla está cada signo en las dos.
 
 **Música**, en los signos: ⌘, (Ajustes), ⌘/ (barra de estado), ⌘. (parar), ⌘[ (atrás) y ⌘? (ayuda), sin atajos propios en su traducción al español [leído en sus recursos]. Todas esas órdenes dejan que macOS adapte la tecla, así que en el teclado español Atrás debería salir también como ⌘ñ, y la barra de estado como ⌘'; el menú de la app no se ha abierto para verlo. No tiene órdenes de tamaño del texto. Presto aún no tiene ⌘, ni ⌘.: las dos se teclean sin Mayúsculas en español.
 
@@ -528,7 +538,7 @@ Una revisión independiente encontró los fallos de esta lista. Todo se ha compr
 | --- | --- |
 | Al abrir y cerrar la cola muy deprisa, se quedaba cerrada: el sistema avisa tarde de que ha cerrado la columna, y ese aviso cerraba la que se acababa de abrir | Manda el modelo. Un aviso que llega menos de un segundo después del último cambio no lo cierra; como la columna sí está cerrada, se vuelve a pedir que se abra |
 | ⌘R sin conexión en la biblioteca no decía nada | El error llega a la página, como en el catálogo. Y en cualquier página, si la recarga tarda más de 0,4 s, sale «Actualizando» |
-| ⌘= necesitaba un monitor de AppKit | Botón de SwiftUI que no se ve. En el teclado español también respondía a ⇧⌘0: corregido (apartado 11) |
+| ⌘= necesitaba un monitor de AppKit | Botón de SwiftUI que no se ve, y una lectura de `NSApp.currentEvent` para no robar ⇧⌘0 en el teclado español (apartado 11) |
 | «Reintentar» quedaba debajo del reproductor en la ventana mínima con el texto al 200 % | La página de error respeta ese hueco y se desplaza si no cabe |
 | El aviso de contenido antiguo tapaba el título | Rectángulo redondeado, abajo |
 | La cápsula del reproductor se deslizaba al ocultar la barra lateral aunque estuviera puesto «Reducir movimiento» | Salta a su sitio |
@@ -557,7 +567,7 @@ Una revisión independiente encontró los fallos de esta lista. Todo se ha compr
 | Red | Sí | **Ninguna petición**, ni siquiera la de las categorías |
 | Sin conexión | Lo dice, y no lo confunde con que no haya resultados | Igual que con ella |
 
-En los dos: ⌘F pone el cursor en el campo, ⌘R repite la búsqueda, Esc suelta la selección y después borra el texto, y las flechas e Intro eligen. Cambiar de ámbito conserva el texto y el cursor y repite la búsqueda; quien veía resultados sigue viendo resultados. VoiceOver dice el ámbito y cuánto hay («Tu biblioteca. 12 resultados»).
+En los dos: ⌘F pone el cursor en el campo, ⌘R repite la búsqueda, Esc suelta la selección y después borra el texto, y las flechas e Intro eligen. Cambiar de ámbito conserva el texto y el cursor y repite la búsqueda; quien veía resultados sigue viendo resultados. VoiceOver dice el ámbito y cuánto hay («Tu biblioteca. Resultados: 12»).
 
 El ámbito se guarda en las preferencias, no en el estado de la escena: macOS tira el de una ventana al salir si no se le pide restaurar las ventanas.
 

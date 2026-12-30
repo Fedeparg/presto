@@ -64,7 +64,7 @@ enum TextSizeSelfTest {
     }
 
     /// Las órdenes de Visualización. No dependen de la ventana activa, así que funcionan también detrás.
-    private static func menu() async {
+    static func menu() async {
         guard let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.items.contains { $0.keyEquivalent == "+" } }) else {
             return SelfTest.check("Visualización tiene las órdenes de tamaño", false)
         }
@@ -96,6 +96,23 @@ enum TextSizeSelfTest {
         SelfTest.check("«Tamaño real» vuelve al 100 % (\(sizes))", sizes == [100])
     }
 
+    /// Solo ⇧⌘0 y ⌘=, para repetirlo en muchos arranques: con dos botones que respondían a la misma
+    /// tecla, cuál ganaba cambiaba de un arranque a otro.
+    static func actualSize() async {
+        var failures = 0
+        for _ in 0..<5 {
+            UIAutomation.textSize = 150
+            await SelfTest.pause(60)
+            SelfTest.press(code: 29, [.maskCommand, .maskShift])
+            await SelfTest.pause(60)
+            if UIAutomation.textSize != 100 { failures += 1 }
+            SelfTest.command("=", code: 24)
+            await SelfTest.pause(60)
+            if UIAutomation.textSize != 110 { failures += 1 }
+        }
+        SelfTest.check("⇧⌘0 vuelve al 100 % y ⌘= amplía, cinco veces cada uno (\(failures) fallos)", failures == 0)
+    }
+
     /// Las teclas de verdad, según la distribución que haya puesta.
     private static func keys() async {
         let layout = TISCopyCurrentKeyboardLayoutInputSource().takeRetainedValue()
@@ -110,12 +127,27 @@ enum TextSizeSelfTest {
         default:
             return print("  (teclado \(name): sin tabla de teclas, no se prueban por su código)")
         }
-        UIAutomation.textSize = 100
-        await SelfTest.pause(250)
-        for (key, code, flags, percent) in steps {
-            SelfTest.press(code: code, flags)
+        // Sin nada enfocado y con el cursor en un campo de texto: las teclas no hacen el mismo camino.
+        for isTyping in [false, true] {
+            if isTyping {
+                UIAutomation.showSearch()
+                await SelfTest.pause(900)
+                SelfTest.check("el cursor está en el campo de Buscar", SelfTest.window.firstResponder is NSText)
+            } else {
+                SelfTest.window.makeFirstResponder(nil)
+            }
+            UIAutomation.textSize = 100
+            await SelfTest.pause(250)
+            for (key, code, flags, percent) in steps {
+                SelfTest.press(code: code, flags)
+                await SelfTest.pause(350)
+                SelfTest.check("teclado \(name.split(separator: ".").last ?? "")\(isTyping ? ", escribiendo" : ""): \(key) deja el texto al \(percent) % (\(UIAutomation.textSize))", UIAutomation.textSize == percent)
+            }
+            UIAutomation.textSize = 100
+            await SelfTest.pause(250)
+            SelfTest.command("=", code: 24)
             await SelfTest.pause(350)
-            SelfTest.check("teclado \(name.split(separator: ".").last ?? ""): \(key) deja el texto al \(percent) % (\(UIAutomation.textSize))", UIAutomation.textSize == percent)
+            SelfTest.check("⌘= amplía\(isTyping ? ", escribiendo" : "") (\(UIAutomation.textSize))", UIAutomation.textSize == 110)
         }
     }
 
