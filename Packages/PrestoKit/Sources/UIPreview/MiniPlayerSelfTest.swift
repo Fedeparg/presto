@@ -101,7 +101,7 @@ enum MiniPlayerSelfTest {
     }
 
     private static func opening() async {
-        let paints = Metrics.recent.filter { $0.name == "page.paint" }.count
+        let mark = SelfTest.metricsMark
         BodyCount.reset()
         let before = MemoryProbe.footprintMB()
         await choose(item(.option))
@@ -109,7 +109,7 @@ enum MiniPlayerSelfTest {
         UIAutomation.trackMiniPlayer()
         await UIAutomation.waitForArtwork()
         check("mide lo que la ilustración (\(size))", size == CGSize(width: 300, height: 300))
-        check("abrirlo no repinta la página ni la vuelve a cargar", BodyCount.counts["PageView"] == nil && Metrics.recent.filter { $0.name == "page.paint" }.count == paints)
+        check("abrirlo no repinta la página ni la vuelve a cargar", BodyCount.counts["PageView"] == nil && !SelfTest.hasPainted(since: mark))
         print("  memoria: \(Int(before)) MB antes, \(Int(MemoryProbe.footprintMB())) MB abierto")
         check("sin el ratón encima no hay controles ni relojes", BodyCount.counts["MiniPlayerProgress"] == nil && BodyCount.counts["MiniPlayerTransport"] == nil)
         check("el menú lo marca como abierto", item(.option)?.state == .on)

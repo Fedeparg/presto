@@ -473,6 +473,8 @@ La distribución estadounidense no se ha probado con la app, porque para eso hay
 - `DetailPage`: descripción completa en un popover o una hoja. `ArtistPage`: contraste del nombre sobre la foto.
 - Menús: ⌘L, ⌘N, ⌘. y Suprimir en las listas.
 - Tamaño del texto: la tabla de archivos de arriba.
+- `DetailPage`: se evalúa en cada fotograma mientras se desliza el panel de la letra, porque lee el `pageLayout` entero. Cambiando `@Environment(\.pageLayout) private var layout` por `@Environment(\.pageLayout.isWide) private var isWide` en `DetailPage` y en `DetailHeaderView`, pasa de 22 evaluaciones a 0 [prueba]. Después, bajar a 0 los topes de `LyricsSelfTest`.
+- `QueueRow`: dos clics seguidos en la «x» a veces quitan una sola entrada. Con 50 ms o más entre los dos salió bien en 30 de 30; con el Mac cargado ha fallado alguna vez, y a 0 ms falla siempre: el segundo llega antes de que la lista se recoloque.
 - `DetailPage`: la cabecera se corta por la derecha con un panel abierto a 760 puntos, y el botón «Reproducir» también a 900 (apartado 14).
 
 ### Lo que no se puede comprobar sin oír VoiceOver o con la app delante
@@ -545,7 +547,7 @@ Una revisión independiente encontró los fallos de esta lista. Todo se ha compr
 | Al recargar una búsqueda sin resultados, el mensaje desaparecía y se volvía a anunciar; y la selección iba por posición | El mensaje se queda hasta que haya respuesta, y la selección sigue a la canción por su identificador |
 | Con la ventana mínima y un panel abierto, las tarjetas se salían de la página | El ancho mínimo que supone `PageLayout` baja de 300 a 194 puntos |
 
-**Lo que protegen ahora las pruebas**, además de lo anterior: que ⌥⌘→ y ⌥⌘← muevan de verdad la canción, que el tamaño del texto llegue a las vistas, que un fallo al recargar se reintente en la visita siguiente, el valor que lee VoiceOver en la letra a pantalla completa y un máximo de cuatro repintados de la página al abrir la cola o la letra.
+**Lo que protegen ahora las pruebas**, además de lo anterior: que ⌥⌘→ y ⌥⌘← muevan de verdad la canción, que el tamaño del texto llegue a las vistas, que un fallo al recargar se reintente en la visita siguiente, el valor que lee VoiceOver en la letra a pantalla completa y un tope de evaluaciones de `DetailPage`: 4 al abrir la cola (2 medidas) y 30 al abrir la letra o su pantalla completa (de 20 a 25 medidas, igual antes de estos cambios).
 
 **Lo que siguen sin proteger:** que la vista de la página elija la transición de los avisos según «Reducir movimiento» (se prueba la regla, no su uso: la autoprueba no puede cambiar ese ajuste), y que arrastrar la barra de posición a pantalla completa no salte antes de soltar (se prueba `SliderScrub` y un clic, no un arrastre).
 
@@ -580,7 +582,7 @@ El ámbito se guarda en las preferencias, no en el estado de la escena: macOS ti
 
 El selector es el del sistema: un `Picker` con `.segmented`, que trae solo el teclado, VoiceOver y el aspecto. El campo sigue siendo el que había.
 
-**Tiempo:** de la tecla a la biblioteca pintada, 9 a 13 ms de mediana y hasta 39 en la peor de cinco, con datos inventados y el Mac cargado.
+**Tiempo:** de la tecla a la biblioteca pintada, 9 a 15 ms de mediana según la pasada, y hasta 44 en la peor tecla, con datos inventados y el Mac cargado.
 
 **Letra a pantalla completa:** si el cursor estaba en Buscar al abrirla, Esc borraba lo buscado en vez de cerrarla. Ahora el campo suelta el cursor cuando la letra lo tapa.
 

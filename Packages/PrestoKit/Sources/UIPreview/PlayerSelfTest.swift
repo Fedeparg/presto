@@ -190,7 +190,7 @@ enum PlayerSelfTest {
 
     private static func transport() async {
         BodyCount.reset()
-        let paints = Metrics.recent.filter { $0.name == "page.paint" }.count
+        let mark = SelfTest.metricsMark
         SelfTest.click(x: Bar.next, y: Bar.y)
         await SelfTest.pause(60)
         SelfTest.check("siguiente", now?.trackIDs == ["track-43"] && markedRows.contains(2))
@@ -203,7 +203,7 @@ enum PlayerSelfTest {
             // La que deja de sonar, la que carga y esta misma al empezar a sonar. Muy de vez en cuando, una más.
             SelfTest.check("solo cambian los iconos de dos filas (\(counts["TrackLeadingCell"] ?? 0) evaluaciones)", (3...4).contains(counts["TrackLeadingCell"] ?? 0))
         }
-        SelfTest.check("ni hay page.paint nuevos", Metrics.recent.filter { $0.name == "page.paint" }.count == paints)
+        SelfTest.check("ni hay page.paint nuevos", !SelfTest.hasPainted(since: mark))
 
         SelfTest.click(x: Bar.previous, y: Bar.y)
         await SelfTest.pause(60)
@@ -339,14 +339,14 @@ enum PlayerSelfTest {
         player.fillQueue(2000)
         await SelfTest.pause(300)
         let memory = MemoryProbe.footprintMB()
-        let paints = Metrics.recent.filter { $0.name == "page.paint" }.count
+        let mark = SelfTest.metricsMark
         BodyCount.reset()
         SelfTest.click(x: Bar.queue, y: Bar.y)
         await SelfTest.pause(100)
         SelfTest.check("el botón abre la cola", UIAutomation.isQueueVisible)
         reportBodies("abrir la cola")
-        SelfTest.check("abrirla no vuelve a cargar la página", Metrics.recent.filter { $0.name == "page.paint" }.count == paints)
-        SelfTest.checkFewBodies("DetailPage", atMost: 4, "abrir la cola casi no repinta la página")
+        SelfTest.check("abrirla no vuelve a cargar la página", !SelfTest.hasPainted(since: mark))
+        SelfTest.checkFewBodies("DetailPage", atMost: 0, "abrir la cola no repinta la página")
         await SelfTest.pause(1200)
         print("  memoria: \(format(memory)) MB antes de abrir la cola de 2.000, \(format(MemoryProbe.footprintMB())) MB con ella abierta")
         SelfTest.shot("cola")

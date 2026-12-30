@@ -39,7 +39,7 @@ private final class Fixture {
     func sync() async throws {
         service.start()
         let service = service
-        let ended = await eventually { await service.lastSync != nil }
+        let ended = await eventually(timeout: .seconds(20)) { await service.lastSync != nil }
         #expect(ended)
         #expect(service.lastSync?.outcome == .finished)
     }

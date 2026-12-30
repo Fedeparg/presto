@@ -20,7 +20,6 @@ enum MotionSelfTest {
         UIAutomation.ignoresOcclusion = true
         UIAutomation.isWindowVisible = true
         defer {
-            UIAutomation.ignoresOcclusion = false
             print("  avisos de ventana tapada que se han pasado por alto: \(UIAutomation.ignoredOcclusions)")
         }
         defer { settings.treatsAppAsActive = false }

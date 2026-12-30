@@ -45,13 +45,13 @@ enum LyricsSelfTest {
     }
 
     private static func panel() async {
-        let paints = count("page.paint")
+        let mark = SelfTest.metricsMark
         BodyCount.reset()
         SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(600)
         SelfTest.check("el botón abre la letra", UIAutomation.isLyricsVisible && lines != nil)
-        SelfTest.check("abrirla no vuelve a cargar la página", count("page.paint") == paints)
-        SelfTest.checkFewBodies("DetailPage", atMost: 4, "abrir la letra casi no repinta la página")
+        SelfTest.check("abrirla no vuelve a cargar la página", !SelfTest.hasPainted(since: mark))
+        SelfTest.checkFewBodies("DetailPage", atMost: 0, "abrir la letra no repinta la página")
         report("abrir la letra (sin caché)")
         print("  abrir la letra sin caché (150 ms de «red» incluidos): \(format(times("lyrics.paint").last ?? -1)) ms")
         SelfTest.shot("letra")
@@ -226,12 +226,12 @@ enum LyricsSelfTest {
     }
 
     private static func songs() async {
-        let paints = count("page.paint")
+        let mark = SelfTest.metricsMark
         BodyCount.reset()
         model.actions.next?()
         await SelfTest.pause(900)
         SelfTest.check("cambiar de canción pide la nueva", player.lyrics.requests.last == "track-43" && model.lyrics.entryID == now?.id && lines != nil)
-        SelfTest.check("sin repintar la página", count("page.paint") == paints && ["PageView", "DetailPage", "TrackRowView"].allSatisfy { BodyCount.counts[$0] == nil })
+        SelfTest.check("sin repintar la página", !SelfTest.hasPainted(since: mark) && ["PageView", "DetailPage", "TrackRowView"].allSatisfy { BodyCount.counts[$0] == nil })
         report("cambiar de canción con la letra abierta")
         SelfTest.shot("letra-por-linea")
 
@@ -447,13 +447,14 @@ enum LyricsSelfTest {
         if !UIAutomation.isLyricsVisible { UIAutomation.toggleLyrics() }
         await SelfTest.pause(600)
         let closed = MemoryProbe.footprintMB()
-        let paints = count("page.paint")
+        let mark = SelfTest.metricsMark
         BodyCount.reset()
         // El botón de la esquina del panel.
         SelfTest.click(x: 1301, y: 725)
         await SelfTest.pause(1500)
         SelfTest.check("el botón del panel abre la pantalla completa", UIAutomation.isLyricsFullScreen && lines != nil)
-        SelfTest.check("sin repintar la página", count("page.paint") == paints && pageViews.allSatisfy { BodyCount.counts[$0] == nil })
+        SelfTest.check("sin volver a cargar la página", !SelfTest.hasPainted(since: mark))
+        for view in pageViews { SelfTest.checkFewBodies(view, atMost: 0, "ni repintarla") }
         report("abrir la pantalla completa")
         print("  abrir la pantalla completa, hasta la letra pintada: \(format(times("lyrics.paint").last ?? -1)) ms")
         print("  memoria a pantalla completa: \(format(closed)) → \(format(MemoryProbe.footprintMB())) MB")

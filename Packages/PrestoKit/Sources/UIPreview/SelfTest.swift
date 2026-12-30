@@ -35,6 +35,9 @@ enum SelfTest {
             window = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
             await pause(50)
         }
+        // Aparcada, lo que la tape o la destape no cuenta: si se ve o no lo dice cada prueba. Un aviso de
+        // verdad a media medida pisaría lo que se está simulando.
+        UIAutomation.ignoresOcclusion = !wantsFront
         window.setContentSize(CGSize(width: 1326, height: 826))
         switch ProcessInfo.processInfo.environment["PRESTO_APPEARANCE"] {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -475,6 +478,11 @@ enum SelfTest {
         let count = BodyCount.counts[view] ?? 0
         check("\(name) (\(view): \(count))", count <= limit)
     }
+
+    /// Para saber si se ha pintado una página desde aquí. Contar las que hay en `Metrics.recent` no vale:
+    /// solo guarda las últimas, y en la pasada entera las viejas salen a la vez que entran otras medidas.
+    static var metricsMark: UInt64 { Metrics.recent.last?.id ?? 0 }
+    static func hasPainted(since mark: UInt64) -> Bool { Metrics.recent.contains { $0.id > mark && $0.name == "page.paint" } }
 
     static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
 
