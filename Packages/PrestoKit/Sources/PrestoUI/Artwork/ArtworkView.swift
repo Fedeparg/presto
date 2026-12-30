@@ -55,7 +55,7 @@ struct ArtworkView: View {
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
-        .overlay { if hasBorder { shape.strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) } }
+        .overlay { if hasBorder { ArtworkBorder(shape: shape) } }
         .accessibilityHidden(true)
         .task(id: request) { await load(request) }
     }
@@ -98,4 +98,11 @@ struct ArtworkView: View {
         holder.image = image
         revision += 1
     }
+}
+
+/// El filo que separa una carátula de un fondo de su mismo color.
+struct ArtworkBorder<Shape: InsettableShape>: View {
+    let shape: Shape
+
+    var body: some View { shape.strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
 }

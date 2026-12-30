@@ -5,9 +5,9 @@ extension View {
     /// Pone la versión en movimiento encima de una carátula fija, si la tiene y se puede.
     ///
     /// La carátula de debajo se pinta como siempre, sin esperar a nada. `size` en puntos: decide
-    /// qué resolución se descarga. Con `isWanted` a `false` no se mueve aunque se vea.
-    func animatedArtwork(_ source: MotionSource?, size: CGSize, cornerRadius: CGFloat = 0, isWanted: Bool = true) -> some View {
-        modifier(AnimatedArtwork(source: source, size: size, cornerRadius: cornerRadius, isWanted: isWanted))
+    /// qué resolución se descarga. `hasBorder` repite encima el borde de la carátula fija.
+    func animatedArtwork(_ source: MotionSource?, size: CGSize, cornerRadius: CGFloat = 0, hasBorder: Bool = false, settings: MotionSettings = .shared) -> some View {
+        modifier(AnimatedArtwork(source: source, size: size, cornerRadius: cornerRadius, hasBorder: hasBorder, settings: settings))
     }
 }
 
@@ -15,25 +15,21 @@ private struct AnimatedArtwork: ViewModifier {
     let source: MotionSource?
     let size: CGSize
     let cornerRadius: CGFloat
-    let isWanted: Bool
+    let hasBorder: Bool
+    let settings: MotionSettings
 
     @Environment(RootModel.self) private var root
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimatedImages
-    @Environment(\.accessibilityDimFlashingLights) private var dimsFlashingLights
+    @Environment(\.motionAccessibility) private var accessibility
     @Environment(\.appearsActive) private var appearsActive
     @State private var motion = MotionPlayer()
     @State private var isOnScreen = false
 
-    private var settings: MotionSettings { .shared }
-
     private var plan: MotionPlan {
         MotionConditions(
-            hasVideo: source != nil, isEnabled: settings.isEnabled, reducesMotion: reduceMotion,
-            autoplaysAnimatedImages: playsAnimatedImages, dimsFlashingLights: dimsFlashingLights, isLowPower: settings.isLowPower, isMemoryShort: settings.isMemoryShort,
-            isOnScreen: isOnScreen, isWindowVisible: root.isWindowVisible && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive,
-            isWanted: isWanted
+            hasVideo: source != nil, isEnabled: settings.isEnabled, accessibility: accessibility,
+            isLowPower: settings.isLowPower, isMemoryShort: settings.isMemoryShort,
+            isOnScreen: isOnScreen, isWindowVisible: root.isWindowVisible && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive
         ).plan
     }
 
@@ -41,26 +37,26 @@ private struct AnimatedArtwork: ViewModifier {
     private struct Trigger: Hashable {
         var source: MotionSource?
         var plan: MotionPlan
+        var turn: Int
     }
 
     func body(content: Content) -> some View {
         content
             .overlay {
                 if let player = motion.player {
+                    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     PlayerLayer(player: player) { motion.becameReady() }
-                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                        .clipShape(shape)
+                        .overlay { if hasBorder { ArtworkBorder(shape: shape) } }
                         .opacity(motion.isShowing ? 1 : 0)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
             .onScrollVisibilityChange(threshold: 0.1) { isOnScreen = $0 }
-            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: DispatchQueue.main)) { _ in
-                settings.powerStateChanged()
-            }
-            .onChange(of: source) { motion.release() }
-            .task(id: Trigger(source: source, plan: plan)) { await follow(plan) }
-            .onDisappear { motion.release() }
+            .onChange(of: source) { motion.reset() }
+            .task(id: Trigger(source: source, plan: plan, turn: settings.turn)) { await follow(plan) }
+            .onDisappear { motion.reset() }
     }
 
     private func follow(_ plan: MotionPlan) async {
@@ -68,18 +64,10 @@ private struct AnimatedArtwork: ViewModifier {
         case .play:
             guard let source else { return }
             let target = CGSize(width: size.width * displayScale, height: size.height * displayScale)
-            await motion.start(target: target) { await root.source.motionVideo(for: source) }
-            return
-        case .pause(let delay):
-            motion.pause()
-            try? await Task.sleep(for: delay)
-            // Cancelada: ha cambiado algo, y ya decide la tarea nueva.
-            if !Task.isCancelled { motion.release() }
-        case .linger(let delay):
-            try? await Task.sleep(for: delay)
-            if !Task.isCancelled { motion.fadeOut() }
-        case .off:
-            motion.fadeOut()
+            await motion.start(target: target, settings: settings) { await root.source.motionVideo(for: source) }
+        case .pause(let delay): await motion.pause(releaseAfter: delay)
+        case .brake(let delay): await motion.brake(releaseAfter: delay)
+        case .off: motion.fadeOut()
         }
     }
 }

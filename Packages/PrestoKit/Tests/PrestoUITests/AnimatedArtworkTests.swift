@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Network
 import Testing
 @testable import PrestoUI
 
@@ -71,12 +72,11 @@ struct MotionConditionsTests {
     func off() {
         #expect(plan { $0.hasVideo = false } == .off)
         #expect(plan { $0.isEnabled = false } == .off)
-        #expect(plan { $0.reducesMotion = true } == .off)
-        #expect(plan { $0.autoplaysAnimatedImages = false } == .off)
-        #expect(plan { $0.dimsFlashingLights = true } == .off)
+        #expect(plan { $0.accessibility.reducesMotion = true } == .off)
+        #expect(plan { $0.accessibility.autoplaysAnimatedImages = false } == .off)
+        #expect(plan { $0.accessibility.dimsFlashingLights = true } == .off)
         #expect(plan { $0.isLowPower = true } == .off)
         #expect(plan { $0.isMemoryShort = true } == .off)
-        #expect(plan { $0.isWanted = false } == .off)
     }
 
     @Test("Si no se ve, se para al momento y se suelta enseguida")
@@ -87,9 +87,9 @@ struct MotionConditionsTests {
         #expect(plan { $0.isWindowVisible = false; $0.isAppActive = false } == .pause(releaseAfter: MotionConditions.hiddenGrace))
     }
 
-    @Test("Con otra app delante sigue un rato")
+    @Test("Con otra app delante frena enseguida")
     func inactive() {
-        #expect(plan { $0.isAppActive = false } == .linger(MotionConditions.inactiveGrace))
+        #expect(plan { $0.isAppActive = false } == .brake(releaseAfter: MotionConditions.inactiveGrace))
         #expect(plan { $0.isAppActive = false; $0.isLowPower = true } == .off)
     }
 }
@@ -138,13 +138,32 @@ struct MotionSettingsTests {
         #expect(!MotionSettings(environment: ["PRESTO_ANIMATED_ARTWORK": "0"]).isEnabled)
     }
 
-    @Test("Sigue el modo de bajo consumo")
+    /// Sin ninguna carátula en pantalla: antes lo escuchaba la vista, y este aviso se perdía.
+    @Test("Sigue el modo de bajo consumo por el aviso del sistema, aunque no haya ninguna carátula")
     func lowPower() {
-        let settings = MotionSettings(environment: [:], isLowPower: false)
-        settings.powerStateChanged(isLowPower: true)
-        #expect(settings.isLowPower)
-        settings.powerStateChanged(isLowPower: false)
+        let center = NotificationCenter()
+        let settings = MotionSettings(environment: [:], notifications: center, readLowPower: { false })
         #expect(!settings.isLowPower)
+        settings.readLowPower = { true }
+        center.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        #expect(settings.isLowPower)
+        settings.readLowPower = { false }
+        center.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        #expect(!settings.isLowPower)
+    }
+
+    @Test("Caben ocho a la vez, y al que se queda fuera se le avisa cuando hay sitio")
+    func maximum() {
+        let settings = MotionSettings(environment: [:])
+        let players = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }, extra = MotionPlayer()
+        #expect(players.allSatisfy { settings.claim($0) } && settings.claim(players[0]))
+        settings.leave(extra)
+        #expect(settings.turn == 0)
+        #expect(!settings.claim(extra))
+        settings.leave(players[3])
+        #expect(settings.turn == 1 && settings.claim(extra))
+        settings.leave(players[1])
+        #expect(settings.turn == 1, "nadie esperaba")
     }
 
     @Test("Un aviso de memoria la apaga un tiempo")
@@ -191,7 +210,7 @@ struct MotionPlayerTests {
     func withoutVideo() async {
         let player = MotionPlayer(), settings = MotionSettings(environment: [:])
         await player.start(target: CGSize(width: 100, height: 100), settings: settings) { nil }
-        #expect(player.player == nil && !player.isShowing && settings.activeVideo == nil)
+        #expect(player.player == nil && !player.isShowing && settings.videos.isEmpty)
     }
 
     @Test("Avanza, vuelve a empezar y al soltarlo no queda nada")
@@ -211,10 +230,11 @@ struct MotionPlayerTests {
             return wraps >= 2
         }
         #expect(wraps >= 2)
-        motion.pause()
-        #expect(motion.status?.isPlaying == false)
-        motion.release()
-        #expect(motion.player == nil && motion.status == nil && settings.activeVideo == nil)
+        let hidden = Task { await motion.pause(releaseAfter: .milliseconds(200)) }
+        try await wait { motion.status?.rate == 0 }
+        #expect(motion.status?.isPlaying == false && motion.player != nil)
+        await hidden.value
+        #expect(motion.player == nil && motion.status == nil && settings.videos.isEmpty)
         task.cancel()
     }
 
@@ -231,25 +251,89 @@ struct MotionPlayerTests {
         #expect(motion.isShowing)
         motion.fadeOut()
         try await wait { motion.player == nil }
-        #expect(motion.player == nil && !motion.isShowing && settings.activeVideo == nil)
+        #expect(motion.player == nil && !motion.isShowing && settings.videos.isEmpty)
         task.cancel()
     }
 
-    @Test("Solo hay uno a la vez")
-    func onlyOne() async throws {
+    @Test("Puede haber varios a la vez, y un aviso de memoria los suelta todos")
+    func several() async throws {
         let file = try await Self.movie()
         defer { try? FileManager.default.removeItem(at: file) }
-        let settings = MotionSettings(environment: [:]), first = MotionPlayer(), second = MotionPlayer()
-        let size = CGSize(width: 64, height: 64)
-        let one = Task { await first.start(target: size, settings: settings) { file } }
-        try await wait { first.player != nil }
-        let two = Task { await second.start(target: size, settings: settings) { file } }
-        try await wait { second.player != nil }
-        #expect(first.player == nil && second.player != nil)
+        let settings = MotionSettings(environment: [:]), players = [MotionPlayer(), MotionPlayer(), MotionPlayer()]
+        let tasks = players.map { player in Task { await player.start(target: CGSize(width: 64, height: 64), settings: settings) { file } } }
+        try await wait { players.allSatisfy { $0.status?.isPlaying == true } }
+        #expect(settings.videos.count == 3)
         settings.relieveMemory()
-        #expect(second.player == nil)
-        one.cancel()
-        two.cancel()
+        #expect(players.allSatisfy { $0.player == nil } && settings.videos.isEmpty)
+        for task in tasks { task.cancel() }
+    }
+
+    /// Como cambiar de app y volver con la red caída: el primer plazo se cancela.
+    @Test("Sin fotograma se suelta aunque la espera se interrumpa y se reanude")
+    func patienceSurvivesAnInterruption() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer(patience: .milliseconds(300)), settings = MotionSettings(environment: [:]), size = CGSize(width: 64, height: 64)
+        // Sin vista, nadie avisa de que haya un fotograma.
+        let first = Task { await motion.start(target: size, settings: settings) { file } }
+        try await wait { motion.player != nil }
+        first.cancel()
+        await first.value
+        #expect(motion.player != nil)
+        await motion.start(target: size, settings: settings) { Issue.record("ya lo tenía"); return nil }
+        #expect(motion.player == nil && settings.videos.isEmpty)
+    }
+
+    @Test("Frena y arranca poco a poco, y se puede dar la vuelta a medias")
+    func brakesAndSpeedsUp() async throws {
+        let file = try await Self.movie(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer(canChangeSpeed: { _ in true }), settings = MotionSettings(environment: [:]), size = CGSize(width: 64, height: 64)
+        let start = Task { await motion.start(target: size, settings: settings) { file } }
+        try await wait { (motion.status?.seconds ?? 0) > 0.1 }
+        motion.becameReady()
+        start.cancel()
+
+        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        try await wait { (motion.status?.rate ?? 1) < 0.6 }
+        let halfway = try #require(motion.status?.rate)
+        #expect(halfway > 0, "no se corta de golpe")
+        // Vuelve antes de pararse del todo.
+        brake.cancel()
+        await motion.start(target: size, settings: settings) { nil }
+        try await wait { motion.status?.rate == 1 }
+        #expect(motion.status?.rate == 1 && motion.isShowing)
+
+        let last = Task { await motion.brake(releaseAfter: .milliseconds(100)) }
+        try await wait { motion.player == nil }
+        #expect(motion.player == nil && !motion.isShowing)
+        last.cancel()
+        motion.reset()
+    }
+
+    @Test("Un vídeo que no admite otras velocidades se funde con la carátula fija")
+    func fadesWhenItCannotBrake() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer(canChangeSpeed: { _ in false }), settings = MotionSettings(environment: [:])
+        let start = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
+        try await wait { motion.status?.isPlaying == true }
+        motion.becameReady()
+        await motion.brake(releaseAfter: .seconds(30))
+        #expect(!motion.isShowing)
+        try await wait { motion.player == nil }
+        #expect(motion.player == nil)
+        start.cancel()
+    }
+
+    @Test("La velocidad baja siempre, sube siempre y acaba justa")
+    func ramps() {
+        let down = MotionPlayer.ramp(from: 1, to: 0), up = MotionPlayer.ramp(from: 0, to: 1)
+        #expect(down.count == MotionPlayer.rampSteps && down.last == 0 && up.last == 1)
+        #expect(zip(down, down.dropFirst()).allSatisfy { $0 > $1 } && zip(up, up.dropFirst()).allSatisfy { $0 < $1 })
+        // Con curva: a la mitad ya ha perdido más de la mitad, o aún no la ha ganado.
+        #expect(down[9] < 0.5 && up[9] < 0.5)
+        #expect(MotionPlayer.ramp(from: 0.4, to: 1).first! > 0.4)
     }
 
     @Test("Si se suelta mientras se busca el vídeo, no aparece después")
@@ -262,5 +346,79 @@ struct MotionPlayerTests {
             return file
         }
         #expect(motion.player == nil)
+    }
+}
+
+/// Sirve un texto en este mismo Mac: AVFoundation no lee listas HLS de un fichero.
+private final class LocalServer: Sendable {
+    let url: URL
+    private let listener: NWListener
+
+    init(_ text: String) async throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: \(text.utf8.count)\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data((head + text).utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        let port: UInt16 = await withCheckedContinuation { continuation in
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready: continuation.resume(returning: listener.port?.rawValue ?? 0)
+                case .failed: continuation.resume(returning: 0)
+                default: return
+                }
+                listener.stateUpdateHandler = nil
+            }
+            listener.start(queue: .global())
+        }
+        self.listener = listener
+        url = try #require(URL(string: "http://127.0.0.1:\(port)/lista.m3u8"))
+    }
+
+    func stop() { listener.cancel() }
+}
+
+/// Una lista HLS inventada, como las de Apple: la lee AVFoundation, sin salir del Mac.
+@Suite("Lista de resoluciones")
+struct MotionPlaylistTests {
+    private static let list = """
+    #EXTM3U
+    #EXT-X-VERSION:7
+    #EXT-X-INDEPENDENT-SEGMENTS
+    #EXT-X-STREAM-INF:BANDWIDTH=500000,AVERAGE-BANDWIDTH=300000,CODECS="avc1.64001e",RESOLUTION=360x360,FRAME-RATE=30.000,VIDEO-RANGE=SDR
+    a.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=900000,AVERAGE-BANDWIDTH=666000,CODECS="avc1.64001f",RESOLUTION=486x486,FRAME-RATE=30.000,VIDEO-RANGE=SDR
+    b.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=400000,AVERAGE-BANDWIDTH=248000,CODECS="hvc1.2.4.L90.B0",RESOLUTION=486x486,FRAME-RATE=30.000,VIDEO-RANGE=SDR
+    c.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=9000000,AVERAGE-BANDWIDTH=4088000,CODECS="hvc1.2.4.L150.B0",RESOLUTION=2160x2160,FRAME-RATE=30.000,VIDEO-RANGE=SDR
+    d.m3u8
+    """
+
+    @Test("Se leen tamaño, códec y descarga de cada una, y se elige la que toca")
+    @MainActor func reads() async throws {
+        let server = try await LocalServer(Self.list)
+        defer { server.stop() }
+        let variants = await MotionVariant.all(in: AVURLAsset(url: server.url))
+        #expect(variants.map(\.width).sorted() == [360, 486, 486, 2160])
+        #expect(variants.filter(\.isHEVC).count == 2 && !variants.contains(where: \.isHDR))
+        let best = try #require(MotionVariant.best(for: CGSize(width: 540, height: 540), among: variants))
+        #expect(best.url.lastPathComponent == "c.m3u8" && best.bitRate == 248_000)
+        let item = await MotionPlayer.item(for: server.url, target: CGSize(width: 540, height: 540))
+        #expect((item?.asset as? AVURLAsset)?.url.lastPathComponent == "c.m3u8")
+    }
+
+    @Test("Si solo las hay enormes, no se pone ninguna")
+    @MainActor func tooBig() async throws {
+        let lines = Self.list.split(separator: "\n", omittingEmptySubsequences: false)
+        let server = try await LocalServer((lines.prefix(3) + lines.suffix(2)).joined(separator: "\n"))
+        defer { server.stop() }
+        #expect(await MotionVariant.all(in: AVURLAsset(url: server.url)).count == 1)
+        #expect(await MotionPlayer.item(for: server.url, target: CGSize(width: 540, height: 540)) == nil)
     }
 }

@@ -14,8 +14,8 @@ struct MotionVariant: Hashable, Sendable {
     var pixels: Int { width * height }
 
     /// Tope de píxeles por fotograma. La memoria de un vídeo es proporcional a ellos, y casi toda
-    /// se la lleva el decodificador del sistema: 768×768 y 1024×576 cuestan unos 30 MB entre la app
-    /// y él; 1280×720, 39. Con una canción sonando (111 MB) este último ya llega a los 150.
+    /// se la lleva el decodificador del sistema. En un programa de prueba, 486×486 costaba 18 MB
+    /// entre los dos; 768×768 y 1024×576, unos 30; 1280×720, 39, y 1920×1080, 72.
     static let maximumPixels = 1024 * 576
     /// Se admite ampliar el vídeo hasta un 18 %: en movimiento no se nota, y a 270 puntos ahorra
     /// pasar de 486 a 768 píxeles, que son 12 MB.
@@ -41,6 +41,11 @@ struct MotionVariant: Hashable, Sendable {
 }
 
 extension MotionVariant {
+    /// Las resoluciones de una lista HLS. Vacío si no se puede leer o es un fichero suelto.
+    static func all(in asset: AVURLAsset) async -> [MotionVariant] {
+        ((try? await asset.load(.variants)) ?? []).compactMap(MotionVariant.init)
+    }
+
     init?(_ variant: AVAssetVariant) {
         guard let video = variant.videoAttributes else { return nil }
         self.init(

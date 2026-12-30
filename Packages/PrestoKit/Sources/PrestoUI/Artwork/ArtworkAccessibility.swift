@@ -23,7 +23,7 @@ struct HeroTextScrim: ViewModifier {
 
     /// Negro que hace falta para que un texto grande blanco se lea sobre un fotograma **blanco**:
     /// 3:1, el mínimo para letra grande, y 7:1 con «Aumentar contraste».
-    static func opacity(_ contrast: ColorSchemeContrast) -> Double { contrast == .increased ? 0.66 : 0.43 }
+    nonisolated static func opacity(_ contrast: ColorSchemeContrast) -> Double { contrast == .increased ? 0.66 : 0.43 }
 
     func body(content: Content) -> some View {
         let color = Color.black.opacity(Self.opacity(contrast))
