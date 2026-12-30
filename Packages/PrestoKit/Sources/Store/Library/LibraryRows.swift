@@ -109,6 +109,8 @@ public struct LibraryPlaylist: Sendable, Hashable, Identifiable {
     public let id: String
     public let name: String
     public let description: String?
+    /// Quién la firma. Llega con las pistas.
+    public let curator: String?
     public let artwork: LibraryArtwork?
     public let canEdit: Bool
     public let dateAdded: Date?

@@ -58,6 +58,11 @@ public final class LibraryStore: Sendable {
         try read("library.album") { try Self.albums($0, "WHERE id = ?", [id]).first }
     }
 
+    /// Reseña de un álbum, tal como la manda Apple (puede traer etiquetas HTML).
+    public func notes(ofAlbum id: String) throws -> String? {
+        try read("library.albumNotes") { try String.fetchOne($0.cachedStatement(sql: "SELECT notes FROM libraryAlbum WHERE id = ?"), arguments: [id]) }
+    }
+
     /// Álbumes de un artista, del más nuevo al más antiguo según su publicación: los que tienen
     /// alguna canción suya y los firmados con su nombre.
     public func albums(ofArtist id: String) throws -> [LibraryAlbum] {
@@ -86,6 +91,11 @@ public final class LibraryStore: Sendable {
 
     public func playlist(id: String) throws -> LibraryPlaylist? {
         try read("library.playlist") { try Self.playlists($0, "WHERE id = ?", [id]).first?.playlist }
+    }
+
+    /// Últimas playlists añadidas, la más reciente primero.
+    public func recentlyAddedPlaylists(limit: Int) throws -> [LibraryPlaylist] {
+        try read("library.recentPlaylists") { try Self.playlists($0, "ORDER BY dateAdded DESC, key DESC LIMIT ?", [limit]).map(\.playlist) }
     }
 
     /// Playlists y carpetas en el orden de la barra lateral. Lo que apunte a una carpeta que no
@@ -264,13 +274,13 @@ public final class LibraryStore: Sendable {
     static func playlists(_ db: Database, _ clauses: String, _ arguments: StatementArguments) throws -> [(playlist: LibraryPlaylist, parent: String?, position: Int)] {
         let rows = try Row.fetchCursor(db.cachedStatement(sql: """
             SELECT id, name, description, canEdit, dateAdded, lastModified, catalogID, playID, playKind, playIsLibrary,
-                artworkURL, artworkWidth, artworkHeight, artworkBackground, trackCount, parentID, position
+                artworkURL, artworkWidth, artworkHeight, artworkBackground, trackCount, parentID, position, curator
             FROM libraryPlaylist \(clauses)
             """), arguments: arguments)
         var result: [(LibraryPlaylist, String?, Int)] = []
         while let row = try rows.next() {
             let playlist = LibraryPlaylist(
-                id: row[0], name: row[1], description: row[2], artwork: artwork(row, from: 10), canEdit: row[3],
+                id: row[0], name: row[1], description: row[2], curator: row[17], artwork: artwork(row, from: 10), canEdit: row[3],
                 dateAdded: date(row[4]), lastModified: row[5], catalogID: row[6],
                 playParameters: playParameters(row, from: 7, id: row[0], catalogID: row[6]), trackCount: row[14]
             )

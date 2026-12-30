@@ -34,7 +34,10 @@ enum LibrarySchema {
                 playKind TEXT,
                 playIsLibrary INTEGER,
                 titleSort TEXT NOT NULL,
-                artistSort TEXT NOT NULL
+                artistSort TEXT NOT NULL,
+                -- Reseña del catálogo. Va la última para que recorrer la lista no pase por ella: la
+                -- tienen 150 de los 780 álbumes de la biblioteca medida, y alguna pasa de 1 KB.
+                notes TEXT
             );
             CREATE INDEX libraryAlbumByTitle ON libraryAlbum(titleSort, artistSort);
             CREATE INDEX libraryAlbumByArtist ON libraryAlbum(artistSort, titleSort);
@@ -111,6 +114,8 @@ enum LibrarySchema {
                 id TEXT NOT NULL UNIQUE,
                 name TEXT NOT NULL,
                 description TEXT,
+                -- Quién la firma. Solo está en el catálogo: llega con las pistas.
+                curator TEXT,
                 canEdit INTEGER NOT NULL,
                 dateAdded INTEGER,
                 lastModified TEXT,

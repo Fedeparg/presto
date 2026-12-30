@@ -116,7 +116,7 @@ public struct LibraryTransaction {
                 album.id, album.title, album.artist, artworkKey, album.isExplicit, album.trackCount, album.genre, album.releaseDate,
                 Self.seconds(album.dateAdded), album.catalogID,
                 album.playParameters?.id == album.id ? nil : album.playParameters?.id, album.playParameters?.kind, album.playParameters?.isLibrary,
-                TextKey.sort(album.title), TextKey.sort(album.artist),
+                TextKey.sort(album.title), TextKey.sort(album.artist), album.notes,
             ])
             guard let key else { continue }
             changed += 1
@@ -153,7 +153,7 @@ public struct LibraryTransaction {
                 playlist.id, playlist.name, playlist.description, playlist.canEdit, Self.seconds(playlist.dateAdded), playlist.lastModified, playlist.catalogID,
                 playlist.playParameters?.id == playlist.id ? nil : playlist.playParameters?.id, playlist.playParameters?.kind, playlist.playParameters?.isLibrary,
                 playlist.artwork?.urlTemplate, playlist.artwork?.width, playlist.artwork?.height, playlist.artwork?.backgroundHex,
-                TextKey.sort(playlist.name),
+                TextKey.sort(playlist.name), playlist.curator,
             ])
             guard let key else { continue }
             changed += 1
@@ -319,7 +319,7 @@ public struct LibraryTransaction {
     private static let albums = Upsert("libraryAlbum", [
         .init("id"), .init("title"), .init("artist"), .init("artworkKey"), .init("isExplicit"), .init("trackCount"), .init("genre"),
         .init("releaseDate"), .init("dateAdded"), .init("catalogID"), .init("playID"), .init("playKind"), .init("playIsLibrary"),
-        .init("titleSort"), .init("artistSort"),
+        .init("titleSort"), .init("artistSort"), .init("notes"),
     ])
     private static let artists = Upsert("libraryArtist", [
         .init("id"), .init("name"), .init("catalogID"), .init("artworkURL"), .init("artworkWidth"), .init("artworkHeight"),
@@ -329,6 +329,7 @@ public struct LibraryTransaction {
         .init("id"), .init("name"), .init("description", .keepIfNull), .init("canEdit"), .init("dateAdded"), .init("lastModified"),
         .init("catalogID"), .init("playID"), .init("playKind"), .init("playIsLibrary"), .init("artworkURL", .keepIfNull),
         .init("artworkWidth", .keepIfNull), .init("artworkHeight", .keepIfNull), .init("artworkBackground", .keepIfNull), .init("nameSort"),
+        .init("curator", .keepIfNull),
     ])
 }
 

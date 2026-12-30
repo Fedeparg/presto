@@ -64,11 +64,13 @@ public struct LibraryAlbumRecord: Sendable, Hashable {
     public var dateAdded: Date?
     public var catalogID: String?
     public var playParameters: LibraryPlayParameters?
+    /// Reseña del catálogo, con las etiquetas HTML que traiga.
+    public var notes: String?
 
     public init(
         id: String, title: String, artist: String, artwork: LibraryArtwork? = nil, isExplicit: Bool = false,
         trackCount: Int? = nil, genre: String? = nil, releaseDate: String? = nil, dateAdded: Date? = nil,
-        catalogID: String? = nil, playParameters: LibraryPlayParameters? = nil
+        catalogID: String? = nil, playParameters: LibraryPlayParameters? = nil, notes: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -81,6 +83,7 @@ public struct LibraryAlbumRecord: Sendable, Hashable {
         self.dateAdded = dateAdded
         self.catalogID = catalogID
         self.playParameters = playParameters
+        self.notes = notes
     }
 }
 
@@ -101,8 +104,10 @@ public struct LibraryArtistRecord: Sendable, Hashable {
 public struct LibraryPlaylistRecord: Sendable, Hashable {
     public var id: String
     public var name: String
-    /// `nil` conserva la que hubiera, igual que `artwork`: la petición de comprobación no las trae.
+    /// `nil` conserva la que hubiera, igual que `curator` y `artwork`: la petición de comprobación no
+    /// los trae.
     public var description: String?
+    public var curator: String?
     public var artwork: LibraryArtwork?
     public var canEdit: Bool
     public var dateAdded: Date?
@@ -111,12 +116,13 @@ public struct LibraryPlaylistRecord: Sendable, Hashable {
     public var playParameters: LibraryPlayParameters?
 
     public init(
-        id: String, name: String, description: String? = nil, artwork: LibraryArtwork? = nil, canEdit: Bool = false,
+        id: String, name: String, description: String? = nil, curator: String? = nil, artwork: LibraryArtwork? = nil, canEdit: Bool = false,
         dateAdded: Date? = nil, lastModified: String? = nil, catalogID: String? = nil, playParameters: LibraryPlayParameters? = nil
     ) {
         self.id = id
         self.name = name
         self.description = description
+        self.curator = curator
         self.artwork = artwork
         self.canEdit = canEdit
         self.dateAdded = dateAdded

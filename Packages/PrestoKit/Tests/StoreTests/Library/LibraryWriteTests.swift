@@ -305,4 +305,32 @@ import Testing
         #expect(try library.songs().map(\.title) == ["Canción"])
         #expect(try library.syncedPages(.songs) == [100])
     }
+
+    // MARK: Reseñas, firmas y listas completas
+
+    @Test func notesAndCuratorsAreSaved() async throws {
+        try await library.write {
+            try $0.save([LibraryAlbumRecord(id: "l.1", title: "a", artist: "b", notes: "Una <i>reseña</i>"), LibraryAlbumRecord(id: "l.2", title: "c", artist: "d")])
+            try $0.save([LibraryPlaylistRecord(id: "p.1", name: "x", curator: "Alguien")])
+            // La comprobación de playlists no trae la firma: no puede borrar la que había.
+            try $0.save([LibraryPlaylistRecord(id: "p.1", name: "y")])
+        }
+        #expect(try library.notes(ofAlbum: "l.1") == "Una <i>reseña</i>")
+        #expect(try library.notes(ofAlbum: "l.2") == nil)
+        let playlist = try #require(try library.playlist(id: "p.1"))
+        #expect(playlist.name == "y" && playlist.curator == "Alguien")
+    }
+
+    @Test func recentPlaylistsComeNewestFirst() async throws {
+        try await library.write {
+            try $0.save((1...4).map { LibraryPlaylistRecord(id: "p.\($0)", name: "x", dateAdded: Date(timeIntervalSince1970: Double($0 * 7 % 5))) })
+        }
+        #expect(try library.recentlyAddedPlaylists(limit: 3).map(\.id) == ["p.2", "p.4", "p.1"])
+    }
+
+    @Test func aSetOfListsIsCompleteOnlyWhenAllAre() async throws {
+        #expect(try !library.isComplete([.albums]) && library.isComplete([]))
+        try await library.write { try $0.updateSyncState(.albums) { $0.isComplete = true } }
+        #expect(try library.isComplete([.albums]) && !library.isComplete([.albums, .songs]))
+    }
 }

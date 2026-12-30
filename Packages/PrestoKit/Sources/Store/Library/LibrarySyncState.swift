@@ -52,6 +52,14 @@ extension LibraryStore {
         try connection.read { try LibraryTransaction($0).syncState(kind) }
     }
 
+    /// Si la lectura inicial de todos estos tipos terminó: mientras no, las listas están a medias.
+    package func isComplete(_ kinds: Set<LibraryKind>) throws -> Bool {
+        try connection.read { db in
+            let complete = try String.fetchAll(db.cachedStatement(sql: "SELECT kind FROM librarySync WHERE isComplete = 1"))
+            return kinds.allSatisfy { complete.contains($0.rawValue) }
+        }
+    }
+
     /// Cuáles de estos identificadores están en la biblioteca.
     package func known(_ kind: LibraryKind, among ids: [String]) throws -> Set<String> {
         try connection.read { try LibraryTransaction($0).known(kind, among: ids) }
