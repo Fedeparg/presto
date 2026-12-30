@@ -134,18 +134,28 @@ struct TextSizeMenu: View {
     }
 }
 
-/// ⌘= amplía igual que ⌘+: en muchos teclados el «+» está en la tecla del «=», y sin esto habría que
-/// pulsar también Mayúsculas. Un menú solo admite un atajo por orden, así que este va en la ventana,
-/// en un botón que no se ve.
-struct TextSizeAlternateKey: View {
-    static let key: KeyEquivalent = "="
+/// ⌘= amplía igual que ⌘+: en el teclado estadounidense el «+» está en la tecla del «=», con
+/// Mayúsculas. Un menú solo admite un atajo por orden, así que este va en la ventana, en un botón
+/// que no se ve.
+///
+/// En el teclado español el «=» es ⇧0, así que ⇧⌘0 también vale para ese botón, y la ventana ve las
+/// teclas antes que el menú. Por eso «Tamaño real» está aquí otra vez y **delante**: gana el primero.
+struct TextSizeAlternateKeys: View {
+    static let increase: KeyEquivalent = "="
 
     var body: some View {
-        Button(TextSizeCommand.increase.title.text) { TextSizeCommand.increase.perform() }
-            .keyboardShortcut(Self.key, modifiers: .command)
-            .opacity(0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        ZStack {
+            // Siempre activo: si se desactivara al 100 %, ⇧⌘0 ampliaría.
+            key(.actual, TextSizeCommand.actual.key, TextSizeCommand.actual.modifiers)
+            key(.increase, Self.increase, .command)
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func key(_ command: TextSizeCommand, _ key: KeyEquivalent, _ modifiers: EventModifiers) -> some View {
+        Button(command.title.text) { command.perform() }.keyboardShortcut(key, modifiers: modifiers)
     }
 }
 
