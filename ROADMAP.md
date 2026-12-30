@@ -176,12 +176,10 @@ Labels, keyboard control, adjustable text size and Reduce Motion are there. Thes
 
 The current figures are in the [README](README.md#performance).
 
-**In progress**
-
-- Using less processor time when nothing is happening.
-
 **Next**
 
+- Use less processor time when the app is idle. Almost all of it on Home is playing animated artwork; one option is to pause it
+  after a while without activity.
 - Measure again with the current interface, with the screen on.
 - Show Home sooner after launch: 446 ms, with a goal of 400 ms.
 - Return faster to a page already visited: 73 ms, with a goal of 50 ms.

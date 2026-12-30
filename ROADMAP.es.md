@@ -178,12 +178,10 @@ Hay etiquetas, control con el teclado, tamaño de texto ajustable y Reducir movi
 
 Las cifras actuales están en el [README](README.es.md#rendimiento).
 
-**En curso**
-
-- Gastar menos procesador cuando no está pasando nada.
-
 **Siguiente**
 
+- Gastar menos procesador con la app en reposo. En Inicio casi todo es reproducir las carátulas animadas; una opción es pararlas
+  tras un rato sin actividad.
 - Volver a medir con la interfaz actual y con la pantalla encendida.
 - Enseñar antes Inicio al abrir: 446 ms, con un objetivo de 400.
 - Volver antes a una página ya visitada: 73 ms, con un objetivo de 50.
