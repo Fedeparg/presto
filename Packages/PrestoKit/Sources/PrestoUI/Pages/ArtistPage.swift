@@ -45,6 +45,7 @@ struct ArtistHero: View {
         ArtworkView(header.artwork, size: CGSize(width: requested, height: height), cornerRadius: 0, hasBorder: false, placeholder: "music.microphone")
             .environment(\.displayScale, min(displayScale, Self.maximumPixelWidth / requested))
             .frame(width: width, height: height)
+            .animatedArtwork(header.motion, size: CGSize(width: width, height: height))
             .clipped()
             .overlay {
                 // Oscurece la parte del nombre, para que se lea sobre cualquier foto. En oscuro
