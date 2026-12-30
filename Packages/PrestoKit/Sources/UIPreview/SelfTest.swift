@@ -65,6 +65,11 @@ enum SelfTest {
         await pause(900)
         check("clic en una tarjeta abre su página (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("album:") == true)
         check("la página nueva empieza arriba", pageOffset < 1)
+        check("la ventana lleva el nombre de la página (\(window.title))", !window.title.isEmpty && window.title != "Presto")
+        let view = NSApp.mainMenu?.items.compactMap(\.submenu).first { menu in menu.items.contains { $0.action == #selector(NSSplitViewController.toggleSidebar(_:)) } }
+        view?.update()
+        print("  menú Visualización: \(view?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? [])")
+        check("se puede ocultar la barra lateral desde el menú", view != nil)
 
         click(x: 700, y: 463)
         click(x: 700, y: 463, count: 2)

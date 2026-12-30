@@ -123,7 +123,16 @@ public struct PrestoCommands: Commands {
                 .disabled(root == nil)
         }
         CommandMenu(L10n.controlsMenu.text) { PlayerMenu(player: root?.player) }
+        // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.
+        SidebarCommands()
         CommandGroup(after: .sidebar) {
+            Toggle(L10n.lyrics.text, isOn: Binding { root?.isLyricsVisible == true } set: { _ in root?.toggleLyrics() })
+                .keyboardShortcut("u", modifiers: [.command, .control])
+                .disabled(root?.player?.nowPlaying == nil || root?.isLyricsFullScreen == true)
+            Toggle(L10n.queue.text, isOn: Binding { root?.isQueueVisible == true } set: { _ in root?.toggleQueue() })
+                .keyboardShortcut("u", modifiers: [.command, .option])
+                .disabled(root?.player?.nowPlaying == nil || root?.isLyricsFullScreen == true)
+            Divider()
             Button(L10n.debugPanel.text) { root?.isDebugPanelVisible.toggle() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(root == nil)
