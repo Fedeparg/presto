@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="degradado" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FA7A14"/>
+      <stop offset="1" stop-color="#D63A06"/>
+    </linearGradient>
+  </defs>
+  <g id="fondo">
+    <rect width="1024" height="1024" fill="url(#degradado)"/>
+  </g>
+  <defs>
+    <linearGradient id="desvanecido" gradientUnits="userSpaceOnUse" x1="564" y1="739" x2="209" y2="739">
+      <stop offset="0" stop-color="#FFDD94"/>
+      <stop offset="1" stop-color="#FFDD94" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g id="estela" fill="url(#desvanecido)" fill-rule="evenodd">
+    <path d="M196.1 319.2L216.9 246.8L579.1 246.8L558.3 319.2Z"/>
+    <path d="M153.7 467L174.5 394.6L536.7 394.6L515.9 467Z"/>
+  </g>
+  <g id="glifo" fill="#FFFFFF" fill-rule="evenodd">
+    <path d="M437.2 741.4L576.7 255.2C578.1 250.2 582.6 246.8 587.8 246.8L787.4 246.8C844.8 246.8 886.2 301.7 870.3 356.9L861.6 387.2C848.1 434.5 804.9 467 755.8 467L588.5 467C586.6 467 584.9 468.3 584.3 470.1L506.6 741.4ZM630.9 319.2C629 319.2 627.3 320.5 626.7 322.4L607.6 389C606.8 391.8 608.9 394.6 611.8 394.6L758.7 394.6C775.5 394.6 790.3 383.4 794.9 367.3L797.9 356.9C803.3 338 789.2 319.2 769.5 319.2Z"/>
+    <path d="M505.8 702.7C520.5 743.3 487.4 792.6 431.8 812.9C376.1 833.1 319.1 816.6 304.3 776C289.5 735.4 322.6 686.1 378.3 665.8C433.9 645.6 491 662.1 505.8 702.7Z"/>
+  </g>
+</svg>

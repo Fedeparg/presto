@@ -1,0 +1,26 @@
+{
+  "fill-specializations" : [
+    { "value" : { "linear-gradient" : [ "srgb:1.00000,0.98431,0.94510,1.00000", "srgb:0.93725,0.89020,0.79608,1.00000" ] } },
+    { "appearance" : "dark", "value" : { "linear-gradient" : [ "srgb:0.16471,0.20000,0.31373,1.00000", "srgb:0.07843,0.10196,0.18039,1.00000" ] } }
+  ],
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill-specializations" : [
+            { "value" : { "solid" : "srgb:0.10588,0.14510,0.31373,1.00000" } },
+            { "appearance" : "dark", "value" : { "solid" : "srgb:0.96471,0.92157,0.82745,1.00000" } },
+            { "appearance" : "tinted", "value" : { "solid" : "srgb:1.00000,1.00000,1.00000,1.00000" } }
+          ],
+          "image-name" : "1-glifo.svg",
+          "name" : "glifo"
+        }
+      ],
+      "name" : "glifo",
+      "shadow" : { "kind" : "neutral", "opacity" : 0.4 },
+      "specular" : false,
+      "translucency" : { "enabled" : false, "value" : 0.25 }
+    }
+  ],
+  "supported-platforms" : { "squares" : [ "macOS" ] }
+}
