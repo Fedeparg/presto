@@ -60,7 +60,9 @@ Se pasan con `open -n Presto.app --env NOMBRE=valor`.
 | `PRESTO_ANIMATED_ARTWORK=0` | Apaga las carátulas animadas. Encendidas por defecto |
 | `PRESTO_MOTION_BRAKE=rate` | Cómo se paran las carátulas animadas al pasar a otra app: `rate` (frenan, por defecto), `fade` (fundido con la fija) o `cut` (en seco) |
 | `PRESTO_MOTION_CHECK=/ruta.json` | Con `PRESTO_ROUTE`: mide las carátulas animadas de esa página, guarda dos capturas y sale |
-| `PRESTO_MOTION_WAIT=60` | Con la anterior: espera esos segundos antes de medir, para poner una canción a mano |
+| `PRESTO_MOTION_PLAY=1` | Con la anterior: reproduce mientras mide la canción más reciente del historial. Solo con el Mac silenciado |
+| `PRESTO_MOTION_SWITCH=1` | Con `PRESTO_MOTION_CHECK`: en vez de medir, pasa al Finder y vuelve con cada modo de frenado, minimiza y oculta, y guarda las capturas. Pone ventanas delante |
+| `PRESTO_MOTION_WAIT=60` | Con `PRESTO_MOTION_CHECK`: espera esos segundos antes de medir, para poner una canción a mano |
 | `PRESTO_ALLOW_LIBRARY_WRITES=1` | **Activa la edición de la biblioteca.** Apagada por defecto. Probada contra la cuenta el 30-12-2026 |
 | `PRESTO_EDIT_CHECK=/ruta.json` | Prueba de la edición contra la cuenta; mejor con `Scripts/edit-check.sh` |
 

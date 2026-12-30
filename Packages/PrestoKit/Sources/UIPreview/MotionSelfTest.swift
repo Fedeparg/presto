@@ -26,6 +26,12 @@ enum MotionSelfTest {
         defer { settings.treatsAppAsActive = false }
         let systemPower = settings.readLowPower
         defer { settings.readLowPower = systemPower }
+        // La canción de mentira acaba a los 70 s de abrir, y al pasar a la siguiente la barra del
+        // reproductor bloquea la app (visto el 30-12-2026, también sin carátulas animadas).
+        let player = PreviewPlayer.shared.model
+        let wasPlaying = player.nowPlaying?.isPlaying == true
+        if wasPlaying { player.actions.togglePlayPause?() }
+        defer { if wasPlaying { player.actions.togglePlayPause?() } }
         // Se genera antes, para no medirlo. Generarlo usa el codificador del sistema.
         _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.id))
         _ = await PreviewMotion.video(for: MotionSource(kind: .artist, id: PreviewMotion.id))
