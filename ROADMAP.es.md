@@ -136,8 +136,8 @@ Todavía no hay código de esto. La investigación está en [docs/DESCARGAS.md](
 
 **Siguiente**
 
-- Una prueba que decide el camino: si Presto puede reproducir, sin red, canciones que descargaste con Música. Hay que hacerla a
-  mano, con un reinicio por medio.
+- Una prueba que decide el camino: si Presto puede reproducir, sin red, canciones que descargaste con Música. Necesita un pequeño
+  modo de prueba que aún no existe, y hay que pasarla a mano, con la red cortada.
 - Comprobar qué enseña la app cuando arranca sin red.
 
 **Más adelante**

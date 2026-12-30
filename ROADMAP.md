@@ -137,7 +137,7 @@ No code exists for this yet. The research is in [docs/DESCARGAS.md](docs/DESCARG
 **Next**
 
 - A test that decides the way forward: whether Presto can play, with the network off, songs that you downloaded with Music. It
-  has to be done by hand, with a restart in between.
+  needs a small test mode that does not exist yet, and it has to be run by hand with the network off.
 - Check what the app shows when it starts without a network.
 
 **Later**
