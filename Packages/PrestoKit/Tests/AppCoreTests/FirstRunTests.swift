@@ -63,7 +63,7 @@ private final class Rig {
     init(
         userTokens: any UserTokenProviding = AnyUserToken(), developerTokens: any DeveloperTokenProviding = FixedAppToken(),
         api: StubServer = StubServer { _, _ in .offline }, permission: MusicAccess = .authorized, content: LibraryTestSupport.FakeAppleMusic.Content = .small(),
-        saved: APIContext? = nil
+        saved: APIContext? = nil, canPlayCatalog: Bool = true
     ) {
         music = LibraryTestSupport.FakeAppleMusic(content)
         library = LibraryService(store: store.library, transport: music, tokens: tokens, window: .milliseconds(10))
@@ -73,7 +73,7 @@ private final class Rig {
         var system = SystemMusic()
         system.access = { permission }
         system.requestAccess = { permission }
-        system.canPlayCatalog = { true }
+        system.canPlayCatalog = { canPlayCatalog }
         session = AccountSession(defaults: UserDefaults(suiteName: preferences)!)
         // Como en la app: con la sesión cerrada en Presto no se llega a preguntar al sistema.
         let defaults = preferences
@@ -290,5 +290,24 @@ struct FirstRunLiveTests {
         rig.tokens.noteClosed()
         #expect(await eventually { rig.model.step == .noSession })
         #expect(rig.library.syncStatus == nil && rig.model.sync == nil)
+    }
+
+    /// Si Apple niega la tienda por la suscripción, al continuar no hay catálogo que explorar: la pantalla
+    /// no lo puede prometer.
+    @Test func sinTiendaNoSePrometeElCatálogo() async {
+        let api = StubServer { _, _ in StubServer.Reply(status: 403, body: Data(#"{"errors":[{"title":"Forbidden","detail":"No active subscription"}]}"#.utf8)) }
+        let rig = Rig(api: api)
+        #expect(await rig.connected() == .noSubscription)
+        #expect(rig.model.message(for: .noSubscription) == .firstRunNoSubscriptionNoStoreMessage)
+
+        rig.model.continueWithoutSubscription()
+        #expect(rig.model.step == nil && rig.access.context == nil)
+        await #expect(throws: (any Error).self) { _ = try await rig.access.ready() }
+    }
+
+    @Test func conTiendaSeDiceQueElCatálogoSePuedeExplorar() async {
+        let rig = Rig(api: storefrontServer(), canPlayCatalog: false)
+        #expect(await rig.connected() == .noSubscription)
+        #expect(rig.model.message(for: .noSubscription) == .firstRunNoSubscriptionMessage)
     }
 }

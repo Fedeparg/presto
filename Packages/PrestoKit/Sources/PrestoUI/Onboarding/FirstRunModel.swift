@@ -89,6 +89,10 @@ public final class FirstRunModel {
     }
 
     public var step: FirstRunStep? { session.isSignedOut ? .signedOut : blocker }
+    /// Lo que explica cada pantalla. Sin tienda (Apple la niega por la suscripción) no hay catálogo que prometer.
+    func message(for step: FirstRunStep) -> L10n? {
+        step == .noSubscription && !probes.hasConnected() ? .firstRunNoSubscriptionNoStoreMessage : step.message
+    }
     var isSignedOut: Bool { session.isSignedOut }
 
     /// La ventana ha aparecido.

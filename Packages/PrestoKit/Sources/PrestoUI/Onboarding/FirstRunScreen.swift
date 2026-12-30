@@ -127,7 +127,7 @@ struct FirstRunScreen: View {
             ContentUnavailableView {
                 Label { Text(verbatim: step.title.text).prestoFont(.unavailable).accessibilityAddTraits(.isHeader) } icon: { Image(systemName: step.symbol) }
             } description: {
-                if let message = step.message { Text(verbatim: message.text).prestoFont(.unavailable).fixedSize(horizontal: false, vertical: true) }
+                if let message = model.message(for: step) { Text(verbatim: message.text).prestoFont(.unavailable).fixedSize(horizontal: false, vertical: true) }
             } actions: {
                 VStack(spacing: 10) {
                     ForEach(Array(step.actions.enumerated()), id: \.element) { index, action in

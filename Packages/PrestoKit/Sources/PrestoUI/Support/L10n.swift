@@ -224,6 +224,7 @@ enum L10n: String, CaseIterable {
     case firstRunUnavailableMessage = "firstRun.unavailable.message"
     case firstRunNoSubscriptionTitle = "firstRun.noSubscription.title"
     case firstRunNoSubscriptionMessage = "firstRun.noSubscription.message"
+    case firstRunNoSubscriptionNoStoreMessage = "firstRun.noSubscription.noStoreMessage"
     case librarySyncing = "librarySync.title"
     /// Lleva qué se está leyendo, cuánto va y cuánto hay.
     case librarySyncDetail = "librarySync.detail"

@@ -209,6 +209,7 @@
 "firstRun.unavailable.message" = "Presto no ha podido obtener de Apple lo que necesita. Vuelve a intentarlo en un momento. Si sigue pasando, mira si hay una versión más nueva de Presto.";
 "firstRun.noSubscription.title" = "Sin suscripción a Apple Music";
 "firstRun.noSubscription.message" = "Para reproducir música de Apple Music hace falta una suscripción. Sin ella puedes explorar el catálogo y buscar en él.";
+"firstRun.noSubscription.noStoreMessage" = "Esta cuenta no tiene una suscripción activa a Apple Music. Puedes continuar, pero sin ella no se puede reproducir música de Apple Music, y puede que el catálogo, la búsqueda y tu biblioteca no carguen.";
 "librarySync.title" = "Sincronizando tu biblioteca";
 "librarySync.detail" = "%1$@: %2$@ de %3$@";
 "librarySync.paused" = "Sincronización de la biblioteca en pausa";

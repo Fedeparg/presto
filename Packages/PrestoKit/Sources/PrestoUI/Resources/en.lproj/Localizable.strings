@@ -209,6 +209,7 @@
 "firstRun.unavailable.message" = "Presto couldn’t get what it needs from Apple. Try again in a moment. If it keeps happening, look for a newer version of Presto.";
 "firstRun.noSubscription.title" = "No Apple Music Subscription";
 "firstRun.noSubscription.message" = "Playing music from Apple Music needs a subscription. Without one you can still browse and search the catalog.";
+"firstRun.noSubscription.noStoreMessage" = "This account has no active Apple Music subscription. You can continue, but without one no Apple Music can be played, and the catalog, search and your library may not load.";
 "librarySync.title" = "Syncing Your Library";
 "librarySync.detail" = "%1$@: %2$@ of %3$@";
 "librarySync.paused" = "Library sync paused";
