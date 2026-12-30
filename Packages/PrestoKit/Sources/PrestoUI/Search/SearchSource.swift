@@ -22,14 +22,27 @@ public struct LibrarySearchContent: Sendable, Hashable {
     /// órdenes de reproducción de `songs`, para que la cola sea el resto de las encontradas, y
     /// adonde lleva su «Ver todo».
     public var songsRoute: Route?
+    /// Páginas con todos los álbumes, artistas y playlists encontrados (`.grid`), para «Ver todo».
+    public var albumsRoute: Route?
+    public var artistsRoute: Route?
+    public var playlistsRoute: Route?
 
-    public init(songs: [TrackRow] = [], albums: [MediaCard] = [], artists: [MediaCard] = [], playlists: [MediaCard] = [], songsRoute: Route? = nil) {
+    public init(
+        songs: [TrackRow] = [], albums: [MediaCard] = [], artists: [MediaCard] = [], playlists: [MediaCard] = [],
+        songsRoute: Route? = nil, albumsRoute: Route? = nil, artistsRoute: Route? = nil, playlistsRoute: Route? = nil
+    ) {
         self.songs = songs
         self.albums = albums
         self.artists = artists
         self.playlists = playlists
         self.songsRoute = songsRoute
+        self.albumsRoute = albumsRoute
+        self.artistsRoute = artistsRoute
+        self.playlistsRoute = playlistsRoute
     }
+
+    /// Identifica los resultados: la de las canciones, que es la que da su cola, o la que haya.
+    var anyRoute: Route? { songsRoute ?? albumsRoute ?? artistsRoute ?? playlistsRoute }
 
     public var isEmpty: Bool { songs.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty }
 }

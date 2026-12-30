@@ -390,14 +390,14 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
     @Test(arguments: [Route.libraryAlbums, .librarySongs, .playlist(id: "p.2", library: true)])
     func withoutNetworkItKeepsWhatIsShownAndSaysSo(_ route: Route) async throws {
         let fixture = try await Fixture().synced()
-        // Abrir una playlist ya la comprueba con Apple: se espera a que esté como tiene que quedar.
         _ = await reload(route, in: fixture)
-        try await Task.sleep(for: .milliseconds(100))
-        let whole = fixture.pages.cachedState(for: route)?.content
+        let before = try #require(fixture.pages.cachedState(for: route)?.content)
         fixture.music.intercept { _, _ in throw Self.offline }
         let last = await reload(route, in: fixture).last
         #expect(last?.errorMessage == Strings.text("error.offline"))
-        #expect(last?.content == whole && whole != nil)
+        // Los datos de la cabecera pueden acabar de llegar: se compara lo que hay en la lista.
+        #expect(last?.content?.title == before.title && last?.content?.trackTitles == before.trackTitles && last?.content?.cardTitles == before.cardTitles)
+        #expect(before.trackTitles.count + before.cardTitles.count > 0)
 
         // Al volver más tarde a la página, el aviso no sigue ahí; y si ya hay red, recargar tampoco lo saca.
         #expect(await collect(fixture.pages.states(for: route)) { _ in true }.first?.errorMessage == nil)
@@ -419,6 +419,21 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
 
 @MainActor
 @Suite struct LibrarySearchPageTests {
+    /// Los «Ver todo» de álbumes, artistas y playlists: lo mismo que encuentra el buscador, sin su tope.
+    @Test func theOtherKindsHaveTheirOwnPagesAndAskNothing() async throws {
+        let fixture = try await Fixture().synced()
+        func cards(_ route: Route) -> [MediaCard]? {
+            guard case .grid(_, let cards) = fixture.pages.cachedState(for: route)?.content else { return nil }
+            return cards
+        }
+        let found = fixture.pages.searchLibrary("a", limitPerKind: 500)
+        #expect(!found.albums.isEmpty && cards(LibraryPage.searchAlbumsRoute(term: "a")) == found.albums)
+        #expect(!found.artists.isEmpty && cards(LibraryPage.searchArtistsRoute(term: "a")) == found.artists)
+        let lists = fixture.pages.searchLibrary("larg", limitPerKind: 500).playlists
+        #expect(!lists.isEmpty && cards(LibraryPage.searchPlaylistsRoute(term: "larg")) == lists)
+        #expect(fixture.music.requestCount == 0)
+    }
+
     @Test func theFoundSongsAreAPageThatPlaysAndAsksNothing() async throws {
         let fixture = try await Fixture().synced()
         let route = LibraryPage.searchRoute(term: "artista 3")

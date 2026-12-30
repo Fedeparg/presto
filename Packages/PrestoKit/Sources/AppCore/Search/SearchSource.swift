@@ -28,6 +28,9 @@ public final class LiveSearchSource: SearchSource {
         guard !term.isEmpty else { return LibrarySearchContent() }
         var found = library(term, limitPerKind)
         if !found.songs.isEmpty { found.songsRoute = LibraryPage.searchRoute(term: term) }
+        if !found.albums.isEmpty { found.albumsRoute = LibraryPage.searchAlbumsRoute(term: term) }
+        if !found.artists.isEmpty { found.artistsRoute = LibraryPage.searchArtistsRoute(term: term) }
+        if !found.playlists.isEmpty { found.playlistsRoute = LibraryPage.searchPlaylistsRoute(term: term) }
         return found
     }
 
