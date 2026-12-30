@@ -158,26 +158,45 @@ struct LyricsFollowerTests {
         #expect(blurred.first == 20 - LyricsTuning.linesAbove && blurred.last == 20 + LyricsTuning.linesBelow)
     }
 
-    @Test("En cascada solo al pasar a la línea siguiente, y solo las de debajo")
+    @Test("En cascada solo al pasar a la línea siguiente")
     func cascade() {
         let follower = follower(at: 8)
-        follower.viewport = (100, 0.2)
-        for index in 0..<4 { follower.frames[index] = CGRect(x: 0, y: CGFloat(index) * 50, width: 100, height: 40) }
-        func cascades() -> [LyricLineState.Cascade] { follower.states.map(\.look.cascade) }
         move(follower, to: 10)
-        // La fila 1 queda a 50 + (40 − 100) × 0,2 = 38.
-        #expect(cascades().map(\.shift) == [38, 38, 38, 38] && cascades().map(\.rank) == [0, 0, 1, 2])
-        // Al empezar, las filas y la lista están en el mismo sitio: la primera ya sale en cascada.
-        #expect(cascades().allSatisfy { $0.isAnimated })
-        move(follower, to: 13)
-        #expect(cascades().map(\.shift) == [88, 88, 88, 88] && cascades().allSatisfy { $0.isAnimated })
-        // Un salto atrás mueve la letra entera.
+        #expect(follower.scrollRequest?.isCascading == true)
         move(follower, to: 8)
-        #expect(cascades().map(\.shift) == [0, 0, 0, 0] && cascades().allSatisfy { !$0.isAnimated })
-        // Mientras el usuario desplaza, nada.
+        #expect(follower.scrollRequest?.line == 0 && follower.scrollRequest?.isCascading == false, "un salto mueve la letra entera")
         follower.userScrollBegan()
         move(follower, to: 10)
-        #expect(cascades().allSatisfy { !$0.isAnimated })
+        #expect(follower.scrollRequest?.line == 0, "mientras el usuario desplaza, nada")
+        follower.jump(to: 1)
+        #expect(follower.scrollRequest?.line == 1 && follower.scrollRequest?.isCascading == false)
+    }
+
+    @Test("Solo se mueven las filas que se ven en el camino, y las de debajo, una detrás de otra")
+    func glides() {
+        var date = epoch
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(8), now: { date })
+        follower.viewport = (100, 0.2)
+        // Cuatro líneas y los autores, a 50 puntos una de otra.
+        follower.place((0..<5).map { CGRect(x: 0, y: CGFloat($0) * 50, width: 100, height: 40) })
+        func travels() -> [CGFloat] { follower.glides.map(\.travel.distance) }
+        // La fila 1 queda a 50 + (40 − 100) × 0,2 = 38: se ve hasta 138.
+        follower.glide(to: follower.offset(of: 1)!, line: 1, isCascading: true)
+        follower.contentOffset = 38
+        #expect(travels() == [38, 38, 38, 0, 0] && follower.glides.map(\.travel.rank) == [0, 0, 1, 0, 0])
+        // Enseguida, a la siguiente: la primera sigue a la vista, porque la lista aún viene de camino.
+        follower.glide(to: 88, line: 2, isCascading: true)
+        follower.contentOffset = 88
+        #expect(travels() == [88, 88, 88, 50, 0])
+        // Más tarde y sin cascada. La primera acaba en 40 y ya no se ve.
+        date += 5
+        follower.glide(to: 138, line: 3, isCascading: false)
+        follower.contentOffset = 138
+        #expect(travels() == [88, 138, 138, 100, 50] && follower.glides.allSatisfy { $0.travel.rank == 0 || $0 === follower.glides[0] })
+        // Un salto largo mueve también las que quedan en medio.
+        date += 5
+        follower.glide(to: 0, line: 0, isCascading: false)
+        #expect(travels() == [-50, 0, 0, -38, -88])
     }
 
     @Test("Una letra estática no resalta, no mueve el scroll ni salta")
@@ -367,10 +386,9 @@ struct LyricsPresentationTests {
         #expect(!root.isPanelVisible && !root.isQueueVisible)
         root.toggleLyrics()
         root.toggleLyricsFullScreen()
-        #expect(!root.isPanelVisible, "a pantalla completa la letra ya se ve")
-        #expect(root.isPanelColumnOpen, "y la columna no se mueve, para no recolocar la página de debajo")
+        #expect(root.isPanelVisible, "sigue debajo: cerrarla recolocaría la página")
         root.closePanel()
-        #expect(root.isLyricsVisible, "retirar la columna por la pantalla completa no olvida la letra")
+        #expect(root.isLyricsVisible, "a pantalla completa no se olvida la letra")
         root.toggleLyricsFullScreen()
         #expect(root.isPanelVisible)
         root.closePanel()

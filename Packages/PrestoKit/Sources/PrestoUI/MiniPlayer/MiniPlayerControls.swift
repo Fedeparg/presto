@@ -130,18 +130,19 @@ struct MiniPlayerProgress: View {
     let showsTimes: Bool
     let focus: MiniPlayerFocus
 
-    @State private var scrub = SliderScrub()
+    @State private var scrub = PlaybackScrub()
 
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
-        TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: isVisible && scrub.dragged == nil)) { context in
+        let dragged = scrub.dragged(in: player.nowPlaying?.id)
+        TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: isVisible && dragged == nil)) { context in
             let _ = BodyCount.add("MiniPlayerProgress")
             // Con el reloj parado la última fecha puede ser antigua.
             let date = max(context.date, clock.date)
-            let labels = clock.labels(at: date, fraction: scrub.dragged)
+            let labels = clock.labels(at: date, fraction: dragged)
             VStack(spacing: 0) {
-                Slider(value: Binding { scrub.dragged ?? clock.progress(at: date) } set: { seek(to: scrub.move(to: $0)) }) {
-                    seek(to: scrub.editingChanged($0))
+                Slider(value: Binding { dragged ?? clock.progress(at: date) } set: { seek(to: scrub.change(to: $0, in: player.nowPlaying?.id)) }) {
+                    seek(to: scrub.editingChanged($0, in: player.nowPlaying?.id))
                 }
                 .controlSize(.mini)
                 .labelsHidden()

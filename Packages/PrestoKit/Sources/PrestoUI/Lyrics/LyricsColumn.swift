@@ -113,7 +113,7 @@ private struct LyricsScroller: View {
     let style: LyricsStyle
     @State private var follower: LyricsFollower
 
-    nonisolated private static let list = "lyrics"
+    nonisolated fileprivate static let top: CGFloat = 24
 
     init(player: PlayerBarModel, root: RootModel, lyrics: Lyrics, style: LyricsStyle) {
         self.player = player
@@ -131,28 +131,26 @@ private struct LyricsScroller: View {
                     // No es perezosa: al crear una fila en mitad de un desplazamiento corregía su altura
                     // y la letra saltaba (medido), y para moverla hay que saber dónde está cada línea.
                     // Son unas decenas de textos.
-                    VStack(alignment: .leading, spacing: style.spacing) {
+                    LyricsStack(spacing: style.spacing, follower: follower) {
                         ForEach(follower.lyrics.lines) { line in
                             LyricRow(line: line, follower: follower, style: style, canSeek: isSynced && player.actions.seek != nil) {
                                 seek(to: line.index)
                             }
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.list)) } action: { follower.frames[line.index] = $0 }
                         }
                         if !follower.lyrics.songwriters.isEmpty {
                             Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and))))
                                 .prestoFont(.callout)
                                 .foregroundStyle(.secondary)
+                                .modifier(Glides(glide: follower.glides[follower.lyrics.lines.count]))
                         }
                     }
                     .padding(.horizontal, style.margin)
                     // Abajo sobra sitio para que la última línea pueda subir hasta donde se lee.
                     // Va como relleno y no como margen de contenido: en un margen, AppKit no
                     // entrega los clics, y ocuparía casi todo el panel.
-                    .padding(.top, 24)
+                    .padding(.top, Self.top)
                     .padding(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : PageLayout.playerClearance)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .coordinateSpace(.named(Self.list))
-                    .modifier(Glides(glide: follower.glide))
                 }
                 .scrollIndicators(.never)
                 .onScrollPhaseChange { _, phase in
@@ -187,16 +185,30 @@ private struct LyricsScroller: View {
     }
 }
 
-/// Lleva el contenido de la lista desde donde estaba hasta su sitio. Va aparte para no volver a montarla.
-private struct Glides: ViewModifier {
-    let glide: LyricsGlide
-    @LyricsEffectsReader private var effects
+/// Una columna que apunta dónde queda cada fila. Con `onGeometryChange` en las filas, todas volvían a
+/// medirse en cada fotograma del recorrido.
+private struct LyricsStack: Layout {
+    let spacing: CGFloat
+    let follower: LyricsFollower
 
-    func body(content: Content) -> some View {
-        content
-            .modifier(Shift(y: -glide.distance).animation(effects.scroll))
-            .modifier(Shift(y: glide.distance))
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) -> CGSize {
+        let row = ProposedViewSize(width: proposal.width, height: nil)
+        cache = subviews.map { $0.sizeThatFits(row) }
+        return CGSize(width: proposal.width ?? cache.map(\.width).max() ?? 0, height: cache.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, cache.count - 1)))
     }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) {
+        var y: CGFloat = 0
+        var frames: [CGRect] = []
+        for (subview, size) in zip(subviews, cache) {
+            subview.place(at: CGPoint(x: bounds.minX, y: bounds.minY + y), proposal: ProposedViewSize(width: bounds.width, height: size.height))
+            frames.append(CGRect(x: 0, y: LyricsScroller.top + y, width: bounds.width, height: size.height))
+            y += size.height + spacing
+        }
+        MainActor.assumeIsolated { follower.place(frames) }
+    }
+
+    func makeCache(subviews: Subviews) -> [CGSize] { [] }
 }
 
 /// Lleva la lista adonde pide el seguidor. Va aparte para que cada cambio de línea no vuelva a
@@ -224,8 +236,8 @@ private struct FollowsLyrics: ViewModifier {
                 guard request.isAnimated, effects.scroll != nil, let target = follower.offset(of: request.line) else {
                     return scroller.scrollTo(request.line, anchor: UnitPoint(x: 0, y: anchor))
                 }
-                // La lista va de golpe y su contenido hace el recorrido: ver `LyricsGlide`.
-                follower.glide.move(by: target - follower.contentOffset)
+                // La lista va de golpe y las filas hacen el recorrido: ver `LyricsGlide`.
+                follower.glide(to: target, line: request.line, isCascading: request.isCascading)
                 position.scrollTo(y: target)
             }
     }
@@ -277,7 +289,7 @@ private struct LyricRow: View {
         // solo la opacidad: la lista no se vuelve a montar.
         .padding(.top, startsSection ? style.spacing * 0.6 : 0)
         .modifier(DistanceBlur(look: look, effects: effects, fontSize: style.fontSize))
-        .modifier(CascadeEffect(cascade: look.cascade, effects: effects))
+        .modifier(Glides(glide: follower.glides[line.index]))
     }
 
     private var startsSection: Bool {

@@ -320,6 +320,8 @@ private struct LiveBadge: View {
 
 /// Tiempo transcurrido y restante. Se repinta una vez por segundo.
 struct PlaybackTimes: View {
+    static let font = Font.system(size: 12).monospacedDigit()
+
     let clock: PlaybackClock
     let dragged: Double?
     let isVisible: Bool
@@ -342,7 +344,7 @@ struct PlaybackTimes: View {
                 .animation(rollsDigits && dragged == nil ? PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion) : nil, value: labels.elapsed)
             }
         }
-        .font(.callout.monospacedDigit())
+        .font(Self.font)
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
     }
@@ -424,29 +426,5 @@ struct PlaybackScrub: Equatable {
         self = PlaybackScrub()
         if isEditing { (self.isEditing, self.song) = (true, song) }
         return isEditing ? nil : target
-    }
-}
-
-/// Línea de progreso de la letra a pantalla completa. Se repinta dos veces por segundo: en
-/// cada una avanza menos de dos píxeles.
-struct PlaybackLine: View {
-    let clock: PlaybackClock
-    let dragged: Double?
-    let isThick: Bool
-    let isVisible: Bool
-
-    var body: some View {
-        TimelineView(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible && dragged == nil)) { context in
-            let _ = BodyCount.add("PlaybackLine")
-            // Escalar en vez de cambiar el ancho evita recalcular la disposición.
-            Rectangle().fill(.primary.opacity(0.85))
-                .scaleEffect(x: dragged ?? clock.progress(at: max(context.date, clock.date)), anchor: .leading)
-        }
-        .background(.primary.opacity(0.2))
-        .clipShape(.capsule)
-        .frame(height: isThick ? 5 : 2.5)
-        .frame(height: 12, alignment: .bottom)
-        .padding(.bottom, 4)
-        .contentShape(Rectangle())
     }
 }

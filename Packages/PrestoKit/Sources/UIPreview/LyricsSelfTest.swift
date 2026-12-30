@@ -27,7 +27,14 @@ enum LyricsSelfTest {
         // Otra parte de la autoprueba puede haber abierto ya alguna letra.
         asked = player.lyrics.requests.count
         UIAutomation.disablesAnimations = true
-        defer { UIAutomation.disablesAnimations = false }
+        // Los clics van a puntos fijos, que son los del texto al 100 %. Se pone aquí y no con el argumento
+        // `-textSizePercent 100`, que manda sobre los cambios y rompería las pruebas del tamaño del texto.
+        let textSize = UIAutomation.textSize
+        UIAutomation.textSize = 100
+        defer {
+            UIAutomation.disablesAnimations = false
+            UIAutomation.textSize = textSize
+        }
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(900)
         // Play del álbum: empieza por la primera, con letra por sílabas.
@@ -291,7 +298,8 @@ enum LyricsSelfTest {
         let paused = brightness("relleno-pausa-1")
         await SelfTest.pause(1500)
         let later = brightness("relleno-pausa-2")
-        SelfTest.check("en pausa no cambia ni un píxel del texto (\(paused) y \(later)) ni se pinta nada (\(LyricsDrawing.count))", paused == later && LyricsDrawing.count == 0 && BodyCount.counts.isEmpty)
+        // El panel es translúcido: si cambia lo de detrás, algún borde cruza el umbral con el que se cuenta.
+        SelfTest.check("en pausa no cambia el texto (\(paused) y \(later)) ni se pinta nada (\(LyricsDrawing.count))", abs(paused - later) <= 5 && LyricsDrawing.count == 0 && BodyCount.counts.isEmpty)
         model.actions.togglePlayPause?()
         await SelfTest.pause(60)
         let resumed = brightness("relleno-reanudado")
@@ -399,10 +407,8 @@ enum LyricsSelfTest {
             await SelfTest.pause(800)
             BodyCount.reset()
             LyricsDrawing.reset()
-            let start = cpuSeconds()
-            await SelfTest.pause(20_000)
-            let cost = (cpuSeconds() - start) / 20 * 1000
-            print("  procesador \(name): \(format(cost)) ms por segundo\(BodyCount.isEnabled ? ", repintados en 20 s \(BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }), relleno pintado \(LyricsDrawing.count) veces" : "")")
+            let cost = await processor(during: 20)
+            print("  procesador \(name): \(cost)\(BodyCount.isEnabled ? ", repintados en 20 s \(BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }), relleno pintado \(LyricsDrawing.count) veces" : "")")
             if BodyCount.isEnabled {
                 let repaints = BodyCount.counts.filter { $0.key != "PlaybackLine" }
                 // En 20 s pasan siete líneas: `SungText` se evalúa al encenderse cada una, no en cada sílaba.
@@ -414,9 +420,7 @@ enum LyricsSelfTest {
         // La referencia: la misma canción sonando con la letra cerrada (solo la barra).
         UIAutomation.toggleLyrics()
         await SelfTest.pause(800)
-        let start = cpuSeconds()
-        await SelfTest.pause(20_000)
-        print("  procesador con la letra cerrada: \(format((cpuSeconds() - start) / 20 * 1000)) ms por segundo")
+        print("  procesador con la letra cerrada: \(await processor(during: 20))")
         UIAutomation.toggleLyrics()
         await SelfTest.pause(600)
     }
@@ -478,9 +482,7 @@ enum LyricsSelfTest {
             await SelfTest.pause(800)
             BodyCount.reset()
             LyricsDrawing.reset()
-            let start = cpuSeconds()
-            await SelfTest.pause(10_000)
-            print("  procesador \(name): \(format((cpuSeconds() - start) / 10 * 1000)) ms por segundo")
+            print("  procesador \(name): \(await processor(during: 10))")
             if !isPlaying, BodyCount.isEnabled { SelfTest.check("en pausa no se repinta nada \(BodyCount.counts), \(LyricsDrawing.count) dibujos", BodyCount.counts.isEmpty && LyricsDrawing.count == 0) }
         }
         model.actions.togglePlayPause?()
@@ -556,6 +558,26 @@ enum LyricsSelfTest {
     private static func report(_ action: String) {
         guard BodyCount.isEnabled else { return }
         print("  body evaluados al \(action): \(BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
+    }
+
+    /// Lo que gasta la app en unos segundos. Para comparar dos versiones valen las instrucciones: los
+    /// milisegundos cambian al doble según lo ocupado que esté el Mac y en qué núcleos caiga.
+    private static func processor(during seconds: Int) async -> String {
+        // Con las animaciones puestas, como al usarla: pasar de línea es buena parte del gasto.
+        let disablesAnimations = UIAutomation.disablesAnimations
+        UIAutomation.disablesAnimations = false
+        defer { UIAutomation.disablesAnimations = disablesAnimations }
+        let time = cpuSeconds(), work = instructions()
+        await SelfTest.pause(seconds * 1000)
+        return "\(format((cpuSeconds() - time) / Double(seconds) * 1000)) ms y \(Int((instructions() - work) / Double(seconds) / 1e6)) millones de instrucciones por segundo"
+    }
+
+    private static func instructions() -> Double {
+        var info = rusage_info_v4()
+        _ = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+        }
+        return Double(info.ri_instructions)
     }
 
     private static func cpuSeconds() -> Double {

@@ -20,28 +20,6 @@ struct ReduceMotionTests {
     }
 }
 
-struct SliderScrubTests {
-    @Test func draggingWaitsForTheRelease() {
-        var scrub = SliderScrub()
-        #expect(scrub.editingChanged(true) == nil)
-        #expect(scrub.move(to: 0.2) == nil && scrub.move(to: 0.6) == nil)
-        #expect(scrub.dragged == 0.6)
-        #expect(scrub.editingChanged(false) == 0.6)
-        #expect(scrub == SliderScrub(), "y queda listo para otro")
-    }
-
-    @Test func theKeyboardAndVoiceOverJumpAtOnce() {
-        var scrub = SliderScrub()
-        #expect(scrub.move(to: 0.3) == 0.3 && scrub.dragged == nil)
-    }
-
-    @Test func pressingWithoutMovingDoesNotJump() {
-        var scrub = SliderScrub()
-        _ = scrub.editingChanged(true)
-        #expect(scrub.editingChanged(false) == nil)
-    }
-}
-
 @MainActor
 struct MenuCommandTests {
     @Test func seekingGoesWhereTheArrowPoints() {
