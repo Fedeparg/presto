@@ -17,6 +17,7 @@ enum SelfTest {
     static func run(source: PreviewSource) async {
         // Al redirigir la salida, que se vea según avanza.
         setvbuf(stdout, nil, _IOLBF, 0)
+        SystemLog.start()
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Prueba automática")
         while window == nil {
             window = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }
@@ -239,12 +240,16 @@ enum SelfTest {
     }
 
     private static func finish() -> Never {
+        let reentrant = SystemLog.count(of: "reentrant operation")
+        check("el sistema no ha avisado de cambios en una lista a mitad de otro (\(reentrant) avisos)", reentrant == 0)
         MainThreadProfiler.writeReport()
         print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
         exit(failures == 0 ? 0 : 1)
     }
 
     // MARK: Comprobaciones
+
+    static var savesShots: Bool { ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] != nil }
 
     /// Guarda la ventana en la carpeta `PRESTO_SELFTEST_SHOTS`, si se ha indicado.
     static func shot(_ name: String) {

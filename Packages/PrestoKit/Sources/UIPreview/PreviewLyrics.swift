@@ -41,6 +41,12 @@ final class PreviewLyrics {
         }
     }
 
+    /// Olvida lo que ya se había pedido: cada parte de la prueba automática empieza de cero.
+    func forget() {
+        pending?.cancel()
+        (cache, requests) = ([:], [])
+    }
+
     func hide() {
         pending?.cancel()
     }

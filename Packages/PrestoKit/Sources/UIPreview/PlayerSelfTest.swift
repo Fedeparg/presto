@@ -15,9 +15,9 @@ enum PlayerSelfTest {
         static let y: CGFloat = 780
         static let lineY: CGFloat = 799
         static let shuffle: CGFloat = 444, previous: CGFloat = 478, play: CGFloat = 512, next: CGFloat = 546, repeatMode: CGFloat = 580
-        static let artwork: CGFloat = 624, lyrics: CGFloat = 982
-        static let queue: CGFloat = 1018, volume: CGFloat = 1090
-        static let line: ClosedRange<CGFloat> = 607...955
+        static let artwork: CGFloat = 624, lyrics: CGFloat = 1018
+        static let queue: CGFloat = 1054, volume: CGFloat = 1090
+        static let line: ClosedRange<CGFloat> = 607...991
         static let shiftWithQueue: CGFloat = -135
     }
 
@@ -28,6 +28,7 @@ enum PlayerSelfTest {
         print("\nReproductor:")
         print("  el sistema dice que la ventana \(UIAutomation.isWindowVisible ? "se ve" : "no se ve")")
         UIAutomation.isWindowVisible = true
+        UIAutomation.isAppActive = true
         // Los clics van a la posición final de cada botón: las animaciones se miran aparte.
         UIAutomation.disablesAnimations = true
         defer { UIAutomation.disablesAnimations = false }
@@ -37,15 +38,19 @@ enum PlayerSelfTest {
         await rows()
         await transport()
         await scrubbing()
+        await scrubbingAcrossSongs()
         await queue()
         await volume()
         await animations()
+        await equalizer()
         await menus()
         await escape()
         await hoverButtons()
         await timings()
         await idleCost()
+        await accessibility()
         UIAutomation.isWindowVisible = false
+        UIAutomation.isAppActive = nil
     }
 
     // MARK: Pasos
@@ -66,6 +71,10 @@ enum PlayerSelfTest {
         SelfTest.click(x: Bar.volume, y: Bar.y)
         await SelfTest.pause(100)
         SelfTest.shot("reproductor-vacio-volumen")
+        SelfTest.click(x: 1000, y: Bar.y)
+        await SelfTest.pause(100)
+        SelfTest.check("vacío: el volumen sí se puede cambiar (\(format(model.volume ?? -1)))", (model.volume ?? 1) < 0.4 && player.log.last?.hasPrefix("volume") == true)
+        model.volume = 0.6
         SelfTest.click(x: Bar.volume, y: Bar.y)
         await SelfTest.pause(100)
         // Se acaba la música con un panel abierto: se queda, se puede cerrar y ya no se vuelve a abrir.
@@ -168,6 +177,55 @@ enum PlayerSelfTest {
         SelfTest.check("al soltar salta una vez al 75 % (\(seeks))", abs(part - 0.75) < 0.03 && seeks.count == 1)
     }
 
+    /// La canción cambia sola con el botón del ratón aún pulsado: al soltar no debe saltar la nueva.
+    private static func scrubbingAcrossSongs() async {
+        let width = Bar.line.upperBound - Bar.line.lowerBound
+        let count = seeks.count
+        await drag(from: CGPoint(x: Bar.line.lowerBound + width * 0.25, y: Bar.lineY), to: CGPoint(x: Bar.line.lowerBound + width * 0.75, y: Bar.lineY), after: 200) {
+            model.actions.next?()
+        }
+        SelfTest.check("si la canción cambia mientras se arrastra, al soltar no se salta (\(format(now?.elapsed(at: .now) ?? -1)) s)", seeks.count == count && (now?.elapsed(at: .now) ?? 99) < 2)
+        await SelfTest.pause(500)
+        await drag(from: CGPoint(x: Bar.line.lowerBound + width * 0.1, y: Bar.lineY), to: CGPoint(x: Bar.line.lowerBound + width * 0.5, y: Bar.lineY)) {}
+        SelfTest.check("y el siguiente arrastre vuelve a funcionar", seeks.count == count + 1)
+        await SelfTest.pause(300)
+    }
+
+    /// Lo que recibe VoiceOver. La app se pregunta a sí misma por el mismo camino que usa él: ni hace
+    /// falta permiso ni se enciende. Va al final porque la app hace más trabajo mientras se la consulta.
+    private static func accessibility() async {
+        if now?.isPlaying == true { model.actions.togglePlayPause?() }
+        model.nowPlaying?.position = 60
+        let app = AXUIElementCreateApplication(getpid())
+        AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        defer { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) }
+        // El árbol se construye la primera vez que alguien lo pide.
+        var bar = elements(in: app)
+        for _ in 0..<20 where !bar.contains(where: { $0.role == "AXSlider" }) {
+            await SelfTest.pause(250)
+            bar = elements(in: app)
+        }
+        print("  elementos de accesibilidad: \(bar.count)")
+        let song = bar.first { $0.label.hasPrefix((now?.title ?? "-") + ", ") && $0.role != "AXButton" }
+        SelfTest.check("VoiceOver: la canción de la cápsula es un texto (\(song?.role ?? "no está"): \(song?.label ?? "-"))", song?.role == "AXStaticText")
+        let more = bar.filter { ["More", "Más"].contains($0.label) }
+        var isEnabled: CFTypeRef?
+        if let first = more.first { AXUIElementCopyAttributeValue(first.element, kAXEnabledAttribute as CFString, &isEnabled) }
+        SelfTest.check("VoiceOver: el «…» de la cápsula es un menú y está activo (\(more.map(\.role)))", more.count == 1 && ["AXMenuButton", "AXPopUpButton"].contains(more[0].role) && isEnabled as? Bool == true)
+        guard let slider = bar.first(where: { $0.role == "AXSlider" && $0.label == UIAutomation.playbackPositionLabel }) else {
+            return SelfTest.check("VoiceOver: se encuentra la posición", false)
+        }
+        AXUIElementPerformAction(slider.element, "AXIncrement" as CFString)
+        await SelfTest.pause(300)
+        let after = now?.position ?? 0
+        for _ in 0..<2 {
+            AXUIElementPerformAction(slider.element, "AXDecrement" as CFString)
+            await SelfTest.pause(300)
+        }
+        let before = now?.position ?? 0
+        SelfTest.check("VoiceOver: cada paso son 5 segundos (60 → \(format(after)) → \(format(before)))", abs(after - 65) < 0.01 && abs(before - 55) < 0.01)
+    }
+
     private static func queue() async {
         player.fillQueue(2000)
         await SelfTest.pause(300)
@@ -215,6 +273,8 @@ enum PlayerSelfTest {
         if !UIAutomation.isQueueVisible { UIAutomation.toggleQueue() }
         await SelfTest.pause(200)
 
+        await followingTheSong()
+
         // Abrir y cerrar varias veces.
         let start = cpuSeconds()
         for _ in 0..<10 {
@@ -243,6 +303,48 @@ enum PlayerSelfTest {
         await SelfTest.pause(200)
         SelfTest.check("el botón cierra la cola", !UIAutomation.isQueueVisible)
         player.fillQueue(40)
+    }
+
+    /// Al avanzar la canción el historial crece por arriba: la lista tiene que moverse para seguir
+    /// enseñando lo mismo.
+    private static func followingTheSong() async {
+        guard let table = SelfTest.tables.last else { return SelfTest.check("se encuentra la lista de la cola", false) }
+        /// Primera entrada pendiente a la vista: 0 es la siguiente. Negativo si es el historial o su título.
+        func top() -> Int {
+            let clip = table.enclosingScrollView!.contentView
+            return table.row(at: CGPoint(x: 100, y: clip.bounds.minY + clip.contentInsets.top + 25)) - model.queue.history.count - 1
+        }
+        model.actions.next?()
+        await SelfTest.pause(300)
+        let first = top()
+        model.actions.next?()
+        await SelfTest.pause(300)
+        SelfTest.check("al avanzar, la cola sigue empezando por lo siguiente (\(first), \(top()))", first == 0 && top() == 0)
+        // Mirando más abajo se queda lo que se estaba mirando, que ahora está un puesto más cerca.
+        let clip = table.enclosingScrollView!.contentView
+        clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + 500))
+        table.enclosingScrollView!.reflectScrolledClipView(clip)
+        await SelfTest.pause(200)
+        let reading = model.queue.upcoming[max(0, top())].id
+        model.actions.next?()
+        await SelfTest.pause(300)
+        SelfTest.check("y si se mira más abajo, no se mueve de lo que se estaba mirando (puesto \(top()))", top() == 9 && model.queue.upcoming[max(0, top())].id == reading)
+        UIAutomation.toggleQueue()
+        await SelfTest.pause(150)
+        // Cerrada, la lista se conserva: cambiarla entera entonces también cuenta para el aviso de reentrada.
+        player.fillQueue(1990)
+        await SelfTest.pause(150)
+        UIAutomation.toggleQueue()
+        await SelfTest.pause(200)
+        SelfTest.check("al volver a abrirla empieza por lo siguiente", top() == 0)
+        // El aviso de reentrada solo salía en parte de las barajadas: hacen falta varias.
+        for _ in 0..<20 {
+            model.actions.toggleShuffle?()
+            await SelfTest.pause(120)
+        }
+        model.actions.next?()
+        await SelfTest.pause(300)
+        SelfTest.check("barajada, también empieza por lo siguiente y la sigue (\(top()))", top() == 0)
     }
 
     private static func volume() async {
@@ -360,6 +462,82 @@ enum PlayerSelfTest {
         player.fillQueue(40)
     }
 
+    /// Las barras de «sonando» al pasar a segundo plano y al volver, al pausar y al ocultar la ventana.
+    /// Lee la altura que da Core Animation en cada momento y, con `PRESTO_SELFTEST_SHOTS`, guarda una
+    /// ráfaga de capturas de cada cambio.
+    private static func equalizer() async {
+        // Si la canción se acaba a mitad, la fila marcada es otra y estas barras ya no están.
+        model.nowPlaying?.position = 0
+        model.nowPlaying?.positionDate = .now
+        model.actions.seek?(0)
+        let song = now?.id
+        guard now?.isPlaying == true, let view = views(named: "EqualizerView").first, let bars = view.layer?.sublayers else {
+            return SelfTest.check("se encuentran las barras de «sonando»", false)
+        }
+        func height(_ bar: CALayer) -> CGFloat { (bar.presentation()?.value(forKeyPath: "transform.scale.y") as? CGFloat) ?? -1 }
+        let rest = bars.map { $0.value(forKeyPath: "transform.scale.y") as? CGFloat ?? -1 }
+        /// Alturas de las tres barras cada pocos milisegundos durante algo más de un segundo.
+        func record(_ change: () -> Void) async -> [(time: Double, heights: [CGFloat])] {
+            change()
+            // SwiftUI lo aplica en la siguiente vuelta: hasta entonces siguen bailando.
+            for _ in 0..<100 where !bars.allSatisfy({ $0.animation(forKey: "ramp") != nil }) { await SelfTest.pause(2) }
+            let start = CACurrentMediaTime()
+            var samples = [(0.0, bars.map(height))]
+            while CACurrentMediaTime() - start < 1.25 {
+                await SelfTest.pause(12)
+                samples.append((CACurrentMediaTime() - start, bars.map(height)))
+            }
+            return samples
+        }
+        func speeds(_ samples: [(time: Double, heights: [CGFloat])], _ bar: Int) -> [CGFloat] {
+            zip(samples, samples.dropFirst()).map { abs($1.heights[bar] - $0.heights[bar]) / max($1.time - $0.time, 0.012) }
+        }
+        let changes: [(String, () -> Void, () -> Void)] = [
+            ("segundo plano", { UIAutomation.isAppActive = false }, { UIAutomation.isAppActive = true }),
+            ("pausa", { model.actions.togglePlayPause?() }, { model.actions.togglePlayPause?() }),
+        ]
+        for (name, stop, resume) in changes {
+            await SelfTest.pause(1500)
+            let braking = await record(stop)
+            let goesStraight = (0..<3).allSatisfy { bar in
+                let distances = braking.map { abs($0.heights[bar] - rest[bar]) }
+                return zip(distances, distances.dropFirst()).allSatisfy { $0 >= $1 - 0.002 } && distances.last! < 0.001
+            }
+            // Lo más deprisa que van bailando es 2,4 alturas por segundo.
+            let brakes = goesStraight && (0..<3).allSatisfy { speeds(braking, $0).max()! < 3.2 }
+            print("  frenado (\(name)), \(braking.count) lecturas: \(stride(from: 0, to: braking.count, by: max(braking.count / 10, 1)).map { braking[$0].heights.map { String(format: "%.2f", $0) }.joined(separator: "/") }.joined(separator: " "))")
+            SelfTest.check("\(name): las barras frenan hasta su reposo sin saltos ni volver atrás, y ahí se quedan", brakes && bars.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+            let starting = await record(resume)
+            print("  arranque (\(name)): \(stride(from: 0, to: starting.count, by: max(starting.count / 10, 1)).map { starting[$0].heights.map { String(format: "%.2f", $0) }.joined(separator: "/") }.joined(separator: " "))")
+            let starts = (0..<3).allSatisfy { bar in
+                let early = starting.filter { $0.time < 0.15 }.map { abs($0.heights[bar] - rest[bar]) }.max() ?? 0
+                return early < 0.06 && speeds(starting, bar).max()! < 3.2 && speeds(starting, bar).max()! > 0.8
+            }
+            SelfTest.check("\(name): al volver arrancan despacio desde el reposo, sin saltos", starts)
+        }
+        await burst("frenado") { UIAutomation.isAppActive = false }
+        await burst("arranque") { UIAutomation.isAppActive = true }
+        UIAutomation.isWindowVisible = false
+        await SelfTest.pause(60)
+        SelfTest.check("con la ventana oculta, las barras se paran ya y no queda ninguna animación", bars.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        UIAutomation.isWindowVisible = true
+        await SelfTest.pause(100)
+        SelfTest.check("la canción no ha cambiado mientras tanto", now?.id == song && view.window != nil)
+        SelfTest.check("y al volver a verse se mueven", bars.allSatisfy { $0.animation(forKey: "dance") != nil })
+    }
+
+    private static func burst(_ name: String, _ change: () -> Void) async {
+        guard SelfTest.savesShots else { return }
+        await SelfTest.pause(1700)
+        SelfTest.shot("barras-\(name)-00")
+        change()
+        let start = CACurrentMediaTime()
+        for index in 1...14 {
+            await SelfTest.pause(max(0, Int((start + Double(index) * 0.09 - CACurrentMediaTime()) * 1000)))
+            SelfTest.shot("barras-\(name)-\(String(format: "%02d", index))")
+        }
+    }
+
     private static func becomes(_ condition: () -> Bool) async -> Bool {
         for _ in 0..<40 where !condition() { await SelfTest.pause(25) }
         return condition()
@@ -464,6 +642,17 @@ enum PlayerSelfTest {
 
     // MARK: Ayudas
 
+    private static func elements(in element: AXUIElement, depth: Int = 0) -> [(element: AXUIElement, role: String, label: String)] {
+        func attribute(_ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        let text = [attribute("AXDescription"), attribute("AXValue"), attribute("AXTitle")].compactMap { $0 as? String }.first { !$0.isEmpty }
+        let own = (element, attribute("AXRole") as? String ?? "", text ?? "")
+        guard depth < 40, let children = attribute("AXChildren") as? [AXUIElement] else { return [own] }
+        return [own] + children.flatMap { elements(in: $0, depth: depth + 1) }
+    }
+
     private static func reportBodies(_ action: String) {
         guard BodyCount.isEnabled else { return }
         print("  body evaluados al \(action): \(BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
@@ -498,7 +687,7 @@ enum PlayerSelfTest {
         table.selectRowIndexes([row], byExtendingSelection: false)
     }
 
-    private static func drag(from start: CGPoint, to end: CGPoint, hold: Int = 60, before: () -> Void) async {
+    private static func drag(from start: CGPoint, to end: CGPoint, hold: Int = 60, after: Int = 0, before: () -> Void) async {
         SelfTest.mouse(.leftMouseDown, start.x, start.y)
         for step in 1...12 {
             await SelfTest.pause(12)
@@ -507,6 +696,7 @@ enum PlayerSelfTest {
         }
         await SelfTest.pause(hold)
         before()
+        await SelfTest.pause(after)
         SelfTest.mouse(.leftMouseUp, end.x, end.y)
         await SelfTest.pause(100)
     }
