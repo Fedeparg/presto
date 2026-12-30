@@ -107,20 +107,21 @@ struct FirstRunScreen: View {
     @Environment(\.textScale) private var textScale
 
     var body: some View {
-        // Con el texto ampliado puede no caber en la ventana más baja.
-        GeometryReader { proxy in
-            ScrollView {
-                content.padding(24).frame(maxWidth: .infinity, minHeight: proxy.size.height)
-            }
-            .scrollBounceBehavior(.basedOnSize)
+        // Con el texto ampliado puede no caber en la ventana más baja: entonces se desplaza la
+        // explicación y los botones se quedan abajo, a la vista.
+        ViewThatFits(in: .vertical) {
+            content(withActions: true).padding(24)
+            ScrollView { content(withActions: false).padding(24).frame(maxWidth: .infinity) }
+                .safeAreaBar(edge: .bottom) { actions.padding(.vertical, 16) }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             // Para las capturas: es una pantalla terminada.
             AfterCommit.run { PaintMonitor.shared.painted(.content) }
         }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(withActions: Bool) -> some View {
         if step == .connecting {
             ProgressView { Text(verbatim: step.title.text).prestoFont(.body) }
         } else {
@@ -129,16 +130,22 @@ struct FirstRunScreen: View {
             } description: {
                 if let message = model.message(for: step) { Text(verbatim: message.text).prestoFont(.unavailable).fixedSize(horizontal: false, vertical: true) }
             } actions: {
-                VStack(spacing: 10) {
-                    ForEach(Array(step.actions.enumerated()), id: \.element) { index, action in
-                        button(action, isDefault: index == 0)
-                    }
-                    // Ocupa su sitio siempre: los botones no saltan al empezar a esperar.
-                    ProgressView().controlSize(.small).opacity(model.isBusy ? 1 : 0).accessibilityHidden(!model.isBusy)
-                }
-                .controlSize(textScale < 1.5 ? .large : .extraLarge)
-                .disabled(model.isBusy)
+                if withActions { actions }
             }
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if step != .connecting {
+            VStack(spacing: 10) {
+                ForEach(Array(step.actions.enumerated()), id: \.element) { index, action in
+                    button(action, isDefault: index == 0)
+                }
+                // Ocupa su sitio siempre: los botones no saltan al empezar a esperar.
+                ProgressView().controlSize(.small).opacity(model.isBusy ? 1 : 0).accessibilityHidden(!model.isBusy)
+            }
+            .controlSize(textScale < 1.5 ? .large : .extraLarge)
+            .disabled(model.isBusy)
         }
     }
 
