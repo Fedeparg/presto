@@ -13,7 +13,10 @@ struct QueueRow: View {
     /// Con el tamaño de texto normal; crece con él.
     nonisolated static let height: CGFloat = 50
 
-    @ScaledMetric(relativeTo: .body) private var height = Self.height
+    @Environment(\.textScale) private var textScale
+
+    /// Lo que crece son las dos líneas de texto, no los márgenes.
+    nonisolated static func height(textScale: CGFloat) -> CGFloat { (height + 36 * (textScale - 1)).rounded() }
 
     var body: some View {
         let _ = BodyCount.add("QueueRow")
@@ -25,9 +28,9 @@ struct QueueRow: View {
                     Text(verbatim: entry.title).foregroundStyle(isPast ? .secondary : .primary)
                     if entry.isExplicit { ExplicitBadge() }
                 }
-                .font(.body)
+                .prestoFont(.body)
                 Text(verbatim: [entry.artist, entry.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "))
-                    .font(.callout)
+                    .prestoFont(.callout)
                     .foregroundStyle(isPast ? .tertiary : .secondary)
             }
             .lineLimit(1)
@@ -37,11 +40,11 @@ struct QueueRow: View {
             if showsMenu { menu }
             if let duration = entry.durationMs {
                 Text(verbatim: DurationText.format(milliseconds: duration))
-                    .font(.callout.monospacedDigit())
+                    .prestoFont(.callout.monospacedDigit())
                     .foregroundStyle(isPast ? .tertiary : .secondary)
             }
         }
-        .frame(height: height)
+        .frame(height: Self.height(textScale: textScale))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
@@ -57,7 +60,7 @@ struct QueueRow: View {
         Menu {
             QueueEntryMenu(id: entry.id, player: player)
         } label: {
-            Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(Rectangle())
+            Image(systemName: "ellipsis").prestoFont(.body).frame(minWidth: 22, minHeight: 22).contentShape(Rectangle())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

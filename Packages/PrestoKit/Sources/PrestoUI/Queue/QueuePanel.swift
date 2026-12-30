@@ -59,7 +59,8 @@ private struct QueueList: View {
     @State private var arrangement: Int
     /// No se pinta: fuera del estado de la vista, el scroll no la recalcula.
     @State private var scroll = Scroll()
-    @ScaledMetric(relativeTo: .body) private var rowHeight = QueueRow.height
+    @Environment(\.textScale) private var textScale
+    @PlayerClearance private var playerClearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private final class Scroll { var viewport = QueueViewport() }
@@ -70,6 +71,8 @@ private struct QueueList: View {
         _isShowingHistory = isShowingHistory
         _arrangement = State(initialValue: player.queueArrangement)
     }
+
+    private var rowHeight: CGFloat { QueueRow.height(textScale: textScale) }
 
     var body: some View {
         let _ = BodyCount.add("QueueList")
@@ -86,7 +89,7 @@ private struct QueueList: View {
                 if !queue.history.isEmpty {
                     ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player, selection: selection) }
                     Text(verbatim: L10n.queue.text)
-                        .font(.headline)
+                        .prestoFont(.headline)
                         .accessibilityAddTraits(.isHeader)
                         .frame(height: rowHeight)
                         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
@@ -102,7 +105,7 @@ private struct QueueList: View {
             }
             .environment(\.defaultMinListRowHeight, rowHeight)
             .scrollContentBackground(.hidden)
-            .safeAreaPadding(.bottom, PageLayout.playerClearance)
+            .safeAreaPadding(.bottom, playerClearance)
             .contextMenu(forSelectionType: QueueEntry.ID.self) { ids in
                 if let id = ids.first { QueueEntryMenu(id: id, player: player) }
             } primaryAction: { ids in
@@ -136,7 +139,7 @@ private struct QueueList: View {
         }
         .overlay {
             if queue.upcoming.isEmpty, queue.history.isEmpty {
-                Text(verbatim: L10n.queueEmpty.text).foregroundStyle(.secondary)
+                Text(verbatim: L10n.queueEmpty.text).prestoFont(.body).foregroundStyle(.secondary)
             }
         }
     }
@@ -164,16 +167,16 @@ private struct QueueHeader: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: (isShowingHistory ? L10n.history : .queue).text)
-                    .font(.title3.weight(.semibold))
+                    .prestoFont(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 if let sourceTitle, !isShowingHistory {
-                    Text(verbatim: L10n.queueFrom.text(sourceTitle)).font(.callout).foregroundStyle(.secondary)
+                    Text(verbatim: L10n.queueFrom.text(sourceTitle)).prestoFont(.callout).foregroundStyle(.secondary)
                 }
             }
             .lineLimit(1)
             Spacer(minLength: 8)
             if player.actions.clearUpcoming != nil {
-                Button(L10n.clearQueue.text) { withAnimation(PlayerMotion.control) { player.clearUpcoming() } }
+                Button { withAnimation(PlayerMotion.control) { player.clearUpcoming() } } label: { Text(verbatim: L10n.clearQueue.text).prestoFont(.body) }
                     .buttonStyle(.link)
                     .disabled(player.queue.upcoming.isEmpty)
             }

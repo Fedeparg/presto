@@ -8,6 +8,7 @@ struct MediaCardView: View {
     let side: CGFloat
 
     private static let textHeight: CGFloat = 32
+    @TextScaled private var textHeight = Self.textHeight
     private static let textGap: CGFloat = 8
 
     static func height(side: CGFloat) -> CGFloat { side + textGap + textHeight }
@@ -27,11 +28,12 @@ struct MediaCardView: View {
                         Text(verbatim: subtitle).foregroundStyle(.secondary)
                     }
                 }
-                .font(.callout)
+                .prestoFont(.callout)
+                // Una línea también ampliado: el hueco de debajo de la carátula es fijo.
                 .lineLimit(1)
                 .frame(width: side, alignment: card.shape == .circle ? .top : .topLeading)
                 // Si el sistema agranda el texto, la tarjeta crece en vez de cortarlo.
-                .frame(minHeight: Self.textHeight, alignment: .top)
+                .frame(minHeight: textHeight, alignment: .top)
             }
             .contentShape(Rectangle())
         }
@@ -62,11 +64,11 @@ struct LargeCardView: View {
                 artwork
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
-                        Text(verbatim: card.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                        Text(verbatim: card.title).prestoFont(.headline).lineLimit(2)
                         if card.isExplicit { ExplicitBadge() }
                     }
                     if let subtitle = card.subtitle {
-                        Text(verbatim: subtitle).font(.system(size: 11.5)).lineLimit(3).opacity(0.85)
+                        Text(verbatim: subtitle).prestoFont(.subheadline).lineLimit(3).opacity(0.85)
                     }
                 }
                 .foregroundStyle(usesDarkText ? .black : .white)

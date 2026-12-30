@@ -171,6 +171,8 @@ private struct SearchField: View {
 private struct SearchTypingView: View {
     let search: SearchModel
 
+    @PlayerClearance private var playerClearance
+
     @Environment(RootModel.self) private var root
 
     var body: some View {
@@ -194,7 +196,7 @@ private struct SearchTypingView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, PageLayout.margin - 8)
             }
-            .contentMargins(.bottom, PageLayout.playerClearance, for: .scrollContent)
+            .contentMargins(.bottom, playerClearance, for: .scrollContent)
             .onChange(of: search.selection) { _, new in
                 if let new { reader.scrollTo(new) }
             }

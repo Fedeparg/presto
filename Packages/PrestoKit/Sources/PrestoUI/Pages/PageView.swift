@@ -250,12 +250,18 @@ struct PageErrorView: View {
 extension View {
     /// Un aviso que ocupa la página: centrado en lo que deja libre la cápsula del reproductor y, si
     /// con el texto ampliado no cabe, desplazable.
-    func centeredAbovePlayer() -> some View {
+    func centeredAbovePlayer() -> some View { modifier(CenteredAbovePlayer()) }
+}
+
+private struct CenteredAbovePlayer: ViewModifier {
+    @PlayerClearance private var playerClearance
+
+    func body(content: Content) -> some View {
         GeometryReader { proxy in
             ScrollView(.vertical) {
-                frame(maxWidth: .infinity, minHeight: max(0, proxy.size.height - PageLayout.playerClearance))
+                content.frame(maxWidth: .infinity, minHeight: max(0, proxy.size.height - playerClearance))
             }
-            .contentMargins(.bottom, PageLayout.playerClearance, for: .scrollContent)
+            .contentMargins(.bottom, playerClearance, for: .scrollContent)
             .scrollBounceBehavior(.basedOnSize)
         }
     }
@@ -268,6 +274,8 @@ private struct PageNotice: View {
 
     /// Lo que tarda la recarga en merecer un aviso: casi todas acaban antes.
     private static let patience = Duration.milliseconds(400)
+
+    @PlayerClearance private var playerClearance
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isSlow = false
@@ -285,7 +293,7 @@ private struct PageNotice: View {
         }
         .animation(Motion.appear, value: isStale)
         .animation(Motion.appear, value: isUpdating)
-        .padding(.bottom, PageLayout.playerClearance)
+        .padding(.bottom, playerClearance)
         .task(id: page.isReloading) {
             isSlow = false
             guard page.isReloading else { return }

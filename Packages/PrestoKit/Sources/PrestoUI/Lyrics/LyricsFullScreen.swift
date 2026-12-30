@@ -135,7 +135,7 @@ private struct FullScreenProgress: View {
         // completa (medido).
         VStack(spacing: Self.spacing) {
             Slider(value: .constant(0)).controlSize(.mini).labelsHidden()
-            Text(verbatim: "0:00").font(PlaybackTimes.font)
+            Text(verbatim: "0:00").prestoFont(PlaybackTimes.font)
         }
         .hidden()
         .overlay { progress }

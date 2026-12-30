@@ -20,6 +20,8 @@ struct LyricsPanel: View {
 
     static let width = QueuePanel.width
 
+    @PlayerClearance private var playerClearance
+
     var body: some View {
         LyricsContent(player: player, root: root, style: .panel)
             .frame(maxWidth: .infinity)
@@ -33,7 +35,7 @@ struct LyricsPanel: View {
                 .accessibilityLabel(L10n.fullScreenLyrics.text)
                 .padding(.trailing, 10)
                 // En una ventana estrecha la barra del reproductor pasa por encima del panel.
-                .padding(.bottom, PageLayout.playerClearance - 10)
+                .padding(.bottom, playerClearance - 10)
             }
             .panelMaterial()
             .accessibilityElement(children: .contain)

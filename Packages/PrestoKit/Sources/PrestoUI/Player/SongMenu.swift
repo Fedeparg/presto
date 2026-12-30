@@ -7,15 +7,13 @@ struct SongMenuButton: View {
     /// Identificador de lo que suena. Sin canción, o en directo, no hay nada que ofrecer.
     let song: String?
 
-    @ScaledMetric(relativeTo: .callout) private var scale = 1.0
-
     var body: some View {
         Menu {
             if let now = player.nowPlaying, now.id == song { SongMenuItems(player: player, now: now, root: root) }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 14 * scale, weight: .medium))
-                .frame(width: 30 * scale, height: 34 * scale)
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 30, height: 34)
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)

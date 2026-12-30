@@ -12,6 +12,8 @@ struct PageLayout: Hashable, Sendable {
     static let peek: CGFloat = 54
     /// Espacio al final de cada página para que la barra del reproductor no tape la última fila.
     static let playerClearance: CGFloat = 96
+    /// Con el texto ampliado la barra es más alta.
+    static func playerClearance(textScale: CGFloat) -> CGFloat { playerClearance + PlayerBarView.height(textScale: textScale) - PlayerBarView.height }
 
     private static let targetSide: CGFloat = 190
     private static let minimumSpacing: CGFloat = 18
@@ -72,6 +74,13 @@ struct PageBreakpoints: Hashable, Sendable {
         showsTime = TrackRowStyle.showsTime(width: width, textScale: textScale)
         detailHeader = DetailHeaderLayout(width: width, textScale: textScale)
     }
+}
+
+/// `PageLayout.playerClearance` con el tamaño de texto de la ventana.
+@propertyWrapper
+struct PlayerClearance: DynamicProperty {
+    @Environment(\.textScale) private var textScale
+    var wrappedValue: CGFloat { PageLayout.playerClearance(textScale: textScale) }
 }
 
 extension EnvironmentValues {

@@ -7,6 +7,7 @@ struct PageScrollView<Content: View>: View {
 
     @State private var position: ScrollPosition
     @State private var isTracking: Bool
+    @PlayerClearance private var playerClearance
 
     init(page: PageModel, @ViewBuilder content: () -> Content) {
         self.page = page
@@ -20,7 +21,7 @@ struct PageScrollView<Content: View>: View {
         ScrollView(.vertical) {
             content
         }
-        .contentMargins(.bottom, PageLayout.playerClearance, for: .scrollContent)
+        .contentMargins(.bottom, playerClearance, for: .scrollContent)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .scrollPosition($position)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in

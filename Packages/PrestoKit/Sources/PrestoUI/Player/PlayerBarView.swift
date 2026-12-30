@@ -43,7 +43,11 @@ struct PlayerBarView: View {
     /// Con el tamaño de texto normal; crece con él.
     static let height: CGFloat = 52
 
-    @ScaledMetric(relativeTo: .callout) private var height = Self.height
+    /// Crecen los títulos, que son dos líneas; los iconos se quedan como están, que si no la cápsula no
+    /// cabría en una ventana pequeña.
+    static func height(textScale: CGFloat) -> CGFloat { (height + 32 * (textScale - 1)).rounded() }
+
+    @Environment(\.textScale) private var textScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -57,7 +61,7 @@ struct PlayerBarView: View {
         // Abrir el volumen aparta los botones de al lado.
         .animation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion), value: root.isVolumeExpanded)
         .padding(.horizontal, 12)
-        .frame(height: height)
+        .frame(height: Self.height(textScale: textScale))
         .modifier(CapsuleSurface())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.controlsMenu.text)
@@ -95,8 +99,6 @@ struct PlayerButton: View {
     let action: PlayerBarActions.Action?
 
     @State private var presses = 0
-    /// El tamaño de texto del sistema también agranda los iconos y su zona de clic.
-    @ScaledMetric(relativeTo: .callout) private var scale = 1.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.colorSchemeContrast) private var contrast
@@ -111,9 +113,9 @@ struct PlayerButton: View {
                 // Sin `symbolEffectsRemoved`: con él, el icono se queda a veces en el anterior.
                 .contentTransition(isStill ? .opacity : .symbolEffect(.replace))
                 .symbolEffect(.bounce, value: presses)
-                .font(.system(size: size * scale, weight: .medium))
+                .font(.system(size: size, weight: .medium))
                 .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                .frame(width: 30 * scale, height: 34 * scale)
+                .frame(width: 30, height: 34)
                 .background {
                     // El color no puede ser la única señal de que está encendido.
                     if isOn, differentiateWithoutColor { RoundedRectangle(cornerRadius: 8).fill(.quaternary) }
@@ -271,12 +273,12 @@ private struct PlayingSong: View {
         let dragged = scrub.dragged(in: song.id)
         let showsTimes = song.clock.duration != nil && (dragged != nil || isHoveringLine)
         return VStack(alignment: .leading, spacing: 1) {
-            Text(verbatim: song.title).font(.callout.weight(.semibold))
+            Text(verbatim: song.title).prestoFont(.callout.weight(.semibold))
             ZStack(alignment: .leading) {
                 if showsTimes {
                     PlaybackTimes(clock: song.clock, dragged: dragged, isVisible: root.isWindowVisible, rollsDigits: true)
                 } else {
-                    Text(verbatim: song.subtitle).font(.callout)
+                    Text(verbatim: song.subtitle).prestoFont(.callout)
                 }
             }
             .animation(PlayerMotion.control, value: showsTimes)
@@ -307,7 +309,7 @@ private struct LoadingVeil: View {
 private struct LiveBadge: View {
     var body: some View {
         Text(verbatim: L10n.live.text)
-            .font(.caption2.weight(.bold))
+            .prestoFont(.caption2.weight(.bold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
@@ -320,7 +322,7 @@ private struct LiveBadge: View {
 
 /// Tiempo transcurrido y restante. Se repinta una vez por segundo.
 struct PlaybackTimes: View {
-    static let font = Font.system(size: 12).monospacedDigit()
+    static let font = Font.callout.monospacedDigit()
 
     let clock: PlaybackClock
     let dragged: Double?
@@ -344,7 +346,7 @@ struct PlaybackTimes: View {
                 .animation(rollsDigits && dragged == nil ? PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion) : nil, value: labels.elapsed)
             }
         }
-        .font(Self.font)
+        .prestoFont(Self.font)
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
     }

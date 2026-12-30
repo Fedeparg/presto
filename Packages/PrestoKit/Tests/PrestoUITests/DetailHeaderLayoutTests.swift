@@ -36,3 +36,26 @@ struct DetailHeaderLayoutTests {
         #expect(PageLayout(width: 700).isWide && !PageLayout(width: 699).isWide)
     }
 }
+
+@MainActor
+struct TextScaleLayoutTests {
+    @Test func atNormalSizeNothingChanges() {
+        #expect(QueueRow.height(textScale: 1) == QueueRow.height)
+        #expect(PlayerBarView.height(textScale: 1) == PlayerBarView.height)
+        #expect(PageLayout.playerClearance(textScale: 1) == PageLayout.playerClearance)
+    }
+
+    @Test func theListsLeaveRoomForATallerBar() {
+        let growth = PlayerBarView.height(textScale: 2) - PlayerBarView.height
+        #expect(growth > 0)
+        #expect(PageLayout.playerClearance(textScale: 2) == PageLayout.playerClearance + growth)
+    }
+
+    @Test func twoLinesFitInEachRow() {
+        for scale in [1.0, 1.25, 1.5, 2] {
+            // Título de 13 puntos y artista de 12, con la altura de línea del sistema.
+            let lines = (16 + 15) * scale
+            #expect(QueueRow.height(textScale: scale) >= lines && PlayerBarView.height(textScale: scale) >= lines, "al \(scale)")
+        }
+    }
+}

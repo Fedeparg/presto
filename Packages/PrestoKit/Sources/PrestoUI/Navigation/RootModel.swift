@@ -179,11 +179,10 @@ final class RootModel {
     /// cambia el ancho de la página, que no se ve, y la evalúa entera en cada paso de la animación.
     var isPanelVisible: Bool { isQueueVisible || isLyricsVisible }
 
-    /// La letra se ensancha con el texto, sin pasar del 40 % de lo que deja la barra lateral. La cola
-    /// mide siempre lo mismo.
+    /// La cola y la letra se ensanchan con el texto, sin pasar del 40 % de lo que deja la barra lateral.
     func panelWidth(textScale: CGFloat) -> CGFloat {
         let base = QueuePanel.width
-        guard isLyricsVisible, textScale > 1 else { return base }
+        guard textScale > 1 else { return base }
         return max(base, min(base * textScale, (windowWidth - sidebarWidth) * 0.4)).rounded()
     }
 

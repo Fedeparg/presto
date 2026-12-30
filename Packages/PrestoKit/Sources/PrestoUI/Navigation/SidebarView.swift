@@ -44,7 +44,7 @@ struct SidebarView: View {
     }
 
     private func header(_ title: L10n) -> some View {
-        Text(verbatim: title.text).accessibilityAddTraits(.isHeader)
+        Text(verbatim: title.text).modifier(SidebarFont(isHeader: true)).accessibilityAddTraits(.isHeader)
     }
 
     private var selection: Binding<SidebarItem?> {
@@ -70,8 +70,9 @@ private struct SidebarLabel: View {
     @Environment(\.sidebarRowSize) private var rowSize
 
     var body: some View {
+        // El icono no crece con el texto: la lista le guarda una columna fija y taparía el nombre.
         Label {
-            Text(verbatim: title).lineLimit(1)
+            Text(verbatim: title).prestoLineLimit(1).modifier(SidebarFont())
         } icon: {
             if let artwork {
                 ArtworkView(artwork, side: rowSize.thumbnailSide, cornerRadius: 4, isCircle: isCircle, placeholder: symbol)
@@ -83,7 +84,30 @@ private struct SidebarLabel: View {
     }
 }
 
+/// Al 100 % la letra la pone la lista, según el tamaño de la barra lateral de Ajustes del Sistema.
+/// Ampliado, el mismo tamaño por lo que se haya elegido en la app.
+private struct SidebarFont: ViewModifier {
+    var isHeader = false
+
+    @Environment(\.sidebarRowSize) private var rowSize
+    @Environment(\.textScale) private var textScale
+
+    func body(content: Content) -> some View {
+        content.transformEnvironment(\.font) { font in
+            if textScale != 1 { font = (isHeader ? Font.subheadline.weight(.semibold) : rowSize.font).scaled(by: textScale) }
+        }
+    }
+}
+
 extension SidebarRowSize {
+    fileprivate var font: Font {
+        switch self {
+        case .small: .subheadline
+        case .large: .title3
+        default: .body
+        }
+    }
+
     /// Lado de las miniaturas según «Tamaño de los iconos de la barra lateral», en Ajustes del Sistema.
     /// La lista ya cambia sola el texto, los símbolos y el alto de las filas. En el mediano, el de Música.
     var thumbnailSide: CGFloat {
@@ -168,7 +192,7 @@ private struct SidebarAccountRow: View {
                 Button(action: open) {
                     HStack(spacing: 6) {
                         avatar(account)
-                        Text(verbatim: account.name.isEmpty ? L10n.account.text : account.name).font(.body.weight(.semibold)).lineLimit(2)
+                        Text(verbatim: account.name.isEmpty ? L10n.account.text : account.name).prestoFont(.body.weight(.semibold)).prestoLineLimit(2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10)
