@@ -53,7 +53,7 @@ enum SelfTest {
 
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "sidebar" {
             await SidebarSelfTest.run(source: source, isActive: isActive)
-            await SidebarSelfTest.accessibility()
+            await SidebarSelfTest.accessibility(source: source)
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
@@ -154,7 +154,7 @@ enum SelfTest {
         ArtworkPipeline.purgeMemoryCache()
         await pause(300)
         print("Tras vaciar carátulas: \(Int(MemoryProbe.footprintMB())) MB")
-        await SidebarSelfTest.accessibility()
+        await SidebarSelfTest.accessibility(source: source)
         finish()
     }
 

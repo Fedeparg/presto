@@ -73,10 +73,13 @@ final class PreviewSource: PageSource {
 
     private let playlistUpdates = AsyncStream<[SidebarPlaylist]>.makeStream()
     private let pinUpdates = AsyncStream<[SidebarPin]>.makeStream()
+    private let accountUpdates = AsyncStream<SidebarAccount?>.makeStream()
 
     func cachedSidebar() -> SidebarContents { SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins, account: SidebarAccount(name: "Laura Ejemplo")) }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlistUpdates.stream }
     func sidebarPins() -> AsyncStream<[SidebarPin]> { pinUpdates.stream }
+    func sidebarAccount() -> AsyncStream<SidebarAccount?> { accountUpdates.stream }
+    func changeAccount(_ account: SidebarAccount?) { accountUpdates.continuation.yield(account) }
 
     /// Como si la sincronización trajera cambios.
     func changeSidebar(playlists: [SidebarPlaylist], pins: [SidebarPin]) {

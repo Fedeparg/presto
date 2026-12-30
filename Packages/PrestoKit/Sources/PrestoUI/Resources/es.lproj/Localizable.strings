@@ -10,7 +10,8 @@
 "section.playlists" = "Playlists";
 "section.allPlaylists" = "Todas las playlists";
 "section.musicVideos" = "Videoclips";
-"account.settings" = "Abre los ajustes de tu cuenta de Apple Music en el navegador";
+"account.unnamed" = "Cuenta";
+"account.opensSettings" = "Abre los ajustes";
 "section.madeForYou" = "Hecho para ti";
 "section.pins" = "Fijados";
 

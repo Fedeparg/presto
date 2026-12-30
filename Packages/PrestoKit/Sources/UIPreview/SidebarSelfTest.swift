@@ -92,7 +92,7 @@ enum SidebarSelfTest {
     ///
     /// SwiftUI solo monta el árbol de accesibilidad si alguien lo pide, y desde entonces lo mantiene. Afecta
     /// solo a este proceso, pero cambia lo que cuesta todo: va después de las medidas.
-    static func accessibility() async {
+    static func accessibility(source: PreviewSource) async {
         print("\nAccesibilidad:")
         NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         func page(_ row: Int) async -> [AccessibleElement] {
@@ -109,7 +109,21 @@ enum SidebarSelfTest {
         SelfTest.check("las cabeceras de la barra lateral son las secciones (\(headings))", headings.count == 2)
         let texts = sidebar.filter { $0.role == "AXStaticText" }
         SelfTest.check("cada fila es un solo elemento con su nombre", texts.count + headings.count == SelfTest.sidebarTable?.numberOfRows && texts.allSatisfy { !$0.name.isEmpty })
-        SelfTest.check("la cuenta es un botón con su nombre y lo que hace", videos.contains { $0.role == "AXButton" && $0.name == "Laura Ejemplo" && !$0.help.isEmpty })
+        let account = videos.first { $0.role == "AXButton" && $0.name == "Laura Ejemplo" }
+        SelfTest.check("la cuenta es un botón con su nombre y lo que hace", account?.help.isEmpty == false)
+        // La escena de Ajustes es de la app: aquí solo se comprueba que se pide abrirla.
+        var opened = 0
+        UIAutomation.openSettings = { opened += 1 }
+        account?.press()
+        await SelfTest.pause(200)
+        UIAutomation.openSettings = nil
+        SelfTest.check("pulsar la cuenta abre los Ajustes, sin cambiar de página", opened == 1 && UIAutomation.currentRoute == .libraryMusicVideos)
+        source.changeAccount(.unnamed)
+        await SelfTest.pause(900)
+        let unnamed = AccessibleElement.all(in: SelfTest.window).filter { $0.role == "AXButton" && $0.help == account?.help }.map(\.name)
+        SelfTest.check("sin nombre, la fila sigue ahí con un texto genérico (\(unnamed))", unnamed.count == 1 && unnamed.first?.isEmpty == false && unnamed.first != "Laura Ejemplo")
+        SelfTest.shot("barra-cuenta-sin-nombre")
+        source.changeAccount(SidebarAccount(name: "Laura Ejemplo"))
 
         let video = videos.filter { $0.name.contains(", ") && $0.actions.isEmpty }
         SelfTest.check("cada videoclip se lee de una vez y no dice ser un botón (\(video.count))", !video.isEmpty && video.allSatisfy { $0.role != "AXButton" })

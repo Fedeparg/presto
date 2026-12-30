@@ -151,26 +151,24 @@ private struct SidebarPins: View {
     }
 }
 
-/// La cuenta: foto o iniciales, y el nombre. Abre los ajustes de la cuenta de Apple Music en el navegador.
-/// Mientras no se sabe de quién es, no ocupa sitio.
+/// La cuenta: foto o iniciales, y el nombre, o «Cuenta» si Apple no lo dice. Abre los Ajustes de la app.
+/// Sin sesión no ocupa sitio.
 private struct SidebarAccountRow: View {
     let root: RootModel
 
-    @Environment(\.openURL) private var openURL
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.sidebarRowSize) private var rowSize
     @Environment(\.colorSchemeContrast) private var contrast
-
-    private static let settings = URL(string: "https://music.apple.com/account/settings")!
 
     private var side: CGFloat { rowSize.thumbnailSide + 6 }
 
     var body: some View {
         ZStack {
             if let account = root.sidebar.account {
-                Button { openURL(Self.settings) } label: {
+                Button(action: open) {
                     HStack(spacing: 6) {
                         avatar(account)
-                        Text(verbatim: account.name).font(.body.weight(.semibold)).lineLimit(2)
+                        Text(verbatim: account.name.isEmpty ? L10n.account.text : account.name).font(.body.weight(.semibold)).lineLimit(2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10)
@@ -178,15 +176,19 @@ private struct SidebarAccountRow: View {
                     .contentShape(.rect(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
-                .help(L10n.accountSettings.text)
+                .help(L10n.opensSettings.text)
                 // La etiqueta es el nombre, que es lo que se ve y lo que se dice en Control por voz.
-                .accessibilityHint(L10n.accountSettings.text)
+                .accessibilityHint(L10n.opensSettings.text)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
                 .transition(.opacity)
             }
         }
         .animation(.smooth, value: root.sidebar.account)
+    }
+
+    private func open() {
+        if let instead = UIAutomation.openSettings { instead() } else { openSettings() }
     }
 
     @ViewBuilder private func avatar(_ account: SidebarAccount) -> some View {
