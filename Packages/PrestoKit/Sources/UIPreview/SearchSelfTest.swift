@@ -49,10 +49,13 @@ enum SearchSelfTest {
 
     /// En Apple Music: solo sugerencias, y pedidas una vez.
     private static func catalogTyping() async {
+        // La parte del reproductor también escribe en Buscar.
+        let previous = search.suggestionRequests.count
         await type("marea")
         await SelfTest.pause(600)
+        let requested = Array(search.suggestionRequests.dropFirst(previous))
         SelfTest.check("el texto queda escrito (\(UIAutomation.searchText))", UIAutomation.searchText == "marea")
-        SelfTest.check("teclear seguido pide sugerencias una sola vez, para el texto entero (\(search.suggestionRequests))", search.suggestionRequests == ["marea"])
+        SelfTest.check("teclear seguido pide sugerencias una sola vez, para el texto entero (\(requested))", requested == ["marea"])
         SelfTest.check("en Apple Music se ven las sugerencias (\(UIAutomation.searchSuggestionCount)) y nada de la biblioteca", UIAutomation.searchSuggestionCount == 6 && UIAutomation.searchLibraryCount == 0)
         SelfTest.shot("buscar-escribiendo")
     }
