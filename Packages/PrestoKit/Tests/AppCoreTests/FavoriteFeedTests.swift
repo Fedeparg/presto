@@ -227,7 +227,7 @@ struct FavoriteFeedTests {
         #expect(app.marks.isFavorite(track: "500") && app.marks.isFavorite(artist: "7"))
         await app.editor.idle()
         #expect(!app.marks.isFavorite(track: "500") && !app.marks.isFavorite(artist: "7"))
-        #expect(await collect(notices, timeout: .milliseconds(300)) { _ in false }.count == 2)
+        #expect(await collect(notices, turns: 30) { _ in false }.count == 2)
     }
 
     /// Lo que se le dice a quien usa VoiceOver: que está hecho, cuando Apple lo acepta; o que no se ha podido.

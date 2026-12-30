@@ -39,7 +39,7 @@ private final class Fixture {
     func sync() async throws {
         service.start()
         let service = service
-        let ended = await eventually(timeout: .seconds(20)) { await service.lastSync != nil }
+        let ended = await eventually(turns: 2_000) { await service.lastSync != nil }
         #expect(ended)
         #expect(service.lastSync?.outcome == .finished)
     }
@@ -261,7 +261,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(fixture.music.takeRequests().first == "/v1/me/library/playlists/p.2?include=catalog,tracks")
 
         // Volver enseguida no la comprueba otra vez.
-        _ = await collect(fixture.pages.states(for: route), timeout: .milliseconds(100)) { _ in false }
+        _ = await collect(fixture.pages.states(for: route), turns: 10) { _ in false }
         #expect(fixture.music.requestCount == 0)
     }
 
@@ -276,7 +276,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
     @Test func aFailedPlaylistCheckKeepsWhatIsSaved() async throws {
         let fixture = try await Fixture().synced()
         fixture.music.intercept { _, _ in throw MusicAPIError.transport(URLError(.notConnectedToInternet)) }
-        let states = await collect(fixture.pages.states(for: .playlist(id: "p.1", library: true)), timeout: .milliseconds(200)) { _ in false }
+        let states = await collect(fixture.pages.states(for: .playlist(id: "p.1", library: true)), turns: 20) { _ in false }
         #expect(states.last?.content?.trackTitles.count == 4 && states.last?.errorMessage == nil)
     }
 

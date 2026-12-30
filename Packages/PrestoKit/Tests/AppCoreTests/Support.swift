@@ -20,6 +20,8 @@ final class StubServer: Sendable {
         var body = Data(#"{"data":[]}"#.utf8)
         var failure: URLError.Code?
         var delay: TimeInterval = 0
+        /// No llega hasta que se abre: para lo que tiene que pasar después de otra cosa, tarde lo que tarde.
+        var gate: Gate?
 
         static func json(_ object: Any) -> Reply { Reply(body: try! JSONSerialization.data(withJSONObject: object)) }
         static let offline = Reply(failure: .notConnectedToInternet)
@@ -58,6 +60,27 @@ final class StubServer: Sendable {
     }
 }
 
+/// Retiene respuestas hasta que la prueba las suelta.
+final class Gate: Sendable {
+    private let state = Mutex<(isOpen: Bool, waiting: [@Sendable () -> Void])>((false, []))
+
+    fileprivate func whenOpen(_ action: @escaping @Sendable () -> Void) {
+        let isOpen = state.withLock { state in
+            if !state.isOpen { state.waiting.append(action) }
+            return state.isOpen
+        }
+        if isOpen { action() }
+    }
+
+    func open() {
+        let waiting = state.withLock { state in
+            defer { state = (true, []) }
+            return state.waiting
+        }
+        waiting.forEach { $0() }
+    }
+}
+
 final class StubProtocol: URLProtocol, @unchecked Sendable {
     static let header = "X-Stub-Server"
     static let servers = Mutex<[String: StubServer]>([:])
@@ -82,7 +105,9 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
             server.sent.withLock { $0.append(String(decoding: body, as: UTF8.self)) }
         }
         let reply = server.reply(to: url)
-        if reply.delay > 0 {
+        if let gate = reply.gate {
+            gate.whenOpen { [self] in finish(reply) }
+        } else if reply.delay > 0 {
             DispatchQueue.global().asyncAfter(deadline: .now() + reply.delay) { [self] in finish(reply) }
         } else {
             finish(reply)
@@ -190,8 +215,8 @@ enum Sample {
 
 // MARK: Ayudas
 
-/// Recoge valores de un flujo hasta que uno cumple la condición o vence el plazo.
-func collect<T: Sendable>(_ stream: AsyncStream<T>, timeout: Duration = .seconds(5), until done: @escaping @Sendable (T) -> Bool) async -> [T] {
+/// Recoge valores de un flujo hasta que uno cumple la condición o vence el plazo (el de `eventually`).
+func collect<T: Sendable>(_ stream: AsyncStream<T>, turns: Int = 500, until done: @escaping @Sendable (T) -> Bool) async -> [T] {
     let task = Task {
         var all: [T] = []
         for await value in stream {
@@ -201,7 +226,7 @@ func collect<T: Sendable>(_ stream: AsyncStream<T>, timeout: Duration = .seconds
         return all
     }
     let watchdog = Task {
-        try? await Task.sleep(for: timeout)
+        for _ in 0..<turns where !Task.isCancelled { await turn() }
         task.cancel()
     }
     let result = await task.value
@@ -210,13 +235,21 @@ func collect<T: Sendable>(_ stream: AsyncStream<T>, timeout: Duration = .seconds
 }
 
 /// Espera a que se cumpla algo que ocurre en segundo plano (p. ej. que la caché termine de guardar).
-func eventually(timeout: Duration = .seconds(5), _ condition: @Sendable () async -> Bool) async -> Bool {
-    let start = ContinuousClock.now
-    while start.duration(to: .now) < timeout {
+///
+/// El plazo son vueltas y no segundos, y cada una pasa por la cola de lo menos urgente, donde trabaja la sincronización:
+/// con el Mac ocupado tardan más las dos cosas a la vez. Con el Mac libre, unos cinco segundos.
+func eventually(turns: Int = 500, _ condition: @Sendable () async -> Bool) async -> Bool {
+    for _ in 0..<turns {
         if await condition() { return true }
-        try? await Task.sleep(for: .milliseconds(10))
+        await turn()
     }
-    return false
+    return await condition()
+}
+
+private func turn() async {
+    try? await Task.sleep(for: .milliseconds(10))
+    // Sin esperar a la tarea, que le subiría la prioridad.
+    await withCheckedContinuation { turn in Task.detached(priority: .background) { turn.resume() } }
 }
 
 extension PageContent {

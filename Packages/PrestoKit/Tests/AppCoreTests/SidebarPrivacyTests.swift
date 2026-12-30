@@ -43,6 +43,8 @@ private final class Rig {
     let session = FakeSession()
     let owner = Shared("Vieja")
     let delays = Shared<[String: TimeInterval]>([:])
+    /// Respuestas que esperan a que la prueba las suelte.
+    let gates = Shared<[String: Gate]>([:])
     let server: StubServer
     let music: FakeLibrary
     let tokens = UserTokenWatch()
@@ -58,7 +60,7 @@ private final class Rig {
     /// - Parameter route: página abierta al empezar.
     init(store: LocalStore = .inMemory(), knowsStorefront: Bool = true, station: String? = "ra.u-uno", route: Route = .madeForYou) throws {
         self.store = store
-        let owner = owner, delays = delays
+        let owner = owner, delays = delays, gates = gates
         server = StubServer { url, _ in
             let who = owner.withLock { $0 }
             var reply: StubServer.Reply = switch url.path {
@@ -69,6 +71,7 @@ private final class Rig {
             default: .json(Sample.page([]))
             }
             reply.delay = delays.withLock { $0[url.path] ?? 0 }
+            reply.gate = gates.withLock { $0[url.path] }
             return reply
         }
         music = FakeLibrary(Self.library(owner: "Vieja", station: station))
@@ -428,18 +431,21 @@ private final class Rig {
     @Test func theLatePlaylistsOfThePreviousAccountAreNotShown() async throws {
         let rig = try Rig(route: .home)
         defer { rig.stop() }
-        rig.delays.withLock { $0 = [Rig.childrenPath: 0.3] }
+        let old = Gate()
+        rig.gates.withLock { $0 = [Rig.childrenPath: old] }
         let shown = Shared<[String]>([])
         let stream = rig.source.sidebarPlaylists()
         let listening = Task { for await playlists in stream { shown.withLock { $0 += playlists.map(\.name) } } }
         defer { listening.cancel() }
         try await rig.service.verifyAccount()
         #expect(await eventually { rig.server.count(path: Rig.childrenPath) >= 1 })
-        rig.delays.withLock { $0 = [:] }
         rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
+        rig.gates.withLock { $0 = [:] }
         rig.tokens.note("dos")
         try await rig.service.verifyAccount()
         #expect(await eventually { shown.withLock { $0.contains("Lista Nueva") } })
+        // La de la cuenta anterior llega ahora, con la nueva ya en pantalla.
+        old.open()
         try await Task.sleep(for: .milliseconds(400))
         #expect(!shown.withLock { $0.contains("Lista Vieja") })
         #expect(rig.source.cachedSidebar().playlists.map(\.name) == ["Lista Nueva"])

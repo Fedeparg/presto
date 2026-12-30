@@ -188,7 +188,7 @@ final class SidebarServer: Sendable {
 
     /// Todo lo que llegue en 200 ms.
     private func collectLater<T: Sendable>(_ stream: AsyncStream<T>) -> Task<[T], Never> {
-        Task { await collect(stream, timeout: .milliseconds(200)) { _ in false } }
+        Task { await collect(stream, turns: 20) { _ in false } }
     }
 }
 
