@@ -2,14 +2,15 @@ import SwiftUI
 
 extension View {
     /// Cristal del sistema para una superficie que no es un botón; los botones usan
-    /// `.buttonStyle(.glass)`. Con `PRESTO_FLAT_GLASS=1` pinta un color liso: con la pantalla
-    /// bloqueada las capturas no pueden incluir el cristal y su contenido sale con colores falsos.
-    @ViewBuilder func floatingGlass(_ shape: some InsettableShape) -> some View {
+    /// `.buttonStyle(.glass)`. `isInteractive`, para el que ya trae su propio estilo (la estrella).
+    /// Con `PRESTO_FLAT_GLASS=1` pinta un color liso: con la pantalla bloqueada las capturas no
+    /// pueden incluir el cristal y su contenido sale con colores falsos.
+    @ViewBuilder func floatingGlass(_ shape: some InsettableShape, isInteractive: Bool = false) -> some View {
         if FlatGlass.isEnabled {
             background(.background.secondary, in: shape)
                 .overlay { shape.strokeBorder(.primary.opacity(0.15), lineWidth: 0.5) }
         } else {
-            glassEffect(.regular, in: shape)
+            glassEffect(isInteractive ? .regular.interactive() : .regular, in: shape)
         }
     }
 

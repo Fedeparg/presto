@@ -66,9 +66,30 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(header.title == "Álbum 7" && header.subtitle == "Artista 7" && header.caption == "Pop · 2020")
         #expect(header.description == "Reseña de Álbum 7", "la reseña viene del catálogo, sin etiquetas")
         #expect(header.artwork?.backgroundHex == "102030" && header.footnote != nil)
+        #expect(header.artists.first?.route == .artist(id: "97", library: false), "el artista del catálogo, que es la página completa")
         #expect(tracks.count == 3)
         #expect(tracks.allSatisfy { $0.number == 1 && $0.artwork == nil && $0.isPlayable })
         #expect(fixture.music.requestCount == 0)
+    }
+
+    @Test func anAlbumWhoseArtistIsOnlyInTheLibraryLeadsToItsSavedAlbums() async throws {
+        let store = LocalStore.inMemory()
+        try await store.library.write { transaction in
+            try transaction.save([LibraryArtistRecord(id: "r.1", name: "Maqueta Propia")])
+            try transaction.save([LibraryAlbumRecord(id: "l.1", title: "Subido", artist: "Maqueta Propia"), LibraryAlbumRecord(id: "l.2", title: "Recopilación", artist: "Varios")])
+            try transaction.save([
+                LibrarySongRecord(id: "i.1", title: "Una", artist: "Maqueta Propia", albumID: "l.1", artistIDs: ["r.1"]),
+                LibrarySongRecord(id: "i.2", title: "Dos", artist: "Maqueta Propia", albumID: "l.2", artistIDs: ["r.1"]),
+            ])
+            for kind in LibraryKind.allCases { try transaction.updateSyncState(kind) { $0.isComplete = true } }
+        }
+        let pages = try Fixture(store: store).pages
+        func route(_ id: String) -> Route? {
+            guard case .detail(let header, _, _) = pages.cachedState(for: .album(id: id, library: true))?.content else { return nil }
+            return header.artists.first?.route
+        }
+        #expect(route("l.1") == .artist(id: "r.1", library: true))
+        #expect(route("l.2") == nil, "de una recopilación no se sabe a quién ir")
     }
 
     @Test func longListsPaintTheFirstHundredAndBringTheRestWithoutMovingThem() async throws {
@@ -308,6 +329,8 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
 
         var other = content(station: stationID("dos"))
         other.albums = [.init(id: "l.otro", title: "De la otra cuenta", artist: "Nadie")]
+        other.songs = [LibraryTestSupport.FakeAppleMusic.Content.song(9_000, album: 0, artist: 0, prefix: "otra")]
+        other.songs[0].albumID = "l.otro"
         let after = try Fixture(other, store: store)
         #expect(after.pages.cachedState(for: .libraryAlbums)?.content?.cardTitles.count == 10, "hasta preguntar se enseña lo guardado")
         let states = after.pages.states(for: .libraryAlbums)

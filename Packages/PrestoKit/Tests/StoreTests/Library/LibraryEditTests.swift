@@ -178,6 +178,28 @@ struct LibraryEditTests {
         #expect(try library.isFavorite(.song, .init(id: "i.1")))
     }
 
+    /// Añadir a una playlist una canción de fuera no la mete en la biblioteca, ni a ella ni a su
+    /// álbum: eso solo lo dice Apple, al sincronizar las canciones.
+    @Test func añadirAUnaPlaylistNoMeteLaCanciónEnLaBiblioteca() async throws {
+        let store = try await seeded()
+        let library = store.library
+        try await library.write { try $0.updateSyncState(.songs) { $0.isComplete = true } }
+        try library.confirmEdit(library.applyEdit(.addTracks(playlist: "p.1", [.init(song: catalogSong("50", "Nueva"), copies: 1)])))
+        #expect(try library.tracks(ofPlaylist: "p.1").last?.song.isInLibrary == false)
+        #expect(try library.membership(ofSong: .init(id: "a.50", catalogID: "50")) == nil)
+        // La sincronización trae el álbum que Apple ha apuntado, y la canción solo dentro de la playlist.
+        let synced = song("i.50", "Nueva", albumID: "l.50", inLibrary: false)
+        try await library.write { t in
+            try t.save([album("l.50", "Disco")])
+            try t.replaceTracks(ofPlaylist: "p.1", with: [synced])
+        }
+        #expect(try library.songs().map(\.id).contains("i.50") == false && library.albums().map(\.id) == ["l.1"])
+        #expect(try library.count(of: .albums(.title)) == 1 && library.count(of: .songs(.title)) == 2)
+        #expect(try library.membership(ofAlbum: .init(id: "l.50")) == nil && library.membership(ofAlbum: .init(id: "l.1")) != nil)
+        try await library.write { try $0.save([song("i.50", "Nueva", albumID: "l.50")]) }
+        #expect(try library.count(of: .albums(.title)) == 2 && library.count(of: .songs(.title)) == 3)
+    }
+
     @Test func soloLoSinConfirmarSeDescuentaDeLosRecuentos() async throws {
         let store = try await seeded()
         let library = store.library

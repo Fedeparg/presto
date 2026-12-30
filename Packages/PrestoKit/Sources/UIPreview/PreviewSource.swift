@@ -84,9 +84,11 @@ final class PreviewSource: PageSource {
         player.start(tracks, at: tracks.firstIndex { $0.id == track.id } ?? 0, from: header)
     }
 
-    func playAll(in route: Route, shuffled: Bool) {
+    func playAll(in route: Route, shuffled: Bool) { playAll(in: route, shuffled: shuffled, from: nil) }
+
+    private func playAll(in route: Route, shuffled: Bool, from card: MediaCard?) {
         let (tracks, header) = playable(in: route)
-        player.start(shuffled ? tracks.shuffled() : tracks, at: 0, from: header, isShuffled: shuffled)
+        player.start(shuffled ? tracks.shuffled() : tracks, at: 0, from: header, isShuffled: shuffled, card: card)
     }
 
     func play(_ card: MediaCard) {
@@ -95,9 +97,10 @@ final class PreviewSource: PageSource {
             played.append(row.id)
             return player.start([row], at: 0, from: nil)
         }
+        if case .tracks(let rows) = card.playable { return player.start(rows, at: 0, from: nil, card: card) }
         switch card.route {
         case .station: player.startLive(card)
-        case let route?: playAll(in: route, shuffled: false)
+        case let route?: playAll(in: route, shuffled: false, from: card)
         case nil: break
         }
     }

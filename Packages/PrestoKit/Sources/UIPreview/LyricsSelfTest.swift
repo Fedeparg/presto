@@ -230,7 +230,7 @@ enum LyricsSelfTest {
             let start = cpuSeconds()
             await SelfTest.pause(10_000)
             print("  procesador \(name): \(format((cpuSeconds() - start) / 10 * 1000)) ms por segundo")
-            if !isPlaying, BodyCount.isEnabled { SelfTest.check("en pausa no se repinta nada", BodyCount.counts.isEmpty) }
+            if !isPlaying, BodyCount.isEnabled { SelfTest.check("en pausa no se repinta nada \(BodyCount.counts)", BodyCount.counts.isEmpty) }
         }
         model.actions.togglePlayPause?()
         await SelfTest.pause(300)

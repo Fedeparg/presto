@@ -75,11 +75,14 @@ enum PreviewData {
 
     static func songs(_ count: Int) -> PageContent { .tracks(title: PreviewText.songs, (0..<count).map { track($0) }) }
 
+    /// Uno de cada diez lo firman dos artistas.
     static func albumPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
+        let artists = index % 10 == 9 ? [index, index + 1] : [index]
+        let signature = artists.map(artist).joined(separator: " y ")
         let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), hasArtwork: false) }
         return .detail(
-            DetailHeader(title: title(index), subtitle: artist(index), caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados"),
+            DetailHeader(title: title(index), subtitle: signature, artists: artists.map { ArtistLink(name: artist($0), route: .artist(id: "\($0)", library: false)) }, caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados"),
             tracks: tracks,
             more: [shelf(40 + index % 7, title: "Más de \(artist(index))"), shelf(50 + index % 7, title: "También te puede gustar", seeAll: false)]
         )
@@ -122,11 +125,21 @@ enum PreviewData {
     // MARK: Artista
 
     /// Artista del catálogo, con foto apaisada: una carátula que el servidor recorta.
+    /// Con qué se llena el botón de un artista: su emisora, un álbum (`con-album`) o, sin ninguna de
+    /// las dos cosas, sus canciones (`sin-emisora`).
+    private static func artistPlayable(_ id: String, _ index: Int) -> MediaCard {
+        switch id {
+        case "con-album": album(5)
+        case "sin-emisora": MediaCard(id: "top-songs:\(id)", title: artist(index), playable: .tracks((0..<10).map { track(500 + $0) }))
+        default: MediaCard(id: "ra.a-\(id)", title: artist(index), artwork: artwork(index), route: .station(id: "ra.a-\(id)"))
+        }
+    }
+
     static func artistPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
         let (path, hex) = covers[(index * 7 + 3) % covers.count]
         let photo = ArtworkSpec(urlTemplate: "https://is1-ssl.mzstatic.com/image/thumb/\(path)/{w}x{h}sr.{f}", width: 3000, height: 3000, backgroundHex: hex)
-        return .artist(ArtistHeader(name: artist(index), artwork: photo), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
+        return .artist(ArtistHeader(id: id, name: artist(index), artwork: id == "sin-foto" ? nil : photo, playable: artistPlayable(id, index)), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
     }
 
     // MARK: Barra lateral

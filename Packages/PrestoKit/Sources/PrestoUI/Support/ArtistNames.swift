@@ -1,0 +1,42 @@
+import Foundation
+
+extension String {
+    /// Dónde aparece este nombre como palabras enteras: «Air» no está en «Fairground».
+    public func range(ofName name: String) -> Range<String.Index>? {
+        guard !name.isEmpty, let range = range(of: name, options: .caseInsensitive) else { return nil }
+        func isEdge(_ character: Character?) -> Bool { character.map { !$0.isLetter && !$0.isNumber } ?? true }
+        return isEdge(self[..<range.lowerBound].last) && isEdge(self[range.upperBound...].first) ? range : nil
+    }
+}
+
+extension DetailHeader {
+    /// Un trozo del subtítulo: el nombre de un artista, que lleva a su página, o lo que hay entre medias.
+    struct SubtitlePart: Hashable {
+        var text: String
+        var artist: ArtistLink?
+    }
+
+    /// El subtítulo partido por artistas. Si solo se conoce uno, o la firma no lleva sus nombres,
+    /// todo el subtítulo lleva al primero.
+    var subtitleParts: [SubtitlePart] {
+        guard let subtitle, !subtitle.isEmpty else { return [] }
+        guard let first = artists.first else { return [SubtitlePart(text: subtitle)] }
+        var found: [(range: Range<String.Index>, artist: ArtistLink)] = []
+        if artists.count > 1 {
+            // El más largo primero: en «Ana Faro y Ana», el de «Ana» no es el del principio.
+            for artist in artists.sorted(by: { $0.name.count > $1.name.count }) {
+                guard let range = subtitle.range(ofName: artist.name), !found.contains(where: { $0.range.overlaps(range) }) else { continue }
+                found.append((range, artist))
+            }
+        }
+        guard !found.isEmpty else { return [SubtitlePart(text: subtitle, artist: first)] }
+        var parts: [SubtitlePart] = [], end = subtitle.startIndex
+        for (range, artist) in found.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+            if end < range.lowerBound { parts.append(SubtitlePart(text: String(subtitle[end..<range.lowerBound]))) }
+            parts.append(SubtitlePart(text: String(subtitle[range]), artist: artist))
+            end = range.upperBound
+        }
+        if end < subtitle.endIndex { parts.append(SubtitlePart(text: String(subtitle[end...]))) }
+        return parts
+    }
+}

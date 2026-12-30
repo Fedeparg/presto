@@ -35,6 +35,8 @@ public final class PlayerCoordinator {
     private var explicit: Set<String> = []
     /// De dónde sale la cola: el nombre del álbum o de la playlist.
     private var sourceTitle: String?
+    /// La tarjeta desde la que se puso, para que su botón pase a pausar.
+    private var sourceMark: String?
     private var lastStatus: PlayerEngine.Status = .stopped
     private var lastQueue: Engine.PlaybackQueue?
     /// Hay una tarjeta cargándose: la barra enseña su nombre hasta que llegan sus canciones.
@@ -88,12 +90,12 @@ public final class PlayerCoordinator {
     /// Reproduce todas las canciones de una página, en orden o barajadas.
     /// Devuelve `false` si la página no tiene nada que se pueda reproducir.
     @discardableResult
-    func playAll(in content: PageContent?, shuffled: Bool, routeName: String) -> Bool {
+    func playAll(in content: PageContent?, shuffled: Bool, from card: MediaCard? = nil, routeName: String) -> Bool {
         let tracks = PlayableMapper.tracks(in: content)
         Metrics.event("player.requested", "\(routeName) · \(tracks.count)\(shuffled ? " · aleatorio" : "")")
         guard !tracks.isEmpty else { return false }
         let page = PlayableMapper.rows(in: content)
-        start(title: page.title, rows: page.rows) { engine in
+        start(title: page.title, rows: page.rows, from: card) { engine in
             if shuffled { engine.playShuffled(tracks) } else { engine.play(tracks) }
         }
         return true
@@ -103,7 +105,7 @@ public final class PlayerCoordinator {
     func playStation(_ card: MediaCard) {
         guard let station = PlayableMapper.station(card) else { return }
         Metrics.event("player.requested", "station")
-        start(title: nil, rows: []) { $0.play([station]) }
+        start(title: nil, rows: [], from: card) { $0.play([station]) }
     }
 
     /// Pone una canción justo después de la que suena (`next`) o al final de la cola.
@@ -134,9 +136,10 @@ public final class PlayerCoordinator {
         if let engine { sync(with: engine, afterOrder: true) }
     }
 
-    private func start(title: String?, rows: [TrackRow], _ order: (PlayerEngine) -> Void) {
+    private func start(title: String?, rows: [TrackRow], from card: MediaCard? = nil, _ order: (PlayerEngine) -> Void) {
         isShowingCard = false
         sourceTitle = title
+        sourceMark = card?.markID
         explicit = Set(rows.lazy.filter(\.isExplicit).map(\.id))
         run(order)
     }
@@ -337,6 +340,8 @@ public final class PlayerCoordinator {
             return
         }
         var now = PlayableMapper.nowPlaying(item, stationTitle: engine.stationNowPlaying, isShuffled: engine.isShuffled, repeatMode: engine.repeatMode)
+        // Al final: quien busca la canción por su identificador mira primero los suyos.
+        if let sourceMark { now.trackIDs.append(sourceMark) }
         let shown = bar.nowPlaying.flatMap { $0.id == now.id ? $0 : nil }
         let date = Date.now
         // La posición solo se escribe al empezar a sonar, al pausar, al saltar y al cambiar de

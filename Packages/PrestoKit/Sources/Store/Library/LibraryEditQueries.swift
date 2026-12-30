@@ -15,8 +15,9 @@ extension LibraryStore {
         try membership("librarySong", item, "AND isInLibrary = 1")
     }
 
+    /// Un álbum sin canciones en la biblioteca no cuenta: se puede añadir.
     public func membership(ofAlbum item: LibraryItemKey) throws -> LibraryMembership? {
-        try membership("libraryAlbum", item)
+        try membership("libraryAlbum", item, "AND \(Self.hasSongs)")
     }
 
     public func membership(ofPlaylist item: LibraryItemKey) throws -> LibraryMembership? {
@@ -36,6 +37,20 @@ extension LibraryStore {
     /// El número de catálogo de una canción, esté en la biblioteca o solo en playlists.
     public func catalogID(ofSong id: String) throws -> String? {
         try connection.read { try String.fetchOne($0, sql: "SELECT catalogID FROM librarySong WHERE id = ?", arguments: [id]) }
+    }
+
+    /// Los números de catálogo de varias canciones de la biblioteca. Faltan las que no lo tienen.
+    public func catalogIDs(ofSongs ids: Set<String>) throws -> [String: String] {
+        guard !ids.isEmpty else { return [:] }
+        return try connection.read { db in
+            let statement = try db.cachedStatement(sql: "SELECT catalogID FROM librarySong WHERE id = ?")
+            return try ids.reduce(into: [:]) { $0[$1] = try String.fetchOne(statement, arguments: [$1]) }
+        }
+    }
+
+    /// Identificadores de todos los favoritos conocidos de una clase: el de catálogo si lo tienen.
+    public func favorites(_ kind: LibraryFavoriteKind) throws -> Set<String> {
+        try connection.read { try String.fetchSet($0, sql: "SELECT id FROM libraryFavorite WHERE kind = ?", arguments: [kind.rawValue]) }
     }
 
     public func isFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey) throws -> Bool {

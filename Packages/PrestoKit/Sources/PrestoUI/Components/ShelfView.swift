@@ -67,6 +67,11 @@ struct ShelfView: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { root.prefetcher.hover(route, isInside: $0) }
+                // Cabecera y no botón, para poder saltar de sección en sección: en macOS solo se anuncia
+                // un papel, y el de botón ganaba. La acción y la pista se conservan.
+                .accessibilityRemoveTraits(.isButton)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHint(L10n.searchSeeAll.text)
             } else {
                 title
             }

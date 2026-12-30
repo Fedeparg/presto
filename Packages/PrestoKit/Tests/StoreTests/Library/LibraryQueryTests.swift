@@ -15,6 +15,37 @@ import Testing
         }
     }
 
+    // MARK: Álbumes vacíos
+
+    @Test func unÁlbumSinCancionesNoSaleNiCuenta() async throws {
+        try await save(
+            songs: [song("i.1", "Una", albumID: "l.1"), song("i.2", "Dos", albumID: "l.2", inLibrary: false)],
+            albums: [album("l.1", "Lleno", added: 1), album("l.2", "Solo en playlist", added: 2), album("l.3", "Vacío", added: 3), album("local.4", "Vaya, recién añadido", added: 4)],
+            artists: [LibraryArtistRecord(id: "r.1", name: "Artista")]
+        )
+        func shown() throws -> [[String]] {
+            let albums = LibraryAlbumOrder.allCases.flatMap { order in [false, true].map { (order, $0) } }
+            return try albums.map { try library.albums(by: $0.0, reversed: $0.1).map(\.id).sorted() }
+                + [library.recentlyAddedAlbums(limit: 9).map(\.id).sorted(), library.albums(ofArtist: "r.1").map(\.id).sorted()]
+        }
+        // Sin haber leído todas las canciones no se sabe cuáles están vacíos.
+        #expect(try shown().allSatisfy { $0 == ["l.1", "l.2", "l.3", "local.4"] })
+        #expect(try library.count(of: .albums(.title)) == 4)
+
+        try await library.write { try $0.updateSyncState(.songs) { $0.isComplete = true } }
+        #expect(try shown().allSatisfy { $0 == ["l.1", "local.4"] })
+        #expect(try library.count(of: .albums(.title)) == 2)
+        #expect(try library.sections(of: .albums(.title)).map(\.letter) == ["L", "V"] && library.sections(of: .albums(.title)).allSatisfy { $0.count == 1 })
+        #expect(try library.search("va").albums.map(\.id) == ["local.4"])
+        // Lo que compara la sincronización con el total de Apple sigue siendo todo lo guardado.
+        let stored = try await library.write { try $0.syncState(.albums).storedCount }
+        #expect(stored == 4)
+
+        // En cuanto Apple dice que una canción suya está en la biblioteca, sale.
+        try await library.write { try $0.save([song("i.2", "Dos", albumID: "l.2")]) }
+        #expect(try library.albums().map(\.id).contains("l.2"))
+    }
+
     // MARK: Canciones
 
     private static let sample = [
@@ -201,7 +232,9 @@ import Testing
         func check(_ clauses: String, table: String, reversed: Bool) throws {
             let steps = try plan("SELECT * FROM \(table) \(clauses) LIMIT 100")
             #expect(steps[0].contains("USING INDEX"), "\(clauses): \(steps)")
-            #expect(steps.count == 1 || reversed && steps.dropFirst().allSatisfy { $0.contains("LAST") }, "\(clauses): \(steps)")
+            #expect(steps.filter { $0.contains("TEMP B-TREE") }.allSatisfy { reversed && $0.contains("LAST") }, "\(clauses): \(steps)")
+            // Mirar si un álbum tiene canciones es una búsqueda en un índice, no un recorrido.
+            #expect(steps.dropFirst().allSatisfy { !$0.hasPrefix("SCAN") }, "\(clauses): \(steps)")
         }
         for reversed in [false, true] {
             for order in LibrarySongOrder.allCases { try check(LibraryStore.listClauses(order, reversed: reversed), table: "librarySong", reversed: reversed) }

@@ -64,6 +64,10 @@ enum SelfTest {
             await TextSizeSelfTest.run()
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "pages" {
+            await PagesSelfTest.run(source: source)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
             await SearchSelfTest.run(source: source)
             finish()
@@ -148,6 +152,7 @@ enum SelfTest {
             print("  \(sample.detail.padding(toLength: 60, withPad: " ", startingAt: 0)) \(sample.milliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
         }
         await PlayerSelfTest.run()
+        await PagesSelfTest.run(source: source)
         await SearchSelfTest.run(source: source)
         await LyricsSelfTest.run()
 

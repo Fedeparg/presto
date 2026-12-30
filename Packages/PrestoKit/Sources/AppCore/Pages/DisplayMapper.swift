@@ -99,12 +99,22 @@ enum DisplayMapper {
         let header = DetailHeader(
             title: album.name,
             subtitle: album.artistName.nilIfEmpty,
+            artists: artists(of: album),
             caption: caption.nilIfEmpty,
             artwork: artwork(album.artwork ?? catalog?.artwork),
             description: plainText((album.editorialNotes ?? catalog?.editorialNotes).flatMap { $0.short ?? $0.standard }),
             footnote: albumFootnote(album, rows: rows)
         )
         return .detail(header, tracks: rows, more: shelves(album.views, order: album.viewOrder) { .albumView(id: album.id, view: $0) })
+    }
+
+    /// Los artistas de un álbum y sus páginas. Mejor las del catálogo, que son las que tienen foto,
+    /// botón de reproducir y toda su música; si solo se conocen los de la biblioteca, sus álbumes
+    /// guardados.
+    private static func artists(of album: Album) -> [ArtistLink] {
+        let all = (album.catalog?.data.first?.artists?.data ?? []) + (album.artists?.data ?? [])
+        let catalog = all.filter { !$0.type.isLibrary }
+        return (catalog.isEmpty ? all : catalog).map { ArtistLink(name: $0.name, route: .artist(id: $0.id, library: $0.type.isLibrary)) }
     }
 
     static func playlist(_ playlist: Playlist, tracks: [Resource]) -> PageContent {

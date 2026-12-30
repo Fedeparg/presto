@@ -41,8 +41,8 @@ enum Migrations {
         migrator.registerMigration("v2-library", migrate: LibrarySchema.create)
 
         migrator.registerMigration("v3-library-editing") { db in
-            // La sincronización no trae las favoritas: aquí están solo las que se han marcado desde
-            // Presto. Los índices sirven para saber si algo del catálogo está en la biblioteca.
+            // La sincronización no trae las favoritas: aquí están las que se han marcado desde Presto y
+            // las que Apple ha dicho al preguntarle por lo que se ve en pantalla. Los índices sirven para saber si algo del catálogo está en la biblioteca.
             try db.execute(sql: """
                 CREATE TABLE libraryFavorite (
                     kind TEXT NOT NULL,

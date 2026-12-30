@@ -31,12 +31,13 @@ struct LibraryPage: Sendable {
         switch route {
         case .recentlyAdded:
             let title = Strings.text("page.recentlyAdded"), limit = Self.recentlyAddedLimit
-            self.init(requires: [.albums, .playlists], dependsOn: [.albums, .playlists]) { library, _ in
+            self.init(requires: [.albums, .playlists], dependsOn: [.albums, .songs, .playlists]) { library, _ in
                 .grid(title: title, LibraryMapper.recentlyAdded(albums: try library.recentlyAddedAlbums(limit: limit), playlists: try library.recentlyAddedPlaylists(limit: limit), limit: limit))
             }
         case .libraryAlbums:
             let title = Strings.text("page.albums")
-            self.init(requires: [.albums], dependsOn: [.albums], firstLimit: 100) { library, limit in
+            // Un álbum sin canciones no sale: también depende de ellas.
+            self.init(requires: [.albums], dependsOn: [.albums, .songs], firstLimit: 100) { library, limit in
                 .grid(title: title, try library.albums(limit: limit).map(LibraryMapper.card))
             }
         case .libraryArtists:
@@ -55,7 +56,11 @@ struct LibraryPage: Sendable {
             self.init(requires: [.songs], dependsOn: [.albums, .songs]) { library, _ in
                 guard let album = try library.album(id: id) else { return nil }
                 let tracks = try library.tracks(ofAlbum: id)
-                return tracks.isEmpty ? nil : LibraryMapper.album(album, notes: try library.notes(ofAlbum: id), tracks: tracks)
+                guard !tracks.isEmpty else { return nil }
+                let artists = try Set(tracks.compactMap(\.artistID)).sorted().compactMap { try library.artist(id: $0) }
+                let names = LibraryMapper.names(in: album.artist)
+                let known = names.count > 1 ? try library.artists(named: names) : []
+                return LibraryMapper.album(album, artists: LibraryMapper.artists(of: album, among: artists, known: known), notes: try library.notes(ofAlbum: id), tracks: tracks)
             }
         case .playlist(let id, library: true):
             self.init(requires: [], dependsOn: [.playlists, .playlist(id: id)], firstLimit: 100, playlistID: id) { library, limit in

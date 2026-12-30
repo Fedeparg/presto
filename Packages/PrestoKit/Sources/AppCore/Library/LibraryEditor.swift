@@ -56,8 +56,15 @@ final class LibraryEditor {
         var epoch: Int
         var changes: Set<LibraryChange>
         var failure: String
+        /// El favorito que cambia, si es una de esas órdenes.
+        var favorite: Favorite?
         /// Envía la orden. Devuelve el cambio con los identificadores de Apple, si los ha dado.
         var send: @MainActor () async throws -> LibraryLocalChange?
+    }
+
+    private struct Favorite {
+        var kind: LibraryFavoriteKind
+        var item: LibraryItemKey
     }
 
     private struct NotYetInLibrary: Error {}
@@ -75,6 +82,8 @@ final class LibraryEditor {
 
     /// Qué partes de la biblioteca acaban de cambiar en local.
     var onChange: (@MainActor (Set<LibraryChange>) -> Void)?
+    /// Un favorito ha cambiado en local, o Apple lo ha aceptado o rechazado.
+    var onFavoriteChange: (@MainActor (LibraryFavoriteKind, LibraryItemKey) -> Void)?
 
     init(library: LibraryService, transport: some LibraryWriteTransport, isEnabled: Bool) {
         self.library = library
@@ -201,8 +210,9 @@ final class LibraryEditor {
         case .song: .songs
         case .album: .albums
         case .playlist: .playlists
+        case .artist: .artists
         }
-        enqueue([.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite") { editor in
+        enqueue([.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite", favorite: Favorite(kind: kind, item: item)) { editor in
             let id = item.catalogID ?? editor.store.canonicalPlaylistID(item.id)
             guard !id.hasPrefix(Self.localPrefix) else { throw NotYetInLibrary() }
             let isLibraryID = item.catalogID == nil
@@ -302,7 +312,7 @@ final class LibraryEditor {
     // MARK: Cola
 
     private func enqueue(
-        _ local: [LibraryLocalChange], subject: String, creates: Bool = false, changes: Set<LibraryChange>, failure: String,
+        _ local: [LibraryLocalChange], subject: String, creates: Bool = false, changes: Set<LibraryChange>, failure: String, favorite: Favorite? = nil,
         send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
     ) {
         let interval = Metrics.begin("library.edit", subject.prefix { $0 != ":" }.description)
@@ -310,7 +320,7 @@ final class LibraryEditor {
         do {
             let epoch = try store.epoch()
             for change in local { tokens.append(try store.applyEdit(change)) }
-            queue.append(Order(tokens: tokens, subject: subject, creates: creates, epoch: epoch, changes: changes, failure: failure) { [unowned self] in
+            queue.append(Order(tokens: tokens, subject: subject, creates: creates, epoch: epoch, changes: changes, failure: failure, favorite: favorite) { [unowned self] in
                 try await send(self)
             })
         } catch {
@@ -319,6 +329,7 @@ final class LibraryEditor {
             return notify(Strings.text(failure))
         }
         if !changes.isEmpty { onChange?(changes) }
+        if let favorite { onFavoriteChange?(favorite.kind, favorite.item) }
         interval.end()
         if worker == nil {
             worker = Task { [weak self] in await self?.drain() }
@@ -341,6 +352,7 @@ final class LibraryEditor {
                     try? store.confirmEdit(token, replacement: index == 0 ? replacement : nil)
                 }
                 if replacement != nil, !order.changes.isEmpty { onChange?(order.changes) }
+                if let favorite = order.favorite { onFavoriteChange?(favorite.kind, favorite.item) }
                 succeeded = true
             } catch is CreatedWithoutID {
                 if undo(order) { notify(Strings.text("edit.notYet")) }
@@ -370,6 +382,7 @@ final class LibraryEditor {
         }
         try? store.revertEdits(tokens)
         if !changes.isEmpty { onChange?(changes) }
+        if let favorite = order.favorite { onFavoriteChange?(favorite.kind, favorite.item) }
         return tokens.count > order.tokens.count
     }
 }

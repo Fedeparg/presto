@@ -1,3 +1,4 @@
+import Foundation
 import PrestoUI
 import Store
 
@@ -43,11 +44,47 @@ enum LibraryMapper {
 
     // MARK: Páginas
 
-    static func album(_ album: LibraryAlbum, notes: String?, tracks: [LibrarySong]) -> PageContent {
+    /// Quién firma el álbum. La biblioteca lo guarda solo por su nombre, así que se busca entre los
+    /// artistas de sus canciones. Vacío si no es ninguno de ellos, como en las recopilaciones.
+    ///
+    /// - Parameters:
+    ///   - artists: los de las canciones del álbum.
+    ///   - known: los de la biblioteca que se llaman como la firma o como una parte de ella.
+    static func artists(of album: LibraryAlbum, among artists: [LibraryArtist], known: [LibraryArtist]) -> [LibraryArtist] {
+        let signature = album.artist
+        guard let whole = artists.first(where: { isSame($0.name, signature) }) else {
+            return artists.filter { signature.range(ofName: $0.name) != nil }
+        }
+        // En la biblioteca, «A y B» es un artista más, con el número de catálogo de A. Solo se separa
+        // si A está también suelto con ese mismo número: si no, puede ser el nombre de un grupo.
+        let parts = known.filter { !isSame($0.name, signature) && $0.catalogID != nil && signature.range(ofName: $0.name) != nil }
+        guard let main = parts.first(where: { $0.catalogID == whole.catalogID }) else { return [whole] }
+        return [main] + parts.filter { $0.id != main.id && $0.catalogID != main.catalogID }
+    }
+
+    private static func isSame(_ name: String, _ other: String) -> Bool {
+        !name.isEmpty && name.localizedCaseInsensitiveCompare(other) == .orderedSame
+    }
+
+    /// Los nombres que puede haber en una firma: «A, B y C» son tres.
+    static func names(in signature: String) -> [String] {
+        [", ", " & ", " y ", " and ", " e "].reduce([signature]) { pieces, separator in
+            pieces.flatMap { $0.components(separatedBy: separator) }
+        }
+    }
+
+    /// Página de un artista desde un álbum de la biblioteca: la del catálogo si se sabe cuál es, y
+    /// si no la de sus álbumes guardados.
+    static func route(_ artist: LibraryArtist) -> Route {
+        artist.catalogID.map { .artist(id: $0, library: false) } ?? .artist(id: artist.id, library: true)
+    }
+
+    static func album(_ album: LibraryAlbum, artists: [LibraryArtist] = [], notes: String?, tracks: [LibrarySong]) -> PageContent {
         let rows = tracks.map { track($0, showsArtwork: false, showsNumber: true) }
         let header = DetailHeader(
             title: album.title,
             subtitle: album.artist.nilIfEmpty,
+            artists: artists.map { ArtistLink(name: $0.name, route: route($0)) },
             caption: [album.genre, album.releaseYear.map(String.init)].compactMap(\.self).joined(separator: " · ").nilIfEmpty,
             artwork: artwork(album.artwork),
             description: DisplayMapper.plainText(notes),

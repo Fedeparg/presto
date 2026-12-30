@@ -87,6 +87,12 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         fixture.server.change {
             $0.albums.insert(.init(id: "l.x1", title: "Uno", artist: "Artista 1", added: 10), at: 0)
             $0.albums.insert(.init(id: "l.x2", title: "Dos", artist: "Artista 1", added: 11), at: 15)
+            // Con sus canciones: los álbumes vacíos no salen.
+            for (index, album) in ["l.x1", "l.x2"].enumerated() {
+                var song = FakeAppleMusic.Content.song(index, album: 0, artist: 1, prefix: "x")
+                song.albumID = album
+                $0.songs.insert(song, at: 0)
+            }
         }
         let (changes, requests) = try await update(fixture)
         #expect(changes.contains(.albums))

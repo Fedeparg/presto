@@ -92,6 +92,8 @@ struct LiveTests {
         let request = APIRequest.catalogArtistPage(id: "313845115")
         let artist = try #require(try await live.fetch("artista", request).data.first)
         #expect(artist.wideArtwork != nil && artist.viewOrder.count >= 6)
+        // Lo que reproduce su botón, y la emisora documentada que hace de reserva.
+        #expect(artist.playableContent?.data.isEmpty == false && artist.station?.data.first?.id.isEmpty == false)
         #expect(artist.views.values.allSatisfy { $0.title != nil || $0.page.data.isEmpty })
 
         for (view, limit) in [(ViewName.topSongs, 100), (ViewName.similarArtists, 100), (ViewName.singles, 100)] {

@@ -43,6 +43,8 @@ public indirect enum Playable: Hashable, Sendable {
     case track(TrackRow)
     /// `isLive`: emisión en directo, sin cola ni posición.
     case station(id: String, isLive: Bool)
+    /// Varias canciones seguidas, empezando por la primera.
+    case tracks([TrackRow])
 }
 
 /// Tarjeta con carátula: álbum, playlist, artista, emisora…
@@ -73,6 +75,10 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
         self.playable = playable
         self.badge = badge
     }
+
+    /// Lo que añade a `NowPlaying.trackIDs` quien reproduce esta tarjeta, para que su botón sepa que
+    /// lo que suena salió de ella: las canciones de un álbum no llevan el identificador del álbum.
+    public var markID: String { "card:" + id }
 }
 
 /// Fila horizontal de tarjetas con título, como las de Inicio.
@@ -121,10 +127,25 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Un artista de los que firman un álbum y su página.
+public struct ArtistLink: Hashable, Sendable {
+    /// Vacío si no se sabe: entonces se anuncia lo que diga la firma.
+    public var name: String
+    public var route: Route
+
+    public init(name: String, route: Route) {
+        self.name = name
+        self.route = route
+    }
+}
+
 /// Cabecera de una página de álbum o playlist.
 public struct DetailHeader: Hashable, Sendable {
     public var title: String
     public var subtitle: String?
+    /// Los artistas de un álbum: pulsar el nombre de cada uno en el subtítulo lleva a su página.
+    /// Vacío: el subtítulo solo es texto.
+    public var artists: [ArtistLink]
     /// Línea pequeña bajo el subtítulo, p. ej. «Pop · 2024».
     public var caption: String?
     public var artwork: ArtworkSpec?
@@ -132,9 +153,10 @@ public struct DetailHeader: Hashable, Sendable {
     /// Pie de la lista, p. ej. «12 canciones, 43 minutos».
     public var footnote: String?
 
-    public init(title: String, subtitle: String? = nil, caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil) {
+    public init(title: String, subtitle: String? = nil, artists: [ArtistLink] = [], caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil) {
         self.title = title
         self.subtitle = subtitle
+        self.artists = artists
         self.caption = caption
         self.artwork = artwork
         self.description = description
@@ -144,13 +166,19 @@ public struct DetailHeader: Hashable, Sendable {
 
 /// Cabecera de una página de artista: su nombre sobre su foto.
 public struct ArtistHeader: Hashable, Sendable {
+    /// Identificador de catálogo, para poder marcarlo como favorito.
+    public var id: String?
     public var name: String
-    /// Apaisada, o cuadrada que el servidor recorta al hueco.
-    public var artwork: ArtworkSpec
+    /// Apaisada, o cuadrada que el servidor recorta al hueco. `nil`: el artista no tiene foto.
+    public var artwork: ArtworkSpec?
+    /// Lo que suena con el botón de reproducir. `nil`: no hay botón.
+    public var playable: MediaCard?
 
-    public init(name: String, artwork: ArtworkSpec) {
+    public init(id: String? = nil, name: String, artwork: ArtworkSpec? = nil, playable: MediaCard? = nil) {
+        self.id = id
         self.name = name
         self.artwork = artwork
+        self.playable = playable
     }
 }
 
@@ -164,7 +192,7 @@ public enum PageContent: Hashable, Sendable {
     case tracks(title: String, [TrackRow])
     /// Álbum o playlist: cabecera, canciones y filas relacionadas.
     case detail(DetailHeader, tracks: [TrackRow], more: [Shelf])
-    /// Artista con foto: cabecera grande y filas.
+    /// Artista: cabecera, grande si tiene foto, y filas.
     case artist(ArtistHeader, [Shelf])
     /// Sección que aún no existe.
     case placeholder(title: String, message: String)
@@ -247,6 +275,14 @@ public protocol PageSource: AnyObject {
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget)
     /// Avisos para el usuario, como que una orden no se ha podido hacer.
     func libraryNotices() -> AsyncStream<LibraryNotice>
+
+    /// Favoritos conocidos. `nil` si esta fuente no sabe de ellos: no se enseña ninguna estrella.
+    var favorites: FavoriteMarks? { get }
+    /// Se ve esta fila: hay que saber si es favorita. Se llama con cada fila que aparece, así que
+    /// tiene que volver en microsegundos; el estado llega después por `favorites`.
+    func loadFavorite(of track: TrackRow, at index: Int, in route: Route)
+    /// Lo mismo para el artista de una página, por su identificador de catálogo.
+    func loadFavorite(ofArtist id: String)
 }
 
 // Una fuente sin reproductor solo tiene que implementar lo demás.
@@ -262,6 +298,9 @@ extension PageSource {
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}
     public func libraryNotices() -> AsyncStream<LibraryNotice> { AsyncStream { $0.finish() } }
+    public var favorites: FavoriteMarks? { nil }
+    public func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {}
+    public func loadFavorite(ofArtist id: String) {}
 }
 
 extension MediaCard {
