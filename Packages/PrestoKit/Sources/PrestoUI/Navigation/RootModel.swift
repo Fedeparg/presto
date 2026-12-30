@@ -86,6 +86,9 @@ final class RootModel {
         }
     }
 
+    /// Vuelve a pedir la página que se ve, sin quitar lo que enseña.
+    func reloadPage() { page(for: navigation.current).retry() }
+
     func toggleQueue() {
         if !isQueueVisible, isLyricsVisible { toggleLyrics() }
         if !isQueueVisible { queuePaint = Metrics.begin("queue.paint", "\(player?.queue.upcoming.count ?? 0)") }

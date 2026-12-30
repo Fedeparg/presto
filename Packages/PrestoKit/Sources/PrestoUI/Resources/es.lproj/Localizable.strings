@@ -94,3 +94,9 @@
 "lyrics.writtenBy" = "Escrita por %@";
 "lyrics.fullScreen" = "Ver a pantalla completa";
 "lyrics.closeFullScreen" = "Cerrar la pantalla completa";
+
+"menu.reload" = "Recargar la página";
+"menu.seekForward" = "Avanzar 10 segundos";
+"menu.seekBackward" = "Retroceder 10 segundos";
+"accessibility.goToLine" = "Reproduce desde esta línea";
+"accessibility.currentLine" = "Línea actual";

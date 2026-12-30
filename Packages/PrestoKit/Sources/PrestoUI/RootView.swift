@@ -144,21 +144,31 @@ public struct PrestoCommands: Commands {
             Button(L10n.forward.text) { root?.goForward() }
                 .keyboardShortcut("]", modifiers: .command)
                 .disabled(root?.navigation.canGoForward != true)
+            Button(L10n.reload.text) { root?.reloadPage() }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(root == nil)
             Divider()
             Button(L10n.search.text) { root?.showSearch() }
                 .keyboardShortcut("f", modifiers: .command)
                 .disabled(root == nil)
         }
-        CommandMenu(L10n.controlsMenu.text) { PlayerMenu(player: root?.player) }
+        CommandMenu(L10n.controlsMenu.text) {
+            PlayerMenu(player: root?.player)
+            Divider()
+            PlaybackMenu(player: root?.player)
+        }
         // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.
         SidebarCommands()
         CommandGroup(after: .sidebar) {
             Toggle(L10n.lyrics.text, isOn: Binding { root?.isLyricsVisible == true } set: { _ in root?.toggleLyrics() })
                 .keyboardShortcut("u", modifiers: [.command, .control])
-                .disabled(root?.player?.nowPlaying == nil || root?.isLyricsFullScreen == true)
+                .disabled(root?.player?.summary.hasContent != true || root?.isLyricsFullScreen == true)
             Toggle(L10n.queue.text, isOn: Binding { root?.isQueueVisible == true } set: { _ in root?.toggleQueue() })
                 .keyboardShortcut("u", modifiers: [.command, .option])
-                .disabled(root?.player?.nowPlaying == nil || root?.isLyricsFullScreen == true)
+                .disabled(root?.player?.summary.hasContent != true || root?.isLyricsFullScreen == true)
+            Button((root?.isLyricsFullScreen == true ? L10n.closeFullScreen : .fullScreenLyrics).text) { root?.toggleLyricsFullScreen() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(root?.player?.summary.hasContent != true)
             Divider()
             Button(L10n.debugPanel.text) { openWindow(id: DebugPanelScene.id) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])

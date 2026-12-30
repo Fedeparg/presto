@@ -85,6 +85,12 @@ enum L10n: String, CaseIterable {
 
     case debugPanel = "debug.panel"
     case debugSample = "debug.sample"
+
+    case reload = "menu.reload"
+    case seekForward = "menu.seekForward"
+    case seekBackward = "menu.seekBackward"
+    case goToLine = "accessibility.goToLine"
+    case currentLine = "accessibility.currentLine"
     case debugApp = "debug.app"
     case debugAudio = "debug.audio"
     case debugTotal = "debug.total"

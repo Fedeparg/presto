@@ -94,3 +94,9 @@
 "lyrics.writtenBy" = "Written By %@";
 "lyrics.fullScreen" = "Full Screen";
 "lyrics.closeFullScreen" = "Close Full Screen";
+
+"menu.reload" = "Reload Page";
+"menu.seekForward" = "Forward 10 Seconds";
+"menu.seekBackward" = "Back 10 Seconds";
+"accessibility.goToLine" = "Plays from this line";
+"accessibility.currentLine" = "Current Line";

@@ -230,7 +230,7 @@ enum PlayerSelfTest {
         controls?.update()
         let items = controls?.items.filter { !$0.isSeparatorItem } ?? []
         print("  menú Controles: \(items.map { "\($0.title) [\($0.keyEquivalentModifierMask.contains(.command) ? "⌘" : "")\($0.keyEquivalent.unicodeScalars.map { String($0.value, radix: 16) }.joined())] \($0.isEnabled ? "activa" : "inactiva")" })")
-        SelfTest.check("el menú Controles tiene sus cinco órdenes", items.count == 5)
+        SelfTest.check("el menú Controles tiene sus nueve órdenes", items.count == 9)
     }
 
     private static func hoverButtons() async {
