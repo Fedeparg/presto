@@ -29,6 +29,7 @@ private struct App {
     let service: LibraryService
     let editor: LibraryEditor
     let pages: LivePageSource
+    let access: APIAccess
 
     init(
         _ content: LibraryTestSupport.FakeAppleMusic.Content = .small(songs: 6, albums: 2, artists: 2), isEnabled: Bool = true,
@@ -38,7 +39,7 @@ private struct App {
         stub = StubServer { url, _ in url.path == "/v1/me/storefront" ? .json(Sample.storefront) : write(url) }
         let allows = clientAllowsWrites ?? isEnabled
         let stub = stub
-        let access = APIAccess(state: store.state, preferredLanguages: ["es-ES"]) { context in
+        access = APIAccess(state: store.state, preferredLanguages: ["es-ES"]) { context in
             MusicAPIClient(
                 developerTokens: FakeTokens(), userTokens: FakeTokens(), storefront: context?.storefront, language: context?.language, session: stub.session,
                 retryPolicy: RetryPolicy(rateLimitRetries: 0, transientRetries: 0, baseDelay: 0.01, maximumDelay: 0.05), allowsWrites: allows
@@ -155,6 +156,89 @@ struct LibraryEditingPageTests {
             "/v1/me/library", "/v1/me/library", "/v1/me/library", "/v1/me/favorites",
         ])
         #expect(try app.store.library.playlist(id: "p.1")?.name == "Otra")
+    }
+
+    // MARK: Interruptor de Ajustes
+
+    private func withSwitch(_ environment: [String: String] = [:], saved: Bool? = nil, _ body: (App, LibraryEditingSwitch) async throws -> Void) async throws {
+        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        if let saved { defaults.set(saved, forKey: SwitchSetting.libraryEditingKey) }
+        let app = try await App()
+        let editing = LibraryEditingSwitch(environment: environment, defaults: defaults, pages: app.pages) { isEnabled in
+            isEnabled ? app.editor : LibraryEditor(library: app.service, transport: AppLibraryTransport(access: app.access), isEnabled: false)
+        }
+        try await body(app, editing)
+    }
+
+    @Test func apagarlaEnAjustesQuitaLosMenúsYEncenderlaLosDevuelve() async throws {
+        try await withSwitch { app, editing in
+            #expect(app.pages.canEditLibrary && editing.setting.isOn && editing.setting.lock == nil)
+            editing.setting.isOn = false
+            let before = try app.snapshot()
+            #expect(!app.pages.canEditLibrary)
+            for (command, target) in everyCommand {
+                #expect(app.pages.libraryMenu(for: target) == nil)
+                app.pages.editLibrary(command, on: target)
+            }
+            #expect(try app.snapshot() == before)
+            await app.editor.idle()
+            #expect(app.writes.isEmpty)
+
+            editing.setting.isOn = true
+            #expect(app.pages.canEditLibrary && app.pages.libraryMenu(for: ownPlaylist) != nil)
+            app.pages.editLibrary(.addToLibrary, on: catalogTarget)
+            await app.editor.idle()
+            #expect(app.writes == ["POST"])
+        }
+    }
+
+    @Test func apagadaDeOtraVezSeAbreApagada() async throws {
+        try await withSwitch(saved: false) { app, editing in
+            #expect(!app.pages.canEditLibrary && !editing.setting.isOn)
+            editing.setting.isOn = true
+            #expect(app.pages.canEditLibrary)
+        }
+    }
+
+    /// La ventana escucha los avisos desde que se abre: cambiar el ajuste no la puede dejar sorda. Por ahí
+    /// llegan también los del reproductor.
+    @Test func losAvisosSiguenLlegandoTrasCadaCambio() async throws {
+        try await withSwitch { app, editing in
+            var notices = app.pages.libraryNotices().makeAsyncIterator()
+            for isOn in [false, true, false, true] {
+                editing.setting.isOn = isOn
+                app.pages.editor?.hub.send("con la edición \(isOn)")
+                #expect(await notices.next()?.message == "con la edición \(isOn)")
+            }
+        }
+    }
+
+    /// Lo pedido antes de apagarla se envía: ya se había visto hecho.
+    @Test func loPedidoAntesDeApagarlaSeTermina() async throws {
+        try await withSwitch { app, editing in
+            app.pages.editLibrary(.addToLibrary, on: catalogTarget)
+            editing.setting.isOn = false
+            await app.editor.idle()
+            #expect(app.writes == ["POST"])
+        }
+    }
+
+    /// Una variable o un modo automático mandan sobre lo guardado, y el interruptor no hace nada.
+    @Test(arguments: [
+        (["PRESTO_ALLOW_LIBRARY_WRITES": "0"], true, SwitchSetting.Lock.variable("PRESTO_ALLOW_LIBRARY_WRITES", isOn: false)),
+        (["PRESTO_ALLOW_LIBRARY_WRITES": "1"], false, .variable("PRESTO_ALLOW_LIBRARY_WRITES", isOn: true)),
+        (["PRESTO_SNAPSHOT": "/x.png"], true, .unattended),
+        (["PRESTO_SNAPSHOT": "/x.png", "PRESTO_ALLOW_LIBRARY_WRITES": "1"], false, .variable("PRESTO_ALLOW_LIBRARY_WRITES", isOn: true)),
+    ])
+    func loQueFijaLaEjecuciónManda(environment: [String: String], saved: Bool, lock: SwitchSetting.Lock) async throws {
+        try await withSwitch(environment, saved: saved) { app, editing in
+            #expect(editing.setting.lock == lock)
+            #expect(app.pages.canEditLibrary == !saved)
+            #expect(LibraryEditor.writesAllowed(environment) == !saved)
+            editing.setting.isOn.toggle()
+            #expect(app.pages.canEditLibrary == !saved)
+        }
     }
 
     // MARK: Interruptor apagado
