@@ -193,7 +193,7 @@ final class RootModel {
 
     /// Lo que ya está abierto siempre se puede cerrar, aunque la música se haya acabado. A pantalla completa
     /// los paneles están debajo.
-    var canToggleQueue: Bool { !isLyricsFullScreen && (isQueueVisible || hasContent) }
+    var canToggleQueue: Bool { !isLyricsFullScreen && (isQueueVisible || hasContent || player?.summary.hasQueue == true) }
     var canToggleLyrics: Bool { !isLyricsFullScreen && (isLyricsVisible || hasContent) }
     var canToggleLyricsFullScreen: Bool { isLyricsFullScreen || hasContent }
     private var hasContent: Bool { player?.summary.hasContent == true }

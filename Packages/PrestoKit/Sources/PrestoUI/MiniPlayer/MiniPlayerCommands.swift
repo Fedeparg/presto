@@ -62,7 +62,7 @@ private struct MiniPlayerMenu: View {
             .keyboardShortcut(MiniPlayerCommand.toggle.key, modifiers: MiniPlayerCommand.toggle.modifiers)
         Button(MiniPlayerCommand.swap.title(isOpen: isOpen).text) { perform(.swap) }
             .keyboardShortcut(MiniPlayerCommand.swap.key, modifiers: MiniPlayerCommand.swap.modifiers)
-        // En Música está en Ajustes ▸ Avanzado. Presto aún no tiene ventana de Ajustes.
+        // También está en Ajustes, como en Música. Aquí queda a mano mientras se usa.
         Toggle(L10n.miniPlayerOnTop.text, isOn: $staysOnTop)
     }
 
