@@ -36,6 +36,8 @@ public enum Route: Hashable, Sendable, Codable {
     case station(id: String)
     /// Página «Ver todo» de una fila.
     case shelf(id: String, title: String)
+    /// Todas las playlists de la biblioteca, en rejilla.
+    case libraryPlaylists
 }
 
 /// Lo que suena al pulsar algo que no abre página.

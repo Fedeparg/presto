@@ -76,6 +76,16 @@ enum LibraryMapper {
         return all.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }.prefix(limit).map(\.card)
     }
 
+    /// Todas las playlists en el orden de la barra lateral. Las de una carpeta van donde esté la carpeta.
+    static func cards(_ nodes: [LibraryPlaylistNode]) -> [MediaCard] {
+        nodes.flatMap { node in
+            switch node {
+            case .playlist(let playlist): [card(playlist)]
+            case .folder(_, _, let children): cards(children)
+            }
+        }
+    }
+
     static func sidebar(_ nodes: [LibraryPlaylistNode]) -> [SidebarPlaylist] {
         nodes.map { node in
             switch node {

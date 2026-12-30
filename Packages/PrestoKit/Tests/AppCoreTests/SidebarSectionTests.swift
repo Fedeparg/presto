@@ -26,4 +26,14 @@ import Testing
         #expect(tree[2].artwork == nil)
         #expect(tree[2].children.first?.artwork == tree[0].artwork)
     }
+
+    /// Mientras la biblioteca local no esté completa, la rejilla sale de la API.
+    @Test func allPlaylistsComesFromTheAPIBeforeTheFirstSync() throws {
+        let (content, keys) = try run(try #require(Recipes.recipe(for: .libraryPlaylists) as? ListRecipe<Playlist, PageContent>)) { _ in
+            Sample.data(Sample.page([Sample.playlist("p.1", name: "Una"), Sample.playlist("p.2", name: "Otra")], total: 2))
+        }
+        #expect(keys.count == 1 && keys[0].hasPrefix("/v1/me/library/playlists?"))
+        #expect(content?.cards.map(\.title) == ["Una", "Otra"])
+        #expect(content?.cards.first?.route == .playlist(id: "p.1", library: true))
+    }
 }

@@ -194,6 +194,15 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(relaunched[1].children.map(\.route) == tree[1].children.map(\.route))
     }
 
+    @Test func allPlaylistsIncludesTheOnesInsideFolders() async throws {
+        var content = FakeLibrary.Content.small()
+        content.folders = ["p.playlistsroot": [.playlist("p.3"), .folder("f.1", "Carpeta")], "f.1": [.playlist("p.2"), .playlist("p.1")]]
+        let fixture = try await Fixture(content).synced()
+        let page = try #require(fixture.pages.cachedState(for: .libraryPlaylists)?.content)
+        #expect(page.cards.map(\.title) == ["Vacía", "Larga", "Corta"])
+        #expect(page.cards.map(\.route) == ["p.3", "p.2", "p.1"].map { Route.playlist(id: $0, library: true) })
+    }
+
     @Test func anAlbumWhoseTracksHaveNotArrivedIsAskedToTheAPI() async throws {
         let fixture = try Fixture(api: Self.api)
         // Álbumes guardados; las canciones fallan.

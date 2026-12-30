@@ -13,7 +13,7 @@ struct PageSkeletonView: View {
         switch route {
         case .home, .browse, .radio, .artist(_, library: true), .station: .shelves
         case .artist(_, library: false): .artist
-        case .search, .recentlyAdded, .libraryAlbums, .shelf: .grid(isCircle: false)
+        case .search, .recentlyAdded, .libraryAlbums, .shelf, .libraryPlaylists: .grid(isCircle: false)
         case .libraryArtists: .grid(isCircle: true)
         case .librarySongs: .tracks
         case .album, .playlist: .detail
@@ -183,6 +183,7 @@ extension Route {
         case .libraryAlbums: L10n.albums.text
         case .librarySongs: L10n.songs.text
         case .shelf(_, let title): title
+        case .libraryPlaylists: L10n.allPlaylists.text
         case .album, .playlist, .artist, .station: nil
         }
     }

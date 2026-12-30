@@ -131,6 +131,10 @@ enum PreviewData {
 
     // MARK: Barra lateral
 
+    static func playlistCard(_ index: Int) -> MediaCard {
+        MediaCard(id: "p-\(index)", title: String(titles[index % titles.count].prefix(18)), subtitle: artist(index), artwork: artwork(index), route: .playlist(id: "\(index)", library: true))
+    }
+
     static let playlists: [SidebarPlaylist] = [
         SidebarPlaylist(id: "p0", name: "Favoritas", route: .playlist(id: "20", library: true), artwork: artwork(20)),
         SidebarPlaylist(id: "f1", name: "Trabajo", children: [
@@ -197,4 +201,5 @@ enum PreviewText {
     static let artists = isSpanish ? "Artistas" : "Artists"
     static let albums = isSpanish ? "Álbumes" : "Albums"
     static let songs = isSpanish ? "Canciones" : "Songs"
+    static let allPlaylists = isSpanish ? "Todas las playlists" : "All Playlists"
 }

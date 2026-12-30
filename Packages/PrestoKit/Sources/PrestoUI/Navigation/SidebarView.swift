@@ -18,10 +18,9 @@ struct SidebarView: View {
                 row(.librarySongs, .songs, "music.note")
             }
 
-            if !root.playlists.isEmpty {
-                Section(L10n.playlists.text) {
-                    ForEach(root.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
-                }
+            Section(L10n.playlists.text) {
+                row(.libraryPlaylists, .allPlaylists, "square.grid.3x3")
+                ForEach(root.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
             }
         }
         .listStyle(.sidebar)

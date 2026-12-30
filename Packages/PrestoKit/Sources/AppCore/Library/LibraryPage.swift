@@ -50,6 +50,11 @@ struct LibraryPage: Sendable {
             self.init(requires: [.songs], dependsOn: [.songs], firstLimit: 100) { library, limit in
                 .tracks(title: title, try library.songs(limit: limit).map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) })
             }
+        case .libraryPlaylists:
+            let title = Strings.text("page.allPlaylists")
+            self.init(requires: [.playlists], dependsOn: [.playlists]) { library, _ in
+                .grid(title: title, LibraryMapper.cards(try library.playlistTree()))
+            }
         case .album(let id, library: true):
             // Las canciones llegan después que los álbumes: sin pistas todavía, se piden a la API.
             self.init(requires: [.songs], dependsOn: [.albums, .songs]) { library, _ in

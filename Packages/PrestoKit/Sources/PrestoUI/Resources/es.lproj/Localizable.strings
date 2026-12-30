@@ -8,6 +8,7 @@
 "section.albums" = "Álbumes";
 "section.songs" = "Canciones";
 "section.playlists" = "Playlists";
+"section.allPlaylists" = "Todas las playlists";
 
 "navigation.back" = "Atrás";
 "navigation.forward" = "Adelante";

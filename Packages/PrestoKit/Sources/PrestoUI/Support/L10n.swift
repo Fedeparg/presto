@@ -12,6 +12,7 @@ enum L10n: String, CaseIterable {
     case albums = "section.albums"
     case songs = "section.songs"
     case playlists = "section.playlists"
+    case allPlaylists = "section.allPlaylists"
 
     case back = "navigation.back"
     case forward = "navigation.forward"
