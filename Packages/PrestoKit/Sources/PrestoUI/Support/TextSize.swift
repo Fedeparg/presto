@@ -135,28 +135,17 @@ struct TextSizeMenu: View {
 }
 
 /// ⌘= amplía igual que ⌘+: en muchos teclados el «+» está en la tecla del «=», y sin esto habría que
-/// pulsar también Mayúsculas. Un menú solo admite un atajo por orden.
-@MainActor
-final class TextSizeKey {
-    private var monitor: Any?
+/// pulsar también Mayúsculas. Un menú solo admite un atajo por orden, así que este va en la ventana,
+/// en un botón que no se ve.
+struct TextSizeAlternateKey: View {
+    static let key: KeyEquivalent = "="
 
-    func start() {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard Self.matches(event.charactersIgnoringModifiers, event.modifierFlags) else { return event }
-            MainActor.assumeIsolated { TextSizeCommand.increase.perform() }
-            return nil
-        }
-    }
-
-    func stop() {
-        monitor.map(NSEvent.removeMonitor)
-        monitor = nil
-    }
-
-    /// Solo sin Mayúsculas: en el teclado español, ⇧⌘0 también escribe «=» y es «Tamaño real».
-    nonisolated static func matches(_ characters: String?, _ modifiers: NSEvent.ModifierFlags) -> Bool {
-        characters == "=" && modifiers.intersection([.command, .option, .control, .shift]) == .command
+    var body: some View {
+        Button(TextSizeCommand.increase.title.text) { TextSizeCommand.increase.perform() }
+            .keyboardShortcut(Self.key, modifiers: .command)
+            .opacity(0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

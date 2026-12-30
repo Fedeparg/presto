@@ -35,7 +35,6 @@ final class RootModel {
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
-    @ObservationIgnored private let textSizeKey = TextSizeKey()
     @ObservationIgnored private var queuePaint: Metrics.Interval?
     @ObservationIgnored private var queueUnload: Task<Void, Never>?
 
@@ -179,7 +178,6 @@ final class RootModel {
         guard active == nil else { return }
         UIAutomation.root = self
         keyGuard.start()
-        textSizeKey.start()
         activateCurrentPage()
     }
 
@@ -188,7 +186,6 @@ final class RootModel {
         isLyricsVisible = false
         isLyricsFullScreen = false
         keyGuard.stop()
-        textSizeKey.stop()
         active?.deactivate()
         active = nil
     }
