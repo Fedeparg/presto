@@ -20,20 +20,27 @@ struct PageView: View {
 struct PageStateView: View {
     let page: PageModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         ZStack {
             if let content = page.state.content {
                 PageContentView(content: content, page: page)
                     .onAppear { page.contentAppeared() }
                     .overlay(alignment: .top) {
-                        if page.state.errorMessage != nil { StaleNotice() }
+                        ZStack {
+                            if page.state.errorMessage != nil { StaleNotice().transition(.notice(reduceMotion: reduceMotion)) }
+                        }
+                        .animation(Motion.appear, value: page.state.errorMessage != nil)
                     }
+                    .transition(Motion.fade)
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {
                 PageErrorView(message: message) { page.retry() }
                     .onAppear { page.errorAppeared() }
             } else {
                 PageSkeletonView(route: page.route)
                     .onAppear { page.skeletonAppeared() }
+                    .transition(Motion.fade)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -19,11 +19,11 @@ struct SearchPage: View {
                 // La lista de mientras se escribe está montada desde el principio: así la primera
                 // letra solo crea filas, no la vista entera.
                 SearchTypingView(search: search)
-                    .opacity(search.mode == .typing ? 1 : 0)
+                    .animation(Motion.replace) { $0.opacity(search.mode == .typing ? 1 : 0) }
                     .allowsHitTesting(search.mode == .typing)
                     .accessibilityHidden(search.mode != .typing)
                 PageStateView(page: landing)
-                    .opacity(search.mode == .landing ? 1 : 0)
+                    .animation(Motion.replace) { $0.opacity(search.mode == .landing ? 1 : 0) }
                     .allowsHitTesting(search.mode == .landing)
                     .accessibilityHidden(search.mode != .landing)
                 switch search.mode {

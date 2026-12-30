@@ -136,6 +136,8 @@ struct LibraryCardMenu: ViewModifier {
 struct LibraryDialogs: ViewModifier {
     let root: RootModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func body(content: Content) -> some View {
         @Bindable var editing = root.editing
         content
@@ -150,20 +152,24 @@ struct LibraryDialogs: ViewModifier {
                 Button(L10n.cancel.text, role: .cancel) {}
             }
             .overlay(alignment: .top) {
-                if let notice = editing.notice {
-                    // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
-                    Button { editing.dismissNotice() } label: {
-                        Text(verbatim: notice.message)
-                            .font(.callout)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .background(.regularMaterial, in: .capsule)
-                            .overlay { Capsule().strokeBorder(.separator, lineWidth: 0.5) }
-                            .contentShape(.capsule)
+                ZStack {
+                    if let notice = editing.notice {
+                        // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
+                        Button { editing.dismissNotice() } label: {
+                            Text(verbatim: notice.message)
+                                .font(.callout)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(.regularMaterial, in: .capsule)
+                                .overlay { Capsule().strokeBorder(.separator, lineWidth: 0.5) }
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(12)
+                        .transition(.notice(reduceMotion: reduceMotion))
                     }
-                    .buttonStyle(.plain)
-                    .padding(12)
                 }
+                .animation(Motion.appear, value: editing.notice?.message)
             }
             .task { await editing.follow(root.source.libraryNotices()) }
     }

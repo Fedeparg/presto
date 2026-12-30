@@ -72,6 +72,7 @@ private struct ShelfScroller<Content: View>: View {
 
     @State private var position: ScrollPosition
     @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var edges = Edges(canGoLeft: false, canGoRight: false)
 
     private struct Edges: Equatable { var canGoLeft: Bool; var canGoRight: Bool }
@@ -107,16 +108,20 @@ private struct ShelfScroller<Content: View>: View {
         .onHover { isHovering = $0 }
     }
 
-    @ViewBuilder private func arrow(_ label: L10n, symbol: String, direction: CGFloat, isVisible: Bool) -> some View {
-        if isHovering && isVisible {
-            Button { scroll(direction) } label: {
-                Image(systemName: symbol).font(.largeTitle).frame(height: 44)
+    private func arrow(_ label: L10n, symbol: String, direction: CGFloat, isVisible: Bool) -> some View {
+        ZStack {
+            if isHovering && isVisible {
+                Button { scroll(direction) } label: {
+                    Image(systemName: symbol).font(.largeTitle).frame(height: 44)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.roundedRectangle(radius: 10))
+                .padding(.horizontal, 6)
+                .accessibilityLabel(label.text)
+                .transition(.opacity)
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.roundedRectangle(radius: 10))
-            .padding(.horizontal, 6)
-            .accessibilityLabel(label.text)
         }
+        .animation(Motion.appear, value: isHovering && isVisible)
     }
 
     /// Avanza tantas tarjetas enteras como caben en `PageLayout`.
@@ -125,6 +130,6 @@ private struct ShelfScroller<Content: View>: View {
         let current = page.shelfOffsets[shelf.id] ?? 0
         let visible = max(1, ((page.viewportWidth - margin - PageLayout.peek + spacing) / step).rounded(.down))
         let target = max(0, ((current / step).rounded() + direction * visible) * step)
-        withAnimation(.smooth(duration: 0.35)) { position.scrollTo(x: target) }
+        withAnimation(Motion.scroll(reduceMotion: reduceMotion)) { position.scrollTo(x: target) }
     }
 }

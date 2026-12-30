@@ -41,7 +41,11 @@ public struct RootView: View {
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
-        .overlay { if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root) } }
+        .overlay {
+            ZStack {
+                if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root).transition(Motion.fade) }
+            }
+        }
         .frame(minWidth: 760, minHeight: 480)
         .modifier(LibraryDialogs(root: root))
         .environment(root)
@@ -61,13 +65,16 @@ private struct ContentArea: View {
 
     var body: some View {
         // El ancho hace falta antes de pintar la primera tarjeta, y así se conoce en la primera pasada.
+        let entry = root.navigation.current
         GeometryReader { proxy in
-            let entry = root.navigation.current
             let page = root.page(for: entry)
             let _ = page.viewportWidth = proxy.size.width
             PageView(page: page)
                 .id(entry.id)
                 .environment(\.pageLayout, PageLayout(width: proxy.size.width))
+                // Un fundido y no un desplazamiento: se navega a menudo, y así la página nueva se
+                // ve y se puede usar desde el primer fotograma.
+                .transition(Motion.fade)
         }
     }
 }

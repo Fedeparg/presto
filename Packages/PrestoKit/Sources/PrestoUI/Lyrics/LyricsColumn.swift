@@ -38,6 +38,7 @@ struct LyricsContent: View {
                 LyricsScroller(player: player, root: root, lyrics: lyrics, style: style)
                     // Otra canción empieza con su propio scroll.
                     .id(model.entryID)
+                    .transition(Motion.fade)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -169,13 +170,13 @@ private struct FollowsLyrics: ViewModifier {
     let scroller: ScrollViewProxy
     let anchor: CGFloat
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func body(content: Content) -> some View {
         content.onChange(of: follower.scrollRequest) { _, request in
             guard let request else { return }
             let point = UnitPoint(x: 0, y: anchor)
-            if request.isAnimated, !UIAutomation.disablesAnimations {
-                withAnimation(.smooth(duration: 0.45)) { scroller.scrollTo(request.line, anchor: point) }
-            } else {
+            withAnimation(request.isAnimated ? Motion.scroll(reduceMotion: reduceMotion) : nil) {
                 scroller.scrollTo(request.line, anchor: point)
             }
         }
@@ -216,8 +217,8 @@ private struct LyricRow: View {
             .accessibilityRemoveTraits(canSeek ? [] : .isButton)
             .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
         }
-        // Las estrofas se separan algo más que las líneas. El resaltado cambia sin fundido, para que
-        // la lista solo se repinte en los instantes en que cambia la letra.
+        // Las estrofas se separan algo más que las líneas. Lo que se funde al cambiar de línea es
+        // solo la opacidad: la lista no se vuelve a montar.
         .padding(.top, startsSection ? style.spacing * 0.6 : 0)
     }
 
@@ -231,8 +232,12 @@ private struct LyricRow: View {
             if isActive, follower.lyrics.timing == .word, !part.syllables.isEmpty {
                 SungText(part: part, follower: follower, line: line.index, isBackground: isBackground)
             } else {
-                Text(verbatim: part.text).foregroundStyle(.primary.opacity(isActive ? 1 : LyricsStyle.dimmed))
+                Text(verbatim: part.text)
             }
+        }
+        // Al encenderse una letra por sílabas no hay fundido: ya sale atenuada y se va encendiendo.
+        .animation(isActive && follower.lyrics.timing == .word ? nil : Motion.replace) {
+            $0.opacity(isActive ? 1 : LyricsStyle.dimmed)
         }
         .font(.system(size: size, weight: .bold))
         .fixedSize(horizontal: false, vertical: true)
