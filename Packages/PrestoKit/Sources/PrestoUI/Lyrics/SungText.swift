@@ -18,11 +18,16 @@ struct SungText: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @LyricsEffectsReader private var effects
 
     var body: some View {
         let _ = BodyCount.add("SungText")
-        let look = SungLook(dimmed: LyricsStyle.dimmed(contrast), size: size, isUnderlined: differentiatesWithoutColor || contrast == .increased)
+        let look = SungLook(
+            dimmed: LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency), size: size,
+            isUnderlined: differentiatesWithoutColor || contrast == .increased, isGlowing: effects.isGlowing
+        )
         if reduceMotion {
             SungWords(part: part, follower: follower, line: line, isBackground: isBackground, look: look)
         } else {
@@ -39,7 +44,10 @@ struct SungLook: Hashable {
     /// Lo cantado va además subrayado: con «Diferenciar sin color» y con «Aumentar contraste», que
     /// acerca los dos tonos. No cambia el ancho de las letras, así que la línea no se recoloca.
     var isUnderlined: Bool
+    /// Lo cantado brilla, sobre todo junto al corte. Solo en el barrido.
+    var isGlowing = false
 
+    var glowRadius: CGFloat { isGlowing ? size * LyricsTuning.glowRadius : 0 }
     var softness: CGFloat { size * 0.5 }
 }
 
@@ -157,13 +165,32 @@ struct SungRenderer: TextRenderer {
         set { position = timeline.visible(newValue) }
     }
 
+    /// Sitio para que el brillo se salga del texto sin cortarse.
+    var displayPadding: EdgeInsets {
+        let margin = look.glowRadius * 3
+        return EdgeInsets(top: margin, leading: margin, bottom: margin, trailing: margin)
+    }
+
+    /// Con texto alineado a la derecha, SwiftUI coloca los renglones contando `displayPadding` como
+    /// ancho y los deja corridos (macOS 26 y 27). La caja se ciñe al renglón más largo, así que ese tiene
+    /// que empezar en el borde: si empieza más allá del margen, sobra el margen.
+    static func misplacement(minX: CGFloat, padding: EdgeInsets) -> CGFloat {
+        let extra = padding.leading + padding.trailing
+        return minX >= extra ? extra : 0
+    }
+
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        let padding = displayPadding
+        if padding.leading > 0, let minX = layout.lazy.map({ $0.typographicBounds.rect.minX }).min() {
+            context.translateBy(x: -Self.misplacement(minX: minX, padding: padding), y: 0)
+        }
         let sung = SungLayout(layout, timeline: timeline, softness: look.softness)
         let fronts = sung.fronts(at: position)
         LyricsDrawing.add(sung, fronts: fronts)
         for (index, line) in layout.enumerated() {
             let spans = sung.spans.filter { $0.line == index }
             let fills = spans.map { sung.fill(of: $0, front: fronts[$0.word]) }
+            if look.isGlowing, fills.contains(where: { $0 != .pending }) { glow(line, spans, fronts: fronts, layout: sung, in: context) }
             // Un renglón entero en el mismo estado se pinta sin máscara.
             if !fills.contains(.partial), Set(fills).count <= 1 {
                 var plain = context
@@ -186,6 +213,45 @@ struct SungRenderer: TextRenderer {
                 masked.draw(line)
             }
             if look.isUnderlined { underline(line, spans, fronts: fronts, in: context) }
+        }
+    }
+
+    /// Una copia desenfocada de lo cantado, por debajo: fuerte junto al corte y suave en lo de antes.
+    /// Depende solo de la posición, así que en pausa se queda como esté.
+    private func glow(_ line: Text.Layout.Line, _ spans: [SungLayout.Span], fronts: [CGFloat], layout: SungLayout, in context: GraphicsContext) {
+        // Distancia de cada palabra al corte, contando las que hay en medio.
+        var travelled: [CGFloat] = []
+        var total: CGFloat = 0
+        for front in fronts {
+            travelled.append(total)
+            total += front
+        }
+        var halo = context
+        halo.addFilter(.blur(radius: look.glowRadius))
+        halo.drawLayer { layer in
+            layer.clipToLayer { mask in
+                for span in spans where fronts[span.word] > span.lower {
+                    let width = layout.wordWidths[span.word], front = fronts[span.word]
+                    /// Fuerza en un punto de la palabra, contando lo que el corte lo ha dejado atrás.
+                    func strength(_ distance: CGFloat) -> Double {
+                        let behind = max(0, total - travelled[span.word] - distance) / (look.size * LyricsTuning.glowTrail)
+                        return LyricsTuning.glowBehind + (LyricsTuning.glowAtCut - LyricsTuning.glowBehind) * Double(max(0, 1 - behind))
+                    }
+                    let end = min(front, span.upper)
+                    guard end > span.lower else { continue }
+                    let edge = max(span.lower, end - (front < width + look.softness ? look.softness : 0))
+                    let length = span.upper - span.lower
+                    let stops = [
+                        Gradient.Stop(color: .white.opacity(strength(span.lower)), location: 0),
+                        Gradient.Stop(color: .white.opacity(strength(edge)), location: (edge - span.lower) / length),
+                        Gradient.Stop(color: front < width + look.softness ? .clear : .white.opacity(strength(end)), location: (end - span.lower) / length),
+                    ]
+                    mask.fill(Path(area(of: span, in: line, width: width)), with: .linearGradient(
+                        Gradient(stops: stops), startPoint: CGPoint(x: span.x(at: span.lower), y: 0), endPoint: CGPoint(x: span.x(at: span.upper), y: 0)
+                    ))
+                }
+            }
+            layer.draw(line)
         }
     }
 

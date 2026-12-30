@@ -30,13 +30,14 @@ struct SungTextRenderingTests {
         }
     }
 
-    private func picture(_ pieces: [(String, Range<Int>)], at position: Int, width: CGFloat? = nil, name: String, _ change: @escaping (inout EnvironmentValues) -> Void = { _ in }) throws -> Picture {
+    private func picture(_ pieces: [(String, Range<Int>)], at position: Int, width: CGFloat? = nil, name: String, alignment: TextAlignment = .leading, _ change: @escaping (inout EnvironmentValues) -> Void = { _ in }) throws -> Picture {
         let lyrics = timedLyrics(pieces)
         let follower = LyricsFollower(lyrics: lyrics, clock: PlaybackClock(position: Double(position) / 1000, date: epoch, duration: 200, isRunning: false), now: { epoch })
         let view = SungText(part: lyrics.lines[0].main, follower: follower, line: 0, isBackground: false, size: Self.size)
             .font(.system(size: Self.size, weight: .bold))
+            .multilineTextAlignment(alignment)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: width, alignment: .leading)
+            .frame(width: width, alignment: alignment == .trailing ? .trailing : .leading)
             .padding(10)
             .background(.black)
             .environment(\.colorScheme, .dark)
@@ -93,11 +94,42 @@ struct SungTextRenderingTests {
     @Test("El texto ocupa lo mismo apagado, a medias y encendido")
     func layoutIsStable() throws {
         let line = [("can", 0..<200), ("tar ", 200..<1000), ("sol ", 1000..<1500)]
-        let pictures = try [0, 600, 1500].map { try picture(line, at: $0, name: "tamaño") }
+        // Sin brillo, que se sale del texto y taparía lo que se mide.
+        let pictures = try [0, 600, 1500].map { try picture(line, at: $0, name: "tamaño") { $0._accessibilityReduceTransparency = true } }
         #expect(Set(pictures.map(\.width)).count == 1 && Set(pictures.map(\.height)).count == 1)
         let left = pictures.map { $0.columns(above: 30).first! }, right = pictures.map { $0.columns(above: 30).last! }
         // El suavizado de los bordes se nota un píxel más en lo encendido.
         #expect(left.max()! - left.min()! <= 1 && right.max()! - right.min()! <= 1, "\(left) \(right)")
+    }
+
+    @Test("El sitio que se deja para el brillo no mueve el texto, tampoco alineado a la derecha")
+    func glowKeepsPlace() throws {
+        let line = (0..<5).map { ("mmmm ", $0 * 200..<$0 * 200 + 200) }
+        for alignment in [TextAlignment.leading, .trailing] {
+            // Sin empezar no brilla nada. Con «Reducir transparencia» no se deja sitio.
+            let edges = try [false, true].map { reducesTransparency in
+                let picture = try picture(line, at: 0, width: 330, name: "sitio-\(alignment)-\(reducesTransparency)", alignment: alignment) {
+                    $0._accessibilityReduceTransparency = reducesTransparency
+                }
+                return [picture.columns(above: 40).first!, picture.columns(above: 40).last!]
+            }
+            #expect(zip(edges[0], edges[1]).allSatisfy { abs($0 - $1) <= 1 }, "\(edges)")
+        }
+        let padding = EdgeInsets(top: 0, leading: 15, bottom: 0, trailing: 15)
+        #expect(SungRenderer.misplacement(minX: 30.6, padding: padding) == 30)
+        #expect(SungRenderer.misplacement(minX: 0.6, padding: padding) == 0)
+    }
+
+    @Test("Lo cantado brilla por fuera de las letras; con «Aumentar contraste» o «Reducir transparencia», no")
+    func glows() throws {
+        let line = [("mmmm ", 0..<500), ("mmmm ", 500..<1000)]
+        // Puntos apagados pero no negros alrededor del texto: el halo.
+        func halo(_ position: Int, _ change: @escaping (inout EnvironmentValues) -> Void) throws -> Int {
+            try picture(line, at: position, name: "brillo", change).pixels.count { (6..<60).contains($0) }
+        }
+        let plain = try halo(500) { $0._accessibilityReduceTransparency = true }
+        #expect(try halo(500) { _ in } > plain * 2)
+        #expect(try halo(500) { $0._colorSchemeContrast = .increased } < plain * 2)
     }
 
     @Test("El texto que se anima cabe en el hueco del que manda sin partirse por otro sitio")
