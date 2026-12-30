@@ -58,9 +58,7 @@ struct LibraryPage: Sendable {
                 let tracks = try library.tracks(ofAlbum: id)
                 guard !tracks.isEmpty else { return nil }
                 let artists = try Set(tracks.compactMap(\.artistID)).sorted().compactMap { try library.artist(id: $0) }
-                let names = LibraryMapper.names(in: album.artist)
-                let known = names.count > 1 ? try library.artists(named: names) : []
-                return LibraryMapper.album(album, artists: LibraryMapper.artists(of: album, among: artists, known: known), notes: try library.notes(ofAlbum: id), tracks: tracks)
+                return LibraryMapper.album(album, artists: try LibraryMapper.artists(signing: album.artist, among: artists, in: library), notes: try library.notes(ofAlbum: id), tracks: tracks)
             }
         case .playlist(let id, library: true):
             self.init(requires: [], dependsOn: [.playlists, .playlist(id: id)], firstLimit: 100, playlistID: id) { library, limit in

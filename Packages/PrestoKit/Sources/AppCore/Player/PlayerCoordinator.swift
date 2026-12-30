@@ -129,6 +129,24 @@ public final class PlayerCoordinator {
         }
     }
 
+    /// Lo mismo con todas las canciones de una página. Devuelve `false` si no hay ninguna que se
+    /// pueda reproducir.
+    @discardableResult
+    func enqueueAll(in content: PageContent?, next: Bool) -> Bool {
+        let tracks = PlayableMapper.tracks(in: content)
+        guard !tracks.isEmpty else { return false }
+        let page = PlayableMapper.rows(in: content)
+        guard let engine, !engine.queue.isEmpty else {
+            start(title: page.title, rows: page.rows) { $0.play(tracks) }
+            return true
+        }
+        explicit.formUnion(page.rows.lazy.filter(\.isExplicit).map(\.id))
+        run { engine in
+            if next { engine.playNext(tracks) } else { engine.append(tracks) }
+        }
+        return true
+    }
+
     /// La barra enseña ya la tarjeta pulsada, cargando, mientras se piden sus canciones.
     func showLoading(_ card: MediaCard) {
         _ = activeEngine()

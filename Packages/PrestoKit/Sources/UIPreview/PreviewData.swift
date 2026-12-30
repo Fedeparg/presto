@@ -65,11 +65,14 @@ enum PreviewData {
 
     // MARK: Canciones
 
-    static func track(_ index: Int, number: Int? = nil, artist: String? = nil, hasArtwork: Bool = true) -> TrackRow {
+    static func track(_ index: Int, number: Int? = nil, artist: String? = nil, artists: [Int]? = nil, album: String? = nil, hasArtwork: Bool = true) -> TrackRow {
         TrackRow(
             id: "track-\(index)", number: number, title: title(index + 3), artist: artist ?? self.artist(index), album: title(index / 9),
             durationMs: index % 97 == 50 ? 4_329_000 : 121_000 + (index * 37_123) % 240_000,
-            artwork: hasArtwork ? artwork(index / 9) : nil, isExplicit: index % 6 == 1, isPlayable: index % 17 != 11
+            artwork: hasArtwork ? artwork(index / 9) : nil, isExplicit: index % 6 == 1, isPlayable: index % 17 != 11,
+            // De una de cada siete no se sabe hasta que se pregunta (ver `PreviewSource.findLinks`).
+            albumRoute: index % 7 == 3 && album == nil ? nil : .album(id: album ?? "\(index / 9)", library: false),
+            artists: index % 7 == 3 && album == nil ? [] : (artists ?? [index]).map { ArtistLink(name: self.artist($0), route: .artist(id: "\($0)", library: false)) }
         )
     }
 
@@ -80,7 +83,7 @@ enum PreviewData {
         let index = Int(id) ?? 0
         let artists = index % 10 == 9 ? [index, index + 1] : [index]
         let signature = artists.map(artist).joined(separator: " y ")
-        let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), hasArtwork: false) }
+        let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), artists: $0 == 4 ? [index, index + 1] : [index], album: id, hasArtwork: false) }
         return .detail(
             DetailHeader(title: title(index), subtitle: signature, artists: artists.map { ArtistLink(name: artist($0), route: .artist(id: "\($0)", library: false)) }, caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados"),
             tracks: tracks,

@@ -78,53 +78,14 @@ extension MediaCard {
     }
 }
 
-/// Entradas de edición de un menú contextual. No pinta nada si no hay ninguna que ofrecer.
-struct LibraryMenuItems: View {
-    let target: LibraryTarget
-    let root: RootModel
-
-    var body: some View {
-        if let menu = root.source.libraryMenu(for: target) {
-            switch menu.membership {
-            case .canAdd:
-                Button(L10n.addToLibrary.text) { root.source.editLibrary(.addToLibrary, on: target) }
-            case .canRemove:
-                Button(menu.isOwnPlaylist ? L10n.deletePlaylist.text : L10n.removeFromLibrary.text, role: .destructive) {
-                    root.editing.ask(.remove(target, name: target.name, isOwnPlaylist: menu.isOwnPlaylist))
-                }
-            case nil:
-                EmptyView()
-            }
-            if let isFavorite = menu.isFavorite {
-                Toggle(L10n.favorite.text, isOn: Binding { isFavorite } set: { root.source.editLibrary(.setFavorite($0), on: target) })
-            }
-            if let playlists = menu.playlists {
-                Menu(L10n.addToPlaylist.text) {
-                    Button(L10n.newPlaylist.text) { root.editing.ask(.newPlaylist(target)) }
-                    if !playlists.isEmpty { Divider() }
-                    ForEach(playlists) { playlist in
-                        Button(playlist.name) { root.source.editLibrary(.addToPlaylist(id: playlist.id), on: target) }
-                    }
-                }
-            }
-            if menu.canRemoveFromPlaylist {
-                Button(L10n.removeFromPlaylist.text) { root.source.editLibrary(.removeFromPlaylist, on: target) }
-            }
-            if menu.canRename {
-                Button(L10n.renamePlaylist.text) { root.editing.ask(.rename(target, current: target.name)) }
-            }
-        }
-    }
-}
-
-/// Menú contextual de una tarjeta. Sin edición no hay menú.
+/// Menú contextual de una tarjeta de canción, álbum o playlist.
 struct LibraryCardMenu: ViewModifier {
     let card: MediaCard
 
     @Environment(RootModel.self) private var root
 
     func body(content: Content) -> some View {
-        if root.source.canEditLibrary, card.isLibraryEditable {
+        if card.isLibraryEditable {
             content.contextMenu { LibraryMenuItems(target: .card(card), root: root) }
         } else {
             content

@@ -1,0 +1,89 @@
+import Foundation
+import MusicAPI
+import PrestoUI
+import Store
+import Testing
+@testable import AppCore
+@testable import Engine
+@testable import EngineTestSupport
+
+/// Adónde se puede ir desde una canción o un álbum: lo que ya se sabe, sin red, y lo que se pregunta.
+@MainActor
+@Suite("Ir al álbum y al artista")
+struct MusicLinksTests {
+    let store = LocalStore.inMemory()
+    let stub: StubServer
+    let source: LivePageSource
+
+    init() async throws {
+        stub = StubServer { url, _ in
+            switch url.path {
+            case "/v1/catalog/es/songs/900":
+                .init(body: Data(#"{"data":[{"id":"900","type":"songs","attributes":{"name":"Faro"},"relationships":{"albums":{"data":[{"id":"70","type":"albums","attributes":{"name":"Disco"}}]},"artists":{"data":[{"id":"1","type":"artists","attributes":{"name":"Ana"}},{"id":"2","type":"artists","attributes":{"name":"Eva"}}]}}}]}"#.utf8))
+            case "/v1/catalog/es/albums/70":
+                .init(body: Data(#"{"data":[{"id":"70","type":"albums","attributes":{"name":"Disco"},"relationships":{"artists":{"data":[{"id":"1","type":"artists","attributes":{"name":"Ana"}}]}}}]}"#.utf8))
+            default: .offline
+            }
+        }
+        try store.state.set(APIContext(storefront: "es", language: "es-ES"), for: .apiContext)
+        try await store.library.write { library in
+            _ = try library.save([LibraryArtistRecord(id: "r.1", name: "Ana", catalogID: "1"), LibraryArtistRecord(id: "r.2", name: "Eva", catalogID: "2")])
+            _ = try library.save([
+                LibrarySongRecord(id: "i.1", title: "Dúo", artist: "Ana y Eva", album: "Disco", albumID: "l.1", artistIDs: ["r.1", "r.2"], catalogID: "11"),
+                LibrarySongRecord(id: "a.900", isInLibrary: false, title: "Faro", artist: "Ana & Eva", album: "Disco", catalogID: "900"),
+                LibrarySongRecord(id: "i.3", title: "Subida", artist: "Nadie"),
+            ])
+        }
+        let access = makeAccess(stub, store: store)
+        source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+    }
+
+    private func target(_ id: String) -> LibraryTarget { .track(TrackRow(id: id, title: "", artist: "Ana y Eva"), route: .librarySongs) }
+    private let ana = ArtistLink(name: "Ana", route: .artist(id: "1", library: false)), eva = ArtistLink(name: "Eva", route: .artist(id: "2", library: false))
+
+    @Test func lasDeLaBibliotecaSinRed() {
+        let links = source.links(of: target("i.1"))
+        #expect(links == MusicLinks(album: .album(id: "l.1", library: true), artists: [ana, eva], address: URL(string: "https://music.apple.com/es/song/11")))
+        #expect(source.links(of: target("i.3")) == MusicLinks(), "subida por el usuario: no hay adónde ir ni qué preguntar")
+        #expect(stub.received.isEmpty)
+    }
+
+    @Test func loQueFaltaSePreguntaUnaVez() async throws {
+        let song = target("a.900")
+        #expect(source.links(of: song) == MusicLinks(address: URL(string: "https://music.apple.com/es/song/900"), canFindMore: true))
+        let links = try #require(await source.findLinks(of: song))
+        #expect(links.album == .album(id: "70", library: false) && links.artists == [ana, eva] && !links.canFindMore)
+        #expect(source.links(of: song) == links, "y ya se recuerda")
+        #expect(stub.received.count == 1)
+
+        let album = LibraryTarget.card(MediaCard(id: "70", title: "Disco", route: .album(id: "70", library: false)))
+        #expect(source.links(of: album).canFindMore)
+        #expect(await source.findLinks(of: album)?.artists == [ana])
+        #expect(source.links(of: .card(MediaCard(id: "pl.x", title: "", route: .playlist(id: "pl.x", library: false)))) == MusicLinks(address: URL(string: "https://music.apple.com/es/playlist/pl.x")))
+    }
+
+    @Test func siFallaAvisaYNoVaANingúnSitio() async {
+        var notices = source.libraryNotices().makeAsyncIterator()
+        #expect(await source.findLinks(of: target("12345")) == nil)
+        #expect(await notices.next()?.message == Strings.text("error.offline"))
+    }
+
+    /// Con los artistas en la página no hay nada que preguntar.
+    @Test func lasDelCatálogoLoTraenDeLaPágina() throws {
+        let json = #"{"id":"900","type":"songs","attributes":{"name":"Faro","artistName":"Ana & Eva","albumName":"Disco","url":"https://music.apple.com/es/album/faro/70?i=900","playParams":{"id":"900","kind":"song"}},"relationships":{"artists":{"data":[{"id":"1","type":"artists","attributes":{"name":"Ana"}},{"id":"2","type":"artists","attributes":{"name":"Eva"}}]}}}"#
+        let row = try #require(DisplayMapper.track(try JSONDecoder().decode(Resource.self, from: Data(json.utf8)), showsArtwork: false, showsNumber: false))
+        #expect(row.albumRoute == .album(id: "70", library: false) && row.artists == [ana, eva])
+        #expect(!source.links(of: .track(row, route: .home)).canFindMore)
+    }
+
+    @Test func seAñadeUnÁlbumEnteroALaCola() {
+        let rows = ["11", "12"].map { TrackRow(id: $0, title: $0, artist: "Ana") }
+        let player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: FakeBackend()) }
+        player.playAll(in: .tracks(title: "", [TrackRow(id: "1", title: "1", artist: ""), TrackRow(id: "2", title: "2", artist: "")]), shuffled: false, routeName: "")
+        #expect(player.enqueueAll(in: .tracks(title: "", rows), next: true))
+        #expect(player.bar.queue.upcoming.map(\.title) == ["11", "12", "2"])
+        #expect(player.enqueueAll(in: .tracks(title: "", rows), next: false))
+        #expect(player.bar.queue.upcoming.map(\.title) == ["11", "12", "2", "11", "12"])
+        #expect(!player.enqueueAll(in: nil, next: true))
+    }
+}

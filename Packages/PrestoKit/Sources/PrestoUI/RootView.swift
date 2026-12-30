@@ -123,6 +123,7 @@ public struct PrestoCommands: Commands {
                 .disabled(root == nil)
         }
         CommandMenu(L10n.controlsMenu.text) { PlayerMenu(player: root?.player) }
+        CommandMenu(L10n.songMenu.text) { SongMenu(root: root) }
         CommandGroup(after: .sidebar) {
             Button(L10n.debugPanel.text) { root?.isDebugPanelVisible.toggle() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])

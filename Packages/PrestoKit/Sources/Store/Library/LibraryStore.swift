@@ -107,6 +107,14 @@ public final class LibraryStore: Sendable {
         }
     }
 
+    /// Los de una canción, el principal primero.
+    public func artists(ofSong id: String) throws -> [LibraryArtist] {
+        try read("library.songArtists") { db in
+            let main = try Self.artists(db, "WHERE id = (SELECT artistID FROM librarySong WHERE id = ?)", [id])
+            return main + (try Self.artists(db, "WHERE id IN (SELECT artistID FROM librarySongExtraArtist WHERE songKey = (SELECT key FROM librarySong WHERE id = ?)) ORDER BY key", [id]))
+        }
+    }
+
     // MARK: - Playlists
 
     public func playlist(id: String) throws -> LibraryPlaylist? {

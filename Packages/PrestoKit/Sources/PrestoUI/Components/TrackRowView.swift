@@ -74,27 +74,28 @@ struct TrackRowView: View {
             if style.leading != .nothing {
                 TrackLeadingCell(track: track, index: index, leading: style.leading, width: style.leadingWidth, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
             }
-            Group {
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 5) {
-                        Text(verbatim: track.title)
-                        if track.isExplicit { ExplicitBadge() }
-                    }
-                    if style.artistBelow, track.artist != style.impliedArtist {
-                        Text(verbatim: track.artist).font(.subheadline).foregroundStyle(secondary(isSelected))
-                    }
+            // Los nombres solo son enlaces en la fila señalada: las demás no pagan por ello.
+            let isActive = isSelected || isHovering || UIAutomation.simulatesHover
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(verbatim: track.title)
+                    if track.isExplicit { ExplicitBadge() }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if style.artistColumn { column(track.artist, isSelected) }
-                if style.albumColumn { column(track.album ?? "", isSelected) }
-                // El hueco de «…», que va encima: la duración no se mueve al aparecer.
-                Color.clear.frame(width: TrackColumns.more, height: 1)
-                Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
-                    .monospacedDigit()
-                    .foregroundStyle(secondary(isSelected))
-                    .frame(width: style.timeWidth, alignment: .trailing)
+                .allowsHitTesting(false)
+                if style.artistBelow, track.artist != style.impliedArtist {
+                    TrackArtistName(track: track, route: page.route, isActive: isActive).font(.subheadline).foregroundStyle(secondary(isSelected))
+                }
             }
-            .allowsHitTesting(false)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if style.artistColumn { column(TrackArtistName(track: track, route: page.route, isActive: isActive), isSelected) }
+            if style.albumColumn { column(TrackAlbumName(track: track, route: page.route, isActive: isActive), isSelected) }
+            // El hueco de «…», que va encima: la duración no se mueve al aparecer.
+            Color.clear.frame(width: TrackColumns.more, height: 1)
+            Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
+                .monospacedDigit()
+                .foregroundStyle(secondary(isSelected))
+                .frame(width: style.timeWidth, alignment: .trailing)
+                .allowsHitTesting(false)
         }
         .font(.body)
         .lineLimit(1)
@@ -142,8 +143,8 @@ struct TrackRowView: View {
         isSelected ? AnyShapeStyle(.white.opacity(contrast == .increased ? 1 : 0.85)) : AnyShapeStyle(.secondary)
     }
 
-    private func column(_ text: String, _ isSelected: Bool) -> some View {
-        Text(verbatim: text).foregroundStyle(secondary(isSelected)).frame(maxWidth: .infinity, alignment: .leading)
+    private func column(_ text: some View, _ isSelected: Bool) -> some View {
+        text.foregroundStyle(secondary(isSelected)).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -257,17 +258,7 @@ struct TrackMenu: View {
     let root: RootModel
 
     var body: some View {
-        Group {
-            Button(L10n.play.text) { root.play(track, in: route) }
-            Divider()
-            Button(L10n.playNext.text) { root.source.playNext(track, in: route) }
-            Button(L10n.playLast.text) { root.source.playLast(track, in: route) }
-        }
-        .disabled(!track.isPlayable)
-        if root.source.canEditLibrary {
-            Divider()
-            LibraryMenuItems(target: .track(track, route: route), root: root)
-        }
+        LibraryMenuItems(target: .track(track, route: route), root: root)
     }
 }
 

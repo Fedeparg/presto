@@ -108,6 +108,28 @@ final class PreviewSource: PageSource {
     func playNext(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: true) }
     func playLast(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: false) }
 
+    func enqueue(_ card: MediaCard, next: Bool) {
+        guard let route = card.route else { return }
+        let (tracks, header) = playable(in: route)
+        for track in next ? tracks.reversed() : tracks { player.enqueue(track, artwork: header?.artwork, next: next) }
+    }
+
+    func links(of target: LibraryTarget) -> MusicLinks {
+        let address = URL(string: "https://music.apple.com/es/")
+        switch target {
+        case .track(let track, _): return MusicLinks(album: track.albumRoute, artists: track.artists, address: address, canFindMore: track.albumRoute == nil)
+        case .card(let card):
+            if case .track(let track) = card.playable { return links(of: .track(track, route: .home)) }
+            if case .album = card.route { return MusicLinks(address: address, canFindMore: true) }
+            return MusicLinks(address: address)
+        }
+    }
+
+    func findLinks(of target: LibraryTarget) async -> MusicLinks? {
+        try? await Task.sleep(for: .milliseconds(200))
+        return MusicLinks(album: .album(id: "7", library: false), artists: [ArtistLink(name: PreviewData.artist(7), route: .artist(id: "7", library: false))])
+    }
+
     private func playable(in route: Route) -> (tracks: [TrackRow], header: DetailHeader?) {
         switch cache[route] ?? content(for: route) {
         case .tracks(_, let tracks): (tracks.filter(\.isPlayable), nil)

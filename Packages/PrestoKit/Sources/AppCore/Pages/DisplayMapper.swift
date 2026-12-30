@@ -54,12 +54,24 @@ enum DisplayMapper {
         switch resource {
         case .song(let song):
             guard !song.isReference else { return nil }
-            return TrackRow(id: song.id, number: showsNumber ? song.trackNumber : nil, title: song.name, artist: song.artistName, album: song.albumName, durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.contentRating == .explicit, isPlayable: song.playParams != nil)
+            return TrackRow(id: song.id, number: showsNumber ? song.trackNumber : nil, title: song.name, artist: song.artistName, album: song.albumName, durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.contentRating == .explicit, isPlayable: song.playParams != nil, albumRoute: albumRoute(of: song), artists: links(song.artists))
         case .musicVideo(let video):
-            return TrackRow(id: video.id, number: showsNumber ? video.trackNumber : nil, title: video.name, artist: video.artistName, album: video.albumName, durationMs: video.durationInMillis, artwork: showsArtwork ? artwork(video.artwork) : nil, isExplicit: video.contentRating == .explicit, isPlayable: video.playParams != nil)
+            return TrackRow(id: video.id, number: showsNumber ? video.trackNumber : nil, title: video.name, artist: video.artistName, album: video.albumName, durationMs: video.durationInMillis, artwork: showsArtwork ? artwork(video.artwork) : nil, isExplicit: video.contentRating == .explicit, isPlayable: video.playParams != nil, artists: links(video.artists))
         default:
             return nil
         }
+    }
+
+    /// El álbum de una canción del catálogo. No hace falta pedirlo: está en su dirección,
+    /// `…/album/berghain/1848167516?i=1848167528`.
+    private static func albumRoute(of song: Song) -> Route? {
+        guard !song.type.isLibrary, let url = song.url.flatMap(URL.init(string:)), url.pathComponents.contains("album") else { return nil }
+        let id = url.lastPathComponent
+        return !id.isEmpty && id.allSatisfy { $0.isASCII && $0.isNumber } ? .album(id: id, library: false) : nil
+    }
+
+    static func links(_ artists: Page<Artist>?) -> [ArtistLink] {
+        (artists?.data ?? []).filter { !$0.isReference }.map { ArtistLink(name: $0.name, route: .artist(id: $0.id, library: $0.type.isLibrary)) }
     }
 
     // MARK: Páginas

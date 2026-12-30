@@ -113,8 +113,11 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     public var artwork: ArtworkSpec?
     public var isExplicit: Bool
     public var isPlayable: Bool
+    /// Su álbum y sus artistas, si llegaron con ella. Lo que falte lo sabe `PageSource.links`.
+    public var albumRoute: Route?
+    public var artists: [ArtistLink]
 
-    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true) {
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = []) {
         self.id = id
         self.number = number
         self.title = title
@@ -124,6 +127,8 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.artwork = artwork
         self.isExplicit = isExplicit
         self.isPlayable = isPlayable
+        self.albumRoute = albumRoute
+        self.artists = artists
     }
 }
 
@@ -299,11 +304,20 @@ public protocol PageSource: AnyObject {
     func playNext(_ track: TrackRow, in route: Route)
     /// Pone la canción al final de la cola.
     func playLast(_ track: TrackRow, in route: Route)
+    /// Lo mismo con todas las canciones de un álbum o una playlist: después de la que suena
+    /// (`next`) o al final de la cola.
+    func enqueue(_ card: MediaCard, next: Bool)
     /// El ratón está sobre una canción: conviene dejarla lista por si se pulsa. No cambia lo que
     /// suena ni la cola que se ve.
     func prepare(_ track: TrackRow, in route: Route)
     /// El ratón ha salido de esa canción.
     func cancelPreparation(of track: TrackRow)
+
+    /// Adónde se puede ir desde esto, con lo que ya se sabe. Se pregunta al abrir un menú o al pasar
+    /// el ratón: no puede tocar la red.
+    func links(of target: LibraryTarget) -> MusicLinks
+    /// Lo mismo, preguntándole a Apple lo que falte. Si no se puede, avisa y devuelve `nil`.
+    func findLinks(of target: LibraryTarget) async -> MusicLinks?
 
     // Edición de la biblioteca. Ver `LibraryEditing.swift`.
 
@@ -334,6 +348,12 @@ extension PageSource {
     public func play(_ card: MediaCard, orElse others: [MediaCard]) { play(card) }
     public func playNext(_ track: TrackRow, in route: Route) {}
     public func playLast(_ track: TrackRow, in route: Route) {}
+    public func enqueue(_ card: MediaCard, next: Bool) {}
+    public func links(of target: LibraryTarget) -> MusicLinks {
+        guard case .track(let track, _) = target else { return MusicLinks() }
+        return MusicLinks(album: track.albumRoute, artists: track.artists)
+    }
+    public func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
     public var canEditLibrary: Bool { false }
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}

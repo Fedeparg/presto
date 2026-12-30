@@ -149,7 +149,7 @@ import Testing
             id: "l.1", title: "Disco", artist: signature, artwork: nil, isExplicit: false, trackCount: nil, genre: nil, releaseDate: nil,
             dateAdded: nil, catalogID: nil, playParameters: nil
         )
-        return LibraryMapper.artists(of: album, among: artists(among), known: artists(known)).map(\.name)
+        return LibraryMapper.artists(signing: album.artist, among: artists(among), known: artists(known)).map(\.name)
     }
 
     @Test func quiénFirmaUnÁlbumDeLaBiblioteca() {

@@ -25,6 +25,10 @@ private enum FieldSet {
         "fields[music-videos]": "artistName,artwork,contentRating,durationInMillis,name,playParams,url",
     ]
 
+    /// Quién firma cada canción de la página, para que su nombre lleve al artista. Son unos 2 kB más,
+    /// ya comprimidos.
+    static let trackArtists = ["include[songs]": "artists", "include[music-videos]": "artists"]
+
     /// Tarjetas de páginas editoriales, que además llevan vídeos subidos por artistas.
     static let editorialCards = cards.merging(["fields[uploaded-videos]": "artistName,artwork,name"]) { $1 }
 
@@ -255,7 +259,13 @@ extension APIRequest where Response == Page<Album> {
         // Un álbum puede llevar vídeos entre sus pistas.
         for type in ["fields[songs]", "fields[music-videos]"] { fields[type, default: ""] += ",trackNumber,discNumber" }
         fields["fields[artists]"] = "name,url"
+        fields.merge(FieldSet.trackArtists) { $1 }
         return Self(path: APIPath.catalog("albums", id), parameters: merge(web, withoutExtras, fields, query(["include": "tracks,artists", "views": list(views)])))
+    }
+
+    /// Los artistas de un álbum, y nada más.
+    public static func catalogAlbumLinks(id: String) -> Self {
+        Self(path: APIPath.catalog("albums", id), parameters: ["include": "artists", "fields[albums]": "name", "fields[artists]": "name"])
     }
 
     /// Todos los álbumes de un artista del catálogo.
@@ -269,6 +279,11 @@ extension APIRequest where Response == Page<Album> {
 extension APIRequest where Response == Page<Song> {
     public static func librarySongs(limit: Int? = nil, offset: Int? = nil, include: [String] = []) -> Self {
         Self(path: APIPath.library("songs"), parameters: page(limit: limit, offset: offset, include: include))
+    }
+
+    /// El álbum y los artistas de una canción, y nada más: adónde se puede ir desde ella.
+    public static func catalogSongLinks(id: String) -> Self {
+        Self(path: APIPath.catalog("songs", id), parameters: ["include": "albums,artists", "fields[songs]": "name", "fields[albums]": "name", "fields[artists]": "name"])
     }
 
     public static func catalogSong(id: String, include: [String] = ["albums", "artists"]) -> Self {
@@ -312,7 +327,7 @@ extension APIRequest where Response == Page<Artist> {
         var fields = FieldSet.cards
         // Lo que se dice del lanzamiento destacado y el año de cada canción.
         for (type, extra) in [("albums", ",trackCount"), ("playlists", ",description"), ("songs", ",releaseDate")] { fields["fields[\(type)]", default: ""] += extra }
-        return Self(path: APIPath.catalog("artists", id), parameters: merge(web, withoutExtras, fields, own))
+        return Self(path: APIPath.catalog("artists", id), parameters: merge(web, withoutExtras, fields.merging(FieldSet.trackArtists) { $1 }, own))
     }
 
     /// Artista del catálogo que corresponde a uno de la biblioteca.
@@ -346,7 +361,7 @@ extension APIRequest where Response == Page<Playlist> {
             "fields[playlists]": "artwork,curatorName,name,playParams,url,lastModifiedDate,description,trackCount,playlistType",
             "fields[artists]": FieldSet.artistTile,
         ])
-        return Self(path: APIPath.catalog("playlists", id), parameters: merge(web, withoutExtras, FieldSet.cards, own))
+        return Self(path: APIPath.catalog("playlists", id), parameters: merge(web, withoutExtras, FieldSet.cards, FieldSet.trackArtists, own))
     }
 }
 
@@ -382,7 +397,7 @@ extension APIRequest where Response == SearchResults {
         limit: Int = 10
     ) -> Self {
         let own = query(["term": term, "types": list(types), "limit": String(limit), "with": "topResults", "fields[artists]": FieldSet.artistTile])
-        return Self(path: APIPath.catalog("search"), parameters: merge(web, withoutExtras, FieldSet.cards, own))
+        return Self(path: APIPath.catalog("search"), parameters: merge(web, withoutExtras, FieldSet.cards, FieldSet.trackArtists, own))
     }
 
     /// Página siguiente de una sola sección de los resultados, o `nil` si no hay más. La respuesta

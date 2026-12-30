@@ -90,6 +90,105 @@ public final class LivePageSource: PageSource {
         player?.enqueue(track, in: cachedState(for: route)?.content, next: false)
     }
 
+    /// Pone en la cola un álbum o una playlist. Sus canciones se esperan todas: a medias, faltarían.
+    public func enqueue(_ card: MediaCard, next: Bool) {
+        guard let player, let route = card.route else { return }
+        if let state = cachedState(for: route), !state.isRefreshing, player.enqueueAll(in: state.content, next: next) { return }
+        Task { [weak self] in
+            guard let self else { return }
+            var last: PageState?
+            for await state in self.states(for: route) {
+                last = state
+                if !state.isRefreshing || state.errorMessage != nil { break }
+            }
+            if !player.enqueueAll(in: last?.content, next: next) { self.notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
+        }
+    }
+
+    // MARK: Adónde se puede ir
+
+    /// Lo que Apple ha contestado en esta sesión de lo que no se sabía.
+    private var found: [String: MusicLinks] = [:]
+
+    public func links(of target: LibraryTarget) -> MusicLinks {
+        let store = library.store
+        switch target {
+        case .track(let track, _):
+            return links(of: track)
+        case .card(let card):
+            if case .track(let track) = card.playable, card.route == nil { return links(of: track) }
+            switch card.route {
+            case .album(let id, false):
+                return MusicLinks(artists: found[id]?.artists ?? [], address: address("album", id), canFindMore: found[id] == nil)
+            case .album(let id, true):
+                let album = try? store.album(id: id), catalogID = album?.catalogID
+                let signers = (try? Set(store.tracks(ofAlbum: id).compactMap(\.artistID)).sorted().compactMap { try store.artist(id: $0) }) ?? []
+                let artists = album.flatMap { try? LibraryMapper.artists(signing: $0.artist, among: signers, in: store) } ?? []
+                let known = artists.isEmpty ? catalogID.flatMap { found[$0]?.artists } ?? [] : artists
+                return MusicLinks(artists: known, address: address("album", catalogID), canFindMore: known.isEmpty && catalogID != nil)
+            case .playlist(let id, let isLibrary):
+                return MusicLinks(address: address("playlist", isLibrary ? try? store.playlist(id: id)?.catalogID : id))
+            default:
+                return MusicLinks()
+            }
+        }
+    }
+
+    private func links(of track: TrackRow) -> MusicLinks {
+        let store = library.store
+        let saved = (try? store.song(id: track.id)) ?? nil
+        guard let catalogID = catalogID(of: track) ?? saved?.catalogID else {
+            return MusicLinks(album: track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) }, artists: track.artists + signers(of: track, saved: saved))
+        }
+        let answer = found[catalogID]
+        let album = track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) } ?? answer?.album
+        var artists = track.artists
+        if artists.isEmpty { artists = signers(of: track, saved: saved) }
+        if artists.isEmpty { artists = answer?.artists ?? [] }
+        // Los vídeos no son de ningún álbum y se piden de otra forma.
+        let isVideo = saved?.playParameters?.kind == "musicVideo" || (!track.artists.isEmpty && track.albumRoute == nil)
+        return MusicLinks(
+            album: album, artists: artists, address: address(isVideo ? "music-video" : "song", catalogID),
+            canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty)
+        )
+    }
+
+    private func signers(of track: TrackRow, saved: LibrarySong?) -> [ArtistLink] {
+        guard let saved, let artists = try? library.store.artists(ofSong: saved.id) else { return [] }
+        return (try? LibraryMapper.artists(signing: saved.artist, among: artists, in: library.store)) ?? []
+    }
+
+    private func catalogID(of track: TrackRow) -> String? {
+        if let id = PlayableMapper.catalogID(fromPlaylistID: track.id) { return id }
+        return !track.id.isEmpty && track.id.allSatisfy { $0.isASCII && $0.isNumber } ? track.id : nil
+    }
+
+    /// `music.apple.com/es/song/1848167528` lleva a la página de verdad, con el nombre incluido.
+    private func address(_ kind: String, _ id: String?) -> URL? {
+        guard let id, let storefront = access.context?.storefront else { return nil }
+        return URL(string: "https://music.apple.com/\(storefront)/\(kind)/\(id)")
+    }
+
+    public func findLinks(of target: LibraryTarget) async -> MusicLinks? {
+        let known = links(of: target)
+        guard known.canFindMore, let id = known.address?.lastPathComponent else { return known }
+        do {
+            let client = try await access.ready().client
+            if case .card(let card) = target, card.route != nil {
+                found[id] = MusicLinks(artists: DisplayMapper.links(try await client.fetch(.catalogAlbumLinks(id: id)).data.first?.artists))
+            } else {
+                let song = try await client.fetch(.catalogSongLinks(id: id)).data.first
+                found[id] = MusicLinks(album: song?.albums?.data.first.map { .album(id: $0.id, library: false) }, artists: DisplayMapper.links(song?.artists))
+            }
+            return links(of: target)
+        } catch {
+            notices.send(ErrorText.describe(error))
+            return nil
+        }
+    }
+
+    // MARK: Reproducir tarjetas
+
     public func play(_ card: MediaCard) { play(card, orElse: []) }
 
     /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.
@@ -250,6 +349,7 @@ public final class LivePageSource: PageSource {
     /// La cuenta ha cambiado de tienda: nada de lo montado vale.
     private func reset() {
         favoriteFeed.reset()
+        found = [:]
         loaders.values.forEach { $0.cancel() }
         loaders = [:]
         recency = []
