@@ -99,13 +99,14 @@ Hilo principal: cargar una cola nueva lo ocupa unos 47 ms dentro de MusicKit. Le
 | Barra medio segundo después de saltar a la mitad | 50,2 % |
 | Memoria antes de reproducir | app 78 MB |
 | Memoria sonando | app 81 MB + audio 67–69 MB = 148–150 MB |
+| Memoria sonando, tras la dieta de memoria de la fase 1 | app 41 MB + audio 69 MB = **110 MB** |
 
 Dos correcciones que salieron de medir:
 
 - **La barra no espera al motor.** La primera orden ocupa el hilo principal mientras arranca el reproductor del sistema, y la barra tardaba 168 ms en enterarse. Ahora `PlayerCoordinator` pinta la canción pulsada antes de dar la orden.
 - **Al pausar no se pregunta la posición al sistema.** Esa lectura ocupaba el hilo principal 35–49 ms. La barra ya sabe por dónde iba.
 
-Lo que queda mal: la primera canción tras abrir la app tarda 1,4 s porque hay que arrancar el servicio de audio del sistema. Se podría arrancar por adelantado, a cambio de memoria; queda para la fase de rendimiento. Y la memoria total está justo en el tope de 150 MB: depende de la dieta de memoria de la app.
+Lo que queda mal: la primera canción tras abrir la app tarda 1,4 s porque hay que arrancar el servicio de audio del sistema. Se podría arrancar por adelantado, a cambio de memoria; queda para la fase de rendimiento. La memoria total, que estaba justo en el tope de 150 MB, queda en 110 MB con la dieta de memoria de la app (ver el diario de la fase 1).
 
 ### Cómo se une con la interfaz
 
