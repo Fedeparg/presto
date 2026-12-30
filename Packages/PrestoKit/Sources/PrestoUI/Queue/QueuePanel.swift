@@ -18,7 +18,6 @@ struct QueuePanelOverlay: View {
                     .allowsHitTesting(isVisible)
                     .accessibilityHidden(!isVisible)
                     .onChange(of: isVisible, initial: true) { if isVisible { root.queueAppeared() } }
-                    .onExitCommand { root.toggleQueue() }
                     .transition(.opacity)
             }
         }

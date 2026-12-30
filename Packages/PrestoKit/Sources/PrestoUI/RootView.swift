@@ -37,6 +37,7 @@ public struct RootView: View {
         .overlay { if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root) } }
         .frame(minWidth: 760, minHeight: 480)
         .modifier(LibraryDialogs(root: root))
+        .background { EscapeKey(root: root) }
         .environment(root)
         .focusedSceneValue(root)
         .background { WindowVisibilityReader { [root] in root.isWindowVisible = $0 } }

@@ -596,6 +596,94 @@ struct RootPlayerTests {
         root.toggleQueue()
         #expect(!root.isQueueVisible && root.isQueueLoaded)
     }
+
+    // MARK: Escape
+
+    private func window(_ route: Route = .home, canChangeVolume: Bool = true) -> RootModel {
+        let actions = canChangeVolume ? PlayerBarActions(setVolume: { _ in }) : PlayerBarActions()
+        let player = PlayerBarModel(nowPlaying: playing(), volume: 0.5, actions: actions)
+        return RootModel(source: Source(), initialRoute: route, player: player, isDebugPanelVisible: false)
+    }
+
+    @Test func escapeWithNothingOpenDoesNothing() {
+        let root = window()
+        #expect(root.escapeTarget == .nothing)
+        root.escape()
+        #expect(!root.isQueueVisible && !root.isLyricsVisible && !root.isVolumeExpanded)
+    }
+
+    @Test func escapeClosesTheOpenPanel() {
+        let root = window()
+        root.toggleQueue()
+        #expect(root.escapeTarget == .queue)
+        root.escape()
+        #expect(!root.isQueueVisible)
+        root.toggleLyrics()
+        #expect(root.escapeTarget == .lyrics)
+        root.escape()
+        #expect(!root.isLyricsVisible && root.escapeTarget == .nothing)
+    }
+
+    @Test func escapeClosesTheNewestFirst() {
+        let root = window()
+        root.toggleQueue()
+        root.isVolumeExpanded = true
+        root.escape()
+        #expect(!root.isVolumeExpanded && root.isQueueVisible)
+        root.isVolumeExpanded = true
+        // Pasar de la cola a la letra es abrir otro panel: ahora lo último es la letra.
+        root.toggleLyrics()
+        root.escape()
+        #expect(root.isVolumeExpanded && !root.isLyricsVisible)
+        root.escape()
+        #expect(!root.isVolumeExpanded && root.escapeTarget == .nothing)
+    }
+
+    @Test func escapeSkipsAVolumeThatCannotBeSeen() {
+        let root = window(canChangeVolume: false)
+        root.isVolumeExpanded = true
+        #expect(root.escapeTarget == .nothing)
+        root.toggleQueue()
+        #expect(root.escapeTarget == .queue)
+    }
+
+    @Test func escapeIsLeftToFullScreenAndDialogs() {
+        let root = window()
+        root.toggleQueue()
+        root.toggleLyricsFullScreen()
+        #expect(root.escapeTarget == .other)
+        root.escape()
+        #expect(root.isQueueVisible && root.isLyricsFullScreen)
+        root.toggleLyricsFullScreen()
+        root.editing.ask(.newPlaylist(.track(TrackRow(id: "t", title: "", artist: ""), route: .home)))
+        #expect(root.escapeTarget == .other)
+        root.editing.prompt = nil
+        #expect(root.escapeTarget == .queue)
+    }
+
+    @Test func escapeEmptiesTheSearchBeforeClosingThePanel() {
+        let root = window(.search)
+        root.toggleQueue()
+        root.search.setText("algo")
+        root.search.isFieldFocused = true
+        #expect(root.escapeTarget == .other)
+        root.search.isFieldFocused = false
+        #expect(root.escapeTarget == .search)
+        root.escape()
+        #expect(root.search.text.isEmpty && root.isQueueVisible)
+        root.escape()
+        #expect(!root.isQueueVisible)
+    }
+
+    /// Lo que quedó escrito en Buscar no cuenta si se está en otra página.
+    @Test func escapeIgnoresASearchThatIsNotOnScreen() {
+        let root = window(.search)
+        root.search.setText("algo")
+        root.select(section: .home)
+        root.toggleQueue()
+        root.escape()
+        #expect(!root.isQueueVisible && root.search.text == "algo")
+    }
 }
 
 @Suite("Tarjetas que suenan")

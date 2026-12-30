@@ -59,8 +59,6 @@ struct PlayerBarView: View {
         .padding(.horizontal, 12)
         .frame(height: height)
         .modifier(CapsuleSurface())
-        // Escape cierra lo último que se abre desde aquí: el volumen y, si no, el panel.
-        .onExitCommand(perform: root.isVolumeExpanded ? { root.isVolumeExpanded = false } : root.isQueueVisible ? root.toggleQueue : root.isLyricsVisible ? root.toggleLyrics : nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.controlsMenu.text)
     }

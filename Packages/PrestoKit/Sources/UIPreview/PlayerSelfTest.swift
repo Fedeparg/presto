@@ -41,6 +41,7 @@ enum PlayerSelfTest {
         await volume()
         await animations()
         await menus()
+        await escape()
         await hoverButtons()
         await timings()
         await idleCost()
@@ -208,9 +209,9 @@ enum PlayerSelfTest {
         await SelfTest.pause(300)
         SelfTest.check("Intro la reproduce", now?.id == chosen.id)
         SelfTest.shot("cola-tras-quitar")
-        SelfTest.key("\u{1B}", code: 53)
+        SelfTest.escape()
         await SelfTest.pause(200)
-        SelfTest.check("Escape cierra la cola", !UIAutomation.isQueueVisible)
+        SelfTest.check("con el foco en la cola, Escape la cierra", !UIAutomation.isQueueVisible)
         if !UIAutomation.isQueueVisible { UIAutomation.toggleQueue() }
         await SelfTest.pause(200)
 
@@ -258,6 +259,58 @@ enum PlayerSelfTest {
         await SelfTest.pause(100)
         SelfTest.shot("sin-volumen")
         model.volume = 0.6
+    }
+
+    /// Escape sin el foco en ningún panel.
+    private static func escape() async {
+        func press() async {
+            SelfTest.window.makeFirstResponder(nil)
+            SelfTest.escape()
+            await SelfTest.pause(150)
+        }
+        UIAutomation.toggleQueue()
+        UIAutomation.toggleVolume()
+        await SelfTest.pause(200)
+        await press()
+        SelfTest.check("Escape cierra primero lo último abierto, el volumen", !UIAutomation.isVolumeExpanded && UIAutomation.isQueueVisible)
+        await press()
+        SelfTest.check("y después la cola, sin tener el foco", !UIAutomation.isQueueVisible)
+        UIAutomation.toggleLyrics()
+        await SelfTest.pause(200)
+        UIAutomation.toggleLyricsFullScreen()
+        await SelfTest.pause(400)
+        await press()
+        SelfTest.check("a pantalla completa, sale de ella y la letra sigue en su panel", !UIAutomation.isLyricsFullScreen && UIAutomation.isLyricsVisible)
+        await SelfTest.pause(300)
+        await press()
+        SelfTest.check("y otra vez, cierra la letra", !UIAutomation.isLyricsVisible)
+        SelfTest.window.makeFirstResponder(nil)
+        SelfTest.check("sin nada abierto, la tecla no queda sin dueño (el sistema pitaría)", SelfTest.window.performKeyEquivalent(with: SelfTest.escapeEvent))
+
+        let route = UIAutomation.currentRoute
+        UIAutomation.showSearch()
+        await SelfTest.pause(500)
+        UIAutomation.toggleQueue()
+        await SelfTest.pause(200)
+        if UIAutomation.isSearchFieldFocused {
+            (SelfTest.window.firstResponder as? NSText)?.insertText("a")
+            await SelfTest.pause(300)
+            let written = UIAutomation.searchText
+            SelfTest.escape()
+            await SelfTest.pause(150)
+            SelfTest.check("en el campo de Buscar borra lo escrito y no cierra la cola", written == "a" && UIAutomation.searchText.isEmpty && UIAutomation.isQueueVisible)
+            SelfTest.escape()
+            await SelfTest.pause(150)
+            SelfTest.check("vacío, sale del campo", !UIAutomation.isSearchFieldFocused && UIAutomation.isQueueVisible)
+            SelfTest.escape()
+            await SelfTest.pause(150)
+            SelfTest.check("y ya fuera, cierra la cola", !UIAutomation.isQueueVisible)
+        } else {
+            print("  (el campo de Buscar no ha tomado el foco: sin probar Escape en él)")
+            UIAutomation.toggleQueue()
+        }
+        if let route, route != .search { UIAutomation.goBack() }
+        await SelfTest.pause(500)
     }
 
     /// Lo que se ve a mitad de cada animación (en las capturas) y cómo acaba, también si se interrumpe.

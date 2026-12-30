@@ -40,6 +40,5 @@ struct LyricsPanel: View {
             .panelMaterial()
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L10n.lyrics.text)
-            .onExitCommand { root.toggleLyrics() }
     }
 }

@@ -1,0 +1,59 @@
+import SwiftUI
+
+/// Quién se lleva Escape.
+enum EscapeTarget: Equatable {
+    /// Otro: un aviso abierto, el campo de Buscar mientras se escribe en él, o el botón que cierra
+    /// la letra a pantalla completa.
+    case other
+    /// Con el cursor fuera del campo, la selección o lo escrito en Buscar.
+    case search
+    case volume, queue, lyrics
+    case nothing
+}
+
+extension RootModel {
+    /// Sale del estado de la ventana, no de cómo se presente cada panel ni de dónde esté el foco.
+    var escapeTarget: EscapeTarget {
+        if editing.prompt != nil || isLyricsFullScreen { return .other }
+        if navigation.current.route == .search {
+            if search.isFieldFocused { return .other }
+            if search.hasSomethingToEscape { return .search }
+        }
+        let panel: EscapeTarget? = isQueueVisible ? .queue : isLyricsVisible ? .lyrics : nil
+        // Abierto pero sin poder controlar el volumen, el deslizador no se ve.
+        let isVolumeShown = isVolumeExpanded && player?.volume != nil && player?.canChangeVolume == true
+        if isVolumeShown, isVolumeNewest || panel == nil { return .volume }
+        return panel ?? .nothing
+    }
+
+    func escape() {
+        switch escapeTarget {
+        case .other, .nothing: break
+        case .search: _ = search.escape()
+        case .volume: isVolumeExpanded = false
+        case .queue: toggleQueue()
+        case .lyrics: toggleLyrics()
+        }
+    }
+}
+
+/// Escape en toda la ventana, esté donde esté el foco: la acción de cancelar del sistema.
+///
+/// Sin nada que cerrar también se la queda, para que el sistema no pite. Desactivada, la tecla
+/// sigue su camino hasta quien le toque. Los menús, avisos y ventanas emergentes no pasan por aquí:
+/// reciben el teclado antes que la ventana.
+struct EscapeKey: View {
+    let root: RootModel
+
+    var body: some View {
+        Button(L10n.cancel.text) { root.escape() }
+            .keyboardShortcut(.cancelAction)
+            .disabled(root.escapeTarget == .other)
+            // Solo existe para el teclado: ni se ve, ni se llega con el tabulador, ni la lee VoiceOver.
+            .buttonStyle(.plain)
+            .focusable(false)
+            .opacity(0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}

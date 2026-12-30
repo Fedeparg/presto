@@ -11,7 +11,11 @@ final class RootModel {
     private(set) var isQueueVisible = false
     /// El panel está creado, se vea o no.
     private(set) var isQueueLoaded = false
-    var isVolumeExpanded = false
+    var isVolumeExpanded = false {
+        didSet { if isVolumeExpanded, !oldValue { isVolumeNewest = true } }
+    }
+    /// El volumen se abrió después que el panel lateral: Escape cierra lo último abierto.
+    @ObservationIgnored private(set) var isVolumeNewest = false
     /// La letra en el panel lateral. Excluyente con la cola.
     private(set) var isLyricsVisible = false
     /// La letra a pantalla completa, por encima de toda la ventana.
@@ -93,6 +97,7 @@ final class RootModel {
         queueUnload?.cancel()
         queueUnload = nil
         if isQueueVisible {
+            isVolumeNewest = false
             isQueueLoaded = true
         } else {
             queueUnload = Task { [weak self] in
@@ -117,6 +122,7 @@ final class RootModel {
             lyricsPaint = Metrics.begin("lyrics.paint")
         }
         isLyricsVisible.toggle()
+        if isLyricsVisible { isVolumeNewest = false }
         updateLyricsPresentation()
     }
 

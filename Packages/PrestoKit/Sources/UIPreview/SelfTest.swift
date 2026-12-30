@@ -337,6 +337,11 @@ enum SelfTest {
         )
     }
 
+    static var escapeEvent: NSEvent { keyEvent("\u{1B}", code: 53, modifiers: [])! }
+
+    /// Por la app y no por la ventana, como una pulsación de verdad: así pasa antes por los atajos.
+    static func escape() { NSApp.sendEvent(escapeEvent) }
+
     static func key(_ characters: String, code: UInt16) {
         if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }
     }

@@ -16,10 +16,14 @@ enum LyricsSelfTest {
     private static let openButton = CGPoint(x: 847, y: 780)
     private static let pageViews = ["PageView", "DetailPage", "TrackRowView", "TrackLeadingCell"]
 
+    /// Letras pedidas antes de empezar: la parte del reproductor también abre el panel.
+    private static var earlierRequests = 0
+
     static func run() async {
         print("\nLetra:")
         UIAutomation.isWindowVisible = true
         player.lyrics.forced = nil
+        earlierRequests = player.lyrics.requests.count
         UIAutomation.disablesAnimations = true
         defer { UIAutomation.disablesAnimations = false }
         UIAutomation.open(.album(id: "3", library: false))
@@ -27,7 +31,7 @@ enum LyricsSelfTest {
         // Play del álbum: empieza por la primera, con letra por sílabas.
         SelfTest.click(x: 663, y: 304)
         await SelfTest.pause(900)
-        SelfTest.check("con la letra cerrada no se pide ninguna", player.lyrics.requests.isEmpty && model.lyrics.entryID == nil)
+        SelfTest.check("con la letra cerrada no se pide ninguna", player.lyrics.requests.count == earlierRequests && model.lyrics.entryID == nil)
         await panel()
         await follow()
         await songs()
@@ -60,7 +64,7 @@ enum LyricsSelfTest {
             await SelfTest.pause(120)
         }
         print("  abrir la letra en caché, hasta pintada: mediana \(format(opened.sorted()[5])) ms, máximo \(format(opened.max()!)) ms")
-        SelfTest.check("de la caché no se vuelve a pedir (\(player.lyrics.requests))", player.lyrics.requests.count == 1)
+        SelfTest.check("de la caché no se vuelve a pedir (\(player.lyrics.requests))", Set(player.lyrics.requests).count == player.lyrics.requests.count)
 
         SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(400)

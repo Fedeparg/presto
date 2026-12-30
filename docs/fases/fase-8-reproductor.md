@@ -64,7 +64,7 @@ La letra no tiene transición en esta rama.
 Cubierto en el código:
 
 - **VoiceOver.** La canción es un elemento: título, artista y álbum, con valor «Sonando», «En pausa» o «Cargando»; vacía dice «No suena nada». Aleatorio, repetir, letra, cola y volumen son conmutadores con valor; repetir distingue «Todas las canciones» y «Una canción». El progreso dice «1:23 de 3:45» y el volumen, el porcentaje. Cada entrada de la cola es un elemento que se activa para reproducir y lleva su menú como acciones.
-- **Teclado.** Todo son controles del sistema. «Mover arriba» y «Mover abajo» sustituyen al arrastre. Suprimir quita, Intro reproduce y Escape cierra el volumen o el panel **si el foco está en la cápsula o en el panel**; con el foco en la página no hace nada.
+- **Teclado.** Todo son controles del sistema. «Mover arriba» y «Mover abajo» sustituyen al arrastre. Suprimir quita, Intro reproduce y Escape cierra lo último abierto desde cualquier sitio de la ventana (ver «Escape»).
 - **Texto.** Estilos del sistema; los iconos, la cápsula y las filas crecen con `@ScaledMetric`. Los títulos largos se cortan en una línea, como antes.
 - **Vista.** Con «Reducir transparencia» la cápsula es opaca y con borde (código propio: Apple solo promete adaptar los componentes estándar). Con «Diferenciar sin color», lo encendido lleva fondo. Con «Aumentar contraste», los iconos secundarios pasan a primarios.
 
@@ -72,6 +72,20 @@ Hay pruebas de los textos que se leen, de mover entradas y de la altura de fila.
 ni oído**: VoiceOver, «Acceso total por teclado» y su foco visible, ni el aspecto con texto grande,
 negrita, «Reducir transparencia», «Aumentar contraste», «Diferenciar sin color» o «Reducir
 movimiento». Requieren cambiar ajustes del sistema.
+
+## Escape
+
+Decisión del usuario: cierra los paneles esté donde esté el foco. Es la acción de cancelar del
+sistema (`keyboardShortcut(.cancelAction)`) en un botón invisible a la altura de la ventana,
+`Navigation/EscapeKey.swift`; sin monitor de `NSEvent`. Qué cierra sale del estado de `RootModel`
+(`escapeTarget`), no de cómo se presente cada panel, así que vale igual con `.inspector`. Por orden:
+
+1. Un aviso abierto, o la letra a pantalla completa: lo de siempre, sin tocar el panel.
+2. En Buscar, con el cursor en el campo: borra lo escrito y, vacío, sale del campo. Con el cursor fuera, quita la selección o lo escrito.
+3. El volumen o el panel, lo que se abriera último. La cola y la letra nunca están abiertas a la vez.
+4. Sin nada abierto no hace nada, y la ventana se queda la tecla para que el sistema no pite.
+
+No se usa `onExitCommand` porque solo recibe la tecla si el foco está dentro de la vista.
 
 ## Medidas hechas
 
@@ -95,8 +109,8 @@ La versión del icono solo con SwiftUI está en `experimento/fase-8-swiftui-ecua
 
 ## Comprobado
 
-- `swift test`: 783 pruebas en verde.
-- Autotest del reproductor en UIPreview, con la ventana detrás: «Todo correcto». Incluye el estado vacío, las animaciones a medias e interrumpidas, Suprimir, Intro y Escape en la cola.
+- `swift test`: 790 pruebas en verde. Con la máquina muy cargada fallan a veces las de `LibraryPagesTests` y `LibraryAccountTests` que esperan un tiempo máximo; al repetir, pasan.
+- Autotest completo de UIPreview, con la ventana detrás: 106 de 106. El del reproductor incluye el estado vacío, las animaciones a medias e interrumpidas, Suprimir e Intro en la cola, y Escape con el foco en la cola, sin foco, a pantalla completa y en el campo de Buscar.
 - Captura de Presto.app sin nada cargado: la cápsula está, con todo en gris y el hueco de la carátula, y el cristal deja ver las carátulas de debajo. Sobre una carátula muy clara, los iconos desactivados contrastan poco.
 
 ## Pendiente de medir
@@ -116,17 +130,21 @@ Con `PRESTO_SELFTEST_ONLY=player`, comparando `376d412` con esta rama y la máqu
 - Reordenar arrastrando: probada la lógica, no el gesto. El autotest no simula el arrastre porque una sesión real seguiría al ratón del usuario.
 - Clic para elegir una fila de la cola: el autotest la elige a través de la lista, porque con la ventana inactiva no la elige el clic.
 - Atajos y clics reales con la app delante.
+- Escape con un aviso, un menú o una ventana emergente abiertos: del aviso está probada la lógica; de los menús, nada (reciben el teclado antes que la ventana).
+- Que no se oiga el pitido: probado que la ventana acepta la tecla, no escuchado.
+- Que el botón invisible de Escape no reciba el foco con «Acceso total por teclado».
+- Escape con la ventana en pantalla completa de macOS.
 - El parecido del estado vacío con Música: no se ha comparado con la app abierta.
 - En la app real el volumen sale desactivado hasta la primera canción, porque el motor se crea con ella.
 - «…» y AirPlay de la cápsula siguen desactivados en la app real: nadie conecta `showMore` ni `showOutput`.
 
 ## Al fusionar
 
-- `trabajo/fase-8-auditoria` pasa la cola y la letra a `.inspector`. Aquí la cola solo se funde, sin desplazarse, para no sumar otro movimiento al del sistema. Hay que ajustar las esperas y posiciones de `PlayerSelfTest`.
+- `trabajo/fase-8-auditoria` pasa la cola y la letra a `.inspector`. Aquí la cola solo se funde, sin desplazarse, para no sumar otro movimiento al del sistema. Su `closePanel()` y `EscapeKey` conviven. Hay que ajustar las esperas y posiciones de `PlayerSelfTest`.
 - Esa rama cambia `floatingGlass` y ya usa `Slider` en la letra a pantalla completa. Con ella, `PlaybackLine` sobra.
-- Archivos compartidos tocados: `RootView.swift` (un comentario), `Lyrics/LyricsPanel.swift` (Escape), `Support/L10n.swift`, los dos `Localizable.strings` y `UIPreview/SelfTest.swift`.
+- Archivos compartidos tocados: `RootView.swift` (un comentario y la línea de `EscapeKey`), `Navigation/RootModel.swift` (qué se abrió último), `Navigation/UIAutomation.swift`, `Search/SearchModel.swift` y `Search/SearchPage.swift` (si el campo tiene el foco), `Support/L10n.swift`, los dos `Localizable.strings` y `UIPreview/SelfTest.swift`.
 
 ## Cómo deshacerlo
 
 Cada cambio es un commit: cápsula `b6200b7`, icono `b1fa12e`, progreso `c9135b5`, cola y animaciones
-`4103892`, accesibilidad `ce85eb2` (y el ajuste de «Reducir movimiento» que acompaña a este documento). Se revierten del último al primero.
+`4103892`, accesibilidad `ce85eb2`, «Reducir movimiento» `768a210` y Escape, el commit que añade `EscapeKey.swift`. Se revierten del último al primero.
