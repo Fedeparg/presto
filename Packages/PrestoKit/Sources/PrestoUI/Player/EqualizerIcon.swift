@@ -12,7 +12,7 @@ import SwiftUI
 /// ejecute nada por fotograma. La comparación con SwiftUI, en `docs/fases/fase-8-reproductor.md`.
 struct EqualizerIcon: NSViewRepresentable {
     let mark: TrackMark
-    let color: NSColor
+    let color: Color
 
     @Environment(RootModel.self) private var root: RootModel?
     @Environment(\.appearsActive) private var appearsActive
@@ -23,7 +23,8 @@ struct EqualizerIcon: NSViewRepresentable {
     func updateNSView(_ view: EqualizerView, context: Context) {
         let isSeen = root.map { $0.isWindowVisible && !$0.isLyricsFullScreen } ?? true
         let isFront = root?.simulatedActivity ?? appearsActive
-        view.configure(color: color, motion: Self.motion(mark, isSeen: isSeen, isFront: isFront, reduceMotion: reduceMotion))
+        // Core Animation necesita el de AppKit, que sigue al aspecto y al color de énfasis.
+        view.configure(color: NSColor(color), motion: Self.motion(mark, isSeen: isSeen, isFront: isFront, reduceMotion: reduceMotion))
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: EqualizerView, context: Context) -> CGSize? { EqualizerView.size }

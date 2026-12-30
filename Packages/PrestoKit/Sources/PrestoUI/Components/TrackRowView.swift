@@ -182,7 +182,7 @@ struct TrackLeadingCell: View {
                 if showsButton {
                     playButton(mark).transition(.opacity)
                 } else if let mark {
-                    EqualizerIcon(mark: mark, color: isSelected ? .white : .controlAccentColor).transition(.opacity)
+                    EqualizerIcon(mark: mark, color: isSelected ? .white : .accentColor).transition(.opacity)
                 } else {
                     Text(verbatim: "\(track.number ?? index + 1)").monospacedDigit()
                         .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))

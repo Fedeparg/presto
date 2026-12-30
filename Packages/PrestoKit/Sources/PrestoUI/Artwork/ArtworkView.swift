@@ -65,7 +65,7 @@ struct ArtworkView: View {
             color.color
         } else {
             // Opaco, para que la sombra de la carátula no se vea a través.
-            Color(nsColor: .windowBackgroundColor).overlay(.quaternary)
+            Rectangle().fill(.windowBackground).overlay(.quaternary)
         }
     }
 

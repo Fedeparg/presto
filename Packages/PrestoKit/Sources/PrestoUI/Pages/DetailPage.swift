@@ -49,8 +49,9 @@ private struct DetailTint: View {
     var body: some View {
         // Con «Aumentar contraste», el fondo de siempre: el texto secundario se lee peor sobre un color.
         if contrast != .increased, let color = HexColor(hex)?.color {
-            Color(nsColor: .windowBackgroundColor)
-                .mix(with: color, by: colorScheme == .dark ? 0.42 : 0.16)
+            Rectangle()
+                .fill(.windowBackground)
+                .overlay(color.opacity(colorScheme == .dark ? 0.42 : 0.16))
                 .ignoresSafeArea()
         }
     }

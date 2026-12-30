@@ -61,16 +61,22 @@ struct ArtistHero: View {
             .animatedArtwork(header.motion, size: CGSize(width: width, height: height))
             .clipped()
             .overlay {
-                // Oscurece la parte del nombre, para que se lea sobre cualquier foto. En oscuro
-                // además se funde con el fondo de la página.
+                // Oscurece la parte del nombre, para que se lea sobre cualquier foto.
+                let shade = contrast == .increased ? 0.8 : 0.55
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0.45),
-                        .init(color: .black.opacity(contrast == .increased ? 0.8 : 0.55), location: 0.85),
-                        .init(color: colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : .black.opacity(0.65), location: 1),
+                        .init(color: .black.opacity(shade), location: 0.85),
+                        .init(color: .black.opacity(colorScheme == .dark ? shade : 0.65), location: 1),
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
+                // En oscuro además se funde con el fondo de la página.
+                if colorScheme == .dark {
+                    Rectangle().fill(.windowBackground).mask {
+                        LinearGradient(stops: [.init(color: .clear, location: 0.85), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+                    }
+                }
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 12) {
