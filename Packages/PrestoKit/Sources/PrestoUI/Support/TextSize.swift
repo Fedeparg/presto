@@ -71,17 +71,41 @@ struct TextScaled: DynamicProperty {
 /// Aplica el tamaño guardado a todo lo que hay dentro y dice cuál es al cambiarlo.
 struct TextSizing: ViewModifier {
     @AppStorage private var percent: Int
+    private let news: TextSizeNews
 
-    init(store: UserDefaults? = nil) { _percent = AppStorage(wrappedValue: TextSize.standard, TextSize.key, store: store) }
+    init(store: UserDefaults? = nil, news: TextSizeNews = .shared) {
+        _percent = AppStorage(wrappedValue: TextSize.standard, TextSize.key, store: store)
+        self.news = news
+    }
 
     func body(content: Content) -> some View {
         content
             .environment(\.textScale, TextSize.scale(percent))
-            .onChange(of: percent) { _, new in Announcer.post(Self.announcement(new)) }
+            .onChange(of: percent, initial: true) { old, new in
+                if old == new { news.opened(at: new) } else { news.changed(to: new) }
+            }
     }
 
     static func announcement(_ percent: Int) -> String {
         L10n.textSizeAnnouncement.text((Double(TextSize.normalized(percent)) / 100).formatted(.percent.precision(.fractionLength(0))))
+    }
+}
+
+/// Cada ventana se entera del cambio por su cuenta, pero hay que decirlo una sola vez: lo dice la primera. Lo
+/// tiene en cuenta también quien cambia el tamaño sin pasar por el menú.
+@MainActor
+final class TextSizeNews {
+    static let shared = TextSizeNews()
+    /// Lo último que saben las ventanas abiertas.
+    private var known: Int?
+
+    /// Una ventana nueva: lo que hubiera cambiado sin ninguna abierta ya no es noticia.
+    func opened(at percent: Int) { known = percent }
+
+    func changed(to percent: Int) {
+        guard percent != known else { return }
+        known = percent
+        Announcer.post(TextSizing.announcement(percent))
     }
 }
 
