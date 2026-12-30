@@ -45,16 +45,12 @@ struct SearchResultsView: View {
         // Al elegir una canción, el teclado pasa a la lista: el espacio deja de escribirse en el
         // campo y vuelve a pausar.
         .onChange(of: search.libraryPage?.selectedTrack) { _, new in
-            if new != nil {
-                page.selectedTrack = nil
-                isListFocused = true
-            }
+            if new != nil { page.selectedTrack = nil }
+            ListFocus.follow(selection: new, isFocused: isListFocused) { isListFocused = true }
         }
         .onChange(of: page.selectedTrack) { _, new in
-            if new != nil {
-                search.libraryPage?.selectedTrack = nil
-                isListFocused = true
-            }
+            if new != nil { search.libraryPage?.selectedTrack = nil }
+            ListFocus.follow(selection: new, isFocused: isListFocused) { isListFocused = true }
         }
     }
 

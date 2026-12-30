@@ -285,9 +285,9 @@ struct TrackKeyboard: ViewModifier {
                 root.play(tracks[index], in: page.route)
                 return .handled
             }
-            // Solo si no lo tiene ya: volver a pedirlo lo suelta y lo recupera, y SwiftUI pierde el
-            // clic que llega entre medias (el segundo de un doble clic).
-            .onChange(of: page.selectedTrack) { _, new in if new != nil, !isFocused { isFocused = true } }
+            .onChange(of: page.selectedTrack) { _, new in
+                ListFocus.follow(selection: new, isFocused: isFocused) { isFocused = true }
+            }
     }
 
     private func move(_ step: Int) -> KeyPress.Result {
