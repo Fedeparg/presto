@@ -99,7 +99,7 @@ struct PageModelTests {
     @Test func selectionFollowsTheTrack() {
         let page = PageModel(route: .librarySongs, source: FakeSource())
         page.apply(PageState(content: tracks(["a", "b", "c"])))
-        page.selectedTrack = 1
+        page.click(1)
         page.apply(PageState(content: tracks(["nueva", "a", "b", "c"])))
         #expect(page.selectedTrack == 2)
         page.apply(PageState(content: tracks(["a", "c"])))

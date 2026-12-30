@@ -53,6 +53,9 @@ struct TrackAccessibility: ViewModifier {
     let track: TrackRow
     let route: Route
     let isSelected: Bool
+    /// La añade a lo elegido o la quita, como un ⌘clic: quien no puede hacer ese gesto (VoiceOver,
+    /// Control por voz, Control por botón) elige así varias que no van seguidas. `nil`: no se ofrece.
+    var toggleSelection: (() -> Void)?
 
     @Environment(RootModel.self) private var root
 
@@ -85,6 +88,9 @@ struct TrackAccessibility: ViewModifier {
                     ForEach(track.artists, id: \.self) { artist in Button(L10n.goToArtist.text(artist.name)) { root.open(artist.route) } }
                 } else if !track.artist.isEmpty {
                     Button(L10n.goToArtist.text(track.artist)) { go { if case .goToArtist = $0 { true } else { false } } }
+                }
+                if let toggleSelection {
+                    Button((isSelected ? L10n.selectionRemove : .selectionAdd).text, action: toggleSelection)
                 }
             }
     }

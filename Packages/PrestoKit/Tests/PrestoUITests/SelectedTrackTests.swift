@@ -44,7 +44,7 @@ struct SelectedTrackTests {
     @Test func marcaYDesmarcaLaSeleccionada() throws {
         let root = root()
         #expect(root.selectedTarget == nil, "sin selección no hay nada que marcar")
-        root.page(for: root.navigation.current).selectedTrack = 1
+        root.page(for: root.navigation.current).click(1)
         let target = try #require(root.selectedTarget)
         #expect(target == .track(source.songs[1], route: .librarySongs))
         root.perform(.favorite(true), on: target)
@@ -56,7 +56,7 @@ struct SelectedTrackTests {
 
     @Test func sinEdiciónNoSeOfreceMarcarla() throws {
         let root = root()
-        root.page(for: root.navigation.current).selectedTrack = 0
+        root.page(for: root.navigation.current).click(0)
         source.canEditLibrary = false
         let commands = root.menuCommands(for: try #require(root.selectedTarget)).joined()
         #expect(commands.contains(.play) && !commands.contains { if case .favorite = $0 { true } else { false } })
@@ -83,7 +83,7 @@ struct SelectedTrackTests {
             change()
             return changes.withLock { $0 } > 0
         }
-        #expect(isNoticed { root.page(for: root.navigation.current).selectedTrack = 0 })
+        #expect(isNoticed { root.page(for: root.navigation.current).click(0) })
         #expect(isNoticed { root.open(.libraryAlbums) })
     }
 }

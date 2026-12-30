@@ -1,0 +1,261 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+/// Apunta lo que se le pide, de una en una o de varias en varias.
+@MainActor
+private final class Source: PageSource, SearchSource {
+    var canEditLibrary = true
+    let marks = FavoriteMarks()
+    let songs: [TrackRow]
+    /// Lo que admite cada canción. Por defecto, está en la biblioteca.
+    var state: (TrackRow) -> LibraryMenuState? = { _ in LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p.1", name: "Una")]) }
+    private(set) var asked: [String] = []
+    private(set) var log: [String] = []
+
+    init(_ songs: [TrackRow]) { self.songs = songs }
+
+    var favorites: FavoriteMarks? { marks }
+    func cachedState(for route: Route) -> PageState? { PageState(content: .tracks(title: "Canciones", songs)) }
+    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+    func prefetch(_ route: Route) {}
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+    func play(_ track: TrackRow, in route: Route) { log.append("una \(track.id)") }
+    func playNext(_ track: TrackRow, in route: Route) { log.append("una a continuación \(track.id)") }
+    func play(_ tracks: [TrackRow], in route: Route) { log.append("varias \(ids(tracks))") }
+    func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) { log.append("\(next ? "a continuación" : "al final") \(ids(tracks))") }
+    func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { log.append("una \(command)") }
+    func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) { log.append("\(command) \(ids(tracks))") }
+    func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? {
+        guard let track = target.track else { return nil }
+        asked.append(track.id)
+        return state(track)
+    }
+
+    func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent {
+        LibrarySearchContent(songs: ["7", "8", "9"].map { TrackRow(id: $0, title: $0, artist: "Ana") }, songsRoute: .shelf(id: "library-search", title: text))
+    }
+    func suggestions(for text: String) async throws -> [SearchSuggestion] { [] }
+    func results(for text: String) -> Route? { nil }
+
+    private func ids(_ tracks: [TrackRow]) -> String { tracks.map(\.id).joined(separator: ",") }
+}
+
+private func song(_ id: Int, isPlayable: Bool = true, isVideo: Bool = false) -> TrackRow {
+    TrackRow(id: "\(id)", title: "Canción \(id)", artist: "Ana", isPlayable: isPlayable, isVideo: isVideo)
+}
+private let playlist = Route.playlist(id: "p.1", library: true), catalogAlbum = Route.album(id: "70", library: false)
+
+@MainActor
+@Suite("Órdenes para varias canciones elegidas")
+struct SelectionMenuTests {
+    private let source = Source((1...6).map { song($0) })
+
+    private func root(_ route: Route = .librarySongs, source other: Source? = nil) -> (root: RootModel, page: PageModel) {
+        let root = RootModel(source: other ?? source, initialRoute: route, search: source, isDebugPanelVisible: false, defaults: .temporary())
+        let page = root.page(for: root.navigation.current)
+        // Las pruebas de VoiceOver, que van a la vez, escuchan en un sitio común.
+        page.say = { _ in }
+        return (root, page)
+    }
+
+    // MARK: Sobre qué actúan
+
+    @Test func elMenúDeUnaFilaElegidaEsParaTodasYElDeOtraSoloParaElla() {
+        let (root, page) = root()
+        page.click(1)
+        #expect(root.selectedTracks(around: 1, in: page) == nil, "con una sola, el menú de siempre")
+        page.click(4, .toggle)
+        page.click(0, .toggle)
+        #expect(root.selectedTracks(around: 1, in: page)?.map(\.id) == ["1", "2", "5"], "en el orden de la lista, no en el que se eligieron")
+        #expect(root.selectedTracks(around: 2, in: page) == nil)
+        #expect(page.selection.rows == [0, 1, 4], "abrir el menú de otra no cambia lo elegido")
+    }
+
+    @Test func laBarraDeMenúsActúaSobreTodas() {
+        let (root, page) = root()
+        #expect(root.selectedTracks == nil && root.selectedTarget == nil)
+        page.click(2)
+        #expect(root.selectedTracks?.tracks.map(\.id) == ["3"] && root.selectedTarget?.track?.id == "3")
+        page.click(3, .extend)
+        #expect(root.selectedTracks?.tracks.map(\.id) == ["3", "4"] && root.selectedTracks?.route == .librarySongs)
+        #expect(root.selectedTarget == nil, "no es una sola")
+        page.selectAll(count: 6)
+        #expect(root.selectedTracks?.tracks.count == 6)
+    }
+
+    @Test func enElBuscadorSonLasDeLosResultados() throws {
+        let (root, _) = root(.search)
+        root.search.setScope(.library)
+        root.search.setText("ana")
+        #expect(!root.search.selectAllSongs(), "mientras se escribe, ⌘A es del campo")
+        root.search.submit()
+        let page = try #require(root.search.resultsPage)
+        page.say = { _ in }
+        root.search.move(1)
+        root.search.move(1, extending: true)
+        #expect(root.selectedTracks?.tracks.map(\.id) == ["7", "8"] && root.selectedTracks?.route == page.route)
+        #expect(root.selectedTracks(around: 0, in: page)?.map(\.id) == ["7", "8"])
+        #expect(root.search.selectAllSongs() && root.selectedTracks?.tracks.count == 3)
+        root.search.submit()
+        #expect(source.log == ["una 7"], "Intro: la primera, dentro de su lista")
+        #expect(root.search.escape() && root.selectedTracks == nil && root.search.text == "ana")
+    }
+
+    // MARK: Qué se ofrece
+
+    private func groups(_ tracks: [TrackRow], in route: Route = .librarySongs) -> [[MenuCommand]] {
+        MenuCommand.groups(forSeveral: SelectionMenuState(tracks: tracks, route: route, source: source))
+    }
+    private let choices = [LibraryPlaylistChoice(id: "p.1", name: "Una")]
+
+    @Test func lasDeSiempreMenosLasDeUnaSola() {
+        source.state = { _ in LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p.1", name: "Una")], canRemoveFromPlaylist: true) }
+        #expect(groups(source.songs, in: playlist) == [
+            [.play, .playNext, .addToQueue], [.addToPlaylist(choices), .favorite(true)], [.removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false)],
+        ])
+        // En la biblioteca no hay nada que añadir ni de dónde quitar.
+        source.state = { _ in LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p.1", name: "Una")]) }
+        #expect(groups(source.songs) == [[.play, .playNext, .addToQueue], [.addToPlaylist(choices), .favorite(true)], [.removeFromLibrary(isOwnPlaylist: false)]])
+    }
+
+    /// Unas están en la biblioteca y otras no; unas son favoritas y otras no: se ofrece lo que valga para alguna.
+    @Test func siNoTodasEstánIgualSeOfrecenLasDos() {
+        source.state = { LibraryMenuState(membership: $0.id == "3" ? .canAdd : .canRemove, isFavorite: false, playlists: []) }
+        source.marks.set(track: "2", true)
+        #expect(groups(source.songs, in: catalogAlbum) == [
+            [.play, .playNext, .addToQueue], [.addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false)], [.removeFromLibrary(isOwnPlaylist: false)],
+        ])
+        #expect(groups([source.songs[0], source.songs[3]], in: catalogAlbum).joined().contains(.addToLibrary) == false)
+        #expect(groups([source.songs[1]], in: catalogAlbum).joined().contains(.favorite(true)) == false, "la única ya lo es")
+    }
+
+    @Test func sinEdiciónSoloQuedaReproducirYNoSePreguntaNada() {
+        source.canEditLibrary = false
+        #expect(groups(source.songs) == [[.play, .playNext, .addToQueue]])
+        #expect(source.asked.isEmpty)
+    }
+
+    @Test func losVídeosNiALaColaNiFavoritos() {
+        source.state = { _ in LibraryMenuState(playlists: []) }
+        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)]) == [[.play], [.addToPlaylist([])]])
+        #expect(groups([song(1, isPlayable: false), song(2, isPlayable: false)]).joined().contains(.play) == false)
+    }
+
+    /// Preguntar por cada una costaría medio segundo por cada mil.
+    @Test func conMilesNoSePreguntaPorCadaUna() {
+        let many = (1...3000).map { song($0) }
+        _ = groups(many)
+        #expect(source.asked == ["1"], "todas están en la biblioteca: basta una para saber las playlists")
+        _ = groups(many, in: catalogAlbum)
+        #expect(source.asked.count == 1 + SelectionMenuState.inspected)
+        #expect(groups(many, in: catalogAlbum)[1].contains(.addToLibrary), "de las que no se miran se ofrece todo")
+    }
+
+    // MARK: Qué hace cada una
+
+    @Test func cadaOrdenVaConTodasALaVezYEnSuOrden() {
+        let (root, _) = root(playlist), chosen = [song(1), song(4), song(5)]
+        for command in [MenuCommand.play, .playNext, .addToQueue, .addToLibrary, .favorite(true), .favorite(false), .removeFromPlaylist] { root.perform(command, on: chosen, in: playlist) }
+        #expect(source.log == [
+            "varias 1,4,5", "a continuación 1,4,5", "al final 1,4,5", "addToLibrary 1,4,5", "setFavorite(true) 1,4,5", "setFavorite(false) 1,4,5", "removeFromPlaylist 1,4,5",
+        ])
+    }
+
+    @Test func losQueNoPuedenIrALaColaNoVan() {
+        let (root, _) = root()
+        root.perform(.play, on: [song(1, isPlayable: false), song(2, isVideo: true), song(3)], in: .librarySongs)
+        root.perform(.play, on: [song(4, isPlayable: false), song(5, isVideo: true)], in: .librarySongs)
+        root.perform(.playNext, on: [song(5, isVideo: true)], in: .librarySongs)
+        #expect(source.log == ["varias 3", "una 5"], "si solo hay vídeos, se abre el primero")
+    }
+
+    @Test func quitarVariasDeLaBibliotecaPregunta() throws {
+        let (root, _) = root(), chosen = [song(1), song(2)]
+        root.perform(.removeFromLibrary(isOwnPlaylist: false), on: chosen, in: .librarySongs)
+        #expect(source.log.isEmpty)
+        let prompt = try #require(root.editing.prompt)
+        #expect(prompt == .removeTracks(chosen, route: .librarySongs))
+        root.editing.confirm(prompt, in: root)
+        #expect(source.log == ["removeFromLibrary 1,2"])
+        root.editing.confirm(prompt, in: root)
+        #expect(source.log.count == 1, "el botón de un diálogo que se está yendo ya no hace nada")
+    }
+
+    @Test func unaPlaylistNuevaConTodas() throws {
+        let (root, _) = root(), prompt = LibraryPrompt.newPlaylistWith([song(1), song(2)], route: .librarySongs)
+        root.editing.ask(prompt)
+        root.editing.draft = "  Domingo "
+        root.editing.confirm(prompt, in: root)
+        #expect(source.log == ["\(LibraryCommand.createPlaylist(name: "Domingo")) 1,2"])
+        root.editing.ask(prompt)
+        root.editing.confirm(prompt, in: root)
+        #expect(source.log.count == 1, "sin nombre no se crea")
+    }
+}
+
+/// En la lista de verdad, montada en una ventana que no se enseña. De una en una: miden y cuentan repintados.
+@MainActor
+@Suite("Selección en una lista montada", .serialized)
+struct SelectionMountedTests {
+    private func mount(_ source: Source, route: Route = .librarySongs, isAccessible: Bool = false) async -> (mounted: Mounted, page: PageModel) {
+        let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
+        let page = root.page(for: root.navigation.current)
+        page.say = { _ in }
+        let mounted = Mounted(PageView(page: page).environment(root), size: CGSize(width: 1000, height: 800), isAccessible: isAccessible)
+        await mounted.settle(10)
+        return (mounted, page)
+    }
+
+    /// Elegirlas todas en una lista de miles solo repinta las que se ven, y no hace un botón «…» por fila.
+    @Test func seleccionarTodoSoloRepintaLasQueSeVen() async {
+        let (mounted, page) = await mount(Source((0..<5000).map { song($0) }))
+        defer { mounted.close() }
+        BodyCount.reset()
+        page.selectAll(count: 5000)
+        #expect(await mounted.until { (BodyCount.counts["TrackRowView"] ?? 0) > 0 })
+        await mounted.settle(3)
+        let rows = BodyCount.counts["TrackRowView"] ?? 0
+        #expect(rows > 5 && rows < 60, "\(rows)")
+        #expect(BodyCount.counts["TracksPage"] == nil, "ni la página")
+        #expect((BodyCount.counts["TrackMoreButton"] ?? 0) <= 1, "\(BodyCount.counts)")
+    }
+
+    /// El clic derecho de verdad: el de una fila elegida es el de varias, y el de otra, el de siempre.
+    @Test func elClicDerechoSobreLoElegidoEsParaTodas() async throws {
+        let artist = ArtistLink(name: "Ana", route: .artist(id: "9", library: false))
+        let songs = (1...12).map { TrackRow(id: "\($0)", title: "Canción \($0)", artist: "Ana", artists: [artist]) }
+        let (mounted, page) = await mount(Source(songs), isAccessible: true)
+        defer { mounted.close() }
+        let content = try #require(mounted.window.contentView)
+        func y(_ row: Int) throws -> CGFloat {
+            let element = try #require(mounted.element("Canción \(row + 1), Ana")), frame = try #require(element.object.value(forKey: "accessibilityFrame") as? NSRect)
+            return content.bounds.height - mounted.window.convertFromScreen(frame).midY
+        }
+        let several = [L10n.play, .playNext, .playLast, .addToPlaylist, .addToFavorites, .removeFromLibrary].map(\.text)
+        page.click(2)
+        page.click(4, .extend)
+        await mounted.settle()
+        #expect(mounted.menu(x: 300, y: try y(3)) == several)
+        #expect(mounted.menu(x: 300, y: try y(7)).contains(L10n.goToItsArtist.text), "ir al artista es de una sola")
+        #expect(page.selection.rows == [2, 3, 4])
+    }
+
+    /// VoiceOver: qué filas están elegidas, y cómo elegir varias sin ⌘.
+    @Test func voiceOverSabeCuálesEstánElegidasYPuedeElegirVarias() async throws {
+        let (mounted, page) = await mount(Source((1...6).map { song($0) }), isAccessible: true)
+        defer { mounted.close() }
+        func row(_ number: Int) throws -> Mounted.Element { try #require(mounted.element("Canción \(number), Ana")) }
+        func isSelected(_ number: Int) throws -> Bool { (try row(number).object.value(forKey: "accessibilitySelected") as? NSNumber)?.boolValue == true }
+        #expect(try row(2).perform(L10n.selectionAdd.text))
+        #expect(try row(5).perform(L10n.selectionAdd.text))
+        await mounted.settle()
+        #expect(page.selection.rows == [1, 4])
+        #expect(try (1...6).map(isSelected) == [false, true, false, false, true, false])
+        #expect(try row(2).perform(L10n.selectionRemove.text))
+        await mounted.settle()
+        #expect(page.selection.rows == [4])
+        #expect(try !isSelected(2))
+    }
+}

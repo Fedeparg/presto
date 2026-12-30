@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Cómo se pinta una lista de canciones.
@@ -59,7 +60,7 @@ struct TrackRowStyle: Hashable {
     }
 }
 
-/// Fila de una canción. Clic selecciona, doble clic reproduce.
+/// Fila de una canción. Clic selecciona (con ⌘ añade o quita, con ⇧ extiende), doble clic reproduce.
 struct TrackRowView: View {
     let track: TrackRow
     let index: Int
@@ -74,7 +75,8 @@ struct TrackRowView: View {
     var body: some View {
         let _ = BodyCount.add("TrackRowView")
         // Se lee del modelo para que un cambio de selección solo repinte las filas visibles.
-        let isSelected = page.selectedTrack == index
+        let selection = page.selection
+        let isSelected = selection.contains(index)
         HStack(spacing: 12) {
             if style.leading != .nothing {
                 TrackLeadingCell(track: track, index: index, leading: style.leading, width: style.leadingWidth, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
@@ -111,7 +113,7 @@ struct TrackRowView: View {
         .padding(.horizontal, TrackColumns.inset)
         .frame(height: style.height)
         .background {
-            if isSelected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor) }
+            if isSelected { SelectionBackground(joinsAbove: selection.contains(index - 1), joinsBelow: selection.contains(index + 1)) }
         }
         .overlay(alignment: .bottom) {
             if !isSelected && !isLast {
@@ -125,14 +127,16 @@ struct TrackRowView: View {
                 .padding(.leading, 3)
         }
         .contentShape(Rectangle())
-        .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.selectedTrack = index } doubleTap: { root.play(track, in: page.route) }
-        .contextMenu { TrackMenu(track: track, route: page.route, root: root) }
-        .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected))
+        .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.click(index, $0) } doubleTap: { root.play(track, in: page.route) }
+        .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
+        .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected) { page.click(index, .toggle) })
         // Encima de la fila y no dentro: pulsarlo no la selecciona ni cuenta para el doble clic, y
-        // Control por voz y el teclado lo encuentran aunque la fila sea un solo elemento.
+        // Control por voz y el teclado lo encuentran aunque la fila sea un solo elemento. Con varias
+        // elegidas sale solo en la última tocada: es un menú, y hacer uno por fila duplicaba lo que
+        // tarda en verse «Seleccionar todo».
         .overlay(alignment: .trailing) {
-            if isSelected || isHovering || UIAutomation.simulatesHover {
-                TrackMoreButton(track: track, route: page.route)
+            if selection.focused == index || isHovering || UIAutomation.simulatesHover {
+                TrackMoreButton(track: track, index: index, page: page)
                     .foregroundStyle(secondary(isSelected))
                     .padding(.trailing, TrackColumns.inset + (style.showsTime ? style.timeWidth + 12 : 0))
             }
@@ -233,16 +237,36 @@ struct TrackTap: Hashable {
     let id: TrackRow.ID
 }
 
+/// El fondo de una fila elegida. Las elegidas seguidas forman un solo bloque, como en las listas del
+/// sistema: solo se redondean las esquinas de los extremos.
+struct SelectionBackground: View {
+    /// La fila de encima, o la de debajo, también está elegida.
+    let joinsAbove: Bool
+    let joinsBelow: Bool
+
+    static let radius: CGFloat = 6
+
+    var body: some View {
+        UnevenRoundedRectangle(cornerRadii: Self.radii(joinsAbove: joinsAbove, joinsBelow: joinsBelow), style: .continuous).fill(Color.accentColor)
+    }
+
+    static func radii(joinsAbove: Bool, joinsBelow: Bool) -> RectangleCornerRadii {
+        let top = joinsAbove ? 0 : radius, bottom = joinsBelow ? 0 : radius
+        return RectangleCornerRadii(topLeading: top, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: top)
+    }
+}
+
 /// «…»: el menú contextual de una canción con un clic normal.
 struct TrackMoreButton: View {
     let track: TrackRow
-    let route: Route
+    let index: Int
+    let page: PageModel
 
     @Environment(RootModel.self) private var root
 
     var body: some View {
         let _ = BodyCount.add("TrackMoreButton")
-        Menu { TrackMenu(track: track, route: route, root: root) } label: {
+        Menu { TrackMenu(track: track, index: index, page: page, root: root) } label: {
             Label(L10n.more.text, systemImage: "ellipsis")
                 .labelStyle(.iconOnly)
                 .prestoFont(.body)
@@ -259,13 +283,22 @@ struct TrackMoreButton: View {
 }
 
 /// Órdenes de una canción: lo mismo con el clic derecho que con «…».
+///
+/// Si la fila es una de varias elegidas, las órdenes son para todas ellas; si no, para esa fila y
+/// lo elegido se queda como está, que es lo que hace cualquier lista del Mac.
 struct TrackMenu: View {
     let track: TrackRow
-    let route: Route
+    let index: Int
+    let page: PageModel
     let root: RootModel
 
     var body: some View {
-        LibraryMenuItems(target: .track(track, route: route), root: root)
+        // Se mira al abrir el menú, no al pintar la fila.
+        if let tracks = root.selectedTracks(around: index, in: page) {
+            SelectionMenuItems(tracks: tracks, route: page.route, root: root)
+        } else {
+            LibraryMenuItems(target: .track(track, route: page.route), root: root)
+        }
     }
 }
 
@@ -311,6 +344,17 @@ struct TrackColumnHeader: View {
 
 /// Adónde lleva cada flecha.
 enum TrackStep {
+    /// La dirección de una tecla de flecha.
+    static func direction(_ key: KeyEquivalent) -> MoveCommandDirection? {
+        switch key {
+        case .downArrow: .down
+        case .upArrow: .up
+        case .leftArrow: .left
+        case .rightArrow: .right
+        default: nil
+        }
+    }
+
     /// `nil` si no hay nada que elegir. En los bordes se queda donde está.
     ///
     /// - Parameter rows: canciones de cada columna; se llenan de arriba abajo. `nil`: una sola lista.
@@ -333,7 +377,8 @@ enum TrackStep {
     }
 }
 
-/// Teclado en una lista de canciones: flechas para moverse, Intro para reproducir.
+/// Teclado en una lista de canciones: flechas para moverse (con ⇧ extienden lo elegido), ⌘A para
+/// elegirlas todas e Intro para reproducir.
 struct TrackKeyboard: ViewModifier {
     let page: PageModel
     /// Canciones de cada columna, si están en columnas: entonces también valen las flechas laterales.
@@ -347,16 +392,20 @@ struct TrackKeyboard: ViewModifier {
         content
             .focusable()
             .focused($isFocused)
-            // Con una fila seleccionada, el foco se ve en ella; sin ninguna, en el marco del sistema.
-            .focusEffectDisabled(page.selectedTrack != nil)
-            .onKeyPress(.downArrow) { move(.down) }
-            .onKeyPress(.upArrow) { move(.up) }
-            .onKeyPress(.rightArrow) { rows == nil ? .ignored : move(.right) }
-            .onKeyPress(.leftArrow) { rows == nil ? .ignored : move(.left) }
+            // Con alguna fila seleccionada, el foco se ve en ella; sin ninguna, en el marco del sistema.
+            .focusEffectDisabled(!page.selection.isEmpty)
+            .onKeyPress(keys: [.downArrow, .upArrow, .leftArrow, .rightArrow]) { move($0) }
             .onKeyPress(.return) {
-                let tracks = page.state.content?.tracks ?? []
-                guard let index = page.selectedTrack, tracks.indices.contains(index) else { return .ignored }
-                root.play(tracks[index], in: page.route)
+                // Con varias elegidas, la primera que se pueda reproducir; la cola sigue siendo la lista.
+                guard let track = TrackKeys.played(page.selection, in: tracks) else { return .ignored }
+                root.play(track, in: page.route)
+                return .handled
+            }
+            // ⌘A llega por «Seleccionar todo» del menú Edición; si ese menú no lo atiende, por la tecla.
+            .onCommand(#selector(NSResponder.selectAll(_:))) { page.selectAll(count: tracks.count) }
+            .onKeyPress(keys: ["a"]) { press in
+                guard TrackKeys.isSelectAll(press.modifiers) else { return .ignored }
+                page.selectAll(count: tracks.count)
                 return .handled
             }
             .onChange(of: page.selectedTrack) { _, new in
@@ -364,10 +413,38 @@ struct TrackKeyboard: ViewModifier {
             }
     }
 
-    private func move(_ direction: MoveCommandDirection) -> KeyPress.Result {
-        guard let next = TrackStep.next(from: page.selectedTrack, direction, count: page.state.content?.tracks.count ?? 0, rows: rows) else { return .ignored }
-        page.selectedTrack = next
-        scrollTo(next)
+    private var tracks: [TrackRow] { page.state.content?.tracks ?? [] }
+
+    private func move(_ press: KeyPress) -> KeyPress.Result {
+        guard let step = TrackKeys.step(press.key, press.modifiers, from: page.selection, count: tracks.count, rows: rows) else { return .ignored }
+        page.moveSelection(to: step.row, extending: step.extends)
+        scrollTo(step.row)
         return .handled
+    }
+}
+
+/// Lo que hace cada tecla en una lista de canciones. Aparte de la vista, para poder probarlo.
+enum TrackKeys {
+    /// Adónde lleva una flecha y si extiende lo elegido (⇧). `nil` si la tecla no es para la lista:
+    /// no hay canciones, la flecha es lateral y la lista no va en columnas, o lleva ⌘, que es del menú
+    /// Controles (canción siguiente, volumen).
+    static func step(_ key: KeyEquivalent, _ modifiers: EventModifiers, from selection: TrackSelection, count: Int, rows: Int?) -> (row: Int, extends: Bool)? {
+        guard !modifiers.contains(.command), let direction = TrackStep.direction(key) else { return nil }
+        if rows == nil, direction == .left || direction == .right { return nil }
+        // La lista puede haber encogido desde el último toque.
+        guard let row = TrackStep.next(from: selection.cursor.map { min($0, count - 1) }, direction, count: count, rows: rows) else { return nil }
+        return (row, modifiers.contains(.shift))
+    }
+
+    /// ⌘A, sin más teclas.
+    static func isSelectAll(_ modifiers: EventModifiers) -> Bool {
+        modifiers.intersection([.command, .shift, .option, .control]) == .command
+    }
+
+    /// La canción que reproduce Intro: de las elegidas, la primera que se pueda reproducir y, si no
+    /// se puede ninguna, la primera. `nil` sin nada elegido.
+    static func played(_ selection: TrackSelection, in tracks: [TrackRow]) -> TrackRow? {
+        let chosen = selection.rows.lazy.filter(tracks.indices.contains).map { tracks[$0] }
+        return chosen.first(where: \.isPlayable) ?? chosen.first
     }
 }
