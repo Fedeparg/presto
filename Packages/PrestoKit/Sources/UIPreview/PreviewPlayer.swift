@@ -12,6 +12,7 @@ final class PreviewPlayer {
     var loadTime: Duration = .milliseconds(400)
     /// Acciones recibidas de la interfaz, para la prueba automática.
     private(set) var log: [String] = []
+    private(set) lazy var lyrics = PreviewLyrics(model: model)
 
     /// Identificador de canción de cada entrada de la cola.
     private var trackIDs: [QueueEntry.ID: String] = [:]
@@ -40,7 +41,9 @@ final class PreviewPlayer {
             removeEntry: { [unowned self] in log.append("remove \($0)") },
             moveEntry: { [unowned self] id, target in log.append("move \(id) \(target ?? "end")") },
             clearUpcoming: { [unowned self] in log.append("clear") },
-            showLyrics: {}, showOutput: {}, showMore: {}
+            showLyrics: { [unowned self] in lyrics.show() },
+            hideLyrics: { [unowned self] in lyrics.hide() },
+            showOutput: {}, showMore: {}
         )
     }
 

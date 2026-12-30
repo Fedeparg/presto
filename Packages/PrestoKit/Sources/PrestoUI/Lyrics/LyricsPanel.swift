@@ -22,7 +22,7 @@ struct LyricsPanel: View {
     var body: some View {
         LyricsContent(player: player, root: root, style: .panel)
             .frame(width: Self.width)
-            .overlay(alignment: .topTrailing) {
+            .overlay(alignment: .bottomTrailing) {
                 Button { root.toggleLyricsFullScreen() } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 11, weight: .semibold))
@@ -33,7 +33,7 @@ struct LyricsPanel: View {
                 .floatingGlass(.circle, isInteractive: true)
                 .help(L10n.fullScreenLyrics.text)
                 .accessibilityLabel(L10n.fullScreenLyrics.text)
-                .padding(8)
+                .padding(10)
             }
             .background(alignment: .leading) { Rectangle().fill(.separator).frame(width: 0.5).ignoresSafeArea() }
             .panelMaterial()

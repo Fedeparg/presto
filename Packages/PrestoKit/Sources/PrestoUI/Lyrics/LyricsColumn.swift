@@ -218,7 +218,7 @@ private struct LyricRow: View {
 }
 
 /// Texto de una línea activa, con lo ya cantado resaltado. Es lo único que se repinta en cada sílaba.
-private struct SungText: View {
+struct SungText: View {
     let part: Lyrics.Part
     let follower: LyricsFollower
     let line: Int
