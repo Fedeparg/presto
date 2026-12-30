@@ -1,0 +1,46 @@
+"section.search" = "Search";
+"section.home" = "Home";
+"section.browse" = "New";
+"section.radio" = "Radio";
+"section.library" = "Library";
+"section.recentlyAdded" = "Recently Added";
+"section.artists" = "Artists";
+"section.albums" = "Albums";
+"section.songs" = "Songs";
+"section.playlists" = "Playlists";
+
+"navigation.back" = "Back";
+"navigation.forward" = "Forward";
+"navigation.menu" = "Go";
+
+"action.play" = "Play";
+"action.pause" = "Pause";
+"action.shuffle" = "Shuffle";
+"action.repeat" = "Repeat";
+"action.previous" = "Previous";
+"action.next" = "Next";
+"action.more" = "More";
+"action.lyrics" = "Lyrics";
+"action.queue" = "Playing Next";
+"action.output" = "Audio Output";
+"action.volume" = "Volume";
+"action.retry" = "Try Again";
+"action.scrollLeft" = "Scroll Left";
+"action.scrollRight" = "Scroll Right";
+
+"column.title" = "Title";
+"column.artist" = "Artist";
+"column.album" = "Album";
+"column.time" = "Time";
+
+"status.loading" = "Loading";
+"status.loadFailed" = "Couldn’t Load This Page";
+"status.showingSaved" = "Couldn’t update. Showing saved content.";
+"status.explicit" = "Explicit";
+"status.playbackPosition" = "Playback Position";
+
+"debug.panel" = "Performance Panel";
+"debug.app" = "App";
+"debug.audio" = "Audio process";
+"debug.total" = "Total";
+"debug.noSamples" = "No measurements yet";

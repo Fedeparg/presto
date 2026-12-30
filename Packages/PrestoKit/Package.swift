@@ -22,11 +22,11 @@ let package = Package(
         // MusicKit nativo: permiso, token de usuario y reproductor. No depende de la API.
         .target(name: "Engine", dependencies: ["Metrics"]),
         // Pantallas y componentes. No conoce la API: trabaja con modelos de presentación.
-        .target(name: "PrestoUI", dependencies: ["Metrics", .product(name: "Nuke", package: "Nuke"), .product(name: "NukeUI", package: "Nuke")]),
+        .target(name: "PrestoUI", dependencies: ["Metrics", .product(name: "Nuke", package: "Nuke")], resources: [.process("Resources")]),
         // Une API, caché, motor e interfaz.
         .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Store", "Engine", "PrestoUI"], resources: [.process("Resources")]),
         // Interfaz con datos de mentira, para desarrollarla sin red ni cuenta.
-        .executableTarget(name: "UIPreview", dependencies: ["PrestoUI"]),
+        .executableTarget(name: "UIPreview", dependencies: ["PrestoUI", "Metrics"]),
 
         .testTarget(name: "MetricsTests", dependencies: ["Metrics"]),
         .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
