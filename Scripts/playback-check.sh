@@ -1,0 +1,37 @@
+#!/bin/zsh
+# Prueba la reproducción dentro de la app real y enseña los tiempos y la memoria.
+#
+# Uso: Scripts/playback-check.sh
+#
+# Reproduce unos cuatro segundos la canción más reciente del historial de escucha (no añade
+# nada nuevo al historial), pausa, reanuda y salta a la mitad. No apunta nada en docs/.
+# Por defecto solo se ejecuta con el Mac silenciado; con PRESTO_ALLOW_SOUND=1 suena de verdad.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ "${PRESTO_ALLOW_SOUND:-0}" != "1" ]]; then
+  MUTED=$(osascript -e 'output muted of (get volume settings)')
+  [[ "$MUTED" == "true" ]] || { echo "El Mac no está silenciado. Siléncialo o usa PRESTO_ALLOW_SOUND=1." >&2; exit 1; }
+fi
+
+APP=$(Scripts/build.sh Release | tail -1)
+OUT=$(mktemp -d)/playback.json
+open -n -W "$APP" --env PRESTO_PLAYBACK_CHECK="$OUT"
+[[ -f "$OUT" ]] || { echo "La prueba no ha dejado resultado" >&2; exit 1; }
+python3 - "$OUT" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))
+def ms(v): return "sin dato" if v is None else f"{v:.0f} ms"
+print(f"Clic → la barra enseña la canción: {ms(r.get('clickToBarMs'))}")
+print(f"Clic → suena:                      {ms(r.get('clickToPlayingMs'))}")
+print(f"Pausa:                             {ms(r.get('pauseMs'))}")
+print(f"Reanudar:                          {ms(r.get('resumeMs'))}")
+print(f"Barra tras saltar a la mitad:      {r.get('progressAfterSeek')}")
+for key, label in (("memoryBefore", "Memoria antes de reproducir"), ("memoryPlaying", "Memoria sonando")):
+    m = r.get(key)
+    if m: print(f"{label}: app {m['appMB']:.0f} MB + audio {m['audioServiceMB']:.0f} MB = {m['totalMB']:.0f} MB")
+slow = [e for e in r.get("engine", []) if e["ms"] >= 1]
+for e in slow: print(f"  {e['name']} {e['detail']}: {e['ms']:.1f} ms")
+for note in r.get("notes", []): print("Nota:", note)
+if r.get("screenLocked"): print("Aviso: la pantalla estaba bloqueada.")
+PY
