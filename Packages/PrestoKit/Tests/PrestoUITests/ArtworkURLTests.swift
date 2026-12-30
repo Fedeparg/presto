@@ -1,5 +1,6 @@
-import CoreGraphics
+import AppKit
 import Foundation
+import Nuke
 import Testing
 @testable import PrestoUI
 
@@ -94,7 +95,25 @@ struct ArtworkURLTests {
 }
 
 @MainActor
-struct ArtworkPipelineTests {
+@Suite(.serialized) struct ArtworkPipelineTests {
+    /// Con una carpeta propia: la de por defecto es la de la app de verdad.
+    @Test func forgettingEverythingAlsoEmptiesTheDisk() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PrestoUITests-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        ArtworkPipeline.configure(.init(directory: directory))
+        let pipeline = ArtworkPipeline.pipeline
+        let request = ImageRequest(url: URL(string: "https://example.com/foto.jpg"))
+        let image = NSImage(size: CGSize(width: 1, height: 1), flipped: false) { _ in true }
+        pipeline.cache.storeCachedImage(ImageContainer(image: image), for: request, caches: .memory)
+        pipeline.cache.storeCachedData(Data("foto".utf8), for: request)
+        try #require(pipeline.configuration.dataCache as? DataCache).flush()
+        func files() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] }
+        #expect(!files().isEmpty && pipeline.cache.containsCachedImage(for: request, caches: .memory))
+        await ArtworkPipeline.removeAll()
+        #expect(files().isEmpty)
+        #expect(!pipeline.cache.containsCachedImage(for: request) && pipeline.cache.cachedData(for: request) == nil)
+    }
+
     @Test func honoursTheMemoryLimit() {
         ArtworkPipeline.configure(.init(memoryLimitMB: 7, diskLimitMB: 50, directory: FileManager.default.temporaryDirectory.appending(path: "PrestoUITests-\(UUID())")))
         #expect(ArtworkPipeline.pipeline.configuration.imageCache != nil)

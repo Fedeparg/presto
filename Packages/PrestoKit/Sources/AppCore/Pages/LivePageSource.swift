@@ -39,6 +39,8 @@ public final class LivePageSource: PageSource {
         }
     }
     let favoriteFeed: FavoriteFeed
+    /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
+    var forgetArtwork: @MainActor () async -> Void = {}
     /// A quién avisar de que lo que hay en pantalla ya no vale.
     private var resetListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
     /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
@@ -424,6 +426,9 @@ public final class LivePageSource: PageSource {
     private func willForgetAccount(_ change: LibraryService.AccountChange) async {
         if change == .closed { access.forget() }
         _ = try? await cache.removeAll(withPrefix: "/v1/me/")
+        // Las imágenes no llevan nombre: se borran todas. En una cuenta sin emisora la duda se repite en cada
+        // arranque, y entonces habría que bajarlas siempre otra vez.
+        if change != .unknown(isNewToken: false) { await forgetArtwork() }
         pins.reset()
         account.reset()
     }
