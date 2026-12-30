@@ -152,7 +152,7 @@ No code exists for this yet. The research is in [docs/DESCARGAS.md](docs/DESCARG
 
 ## Accessibility
 
-Labels, keyboard control, adjustable text size and Reduce Motion are there. These are the known gaps.
+Labels, keyboard control, adjustable text size and Reduce Motion are there. These are the main known gaps.
 
 **Next**
 
@@ -161,6 +161,8 @@ Labels, keyboard control, adjustable text size and Reduce Motion are there. Thes
 - Announce what changes: the selected row when you use the arrows, search results, pages that finish loading, and queue actions.
 - Make keyboard focus visible in lists and results.
 - Reorder the queue with the keyboard.
+- Honor Reduce Motion in the queue.
+- Keep Tab away from hidden items in Search.
 - Show the mini player controls with the keyboard alone.
 - Better contrast for text over covers and photos, and in full-window lyrics with bright covers.
 - Check with VoiceOver by ear, and with Increase Contrast, Reduce Transparency and full keyboard navigation turned on. In
@@ -171,6 +173,7 @@ Labels, keyboard control, adjustable text size and Reduce Motion are there. Thes
 - With large text, let titles use two lines, and read long album descriptions without a mouse.
 - Say the album and track number in song rows, and that an entry in the queue has already played.
 - Selection colors that stay readable with every accent color, and a larger favorite star.
+- Make sidebar and player icons grow with the text size.
 
 ## Performance and stability
 

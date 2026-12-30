@@ -153,7 +153,8 @@ Todavía no hay código de esto. La investigación está en [docs/DESCARGAS.md](
 
 ## Accesibilidad
 
-Hay etiquetas, control con el teclado, tamaño de texto ajustable y Reducir movimiento. Estos son los huecos que se conocen.
+Hay etiquetas, control con el teclado, tamaño de texto ajustable y Reducir movimiento. Estos son los principales huecos que se
+conocen.
 
 **Siguiente**
 
@@ -163,6 +164,8 @@ Hay etiquetas, control con el teclado, tamaño de texto ajustable y Reducir movi
   cargar y las órdenes de la cola.
 - Que se vea dónde está el foco del teclado en listas y resultados.
 - Reordenar la cola con el teclado.
+- Respetar Reducir movimiento en la cola.
+- Que el tabulador no caiga en lo oculto de Buscar.
 - Poder mostrar los controles del minirreproductor solo con el teclado.
 - Más contraste en el texto sobre carátulas y fotos, y en la letra a ventana completa con carátulas claras.
 - Comprobar con VoiceOver de viva voz, y con Aumentar contraste, Reducir transparencia y la navegación con teclado activados. En
@@ -173,6 +176,7 @@ Hay etiquetas, control con el teclado, tamaño de texto ajustable y Reducir movi
 - Con el texto grande, dejar que los títulos usen dos líneas y poder leer las descripciones largas sin ratón.
 - Decir el álbum y el número de pista en las filas, y que una entrada de la cola ya ha sonado.
 - Colores de selección legibles con cualquier color de énfasis, y una estrella de favorito más grande.
+- Que los iconos de la barra lateral y del reproductor crezcan con el texto.
 
 ## Rendimiento y estabilidad
 
