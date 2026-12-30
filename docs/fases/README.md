@@ -11,6 +11,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 4. Catálogo | `fase-4-catalogo` | [fase-4-catalogo.md](fase-4-catalogo.md) |
 | 5. Letras y edición | `fase-5-letras` | [fase-5-letras.md](fase-5-letras.md) |
 | 6. Rendimiento y pulido | `fase-6-rendimiento` | [fase-6-rendimiento.md](fase-6-rendimiento.md) |
+| 8. Carátulas animadas | `trabajo/fase-8-caratulas` | [fase-8-caratulas-animadas.md](fase-8-caratulas-animadas.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
