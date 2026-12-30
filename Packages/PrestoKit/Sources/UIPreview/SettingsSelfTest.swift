@@ -6,7 +6,7 @@ import PrestoUI
 /// depende de ella. La cuenta y la biblioteca son de mentira.
 @MainActor
 enum SettingsSelfTest {
-    private static let keys = [SwitchSetting.animatedArtworkKey, SwitchSetting.libraryEditingKey, AccountSession.key, "miniPlayer.staysOnTop", "video.staysOnTop"]
+    private static let keys = [SwitchSetting.animatedArtworkKey, SwitchSetting.libraryEditingKey, AccountSession.key, "miniPlayer.staysOnTop", "video.staysOnTop", CrossfadeSetting.enabledKey, CrossfadeSetting.secondsKey]
     private static func check(_ name: String, _ passed: Bool) { SelfTest.check(name, passed) }
     private static var window: NSWindow? { PreviewSettings.window }
 
@@ -27,6 +27,7 @@ enum SettingsSelfTest {
         await textSize()
         await animatedArtwork(source: source)
         await editing(source: source)
+        await crossfade()
         await onTop()
         await signingOut()
         window?.close()
@@ -57,7 +58,7 @@ enum SettingsSelfTest {
     private static func structure() {
         let switches = switches()
         print("    " + switches.map(\.description).joined(separator: "\n    "))
-        check("hay cuatro interruptores, todos con nombre (\(switches.map(\.name)))", switches.count == 4 && switches.allSatisfy { !$0.name.isEmpty })
+        check("hay cinco interruptores, todos con nombre (\(switches.map(\.name)))", switches.count == 5 && switches.allSatisfy { !$0.name.isEmpty })
         let buttons = buttons()
         check("y cuatro botones, todos con nombre (\(buttons.map(\.name)))", buttons.count == 4 && buttons.allSatisfy { !$0.name.isEmpty })
         SelfTest.shot("ajustes", of: window)
@@ -142,6 +143,23 @@ enum SettingsSelfTest {
         check("encenderla lo devuelve todo", source.canEditLibrary && rowMenu() == before && rowActions() == actions && sidebarMenu() == sidebar)
         UIAutomation.goBack()
         await SelfTest.pause(500)
+    }
+
+    /// Aquí no hay motor: se prueba la pantalla y lo que se guarda.
+    private static func crossfade() async {
+        let setting = PreviewSettings.shared.crossfade, names = ["Crossfade Songs", "Fundido entre canciones"]
+        func slider() -> AccessibleElement? { window.flatMap { AccessibleElement.find(in: $0) { $0.role == "AXSlider" }.first } }
+        check("el fundido nace apagado, con el deslizador a la vista (\(slider()?.label ?? "-"))", !setting.isOn && slider()?.label.isEmpty == false)
+        await flip(names)
+        check("encenderlo se guarda y pide \(setting.seconds) s", saved(CrossfadeSetting.enabledKey) == true && setting.requested == 6)
+        let before = slider()?.value ?? ""
+        slider()?.object.perform(#selector(NSAccessibilityProtocol.accessibilityPerformIncrement))
+        await SelfTest.pause(400)
+        check("subir el deslizador suma un segundo, y se ve (\(setting.seconds))", setting.requested == 7 && shows("7") && slider()?.value != before)
+        SelfTest.shot("ajustes-fundido", of: window)
+        await flip(names)
+        check("apagarlo se guarda y no pide nada", saved(CrossfadeSetting.enabledKey) == false && setting.requested == nil)
+        setting.seconds = CrossfadeSetting.standardSeconds
     }
 
     private static func onTop() async {
