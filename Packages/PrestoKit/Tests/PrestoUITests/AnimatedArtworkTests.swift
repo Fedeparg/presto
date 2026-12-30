@@ -130,8 +130,10 @@ struct MotionSettingsTests {
     @Test("El interruptor")
     func environmentSwitch() {
         #expect(MotionSettings(environment: [:]).isEnabled)
+#if !PRESTO_PUBLICA
         #expect(MotionSettings(environment: ["PRESTO_ANIMATED_ARTWORK": "1"]).isEnabled)
         #expect(!MotionSettings(environment: ["PRESTO_ANIMATED_ARTWORK": "0"]).isEnabled)
+#endif
     }
 
     /// Sin ninguna carátula en pantalla: antes lo escuchaba la vista, y este aviso se perdía.
@@ -196,7 +198,9 @@ struct MotionSettingsTests {
         let rows = (CGFloat(1440 - 111) / (MediaCardView.height(side: layout.cardSide) + 22)).rounded(.up)
         #expect(layout.columns * Int(rows) == 66)
         #expect(MotionSettings(environment: [:]).maximumVideos >= 66)
+#if !PRESTO_PUBLICA
         #expect(MotionSettings(environment: ["PRESTO_MOTION_MAXIMUM": "2"]).maximumVideos == 2)
+#endif
     }
 
     @Test("Arrancan de una en una, y la primera sin esperar")
@@ -323,11 +327,13 @@ struct MotionRampTests {
         }
     }
 
+#if !PRESTO_PUBLICA
     @Test("El modo de parar, y qué pasa si no se entiende")
     func mode() {
         #expect(MotionBrake([:]) == .rate && MotionBrake(["PRESTO_MOTION_BRAKE": "nada"]) == .rate)
         #expect(MotionBrake(["PRESTO_MOTION_BRAKE": "fade"]) == .fade && MotionBrake(["PRESTO_MOTION_BRAKE": "cut"]) == .cut)
     }
+#endif
 }
 
 /// Con un vídeo de verdad, diminuto y generado en el momento.
@@ -509,7 +515,7 @@ struct MotionPlayerTests {
     func fadeMode() async throws {
         let file = try await Self.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
-        let settings = MotionSettings(environment: ["PRESTO_MOTION_BRAKE": "fade"]), motion = try await moving(file, settings)
+        let settings = Self.settings(.fade), motion = try await moving(file, settings)
         let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
         try await wait { motion.status?.rate == 0 }
         let point = try #require(motion.status?.seconds)
@@ -529,7 +535,7 @@ struct MotionPlayerTests {
     func offAfterFading() async throws {
         let file = try await Self.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
-        let settings = MotionSettings(environment: ["PRESTO_MOTION_BRAKE": "fade"]), motion = try await moving(file, settings)
+        let settings = Self.settings(.fade), motion = try await moving(file, settings)
         let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
         try await wait { motion.status?.rate == 0 }
         brake.cancel()
@@ -541,7 +547,7 @@ struct MotionPlayerTests {
     func cutMode() async throws {
         let file = try await Self.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
-        let settings = MotionSettings(environment: ["PRESTO_MOTION_BRAKE": "cut"]), motion = try await moving(file, settings)
+        let settings = Self.settings(.cut), motion = try await moving(file, settings)
         let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
         await Task.yield()
         #expect(motion.status?.rate == 0 && motion.isShowing)
@@ -569,6 +575,12 @@ struct MotionPlayerTests {
 
     private static let size = CGSize(width: 64, height: 64)
 
+    private static func settings(_ brake: MotionBrake) -> MotionSettings {
+        let settings = MotionSettings(environment: [:])
+        settings.brake = brake
+        return settings
+    }
+
     /// Uno que ya se ha visto y ha frenado del todo, como tras un rato con otra app delante.
     private func stopped(_ file: URL, _ settings: MotionSettings) async throws -> MotionPlayer {
         let motion = try await moving(file, settings)
@@ -584,7 +596,7 @@ struct MotionPlayerTests {
     func leavesBeforeSpeedingUp(mode: MotionBrake, isHidden: Bool) async throws {
         let file = try await Self.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
-        let settings = MotionSettings(environment: ["PRESTO_MOTION_BRAKE": mode.rawValue]), motion = try await stopped(file, settings)
+        let settings = Self.settings(mode), motion = try await stopped(file, settings)
         let back = Task { await motion.start(target: Self.size, settings: settings) { nil } }
         let away = Task { isHidden ? await motion.pause(releaseAfter: .seconds(30)) : await motion.brake(releaseAfter: .seconds(30)) }
         await back.value

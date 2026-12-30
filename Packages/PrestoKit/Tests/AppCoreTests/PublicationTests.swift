@@ -1,0 +1,104 @@
+import Foundation
+import Testing
+
+@testable import AppCore
+@testable import Metrics
+@testable import PrestoUI
+
+/// Lo que garantiza que la app que se reparte no obedece variables de entorno. La segunda suite solo existe en la
+/// compilación de publicación: `swift test -Xswiftc -DPRESTO_PUBLICA`.
+@Suite("Variables de prueba en el código")
+struct TestVariablesInCodeTests {
+    /// Las líneas con el nombre de una variable entre comillas que quedarían en la de publicación.
+    static func unguarded(in source: String) -> [String] {
+        // Una entrada por cada `#if` abierto: si la rama actual desaparece al publicar, y si la condición es la nuestra.
+        var stack: [(isAbsent: Bool, isOurs: Bool)] = []
+        var found: [String] = []
+        for (number, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.hasPrefix("#if ") {
+                stack.append((text == "#if !PRESTO_PUBLICA", text.hasSuffix("PRESTO_PUBLICA")))
+            } else if text.hasPrefix("#else") || text.hasPrefix("#elseif") {
+                if let top = stack.popLast() { stack.append((top.isOurs && !top.isAbsent && text == "#else", top.isOurs)) }
+            } else if text.hasPrefix("#endif") {
+                _ = stack.popLast()
+            } else if !text.hasPrefix("//"), text.contains("\"PRESTO_"), !stack.contains(where: \.isAbsent) {
+                found.append("\(number + 1): \(text)")
+            }
+        }
+        return found
+    }
+
+    @Test func theScanUnderstandsTheConditions() {
+        #expect(Self.unguarded(in: "let a = \"PRESTO_A\"") == ["1: let a = \"PRESTO_A\""])
+        #expect(Self.unguarded(in: "#if !PRESTO_PUBLICA\nlet a = \"PRESTO_A\"\n#endif").isEmpty)
+        #expect(Self.unguarded(in: "#if PRESTO_PUBLICA\n#else\nlet a = \"PRESTO_A\"\n#endif").isEmpty)
+        #expect(Self.unguarded(in: "#if PRESTO_PUBLICA\nlet a = \"PRESTO_A\"\n#endif").count == 1)
+        #expect(Self.unguarded(in: "#if !PRESTO_PUBLICA\n#else\nlet a = \"PRESTO_A\"\n#endif").count == 1)
+        #expect(Self.unguarded(in: "#if DEBUG\nlet a = \"PRESTO_A\"\n#endif").count == 1)
+    }
+
+    /// Cualquier variable nueva tiene que quedar fuera de la de publicación. `UIPreview` y `EngineProbe` son
+    /// otros programas, que no se reparten.
+    @Test func everyVariableIsLeftOutOfThePublishedApp() throws {
+        let package = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sources = package.appending(path: "Sources")
+        let modules = try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil).filter { !["UIPreview", "EngineProbe"].contains($0.lastPathComponent) }
+        var files = 0
+        for folder in modules + [package.appending(path: "../../App")] {
+            for case let file as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) ?? .init() where file.pathExtension == "swift" {
+                files += 1
+                let found = Self.unguarded(in: try String(contentsOf: file, encoding: .utf8))
+                #expect(found.isEmpty, "\(file.lastPathComponent): \(found)")
+            }
+        }
+        #expect(files > 100, "no se ha mirado el código: \(files) archivos")
+    }
+}
+
+#if PRESTO_PUBLICA
+/// Todo lo que un proceso cualquiera podría pedir al abrir la app, a la vez.
+private let hostile = [
+    "PRESTO_SNAPSHOT": "/tmp/x.png", "PRESTO_ROUTE": "library-albums", "PRESTO_DEBUG_PANEL": "1", "PRESTO_MEASURE": "/tmp/x.json",
+    "PRESTO_PLAYBACK_CHECK": "/tmp/x.json", "PRESTO_EDIT_CHECK": "/tmp/x.json", "PRESTO_MOTION_CHECK": "/tmp/x.json",
+    "PRESTO_VIDEO_CHECK": "/tmp/x.json", "PRESTO_PROFILE": "/tmp/x.txt", "PRESTO_DATA_DIR": "/tmp/presto-ajena", "PRESTO_SELFTEST": "1",
+    "PRESTO_ALLOW_LIBRARY_WRITES": "0", "PRESTO_ANIMATED_ARTWORK": "0", "PRESTO_MOTION_MAXIMUM": "1", "PRESTO_MOTION_BRAKE": "cut",
+    "PRESTO_BODY_COUNT": "1",
+]
+
+@MainActor
+@Suite("Compilación de publicación")
+struct PublishedAppTests {
+    @Test func nothingIsAskedOfTheAppFromOutside() {
+        let options = LaunchOptions(environment: hostile)
+        #expect(Mirror(reflecting: options).children.map(\.label) == ["route", "showsDebugPanel"])
+        #expect(options.route == nil && !options.showsDebugPanel && options.recordsVideoHistory)
+        #expect(SnapshotRequest(environment: hostile) == nil)
+        MainThreadProfiler.startIfRequested(environment: hostile)
+        #expect(!MainThreadProfiler.isRunning)
+    }
+
+    @Test func theDataStaysWhereItIs() {
+        #expect(AppEnvironment.customPaths(hostile) == nil)
+    }
+
+    /// La edición la decide solo el ajuste del usuario.
+    @Test(arguments: ["0", "1"]) func onlyTheSettingDecidesEditing(value: String) throws {
+        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var environment = hostile
+        environment["PRESTO_ALLOW_LIBRARY_WRITES"] = value
+        #expect(LibraryEditor.writesAllowed(environment))
+        let editing = LibraryEditor.editing(environment, defaults: defaults)
+        #expect(editing.lock == nil && editing.isOn)
+        editing.isOn = false
+        #expect(!LibraryEditor.editing(environment, defaults: defaults).isOn)
+    }
+
+    @Test func theInterfaceIgnoresThemToo() {
+        let motion = MotionSettings(environment: hostile)
+        #expect(motion.animated.lock == nil && motion.maximumVideos > 1 && motion.brake == .rate)
+        #expect(!BodyCount.countsInRelease(hostile))
+    }
+}
+#endif

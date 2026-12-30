@@ -124,6 +124,7 @@ struct NowPlayingTests {
 }
 
 struct SnapshotRequestTests {
+#if !PRESTO_PUBLICA
     @Test func readsTheEnvironment() throws {
         let request = try #require(SnapshotRequest(environment: [
             "PRESTO_SNAPSHOT": "/tmp/a.png", "PRESTO_ROUTE": "album:7", "PRESTO_APPEARANCE": "light",
@@ -136,6 +137,7 @@ struct SnapshotRequestTests {
         #expect(request.windowSize == CGSize(width: 900, height: 600))
         #expect(request.showsDebugPanel)
     }
+#endif
 
     @Test func isAbsentWithoutAFile() {
         #expect(SnapshotRequest(environment: ["PRESTO_ROUTE": "home"]) == nil)

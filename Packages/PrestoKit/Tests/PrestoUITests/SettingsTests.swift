@@ -88,6 +88,7 @@ struct SettingsTests {
         #expect(SettingsModel.explanation(of: nil) == nil)
     }
 
+#if !PRESTO_PUBLICA
     @Test("Las variables que fijan las carátulas animadas")
     func artworkLock() {
         #expect(MotionSettings.lock([:]) == nil)
@@ -95,6 +96,7 @@ struct SettingsTests {
         #expect(MotionSettings.lock(["PRESTO_ANIMATED_ARTWORK": "0"]) == .variable("PRESTO_ANIMATED_ARTWORK", isOn: false))
         #expect(MotionSettings.lock(["PRESTO_ANIMATED_ARTWORK": "1"]) == .variable("PRESTO_ANIMATED_ARTWORK", isOn: true))
     }
+#endif
 
     @Test("La cuenta es la de la barra lateral y sigue sus cambios")
     func accountFollowsTheSidebar() async {

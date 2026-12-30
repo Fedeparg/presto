@@ -26,5 +26,9 @@ extension View {
 }
 
 private enum FlatGlass {
+#if PRESTO_PUBLICA
+    static let isEnabled = false
+#else
     static let isEnabled = ProcessInfo.processInfo.environment["PRESTO_FLAT_GLASS"] == "1"
+#endif
 }

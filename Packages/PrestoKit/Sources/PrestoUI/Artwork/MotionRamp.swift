@@ -11,7 +11,11 @@ public enum MotionBrake: String, Sendable, CaseIterable {
     case cut
 
     init(_ environment: [String: String]) {
+#if PRESTO_PUBLICA
+        self = .rate
+#else
         self = environment["PRESTO_MOTION_BRAKE"].flatMap(Self.init) ?? .rate
+#endif
     }
 }
 

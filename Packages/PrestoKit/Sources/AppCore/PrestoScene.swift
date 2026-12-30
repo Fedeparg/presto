@@ -33,16 +33,21 @@ public struct PrestoScene: Scene {
 }
 
 /// Lo que se le pide a la app desde fuera al abrirla, por variables de entorno.
+///
+/// Es solo para desarrollar y medir. En la compilación de publicación (`PRESTO_PUBLICA`) no se lee ninguna:
+/// cualquier proceso del Mac puede abrir una app con las variables que quiera, y estas escriben en la cuenta,
+/// reproducen música y sobrescriben archivos con el permiso que el usuario le dio a Presto.
 @MainActor
 struct LaunchOptions {
     static let current = LaunchOptions(environment: ProcessInfo.processInfo.environment)
 
-    /// `PRESTO_SNAPSHOT=/ruta.png`: abrir, guardar una captura de la ventana y salir.
-    let snapshot: SnapshotRequest?
     /// `PRESTO_ROUTE=library-albums`: sección con la que se abre.
     let route: Route?
     /// `PRESTO_DEBUG_PANEL=1`: abrir con el panel de rendimiento.
     let showsDebugPanel: Bool
+#if !PRESTO_PUBLICA
+    /// `PRESTO_SNAPSHOT=/ruta.png`: abrir, guardar una captura de la ventana y salir.
+    let snapshot: SnapshotRequest?
     /// `PRESTO_MEASURE=/ruta.json`: recorrer el guion de medición, guardar las cifras y salir.
     let measureOutput: URL?
     /// Con `PRESTO_PLAYBACK_CHECK=/ruta.json`, reproduce unos segundos, mide y sale.
@@ -54,8 +59,13 @@ struct LaunchOptions {
     let motionCheckOutput: URL?
     /// Con `PRESTO_VIDEO_CHECK=/ruta.json`, abre un videoclip sin sonido, mide y sale.
     let videoCheck: VideoCheck.Options?
+#endif
 
     init(environment: [String: String]) {
+#if PRESTO_PUBLICA
+        route = nil
+        showsDebugPanel = false
+#else
         snapshot = SnapshotRequest(environment: environment)
         route = snapshot?.route ?? environment["PRESTO_ROUTE"].flatMap(Route.init(name:))
         showsDebugPanel = snapshot?.showsDebugPanel ?? (environment["PRESTO_DEBUG_PANEL"] == "1")
@@ -64,6 +74,16 @@ struct LaunchOptions {
         editCheckOutput = environment["PRESTO_EDIT_CHECK"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         motionCheckOutput = environment["PRESTO_MOTION_CHECK"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         videoCheck = VideoCheck.Options(environment: environment)
+#endif
+    }
+
+    /// Las comprobaciones de vídeo no deben entrar en el historial de la cuenta.
+    var recordsVideoHistory: Bool {
+#if PRESTO_PUBLICA
+        true
+#else
+        videoCheck == nil
+#endif
     }
 }
 
@@ -72,6 +92,14 @@ struct LaunchOptions {
 public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         AppBootstrap.watchFirstContent()
+#if !PRESTO_PUBLICA
+        runRequestedMode()
+#endif
+    }
+
+#if !PRESTO_PUBLICA
+    /// El modo de prueba o de medida que se haya pedido al abrir la app, si se ha pedido alguno.
+    private func runRequestedMode() {
         let options = LaunchOptions.current
         guard options.snapshot != nil || options.measureOutput != nil || options.playbackCheckOutput != nil || options.editCheckOutput != nil || options.motionCheckOutput != nil || options.videoCheck != nil else { return }
         // Con la pantalla bloqueada el sistema lanza la app sin ventana. Pedirle que «se reabra»
@@ -105,6 +133,7 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
         )
         _ = try? event.sendEvent(options: .noReply, timeout: 1)
     }
+#endif
 
     public func applicationWillTerminate(_ notification: Notification) {
         AppEnvironment.shared.library.stop()

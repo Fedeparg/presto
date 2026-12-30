@@ -15,11 +15,15 @@ public enum BodyCount {
     nonisolated(unsafe) public static var countsInRelease = countsInRelease(ProcessInfo.processInfo.environment)
 
     nonisolated static func countsInRelease(_ environment: [String: String]) -> Bool {
+#if PRESTO_PUBLICA
+        false
+#else
         switch environment["PRESTO_BODY_COUNT"] {
         case "1": true
         case "0": false
         default: environment["PRESTO_SELFTEST"]?.isEmpty == false
         }
+#endif
     }
 
     @inline(__always)

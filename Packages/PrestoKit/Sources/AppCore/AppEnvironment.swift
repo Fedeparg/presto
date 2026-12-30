@@ -36,8 +36,7 @@ public final class AppEnvironment {
     let library: LibraryService
     private let memoryPressure: MemoryPressureWatcher
 
-    /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
-    ///   para medir un arranque sin caché sin tocar los datos de verdad.
+    /// - Parameter environment: variables de entorno. En la compilación de publicación no cambian nada.
     init(environment: [String: String] = ProcessInfo.processInfo.environment) {
         let interval = Metrics.begin("launch.environment")
         paths = Self.paths(environment: environment)
@@ -62,7 +61,7 @@ public final class AppEnvironment {
             let storefront = try await access.ready().context.storefront
             let app = try await developerTokens.developerToken(replacing: nil)
             let user = try await userTokens.userToken(developerToken: app, forceRefresh: forceRefresh)
-            return VideoSession(developerToken: app, userToken: user, storefront: storefront, recordsHistory: LaunchOptions.current.videoCheck == nil)
+            return VideoSession(developerToken: app, userToken: user, storefront: storefront, recordsHistory: LaunchOptions.current.recordsVideoHistory)
         }
         pages.videos = videos
         let editing = LibraryEditor.editing(environment)
@@ -90,13 +89,22 @@ public final class AppEnvironment {
         }
     }
 
-    private static func paths(environment: [String: String]) -> AppPaths {
+    /// La carpeta de datos que pide quien abre la app con `PRESTO_DATA_DIR`, para medir un arranque sin caché
+    /// sin tocar los datos de verdad. En la de publicación, ninguna: movería la base de datos a donde diga otro.
+    static func customPaths(_ environment: [String: String]) -> AppPaths? {
+#if !PRESTO_PUBLICA
         if let custom = environment["PRESTO_DATA_DIR"], !custom.isEmpty {
             let root = URL(fileURLWithPath: custom, isDirectory: true)
             let paths = AppPaths(support: root, caches: root.appendingPathComponent("Caches", isDirectory: true))
             try? FileManager.default.createDirectory(at: paths.caches, withIntermediateDirectories: true)
             return paths
         }
+#endif
+        return nil
+    }
+
+    private static func paths(environment: [String: String]) -> AppPaths {
+        if let custom = customPaths(environment) { return custom }
         if let standard = try? AppPaths.standard() { return standard }
         // Sin carpeta de datos (disco lleno, permisos) la app funciona igual, sin recordar nada.
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("Presto", isDirectory: true)

@@ -253,6 +253,7 @@ struct LibraryEditingPageTests {
         }
     }
 
+#if !PRESTO_PUBLICA
     /// Una variable o un modo automático mandan sobre lo guardado, y el interruptor no hace nada.
     @Test(arguments: [
         (["PRESTO_ALLOW_LIBRARY_WRITES": "0"], true, SwitchSetting.Lock.variable("PRESTO_ALLOW_LIBRARY_WRITES", isOn: false)),
@@ -269,6 +270,7 @@ struct LibraryEditingPageTests {
             #expect(app.pages.canEditLibrary == !saved)
         }
     }
+#endif
 
     // MARK: Interruptor apagado
 
