@@ -57,6 +57,9 @@ public struct APIRequest<Response: Decodable & Sendable>: Hashable, Sendable {
         path.hasPrefix("/v1/me/") || self["filter[identity]"] == "personal"
             // La relación con la biblioteca de un recurso del catálogo.
             || (path.hasPrefix("/v1/catalog/") && path.hasSuffix("/library"))
+            // La letra va con la suscripción: sin el token de usuario Apple responde 404, igual
+            // que si la canción no tuviera letra (comprobado con canciones que sí la tienen).
+            || (path.hasPrefix("/v1/catalog/") && (path.hasSuffix("/lyrics") || path.hasSuffix("/syllable-lyrics")))
     }
 
     /// Indica si falta por rellenar la tienda.
