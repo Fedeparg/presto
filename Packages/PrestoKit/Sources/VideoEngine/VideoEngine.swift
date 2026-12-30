@@ -1,0 +1,188 @@
+import AppKit
+import Metrics
+import WebKit
+
+/// Lo que hace falta para pedirle a Apple un vídeo en nombre de la cuenta.
+public struct VideoSession: Sendable {
+    public var developerToken: String
+    public var userToken: String
+    public var storefront: String
+
+    public init(developerToken: String, userToken: String, storefront: String) {
+        self.developerToken = developerToken
+        self.userToken = userToken
+        self.storefront = storefront
+    }
+}
+
+/// Quien reproduce vídeos. Es un protocolo para probar lo demás sin vista web.
+@MainActor
+public protocol VideoPlaying: AnyObject {
+    /// Donde se pinta el vídeo.
+    var view: NSView { get }
+    /// Cada cambio de estado.
+    var onChange: ((VideoStatus) -> Void)? { get set }
+    /// Empieza un vídeo del catálogo. Si había otro, lo sustituye.
+    func load(id: String, session: VideoSession, volume: Double)
+    func play()
+    func pause()
+    func seek(to seconds: Double)
+    func setVolume(_ volume: Double)
+    /// Suelta la vista web y sus procesos. No se puede volver a usar.
+    func close()
+}
+
+/// Reproduce videoclips con MusicKit JS dentro de una vista web: MusicKit nativo no enseña vídeo en macOS.
+///
+/// Es lo único de Presto que usa WebKit. `WKWebView` y no la `WebView` de SwiftUI porque la segunda no deja
+/// reproducir sin un clic dentro de la página, y aquí los controles son de fuera. Ocupa unos 120 MB con un
+/// vídeo en marcha, así que se crea al abrirlo y se suelta al cerrar la ventana.
+@MainActor
+public final class VideoEngine: NSObject, VideoPlaying {
+    public var onChange: ((VideoStatus) -> Void)?
+    public var view: NSView { web }
+    public private(set) var status = VideoStatus()
+
+    private let web: PassiveWebView
+    private let page: VideoPage
+    /// La página está cargada y `presto` existe.
+    private var isReady = false
+    private var pending: (() -> Void)?
+    private var isClosed = false
+    private var watchdog: Task<Void, Never>?
+    private let startTimeout: Duration
+
+    /// - Parameter startTimeout: lo que se espera a que un vídeo empiece antes de darlo por fallido.
+    public init(page: VideoPage = .apple, startTimeout: Duration = .seconds(25)) {
+        self.page = page
+        self.startTimeout = startTimeout
+        let configuration = WKWebViewConfiguration()
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        // Nada en disco: ni cookies ni el token de la cuenta.
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.allowsAirPlayForMediaPlayback = true
+        web = PassiveWebView(frame: .zero, configuration: configuration)
+        super.init()
+        configuration.userContentController.add(MessageRelay(self), name: VideoPage.handler)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.underPageBackgroundColor = .black
+        loadPage()
+    }
+
+    public func load(id: String, session: VideoSession, volume: Double) {
+        guard !isClosed else { return }
+        if case .failed(.crashed) = status.phase { loadPage() }
+        update(VideoStatus())
+        startWatchdog()
+        whenReady { [weak self] in
+            self?.run(
+                "presto.start(app, user, store, id, volume)",
+                ["app": session.developerToken, "user": session.userToken, "store": session.storefront, "id": id, "volume": volume]
+            )
+        }
+    }
+
+    public func play() { run("presto.run(m => m.play())") }
+    public func pause() { run("presto.run(m => m.pause())") }
+
+    public func seek(to seconds: Double) {
+        // La respuesta tarda; mientras, la posición es la pedida.
+        status.position = max(0, seconds)
+        run("presto.run(m => m.seekToTime(t))", ["t": max(0, seconds)])
+    }
+
+    public func setVolume(_ volume: Double) { run("presto.run(m => { m.volume = v })", ["v": min(max(volume, 0), 1)]) }
+
+    public func close() {
+        guard !isClosed else { return }
+        isClosed = true
+        watchdog?.cancel()
+        pending = nil
+        onChange = nil
+        web.configuration.userContentController.removeAllScriptMessageHandlers()
+        web.stopLoading()
+        web.pauseAllMediaPlayback(completionHandler: nil)
+        web.removeFromSuperview()
+        // Sin página, el proceso suelta el vídeo aunque alguien retuviera la vista un momento.
+        web.loadHTMLString("", baseURL: nil)
+        Metrics.event("video.closed")
+    }
+
+    private func loadPage() {
+        isReady = false
+        web.loadHTMLString(page.html, baseURL: page.baseURL)
+    }
+
+    private func whenReady(_ order: @escaping () -> Void) {
+        if isReady { order() } else { pending = order }
+    }
+
+    /// Órdenes a la página. Los valores van como argumentos, nunca dentro del texto.
+    private func run(_ script: String, _ arguments: [String: Any] = [:]) {
+        guard !isClosed, isReady else { return }
+        web.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page, completionHandler: nil)
+    }
+
+    fileprivate func receive(_ body: Any) {
+        guard !isClosed, let message = VideoMessage(body) else { return }
+        update(status.applying(message))
+    }
+
+    private func update(_ new: VideoStatus) {
+        if new.phase != .loading { watchdog?.cancel() }
+        guard new != status || new == VideoStatus() else { return }
+        status = new
+        onChange?(new)
+    }
+
+    private func startWatchdog() {
+        watchdog?.cancel()
+        watchdog = Task { [weak self, startTimeout] in
+            try? await Task.sleep(for: startTimeout)
+            guard !Task.isCancelled, let self, self.status.phase == .loading else { return }
+            self.update(self.status.applying(.failure(.timeout)))
+        }
+    }
+}
+
+extension VideoEngine: WKNavigationDelegate, WKUIDelegate {
+    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard !isClosed else { return }
+        isReady = true
+        pending?()
+        pending = nil
+    }
+
+    /// Esta vista solo enseña su página: no se navega a ningún sitio.
+    public func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        action.navigationType == .linkActivated ? .cancel : .allow
+    }
+
+    /// MusicKit JS solo abre ventanas para iniciar sesión. Nunca se escribe una contraseña aquí: se avisa del fallo.
+    public func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        update(status.applying(.failure(.unauthorized)))
+        return nil
+    }
+
+    public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard !isClosed else { return }
+        isReady = false
+        update(status.applying(.failure(.crashed)))
+    }
+}
+
+/// WebKit retiene a quien recibe los avisos: esto evita que el motor se retenga a sí mismo.
+private final class MessageRelay: NSObject, WKScriptMessageHandler {
+    private weak var engine: VideoEngine?
+    init(_ engine: VideoEngine) { self.engine = engine }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { engine?.receive(message.body) }
+}
+
+/// La vista web solo pinta: el ratón, el teclado y VoiceOver son de los controles de Presto.
+private final class PassiveWebView: WKWebView {
+    override var acceptsFirstResponder: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+    override func accessibilityChildren() -> [Any]? { [] }
+}

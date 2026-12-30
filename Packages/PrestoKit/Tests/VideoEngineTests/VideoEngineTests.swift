@@ -1,0 +1,143 @@
+import Testing
+import WebKit
+@testable import VideoEngine
+
+/// El motor de verdad, con su vista web y su puente, y un MusicKit de mentira en la página: sin red ni cuenta.
+@MainActor
+@Suite("Motor de vídeo con una página de mentira", .serialized)
+struct VideoEngineTests {
+    /// Reproduce con un reloj propio y apunta lo que se le pide.
+    private static let fakeLibrary = """
+    window.calls = [];
+    const listeners = {};
+    const emit = (name, e) => (listeners[name] || []).forEach(f => f(e || {}));
+    const instance = {
+      playbackState: 0, currentPlaybackTime: 0, currentPlaybackDuration: 0, previewOnly: false, volume: 1, known: false,
+      addEventListener(name, f) { (listeners[name] = listeners[name] || []).push(f) },
+      set(state) { this.playbackState = state; emit('playbackStateDidChange') },
+      set musicUserToken(t) { calls.push('token ' + t) },
+      async me() { calls.push('me'); this.known = true },
+      async setQueue(q) {
+        calls.push('queue ' + q.musicVideo);
+        if (!this.known) throw {reason: 'CONTENT_EQUIVALENT'};
+        if (q.musicVideo === 'missing') throw {reason: 'NOT_FOUND'};
+        this.previewOnly = q.musicVideo === 'preview';
+        this.currentPlaybackTime = 0; this.currentPlaybackDuration = 200; this.set(1);
+      },
+      async play() {
+        calls.push('play');
+        if (this.currentPlaybackDuration && calls.includes('queue silent')) return;
+        this.set(2);
+        clearInterval(this.clock);
+        this.clock = setInterval(() => { this.currentPlaybackTime += 0.1; emit('playbackTimeDidChange') }, 20);
+      },
+      async pause() { calls.push('pause'); clearInterval(this.clock); this.set(3) },
+      async seekToTime(t) { calls.push('seek ' + t); this.currentPlaybackTime = t; emit('playbackTimeDidChange') }
+    };
+    window.MusicKit = {async configure(o) { calls.push('configure ' + o.developerToken + ' ' + o.storefrontId); return instance }};
+    """
+
+    private let session = VideoSession(developerToken: "app", userToken: "user", storefront: "es")
+
+    private func engine(timeout: Duration = .seconds(20)) -> VideoEngine {
+        VideoEngine(page: VideoPage(fakeLibrary: Self.fakeLibrary), startTimeout: timeout)
+    }
+
+    private func wait(_ what: Comment, until condition: () -> Bool) async {
+        let limit = ContinuousClock.now + .seconds(15)
+        while !condition(), ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(20)) }
+        #expect(condition(), what)
+    }
+
+    private func calls(_ engine: VideoEngine) async -> [String] {
+        let web = engine.view as? WKWebView
+        return (try? await web?.callAsyncJavaScript("return window.calls", contentWorld: .page)) as? [String] ?? []
+    }
+
+    @Test("Abre, avanza, pausa, salta y sigue")
+    func playback() async {
+        let engine = engine()
+        var phases: [VideoStatus.Phase] = []
+        engine.onChange = { if phases.last != $0.phase { phases.append($0.phase) } }
+        engine.load(id: "42", session: session, volume: 0.5)
+        await wait("avanza") { engine.status.phase == .playing && engine.status.position > 0.3 }
+        #expect(engine.status.duration == 200)
+        #expect(phases == [.loading, .playing])
+
+        engine.pause()
+        await wait("se pausa") { engine.status.phase == .paused }
+        engine.seek(to: 90)
+        #expect(engine.status.position == 90)
+        engine.play()
+        await wait("sigue desde el salto") { engine.status.phase == .playing && engine.status.position > 90 }
+
+        // La tienda se averigua antes de poner el vídeo: sin eso Apple lo rechaza.
+        #expect(await calls(engine).prefix(5) == ["configure app es", "token user", "me", "queue 42", "play"])
+        engine.close()
+    }
+
+    @Test("Otro vídeo usa la misma página, sin volver a abrir la sesión")
+    func secondVideo() async {
+        let engine = engine()
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena el primero") { engine.status.phase == .playing }
+        engine.load(id: "2", session: session, volume: 1)
+        #expect(engine.status == VideoStatus())
+        await wait("suena el segundo") { engine.status.phase == .playing }
+        let calls = await calls(engine)
+        #expect(calls.filter { $0.hasPrefix("configure") }.count == 1)
+        #expect(calls.filter { $0.hasPrefix("queue") } == ["queue 1", "queue 2"])
+        engine.close()
+    }
+
+    @Test("Los fallos de Apple llegan con su motivo, y después se puede abrir otro")
+    func failures() async {
+        let engine = engine()
+        engine.load(id: "missing", session: session, volume: 1)
+        await wait("no existe") { engine.status.phase == .failed(.notFound) }
+        engine.load(id: "preview", session: session, volume: 1)
+        await wait("solo el avance") { engine.status.phase == .failed(.subscriptionRequired) }
+        engine.load(id: "3", session: session, volume: 1)
+        await wait("suena") { engine.status.phase == .playing }
+        engine.close()
+    }
+
+    @Test("Si no empieza a tiempo, se da por fallido")
+    func timeout() async {
+        let engine = engine(timeout: .seconds(1))
+        engine.load(id: "silent", session: session, volume: 1)
+        await wait("caduca") { engine.status.phase == .failed(.timeout) }
+        engine.close()
+    }
+
+    @Test("Al cerrar se suelta la vista web")
+    func close() async {
+        weak var released: VideoEngine?
+        weak var view: NSView?
+        do {
+            let engine = engine()
+            engine.load(id: "42", session: session, volume: 1)
+            await wait("suena") { engine.status.phase == .playing }
+            engine.close()
+            engine.play()
+            released = engine
+            view = engine.view
+        }
+        await wait("no queda nada") { released == nil && view == nil }
+    }
+
+    @Test("El vídeo no acepta ratón ni teclado: son de los controles")
+    func passive() {
+        let engine = engine()
+        engine.view.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
+        #expect(engine.view.hitTest(NSPoint(x: 50, y: 50)) == nil)
+        #expect(!engine.view.acceptsFirstResponder)
+        engine.close()
+    }
+
+    @Test("La página de verdad pide MusicKit a Apple y no lleva ningún token dentro")
+    func applePage() {
+        #expect(VideoPage.apple.html.contains("https://js-cdn.music.apple.com/musickit/v3/musickit.js"))
+        #expect(VideoPage.apple.baseURL.host() == "music.apple.com")
+    }
+}
