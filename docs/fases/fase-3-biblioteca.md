@@ -74,17 +74,81 @@ Release, fichero real en disco, biblioteca inventada del tamaño de la real (3.0
 
 Con 2,4 MB no compensa leer por ventanas: se pintan las 100 primeras y el resto se lee fuera del hilo principal.
 
+## Dentro de la app y contra la cuenta real
+
+### Cómo funciona
+
+- **Arranque:** la sincronización empieza después de pintar el primer contenido (o a los 30 s si no llega). Se repite cada 5 minutos y se cancela al salir.
+- **Primer fotograma de cada pantalla:** lectura síncrona de SQLite. Álbumes y Canciones pintan las 100 primeras filas y el resto se lee fuera del hilo principal.
+- **Primer arranque, con la base vacía:** cada pantalla sale de la API, como en la fase 1, hasta que su lista está completa; entonces cambia a SQLite. No se enseñan listas a medias porque, en orden alfabético, irían saltando.
+- **Playlist:** se pinta la guardada y se comprueba en segundo plano, como mucho cada 30 s.
+- **Cuenta:** `/v1/me/account` no trae ningún identificador. Se usa el de la emisora personal (viene en las recomendaciones) y solo se guarda su SHA-256. Si la cuenta es otra, se vacían la biblioteca y las respuestas guardadas de `/v1/me/`.
+
+### Mediciones con la app real (Release, pantalla bloqueada)
+
+| Sincronización | Resultado |
+| --- | --- |
+| Lectura inicial | 35–37 s, 125 peticiones |
+| Comprobación sin cambios | 2,6–2,9 s, 4 peticiones |
+| Reanudar tras matar la app a mitad | continúa donde iba y acaba con los totales correctos |
+| Contenido leído | 780 álbumes, 3.031 canciones, 426 artistas, 30 playlists, 6.715 pistas de playlist (coincide con el total que da la API) |
+
+| Lectura en el hilo principal al abrir | Caché de respuestas (fase 1) | SQLite |
+| --- | --- | --- |
+| Añadido recientemente | 9,7 ms | 4,3–6,0 ms |
+| Álbumes | 28 ms | 3,5–4,0 ms |
+| Canciones | 81 ms | 3,8–4,1 ms |
+| Artistas | 110 ms | 1,4–2,2 ms |
+| Álbum | 3,3 ms | 1,7–2,6 ms |
+
+| Navegación (medición final, con la dieta de memoria de la fase 1) | Fase 1 | Fase 3 |
+| --- | --- | --- |
+| Primera visita a una sección | 109 ms | 84 ms |
+| Sección ya visitada | 71 ms | 75 ms |
+| Abrir un álbum | 77 ms | 89 ms |
+| Memoria tras navegar | 45 MB | 44 MB |
+| Memoria tras navegar, con la lectura inicial recién hecha | no aplica | 45 MB |
+
+**La lectura ya no es el problema.** Leer cuesta de 2 a 8 ms y pintar el resto hasta los 75–90 ms. Bajar «sección ya visitada» de 50 ms es trabajo de pintado (fase 6), no de datos. La diferencia en «abrir un álbum» entra en el ruido de esta noche (mínimo 31 ms, máximo 96 en las tandas del agente).
+
+### Lo que la API real no hacía como se suponía
+
+- **Artistas:** `include=catalog` arrastraba todos sus álbumes. Con `omit[resource:artists]=relationships` la petición baja de 282 KB y 955 ms a 71 KB y 421 ms.
+- **Playlists:** quién las firma solo viene del catálogo; se pide junto con las pistas.
+- **Álbumes:** las reseñas (150 de 780) y algunas fechas también vienen solo del catálogo.
+- **Pistas de playlist:** llevan identificador de biblioteca (`i.`) casi solo si están en la biblioteca; 3.319 llevan el de catálogo.
+
+### Cambios visibles frente a la fase 1
+
+- **Orden alfabético:** la API no ignora «The» y SQLite sí. Afecta a 51 álbumes, 129 canciones y 16 artistas. Es la decisión tomada arriba, pero la lista se reordena una vez, al pasar de API a SQLite en el primer arranque. **Pendiente de que lo valide el usuario.**
+- **Álbumes:** ahora salen la marca «E» y el fondo teñido.
+- **Dos álbumes** no tienen canciones bajo su identificador y siguen saliendo de la API.
+
+### Cómo deshacerlo
+
+`LibraryRouteLoader` decide si una pantalla sale de SQLite. Sin él, todo vuelve a salir de la caché de respuestas como en la fase 1; los commits de `AppCore` de esta fase se pueden revertir sin tocar `Store` ni `LibrarySync`.
+
 ## Pruebas
 
 88 pruebas nuevas (293 en la rama): cada consulta y cada orden con acentos, mayúsculas, artículos, duplicados y campos vacíos; búsqueda; escritura por lotes; cambio de cuenta; migración desde la versión anterior. La sincronización se prueba contra un Apple Music de mentira del tamaño real: lectura inicial, lectura interrumpida y reanudada, altas, bajas, playlist modificada, errores a mitad, cancelación y dos sincronizaciones a la vez.
 
+Con la integración en la app son 322 en la rama: 82 en `AppCore`, 45 en `LibrarySync` (con un Apple Music de mentira compartido entre los dos) y 91 en `Store`.
+
 ## Sin comprobar
 
-- **Nada se ha probado aún contra la API real ni dentro de la app:** en curso.
-- Que la fecha de modificación de una playlist cambie al editar sus canciones. De eso depende detectar en segundo plano las playlists modificadas, y comprobarlo exige modificar la biblioteca.
-- La detección de altas y bajas con cambios de verdad en la cuenta.
+Todo lo siguiente tiene pruebas con el Apple Music de mentira, pero no se ha visto contra la cuenta real:
+
+- Altas, bajas y playlists editadas: exigen modificar la biblioteca, y eso necesita permiso del usuario.
+- Que la fecha de modificación de una playlist cambie al editar sus canciones (de eso depende detectarlas en segundo plano).
+- Cambio de cuenta. Además, si una cuenta no tiene emisora personal, el cambio no se detectaría.
+- Carpetas de playlists y playlists vacías (la cuenta no tiene).
+- Arranque sin red con la app real.
+- Salida normal de la app a mitad de la lectura inicial (solo se probó matándola).
+- El orden de la barra lateral coincide con el de la API; no se ha comparado con Música.
 - Un título corregido por Apple solo se ve con una sincronización completa.
 
 ## Pendiente
 
-- Que las pantallas de biblioteca lean de SQLite y arrancar la sincronización con la app (en curso).
+- Vista de resultados para la búsqueda en la biblioteca: `LivePageSource.searchLibrary` ya devuelve canciones, álbumes, artistas y playlists; falta la interfaz (se hace con la búsqueda del catálogo, fase 4).
+- El esquema se cambió editando la migración `v2-library`, que no está publicada. Una base creada con la versión anterior de esa migración hay que borrarla.
+- En el primer arranque, durante la lectura inicial, se vio un pico de 114 MB (sin música sonando). Falta medirlo con la dieta de memoria.
