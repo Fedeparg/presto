@@ -13,6 +13,8 @@ final class PreviewSource: PageSource {
     private(set) var prefetched: [Route] = []
     private(set) var played: [String] = []
     private let player = PreviewPlayer.shared
+    /// Biblioteca de mentira para los menús de edición.
+    let library = PreviewLibrary()
     private var cache: [Route: PageContent] = [:]
     /// Simula una red de unos 400 ms.
     var latency: Duration = .milliseconds(400)

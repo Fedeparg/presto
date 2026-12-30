@@ -77,9 +77,24 @@ private struct SidebarPlaylistRow: View {
             .selectionDisabled()
         } else if let route = playlist.route {
             SidebarRow(title: playlist.name, symbol: "music.note.list", route: route, root: root)
+                .modifier(LibrarySidebarMenu(card: MediaCard(id: playlist.id, title: playlist.name, route: route), root: root))
         } else {
             Label { Text(verbatim: playlist.name).lineLimit(1) } icon: { Image(systemName: "folder").foregroundStyle(Color.accentColor) }
                 .selectionDisabled()
+        }
+    }
+}
+
+/// Cambiar el nombre, borrar y demás, desde la barra lateral.
+private struct LibrarySidebarMenu: ViewModifier {
+    let card: MediaCard
+    let root: RootModel
+
+    func body(content: Content) -> some View {
+        if root.source.canEditLibrary {
+            content.contextMenu { LibraryMenuItems(target: .card(card), root: root) }
+        } else {
+            content
         }
     }
 }

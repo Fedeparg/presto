@@ -34,6 +34,7 @@ public struct RootView: View {
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
         .frame(minWidth: 760, minHeight: 480)
+        .modifier(LibraryDialogs(root: root))
         .environment(root)
         .focusedSceneValue(root)
         .background { WindowVisibilityReader { [root] in root.isWindowVisible = $0 } }
