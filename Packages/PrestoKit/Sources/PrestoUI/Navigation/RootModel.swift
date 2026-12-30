@@ -11,6 +11,8 @@ final class RootModel {
     private(set) var sidebar: SidebarContents
     /// Fijado elegido en la barra lateral, mientras se siga en su sección.
     private var selectedPin: SidebarPin?
+    /// Carpeta marcada y la sección que había en ese momento.
+    private var selectedFolder: (id: String, section: Route)?
     private(set) var isQueueVisible = false
     /// El panel está creado, se vea o no.
     private(set) var isQueueLoaded = false
@@ -72,11 +74,13 @@ final class RootModel {
     func open(_ route: Route) { move { navigation.open(route) } }
     func select(section route: Route) {
         selectedPin = nil
+        selectedFolder = nil
         move { navigation.select(section: route) }
     }
 
     /// Fila elegida de la barra lateral.
     var sidebarItem: SidebarItem {
+        if let selectedFolder, selectedFolder.section == navigation.section { return .folder(id: selectedFolder.id) }
         if let selectedPin, selectedPin.route == navigation.section { return .pin(id: selectedPin.id) }
         return .section(navigation.section)
     }
@@ -90,6 +94,9 @@ final class RootModel {
             guard let pin = sidebar.pins.first(where: { $0.id == id }) else { return }
             select(section: pin.route)
             selectedPin = pin
+        case .folder(let id):
+            // Sin página: se queda la que hay. Se puede marcar para llegar a ella con las flechas y desplegarla.
+            selectedFolder = (id, navigation.section)
         }
     }
     func goBack() { move { navigation.goBack() } }
@@ -251,4 +258,5 @@ final class RootModel {
 enum SidebarItem: Hashable {
     case section(Route)
     case pin(id: String)
+    case folder(id: String)
 }

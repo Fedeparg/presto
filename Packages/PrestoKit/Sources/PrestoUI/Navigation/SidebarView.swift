@@ -13,7 +13,7 @@ struct SidebarView: View {
             row(.browse, .browse, "square.grid.2x2")
             row(.radio, .radio, "dot.radiowaves.left.and.right")
 
-            Section(L10n.library.text) {
+            Section {
                 SidebarPins(root: root)
                 row(.recentlyAdded, .recentlyAdded, "clock")
                 row(.libraryArtists, .artists, "music.microphone")
@@ -21,11 +21,15 @@ struct SidebarView: View {
                 row(.librarySongs, .songs, "music.note")
                 row(.libraryMusicVideos, .musicVideos, "music.note.tv")
                 row(.madeForYou, .madeForYou, "person.crop.square")
+            } header: {
+                header(.library)
             }
 
-            Section(L10n.playlists.text) {
+            Section {
                 row(.libraryPlaylists, .allPlaylists, "square.grid.3x3")
                 ForEach(root.sidebar.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
+            } header: {
+                header(.playlists)
             }
         }
         .listStyle(.sidebar)
@@ -37,6 +41,10 @@ struct SidebarView: View {
         // Con el borde suave, que es el que sale solo, la fila de detrás se lee a través del nombre.
         .scrollEdgeEffectStyle(.hard, for: .bottom)
         .task { await root.followSidebar() }
+    }
+
+    private func header(_ title: L10n) -> some View {
+        Text(verbatim: title.text).accessibilityAddTraits(.isHeader)
     }
 
     private var selection: Binding<SidebarItem?> {
@@ -59,18 +67,30 @@ private struct SidebarLabel: View {
     var artwork: ArtworkSpec?
     var isCircle = false
 
-    /// Lado de la miniatura en Música, con el tamaño de barra lateral mediano.
-    private static let thumbnailSide: CGFloat = 22
+    @Environment(\.sidebarRowSize) private var rowSize
 
     var body: some View {
         Label {
             Text(verbatim: title).lineLimit(1)
         } icon: {
             if let artwork {
-                ArtworkView(artwork, side: Self.thumbnailSide, cornerRadius: 4, isCircle: isCircle, placeholder: symbol)
+                ArtworkView(artwork, side: rowSize.thumbnailSide, cornerRadius: 4, isCircle: isCircle, placeholder: symbol)
             } else {
-                Image(systemName: symbol).foregroundStyle(Color.accentColor)
+                // Decorativo: el nombre está al lado.
+                Image(systemName: symbol).foregroundStyle(Color.accentColor).accessibilityHidden(true)
             }
+        }
+    }
+}
+
+extension SidebarRowSize {
+    /// Lado de las miniaturas según «Tamaño de los iconos de la barra lateral», en Ajustes del Sistema.
+    /// La lista ya cambia sola el texto, los símbolos y el alto de las filas. En el mediano, el de Música.
+    var thumbnailSide: CGFloat {
+        switch self {
+        case .small: 18
+        case .large: 26
+        default: 22
         }
     }
 }
@@ -122,29 +142,47 @@ private struct SidebarPins: View {
                     .modifier(SidebarItemRow(item: .pin(id: pin.id), route: pin.route, root: root))
             }
         } label: {
+            // El sistema da por cabecera lo que se despliega; en VoiceOver solo lo son «Biblioteca» y «Playlists».
             SidebarRow(title: L10n.pins.text, symbol: "pin", route: .pins, root: root)
         }
+        .accessibilityRemoveTraits(.isHeader)
+        .accessibilityAddTraits(.isStaticText)
         .tag(SidebarItem.section(.pins))
     }
 }
 
-/// La cuenta: foto o iniciales, y el nombre. Mientras no se sabe de quién es, no ocupa sitio.
+/// La cuenta: foto o iniciales, y el nombre. Abre los ajustes de la cuenta de Apple Music en el navegador.
+/// Mientras no se sabe de quién es, no ocupa sitio.
 private struct SidebarAccountRow: View {
     let root: RootModel
 
-    private static let side: CGFloat = 28
+    @Environment(\.openURL) private var openURL
+    @Environment(\.sidebarRowSize) private var rowSize
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private static let settings = URL(string: "https://music.apple.com/account/settings")!
+
+    private var side: CGFloat { rowSize.thumbnailSide + 6 }
 
     var body: some View {
         ZStack {
             if let account = root.sidebar.account {
-                HStack(spacing: 6) {
-                    avatar(account)
-                    Text(verbatim: account.name).fontWeight(.semibold).lineLimit(1)
+                Button { openURL(Self.settings) } label: {
+                    HStack(spacing: 6) {
+                        avatar(account)
+                        Text(verbatim: account.name).font(.body.weight(.semibold)).lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .contentShape(.rect(cornerRadius: 8))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.plain)
+                .help(L10n.accountSettings.text)
+                // La etiqueta es el nombre, que es lo que se ve y lo que se dice en Control por voz.
+                .accessibilityHint(L10n.accountSettings.text)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
                 .transition(.opacity)
             }
         }
@@ -153,17 +191,22 @@ private struct SidebarAccountRow: View {
 
     @ViewBuilder private func avatar(_ account: SidebarAccount) -> some View {
         if let artwork = account.artwork {
-            ArtworkView(artwork, side: Self.side, isCircle: true, placeholder: "person.crop.circle")
+            ArtworkView(artwork, side: side, isCircle: true, placeholder: "person.crop.circle")
         } else if account.initials.isEmpty {
-            Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary).frame(width: Self.side, height: Self.side)
+            Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary).frame(width: side, height: side).accessibilityHidden(true)
         } else {
             Text(verbatim: account.initials)
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                // Va dentro de un círculo de tamaño fijo: crece con él, no con el texto.
+                .font(.system(size: side * 0.43, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
-                .frame(width: Self.side, height: Self.side)
-                .background(Color.indigo.mix(with: .gray, by: 0.5).gradient, in: .circle)
+                .frame(width: side, height: side)
+                .background(avatarColor.gradient, in: .circle)
                 .accessibilityHidden(true)
         }
+    }
+
+    private var avatarColor: Color {
+        contrast == .increased ? Color.indigo.mix(with: .black, by: 0.4) : Color.indigo.mix(with: .gray, by: 0.5)
     }
 }
 
@@ -181,13 +224,15 @@ private struct SidebarPlaylistRow: View {
             } label: {
                 SidebarLabel(title: playlist.name, symbol: "folder")
             }
-            .selectionDisabled()
+            .accessibilityRemoveTraits(.isHeader)
+            .accessibilityAddTraits(.isStaticText)
+            .tag(SidebarItem.folder(id: playlist.id))
         } else if let route = playlist.route {
             SidebarRow(title: playlist.name, symbol: playlist.isFavorites ? "star.square" : "music.note.list", route: route, root: root, artwork: playlist.isFavorites ? nil : playlist.artwork)
                 .modifier(LibrarySidebarMenu(card: MediaCard(id: playlist.id, title: playlist.name, route: route), root: root))
         } else {
             SidebarLabel(title: playlist.name, symbol: "folder")
-                .selectionDisabled()
+                .tag(SidebarItem.folder(id: playlist.id))
         }
     }
 }

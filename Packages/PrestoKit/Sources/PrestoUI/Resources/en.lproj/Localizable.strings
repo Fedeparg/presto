@@ -10,6 +10,7 @@
 "section.playlists" = "Playlists";
 "section.allPlaylists" = "All Playlists";
 "section.musicVideos" = "Music Videos";
+"account.settings" = "Opens your Apple Music account settings in the browser";
 "section.madeForYou" = "Made for You";
 "section.pins" = "Pins";
 

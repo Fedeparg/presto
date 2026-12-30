@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import PrestoUI
 
@@ -59,6 +60,29 @@ struct SidebarTests {
         // Uno que ya no está no lleva a ninguna parte.
         root.select(.pin(id: "p.9"))
         #expect(root.sidebarItem == .section(.pins))
+    }
+
+    /// Una carpeta no tiene página, pero tiene que poder marcarse: si no, las flechas se la saltan y no
+    /// hay forma de desplegarla con el teclado.
+    @Test func aFolderIsMarkedWithoutLeavingThePage() {
+        let root = root(FakeSidebar())
+        root.select(.section(.libraryAlbums))
+        root.open(.album(id: "1", library: true))
+        root.select(.folder(id: "f.1"))
+        #expect(root.sidebarItem == .folder(id: "f.1"))
+        #expect(root.navigation.current.route == .album(id: "1", library: true))
+
+        root.select(.section(.libraryAlbums))
+        #expect(root.sidebarItem == .section(.libraryAlbums) && root.navigation.current.route == .libraryAlbums)
+        // Un cambio de sección que no viene de la barra lateral también la desmarca.
+        root.select(.folder(id: "f.1"))
+        root.showSearch()
+        #expect(root.sidebarItem == .section(.search))
+    }
+
+    /// Las miniaturas siguen el tamaño de barra lateral que haya en Ajustes del Sistema.
+    @Test func thumbnailsFollowTheSystemSidebarSize() {
+        #expect([SidebarRowSize.small, .medium, .large].map(\.thumbnailSide) == [18, 22, 26])
     }
 
     @Test func updatesArriveTogether() async {
