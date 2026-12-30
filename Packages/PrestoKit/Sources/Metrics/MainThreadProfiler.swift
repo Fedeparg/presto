@@ -58,6 +58,7 @@ public enum MainThreadProfiler {
         var groups: [String: [Int]] = [:]
         var durations: [String: (count: Int, nanos: UInt64)] = [:]
         for interval in session.intervals {
+            guard let nanos = elapsedNanoseconds(from: interval.start, to: interval.end) else { continue }
             // «page.paint home · cache» cuenta también en «page.paint * · cache».
             var labels = [interval.label]
             if let dot = interval.label.range(of: " · ", options: .backwards), let space = interval.label.firstIndex(of: " ") {
@@ -67,7 +68,7 @@ public enum MainThreadProfiler {
             for label in labels {
                 groups[label, default: []].append(contentsOf: inside)
                 durations[label, default: (0, 0)].count += 1
-                durations[label, default: (0, 0)].nanos += interval.end - interval.start
+                durations[label, default: (0, 0)].nanos += nanos
             }
         }
         var symbols: [UInt: String] = [:]
@@ -121,8 +122,7 @@ public enum MainThreadProfiler {
         private let running = Atomic<Bool>(false)
         private let finished = DispatchSemaphore(value: 0)
         private let main = pthread_mach_thread_np(pthread_self())
-        private let stackTop = UInt(bitPattern: pthread_get_stackaddr_np(pthread_self()))
-        private let stackSize = UInt(pthread_get_stacksize_np(pthread_self()))
+        private let stack = StackBounds(top: UInt(bitPattern: pthread_get_stackaddr_np(pthread_self())), size: UInt(pthread_get_stacksize_np(pthread_self())))
 
         func start() {
             running.store(true, ordering: .relaxed)
@@ -156,12 +156,10 @@ public enum MainThreadProfiler {
                 $0.withMemoryRebound(to: natural_t.self, capacity: Int(size)) { thread_get_state(main, ARM_THREAD_STATE64, $0, &size) }
             }
             if result == KERN_SUCCESS {
-                let low = stackTop - stackSize
                 slot[2] = UInt(registers.__pc) & 0x0000_7FFF_FFFF_FFFF
                 count = 1
                 var frame = UInt(registers.__fp)
-                while count < Self.maximumDepth, frame >= low, frame &+ 16 <= stackTop, frame & 7 == 0 {
-                    let pointer = UnsafePointer<UInt>(bitPattern: frame)!
+                while count < Self.maximumDepth, stack.holdsFrame(at: frame), let pointer = UnsafePointer<UInt>(bitPattern: frame) {
                     let caller = pointer[1] & 0x0000_7FFF_FFFF_FFFF
                     let next = pointer[0]
                     if caller == 0 { break }

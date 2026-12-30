@@ -26,8 +26,14 @@ public enum MemoryProbe {
         }
         var base = mach_timebase_info_data_t()
         guard result == 0, mach_timebase_info(&base) == KERN_SUCCESS else { return 0 }
-        // El núcleo lo cuenta en pasos de su reloj, no en nanosegundos.
-        return Double(info.ri_user_time + info.ri_system_time) * Double(base.numer) / Double(base.denom) / 1_000_000
+        return milliseconds(user: info.ri_user_time, system: info.ri_system_time, base: base)
+    }
+
+    /// El núcleo lo cuenta en pasos de su reloj, no en nanosegundos. Se suma ya con decimales:
+    /// como enteros, la suma podría no caber.
+    static func milliseconds(user: UInt64, system: UInt64, base: mach_timebase_info_data_t) -> Double {
+        guard base.denom > 0 else { return 0 }
+        return (Double(user) + Double(system)) * Double(base.numer) / Double(base.denom) / 1_000_000
     }
 
     /// Identificadores de los procesos con ese nombre exacto. Solo ve los del usuario actual:
