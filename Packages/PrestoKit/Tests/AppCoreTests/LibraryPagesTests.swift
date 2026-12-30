@@ -403,6 +403,12 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
 @Suite struct LibraryReloadTests {
     private nonisolated static let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
 
+    /// La página sin la firma de la carátula de las playlists: Apple da otra en cada petición, y se
+    /// guarda sin avisar a nadie. Según cuántas peticiones haya habido, la de la página es otra.
+    private static func unsigned(_ content: PageContent?) -> String? {
+        content.map { String(describing: $0).replacing(/vkey=[0-9A-F-]+/, with: "") }
+    }
+
     /// Abre la página, la recarga y devuelve lo que se ha visto hasta que Apple contesta.
     private func reload(_ route: Route, in fixture: Fixture) async -> [PageState] {
         let states = fixture.pages.states(for: route)
@@ -429,12 +435,12 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         // Abrir una playlist ya la comprueba con Apple, y lo que cambie se lee aparte: se espera a que
         // la página enseñe lo que ha quedado guardado.
         _ = await reload(route, in: fixture)
-        let whole = try LibraryPage(route)?.content(from: fixture.store.library, limit: nil)
-        #expect(await eventually { await MainActor.run { fixture.pages.cachedState(for: route)?.content == whole } })
+        let whole = try Self.unsigned(LibraryPage(route)?.content(from: fixture.store.library, limit: nil))
+        #expect(await eventually { await MainActor.run { Self.unsigned(fixture.pages.cachedState(for: route)?.content) == whole } })
         fixture.music.intercept { _, _ in throw Self.offline }
         let last = await reload(route, in: fixture).last
         #expect(last?.errorMessage == Strings.text("error.offline"))
-        #expect(last?.content == whole && whole != nil)
+        #expect(Self.unsigned(last?.content) == whole && whole != nil)
 
         // Al volver más tarde a la página, el aviso no sigue ahí; y si ya hay red, recargar tampoco lo saca.
         #expect(await collect(fixture.pages.states(for: route)) { _ in true }.first?.errorMessage == nil)
