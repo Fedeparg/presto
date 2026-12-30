@@ -42,6 +42,8 @@ final class RootModel {
     @ObservationIgnored let source: any PageSource
     /// Preguntas y avisos de la edición de la biblioteca.
     @ObservationIgnored let editing = LibraryEditingModel()
+    /// El panel de «Obtener información».
+    @ObservationIgnored let info = InfoModel()
     @ObservationIgnored let player: PlayerBarModel?
     @ObservationIgnored let search: SearchModel
     @ObservationIgnored let prefetcher: HoverPrefetcher

@@ -200,6 +200,42 @@ enum L10n: String, CaseIterable {
     case signOutTitle = "settings.account.signOut.title"
     case signOutMessage = "settings.account.signOut.message"
 
+    // «Obtener información».
+    case getInfo = "info.get"
+    case infoDone = "info.done"
+    case infoLinkCopied = "info.linkCopied"
+    case infoKind = "info.kind"
+    case infoSong = "info.kind.song"
+    case infoMusicVideo = "info.kind.musicVideo"
+    case infoAlbum = "info.kind.album"
+    case infoSingle = "info.kind.single"
+    case infoCompilation = "info.kind.compilation"
+    case infoPlaylist = "info.kind.playlist"
+    case infoCurator = "info.curator"
+    case infoTrack = "info.track"
+    case infoDisc = "info.disc"
+    /// Lleva el puesto y cuántas hay.
+    case infoPositionOf = "info.positionOf"
+    case infoDuration = "info.duration"
+    case infoGenre = "info.genre"
+    case infoReleased = "info.released"
+    case infoRating = "info.rating"
+    case infoAudio = "info.audio"
+    case infoAtmos = "info.audio.atmos"
+    case infoSpatial = "info.audio.spatial"
+    case infoLossless = "info.audio.lossless"
+    case infoHiResLossless = "info.audio.hiResLossless"
+    case infoAdded = "info.added"
+    case infoModified = "info.modified"
+    case infoRelease = "info.release"
+    case infoLabel = "info.label"
+    case infoCopyright = "info.copyright"
+    case infoUPC = "info.upc"
+    case infoAppleMusic = "info.appleMusic"
+    case infoLink = "info.link"
+    case infoYes = "info.yes"
+    case infoNo = "info.no"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

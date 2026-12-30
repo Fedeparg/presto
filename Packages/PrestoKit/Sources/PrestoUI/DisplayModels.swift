@@ -440,6 +440,9 @@ public protocol PageSource: AnyObject {
     func links(of target: LibraryTarget) -> MusicLinks
     /// Lo mismo, preguntándole a Apple lo que falte. Si no se puede, avisa y devuelve `nil`.
     func findLinks(of target: LibraryTarget) async -> MusicLinks?
+    /// Completa lo que ya se sabe de algo, para «Obtener información», con lo que haya guardado de ello.
+    /// Puede leer del disco, pero no le pide nada a Apple.
+    func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo
 
     // Edición de la biblioteca. Ver `LibraryEditing.swift`.
 
@@ -488,6 +491,7 @@ extension PageSource {
         return MusicLinks(album: track.albumRoute, artists: track.artists)
     }
     public func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
+    public func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo { info }
     public var canEditLibrary: Bool { false }
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}

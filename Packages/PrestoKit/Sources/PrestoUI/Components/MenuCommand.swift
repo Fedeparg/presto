@@ -201,6 +201,8 @@ extension RootModel {
 struct LibraryMenuItems: View {
     let target: LibraryTarget
     let root: RootModel
+    /// En la barra de menús, donde las órdenes llevan su atajo.
+    var hasShortcuts = false
 
     var body: some View {
         let _ = BodyCount.add("LibraryMenuItems")
@@ -210,6 +212,8 @@ struct LibraryMenuItems: View {
                 if index > 0 { Divider() }
                 ForEach(groups[index], id: \.self) { item($0) }
             }
+            // «Obtener información» va aparte, al final: ver `Info/InfoMenu.swift`.
+            InfoMenuItem(target: target, root: root, hasShortcut: hasShortcuts, isSeparated: !groups.isEmpty)
         }
         .labelStyle(.titleAndIcon)
     }
@@ -254,7 +258,7 @@ struct SongMenu: View {
         if let root, let target = root.selectedTarget {
             // La marca puede cambiar desde la estrella: así se entera.
             let _ = root.source.favorites?.isFavorite(track: target.track?.id ?? "")
-            LibraryMenuItems(target: target, root: root)
+            LibraryMenuItems(target: target, root: root, hasShortcuts: true)
         } else {
             // Sin canción elegida, lo de siempre, apagado: así se sabe qué hay aquí.
             ForEach([MenuCommand.play, .playNext, .addToQueue], id: \.self) { command in
@@ -262,6 +266,8 @@ struct SongMenu: View {
             }
             .labelStyle(.titleAndIcon)
             .disabled(true)
+            // ⌘I informa entonces del álbum o la playlist que se ve; si no hay, sale apagada.
+            InfoMenuItem(target: root?.pageTarget, root: root, hasShortcut: true).labelStyle(.titleAndIcon)
         }
     }
 }
