@@ -182,3 +182,34 @@ Sin medir en esta rama, porque el Mac estaba cargado. De la rama de la letra, en
 - `compositingGroup` no cambia nada. `drawingGroup` baja las instrucciones pero dobla los milisegundos.
 
 Lo demás que hay que medir está en el documento de cada rama.
+
+## Remates tras la verificación de ejecución
+
+Rama `trabajo/fase-8-remates`, desde `342b021`. Con esto quedan cerrados, de «Pendiente», las tarjetas a 760 × 480 y `PlayerBarOverlay.trailingInset`.
+
+| Qué pasaba | Cómo queda | Commit |
+| --- | --- | --- |
+| A 760 × 480 con la cola abierta, las tarjetas de recomendaciones se aplastaban y el texto caía sobre la carátula | Tienen un ancho mínimo que crece con el texto. Si no caben dos, hay una columna, y el texto se queda debajo. Las de imagen vertical lo siguen llevando encima, como en Música | `20046ab` |
+| Al 200 %, el selector del buscador seguía a 13 puntos y el texto de ayuda se cortaba a media letra | El control del sistema con la letra pedida, o un menú si no caben los dos nombres. El texto de ayuda lo pinta la página y acaba en puntos suspensivos | `b3e6a49`, `6518ade` |
+| Parecía que la cuenta tapaba la última fila de la barra lateral | No la tapaba. Lo vigilan una prueba y el autotest | `7c2fee2` |
+| `PlayerBarOverlay.trailingInset` siempre valía cero | Fuera, con su prueba | `ca699e0` |
+| El doble clic que reproduce, el selector de dónde se busca, Escape en la letra a pantalla completa y el avance del relleno solo los miraba el autotest | Una prueba de cada uno en `RequestedBehaviorTests` | `0c081a9` |
+
+### Pruebas que dependían de lo cargado que estuviera el Mac
+
+- **La lista que llega tarde de la cuenta anterior** ya no llega «a los 0,3 s»: la prueba retiene la respuesta y la suelta con la nueva en pantalla (`Gate`, en `AppCoreTests/Support.swift`).
+- **Las esperas de `AppCoreTests`** cuentan vueltas y no segundos. Cada una pasa por la cola menos urgente, porque la sincronización va con poca prioridad.
+- **Las lecturas de la biblioteca** se vigilan por sus consultas y sus instrucciones de SQLite, que salen siempre iguales. El tope de 60 ms solo se mira con `PRESTO_MEASURE=1`.
+- **El relleno de la letra** falla sin tumbar el proceso.
+- **Las capturas que compara el autotest** se repiten si el sistema las da a menos resolución.
+- **«Cada tecla enseña la biblioteca enseguida»** mantiene sus 16 ms. Al lado se mide un trabajo fijo, y si el exceso se explica por lo despacio que va el Mac sale «sin comprobar».
+
+Lo que sale «sin comprobar» no cuenta como fallo ni como acierto: el autotest dice al final cuántas hay, y hay que repetir la pasada.
+
+### Visto y sin arreglar
+
+- **`Metrics.Interval.end` puede cerrar la app.** Resta dos relojes de procesador si el hilo que acaba tiene la misma dirección que el que empezó, pero esa dirección se reutiliza: si el hilo es otro más nuevo, la resta sale negativa y desborda. Pasó una vez con las pruebas de `AppCoreTests` muy frenadas, al acabar `library.sync`. Bastaría con no dar el dato cuando el reloj va por detrás (`Metrics/Metrics.swift`).
+- **`theNextLaunchPaintsThemWithoutTheNetwork`** (`SidebarSectionTests.swift`) mira `cards[3]` sin comprobar cuántas hay, y si no han llegado tumba el proceso.
+- **Otras esperas de cinco segundos** en `VideoCoordinatorTests` y `LivePagePlaybackTests`, y la espera fija de `theLatePinsPageOfThePreviousAccountIsNotSaved`, fallan con el Mac frenado unas diez veces. En una pasada normal no se ha visto.
+- **A 760 con la cola abierta y al 200 %**, los títulos se parten a media palabra: «Busc-ar», «Recomenda-ciones».
+- **Con la pantalla bloqueada**, la parte `pages` del autotest falla en cuatro comprobaciones, igual que antes de esta rama: el sistema no avanza las animaciones.
