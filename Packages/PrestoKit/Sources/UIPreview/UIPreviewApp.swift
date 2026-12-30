@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ArtworkPipeline.configure()
         UIAutomation.acceptsGesturesWhileInactive = Self.isSelfTest
         PreviewPlayer.shared.prepare(environment: ProcessInfo.processInfo.environment)
+        if Self.isSelfTest { SidebarSelfTest.prepare() }
         if Self.snapshot != nil || Self.isSelfTest {
             // Ancho de la barra lateral y tamaño de ventana siempre iguales.
             for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains("PrestoUI.RootView") {

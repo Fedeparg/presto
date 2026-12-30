@@ -43,6 +43,10 @@ enum SelfTest {
         await pause(2500)
         print("Memoria de la app en reposo, en Inicio: \(Int(MemoryProbe.footprintMB())) MB")
 
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "sidebar" {
+            await SidebarSelfTest.run(source: source, isActive: isActive)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
             finish()
@@ -102,17 +106,17 @@ enum SelfTest {
         await pause(600)
         check("pulsar Inicio en la barra lateral reinicia (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · cache")
         check("y empieza arriba (\(pageOffset))", pageOffset < 1)
-        isActive ? click(x: 80, y: 292) : openSection(row: 7)
+        isActive ? click(x: 80, y: SidebarSelfTest.Row.y(8)) : openSection(row: 8)
         await pause(1200)
         check("pulsar Álbumes navega (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("library-albums") == true)
         await scrollBenchmark("rejilla de 800")
-        isActive ? click(x: 80, y: 324) : openSection(row: 8)
+        isActive ? click(x: 80, y: SidebarSelfTest.Row.y(9)) : openSection(row: 9)
         await pause(1500)
         check("pulsar Canciones navega (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("library-songs") == true)
         await scrollBenchmark("lista de 3000")
 
         // Segunda vuelta por las secciones: todo sale de la caché.
-        for row in [1, 7, 8, 1, 7, 8] {
+        for row in [1, 8, 9, 1, 8, 9] {
             openSection(row: row)
             await pause(500)
         }
@@ -121,6 +125,7 @@ enum SelfTest {
         for sample in Metrics.recent where sample.name == "page.paint" {
             print("  \(sample.detail.padding(toLength: 60, withPad: " ", startingAt: 0)) \(sample.milliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
         }
+        await SidebarSelfTest.run(source: source, isActive: isActive)
         await PlayerSelfTest.run()
         await SearchSelfTest.run(source: source)
         await LyricsSelfTest.run()
@@ -128,7 +133,7 @@ enum SelfTest {
         // Navegar mucho no debe hacer crecer la memoria: si crece, alguna página no se libera.
         let before = MemoryProbe.footprintMB()
         for _ in 0..<20 {
-            for row in [1, 7, 8] {
+            for row in [1, 8, 9] {
                 openSection(row: row)
                 await pause(120)
             }
@@ -146,7 +151,7 @@ enum SelfTest {
     /// Banco de pruebas de la navegación: va y vuelve entre secciones y resume lo que tarda cada una
     /// en estar pintada y cuántas vistas ha habido que construir. `PRESTO_SELFTEST_ONLY=nav`.
     private static func navigationBenchmark() async {
-        let rows = [1, 7, 8]
+        let rows = [1, 8, 9]
         for row in rows {
             openSection(row: row)
             await pause(1500)
@@ -292,8 +297,13 @@ enum SelfTest {
 
     /// Elige una fila de la barra lateral a través de su lista, sin ratón.
     static func openSection(row: Int) {
+        sidebarTable?.selectRowIndexes([row], byExtendingSelection: false)
+    }
+
+    /// La lista del sistema que hay debajo de la barra lateral.
+    static var sidebarTable: NSTableView? {
         func table(in view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
-        table(in: window.contentView!)?.selectRowIndexes([row], byExtendingSelection: false)
+        return table(in: window.contentView!)
     }
 
     // MARK: Eventos. `y` se mide desde arriba.

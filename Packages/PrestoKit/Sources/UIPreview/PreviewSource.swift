@@ -69,20 +69,24 @@ final class PreviewSource: PageSource {
         }
     }
 
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {
-        AsyncStream { continuation in
-            continuation.yield(PreviewData.playlists)
-            continuation.finish()
-        }
+    // MARK: Barra lateral
+
+    private let playlistUpdates = AsyncStream<[SidebarPlaylist]>.makeStream()
+    private let pinUpdates = AsyncStream<[SidebarPin]>.makeStream()
+
+    func cachedSidebar() -> SidebarContents { SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins) }
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlistUpdates.stream }
+    func sidebarPins() -> AsyncStream<[SidebarPin]> { pinUpdates.stream }
+
+    /// Como si la sincronización trajera cambios.
+    func changeSidebar(playlists: [SidebarPlaylist], pins: [SidebarPin]) {
+        playlistUpdates.continuation.yield(playlists)
+        pinUpdates.continuation.yield(pins)
     }
 
-    func cachedSidebar() -> SidebarContents {
-        SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins)
-    }
-
-    func sidebarPins() -> AsyncStream<[SidebarPin]> {
+    func sidebarAccount() -> AsyncStream<SidebarAccount?> {
         AsyncStream { continuation in
-            continuation.yield(PreviewData.sidebarPins)
+            continuation.yield(SidebarAccount(name: "Laura Ejemplo"))
             continuation.finish()
         }
     }
