@@ -127,19 +127,23 @@ Medición de la app con todo (`30-12 05:07`): arranque 438 ms, primera visita 79
 
 ## Edición de la biblioteca
 
-Rama de trabajo: `trabajo/fase-5-edicion`, fusionada aquí. La edición viene apagada. El 30-12-2026, con permiso del usuario, se probó entera contra la cuenta real (rama `trabajo/fase-5-edicion-real`): ver «Comprobado contra la cuenta real», más abajo.
+Rama de trabajo: `trabajo/fase-5-edicion`, fusionada aquí. El 30-12-2026, con permiso del usuario, se probó entera contra la cuenta real (rama `trabajo/fase-5-edicion-real`): ver «Comprobado contra la cuenta real», más abajo.
 
 ### El interruptor
 
-Solo `PRESTO_ALLOW_LIBRARY_WRITES=1` activa la edición. Apagada (lo normal):
+**Desde el 30-12-2026 la edición viene encendida** (lo pidió el usuario tras la prueba contra su cuenta, para que funcionen la estrella de favoritos y los menús). `PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga.
+
+En los modos en que la app se maneja sola (`PRESTO_SNAPSHOT`, `PRESTO_MEASURE`, `PRESTO_PLAYBACK_CHECK`, `PRESTO_EDIT_CHECK`, `PRESTO_PROFILE`) viene apagada y solo la enciende un `PRESTO_ALLOW_LIBRARY_WRITES=1` expreso: en una captura o una medición nadie ha pedido cambiar nada en la cuenta.
+
+Apagada:
 
 - no aparece ningún menú de edición;
 - `LibraryEditor` no cambia la base local ni envía nada;
 - y, por si lo anterior fallara, `MusicAPIClient` se crea con `allowsWrites: false` y lanza `LibraryWritesDisabled` antes de tocar la red.
 
-Hay pruebas de las dos barreras: apagado, ninguna petición que no sea GET y la base intacta.
+Hay pruebas de las dos barreras (apagado, ninguna petición que no sea GET y la base intacta) y de cuándo viene encendida.
 
-**Para deshacerlo:** quitar el interruptor es borrar la comprobación en `AppEnvironment`; quitar la función entera es `git revert -m 1` de la fusión.
+**Para deshacerlo:** volver a apagarla por defecto es cambiar `LibraryEditor.writesAllowed`; quitar la función entera es `git revert -m 1` de la fusión.
 
 ### Cómo funciona una orden
 

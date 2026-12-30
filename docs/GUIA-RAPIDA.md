@@ -57,7 +57,7 @@ Se pasan con `open -n Presto.app --env NOMBRE=valor`.
 | `PRESTO_PLAYBACK_CHECK=/ruta.json` | Reproduce la última canción del historial, mide y sale |
 | `PRESTO_PLAYBACK_LYRICS=only` | Con la anterior: pide la letra de las cinco últimas canciones del historial sin reproducir nada |
 | `PRESTO_PROFILE=/ruta.txt` | Muestreador del hilo principal |
-| `PRESTO_ALLOW_LIBRARY_WRITES=1` | **Activa la edición de la biblioteca.** Apagada por defecto. Probada contra la cuenta el 30-12-2026 |
+| `PRESTO_ALLOW_LIBRARY_WRITES=0` | **Apaga la edición de la biblioteca**, que viene encendida desde el 30-12-2026. En capturas, mediciones y pruebas automáticas viene apagada y solo la enciende `=1` |
 | `PRESTO_EDIT_CHECK=/ruta.json` | Prueba de la edición contra la cuenta; mejor con `Scripts/edit-check.sh` |
 
 ## Ramas

@@ -27,12 +27,25 @@ extension MusicAPIClient: LibraryWriteTransport {}
 /// Desactivado, no hace nada: ni cambia la base de datos ni toca la red.
 @MainActor
 final class LibraryEditor {
-    /// Las escrituras solo se activan si la app se arranca con esta variable de entorno a `1`.
+    /// Variable de entorno que enciende (`1`) o apaga (`0`) las escrituras.
     static let environmentKey = "PRESTO_ALLOW_LIBRARY_WRITES"
     /// Empieza por aquí el identificador de lo que aún no tiene uno de Apple.
     nonisolated static let localPrefix = "local."
 
-    static func writesAllowed(_ environment: [String: String]) -> Bool { environment[environmentKey] == "1" }
+    /// Modos en los que la app se maneja sola (capturas, mediciones, pruebas): ahí nadie ha
+    /// pedido cambiar nada en la cuenta.
+    static let unattendedModes = ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_PROFILE"]
+
+    /// La edición viene encendida desde el 30-12-2026, tras probarla contra la cuenta real.
+    /// `PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga. En los modos automáticos viene apagada y solo la
+    /// enciende un `1` expreso.
+    static func writesAllowed(_ environment: [String: String]) -> Bool {
+        switch environment[environmentKey] {
+        case "1": true
+        case "0": false
+        default: !unattendedModes.contains { environment[$0]?.isEmpty == false }
+        }
+    }
 
     /// Una orden pendiente de enviar.
     private struct Order {

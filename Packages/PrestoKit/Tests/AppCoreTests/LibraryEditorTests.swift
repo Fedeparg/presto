@@ -459,11 +459,22 @@ struct LibraryEditorTests {
         #expect(fixture.library.pendingEditCount == 0)
     }
 
-    @Test func soloLaVariableConUnUnoActivaLasEscrituras() {
-        #expect(LibraryEditor.writesAllowed(["PRESTO_ALLOW_LIBRARY_WRITES": "1"]))
-        for environment in [[:], ["PRESTO_ALLOW_LIBRARY_WRITES": "0"], ["PRESTO_ALLOW_LIBRARY_WRITES": "true"], ["PRESTO_ALLOW_LIBRARY_WRITES": ""]] {
-            #expect(!LibraryEditor.writesAllowed(environment))
+    @Test func laEdicionVieneEncendidaYUnCeroLaApaga() {
+        for environment in [[:], ["PRESTO_ALLOW_LIBRARY_WRITES": "1"], ["PRESTO_ALLOW_LIBRARY_WRITES": ""], ["PRESTO_ROUTE": "home", "PRESTO_DEBUG_PANEL": "1"]] {
+            #expect(LibraryEditor.writesAllowed(environment))
         }
+        #expect(!LibraryEditor.writesAllowed(["PRESTO_ALLOW_LIBRARY_WRITES": "0"]))
+    }
+
+    @Test func enLosModosAutomaticosVieneApagadaSalvoQueSePida() {
+        for mode in LibraryEditor.unattendedModes {
+            #expect(!LibraryEditor.writesAllowed([mode: "/tmp/salida"]), "\(mode)")
+            #expect(!LibraryEditor.writesAllowed([mode: "/tmp/salida", "PRESTO_ALLOW_LIBRARY_WRITES": "0"]), "\(mode)")
+            #expect(LibraryEditor.writesAllowed([mode: "/tmp/salida", "PRESTO_ALLOW_LIBRARY_WRITES": "1"]), "\(mode)")
+            // Vacía no cuenta: los guiones la pasan así cuando no la usan.
+            #expect(LibraryEditor.writesAllowed([mode: ""]), "\(mode)")
+        }
+        #expect(LibraryEditor.unattendedModes.contains("PRESTO_SNAPSHOT") && LibraryEditor.unattendedModes.contains("PRESTO_MEASURE"))
     }
 
     // MARK: Cuánto tarda

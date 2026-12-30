@@ -14,7 +14,7 @@ Las fases 1 a 6 están en `main`: la app abre, navega por tu biblioteca y por el
 | 2. Reproductor | Motor nativo, barra, cola, historial, volumen, teclas multimedia | Solo ha sonado una canción suelta 4 s cada vez: falta cola, siguiente, aleatorio y emisoras con sonido |
 | 3. Biblioteca | Canciones, álbumes, artistas y playlists en local, con sincronización | El orden alfabético ignora «The»: valídalo |
 | 4. Catálogo | Inicio, Novedades, Radio, álbum, playlist, artista con cabecera, búsqueda en biblioteca y catálogo, «Ver todo» | El teclado y ⌘F en la búsqueda con la app real |
-| 5. Letras y edición | Panel de letra sincronizada y pantalla completa. Edición de biblioteca hecha pero **apagada** | Que la letra vaya a tiempo con el sonido. La edición se probó contra tu cuenta el 30-12 por la mañana (21 de 23 pasos bien; la cuenta quedó como estaba), pero nadie ha visto los menús |
+| 5. Letras y edición | Panel de letra sincronizada y pantalla completa. Edición de biblioteca hecha y, desde el 30-12 por la mañana, encendida | Que la letra vaya a tiempo con el sonido. La edición se probó contra tu cuenta el 30-12 por la mañana (21 de 23 pasos bien; la cuenta quedó como estaba), pero nadie ha visto los menús |
 | 6. Rendimiento | La canción se prepara con el ratón encima; la app suelta memoria si el sistema avisa; muestreador propio | Que posar el ratón de verdad dispare la preparación |
 
 Fuera, sin empezar: minirreproductor, ajustes, icono, y la fase 7 (README completo, compilación automática, publicar). Nada se ha subido a GitHub.
@@ -52,7 +52,7 @@ Los dos que no cumplen son tiempo de AppKit y SwiftUI construyendo la ventana y 
 
 Todas se deshacen con un cambio pequeño; el diario de cada fase dice cuál.
 
-1. ~~Probar la edición de la biblioteca contra tu cuenta.~~ **Hecho el 30-12 por la mañana**, con tu permiso: resultado y lo aprendido en [fase-5-letras.md](fases/fase-5-letras.md), apartado «Comprobado contra la cuenta real». Sigue apagada tras `PRESTO_ALLOW_LIBRARY_WRITES=1` hasta que decidas encenderla.
+1. ~~Probar la edición de la biblioteca contra tu cuenta.~~ **Hecho el 30-12 por la mañana**, con tu permiso: resultado y lo aprendido en [fase-5-letras.md](fases/fase-5-letras.md), apartado «Comprobado contra la cuenta real». Encendida por defecto desde ese mismo día, a petición tuya (`PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga); los menús siguen sin haberse visto en pantalla.
 2. **Preparar con el ratón encima** arranca el servicio de audio (67 MB) al posar el ratón en una canción, no al pulsarla, y la primera vez ocupa el hilo principal hasta 234 ms. Si se nota al mover el ratón, la alternativa es arrancarlo al abrir la app.
 3. **Asignador de memoria en modo compacto** (`MallocSpaceEfficient`): ahorra 33 MB, cuesta 17 ms de arranque y no está documentado por Apple.
 4. **Páginas vivas con límite 2**: navegación más rápida a cambio de memoria. Descartado con límite 5; con 2 no se ha medido.

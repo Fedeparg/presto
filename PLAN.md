@@ -275,7 +275,7 @@ Cada fase acaba con algo que puedes abrir y probar.
 | **2. Reproductor** | Motor, barra de reproducción, cola, teclas multimedia | Se puede escuchar música | Hecha. Falta oírlo con sonido más allá de una canción suelta |
 | **3. Biblioteca** | Sincronización, canciones/álbumes/artistas/playlists, búsqueda local | Usable a diario para tu música | Hecha |
 | **4. Catálogo** | Inicio, Novedades, Radio, páginas de detalle, búsqueda en catálogo | Paridad de navegación | Hecha |
-| **5. Edición y letras** | Biblioteca, playlists, favoritos, letras estáticas y sincronizadas | Paridad funcional | Letras hechas. Edición hecha y apagada: falta permiso para probarla en la cuenta |
+| **5. Edición y letras** | Biblioteca, playlists, favoritos, letras estáticas y sincronizadas | Paridad funcional | Letras hechas. Edición hecha, probada contra la cuenta real el 30-12-2026 y encendida por defecto desde entonces |
 | **6. Rendimiento y pulido** | Medir todos los presupuestos, corregir lo que no llegue, atajos, minirreproductor, ajustes, icono | Versión 1.0 | A medias: medido y perfilado; arranque y navegación siguen fuera de presupuesto. Sin minirreproductor, ajustes ni icono |
 | **7. Open source** | README, licencia, compilación automática en GitHub, primera versión publicada | Repositorio público, cuando tú lo digas | Sin empezar |
 
