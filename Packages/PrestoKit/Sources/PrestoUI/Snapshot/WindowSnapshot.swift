@@ -1,0 +1,199 @@
+import AppKit
+import SwiftUI
+
+/// Captura de ventana sin interacción: la app arranca, espera a que la página esté
+/// pintada, guarda un PNG y termina. Sirve para revisar la interfaz sin tocar el ratón.
+///
+/// Variables de entorno:
+/// - `PRESTO_SNAPSHOT`: ruta del PNG. Sin ella no hay captura.
+/// - `PRESTO_ROUTE`: pantalla, con los nombres de `Route.name` (`home`, `album:123`…).
+/// - `PRESTO_APPEARANCE`: `dark` o `light`. Sin ella, la del sistema.
+/// - `PRESTO_SNAPSHOT_PHASE`: `skeleton` para capturar el esqueleto de carga en vez del contenido.
+/// - `PRESTO_SNAPSHOT_SIZE`: tamaño de la ventana en puntos, p. ej. `1326x826`.
+/// - `PRESTO_FLAT_GLASS`: `1` para pintar el cristal liso, si la pantalla está bloqueada.
+/// - `PRESTO_DEBUG_PANEL`: `1` para abrir el panel de rendimiento.
+public struct SnapshotRequest: Sendable {
+    public enum Phase: String, Sendable { case skeleton, content }
+
+    public var file: URL
+    public var route: Route?
+    public var isDark: Bool?
+    public var phase: Phase
+    public var windowSize: CGSize
+    public var showsDebugPanel: Bool
+
+    public init(file: URL, route: Route? = nil, isDark: Bool? = nil, phase: Phase = .content, windowSize: CGSize = CGSize(width: 1326, height: 826), showsDebugPanel: Bool = false) {
+        self.file = file
+        self.route = route
+        self.isDark = isDark
+        self.phase = phase
+        self.windowSize = windowSize
+        self.showsDebugPanel = showsDebugPanel
+    }
+
+    /// `nil` si no se ha pedido ninguna captura.
+    public init?(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        guard let path = environment["PRESTO_SNAPSHOT"], !path.isEmpty else { return nil }
+        self.init(file: URL(filePath: path))
+        route = environment["PRESTO_ROUTE"].flatMap(Route.init(name:))
+        isDark = switch environment["PRESTO_APPEARANCE"] {
+        case "dark": true
+        case "light": false
+        default: nil
+        }
+        phase = environment["PRESTO_SNAPSHOT_PHASE"].flatMap(Phase.init(rawValue:)) ?? .content
+        showsDebugPanel = environment["PRESTO_DEBUG_PANEL"] == "1"
+        if let parts = environment["PRESTO_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), parts.count == 2, parts.allSatisfy({ $0 > 0 }) {
+            windowSize = CGSize(width: parts[0], height: parts[1])
+        }
+    }
+}
+
+@MainActor
+public enum WindowSnapshot {
+    public enum Failure: Error { case noWindow, cannotDraw, cannotEncode }
+
+    /// Hace la captura pedida y termina la app: código 0 si se ha guardado, 1 si no.
+    /// Hay que llamarla cuando la app ya ha arrancado.
+    public static func run(_ request: SnapshotRequest) async -> Never {
+        do {
+            if let isDark = request.isDark { NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua) }
+            let window = try await mainWindow()
+            // Para que el tamaño de la captura no quede guardado como el de la ventana.
+            window.setFrameAutosaveName("")
+            window.setContentSize(request.windowSize)
+            let settled: Bool = switch request.phase {
+            case .skeleton: await PaintMonitor.shared.waitUntilSettled(.skeleton, quiet: .milliseconds(150), timeout: .seconds(5))
+            case .content: await PaintMonitor.shared.waitUntilSettled(.content, quiet: .milliseconds(600), timeout: .seconds(15))
+            }
+            if !settled { log("se ha agotado el plazo; se captura lo que haya") }
+            // El panel tarda una vuelta en leer la memoria.
+            if request.showsDebugPanel { try await Task.sleep(for: .milliseconds(1300)) }
+            try png(of: window).write(to: request.file)
+            exit(0)
+        } catch {
+            log("captura fallida: \(error)")
+            exit(1)
+        }
+    }
+
+    /// Imagen de la ventana entera, con su barra de título, a la escala de su pantalla.
+    ///
+    /// Primero se le pide al compositor del sistema, que es quien dibuja el cristal y los
+    /// desenfoques. Una app puede leer así sus propias ventanas sin permiso de grabación de
+    /// pantalla. Si no la da (pantalla bloqueada o dormida), la dibuja la propia app, sin
+    /// esos efectos.
+    public static func png(of window: NSWindow) throws -> Data {
+        let bitmap: NSBitmapImageRep
+        if let image = composedImage(of: window) {
+            bitmap = NSBitmapImageRep(cgImage: image)
+        } else {
+            log("el compositor no ha dado la imagen; sin efecto de cristal")
+            bitmap = try drawnImage(of: window)
+        }
+        guard let data = bitmap.representation(using: .png, properties: [:]) else { throw Failure.cannotEncode }
+        return data
+    }
+
+    /// La ventana dibujada por la propia app. AppKit se deja lo que va dentro de un
+    /// `NSGlassEffectView` (la barra lateral), así que eso se dibuja aparte sobre un color liso.
+    private static func drawnImage(of window: NSWindow) throws -> NSBitmapImageRep {
+        guard let root = window.contentView?.superview ?? window.contentView else { throw Failure.noWindow }
+        root.layoutSubtreeIfNeeded()
+        let bitmap = try drawing(of: root)
+        guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else { throw Failure.cannotDraw }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+
+        func paint(_ view: NSView) throws {
+            guard !view.bounds.isEmpty else { return }
+            try drawing(of: view).draw(in: frame(of: view, in: root), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+        }
+        for glass in descendants(of: root, as: NSGlassEffectView.self) {
+            guard let content = glass.contentView else { continue }
+            window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                let area = frame(of: glass, in: root)
+                NSColor.windowBackgroundColor.setFill()
+                area.fill()
+                NSColor.quaternarySystemFill.setFill()
+                area.fill(using: .sourceOver)
+                for table in descendants(of: glass, as: NSTableView.self) {
+                    for row in table.selectedRowIndexes {
+                        guard let view = table.rowView(atRow: row, makeIfNecessary: false) else { continue }
+                        NSColor.secondarySystemFill.setFill()
+                        NSBezierPath(roundedRect: frame(of: view, in: root).insetBy(dx: 10, dy: 0), xRadius: 8, yRadius: 8).fill()
+                    }
+                }
+            }
+            try paint(content)
+            // Las listas tampoco se dibujan con su contenedor: hay que ir celda a celda.
+            for table in descendants(of: glass, as: NSTableView.self) {
+                let rows = table.rows(in: table.visibleRect)
+                for row in rows.lowerBound..<rows.upperBound {
+                    for cell in table.rowView(atRow: row, makeIfNecessary: false)?.subviews ?? [] where !(cell is NSVisualEffectView) { try paint(cell) }
+                }
+            }
+        }
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            if let button = window.standardWindowButton(kind) { try paint(button) }
+        }
+        return bitmap
+    }
+
+    private static func drawing(of view: NSView) throws -> NSBitmapImageRep {
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw Failure.cannotDraw }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        return bitmap
+    }
+
+    /// Marco de una vista en la imagen, con el origen abajo a la izquierda.
+    private static func frame(of view: NSView, in root: NSView) -> CGRect {
+        var frame = root.convert(view.bounds, from: view)
+        if root.isFlipped { frame.origin.y = root.bounds.height - frame.maxY }
+        return frame
+    }
+
+    private static func descendants<View: NSView>(of view: NSView, as type: View.Type) -> [View] {
+        view.subviews.flatMap { child in ((child as? View).map { [$0] } ?? []) + descendants(of: child, as: type) }
+    }
+
+    /// `CGWindowListCreateImage` sigue en el sistema, pero el SDK ya no la declara: su
+    /// sustituta, ScreenCaptureKit, exige el permiso de grabación hasta para lo propio.
+    private static func composedImage(of window: NSWindow) -> CGImage? {
+        typealias CreateImage = @convention(c) (CGRect, UInt32, CGWindowID, UInt32) -> Unmanaged<CGImage>?
+        let anyLibrary = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard window.windowNumber > 0, let symbol = dlsym(anyLibrary, "CGWindowListCreateImage") else { return nil }
+        let createImage = unsafeBitCast(symbol, to: CreateImage.self)
+        let options = CGWindowListOption.optionIncludingWindow.rawValue
+        let quality = CGWindowImageOption([.boundsIgnoreFraming, .bestResolution]).rawValue
+        guard let image = createImage(.null, options, CGWindowID(window.windowNumber), quality)?.takeRetainedValue(), image.width > 1, !isEmpty(image) else { return nil }
+        return image
+    }
+
+    /// Con la pantalla bloqueada o dormida el compositor devuelve una imagen transparente.
+    private static func isEmpty(_ image: CGImage) -> Bool {
+        var pixels = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        return pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return true }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+            return stride(from: 3, to: buffer.count, by: 4).allSatisfy { buffer[$0] == 0 }
+        }
+    }
+
+    private static func mainWindow() async throws -> NSWindow {
+        // Con la pantalla bloqueada la ventana puede tardar mucho más de lo normal en crearse.
+        for _ in 0..<800 {
+            if let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.styleMask.contains(.titled) }) { return window }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        throw Failure.noWindow
+    }
+
+    private static func log(_ message: String) {
+        FileHandle.standardError.write(Data("PRESTO_SNAPSHOT: \(message)\n".utf8))
+    }
+}
