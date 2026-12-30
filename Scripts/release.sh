@@ -26,6 +26,9 @@ APP="$STAGE/Presto.app" ZIP="$OUT/Presto-$VERSION.zip"
 ditto "$BUILT" "$APP"
 # Atributos del Mac que compila: en el zip serían archivos «._» que rompen la firma al descomprimir.
 xattr -cr "$APP"
+# La tabla de depuración guarda la ruta de cada archivo compilado, con el nombre de usuario dentro. Los
+# nombres de las funciones se quedan: sirven para leer un informe de fallo.
+strip -S "$APP/Contents/MacOS/Presto" 2> /dev/null
 # Se firma otra vez entera y sin permisos especiales. Xcode añade a las compilaciones locales
 # `get-task-allow`, que deja a cualquier proceso depurar la app: no puede ir en lo que se reparte.
 codesign --force --sign - --identifier app.presto.Presto "$APP"
@@ -33,7 +36,6 @@ codesign --verify --deep --strict "$APP"
 if codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q get-task-allow; then echo "La app sigue llevando get-task-allow" >&2; exit 1; fi
 built=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
 [[ "$built" == "$VERSION" ]] || { echo "La app dice ser la $built" >&2; exit 1; }
-# Las rutas del Mac que compila llevan el nombre de su dueño.
 if grep -rqF "$HOME/" "$APP"; then echo "La app lleva dentro rutas de $HOME" >&2; exit 1; fi
 
 ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
