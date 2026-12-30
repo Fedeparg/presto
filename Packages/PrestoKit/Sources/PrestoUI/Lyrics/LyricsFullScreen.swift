@@ -127,25 +127,26 @@ private struct FullScreenProgress: View {
     let root: RootModel
     let clock: PlaybackClock
 
-    @State private var scrub = SliderScrub()
+    @State private var scrub = PlaybackScrub()
 
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
+        let dragged = scrub.dragged(in: player.nowPlaying?.id)
         VStack(spacing: 2) {
-            TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: root.isWindowVisible && scrub.dragged == nil)) { context in
+            TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: root.isWindowVisible && dragged == nil)) { context in
                 let date = max(context.date, clock.date)
-                Slider(value: Binding { scrub.dragged ?? clock.progress(at: date) } set: { seek(to: scrub.move(to: $0)) }) {
-                    seek(to: scrub.editingChanged($0))
+                Slider(value: Binding { dragged ?? clock.progress(at: date) } set: { seek(to: scrub.change(to: $0, in: player.nowPlaying?.id)) }) {
+                    seek(to: scrub.editingChanged($0, in: player.nowPlaying?.id))
                 }
                 // Aquí dentro y no fuera: así VoiceOver oye el mismo segundo que se ve.
                 .accessibilityLabel(L10n.playbackPosition.text)
-                .accessibilityValue(clock.labels(at: date, fraction: scrub.dragged)?.elapsed ?? "")
+                .accessibilityValue(clock.labels(at: date, fraction: dragged)?.elapsed ?? "")
             }
             .controlSize(.mini)
             .tint(.white)
             .labelsHidden()
             .disabled(!canSeek)
-            PlaybackTimes(clock: clock, dragged: scrub.dragged, isVisible: root.isWindowVisible)
+            PlaybackTimes(clock: clock, dragged: dragged, isVisible: root.isWindowVisible)
         }
     }
 

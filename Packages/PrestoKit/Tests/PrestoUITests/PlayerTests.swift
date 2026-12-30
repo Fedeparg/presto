@@ -360,46 +360,211 @@ struct PlayerBarModelTests {
 struct PlaybackScrubTests {
     @Test func draggingJumpsOnceWhenReleased() {
         var scrub = PlaybackScrub()
-        let steps = [scrub.editingChanged(true), scrub.change(to: 0.3), scrub.change(to: 0.6)]
+        let steps = [scrub.editingChanged(true, in: "a"), scrub.change(to: 0.3, in: "a"), scrub.change(to: 0.6, in: "a")]
         #expect(steps == [nil, nil, nil])
-        #expect(scrub.dragged == 0.6)
-        let target = scrub.editingChanged(false)
+        #expect(scrub.dragged(in: "a") == 0.6)
+        let target = scrub.editingChanged(false, in: "a")
         #expect(target == 0.6)
         #expect(scrub == PlaybackScrub())
     }
 
     @Test func releasingWithoutMovingDoesNotJump() {
         var scrub = PlaybackScrub()
-        let steps = [scrub.editingChanged(true), scrub.editingChanged(false)]
+        let steps = [scrub.editingChanged(true, in: "a"), scrub.editingChanged(false, in: "a")]
         #expect(steps == [nil, nil])
     }
 
     @Test func aChangeWithoutDraggingJumpsAtOnce() {
         var scrub = PlaybackScrub()
-        let target = scrub.change(to: 0.4)
-        #expect(target == 0.4 && scrub.dragged == nil)
+        let target = scrub.change(to: 0.4, in: "a")
+        #expect(target == 0.4 && scrub.dragged(in: "a") == nil)
+    }
+
+    /// La canción se acaba con el botón del ratón pulsado: ni se ve el arrastre ni salta la nueva,
+    /// se siga moviendo el ratón o no.
+    @Test(arguments: [true, false]) func anotherSongCancelsTheDrag(keepsMoving: Bool) {
+        var scrub = PlaybackScrub()
+        _ = scrub.editingChanged(true, in: "a")
+        _ = scrub.change(to: 0.8, in: "a")
+        #expect(scrub.dragged(in: "b") == nil)
+        if keepsMoving {
+            let move = scrub.change(to: 0.82, in: "b")
+            #expect(move == nil && scrub.dragged(in: "b") == nil)
+        }
+        let target = scrub.editingChanged(false, in: "b")
+        #expect(target == nil)
+        // El siguiente ya es de la nueva.
+        _ = scrub.editingChanged(true, in: "b")
+        _ = scrub.change(to: 0.5, in: "b")
+        let next = scrub.editingChanged(false, in: "b")
+        #expect(next == 0.5)
     }
 }
 
+/// El calendario del progreso tiene que acabarse siempre. Si repite una fecha, `TimelineView` no sale
+/// nunca de ella y la app se queda parada.
+struct PlaybackScheduleEndTests {
+    @Test(arguments: [0.5, 1])
+    func neverRepeatsADateAtTheEnd(step: TimeInterval) {
+        let base = Date(timeIntervalSinceReferenceDate: 820_000_000)
+        var stuck = 0
+        for index in 0..<4000 {
+            // Posiciones, duraciones e instantes cualesquiera, como los que da un reproductor.
+            let duration = 120 + Double(index) * 0.0371, position = duration - 1.7 - Double(index % 97) * 0.0113
+            let clock = PlaybackClock(position: position, date: base.addingTimeInterval(Double(index) * 0.7313), duration: duration, isRunning: true)
+            let dates = Array(PlaybackSchedule(clock: clock, step: step, isVisible: true).entries(from: clock.date, mode: .normal).prefix(20))
+            if dates.count == 20 || !zip(dates, dates.dropFirst()).allSatisfy({ $0 < $1 }) { stuck += 1 }
+            #expect(dates.last.map { abs(clock.elapsed(at: $0) - duration) < 0.002 } == true)
+        }
+        #expect(stuck == 0, "se queda parada en \(stuck) de 4000")
+    }
+}
+
+/// El «…» de la cápsula: a dónde lleva y qué canción les da a las órdenes de la biblioteca.
+@MainActor
+struct SongMenuTests {
+    private final class Source: PageSource {
+        var found = SongLinks(album: .album(id: "l.1", library: true))
+        var asked: [[String]] = []
+        func cachedState(for route: Route) -> PageState? { nil }
+        func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+        func prefetch(_ route: Route) {}
+        func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+        func play(_ track: TrackRow, in route: Route) {}
+        func links(ofSong ids: [String]) async -> SongLinks {
+            asked.append(ids)
+            return found
+        }
+    }
+
+    @Test func opensThePageOrSaysItCannot() async {
+        let source = Source(), finder = SongLinksFinder()
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
+        await finder.open(\.artist, of: ["i.1"], in: root, orSay: .songArtistNotFound)
+        #expect(root.navigation.current.route == .home && root.editing.notice?.message == L10n.songArtistNotFound.text)
+        await finder.open(\.album, of: ["i.1"], in: root, orSay: .songAlbumNotFound)
+        #expect(root.navigation.current.route == .album(id: "l.1", library: true))
+    }
+
+    /// Pasar el ratón ya lo busca, y elegir la orden no lo repite. Lo que no se encontró, sí.
+    @Test func eachSongIsLookedUpOnce() async {
+        let source = Source(), finder = SongLinksFinder()
+        source.found.artist = .artist(id: "r.1", library: true)
+        finder.prepare(["i.1"], in: source)
+        finder.prepare(["i.1"], in: source)
+        #expect(await finder.links(of: ["i.1"], in: source) == source.found)
+        #expect(await finder.links(of: ["i.1"], in: source) == source.found)
+        #expect(source.asked == [["i.1"]])
+        source.found = SongLinks()
+        _ = await finder.links(of: ["i.2"], in: source)
+        _ = await finder.links(of: ["i.2"], in: source)
+        #expect(source.asked == [["i.1"], ["i.2"], ["i.2"]])
+    }
+
+    @Test func theLibraryCommandsGetTheSongThatIsPlaying() throws {
+        let row = try #require(SongMenuItems.row(playing(tracks: ["i.7", "500"]), isExplicit: true))
+        #expect(row.id == "i.7" && row.isExplicit && row.durationMs != nil)
+        #expect(SongMenuItems.row(playing(isLive: true), isExplicit: false) == nil)
+        #expect(SongMenuItems.row(playing(tracks: []), isExplicit: false) == nil)
+    }
+}
+
+/// Las barras de «sonando»: qué las mueve y cómo cambian de velocidad.
 @MainActor
 struct EqualizerTests {
-    private func bars(_ motion: EqualizerView.Motion) -> [CALayer] {
+    private func bars(_ view: EqualizerView) -> [CALayer] { view.layer?.sublayers ?? [] }
+
+    private func view(_ motions: EqualizerView.Motion...) -> EqualizerView {
         let view = EqualizerView()
-        view.configure(color: .controlAccentColor, motion: motion)
-        return view.layer?.sublayers ?? []
+        motions.forEach { view.configure(color: .controlAccentColor, motion: $0) }
+        return view
     }
 
     @Test func threeBarsThatFillTheIcon() {
-        let bars = bars(.still)
+        let bars = bars(view(.still))
         #expect(bars.count == 3)
         #expect(bars.first?.frame.minX == 0 && bars.last?.frame.maxX == EqualizerView.size.width)
         #expect(bars.allSatisfy { $0.frame.minY == 0 && $0.frame.height <= EqualizerView.size.height })
     }
 
-    @Test func onlyMovesWhilePlayingOrLoading() {
-        #expect(bars(.still).allSatisfy { $0.animationKeys() == nil })
-        #expect(bars(.bouncing).allSatisfy { ($0.animation(forKey: "motion") as? CAPropertyAnimation)?.keyPath == "transform.scale.y" })
-        #expect(bars(.pulsing).allSatisfy { ($0.animation(forKey: "motion") as? CAPropertyAnimation)?.keyPath == "opacity" })
+    @Test func eachMotionHasItsAnimations() {
+        func keys(_ view: EqualizerView) -> Set<Set<String>> { Set(bars(view).map { Set($0.animationKeys() ?? []) }) }
+        #expect(keys(view(.still)) == [[]])
+        #expect(keys(view(.pulsing)) == [["pulse"]])
+        // Una canción que ya sonaba al aparecer la fila no arranca: ya va lanzada.
+        #expect(keys(view(.bouncing)) == [["dance"]])
+        #expect(keys(view(.still, .bouncing)) == [["dance", "ramp"]])
+        // Al frenar no queda nada que no se acabe.
+        #expect(keys(view(.bouncing, .still)) == [["ramp"]])
+        #expect(keys(view(.bouncing, .stopped)) == [[]])
+    }
+
+    @Test func onlyMovesInFrontAndInSight() {
+        func motion(_ mark: TrackMark, isSeen: Bool = true, isFront: Bool = true, reduceMotion: Bool = false) -> EqualizerView.Motion {
+            EqualizerIcon.motion(mark, isSeen: isSeen, isFront: isFront, reduceMotion: reduceMotion)
+        }
+        #expect(motion(.playing) == .bouncing && motion(.loading) == .pulsing && motion(.paused) == .still)
+        for mark in [TrackMark.playing, .loading, .paused] {
+            #expect(motion(mark, isFront: false) == .still)
+            #expect(motion(mark, isSeen: false) == .stopped && motion(mark, isSeen: false, isFront: false) == .stopped)
+            #expect(motion(mark, reduceMotion: true) == .stopped)
+        }
+    }
+
+    /// Se frene cuando se frene: sale de donde estaba, va al reposo sin volver atrás y sin saltos.
+    @Test(arguments: (0..<64).map { TimeInterval($0) / 16 })
+    func brakesWithoutJumpsNorTurningBack(moment: TimeInterval) {
+        var motion = EqualizerMotion()
+        motion.appear(at: 0)
+        let before = (0..<3).map { motion.height(of: $0, at: moment) }
+        motion.brake(at: moment)
+        for bar in 0..<3 {
+            let path = stride(from: 0, through: 1.2, by: 0.01).map { motion.height(of: bar, at: moment + $0) }
+            let rest = EqualizerMotion.heights[bar][0]
+            #expect(abs(path[0] - before[bar]) < 0.0001)
+            #expect(abs(path[path.count - 1] - rest) < 0.0001)
+            let distances = path.map { abs($0 - rest) }
+            #expect(zip(distances, distances.dropFirst()).allSatisfy { $0 >= $1 - 0.0001 })
+            #expect(zip(path, path.dropFirst()).allSatisfy { abs($0 - $1) < 0.04 })
+        }
+    }
+
+    /// Arranca parada y acaba a la velocidad de siempre, también si vuelve a mitad de un frenado.
+    @Test(arguments: [0, 0.2, 0.5, 0.9, 3])
+    func startsSlowlyFromWhereverItIs(brakingFor time: TimeInterval) {
+        var motion = EqualizerMotion()
+        motion.appear(at: 0)
+        motion.brake(at: 0.4)
+        let start = 0.4 + time
+        let before = (0..<3).map { motion.height(of: $0, at: start) }
+        motion.start(at: start)
+        for bar in 0..<3 {
+            func height(_ seconds: TimeInterval) -> CGFloat { motion.height(of: bar, at: start + seconds) }
+            #expect(abs(height(0) - before[bar]) < 0.0001)
+            #expect(abs(height(0.02) - height(0)) < 0.002)
+            let path = stride(from: 0, through: 3, by: 0.01).map(height)
+            #expect(zip(path, path.dropFirst()).allSatisfy { abs($0 - $1) < 0.04 })
+            // Pasada la rampa es el mismo ciclo de siempre.
+            #expect(abs(height(1.3) - height(1.3 + EqualizerMotion.period(of: bar))) < 0.0001)
+        }
+    }
+
+    /// Lo que se le da a Core Animation, sin huecos entre la rampa y el movimiento normal.
+    @Test func theRampEndsWhereTheDanceGoesOn() throws {
+        var now: TimeInterval = 100
+        let view = EqualizerView { now }
+        view.configure(color: .controlAccentColor, motion: .still)
+        now = 101
+        view.configure(color: .controlAccentColor, motion: .bouncing)
+        for (index, bar) in bars(view).enumerated() {
+            let ramp = try #require(bar.animation(forKey: "ramp") as? CAKeyframeAnimation)
+            let dance = try #require(bar.animation(forKey: "dance") as? CAKeyframeAnimation)
+            #expect(ramp.beginTime == 101 && dance.beginTime == 102 && ramp.duration > 1)
+            let last = try #require(ramp.values?.last as? CGFloat), values = try #require(dance.values as? [CGFloat])
+            let cycle = (dance.timeOffset + ramp.duration - 1) / dance.duration * 4, step = Int(cycle)
+            #expect(abs(last - (values[step] + (values[step + 1] - values[step]) * (cycle - Double(step)))) < 0.0001)
+            #expect(ramp.values?.first as? CGFloat == EqualizerMotion.heights[index][0])
+        }
     }
 }
 
@@ -453,6 +618,29 @@ struct QueueViewportTests {
 /// Lo que piden la lista del sistema y el teclado.
 @MainActor
 struct QueueEditingTests {
+    /// Lo que obliga a rehacer las filas, y lo que solo las mueve.
+    @Test func onlyAnotherQueueOrAShuffleIsARearrangement() {
+        let old = PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...12))
+        func isRearranged(_ change: (inout PlaybackQueue) -> Void) -> Bool {
+            var new = old
+            change(&new)
+            return new.isRearrangement(of: old)
+        }
+        #expect(!isRearranged { _ in })
+        #expect(!isRearranged { $0.jump(to: "4") } && !isRearranged { $0.jump(to: "8") } && !isRearranged { $0.jump(to: "1") })
+        #expect(!isRearranged { $0.remove("6") } && !isRearranged { $0.clearUpcoming() })
+        #expect(!isRearranged { $0.move("12", before: "4") } && !isRearranged { $0.move("4", before: nil) })
+        #expect(!isRearranged { $0.insert(entries(20...30), next: true) })
+        #expect(isRearranged { $0 = PlaybackQueue(history: $0.history, upcoming: entries(20...30)) })
+        #expect(isRearranged { $0 = PlaybackQueue(history: $0.history, upcoming: $0.upcoming.reversed()) })
+
+        let player = PlayerBarModel(queue: old)
+        player.queue.jump(to: "4")
+        #expect(player.queueArrangement == 0)
+        player.queue = PlaybackQueue(upcoming: entries(40...50))
+        #expect(player.queueArrangement == 1)
+    }
+
     private func makePlayer(_ log: @escaping @MainActor (String) -> Void = { _ in }) -> PlayerBarModel {
         PlayerBarModel(
             queue: PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...8)),
@@ -535,6 +723,18 @@ struct PlayerAccessibilityTests {
         #expect(PlaybackClock(position: 83, date: .now, duration: nil, isRunning: true).spokenPosition(at: .now).isEmpty)
     }
 
+    /// Segundos y no una parte de la canción, y menos pasos cuanto más larga.
+    @Test(arguments: [(30, 5), (240, 5), (301, 10), (900, 15), (1800, 30), (3600, 60), (7200, 60)] as [(TimeInterval, TimeInterval)])
+    func aStepIsAFewSeconds(duration: TimeInterval, step: TimeInterval) {
+        #expect(PlaybackClock(position: 0, date: .now, duration: duration, isRunning: false).stepLength == step)
+        var seeks: [Double] = []
+        let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "", artist: "", isPlaying: false, position: 10, duration: duration), actions: PlayerBarActions(seek: { seeks.append($0) }))
+        player.step(by: 1)
+        #expect(abs((player.nowPlaying?.position ?? 0) - min(10 + step, duration)) < 0.001)
+        player.step(by: -9)
+        #expect(player.nowPlaying?.position == 0 && seeks.count == 2)
+    }
+
     @Test func theVolumeIsAPercentage() {
         #expect(PlayerSpeech.volume(0.5) == 0.5.formatted(.percent))
         #expect(PlayerSpeech.volume(1.4) == 1.0.formatted(.percent))
@@ -543,7 +743,8 @@ struct PlayerAccessibilityTests {
     @Test func queueEntriesSayIfTheyAreExplicit() {
         let track = QueueEntry(id: "1", track: TrackRow(id: "t", title: "T", artist: "A", isExplicit: true), artwork: nil)
         #expect(PlayerSpeech.entry(track) == "T, \(L10n.explicit.text), A")
-        #expect(PlayerSpeech.entry(entries(1...1)[0]) == "Canción 1, A")
+        #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A")) == "T, A")
+        #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A", durationMs: 225_000)) == "T, A, 3:45")
     }
 
     @Test func entriesMoveWithoutDragging() {
@@ -577,6 +778,20 @@ struct PlayerMotionTests {
         UIAutomation.disablesAnimations = true
         defer { UIAutomation.disablesAnimations = false }
         #expect(PlayerMotion.panel == nil && PlayerMotion.song == nil && PlayerMotion.control == nil)
+    }
+
+    /// Con «Reducir movimiento», ni la cápsula se aparta ni la cola se desplaza animadas, y el título
+    /// se funde sin más. Lo que solo cambia de opacidad se sigue animando.
+    @Test func reduceMotionOnlyLeavesTheFades() {
+        #expect(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: true) == nil)
+        #expect(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: false) == PlayerMotion.panel)
+        func describe(_ transition: AnyTransition) -> String {
+            var text = ""
+            dump(transition, to: &text)
+            return text.replacing(/0x[0-9a-f]+/, with: "")
+        }
+        #expect(describe(PlayerMotion.songTransition(reduceMotion: true)) == describe(.opacity))
+        #expect(describe(PlayerMotion.songTransition(reduceMotion: false)) != describe(.opacity))
     }
 }
 
@@ -677,6 +892,22 @@ struct RootPlayerTests {
         #expect(root.escapeTarget == .queue)
     }
 
+    /// En la pantalla completa de macOS, Escape es la tecla de salir: solo se queda para cerrar algo.
+    @Test func escapeLeavesTheSystemFullScreen() {
+        let root = window()
+        #expect(root.takesEscape)
+        root.isWindowFullScreen = true
+        #expect(!root.takesEscape)
+        root.toggleQueue()
+        #expect(root.takesEscape)
+        root.escape()
+        #expect(!root.isQueueVisible && !root.takesEscape)
+        root.isWindowFullScreen = false
+        #expect(root.takesEscape)
+        root.toggleLyricsFullScreen()
+        #expect(!root.takesEscape)
+    }
+
     @Test func escapeEmptiesTheSearchBeforeClosingThePanel() {
         let root = window(.search)
         root.toggleQueue()
@@ -723,24 +954,5 @@ struct PlayableCardTests {
         #expect(MediaCard(id: "r", title: "Radio", route: .station(id: "ra.1")).isPlayable)
         #expect(!MediaCard(id: "ar", title: "Artista", route: .artist(id: "1", library: false)).isPlayable)
         #expect(!MediaCard(id: "x", title: "Suelta").isPlayable)
-    }
-}
-
-/// El calendario del progreso tiene que acabarse siempre. Si repite una fecha, `TimelineView` no sale
-/// nunca de ella y la app se queda parada.
-struct PlaybackScheduleEndTests {
-    @Test(arguments: [0.5, 1])
-    func neverRepeatsADateAtTheEnd(step: TimeInterval) {
-        let base = Date(timeIntervalSinceReferenceDate: 820_000_000)
-        var stuck = 0
-        for index in 0..<4000 {
-            // Posiciones, duraciones e instantes cualesquiera, como los que da un reproductor.
-            let duration = 120 + Double(index) * 0.0371, position = duration - 1.7 - Double(index % 97) * 0.0113
-            let clock = PlaybackClock(position: position, date: base.addingTimeInterval(Double(index) * 0.7313), duration: duration, isRunning: true)
-            let dates = Array(PlaybackSchedule(clock: clock, step: step, isVisible: true).entries(from: clock.date, mode: .normal).prefix(20))
-            if dates.count == 20 || !zip(dates, dates.dropFirst()).allSatisfy({ $0 < $1 }) { stuck += 1 }
-            #expect(dates.last.map { abs(clock.elapsed(at: $0) - duration) < 0.002 } == true)
-        }
-        #expect(stuck == 0, "se queda parada en \(stuck) de 4000")
     }
 }

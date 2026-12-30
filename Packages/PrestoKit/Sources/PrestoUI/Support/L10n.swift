@@ -95,6 +95,10 @@ enum L10n: String, CaseIterable {
     case removedFromFavorites = "status.removedFromFavorites"
     case unavailable = "status.unavailable"
 
+    case songGoToAlbum = "menu.goToAlbum"
+    case songGoToArtist = "menu.goToArtist"
+    case songAlbumNotFound = "notice.albumNotFound"
+    case songArtistNotFound = "notice.artistNotFound"
     case addToLibrary = "menu.addToLibrary"
     case removeFromLibrary = "menu.removeFromLibrary"
     case favorite = "menu.favorite"

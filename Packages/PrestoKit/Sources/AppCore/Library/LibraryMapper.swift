@@ -18,6 +18,14 @@ enum LibraryMapper {
         return .playlist(id: id, library: true)
     }
 
+    static func links(_ song: LibrarySong) -> SongLinks {
+        SongLinks(
+            // Lo recién añadido aún no tiene álbum ni artista propios en la biblioteca.
+            album: song.albumID.flatMap { $0.hasPrefix(LibraryEditor.localPrefix) ? nil : .album(id: $0, library: true) },
+            artist: song.artistID.map { .artist(id: $0, library: true) }
+        )
+    }
+
     static func artwork(_ artwork: LibraryArtwork?) -> ArtworkSpec? {
         artwork.map { ArtworkSpec(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.backgroundHex) }
     }

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Altavoz de la cápsula. Al pulsarlo se abre a su lado el deslizador; otro clic lo cierra.
-/// Si el volumen no se puede controlar, o aún no ha sonado nada y no se sabe, sale desactivado
-/// en su sitio: así la cápsula no cambia de disposición con la primera canción.
+/// Funciona desde que se abre la app, suene algo o no. Si el sistema no deja controlar el volumen
+/// sale desactivado en su sitio: así la cápsula no cambia de disposición.
 struct VolumeControl: View {
     let player: PlayerBarModel
     let root: RootModel

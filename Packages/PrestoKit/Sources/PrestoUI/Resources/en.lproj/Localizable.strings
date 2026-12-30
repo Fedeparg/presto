@@ -87,6 +87,10 @@
 "debug.total" = "Total";
 "debug.noSamples" = "No measurements yet";
 
+"menu.goToAlbum" = "Go to Album";
+"menu.goToArtist" = "Go to Artist";
+"notice.albumNotFound" = "This song’s album couldn’t be opened.";
+"notice.artistNotFound" = "This song’s artist couldn’t be opened.";
 "menu.addToLibrary" = "Add to Library";
 "menu.removeFromLibrary" = "Remove from Library";
 "menu.favorite" = "Favorite";

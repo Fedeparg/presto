@@ -106,6 +106,63 @@ enum Failure: CaseIterable, Sendable {
 }
 
 @MainActor
+@Suite("Álbum y artista de la canción que suena")
+struct SongLinksTests {
+    private nonisolated func catalogSong(album: String? = "70", artist: String? = "80") -> StubServer.Reply {
+        var song = Sample.song("91000000", library: false)
+        song["relationships"] = [
+            "albums": ["data": album.map { [["id": $0, "type": "albums"]] } ?? []],
+            "artists": ["data": artist.map { [["id": $0, "type": "artists"]] } ?? []],
+        ]
+        return .json(Sample.page([song]))
+    }
+
+    @Test("Una de la biblioteca sale de ella, sin red")
+    func fromTheLibrary() async throws {
+        let app = try await App()
+        let song = try #require(try app.store.library.song(id: firstSong))
+        let links = await app.pages.links(ofSong: [firstSong, "500"])
+        #expect(links == SongLinks(album: .album(id: try #require(song.albumID), library: true), artist: .artist(id: try #require(song.artistID), library: true)))
+        #expect(app.stub.received.isEmpty)
+    }
+
+    @Test("Una del catálogo se pregunta una vez y se recuerda")
+    func fromTheCatalog() async throws {
+        let app = try await App { _ in catalogSong() }
+        let expected = SongLinks(album: .album(id: "70", library: false), artist: .artist(id: "80", library: false))
+        #expect(await app.pages.links(ofSong: ["500"]) == expected)
+        #expect(await app.pages.links(ofSong: ["500"]) == expected)
+        #expect(app.stub.received.filter { $0.path.hasSuffix("/songs/500") }.count == 1)
+        #expect(app.writes.isEmpty)
+    }
+
+    /// El «…» de la cápsula no sabe de qué página salió la canción: la pide como si fuera de Inicio.
+    @Test("Las órdenes de la biblioteca valen para lo que suena, venga de donde venga")
+    func libraryCommands() async throws {
+        let app = try await App(isEnabled: true)
+        let saved = try #require(app.pages.libraryMenu(for: libraryTarget(firstSong, route: .home)))
+        #expect(saved.membership == .canRemove && saved.isFavorite != nil && saved.playlists != nil && !saved.canRemoveFromPlaylist)
+        let new = LibraryTarget.track(catalogRow, route: .home)
+        #expect(app.pages.libraryMenu(for: new)?.membership == .canAdd)
+        app.pages.editLibrary(.addToLibrary, on: new)
+        #expect(app.pages.libraryMenu(for: new)?.membership != .canAdd)
+        await app.editor.idle()
+        #expect(app.writes == ["POST"])
+    }
+
+    @Test("Sin red, o si Apple no lo dice, queda sin enlace y no se recuerda")
+    func unknown() async throws {
+        let offline = try await App { _ in .offline }
+        #expect(await offline.pages.links(ofSong: ["500"]) == SongLinks())
+        #expect(await offline.pages.links(ofSong: ["500"]) == SongLinks())
+        #expect(offline.stub.received.filter { $0.path.hasSuffix("/songs/500") }.count == 2)
+        let partial = try await App { _ in catalogSong(artist: nil) }
+        #expect(await partial.pages.links(ofSong: ["500"]) == SongLinks(album: .album(id: "70", library: false)))
+        #expect(await partial.pages.links(ofSong: []) == SongLinks())
+    }
+}
+
+@MainActor
 @Suite("Edición desde la interfaz")
 struct LibraryEditingPageTests {
     @Test(arguments: Failure.allCases)

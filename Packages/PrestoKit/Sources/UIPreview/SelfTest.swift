@@ -1,6 +1,7 @@
 import AppKit
 import Metrics
 import PrestoUI
+import Synchronization
 
 /// Prueba la interfaz de verdad con clics y teclas simulados dentro del propio proceso:
 /// no mueve el ratón del usuario ni necesita permisos. Imprime el resultado de cada paso
@@ -18,6 +19,7 @@ enum SelfTest {
     static func run(source: PreviewSource) async {
         // Al redirigir la salida, que se vea según avanza.
         setvbuf(stdout, nil, _IOLBF, 0)
+        SystemLog.start()
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Prueba automática")
         while window == nil {
             window = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
@@ -76,6 +78,10 @@ enum SelfTest {
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "pages" {
             await PagesSelfTest.run(source: source)
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "front" {
+            await FrontSelfTest.run()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
@@ -316,6 +322,8 @@ enum SelfTest {
     }
 
     private static func finish() -> Never {
+        let reentrant = SystemLog.count(of: "reentrant operation")
+        check("el sistema no ha avisado de cambios en una lista a mitad de otro (\(reentrant) avisos)", reentrant == 0)
         MainThreadProfiler.writeReport()
         print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
         exit(failures == 0 ? 0 : 1)
@@ -338,6 +346,8 @@ enum SelfTest {
         window.makeKeyAndOrderFront(nil)
         await pause(200)
     }
+
+    static var savesShots: Bool { ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] != nil }
 
     /// Guarda la ventana en la carpeta `PRESTO_SELFTEST_SHOTS`, si se ha indicado.
     static func shot(_ name: String, of other: NSWindow? = nil) {
@@ -402,9 +412,31 @@ enum SelfTest {
     /// Los botones de la barra del reproductor, de izquierda a derecha.
     static func playerControls(from x: CGFloat = 200) -> [CGRect] {
         accessibleElements()
-            // Los que se quedan encendidos (aleatorio, repetir, letra, cola y volumen) son casillas.
-            .filter { [kAXButtonRole, kAXCheckBoxRole].contains($0.role) && abs($0.frame.midY - (window.frame.height - 46)) < 8 && $0.frame.minX > x && $0.frame.width < 60 }
+            // Los que se quedan encendidos (aleatorio, repetir, letra, cola y volumen) son casillas, y «…», un menú.
+            .filter { [kAXButtonRole, kAXCheckBoxRole, kAXMenuButtonRole, kAXPopUpButtonRole].contains($0.role) && abs($0.frame.midY - (window.frame.height - 46)) < 8 && $0.frame.minX > x && $0.frame.width < 60 }
             .map(\.frame).sorted { $0.minX < $1.minX }
+    }
+
+    /// Da la prueba por fallida si el hilo principal deja de contestar mientras dura `work`: con la app
+    /// bloqueada, la propia prueba no podría decirlo.
+    static func whileAlive(_ name: String, _ work: () async -> Void) async {
+        let beat = Mutex(Date.now)
+        await withDiscardingTaskGroup { group in
+            group.addTask {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard !Task.isCancelled else { return }
+                    let answered = Task { @MainActor in beat.withLock { $0 = .now } }
+                    _ = answered
+                    if beat.withLock({ Date.now.timeIntervalSince($0) }) > 15 {
+                        print("✗ FALLO: \(name): la app lleva 15 segundos bloqueada")
+                        exit(1)
+                    }
+                }
+            }
+            await work()
+            group.cancelAll()
+        }
     }
 
     // MARK: Scroll
@@ -523,6 +555,11 @@ enum SelfTest {
     /// Por la cola de eventos de la app, donde lo ven los que vigilan el teclado.
     static func command(_ characters: String, code: UInt16) {
         if let event = keyEvent(characters, code: code, modifiers: .command) { NSApp.postEvent(event, atStart: false) }
+    }
+
+    /// Una tecla por la cola de eventos de la app: pasa por los menús, los atajos y el foco.
+    static func type(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) {
+        if let event = keyEvent(characters, code: code, modifiers: modifiers) { NSApp.postEvent(event, atStart: false) }
     }
 
     static func shortcut(_ character: String) {

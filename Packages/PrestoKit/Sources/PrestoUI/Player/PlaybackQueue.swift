@@ -106,6 +106,15 @@ public struct PlaybackQueue: Hashable, Sendable {
         return false
     }
 
+    /// Es otra cola, o la misma barajada: nada que ver con avanzar, añadir, quitar o mover algo.
+    func isRearrangement(of old: PlaybackQueue) -> Bool {
+        guard !upcoming.isEmpty, !old.upcoming.isEmpty else { return false }
+        let places = Dictionary(old.upcoming.enumerated().map { ($1.id, $0) }) { first, _ in first }
+        let kept = upcoming.compactMap { places[$0.id] }
+        // Mover una entrada, o varias seguidas, rompe el orden en un solo sitio.
+        return kept.isEmpty || zip(kept, kept.dropFirst()).lazy.filter { $0 > $1 }.count > 1
+    }
+
     /// Añade entradas a «a continuación»: justo después de la actual o al final.
     public mutating func insert(_ entries: [QueueEntry], next: Bool) {
         upcoming.insert(contentsOf: entries, at: next ? 0 : upcoming.count)

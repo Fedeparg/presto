@@ -21,7 +21,7 @@ struct PlayerBarOverlay: View {
             .padding(.horizontal, 24)
             .padding(.bottom, Self.bottomMargin)
             .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: hasPanel))
-            .animation(reduceMotion ? nil : PlayerMotion.panel, value: hasPanel)
+            .animation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion), value: hasPanel)
     }
 
     /// Con el panel abierto la cápsula se centra en lo que queda de página.
@@ -55,7 +55,7 @@ struct PlayerBarView: View {
             PanelControls(player: player, root: root, canOpenLyrics: now != nil && player.actions.showLyrics != nil, canOpenQueue: now != nil || player.summary.hasQueue)
         }
         // Abrir el volumen aparta los botones de al lado.
-        .animation(reduceMotion ? nil : PlayerMotion.control, value: root.isVolumeExpanded)
+        .animation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion), value: root.isVolumeExpanded)
         .padding(.horizontal, 12)
         .frame(height: height)
         .modifier(CapsuleSurface())
@@ -166,7 +166,10 @@ private struct PanelControls: View {
         HStack(spacing: 6) {
             PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, isOn: root.isLyricsVisible, isToggle: true, value: PlayerSpeech.toggle(root.isLyricsVisible), action: canOpenLyrics || root.isLyricsVisible ? root.toggleLyrics : nil)
             PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, isToggle: true, value: PlayerSpeech.toggle(root.isQueueVisible), action: canOpenQueue || root.isQueueVisible ? root.toggleQueue : nil)
-            PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: player.actions.showOutput)
+            // Hoy nadie la da: ver «AirPlay» en `docs/fases/fase-8-reproductor.md`.
+            if let showOutput = player.actions.showOutput {
+                PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: showOutput)
+            }
             VolumeControl(player: player, root: root)
         }
     }
@@ -238,10 +241,11 @@ private struct PlayingSong: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel(song?.spoken ?? PlayerSpeech.song(title: nil))
             .accessibilityValue(song?.status ?? "")
             if song?.isLive == true { LiveBadge() }
-            PlayerButton(label: .more, symbol: "ellipsis", size: 14, action: song == nil ? nil : player.actions.showMore)
+            SongMenuButton(player: player, root: root, song: song?.isLive == false ? song?.id : nil)
         }
         .padding(.bottom, 2)
         .frame(maxHeight: .infinity)
@@ -249,7 +253,7 @@ private struct PlayingSong: View {
         .animation(PlayerMotion.song, value: song?.isLoading)
         .overlay(alignment: .bottom) {
             if let song, !song.isLive {
-                PlaybackSlider(player: player, clock: song.clock, scrub: $scrub, isHovering: isHoveringLine, isVisible: root.isWindowVisible && !root.isLyricsFullScreen)
+                PlaybackSlider(player: player, song: song.id, clock: song.clock, scrub: $scrub, isHovering: isHoveringLine, isVisible: root.isWindowVisible && !root.isLyricsFullScreen)
                     .onHover { isHoveringLine = $0 }
                     .onDisappear {
                         // La canción se ha acabado con el ratón encima o a medio arrastrar.
@@ -261,12 +265,13 @@ private struct PlayingSong: View {
     }
 
     private func titles(of song: Song) -> some View {
-        let showsTimes = song.clock.duration != nil && (scrub.dragged != nil || isHoveringLine)
+        let dragged = scrub.dragged(in: song.id)
+        let showsTimes = song.clock.duration != nil && (dragged != nil || isHoveringLine)
         return VStack(alignment: .leading, spacing: 1) {
             Text(verbatim: song.title).font(.callout.weight(.semibold))
             ZStack(alignment: .leading) {
                 if showsTimes {
-                    PlaybackTimes(clock: song.clock, dragged: scrub.dragged, isVisible: root.isWindowVisible, rollsDigits: true)
+                    PlaybackTimes(clock: song.clock, dragged: dragged, isVisible: root.isWindowVisible, rollsDigits: true)
                 } else {
                     Text(verbatim: song.subtitle).font(.callout)
                 }
@@ -329,7 +334,7 @@ struct PlaybackTimes: View {
                     Text(verbatim: labels.remaining).contentTransition(.numericText(countsDown: true))
                 }
                 // Al arrastrar, las cifras van con el ratón.
-                .animation(rollsDigits && !reduceMotion && dragged == nil ? PlayerMotion.control : nil, value: labels.elapsed)
+                .animation(rollsDigits && dragged == nil ? PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion) : nil, value: labels.elapsed)
             }
         }
         .font(.callout.monospacedDigit())
@@ -343,6 +348,8 @@ struct PlaybackTimes: View {
 /// dos veces por segundo.
 struct PlaybackSlider: View {
     let player: PlayerBarModel
+    /// Identificador de lo que suena: un arrastre solo vale para la canción en la que empezó.
+    let song: String
     let clock: PlaybackClock
     @Binding var scrub: PlaybackScrub
     let isHovering: Bool
@@ -353,22 +360,32 @@ struct PlaybackSlider: View {
 
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
-        TimelineView(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible && scrub.dragged == nil)) { context in
+        let dragged = scrub.dragged(in: song)
+        TimelineView(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible && dragged == nil)) { context in
             let _ = BodyCount.add("PlaybackLine")
-            let progress = scrub.dragged ?? clock.progress(at: max(context.date, clock.date))
-            Slider(value: Binding { progress } set: { seek(scrub.change(to: $0)) }, in: 0...1) {
+            let progress = dragged ?? clock.progress(at: max(context.date, clock.date))
+            // La canción se mira en el momento, no al pintar: puede cambiar justo antes de soltar.
+            Slider(value: Binding { progress } set: { seek(scrub.change(to: $0, in: player.nowPlaying?.id)) }, in: 0...1) {
                 Text(verbatim: L10n.playbackPosition.text)
             } onEditingChanged: {
-                seek(scrub.editingChanged($0))
+                seek(scrub.editingChanged($0, in: player.nowPlaying?.id))
             }
-            .accessibilityValue(clock.spokenPosition(at: max(context.date, clock.date), fraction: scrub.dragged))
+            .accessibilityValue(clock.spokenPosition(at: max(context.date, clock.date), fraction: dragged))
         }
         .focused($isFocused)
         .labelsHidden()
         .controlSize(.mini)
         .tint(.primary)
-        .sliderThumbVisibility(canSeek && (isHovering || isFocused || scrub.dragged != nil) ? .visible : .hidden)
+        .sliderThumbVisibility(canSeek && (isHovering || isFocused || dragged != nil) ? .visible : .hidden)
         .allowsHitTesting(canSeek)
+        // El paso del sistema es una décima parte de la canción.
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: player.step(by: 1)
+            case .decrement: player.step(by: -1)
+            @unknown default: break
+            }
+        }
         .accessibilityAddTraits(.updatesFrequently)
     }
 
@@ -377,26 +394,31 @@ struct PlaybackSlider: View {
     }
 }
 
-/// Decide cuándo salta la canción mientras se usa el deslizador: una sola vez, al soltar.
+/// Decide cuándo salta la canción mientras se usa el deslizador: una sola vez, al soltar, y solo si
+/// sigue sonando la canción en la que empezó el arrastre.
 struct PlaybackScrub: Equatable {
-    /// Parte de la canción bajo el ratón mientras se arrastra.
-    private(set) var dragged: Double?
-    private var isEditing = false
+    /// Lo que sonaba al empezar a arrastrar.
+    private var song: String?
+    private(set) var isEditing = false
+    private var position: Double?
+
+    /// Parte de la canción bajo el ratón, o `nil` si no se está arrastrando o ya suena otra.
+    func dragged(in song: String?) -> Double? { isEditing && self.song == song ? position : nil }
 
     /// El deslizador ha cambiado de valor. Devuelve adónde saltar, si toca ya: un cambio que no es
-    /// de un arrastre (VoiceOver, teclado) no tiene un «soltar» que esperar.
-    mutating func change(to value: Double) -> Double? {
+    /// de un arrastre (el teclado) no tiene un «soltar» que esperar.
+    mutating func change(to value: Double, in song: String?) -> Double? {
         guard isEditing else { return value }
-        dragged = value
+        position = self.song == song ? value : nil
         return nil
     }
 
     /// Empieza o acaba el arrastre. Devuelve adónde saltar.
-    mutating func editingChanged(_ isEditing: Bool) -> Double? {
-        self.isEditing = isEditing
-        guard !isEditing else { return nil }
-        defer { dragged = nil }
-        return dragged
+    mutating func editingChanged(_ isEditing: Bool, in song: String?) -> Double? {
+        let target = dragged(in: song)
+        self = PlaybackScrub()
+        if isEditing { (self.isEditing, self.song) = (true, song) }
+        return isEditing ? nil : target
     }
 }
 
