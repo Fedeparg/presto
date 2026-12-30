@@ -56,7 +56,7 @@ final class MotionPlayer {
                 fadeIn()
                 speedUp()
             } else {
-                player?.play()
+                if resumePosition == nil { player?.play() }
                 // La espera anterior se canceló al interrumpirlo: hay que volver a contar.
                 await giveUpIfBlank()
             }
@@ -228,7 +228,8 @@ final class MotionPlayer {
         endObserver = nil
         settings?.leave(self)
         guard let player else { return }
-        resumePosition = isResting && hasFrame ? player.currentTime() : nil
+        // Sin fotograma sigue valiendo el punto de la vez anterior: aún no se había retomado.
+        if hasFrame { resumePosition = isResting ? player.currentTime() : nil }
         isResting = false
         player.pause()
         player.replaceCurrentItem(with: nil)

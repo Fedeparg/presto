@@ -380,6 +380,28 @@ struct MotionPlayerTests {
         away.cancel()
         motion.reset()
     }
+
+    @Test("Irse mientras se vuelve a cargar no pierde por dónde iba")
+    func keepsThePointWhileReloading() async throws {
+        let file = try await Self.movie(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: [:]), motion = try await stopped(file, settings)
+        let point = try #require(motion.status?.seconds)
+        await motion.brake(releaseAfter: .zero)
+        try await wait { motion.player == nil }
+        // Vuelve, pero se va otra vez antes del primer fotograma.
+        let back = Task { await motion.start(target: Self.size, settings: settings) { file } }
+        try await wait { motion.player != nil }
+        back.cancel()
+        await motion.brake(releaseAfter: .zero)
+        try await wait { motion.player == nil }
+
+        let again = Task { await motion.start(target: Self.size, settings: settings) { file } }
+        try await wait { abs((motion.status?.seconds ?? 0) - point) < 0.15 }
+        #expect(abs((motion.status?.seconds ?? 0) - point) < 0.15 && motion.status?.rate == 0, "quieto donde estaba hasta que se vea")
+        again.cancel()
+        motion.reset()
+    }
 }
 
 /// Sirve un texto en este mismo Mac: AVFoundation no lee listas HLS de un fichero.
