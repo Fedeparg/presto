@@ -76,14 +76,17 @@ struct PageBreakpoints: Hashable, Sendable {
     }
 }
 
-/// `PageLayout.playerClearance` con el tamaño de texto de la ventana.
+/// `PageLayout.playerClearance` con el tamaño de texto de la ventana, o nada donde no hay barra que tape.
 @propertyWrapper
 struct PlayerClearance: DynamicProperty {
     @Environment(\.textScale) private var textScale
-    var wrappedValue: CGFloat { PageLayout.playerClearance(textScale: textScale) }
+    @Environment(\.hasPlayerBar) private var hasPlayerBar
+    var wrappedValue: CGFloat { hasPlayerBar ? PageLayout.playerClearance(textScale: textScale) : 0 }
 }
 
 extension EnvironmentValues {
+    /// La barra del reproductor flota sobre el contenido. En el minirreproductor no hay.
+    @Entry var hasPlayerBar = true
     @Entry var pageLayout = PageLayout(width: 1000)
     @Entry var pageBreakpoints = PageBreakpoints(width: 1000)
 }

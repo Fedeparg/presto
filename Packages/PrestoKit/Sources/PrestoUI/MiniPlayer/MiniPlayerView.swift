@@ -207,6 +207,7 @@ private struct MiniPlayerPanelView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.hasPlayerBar, false)
         .overlay(alignment: .top) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(panel.title.text)

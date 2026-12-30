@@ -1,3 +1,4 @@
+import Lyrics
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -27,6 +28,11 @@ final class Mounted {
     }
 
     func close() { window.contentView = nil }
+
+    func views<View: NSView>(_ type: View.Type) -> [View] {
+        func all(_ view: NSView) -> [View] { ((view as? View).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+        return window.contentView.map(all) ?? []
+    }
 
     /// Lo mismo que recibe VoiceOver, leído desde dentro.
     func accessible(_ matches: (Accessible) -> Bool) -> [Accessible] {
@@ -82,6 +88,39 @@ final class Mounted {
         }
         #expect(mounted.window.performKeyEquivalent(with: escape), "sin nada abierto también se la queda: si no, el sistema pita")
         #expect(model.panel == nil)
+    }
+
+    /// Lo que se deja bajo la última fila para que la barra flotante no la tape. En el minirreproductor no hay barra.
+    @Test(arguments: [true, false]) func theQueueOnlyLeavesRoomForABarThatExists(isMini: Bool) async throws {
+        let player = player()
+        let view = isMini ? AnyView(mini(player, showing: .queue)) : AnyView(QueuePanel(player: player, isVisible: true))
+        let mounted = Mounted(view, size: CGSize(width: 300, height: 700))
+        defer { mounted.close() }
+        #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 30 })
+        let list = try #require(mounted.views(NSTableView.self).first?.enclosingScrollView)
+        #expect(await mounted.until { list.contentInsets.bottom == (isMini ? 0 : PageLayout.playerClearance) }, "\(list.contentInsets.bottom)")
+    }
+
+    @Test(arguments: [true, false]) func neitherDoTheLyrics(isMini: Bool) async throws {
+        let player = player()
+        let root = RootModel(source: EmptySource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+        let view = isMini ? AnyView(mini(player, showing: .lyrics)) : AnyView(LyricsContent(player: player, root: root, style: .mini))
+        player.setLyricsPresented(true)
+        let lyrics = try LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p>una</p></div></body></tt>".utf8))
+        #expect(lyrics.timing == .unsynced)
+        player.lyrics.show(.ready(lyrics), for: "1")
+        let mounted = Mounted(view, size: CGSize(width: 300, height: 700))
+        defer { mounted.close() }
+        /// La línea y sus márgenes.
+        func height() -> CGFloat? { mounted.views(NSScrollView.self).first?.documentView?.frame.height }
+        #expect(await mounted.until { (height() ?? 0) > 0 })
+        #expect(isMini ? height()! < 100 : height()! > PageLayout.playerClearance + 24, "\(height()!)")
+    }
+
+    private func mini(_ player: PlayerBarModel, showing panel: MiniPlayerPanel) -> some View {
+        let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+        model.toggle(panel)
+        return MiniPlayerView(model: model).defaultAppStorage(.temporary())
     }
 }
 
