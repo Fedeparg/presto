@@ -58,7 +58,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 Parts of GRDB.swift's `GRDB/Core/Cursor.swift`, `GRDB/Record/FetchableRecord.swift` and `GRDB/Record/EncodableRecord.swift`
 come from the Swift project:
 
-> Copyright (c) 2014 - 2020 Apple Inc. and the Swift project authors.
+> Copyright (c) 2014 - 2018 (`Cursor.swift`) and 2014 - 2020 (the other two) Apple Inc. and the Swift project authors.
 > Licensed under Apache License v2.0 with Runtime Library Exception.
 > See <https://swift.org/LICENSE.txt> for license information.
 
