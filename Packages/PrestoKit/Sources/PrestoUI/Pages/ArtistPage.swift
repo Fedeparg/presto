@@ -93,9 +93,10 @@ struct ArtistHero: View {
                 }
                 .padding(.horizontal, PageLayout.margin)
                 .padding(.bottom, 22)
+                // Antes del marco, que ocupa casi toda la foto: después, la oscurecería entera.
+                .heroTextScrim(bottom: 22)
                 // Con el texto grande, el nombre encoge antes que salirse por arriba de la foto.
                 .frame(maxHeight: height - Self.toolbarHeight, alignment: .bottom)
-                .heroTextScrim(bottom: 22)
             }
     }
 }
