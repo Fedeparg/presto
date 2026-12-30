@@ -29,6 +29,8 @@ public final class MotionSettings {
     private(set) var isMemoryShort = false
     /// Para pruebas y mediciones: como si la app estuviera siempre delante.
     public var treatsAppAsActive = false
+    /// Para medir con la ventana detrás de otra que la tapa entera. Solo lo usa `MotionCheck`.
+    public var treatsWindowAsVisible = false
     /// Para pruebas: de dónde se lee el modo de bajo consumo al recibir el aviso del sistema.
     @ObservationIgnored public var readLowPower: @MainActor () -> Bool
 

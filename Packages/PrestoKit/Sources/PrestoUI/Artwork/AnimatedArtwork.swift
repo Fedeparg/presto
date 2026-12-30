@@ -29,7 +29,7 @@ private struct AnimatedArtwork: ViewModifier {
         MotionConditions(
             hasVideo: source != nil, isEnabled: settings.isEnabled, accessibility: accessibility,
             isLowPower: settings.isLowPower, isMemoryShort: settings.isMemoryShort,
-            isOnScreen: isOnScreen, isWindowVisible: root.isWindowVisible && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive
+            isOnScreen: isOnScreen, isWindowVisible: (root.isWindowVisible || settings.treatsWindowAsVisible) && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive
         ).plan
     }
 

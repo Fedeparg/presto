@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Network
+import Synchronization
 import Testing
 @testable import PrestoUI
 
@@ -627,6 +628,131 @@ private final class LocalServer: Sendable {
     }
 
     func stop() { listener.cancel() }
+}
+
+/// Un vídeo troceado como los de Apple y un servidor que cuenta lo que se le pide.
+private final class SegmentedVideo: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
+    private let files = Mutex<[String: Data]>([:])
+    private let requests = Mutex<[String]>([])
+    private let durations = Mutex<[Double]>([])
+    private var listener: NWListener?
+    private(set) var url = URL(filePath: "/")
+
+    /// Trozos pedidos, en orden. Las listas y la cabecera no cuentan.
+    var segments: [String] { requests.withLock { $0.filter { $0.hasSuffix(".m4s") } } }
+    var count: Int { durations.withLock(\.count) }
+
+    init(seconds: Int) async throws {
+        super.init()
+        let writer = AVAssetWriter(contentType: .mpeg4Movie)
+        writer.outputFileTypeProfile = .mpeg4AppleHLS
+        writer.preferredOutputSegmentInterval = CMTime(value: 3, timescale: 1)
+        writer.initialSegmentStartTime = .zero
+        writer.delegate = self
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64,
+            AVVideoCompressionPropertiesKey: [AVVideoMaxKeyFrameIntervalDurationKey: 1],
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64,
+        ])
+        writer.add(input)
+        try #require(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<(seconds * 10) {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, try #require(adaptor.pixelBufferPool), &buffer)
+            adaptor.append(try #require(buffer), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        try #require(writer.status == .completed)
+        let lengths = durations.withLock { $0 }
+        let media = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-VERSION:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MAP:URI=\"inicio.mp4\"\n"
+            + lengths.enumerated().map { "#EXTINF:\($1),\n\($0).m4s\n" }.joined() + "#EXT-X-ENDLIST\n"
+        let main = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-STREAM-INF:BANDWIDTH=500000,CODECS=\"avc1.64000a\",RESOLUTION=64x64,FRAME-RATE=10.000,VIDEO-RANGE=SDR\nvideo.m3u8\n"
+        files.withLock {
+            $0["video.m3u8"] = Data(media.utf8)
+            $0["lista.m3u8"] = Data(main.utf8)
+        }
+        try await serve()
+    }
+
+    func assetWriter(_ writer: AVAssetWriter, didOutputSegmentData data: Data, segmentType: AVAssetSegmentType, segmentReport: AVAssetSegmentReport?) {
+        let name = segmentType == .initialization ? "inicio.mp4" : "\(count).m4s"
+        files.withLock { $0[name] = data }
+        if segmentType == .separable { durations.withLock { $0.append(segmentReport?.trackReports.first?.duration.seconds ?? 3) } }
+    }
+
+    private func serve() async throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { [weak self] connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+                let path = data.flatMap { String(data: $0, encoding: .utf8) }?.split(separator: " ").dropFirst().first ?? ""
+                let name = String(path.dropFirst())
+                self?.requests.withLock { $0.append(name) }
+                let body = self?.files.withLock { $0[name] } ?? Data()
+                let type = name.hasSuffix(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp4"
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        let port: UInt16 = await withCheckedContinuation { continuation in
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready: continuation.resume(returning: listener.port?.rawValue ?? 0)
+                case .failed: continuation.resume(returning: 0)
+                default: return
+                }
+                listener.stateUpdateHandler = nil
+            }
+            listener.start(queue: .global())
+        }
+        self.listener = listener
+        url = try #require(URL(string: "http://127.0.0.1:\(port)/lista.m3u8"))
+    }
+
+    func stop() { listener?.cancel() }
+}
+
+@MainActor
+@Suite("Descarga de una carátula animada", .serialized)
+struct MotionDownloadTests {
+    /// Más largo de lo que `AVPlayer` conserva por su cuenta.
+    @Test("Cada trozo se pide una sola vez, dé las vueltas que dé")
+    func loopsWithoutTheNetwork() async throws {
+        let video = try await SegmentedVideo(seconds: 54)
+        defer { video.stop() }
+        // No se monta ninguna vista: sin fotograma en pantalla lo soltaría a los quince segundos.
+        let settings = MotionSettings(environment: [:]), motion = MotionPlayer(patience: .seconds(300))
+        let task = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { video.url } }
+        defer { task.cancel(); motion.release() }
+        for _ in 0..<500 where motion.player?.currentItem?.status != .readyToPlay { try await Task.sleep(for: .milliseconds(10)) }
+        let player = try #require(motion.player)
+        // Un HLS sin sonido no arranca si no hay una capa que lo pida; no hace falta que se vea.
+        let layer = AVPlayerLayer(player: player)
+        layer.frame = CGRect(x: 0, y: 0, width: 64, height: 64)
+        defer { layer.player = nil }
+        // Al principio, poco: quien solo pasa por aquí no lo baja entero.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(video.segments.count < video.count / 2)
+        // Al doble, hasta el final y otra vez hasta más allá de lo que se baja al principio. A más
+        // velocidad AVFoundation se salta trozos, y ya no se parece a lo que hace la app.
+        player.rate = 2
+        var laps = 0, last = 0.0
+        for _ in 0..<1200 where laps == 0 || last < 14 {
+            try await Task.sleep(for: .milliseconds(50))
+            let now = player.currentTime().seconds
+            if now < last - 10 { laps += 1 }
+            last = now
+        }
+        #expect(laps == 1)
+        #expect(video.segments.sorted() == (0..<video.count).map { "\($0).m4s" }.sorted())
+    }
 }
 
 /// Una lista HLS inventada, como las de Apple: la lee AVFoundation, sin salir del Mac.

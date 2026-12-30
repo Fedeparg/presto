@@ -167,7 +167,7 @@ se suelta cuando el sistema avisa de que ha terminado (`completion`). Solo cambi
   de 1024×576. En Retina la carátula de 270 puntos usa 486×486 y se ve nítida; la cabecera de artista se
   amplía bastante y queda algo más blanda que la foto fija.
 - Solo lo que está a la vista, nada de precargar y soltarlo al dejar de verse.
-- `AVPlayer` que vuelve al principio en vez de `AVPlayerLooper`: el segundo volvía a descargar en cada vuelta.
+- `AVPlayer` que vuelve al principio en vez de `AVPlayerLooper`: el segundo volvía a descargar en cada vuelta ([medido](#la-descarga-que-no-paraba)).
 
 ### El tope
 
@@ -198,23 +198,58 @@ después optimizamos»**.
 
 Se verá, por tanto, una fila de álbumes con una o dos moviéndose y una de playlists con todas.
 
-**Red.** Un vídeo de tarjeta suele pesar unos 0,4 MB:
+**Red.** Un vídeo de tarjeta suele pesar unos 0,4 MB.
 
-| Página abierta por primera vez | Vídeos | Primer minuto |
+Cinco minutos en la app real, sin música, antes y después de [cortar la descarga continua](#la-descarga-que-no-paraba). MB de red:
+
+| Página abierta por primera vez | Vídeos | Primer minuto, antes | Minutos 2 a 5, antes | Primer minuto, después | Minutos 2 a 5, después |
+|---|---|---|---|---|---|
+| Novedades | 9 | 8,9 | **13,7** (59 KB por segundo) | 7,2 | **0** |
+| Cuadrícula de playlists | 15 | 6,5 | 0 | 6,5 | 0 |
+| Inicio | 6 antes, 5 después | 4,0 | 0 | 3,7 | 0 |
+
+Después, todo lo que se baja está ya a los 15 s. En Inicio había un vídeo menos la segunda vez. La
+ventana estaba tapada por la del usuario y `MotionCheck` la contaba como visible; en las 60 muestras de cada página todos los vídeos
+estaban en marcha y avanzando. Sin eso, la app los para, como debe: cero vídeos y 42 MB en cinco minutos. Procesador, en ms por segundo de
+la app y del decodificador: Novedades 149+162 antes y 153+171 después; cuadrícula 183+210 y 183+201.
+
+### La descarga que no paraba
+
+**Causa.** Se aisló con un vídeo en bucle y un servidor local que apunta cada petición; con los de Apple, el registro del
+reproductor da los mismos bytes. Con 2 s de búfer por delante, `AVPlayer` también tira lo que ha dejado atrás: al acabar uno
+de 40 s le quedaba del segundo 5 al 40. Al volver al principio no lo tenía, y a partir de ahí volvía a pedir los catorce trozos, en
+cada vuelta. No era la lista, que se pide una vez, ni un cambio de variante. De 7 a 23 s no se tira nada y se pide todo una vez.
+
+| Vídeo de 40 s, tres vueltas | Peticiones de vídeo | Bajado |
 |---|---|---|
-| Inicio | 6 | 4,1 MB, ya bajados a los 15 s |
-| Cuadrícula de playlists | 15 | 6,7 MB, ya bajados a los 15 s |
-| Novedades | 9 | 9,1 MB, y sigue: unos 80 KB por segundo |
+| Búfer de 2 s (como estaba) | 42 | 4,5 MB |
+| Búfer de 2 s, con descarga en pausa permitida | 42 | 4,5 MB |
+| Búfer de 20, 40 o 60 s, o automático | 14 | 1,5 MB |
+| Automático, con un vídeo de 120 s | Vuelve a pedir | Automático no garantiza nada con los largos |
+| Búfer igual a la duración, con uno de 120 s | 42, los que tiene | Una sola vez |
+| `AVPlayerLooper` | Pide todo en cada vuelta, también con los cortos | 13 vueltas de uno de 10 s: 3,9 MB en vez de 0,3 |
 
-Los cortos se bajan una vez y dan vueltas sin volver a la red. Los largos, no: en Novedades hay uno de más de 40 s, y los datos
-siguen entrando cuando todos han dado ya la vuelta. Lo más probable es que el sistema no lo conserve entero y lo vuelva a bajar en
-cada vuelta; no se ha aislado. `MotionPlayer` decía haber medido una sola descarga: vale para los cortos.
+Sin `automaticallyWaitsToMinimizeStalling` el vídeo no llegó a dar una vuelta. `AVPlayerLooper`, además, engaña: el registro del
+reproductor da casi cero desde la segunda vuelta, y el servidor ve las peticiones.
 
-No se guardan en disco: si se suelta el vídeo y se vuelve, se baja otra vez.
+**Remedio.** A los 10 s de verlo, `MotionPlayer` pide un búfer tan largo como el vídeo, y el reproductor lo conserva entero. Antes no,
+para que quien pasa de largo no baje un vídeo que no va a ver. En una cabecera de 768 px y 40 s eran 9 MB en cada vuelta; ahora,
+9 MB una vez. La prueba «Cada trozo se pide una sola vez» lo comprueba con un servidor que cuenta.
+
+**Memoria.** El búfer completo no sale caro. El peor caso, quince vídeos de 40 s a la vez en un programa aparte: 99 MB, frente a
+entre 68 y 88 con el búfer corto, y 44 a los 3 s de soltarlos. En la app real, una medida de
+cada: Novedades crece 5 MB del segundo 5 al minuto 5 antes, y 6 después; la cuadrícula, 9 antes y 17 después, con un salto de 10 MB al
+minuto cuatro que no coincide con ninguna descarga y sin explicar. La memoria de partida cambia hasta unos 20 MB de un arranque a
+otro, así que los totales no se pueden comparar entre sí. Se suelta con el
+reproductor, como antes: al dejar de verse la carátula, al tapar la ventana o al pasar a otra app.
+
+**Por qué no en disco.** Para esto no hace falta. Solo ahorraría al volver a una página, porque al soltar un vídeo se pierde lo bajado.
+El servidor de Apple marca los vídeos como `Cache-Control: private`: no prohíbe que los guarde el propio usuario, pero no dice por
+cuánto tiempo. No se han leído las condiciones de uso de Apple para este caso.
 
 **Para la tanda de optimización**, sin hacer nada de esto ahora. De más a menos ahorro por lo que se perdería:
 
-1. **Guardar los vídeos en disco.** Ahorra red al volver a una página y corta la descarga continua de los largos. No se nota en nada más.
+1. **Guardar los vídeos en disco.** Ahorra red al volver a una página. No se nota en nada más.
 2. Tarjetas grandes de Inicio a 360×360 en vez de 456×456: unos 3 MB menos por vídeo (estimado), algo más blandas.
 3. Soltar antes de 2 s lo que sale de la vista al desplazarse mucho.
 4. Bajar el tope: con 12 en vez de 15, unos 15 MB menos; con 8, unos 40. Quedarían tarjetas quietas junto a otras en marcha.
@@ -335,6 +370,11 @@ open -n -W build/Build/Products/Release/Presto.app --env PRESTO_ROUTE=home --env
 - Todo: `git revert` de los commits de `trabajo/fase-8-caratulas`.
 
 ## Cambios tras la verificación
+
+Quinta ronda:
+
+- **Los vídeos de más de unos 35 s se bajaban otra vez en cada vuelta.** Ver [la descarga que no paraba](#la-descarga-que-no-paraba).
+- `MotionCheck` puede medir varios minutos (`PRESTO_MOTION_SAMPLES`), y con la ventana tapada por otra: antes daba cero vídeos.
 
 Cuarta ronda, pedida por el usuario: se mueven también las tarjetas normales. El tope pasa de 8 a 72.
 
