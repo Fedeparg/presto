@@ -384,7 +384,8 @@ enum SelfTest {
     /// Los botones de la barra del reproductor, de izquierda a derecha.
     static func playerControls(from x: CGFloat = 200) -> [CGRect] {
         accessibleElements()
-            .filter { $0.role == kAXButtonRole && abs($0.frame.midY - (window.frame.height - 46)) < 8 && $0.frame.minX > x && $0.frame.width < 60 }
+            // Los que se quedan encendidos (aleatorio, repetir, letra, cola y volumen) son casillas.
+            .filter { [kAXButtonRole, kAXCheckBoxRole].contains($0.role) && abs($0.frame.midY - (window.frame.height - 46)) < 8 && $0.frame.minX > x && $0.frame.width < 60 }
             .map(\.frame).sorted { $0.minX < $1.minX }
     }
 

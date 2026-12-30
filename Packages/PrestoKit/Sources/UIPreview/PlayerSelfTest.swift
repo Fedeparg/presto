@@ -64,6 +64,15 @@ enum PlayerSelfTest {
         return find(SelfTest.window.contentView!)
     }
 
+    /// La columna lateral, abierta del todo.
+    private static var isPanelOpen: Bool {
+        func splits(_ view: NSView) -> [NSSplitView] { ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(splits) }
+        return splits(SelfTest.window.contentView!).contains { split in
+            guard let panel = split.arrangedSubviews.last, panel !== split.arrangedSubviews.first else { return false }
+            return !panel.isHidden && abs(panel.frame.width - 270) < 1
+        }
+    }
+
     // MARK: Pasos
 
     /// Con cualquier panel abierto y en la ventana más pequeña, la barra está entera y donde estaba.
@@ -73,7 +82,7 @@ enum PlayerSelfTest {
             SelfTest.window.setContentSize(CGSize(width: width, height: width == 1326 ? 826 : 480))
             await SelfTest.pause(700)
             let closed = SelfTest.playerControls()
-            SelfTest.check("a \(width) puntos la barra tiene sus diez botones (\(closed.count))", closed.count == 10)
+            SelfTest.check("a \(width) puntos la barra tiene sus once botones (\(closed.count))", closed.count == 11)
             print("  \(closed.map { "\(Int($0.minX))–\(Int($0.maxX))" }.joined(separator: " "))")
             for (name, toggle) in [("la cola", UIAutomation.toggleQueue), ("la letra", UIAutomation.toggleLyrics)] {
                 toggle()
@@ -83,7 +92,7 @@ enum PlayerSelfTest {
                     frames.append(SelfTest.playerControls())
                 }
                 let bounds = CGRect(x: 0, y: 0, width: CGFloat(width), height: 826)
-                SelfTest.check("a \(width) con \(name), todos dentro de la ventana y pulsables", frames.last!.count == 10 && frames.last!.allSatisfy { bounds.contains($0) && $0.width >= 20 && $0.height >= 20 })
+                SelfTest.check("a \(width) con \(name), todos dentro de la ventana y pulsables", frames.last!.count == 11 && frames.last!.allSatisfy { bounds.contains($0) && $0.width >= 20 && $0.height >= 20 })
                 if let moved = frames.first(where: { $0 != closed }) { print("  se han movido a \(moved.map { "\(Int($0.minX))–\(Int($0.maxX)) y \(Int($0.minY))" }.joined(separator: " "))") }
                 SelfTest.check("y no se han movido en ningún momento", !closed.isEmpty && frames.allSatisfy { $0 == closed })
                 SelfTest.shot("barra-\(width)-\(name == "la cola" ? "cola" : "letra")")
@@ -92,7 +101,7 @@ enum PlayerSelfTest {
             }
             // Con la barra lateral oculta, la barra se centra en la ventana.
             sidebar()?.toggleSidebar(nil)
-            func isCentered(_ frames: [CGRect]) -> Bool { frames.count == 10 && abs((frames.first!.minX + frames.last!.maxX) / 2 - CGFloat(width) / 2) < 8 }
+            func isCentered(_ frames: [CGRect]) -> Bool { frames.count == 11 && abs((frames.first!.minX + frames.last!.maxX) / 2 - CGFloat(width) / 2) < 8 }
             let centered = await settles { isCentered(SelfTest.playerControls(from: 0)) }
             SelfTest.check("a \(width) sin barra lateral queda centrada en la ventana", centered)
             SelfTest.shot("barra-\(width)-sin-lateral")
@@ -285,8 +294,9 @@ enum PlayerSelfTest {
         await SelfTest.pause(300)
         print("  memoria con la cola cerrada: \(format(MemoryProbe.footprintMB())) MB")
         UIAutomation.toggleQueue()
-        // La columna lateral se abre con la animación del sistema: hasta que acaba, se mueve.
-        await SelfTest.pause(600)
+        // Se ha pedido a medio cerrar: el sistema acaba de cerrarla y luego la vuelve a abrir.
+        SelfTest.check("cerrarla y volver a abrirla enseguida la deja abierta", await settles { isPanelOpen } && UIAutomation.isQueueVisible)
+        await SelfTest.pause(300)
 
         SelfTest.click(x: 1294, y: 68)
         await SelfTest.pause(200)

@@ -34,7 +34,7 @@ public struct RootView: View {
             ContentArea(root: root)
                 // Se repite en cada pieza: la página, el panel y la barra se alojan aparte y no lo heredan.
                 .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
-                .inspector(isPresented: Binding { root.isPanelVisible } set: { if !$0 { root.closePanel() } }) {
+                .panelInspector(root: root) {
                     if let player {
                         SidePanel(player: player, root: root)
                             .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
