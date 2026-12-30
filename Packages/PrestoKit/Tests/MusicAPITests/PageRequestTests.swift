@@ -142,6 +142,7 @@ import Testing
         // Recortar los álbumes quitaría al principal la fecha, el sello y el copyright.
         #expect(parts(album).fields == ["songs", "artists", "playlists", "music-videos"])
         #expect(album["fields[songs]"]?.contains("trackNumber") == true)
+        #expect(album["fields[music-videos]"]?.contains("trackNumber") == true)
 
         let playlist = APIRequest.catalogPlaylistPage(id: "pl.1")
         checkKey(playlist)

@@ -144,7 +144,7 @@ extension APIRequest where Response == Page<Resource> {
     }
 
     /// Una vista de la página de un artista, para «Ver todo». `view` es una clave de `ViewName`.
-    /// En canciones se ha probado hasta `limit: 100`; en las demás vistas, 20.
+    /// Todas las vistas probadas admiten `limit: 100`.
     public static func catalogArtistView(id: String, view: String, limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: APIPath.catalog("artists", id, "view", view), parameters: viewPage(limit: limit, offset: offset))
     }
@@ -159,8 +159,8 @@ extension APIRequest where Response == Page<Resource> {
         Self(path: APIPath.catalog("playlists", id, "view", view), parameters: viewPage(limit: limit, offset: offset))
     }
 
-    /// Elementos de una sala por posición. Para seguir desde una sala ya descargada es más
-    /// sencillo `next(within:)`.
+    /// Elementos de una sala por posición, hasta 100 cada vez. Para seguir desde una sala ya
+    /// descargada es más sencillo `next(within:)`.
     public static func editorialRoomContents(id: String, limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: APIPath.editorial("rooms", id, "contents"), parameters: merge(page(limit: limit, offset: offset), web, FieldSet.editorialPage))
     }
@@ -252,7 +252,8 @@ extension APIRequest where Response == Page<Album> {
         // todos los álbumes de la respuesta.
         fields["fields[albums]"] = nil
         fields["fields[stations]"] = nil
-        fields["fields[songs]", default: ""] += ",trackNumber,discNumber"
+        // Un álbum puede llevar vídeos entre sus pistas.
+        for type in ["fields[songs]", "fields[music-videos]"] { fields[type, default: ""] += ",trackNumber,discNumber" }
         fields["fields[artists]"] = "name,url"
         return Self(path: APIPath.catalog("albums", id), parameters: merge(web, withoutExtras, fields, query(["include": "tracks,artists", "views": list(views)])))
     }
