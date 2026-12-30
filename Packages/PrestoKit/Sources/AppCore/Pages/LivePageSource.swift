@@ -264,6 +264,58 @@ public final class LivePageSource: PageSource {
         }
     }
 
+    // MARK: Obtener información
+
+    /// Lo que añaden la biblioteca local y, si está guardada, la página de su álbum o de su playlist en el
+    /// catálogo. No pide nada: lo que no esté en el disco se queda sin saber.
+    public func completeInfo(_ known: ItemInfo, of target: LibraryTarget) async -> ItemInfo {
+        guard let subject = InfoMapper.subject(of: target) else { return known }
+        let store = library.store
+        var info = known
+        // Lo del catálogo cuya página puede estar guardada, y la canción que se busca en ella.
+        var album: String?, playlist: String?, trackID: String?
+        switch subject {
+        case .track(let track):
+            let id = catalogID(of: track)
+            // Vista en el catálogo, puede estar también en la biblioteca, con otro identificador.
+            let saved = (try? store.song(id: track.id) ?? store.membership(ofSong: .init(id: track.id, catalogID: id)).flatMap { try store.song(id: $0.id) }) ?? nil
+            if let saved { info = InfoMapper.adding(saved, to: info) }
+            trackID = id ?? saved?.catalogID
+            switch links(of: track).album {
+            case .album(let id, false): album = id
+            case .album(let id, true): album = ((try? store.album(id: id)) ?? nil)?.catalogID
+            default: break
+            }
+        case .album(let id, true):
+            guard let saved = (try? store.album(id: id)) ?? nil else { break }
+            info = InfoMapper.adding(saved, tracks: (try? store.tracks(ofAlbum: id)) ?? [], to: info)
+            album = saved.catalogID
+        case .album(let id, false):
+            // De la copia de la biblioteca solo vale cuándo se añadió: puede no estar entero, y manda el catálogo.
+            if let copy = (try? store.membership(ofAlbum: .init(id: id, catalogID: id)).flatMap { try store.album(id: $0.id) }) ?? nil {
+                info.dateAdded = info.dateAdded ?? copy.dateAdded
+                info.isInLibrary = info.isInLibrary ?? true
+            }
+            album = id
+        case .playlist(let id, true):
+            if let saved = (try? store.playlist(id: id)) ?? nil { info = InfoMapper.adding(saved, to: info) }
+        case .playlist(let id, false):
+            if let copy = (try? store.membership(ofPlaylist: .init(id: id, catalogID: id)).flatMap { try store.playlist(id: $0.id) }) ?? nil {
+                info.dateAdded = info.dateAdded ?? copy.dateAdded
+                info.isInLibrary = info.isInLibrary ?? true
+            }
+            playlist = id
+        }
+        guard let context = access.context else { return info }
+        if let album, let page = await InfoMapper.saved(APIRequest<Page<Album>>.catalogAlbumPage(id: album), context: context, in: cache) {
+            info = InfoMapper.adding(page, to: info, trackID: trackID)
+        }
+        if let playlist, let page = await InfoMapper.saved(APIRequest<Page<Playlist>>.catalogPlaylistPage(id: playlist), context: context, in: cache) {
+            info = InfoMapper.adding(page, to: info)
+        }
+        return info
+    }
+
     // MARK: Reproducir tarjetas
 
     public func play(_ card: MediaCard) { play(card, orElse: []) }
