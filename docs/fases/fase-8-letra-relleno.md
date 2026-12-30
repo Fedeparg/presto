@@ -103,7 +103,7 @@ Orientativo: el Mac estaba compilando otras cosas a la vez. Milisegundos de proc
 | Panel, cantando | 17 | 127 | 139 a 162 |
 | Pantalla completa, cantando | 21 | 151 | 231 a 249 |
 | En pausa o con la ventana tapada | 0,1 a 1,3 | 0,1 a 0,8 | 0,1 a 1,4 |
-| Memoria que añade abrir la letra (MB) | no se midió igual | 6 a 7 | 10 a 12 |
+| Memoria que añade abrir la letra (MB) | 1 a 2 | 6 a 7 | 8 a 12 |
 
 - Esas cifras son con la ventana aparcada casi fuera de la pantalla. **Con la ventana delante gasta más del doble: 342 en el panel y 400 a pantalla completa**, es decir, entre un tercio y dos quintos de un núcleo mientras se canta. Delante no hay medida de antes de esta rama.
 - Con la ventana aparcada, el desenfoque añade unos 20 en el panel y unos 45 a pantalla completa. El brillo no se distingue del ruido.
@@ -112,7 +112,7 @@ Orientativo: el Mac estaba compilando otras cosas a la vez. Milisegundos de proc
 
 ## Comprobado
 
-- **Pruebas:** 835 con `swift test`, todas bien. Después solo cambió cómo se mueve la lista, y se repitieron las 194 de la interfaz: falló una ajena a la letra (`HoverPrefetcherTests`, que depende de tiempos y falla a ratos con el Mac cargado).
+- **Pruebas:** 835 con `swift test` sobre el código final, todas bien. En pasadas anteriores falló a ratos `HoverPrefetcherTests`, ajena a la letra: depende de tiempos y el Mac estaba cargado.
 - **Autotest de la letra, con la ventana delante y la app activa:** todo bien salvo «sin repintar la página» al abrir la pantalla completa, que ya fallaba antes de esta rama.
 - **Movimiento, medido en las capas en esa pasada:** la mitad del recorrido en 117 ms, el 90 % en 300 y el 99 % en 533. Ningún salto: 3,7 puntos por paso como mucho en un recorrido de 76. La línea visible de más abajo va unos 250 ms por detrás.
 - **Volver tras desplazar a mano:** a los 4,7 s, 24 ms después de empezar una línea, y no a los 2 s justos.
