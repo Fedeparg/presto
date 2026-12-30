@@ -34,7 +34,7 @@ public struct RootView: View {
             ContentArea(root: root)
                 // Se repite en cada pieza: la página, el panel y la barra se alojan aparte y no lo heredan.
                 .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
-                .inspector(isPresented: Binding { root.isPanelVisible } set: { if !$0 { root.closePanel() } }) {
+                .inspector(isPresented: Binding { root.isPanelPresented } set: { if !$0 { root.systemClosedPanel() } }) {
                     if let player {
                         SidePanel(player: player, root: root)
                             .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
@@ -118,12 +118,14 @@ private struct PlayerOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         // Ancho cero: no hay que apartarse de ningún panel.
         PlayerBarOverlay(player: player, root: root, width: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.leading, root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth)
-            .animation(Motion.replace, value: root.sidebarVisibility)
+            .animation(Motion.shift(reduceMotion: reduceMotion), value: root.sidebarVisibility)
     }
 }
 

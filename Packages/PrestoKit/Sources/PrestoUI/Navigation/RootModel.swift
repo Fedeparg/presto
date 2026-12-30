@@ -35,6 +35,11 @@ final class RootModel {
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
+    private var isPresentingPanelAgain = false
+    /// Cuándo se abrió o se cerró un panel por última vez.
+    @ObservationIgnored private var panelChangedAt = ContinuousClock.now
+    /// Más de lo que tarda el sistema en deslizar la columna y avisar.
+    private static let panelSettling = Duration.seconds(1)
     @ObservationIgnored private var queuePaint: Metrics.Interval?
     @ObservationIgnored private var queueUnload: Task<Void, Never>?
 
@@ -103,6 +108,7 @@ final class RootModel {
     }
 
     func toggleQueue() {
+        defer { panelChangedAt = .now }
         if !isQueueVisible, isLyricsVisible { toggleLyrics() }
         if !isQueueVisible { queuePaint = Metrics.begin("queue.paint", "\(player?.queue.upcoming.count ?? 0)") }
         isQueueVisible.toggle()
@@ -129,6 +135,20 @@ final class RootModel {
         return max(base, min(base * textScale, (windowWidth - sidebarWidth) * 0.4)).rounded()
     }
 
+    /// Lo que se le dice al sistema: que enseñe la columna o que la esconda.
+    var isPanelPresented: Bool { isPanelVisible && !isPresentingPanelAgain }
+
+    /// El sistema dice que ha cerrado la columna. Lo dice también al acabar de esconder un panel que se
+    /// ha cerrado aquí, y para entonces puede haber otro recién abierto. El modelo manda: como la
+    /// columna sí que está cerrada, se le vuelve a pedir que la abra.
+    func systemClosedPanel(at now: ContinuousClock.Instant = .now) {
+        guard isPanelVisible else { return }
+        guard panelChangedAt.duration(to: now) <= Self.panelSettling else { return closePanel() }
+        guard !isPresentingPanelAgain else { return }
+        isPresentingPanelAgain = true
+        Task { isPresentingPanelAgain = false }
+    }
+
     func closePanel() {
         if isQueueVisible { toggleQueue() }
         if isLyricsVisible, !isLyricsFullScreen { toggleLyrics() }
@@ -144,6 +164,7 @@ final class RootModel {
     // MARK: Letra
 
     func toggleLyrics() {
+        defer { panelChangedAt = .now }
         if !isLyricsVisible {
             if isQueueVisible { toggleQueue() }
             lyricsPaint = Metrics.begin("lyrics.paint")
