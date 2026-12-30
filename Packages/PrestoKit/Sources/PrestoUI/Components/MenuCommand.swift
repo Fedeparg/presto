@@ -180,7 +180,6 @@ struct LibraryMenuItems: View {
 
     var body: some View {
         let _ = BodyCount.add("LibraryMenuItems")
-        let _ = BodyCount.add("LibraryMenuItems")
         let groups = root.menuCommands(for: target)
         Group {
             ForEach(groups.indices, id: \.self) { index in
@@ -204,7 +203,7 @@ struct LibraryMenuItems: View {
             } label: { label }
         case .goToArtist(let artists) where artists.count > 1:
             Menu {
-                ForEach(artists, id: \.self) { artist in Button(artist.name) { root.open(artist.route) } }
+                ForEach(artists, id: \.self) { artist in Button(artist.name, systemImage: command.symbol) { root.open(artist.route) } }
             } label: { label }
         case .share(let address):
             Menu {

@@ -12,6 +12,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 5. Letras y edición | `fase-5-letras` | [fase-5-letras.md](fase-5-letras.md) |
 | 6. Rendimiento y pulido | `fase-6-rendimiento` | [fase-6-rendimiento.md](fase-6-rendimiento.md) |
 | 8. Canciones, álbum y artista | `trabajo/fase-8-paginas` | [fase-8-paginas.md](fase-8-paginas.md) |
+| 8. Lo destacado del artista y el menú de las canciones | `trabajo/fase-8-artista` | [fase-8-artista.md](fase-8-artista.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).

@@ -127,7 +127,6 @@ enum PreviewData {
 
     // MARK: Artista
 
-    /// Artista del catálogo, con foto apaisada: una carátula que el servidor recorta.
     /// Con qué se llena el botón de un artista: su emisora, un álbum (`con-album`) o, sin ninguna de
     /// las dos cosas, sus canciones (`sin-emisora`).
     private static func artistPlayable(_ id: String, _ index: Int) -> MediaCard {
@@ -156,6 +155,7 @@ enum PreviewData {
         )
     }
 
+    /// Artista del catálogo, con foto apaisada: una carátula que el servidor recorta.
     static func artistPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
         let (path, hex) = covers[(index * 7 + 3) % covers.count]

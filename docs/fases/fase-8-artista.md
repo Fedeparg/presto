@@ -1,0 +1,85 @@
+# Fase 8: lo destacado del artista y el menú de las canciones
+
+Rama `trabajo/fase-8-artista`, desde `trabajo/fase-8-paginas` (`8449b8d`). Los arreglos de la segunda verificación, que también están aquí, se cuentan en [fase-8-paginas.md](fase-8-paginas.md#tercera-ronda).
+
+| Commit | Qué |
+| --- | --- |
+| `9b8752d` | Último lanzamiento y canciones más populares, y «…» en las filas |
+| `94bd0f3` | Un solo menú, y artista y álbum pulsables en las filas |
+| `67d39c8` | Autotest del menú y de los enlaces |
+
+## Página de artista
+
+### Qué hace Música
+
+Mirado en la web de Apple Music y en el catálogo público, sin cuenta, con 78 artistas. La app Música no se ha abierto.
+
+- Bajo la cabecera hay un bloque con dos partes: lo destacado a la izquierda y «Canciones más populares» a la derecha, en columnas de 3 que se desplazan en horizontal. Lo tienen 70 de los 78; en otros 8 salen solo las canciones, a todo el ancho.
+- Lo destacado es el último lanzamiento en 57 («Nuevo lanzamiento», y en 2 «Próximo lanzamiento») y una elección editorial en 8 (6 playlists y 2 álbumes, vista `featured-release`). En 5 es algo «Fijado por» el artista, que la API pública no da: en 4 de ellos enseñamos el último lanzamiento.
+- Son 24 canciones en 67 de 70, y 23 en las otras 3. Debajo de cada una, álbum y año.
+- El orden lo da Apple en la vista `top-songs`. No dice cómo lo calcula ni hemos visto nada que indique que lo elija el artista.
+
+### Qué hace Presto
+
+- El mismo bloque (`Pages/ArtistHighlights.swift`). Con la ventana estrecha, lo destacado va encima y las canciones debajo.
+- Hasta ahora `latest-release` y `top-songs` ya llegaban, pero se pintaban como dos filas de tarjetas más. Por eso no se reconocía el último lanzamiento.
+- **Red.** Ninguna petición nueva. La página pide 24 canciones en vez de 10 (`limit[top-songs]`) y pasa de unos 73–85 KB a 98–112 KB sin comprimir.
+- **Controles del sistema.** `ScrollView` con `scrollTargetBehavior`, botones y `Menu`. Sin cristal propio: aquí Música tampoco lo usa.
+- **Teclado y VoiceOver.** Las flechas recorren las canciones y la lista sigue al foco. Cada canción es un solo elemento, con sus acciones.
+- **Favorito del artista.** Es la estrella al lado del botón grande de reproducir. Con la edición de la biblioteca apagada solo sale si ya es favorito, y no se puede pulsar.
+
+## Menú de canciones, álbumes y playlists
+
+Está definido una vez (`Components/MenuCommand.swift`) y sale con el clic derecho, con «…», en las tarjetas y en el menú «Canción» de la barra de menús.
+
+### Órdenes, en su orden
+
+| Orden | Inglés | Símbolo | Cuándo no sale |
+| --- | --- | --- | --- |
+| Reproducir | Play | `play` | No disponible |
+| Reproducir a continuación | Play Next | `text.line.first.and.arrowtriangle.forward` | No disponible |
+| Añadir a la cola | Add to Queue | `text.line.last.and.arrowtriangle.forward` | No disponible |
+| — | | | |
+| Añadir a la biblioteca | Add to Library | `plus` | Edición apagada, o ya está |
+| Añadir a una playlist ▸ | Add to Playlist | `text.badge.plus` | Edición apagada |
+| Añadir a favoritos / Eliminar de favoritos | Favorite / Undo Favorite | `star` / `star.slash` | Edición apagada |
+| Cambiar nombre… | Rename… | `pencil` | Todo menos playlists propias |
+| — | | | |
+| Ir al álbum | Go to Album | `square.stack` | En ese álbum, y en tarjetas de álbum y playlist |
+| Ir al artista (▸ si son varios) | Go to Artist | `music.microphone` | En ese artista, y en playlists |
+| — | | | |
+| Compartir ▸ Copiar enlace, Compartir… | Share ▸ Copy Link, Share… | `square.and.arrow.up`, `link` | Si no está en el catálogo |
+| — | | | |
+| Eliminar de la playlist | Remove from Playlist | `text.badge.minus` | Fuera de una playlist propia |
+| Eliminar de la biblioteca / Eliminar playlist | Delete from Library / Delete Playlist | `trash` | Edición apagada, o no está |
+
+- **Nombres.** Los de Música están en `MusicUI.framework`, dentro de macOS, en los dos idiomas. Los de la cola coinciden con la [guía de Música](https://support.apple.com/es-es/guide/music/musb1e6d1c76/mac). `MusicUI` conserva también «Reproducir al final», más antiguo. «Cambiar nombre…» y «Eliminar playlist» ya eran de Presto.
+- **Símbolos.** Están nombrados en el ejecutable de Música todos menos `star.slash`, `text.badge.minus`, `trash` y `pencil`, que son elección nuestra. Que aparezcan ahí no demuestra que sea en esta misma orden.
+- **Orden.** Es nuestro, por grupos. El exacto de Música para Mac no se ha podido comprobar: la web sin sesión solo ofrece compartir.
+
+### Lo que Música tiene y aquí no está
+
+No se enseña apagado: no sale.
+
+| Orden | Por qué falta |
+| --- | --- |
+| Descargar | Presto no reproduce sin conexión |
+| Crear emisora | Falta la petición de la emisora de una canción |
+| Sugerir menos | Es una valoración negativa: escribe en la cuenta y no está hecha |
+| Obtener información, Ver créditos | No existen esas pantallas |
+| Fijar | Es de la rama de la barra lateral |
+
+Tampoco hay selección múltiple: las listas solo eligen una canción.
+
+### De dónde sale adónde ir
+
+- **Catálogo.** El álbum está en la dirección de cada canción. Para los artistas, las páginas de álbum, playlist, artista y búsqueda piden ahora `include[songs]=artists`: entre 1,2 y 2,2 KB más, ya comprimidos, y ninguna petición más.
+- **Biblioteca.** De la base de datos local.
+- **Canciones que solo están en playlists.** Apple no da su álbum ni su artista: son 3.328 de 6.359 en la biblioteca con la que se ha mirado. Se preguntan al elegir la orden, con una petición pequeña que se recuerda hasta cerrar la app. Si contesta cuando ya se ha cambiado de página, no se mueve de ella. Si firman varios, va al primero; la vez siguiente ya sale el submenú.
+- **Sin catálogo** (subidas por el usuario): solo lo que se sepa.
+
+### En las filas
+
+- «…» sale con el ratón encima o con la fila elegida, en un hueco reservado: la duración no se mueve. Al pasar el ratón se repinta esa fila y ninguna más, y el menú no se prepara hasta que se abre.
+- Va fuera del elemento de accesibilidad de la fila. Para VoiceOver la fila sigue siendo un elemento y «…», otro, un botón de menú llamado «Más».
+- El artista y el álbum son enlaces solo en la fila señalada o elegida: se subrayan con el ratón encima y no eligen la fila ni la reproducen. VoiceOver los tiene como acciones de la fila.

@@ -333,7 +333,9 @@ enum PagesSelfTest {
             await SelfTest.pause(1500)
             let rows = find { $0.role == "AXButton" && $0.label.contains(", ") && $0.actions.count > 1 && $0.frame.width > 500 }.sorted { $0.frame.maxY > $1.frame.maxY }
             guard rows.count > 4 else { SelfTest.check("\(name): hay filas", false); continue }
-            SelfTest.check("\(name): sin ratón ni selección no hay «…»", moreButtons().isEmpty)
+            // Con la app delante, el ratón de verdad puede estar encima de otra fila.
+            let others = moreButtons().filter { !rows[2].frame.contains($0.frame) }.count
+            if !NSApp.isActive { SelfTest.check("\(name): sin ratón ni selección no hay «…»", others == 0) }
             let still = strip(of: rows[2])
             SelfTest.point(x: 700, y: 20)
             await SelfTest.pause(200)
@@ -342,10 +344,10 @@ enum PagesSelfTest {
             SelfTest.point(x: row.x, y: row.y)
             await SelfTest.pause(700)
             let repaints = BodyCount.counts["TrackRowView"] ?? 0
-            if BodyCount.isEnabled { SelfTest.check("\(name): pasar el ratón repinta solo su fila (\(repaints))", repaints == 1) }
+            if BodyCount.isEnabled { SelfTest.check("\(name): pasar el ratón repinta solo su fila (\(repaints))", repaints == 1 || others > 0 && repaints == 2) }
             SelfTest.shot("mas-\(name)")
-            let shown = moreButtons()
-            SelfTest.check("\(name): con el ratón encima sale en su fila", shown.count == 1 && rows[2].frame.contains(shown[0].frame))
+            let shown = moreButtons().filter { rows[2].frame.contains($0.frame) }
+            SelfTest.check("\(name): con el ratón encima sale en su fila", shown.count == 1 && moreButtons().count <= 1 + others)
             SelfTest.check("\(name): la duración no se mueve", still != nil && strip(of: rows[2]) == still)
             BodyCount.reset()
             await SelfTest.pause(1500)
@@ -442,7 +444,7 @@ enum PagesSelfTest {
             let last = center(rows[4])
             SelfTest.point(x: last.x, y: last.y)
             await SelfTest.pause(500)
-            guard let other = moreButtons().first else { return SelfTest.check("la no disponible tiene «…»", false) }
+            guard let other = moreButtons().first(where: { rows[4].frame.contains($0.frame) }) else { return SelfTest.check("la no disponible tiene «…»", false) }
             let place = center(other)
             let button = await opened(name) { SelfTest.click(x: place.x, y: place.y) }
             let right = await opened(name) { SelfTest.mouse(.rightMouseDown, last.x, last.y); SelfTest.mouse(.rightMouseUp, last.x, last.y) }
