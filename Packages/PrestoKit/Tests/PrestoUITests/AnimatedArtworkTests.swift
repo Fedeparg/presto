@@ -347,6 +347,39 @@ struct MotionPlayerTests {
         }
         #expect(motion.player == nil)
     }
+
+    // MARK: Idas y venidas
+
+    private static let size = CGSize(width: 64, height: 64)
+
+    /// Uno que ya se ha visto y ha frenado del todo, como tras un rato con otra app delante.
+    private func stopped(_ file: URL, _ settings: MotionSettings) async throws -> MotionPlayer {
+        let motion = MotionPlayer(canChangeSpeed: { _ in true })
+        let start = Task { await motion.start(target: Self.size, settings: settings) { file } }
+        try await wait { (motion.status?.seconds ?? 0) > 0.1 }
+        motion.becameReady()
+        start.cancel()
+        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        try await wait { motion.status?.rate == 0 }
+        brake.cancel()
+        await brake.value
+        return motion
+    }
+
+    /// Las dos órdenes llegan seguidas, sin que dé tiempo a empezar a acelerar entre medias.
+    @Test("Volver e irse al momento no lo deja en marcha", arguments: [false, true])
+    func leavesBeforeSpeedingUp(isHidden: Bool) async throws {
+        let file = try await Self.movie(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: [:]), motion = try await stopped(file, settings)
+        let back = Task { await motion.start(target: Self.size, settings: settings) { nil } }
+        let away = Task { isHidden ? await motion.pause(releaseAfter: .seconds(30)) : await motion.brake(releaseAfter: .seconds(30)) }
+        await back.value
+        try await Task.sleep(for: .seconds(MotionPlayer.rampDuration * 1.5))
+        #expect(motion.status?.rate == 0)
+        away.cancel()
+        motion.reset()
+    }
 }
 
 /// Sirve un texto en este mismo Mac: AVFoundation no lee listas HLS de un fichero.

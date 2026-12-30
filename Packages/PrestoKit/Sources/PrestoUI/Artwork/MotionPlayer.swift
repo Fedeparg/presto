@@ -137,12 +137,17 @@ final class MotionPlayer {
         return (1..<rampSteps).map { from + (to - from) * curve.value(at: Double($0) / Double(rampSteps)) } + [to]
     }
 
-    /// `false` si por el camino ha empezado otro cambio de velocidad.
+    /// Deja sin efecto el cambio de velocidad que hubiera, aunque aún no haya empezado.
     @discardableResult
-    private func changeSpeed(to target: Double) async -> Bool {
-        guard let player else { return false }
+    private func newRamp() -> Int {
         ramps += 1
-        let current = ramps
+        return ramps
+    }
+
+    /// `false` si por el camino, o antes de empezar, se ha pedido otro cambio de velocidad.
+    @discardableResult
+    private func changeSpeed(to target: Double, ramp current: Int) async -> Bool {
+        guard let player, current == ramps else { return false }
         for speed in Self.ramp(from: Double(player.rate), to: target) {
             player.rate = Float(speed)
             // Sin `try`: si se cancela la tarea, quien la sustituye decide qué hacer.
@@ -155,7 +160,9 @@ final class MotionPlayer {
     private func speedUp() {
         guard let player, player.rate < 1 else { return }
         guard let item = player.currentItem, canChangeSpeed(item) else { return player.play() }
-        Task { await changeSpeed(to: 1) }
+        // El número se pide ya: si antes de que empiece la tarea se frena o se para, no acelera.
+        let ramp = newRamp()
+        Task { await changeSpeed(to: 1, ramp: ramp) }
     }
 
     /// Frena en un segundo y, si después de `delay` sigue sin hacer falta, se funde con la carátula
@@ -163,13 +170,13 @@ final class MotionPlayer {
     func brake(releaseAfter delay: Duration) async {
         guard let player, let item = player.currentItem else { return cancelLoading() }
         isResting = true
+        let ramp = newRamp()
         if !hasFrame {
-            ramps += 1
             player.pause()
         } else if !canChangeSpeed(item) {
             return fadeOut()
         } else if player.rate > 0 {
-            guard await changeSpeed(to: 0) else { return }
+            guard await changeSpeed(to: 0, ramp: ramp) else { return }
         }
         try? await Task.sleep(for: delay)
         if !Task.isCancelled { fadeOut() }
@@ -178,7 +185,7 @@ final class MotionPlayer {
     /// No se ve: se para sin más y, si después de `delay` sigue igual, se suelta.
     func pause(releaseAfter delay: Duration) async {
         guard let player else { return cancelLoading() }
-        ramps += 1
+        newRamp()
         isResting = true
         player.pause()
         try? await Task.sleep(for: delay)
@@ -215,7 +222,7 @@ final class MotionPlayer {
     func release() {
         generation += 1
         fades += 1
-        ramps += 1
+        newRamp()
         stopWaiting("soltado")
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
