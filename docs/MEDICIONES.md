@@ -49,3 +49,4 @@ Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descri
 | 30-12 03:06 | `cb2fcb1` | Fase 2: interfaz completa del reproductor unida al motor 🔒 | 1302 ms | 256 ms | 438 ms | 117 ms (máx. 148 ms) | 77 ms (máx. 104 ms) | 86 ms (máx. 91 ms) | 46 MB | 46 MB |
 | 30-12 03:18 | `abdde41` | Fases 1 a 4 juntas: reproductor, biblioteca local y catálogo 🔒 | 1694 ms | 273 ms | 461 ms | 82 ms (máx. 86 ms) | 77 ms (máx. 99 ms) | 87 ms (máx. 91 ms) | 45 MB | 45 MB |
 | 30-12 04:10 | `4b8e0c0` | Fase 4 completa: búsqueda y cabecera de artista 🔒 | 3014 ms | 258 ms | 437 ms | 84 ms (máx. 87 ms) | 77 ms (máx. 95 ms) | 84 ms (máx. 84 ms) | 46 MB | 46 MB |
+| 30-12 04:22 | `dc17bef` | Fase 6: preparación con el ratón, avisos de memoria y muestreador 🔒 | 1440 ms | 258 ms | 439 ms | 79 ms (máx. 94 ms) | 83 ms (máx. 100 ms) | 90 ms (máx. 90 ms) | 45 MB | 45 MB |

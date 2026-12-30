@@ -6,6 +6,7 @@ import Metrics
 /// primer contenido en pantalla.
 public enum AppBootstrap {
     private static let state = BootstrapState()
+    @MainActor private static var launchInterval: Metrics.Interval?
 
     /// Se llama lo antes posible, desde el `init` de la app. Abre la base de datos y deja
     /// lista la fuente de páginas; no toca la red.
@@ -16,6 +17,9 @@ public enum AppBootstrap {
         CompactMalloc.relaunchIfNeeded()
         #endif
         state.set(\.started, to: Date())
+        // Con PRESTO_PROFILE, el muestreador cubre también el arranque.
+        MainThreadProfiler.startIfRequested()
+        launchInterval = Metrics.begin("launch.profile")
         Metrics.record(name: "launch.process", detail: "desde que nace el proceso hasta el código de la app", milliseconds: millisecondsSinceProcessStart())
         _ = AppEnvironment.shared
     }
@@ -35,6 +39,8 @@ public enum AppBootstrap {
                     // El detalle es «ruta · origen»: `cache` si salió del disco, `waited` si hubo que esperar a la red.
                     let origin = paint.detail.split(separator: " · ").last.map(String.init) ?? ""
                     Metrics.record(name: "launch.firstContent", detail: origin, milliseconds: paint.date.timeIntervalSince(launchDate) * 1000)
+                    launchInterval?.end()
+                    launchInterval = nil
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(10))

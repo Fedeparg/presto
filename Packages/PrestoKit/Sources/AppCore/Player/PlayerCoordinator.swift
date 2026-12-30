@@ -26,6 +26,11 @@ public final class PlayerCoordinator {
     /// El motor se crea con la primera reproducción: crearlo arranca el servicio de audio del
     /// sistema, y no tiene sentido pagar ese arranque si solo se va a mirar la biblioteca.
     private var engine: PlayerEngine?
+    /// Fila con el ratón encima, si se ha pedido prepararla.
+    private var hovered: TrackRow.ID?
+    /// Interruptor de la preparación con el ratón encima. Apagarlo deja «clic → suena» como antes
+    /// (1,4 s la primera canción) y no arranca el servicio de audio hasta que se pulsa.
+    static let preparesOnHover = true
     /// Canciones marcadas como explícitas en las páginas de donde salieron (el motor no lo guarda).
     private var explicit: Set<String> = []
     /// De dónde sale la cola: el nombre del álbum o de la playlist.
@@ -58,6 +63,24 @@ public final class PlayerCoordinator {
         guard !queue.tracks.isEmpty else { return }
         let page = PlayableMapper.rows(in: content)
         start(title: page.title, rows: page.rows.isEmpty ? [row] : page.rows) { $0.play(queue.tracks, startingAt: queue.start) }
+    }
+
+    // MARK: Preparar por adelantado
+
+    /// El ratón está sobre una fila: el motor la deja lista por si se pulsa. No cambia lo que suena
+    /// ni la cola. La primera vez arranca el reproductor del sistema, que es lo que más tarda.
+    func prepare(_ row: TrackRow) {
+        guard Self.preparesOnHover, let track = PlayableMapper.track(row, fallbackArtwork: nil) else { return }
+        hovered = row.id
+        activeEngine().prepare(track)
+    }
+
+    /// El ratón ha salido de la fila. Si entretanto ya está sobre otra, no se cancela nada:
+    /// los avisos de entrar y salir pueden llegar en cualquier orden.
+    func cancelPreparation(of row: TrackRow) {
+        guard hovered == row.id else { return }
+        hovered = nil
+        engine?.cancelPreparation()
     }
 
     /// Reproduce todas las canciones de una página, en orden o barajadas.

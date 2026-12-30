@@ -228,6 +228,11 @@ public protocol PageSource: AnyObject {
     func playNext(_ track: TrackRow, in route: Route)
     /// Pone la canción al final de la cola.
     func playLast(_ track: TrackRow, in route: Route)
+    /// El ratón está sobre una canción: conviene dejarla lista por si se pulsa. No cambia lo que
+    /// suena ni la cola que se ve.
+    func prepare(_ track: TrackRow, in route: Route)
+    /// El ratón ha salido de esa canción.
+    func cancelPreparation(of track: TrackRow)
 
     // Edición de la biblioteca. Ver `LibraryEditing.swift`.
 
@@ -243,6 +248,8 @@ public protocol PageSource: AnyObject {
 
 // Una fuente sin reproductor solo tiene que implementar lo demás.
 extension PageSource {
+    public func prepare(_ track: TrackRow, in route: Route) {}
+    public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}
     public func play(_ card: MediaCard) {}
     public func playNext(_ track: TrackRow, in route: Route) {}
