@@ -56,6 +56,23 @@ struct MenuScrollTests {
         #expect(await mounted.until { offset(scroll) > 500 })
     }
 
+    @Test func enLosResultadosDeBuscarSinSalirDeEllos() async throws {
+        let root = root(.search, playing: "5")
+        let scope = root.search.scope
+        defer { root.search.setScope(scope) }
+        root.search.setScope(.library)
+        root.search.setText("ana")
+        root.search.submit()
+        let results = try #require(root.search.resultsPage)
+        let mounted = await mount(SearchResultsView(search: root.search, page: results), root, height: 120)
+        defer { mounted.close() }
+        let scroll = try scroll(mounted)
+        #expect(offset(scroll) < 1)
+        #expect(root.goToCurrentSong() == nil, "no hay álbum que esperar")
+        #expect(root.navigation.current.route == .search && root.selectedTrack?.track.id == "5")
+        #expect(await mounted.until { offset(scroll) > 50 })
+    }
+
     @Test func enLaPáginaDeUnArtistaBajaYSube() async throws {
         let root = root(artist, playing: "1")
         let header = ArtistHeader(name: "Ana", highlights: ArtistHighlights(title: "Populares", songs: Array(songs.prefix(9)), details: []))

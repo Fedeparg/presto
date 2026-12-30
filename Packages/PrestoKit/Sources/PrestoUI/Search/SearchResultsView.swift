@@ -7,6 +7,7 @@ struct SearchResultsView: View {
     let page: PageModel
 
     @Environment(\.pageLayout) private var layout
+    @Environment(RootModel.self) private var root
     @FocusState private var isListFocused: Bool
 
     var body: some View {
@@ -42,6 +43,12 @@ struct SearchResultsView: View {
                 return .handled
             }
             .onKeyPress(.escape) { search.escape() ? .handled : .ignored }
+            // «Ir a la canción actual» (⌘L), como en las demás listas.
+            .onChange(of: root.revealRequest, initial: true) { _, request in
+                guard let request, request.page == ObjectIdentifier(page) else { return }
+                root.revealRequest = nil
+                reader.scrollTo(SongID(index: request.index))
+            }
         }
         // Al elegir una canción, el teclado pasa a la lista: el espacio deja de escribirse en el
         // campo y vuelve a pausar.

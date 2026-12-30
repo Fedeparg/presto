@@ -50,10 +50,18 @@ extension RootModel {
         return Task { await revealInAlbum(now.trackIDs, from: origin) }
     }
 
+    /// La lista de canciones que se ve y la página que guarda su selección. En Buscar con resultados no
+    /// es la página de categorías, que está debajo.
+    private var visibleList: (page: PageModel, tracks: [TrackRow])? {
+        let entry = navigation.current
+        if entry.route == .search, case .results = search.mode, let results = search.resultsPage { return (results, search.songRows) }
+        let page = page(for: entry)
+        return page.state.content.map { (page, $0.tracks) }
+    }
+
     @discardableResult
     private func reveal(_ ids: [String]) -> Bool {
-        let page = page(for: navigation.current)
-        guard let index = page.state.content?.tracks.firstIndex(where: { ids.contains($0.id) }) else { return false }
+        guard let (page, tracks) = visibleList, let index = tracks.firstIndex(where: { ids.contains($0.id) }) else { return false }
         page.selectedTrack = index
         revealRequest = RevealRequest(page: ObjectIdentifier(page), index: index)
         return true
