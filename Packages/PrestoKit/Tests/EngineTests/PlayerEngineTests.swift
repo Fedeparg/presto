@@ -7,15 +7,19 @@ import Testing
 @MainActor
 @Suite("Motor")
 struct PlayerEngineTests {
-    let backend = FakeBackend()
+    let clock = ManualClock()
+    let backend: FakeBackend
     let engine: PlayerEngine
 
-    init() { engine = PlayerEngine(backend: backend) }
+    init() {
+        backend = FakeBackend(clock: clock)
+        engine = PlayerEngine(backend: backend, clock: clock.engineClock)
+    }
 
-    /// Deja pasar los avisos agrupados y la espera entre ediciones de la cola.
+    /// Deja pasar la orden en curso, los avisos agrupados y la espera entre ediciones de la cola.
     private func settle(_ ms: Int = 500) async {
-        await engine.waitForPendingOrder()
-        try? await Task.sleep(for: .milliseconds(ms))
+        await clock.finishOrder(of: engine)
+        await clock.advance(milliseconds: ms)
     }
 
     @Test func reproducirDaSoloUnaVentana() async {
@@ -116,7 +120,7 @@ struct PlayerEngineTests {
     @Test func pausarMientrasCargaNoArranca() async {
         backend.loadDelay = .milliseconds(200)
         engine.play(tracks("AB"))
-        try? await Task.sleep(for: .milliseconds(50))
+        await clock.advance(milliseconds: 50)
         engine.pause()
         await settle(400)
         #expect(engine.status == .paused)
@@ -156,7 +160,7 @@ struct PlayerEngineTests {
     @Test func prepararVariasSeguidasSoloPreparaLaUltima() async {
         for id in "MNOP" {
             engine.prepare(track(String(id)))
-            try? await Task.sleep(for: .milliseconds(20))
+            await clock.advance(milliseconds: 20)
         }
         await settle(300)
         #expect(backend.log == ["cola P", "preparar"])
@@ -214,7 +218,7 @@ struct PlayerEngineTests {
         engine.prepare(track("X"))
         await settle()
         backend.externalMove(to: 1)
-        try? await Task.sleep(for: .milliseconds(100))
+        await clock.advance(milliseconds: 100)
         await settle()
         #expect(engine.currentTrack?.id == "B")
         #expect(backend.currentTitle?.title == "B")
@@ -224,10 +228,10 @@ struct PlayerEngineTests {
         engine.play(tracks("ABC"))
         await settle()
         engine.prepare(track("X"))
-        try? await Task.sleep(for: .milliseconds(200))
+        await clock.advance(milliseconds: 200)
         backend.clearLog()
         engine.play([track("X")])
-        try? await Task.sleep(for: .milliseconds(50))
+        await clock.advance(milliseconds: 50)
         #expect(backend.log.isEmpty, "saltar antes de que el servicio asimile el cambio falla")
         await settle()
         #expect(backend.log.first == "siguiente")

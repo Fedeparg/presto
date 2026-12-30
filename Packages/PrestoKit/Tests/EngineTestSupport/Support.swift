@@ -48,23 +48,27 @@ final class FakeBackend: PlayerBackend {
     private(set) var volumes: [Double] = []
     private(set) var log: [String] = []
 
-    private var startedAt: Date?
+    private var startedAt: ContinuousClock.Instant?
     private var offset: TimeInterval = 0
+    private let clock: EngineClock
+
+    /// - Parameter clock: el mismo que use el motor. Sin él, tiempo real.
+    init(clock: ManualClock? = nil) { self.clock = clock?.engineClock ?? EngineClock() }
 
     var isPlaying: Bool { startedAt != nil }
     var entryCount: Int { entries.count }
     var entryNames: [(id: String?, title: String)] { entries.map { ($0.id, $0.title) } }
     /// Pistas que el servicio no reconoce: las quita de su cola al poco de recibirlas.
     var unknown: Set<String> = []
-    var time: TimeInterval { offset + (startedAt.map { Date().timeIntervalSince($0) } ?? 0) }
-    func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (time, .now) }
+    var time: TimeInterval { offset + (startedAt.map { (clock.now - $0).seconds } ?? 0) }
+    func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (time, clock.now) }
     func seek(to seconds: TimeInterval) async {
         log.append("posición \(Int(seconds))")
         setTime(seconds)
     }
     func setTime(_ seconds: TimeInterval) {
         offset = seconds
-        if startedAt != nil { startedAt = Date() }
+        if startedAt != nil { startedAt = clock.now }
     }
 
     var hasLostQueue = false
@@ -82,7 +86,7 @@ final class FakeBackend: PlayerBackend {
     private func move(to index: Int, playing: Bool) {
         currentIndex = index
         offset = 0
-        startedAt = playing ? Date() : nil
+        startedAt = playing ? clock.now : nil
         onChange?()
     }
 
@@ -108,7 +112,7 @@ final class FakeBackend: PlayerBackend {
     private func rejectUnknown() {
         guard entries.contains(where: { unknown.contains($0.id) }) else { return }
         Task {
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await clock.sleep(for: .milliseconds(100))
             for i in entries.indices.reversed() where unknown.contains(entries[i].id) {
                 entries.remove(at: i)
                 if let current = currentIndex, i < current { currentIndex = current - 1 }
@@ -119,7 +123,7 @@ final class FakeBackend: PlayerBackend {
 
     func prepare() async throws {
         log.append("preparar")
-        try await Task.sleep(for: loadDelay)
+        try await clock.sleep(for: loadDelay)
         if let playError { throw playError }
         if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
     }
@@ -129,8 +133,8 @@ final class FakeBackend: PlayerBackend {
         if let playError { throw playError }
         if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
         guard startedAt == nil else { return }
-        try await Task.sleep(for: loadDelay)
-        startedAt = Date()
+        try await clock.sleep(for: loadDelay)
+        startedAt = clock.now
         onChange?()
     }
 

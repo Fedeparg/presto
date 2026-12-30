@@ -83,7 +83,7 @@ public final class PlayerEngine {
     static let jumpTimeout = 1.5
 
     @ObservationIgnored private let backend: any PlayerBackend
-    @ObservationIgnored private let clock = ContinuousClock()
+    @ObservationIgnored private let clock: EngineClock
     @ObservationIgnored private var window = QueueWindow()
     /// `window` ya está en el sistema. Es `false` desde que se decide una cola nueva hasta que se envía.
     @ObservationIgnored private var isWindowSent = false
@@ -111,8 +111,9 @@ public final class PlayerEngine {
         self.init(backend: MusicKitBackend(developerToken: developerToken))
     }
 
-    init(backend: any PlayerBackend) {
+    init(backend: any PlayerBackend, clock: EngineClock = EngineClock()) {
         self.backend = backend
+        self.clock = clock
         backend.onChange = { [weak self] in self?.scheduleSync() }
     }
 
@@ -271,8 +272,8 @@ public final class PlayerEngine {
     public func prepare(_ track: PlayableTrack) {
         guard track.isPlayable, track.kind != .station, !isStation, prepared != track else { return }
         preparationTask?.cancel()
-        preparationTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.preparationDelay)
+        preparationTask = Task { [weak self, clock] in
+            try? await clock.sleep(for: Self.preparationDelay)
             guard !Task.isCancelled else { return }
             await self?.runPreparation(track)
         }
@@ -311,7 +312,7 @@ public final class PlayerEngine {
         prepared = isNearEnd || isLoaded ? nil : track
         reconcile()
         guard prepared != nil else { return }
-        try? await Task.sleep(for: Self.preparationLifetime)
+        try? await clock.sleep(for: Self.preparationLifetime)
         guard !Task.isCancelled, prepared == track else { return }
         prepared = nil
         reconcile()
@@ -375,8 +376,8 @@ public final class PlayerEngine {
         let step = order == nil ? index - window.index : 0
         let wait = timeUntilJump ?? .zero
         window.index = index
-        begin(name, at: index, isJump: true, playing: playing) { backend in
-            if wait > .zero { try await Task.sleep(for: wait) }
+        begin(name, at: index, isJump: true, playing: playing) { [clock] backend in
+            if wait > .zero { try await clock.sleep(for: wait) }
             switch step {
             case 1: try await backend.skipToNext()
             case -1: try await backend.skipToPrevious()
@@ -434,10 +435,10 @@ public final class PlayerEngine {
         status = playing ? .loading : .paused
         let start = clock.now
         let title = currentTrack?.title ?? ""
-        orderTask = Task { [weak self, backend] in
+        orderTask = Task { [weak self, backend, clock] in
             // Hablar con el reproductor del sistema ocupa el hilo principal (la primera vez, más
             // de 150 ms). Cediendo un instante, la interfaz pinta antes el fotograma del clic.
-            try? await Task.sleep(for: Self.paintGap)
+            try? await clock.sleep(for: Self.paintGap)
             // Pulsando «siguiente» muchas veces seguidas, solo llega al sistema la última.
             guard self?.order?.id == order.id else { return }
             do {
@@ -495,7 +496,7 @@ public final class PlayerEngine {
                 return startFresh(order.name + " (rehecha)", canRetry: false)
             }
             if elapsed > Self.orderTimeout { return fail(.timedOut(title: title)) }
-            try? await Task.sleep(for: .milliseconds(15))
+            try? await clock.sleep(for: .milliseconds(15))
         }
     }
 
@@ -529,8 +530,8 @@ public final class PlayerEngine {
     /// Junta las ediciones seguidas en un solo cambio.
     private func scheduleReconcile(after delay: Duration = .milliseconds(30)) {
         reconcileTask?.cancel()
-        reconcileTask = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+        reconcileTask = Task { [weak self, clock] in
+            try? await clock.sleep(for: delay)
             guard !Task.isCancelled else { return }
             self?.reconcile()
         }
@@ -548,8 +549,8 @@ public final class PlayerEngine {
             // Si no se aclara en 5 s, se deja: la siguiente orden empezará con una cola nueva.
             guard attempt < 50 else { return Metrics.event("player.error", "la cola del sistema no coincide") }
             reconcileTask?.cancel()
-            reconcileTask = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(100))
+            reconcileTask = Task { [weak self, clock] in
+                try? await clock.sleep(for: .milliseconds(100))
                 guard !Task.isCancelled else { return }
                 self?.reconcile(attempt: attempt + 1)
             }
@@ -584,8 +585,8 @@ public final class PlayerEngine {
     /// Los avisos llegan a ráfagas y antes de que el cambio esté hecho.
     private func scheduleSync() {
         guard syncTask == nil else { return }
-        syncTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(20))
+        syncTask = Task { [weak self, clock] in
+            try? await clock.sleep(for: .milliseconds(20))
             self?.syncTask = nil
             self?.sync()
         }
@@ -644,6 +645,9 @@ public final class PlayerEngine {
     public func waitForPendingOrder() async {
         while let task = orderTask, order != nil { await task.value }
     }
+
+    /// Hay una orden de la que todavía no se sabe si ha salido bien.
+    var hasPendingOrder: Bool { order != nil }
 }
 
 extension Duration {
