@@ -14,6 +14,8 @@ struct ArtistHighlightsLayout: Hashable {
     let columnWidth: CGFloat
     /// No caben una al lado de otra: el lanzamiento va encima.
     let isStacked: Bool
+    /// Tampoco cabe el texto del lanzamiento al lado de su carátula.
+    let isReleaseStacked: Bool
     let rowHeight: CGFloat
     let titleHeight: CGFloat
 
@@ -24,14 +26,16 @@ struct ArtistHighlightsLayout: Hashable {
 
     /// - Parameter textScale: cuánto crece el texto del sistema (`@ScaledMetric` con base 1).
     init(width: CGFloat, textScale: CGFloat = 1) {
-        columns = switch width {
+        // Lo que cabe se mide en letras, no en puntos: el mismo criterio que `PageLayout`.
+        columns = switch width / max(1, textScale) {
         case ..<740: 1
         case ..<1000: 2
         case ..<1320: 3
         default: 4
         }
         isStacked = columns == 1
-        columnWidth = ((max(300, width - 2 * PageLayout.margin) - CGFloat(columns - 1) * Self.gap) / CGFloat(columns)).rounded(.down)
+        columnWidth = ((max(194, width - 2 * PageLayout.margin) - CGFloat(columns - 1) * Self.gap) / CGFloat(columns)).rounded(.down)
+        isReleaseStacked = columnWidth - Self.releaseSide - 16 < 130 * textScale
         rowHeight = max(54, (54 * textScale).rounded())
         titleHeight = max(20, (20 * textScale).rounded())
     }
@@ -111,9 +115,10 @@ private struct ArtistReleaseView: View {
 
     var body: some View {
         let side = ArtistHighlightsLayout.releaseSide
+        let stack = layout.isReleaseStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))
         VStack(alignment: .leading, spacing: ArtistHighlightsLayout.titleGap) {
             SectionTitle(title: release.heading).frame(height: layout.titleHeight)
-            HStack(spacing: 16) {
+            stack {
                 CardLink(card: release.card) {
                     ArtworkView(release.card.artwork, side: side).contentShape(Rectangle())
                 }

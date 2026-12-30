@@ -7,6 +7,7 @@ Rama `trabajo/fase-8-artista`, desde `trabajo/fase-8-paginas` (`8449b8d`). Los a
 | `9b8752d` | Último lanzamiento y canciones más populares, y «…» en las filas |
 | `94bd0f3` | Un solo menú, y artista y álbum pulsables en las filas |
 | `67d39c8` | Autotest del menú y de los enlaces |
+| «Las cabeceras se adaptan…» | Álbum, playlist y artista en una columna estrecha |
 
 ## Página de artista
 
@@ -27,6 +28,16 @@ Mirado en la web de Apple Music y en el catálogo público, sin cuenta, con 78 a
 - **Controles del sistema.** `ScrollView` con `scrollTargetBehavior`, botones y `Menu`. Sin cristal propio: aquí Música tampoco lo usa.
 - **Teclado y VoiceOver.** Las flechas recorren las canciones y la lista sigue al foco. Cada canción es un solo elemento, con sus acciones.
 - **Favorito del artista.** Es la estrella al lado del botón grande de reproducir. Con la edición de la biblioteca apagada solo sale si ya es favorito, y no se puede pulsar.
+
+## Cabeceras en una columna estrecha
+
+Con la ventana mínima y la cola o la letra abiertas, a la página le quedan 282 puntos; con la ventana a 900, 422. La cabecera medía por la ventana ancha y se cortaba. Ahora todo sale del ancho de la página (`PageLayout.width`), y lo que cabe se mide en letras, no en puntos: el mismo criterio que `PageLayout` en la rama de búsqueda.
+
+- **Álbum y playlist** (`DetailHeaderLayout`). Si al lado de la carátula no quedan 240 puntos para el texto, va encima, a 140, y el título y el artista bajan de tamaño. Los botones van en una línea; si no caben, en dos; y si ni así, «Reproducir» se queda en su símbolo, con el mismo nombre para VoiceOver.
+- **Artista.** El nombre es más pequeño por debajo de 540 puntos y, con el texto grande, encoge antes que salirse de la foto. Si no caben los dos botones con el grande en el centro, se centran los dos. Lo destacado y las canciones van en una sola columna, y el texto del lanzamiento, debajo de su carátula si no cabe al lado.
+- **Filas.** Por debajo de 360 puntos no se enseña la duración: dejaba el título en tres letras. VoiceOver la sigue diciendo.
+
+Mirado en una fusión de prueba con la rama de integración, que es la que tiene el panel como columna y el texto ampliable: 760×480 y 900×700 con la cola abierta, al 100 % y al 200 %, en álbum y artista, y una playlist con la letra abierta. Nada se sale por los lados. Al 200 % y 760×480 un título largo deja los botones más abajo, a un desplazamiento.
 
 ## Menú de canciones, álbumes y playlists
 

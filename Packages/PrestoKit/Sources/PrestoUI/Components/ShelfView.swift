@@ -78,6 +78,6 @@ struct SectionTitle: View {
     }
 
     private var label: some View {
-        Text(verbatim: title).font(.title3.weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+        Text(verbatim: title).font(.title3.weight(.semibold)).minimumScaleFactor(0.7).lineLimit(1).accessibilityAddTraits(.isHeader)
     }
 }

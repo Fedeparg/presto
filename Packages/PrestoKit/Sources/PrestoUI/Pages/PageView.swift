@@ -162,7 +162,7 @@ struct TracksPage: View {
 
     var body: some View {
         let _ = BodyCount.add("TracksPage")
-        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, textScale: textScale)
+        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, width: layout.width, textScale: textScale)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
             PageScrollView(page: page) {

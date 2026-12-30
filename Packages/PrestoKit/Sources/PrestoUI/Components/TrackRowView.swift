@@ -15,6 +15,10 @@ struct TrackRowStyle: Hashable {
     var margin: CGFloat
     /// Cuánto crece el texto del sistema (`@ScaledMetric` con base 1). Lo lee la página una vez, no cada fila.
     var textScale: CGFloat = 1
+    /// En la columna más estrecha, con un panel abierto, la duración se comería el título.
+    var showsTime = true
+
+    static func showsTime(width: CGFloat, textScale: CGFloat) -> Bool { width >= 360 * textScale }
 
     /// Todas las filas miden lo mismo: la lista perezosa puede calcular su alto sin montarlas.
     var height: CGFloat { max(46, (46 * textScale).rounded()) }
@@ -32,7 +36,7 @@ struct TrackRowStyle: Hashable {
 
     /// Álbum: número y título, y el artista solo si no es el del álbum.
     /// Playlist: carátula, artista y álbum.
-    static func detail(_ header: DetailHeader, tracks: [TrackRow], isWide: Bool, textScale: CGFloat) -> TrackRowStyle {
+    static func detail(_ header: DetailHeader, tracks: [TrackRow], isWide: Bool, width: CGFloat = .infinity, textScale: CGFloat) -> TrackRowStyle {
         let hasArtwork = tracks.contains { $0.artwork != nil }
         return TrackRowStyle(
             leading: hasArtwork ? .artwork : .number,
@@ -41,15 +45,16 @@ struct TrackRowStyle: Hashable {
             artistColumn: hasArtwork && isWide,
             albumColumn: hasArtwork && isWide,
             margin: detailMargin,
-            textScale: textScale
+            textScale: textScale,
+            showsTime: showsTime(width: width, textScale: textScale)
         )
     }
 
-    static func songs(_ tracks: [TrackRow], isWide: Bool, textScale: CGFloat) -> TrackRowStyle {
+    static func songs(_ tracks: [TrackRow], isWide: Bool, width: CGFloat = .infinity, textScale: CGFloat) -> TrackRowStyle {
         TrackRowStyle(
             leading: tracks.contains { $0.artwork != nil } ? .artwork : .nothing,
             artistBelow: !isWide, artistColumn: isWide, albumColumn: isWide,
-            margin: PageLayout.margin - TrackColumns.inset, textScale: textScale
+            margin: PageLayout.margin - TrackColumns.inset, textScale: textScale, showsTime: showsTime(width: width, textScale: textScale)
         )
     }
 }
@@ -91,11 +96,13 @@ struct TrackRowView: View {
             if style.albumColumn { column(TrackAlbumName(track: track, route: page.route, isActive: isActive), isSelected) }
             // El hueco de «…», que va encima: la duración no se mueve al aparecer.
             Color.clear.frame(width: TrackColumns.more, height: 1)
-            Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
-                .monospacedDigit()
-                .foregroundStyle(secondary(isSelected))
-                .frame(width: style.timeWidth, alignment: .trailing)
-                .allowsHitTesting(false)
+            if style.showsTime {
+                Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
+                    .monospacedDigit()
+                    .foregroundStyle(secondary(isSelected))
+                    .frame(width: style.timeWidth, alignment: .trailing)
+                    .allowsHitTesting(false)
+            }
         }
         .font(.body)
         .lineLimit(1)
@@ -127,7 +134,7 @@ struct TrackRowView: View {
             if isSelected || isHovering || UIAutomation.simulatesHover {
                 TrackMoreButton(track: track, route: page.route)
                     .foregroundStyle(secondary(isSelected))
-                    .padding(.trailing, TrackColumns.inset + style.timeWidth + 12)
+                    .padding(.trailing, TrackColumns.inset + (style.showsTime ? style.timeWidth + 12 : 0))
             }
         }
         .onHover { inside in
@@ -283,7 +290,7 @@ struct TrackColumnHeader: View {
             if style.artistColumn { title(.columnArtist) }
             if style.albumColumn { title(.columnAlbum) }
             Color.clear.frame(width: TrackColumns.more, height: 1)
-            Text(verbatim: L10n.columnTime.text).frame(width: style.timeWidth, alignment: .trailing)
+            if style.showsTime { Text(verbatim: L10n.columnTime.text).frame(width: style.timeWidth, alignment: .trailing) }
         }
         .font(.subheadline.weight(.medium))
         .foregroundStyle(.secondary)

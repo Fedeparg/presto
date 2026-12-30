@@ -9,11 +9,20 @@ struct ArtistActions: View {
     @ScaledMetric(relativeTo: .title2) private var starSide = 36.0
 
     var body: some View {
-        HStack(spacing: 16) {
-            if isCentered, header.id != nil, !header.playables.isEmpty { Color.clear.frame(width: starSide, height: 1) }
-            if !header.playables.isEmpty { ArtistPlayButton(cards: header.playables, name: header.name) }
-            if let id = header.id { ArtistFavoriteStar(id: id, name: header.name).frame(width: starSide, height: starSide) }
+        ViewThatFits(in: .horizontal) {
+            if isCentered, header.id != nil, !header.playables.isEmpty {
+                HStack(spacing: 16) {
+                    Color.clear.frame(width: starSide, height: 1)
+                    buttons
+                }
+            }
+            HStack(spacing: 16) { buttons }
         }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if !header.playables.isEmpty { ArtistPlayButton(cards: header.playables, name: header.name) }
+        if let id = header.id { ArtistFavoriteStar(id: id, name: header.name).frame(width: starSide, height: starSide) }
     }
 }
 

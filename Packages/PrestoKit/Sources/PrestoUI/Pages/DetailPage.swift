@@ -12,7 +12,7 @@ struct DetailPage: View {
 
     var body: some View {
         let _ = BodyCount.add("DetailPage")
-        let style = TrackRowStyle.detail(header, tracks: tracks, isWide: layout.isWide, textScale: textScale)
+        let style = TrackRowStyle.detail(header, tracks: tracks, isWide: layout.isWide, width: layout.width, textScale: textScale)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
             PageScrollView(page: page) {
@@ -141,6 +141,27 @@ private struct HeaderLink: View {
     }
 }
 
+/// Medidas de la cabecera según el ancho de la página, que con un panel abierto es mucho menor que el
+/// de la ventana.
+struct DetailHeaderLayout: Hashable {
+    static let spacing: CGFloat = 32
+    /// Lo mínimo para el texto y los botones al lado de la carátula.
+    private static let minimumTextWidth: CGFloat = 240
+
+    let artworkSide: CGFloat
+    /// No cabe el texto al lado: la carátula va encima.
+    let isStacked: Bool
+
+    /// - Parameter textScale: cuánto crece el texto. El mismo criterio que `PageLayout`: lo que cabe se
+    ///   mide en letras, no en puntos.
+    init(width: CGFloat, textScale: CGFloat = 1) {
+        let available = max(0, width - 2 * PageLayout.detailMargin)
+        let side: CGFloat = width >= 700 * textScale ? 270 : 190
+        isStacked = available - side - Self.spacing < Self.minimumTextWidth * textScale
+        artworkSide = isStacked ? min(140, available) : side
+    }
+}
+
 struct DetailHeaderView: View {
     let header: DetailHeader
     let tracks: [TrackRow]
@@ -151,24 +172,25 @@ struct DetailHeaderView: View {
 
     @ScaledMetric(relativeTo: .title) private var subtitleSize = 24.0
     @ScaledMetric(relativeTo: .body) private var buttonSide = 36.0
-
-    static func artworkSide(isWide: Bool) -> CGFloat { isWide ? 270 : 190 }
+    @ScaledMetric(relativeTo: .body) private var textScale = 1.0
 
     var body: some View {
-        let side = Self.artworkSide(isWide: layout.isWide)
-        HStack(alignment: .center, spacing: 32) {
+        let measures = DetailHeaderLayout(width: layout.width, textScale: textScale)
+        let side = measures.artworkSide
+        let stack = measures.isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(alignment: .center, spacing: DetailHeaderLayout.spacing))
+        stack {
             ArtworkView(header.artwork, side: side, cornerRadius: 6)
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
                 Text(verbatim: header.title)
-                    .font(.largeTitle.bold())
+                    .font((measures.isStacked ? Font.title : .largeTitle).bold())
                     .lineLimit(3)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
                 HeaderSubtitle(parts: header.subtitleParts)
-                    .font(.system(size: subtitleSize))
+                    .font(.system(size: measures.isStacked ? (subtitleSize * 0.7).rounded() : subtitleSize))
                     .lineLimit(2)
                 if let caption = header.caption {
                     Text(verbatim: caption).font(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 5)
@@ -186,33 +208,51 @@ struct DetailHeaderView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // Al menos lo que la carátula: con el texto grande, la cabecera crece en vez de cortarlo.
-            .frame(minHeight: side)
+            .frame(minHeight: measures.isStacked ? nil : side)
         }
         .padding(.horizontal, PageLayout.detailMargin)
         .padding(.bottom, 26)
     }
 
+    /// En una línea; si no caben, en dos; y si ni así, «Reproducir» se queda en su símbolo.
     private var actions: some View {
-        HStack(spacing: 12) {
-            Button { root.source.playAll(in: page.route, shuffled: true) } label: {
-                Image(systemName: "shuffle").font(.body.weight(.semibold)).frame(width: buttonSide, height: buttonSide).contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .background(.quaternary, in: .circle)
-            .help(L10n.shuffle.text)
-            .accessibilityLabel(L10n.shuffle.text)
-            Button { root.source.playAll(in: page.route, shuffled: false) } label: {
-                Label { Text(verbatim: L10n.play.text) } icon: { Image(systemName: "play.fill") }
-                    .labelStyle(.titleAndIcon)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.background)
-                    .padding(.horizontal, 14)
-                    .frame(minWidth: 130, minHeight: buttonSide)
-                    .background(.primary, in: .capsule)
-                    .contentShape(.capsule)
-            }
-            .buttonStyle(.plain)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { shuffle; play(isIconOnly: false) }
+            VStack(alignment: .leading, spacing: 12) { play(isIconOnly: false); shuffle }
+            HStack(spacing: 12) { shuffle; play(isIconOnly: true) }
         }
         .disabled(!tracks.contains(where: \.isPlayable))
+    }
+
+    private var shuffle: some View {
+        Button { root.source.playAll(in: page.route, shuffled: true) } label: {
+            Image(systemName: "shuffle").font(.body.weight(.semibold)).frame(width: buttonSide, height: buttonSide).contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .background(.quaternary, in: .circle)
+        .help(L10n.shuffle.text)
+        .accessibilityLabel(L10n.shuffle.text)
+    }
+
+    private func play(isIconOnly: Bool) -> some View {
+        Button { root.source.playAll(in: page.route, shuffled: false) } label: {
+            Group {
+                if isIconOnly {
+                    Image(systemName: "play.fill").frame(width: buttonSide, height: buttonSide)
+                } else {
+                    Label { Text(verbatim: L10n.play.text).lineLimit(1) } icon: { Image(systemName: "play.fill") }
+                        .labelStyle(.titleAndIcon)
+                        .padding(.horizontal, 14)
+                        .frame(minWidth: 130, minHeight: buttonSide)
+                }
+            }
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.background)
+            .background(.primary, in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .help(isIconOnly ? L10n.play.text : "")
+        .accessibilityLabel(L10n.play.text)
     }
 }

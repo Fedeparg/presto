@@ -152,7 +152,7 @@ private struct SongList: View {
     @ScaledMetric(relativeTo: .body) private var textScale = 1.0
 
     var body: some View {
-        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, textScale: textScale)
+        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, width: layout.width, textScale: textScale)
         let items = uniqueItems(tracks)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
