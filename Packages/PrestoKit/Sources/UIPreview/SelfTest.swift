@@ -137,14 +137,27 @@ enum SelfTest {
             openSection(row: row)
             await pause(1500)
         }
+        let warmsUp = ProcessInfo.processInfo.environment["PRESTO_BENCH_WARM"] == "1"
         var times: [String: [Double]] = [:]
+        var cpu: [String: [Double]] = [:]
         var built: [String: [String: Int]] = [:]
         func visit(_ row: Int, label: String = "") async {
             BodyCount.reset()
+            if warmsUp {
+                // El procesador baja de marcha en cuanto está 350 ms parado. Esto lo despierta antes
+                // de medir, para separar lo que cuesta el trabajo de lo que tarda en acelerar.
+                let start = ContinuousClock.now
+                var value: UInt64 = 88172645463325252
+                while start.duration(to: .now) < .milliseconds(40) {
+                    for _ in 0..<10_000 { value ^= value << 13; value ^= value >> 7; value ^= value << 17 }
+                }
+                if value == 0 { print("") }
+            }
             openSection(row: row)
             await pause(350)
             guard let sample = last("page.paint") else { return }
             times[sample.detail + label, default: []].append(sample.milliseconds)
+            if let value = sample.cpuMilliseconds { cpu[sample.detail + label, default: []].append(value) }
             built[sample.detail + label] = BodyCount.counts
         }
         for _ in 0..<15 {
@@ -163,7 +176,8 @@ enum SelfTest {
             let sorted = values.sorted()
             func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) }
             let counts = (built[detail] ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
-            print("  \(detail.padding(toLength: 52, withPad: " ", startingAt: 0)) mediana \(number(sorted[sorted.count / 2])), mín. \(number(sorted[0])), máx. \(number(sorted[sorted.count - 1]))  [\(counts)]")
+            let work = (cpu[detail] ?? [0]).sorted()
+            print("  \(detail.padding(toLength: 44, withPad: " ", startingAt: 0)) mediana \(number(sorted[sorted.count / 2])), mín. \(number(sorted[0])), máx. \(number(sorted[sorted.count - 1])); procesador: mediana \(number(work[work.count / 2])), mín. \(number(work[0]))  [\(counts)]")
         }
         print("Memoria: \(Int(MemoryProbe.footprintMB())) MB")
         await coreCheck()

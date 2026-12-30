@@ -93,7 +93,7 @@ public enum MainThreadProfiler {
                 guard let leaf = frames.first else { continue }
                 own[leaf, default: 0] += 1
                 for symbol in Set(frames) { inclusive[symbol, default: 0] += 1 }
-                if label.contains(" *") { stacks[frames.reversed().joined(separator: ";"), default: 0] += 1 }
+                if !label.contains(" *") { stacks[frames.reversed().joined(separator: ";"), default: 0] += 1 }
             }
             func table(_ counts: [String: Int], limit: Int) -> String {
                 counts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(limit)
