@@ -4,9 +4,10 @@ import PrestoUI
 
 /// Qué se suelta cuando el sistema avisa de que queda poca memoria.
 ///
-/// Todo lo que se suelta se puede volver a leer del disco en milisegundos: carátulas ya
-/// decodificadas (hasta 20 MB), páginas montadas que nadie está mirando y, si el aviso es
-/// grave, las cachés de SQLite. Lo que está en pantalla no se toca.
+/// Lo primero, la carátula animada: con el decodificador del sistema ocupa 18–30 MB y en su sitio
+/// queda la fija. Lo demás se puede volver a leer del disco en milisegundos: carátulas ya
+/// decodificadas (hasta 20 MB), páginas montadas que nadie está mirando y, si el aviso es grave,
+/// las cachés de SQLite. El resto de lo que está en pantalla no se toca.
 @MainActor
 struct MemoryRelief {
     enum Level: String, Sendable {
@@ -14,11 +15,13 @@ struct MemoryRelief {
         case critical
     }
 
+    var releaseAnimatedArtwork: @MainActor () -> Void
     var purgeArtwork: @MainActor () -> Void
     var releaseIdlePages: @MainActor () -> Void
     var releaseDatabaseCaches: @MainActor () -> Void
 
     func relieve(_ level: Level) {
+        releaseAnimatedArtwork()
         purgeArtwork()
         releaseIdlePages()
         if level == .critical { releaseDatabaseCaches() }

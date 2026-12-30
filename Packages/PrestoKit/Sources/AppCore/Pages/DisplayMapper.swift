@@ -102,7 +102,8 @@ enum DisplayMapper {
             caption: caption.nilIfEmpty,
             artwork: artwork(album.artwork ?? catalog?.artwork),
             description: plainText((album.editorialNotes ?? catalog?.editorialNotes).flatMap { $0.short ?? $0.standard }),
-            footnote: albumFootnote(album, rows: rows)
+            footnote: albumFootnote(album, rows: rows),
+            motion: MotionSource(.album, catalogID: album.type.isLibrary ? catalog?.id ?? album.playParams?.catalogId : album.id)
         )
         return .detail(header, tracks: rows, more: shelves(album.views, order: album.viewOrder) { .albumView(id: album.id, view: $0) })
     }
@@ -116,7 +117,8 @@ enum DisplayMapper {
             subtitle: (playlist.curatorName ?? catalog?.curatorName)?.nilIfEmpty,
             artwork: artwork(playlist.artwork ?? catalog?.artwork),
             description: plainText(notes.flatMap { $0.short ?? $0.standard }),
-            footnote: footnote(rows)
+            footnote: footnote(rows),
+            motion: MotionSource(.playlist, catalogID: playlist.type.isLibrary ? catalog?.id ?? playlist.playParams?.globalId : playlist.id)
         )
         return .detail(header, tracks: rows, more: shelves(playlist.views, order: playlist.viewOrder) { .playlistView(id: playlist.id, view: $0) })
     }

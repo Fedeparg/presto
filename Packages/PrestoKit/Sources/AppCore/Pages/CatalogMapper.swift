@@ -100,7 +100,7 @@ extension DisplayMapper {
     static func artist(_ artist: Artist) -> PageContent {
         let shelves = shelves(artist.views, order: artist.viewOrder) { .artistView(id: artist.id, view: $0) }
         guard let photo = heroArtwork(artist.wideArtwork ?? artist.artwork) else { return .shelves(title: artist.name, shelves) }
-        return .artist(ArtistHeader(name: artist.name, artwork: photo), shelves)
+        return .artist(ArtistHeader(name: artist.name, artwork: photo, motion: MotionSource(.artist, catalogID: artist.id)), shelves)
     }
 
     /// La foto para una cabecera apaisada. La plantilla suele pedir la imagen encajada (`bb`), que

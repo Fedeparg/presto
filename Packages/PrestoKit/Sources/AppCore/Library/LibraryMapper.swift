@@ -51,7 +51,8 @@ enum LibraryMapper {
             caption: [album.genre, album.releaseYear.map(String.init)].compactMap(\.self).joined(separator: " · ").nilIfEmpty,
             artwork: artwork(album.artwork),
             description: DisplayMapper.plainText(notes),
-            footnote: DisplayMapper.footnote(rows)
+            footnote: DisplayMapper.footnote(rows),
+            motion: MotionSource(.album, catalogID: album.catalogID)
         )
         return .detail(header, tracks: rows, more: [])
     }
@@ -64,7 +65,8 @@ enum LibraryMapper {
             artwork: artwork(playlist.artwork),
             description: DisplayMapper.plainText(playlist.description),
             // Con solo las primeras pistas, el total y la duración serían falsos.
-            footnote: rows.count == playlist.trackCount ? DisplayMapper.footnote(rows) : nil
+            footnote: rows.count == playlist.trackCount ? DisplayMapper.footnote(rows) : nil,
+            motion: MotionSource(.playlist, catalogID: playlist.catalogID)
         )
         return .detail(header, tracks: rows, more: [])
     }

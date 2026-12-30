@@ -63,6 +63,7 @@ public final class AppEnvironment {
         })
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
         memoryPressure = MemoryPressureWatcher(relief: MemoryRelief(
+            releaseAnimatedArtwork: { MotionSettings.shared.relieveMemory() },
             purgeArtwork: { ArtworkPipeline.purgeMemoryCache() },
             releaseIdlePages: { [pages] in pages.releaseIdlePages() },
             releaseDatabaseCaches: { [store] in store.releaseMemory() }

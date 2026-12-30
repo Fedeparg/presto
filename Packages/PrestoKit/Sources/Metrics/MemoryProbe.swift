@@ -18,6 +18,18 @@ public enum MemoryProbe {
         return result == 0 ? Double(info.ri_phys_footprint) / 1_048_576 : 0
     }
 
+    /// Tiempo de procesador gastado por un proceso desde que nació.
+    public static func cpuMilliseconds(pid: pid_t = getpid()) -> Double {
+        var info = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+        }
+        var base = mach_timebase_info_data_t()
+        guard result == 0, mach_timebase_info(&base) == KERN_SUCCESS else { return 0 }
+        // El núcleo lo cuenta en pasos de su reloj, no en nanosegundos.
+        return Double(info.ri_user_time + info.ri_system_time) * Double(base.numer) / Double(base.denom) / 1_000_000
+    }
+
     /// Identificadores de los procesos con ese nombre exacto. Solo ve los del usuario actual:
     /// el sistema no da el nombre de los procesos de otros usuarios.
     public static func pids(named name: String) -> [pid_t] {
