@@ -1,22 +1,50 @@
 import SwiftUI
 
+/// Moverse por la canción desde el menú, con los atajos de Música.
+enum SeekCommand: CaseIterable {
+    case forward, backward
+
+    var title: L10n { self == .forward ? .seekForward : .seekBackward }
+    var key: KeyEquivalent { self == .forward ? .rightArrow : .leftArrow }
+    /// Segundos que se mueve; negativos, hacia atrás.
+    var seconds: TimeInterval { self == .forward ? 10 : -10 }
+}
+
+/// Los extremos del volumen, con los atajos de Música.
+enum VolumeExtreme: CaseIterable {
+    case maximum, minimum
+
+    var title: L10n { self == .maximum ? .volumeMaximum : .volumeMinimum }
+    var key: KeyEquivalent { self == .maximum ? .upArrow : .downArrow }
+    var volume: Double { self == .maximum ? 1 : 0 }
+}
+
+/// Va detrás de subir y bajar el volumen, y aparte de la canción: no cambia con ella.
+struct VolumeExtremesMenu: View {
+    let player: PlayerBarModel?
+
+    var body: some View {
+        ForEach(VolumeExtreme.allCases, id: \.self) { extreme in
+            Button(extreme.title.text) { player?.setVolume(extreme.volume) }
+                .keyboardShortcut(extreme.key, modifiers: [.command, .shift])
+                .disabled(player?.canChangeVolume != true)
+        }
+    }
+}
+
 /// Órdenes del menú «Controles» que dependen de la canción: moverse por ella, aleatorio y repetir.
 /// Va aparte para que al cambiar de canción no se rehagan los demás menús.
 struct PlaybackMenu: View {
     let player: PlayerBarModel?
 
-    /// Segundos que se avanza o se retrocede con ⌥⌘→ y ⌥⌘←.
-    static let step: TimeInterval = 10
-
     var body: some View {
         let now = player?.nowPlaying
         let isFixed = now == nil || now?.isLive == true
-        Button(L10n.seekForward.text) { player?.skip(by: Self.step) }
-            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-            .disabled(player?.canSkip != true)
-        Button(L10n.seekBackward.text) { player?.skip(by: -Self.step) }
-            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-            .disabled(player?.canSkip != true)
+        ForEach(SeekCommand.allCases, id: \.self) { command in
+            Button(command.title.text) { player?.skip(by: command.seconds) }
+                .keyboardShortcut(command.key, modifiers: [.command, .option])
+                .disabled(player?.canSkip != true)
+        }
         Divider()
         Toggle(L10n.shuffle.text, isOn: Binding { now?.isShuffled == true } set: { _ in player?.actions.toggleShuffle?() })
             .disabled(isFixed || player?.actions.toggleShuffle == nil)

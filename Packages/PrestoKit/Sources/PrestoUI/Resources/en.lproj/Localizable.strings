@@ -28,6 +28,8 @@
 "action.volume" = "Volume";
 "action.volumeUp" = "Increase Volume";
 "action.volumeDown" = "Decrease Volume";
+"action.volumeMaximum" = "Set Volume to Maximum";
+"action.volumeMinimum" = "Set Volume to Minimum";
 "action.playNext" = "Play Next";
 "action.playLast" = "Play Last";
 "action.retry" = "Try Again";
@@ -92,8 +94,8 @@
 "lyrics.unavailable" = "Lyrics Aren’t Available";
 "lyrics.failed" = "Couldn’t Load the Lyrics";
 "lyrics.writtenBy" = "Written By %@";
-"lyrics.fullScreen" = "Full Screen";
-"lyrics.closeFullScreen" = "Close Full Screen";
+"lyrics.fullScreen" = "Full-Screen Lyrics";
+"lyrics.closeFullScreen" = "Close Full-Screen Lyrics";
 
 "menu.reload" = "Reload Page";
 "menu.seekForward" = "Forward 10 Seconds";

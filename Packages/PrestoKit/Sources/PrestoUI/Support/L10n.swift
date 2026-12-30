@@ -31,6 +31,8 @@ enum L10n: String, CaseIterable {
     case volume = "action.volume"
     case volumeUp = "action.volumeUp"
     case volumeDown = "action.volumeDown"
+    case volumeMaximum = "action.volumeMaximum"
+    case volumeMinimum = "action.volumeMinimum"
     case playNext = "action.playNext"
     case playLast = "action.playLast"
     case retry = "action.retry"

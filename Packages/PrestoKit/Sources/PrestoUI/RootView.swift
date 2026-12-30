@@ -165,9 +165,12 @@ public struct PrestoCommands: Commands {
             Button(L10n.search.text) { root?.showSearch() }
                 .keyboardShortcut("f", modifiers: .command)
                 .disabled(root == nil)
+            Divider()
+            SectionMenu(root: root)
         }
         CommandMenu(L10n.controlsMenu.text) {
             PlayerMenu(player: root?.player)
+            VolumeExtremesMenu(player: root?.player)
             Divider()
             PlaybackMenu(player: root?.player)
         }

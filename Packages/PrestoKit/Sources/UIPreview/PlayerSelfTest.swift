@@ -282,7 +282,38 @@ enum PlayerSelfTest {
         controls?.update()
         let items = controls?.items.filter { !$0.isSeparatorItem } ?? []
         print("  menú Controles: \(items.map { "\($0.title) [\($0.keyEquivalentModifierMask.contains(.command) ? "⌘" : "")\($0.keyEquivalent.unicodeScalars.map { String($0.value, radix: 16) }.joined())] \($0.isEnabled ? "activa" : "inactiva")" })")
-        SelfTest.check("el menú Controles tiene sus nueve órdenes", items.count == 9)
+        SelfTest.check("el menú Controles tiene sus once órdenes", items.count == 11)
+
+        /// Elige la orden que tenga ese atajo, como si se pulsara.
+        func choose(_ key: Int, _ modifiers: NSEvent.ModifierFlags) async -> [String] {
+            let before = player.log.count
+            guard let controls, let index = controls.items.firstIndex(where: {
+                $0.keyEquivalent == String(UnicodeScalar(key)!) && $0.keyEquivalentModifierMask.intersection([.command, .option, .shift, .control]) == modifiers
+            }) else { return ["sin orden"] }
+            controls.performActionForItem(at: index)
+            await SelfTest.pause(150)
+            return Array(player.log.dropFirst(before))
+        }
+        let position = now?.elapsed(at: .now) ?? 0
+        _ = await choose(NSRightArrowFunctionKey, [.command, .option])
+        let ahead = now?.elapsed(at: .now) ?? 0
+        SelfTest.check("⌥⌘→ avanza diez segundos (\(Int(ahead - position)))", (9...12).contains(ahead - position))
+        _ = await choose(NSLeftArrowFunctionKey, [.command, .option])
+        SelfTest.check("⌥⌘← los retrocede", (now?.elapsed(at: .now) ?? 0) < ahead - 8)
+        let title = now?.title
+        _ = await choose(NSRightArrowFunctionKey, .command)
+        SelfTest.check("⌘→ pasa a la siguiente", now?.title != title)
+        let loud = await choose(NSUpArrowFunctionKey, [.command, .shift]), quiet = await choose(NSDownArrowFunctionKey, [.command, .shift])
+        SelfTest.check("⇧⌘↑ y ⇧⌘↓ llevan el volumen a los extremos (\(loud), \(quiet))", loud == ["volume 1.0"] && quiet == ["volume 0.0"])
+        model.volume = 0.6
+
+        let sections = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.items.contains { $0.keyEquivalent == "3" && $0.keyEquivalentModifierMask.contains(.option) } }
+        sections?.update()
+        for (key, modifiers, route) in [("3", NSEvent.ModifierFlags.option, Route.radio), ("4", .control, .librarySongs), ("1", .option, .home)] {
+            if let sections, let index = sections.items.firstIndex(where: { $0.keyEquivalent == key && $0.keyEquivalentModifierMask.contains(modifiers) }) { sections.performActionForItem(at: index) }
+            await SelfTest.pause(300)
+            SelfTest.check("el atajo de sección \(modifiers == .option ? "⌥" : "⌃")⌘\(key) va a la suya", UIAutomation.currentRoute == route)
+        }
     }
 
     private static func hoverButtons() async {
