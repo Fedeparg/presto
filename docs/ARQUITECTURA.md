@@ -205,7 +205,7 @@ Cada excepción nueva explica su porqué en el código.
 
 **Accesibilidad.** Cada control lleva etiqueta, y valor o pista si hace falta. Nada se alcanza solo con un gesto o pasando el ratón: añade una acción de accesibilidad o una orden de menú. Respeta Reducir movimiento (`PrestoUI/Support/Motion.swift`), Reducir transparencia y Aumentar contraste; el color nunca es la única señal. La app amplía el texto por su cuenta: usa `.prestoFont`, `@TextScaled` y `.prestoLineLimit`.
 
-**Dos idiomas.** Cada texto está en `en.lproj` y en `es.lproj`, en `PrestoUI/Resources` y en `AppCore/Resources`. Las claves de `PrestoUI` son los casos de `L10n`. Las pruebas fallan si los dos idiomas no tienen las mismas claves.
+**Dos idiomas.** Cada texto de la interfaz está en `en.lproj` y en `es.lproj`, en `PrestoUI/Resources` y en `AppCore/Resources`. Las claves de `PrestoUI` son los casos de `L10n`. Las pruebas fallan si los dos idiomas no tienen las mismas claves. El texto del permiso de Apple Music (`project.yml`) solo está en inglés.
 
 **La edición de la biblioteca va tras su puerta.** Las escrituras son un tipo aparte (`APIWriteRequest`), se rechazan sin `allowsWrites`, y toda orden de la interfaz pasa por `LibraryEditor`, que mira el interruptor de Ajustes. `PRESTO_ALLOW_LIBRARY_WRITES=0` las apaga, y vienen apagadas en capturas, medidas y autotest. Una variable `PRESTO_…` nueva hay que apuntarla en las listas que comprueba `Packages/PrestoKit/Tests/AppCoreTests/LibraryEditorTests.swift`.
 

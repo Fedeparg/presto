@@ -205,7 +205,7 @@ Any new exception states its reason in the code.
 
 **Accessibility.** Every control has a label, and a value or hint where needed. Nothing is reachable only by gesture or hover: add an accessibility action or a menu item. Respect Reduce Motion (`PrestoUI/Support/Motion.swift`), Reduce Transparency and Increase Contrast; colour is never the only signal. The app scales text itself: use `.prestoFont`, `@TextScaled` and `.prestoLineLimit`.
 
-**Two languages.** Every string exists in `en.lproj` and `es.lproj`, in `PrestoUI/Resources` and `AppCore/Resources`. `PrestoUI` keys are cases of `L10n`. Tests fail if the two languages do not have the same keys.
+**Two languages.** Every interface string exists in `en.lproj` and `es.lproj`, in `PrestoUI/Resources` and `AppCore/Resources`. `PrestoUI` keys are cases of `L10n`. Tests fail if the two languages do not have the same keys. The Apple Music permission text (`project.yml`) is English only.
 
 **Library editing stays behind its gate.** Writes are a separate type (`APIWriteRequest`), refused without `allowsWrites`, and every command from the interface goes through `LibraryEditor`, which checks the Settings switch. `PRESTO_ALLOW_LIBRARY_WRITES=0` turns writes off, and they are off in screenshot, measurement and self-test modes. A new `PRESTO_…` variable must be added to the lists checked in `Packages/PrestoKit/Tests/AppCoreTests/LibraryEditorTests.swift`.
 
