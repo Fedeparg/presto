@@ -34,8 +34,10 @@ let package = Package(
         .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StoreTests", dependencies: ["Store"]),
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI"]),
-        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MusicAPI", "Store", "PrestoUI", "Engine"]),
-        .testTarget(name: "EngineTests", dependencies: ["Engine"]),
+        // El reproductor de mentira lo comparten las pruebas del motor y las del coordinador.
+        .target(name: "EngineTestSupport", dependencies: ["Engine"], path: "Tests/EngineTestSupport"),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport"]),
+        .testTarget(name: "EngineTests", dependencies: ["Engine", "EngineTestSupport"]),
     ],
     swiftLanguageModes: [.v6]
 )

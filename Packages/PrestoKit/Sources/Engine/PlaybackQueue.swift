@@ -1,7 +1,8 @@
 /// Una pista dentro de la cola. La misma canción puede estar varias veces: las distingue `id`.
 public struct QueueItem: Sendable, Hashable, Identifiable {
     public struct ID: Sendable, Hashable {
-        let rawValue: UInt64
+        /// Número de orden dentro de la sesión. Sirve para nombrar la entrada fuera del motor.
+        public let rawValue: UInt64
     }
 
     public let id: ID

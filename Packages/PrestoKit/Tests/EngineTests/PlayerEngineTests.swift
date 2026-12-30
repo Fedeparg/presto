@@ -2,6 +2,7 @@ import Foundation
 import Metrics
 import Testing
 @testable import Engine
+@testable import EngineTestSupport
 
 @MainActor
 @Suite("Motor")

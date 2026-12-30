@@ -2,6 +2,7 @@ import Foundation
 import MusicKit
 import Testing
 @testable import Engine
+@testable import EngineTestSupport
 
 @Suite("Pista reproducible")
 struct PlayableTrackTests {

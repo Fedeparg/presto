@@ -1,5 +1,6 @@
 import Testing
 @testable import Engine
+@testable import EngineTestSupport
 
 @Suite("Ventana del sistema")
 struct QueueWindowTests {

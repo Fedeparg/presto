@@ -1,5 +1,6 @@
 import Testing
 @testable import Engine
+@testable import EngineTestSupport
 
 @Suite("Detector de arranque")
 struct StartDetectorTests {
