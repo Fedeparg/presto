@@ -12,6 +12,7 @@ struct SidebarView: View {
             row(.radio, .radio, "dot.radiowaves.left.and.right")
 
             Section(L10n.library.text) {
+                SidebarPins(root: root)
                 row(.recentlyAdded, .recentlyAdded, "clock")
                 row(.libraryArtists, .artists, "music.microphone")
                 row(.libraryAlbums, .albums, "square.stack")
@@ -20,18 +21,18 @@ struct SidebarView: View {
 
             Section(L10n.playlists.text) {
                 row(.libraryPlaylists, .allPlaylists, "square.grid.3x3")
-                ForEach(root.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
+                ForEach(root.sidebar.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
             }
         }
         .listStyle(.sidebar)
-        .task { await root.followPlaylists() }
+        .task { await root.followSidebar() }
     }
 
-    private var selection: Binding<Route?> {
+    private var selection: Binding<SidebarItem?> {
         Binding {
-            root.navigation.section
-        } set: { route in
-            if let route { root.select(section: route) }
+            root.sidebarItem
+        } set: { item in
+            if let item { root.select(item) }
         }
     }
 
@@ -71,15 +72,48 @@ private struct SidebarRow: View {
     var artwork: ArtworkSpec?
 
     var body: some View {
-        SidebarLabel(title: title, symbol: symbol, artwork: artwork)
+        SidebarLabel(title: title, symbol: symbol, artwork: artwork).modifier(SidebarItemRow(item: .section(route), route: route, root: root))
+    }
+}
+
+/// Lo que hace que una etiqueta sea una fila que se puede elegir.
+private struct SidebarItemRow: ViewModifier {
+    let item: SidebarItem
+    let route: Route
+    let root: RootModel
+
+    func body(content: Content) -> some View {
+        content
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             // La lista no avisa al pulsar la sección ya elegida; Music.app vuelve a su primera página.
             .simultaneousGesture(TapGesture().onEnded {
-                if root.navigation.section == route { root.select(section: route) }
+                if root.sidebarItem == item { root.select(item) }
             })
             .onHover { root.prefetcher.hover(route, isInside: $0) }
-            .tag(route)
+            .tag(item)
+    }
+}
+
+/// «Fijados»: abre su página y, desplegado, enseña lo fijado.
+private struct SidebarPins: View {
+    let root: RootModel
+
+    @AppStorage(SidebarPins.expandedKey) private var isExpanded = false
+
+    static let expandedKey = "sidebar.pins.expanded"
+
+    var body: some View {
+        // Siempre desplegable, aunque no haya nada: la fila no cambia de forma al llegar los fijados.
+        DisclosureGroup(isExpanded: $isExpanded) {
+            ForEach(root.sidebar.pins) { pin in
+                SidebarLabel(title: pin.title, symbol: pin.shape == .circle ? "music.microphone" : "music.note", artwork: pin.artwork, isCircle: pin.shape == .circle)
+                    .modifier(SidebarItemRow(item: .pin(id: pin.id), route: pin.route, root: root))
+            }
+        } label: {
+            SidebarRow(title: L10n.pins.text, symbol: "pin", route: .pins, root: root)
+        }
+        .tag(SidebarItem.section(.pins))
     }
 }
 

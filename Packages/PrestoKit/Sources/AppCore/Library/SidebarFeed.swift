@@ -51,6 +51,13 @@ final class SidebarFeed {
         return stream
     }
 
+    /// Lo guardado, sin red. Vacío la primera vez que se abre la app.
+    func cached() -> [SidebarPlaylist] {
+        if let playlists = read() { return arranged(playlists) }
+        guard let context = access.context, let hit = RecipeRunner.cached(SidebarRecipe(), context: context, cache: cache) else { return [] }
+        return arranged(hit.output)
+    }
+
     func libraryChanged(_ changes: Set<LibraryChange>) {
         guard changes.contains(.playlists), !subscribers.isEmpty else { return }
         // Apple crea la playlist de favoritas al marcar la primera canción.

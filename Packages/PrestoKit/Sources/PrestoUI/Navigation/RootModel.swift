@@ -7,7 +7,10 @@ import Observation
 final class RootModel {
     let navigation: NavigationModel
     var isDebugPanelVisible: Bool
-    private(set) var playlists: [SidebarPlaylist] = []
+    /// Lo que la barra lateral enseña del usuario.
+    private(set) var sidebar: SidebarContents
+    /// Fijado elegido en la barra lateral, mientras se siga en su sección.
+    private var selectedPin: SidebarPin?
     private(set) var isQueueVisible = false
     /// El panel está creado, se vea o no.
     private(set) var isQueueLoaded = false
@@ -31,16 +34,23 @@ final class RootModel {
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
     @ObservationIgnored private var queuePaint: Metrics.Interval?
     @ObservationIgnored private var queueUnload: Task<Void, Never>?
+    @ObservationIgnored private var newSidebar: SidebarContents
+    @ObservationIgnored private var sidebarDelivery: Task<Void, Never>?
 
     /// Páginas a cada lado de la actual que conservan su contenido en memoria.
     /// Las demás solo recuerdan el scroll y vuelven a leer de la caché.
     private static let retainedDistance = 6
+    /// Tiempo mínimo entre dos cambios de la barra lateral.
+    private static let sidebarWindow = Duration.milliseconds(100)
     /// Crear el panel de la cola cuesta más de un fotograma; volver a enseñarlo, no. Se conserva
     /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
     private static let queueRetention = Duration.seconds(60)
 
     init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool) {
         self.source = source
+        let sidebar = source.cachedSidebar()
+        self.sidebar = sidebar
+        newSidebar = sidebar
         self.player = player
         self.isDebugPanelVisible = isDebugPanelVisible
         navigation = NavigationModel(section: initialRoute)
@@ -60,7 +70,28 @@ final class RootModel {
     // MARK: Navegación
 
     func open(_ route: Route) { move { navigation.open(route) } }
-    func select(section route: Route) { move { navigation.select(section: route) } }
+    func select(section route: Route) {
+        selectedPin = nil
+        move { navigation.select(section: route) }
+    }
+
+    /// Fila elegida de la barra lateral.
+    var sidebarItem: SidebarItem {
+        if let selectedPin, selectedPin.route == navigation.section { return .pin(id: selectedPin.id) }
+        return .section(navigation.section)
+    }
+
+    /// Pulsar una fila de la barra lateral, aunque sea la ya elegida.
+    func select(_ item: SidebarItem) {
+        switch item {
+        case .section(let route):
+            select(section: route)
+        case .pin(let id):
+            guard let pin = sidebar.pins.first(where: { $0.id == id }) else { return }
+            select(section: pin.route)
+            selectedPin = pin
+        }
+    }
     func goBack() { move { navigation.goBack() } }
     func goForward() { move { navigation.goForward() } }
 
@@ -158,10 +189,34 @@ final class RootModel {
         active = nil
     }
 
-    /// Mantiene al día las playlists de la barra lateral hasta que se cancele la tarea.
-    func followPlaylists() async {
-        for await update in source.sidebarPlaylists() where update != playlists {
-            playlists = update
+    /// Mantiene al día la barra lateral hasta que se cancele la tarea.
+    func followSidebar() async {
+        let (allPlaylists, allPins) = (source.sidebarPlaylists(), source.sidebarPins())
+        async let playlists: Void = follow(allPlaylists) { $0.playlists = $1 }
+        async let pins: Void = follow(allPins) { $0.pins = $1 }
+        _ = await (playlists, pins)
+    }
+
+    private func follow<Value: Sendable>(_ updates: AsyncStream<Value>, _ change: (inout SidebarContents, Value) -> Void) async {
+        for await update in updates {
+            change(&newSidebar, update)
+            deliverSidebar()
+        }
+    }
+
+    /// Junta los cambios que llegan seguidos y los enseña de una vez, para no colocar las filas dos
+    /// veces. Lo guardado ya está desde el primer fotograma (`cachedSidebar`): si los fijados llegan con
+    /// el grupo desplegado, la lista del sistema avisa de que la cambian mientras se coloca («reentrant
+    /// operation in its NSTableView delegate»).
+    private func deliverSidebar() {
+        guard sidebarDelivery == nil else { return }
+        sidebarDelivery = Task { [weak self] in
+            await Task.yield()
+            if let self, sidebar != newSidebar { sidebar = newSidebar }
+            try? await Task.sleep(for: Self.sidebarWindow)
+            guard let self else { return }
+            sidebarDelivery = nil
+            if sidebar != newSidebar { deliverSidebar() }
         }
     }
 
@@ -188,4 +243,11 @@ final class RootModel {
             page.releaseContent()
         }
     }
+}
+
+/// Fila que se puede elegir en la barra lateral. Un fijado y su playlist abren la misma página,
+/// pero son dos filas, y solo se marca la que se ha pulsado.
+enum SidebarItem: Hashable {
+    case section(Route)
+    case pin(id: String)
 }

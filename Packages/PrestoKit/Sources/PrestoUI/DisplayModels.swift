@@ -38,6 +38,8 @@ public enum Route: Hashable, Sendable, Codable {
     case shelf(id: String, title: String)
     /// Todas las playlists de la biblioteca, en rejilla.
     case libraryPlaylists
+    /// Lo que el usuario tiene fijado.
+    case pins
 }
 
 /// Lo que suena al pulsar algo que no abre página.
@@ -207,6 +209,35 @@ public struct SidebarPlaylist: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Álbum, playlist, artista o canción fijados, en la barra lateral.
+public struct SidebarPin: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var title: String
+    public var artwork: ArtworkSpec?
+    public var shape: MediaCard.Shape
+    /// Página que abre. Una canción abre su álbum.
+    public var route: Route
+
+    public init(id: String, title: String, artwork: ArtworkSpec? = nil, shape: MediaCard.Shape = .square, route: Route) {
+        self.id = id
+        self.title = title
+        self.artwork = artwork
+        self.shape = shape
+        self.route = route
+    }
+}
+
+/// Lo que la barra lateral enseña del usuario.
+public struct SidebarContents: Hashable, Sendable {
+    public var playlists: [SidebarPlaylist]
+    public var pins: [SidebarPin]
+
+    public init(playlists: [SidebarPlaylist] = [], pins: [SidebarPin] = []) {
+        self.playlists = playlists
+        self.pins = pins
+    }
+}
+
 /// De dónde saca la interfaz sus datos. AppCore lo implementa con la API y la caché;
 /// UIPreview, con datos de mentira.
 @MainActor
@@ -217,8 +248,12 @@ public protocol PageSource: AnyObject {
     func states(for route: Route) -> AsyncStream<PageState>
     /// Aviso de que el usuario probablemente abra esta página (ratón encima). No debe bloquear.
     func prefetch(_ route: Route)
+    /// Lo que se sepa ya de la barra lateral, para pintarla entera en el primer fotograma. No toca la red.
+    func cachedSidebar() -> SidebarContents
     /// Playlists de la barra lateral: primero la caché, luego la red.
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]>
+    /// Lo fijado, en su orden: primero la caché, luego la red.
+    func sidebarPins() -> AsyncStream<[SidebarPin]>
 
     // Reproducción. Todas deben volver enseguida, con `PlayerBarModel` ya cambiado a
     // «cargando» (o la cola actualizada): lo que tarde el motor va aparte.
@@ -256,6 +291,8 @@ public protocol PageSource: AnyObject {
 
 // Una fuente sin reproductor solo tiene que implementar lo demás.
 extension PageSource {
+    public func cachedSidebar() -> SidebarContents { SidebarContents() }
+    public func sidebarPins() -> AsyncStream<[SidebarPin]> { AsyncStream { $0.finish() } }
     public func prepare(_ track: TrackRow, in route: Route) {}
     public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}

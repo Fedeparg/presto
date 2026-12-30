@@ -64,6 +64,7 @@ final class SidebarServer: Sendable {
             if isOffline.withLock({ $0 }) { return .offline }
             switch url.path {
             case "/v1/me/storefront": return .json(Sample.storefront)
+            case "/v1/me/library/pins": return .json(SidebarServer.pins)
             case "/v1/me/library/playlists":
                 let playlists: [[String: Any]] = tags.withLock { $0 }.sorted { $0.key < $1.key }.map { ["id": $0.key, "type": "library-playlists", "attributes": ["tags": $0.value]] }
                 return .json(Sample.page(playlists, total: playlists.count))
@@ -72,6 +73,22 @@ final class SidebarServer: Sendable {
             default: return StubServer.Reply(status: 404, body: Data(#"{"errors":[]}"#.utf8))
             }
         }
+    }
+
+    /// Uno de cada tipo que admite Apple, y una canción de la que no se sabe el álbum.
+    static var pins: [String: Any] {
+        func item(_ id: String, _ type: String, _ attributes: [String: Any], _ relationships: [String: Any] = [:]) -> [String: Any] {
+            ["id": id, "type": type, "attributes": attributes, "relationships": relationships, "meta": ["libraryPin": ["action": "drillIn", "positionUUID": id]]]
+        }
+        let album: [String: Any] = ["data": [["id": "l.9", "type": "library-albums", "attributes": ["name": "Su álbum"]]]]
+        return Sample.page([
+            Sample.playlist("p.1", name: "Una"),
+            Sample.album("l.1", name: "Disco"),
+            item("r.1", "library-artists", ["name": "Artista"], ["catalog": ["data": [["id": "1", "type": "artists", "attributes": ["artwork": Sample.artwork("foto")]]]]]),
+            item("i.1", "library-songs", ["name": "Canción", "artistName": "Artista", "playParams": ["id": "i.1", "kind": "song"]], ["albums": album]),
+            item("i.2", "library-music-videos", ["name": "Vídeo", "artistName": "Artista"], ["albums": album]),
+            Sample.song("i.3", name: "Sin álbum"),
+        ])
     }
 
     @MainActor
@@ -110,5 +127,59 @@ final class SidebarServer: Sendable {
         #expect(server.stub.count(path: "/v1/me/library/playlists") == 1)
     }
 
-    static let key = RawRequest(APIRequest.libraryPlaylistTags(), context: testContext).cacheKey
+    nonisolated static let key = RawRequest(APIRequest.libraryPlaylistTags(), context: testContext).cacheKey
+}
+
+@MainActor
+@Suite struct SidebarPinsTests {
+    private nonisolated static let key = RawRequest(APIRequest<Page<Resource>>.libraryPins, context: testContext).cacheKey
+
+    @Test func eachKindOfPinOpensItsPage() async throws {
+        let server = SidebarServer(), store = LocalStore.inMemory()
+        let source = server.source(store)
+        let stream = source.sidebarPins()
+        source.refreshSidebar()
+        let pins = try #require(await collect(stream) { !$0.isEmpty }.last)
+        #expect(pins.map(\.title) == ["Una", "Disco", "Artista", "Canción", "Vídeo"])
+        #expect(pins.map(\.route) == [
+            .playlist(id: "p.1", library: true), .album(id: "l.1", library: true), .artist(id: "r.1", library: true),
+            // Como en la web de Apple Music, una canción y un vídeo abren su álbum.
+            .album(id: "l.9", library: true), .album(id: "l.9", library: true),
+        ])
+        #expect(pins.map(\.shape) == [.square, .square, .circle, .square, .square])
+        #expect(pins[2].artwork?.urlTemplate.contains("foto") == true)
+    }
+
+    @Test func theNextLaunchPaintsThemWithoutTheNetwork() async throws {
+        let server = SidebarServer(), store = LocalStore.inMemory()
+        let source = server.source(store)
+        #expect(source.cachedSidebar().pins.isEmpty)
+        source.refreshSidebar()
+        #expect(await eventually { (try? store.responses.response(forKey: Self.key)) != nil })
+        #expect(await eventually { (try? store.responses.response(forKey: SidebarFavoritesTests.key)) != nil })
+
+        server.isOffline.withLock { $0 = true }
+        let relaunched = server.source(store)
+        #expect(relaunched.cachedSidebar().pins.count == 5)
+        // La página sale de la misma respuesta. En ella una canción se reproduce al pulsarla.
+        let cards = relaunched.cachedState(for: .pins)?.content?.cards ?? []
+        #expect(cards.map(\.title) == ["Una", "Disco", "Artista", "Canción", "Vídeo", "Sin álbum"])
+        #expect(cards[3].route == nil && cards[3].playable != nil)
+    }
+
+    @Test func aFailureKeepsWhatWasThere() async throws {
+        let server = SidebarServer(), store = LocalStore.inMemory()
+        server.source(store).refreshSidebar()
+        #expect(await eventually { (try? store.responses.response(forKey: Self.key)) != nil })
+        server.isOffline.withLock { $0 = true }
+        let source = server.source(store)
+        let seen = collectLater(source.sidebarPins())
+        source.refreshSidebar()
+        #expect(await seen.value.map(\.count) == [5])
+    }
+
+    /// Todo lo que llegue en 200 ms.
+    private func collectLater<T: Sendable>(_ stream: AsyncStream<T>) -> Task<[T], Never> {
+        Task { await collect(stream, timeout: .milliseconds(200)) { _ in false } }
+    }
 }

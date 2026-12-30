@@ -126,6 +126,15 @@ extension APIRequest where Response == Page<Resource> {
         Self(path: APIPath.library("recently-added"), parameters: page(limit: limit, offset: offset))
     }
 
+    /// Lo que el usuario tiene fijado, en su orden. Las canciones y los vídeos llegan con su álbum, y
+    /// los artistas con su foto del catálogo. Solo lectura.
+    public static var libraryPins: Self {
+        Self(path: APIPath.library("pins"), parameters: [
+            "limit": "25", "include[library-songs]": "albums", "include[library-music-videos]": "albums",
+            "include[library-artists]": "catalog", "fields[artists]": "artwork",
+        ])
+    }
+
     /// Playlists y carpetas que hay dentro de una carpeta. Por defecto, la raíz.
     public static func libraryPlaylistFolderChildren(id: String = "p.playlistsroot", limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: APIPath.library("playlist-folders", id, "children"), parameters: page(limit: limit, offset: offset))

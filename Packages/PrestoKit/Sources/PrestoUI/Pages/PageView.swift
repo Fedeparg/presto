@@ -138,6 +138,9 @@ struct GridPage: View {
                     ForEach(uniqueItems(cards)) { MediaCardView(card: $0.value, side: layout.cardSide) }
                 }
                 .padding(.horizontal, PageLayout.margin)
+                if cards.isEmpty {
+                    ContentUnavailableView(L10n.emptyPage.text, systemImage: "music.note").frame(maxWidth: .infinity, minHeight: 300)
+                }
             }
         }
     }

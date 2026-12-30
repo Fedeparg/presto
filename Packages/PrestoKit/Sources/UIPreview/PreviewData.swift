@@ -131,6 +131,11 @@ enum PreviewData {
 
     // MARK: Barra lateral
 
+    /// La primera es una de las playlists de más abajo: las dos filas abren la misma página.
+    static let pins: [MediaCard] = [playlistCard(24), album(12, library: true), artistCard(5), album(31, library: true)]
+
+    static let sidebarPins = pins.compactMap { card in card.route.map { SidebarPin(id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: $0) } }
+
     static func playlistCard(_ index: Int) -> MediaCard {
         MediaCard(id: "p-\(index)", title: String(titles[index % titles.count].prefix(18)), subtitle: artist(index), artwork: artwork(index), route: .playlist(id: "\(index)", library: true))
     }
@@ -201,5 +206,6 @@ enum PreviewText {
     static let artists = isSpanish ? "Artistas" : "Artists"
     static let albums = isSpanish ? "Álbumes" : "Albums"
     static let songs = isSpanish ? "Canciones" : "Songs"
+    static let pins = isSpanish ? "Fijados" : "Pins"
     static let allPlaylists = isSpanish ? "Todas las playlists" : "All Playlists"
 }

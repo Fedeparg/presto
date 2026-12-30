@@ -9,6 +9,7 @@
 "section.songs" = "Songs";
 "section.playlists" = "Playlists";
 "section.allPlaylists" = "All Playlists";
+"section.pins" = "Pins";
 
 "navigation.back" = "Back";
 "navigation.forward" = "Forward";
@@ -49,6 +50,7 @@
 "status.loading" = "Loading";
 "status.loadFailed" = "Couldn’t Load This Page";
 "status.showingSaved" = "Couldn’t update. Showing saved content.";
+"status.empty" = "Nothing here yet.";
 "status.explicit" = "Explicit";
 "status.playbackPosition" = "Playback Position";
 "status.playing" = "Playing";

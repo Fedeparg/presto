@@ -48,6 +48,9 @@ enum Recipes {
         case .libraryPlaylists:
             let title = Strings.text("page.allPlaylists")
             return ListRecipe(first: .libraryPlaylists(limit: 100), freshness: libraryFreshness) { DisplayMapper.grid($0.map(Resource.playlist), title: title) }
+        case .pins:
+            let title = Strings.text("page.pins")
+            return ListRecipe(first: .libraryPins, freshness: libraryFreshness) { DisplayMapper.grid($0, title: title) }
         case .album(let id, let library):
             return CollectionRecipe(
                 head: library ? .libraryAlbum(id: id) : .catalogAlbumPage(id: id),
@@ -88,6 +91,9 @@ enum Recipes {
 
     /// Identificador de la playlist de favoritas. Vacío si la cuenta aún no tiene.
     static let favorites = ListRecipe<Playlist, [String]>(first: .libraryPlaylistTags(), freshness: favoritesFreshness) { $0.filter(\.isFavorites).map(\.id) }
+
+    /// Lo fijado, para la barra lateral. Es la misma respuesta que la de su página.
+    static let pins = ListRecipe<Resource, [SidebarPin]>(first: .libraryPins, freshness: libraryFreshness) { $0.compactMap(DisplayMapper.pin) }
 
     private static func recipe(for source: ShelfSource, title: String) -> any PageRecipe<PageContent> {
         switch source {

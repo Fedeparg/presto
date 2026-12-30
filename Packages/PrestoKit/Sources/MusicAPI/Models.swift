@@ -594,6 +594,7 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
     public let dateAdded: String?
     public let genreNames: [String]
     public let url: String?
+    public let albums: Page<Album>?
     public let artists: Page<Artist>?
 
     public init(from decoder: any Decoder) throws {
@@ -615,6 +616,7 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
         dateAdded = attributes.text("dateAdded")
         genreNames = attributes("genreNames") ?? []
         url = attributes.text("url")
+        albums = resource.relationships("albums")
         artists = resource.relationships("artists")
     }
 }

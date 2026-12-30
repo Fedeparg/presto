@@ -1,6 +1,7 @@
 import Foundation
 import LibrarySync
 import Metrics
+import MusicAPI
 import PrestoUI
 import Store
 
@@ -12,6 +13,7 @@ public final class LivePageSource: PageSource {
     private let cache: ResponseCache
     private let library: LibraryService
     private let sidebar: SidebarFeed
+    private let pins: SidebarDetail<ListRecipe<Resource, [SidebarPin]>>
     private let recipes: (Route) -> any PageRecipe<PageContent>
     private var loaders: [Route: any RouteLoading] = [:]
     /// Rutas por orden de uso, la más reciente al final.
@@ -34,6 +36,7 @@ public final class LivePageSource: PageSource {
         self.cache = cache
         self.library = library
         sidebar = SidebarFeed(access: access, cache: cache, library: library)
+        pins = SidebarDetail(name: "pins", recipe: Recipes.pins, access: access, cache: cache)
         self.capacity = capacity
         self.recipes = recipes
         access.onContextChange = { [weak self] in self?.reset() }
@@ -54,13 +57,22 @@ public final class LivePageSource: PageSource {
         loader(for: route).prefetch()
     }
 
+    public func cachedSidebar() -> SidebarContents {
+        SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [])
+    }
+
     public func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {
         sidebar.subscribe()
+    }
+
+    public func sidebarPins() -> AsyncStream<[SidebarPin]> {
+        pins.subscribe()
     }
 
     /// Pone al día lo de la barra lateral que no trae la sincronización.
     func refreshSidebar() {
         sidebar.refresh()
+        pins.refresh()
     }
 
     // MARK: Reproducir
@@ -207,6 +219,7 @@ public final class LivePageSource: PageSource {
     private func accountChanged() async {
         _ = try? await cache.removeAll(withPrefix: "/v1/me/")
         sidebar.reset()
+        pins.reset()
         await access.verifyStorefront()
         loaders.values.forEach { $0.invalidate() }
     }

@@ -1,0 +1,74 @@
+import Foundation
+import Testing
+@testable import PrestoUI
+
+@MainActor
+private final class FakeSidebar: PageSource {
+    var contents = SidebarContents()
+    let playlists = AsyncStream<[SidebarPlaylist]>.makeStream()
+    let pins = AsyncStream<[SidebarPin]>.makeStream()
+
+    func cachedState(for route: Route) -> PageState? { nil }
+    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+    func prefetch(_ route: Route) {}
+    func cachedSidebar() -> SidebarContents { contents }
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlists.stream }
+    func sidebarPins() -> AsyncStream<[SidebarPin]> { pins.stream }
+    func play(_ track: TrackRow, in route: Route) {}
+}
+
+@MainActor
+struct SidebarTests {
+    private static let playlist = Route.playlist(id: "p.1", library: true)
+    private static let pin = SidebarPin(id: "p.1", title: "Una", route: playlist)
+
+    private func root(_ source: FakeSidebar) -> RootModel {
+        RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
+    }
+
+    @Test func whatIsSavedIsThereFromTheStart() {
+        let source = FakeSidebar()
+        source.contents = SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist)], pins: [Self.pin])
+        #expect(root(source).sidebar == source.contents)
+    }
+
+    /// Un fijado y su playlist abren la misma página: solo se marca la fila pulsada.
+    @Test func onlyTheClickedRowIsSelected() {
+        let source = FakeSidebar()
+        source.contents.pins = [Self.pin]
+        let root = root(source)
+        #expect(root.sidebarItem == .section(.home))
+
+        root.select(.pin(id: "p.1"))
+        #expect(root.navigation.current.route == Self.playlist)
+        #expect(root.sidebarItem == .pin(id: "p.1"))
+
+        // Abrir algo desde la página no cambia la fila marcada.
+        root.open(.album(id: "1", library: false))
+        #expect(root.sidebarItem == .pin(id: "p.1"))
+        // Pulsarla otra vez vuelve a su primera página.
+        root.select(.pin(id: "p.1"))
+        #expect(root.navigation.current.route == Self.playlist && !root.navigation.canGoBack)
+
+        root.select(.section(Self.playlist))
+        #expect(root.sidebarItem == .section(Self.playlist))
+        root.select(.section(.pins))
+        #expect(root.sidebarItem == .section(.pins))
+        // Uno que ya no está no lleva a ninguna parte.
+        root.select(.pin(id: "p.9"))
+        #expect(root.sidebarItem == .section(.pins))
+    }
+
+    @Test func updatesArriveTogether() async {
+        let source = FakeSidebar(), root = root(source)
+        let following = Task { await root.followSidebar() }
+        defer { following.cancel() }
+        source.playlists.continuation.yield([SidebarPlaylist(id: "p.1", name: "Una")])
+        source.pins.continuation.yield([Self.pin])
+        for _ in 0..<400 where root.sidebar.pins.isEmpty || root.sidebar.playlists.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.sidebar == SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una")], pins: [Self.pin]))
+        source.pins.continuation.yield([])
+        for _ in 0..<400 where !root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.sidebar.pins.isEmpty && root.sidebar.playlists.count == 1)
+    }
+}

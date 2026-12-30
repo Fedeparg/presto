@@ -76,6 +76,17 @@ final class PreviewSource: PageSource {
         }
     }
 
+    func cachedSidebar() -> SidebarContents {
+        SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins)
+    }
+
+    func sidebarPins() -> AsyncStream<[SidebarPin]> {
+        AsyncStream { continuation in
+            continuation.yield(PreviewData.sidebarPins)
+            continuation.finish()
+        }
+    }
+
     // MARK: Reproducción
 
     func play(_ track: TrackRow, in route: Route) {
@@ -125,6 +136,7 @@ final class PreviewSource: PageSource {
         case .libraryAlbums: .grid(title: PreviewText.albums, (0..<800).map { PreviewData.album($0, library: true) })
         case .librarySongs: PreviewData.songs(3000)
         case .libraryPlaylists: .grid(title: PreviewText.allPlaylists, (0..<30).map { PreviewData.playlistCard(20 + $0) })
+        case .pins: .grid(title: PreviewText.pins, PreviewData.pins)
         case .album(let id, _): PreviewData.albumPage(id)
         case .playlist(let id, _): PreviewData.playlistPage(id)
         case .artist(let id, library: false): PreviewData.artistPage(id)

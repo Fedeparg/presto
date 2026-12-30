@@ -121,6 +121,19 @@ enum DisplayMapper {
         return .detail(header, tracks: rows, more: shelves(playlist.views, order: playlist.viewOrder) { .playlistView(id: playlist.id, view: $0) })
     }
 
+    /// Un fijado en la barra lateral. Como en la web de Apple Music, una canción o un vídeo llevan a su
+    /// álbum; sin álbum no hay adónde ir y no salen.
+    static func pin(_ resource: Resource) -> SidebarPin? {
+        guard let card = card(resource) else { return nil }
+        let album: Album? = switch resource {
+        case .song(let song): song.albums?.data.first
+        case .musicVideo(let video): video.albums?.data.first
+        default: nil
+        }
+        guard let route = card.route ?? album.map({ .album(id: $0.id, library: $0.type.isLibrary) }) else { return nil }
+        return SidebarPin(id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: route)
+    }
+
     /// Contenido de una carpeta de playlists, con sus subcarpetas dentro.
     static func sidebar(folder: String, pages: [String: [Resource]], depth: Int = 0) -> [SidebarPlaylist] {
         guard depth < 8 else { return [] }

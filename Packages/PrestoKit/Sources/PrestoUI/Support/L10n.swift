@@ -13,6 +13,7 @@ enum L10n: String, CaseIterable {
     case songs = "section.songs"
     case playlists = "section.playlists"
     case allPlaylists = "section.allPlaylists"
+    case pins = "section.pins"
 
     case back = "navigation.back"
     case forward = "navigation.forward"
@@ -60,6 +61,8 @@ enum L10n: String, CaseIterable {
     case loading = "status.loading"
     case loadFailed = "status.loadFailed"
     case showingSaved = "status.showingSaved"
+    /// Rejilla sin nada dentro.
+    case emptyPage = "status.empty"
     case explicit = "status.explicit"
     case playbackPosition = "status.playbackPosition"
     case playing = "status.playing"
