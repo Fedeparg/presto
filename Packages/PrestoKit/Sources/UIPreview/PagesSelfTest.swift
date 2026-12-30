@@ -14,6 +14,13 @@ enum PagesSelfTest {
         await artistLink()
         await severalArtists()
         await highlights(source: source)
+        await menu(source: source)
+    }
+
+    /// Solo el menú de las canciones y los enlaces de sus filas: `PRESTO_SELFTEST_ONLY=menu`.
+    static func menu(source: PreviewSource) async {
+        await moreButton(source: source)
+        await rowLinks(source: source)
     }
 
     // MARK: Lo destacado de un artista
@@ -242,7 +249,7 @@ enum PagesSelfTest {
         let headings = find { $0.role == "AXHeading" }.map(\.label)
         SelfTest.check("el nombre y las secciones son cabeceras (\(headings.count))", headings.contains(PreviewData.artist(3)) && headings.contains("Álbumes"))
         let star = find { $0.role == "AXCheckBox" }
-        (find { ["AXButton", "AXHeading"].contains($0.role) }.filter { $0.label.isEmpty || $0.label.contains(PreviewData.artist(3)) } + star).forEach { print("    " + $0.description, $0.frame) }
+        (find { ["AXButton", "AXHeading"].contains($0.role) }.filter { $0.label.isEmpty || $0.label.contains(PreviewData.artist(3)) } + star).forEach { print("    \(type(of: $0.object)) [\($0.role)] «\($0.label)»", $0.frame) }
         guard let star = star.first else { return SelfTest.check("la estrella del artista es un conmutador", false) }
         SelfTest.check("la estrella del artista es un conmutador apagado", star.value == "0")
         star.press()
@@ -311,5 +318,164 @@ enum PagesSelfTest {
         await SelfTest.pause(20)
         SelfTest.mouse(.leftMouseUp, x, y, count: 2)
         return Int((ContinuousClock.now - first) / .milliseconds(1))
+    }
+
+    // MARK: «…»
+
+    /// El menú de una fila. Como a todo menú con texto, el sistema le pone el nombre en el título.
+    private static func moreButtons() -> [AccessibleElement] { find { $0.role == "AXMenuButton" && ["More", "Más"].contains($0.title) } }
+
+    private static func moreButton(source: PreviewSource) async {
+        AccessibleElement.enable()
+        for (name, route) in [("álbum", Route.album(id: "3", library: false)), ("canciones", .librarySongs), ("playlist", .playlist(id: "2", library: true))] {
+            NSApp.appearance = NSAppearance(named: name == "canciones" ? .aqua : .darkAqua)
+            UIAutomation.open(route)
+            await SelfTest.pause(1500)
+            let rows = find { $0.role == "AXButton" && $0.label.contains(", ") && $0.actions.count > 1 && $0.frame.width > 500 }.sorted { $0.frame.maxY > $1.frame.maxY }
+            guard rows.count > 4 else { SelfTest.check("\(name): hay filas", false); continue }
+            SelfTest.check("\(name): sin ratón ni selección no hay «…»", moreButtons().isEmpty)
+            let still = strip(of: rows[2])
+            SelfTest.point(x: 700, y: 20)
+            await SelfTest.pause(200)
+            BodyCount.reset()
+            let row = center(rows[2])
+            SelfTest.point(x: row.x, y: row.y)
+            await SelfTest.pause(700)
+            let repaints = BodyCount.counts["TrackRowView"] ?? 0
+            if BodyCount.isEnabled { SelfTest.check("\(name): pasar el ratón repinta solo su fila (\(repaints))", repaints == 1) }
+            SelfTest.shot("mas-\(name)")
+            let shown = moreButtons()
+            SelfTest.check("\(name): con el ratón encima sale en su fila", shown.count == 1 && rows[2].frame.contains(shown[0].frame))
+            SelfTest.check("\(name): la duración no se mueve", still != nil && strip(of: rows[2]) == still)
+            BodyCount.reset()
+            await SelfTest.pause(1500)
+            if BodyCount.isEnabled { SelfTest.check("\(name): quieto encima no se repinta nada", BodyCount.counts["TrackRowView"] == nil && BodyCount.counts["TrackMoreButton"] == nil) }
+            if BodyCount.isEnabled { SelfTest.check("\(name): el menú no se prepara hasta que se abre", BodyCount.counts["LibraryMenuItems"] == nil) }
+            let hidden = contextMenu(at: row).map(outline)
+            print("    " + (hidden ?? ["sin menú"]).joined(separator: " | "))
+            SelfTest.check("\(name): el menú del clic derecho lleva símbolo en todo", hidden.map { $0.count > 5 && !$0.contains { $0.contains("(sin símbolo)") } } == true)
+            guard let button = shown.first else { continue }
+            // Con los menús del sistema hace falta la app delante.
+            if NSApp.isActive { await menus(name, rows: rows, button: button, source: source) }
+            SelfTest.point(x: 700, y: 20)
+            await SelfTest.pause(500)
+        }
+    }
+
+    /// Los píxeles de la duración de una fila.
+    private static func strip(of row: AccessibleElement) -> Data? {
+        guard let image = NSImage(data: (try? WindowSnapshot.png(of: SelfTest.window)) ?? Data())?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let scale = CGFloat(image.width) / SelfTest.window.frame.width, middle = center(row)
+        let right = row.frame.maxX - SelfTest.window.frame.minX
+        guard let part = image.cropping(to: CGRect(x: (right - 72) * scale, y: (middle.y - 10) * scale, width: 60 * scale, height: 20 * scale)) else { return nil }
+        return NSBitmapImageRep(cgImage: part).representation(using: .png, properties: [:])
+    }
+
+    /// El menú de un clic derecho, sin enseñarlo.
+    private static func contextMenu(at point: CGPoint) -> NSMenu? {
+        guard let content = SelfTest.window.contentView, let event = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: CGPoint(x: point.x, y: content.bounds.height - point.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: SelfTest.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ) else { return nil }
+        var view = content.hitTest(event.locationInWindow)
+        while let current = view {
+            if let menu = current.menu(for: event), menu.items.count > 1 {
+                menu.update()
+                return menu
+            }
+            view = current.superview
+        }
+        return nil
+    }
+
+    /// Lo que ofrece un menú, con sus submenús y lo que está desactivado o marcado.
+    fileprivate static func outline(_ menu: NSMenu) -> [String] {
+        menu.items.flatMap { item in
+            [item.isSeparatorItem ? "—" : "\(item.image == nil ? "(sin símbolo) " : "")\(item.title)\(item.isEnabled ? "" : " (no)")\(item.state == .on ? " ✓" : "")"] + (item.submenu.map { outline($0).map { "  " + $0 } } ?? [])
+        }
+    }
+
+    private static func opened(_ name: String, _ body: () -> Void) async -> [String]? {
+        let watcher = MenuWatcher()
+        watcher.name = name
+        NotificationCenter.default.addObserver(watcher, selector: #selector(MenuWatcher.began), name: NSMenu.didBeginTrackingNotification, object: nil)
+        body()
+        await SelfTest.pause(900)
+        NotificationCenter.default.removeObserver(watcher)
+        return watcher.outline
+    }
+
+    @MainActor private final class MenuWatcher: NSObject {
+        var outline: [String]?
+        var name = ""
+        @objc func began(_ note: Notification) {
+            guard outline == nil, let menu = note.object as? NSMenu else { return }
+            outline = PagesSelfTest.outline(menu)
+            // Escape, como lo cerraría el usuario.
+            perform(#selector(close), with: menu, afterDelay: 0.25, inModes: [.eventTracking, .common])
+        }
+
+        @objc private func close(_ menu: NSMenu) {
+            if let folder = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] {
+                for window in NSApp.windows where window.isVisible && window !== SelfTest.window && window.frame.height > 60 {
+                    try? WindowSnapshot.png(of: window).write(to: URL(filePath: folder).appending(path: "menu-\(name)-\(window.windowNumber).png"))
+                }
+            }
+            menu.cancelTracking()
+        }
+    }
+
+    private static func menus(_ name: String, rows: [AccessibleElement], button: AccessibleElement, source: PreviewSource) async {
+        let played = source.played.count, orders = source.library.commands.count, selected = rows.map(\.isSelected)
+        let spot = center(button), row = center(rows[2])
+        let byButton = await opened(name) { SelfTest.click(x: spot.x, y: spot.y) }
+        SelfTest.check("\(name): «…» abre el menú (\(byButton?.count ?? 0) entradas)", (byButton?.count ?? 0) > 2)
+        // Un clic en la fila justo después no completa un doble clic con el de «…».
+        let after = find { $0.role == "AXButton" && $0.label.contains(", ") && $0.actions.count > 1 && $0.frame.width > 500 }.sorted { $0.frame.maxY > $1.frame.maxY }
+        SelfTest.check("\(name): y no reproduce, ni elige la fila, ni da ninguna orden", source.played.count == played && source.library.commands.count == orders && after.map(\.isSelected) == selected)
+        let byRight = await opened(name) { SelfTest.mouse(.rightMouseDown, row.x, row.y); SelfTest.mouse(.rightMouseUp, row.x, row.y) }
+        print("    " + (byRight ?? ["no se abre"]).joined(separator: " | "))
+        SelfTest.check("\(name): todas las órdenes llevan símbolo", byRight?.contains { $0.contains("(sin símbolo)") } == false)
+        SelfTest.check("\(name): es el mismo menú que con el clic derecho", byButton != nil && byButton == byRight)
+        // Una que no se puede reproducir también lo tiene, con las órdenes de reproducir apagadas.
+        if name == "álbum" {
+            let last = center(rows[4])
+            SelfTest.point(x: last.x, y: last.y)
+            await SelfTest.pause(500)
+            guard let other = moreButtons().first else { return SelfTest.check("la no disponible tiene «…»", false) }
+            let place = center(other)
+            let button = await opened(name) { SelfTest.click(x: place.x, y: place.y) }
+            let right = await opened(name) { SelfTest.mouse(.rightMouseDown, last.x, last.y); SelfTest.mouse(.rightMouseUp, last.x, last.y) }
+            SelfTest.check("no disponible: el mismo menú, y nada de reproducir (\(button?.first ?? "-"))", button != nil && button == right && button?.first?.hasPrefix("Play") == false && button?.first?.hasPrefix("Reproducir") == false)
+        }
+    }
+
+    /// El artista de una fila: con el ratón encima lleva a su página, y ni elige la fila ni la reproduce.
+    private static func rowLinks(source: PreviewSource) async {
+        for (name, route) in [("canciones", Route.librarySongs), ("playlist", .playlist(id: "2", library: true))] {
+            UIAutomation.open(route)
+            await SelfTest.pause(1500)
+            let rows = find { $0.role == "AXButton" && $0.label.contains(", ") && $0.actions.count > 1 && $0.frame.width > 500 }.sorted { $0.frame.maxY > $1.frame.maxY }
+            guard rows.count > 4, case let tracks = tracks(on: route, source: source), let track = tracks.dropFirst(2).first, rows[2].label.hasPrefix(track.title) else { SelfTest.check("\(name): hay filas", false); continue }
+            let y = center(rows[2]).y, played = source.played.count
+            var opened = false
+            // La columna no está en el mismo sitio en todas las listas: se busca de izquierda a derecha.
+            for x in stride(from: rows[2].frame.minX - SelfTest.window.frame.minX + 60, to: rows[2].frame.maxX - SelfTest.window.frame.minX - 130, by: 30) where !opened {
+                SelfTest.point(x: x, y: y)
+                await SelfTest.pause(120)
+                SelfTest.click(x: x, y: y)
+                await SelfTest.pause(700)
+                opened = UIAutomation.currentRoute != route
+            }
+            SelfTest.check("\(name): pulsar el artista o el álbum de una fila abre su página (\(UIAutomation.currentRoute.map { "\($0)" } ?? "-"))", opened && ([track.albumRoute] + track.artists.map(\.route)).contains(UIAutomation.currentRoute))
+            SelfTest.check("\(name): y no reproduce nada", source.played.count == played)
+        }
+    }
+
+    private static func tracks(on route: Route, source: PreviewSource) -> [TrackRow] {
+        switch source.cachedState(for: route)?.content {
+        case .tracks(_, let rows), .detail(_, let rows, _): rows
+        default: []
+        }
     }
 }

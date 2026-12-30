@@ -59,6 +59,10 @@ enum SelfTest {
             await PagesSelfTest.run(source: source)
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "menu" {
+            await PagesSelfTest.menu(source: source)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
             await SearchSelfTest.run(source: source)
             finish()
@@ -329,6 +333,28 @@ enum SelfTest {
     }
 
     static func hover(x: CGFloat, y: CGFloat) { mouse(.mouseMoved, x, y) }
+
+    /// Como `hover`, pero lo nota también `onHover`: el aviso se le da a cada vista que sigue al
+    /// ratón, que es lo que haría el sistema con el de verdad.
+    static func point(x: CGFloat, y: CGFloat) {
+        guard let content = window.contentView else { return }
+        let location = CGPoint(x: x, y: content.bounds.height - y)
+        guard let event = NSEvent.mouseEvent(
+            with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+        ) else { return }
+        func tell(_ view: NSView) {
+            for area in view.trackingAreas where area.owner === view && view.visibleRect.contains(view.convert(location, from: nil)) {
+                if let enter = NSEvent.enterExitEvent(
+                    with: .mouseEntered, location: location, modifierFlags: [], timestamp: event.timestamp, windowNumber: window.windowNumber, context: nil,
+                    eventNumber: 0, trackingNumber: Int(bitPattern: Unmanaged.passUnretained(area).toOpaque()), userData: nil
+                ) { view.mouseEntered(with: enter) }
+                view.mouseMoved(with: event)
+            }
+            view.subviews.forEach(tell)
+        }
+        tell(content)
+    }
 
     private static func keyEvent(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags) -> NSEvent? {
         NSEvent.keyEvent(

@@ -180,6 +180,7 @@ struct LibraryMenuItems: View {
 
     var body: some View {
         let _ = BodyCount.add("LibraryMenuItems")
+        let _ = BodyCount.add("LibraryMenuItems")
         let groups = root.menuCommands(for: target)
         Group {
             ForEach(groups.indices, id: \.self) { index in

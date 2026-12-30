@@ -14,8 +14,10 @@ struct TrackArtistName: View {
     var body: some View {
         let target = LibraryTarget.track(track, route: route)
         let links = isActive ? root.source.links(of: target) : MusicLinks()
-        if !links.artists.isEmpty {
-            let parts = DetailHeader.SubtitlePart.split(track.artist, artists: links.artists)
+        // El de la página en la que ya se está no lleva a ningún sitio.
+        let artists = links.artists.filter { $0.route != route }
+        if !artists.isEmpty {
+            let parts = DetailHeader.SubtitlePart.split(track.artist, artists: artists)
             HStack(spacing: 0) {
                 ForEach(parts.indices, id: \.self) { index in
                     Group {
