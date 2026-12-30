@@ -2,16 +2,20 @@ import PrestoUI
 import SwiftUI
 
 /// La interfaz de Presto con datos inventados: sin red (salvo las carátulas), sin
-/// cuenta y sin reproducción.
+/// cuenta y con un reproductor que hace todo menos sonar.
 ///
 ///     swift run UIPreview
 ///     PRESTO_SNAPSHOT=/tmp/inicio.png PRESTO_ROUTE=home PRESTO_APPEARANCE=dark swift run UIPreview
 ///     PRESTO_SELFTEST=1 swift run UIPreview
+///
+/// `PRESTO_PLAYER` elige con qué se abre el reproductor: `playing` (lo normal), `paused`,
+/// `loading` (no termina nunca de cargar), `live` o `idle` (nada). `PRESTO_QUEUE_COUNT`, cuántas
+/// canciones hay a continuación.
 @main
 struct UIPreviewApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var source = PreviewSource.shared
-    @State private var player = PreviewPlayer.make()
+    @State private var player = PreviewPlayer.shared.model
 
     var body: some Scene {
         WindowGroup {
@@ -34,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         ArtworkPipeline.configure()
+        UIAutomation.acceptsGesturesWhileInactive = Self.isSelfTest
+        PreviewPlayer.shared.prepare(environment: ProcessInfo.processInfo.environment)
         if Self.snapshot != nil || Self.isSelfTest {
             // Ancho de la barra lateral y tamaño de ventana siempre iguales.
             for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains("PrestoUI.RootView") {

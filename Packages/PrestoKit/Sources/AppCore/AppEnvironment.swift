@@ -26,6 +26,7 @@ public final class AppEnvironment {
     public let store: LocalStore
     public let pages: LivePageSource
     public let search: LiveSearchSource
+    public let player: PlayerCoordinator
     let access: APIAccess
 
     /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
@@ -41,6 +42,10 @@ public final class AppEnvironment {
         }
         pages = LivePageSource(access: access, cache: store.responses)
         search = LiveSearchSource(access: access)
+        player = PlayerCoordinator(state: store.state) {
+            PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
+        }
+        pages.player = player
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
         interval.end("\(store.opening)")
         // La primera fecha que se escribe carga los datos de idioma del sistema (unos 7 ms). Se hace

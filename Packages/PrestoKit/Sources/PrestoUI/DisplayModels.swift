@@ -197,6 +197,38 @@ public protocol PageSource: AnyObject {
     func prefetch(_ route: Route)
     /// Playlists de la barra lateral: primero la caché, luego la red.
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]>
-    /// El usuario quiere reproducir esta canción dentro de esta página. La reproducción llega en la fase 2.
+
+    // Reproducción. Todas deben volver enseguida, con `PlayerBarModel` ya cambiado a
+    // «cargando» (o la cola actualizada): lo que tarde el motor va aparte.
+
+    /// Reproduce esta canción y deja como cola el resto de la página.
     func play(_ track: TrackRow, in route: Route)
+    /// Reproduce todas las canciones de una página de álbum o playlist: en orden, desde la
+    /// primera, o barajadas.
+    func playAll(in route: Route, shuffled: Bool)
+    /// Reproduce lo que representa una tarjeta (álbum, playlist o emisora) sin entrar en
+    /// ella. Solo se llama con tarjetas cuya `route` es de esos tipos.
+    func play(_ card: MediaCard)
+    /// Pone la canción en la cola justo después de la que suena.
+    func playNext(_ track: TrackRow, in route: Route)
+    /// Pone la canción al final de la cola.
+    func playLast(_ track: TrackRow, in route: Route)
+}
+
+// Una fuente sin reproductor solo tiene que implementar lo demás.
+extension PageSource {
+    public func playAll(in route: Route, shuffled: Bool) {}
+    public func play(_ card: MediaCard) {}
+    public func playNext(_ track: TrackRow, in route: Route) {}
+    public func playLast(_ track: TrackRow, in route: Route) {}
+}
+
+extension MediaCard {
+    /// Se puede reproducir sin entrar en ella.
+    var isPlayable: Bool {
+        switch route {
+        case .album, .playlist, .station: true
+        default: false
+        }
+    }
 }

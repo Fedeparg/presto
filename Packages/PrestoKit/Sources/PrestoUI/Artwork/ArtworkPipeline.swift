@@ -3,9 +3,10 @@ import Nuke
 
 /// Descarga, decodificación y caché de carátulas.
 ///
-/// En memoria solo se guardan las últimas imágenes decodificadas, con un tope en
-/// megabytes; en disco, los ficheros tal como llegan de la red. Descargar y decodificar
-/// ocurre siempre fuera del hilo principal.
+/// En disco se guardan los ficheros tal como llegan de la red; en memoria, las últimas
+/// imágenes, con un tope en megabytes. En macOS Nuke no las descomprime: lo hace CoreAnimation
+/// al pintarlas, en superficies YCbCr de 1,5 bytes por píxel. El tope cuenta 4 bytes por píxel,
+/// así que 20 MB son como mucho unos 7,5 MB reales.
 @MainActor
 public enum ArtworkPipeline {
     public struct Configuration: Sendable {
@@ -73,7 +74,7 @@ struct ArtworkRequest: Hashable {
         let target = ArtworkURL.PixelSize(width: Int((size.width * scale).rounded()), height: Int((size.height * scale).rounded()))
         var original: ArtworkURL.PixelSize?
         if let width = artwork.width, let height = artwork.height { original = .init(width: width, height: height) }
-        let pixels = ArtworkURL.pixelSize(covering: target, original: original)
+        let pixels = ArtworkURL.pixelSize(for: target, original: original, template: artwork.urlTemplate)
         guard let url = ArtworkURL.url(template: artwork.urlTemplate, size: pixels) else { return nil }
         self.url = url
         decodeSize = ArtworkURL.isResizable(artwork.urlTemplate) ? nil : target

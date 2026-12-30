@@ -1,0 +1,113 @@
+import Foundation
+
+/// Una entrada de la cola de reproducción.
+public struct QueueEntry: Identifiable, Hashable, Sendable {
+    /// Identificador de la entrada, único en toda la cola. No es el de la canción: la misma
+    /// canción puede estar dos veces. Una entrada lo conserva mientras exista, también al
+    /// moverla o cuando pasa de «a continuación» a sonar y de ahí al historial.
+    public var id: String
+    public var title: String
+    public var artist: String
+    public var album: String?
+    public var artwork: ArtworkSpec?
+    public var durationMs: Int?
+    public var isExplicit: Bool
+
+    public init(id: String, title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, durationMs: Int? = nil, isExplicit: Bool = false) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.artwork = artwork
+        self.durationMs = durationMs
+        self.isExplicit = isExplicit
+    }
+
+    /// Entrada para una canción de una página. En un álbum las canciones no traen carátula
+    /// propia: se puede dar la de la cabecera en `artwork`.
+    public init(id: String, track: TrackRow, artwork: ArtworkSpec? = nil) {
+        self.init(
+            id: id, title: track.title, artist: track.artist, album: track.album, artwork: track.artwork ?? artwork,
+            durationMs: track.durationMs, isExplicit: track.isExplicit
+        )
+    }
+}
+
+/// La cola tal como la pinta su panel.
+public struct PlaybackQueue: Hashable, Sendable {
+    /// Lo que ya ha sonado, de lo más antiguo a lo más reciente.
+    public private(set) var history: [QueueEntry]
+    /// Lo que suena. No sale en el panel, que solo lista lo anterior y lo siguiente.
+    public private(set) var current: QueueEntry?
+    /// Lo que sonará después, en orden de reproducción (ya barajado si está en aleatorio).
+    public private(set) var upcoming: [QueueEntry]
+    /// De dónde sale la cola, p. ej. el título del álbum. Se pinta como «De …» bajo el título del panel.
+    public var sourceTitle: String?
+
+    public init(history: [QueueEntry] = [], current: QueueEntry? = nil, upcoming: [QueueEntry] = [], sourceTitle: String? = nil) {
+        self.history = history
+        self.current = current
+        self.upcoming = upcoming
+        self.sourceTitle = sourceTitle
+    }
+
+    // Todas las operaciones devuelven si han cambiado algo. Una entrada que ya no está (la
+    // canción ha avanzado mientras el usuario hacía clic) no es un error: no pasa nada.
+
+    /// Quita una entrada de «a continuación».
+    @discardableResult
+    public mutating func remove(_ id: QueueEntry.ID) -> Bool {
+        guard let index = upcoming.firstIndex(where: { $0.id == id }) else { return false }
+        upcoming.remove(at: index)
+        return true
+    }
+
+    /// Mueve una entrada de «a continuación» justo delante de otra, o al final si `target` es `nil`.
+    @discardableResult
+    public mutating func move(_ id: QueueEntry.ID, before target: QueueEntry.ID?) -> Bool {
+        guard id != target, let from = upcoming.firstIndex(where: { $0.id == id }) else { return false }
+        var destination = upcoming.count
+        if let target {
+            guard let index = upcoming.firstIndex(where: { $0.id == target }) else { return false }
+            destination = index
+        }
+        // Al sacarla, lo que va detrás se adelanta un puesto.
+        if destination > from { destination -= 1 }
+        guard destination != from else { return false }
+        upcoming.insert(upcoming.remove(at: from), at: destination)
+        return true
+    }
+
+    @discardableResult
+    public mutating func clearUpcoming() -> Bool {
+        guard !upcoming.isEmpty else { return false }
+        upcoming = []
+        return true
+    }
+
+    /// Pone una entrada como actual. Si está más adelante, lo que se salta pasa al historial;
+    /// si está en el historial, lo que había después vuelve a «a continuación».
+    @discardableResult
+    public mutating func jump(to id: QueueEntry.ID) -> Bool {
+        if let index = upcoming.firstIndex(where: { $0.id == id }) {
+            if let current { history.append(current) }
+            history.append(contentsOf: upcoming[..<index])
+            current = upcoming[index]
+            upcoming.removeFirst(index + 1)
+            return true
+        }
+        if let index = history.firstIndex(where: { $0.id == id }) {
+            let replayed = history[(index + 1)...] + (current.map { [$0] } ?? [])
+            upcoming.insert(contentsOf: replayed, at: 0)
+            current = history[index]
+            history.removeSubrange(index...)
+            return true
+        }
+        return false
+    }
+
+    /// Añade entradas a «a continuación»: justo después de la actual o al final.
+    public mutating func insert(_ entries: [QueueEntry], next: Bool) {
+        upcoming.insert(contentsOf: entries, at: next ? 0 : upcoming.count)
+    }
+}

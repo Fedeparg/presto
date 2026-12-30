@@ -3,65 +3,70 @@ import SwiftUI
 /// Coloca la cápsula flotante sobre la página cuando hay algo cargado.
 struct PlayerBarOverlay: View {
     let player: PlayerBarModel
+    let root: RootModel
+    /// Ancho de la zona de contenido, incluido lo que tape el panel de la cola.
+    let width: CGFloat
+
+    static let maximumWidth: CGFloat = 700
+    /// Por debajo de este ancho la cápsula no cabe junto al panel y pasa por encima de él.
+    static let minimumWidth: CGFloat = 480
+    static let bottomMargin: CGFloat = 20
 
     var body: some View {
-        if let nowPlaying = player.nowPlaying {
-            PlayerBarView(nowPlaying: nowPlaying, actions: player.actions)
-                .frame(maxWidth: 700)
+        if player.summary.hasContent {
+            PlayerBarView(player: player, root: root)
+                .frame(maxWidth: Self.maximumWidth)
                 .padding(.horizontal, 24)
-                .padding(.bottom, 20)
+                .padding(.bottom, Self.bottomMargin)
+                .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: root.isQueueVisible))
         }
+    }
+
+    /// Con el panel abierto la cápsula se centra en lo que queda de página.
+    static func trailingInset(width: CGFloat, isQueueVisible: Bool) -> CGFloat {
+        isQueueVisible && width - QueuePanel.width >= minimumWidth ? QueuePanel.width : 0
     }
 }
 
 /// Cápsula del reproductor: transporte a la izquierda, canción en el centro, paneles a la derecha.
+///
+/// Cada parte recibe solo los valores que pinta: al pausar o saltar, las demás no se tocan.
 struct PlayerBarView: View {
-    let nowPlaying: NowPlaying
-    let actions: PlayerBarActions
+    let player: PlayerBarModel
+    let root: RootModel
 
     static let height: CGFloat = 52
 
     var body: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                button(.shuffle, "shuffle", size: 12, isOn: nowPlaying.isShuffled, isDimmed: true, action: actions.toggleShuffle)
-                button(.previous, "backward.fill", size: 16, action: actions.previous)
-                button(nowPlaying.isPlaying ? .pause : .play, nowPlaying.isPlaying ? "pause.fill" : "play.fill", size: 20, action: actions.togglePlayPause)
-                button(.next, "forward.fill", size: 16, action: actions.next)
-                button(.repeatMode, nowPlaying.repeatMode == .one ? "repeat.1" : "repeat", size: 12, isOn: nowPlaying.repeatMode != .off, isDimmed: true, action: actions.cycleRepeat)
+        let _ = BodyCount.add("PlayerBarView")
+        if let now = player.nowPlaying {
+            HStack(spacing: 12) {
+                TransportControls(player: player, isPlaying: now.isPlaying, isLive: now.isLive, isShuffled: now.isShuffled, repeatMode: now.repeatMode)
+                PlayingSong(
+                    player: player, root: root, title: now.title,
+                    subtitle: [now.artist, now.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "),
+                    artwork: now.artwork, isLoading: now.isLoading && now.isPlaying, isLive: now.isLive, clock: now.clock
+                )
+                PanelControls(player: player, root: root)
             }
-            song.padding(.leading, 12)
-            HStack(spacing: 6) {
-                button(.lyrics, "quote.bubble", size: 15, action: actions.showLyrics)
-                button(.queue, "list.bullet", size: 15, action: actions.showQueue)
-                button(.output, "airplay.audio", size: 15, action: actions.showOutput)
-                button(.volume, "speaker.wave.2.fill", size: 14, action: actions.showVolume)
-            }
-            .padding(.leading, 12)
+            .padding(.horizontal, 12)
+            .frame(height: Self.height)
+            .floatingGlass(.capsule)
+            .accessibilityElement(children: .contain)
         }
-        .padding(.horizontal, 12)
-        .frame(height: Self.height)
-        .floatingGlass(.capsule)
-        .accessibilityElement(children: .contain)
     }
+}
 
-    private var song: some View {
-        HStack(spacing: 8) {
-            ArtworkView(nowPlaying.artwork, side: 34, cornerRadius: 4)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: nowPlaying.title).font(.system(size: 12, weight: .semibold))
-                Text(verbatim: [nowPlaying.artist, nowPlaying.album].compactMap(\.self).joined(separator: " — ")).font(.system(size: 12))
-            }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            button(.more, "ellipsis", size: 14, action: actions.showMore)
-        }
-        .padding(.bottom, 2)
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .bottom) { PlaybackLine(nowPlaying: nowPlaying, seek: actions.seek) }
-    }
+/// Botón de la cápsula. Sin acción sale desactivado.
+struct PlayerButton: View {
+    let label: L10n
+    let symbol: String
+    let size: CGFloat
+    var isOn = false
+    var isDimmed = false
+    let action: PlayerBarActions.Action?
 
-    private func button(_ label: L10n, _ symbol: String, size: CGFloat, isOn: Bool = false, isDimmed: Bool = false, action: PlayerBarActions.Action?) -> some View {
+    var body: some View {
         Button { action?() } label: {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .medium))
@@ -73,47 +78,189 @@ struct PlayerBarView: View {
         .disabled(action == nil)
         .help(label.text)
         .accessibilityLabel(label.text)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
-/// Línea de progreso bajo el título. Se puede pulsar o arrastrar para saltar.
-private struct PlaybackLine: View {
-    let nowPlaying: NowPlaying
-    let seek: (@MainActor (Double) -> Void)?
-
-    @State private var dragged: Double?
-    @State private var isHovering = false
+private struct TransportControls: View {
+    let player: PlayerBarModel
+    let isPlaying: Bool
+    let isLive: Bool
+    let isShuffled: Bool
+    let repeatMode: NowPlaying.RepeatMode
 
     var body: some View {
-        // Dos refrescos por segundo bastan: la línea avanza menos de un píxel en cada uno.
-        TimelineView(.animation(minimumInterval: 0.5, paused: !nowPlaying.isPlaying || nowPlaying.duration == nil)) { context in
-            let progress = dragged ?? nowPlaying.progress(at: nowPlaying.isPlaying ? context.date : nowPlaying.positionDate)
-            GeometryReader { proxy in
-                let thickness: CGFloat = isHovering && seek != nil ? 5 : 2.5
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.primary.opacity(0.2))
-                    Capsule().fill(.primary.opacity(0.85)).frame(width: proxy.size.width * progress)
-                }
-                .frame(height: thickness)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .contentShape(Rectangle())
-                .gesture(drag(width: proxy.size.width), isEnabled: seek != nil && nowPlaying.duration != nil)
-            }
-            .accessibilityElement()
-            .accessibilityLabel(L10n.playbackPosition.text)
-            .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
+        let _ = BodyCount.add("TransportControls")
+        let actions = player.actions
+        HStack(spacing: 4) {
+            PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, action: isLive ? nil : actions.toggleShuffle)
+            PlayerButton(label: .previous, symbol: "backward.fill", size: 16, action: player.canGoPrevious ? player.previous : nil)
+            PlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
+            PlayerButton(label: .next, symbol: "forward.fill", size: 16, action: player.canGoNext ? player.next : nil)
+            PlayerButton(label: .repeatMode, symbol: repeatMode == .one ? "repeat.1" : "repeat", size: 12, isOn: repeatMode != .off, isDimmed: true, action: isLive ? nil : actions.cycleRepeat)
         }
-        .frame(height: 10)
-        .padding(.bottom, 4)
-        .onHover { isHovering = $0 }
+    }
+}
+
+private struct PanelControls: View {
+    let player: PlayerBarModel
+    let root: RootModel
+
+    var body: some View {
+        let _ = BodyCount.add("PanelControls")
+        let actions = player.actions
+        HStack(spacing: 6) {
+            PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, action: actions.showLyrics)
+            PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, action: root.toggleQueue)
+            PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: actions.showOutput)
+            VolumeControl(player: player, root: root)
+        }
+    }
+}
+
+/// Carátula, títulos y línea de progreso. Con el ratón sobre la línea, o al arrastrarla,
+/// los tiempos ocupan el sitio del artista.
+private struct PlayingSong: View {
+    let player: PlayerBarModel
+    let root: RootModel
+    let title: String
+    let subtitle: String
+    let artwork: ArtworkSpec?
+    let isLoading: Bool
+    let isLive: Bool
+    let clock: PlaybackClock
+
+    /// Parte de la canción bajo el ratón mientras se arrastra.
+    @State private var dragged: Double?
+    @State private var isHoveringLine = false
+
+    var body: some View {
+        let _ = BodyCount.add("PlayingSong")
+        let canSeek = player.actions.seek != nil && clock.duration != nil
+        HStack(spacing: 8) {
+            ArtworkView(artwork, side: 34, cornerRadius: 4)
+                .overlay { if isLoading { LoadingVeil() } }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: title).font(.system(size: 12, weight: .semibold))
+                if clock.duration != nil, dragged != nil || isHoveringLine {
+                    PlaybackTimes(clock: clock, dragged: dragged, isVisible: root.isWindowVisible)
+                } else {
+                    Text(verbatim: subtitle).font(.system(size: 12))
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if isLive { LiveBadge() }
+            PlayerButton(label: .more, symbol: "ellipsis", size: 14, action: player.actions.showMore)
+        }
+        .padding(.bottom, 2)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if !isLive {
+                PlaybackLine(clock: clock, dragged: dragged, isThick: canSeek && (isHoveringLine || dragged != nil), isVisible: root.isWindowVisible)
+                    .overlay { if canSeek { scrubber } }
+                    .onHover { isHoveringLine = $0 }
+                    .accessibilityElement()
+                    .accessibilityLabel(L10n.playbackPosition.text)
+                    .accessibilityValue(clock.labels(at: .now)?.elapsed ?? "")
+                    .accessibilityAdjustableAction { direction in
+                        guard canSeek else { return }
+                        player.seek(to: clock.progress(at: .now) + (direction == .increment ? 0.05 : -0.05))
+                    }
+            }
+        }
     }
 
-    private func drag(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { dragged = min(max($0.location.x / max(width, 1), 0), 1) }
-            .onEnded { _ in
-                if let dragged { seek?(dragged) }
-                dragged = nil
+    /// Zona que se pulsa o se arrastra. El salto se envía al soltar.
+    private var scrubber: some View {
+        GeometryReader { proxy in
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { dragged = min(max($0.location.x / max(proxy.size.width, 1), 0), 1) }
+                        .onEnded { _ in
+                            if let dragged { player.seek(to: dragged) }
+                            dragged = nil
+                        }
+                )
+        }
+    }
+}
+
+/// Se ha pedido reproducir y aún no suena. El velo oscuro sale en el mismo fotograma; el
+/// indicador que gira, solo si la espera se nota, para que no parpadee en cada canción.
+private struct LoadingVeil: View {
+    @State private var isSlow = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.black.opacity(0.45))
+            .overlay {
+                if isSlow { ProgressView().controlSize(.small).environment(\.colorScheme, .dark) }
             }
+            .task {
+                try? await Task.sleep(for: .milliseconds(250))
+                if !Task.isCancelled { isSlow = true }
+            }
+            .accessibilityLabel(L10n.loading.text)
+    }
+}
+
+private struct LiveBadge: View {
+    var body: some View {
+        Text(verbatim: L10n.live.text)
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .overlay { Capsule().strokeBorder(.secondary, lineWidth: 1) }
+            .fixedSize()
+    }
+}
+
+/// Tiempo transcurrido y restante. Se repinta una vez por segundo.
+private struct PlaybackTimes: View {
+    let clock: PlaybackClock
+    let dragged: Double?
+    let isVisible: Bool
+
+    var body: some View {
+        TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: isVisible && dragged == nil)) { context in
+            // Al parar el reloj la última fecha puede ser antigua: con él parado da igual cuál sea.
+            if let labels = clock.labels(at: max(context.date, clock.date), fraction: dragged) {
+                HStack {
+                    Text(verbatim: labels.elapsed)
+                    Spacer()
+                    Text(verbatim: labels.remaining)
+                }
+            }
+        }
+        .font(.system(size: 12).monospacedDigit())
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Línea de progreso. Es lo único de la barra que se repinta mientras suena, dos veces por
+/// segundo: en cada una avanza menos de dos píxeles.
+private struct PlaybackLine: View {
+    let clock: PlaybackClock
+    let dragged: Double?
+    let isThick: Bool
+    let isVisible: Bool
+
+    var body: some View {
+        TimelineView(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible && dragged == nil)) { context in
+            let _ = BodyCount.add("PlaybackLine")
+            // Escalar en vez de cambiar el ancho evita recalcular la disposición.
+            Rectangle().fill(.primary.opacity(0.85))
+                .scaleEffect(x: dragged ?? clock.progress(at: max(context.date, clock.date)), anchor: .leading)
+        }
+        .background(.primary.opacity(0.2))
+        .clipShape(.capsule)
+        .frame(height: isThick ? 5 : 2.5)
+        .frame(height: 12, alignment: .bottom)
+        .padding(.bottom, 4)
+        .contentShape(Rectangle())
     }
 }

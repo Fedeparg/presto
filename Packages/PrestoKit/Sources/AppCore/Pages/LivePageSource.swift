@@ -14,6 +14,10 @@ public final class LivePageSource: PageSource {
     private var recency: [Route] = []
     /// Páginas que se conservan montadas en memoria para volver a ellas sin leer el disco.
     private let capacity: Int
+    /// Quien reproduce. Sin él, pulsar una canción no hace nada.
+    var player: PlayerCoordinator?
+    /// Tarjeta pulsada cuyas canciones se están pidiendo. Otra orden de reproducir la cancela.
+    private var cardTask: Task<Void, Never>?
 
     init(access: APIAccess, cache: ResponseCache, capacity: Int = 24, recipes: @escaping (Route) -> any PageRecipe<PageContent> = Recipes.recipe(for:)) {
         self.access = access
@@ -58,9 +62,45 @@ public final class LivePageSource: PageSource {
         return stream
     }
 
+    // MARK: Reproducir
+
     public func play(_ track: TrackRow, in route: Route) {
-        // La reproducción llega en la fase 2.
-        Metrics.event("player.requested", route.name)
+        cardTask?.cancel()
+        // La página pulsada está montada: su contenido sale de memoria, sin leer el disco.
+        player?.play(track, in: cachedState(for: route)?.content, routeName: route.name)
+    }
+
+    public func playAll(in route: Route, shuffled: Bool) {
+        cardTask?.cancel()
+        player?.playAll(in: cachedState(for: route)?.content, shuffled: shuffled, routeName: route.name)
+    }
+
+    public func playNext(_ track: TrackRow, in route: Route) {
+        player?.enqueue(track, in: cachedState(for: route)?.content, next: true)
+    }
+
+    public func playLast(_ track: TrackRow, in route: Route) {
+        player?.enqueue(track, in: cachedState(for: route)?.content, next: false)
+    }
+
+    /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.
+    public func play(_ card: MediaCard) {
+        guard let player, let route = card.route else { return }
+        cardTask?.cancel()
+        if case .station = route { return player.playStation(card) }
+        // Si la página ya está guardada, suena en el acto.
+        if player.playAll(in: cachedState(for: route)?.content, shuffled: false, routeName: route.name) { return }
+        player.showLoading(card)
+        cardTask = Task { [weak self] in
+            guard let self else { return }
+            for await state in self.states(for: route) {
+                if Task.isCancelled { return }
+                if player.playAll(in: state.content, shuffled: false, routeName: route.name) { return }
+                // Ha llegado la página y no tiene nada reproducible, o ha fallado sin nada guardado.
+                if state.errorMessage != nil || (state.content != nil && !state.isRefreshing) { break }
+            }
+            if !Task.isCancelled { player.cancelLoading() }
+        }
     }
 
     /// Número de páginas montadas en memoria.
