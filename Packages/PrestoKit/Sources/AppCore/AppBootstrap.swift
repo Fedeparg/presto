@@ -16,12 +16,23 @@ public enum AppBootstrap {
         #if !DEBUG
         CompactMalloc.relaunchIfNeeded()
         #endif
+        // Antes de que nadie lea un ajuste.
+        #if PRESTO_PUBLICA
+        discardArgumentDefaults()
+        #endif
         state.set(\.started, to: Date())
         // Con PRESTO_PROFILE, el muestreador cubre también el arranque.
         MainThreadProfiler.startIfRequested()
         launchInterval = Metrics.begin("launch.profile")
         Metrics.record(name: "launch.process", detail: "desde que nace el proceso hasta el código de la app", milliseconds: millisecondsSinceProcessStart())
         _ = AppEnvironment.shared
+    }
+
+    /// `open Presto.app --args -library.editing NO` llega a `UserDefaults` como un ajuste más, por delante del que
+    /// guardó el usuario: volvería a encender la edición que había apagado, o a abrir la sesión que había cerrado.
+    /// `removeVolatileDomain` no hace nada con este dominio: hay que dejarlo vacío.
+    static func discardArgumentDefaults() {
+        UserDefaults.standard.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
     }
 
     /// Espera a la primera página pintada con contenido real y apunta cuánto ha tardado desde

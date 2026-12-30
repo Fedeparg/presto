@@ -56,6 +56,40 @@ struct TestVariablesInCodeTests {
     }
 }
 
+/// Los argumentos con los que se abre la app entran en `UserDefaults` por delante de lo guardado. Las claves son
+/// inventadas: el dominio de argumentos es de todo el proceso y lo comparten las demás pruebas.
+@MainActor
+@Suite("Ajustes puestos al abrir la app")
+struct LaunchArgumentTests {
+    @Test func theyStopCountingOnceDiscarded() throws {
+        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let key = name + ".ajuste", domain = UserDefaults.argumentDomain
+        let before = UserDefaults.standard.volatileDomain(forName: domain)
+        defer {
+            UserDefaults.standard.setVolatileDomain(before, forName: domain)
+            defaults.removePersistentDomain(forName: name)
+        }
+        // El usuario lo apagó, y otro abre la app con «--args -ajuste NO»: llega un texto, y la lectura lo da por encendido.
+        defaults.set(false, forKey: key)
+        UserDefaults.standard.setVolatileDomain(before.merging([key: "NO"]) { $1 }, forName: domain)
+        #expect(SwitchSetting(key: key, defaults: defaults).isOn, "así es como se colaba")
+
+        AppBootstrap.discardArgumentDefaults()
+        #expect(!SwitchSetting(key: key, defaults: defaults).isOn)
+    }
+
+    /// Arrancar la app en una prueba abriría los datos de verdad: se mira en el código que se descartan al publicar
+    /// y antes de crear nada que lea un ajuste.
+    @Test func thePublishedAppDiscardsThemFirst() throws {
+        let package = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: package.appending(path: "Sources/AppCore/AppBootstrap.swift"), encoding: .utf8)
+        let start = try #require(source.range(of: "public static func start() {"))
+        let call = try #require(source.range(of: "#if PRESTO_PUBLICA\n        discardArgumentDefaults()\n        #endif", range: start.upperBound..<source.endIndex))
+        let environment = try #require(source.range(of: "AppEnvironment.shared", range: start.upperBound..<source.endIndex))
+        #expect(call.upperBound < environment.lowerBound)
+    }
+}
+
 #if PRESTO_PUBLICA
 /// Todo lo que un proceso cualquiera podría pedir al abrir la app, a la vez.
 private let hostile = [
