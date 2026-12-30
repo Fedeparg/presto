@@ -1,0 +1,52 @@
+import Foundation
+import Testing
+@testable import AppCore
+@testable import PrestoUI
+
+/// Los textos de los dos módulos, leídos de sus ficheros.
+@Suite("Nombres y claves de los textos")
+struct LocalizationTests {
+    private static let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources")
+
+    private func texts(_ module: String, _ language: String) throws -> [String: String] {
+        let file = Self.sources.appending(path: "\(module)/Resources/\(language).lproj/Localizable.strings")
+        return try #require(try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: String])
+    }
+
+    private func code(of module: String) throws -> String {
+        let files = FileManager.default.enumerator(at: Self.sources.appending(path: module), includingPropertiesForKeys: nil)
+        return try (files?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "swift" }.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+    }
+
+    /// La barra lateral pone sus nombres y AppCore, el título de cada página: el mismo sitio se llama igual.
+    @Test(arguments: ["en", "es"]) func cadaSecciónSeLlamaIgualEnLaBarraYEnSuPágina(_ language: String) throws {
+        let sidebar = try texts("PrestoUI", language), pages = try texts("AppCore", language)
+        for (section, page) in [
+            (L10n.search, "page.search"), (.home, "page.home"), (.browse, "page.browse"), (.radio, "page.radio"), (.recentlyAdded, "page.recentlyAdded"),
+            (.artists, "page.artists"), (.albums, "page.albums"), (.songs, "page.songs"), (.allPlaylists, "page.allPlaylists"), (.musicVideos, "page.musicVideos"),
+            (.madeForYou, "page.madeForYou"), (.pins, "page.pins"),
+        ] {
+            #expect(sidebar[section.rawValue] == pages[page] && pages[page] != nil, "\(page)")
+        }
+        #expect(pages["page.musicVideos"] == pages["search.music-videos"])
+    }
+
+    /// Como los llama Música, también en singular.
+    @Test func losVídeosMusicalesSeLlamanComoEnMúsica() throws {
+        #expect(try texts("AppCore", "es")["kind.musicVideo"] == "Vídeo musical" && texts("AppCore", "en")["kind.musicVideo"] == "Music Video")
+        for module in ["AppCore", "PrestoUI"] {
+            for (key, text) in try texts(module, "es") { #expect(!text.localizedCaseInsensitiveContains("videoclip"), "\(key)") }
+        }
+    }
+
+    @Test func noSobraNiFaltaNingunaClave() throws {
+        for module in ["AppCore", "PrestoUI"] { #expect(try Set(texts(module, "es").keys) == Set(texts(module, "en").keys)) }
+        #expect(try Set(texts("PrestoUI", "es").keys) == Set(L10n.allCases.map(\.rawValue)))
+        let code = try code(of: "AppCore")
+        for key in try texts("AppCore", "es").keys {
+            // Las que llevan número terminan en `.one` y `.other`; las de los resultados se forman con el tipo.
+            let name = key.replacing(/\.(one|other)$/, with: "")
+            #expect(code.contains("\"\(name)\"") || (key.hasPrefix("search.") && code.contains("\"search.\" + ")), "\(key) no se usa")
+        }
+    }
+}

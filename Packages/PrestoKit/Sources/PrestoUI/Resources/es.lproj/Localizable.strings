@@ -3,13 +3,13 @@
 "section.browse" = "Novedades";
 "section.radio" = "Radio";
 "section.library" = "Biblioteca";
-"section.recentlyAdded" = "Añadidos recientemente";
+"section.recentlyAdded" = "Añadido recientemente";
 "section.artists" = "Artistas";
 "section.albums" = "Álbumes";
 "section.songs" = "Canciones";
 "section.playlists" = "Playlists";
 "section.allPlaylists" = "Todas las playlists";
-"section.musicVideos" = "Videoclips";
+"section.musicVideos" = "Vídeos musicales";
 "account.unnamed" = "Cuenta";
 "account.opensSettings" = "Abre los ajustes";
 "section.madeForYou" = "Hecho para ti";
