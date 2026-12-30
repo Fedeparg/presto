@@ -194,6 +194,7 @@ Rama `trabajo/fase-8-remates`, desde `342b021`. Con esto quedan cerrados, de «P
 | Parecía que la cuenta tapaba la última fila de la barra lateral | No la tapaba. Lo vigilan una prueba y el autotest | `7c2fee2` |
 | `PlayerBarOverlay.trailingInset` siempre valía cero | Fuera, con su prueba | `ca699e0` |
 | El doble clic que reproduce, el selector de dónde se busca, Escape en la letra a pantalla completa y el avance del relleno solo los miraba el autotest | Una prueba de cada uno en `RequestedBehaviorTests` | `0c081a9` |
+| Una medida que empezaba en un hilo y acababa en otro con la misma dirección podía cerrar la app: restaba dos relojes que no eran del mismo hilo | El hilo se reconoce por su número, que no se repite, y si el reloj de llegada va por detrás no hay dato. Repasado el resto de `Sources/Metrics` | `4f9e374` |
 
 ### Pruebas que dependían de lo cargado que estuviera el Mac
 
@@ -201,6 +202,7 @@ Rama `trabajo/fase-8-remates`, desde `342b021`. Con esto quedan cerrados, de «P
 - **Las esperas de `AppCoreTests`** cuentan vueltas y no segundos. Cada una pasa por la cola menos urgente, porque la sincronización va con poca prioridad.
 - **Las lecturas de la biblioteca** se vigilan por sus consultas y sus instrucciones de SQLite, que salen siempre iguales. El tope de 60 ms solo se mira con `PRESTO_MEASURE=1`.
 - **El relleno de la letra** falla sin tumbar el proceso.
+- **Las pruebas que miran un elemento por su posición** en lo que devuelve la app comprueban antes cuántos hay. Si faltan, falla esa prueba y las demás siguen.
 - **Las capturas que compara el autotest** se repiten si el sistema las da a menos resolución.
 - **«Cada tecla enseña la biblioteca enseguida»** mantiene sus 16 ms. Al lado se mide un trabajo fijo, y si el exceso se explica por lo despacio que va el Mac sale «sin comprobar».
 
@@ -208,8 +210,6 @@ Lo que sale «sin comprobar» no cuenta como fallo ni como acierto: el autotest 
 
 ### Visto y sin arreglar
 
-- **`Metrics.Interval.end` puede cerrar la app.** Resta dos relojes de procesador si el hilo que acaba tiene la misma dirección que el que empezó, pero esa dirección se reutiliza: si el hilo es otro más nuevo, la resta sale negativa y desborda. Pasó una vez con las pruebas de `AppCoreTests` muy frenadas, al acabar `library.sync`. Bastaría con no dar el dato cuando el reloj va por detrás (`Metrics/Metrics.swift`).
-- **`theNextLaunchPaintsThemWithoutTheNetwork`** (`SidebarSectionTests.swift`) mira `cards[3]` sin comprobar cuántas hay, y si no han llegado tumba el proceso.
 - **Otras esperas de cinco segundos** en `VideoCoordinatorTests` y `LivePagePlaybackTests`, y la espera fija de `theLatePinsPageOfThePreviousAccountIsNotSaved`, fallan con el Mac frenado unas diez veces. En una pasada normal no se ha visto.
 - **A 760 con la cola abierta y al 200 %**, los títulos se parten a media palabra: «Busc-ar», «Recomenda-ciones».
 - **Con la pantalla bloqueada**, la parte `pages` del autotest falla en cuatro comprobaciones, igual que antes de esta rama: el sistema no avanza las animaciones.
