@@ -94,3 +94,17 @@ Tampoco hay selección múltiple: las listas solo eligen una canción.
 - «…» sale con el ratón encima o con la fila elegida, en un hueco reservado: la duración no se mueve. Al pasar el ratón se repinta esa fila y ninguna más, y el menú no se prepara hasta que se abre.
 - Va fuera del elemento de accesibilidad de la fila. Para VoiceOver la fila sigue siendo un elemento y «…», otro, un botón de menú llamado «Más».
 - El artista y el álbum son enlaces solo en la fila señalada o elegida: se subrayan con el ratón encima y no eligen la fila ni la reproducen. VoiceOver los tiene como acciones de la fila.
+
+## Pruebas
+
+- `swift test --no-parallel`: 856 pruebas, todas pasan. Nuevas: `ArtistHighlightsTests`, `LibraryMenuCommandTests`, `MusicLinksTests`, `DetailHeaderLayoutTests` y casos en `PageRequestTests` y `DisplayMapperTests`.
+- Autotest de páginas en segundo plano: 74 comprobaciones, ningún fallo. `PRESTO_SELFTEST_ONLY=menu` pasa solo el menú y los enlaces.
+- Con la app delante, en oscuro y desde un `.app`: «…» y el clic derecho abren el mismo menú, con símbolo en todas las órdenes, y abrirlo no reproduce, ni elige la fila, ni da ninguna orden. Los clics son sintéticos.
+
+## Sin comprobar
+
+- El menú abierto en claro, y el de una canción no disponible abierto de verdad (lo que ofrece sí se prueba). En esa pasada fallaron tres comprobaciones que dependen de poner el ratón sobre una segunda fila después de cerrar un menú; en segundo plano pasan. Puede ser el ratón de verdad, que estaba sobre la ventana, pero no está demostrado.
+- «Copiar enlace» y «Compartir…» no se han pulsado: el primero cambiaría el portapapeles.
+- Los menús y los enlaces contra Apple. Las peticiones se han hecho al catálogo público y con un servidor de mentira.
+- El botón del artista y su emisora con la cuenta real: la reproducción estaba parada.
+- VoiceOver, Control por voz y el acceso total por teclado de verdad. Se sabe qué reciben.
