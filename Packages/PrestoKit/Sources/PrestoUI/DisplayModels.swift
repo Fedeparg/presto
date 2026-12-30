@@ -255,10 +255,12 @@ public struct SidebarAccount: Hashable, Sendable {
 public struct SidebarContents: Hashable, Sendable {
     public var playlists: [SidebarPlaylist]
     public var pins: [SidebarPin]
+    public var account: SidebarAccount?
 
-    public init(playlists: [SidebarPlaylist] = [], pins: [SidebarPin] = []) {
+    public init(playlists: [SidebarPlaylist] = [], pins: [SidebarPin] = [], account: SidebarAccount? = nil) {
         self.playlists = playlists
         self.pins = pins
+        self.account = account
     }
 }
 

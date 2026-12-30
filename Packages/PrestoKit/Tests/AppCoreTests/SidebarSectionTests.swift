@@ -246,8 +246,8 @@ final class SidebarServer: Sendable {
         #expect(await eventually { (try? store.responses.response(forKey: Self.key)) != nil })
 
         let relaunched = server.source(store)
-        let saved = await collect(relaunched.sidebarAccount()) { _ in true }
-        #expect(saved.first == account)
+        // Está desde el primer fotograma, sin red.
+        #expect(relaunched.cachedSidebar().account == account)
         relaunched.refreshSidebar()
         try await Task.sleep(for: .milliseconds(100))
         #expect(server.stub.count(path: "/v1/me/social/profile") == 1)

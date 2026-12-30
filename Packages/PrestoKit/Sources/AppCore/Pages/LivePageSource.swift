@@ -60,7 +60,7 @@ public final class LivePageSource: PageSource {
     }
 
     public func cachedSidebar() -> SidebarContents {
-        SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [])
+        SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? nil)
     }
 
     public func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {

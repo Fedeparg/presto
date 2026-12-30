@@ -7,6 +7,7 @@ private final class FakeSidebar: PageSource {
     var contents = SidebarContents()
     let playlists = AsyncStream<[SidebarPlaylist]>.makeStream()
     let pins = AsyncStream<[SidebarPin]>.makeStream()
+    let account = AsyncStream<SidebarAccount?>.makeStream()
 
     func cachedState(for route: Route) -> PageState? { nil }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
@@ -14,6 +15,7 @@ private final class FakeSidebar: PageSource {
     func cachedSidebar() -> SidebarContents { contents }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlists.stream }
     func sidebarPins() -> AsyncStream<[SidebarPin]> { pins.stream }
+    func sidebarAccount() -> AsyncStream<SidebarAccount?> { account.stream }
     func play(_ track: TrackRow, in route: Route) {}
 }
 
@@ -65,8 +67,9 @@ struct SidebarTests {
         defer { following.cancel() }
         source.playlists.continuation.yield([SidebarPlaylist(id: "p.1", name: "Una")])
         source.pins.continuation.yield([Self.pin])
-        for _ in 0..<400 where root.sidebar.pins.isEmpty || root.sidebar.playlists.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
-        #expect(root.sidebar == SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una")], pins: [Self.pin]))
+        source.account.continuation.yield(SidebarAccount(name: "Ana López"))
+        for _ in 0..<400 where root.sidebar.pins.isEmpty || root.sidebar.playlists.isEmpty || root.sidebar.account == nil { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.sidebar == SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una")], pins: [Self.pin], account: SidebarAccount(name: "Ana López")))
         source.pins.continuation.yield([])
         for _ in 0..<400 where !root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
         #expect(root.sidebar.pins.isEmpty && root.sidebar.playlists.count == 1)

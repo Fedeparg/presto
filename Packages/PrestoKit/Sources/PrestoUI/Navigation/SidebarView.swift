@@ -35,7 +35,6 @@ struct SidebarView: View {
         // Como en Música: fija abajo, con las filas pasando por detrás.
         .safeAreaBar(edge: .bottom) { SidebarAccountRow(root: root) }
         .task { await root.followSidebar() }
-        .task { await root.followAccount() }
     }
 
     private var selection: Binding<SidebarItem?> {
@@ -135,7 +134,7 @@ private struct SidebarAccountRow: View {
 
     var body: some View {
         ZStack {
-            if let account = root.account {
+            if let account = root.sidebar.account {
                 HStack(spacing: 6) {
                     avatar(account)
                     Text(verbatim: account.name).fontWeight(.semibold).lineLimit(1)
@@ -147,7 +146,7 @@ private struct SidebarAccountRow: View {
                 .transition(.opacity)
             }
         }
-        .animation(.smooth, value: root.account)
+        .animation(.smooth, value: root.sidebar.account)
     }
 
     @ViewBuilder private func avatar(_ account: SidebarAccount) -> some View {
