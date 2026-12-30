@@ -12,7 +12,7 @@ import Store
 final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     private let name: String
     private let recipe: Recipe
-    /// Lo que se enseña cuando ya no se sabe nada, al cambiar de cuenta.
+    /// Lo que se enseña cuando no se sabe nada: al cambiar de cuenta, o si Apple no responde.
     private let empty: Recipe.Output
     private let access: APIAccess
     private let cache: ResponseCache
@@ -20,18 +20,23 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     private var savedAt: Date?
     private var isCacheRead = false
     private var download: Task<Void, Never>?
+    /// Fallos seguidos y cuándo se puede volver a pedir.
+    private var failures = 0
+    private var retryAt: Date?
+    private let now: () -> Date
     private var subscribers: [Int: AsyncStream<Recipe.Output>.Continuation] = [:]
     private var nextSubscriber = 0
 
     /// Avisa de cada valor nuevo que llega de la red.
     var onChange: (() -> Void)?
 
-    init(name: String, recipe: Recipe, empty: Recipe.Output, access: APIAccess, cache: ResponseCache) {
+    init(name: String, recipe: Recipe, empty: Recipe.Output, access: APIAccess, cache: ResponseCache, now: @escaping () -> Date = { Date() }) {
         self.name = name
         self.recipe = recipe
         self.empty = empty
         self.access = access
         self.cache = cache
+        self.now = now
     }
 
     /// Lo último que se sabe. No toca la red.
@@ -40,7 +45,7 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
             isCacheRead = true
             if let hit = RecipeRunner.cached(recipe, context: context, cache: cache), hit.isComplete {
                 value = hit.output
-                savedAt = Date(timeIntervalSinceNow: -hit.age)
+                savedAt = now().addingTimeInterval(-hit.age)
             }
         }
         return value
@@ -59,24 +64,29 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
         return stream
     }
 
-    /// Lo pide a Apple si lo que hay ha caducado. Si falla, se sigue viendo lo guardado.
+    /// Lo pide a Apple si lo que hay ha caducado. Si falla, se sigue viendo lo guardado y no se insiste
+    /// en cada vuelta: se espera cada vez más.
     func refresh(force: Bool = false) {
         _ = current()
-        guard download == nil, force || isStale else { return }
+        guard download == nil, force || (isStale && retryAt.map { now() >= $0 } != false) else { return }
         download = Task { [weak self, name, recipe, access, cache] in
             let interval = Metrics.begin("sidebar.detail", name)
             var output: Recipe.Output?
+            var failure: (any Error)?
+            var wasAsked = false
             do {
                 let ready = try await access.ready()
+                wasAsked = true
                 output = try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache)
                 interval.end("ok")
             } catch {
+                failure = error
                 interval.end("error")
             }
             // Cancelada: ya es de otra cuenta.
             guard let self, !Task.isCancelled else { return }
             download = nil
-            if let output { receive(output) }
+            if let output { receive(output) } else { failed(failure, wasAsked: wasAsked) }
         }
     }
 
@@ -86,17 +96,40 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
         download = nil
         value = nil
         savedAt = nil
+        (failures, retryAt) = (0, nil)
         isCacheRead = false
         subscribers.values.forEach { $0.yield(empty) }
     }
 
     private var isStale: Bool {
         guard let savedAt else { return true }
-        return Date().timeIntervalSince(savedAt) > Double(recipe.freshness.components.seconds)
+        return now().timeIntervalSince(savedAt) > Double(recipe.freshness.components.seconds)
+    }
+
+    /// Un cuarto de hora, una hora, cuatro… y como mucho lo que tarda en caducar: lo que cambia a
+    /// menudo, como los fijados, no puede quedarse un día sin pedir.
+    func wait(afterFailures failures: Int) -> TimeInterval {
+        min(900 * pow(4, Double(max(failures, 1) - 1)), max(900, Double(recipe.freshness.components.seconds)))
+    }
+
+    /// - Parameter wasAsked: `false` si no hay sesión y no se ha llegado a pedir.
+    private func failed(_ error: (any Error)?, wasAsked: Bool) {
+        // Sin sesión o sin conexión, Apple no ha dicho que no: se pide en cuanto se pueda.
+        if wasAsked, !Self.isOffline(error) {
+            failures += 1
+            retryAt = now().addingTimeInterval(wait(afterFailures: failures))
+        }
+        if value == nil { subscribers.values.forEach { $0.yield(empty) } }
+    }
+
+    private static func isOffline(_ error: (any Error)?) -> Bool {
+        guard case .transport(let failure)? = error as? MusicAPIError else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff].contains(failure.code)
     }
 
     private func receive(_ output: Recipe.Output) {
-        savedAt = Date()
+        savedAt = now()
+        (failures, retryAt) = (0, nil)
         isCacheRead = true
         guard output != value else { return }
         value = output

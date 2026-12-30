@@ -14,7 +14,7 @@ public final class LivePageSource: PageSource {
     private let library: LibraryService
     private let sidebar: SidebarFeed
     private let pins: SidebarDetail<ListRecipe<Resource, [SidebarPin]>>
-    private let account: SidebarDetail<ListRecipe<SocialProfile, SidebarAccount?>>
+    private let account: SidebarDetail<ListRecipe<SocialProfile, SidebarAccount>>
     private let recipes: (Route) -> any PageRecipe<PageContent>
     private var loaders: [Route: any RouteLoading] = [:]
     /// Rutas por orden de uso, la más reciente al final.
@@ -38,7 +38,7 @@ public final class LivePageSource: PageSource {
         self.library = library
         sidebar = SidebarFeed(access: access, cache: cache, library: library)
         pins = SidebarDetail(name: "pins", recipe: Recipes.pins, empty: [], access: access, cache: cache)
-        account = SidebarDetail(name: "account", recipe: Recipes.account, empty: nil, access: access, cache: cache)
+        account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: cache)
         self.capacity = capacity
         self.recipes = recipes
         access.onContextChange = { [weak self] in self?.reset() }
@@ -60,7 +60,7 @@ public final class LivePageSource: PageSource {
     }
 
     public func cachedSidebar() -> SidebarContents {
-        SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? nil)
+        SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? (hasSession ? .unnamed : nil))
     }
 
     public func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {
@@ -72,8 +72,18 @@ public final class LivePageSource: PageSource {
     }
 
     public func sidebarAccount() -> AsyncStream<SidebarAccount?> {
-        account.subscribe()
+        let accounts = account.subscribe()
+        return AsyncStream { continuation in
+            let task = Task { [weak self] in
+                for await account in accounts { continuation.yield(account != .unnamed || self?.hasSession == true ? account : nil) }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
+
+    /// Se sabe la tienda de la cuenta, de este arranque o de otro: Apple solo la da con la sesión abierta.
+    private var hasSession: Bool { access.context != nil }
 
     /// Pone al día lo de la barra lateral que no trae la sincronización.
     func refreshSidebar() {

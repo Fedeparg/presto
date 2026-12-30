@@ -103,9 +103,9 @@ enum Recipes {
     /// Lo fijado, para la barra lateral. Es la misma respuesta que la de su página.
     static let pins = ListRecipe<Resource, [SidebarPin]>(first: .libraryPins, freshness: libraryFreshness) { $0.compactMap(DisplayMapper.pin) }
 
-    /// La cuenta, al pie de la barra lateral. `nil` si el perfil no tiene nombre.
-    static let account = ListRecipe<SocialProfile, SidebarAccount?>(first: .socialProfile, freshness: accountFreshness) { profiles in
-        profiles.first.flatMap { $0.name.isEmpty ? nil : SidebarAccount(name: $0.name, artwork: DisplayMapper.artwork($0.artwork)) }
+    /// La cuenta, al pie de la barra lateral. Hay perfiles sin nombre.
+    static let account = ListRecipe<SocialProfile, SidebarAccount>(first: .socialProfile, freshness: accountFreshness) { profiles in
+        SidebarAccount(name: profiles.first?.name ?? "", artwork: DisplayMapper.artwork(profiles.first?.artwork))
     }
 
     private static func recipe(for source: ShelfSource, title: String) -> any PageRecipe<PageContent> {
