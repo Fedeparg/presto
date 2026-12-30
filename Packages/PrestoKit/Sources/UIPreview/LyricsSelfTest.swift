@@ -206,6 +206,12 @@ enum LyricsSelfTest {
         print("  abrir la pantalla completa, hasta la letra pintada: \(format(times("lyrics.paint").last ?? -1)) ms")
         print("  memoria a pantalla completa: \(format(closed)) → \(format(MemoryProbe.footprintMB())) MB")
         SelfTest.shot("pantalla-completa")
+        // Pulsar la línea de progreso a un cuarto: un solo salto, al soltar.
+        let seeks = player.log.filter { $0.hasPrefix("seek") }.count
+        SelfTest.click(x: 56 + 500 * 0.25, y: 690)
+        await SelfTest.pause(400)
+        let jumps = player.log.filter { $0.hasPrefix("seek") }.dropFirst(seeks)
+        SelfTest.check("la línea de progreso salta una vez (\(Array(jumps)))", jumps.count == 1 && abs((Double(jumps.first?.split(separator: " ").last ?? "") ?? 0) - 0.25) < 0.02)
 
         // La barra lateral queda debajo: ahí no se puede pulsar nada.
         let content = SelfTest.window.contentView!
