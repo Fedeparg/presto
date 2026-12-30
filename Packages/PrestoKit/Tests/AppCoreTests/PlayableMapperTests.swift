@@ -86,22 +86,92 @@ struct PlayableMapperTests {
         #expect(queue.start == 0)
     }
 
+    private func loaded(_ ids: [String], startingAt index: Int = 0, kind: PlayableTrack.Kind = .song) -> Engine.PlaybackQueue {
+        var queue = Engine.PlaybackQueue()
+        var rng = SystemRandomNumberGenerator()
+        let tracks = ids.map { PlayableTrack(id: $0, kind: kind, playParams: .init(id: $0, kind: "song"), title: "Título \($0)", artist: "Artista", album: "Álbum", duration: 185.5, artworkTemplate: "https://example.com/{w}x{h}.jpg") }
+        queue.load(tracks, startingAt: index, using: &rng)
+        return queue
+    }
+
     @Test("Lo que suena, tal como lo pinta la barra")
     func nowPlaying() throws {
-        let track = try #require(PlayableMapper.track(row("1"), fallbackArtwork: ArtworkSpec(urlTemplate: "https://example.com/{w}x{h}.jpg")))
-        let playing = PlayableMapper.nowPlaying(track, stationTitle: nil, isPlaying: true, position: 12, duration: 185.5, isShuffled: true, repeatMode: .one)
+        let item = try #require(loaded(["1"]).current)
+        let playing = PlayableMapper.nowPlaying(item, stationTitle: nil, isShuffled: true, repeatMode: .one)
+        #expect(playing.id == PlayableMapper.entryID(item.id))
+        #expect(playing.trackIDs == ["1"])
         #expect(playing.title == "Título 1")
         #expect(playing.artist == "Artista")
         #expect(playing.album == "Álbum")
         #expect(playing.artwork?.urlTemplate == "https://example.com/{w}x{h}.jpg")
-        #expect(playing.isPlaying)
-        #expect(playing.position == 12)
         #expect(playing.duration == 185.5)
+        #expect(!playing.isLive)
         #expect(playing.isShuffled)
         #expect(playing.repeatMode == .one)
+    }
 
-        let station = PlayableMapper.nowPlaying(track, stationTitle: "Programa en directo", isPlaying: true, position: 0, duration: nil, isShuffled: false, repeatMode: .off)
+    @Test("Una emisora va en directo: sin duración y con lo que suena en la segunda línea")
+    func stationNowPlaying() throws {
+        let item = try #require(loaded(["ra.1"], kind: .station).current)
+        let station = PlayableMapper.nowPlaying(item, stationTitle: "Programa en directo", isShuffled: false, repeatMode: .off)
         #expect(station.artist == "Programa en directo")
         #expect(station.duration == nil)
+        #expect(station.isLive)
+    }
+
+    @Test("Una canción de biblioteca se marca también con su identificador de catálogo")
+    func libraryTrackIDs() throws {
+        var queue = Engine.PlaybackQueue()
+        var rng = SystemRandomNumberGenerator()
+        queue.load([PlayableTrack(id: "i.abc", kind: .librarySong, playParams: .init(id: "i.abc", kind: "song", catalogID: "123", isLibrary: true), title: "T")], startingAt: 0, using: &rng)
+        let item = try #require(queue.current)
+        #expect(PlayableMapper.nowPlaying(item, stationTitle: nil, isShuffled: false, repeatMode: .off).trackIDs == ["i.abc", "123"])
+    }
+
+    @Test("La tarjeta de una emisora se reproduce como emisora; las demás, no")
+    func stationCard() throws {
+        let card = MediaCard(id: "c", title: "Radio", subtitle: "Emisora", route: .station(id: "ra.42"))
+        let station = try #require(PlayableMapper.station(card))
+        #expect(station.kind == .station)
+        #expect(station.id == "ra.42")
+        #expect(station.isPlayable)
+        #expect(PlayableMapper.station(MediaCard(id: "a", title: "Álbum", route: .album(id: "1", library: false))) == nil)
+    }
+
+    @Test("La cola del motor, tal como la enseña el panel")
+    func queueForPanel() {
+        let queue = loaded(["1", "2", "3", "4"], startingAt: 1)
+        let shown = PlayableMapper.queue(queue, sourceTitle: "Álbum", explicit: ["3"])
+        #expect(shown.history.map(\.title) == ["Título 1"])
+        #expect(shown.current?.title == "Título 2")
+        #expect(shown.upcoming.map(\.title) == ["Título 3", "Título 4"])
+        #expect(shown.upcoming.map(\.isExplicit) == [true, false])
+        #expect(shown.sourceTitle == "Álbum")
+        #expect(shown.current?.durationMs == 185_500)
+        // Cada entrada tiene su propio nombre, aunque la canción se repita.
+        let repeated = PlayableMapper.queue(loaded(["1", "1", "1"]), sourceTitle: nil, explicit: [])
+        #expect(Set(([repeated.current].compactMap(\.self) + repeated.upcoming).map(\.id)).count == 3)
+    }
+
+    @Test("Con la lista acabada se enseña como quedará al volver a reproducir")
+    func finishedQueue() {
+        var queue = loaded(["1", "2", "3"], startingAt: 2)
+        queue.finish()
+        #expect(queue.current == nil)
+        let shown = PlayableMapper.queue(queue, sourceTitle: nil, explicit: [])
+        #expect(shown.history.isEmpty)
+        #expect(shown.current?.title == "Título 1")
+        #expect(shown.upcoming.map(\.title) == ["Título 2", "Título 3"])
+        // Si se añadió algo después de acabar, se sigue por ahí.
+        queue.append([PlayableTrack(id: "9", kind: .song, playParams: .init(id: "9", kind: "song"), title: "Nueva")])
+        let extended = PlayableMapper.queue(queue, sourceTitle: nil, explicit: [])
+        #expect(extended.current?.title == "Nueva")
+        #expect(extended.history.count == 3)
+    }
+
+    @Test("Una cola vacía no enseña nada")
+    func emptyQueue() {
+        let shown = PlayableMapper.queue(Engine.PlaybackQueue(), sourceTitle: nil, explicit: [])
+        #expect(shown.current == nil && shown.history.isEmpty && shown.upcoming.isEmpty)
     }
 }

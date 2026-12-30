@@ -2,7 +2,7 @@ import Engine
 import Foundation
 import PrestoUI
 
-/// Convierte lo que pinta la interfaz en lo que entiende el motor del reproductor.
+/// Convierte lo que pinta la interfaz en lo que entiende el motor del reproductor, y al revés.
 enum PlayableMapper {
     /// Pista reproducible a partir de una fila. No hace falta guardar nada más que la fila:
     /// en las 399 canciones de las respuestas reales revisadas, el identificador de reproducción
@@ -24,13 +24,40 @@ enum PlayableMapper {
         )
     }
 
-    /// Las canciones de una página, en el orden en que se ven, y su carátula común si la hay.
-    static func rows(in content: PageContent?) -> (rows: [TrackRow], artwork: ArtworkSpec?) {
+    /// Emisora a partir de su tarjeta. `nil` si la tarjeta no es de una emisora.
+    static func station(_ card: MediaCard) -> PlayableTrack? {
+        guard case .station(let id) = card.route else { return nil }
+        return PlayableTrack(
+            id: id,
+            kind: .station,
+            playParams: .init(id: id, kind: "radioStation"),
+            title: card.title,
+            artist: card.subtitle ?? "",
+            artworkTemplate: card.artwork?.urlTemplate
+        )
+    }
+
+    /// Lo reproducible de una página, en el orden en que se ve.
+    struct PageTracks {
+        var rows: [TrackRow] = []
+        /// Carátula común (álbum o playlist), para las filas que no traen la suya.
+        var artwork: ArtworkSpec?
+        /// Nombre de la página: es el «De …» de la cola.
+        var title: String?
+    }
+
+    static func rows(in content: PageContent?) -> PageTracks {
         switch content {
-        case .tracks(_, let rows): (rows, nil)
-        case .detail(let header, let rows, _): (rows, header.artwork)
-        default: ([], nil)
+        case .tracks(let title, let rows): PageTracks(rows: rows, title: title)
+        case .detail(let header, let rows, _): PageTracks(rows: rows, artwork: header.artwork, title: header.title)
+        default: PageTracks()
         }
+    }
+
+    /// Todas las reproducibles de una página.
+    static func tracks(in content: PageContent?) -> [PlayableTrack] {
+        let page = rows(in: content)
+        return page.rows.compactMap { track($0, fallbackArtwork: page.artwork) }
     }
 
     /// Cola para reproducir `row` dentro de su página: todas las reproducibles de la página,
@@ -49,25 +76,75 @@ enum PlayableMapper {
         return (track(row, fallbackArtwork: page.artwork).map { [$0] } ?? [], 0)
     }
 
-    static func nowPlaying(_ track: PlayableTrack, stationTitle: String?, isPlaying: Bool, position: TimeInterval, duration: TimeInterval?, isShuffled: Bool, repeatMode: Engine.RepeatMode) -> NowPlaying {
-        let mode: NowPlaying.RepeatMode = switch repeatMode {
+    // MARK: Del motor a la interfaz
+
+    /// Nombre de una entrada de la cola para la interfaz. La misma canción puede estar varias
+    /// veces en la cola: por eso no vale el identificador de la canción.
+    static func entryID(_ id: QueueItem.ID) -> String { String(id.rawValue) }
+
+    static func entry(_ item: QueueItem, explicit: Set<String>) -> QueueEntry {
+        QueueEntry(
+            id: entryID(item.id),
+            title: item.track.title,
+            artist: item.track.artist,
+            album: item.track.album.isEmpty ? nil : item.track.album,
+            artwork: item.track.artworkTemplate.map { ArtworkSpec(urlTemplate: $0) },
+            durationMs: item.track.duration.map { Int(($0 * 1000).rounded()) },
+            isExplicit: explicit.contains(item.track.id)
+        )
+    }
+
+    /// La cola del motor tal como la enseña el panel. Lo que hay antes de la actual en la lista
+    /// va arriba (es adonde lleva «anterior»), haya sonado o no.
+    ///
+    /// Con la lista acabada el motor no tiene pista actual: se enseña como quedará al volver a
+    /// darle a reproducir, con la primera lista para sonar.
+    static func queue(_ queue: Engine.PlaybackQueue, sourceTitle: String?, explicit: Set<String>) -> PrestoUI.PlaybackQueue {
+        let shown = displayed(queue)
+        return PrestoUI.PlaybackQueue(
+            history: shown.previous.map { entry($0, explicit: explicit) },
+            current: shown.current.map { entry($0, explicit: explicit) },
+            upcoming: shown.upcoming.map { entry($0, explicit: explicit) },
+            sourceTitle: sourceTitle
+        )
+    }
+
+    /// Pista que se enseña como actual: la del motor o, con la lista acabada, la primera.
+    static func displayed(_ queue: Engine.PlaybackQueue) -> (previous: ArraySlice<QueueItem>, current: QueueItem?, upcoming: ArraySlice<QueueItem>) {
+        if let current = queue.current { return (queue.previous[...], current, queue.upcoming[...]) }
+        // Si se añadió algo después de acabar la lista, al reanudar se sigue por ahí.
+        if let next = queue.upcoming.first { return (queue.previous[...], next, queue.upcoming.dropFirst()) }
+        guard let first = queue.previous.first else { return ([], nil, []) }
+        return ([], first, queue.previous.dropFirst() + queue.upcoming)
+    }
+
+    static func repeatMode(_ mode: Engine.RepeatMode) -> NowPlaying.RepeatMode {
+        switch mode {
         case .off: .off
         case .all: .all
         case .one: .one
         }
+    }
+
+    /// Lo que enseña la barra de una entrada de la cola. La posición se pone aparte.
+    static func nowPlaying(_ item: QueueItem, stationTitle: String?, isShuffled: Bool, repeatMode: Engine.RepeatMode) -> NowPlaying {
+        let track = item.track
+        let isStation = track.kind == .station
         return NowPlaying(
-            id: track.id,
+            id: entryID(item.id),
+            // Con qué identificadores puede salir en una página: el suyo y, si es de la
+            // biblioteca, también el del catálogo.
+            trackIDs: [track.id] + [track.playParams?.catalogID].compactMap(\.self).filter { $0 != track.id },
             title: track.title,
             // En una emisora, lo que suena ahora va en la segunda línea.
             artist: stationTitle ?? track.artist,
             album: track.album.isEmpty ? nil : track.album,
             artwork: track.artworkTemplate.map { ArtworkSpec(urlTemplate: $0) },
-            isPlaying: isPlaying,
-            position: position,
-            positionDate: .now,
-            duration: duration,
+            isPlaying: false,
+            duration: isStation ? nil : track.duration,
+            isLive: isStation,
             isShuffled: isShuffled,
-            repeatMode: mode
+            repeatMode: Self.repeatMode(repeatMode)
         )
     }
 }
