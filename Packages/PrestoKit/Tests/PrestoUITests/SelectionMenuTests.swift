@@ -193,6 +193,23 @@ struct SelectionMenuTests {
         root.editing.confirm(prompt, in: root)
         #expect(source.log.count == 1, "sin nombre no se crea")
     }
+
+    // MARK: Escape
+
+    @Test func escapeDeseleccionaCuandoNoQuedaNadaQueCerrar() {
+        let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Ana", isPlaying: false, position: 0, duration: 200))
+        let root = RootModel(source: source, initialRoute: .librarySongs, player: player, isDebugPanelVisible: false, defaults: .temporary())
+        let page = root.page(for: root.navigation.current)
+        page.say = { _ in }
+        page.click(1)
+        page.click(3, .extend)
+        root.toggleQueue()
+        #expect(root.escapeTarget == .queue)
+        root.escape()
+        #expect(page.selection.count == 3 && root.escapeTarget == .selection && root.takesEscape)
+        root.escape()
+        #expect(page.selection.isEmpty && root.escapeTarget == .nothing)
+    }
 }
 
 /// En la lista de verdad, montada en una ventana que no se enseña. De una en una: miden y cuentan repintados.

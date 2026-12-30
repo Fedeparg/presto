@@ -8,6 +8,8 @@ enum EscapeTarget: Equatable {
     /// Con el cursor fuera del campo, la selección o lo escrito en Buscar.
     case search
     case volume, queue, lyrics
+    /// Las canciones elegidas en la lista que se ve, cuando ya no queda nada abierto que cerrar.
+    case selection
     case nothing
 }
 
@@ -30,7 +32,9 @@ extension RootModel: EscapeHandling {
         // Abierto pero sin poder controlar el volumen, el deslizador no se ve.
         let isVolumeShown = isVolumeExpanded && player?.volume != nil && player?.canChangeVolume == true
         if isVolumeShown, isVolumeNewest || panel == nil { return .volume }
-        return panel ?? .nothing
+        if let panel { return panel }
+        // Lo último: los paneles se siguen cerrando como siempre, haya o no una fila elegida.
+        return page(for: navigation.current).selection.isEmpty ? .nothing : .selection
     }
 
     /// Si la tecla es para Presto. Con nada que cerrar también se la queda, para que el sistema no
@@ -39,7 +43,7 @@ extension RootModel: EscapeHandling {
         switch escapeTarget {
         case .other: false
         case .nothing: !isWindowFullScreen
-        case .search, .volume, .queue, .lyrics: true
+        case .search, .volume, .queue, .lyrics, .selection: true
         }
     }
 
@@ -50,6 +54,7 @@ extension RootModel: EscapeHandling {
         case .volume: isVolumeExpanded = false
         case .queue: toggleQueue()
         case .lyrics: toggleLyrics()
+        case .selection: page(for: navigation.current).clearSelection()
         }
     }
 }
