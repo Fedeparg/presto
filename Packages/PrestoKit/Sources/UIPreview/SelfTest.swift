@@ -33,6 +33,7 @@ enum SelfTest {
             window.makeKeyAndOrderFront(nil)
         } else {
             window.orderBack(nil)
+            print("Ventana aparcada en \(Int(window.frame.minX)),\(Int(window.frame.minY)) (\(Int(window.frame.width))×\(Int(window.frame.height)); pantalla \(Int(window.screen?.frame.width ?? 0))×\(Int(window.screen?.frame.height ?? 0))), en pantalla: \(window.screen != nil), visible para el sistema: \(window.occlusionState.contains(.visible))")
         }
         await pause(1500)
         let isActive = NSApp.isActive && window.isKeyWindow
