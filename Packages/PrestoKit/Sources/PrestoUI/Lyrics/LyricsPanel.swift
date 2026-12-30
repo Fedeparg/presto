@@ -26,12 +26,9 @@ struct LyricsPanel: View {
             .overlay(alignment: .bottomTrailing) {
                 Button { root.toggleLyricsFullScreen() } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 26, height: 26)
-                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
-                .floatingGlass(.circle, isInteractive: true)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
                 .help(L10n.fullScreenLyrics.text)
                 .accessibilityLabel(L10n.fullScreenLyrics.text)
                 .padding(10)

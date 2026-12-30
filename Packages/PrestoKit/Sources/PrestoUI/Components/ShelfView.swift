@@ -110,13 +110,10 @@ private struct ShelfScroller<Content: View>: View {
     @ViewBuilder private func arrow(_ label: L10n, symbol: String, direction: CGFloat, isVisible: Bool) -> some View {
         if isHovering && isVisible {
             Button { scroll(direction) } label: {
-                Image(systemName: symbol)
-                    .font(.system(size: 26))
-                    .frame(width: 27, height: 52)
-                    .contentShape(Rectangle())
+                Image(systemName: symbol).font(.system(size: 26)).frame(height: 44)
             }
-            .buttonStyle(.plain)
-            .floatingGlass(.rect(cornerRadius: 10), isInteractive: true)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.roundedRectangle(radius: 10))
             .padding(.horizontal, 6)
             .accessibilityLabel(label.text)
         }

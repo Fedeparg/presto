@@ -215,7 +215,7 @@ private struct StaleNotice: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .floatingGlass(.capsule)
+            .background(.regularMaterial, in: .capsule)
             .padding(.top, 4)
     }
 }

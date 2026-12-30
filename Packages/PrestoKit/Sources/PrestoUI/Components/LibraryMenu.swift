@@ -151,15 +151,18 @@ struct LibraryDialogs: ViewModifier {
             }
             .overlay(alignment: .top) {
                 if let notice = editing.notice {
-                    Text(verbatim: notice.message)
-                        .font(.system(size: 12))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(.regularMaterial, in: .capsule)
-                        .overlay { Capsule().strokeBorder(.separator, lineWidth: 0.5) }
-                        .padding(12)
-                        .onTapGesture { editing.dismissNotice() }
-                        .accessibilityAddTraits(.isStaticText)
+                    // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
+                    Button { editing.dismissNotice() } label: {
+                        Text(verbatim: notice.message)
+                            .font(.callout)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(.regularMaterial, in: .capsule)
+                            .overlay { Capsule().strokeBorder(.separator, lineWidth: 0.5) }
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(12)
                 }
             }
             .task { await editing.follow(root.source.libraryNotices()) }
