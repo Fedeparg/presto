@@ -2,6 +2,7 @@ import Foundation
 import LibrarySync
 import Metrics
 import MusicAPI
+import PrestoUI
 import Store
 import Synchronization
 
@@ -54,6 +55,8 @@ final class LibraryService {
     private var running: (start: ContinuousClock.Instant, isInitial: Bool)?
     private(set) var lastSync: LastSync?
 
+    /// Cambia con cada aviso, y con cada orden de `LibraryEditor`.
+    let revision = LibraryRevision()
     /// Avisos de cambio ya agrupados.
     var onChange: (@MainActor (Set<LibraryChange>) -> Void)?
     /// Hay que olvidar la cuenta. Se espera a que termine antes de vaciar la biblioteca y de apuntar la
@@ -232,6 +235,7 @@ final class LibraryService {
             pending = []
             delivery = nil
             lastDelivery = .now
+            revision.bump()
             onChange?(changes)
         }
     }

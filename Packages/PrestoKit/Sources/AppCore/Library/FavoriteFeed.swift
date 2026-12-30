@@ -282,7 +282,3 @@ extension LibraryFavoriteKind {
         }
     }
 }
-
-extension LivePageSource {
-    public func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) { favoriteFeed.show(card, at: index, among: cards) }
-}

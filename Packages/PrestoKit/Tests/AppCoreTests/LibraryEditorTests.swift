@@ -459,6 +459,19 @@ struct LibraryEditorTests {
         #expect(fixture.library.pendingEditCount == 0)
     }
 
+    /// Quien enseña si algo está en la biblioteca lo vuelve a mirar con cada orden, y cuando se deshace.
+    @Test func cadaCambioDeLaBibliotecaSeNota() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.fail(MusicAPIError.http(status: 500, detail: nil))
+        let album = LibraryAlbumRecord(id: "local.70", title: "D", artist: "A", catalogID: "70"), key = LibraryItemKey(id: "70", catalogID: "70")
+        let start = fixture.editor.revision.value
+        fixture.editor.add(album, songs: [catalogSong("500")])
+        let added = fixture.editor.revision.value
+        #expect(try added > start && fixture.library.membership(ofAlbum: key) != nil)
+        await fixture.editor.idle()
+        #expect(try fixture.editor.revision.value > added && fixture.library.membership(ofAlbum: key) == nil)
+    }
+
     @Test func laEdicionVieneEncendidaYUnCeroLaApaga() {
         for environment in [[:], ["PRESTO_ALLOW_LIBRARY_WRITES": "1"], ["PRESTO_ALLOW_LIBRARY_WRITES": ""], ["PRESTO_ROUTE": "home", "PRESTO_DEBUG_PANEL": "1"]] {
             #expect(LibraryEditor.writesAllowed(environment))

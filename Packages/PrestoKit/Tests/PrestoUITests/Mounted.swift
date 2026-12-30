@@ -79,6 +79,7 @@ final class RecordingSource: PageSource {
     var favorites: FavoriteMarks? = FavoriteMarks()
     var menu: LibraryMenuState? = LibraryMenuState(membership: .canAdd, isFavorite: false)
     var known = MusicLinks()
+    let libraryRevision: LibraryRevision? = LibraryRevision()
     private(set) var orders: [(command: LibraryCommand, target: LibraryTarget)] = []
     private(set) var asked: [MediaCard] = []
     private(set) var played: [MediaCard] = []

@@ -8,6 +8,7 @@ final class PreviewLibrary {
     var members: Set<String> = []
     var favorites: Set<String> = []
     let marks = FavoriteMarks()
+    let revision = LibraryRevision()
     /// `PRESTO_LIBRARY_READONLY=1`: como con la edición apagada.
     let canEdit = ProcessInfo.processInfo.environment["PRESTO_LIBRARY_READONLY"] != "1"
     var playlists = [LibraryPlaylistChoice(id: "p.1", name: "Para correr"), LibraryPlaylistChoice(id: "p.2", name: "Domingo")]
@@ -95,6 +96,7 @@ final class PreviewLibrary {
             return
         }
         let id = identifier(target)
+        defer { revision.bump() }
         switch command {
         case .addToLibrary: members.insert(id)
         case .removeFromLibrary:
@@ -114,6 +116,7 @@ final class PreviewLibrary {
 extension PreviewSource {
     var canEditLibrary: Bool { library.canEdit }
     var favorites: FavoriteMarks? { library.marks }
+    var libraryRevision: LibraryRevision? { library.revision }
 
     /// Una de cada cinco canciones es favorita. Llega algo después que la fila, como la de verdad.
     func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {

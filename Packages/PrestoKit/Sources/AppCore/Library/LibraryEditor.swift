@@ -240,7 +240,7 @@ final class LibraryEditor {
                 throw CreatedWithoutID()
             }
             try editor.store.renameEditedPlaylist(from: id, to: real)
-            editor.onChange?([.playlists, .playlist(id: id), .playlist(id: real)])
+            editor.changed([.playlists, .playlist(id: id), .playlist(id: real)])
             return nil
         }
     }
@@ -301,6 +301,14 @@ final class LibraryEditor {
 
     // MARK: Cola
 
+    private func changed(_ changes: Set<LibraryChange>) {
+        library.revision.bump()
+        onChange?(changes)
+    }
+
+    /// Lo que ha cambiado la biblioteca hasta ahora.
+    var revision: LibraryRevision { library.revision }
+
     private func enqueue(
         _ local: [LibraryLocalChange], subject: String, creates: Bool = false, changes: Set<LibraryChange>, failure: String, favorite: Favorite? = nil,
         send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
@@ -318,7 +326,7 @@ final class LibraryEditor {
             interval.end("error")
             return notify(Strings.text(failure))
         }
-        if !changes.isEmpty { onChange?(changes) }
+        if !changes.isEmpty { changed(changes) }
         if let favorite { onFavoriteChange?(favorite.kind, favorite.item) }
         interval.end()
         if worker == nil {
@@ -341,7 +349,7 @@ final class LibraryEditor {
                 for (index, token) in order.tokens.enumerated() {
                     try? store.confirmEdit(token, replacement: index == 0 ? replacement : nil)
                 }
-                if replacement != nil, !order.changes.isEmpty { onChange?(order.changes) }
+                if replacement != nil, !order.changes.isEmpty { changed(order.changes) }
                 if let favorite = order.favorite { onFavoriteChange?(favorite.kind, favorite.item) }
                 succeeded = true
             } catch is CreatedWithoutID {
@@ -371,7 +379,7 @@ final class LibraryEditor {
             queue.removeAll { $0.subject == order.subject }
         }
         try? store.revertEdits(tokens)
-        if !changes.isEmpty { onChange?(changes) }
+        if !changes.isEmpty { changed(changes) }
         if let favorite = order.favorite { onFavoriteChange?(favorite.kind, favorite.item) }
         return tokens.count > order.tokens.count
     }

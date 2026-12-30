@@ -132,6 +132,7 @@ private struct ArtistReleaseView: View {
                         .accessibilityLabel([release.card.title, release.card.isExplicit ? L10n.explicit.text : nil, release.date, release.detail].compactMap(\.self).joined(separator: ", "))
                         .accessibilityInputLabels([Text(verbatim: release.card.title)])
                         .modifier(LibraryCardMenu(card: release.card))
+                        .modifier(CardFavoriteLoad(card: release.card))
                         .accessibilityAction(named: Text(verbatim: L10n.play.text)) { root.source.play(release.card) }
                     if root.source.canEditLibrary { ReleaseAddButton(card: release.card) }
                 }
@@ -156,20 +157,21 @@ private struct ArtistReleaseView: View {
 }
 
 /// Añade el lanzamiento a la biblioteca. Si ya está, solo lo dice: quitarlo va en el menú.
-private struct ReleaseAddButton: View {
+struct ReleaseAddButton: View {
     let card: MediaCard
 
     @Environment(RootModel.self) private var root
     @TextScaled private var side = 26.0
-    @State private var membership: LibraryMenuState.Membership?
 
     var body: some View {
+        // También se añade y se quita desde el menú de la misma tarjeta, y Apple puede no aceptarlo.
+        let _ = root.source.libraryRevision?.value
+        let membership = root.source.libraryMenu(for: .card(card))?.membership
         ZStack {
             switch membership {
             case .canAdd:
                 Button {
                     root.source.editLibrary(.addToLibrary, on: .card(card))
-                    refresh()
                 } label: {
                     Label(L10n.addToLibrary.text, systemImage: "plus").labelStyle(.iconOnly).frame(width: side, height: side).contentShape(.circle)
                 }
@@ -188,12 +190,7 @@ private struct ReleaseAddButton: View {
         .prestoFont(.callout.weight(.semibold))
         .frame(height: side)
         .animation(.snappy, value: membership)
-        .onAppear(perform: refresh)
-        // Un aviso suele ser que Apple no lo ha aceptado: puede que ya no esté.
-        .onChange(of: root.editing.notice) { refresh() }
     }
-
-    private func refresh() { membership = root.source.libraryMenu(for: .card(card))?.membership }
 }
 
 /// Una canción popular. Clic selecciona, doble clic reproduce, como en cualquier lista.
