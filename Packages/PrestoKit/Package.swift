@@ -19,6 +19,8 @@ let package = Package(
         .target(name: "MusicAPI", dependencies: ["Metrics"]),
         // SQLite: caché de respuestas y, más adelante, biblioteca local.
         .target(name: "Store", dependencies: ["Metrics", .product(name: "GRDB", package: "GRDB.swift")]),
+        // Sincronización de la biblioteca: de la API a SQLite.
+        .target(name: "LibrarySync", dependencies: ["Metrics", "MusicAPI", "Store"]),
         // MusicKit nativo: permiso, token de usuario y reproductor. No depende de la API.
         .target(name: "Engine", dependencies: ["Metrics"]),
         // Pantallas y componentes. No conoce la API: trabaja con modelos de presentación.
@@ -31,6 +33,7 @@ let package = Package(
         .testTarget(name: "MetricsTests", dependencies: ["Metrics"]),
         .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StoreTests", dependencies: ["Store"]),
+        .testTarget(name: "LibrarySyncTests", dependencies: ["LibrarySync", "Metrics", "MusicAPI", "Store"]),
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI"]),
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MusicAPI", "Store", "PrestoUI"]),
     ],
