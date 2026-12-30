@@ -17,6 +17,16 @@ struct RevealRequest: Equatable {
     let index: Int
 }
 
+extension MenuCommand {
+    /// Las órdenes que se van a otra página.
+    var leavesThePage: Bool {
+        switch self {
+        case .goToAlbum, .goToArtist: true
+        default: false
+        }
+    }
+}
+
 extension RootModel {
     /// Con la letra a pantalla completa la página no se ve: lo que la cambia no se ofrece.
     var canNavigate: Bool { !isLyricsFullScreen }
