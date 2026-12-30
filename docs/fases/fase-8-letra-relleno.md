@@ -131,6 +131,8 @@ Medido apagando una cosa cada vez, en tandas de 5 segundos con la ventana detrá
 
 ### El suelo
 
+> Una medida posterior da otro reparto (la barra lateral, nada por fotograma; la cápsula, unos 63 M): ver [lo que gasta en reposo](fase-8-dieta-reposo.md#una-animación-de-swiftui-en-la-ventana).
+
 Mientras haya **una sola animación viva en la ventana**, la que sea, SwiftUI trabaja 120 veces por segundo:
 
 | Ventana | Millones de instrucciones por segundo |
