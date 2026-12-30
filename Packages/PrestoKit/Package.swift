@@ -26,16 +26,18 @@ let package = Package(
         // Pantallas y componentes. No conoce la API: trabaja con modelos de presentación.
         .target(name: "PrestoUI", dependencies: ["Metrics", .product(name: "Nuke", package: "Nuke")], resources: [.process("Resources")]),
         // Une API, caché, motor e interfaz.
-        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Store", "Engine", "PrestoUI"], resources: [.process("Resources")]),
+        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Store", "LibrarySync", "Engine", "PrestoUI"], resources: [.process("Resources")]),
         // Interfaz con datos de mentira, para desarrollarla sin red ni cuenta.
         .executableTarget(name: "UIPreview", dependencies: ["PrestoUI", "Metrics"]),
 
         .testTarget(name: "MetricsTests", dependencies: ["Metrics"]),
         .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StoreTests", dependencies: ["Store"]),
-        .testTarget(name: "LibrarySyncTests", dependencies: ["LibrarySync", "Metrics", "MusicAPI", "Store"]),
+        // Biblioteca de Apple Music de mentira, compartida por los tests de LibrarySync y AppCore.
+        .target(name: "LibraryTestSupport", dependencies: ["LibrarySync", "MusicAPI"], path: "Tests/LibraryTestSupport"),
+        .testTarget(name: "LibrarySyncTests", dependencies: ["LibraryTestSupport", "LibrarySync", "Metrics", "MusicAPI", "Store"]),
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI"]),
-        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MusicAPI", "Store", "PrestoUI"]),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI"]),
     ],
     swiftLanguageModes: [.v6]
 )
