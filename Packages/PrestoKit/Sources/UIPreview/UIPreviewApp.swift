@@ -12,7 +12,7 @@ import SwiftUI
 /// `PRESTO_PLAYER` elige con qué se abre el reproductor: `playing` (lo normal), `paused`,
 /// `loading` (no termina nunca de cargar), `live` o `idle` (nada). `PRESTO_QUEUE_COUNT`, cuántas
 /// canciones hay a continuación. Las capturas del minirreproductor, en `MiniPlayerSnapshot`, y las de
-/// Ajustes, en `SettingsSnapshot`.
+/// Ajustes, en `SettingsSnapshot`. La primera ejecución, en `PreviewFirstRun`.
 @main
 struct UIPreviewApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -28,13 +28,20 @@ struct UIPreviewApp: App {
 
     var body: some Scene {
         Window("Presto", id: MiniPlayerScene.mainWindowID) {
-            RootView(
-                source: source,
-                initialRoute: AppDelegate.snapshot?.route ?? .home,
-                player: player,
-                search: PreviewSearch.shared,
-                showsDebugPanel: AppDelegate.snapshot?.showsDebugPanel ?? false
-            )
+            FirstRunGate(model: PreviewFirstRun.shared.model) {
+                RootView(
+                    source: source,
+                    initialRoute: AppDelegate.snapshot?.route ?? .home,
+                    player: player,
+                    search: PreviewSearch.shared,
+                    showsDebugPanel: AppDelegate.snapshot?.showsDebugPanel ?? false
+                )
+            }
+            // Las pruebas no abren otras apps.
+            .environment(\.openURL, OpenURLAction {
+                PreviewFirstRun.shared.opened.append($0)
+                return .handled
+            })
             .opensVideos(of: PreviewVideo.shared.model)
         }
         .defaultSize(width: 1326, height: 826)

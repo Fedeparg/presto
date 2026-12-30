@@ -151,6 +151,10 @@ enum SelfTest {
             await PagesSelfTest.menu(source: source)
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "firstrun" {
+            await FirstRunSelfTest.run(source: source)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
             await SearchSelfTest.run(source: source)
             finish()
@@ -265,6 +269,7 @@ enum SelfTest {
         await SidebarSelfTest.accessibility(source: source)
         await SettingsSelfTest.run(source: source)
         await MiniPlayerSelfTest.run()
+        await FirstRunSelfTest.run(source: source)
         finish()
     }
 
