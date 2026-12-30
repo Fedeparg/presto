@@ -105,6 +105,7 @@ final class PreviewLibrary {
         case .setFavorite(let value):
             if value { favorites.insert(id) } else { favorites.remove(id) }
             mark(target, value)
+            listener?.yield(.favoriteChanged(value))
         case .createPlaylist(let name): playlists.append(.init(id: "p.\(UUID().uuidString)", name: name))
         case .renamePlaylist(let name):
             if let index = playlists.firstIndex(where: { $0.id == id }) { playlists[index].name = name }

@@ -71,7 +71,6 @@ struct TrackAccessibility: ViewModifier {
                 if source.canEditLibrary, source.favorites != nil {
                     Button((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text) {
                         source.editLibrary(.setFavorite(!isFavorite), on: .track(track, route: route))
-                        AccessibilityNotification.Announcement((isFavorite ? L10n.removedFromFavorites : .addedToFavorites).text).post()
                     }
                 }
                 if track.isPlayable {

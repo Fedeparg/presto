@@ -61,9 +61,17 @@ public enum LibraryCommand: Hashable, Sendable {
 public struct LibraryNotice: Identifiable, Hashable, Sendable {
     public var id: UUID
     public var message: String
+    /// Ya se ve en la interfaz: solo hay que decírselo a quien usa VoiceOver.
+    public var isSpokenOnly: Bool
 
-    public init(id: UUID = UUID(), message: String) {
+    public init(id: UUID = UUID(), message: String, isSpokenOnly: Bool = false) {
         self.id = id
         self.message = message
+        self.isSpokenOnly = isSpokenOnly
+    }
+
+    /// Apple ha aceptado marcar o desmarcar un favorito. Lo que se ve es la estrella.
+    public static func favoriteChanged(_ isFavorite: Bool) -> LibraryNotice {
+        LibraryNotice(message: (isFavorite ? L10n.addedToFavorites : .removedFromFavorites).text, isSpokenOnly: true)
     }
 }

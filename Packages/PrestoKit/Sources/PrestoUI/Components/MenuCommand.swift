@@ -143,9 +143,7 @@ extension RootModel {
         case .addToLibrary: source.editLibrary(.addToLibrary, on: target)
         // Se elige en su submenú.
         case .addToPlaylist: break
-        case .favorite(let value):
-            source.editLibrary(.setFavorite(value), on: target)
-            AccessibilityNotification.Announcement((value ? L10n.addedToFavorites : .removedFromFavorites).text).post()
+        case .favorite(let value): source.editLibrary(.setFavorite(value), on: target)
         case .rename: editing.ask(.rename(target, current: target.name))
         case .goToAlbum(let route):
             if let route { open(route) } else { openWhenFound(target, orSay: .songAlbumNotFound) { $0.album } }

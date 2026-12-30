@@ -14,8 +14,9 @@ final class NoticeHub {
         return stream
     }
 
-    func send(_ message: String) {
-        let notice = LibraryNotice(message: message)
+    func send(_ message: String) { send(LibraryNotice(message: message)) }
+
+    func send(_ notice: LibraryNotice) {
         listeners.values.forEach { $0.yield(notice) }
     }
 }

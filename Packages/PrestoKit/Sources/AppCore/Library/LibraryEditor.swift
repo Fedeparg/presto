@@ -69,6 +69,7 @@ final class LibraryEditor {
     private struct Favorite {
         var kind: LibraryFavoriteKind
         var item: LibraryItemKey
+        var isFavorite: Bool
     }
 
     private struct NotYetInLibrary: Error {}
@@ -202,7 +203,7 @@ final class LibraryEditor {
     func setFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, _ isFavorite: Bool) {
         guard isEnabled, (try? store.isFavorite(kind, item)) != isFavorite else { return }
         let type = kind.itemType
-        enqueue([.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite", favorite: Favorite(kind: kind, item: item)) { editor in
+        enqueue([.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite", favorite: Favorite(kind: kind, item: item, isFavorite: isFavorite)) { editor in
             let id = item.catalogID ?? editor.store.canonicalPlaylistID(item.id)
             guard !id.hasPrefix(Self.localPrefix) else { throw NotYetInLibrary() }
             let isLibraryID = item.catalogID == nil
@@ -350,7 +351,11 @@ final class LibraryEditor {
                     try? store.confirmEdit(token, replacement: index == 0 ? replacement : nil)
                 }
                 if replacement != nil, !order.changes.isEmpty { changed(order.changes) }
-                if let favorite = order.favorite { onFavoriteChange?(favorite.kind, favorite.item) }
+                if let favorite = order.favorite {
+                    onFavoriteChange?(favorite.kind, favorite.item)
+                    // Hasta ahora podía deshacerse: decirlo al pulsar era mentir si Apple no lo aceptaba.
+                    hub.send(.favoriteChanged(favorite.isFavorite))
+                }
                 succeeded = true
             } catch is CreatedWithoutID {
                 if undo(order) { notify(Strings.text("edit.notYet")) }

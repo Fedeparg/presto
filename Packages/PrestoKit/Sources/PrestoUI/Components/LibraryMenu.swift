@@ -15,6 +15,8 @@ final class LibraryEditingModel {
     var prompt: LibraryPrompt?
     var draft = ""
     private(set) var notice: LibraryNotice?
+    /// Cómo se le dice a VoiceOver. Las pruebas que no lo miran lo callan.
+    @ObservationIgnored var say: (String) -> Void = { Announcer.post($0) }
 
     @ObservationIgnored private var dismissal: Task<Void, Never>?
     private static let noticeDuration = Duration.seconds(6)
@@ -45,7 +47,10 @@ final class LibraryEditingModel {
         for await incoming in notices { show(incoming) }
     }
 
+    /// Con VoiceOver hay que oírlo sin ir a buscarlo: el aviso se va solo a los pocos segundos.
     func show(_ incoming: LibraryNotice) {
+        say(incoming.message)
+        guard !incoming.isSpokenOnly else { return }
         notice = incoming
         dismissal?.cancel()
         dismissal = Task { [weak self] in
@@ -150,10 +155,6 @@ struct LibraryDialogs: ViewModifier {
                     }
                 }
                 .animation(Motion.appear, value: editing.notice?.message)
-            }
-            // El aviso se va solo a los pocos segundos: con VoiceOver hay que oírlo sin ir a buscarlo.
-            .onChange(of: editing.notice?.message) { _, message in
-                if let message { Announcer.post(message) }
             }
             .task { await editing.follow(root.source.libraryNotices()) }
     }

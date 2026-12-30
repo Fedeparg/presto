@@ -118,6 +118,8 @@ struct LibraryMenuCommandTests {
 
     @Test func irAAbreLaPágina() async throws {
         let root = RootModel(source: source, initialRoute: playlist, isDebugPanelVisible: false), song = LibraryTarget.track(row, route: playlist)
+        // Las pruebas de VoiceOver, que van a la vez, escuchan en un sitio común.
+        root.editing.say = { _ in }
         root.perform(.goToAlbum(album), on: song)
         #expect(root.navigation.current.route == album)
         root.perform(.goToArtist([eva]), on: song)

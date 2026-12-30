@@ -221,6 +221,23 @@ struct FavoriteFeedTests {
         #expect(await collect(notices, timeout: .milliseconds(300)) { _ in false }.count == 2)
     }
 
+    /// Lo que se le dice a quien usa VoiceOver: que está hecho, cuando Apple lo acepta; o que no se ha podido.
+    @Test(arguments: [202, 500]) func seAnunciaCuandoAppleContesta(_ status: Int) async throws {
+        let app = try await App(FakeRatings())
+        app.ratings.state.withLock { ($0.writeStatus, $0.writeDelay) = (status, 0.2) }
+        var heard: [LibraryNotice] = []
+        let notices = app.pages.libraryNotices()
+        let listening = Task { @MainActor in for await notice in notices { heard.append(notice) } }
+        defer { listening.cancel() }
+        app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        #expect(await eventually { @MainActor in app.writes.count == 1 })
+        #expect(heard.isEmpty, "Apple aún no ha contestado")
+        await app.editor.idle()
+        #expect(await eventually { @MainActor in !heard.isEmpty })
+        #expect(heard.count == 1 && heard.first?.isSpokenOnly == (status == 202))
+        #expect((heard.first?.message == LibraryNotice.favoriteChanged(true).message) == (status == 202))
+    }
+
     @Test func unaRespuestaAtrasadaNoDeshaceLoQueSeAcabaDeMarcar() async throws {
         let ratings = FakeRatings()
         ratings.state.withLock { $0.delay = 0.3 }

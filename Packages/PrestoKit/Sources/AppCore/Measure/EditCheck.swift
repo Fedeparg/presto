@@ -130,7 +130,7 @@ enum EditCheck {
             finish(code: 1)
         }
         let stream = pages.libraryNotices()
-        Task { for await notice in stream { notices.append(notice.message) } }
+        Task { for await notice in stream where !notice.isSpokenOnly { notices.append(notice.message) } }
 
         if let resume = ProcessInfo.processInfo.environment["PRESTO_EDIT_CHECK_RESUME"], !resume.isEmpty {
             guard let saved = try? JSONDecoder().decode(State.self, from: Data(contentsOf: URL(fileURLWithPath: resume))) else {
