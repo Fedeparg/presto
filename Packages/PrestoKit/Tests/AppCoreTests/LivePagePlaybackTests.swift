@@ -74,6 +74,29 @@ struct LivePagePlaybackTests {
         #expect(music.server.received.isEmpty)
     }
 
+    @Test("Varias elegidas en un álbum: la cola son ellas, en su orden y con la carátula del álbum")
+    func severalRows() async {
+        let rows = await loadAlbum()
+        source.play([rows[1], TrackRow(id: "88", title: "Retirada", artist: "Ana", isPlayable: false), rows[0]], in: album)
+        #expect(bar.nowPlaying?.trackIDs == ["i.2"])
+        #expect(bar.queue.upcoming.count == 1 && bar.queue.sourceTitle == "Disco")
+        // Lo mismo que si se hubiera puesto la página entera.
+        let artwork = bar.queue.upcoming.first?.artwork
+        source.playAll(in: album, shuffled: false)
+        #expect(bar.queue.current?.artwork == artwork)
+    }
+
+    @Test("Varias a la cola: juntas detrás de la que suena, o al final; sin cola, suenan ellas")
+    func enqueueingSeveralRows() {
+        func rows(_ ids: String...) -> [TrackRow] { ids.map { TrackRow(id: $0, title: $0, artist: "Ana") } }
+        source.enqueue(rows("11", "12"), in: .home, next: true)
+        #expect(bar.nowPlaying?.title == "11" && bar.queue.upcoming.map(\.title) == ["12"] && bar.queue.sourceTitle == nil)
+        source.enqueue(rows("13", "14"), in: .home, next: true)
+        source.enqueue(rows("15", "16"), in: .home, next: false)
+        #expect(bar.nowPlaying?.title == "11")
+        #expect(bar.queue.upcoming.map(\.title) == ["13", "14", "12", "15", "16"])
+    }
+
     @Test("Una tarjeta de un álbum ya guardado suena en la misma llamada")
     func cardAlreadyLoaded() async {
         _ = await loadAlbum()

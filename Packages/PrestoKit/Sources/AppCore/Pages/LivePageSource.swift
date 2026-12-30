@@ -182,6 +182,22 @@ public final class LivePageSource: PageSource {
         }
     }
 
+    public func play(_ tracks: [TrackRow], in route: Route) {
+        player?.playAll(in: chosen(tracks, from: route), shuffled: false, routeName: route.name)
+    }
+
+    public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {
+        player?.enqueueAll(in: chosen(tracks, from: route), next: next)
+    }
+
+    /// La página con solo esas canciones: su nombre es el «De …» de la cola y su carátula, la de las filas
+    /// de un álbum, que no llevan la suya.
+    private func chosen(_ tracks: [TrackRow], from route: Route) -> PageContent {
+        let content = cachedState(for: route)?.content
+        if case .detail(let header, _, _) = content { return .detail(header, tracks: tracks, more: []) }
+        return .tracks(title: PlayableMapper.rows(in: content).title ?? "", tracks)
+    }
+
     // MARK: Adónde se puede ir
 
     /// Lo que Apple ha contestado en esta sesión de lo que no se sabía.
