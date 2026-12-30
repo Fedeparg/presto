@@ -11,7 +11,7 @@ struct DetailHeaderActionsTests {
 
     private func mount(_ route: Route, _ source: RecordingSource, tracks: [TrackRow] = tracks) async -> Mounted {
         let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
-        let mounted = Mounted(DetailHeaderView(header: Self.header, tracks: tracks, page: PageModel(route: route, source: source)).environment(root))
+        let mounted = Mounted(DetailHeaderView(header: Self.header, tracks: tracks, page: PageModel(route: route, source: source)).environment(root), isAccessible: true)
         await mounted.settle()
         return mounted
     }
@@ -64,7 +64,7 @@ struct DetailHeaderActionsTests {
         let source = RecordingSource()
         source.page = .detail(Self.header, tracks: Self.tracks, more: [Shelf(id: "más", title: "Más", items: [MediaCard(id: "8", title: "Otro", route: .album(id: "8", library: false))])])
         source.canEditLibrary = false
-        let mounted = Mounted(RootView(source: source, initialRoute: .album(id: "7", library: false)), size: CGSize(width: 1000, height: 900))
+        let mounted = Mounted(RootView(source: source, initialRoute: .album(id: "7", library: false)), size: CGSize(width: 1000, height: 900), isAccessible: true)
         defer { mounted.close() }
         await mounted.settle(20)
         func row() -> [String] { mounted.elements.first { $0.label.hasPrefix("Una") && !$0.actions.isEmpty }?.actions.map(\.name) ?? [] }

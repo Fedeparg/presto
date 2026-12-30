@@ -5,14 +5,25 @@ import SwiftUI
 /// Una vista de verdad en una ventana que no se enseña, con lo que VoiceOver leería de ella.
 @MainActor
 final class Mounted {
-    private let window: NSWindow
+    let window: NSWindow
+    private var isAccessible: Bool
 
-    init(_ view: some View, size: CGSize = CGSize(width: 900, height: 600)) {
+    /// Cuántas la necesitan ahora mismo: las pruebas van a la vez y el interruptor es de todo el proceso.
+    private static var accessibleCount = 0 {
+        didSet {
+            guard (accessibleCount > 0) != (oldValue > 0) else { return }
+            NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: (accessibleCount > 0) as NSNumber, with: "AXEnhancedUserInterface")
+        }
+    }
+
+    /// - Parameter isAccessible: hace falta para mirar `elements`. SwiftUI no prepara lo que lee VoiceOver hasta que
+    ///   se pide, y frena a las demás pruebas: solo se enciende donde se mira.
+    init(_ view: some View, size: CGSize = CGSize(width: 900, height: 600), isAccessible: Bool = false) {
         _ = NSApplication.shared
+        self.isAccessible = isAccessible
+        if isAccessible { Self.accessibleCount += 1 }
         window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        // SwiftUI no monta el árbol de accesibilidad hasta que alguien lo pide.
-        NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true as NSNumber, with: "AXEnhancedUserInterface")
         window.contentView = NSHostingView(rootView: view)
     }
 
@@ -24,7 +35,27 @@ final class Mounted {
         }
     }
 
-    func close() { window.contentView = nil }
+    /// Deja que se actualice hasta que se cumpla. Devuelve si se ha cumplido.
+    func until(_ condition: () -> Bool) async -> Bool {
+        let limit = ContinuousClock.now + .seconds(5)
+        while true {
+            window.contentView?.layoutSubtreeIfNeeded()
+            if condition() { return true }
+            guard ContinuousClock.now < limit else { return false }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    func close() {
+        window.contentView = nil
+        if isAccessible { Self.accessibleCount -= 1 }
+        isAccessible = false
+    }
+
+    func views<View: NSView>(_ type: View.Type) -> [View] {
+        func all(_ view: NSView) -> [View] { ((view as? View).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+        return window.contentView.map(all) ?? []
+    }
 
     var elements: [Element] {
         var found: [Element] = []
@@ -76,6 +107,8 @@ final class Mounted {
             let label = string("accessibilityLabel")
             return label.isEmpty ? (read("accessibilityTitle") as? NSAttributedString)?.string ?? string("accessibilityTitle") : label
         }
+        /// Lo que se dice del valor, si no es el propio valor.
+        var value: String { (read("accessibilityValueDescription") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? string("accessibilityValue") }
         var isEnabled: Bool { (object.value(forKey: "accessibilityEnabled") as? NSNumber)?.boolValue ?? false }
         var actions: [NSAccessibilityCustomAction] { read("accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? [] }
         var children: [Element] { (read("accessibilityChildren") as? [NSObject] ?? []).map(Element.init) }
@@ -83,6 +116,8 @@ final class Mounted {
         /// VoiceOver ofrece abrir su menú contextual.
         var opensMenu: Bool { (object as AnyObject).isAccessibilitySelectorAllowed?(#selector(NSAccessibilityProtocol.accessibilityPerformShowMenu)) == true }
 
+        func increment() { object.perform(#selector(NSAccessibilityProtocol.accessibilityPerformIncrement)) }
+        func decrement() { object.perform(#selector(NSAccessibilityProtocol.accessibilityPerformDecrement)) }
         func press() { object.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress)) }
 
         /// Hace lo que ofrece con ese nombre. Devuelve si lo ofrece.

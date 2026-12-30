@@ -36,6 +36,16 @@ public enum ArtworkPipeline {
         pipeline.configuration.imageCache?.removeAll()
     }
 
+    /// Olvida todas las imágenes, también las del disco: entre ellas están la foto de la cuenta y las
+    /// carátulas que ha subido su dueño. Vuelve cuando ya no están en el disco.
+    public static func removeAll() async {
+        purgeMemoryCache()
+        guard let disk = pipeline.configuration.dataCache as? DataCache else { return }
+        disk.removeAll()
+        // Nuke lo deja apuntado y lo borra un segundo después: si la app se cerrara antes, seguirían ahí.
+        await Task.detached { disk.flush() }.value
+    }
+
     /// Tope de la caché en memoria en uso.
     static var memoryLimitBytes: Int? { (pipeline.configuration.imageCache as? ImageCache)?.costLimit }
 

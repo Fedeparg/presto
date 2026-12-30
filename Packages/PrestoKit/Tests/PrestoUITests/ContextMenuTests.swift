@@ -12,7 +12,7 @@ struct ContextMenuTests {
 
     private func mount(_ view: some View, route: Route = .home) async -> Mounted {
         let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
-        let mounted = Mounted(view.environment(root).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading), size: CGSize(width: 300, height: 300))
+        let mounted = Mounted(view.environment(root).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading), size: CGSize(width: 300, height: 300), isAccessible: true)
         await mounted.settle()
         return mounted
     }
@@ -67,7 +67,7 @@ struct ContextMenuTests {
         source.suggested = [.term(search: "ana", display: "ana"), .item(artist), .item(song)]
         let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false, defaults: .temporary())
         root.search.setScope(.appleMusic)
-        let mounted = Mounted(SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root), size: CGSize(width: 700, height: 500))
+        let mounted = Mounted(SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root), size: CGSize(width: 700, height: 500), isAccessible: true)
         defer { mounted.close() }
         await mounted.settle()
         root.search.setText("ana")
@@ -84,7 +84,7 @@ struct ContextMenuTests {
         source.foundInLibrary = LibrarySearchContent(songs: [TrackRow(id: "i.5", title: "Una", artist: "Ana")], songsRoute: .librarySongs)
         let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false, defaults: .temporary())
         root.search.setScope(.library)
-        let mounted = Mounted(SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root), size: CGSize(width: 700, height: 500))
+        let mounted = Mounted(SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root), size: CGSize(width: 700, height: 500), isAccessible: true)
         defer { mounted.close() }
         root.search.setText("una")
         await mounted.settle(20)
@@ -104,7 +104,7 @@ struct ContextMenuTests {
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(true, forKey: "sidebar.pins.expanded")
         let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
-        let mounted = Mounted(SidebarView(root: root).environment(root).defaultAppStorage(defaults), size: CGSize(width: 240, height: 800))
+        let mounted = Mounted(SidebarView(root: root).environment(root).defaultAppStorage(defaults), size: CGSize(width: 240, height: 800), isAccessible: true)
         defer { mounted.close() }
         await mounted.settle(20)
         let play = [L10n.play.text, L10n.playNext.text, L10n.playLast.text]

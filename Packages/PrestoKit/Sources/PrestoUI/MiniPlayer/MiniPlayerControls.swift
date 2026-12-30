@@ -93,7 +93,7 @@ private struct MiniPlayerSymbol: View {
     var body: some View {
         Image(systemName: name)
             .prestoFont(font)
-            .contentTransition(.symbolEffect(.replace))
+            .symbolReplaceTransition()
             .foregroundStyle(isOn ? AnyShapeStyle(.tint) : isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
             .frame(width: side, height: side)
             .background { if isOn { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary) } }
@@ -148,7 +148,7 @@ struct MiniPlayerProgress: View {
                 .labelsHidden()
                 .focused(focus, equals: .progress)
                 .accessibilityLabel(L10n.playbackPosition.text)
-                .accessibilityValue(labels?.elapsed ?? "")
+                .playbackPositionAccessibility(player: player, clock: clock, at: date, dragged: dragged)
                 if showsTimes {
                     HStack {
                         Text(verbatim: labels?.elapsed ?? " ")

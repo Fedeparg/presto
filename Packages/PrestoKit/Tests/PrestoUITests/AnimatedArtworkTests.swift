@@ -442,7 +442,18 @@ struct MotionPlayerTests {
     func brakesAndSpeedsUp() async throws {
         let file = try await Self.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
-        let motion = MotionPlayer(canChangeSpeed: { _ in true }), settings = MotionSettings(environment: [:]), size = CGSize(width: 64, height: 64)
+        // Se apunta la velocidad de cada paso, y el frenado se queda esperando a medias: buscarlo ahí a
+        // tiempo real dependía de lo ocupado que estuviera el Mac.
+        var speeds: [Double] = [], holds = true
+        weak var watched: MotionPlayer?
+        let motion = MotionPlayer(canChangeSpeed: { _ in true }, pace: { next in
+            let speed = watched?.status?.rate ?? 0
+            speeds.append(speed)
+            await MotionPlayer.pace(until: next)
+            while holds, speed < 0.6, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+        })
+        watched = motion
+        let settings = MotionSettings(environment: [:]), size = CGSize(width: 64, height: 64)
         let start = Task { await motion.start(target: size, settings: settings) { file } }
         try await wait { (motion.status?.seconds ?? 0) > 0.1 }
         motion.becameReady()
@@ -452,11 +463,14 @@ struct MotionPlayerTests {
         try await wait { (motion.status?.rate ?? 1) < 0.6 }
         let halfway = try #require(motion.status?.rate)
         #expect(halfway > 0, "no se corta de golpe")
+        #expect(speeds.count > 3 && speeds.last == halfway && zip(speeds, speeds.dropFirst()).allSatisfy(>), "baja paso a paso")
         // Vuelve antes de pararse del todo.
         brake.cancel()
+        (speeds, holds) = ([], false)
         await motion.start(target: size, settings: settings) { nil }
         try await wait { motion.status?.rate == 1 }
         #expect(motion.status?.rate == 1 && motion.isShowing)
+        #expect(speeds.count > 3 && speeds.allSatisfy { $0 > halfway } && zip(speeds, speeds.dropFirst()).allSatisfy(<), "sube paso a paso, desde donde iba")
 
         let last = Task { await motion.brake(releaseAfter: .milliseconds(100)) }
         try await wait { motion.player == nil }

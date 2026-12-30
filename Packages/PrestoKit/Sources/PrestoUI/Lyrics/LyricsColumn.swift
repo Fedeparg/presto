@@ -150,7 +150,7 @@ private struct LyricsScroller: View {
                     // Va como relleno y no como margen de contenido: en un margen, AppKit no
                     // entrega los clics, y ocuparía casi todo el panel.
                     .padding(.top, Self.top)
-                    .padding(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : playerClearance)
+                    .padding(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : max(playerClearance, Self.top))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicators(.never)

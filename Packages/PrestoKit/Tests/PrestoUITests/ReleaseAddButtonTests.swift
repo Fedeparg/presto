@@ -9,7 +9,7 @@ struct ReleaseAddButtonTests {
     @Test func seEnteraDeLoQueSeHaceFueraDeÉl() async {
         let source = RecordingSource()
         let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
-        let mounted = Mounted(ReleaseAddButton(card: MediaCard(id: "7", title: "Disco", route: .album(id: "7", library: false))).environment(root))
+        let mounted = Mounted(ReleaseAddButton(card: MediaCard(id: "7", title: "Disco", route: .album(id: "7", library: false))).environment(root), isAccessible: true)
         defer { mounted.close() }
         await mounted.settle()
         #expect(mounted.element(L10n.addToLibrary.text) != nil && mounted.element(L10n.inLibrary.text) == nil)

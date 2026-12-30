@@ -65,13 +65,17 @@ final class LyricsFollower {
     /// Desde cuándo está quieta la lista que ha movido el usuario. `nil` mientras la mueve.
     @ObservationIgnored private var quietSince: Date?
     @ObservationIgnored let now: () -> Date
+    /// Duerme esos milisegundos, o hasta que se cancela la tarea. Como `now`, para poder probarlo sin
+    /// depender de lo ocupado que esté el Mac.
+    @ObservationIgnored private let sleep: @MainActor (Int) async -> Void
 
     /// A partir de esta duración, en milisegundos, un hueco sin letra es una pausa instrumental.
     nonisolated static let interludeLength = 7000
 
-    init(lyrics: Lyrics, clock: PlaybackClock? = nil, now: @escaping () -> Date = { Date.now }) {
+    init(lyrics: Lyrics, clock: PlaybackClock? = nil, now: @escaping () -> Date = { Date.now }, sleep: @escaping @MainActor (Int) async -> Void = LyricsFollower.sleep) {
         self.lyrics = lyrics
         self.now = now
+        self.sleep = sleep
         states = lyrics.lines.map { _ in LyricLineState() }
         glides = (0...lyrics.lines.count).map { _ in LyricsGlide() }
         interludes = Self.interludes(in: lyrics)
@@ -189,10 +193,14 @@ final class LyricsFollower {
         let moment = moment(at: clock)
         apply(moment, animated: animated)
         guard let delay = Self.delay(until: moment, duration: clock.duration), clock.isRunning else { return }
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(delay), tolerance: .milliseconds(4))
+        timer = Task { [weak self, sleep] in
+            await sleep(delay)
             if !Task.isCancelled { self?.tick(animated: true) }
         }
+    }
+
+    static func sleep(_ milliseconds: Int) async {
+        try? await Task.sleep(for: .milliseconds(milliseconds), tolerance: .milliseconds(4))
     }
 
     /// Milisegundos hasta el próximo cambio. `nil` si no lo hay o cae después del final de la

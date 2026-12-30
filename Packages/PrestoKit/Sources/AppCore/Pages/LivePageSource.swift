@@ -39,8 +39,8 @@ public final class LivePageSource: PageSource {
         }
     }
     let favoriteFeed: FavoriteFeed
-    /// Tarjeta pulsada cuyas canciones se están pidiendo. Otra orden de reproducir la cancela.
-    private var cardTask: Task<Void, Never>?
+    /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
+    var forgetArtwork: @MainActor () async -> Void = {}
     /// A quién avisar de que lo que hay en pantalla ya no vale.
     private var resetListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
     /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
@@ -143,7 +143,6 @@ public final class LivePageSource: PageSource {
     // MARK: Reproducir
 
     public func play(_ track: TrackRow, in route: Route) {
-        cardTask?.cancel()
         if track.isVideo {
             if track.isPlayable { videos?.open(VideoItem(id: track.id, title: track.title, artist: track.artist)) }
             return
@@ -157,7 +156,6 @@ public final class LivePageSource: PageSource {
     public func cancelPreparation(of track: TrackRow) { player?.cancelPreparation(of: track) }
 
     public func playAll(in route: Route, shuffled: Bool) {
-        cardTask?.cancel()
         player?.playAll(in: cachedState(for: route)?.content, shuffled: shuffled, routeName: route.name)
     }
 
@@ -273,12 +271,10 @@ public final class LivePageSource: PageSource {
     /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.
     public func play(_ card: MediaCard, orElse others: [MediaCard]) {
         if case .video(let item) = card.playable {
-            cardTask?.cancel()
             videos?.open(item)
             return
         }
         guard let player else { return }
-        cardTask?.cancel()
         start(card, with: player) { [weak self] in
             guard let self, let next = others.first else { return false }
             Metrics.event("player.fallback", next.id)
@@ -301,7 +297,8 @@ public final class LivePageSource: PageSource {
         // Si la página ya está guardada, suena en el acto.
         if player.playAll(in: cachedState(for: route)?.content, shuffled: false, from: card, routeName: route.name) { return }
         player.showLoading(card)
-        cardTask = Task { [weak self] in
+        player.cardTask?.cancel()
+        player.cardTask = Task { [weak self] in
             guard let self else { return }
             var message: String?
             for await state in self.states(for: route) {
@@ -427,6 +424,9 @@ public final class LivePageSource: PageSource {
     private func willForgetAccount(_ change: LibraryService.AccountChange) async {
         if change == .closed { access.forget() }
         _ = try? await cache.removeAll(withPrefix: "/v1/me/")
+        // Las imágenes no llevan nombre: se borran todas. En una cuenta sin emisora la duda se repite en cada
+        // arranque, y entonces habría que bajarlas siempre otra vez.
+        if change != .unknown(isNewToken: false) { await forgetArtwork() }
         pins.reset()
         account.reset()
     }
@@ -434,7 +434,13 @@ public final class LivePageSource: PageSource {
     /// Lo montado en memoria se suelta antes de esperar a la red.
     private func didForgetAccount(_ change: LibraryService.AccountChange) async {
         wasClosed = change == .closed
-        cardTask?.cancel()
+        switch change {
+        case .closed, .another:
+            player?.forgetAccount()
+            videos?.close()
+        // Puede ser la de siempre con el token renovado, por ejemplo al caducar el del vídeo que se está viendo.
+        case .unknown: player?.cancelLoading()
+        }
         sidebar.reset(change)
         // Después de vaciar la biblioteca: antes volvería a leer de ella las estrellas de la anterior.
         favoriteFeed.reset()

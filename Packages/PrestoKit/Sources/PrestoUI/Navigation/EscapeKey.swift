@@ -11,7 +11,14 @@ enum EscapeTarget: Equatable {
     case nothing
 }
 
-extension RootModel {
+/// El estado de una ventana que sabe qué se cierra con Escape.
+@MainActor
+protocol EscapeHandling: AnyObject {
+    var takesEscape: Bool { get }
+    func escape()
+}
+
+extension RootModel: EscapeHandling {
     /// Sale del estado de la ventana, no de cómo se presente cada panel ni de dónde esté el foco.
     var escapeTarget: EscapeTarget {
         if editing.prompt != nil || isLyricsFullScreen { return .other }
@@ -47,17 +54,25 @@ extension RootModel {
     }
 }
 
+extension MiniPlayerModel: EscapeHandling {
+    /// Siempre: sin nada que cerrar también se la queda, para que el sistema no pite. Esta ventana no tiene
+    /// pantalla completa de la que salir.
+    var takesEscape: Bool { true }
+
+    func escape() { panel.map(toggle) }
+}
+
 /// Escape en toda la ventana, esté donde esté el foco: la acción de cancelar del sistema.
 ///
 /// Desactivada, la tecla sigue su camino hasta quien le toque. Los menús, avisos y ventanas
 /// emergentes no pasan por aquí: reciben el teclado antes que la ventana.
-struct EscapeKey: View {
-    let root: RootModel
+struct EscapeKey<Model: EscapeHandling>: View {
+    let model: Model
 
     var body: some View {
-        Button(L10n.cancel.text) { root.escape() }
+        Button(L10n.cancel.text) { model.escape() }
             .keyboardShortcut(.cancelAction)
-            .disabled(!root.takesEscape)
+            .disabled(!model.takesEscape)
             // Solo existe para el teclado: ni se ve, ni se llega con el tabulador, ni la lee VoiceOver.
             .buttonStyle(.plain)
             .focusable(false)

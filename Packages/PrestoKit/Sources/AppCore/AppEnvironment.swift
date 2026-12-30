@@ -57,6 +57,7 @@ public final class AppEnvironment {
             PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
         }
         pages.player = player
+        pages.forgetArtwork = { await ArtworkPipeline.removeAll() }
         videos = VideoCoordinator(player: player, access: access, state: store.state) { [access] forceRefresh in
             let storefront = try await access.ready().context.storefront
             let app = try await developerTokens.developerToken(replacing: nil)

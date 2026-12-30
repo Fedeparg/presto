@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Metrics
 import MusicAPI
 import Observation
@@ -23,11 +23,11 @@ public final class VideoCoordinator {
     private let state: StateStore?
     private let session: SessionProvider
     private let makeEngine: @MainActor () -> any VideoPlaying
-    private let openURL: @MainActor (URL) -> Void
 
     private var engine: (any VideoPlaying)?
     private var loading: Task<Void, Never>?
     private var musicWatch: Task<Void, Never>?
+    private var volumeWatch: Task<Void, Never>?
     /// El número con el que se ha pedido, para «Abrir en Música» y para buscar otro si Apple no lo tiene.
     private var catalogID: String?
     /// Lo último que se ha pedido es que suene. Un vídeo que se está cargando no se puede pausar todavía:
@@ -39,22 +39,20 @@ public final class VideoCoordinator {
 
     init(
         player: PlayerCoordinator, access: APIAccess, state: StateStore? = nil, session: @escaping SessionProvider,
-        makeEngine: @escaping @MainActor () -> any VideoPlaying = { VideoEngine() },
-        openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+        makeEngine: @escaping @MainActor () -> any VideoPlaying = { VideoEngine() }
     ) {
         self.player = player
         resolver = VideoResolver(access: access)
         self.state = state
         self.session = session
         self.makeEngine = makeEngine
-        self.openURL = openURL
         var actions = VideoActions()
         actions.play = { [weak self] in self?.play() }
         actions.pause = { [weak self] in self?.pause() }
         actions.seek = { [weak self] in self?.engine?.seek(to: $0) }
         actions.setVolume = { [weak self] in self?.setVolume($0) }
         actions.retry = { [weak self] in if let self, let item = self.video.item { self.start(item) } }
-        actions.openInMusic = { [weak self] in self?.openInMusic() }
+        actions.openInMusic = { [weak self] in self?.addressInMusic() }
         actions.close = { [weak self] in self?.close() }
         video.actions = actions
     }
@@ -78,6 +76,7 @@ public final class VideoCoordinator {
         wantsPlayback = true
         silenceMusic()
         watchMusic()
+        watchVolume()
         let engine = activeEngine()
         engine.pause()
         video.update(phase: .loading, position: 0, duration: nil)
@@ -181,19 +180,42 @@ public final class VideoCoordinator {
         if let setVolume = player.bar.actions.setVolume { setVolume(volume) } else { try? state?.set(volume, for: .playerVolume) }
     }
 
-    private func openInMusic() {
+    /// Mientras hay un vídeo abierto, sigue al de la barra lo cambie quien lo cambie: la propia barra, el
+    /// minirreproductor o el teclado. Lo que sale de la ventana de vídeo deja los dos iguales antes de llegar aquí,
+    /// así que no vuelve.
+    private func watchVolume() {
+        guard volumeWatch == nil else { return }
+        let bar = player.bar
+        // Las comprobaciones abren el vídeo sin sonido con la barra a otro volumen: solo cuentan los cambios.
+        var known = bar.volume
+        volumeWatch = Task { [weak self] in
+            for await _ in Observations({ bar.volume }) {
+                guard !Task.isCancelled, let self else { return }
+                guard let volume = bar.volume, volume != known else { continue }
+                known = volume
+                guard volume != self.video.volume else { continue }
+                self.video.show(volume: volume)
+                self.engine?.setVolume(volume)
+            }
+        }
+    }
+
+    private func addressInMusic() -> URL? {
         if wantsPlayback { video.togglePlayPause() }
         let storefront = resolver.access.context?.storefront
         let address = if let storefront, let catalogID { "music://music.apple.com/\(storefront)/music-video/\(catalogID)" } else { "music://" }
-        if let url = URL(string: address) { openURL(url) }
+        return URL(string: address)
     }
 
-    /// La ventana se ha cerrado: fuera la vista web y sus procesos. La música no se reanuda sola.
-    private func close() {
+    /// La ventana se ha cerrado, o se tiene que cerrar porque la cuenta es otra: fuera la vista web y sus
+    /// procesos. La música no se reanuda sola.
+    func close() {
         loading?.cancel()
         loading = nil
         musicWatch?.cancel()
         musicWatch = nil
+        volumeWatch?.cancel()
+        volumeWatch = nil
         engine?.close()
         engine = nil
         catalogID = nil

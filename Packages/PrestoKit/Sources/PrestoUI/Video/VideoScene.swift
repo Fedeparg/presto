@@ -6,14 +6,12 @@ public struct VideoScene: Scene {
     static let staysOnTopKey = "video.staysOnTop"
 
     private let video: VideoPlayerModel
-    @AppStorage(staysOnTopKey) private var staysOnTop = false
 
     public init(video: VideoPlayerModel) { self.video = video }
 
     public var body: some Scene {
         Window(L10n.video.text, id: Self.windowID) { VideoWindow(video: video) }
             .windowStyle(.hiddenTitleBar)
-            .windowLevel(staysOnTop ? .floating : .normal)
             .windowBackgroundDragBehavior(.enabled)
             .windowResizability(.contentMinSize)
             .defaultSize(width: 960, height: 540)
@@ -41,6 +39,8 @@ private struct VideoOpener: ViewModifier {
 struct VideoWindow: View {
     let video: VideoPlayerModel
 
+    @AppStorage(VideoScene.staysOnTopKey) private var staysOnTop = false
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
     @State private var areControlsVisible = true
@@ -70,11 +70,16 @@ struct VideoWindow: View {
         .ignoresSafeArea()
         .frame(minWidth: 480, minHeight: 270)
         .environment(\.colorScheme, .dark)
+        .background { WindowLevelSetter(staysOnTop: staysOnTop) }
+        .background { WindowVisibilityReader { [video] in if !UIAutomation.ignoresOcclusion { video.isWindowVisible = $0 } } }
         .navigationTitle(video.item?.title ?? L10n.video.text)
         .pointerVisibility(areControlsVisible ? .automatic : .hidden)
         .onContinuousHover { if case .active = $0 { noteActivity() } }
         .task(id: Countdown(activity: activity, canHide: canHide)) { await hideLater() }
+        .background { TextSizeAlternateKey() }
+        .modifier(TextSizing())
         .focusedSceneValue(video)
+        .onChange(of: video.item == nil) { _, isEmpty in if isEmpty { dismissWindow(id: VideoScene.windowID) } }
         .onDisappear { video.actions.close() }
     }
 
@@ -164,14 +169,17 @@ private struct VideoFailure: View {
     let video: VideoPlayerModel
     let message: String
 
+    @Environment(\.openURL) private var openURL
+
     var body: some View {
         ContentUnavailableView {
-            Label(L10n.videoFailed.text, systemImage: "music.note.tv")
+            Label { Text(verbatim: L10n.videoFailed.text).prestoFont(.unavailable) } icon: { Image(systemName: "music.note.tv") }
         } description: {
-            Text(verbatim: message)
+            Text(verbatim: message).prestoFont(.unavailable)
         } actions: {
-            Button(L10n.retry.text) { video.actions.retry() }.keyboardShortcut(.defaultAction)
-            Button(L10n.openInMusic.text) { video.actions.openInMusic() }
+            // La letra va en el texto: a la de un botón del sistema no le llega la de fuera.
+            Button { video.actions.retry() } label: { Text(verbatim: L10n.retry.text).prestoFont(.body) }.keyboardShortcut(.defaultAction)
+            Button { video.openInMusic(with: openURL) } label: { Text(verbatim: L10n.openInMusic.text).prestoFont(.body) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)

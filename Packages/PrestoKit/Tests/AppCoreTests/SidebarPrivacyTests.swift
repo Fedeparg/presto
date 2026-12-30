@@ -169,6 +169,28 @@ private final class Rig {
         rig.stop()
     }
 
+    /// La foto de la cuenta y las carátulas que ha subido su dueño están en la caché de imágenes.
+    @Test func signingOutForgetsTheArtwork() async throws {
+        let rig = try Rig(), wipes = Shared(0)
+        rig.source.forgetArtwork = { wipes.withLock { $0 += 1 } }
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        #expect(wipes.withLock { $0 } == 0)
+        rig.signOut()
+        rig.round()
+        #expect(await rig.until { _ in wipes.withLock { $0 } == 1 })
+        rig.stop()
+    }
+
+    @Test(arguments: [(LibraryService.AccountChange.closed, 1), (.another, 1), (.unknown(isNewToken: true), 1), (.unknown(isNewToken: false), 0)])
+    func whenTheArtworkIsForgotten(change: LibraryService.AccountChange, times: Int) async throws {
+        let rig = try Rig(), wipes = Shared(0)
+        defer { rig.stop() }
+        rig.source.forgetArtwork = { wipes.withLock { $0 += 1 } }
+        await rig.service.willForgetAccount?(change)
+        #expect(wipes.withLock { $0 } == times)
+    }
+
     /// Cerrar la sesión con la app abierta: no queda nada, tampoco en la página que se está viendo ni al
     /// abrir la app otra vez.
     @Test func signingOutForgetsEverything() async throws {

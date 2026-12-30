@@ -3,11 +3,11 @@ import MusicAPI
 import PrestoUI
 import Store
 import Testing
-import VideoEngine
 
 @testable import AppCore
 @testable import Engine
 @testable import EngineTestSupport
+@testable import VideoEngine
 
 /// Motor de vídeo de mentira: apunta lo que se le pide y cuenta lo que la prueba le diga.
 @MainActor
@@ -26,12 +26,90 @@ private final class FakeVideo: VideoPlaying {
     var loads: [String] { log.filter { $0.hasPrefix("load") } }
 }
 
+/// Con el motor de verdad y su vista web, y un MusicKit de mentira en la página. Sin red ni cuenta.
+@MainActor
+@Suite("Abrir vídeos con el motor de verdad", .serialized)
+struct VideoCoordinatorEngineTests {
+    /// Solo acepta el token «nuevo».
+    private nonisolated static let library = """
+    <script>
+    const listeners = {}, music = {
+      playbackState: 0, currentPlaybackTime: 0, currentPlaybackDuration: 200, volume: 1,
+      addEventListener(name, f) { listeners[name] = f },
+      async me() {},
+      async setQueue() { if (this.musicUserToken !== 'nuevo') throw {reason: 'AUTHORIZATION_ERROR'} },
+      async play() { this.playbackState = 2; listeners.playbackStateDidChange() }
+    };
+    window.MusicKit = {async configure() { return music }};
+    </script>
+    """
+    private nonisolated static let missingLibrary = #"<script src="presto-sin-red://musickit.js" async onerror="presto.fail('SCRIPT')"></script>"#
+
+    @MainActor private final class Rig {
+        let videos: VideoCoordinator
+
+        init(tag: @escaping @Sendable () -> String, session: @escaping VideoCoordinator.SessionProvider) {
+            let store = LocalStore.inMemory(), backend = FakeBackend(), made = Shared<[VideoEngine]>([])
+            videos = VideoCoordinator(
+                player: PlayerCoordinator { PlayerEngine(backend: backend) }, access: makeAccess(StubServer { _, _ in .init() }, store: store), session: session,
+                makeEngine: {
+                    let engine = VideoEngine(page: VideoPage(fakeTag: tag))
+                    made.withLock { $0.append(engine) }
+                    return engine
+                }
+            )
+            self.made = made
+        }
+
+        private let made: Shared<[VideoEngine]>
+        var engine: VideoEngine? { made.withLock { $0.last } }
+        var count: Int { made.withLock { $0.count } }
+    }
+
+    private func wait(_ what: Comment, until condition: () -> Bool) async {
+        let limit = ContinuousClock.now + .seconds(12)
+        while !condition(), ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(condition(), what)
+    }
+
+    @Test("El token caduca con la ventana abierta: se pide otro y el vídeo suena, con el mismo motor")
+    func expiredToken() async {
+        let rig = Rig(tag: { Self.library }) { VideoSession(developerToken: "app", userToken: $0 ? "nuevo" : "viejo", storefront: "es") }
+        rig.videos.open(VideoItem(id: "42", title: "Vídeo"))
+        await wait("suena") { rig.videos.video.phase == .playing }
+        #expect(rig.count == 1)
+        rig.videos.video.actions.close()
+    }
+
+    /// Lo que tarda la cuenta en contestar lo decide la prueba.
+    @Test("Si la biblioteca falla mientras se pide la sesión, se dice que no hay conexión; y «Reintentar» funciona cuando vuelve")
+    func failsWhileAskingForTheSession() async {
+        let isUp = Shared(false), (answers, answer) = AsyncStream<Void>.makeStream()
+        let rig = Rig(tag: { isUp.withLock { $0 } ? Self.library : Self.missingLibrary }) { _ in
+            for await _ in answers { break }
+            return VideoSession(developerToken: "app", userToken: "nuevo", storefront: "es")
+        }
+        rig.videos.open(VideoItem(id: "42", title: "Vídeo"))
+        await wait("la biblioteca falla antes de que haya sesión") { rig.engine?.status.phase == .failed(.network) }
+        #expect(rig.videos.video.phase == .loading)
+        answer.yield()
+        let message = Strings.text("error.offline")
+        await wait("lo dice sin agotar la espera") { rig.videos.video.phase == .failed(message: message) }
+
+        isUp.withLock { $0 = true }
+        rig.videos.video.actions.retry()
+        answer.yield()
+        await wait("suena") { rig.videos.video.phase == .playing }
+        #expect(rig.count == 1)
+        rig.videos.video.actions.close()
+    }
+}
+
 @MainActor
 @Suite("Abrir vídeos y repartir el sonido con la música")
 struct VideoCoordinatorTests {
     private final class Box {
         var engines: [FakeVideo] = []
-        var urls: [URL] = []
         var refreshes: [Bool] = []
         var sessionError: (any Error)?
     }
@@ -65,8 +143,7 @@ struct VideoCoordinatorTests {
             makeEngine: {
                 box.engines.append(FakeVideo())
                 return box.engines.last!
-            },
-            openURL: { box.urls.append($0) }
+            }
         )
     }
 
@@ -144,6 +221,94 @@ struct VideoCoordinatorTests {
         #expect(model.phase == .playing)
     }
 
+    /// Una página con la música y los vídeos conectados.
+    private func pages(_ music: FakeAppleMusic) -> LivePageSource {
+        let access = makeAccess(music.server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        source.player = player
+        source.videos = videos
+        return source
+    }
+
+    /// Las canciones del álbum han llegado, y quien las esperase ya ha podido ponerlas.
+    private func albumArrives(_ source: LivePageSource, _ album: Route) async {
+        for await state in source.states(for: album) where state.content != nil && !state.isRefreshing { break }
+        for _ in 0..<50 { await Task.yield() }
+    }
+
+    @Test("Una tarjeta que se estaba cargando no interrumpe el vídeo al que se da a reproducir")
+    func pendingCardDoesNotInterrupt() async {
+        let music = FakeAppleMusic(), source = pages(music), album = Route.album(id: "l.1", library: true)
+        let engine = await open()
+        engine.say(.playing, at: 10)
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        // Lo pausa la tarjeta; se vuelve a dar al vídeo antes de que lleguen sus canciones.
+        if model.phase == .playing { model.togglePlayPause() }
+        model.togglePlayPause()
+        #expect(model.phase == .playing && player.bar.nowPlaying == nil)
+        await albumArrives(source, album)
+        #expect(model.phase == .playing && engine.log.last == "play" && player.bar.nowPlaying == nil)
+    }
+
+    @Test("Ni suena si lo que se pulsa después es un vídeo", arguments: [true, false])
+    func openingAVideoCancelsThePendingCard(isCard: Bool) async {
+        let music = FakeAppleMusic(), source = pages(music), album = Route.album(id: "l.1", library: true)
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        if isCard {
+            source.play(MediaCard(id: "v", title: "", playable: .video(VideoItem(id: "43", title: "Vídeo"))))
+        } else {
+            source.play(TrackRow(id: "43", title: "Vídeo", artist: "", isVideo: true), in: .librarySongs)
+        }
+        await albumArrives(source, album)
+        #expect(player.bar.nowPlaying == nil && model.phase == .loading && model.item?.id == "43")
+    }
+
+    @Test("Al cerrar la sesión o cambiar de cuenta no queda nada de la anterior: ni música, ni cola, ni vídeo", arguments: [LibraryService.AccountChange.closed, .another])
+    func forgettingTheAccount(change: LibraryService.AccountChange) async throws {
+        let access = makeAccess(server, store: store), library = makeLibrary(store, access: access)
+        let source = LivePageSource(access: access, cache: store.responses, library: library)
+        source.player = player
+        source.videos = videos
+        for id in ["77", "78"] { player.play(TrackRow(id: id, title: "Canción", artist: "Alguien", durationMs: 180_000), in: nil, routeName: "test") }
+        player.enqueue(song, in: nil, next: true)
+        await wait("suena la canción") { player.engineStatus == .playing }
+        player.bar.actions.next?()
+        #expect(!player.bar.queue.history.isEmpty)
+        let engine = await open()
+        engine.say(.playing, at: 10)
+        #expect(videos.isOpen)
+        await library.didForgetAccount?(change)
+        #expect(!videos.isOpen && engine.log.last == "close" && model.item == nil)
+        #expect(player.engineStatus == .stopped && player.bar.nowPlaying == nil)
+        #expect(player.bar.queue.upcoming.isEmpty && player.bar.queue.history.isEmpty && player.bar.queue.sourceTitle == nil)
+    }
+
+    @Test("Ni empieza a sonar después la tarjeta que se estaba cargando")
+    func forgettingTheAccountDropsThePendingCard() async {
+        let music = FakeAppleMusic(), access = makeAccess(music.server, store: store), library = makeLibrary(store, access: access)
+        let source = LivePageSource(access: access, cache: store.responses, library: library), album = Route.album(id: "l.1", library: true)
+        source.player = player
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        await library.didForgetAccount?(.closed)
+        #expect(player.bar.nowPlaying == nil)
+        await albumArrives(source, album)
+        #expect(player.bar.nowPlaying == nil)
+    }
+
+    /// Al arrancar es lo normal en una cuenta sin emisora; con la app abierta, puede ser solo un token renovado:
+    /// el que se pide al caducar el del propio vídeo.
+    @Test("Si no se sabe si la cuenta es otra, no se corta nada", arguments: [true, false])
+    func unknownAccount(isNewToken: Bool) async {
+        let access = makeAccess(server, store: store), library = makeLibrary(store, access: access)
+        let source = LivePageSource(access: access, cache: store.responses, library: library)
+        source.player = player
+        source.videos = videos
+        player.play(song, in: nil, routeName: "test")
+        _ = await open()
+        await library.didForgetAccount?(.unknown(isNewToken: isNewToken))
+        #expect(videos.isOpen && player.bar.nowPlaying != nil)
+    }
+
     @Test("Pausar un vídeo que aún se carga lo deja parado cuando empieza")
     func pausedWhileLoading() async {
         let engine = await open()
@@ -215,8 +380,7 @@ struct VideoCoordinatorTests {
     func openInMusic() async {
         let engine = await open(VideoItem(id: "i.1", title: "Vídeo"))
         engine.say(.playing)
-        model.actions.openInMusic()
-        #expect(box.urls.map(\.absoluteString) == ["music://music.apple.com/es/music-video/100"])
+        #expect(model.actions.openInMusic()?.absoluteString == "music://music.apple.com/es/music-video/100")
         #expect(model.phase == .paused)
     }
 
@@ -232,6 +396,36 @@ struct VideoCoordinatorTests {
         #expect(engine.log.last == "volume 0.75")
         #expect(player.bar.volume == 0.75)
         await wait("se recuerda") { store.state.value(for: .playerVolume) == 0.75 }
+    }
+
+    @Test("Mover el volumen en la barra cambia el del vídeo, y no vuelve de rebote")
+    func volumeFromTheBar() async {
+        let engine = await open()
+        player.bar.volume = 0.5
+        player.bar.actions.setVolume?(0.5)
+        await wait("llega al vídeo") { engine.log.last == "volume 0.5" }
+        #expect(model.volume == 0.5 && player.bar.volume == 0.5)
+        // Y al revés: la barra se mueve y el vídeo no recibe la orden otra vez.
+        model.actions.setVolume(0.75)
+        model.show(volume: 0.75)
+        player.bar.volume = 0.25
+        await wait("llega el último") { model.volume == 0.25 }
+        #expect(engine.log.filter { $0.hasPrefix("volume") } == ["volume 0.5", "volume 0.75", "volume 0.25"])
+        #expect(player.bar.volume == 0.25)
+
+        model.actions.close()
+        player.bar.volume = 1
+        for _ in 0..<50 { await Task.yield() }
+        #expect(engine.log.last == "close")
+    }
+
+    @Test("Un vídeo abierto sin sonido sigue así aunque la barra tenga otro volumen")
+    func mutedForChecks() async {
+        videos.open(VideoItem(id: "42", title: "Vídeo"), volume: 0)
+        let engine = box.engines[0]
+        await wait("se carga") { engine.loads.count == 1 }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(model.volume == 0 && engine.loads == ["load 42 es user 0.0"] && !engine.log.contains { $0.hasPrefix("volume") })
     }
 
     @Test("Un vídeo de una lista abre la ventana y no entra en la cola")

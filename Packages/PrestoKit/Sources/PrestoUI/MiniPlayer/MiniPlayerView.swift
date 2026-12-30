@@ -27,6 +27,7 @@ struct MiniPlayerView: View {
         .windowResizeAnchor(.top)
         .windowFullScreenBehavior(.disabled)
         .background { WindowLevelSetter(staysOnTop: staysOnTop) }
+        .background { EscapeKey(model: model) }
         .background { WindowVisibilityReader { [host = model.host] in if !UIAutomation.ignoresOcclusion { host.isWindowVisible = $0 } } }
         .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
         .accessibilityElement(children: .contain)
@@ -206,6 +207,7 @@ private struct MiniPlayerPanelView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.hasPlayerBar, false)
         .overlay(alignment: .top) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(panel.title.text)

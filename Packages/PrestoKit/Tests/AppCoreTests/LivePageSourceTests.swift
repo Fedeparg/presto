@@ -29,6 +29,8 @@ final class FakeAppleMusic: Sendable {
                 reply = .json(Sample.page([Sample.album("l.\(offset)")], next: offset < 2 ? "/v1/me/library/albums?offset=\(offset + 1)" : nil, total: 3))
             case "/v1/me/library/albums/l.1":
                 reply = .json(Sample.page([Sample.album("l.1", name: "Disco", relationships: ["tracks": ["data": [Sample.song("i.1"), Sample.song("i.2")]]])]))
+            case "/v1/me/library/albums/l.2":
+                reply = .json(Sample.page([Sample.album("l.2", name: "Otro disco", relationships: ["tracks": ["data": [Sample.song("i.21"), Sample.song("i.22")]]])]))
             case "/v1/me/library/playlist-folders/p.playlistsroot/children":
                 reply = .json(Sample.page([Sample.playlist("p.1", name: "Favoritas")]))
             default:

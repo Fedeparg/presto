@@ -3,7 +3,7 @@ import Metrics
 import WebKit
 
 /// Lo que hace falta para pedirle a Apple un vídeo en nombre de la cuenta.
-public struct VideoSession: Sendable {
+public struct VideoSession: Sendable, Hashable {
     public var developerToken: String
     public var userToken: String
     public var storefront: String
@@ -63,7 +63,14 @@ public final class VideoEngine: NSObject, VideoPlaying {
     private let page: VideoPage
     /// La página está cargada y `presto` existe.
     private var isReady = false
+    /// La carga en curso. Lo que diga una anterior ya no cuenta.
+    private var navigation: WKNavigation?
+    private var pageNumber = 0
+    /// Con qué se abrió la sesión en la página cargada.
+    private var pageSession: VideoSession?
     private var pending: (() -> Void)?
+    /// El último pedido: puede cambiar mientras se carga la página.
+    private var volume = 1.0
     private var isClosed = false
     private var watchdog: Task<Void, Never>?
     private let startTimeout: Duration
@@ -87,13 +94,18 @@ public final class VideoEngine: NSObject, VideoPlaying {
 
     public func load(id: String, session: VideoSession, volume: Double) {
         guard !isClosed else { return }
-        if case .failed(.crashed) = status.phase { loadPage() }
+        // MusicKit JS se queda con los tokens con los que se configura. Para darle otros se carga la página otra vez
+        // en esta misma vista: ni otra vista ni otro almacén, que para Apple sería otro dispositivo.
+        if status.phase.losesPage || pageSession.map({ $0 != session }) == true { loadPage() }
+        pageSession = session
+        self.volume = volume
         update(VideoStatus())
         startWatchdog()
         whenReady { [weak self] in
-            self?.run(
+            guard let self else { return }
+            run(
                 "presto.start(app, user, store, id, volume, isPrivate)",
-                ["app": session.developerToken, "user": session.userToken, "store": session.storefront, "id": id, "volume": volume, "isPrivate": !session.recordsHistory]
+                ["app": session.developerToken, "user": session.userToken, "store": session.storefront, "id": id, "volume": self.volume, "isPrivate": !session.recordsHistory]
             )
         }
     }
@@ -107,7 +119,10 @@ public final class VideoEngine: NSObject, VideoPlaying {
         run("presto.run(m => m.seekToTime(t))", ["t": max(0, seconds)])
     }
 
-    public func setVolume(_ volume: Double) { run("presto.run(m => { m.volume = v })", ["v": min(max(volume, 0), 1)]) }
+    public func setVolume(_ volume: Double) {
+        self.volume = min(max(volume, 0), 1)
+        run("presto.setVolume(v)", ["v": self.volume])
+    }
 
     /// Lo que está pintando la página. `nil` si aún no hay vídeo.
     public func picture() async -> VideoPicture? {
@@ -138,7 +153,9 @@ public final class VideoEngine: NSObject, VideoPlaying {
 
     private func loadPage() {
         isReady = false
-        web.loadHTMLString(page.html, baseURL: page.baseURL)
+        pageSession = nil
+        pageNumber += 1
+        navigation = web.loadHTMLString(page.html(number: pageNumber), baseURL: page.baseURL)
     }
 
     private func whenReady(_ order: @escaping () -> Void) {
@@ -152,7 +169,7 @@ public final class VideoEngine: NSObject, VideoPlaying {
     }
 
     fileprivate func receive(_ body: Any) {
-        guard !isClosed, let message = VideoMessage(body) else { return }
+        guard !isClosed, (body as? [String: Any])?["page"] as? Int == pageNumber, let message = VideoMessage(body) else { return }
         update(status.applying(message))
     }
 
@@ -175,7 +192,7 @@ public final class VideoEngine: NSObject, VideoPlaying {
 
 extension VideoEngine: WKNavigationDelegate, WKUIDelegate {
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard !isClosed else { return }
+        guard !isClosed, navigation === self.navigation else { return }
         isReady = true
         pending?()
         pending = nil
@@ -196,6 +213,17 @@ extension VideoEngine: WKNavigationDelegate, WKUIDelegate {
         guard !isClosed else { return }
         isReady = false
         update(status.applying(.failure(.crashed)))
+    }
+}
+
+extension VideoStatus.Phase {
+    /// Tras estos fallos la página no sirve para otro intento: puede faltarle la biblioteca de Apple, que solo se
+    /// pide al cargarla, o haberse quedado sin sesión. Con los demás sigue valiendo.
+    fileprivate var losesPage: Bool {
+        switch self {
+        case .failed(.crashed), .failed(.network), .failed(.timeout), .failed(.unauthorized): true
+        default: false
+        }
     }
 }
 

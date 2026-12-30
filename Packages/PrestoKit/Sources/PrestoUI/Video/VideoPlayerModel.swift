@@ -1,5 +1,5 @@
-import AppKit
 import Observation
+import SwiftUI
 
 /// Un videoclip que se puede abrir.
 public struct VideoItem: Hashable, Sendable, Identifiable {
@@ -35,7 +35,8 @@ public struct VideoActions {
     public var seek: @MainActor (Double) -> Void = { _ in }
     public var setVolume: @MainActor (Double) -> Void = { _ in }
     public var retry: @MainActor () -> Void = {}
-    public var openInMusic: @MainActor () -> Void = {}
+    /// Se va a abrir en la app Música: hay que pausarlo aquí. Devuelve adónde ir, y lo abre la ventana.
+    public var openInMusic: @MainActor () -> URL? = { nil }
     /// La ventana se ha cerrado: hay que soltar el motor de vídeo.
     public var close: @MainActor () -> Void = {}
 
@@ -55,6 +56,8 @@ public final class VideoPlayerModel {
     private(set) var presentation = 0
     private(set) var clock = PlaybackClock(position: 0, date: .now, duration: nil, isRunning: false)
     public internal(set) var isFullScreen = false
+    /// Tapada del todo o minimizada, la línea de tiempo se para.
+    var isWindowVisible = true
     @ObservationIgnored public var actions = VideoActions()
 
     /// Lo que puede separarse el reloj de lo que dice el reproductor sin corregirlo. Así la ventana no se
@@ -79,7 +82,7 @@ public final class VideoPlayerModel {
         presentation += 1
     }
 
-    /// La ventana ya no está.
+    /// Ya no hay vídeo. Si la ventana sigue abierta, se cierra.
     public func dismiss() {
         surface = nil
         item = nil
@@ -92,6 +95,12 @@ public final class VideoPlayerModel {
         let new = PlaybackClock(position: position, date: date, duration: duration, isRunning: phase == .playing)
         let isSame = new.isRunning == clock.isRunning && new.duration == clock.duration
         if !isSame || abs(clock.elapsed(at: date) - position) > Self.tolerance { clock = new }
+    }
+
+    /// El volumen ha cambiado fuera de esta ventana. No da ninguna orden: quien lo dice ya lo ha puesto.
+    public func show(volume: Double) {
+        let volume = min(max(volume, 0), 1)
+        if volume != self.volume { self.volume = volume }
     }
 
     // MARK: Órdenes de la interfaz
@@ -138,6 +147,11 @@ public final class VideoPlayerModel {
     }
 
     func changeVolume(steps: Double) { setVolume(volume + steps * Self.volumeStep) }
+
+    /// - Parameter open: el `openURL` del entorno.
+    func openInMusic(with open: OpenURLAction) {
+        if let address = actions.openInMusic() { open(address) }
+    }
 
     private func show(_ phase: VideoPhase) {
         let now = Date.now

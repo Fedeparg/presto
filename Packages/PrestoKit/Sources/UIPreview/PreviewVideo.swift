@@ -20,7 +20,7 @@ final class PreviewVideo {
         actions.seek = { [weak self] in self?.note("seek \(Int($0.rounded()))") }
         actions.setVolume = { [weak self] _ in self?.note("volume") }
         actions.retry = { [weak self] in self?.note("retry"); self?.start(fails: false) }
-        actions.openInMusic = { [weak self] in self?.note("music") }
+        actions.openInMusic = { [weak self] in self?.note("music"); return nil }
         actions.close = { [weak self] in
             self?.note("close")
             self?.starting?.cancel()

@@ -196,6 +196,8 @@ private struct PlayingSong: View {
         let artwork: ArtworkSpec?
         let isLoading: Bool
         let isLive: Bool
+        /// Hay algo que enseñar en su «…».
+        let hasMenu: Bool
         let clock: PlaybackClock
 
         init(_ now: NowPlaying) {
@@ -207,6 +209,7 @@ private struct PlayingSong: View {
             artwork = now.artwork
             isLoading = now.isLoading && now.isPlaying
             isLive = now.isLive
+            hasMenu = SongMenuItems.row(now, isExplicit: false) != nil
             clock = now.clock
         }
     }
@@ -250,7 +253,7 @@ private struct PlayingSong: View {
             .accessibilityLabel(song?.spoken ?? PlayerSpeech.song(title: nil))
             .accessibilityValue(song?.status ?? "")
             if song?.isLive == true { LiveBadge() }
-            SongMenuButton(player: player, root: root, song: song?.isLive == false ? song?.id : nil)
+            SongMenuButton(player: player, root: root, song: song?.hasMenu == true ? song?.id : nil)
         }
         .padding(.bottom, 2)
         .frame(maxHeight: .infinity)
@@ -379,7 +382,7 @@ struct PlaybackSlider: View {
             } onEditingChanged: {
                 seek(scrub.editingChanged($0, in: player.nowPlaying?.id))
             }
-            .accessibilityValue(clock.spokenPosition(at: max(context.date, clock.date), fraction: dragged))
+            .playbackPositionAccessibility(player: player, clock: clock, at: max(context.date, clock.date), dragged: dragged)
         }
         .focused($isFocused)
         .labelsHidden()
@@ -387,19 +390,29 @@ struct PlaybackSlider: View {
         .tint(.primary)
         .sliderThumbVisibility(canSeek && (isHovering || isFocused || dragged != nil) ? .visible : .hidden)
         .allowsHitTesting(canSeek)
-        // El paso del sistema es una décima parte de la canción.
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: player.step(by: 1)
-            case .decrement: player.step(by: -1)
-            @unknown default: break
-            }
-        }
-        .accessibilityAddTraits(.updatesFrequently)
     }
 
     private func seek(_ target: Double?) {
         if let target { player.seek(to: target) }
+    }
+}
+
+extension View {
+    /// Lo que VoiceOver dice y hace con la posición de la canción: igual en la barra, en el minirreproductor y
+    /// en la letra a pantalla completa. Va en el deslizador, dentro de su `TimelineView`: así se oye el mismo
+    /// segundo que se ve. El nombre no va aquí: el de la barra ya sale del texto del propio deslizador, y con dos
+    /// se oiría repetido.
+    func playbackPositionAccessibility(player: PlayerBarModel, clock: PlaybackClock, at date: Date, dragged: Double?) -> some View {
+        accessibilityValue(clock.spokenPosition(at: date, fraction: dragged))
+            // El paso del sistema es una décima parte de la canción.
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: player.step(by: 1)
+                case .decrement: player.step(by: -1)
+                @unknown default: break
+                }
+            }
+            .accessibilityAddTraits(.updatesFrequently)
     }
 }
 

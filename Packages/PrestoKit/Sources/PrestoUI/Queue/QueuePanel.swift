@@ -63,7 +63,27 @@ private struct QueueList: View {
     @PlayerClearance private var playerClearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private final class Scroll { var viewport = QueueViewport() }
+    /// Lo que mide la lista a lo alto.
+    @State private var height: CGFloat = 0
+
+    private final class Scroll {
+        var viewport = QueueViewport()
+        /// Lo siguiente está arriba, o tiene que estarlo: se acaba de abrir y la lista aún no ha llegado.
+        var isAtNext = true
+    }
+
+    private struct Position: Equatable {
+        let viewport: QueueViewport
+        let height: CGFloat
+    }
+
+    /// Sitio bajo la última fila: el que tapa la barra y, si lo siguiente no llena el panel, lo que falta. Sin
+    /// eso no habría recorrido para dejarlo arriba, y se vería primero el historial.
+    private var bottomRoom: CGFloat {
+        let queue = player.queue
+        guard !queue.history.isEmpty, !queue.upcoming.isEmpty else { return playerClearance }
+        return max(playerClearance, height - CGFloat(queue.upcoming.count) * rowHeight)
+    }
 
     init(player: PlayerBarModel, isVisible: Bool, isShowingHistory: Binding<Bool>) {
         self.player = player
@@ -105,7 +125,8 @@ private struct QueueList: View {
             }
             .environment(\.defaultMinListRowHeight, rowHeight)
             .scrollContentBackground(.hidden)
-            .safeAreaPadding(.bottom, playerClearance)
+            .safeAreaPadding(.bottom, bottomRoom)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .contextMenu(forSelectionType: QueueEntry.ID.self) { ids in
                 if let id = ids.first { QueueEntryMenu(id: id, player: player) }
             } primaryAction: { ids in
@@ -115,16 +136,23 @@ private struct QueueList: View {
                 guard let entry = selection.entry else { return }
                 withAnimation(PlayerMotion.control) { selection.entry = player.removeEntryAndSelectNext(entry) }
             }
-            .onScrollGeometryChange(for: QueueViewport.self) { [rowHeight] in QueueViewport(offset: $0.contentOffset.y + $0.contentInsets.top, rowHeight: rowHeight) } action: { _, new in
-                scroll.viewport = new
+            .onScrollGeometryChange(for: Position.self) { [rowHeight] in
+                Position(viewport: QueueViewport(offset: $0.contentOffset.y + $0.contentInsets.top, rowHeight: rowHeight), height: $0.containerSize.height)
+            } action: { old, new in
+                scroll.viewport = new.viewport
+                // Al cambiar de tamaño no se ha ido a ningún sitio: de eso se encarga `bottomRoom`.
+                if old.viewport != new.viewport, old.height == new.height { scroll.isAtNext = new.viewport.isAtNext(of: player.queue) }
                 updateHeader()
             }
+            .onChange(of: [height, bottomRoom]) { if scroll.isAtNext { showNext(with: reader) } }
             .onChange(of: player.queueArrangement) { _, new in arrangement = new }
             .onChange(of: arrangement) {
                 if let first = player.queue.upcoming.first { reader.scrollTo(first.id, anchor: .top) }
             }
             .onChange(of: player.queue) { old, new in
-                if !new.isRearrangement(of: old), isVisible, let entry = scroll.viewport.anchor(from: old, to: new) {
+                if bottomRoom > playerClearance, scroll.isAtNext {
+                    showNext(with: reader)
+                } else if !new.isRearrangement(of: old), isVisible, let entry = scroll.viewport.anchor(from: old, to: new) {
                     withAnimation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion)) { reader.scrollTo(entry, anchor: .top) }
                 }
                 updateHeader()
@@ -134,6 +162,7 @@ private struct QueueList: View {
                 // lista está lejos del principio, dar ese salto mientras la columna se abre hace que el
                 // sistema mida todas las filas (con 2.000, seis segundos parado y 1 GB).
                 selection.entry = nil
+                scroll.isAtNext = true
                 if let first = player.queue.upcoming.first { reader.scrollTo(first.id, anchor: .top) }
             }
         }
@@ -142,6 +171,12 @@ private struct QueueList: View {
                 Text(verbatim: L10n.queueEmpty.text).prestoFont(.body).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// La tabla recibe el margen después que las filas, y hasta entonces no hay recorrido: se espera a que
+    /// acabe esta pasada. Sin animación, que saldría hacia el recorrido de antes.
+    private func showNext(with reader: ScrollViewProxy) {
+        Task { if let first = player.queue.upcoming.first { reader.scrollTo(first.id, anchor: .top) } }
     }
 
     private func updateHeader() {
