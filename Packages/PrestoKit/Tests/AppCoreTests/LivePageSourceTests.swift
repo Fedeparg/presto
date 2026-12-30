@@ -267,6 +267,22 @@ final class FakeAppleMusic: Sendable {
         #expect(last.errorMessage == Strings.text("error.offline"))
     }
 
+    /// Si recargar falla, lo guardado ya no cuenta como reciente: al volver a la página se pide otra vez.
+    @Test func aFailedReloadIsRetriedOnTheNextVisit() async throws {
+        let music = FakeAppleMusic()
+        let source = makeSource(music, store: LocalStore.inMemory())
+        _ = await collect(source.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        music.offline.withLock { $0 = true }
+        let states = source.states(for: .home)
+        source.reload(.home)
+        _ = await collect(states) { $0.errorMessage != nil }
+        music.offline.withLock { $0 = false }
+        music.homeTitle.withLock { $0 = "Nuevo título" }
+        let next = await collect(source.states(for: .home)) { !$0.isRefreshing && $0.errorMessage == nil }
+        guard case .shelves(_, let shelves) = next.last?.content else { Issue.record("Falta Inicio"); return }
+        #expect(shelves.map(\.title) == ["Nuevo título"])
+    }
+
     @Test func reloadingTwiceInARowAsksOnce() async throws {
         let music = FakeAppleMusic(delay: 0.05)
         let source = makeSource(music, store: LocalStore.inMemory())

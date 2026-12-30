@@ -61,6 +61,7 @@ enum L10n: String, CaseIterable {
     case loading = "status.loading"
     case loadFailed = "status.loadFailed"
     case showingSaved = "status.showingSaved"
+    case updating = "status.updating"
     case explicit = "status.explicit"
     case playbackPosition = "status.playbackPosition"
     case playing = "status.playing"

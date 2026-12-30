@@ -38,6 +38,10 @@ final class LibraryRouteLoader: RouteLoading {
     private var reading: Task<Void, Never>?
     private var mustReadAgain = false
     private var playlistCheckedAt: ContinuousClock.Instant?
+    /// Lo que ha pedido el usuario con ⌘R, mientras Apple contesta.
+    private var reloading: Task<Void, Never>?
+    /// Por qué no se ha podido la última vez que lo pidió.
+    private var reloadError: String?
     private var subscribers: [Int: Subscriber] = [:]
     private var nextSubscriber = 0
 
@@ -49,7 +53,7 @@ final class LibraryRouteLoader: RouteLoading {
     }
 
     var isBusy: Bool { isLoading || !subscribers.isEmpty }
-    var isLoading: Bool { reading != nil || fallback?.isLoading == true }
+    var isLoading: Bool { reading != nil || reloading != nil || fallback?.isLoading == true }
 
     func cachedState() -> PageState? {
         readFirstIfNeeded()
@@ -65,6 +69,9 @@ final class LibraryRouteLoader: RouteLoading {
         continuation.onTermination = { [weak self] _ in
             Task { @MainActor in self?.subscribers.removeValue(forKey: id)?.forwarding?.cancel() }
         }
+        // El aviso es de la visita en que se pidió: al volver a la página no sigue ahí.
+        reloadError = nil
+        updateState()
         if let state {
             continuation.yield(state)
             if !isWhole { readAll() }
@@ -81,22 +88,35 @@ final class LibraryRouteLoader: RouteLoading {
     }
 
     /// Lo que hay aquí ya es lo último guardado: recargar es preguntar a Apple si ha cambiado. Si es
-    /// así, llega por `libraryChanged`.
+    /// así, llega por `libraryChanged`; si no se puede preguntar, el estado lleva el error.
     func reload() {
         readFirstIfNeeded()
         guard state != nil else { return currentFallback().reload() }
         readAll()
-        if page.playlistID == nil {
-            library.syncSoon()
-        } else {
-            playlistCheckedAt = nil
-            checkPlaylist()
+        guard reloading == nil else { return }
+        reloadError = nil
+        reloading = Task { [weak self, library, id = page.playlistID] in
+            var message: String?
+            do {
+                if let id { try await library.refreshPlaylist(id: id) } else { try await library.sync() }
+            } catch is CancellationError {
+            } catch {
+                message = ErrorText.describe(error)
+            }
+            guard let self, !Task.isCancelled else { return }
+            reloading = nil
+            reloadError = message
+            if page.playlistID != nil { playlistCheckedAt = message == nil ? clock.now : nil }
+            updateState()
         }
+        updateState()
     }
 
     func cancel() {
         reading?.cancel()
         reading = nil
+        reloading?.cancel()
+        reloading = nil
         dropFallback()
         subscribers.values.forEach { $0.continuation.finish() }
         subscribers = [:]
@@ -130,7 +150,7 @@ final class LibraryRouteLoader: RouteLoading {
         guard state == nil else { return }
         guard let content = Self.read(page, from: library.store, limit: page.firstLimit, name: name) else { return }
         isWhole = page.firstLimit == nil
-        state = PageState(content: content, isRefreshing: !isWhole)
+        state = newState(content)
         dropFallback()
     }
 
@@ -160,8 +180,20 @@ final class LibraryRouteLoader: RouteLoading {
             for id in Array(subscribers.keys) where subscribers[id]?.forwarding == nil { forwardFallback(to: id) }
             return
         }
-        let new = PageState(content: content, isRefreshing: !whole)
         isWhole = whole
+        show(newState(content))
+    }
+
+    private func newState(_ content: PageContent) -> PageState {
+        PageState(content: content, isRefreshing: !isWhole || reloading != nil, errorMessage: reloading == nil ? reloadError : nil)
+    }
+
+    /// Ha empezado o ha acabado una recarga: el contenido es el mismo.
+    private func updateState() {
+        if let content = state?.content { show(newState(content)) }
+    }
+
+    private func show(_ new: PageState) {
         guard new != state else { return }
         state = new
         dropFallback()

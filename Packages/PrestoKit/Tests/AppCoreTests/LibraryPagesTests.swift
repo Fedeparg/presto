@@ -2,7 +2,7 @@ import Foundation
 import LibrarySync
 import LibraryTestSupport
 import MusicAPI
-import PrestoUI
+@testable import PrestoUI
 import Store
 import Testing
 @testable import AppCore
@@ -359,6 +359,61 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         try await fixture.service.verifyAccount()
         #expect(fixture.music.requestCount == 2)
         #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("dos")))
+    }
+}
+
+/// ⌘R en las páginas de la biblioteca.
+@MainActor
+@Suite struct LibraryReloadTests {
+    private nonisolated static let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
+
+    /// Abre la página, la recarga y devuelve lo que se ha visto hasta que Apple contesta.
+    private func reload(_ route: Route, in fixture: Fixture) async -> [PageState] {
+        let states = fixture.pages.states(for: route)
+        fixture.pages.reload(route)
+        #expect(fixture.pages.cachedState(for: route)?.isRefreshing == true, "se tiene que notar que está recargando")
+        return await collect(states) { !$0.isRefreshing }
+    }
+
+    @Test func itAsksAppleAndShowsWhatHasChanged() async throws {
+        let fixture = try await Fixture().synced()
+        fixture.music.change { $0.addAlbum(7_777, songs: 2) }
+        let page = PageModel(route: .libraryAlbums, source: fixture.pages)
+        page.activate(paint: nil)
+        page.reload()
+        #expect(page.isReloading)
+        #expect(await eventually { await MainActor.run { !page.isReloading && page.state.content?.cardTitles.contains("Álbum 7777") == true } })
+        #expect(page.state.errorMessage == nil && fixture.music.requestCount > 0)
+        page.deactivate()
+    }
+
+    @Test(arguments: [Route.libraryAlbums, .librarySongs, .playlist(id: "p.2", library: true)])
+    func withoutNetworkItKeepsWhatIsShownAndSaysSo(_ route: Route) async throws {
+        let fixture = try await Fixture().synced()
+        // Abrir una playlist ya la comprueba con Apple: se espera a que esté como tiene que quedar.
+        _ = await reload(route, in: fixture)
+        try await Task.sleep(for: .milliseconds(100))
+        let whole = fixture.pages.cachedState(for: route)?.content
+        fixture.music.intercept { _, _ in throw Self.offline }
+        let last = await reload(route, in: fixture).last
+        #expect(last?.errorMessage == Strings.text("error.offline"))
+        #expect(last?.content == whole && whole != nil)
+
+        // Al volver más tarde a la página, el aviso no sigue ahí; y si ya hay red, recargar tampoco lo saca.
+        #expect(await collect(fixture.pages.states(for: route)) { _ in true }.first?.errorMessage == nil)
+        fixture.music.intercept(nil)
+        #expect(await reload(route, in: fixture).last?.errorMessage == nil)
+    }
+
+    @Test func reloadingTwiceInARowAsksOnce() async throws {
+        let fixture = try await Fixture().synced()
+        _ = await reload(.libraryAlbums, in: fixture)
+        let once = fixture.music.takeRequests().count
+        let states = fixture.pages.states(for: .libraryAlbums)
+        fixture.pages.reload(.libraryAlbums)
+        fixture.pages.reload(.libraryAlbums)
+        _ = await collect(states) { !$0.isRefreshing }
+        #expect(fixture.music.requestCount <= once)
     }
 }
 

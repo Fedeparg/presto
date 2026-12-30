@@ -49,6 +49,7 @@
 
 "status.loading" = "Cargando";
 "status.loadFailed" = "No se ha podido cargar esta página";
+"status.updating" = "Actualizando";
 "status.showingSaved" = "No se ha podido actualizar. Se muestra lo guardado.";
 "status.explicit" = "Explícito";
 "status.playbackPosition" = "Posición de reproducción";
