@@ -55,7 +55,7 @@ private struct AnimatedArtwork: ViewModifier {
             }
             .onScrollVisibilityChange(threshold: 0.1) { isOnScreen = $0 }
             .onChange(of: source) { motion.reset() }
-            .task(id: Trigger(source: source, plan: plan, turn: settings.turn)) { await follow(plan) }
+            .task(id: Trigger(source: source, plan: plan, turn: motion.turn)) { await follow(plan) }
             .onDisappear { motion.reset() }
     }
 

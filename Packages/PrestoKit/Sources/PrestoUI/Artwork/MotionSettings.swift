@@ -10,15 +10,13 @@ public final class MotionSettings {
     public static let shared = MotionSettings()
 
     /// Salvaguarda contra una página con decenas de vídeos: en Inicio se ven cuatro o cinco mezclas.
-    /// Las que no caben se quedan con la carátula fija hasta que haya sitio.
+    /// Las que no caben se quedan con la carátula fija y hacen cola hasta que haya sitio.
     static let maximumVideos = 8
 
     /// `PRESTO_ANIMATED_ARTWORK=0` las apaga del todo: ni se pregunta a Apple si existen.
     public let isEnabled: Bool
     private(set) var isLowPower: Bool
     private(set) var isMemoryShort = false
-    /// Cambia cuando queda sitio y alguna carátula se había quedado sin él.
-    private(set) var turn = 0
     /// Para pruebas y mediciones: como si la app estuviera siempre delante.
     public var treatsAppAsActive = false
     /// Para pruebas: de dónde se lee el modo de bajo consumo al recibir el aviso del sistema.
@@ -29,7 +27,10 @@ public final class MotionSettings {
     @ObservationIgnored private var memoryTask: Task<Void, Never>?
     @ObservationIgnored private var powerObserver: NotificationToken?
     @ObservationIgnored private var players: [MotionPlayer] = []
-    @ObservationIgnored private var hasRefused = false
+    /// Quienes se han quedado sin sitio, por orden de llegada. Dejar de verse los saca de la cola.
+    @ObservationIgnored private var waiting: [Waiting] = []
+
+    private struct Waiting { weak var player: MotionPlayer? }
 
     /// El aviso de energía se escucha aquí, y no en las carátulas, para que valga también el que
     /// llega cuando no hay ninguna en pantalla.
@@ -52,23 +53,28 @@ public final class MotionSettings {
 
     // MARK: Sitio
 
-    /// Pide sitio para un vídeo. Quien lo recibe tiene que devolverlo con `leave`.
+    /// Pide sitio para un vídeo. Si no lo hay, queda en la cola y se le avisará con `gotPlace`.
+    /// Tanto quien lo recibe como quien espera tiene que irse con `leave`.
     func claim(_ player: MotionPlayer) -> Bool {
         if players.contains(where: { $0 === player }) { return true }
         guard players.count < Self.maximumVideos else {
-            hasRefused = true
+            // Quien ya esperaba conserva su puesto.
+            if !waiting.contains(where: { $0.player === player }) { waiting.append(Waiting(player: player)) }
             return false
         }
         players.append(player)
         return true
     }
 
+    /// Devuelve el sitio o deja la cola. El hueco pasa en el acto a quien más tiempo lleva
+    /// esperando, así que nadie se le puede adelantar mientras carga.
     func leave(_ player: MotionPlayer) {
+        waiting.removeAll { $0.player == nil || $0.player === player }
         guard let index = players.firstIndex(where: { $0 === player }) else { return }
         players.remove(at: index)
-        guard hasRefused else { return }
-        hasRefused = false
-        turn += 1
+        guard !waiting.isEmpty, let next = waiting.removeFirst().player else { return }
+        players.append(next)
+        next.gotPlace()
     }
 
     // MARK: Memoria
@@ -76,6 +82,8 @@ public final class MotionSettings {
     /// Para avisos de presión de memoria: suelta los vídeos que haya y no pone otros en unos minutos.
     public func relieveMemory() {
         isMemoryShort = true
+        // Sin cola: los huecos que dejan no son para nadie.
+        waiting = []
         for player in players { player.release() }
         memoryTask?.cancel()
         memoryTask = Task { [weak self, memoryPause] in

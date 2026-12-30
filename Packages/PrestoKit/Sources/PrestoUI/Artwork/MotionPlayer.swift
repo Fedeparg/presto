@@ -16,6 +16,8 @@ final class MotionPlayer {
     private(set) var player: AVPlayer?
     /// Ya hay un fotograma en pantalla: puede tapar la carátula fija.
     private(set) var isShowing = false
+    /// Cambia cuando le toca un sitio que estaba esperando: hay que volver a arrancarlo.
+    private(set) var turn = 0
     /// La capa ha pintado algo, aunque ahora esté fundiéndose.
     @ObservationIgnored private var hasFrame = false
 
@@ -67,8 +69,8 @@ final class MotionPlayer {
         beginWaiting()
         interval = Metrics.begin("motion.start")
         guard let list = await source(), current == generation, !Task.isCancelled else { return abandon("sin vídeo", ifStill: current) }
-        guard settings.claim(self) else { return stopWaiting("no hay sitio", ifStill: current) }
         self.settings = settings
+        guard settings.claim(self) else { return stopWaiting("no hay sitio", ifStill: current) }
         guard let item = await Self.item(for: list, target: target) else { return abandon("ninguna variante sirve", ifStill: current) }
         guard current == generation, !Task.isCancelled else { return abandon("cancelado", ifStill: current) }
 
@@ -91,6 +93,9 @@ final class MotionPlayer {
         }
         await giveUpIfBlank()
     }
+
+    /// Ya tiene sitio de los ocho.
+    func gotPlace() { turn += 1 }
 
     /// El vídeo con la resolución que toca. `nil` si es una lista en la que ninguna sirve.
     static func item(for list: URL, target: CGSize) async -> AVPlayerItem? {
@@ -244,8 +249,8 @@ final class MotionPlayer {
         resumePosition = nil
     }
 
-    /// Todavía no hay reproductor: lo que se estuviera buscando ya no interesa.
-    private func cancelLoading() { if isWaiting { release() } }
+    /// Todavía no hay reproductor: ni lo que se estuviera buscando ni el puesto en la cola interesan ya.
+    private func cancelLoading() { release() }
 
     /// Este arranque no llega a nada. Devuelve el sitio aunque lo pidiera otro anterior, al que
     /// interrumpió este: solo puede devolverlo el último.

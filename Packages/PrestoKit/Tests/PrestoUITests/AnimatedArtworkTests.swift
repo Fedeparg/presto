@@ -152,18 +152,56 @@ struct MotionSettingsTests {
         #expect(!settings.isLowPower)
     }
 
-    @Test("Caben ocho a la vez, y al que se queda fuera se le avisa cuando hay sitio")
-    func maximum() {
-        let settings = MotionSettings(environment: [:])
-        let players = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }, extra = MotionPlayer()
+    /// Con los ocho sitios ocupados.
+    private func full() -> (MotionSettings, [MotionPlayer]) {
+        let settings = MotionSettings(environment: [:]), players = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }
         #expect(players.allSatisfy { settings.claim($0) } && settings.claim(players[0]))
-        settings.leave(extra)
-        #expect(settings.turn == 0)
-        #expect(!settings.claim(extra))
+        return (settings, players)
+    }
+
+    @Test("Caben ocho a la vez, y el hueco es para quien más tiempo lleva esperando")
+    func queue() {
+        let (settings, players) = full()
+        let first = MotionPlayer(), second = MotionPlayer(), third = MotionPlayer()
+        #expect([first, second, third].allSatisfy { !settings.claim($0) })
+        // Volver a pedirlo no lo manda al final.
+        #expect(!settings.claim(first))
         settings.leave(players[3])
-        #expect(settings.turn == 1 && settings.claim(extra))
+        #expect([first, second, third].map(\.turn) == [1, 0, 0])
+        // El sitio ya es suyo aunque otro lo pida antes de que arranque.
+        #expect(!settings.claim(third) && settings.claim(first))
+        // Quien deja de verse sale de la cola.
+        settings.leave(second)
         settings.leave(players[1])
-        #expect(settings.turn == 1, "nadie esperaba")
+        #expect([first, second, third].map(\.turn) == [1, 0, 1])
+        settings.leave(players[0])
+        #expect(settings.places == MotionSettings.maximumVideos - 1, "nadie esperaba")
+    }
+
+    @Test("Quien desaparece o se para mientras espera no se queda con el sitio")
+    func leavesTheQueue() async {
+        let (settings, players) = full()
+        var gone: MotionPlayer? = MotionPlayer()
+        #expect(!settings.claim(gone!))
+        gone = nil
+        let hidden = MotionPlayer(), inactive = MotionPlayer(), off = MotionPlayer(), last = MotionPlayer()
+        for player in [hidden, inactive, off, last] {
+            await player.start(target: .zero, settings: settings) { URL(filePath: "/nada.mp4") }
+        }
+        await hidden.pause(releaseAfter: .zero)
+        await inactive.brake(releaseAfter: .zero)
+        off.fadeOut()
+        settings.leave(players[0])
+        #expect([hidden, inactive, off, last].map(\.turn) == [0, 0, 0, 1])
+    }
+
+    @Test("Con falta de memoria nadie ocupa los huecos")
+    func memoryEmptiesTheQueue() {
+        let (settings, _) = full()
+        let waiting = MotionPlayer()
+        #expect(!settings.claim(waiting))
+        settings.relieveMemory()
+        #expect(waiting.turn == 0)
     }
 
     @Test("Un aviso de memoria la apaga un tiempo")

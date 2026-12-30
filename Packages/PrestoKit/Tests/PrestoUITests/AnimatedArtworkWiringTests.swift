@@ -10,6 +10,7 @@ import Testing
 struct AnimatedArtworkWiringTests {
     private final class Source: PageSource {
         var asked = 0
+        var video: URL?
         func cachedState(for route: Route) -> PageState? { nil }
         func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
         func prefetch(_ route: Route) {}
@@ -17,13 +18,14 @@ struct AnimatedArtworkWiringTests {
         func play(_ track: TrackRow, in route: Route) {}
         func motionVideo(for source: MotionSource) async -> URL? {
             asked += 1
-            return nil
+            return video
         }
     }
 
     /// Cuántas veces pregunta por el vídeo con ese entorno.
-    private func asked(settings: MotionSettings? = nil, isActive: Bool = true, after change: (() async -> Void)? = nil, environment: @escaping (inout EnvironmentValues) -> Void = { _ in }) async -> Int {
+    private func asked(settings: MotionSettings? = nil, video: URL? = nil, isActive: Bool = true, after change: (() async -> Void)? = nil, environment: @escaping (inout EnvironmentValues) -> Void = { _ in }) async -> Int {
         let source = Source()
+        source.video = video
         let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
         let content = ScrollView {
             Color.gray.frame(width: 200, height: 200)
@@ -99,5 +101,13 @@ struct AnimatedArtworkWiringTests {
         let short = MotionSettings(environment: [:], readLowPower: { false })
         short.relieveMemory()
         #expect(await asked(settings: short) == 0)
+    }
+
+    @Test("Cuando le toca el sitio que esperaba, lo vuelve a intentar")
+    func gotPlace() async {
+        let settings = MotionSettings(environment: [:], readLowPower: { false })
+        let others = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }
+        #expect(others.allSatisfy { settings.claim($0) })
+        #expect(await asked(settings: settings, video: URL(filePath: "/nada.mp4"), after: { settings.leave(others[0]) }) == 1)
     }
 }
