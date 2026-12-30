@@ -196,6 +196,8 @@ private struct PlayingSong: View {
         let artwork: ArtworkSpec?
         let isLoading: Bool
         let isLive: Bool
+        /// Hay algo que enseñar en su «…».
+        let hasMenu: Bool
         let clock: PlaybackClock
 
         init(_ now: NowPlaying) {
@@ -207,6 +209,7 @@ private struct PlayingSong: View {
             artwork = now.artwork
             isLoading = now.isLoading && now.isPlaying
             isLive = now.isLive
+            hasMenu = SongMenuItems.row(now, isExplicit: false) != nil
             clock = now.clock
         }
     }
@@ -250,7 +253,7 @@ private struct PlayingSong: View {
             .accessibilityLabel(song?.spoken ?? PlayerSpeech.song(title: nil))
             .accessibilityValue(song?.status ?? "")
             if song?.isLive == true { LiveBadge() }
-            SongMenuButton(player: player, root: root, song: song?.isLive == false ? song?.id : nil)
+            SongMenuButton(player: player, root: root, song: song?.hasMenu == true ? song?.id : nil)
         }
         .padding(.bottom, 2)
         .frame(maxHeight: .infinity)

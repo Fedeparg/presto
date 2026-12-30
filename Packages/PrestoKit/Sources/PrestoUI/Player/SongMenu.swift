@@ -4,7 +4,8 @@ import SwiftUI
 struct SongMenuButton: View {
     let player: PlayerBarModel
     let root: RootModel
-    /// Identificador de lo que suena. Sin canción, o en directo, no hay nada que ofrecer.
+    /// Identificador de lo que suena. Sin canción, en directo o mientras se piden las canciones de una tarjeta,
+    /// no hay nada que ofrecer.
     let song: String?
 
     var body: some View {

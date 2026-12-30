@@ -191,6 +191,24 @@ final class Mounted {
     }
 }
 
+@MainActor
+@Suite(.serialized) struct SongMenuButtonTests {
+    /// Al pulsar una tarjeta se ve su título antes de saber qué canciones trae: aún no hay nada que ofrecer.
+    @Test func isOffWhileACardLoads() async {
+        let player = PlayerBarModel(nowPlaying: NowPlaying(id: "card:1", title: "Disco", artist: "Alguien", isPlaying: true, isLoading: true))
+        let root = RootModel(source: EmptySource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+        let mounted = Mounted(PlayerBarView(player: player, root: root).environment(root), size: CGSize(width: 700, height: 60))
+        defer { mounted.close() }
+        func isEnabled() -> Bool? { mounted.accessible { $0.role == "AXMenuButton" }.first?.isEnabled }
+        #expect(await mounted.until { isEnabled() != nil })
+        #expect(isEnabled() == false)
+        player.nowPlaying = NowPlaying(id: "e1", trackIDs: ["500"], title: "Uno", artist: "Alguien", isPlaying: true, duration: 200)
+        #expect(await mounted.until { isEnabled() == true }, "ya se sabe qué canción es")
+        player.nowPlaying = nil
+        #expect(await mounted.until { isEnabled() == false })
+    }
+}
+
 /// Las tres posiciones que hay se tienen que oír y ajustar igual.
 @MainActor
 @Suite(.serialized) struct PlaybackPositionAccessibilityTests {
