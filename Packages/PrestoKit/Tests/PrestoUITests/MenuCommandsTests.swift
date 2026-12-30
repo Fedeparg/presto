@@ -192,6 +192,8 @@ struct MenuCommandsTests {
     }
 
     @Test func lasÓrdenesDelDockLleganAlReproductor() throws {
+        // Sin aplicación, el sistema no envía la orden: a solas no llegaba ninguna.
+        _ = NSApplication.shared
         var log: [String] = []
         let menu = DockMenu.make(for: player(playing()) { log.append($0) })
         #expect(!menu.autoenablesItems)
