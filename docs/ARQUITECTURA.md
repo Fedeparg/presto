@@ -140,7 +140,7 @@ Las preferencias están en `UserDefaults` y las carátulas, en `~/Library/Caches
 
 - `LibraryService` comprueba de quién es la cuenta al arrancar y cada vez que el sistema entrega un token distinto. Si ha cambiado, borra la biblioteca local y los datos guardados de la cuenta antes de sincronizar.
 - Los álbumes y las playlists se leen primero; las pistas de las playlists, lo último.
-- La primera lectura va por páginas de 100, cuatro a la vez; cada una se guarda con su marca de avance, así que si se interrumpe, continúa.
+- La primera lectura de álbumes, canciones y artistas va por páginas de 100, cuatro a la vez; cada una se guarda con su marca de avance, así que si se interrumpe, continúa.
 - Las siguientes vueltas comparan el total y el elemento más reciente, traen las altas y vuelven a leer una lista entera cuando eso no basta. Solo se borra tras una lectura completa y coherente.
 - Los cambios del usuario se aplican primero en local; `LibraryEditJournal` los mantiene hasta que las listas de Apple los recogen.
 

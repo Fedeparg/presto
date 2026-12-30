@@ -140,7 +140,7 @@ Preferences are in `UserDefaults`, and artwork in `~/Library/Caches/app.presto.P
 
 - `LibraryService` checks whose account it is at launch and whenever the system hands out a different token. If it changed, the local library and the stored account data are removed before syncing.
 - Albums and playlists are read first and playlist tracks last.
-- The first read is paged, 100 items and four requests at a time; each page is saved with its progress mark, so an interrupted read continues.
+- The first read of albums, songs and artists is paged, 100 items and four requests at a time; each page is saved with its progress mark, so an interrupted read continues.
 - Later rounds compare the total and the newest item, fetch additions, and read a whole list again when that is not enough. Items are deleted only after a consistent full reading.
 - The user's changes are applied locally first; `LibraryEditJournal` keeps them until Apple's lists catch up.
 
