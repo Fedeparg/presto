@@ -7,7 +7,7 @@ import SwiftUI
 /// frena y arranca poco a poco.
 ///
 /// Es un `AVPlayer` que salta al principio al acabar, y no `AVPlayerLooper`: así conserva lo
-/// descargado (460 KB una vez, medido), mientras que cada vuelta del bucle de sistema crea otro
+/// descargado (460 KB una vez, medido; con los de más de 40 s parece que no), mientras que cada vuelta del bucle de sistema crea otro
 /// elemento y lo pide de nuevo a la red.
 @MainActor
 @Observable
