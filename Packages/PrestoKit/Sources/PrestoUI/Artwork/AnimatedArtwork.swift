@@ -97,9 +97,6 @@ private struct PlayerLayer: NSViewRepresentable {
         let view = NSView()
         view.layer = layer
         view.wantsLayer = true
-        // `accessibilityHidden` de SwiftUI no llega a esta vista: VoiceOver encontraría un elemento sin nombre.
-        view.setAccessibilityHidden(true)
-        view.setAccessibilityElement(false)
         context.coordinator.observation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { layer, _ in
             guard layer.isReadyForDisplay else { return }
             Task { @MainActor in onReady() }

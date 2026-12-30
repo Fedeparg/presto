@@ -67,8 +67,6 @@ enum MotionSelfTest {
             SelfTest.check("el vídeo no añade elementos (\(still.count) sin él, \(moving.count) con él)", still.count == moving.count)
         }
         NSApp.accessibilitySetValue(false, forAttribute: voiceOver)
-        let difference = moving.difference(from: still)
-        if !difference.isEmpty { print("  cambia:", difference.map { "\($0)" }, "junto a", moving.firstIndex { $0.contains("Artwork for") } ?? -1) }
         let playing = await cpu(seconds: 4)
         print("  memoria: \(text(before)) MB sin vídeo, \(text(MemoryProbe.footprintMB())) MB con él, y \(text(decoderMB)) MB del decodificador")
         print("  procesador: \(text(idle)) ms por segundo sin vídeo, \(text(playing)) con él")
@@ -153,14 +151,9 @@ enum MotionSelfTest {
         var found: [String] = []
         func visit(_ element: AXUIElement, depth: Int) {
             guard depth < 60 else { return }
-            found.append("\(value(element, kAXRoleAttribute) as? String ?? "") \(value(element, kAXDescriptionAttribute) as? String ?? "")")
-            var owner: pid_t = 0
-            AXUIElementGetPid(element, &owner)
-            if owner != getpid() {
-                var path = [CChar](repeating: 0, count: 4096)
-                proc_pidpath(owner, &path, 4096)
-                print("  de otro proceso:", owner, String(cString: path))
-            }
+            // Entre los botones de la ventana aparece a veces uno del sistema que no se deja leer.
+            guard let role = value(element, kAXRoleAttribute) as? String else { return }
+            found.append("\(role) \(value(element, kAXDescriptionAttribute) as? String ?? "")")
             for child in value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { visit(child, depth: depth + 1) }
         }
         for window in value(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute) as? [AXUIElement] ?? [] { visit(window, depth: 0) }

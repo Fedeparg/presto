@@ -53,7 +53,7 @@ y con el interruptor apagado no hay ni una petición de más. Se guarda siete d�
 |---|---|
 | Sale de pantalla, o la ventana se oculta o se minimiza | Se para al momento y se suelta a los 2 s |
 | Otra app delante | Sigue 10 s, se funde con la carátula fija y se suelta |
-| «Reducir movimiento», o imágenes animadas desactivadas en Accesibilidad | No se reproduce: solo la carátula fija |
+| «Reducir movimiento», «Atenuar luces intermitentes» o imágenes animadas desactivadas en Accesibilidad | No se reproduce: solo la carátula fija |
 | Modo de bajo consumo | Igual |
 | Aviso de poca memoria | Se suelta lo primero de todo y no vuelve en 5 minutos |
 | «Modo de datos reducidos» en la red | No se descarga |
@@ -63,6 +63,23 @@ y con el interruptor apagado no hay ni una petición de más. Se guarda siete d�
 El fundido, a la ida y a la vuelta, es `withAnimation(.smooth)`, sin duración propia. El vídeo se suelta
 cuando el sistema avisa de que ha terminado (`completion`), no con un temporizador. Se puede interrumpir: si
 vuelve a hacer falta a medias, sigue por donde iba. Solo cambia la opacidad, sin desplazamientos ni escalados.
+
+## Accesibilidad
+
+| Ajuste o función | Qué se hace | API |
+|---|---|---|
+| Reducir movimiento | Ningún vídeo | `\.accessibilityReduceMotion` |
+| Reproducir automáticamente imágenes animadas | Si está apagado, ningún vídeo | `\.accessibilityPlayAnimatedImages` |
+| Atenuar luces intermitentes | Ningún vídeo: no se sabe si alguno tiene destellos | `\.accessibilityDimFlashingLights` |
+| Aumentar contraste | El nombre del artista pasa de 3:1 a 7:1 sobre el peor fotograma posible, uno blanco | `\.colorSchemeContrast` |
+| VoiceOver | La carátula de álbum o playlist se lee «Carátula de X», con vídeo o sin él. El vídeo está oculto y no recibe el foco ni los clics | `accessibilityLabel`, `accessibilityHidden` |
+
+- macOS no tiene un ajuste propio de reproducción automática de **vídeo**: no aparece en el SDK (en iOS sí
+  existe). Se usa el de imágenes animadas, que es el que ofrece SwiftUI.
+- El oscurecido detrás del nombre del artista crece con el texto, así que vale con dos líneas o con letra mayor.
+- La foto del artista no lleva etiqueta: el nombre va encima y ya se lee como cabecera.
+- El movimiento de las mezclas al pasar el ratón no da ninguna información, y el mismo vídeo está en la página
+  de la mezcla, a la que se llega con el teclado. No se activa con el foco del teclado.
 
 ## Decisiones que protegen la memoria
 
@@ -110,7 +127,7 @@ Con el Mac tranquilo, sin compilaciones ni otras copias de Presto:
       Es la que decide si siguen encendidas. `PRESTO_MOTION_CHECK` no reproduce música: hay que sumar
       a mano la app, sus procesos auxiliares y `VTDecoderXPCService` en Monitor de Actividad.
 - [ ] Lo mismo sin música, encendidas y apagadas:
-      `open -n -W build/Build/Products/Release/Presto.app --env PRESTO_MOTION_CHECK=/ruta.json --env PRESTO_ROUTE=album:123 --env PRESTO_ANIMATED_ARTWORK=0`
+      `open -g -n -W build/Build/Products/Release/Presto.app --env PRESTO_MOTION_CHECK=/ruta.json --env PRESTO_ROUTE=album:123 --env PRESTO_ANIMATED_ARTWORK=0`
       (y sin la última variable). Deja un JSON y dos capturas separadas un segundo.
 - [ ] Memoria con la tarjeta de una mezcla moviéndose (`PRESTO_ROUTE=home`; simula el ratón encima).
 - [ ] Lo que queda ocupado tras soltar el vídeo, después de muchas páginas seguidas.
@@ -125,11 +142,15 @@ Con el Mac tranquilo, sin compilaciones ni otras copias de Presto:
 - Un álbum o una playlist de la biblioteca animándose en la app real: hay pruebas de que se usa su identificador
   de catálogo, no una captura.
 - El fundido, visto en movimiento por una persona.
+- VoiceOver de viva voz: se ha leído lo que la app le ofrece, no se ha escuchado.
+- Los ajustes de accesibilidad activados de verdad en el sistema, incluido «Aumentar contraste»: hay pruebas de la
+  decisión y del cálculo del contraste, no capturas.
 
 ## Cómo se prueba
 
 - `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=motion swift run -c release UIPreview`: con un vídeo generado en local,
-  comprueba que se mueve, que vuelve a empezar, que se suelta y que un fundido se puede interrumpir.
+  comprueba que se mueve, que vuelve a empezar, que se suelta, que un fundido se puede interrumpir y lo que
+  encuentra VoiceOver (esto último se salta, avisando, si se está en otro escritorio).
 - `swift test`: elección de resolución, cuándo se para, interruptor, caché y de dónde sale cada vídeo.
 
 ## Cómo deshacerlo
