@@ -48,7 +48,8 @@ final class PageModel {
     // MARK: Ciclo de vida
 
     /// La página pasa a ser la visible: se suscribe a la fuente. `paint` mide hasta que haya contenido pintado.
-    func activate(paint interval: Metrics.Interval?) {
+    /// Sin `subscribes` no pide nada: la de Buscar, mientras se busca en la biblioteca.
+    func activate(paint interval: Metrics.Interval?, subscribes: Bool = true) {
         paint?.end("abandoned")
         paint = interval
         if state.content == nil, let cached = source.cachedState(for: route), cached.content != nil {
@@ -56,7 +57,7 @@ final class PageModel {
             contentVersion += 1
             origin = .cache
         }
-        subscribe()
+        if subscribes { subscribe() }
     }
 
     func deactivate() {

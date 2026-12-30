@@ -6,12 +6,13 @@ struct SearchPage: View {
     let landing: PageModel
     let search: SearchModel
 
+    @Environment(RootModel.self) private var root
     @FocusState private var isFieldFocused: Bool
 
     var body: some View {
         let _ = BodyCount.add("SearchPage")
         VStack(spacing: 0) {
-            SearchField(search: search, isFocused: $isFieldFocused)
+            SearchHeader(search: search, isFocused: $isFieldFocused)
                 .padding(.horizontal, PageLayout.margin)
                 .padding(.top, 2)
                 .padding(.bottom, 14)
@@ -23,14 +24,18 @@ struct SearchPage: View {
                     .animation(search.mode == .typing ? nil : Motion.replace) { $0.opacity(search.mode == .typing ? 1 : 0) }
                     .allowsHitTesting(search.mode == .typing)
                     .accessibilityHidden(search.mode != .typing)
-                PageStateView(page: landing)
-                    .animation(search.mode == .typing ? nil : Motion.replace) { $0.opacity(search.mode == .landing ? 1 : 0) }
-                    .allowsHitTesting(search.mode == .landing)
-                    .accessibilityHidden(search.mode != .landing)
+                if search.isLibraryOnly {
+                    if search.mode == .landing { LibraryLandingView() }
+                } else {
+                    PageStateView(page: landing)
+                        .animation(search.mode == .typing ? nil : Motion.replace) { $0.opacity(search.mode == .landing ? 1 : 0) }
+                        .allowsHitTesting(search.mode == .landing)
+                        .accessibilityHidden(search.mode != .landing)
+                }
                 switch search.mode {
                 case .landing, .typing: EmptyView()
                 case .results:
-                    if let page = search.catalogPage {
+                    if let page = search.resultsPage {
                         SearchResultsView(search: search, page: page).id(ObjectIdentifier(page))
                     }
                 }
@@ -38,13 +43,18 @@ struct SearchPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .onAppear {
-            // Las categorías avisan solas de que se han pintado; con texto escrito no están.
-            if search.mode != .landing { landing.contentAppeared() }
+            // Las categorías avisan solas de que se han pintado; con texto escrito o en la biblioteca no están.
+            if search.mode != .landing || search.isLibraryOnly { landing.contentAppeared() }
             // Al volver atrás a unos resultados no se roba el teclado: el espacio sigue pausando.
             if case .results = search.mode, search.handledFocusRequest == search.focusRequest { return }
             focusField()
         }
         .onChange(of: search.focusRequest) { focusField() }
+        // Tapado por la letra a pantalla completa, el campo no puede quedarse con el teclado: Esc
+        // borraría lo buscado en vez de cerrarla y el espacio no pausaría.
+        .onChange(of: root.isLyricsFullScreen) { _, isCovered in
+            if isCovered { isFieldFocused = false }
+        }
         .modifier(SearchAnnouncements(search: search))
     }
 
@@ -68,9 +78,44 @@ private struct SearchAnnouncements: ViewModifier {
             .onChange(of: search.selectedTitle) { _, title in
                 if let title { Announcer.post(title) }
             }
-            .onChange(of: search.hasNoResults) { _, isEmpty in
-                if isEmpty { Announcer.post(L10n.searchNoResults.text(search.text)) }
+            .onChange(of: Outcome(scope: search.scopeAnnouncement, isEmpty: search.hasNoResults)) { old, new in
+                // El anuncio del ámbito ya dice si no hay nada.
+                if let scope = new.scope {
+                    Announcer.post(scope)
+                    search.scopeAnnounced()
+                } else if new.isEmpty, !old.isEmpty {
+                    Announcer.post(L10n.searchNoResults.text(search.text))
+                }
             }
+    }
+
+    private struct Outcome: Equatable {
+        let scope: String?
+        let isEmpty: Bool
+    }
+}
+
+/// El campo y, a su derecha como en Música, dónde se busca. En una ventana estrecha, debajo.
+private struct SearchHeader: View {
+    let search: SearchModel
+    var isFocused: FocusState<Bool>.Binding
+
+    @Environment(\.pageLayout) private var layout
+    @Environment(\.textScale) private var textScale
+
+    var body: some View {
+        let isStacked = layout.width < 620 * textScale
+        let arrangement = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
+        arrangement {
+            SearchField(search: search, isFocused: isFocused)
+            Picker(L10n.searchScope.text, selection: Binding { search.scope } set: { search.setScope($0) }) {
+                ForEach(SearchScope.allCases, id: \.self) { Text(verbatim: $0.title.text).prestoFont(.body) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(textScale > 1.25 ? .extraLarge : .large)
+            .fixedSize()
+        }
     }
 }
 
@@ -82,7 +127,7 @@ private struct SearchField: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField(L10n.searchPrompt.text, text: Binding { search.text } set: { search.setText($0) })
+            TextField(search.scope.prompt.text, text: Binding { search.text } set: { search.setText($0) })
                 .textFieldStyle(.plain)
                 .focused(isFocused)
                 .onSubmit {
@@ -120,75 +165,72 @@ private struct SearchField: View {
 
 // MARK: Mientras se escribe
 
-/// Dos columnas, para que las sugerencias, que llegan después, no muevan lo de la biblioteca.
+/// Las sugerencias del catálogo o lo encontrado en la biblioteca, según el ámbito.
 private struct SearchTypingView: View {
     let search: SearchModel
 
-    @Environment(\.pageLayout) private var layout
-    @Environment(\.textScale) private var textScale
-    @TextScaled private var suggestionsWidth = 300
+    @Environment(RootModel.self) private var root
 
     var body: some View {
         ZStack {
-            columns
+            list
             if search.hasNoResults { NoResultsView(text: search.text) }
         }
     }
 
     /// Las filas se identifican por su posición: al escribir se cambia lo que enseñan en vez de
     /// crear otras, que cuesta varias veces más.
-    private var columns: some View {
-        let selection = search.selection
-        let suggestions = search.shownSuggestions
-        let songs = search.typingLibrarySongs
-        let groups = search.typingLibraryCards
-        // Posición del primer elemento de cada bloque en el orden de las flechas.
-        var starts: [Int] = [suggestions.count + songs.count]
-        for group in groups { starts.append(starts[starts.count - 1] + group.cards.count) }
-        // Con el texto ampliado en una ventana estrecha no caben las dos: una debajo de otra.
-        let isStacked = layout.width < 540 * textScale
-        let arrangement = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(alignment: .top, spacing: 30))
-        return ScrollViewReader { reader in
+    private var list: some View {
+        ScrollViewReader { reader in
             ScrollView(.vertical) {
-                arrangement {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if !search.library.isEmpty || !suggestions.isEmpty || search.suggestionsFailed {
-                            SearchSectionTitle(title: L10n.searchSuggestions.text)
-                        }
-                        if search.suggestionsFailed {
-                            Label { Text(verbatim: L10n.searchSuggestionsFailed.text) } icon: { Image(systemName: "wifi.exclamationmark") }
-                                .prestoFont(.callout)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 8)
-                                .padding(.top, 6)
-                        }
-                        ForEach(Array(suggestions.enumerated()), id: \.offset) { index, suggestion in
-                            row(.suggestion(suggestion), index: index, selection: selection)
-                        }
+                VStack(alignment: .leading, spacing: 2) {
+                    switch search.scope {
+                    case .appleMusic: suggestions
+                    case .library: library
                     }
-                    .frame(width: isStacked ? nil : suggestionsWidth, alignment: .leading)
-                    .frame(maxWidth: isStacked ? .infinity : nil, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if !search.library.isEmpty {
-                            SearchSectionTitle(title: L10n.searchInLibrary.text)
-                            ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
-                                row(.librarySong(song), index: suggestions.count + index, selection: selection)
-                            }
-                            ForEach(Array(groups.enumerated()), id: \.offset) { position, group in
-                                SearchGroupTitle(title: group.kind.text)
-                                ForEach(Array(group.cards.enumerated()), id: \.offset) { index, card in
-                                    row(.libraryCard(card), index: starts[position] + index, selection: selection)
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, PageLayout.margin - 8)
             }
             .contentMargins(.bottom, PageLayout.playerClearance, for: .scrollContent)
             .onChange(of: search.selection) { _, new in
                 if let new { reader.scrollTo(new) }
+            }
+        }
+    }
+
+    @ViewBuilder private var suggestions: some View {
+        let suggestions = search.shownSuggestions, selection = search.selection
+        if !suggestions.isEmpty || search.suggestionsFailed {
+            SearchGroupTitle(title: L10n.searchSuggestions.text)
+        }
+        if search.suggestionsFailed {
+            Label { Text(verbatim: L10n.searchSuggestionsFailed.text) } icon: { Image(systemName: "wifi.exclamationmark") }
+                .prestoFont(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.top, 6)
+        }
+        ForEach(Array(suggestions.enumerated()), id: \.offset) { index, suggestion in
+            row(.suggestion(suggestion), index: index, selection: selection)
+        }
+    }
+
+    @ViewBuilder private var library: some View {
+        let songs = search.typingLibrarySongs, groups = search.libraryGroups, selection = search.selection
+        let shown = SearchModel.typingCards
+        // Posición del primer elemento de cada grupo en el orden de las flechas.
+        let starts = groups.reduce(into: [songs.count]) { $0.append($0[$0.count - 1] + min($1.cards.count, shown)) }
+        if !songs.isEmpty {
+            SearchGroupTitle(title: L10n.songs.text, seeAll: search.library.songs.count > songs.count ? search.library.songsRoute : nil, open: root.open)
+            ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
+                row(.librarySong(song), index: index, selection: selection)
+            }
+        }
+        ForEach(Array(groups.enumerated()), id: \.offset) { position, group in
+            SearchGroupTitle(title: group.kind.text, seeAll: group.seeAll(ifMoreThan: shown), open: root.open)
+            ForEach(Array(group.cards.prefix(shown).enumerated()), id: \.offset) { index, card in
+                row(.libraryCard(card), index: starts[position] + index, selection: selection)
             }
         }
     }
@@ -268,28 +310,48 @@ private struct SearchRow: View {
     }
 }
 
-struct SearchSectionTitle: View {
+private struct SearchGroupTitle: View {
     let title: String
+    var seeAll: Route?
+    var open: (Route) -> Void = { _ in }
 
     var body: some View {
-        Text(verbatim: title)
-            .prestoFont(.title3.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.bottom, 4)
-            .accessibilityAddTraits(.isHeader)
+        HStack {
+            Text(verbatim: title)
+                .prestoFont(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let seeAll { SeeAllButton(title: title) { open(seeAll) } }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
     }
 }
 
-private struct SearchGroupTitle: View {
+/// «Ver todo» de un grupo de resultados. VoiceOver dice de cuál.
+struct SeeAllButton: View {
     let title: String
+    let action: () -> Void
 
     var body: some View {
-        Text(verbatim: title)
-            .prestoFont(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
-            .accessibilityAddTraits(.isHeader)
+        Button(action: action) { Text(verbatim: L10n.searchSeeAll.text) }
+            .buttonStyle(.plain)
+            .prestoFont(.callout.weight(.medium))
+            .foregroundStyle(Color.accentColor)
+            .accessibilityLabel("\(L10n.searchSeeAll.text), \(title)")
+    }
+}
+
+/// Buscando en la biblioteca, sin nada escrito.
+private struct LibraryLandingView: View {
+    var body: some View {
+        ContentUnavailableView {
+            Label { Text(verbatim: L10n.searchLibraryPrompt.text).prestoFont(.unavailable) } icon: { Image(systemName: "music.note.square.stack") }
+        } description: {
+            Text(verbatim: L10n.searchPrompt.text).prestoFont(.unavailable)
+        }
+        .centeredAbovePlayer()
     }
 }
 
@@ -302,7 +364,7 @@ struct NoResultsView: View {
         } description: {
             Text(verbatim: L10n.searchNoResultsHint.text).prestoFont(.unavailable)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .centeredAbovePlayer()
     }
 }
 

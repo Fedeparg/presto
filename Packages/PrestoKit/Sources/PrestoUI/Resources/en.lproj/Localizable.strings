@@ -85,11 +85,14 @@
 "search.clear" = "Clear Search";
 "search.suggestions" = "Suggestions";
 "search.suggestionsFailed" = "Suggestions are unavailable";
-"search.inLibrary" = "In Your Library";
+"search.scope" = "Search In";
+"search.yourLibrary" = "Your Library";
+"search.libraryPrompt" = "Search Your Library";
+"search.count" = "Results: %@";
+"search.countOrMore" = "Results: %@ or more";
 "search.catalog" = "Apple Music";
 "search.seeAll" = "See All";
 "search.failed" = "Couldn’t search Apple Music";
-"search.noCatalog" = "Nothing on Apple Music.";
 "search.noResults" = "No results for “%@”";
 "search.noResultsHint" = "Check the spelling or try other words.";
 "lyrics.unavailable" = "Lyrics Aren’t Available";

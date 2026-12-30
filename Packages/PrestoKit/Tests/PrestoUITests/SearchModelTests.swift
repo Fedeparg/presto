@@ -16,7 +16,8 @@ private final class FakeSearch: SearchSource {
         LibrarySearchContent(
             songs: (0..<songs).map { TrackRow(id: "l\($0)-\(term)", title: "Canción \($0)", artist: "Artista") },
             albums: (0..<albums).map { MediaCard(id: "a\($0)", title: "Álbum", route: .album(id: "a\($0)", library: true)) },
-            songsRoute: songs == 0 ? nil : .shelf(id: "library-search:" + term, title: term)
+            songsRoute: songs == 0 ? nil : .shelf(id: "library-search:" + term, title: term),
+            albumsRoute: albums == 0 ? nil : .shelf(id: "library-search-albums:" + term, title: term)
         )
     }
 
@@ -31,7 +32,11 @@ private final class FakeSearch: SearchSource {
         return try await withCheckedThrowingContinuation { pending[text] = $0 }
     }
 
-    func results(for text: String) -> Route? { text.isEmpty ? nil : .shelf(id: "search:" + text, title: text) }
+    private(set) var resultsAsked: [String] = []
+    func results(for text: String) -> Route? {
+        resultsAsked.append(text)
+        return text.isEmpty ? nil : .shelf(id: "search:" + text, title: text)
+    }
 
     func answer(_ text: String, with result: Result<[SearchSuggestion], any Error>) async {
         for _ in 0..<1000 where pending[text] == nil { await Task.yield() }
@@ -50,10 +55,15 @@ private final class FakePages: PageSource {
     private(set) var played: [(id: String, route: Route)] = []
     private(set) var playedCards: [String] = []
     private(set) var reloads: [Route] = []
+    /// Las páginas a las que se ha suscrito alguien y las precargadas: lo que saldría a la red.
+    private(set) var requested: [Route] = []
 
     func cachedState(for route: Route) -> PageState? { states[route] }
-    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-    func prefetch(_ route: Route) {}
+    func states(for route: Route) -> AsyncStream<PageState> {
+        requested.append(route)
+        return AsyncStream { $0.finish() }
+    }
+    func prefetch(_ route: Route) { requested.append(route) }
     func reload(_ route: Route) { reloads.append(route) }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
     func play(_ track: TrackRow, in route: Route) { played.append((track.id, route)) }
@@ -69,8 +79,9 @@ private struct Fixture {
 
     final class Opened { var routes: [Route] = [] }
 
-    init() {
-        model = SearchModel(source: search, pages: pages)
+    init(_ scope: SearchScope = .appleMusic, defaults: UserDefaults = .temporary()) {
+        defaults.set(scope.rawValue, forKey: SearchScope.key)
+        model = SearchModel(source: search, pages: pages, defaults: defaults)
         model.open = { [opened] in opened.routes.append($0) }
     }
 
@@ -84,6 +95,19 @@ private struct Fixture {
             Shelf(id: "albums", title: "Albums", items: [MediaCard(id: "z", title: "Z", route: .album(id: "z", library: false))]),
         ]))
     }
+}
+
+/// Unas preferencias que solo viven en la memoria de la prueba.
+final class MemoryDefaults: UserDefaults {
+    private var values: [String: Any] = [:]
+
+    override func object(forKey key: String) -> Any? { values[key] }
+    override func string(forKey key: String) -> String? { values[key] as? String }
+    override func set(_ value: Any?, forKey key: String) { values[key] = value }
+}
+
+extension UserDefaults {
+    static func temporary() -> UserDefaults { MemoryDefaults() }
 }
 
 @MainActor
@@ -106,7 +130,7 @@ private func terms(_ model: SearchModel) -> [String] {
         await search.answer("la", ["uno"])
         root.reloadPage()
         #expect(pages.reloads == [.search])
-        #expect(search.librarySearches == ["la", "la"])
+        #expect(search.librarySearches.isEmpty)
         #expect(terms(root.search) == ["uno"], "las sugerencias se quedan mientras llegan otras")
         await search.answer("la", ["dos"])
         #expect(search.asked == ["la", "la"] && terms(root.search) == ["dos"])
@@ -136,11 +160,10 @@ private func terms(_ model: SearchModel) -> [String] {
     }
 
     /// La biblioteca ha cambiado entre medias: sigue elegida la misma canción, en su sitio nuevo.
-    @Test func theSelectionFollowsTheSongAfterAReload() async {
-        let fixture = Fixture()
+    @Test func theSelectionFollowsTheSongAfterAReload() {
+        let fixture = Fixture(.library)
         fixture.search.library = { FakeSearch.content($0, songs: 4) }
         fixture.model.setText("la")
-        await fixture.search.answer("la", [])
         fixture.model.move(1); fixture.model.move(1)
         let typed = fixture.model.selectedItem?.id
         func shift() {
@@ -156,39 +179,38 @@ private func terms(_ model: SearchModel) -> [String] {
 
         fixture.search.library = { FakeSearch.content($0, songs: 4) }
         fixture.model.reload()
-        await fixture.search.answer("la", [])
         fixture.model.escape()
         fixture.model.submit()
         fixture.model.move(1); fixture.model.move(1)
-        let song = fixture.model.librarySongRows[1].id
+        let song = fixture.model.songRows[1].id
         shift()
         fixture.model.reload()
-        #expect(fixture.model.songSelection == .init(isLibrary: true, index: 2) && fixture.model.librarySongRows[2].id == song)
+        #expect(fixture.model.resultsPage?.selectedTrack == 2 && fixture.model.songRows[2].id == song)
         // Si ya no está, no queda elegida otra.
         fixture.search.library = { _ in LibrarySearchContent() }
         fixture.model.reload()
-        #expect(fixture.model.songSelection == nil)
+        #expect(fixture.model.resultsPage?.selectedTrack == nil)
     }
 }
 
 @MainActor
 @Suite struct SearchTypingTests {
     @Test func theLibraryIsThereBeforeSetTextReturns() {
-        let fixture = Fixture()
+        let fixture = Fixture(.library)
         fixture.model.setText("la")
         #expect(fixture.model.mode == .typing)
         #expect(fixture.model.library.songs.first?.id == "l0-la")
-        #expect(fixture.model.isSuggesting)
+        #expect(!fixture.model.isSuggesting)
     }
 
-    @Test func emptyTextGoesBackToTheCategoriesAndAsksNothing() async {
-        let fixture = Fixture()
+    @Test(arguments: SearchScope.allCases) func emptyTextGoesBackToTheStart(_ scope: SearchScope) async {
+        let fixture = Fixture(scope)
         fixture.model.setText("   ")
         #expect(fixture.model.mode == .landing)
         fixture.model.setText("la")
         fixture.model.setText("")
         #expect(fixture.model.mode == .landing && fixture.model.library.isEmpty && fixture.model.suggestions.isEmpty && !fixture.model.isSuggesting)
-        #expect(fixture.search.librarySearches == ["la"])
+        #expect(fixture.search.librarySearches == (scope == .library ? ["la"] : []))
     }
 
     @Test func extraSpacesAreTheSameSearch() async {
@@ -196,9 +218,9 @@ private func terms(_ model: SearchModel) -> [String] {
         fixture.model.setText("la")
         fixture.model.setText("la ")
         fixture.model.setText("  la  ")
-        #expect(fixture.search.librarySearches == ["la"])
         #expect(fixture.model.text == "  la  ")
         await fixture.search.answer("la", ["uno"])
+        #expect(fixture.search.asked == ["la"])
         #expect(terms(fixture.model) == ["uno"])
     }
 
@@ -231,17 +253,16 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(terms(fixture.model) == ["uno"] && fixture.model.isSuggesting)
     }
 
-    @Test func aNetworkErrorKeepsTheLibrary() async {
+    @Test func aNetworkErrorIsNotAnEmptyResult() async {
         let fixture = Fixture()
         fixture.model.setText("la")
         await fixture.search.answer("la", with: .failure(FakeSearch.Failed()))
         #expect(fixture.model.suggestionsFailed && fixture.model.suggestions.isEmpty && !fixture.model.isSuggesting)
-        #expect(!fixture.model.library.isEmpty && !fixture.model.hasNoResults)
+        #expect(!fixture.model.hasNoResults)
     }
 
     @Test func noResultsOnlyOnceTheCatalogHasAnswered() async {
         let fixture = Fixture()
-        fixture.search.library = { _ in LibrarySearchContent() }
         fixture.model.setText("zzz")
         #expect(!fixture.model.hasNoResults)
         await fixture.search.answer("zzz", [])
@@ -249,17 +270,20 @@ private func terms(_ model: SearchModel) -> [String] {
     }
 
     @Test func typingShowsOnlyAFewOfEachKind() async {
-        let fixture = Fixture()
-        fixture.search.library = { FakeSearch.content($0, songs: 20, albums: 20) }
-        fixture.model.setText("la")
-        await fixture.search.answer("la", (0..<12).map(String.init))
-        #expect(fixture.model.items.count == SearchModel.typingSuggestions + SearchModel.typingSongs + SearchModel.typingCards)
+        let library = Fixture(.library)
+        library.search.library = { FakeSearch.content($0, songs: 20, albums: 20) }
+        library.model.setText("la")
+        #expect(library.model.items.count == SearchModel.typingSongs + SearchModel.typingCards)
+        let catalog = Fixture()
+        catalog.model.setText("la")
+        await catalog.search.answer("la", (0..<12).map(String.init))
+        #expect(catalog.model.items.count == SearchModel.typingSuggestions)
     }
 }
 
 @MainActor
 @Suite struct SearchKeyboardTests {
-    /// Dos sugerencias, dos canciones y un álbum de la biblioteca.
+    /// Dos sugerencias.
     private func typed() async -> Fixture {
         let fixture = Fixture()
         fixture.model.setText("la")
@@ -267,13 +291,26 @@ private func terms(_ model: SearchModel) -> [String] {
         return fixture
     }
 
-    @Test func arrowsGoThroughSuggestionsThenLibraryAndBackToTheField() async {
+    /// Dos canciones y un álbum de la biblioteca.
+    private func typedInLibrary() -> Fixture {
+        let fixture = Fixture(.library)
+        fixture.model.setText("la")
+        return fixture
+    }
+
+    @Test func arrowsGoThroughTheSuggestions() async {
         let model = await typed().model
+        model.move(1)
+        #expect(model.selectedItem == .suggestion(.term(search: "uno", display: "uno")))
+        for _ in 0..<5 { model.move(1) }
+        #expect(model.selectedItem == .suggestion(.term(search: "dos", display: "dos")))
+    }
+
+    @Test func arrowsGoThroughTheLibraryAndBackToTheField() {
+        let model = typedInLibrary().model
         model.move(-1)
         #expect(model.selection == nil)
         model.move(1)
-        #expect(model.selectedItem == .suggestion(.term(search: "uno", display: "uno")))
-        model.move(1); model.move(1)
         guard case .librarySong(let song)? = model.selectedItem else { Issue.record("no es una canción"); return }
         #expect(song.id == "l0-la")
         for _ in 0..<10 { model.move(1) }
@@ -287,8 +324,9 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(model.selectedTitle == nil)
         model.move(1)
         #expect(model.selectedTitle == "uno")
-        model.move(1); model.move(1)
-        #expect(model.selectedTitle == "Canción 0, Artista")
+        let library = typedInLibrary().model
+        library.move(1)
+        #expect(library.selectedTitle == "Canción 0, Artista")
     }
 
     @Test func arrowsDoNothingOnTheCategories() {
@@ -298,12 +336,11 @@ private func terms(_ model: SearchModel) -> [String] {
     @Test func theSelectionFollowsItsItemWhenSuggestionsChange() async {
         let fixture = await typed()
         fixture.model.setText("las")
-        fixture.model.move(1); fixture.model.move(1); fixture.model.move(1)
+        fixture.model.move(1); fixture.model.move(1)
         let selected = fixture.model.selectedItem
         #expect(selected != nil)
-        await fixture.search.answer("las", ["a", "b", "c"])
-        // La biblioteca es la de «las»: la canción elegida sigue siendo la misma.
-        #expect(fixture.model.selectedItem == selected)
+        await fixture.search.answer("las", ["a", "b", "dos"])
+        #expect(fixture.model.selectedItem == selected && fixture.model.selection == 2)
     }
 
     @Test func typingDropsTheSelection() async {
@@ -325,7 +362,7 @@ private func terms(_ model: SearchModel) -> [String] {
         let model = await typed().model
         model.submit()
         #expect(model.mode == .results(.shelf(id: "search:la", title: "la")))
-        #expect(model.catalogPage != nil && model.libraryPage?.route == .shelf(id: "library-search:la", title: "la"))
+        #expect(model.resultsPage?.route == .shelf(id: "search:la", title: "la"))
     }
 
     @Test func enterOnASuggestedTextSearchesIt() async {
@@ -333,21 +370,20 @@ private func terms(_ model: SearchModel) -> [String] {
         model.move(1); model.move(1)
         model.submit()
         #expect(model.text == "dos" && model.mode == .results(.shelf(id: "search:dos", title: "dos")))
-        #expect(model.library.songs.first?.id == "l0-dos")
     }
 
-    @Test func enterOnALibrarySongPlaysItInTheFoundSongs() async {
-        let fixture = await typed()
-        fixture.model.move(1); fixture.model.move(1); fixture.model.move(1); fixture.model.move(1)
+    @Test func enterOnALibrarySongPlaysItInTheFoundSongs() {
+        let fixture = typedInLibrary()
+        fixture.model.move(1); fixture.model.move(1)
         fixture.model.submit()
         #expect(fixture.pages.played.map(\.id) == ["l1-la"])
         #expect(fixture.pages.played.first?.route == .shelf(id: "library-search:la", title: "la"))
         #expect(fixture.model.mode == .typing)
     }
 
-    @Test func enterOnACardOpensItAndASongCardPlays() async {
-        let fixture = await typed()
-        for _ in 0..<5 { fixture.model.move(1) }
+    @Test func enterOnACardOpensItAndASongCardPlays() {
+        let fixture = typedInLibrary()
+        for _ in 0..<3 { fixture.model.move(1) }
         fixture.model.submit()
         #expect(fixture.opened.routes == [.album(id: "a0", library: true)])
         fixture.model.activate(.suggestion(.item(MediaCard(id: "s", title: "S", playable: .track(TrackRow(id: "s", title: "S", artist: "A"))))))
@@ -357,8 +393,8 @@ private func terms(_ model: SearchModel) -> [String] {
 
 @MainActor
 @Suite struct SearchResultsTests {
-    private func results(songs: Int = 8, catalogSongs: Int = 3) -> Fixture {
-        let fixture = Fixture()
+    private func results(_ scope: SearchScope = .appleMusic, songs: Int = 8, catalogSongs: Int = 3) -> Fixture {
+        let fixture = Fixture(scope)
         fixture.search.library = { FakeSearch.content($0, songs: songs) }
         fixture.catalog("la", songs: catalogSongs)
         fixture.model.setText("la")
@@ -377,38 +413,40 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(SearchModel.catalog(for: PageState(content: .shelves(title: "x", [shelf]), errorMessage: "sin red")) == .loaded([shelf]))
     }
 
-    @Test func arrowsGoFromTheLibrarySongsToTheCatalogOnes() {
-        let fixture = results()
-        let model = fixture.model
-        #expect(model.librarySongRows.count == SearchModel.resultSongs && model.catalogSongRows.count == 3)
-        model.move(1)
-        #expect(model.songSelection == .init(isLibrary: true, index: 0))
-        for _ in 0..<SearchModel.resultSongs { model.move(1) }
-        #expect(model.songSelection == .init(isLibrary: false, index: 0))
-        #expect(model.libraryPage?.selectedTrack == nil)
-        model.submit()
-        #expect(fixture.pages.played.last?.id == "c0" && fixture.pages.played.last?.route == .shelf(id: "search:la", title: "la"))
-        model.move(-1)
-        model.submit()
-        #expect(fixture.pages.played.last?.route == .shelf(id: "library-search:la", title: "la"))
+    @Test func arrowsAndEnterPlayTheSongsOfTheScope() {
+        for (scope, count, route) in [(SearchScope.library, SearchModel.resultSongs, "library-search:la"), (.appleMusic, 3, "search:la")] {
+            let fixture = results(scope), model = fixture.model
+            #expect(model.songRows.count == count)
+            model.move(1)
+            #expect(model.resultsPage?.selectedTrack == 0)
+            for _ in 0..<20 { model.move(1) }
+            #expect(model.resultsPage?.selectedTrack == count - 1)
+            model.submit()
+            #expect(fixture.pages.played.last?.id == model.songRows.last?.id)
+            #expect(fixture.pages.played.last?.route == .shelf(id: route, title: "la"))
+        }
+    }
+
+    @Test func seeAllOnlyWhenThereIsMoreThanWhatIsShown() {
+        let group = SearchModel.CardGroup(id: "a", kind: .albums, cards: [MediaCard(id: "1", title: "1"), MediaCard(id: "2", title: "2")], route: .libraryAlbums)
+        #expect(group.seeAll(ifMoreThan: 2) == nil && group.seeAll(ifMoreThan: 1) == .libraryAlbums)
     }
 
     @Test func escapeInTheResultsDropsTheSongThenTheText() {
         let model = results().model
         model.move(1)
-        #expect(model.escape() && model.songSelection == nil && model.text == "la")
-        #expect(model.escape() && model.mode == .landing && model.catalogPage == nil)
+        #expect(model.escape() && model.resultsPage?.selectedTrack == nil && model.text == "la")
+        #expect(model.escape() && model.mode == .landing && model.resultsPage == nil)
     }
 
     @Test func typingLeavesTheResults() {
         let model = results().model
         model.setText("las")
-        #expect(model.mode == .typing && model.catalogPage == nil && model.libraryPage == nil)
+        #expect(model.mode == .typing && model.resultsPage == nil)
     }
 
-    @Test func emptyCatalogAndLibraryIsNoResults() {
+    @Test func anEmptyCatalogIsNoResults() {
         let fixture = Fixture()
-        fixture.search.library = { _ in LibrarySearchContent() }
         fixture.pages.states[.shelf(id: "search:zzz", title: "zzz")] = PageState(content: .placeholder(title: "zzz", message: ""))
         fixture.model.setText("zzz")
         fixture.model.submit()
@@ -416,7 +454,7 @@ private func terms(_ model: SearchModel) -> [String] {
     }
 
     @Test func aSongThatCannotBePlayedIsNotPlayed() {
-        let fixture = Fixture()
+        let fixture = Fixture(.library)
         fixture.search.library = { term in
             LibrarySearchContent(songs: [TrackRow(id: "x", title: "X", artist: "A", isPlayable: false)], songsRoute: .librarySongs)
         }
@@ -425,6 +463,142 @@ private func terms(_ model: SearchModel) -> [String] {
         fixture.model.move(1)
         fixture.model.submit()
         #expect(fixture.pages.played.isEmpty)
+    }
+}
+
+@MainActor
+@Suite struct SearchScopeTests {
+    /// Todo lo que se puede hacer en la biblioteca, sin que nada salga a la red.
+    @Test func theLibraryNeverAsksTheNetwork() async {
+        let search = FakeSearch(), pages = FakePages()
+        let root = RootModel(source: pages, initialRoute: .search, search: search, isDebugPanelVisible: false, defaults: .temporary())
+        root.search.setScope(.library)
+        root.start()
+        root.reloadPage()
+        for text in ["l", "la", "las"] { root.search.setText(text) }
+        root.reloadPage()
+        root.search.move(1)
+        root.search.escape()
+        root.search.submit()
+        root.reloadPage()
+        root.search.move(1)
+        root.search.submit()
+        root.search.setText("")
+        root.open(.album(id: "1", library: true))
+        root.showSearch()
+        root.prefetcher.hover(.search, isInside: true)
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(search.asked.isEmpty && search.resultsAsked.isEmpty)
+        #expect(pages.requested == [.album(id: "1", library: true)] && pages.reloads.isEmpty)
+        #expect(!pages.played.isEmpty)
+        // Al volver a Apple Music, las categorías se piden.
+        root.search.setScope(.appleMusic)
+        #expect(pages.requested.last == .search)
+        root.stop()
+    }
+
+    @Test func appleMusicDoesNotLookInTheLibrary() async {
+        let fixture = Fixture()
+        fixture.model.setText("la")
+        await fixture.search.answer("la", ["uno"])
+        fixture.model.submit()
+        #expect(fixture.search.librarySearches.isEmpty && fixture.model.library.isEmpty)
+        #expect(fixture.pages.requested == [.shelf(id: "search:la", title: "la")])
+    }
+
+    @Test func changingItSearchesTheSameTextInTheOther() async {
+        let fixture = Fixture(), model = fixture.model
+        model.setText("la")
+        await fixture.search.answer("la", ["uno"])
+        model.setScope(.library)
+        #expect(model.text == "la" && model.mode == .typing && model.library.songs.first?.id == "l0-la")
+        #expect(model.suggestions.isEmpty && !model.isSuggesting)
+        model.setScope(.appleMusic)
+        #expect(model.library.isEmpty && model.isSuggesting)
+        await fixture.search.answer("la", ["dos"])
+        #expect(terms(model) == ["dos"])
+    }
+
+    /// Una respuesta del catálogo que llega ya en la biblioteca no pinta nada.
+    @Test func aLateAnswerDoesNotShowUpInTheLibrary() async {
+        let fixture = Fixture()
+        fixture.model.setText("la")
+        await Task.yield()
+        fixture.model.setScope(.library)
+        await fixture.search.answer("la", ["tarde"])
+        #expect(fixture.model.suggestions.isEmpty)
+    }
+
+    @Test func changingItInTheResultsKeepsShowingResults() {
+        let fixture = Fixture(), model = fixture.model
+        fixture.catalog("la", songs: 3)
+        model.setText("la")
+        model.submit()
+        model.setScope(.library)
+        #expect(model.mode == .results(.shelf(id: "library-search:la", title: "la")) && model.songRows.first?.id == "l0-la")
+        model.setScope(.appleMusic)
+        #expect(model.mode == .results(.shelf(id: "search:la", title: "la")) && model.songRows.first?.id == "c0")
+    }
+
+    @Test func resultsWithoutSongsUseTheRouteOfWhatThereIs() {
+        let fixture = Fixture(.library)
+        fixture.search.library = { FakeSearch.content($0, songs: 0) }
+        fixture.model.setText("la")
+        fixture.model.submit()
+        #expect(fixture.model.mode == .results(.shelf(id: "library-search-albums:la", title: "la")) && !fixture.model.hasNoResults)
+        #expect(!fixture.model.move(1))
+    }
+
+    @Test func nothingInTheLibraryIsKnownAtOnce() {
+        let fixture = Fixture(.library)
+        fixture.search.library = { _ in LibrarySearchContent() }
+        fixture.model.setText("zzz")
+        #expect(fixture.model.hasNoResults)
+    }
+
+    @Test func itIsRemembered() {
+        let defaults = UserDefaults.temporary()
+        func model() -> SearchModel { SearchModel(source: FakeSearch(), pages: FakePages(), defaults: defaults) }
+        #expect(model().scope == .appleMusic)
+        model().setScope(.library)
+        #expect(model().scope == .library)
+        defaults.set("otra cosa", forKey: SearchScope.key)
+        #expect(model().scope == .appleMusic)
+    }
+
+    @Test func reloadingTheLibraryFollowsTheChosenSong() {
+        let fixture = Fixture(.library), model = fixture.model
+        model.setText("la")
+        model.submit()
+        model.move(1); model.move(1)
+        fixture.search.library = { term in
+            var content = FakeSearch.content(term, songs: 3)
+            content.songs.swapAt(1, 2)
+            return content
+        }
+        model.reload()
+        #expect(model.songRows.count == 3 && model.resultsPage?.selectedTrack == 2)
+    }
+
+    @Test func theAnnouncementSaysWhereAndHowMany() async {
+        let fixture = Fixture(), model = fixture.model
+        let library = SearchScope.library.title.text, catalog = SearchScope.appleMusic.title.text
+        #expect(model.scopeAnnouncement == nil)
+        model.setScope(.library)
+        #expect(model.scopeAnnouncement == library)
+        model.scopeAnnounced()
+        model.setText("la")
+        #expect(model.scopeAnnouncement == nil, "solo al cambiar de ámbito, no con cada letra")
+        model.setScope(.appleMusic)
+        #expect(model.scopeAnnouncement == nil, "hasta que lleguen las sugerencias no se sabe cuántas hay")
+        await fixture.search.answer("la", ["uno", "dos"])
+        #expect(model.scopeAnnouncement == "\(catalog). \(L10n.searchCount.text("2"))")
+        fixture.search.library = { FakeSearch.content($0, songs: SearchModel.libraryLimit) }
+        model.setScope(.library)
+        #expect(model.scopeAnnouncement == "\(library). \(L10n.searchCountOrMore.text("21"))")
+        model.setScope(.appleMusic)
+        await fixture.search.answer("la", with: .failure(FakeSearch.Failed()))
+        #expect(model.scopeAnnouncement == "\(catalog). \(L10n.searchSuggestionsFailed.text)")
     }
 }
 

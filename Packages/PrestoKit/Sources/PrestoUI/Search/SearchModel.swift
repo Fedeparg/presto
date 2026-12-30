@@ -1,5 +1,16 @@
+import Foundation
 import Metrics
 import Observation
+
+/// Dónde se busca, como en Música: en todo el catálogo o solo en lo guardado.
+enum SearchScope: String, CaseIterable {
+    case appleMusic, library
+
+    static let key = "searchScope"
+
+    var title: L10n { self == .appleMusic ? .searchCatalog : .searchYourLibrary }
+    var prompt: L10n { self == .appleMusic ? .searchPrompt : .searchLibraryPrompt }
+}
 
 /// El buscador de una ventana: lo escrito, lo que se ofrece mientras se escribe, los resultados y
 /// la selección con el teclado. Vive mientras la ventana, así que al volver atrás está todo igual.
@@ -9,9 +20,9 @@ final class SearchModel {
     enum Mode: Equatable {
         /// Sin texto: las categorías.
         case landing
-        /// Escribiendo: biblioteca y sugerencias.
+        /// Escribiendo: lo encontrado en la biblioteca o las sugerencias del catálogo.
         case typing
-        /// Resultados de un texto; la ruta es la de los del catálogo.
+        /// Resultados de un texto; la ruta es la de su página.
         case results(Route)
     }
 
@@ -40,12 +51,6 @@ final class SearchModel {
         case failed(String)
     }
 
-    /// Canción de los resultados que se ha elegido con el teclado, para llevarla a la vista.
-    struct SongSelection: Equatable {
-        var isLibrary: Bool
-        var index: Int
-    }
-
     /// Cuántos elementos de cada tipo se piden a la biblioteca.
     static let libraryLimit = 20
     /// Cuántos se enseñan mientras se escribe.
@@ -53,6 +58,7 @@ final class SearchModel {
     /// Canciones de cada lista de los resultados antes de «Ver todo».
     static let resultSongs = 6
 
+    private(set) var scope: SearchScope
     private(set) var text = ""
     private(set) var mode = Mode.landing
     private(set) var library = LibrarySearchContent()
@@ -69,15 +75,19 @@ final class SearchModel {
     /// La última petición de foco que el campo ha atendido.
     @ObservationIgnored var handledFocusRequest = 0
 
-    /// Resultados del catálogo. También guarda el scroll y la canción seleccionada.
-    private(set) var catalogPage: PageModel?
-    /// Las canciones de la biblioteca que hay en los resultados: su ruta y su selección.
-    private(set) var libraryPage: PageModel?
+    /// La página de los resultados: la del catálogo o, en la biblioteca, la de las canciones
+    /// encontradas. También guarda el scroll y la canción seleccionada.
+    private(set) var resultsPage: PageModel?
+    /// Se ha cambiado de ámbito y VoiceOver aún no ha dicho qué hay en el nuevo.
+    private var isScopeUnannounced = false
 
     @ObservationIgnored let source: (any SearchSource)?
     @ObservationIgnored private let pages: any PageSource
     /// Cómo se navega; lo pone la ventana.
     @ObservationIgnored var open: (Route) -> Void = { _ in }
+    /// La página de categorías es del catálogo: la ventana la carga o la suelta según el ámbito.
+    @ObservationIgnored var scopeChanged: () -> Void = {}
+    @ObservationIgnored private let defaults: UserDefaults
 
     /// Lo escrito sin espacios sobrantes: es lo que se busca.
     @ObservationIgnored private var term = ""
@@ -85,15 +95,69 @@ final class SearchModel {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private(set) var suggestionTask: Task<Void, Never>?
 
-    init(source: (any SearchSource)?, pages: any PageSource) {
+    /// - Parameter defaults: dónde se recuerda el ámbito. En las preferencias y no en el estado de
+    ///   la ventana, que el sistema tira al salir si no se le pide restaurar ventanas.
+    init(source: (any SearchSource)?, pages: any PageSource, defaults: UserDefaults = .standard) {
         self.source = source
         self.pages = pages
+        self.defaults = defaults
+        scope = defaults.string(forKey: SearchScope.key).flatMap(SearchScope.init) ?? .appleMusic
+    }
+
+    // MARK: Ámbito
+
+    /// Busca lo mismo en el otro sitio. Quien estaba viendo resultados sigue viendo resultados.
+    func setScope(_ new: SearchScope) {
+        guard new != scope else { return }
+        let showedResults = if case .results = mode { true } else { false }
+        scope = new
+        defaults.set(new.rawValue, forKey: SearchScope.key)
+        search()
+        if showedResults { showResults() }
+        isScopeUnannounced = true
+        scopeChanged()
+    }
+
+    /// Sin cargar las categorías no hay nada que pedir a la red.
+    var isLibraryOnly: Bool { source != nil && scope == .library }
+
+    /// Lo que VoiceOver dice al cambiar de ámbito: cuál es y cuánto hay. `nil` hasta que se sepa.
+    var scopeAnnouncement: String? {
+        guard isScopeUnannounced else { return nil }
+        guard mode != .landing else { return scope.title.text }
+        guard let summary = resultSummary else { return nil }
+        return "\(scope.title.text). \(summary)"
+    }
+
+    func scopeAnnounced() { isScopeUnannounced = false }
+
+    private var resultSummary: String? {
+        if hasNoResults { return L10n.searchNoResults.text(text) }
+        let count: Int
+        var hasMore = false
+        switch (scope, mode) {
+        case (.library, _):
+            let counts = [library.songs.count, library.albums.count, library.artists.count, library.playlists.count]
+            count = counts.reduce(0, +)
+            hasMore = counts.contains { $0 >= Self.libraryLimit }
+        case (.appleMusic, .results):
+            switch catalog {
+            case .loaded(let shelves): count = shelves.reduce(0) { $0 + $1.items.count }
+            case .failed: return L10n.searchFailed.text
+            case .loading, .empty: return nil
+            }
+        case (.appleMusic, _):
+            if isSuggesting { return nil }
+            if suggestionsFailed { return L10n.searchSuggestionsFailed.text }
+            count = shownSuggestions.count
+        }
+        return (hasMore ? L10n.searchCountOrMore : .searchCount).text(count.formatted())
     }
 
     // MARK: Escribir
 
     /// Una pulsación. La biblioteca se busca aquí mismo, para que salga en el mismo fotograma que
-    /// la letra; las sugerencias llegan cuando lleguen.
+    /// la letra; las sugerencias del catálogo llegan cuando lleguen.
     func setText(_ new: String) {
         guard new != text else { return }
         text = new
@@ -101,6 +165,12 @@ final class SearchModel {
         // Un espacio de más no cambia la búsqueda.
         guard normalized != term else { return }
         term = normalized
+        isScopeUnannounced = false
+        search()
+    }
+
+    /// Busca `term` donde toque.
+    private func search() {
         generation += 1
         suggestionTask?.cancel()
         suggestionTask = nil
@@ -115,12 +185,23 @@ final class SearchModel {
             return
         }
         let paint = Metrics.begin("search.paint")
+        mode = .typing
+        switch scope {
+        case .library:
+            suggestions = []
+            isSuggesting = false
+            searchLibrary(in: source)
+        case .appleMusic:
+            library = LibrarySearchContent()
+            askForSuggestions(from: source)
+        }
+        AfterCommit.run { paint.end() }
+    }
+
+    private func searchLibrary(in source: any SearchSource) {
         let query = Metrics.begin("search.query")
         library = source.searchLibrary(term, limitPerKind: Self.libraryLimit)
         query.end()
-        mode = .typing
-        askForSuggestions(from: source)
-        AfterCommit.run { paint.end() }
     }
 
     private func askForSuggestions(from source: any SearchSource, isRepeat: Bool = false) {
@@ -160,21 +241,31 @@ final class SearchModel {
 
     var shownSuggestions: [SearchSuggestion] { Array(suggestions.prefix(Self.typingSuggestions)) }
     var typingLibrarySongs: [TrackRow] { Array(library.songs.prefix(Self.typingSongs)) }
-    /// Un grupo de tarjetas de la biblioteca, con el nombre de su tipo.
+    /// Las tarjetas de un tipo encontradas en la biblioteca.
     struct CardGroup {
+        let id: String
         let kind: L10n
         let cards: [MediaCard]
+        /// La página con todas.
+        let route: Route?
+
+        func seeAll(ifMoreThan shown: Int) -> Route? { cards.count > shown ? route : nil }
     }
 
-    var typingLibraryCards: [CardGroup] {
-        let groups: [(L10n, [MediaCard])] = [(.albums, library.albums), (.artists, library.artists), (.playlists, library.playlists)]
-        return groups.compactMap { kind, cards in cards.isEmpty ? nil : CardGroup(kind: kind, cards: Array(cards.prefix(Self.typingCards))) }
+    var libraryGroups: [CardGroup] {
+        [
+            CardGroup(id: "library.albums", kind: .albums, cards: library.albums, route: library.albumsRoute),
+            CardGroup(id: "library.artists", kind: .artists, cards: library.artists, route: library.artistsRoute),
+            CardGroup(id: "library.playlists", kind: .playlists, cards: library.playlists, route: library.playlistsRoute),
+        ].filter { !$0.cards.isEmpty }
     }
 
-    /// Lo elegible mientras se escribe, en el orden en que recorren las flechas: las sugerencias y
-    /// después la biblioteca.
+    /// Lo elegible mientras se escribe, en el orden en que lo recorren las flechas.
     var items: [Item] {
-        shownSuggestions.map(Item.suggestion) + typingLibrarySongs.map(Item.librarySong) + typingLibraryCards.flatMap(\.cards).map(Item.libraryCard)
+        switch scope {
+        case .appleMusic: shownSuggestions.map(Item.suggestion)
+        case .library: typingLibrarySongs.map(Item.librarySong) + libraryGroups.flatMap { $0.cards.prefix(Self.typingCards) }.map(Item.libraryCard)
+        }
     }
 
     var selectedItem: Item? {
@@ -202,11 +293,9 @@ final class SearchModel {
             }
             return true
         case .results:
-            let count = librarySongRows.count + catalogSongRows.count
-            guard count > 0 else { return false }
-            let current = songSelection.map { $0.isLibrary ? $0.index : librarySongRows.count + $0.index }
-            let next = current.map { min(max($0 + step, 0), count - 1) } ?? 0
-            select(next < librarySongRows.count ? SongSelection(isLibrary: true, index: next) : SongSelection(isLibrary: false, index: next - librarySongRows.count))
+            let count = songRows.count
+            guard count > 0, let resultsPage else { return false }
+            resultsPage.selectedTrack = resultsPage.selectedTrack.map { min(max($0 + step, 0), count - 1) } ?? 0
             return true
         }
     }
@@ -218,11 +307,9 @@ final class SearchModel {
         case .typing:
             if let selectedItem { activate(selectedItem) } else { showResults() }
         case .results:
-            guard let songSelection else { return }
-            let rows = songSelection.isLibrary ? librarySongRows : catalogSongRows
-            let route = songSelection.isLibrary ? libraryPage?.route : catalogPage?.route
-            guard let route, rows.indices.contains(songSelection.index), rows[songSelection.index].isPlayable else { return }
-            pages.play(rows[songSelection.index], in: route)
+            let rows = songRows
+            guard let resultsPage, let index = resultsPage.selectedTrack, rows.indices.contains(index), rows[index].isPlayable else { return }
+            pages.play(rows[index], in: resultsPage.route)
         }
     }
 
@@ -248,8 +335,8 @@ final class SearchModel {
     func escape() -> Bool {
         if selection != nil {
             selection = nil
-        } else if songSelection != nil {
-            select(nil)
+        } else if resultsPage?.selectedTrack != nil {
+            resultsPage?.selectedTrack = nil
         } else if !text.isEmpty {
             setText("")
         } else {
@@ -263,47 +350,48 @@ final class SearchModel {
     // MARK: Resultados
 
     private func showResults() {
-        guard !term.isEmpty, let route = source?.results(for: term) else { return }
+        guard !term.isEmpty, let route = scope == .library ? library.anyRoute : source?.results(for: term) else { return }
         suggestionTask?.cancel()
         suggestionTask = nil
         isSuggesting = false
         selection = nil
+        closeResults()
         let page = PageModel(route: route, source: pages)
-        page.activate(paint: nil)
-        catalogPage?.deactivate()
-        catalogPage = page
-        libraryPage = library.songsRoute.map { PageModel(route: $0, source: pages) }
+        // Lo de la biblioteca ya está en `library`: la página solo guarda el scroll y la selección.
+        if scope == .appleMusic { page.activate(paint: nil) }
+        resultsPage = page
         mode = .results(route)
     }
 
-    /// Vuelve a buscar lo escrito, en la biblioteca y en Apple. Lo que se ve se queda hasta que
-    /// llegue lo nuevo.
+    /// Vuelve a buscar lo escrito. Lo que se ve se queda hasta que llegue lo nuevo.
     func reload() {
         guard mode != .landing, let source else { return }
-        // La biblioteca puede haber cambiado: lo elegido se busca por lo que es, no por su posición.
+        // Puede haber cambiado: lo elegido se busca por lo que es, no por su posición.
         let selected = selectedItem
-        let selectedSong = libraryPage?.selectedTrack.flatMap { librarySongRows.indices.contains($0) ? librarySongRows[$0].id : nil }
-        library = source.searchLibrary(term, limitPerKind: Self.libraryLimit)
-        if mode == .typing {
+        switch scope {
+        case .library:
+            let song = resultsPage?.selectedTrack.flatMap { songRows.indices.contains($0) ? songRows[$0].id : nil }
+            searchLibrary(in: source)
             selection = selected.flatMap(position)
+            guard case .results(let route) = mode else { return }
+            if library.anyRoute != route { showResults() }
+            resultsPage?.selectedTrack = song.flatMap { id in songRows.firstIndex { $0.id == id } }
+        case .appleMusic where mode == .typing:
             generation += 1
             suggestionTask?.cancel()
             askForSuggestions(from: source, isRepeat: true)
-        } else {
-            defer { libraryPage?.selectedTrack = selectedSong.flatMap { id in librarySongRows.firstIndex { $0.id == id } } }
-            if libraryPage?.route != library.songsRoute { libraryPage = library.songsRoute.map { PageModel(route: $0, source: pages) } }
-            catalogPage?.reload()
+        case .appleMusic:
+            resultsPage?.reload()
         }
     }
 
     private func closeResults() {
-        catalogPage?.deactivate()
-        catalogPage = nil
-        libraryPage = nil
+        resultsPage?.deactivate()
+        resultsPage = nil
     }
 
     var catalog: Catalog {
-        guard let state = catalogPage?.state else { return .loading }
+        guard scope == .appleMusic, let state = resultsPage?.state else { return .loading }
         return Self.catalog(for: state)
     }
 
@@ -316,20 +404,19 @@ final class SearchModel {
         }
     }
 
-    /// Ni la biblioteca ni el catálogo tienen nada, y ya se sabe.
+    /// No hay nada donde se busca, y ya se sabe.
     var hasNoResults: Bool {
-        guard library.isEmpty else { return false }
-        return switch mode {
-        case .landing: false
-        case .typing: (!isSuggesting || isRepeating) && !suggestionsFailed && suggestions.isEmpty
-        case .results: catalog == .empty
+        switch (mode, scope) {
+        case (.landing, _): false
+        case (_, .library): library.isEmpty
+        case (.typing, .appleMusic): (!isSuggesting || isRepeating) && !suggestionsFailed && suggestions.isEmpty
+        case (.results, .appleMusic): catalog == .empty
         }
     }
 
-    var librarySongRows: [TrackRow] { Array(library.songs.prefix(Self.resultSongs)) }
-
-    /// La fila de canciones de los resultados se pinta como lista.
-    var catalogSongRows: [TrackRow] {
+    /// Las canciones de los resultados, que se pintan como lista.
+    var songRows: [TrackRow] {
+        if scope == .library { return Array(library.songs.prefix(Self.resultSongs)) }
         guard case .loaded(let shelves) = catalog, let songs = shelves.first(where: { $0.id == Self.songsShelfID }) else { return [] }
         return Array(Self.tracks(in: songs).prefix(Self.resultSongs))
     }
@@ -338,17 +425,6 @@ final class SearchModel {
 
     nonisolated static func tracks(in shelf: Shelf) -> [TrackRow] {
         shelf.items.compactMap { if case .track(let row) = $0.playable { row } else { nil } }
-    }
-
-    var songSelection: SongSelection? {
-        if let index = libraryPage?.selectedTrack { return SongSelection(isLibrary: true, index: index) }
-        return catalogPage?.selectedTrack.map { SongSelection(isLibrary: false, index: $0) }
-    }
-
-    /// Solo hay una canción seleccionada entre las dos listas.
-    func select(_ selection: SongSelection?) {
-        libraryPage?.selectedTrack = selection.flatMap { $0.isLibrary ? $0.index : nil }
-        catalogPage?.selectedTrack = selection.flatMap { $0.isLibrary ? nil : $0.index }
     }
 
     /// Sin espacios sobrantes: «  la   perla » y «la perla» son la misma búsqueda.
