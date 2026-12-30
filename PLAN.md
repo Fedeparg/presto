@@ -2,7 +2,7 @@
 
 Cliente de Apple Music para macOS, nativo, open source y rápido. «Presto» es el término musical para «muy rápido»; no puede llevar «Apple Music» en el nombre porque es marca registrada.
 
-Estado: **plan aprobado el 29-12-2026. Fase 0 hecha: la arquitectura vale, con dos problemas abiertos (latencia al reproducir y radio en directo).**
+Estado: **fases 0 a 6 hechas y fusionadas en `main` el 30-12-2026, sin revisar todavía con la pantalla encendida.** Qué funciona, qué se ha medido y qué queda por decidir está en [docs/ESTADO.md](docs/ESTADO.md); el porqué de cada decisión, en [docs/fases/](docs/fases/README.md).
 
 ## 1. Qué se ha comprobado ya en este Mac
 
@@ -268,16 +268,16 @@ AirPlay, vídeos musicales, fundido entre canciones, emisoras personales y canci
 
 Cada fase acaba con algo que puedes abrir y probar.
 
-| Fase | Contenido | Resultado |
-| --- | --- | --- |
-| **0. Riesgo** | Inicio de sesión, reproducir una canción completa y una emisora en directo desde el WebView oculto, peticiones nativas con tu sesión, medir latencia | Sabemos con certeza si la arquitectura vale |
-| **1. Esqueleto** | Proyecto, ventana, barra lateral, navegación, cliente de API, caché SQLite, imágenes, instrumentación | App que abre y navega con datos reales |
-| **2. Reproductor** | Motor, barra de reproducción, cola, teclas multimedia | Se puede escuchar música |
-| **3. Biblioteca** | Sincronización, canciones/álbumes/artistas/playlists, búsqueda local | Usable a diario para tu música |
-| **4. Catálogo** | Inicio, Novedades, Radio, páginas de detalle, búsqueda en catálogo | Paridad de navegación |
-| **5. Edición y letras** | Biblioteca, playlists, favoritos, letras estáticas y sincronizadas | Paridad funcional |
-| **6. Rendimiento y pulido** | Medir todos los presupuestos, corregir lo que no llegue, atajos, minirreproductor, ajustes, icono | Versión 1.0 |
-| **7. Open source** | README, licencia, compilación automática en GitHub, primera versión publicada | Repositorio público, cuando tú lo digas |
+| Fase | Contenido | Resultado | Estado a 30-12-2026 |
+| --- | --- | --- | --- |
+| **0. Riesgo** | Inicio de sesión, reproducir una canción completa y una emisora en directo desde el WebView oculto, peticiones nativas con tu sesión, medir latencia | Sabemos con certeza si la arquitectura vale | Hecha. El motor acabó siendo MusicKit nativo, no el WebView |
+| **1. Esqueleto** | Proyecto, ventana, barra lateral, navegación, cliente de API, caché SQLite, imágenes, instrumentación | App que abre y navega con datos reales | Hecha |
+| **2. Reproductor** | Motor, barra de reproducción, cola, teclas multimedia | Se puede escuchar música | Hecha. Falta oírlo con sonido más allá de una canción suelta |
+| **3. Biblioteca** | Sincronización, canciones/álbumes/artistas/playlists, búsqueda local | Usable a diario para tu música | Hecha |
+| **4. Catálogo** | Inicio, Novedades, Radio, páginas de detalle, búsqueda en catálogo | Paridad de navegación | Hecha |
+| **5. Edición y letras** | Biblioteca, playlists, favoritos, letras estáticas y sincronizadas | Paridad funcional | Letras hechas. Edición hecha y apagada: falta permiso para probarla en la cuenta |
+| **6. Rendimiento y pulido** | Medir todos los presupuestos, corregir lo que no llegue, atajos, minirreproductor, ajustes, icono | Versión 1.0 | A medias: medido y perfilado; arranque y navegación siguen fuera de presupuesto. Sin minirreproductor, ajustes ni icono |
+| **7. Open source** | README, licencia, compilación automática en GitHub, primera versión publicada | Repositorio público, cuando tú lo digas | Sin empezar |
 
 El repositorio de GitHub es **privado** hasta que decidas abrirlo.
 
