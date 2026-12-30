@@ -75,8 +75,8 @@ parte de ello puedes ayudar sin escribir código.
 **Más adelante**
 
 - Una vista de artistas de la biblioteca en dos columnas: a un lado los artistas y al otro sus álbumes y canciones.
-- Fijar y desfijar desde Presto, y crear carpetas de playlists y meter playlists en ellas. Las dos cosas dependen de peticiones
-  que Apple no documenta, así que antes hay que probarlas con cuidado.
+- Fijar y desfijar desde Presto, y crear carpetas de playlists y meter playlists en ellas. Apple documenta crear una carpeta,
+  pero no fijar ni mover, así que eso hay que probarlo antes con cuidado.
 - Una página para cada carpeta de playlists.
 - Añadir videoclips a la biblioteca, marcarlos como favoritos y quitarlos.
 - Enseñar los créditos de una canción.

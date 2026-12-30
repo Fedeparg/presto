@@ -75,8 +75,8 @@ You can help with many of them without writing code.
 **Later**
 
 - An artist view in your library with two columns: artists on one side, their albums and songs on the other.
-- Pin and unpin from Presto, and create playlist folders and move playlists into them. Both rely on requests that Apple does not
-  document, so they need careful testing first.
+- Pin and unpin from Presto, and create playlist folders and move playlists into them. Apple documents creating a folder, but not
+  pinning or moving, so those need careful testing first.
 - A page for each playlist folder.
 - Add music videos to the library, mark them as favorites and remove them.
 - Show song credits.
