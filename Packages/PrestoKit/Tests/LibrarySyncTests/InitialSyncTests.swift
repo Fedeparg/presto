@@ -37,15 +37,15 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         #expect(try library.tracks(ofPlaylist: "p.101").count { $0.song.playParameters?.kind == "musicVideo" } == 8)
         #expect(try library.playlistTree().map(\.id) == fixture.server.content.playlists.map(\.id))
 
-        // Los avisos permiten enseñar «sincronizando 1.200 de 3.031».
+        // Los avisos permiten enseñar «sincronizando 1.200 de 3.050».
         #expect(summary.isInitial)
         #expect(summary.changes.isSuperset(of: [.albums, .songs, .artists, .playlists, .playlist(id: "p.100")]))
         #expect(try await log.changes() == summary.changes)
         let events = try await log.all()
         guard case .started(isInitial: true) = events.first, case .finished(summary) = events.last else { Issue.record("faltan el principio o el final"); return }
         let songProgress = events.compactMap { if case .progress(let progress) = $0, progress.phase == .songs { progress } else { nil } }
-        #expect(songProgress.count == 31 && songProgress.allSatisfy { $0.total == 3_031 })
-        #expect(songProgress.map(\.completed) == songProgress.map(\.completed).sorted() && songProgress.last?.completed == 3_031)
+        #expect(songProgress.count == 31 && songProgress.allSatisfy { $0.total == 3_050 })
+        #expect(songProgress.map(\.completed) == songProgress.map(\.completed).sorted() && songProgress.last?.completed == 3_050)
         let last = events.compactMap { if case .progress(let progress) = $0 { progress } else { nil } }.last
         #expect(last == .init(phase: .playlistTracks, completed: 30, total: 30))
         #expect(fixture.sync.progress == nil)
@@ -116,7 +116,7 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
         guard case .cancelled = try await log.all().last else { Issue.record("no avisa de la cancelación"); return }
-        #expect(try fixture.library.count(of: .songs(.title)) < 3_031)
+        #expect(try fixture.library.count(of: .songs(.title)) < 3_050)
         #expect(fixture.sync.progress == nil)
 
         fixture.relaunch()

@@ -52,7 +52,7 @@ private final class RecordedTransport: LibraryTransport {
             let elapsed = start.duration(to: .now) / .milliseconds(1)
             reader.cancel()
             let (reads, peak) = try await reader.value
-            #expect(try store.library.count(of: .songs(.title)) == 3_031)
+            #expect(try store.library.count(of: .songs(.title)) == 3_050)
             // La primera ronda incluye preparar las respuestas.
             guard round > 0 else { continue }
             print(String(

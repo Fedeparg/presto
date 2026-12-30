@@ -574,7 +574,7 @@ struct LibraryEditorTests {
         measure("favorita") { fixture.editor.setFavorite(.song, .init(id: thirdSong), true) }
         measure("crear playlist") { fixture.editor.createPlaylist(name: "Nueva", tracks: [track("501")]) }
         measure("renombrar playlist") { fixture.editor.renamePlaylist(id: big, to: "Otro nombre") }
-        measure("añadir pista (playlist de 2.852)") { fixture.editor.addTracks([track("502")], toPlaylist: big) }
+        measure("añadir pista (playlist de 2.850)") { fixture.editor.addTracks([track("502")], toPlaylist: big) }
         measure("quitar pista (de 500, por el principio)") { fixture.editor.removeTrack(removed, fromPlaylist: medium) }
         measure("borrar playlist (2.853 pistas)") { fixture.editor.removePlaylist(.init(id: big)) }
         print("Cambio local, ms:", measured.map { "\($0.0) \((($0.1) * 100).rounded() / 100)" }.joined(separator: "; "))

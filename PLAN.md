@@ -41,7 +41,7 @@ Registro completo en `../spikes/phase0/result.log`.
 | Inicio de sesión en la ventana de Apple | Funciona; la sesión se conserva entre arranques |
 | Canción completa con la suscripción, 256 kbps | Funciona (226 s de duración, no la muestra de 30 s) |
 | API con `URLSession` nativo y tu sesión | Funciona en todos los endpoints probados |
-| Biblioteca | 3031 canciones, 780 álbumes, 30 playlists |
+| Biblioteca | Unas 3.000 canciones, 800 álbumes y varias decenas de playlists |
 | Emisora personal | Funciona |
 | Letras por línea y por palabra | Las dos disponibles, unos 270 ms cada una |
 | Pausa / reanudar | 1 ms / 45 ms |

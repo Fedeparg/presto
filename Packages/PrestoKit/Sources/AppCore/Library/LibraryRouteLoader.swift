@@ -138,7 +138,7 @@ final class LibraryRouteLoader: RouteLoading {
         if state != nil || !subscribers.isEmpty { readAll() }
     }
 
-    /// Lee en el acto, en el hilo principal: con las 3.031 canciones son unos 10 ms.
+    /// Lee en el acto, en el hilo principal: con unas 3.000 canciones son unos 10 ms.
     func libraryEdited(_ changes: Set<LibraryChange>) {
         guard !page.dependsOn.isDisjoint(with: changes), state != nil || !subscribers.isEmpty else { return }
         // Una lectura en marcha puede ser de antes del cambio.

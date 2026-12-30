@@ -411,12 +411,12 @@ struct LibraryEditingPageTests {
         let app = try await App(.realSize, onDisk: true)
         let songs = app.pages.states(for: .librarySongs)
         let all = await collect(songs) { ($0.content?.rowList.count ?? 0) > 100 }
-        #expect(all.last?.content?.rowList.count == 3_031)
+        #expect(all.last?.content?.rowList.count == 3_050)
         let watching = Task { for await _ in app.pages.states(for: .librarySongs) {} }
         let elapsed = ContinuousClock().measure { app.pages.editLibrary(.removeFromLibrary, on: libraryTarget(firstSong)) }
         let milliseconds = Double(elapsed.components.attoseconds) / 1e15 + Double(elapsed.components.seconds) * 1000
-        print("Orden con la página de 3.031 canciones abierta: \((milliseconds * 100).rounded() / 100) ms")
-        #expect(app.rows(.librarySongs).count == 3_030)
+        print("Orden con la página de 3.050 canciones abierta: \((milliseconds * 100).rounded() / 100) ms")
+        #expect(app.rows(.librarySongs).count == 3_049)
         #expect(milliseconds < 200)
         watching.cancel()
         await app.editor.idle()

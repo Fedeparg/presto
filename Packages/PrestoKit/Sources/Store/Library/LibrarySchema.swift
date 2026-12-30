@@ -8,7 +8,7 @@ enum LibrarySchema {
         //
         // Las columnas `…Sort` son claves de `TextKey.sort`: se ordena comparando bytes.
         try db.execute(sql: """
-            -- Canciones y álbumes comparten carátula: 3.031 canciones usan unas 800 imágenes y cada
+            -- Canciones y álbumes comparten carátula: unas 3.000 canciones usan unas 800 imágenes y cada
             -- dirección mide unos 140 bytes. La clave es un resumen de la dirección (`LibraryTransaction.key(ofArtwork:)`).
             CREATE TABLE libraryArtwork (
                 key INTEGER PRIMARY KEY,
@@ -36,7 +36,7 @@ enum LibrarySchema {
                 titleSort TEXT NOT NULL,
                 artistSort TEXT NOT NULL,
                 -- Reseña del catálogo. Va la última para que recorrer la lista no pase por ella: la
-                -- tienen 150 de los 780 álbumes de la biblioteca medida, y alguna pasa de 1 KB.
+                -- tienen uno de cada cinco álbumes de la biblioteca medida, y alguna pasa de 1 KB.
                 notes TEXT
             );
             CREATE INDEX libraryAlbumByTitle ON libraryAlbum(titleSort, artistSort);

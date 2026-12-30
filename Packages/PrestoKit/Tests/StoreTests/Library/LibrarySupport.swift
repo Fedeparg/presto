@@ -13,8 +13,8 @@ func album(_ id: String, _ title: String, artist: String = "Artista", added: Dou
     LibraryAlbumRecord(id: id, title: title, artist: artist, releaseDate: released, dateAdded: added.map(Date.init(timeIntervalSince1970:)))
 }
 
-/// Biblioteca inventada del tamaño de la real: 3.031 canciones, 780 álbumes, 426 artistas y 30
-/// playlists con 6.715 pistas que usan otras 2.926 canciones que no están en la biblioteca.
+/// Biblioteca inventada, del orden de una de verdad y con cifras redondas: 3.050 canciones, 800 álbumes, 450 artistas y 30
+/// playlists con 6.700 pistas que usan otras 2.900 canciones que no están en la biblioteca.
 struct SyntheticLibrary: Sendable {
     let albums: [LibraryAlbumRecord]
     let songs: [LibrarySongRecord]
@@ -47,7 +47,7 @@ struct SyntheticLibrary: Sendable {
         return LibraryArtwork(urlTemplate: "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/ab/cd/ef/\(folder)-inventada/00000000000000.rgb.jpg/{w}x{h}bb.jpg", width: 3000, height: 3000, backgroundHex: background)
     }
 
-    init(songCount: Int = 3_031, albumCount: Int = 780, artistCount: Int = 426, playlistTracks: Int = 6_715, playlistOnlySongs: Int = 2_926) {
+    init(songCount: Int = 3_050, albumCount: Int = 800, artistCount: Int = 450, playlistTracks: Int = 6_700, playlistOnlySongs: Int = 2_900) {
         let artistNames = (0..<artistCount).map { Self.text($0 + 100_000, words: 1 + $0 % 3) + ($0 % 7 == 0 ? "" : " \($0)") }
         artists = artistNames.enumerated().map { index, name in
             LibraryArtistRecord(id: "r.\(1_000_000 + index)", name: name, catalogID: "\(200_000_000 + index)", artwork: Self.artwork("artista\(index)", background: "102030"))
@@ -75,7 +75,7 @@ struct SyntheticLibrary: Sendable {
         songs = (0..<songCount).map { makeSong($0, inLibrary: true) }
         let others = (0..<playlistOnlySongs).map { makeSong($0, inLibrary: false) }
         // Una muy larga, como en la biblioteca real, una de 500 y el resto a partes iguales.
-        let long = playlistTracks * 2_852 / 6_715, medium = min(500, playlistTracks / 10)
+        let long = playlistTracks * 2_850 / 6_700, medium = min(500, playlistTracks / 10)
         let sizes = [long, medium] + (0..<28).map { (playlistTracks - long - medium) / 28 + ($0 < (playlistTracks - long - medium) % 28 ? 1 : 0) }
         var next = 0
         playlists = sizes.enumerated().map { [songs] index, size in

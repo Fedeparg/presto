@@ -54,7 +54,7 @@ struct LibraryPage: Sendable {
             }
         case .librarySongs:
             let title = Strings.text("page.songs")
-            // Leer y traducir las 3.031 cuesta unos 10 ms; las 100 primeras, menos de uno.
+            // Leer y traducir unas 3.000 cuesta unos 10 ms; las 100 primeras, menos de uno.
             self.init(requires: [.songs], dependsOn: [.songs], firstLimit: 100) { library, limit in
                 .tracks(title: title, try library.songs(limit: limit).map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) })
             }

@@ -11,7 +11,7 @@ public enum LibraryChange: Sendable, Hashable {
     case playlist(id: String)
 }
 
-/// Avance de la lectura inicial: «sincronizando 1.200 de 3.031».
+/// Avance de la lectura inicial: «sincronizando 1.200 de 3.050».
 public struct LibrarySyncProgress: Sendable, Hashable {
     public enum Phase: Sendable, Hashable {
         case albums, playlists, artists, songs

@@ -140,7 +140,7 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         fixture.server.change { $0.songs.removeSubrange(100..<110) }
         fixture.server.intercept { _, index in if index > 20 { throw offline } else { nil } }
         await #expect(throws: MusicAPIError.self) { try await fixture.sync.sync() }
-        #expect(try fixture.library.count(of: .songs(.title)) == 3_031)
+        #expect(try fixture.library.count(of: .songs(.title)) == 3_050)
         fixture.server.intercept(nil)
         fixture.relaunch()
         try await fixture.sync.sync()
@@ -251,7 +251,7 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         while try fixture.library.count(of: .albums(.title)) == 0 { try await Task.sleep(for: .milliseconds(1)) }
         #expect(try await fixture.sync.refreshPlaylist(id: "p.103"))
         #expect(try fixture.library.tracks(ofPlaylist: "p.103").count == 420)
-        #expect(try fixture.library.count(of: .songs(.title)) < 3_031)
+        #expect(try fixture.library.count(of: .songs(.title)) < 3_050)
         _ = try await running.value
         try fixture.checkMatchesServer()
     }

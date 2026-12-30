@@ -32,7 +32,7 @@ import Testing
         report("guardar la lectura inicial entera", String(format: "%.0f ms · fichero de %.2f MB", saving, Double(size) / 1_048_576))
         try await reportTableSizes(store)
         let sizes = try (store.library.count(of: .songs(.title)), store.library.count(of: .albums(.title)), store.library.count(of: .artists))
-        #expect(sizes == (3_031, 780, 426))
+        #expect(sizes == (3_050, 800, 450))
         #expect(try store.library.playlistTree().count == 30)
 
         // En frío: conexión recién abierta, sin nada en la caché de páginas de SQLite.
@@ -73,19 +73,19 @@ import Testing
     private static let reads: [(name: String, rows: Int?, read: @Sendable (LibraryStore) throws -> Int)] = [
         ("canciones, primeras 100", 100, { try $0.songs(limit: 100).count }),
         ("canciones, 100 desde la 2.900", 100, { try $0.songs(offset: 2_900, limit: 100).count }),
-        ("canciones, las 3.031 por título", 3_031, { try $0.songs().count }),
-        ("canciones, las 3.031 por artista", 3_031, { try $0.songs(by: .artist).count }),
-        ("canciones, las 3.031 por artista al revés", 3_031, { try $0.songs(by: .artist, reversed: true).count }),
-        ("canciones, las 3.031 por fecha de añadido", 3_031, { try $0.songs(by: .dateAdded).count }),
-        ("álbumes, los 780 por título", 780, { try $0.albums().count }),
+        ("canciones, las 3.050 por título", 3_050, { try $0.songs().count }),
+        ("canciones, las 3.050 por artista", 3_050, { try $0.songs(by: .artist).count }),
+        ("canciones, las 3.050 por artista al revés", 3_050, { try $0.songs(by: .artist, reversed: true).count }),
+        ("canciones, las 3.050 por fecha de añadido", 3_050, { try $0.songs(by: .dateAdded).count }),
+        ("álbumes, los 800 por título", 800, { try $0.albums().count }),
         ("álbumes, los 50 últimos", 50, { try $0.recentlyAddedAlbums(limit: 50).count }),
-        ("artistas, los 426", 426, { try $0.artists().count }),
+        ("artistas, los 450", 450, { try $0.artists().count }),
         ("pistas de un álbum", 4, { try $0.tracks(ofAlbum: "l.1000007").count }),
         ("álbumes de un artista", nil, { try $0.albums(ofArtist: "r.1000007").count }),
         ("pistas de una playlist de 500", 500, { try $0.tracks(ofPlaylist: "p.1000001").count }),
-        ("pistas de una playlist de 2.852, todas", 2_852, { try $0.tracks(ofPlaylist: "p.1000000").count }),
+        ("pistas de una playlist de 2.850, todas", 2_850, { try $0.tracks(ofPlaylist: "p.1000000").count }),
         ("barra lateral", 30, { try $0.playlistTree().count }),
-        ("total de canciones", 3_031, { try $0.count(of: .songs(.title)) }),
+        ("total de canciones", 3_050, { try $0.count(of: .songs(.title)) }),
         ("letras de las canciones", nil, { try $0.sections(of: .songs(.title)).count }),
         ("buscar 1 letra: «c»", 20, { try $0.search("c").songs.count }),
         ("buscar 1 letra poco frecuente: «x»", nil, { try $0.search("x").songs.count }),

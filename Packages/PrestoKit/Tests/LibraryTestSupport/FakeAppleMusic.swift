@@ -230,22 +230,22 @@ extension FakeAppleMusic.Content {
         .init(id: "i.\(prefix)\(1_000_000 + index)", title: "Canción inventada \(prefix)\(index)", artist: "Artista \(artist)", album: "Álbum \(album)", albumID: "l.a\(album)", artistIDs: ["r.\(artist)"], track: track)
     }
 
-    /// Del tamaño de la biblioteca real: 3.031 canciones, 780 álbumes, 426 artistas y 30 playlists
-    /// con 6.715 pistas, de las que 8 son vídeos y muchas no están en la biblioteca.
+    /// Del orden de una biblioteca de verdad, con cifras redondas inventadas: 3.050 canciones, 800 álbumes, 450 artistas y 30 playlists
+    /// con 6.700 pistas, de las que 8 son vídeos y muchas no están en la biblioteca.
     package static let realSize: Self = {
         var content = Self()
-        content.songs = (0..<3_031).map { song($0, album: $0 % 780, artist: $0 % 780 % 426, track: $0 / 780 + 1) }
-        content.albums = (0..<780).map { .init(id: "l.a\($0)", title: "Álbum \($0)", artist: "Artista \($0 % 426)", added: -$0 * 60) }
-        content.artists = (0..<426).map { .init(id: "r.\($0)", name: "Artista \($0)") }
-        let others = (0..<2_926).map { song($0, album: 5_000 + $0 % 900, artist: 600 + $0 % 300, prefix: "p") }
-        // Son 83 peticiones de pistas; en la biblioteca real, 79.
-        let sizes = [2_852, 500, 450, 420, 380, 350, 250, 200, 200, 180, 170, 163] + Array(repeating: 33, count: 17) + [39]
-        precondition(sizes.reduce(0, +) == 6_715 && sizes.count == 30)
+        content.songs = (0..<3_050).map { song($0, album: $0 % 800, artist: $0 % 800 % 450, track: $0 / 800 + 1) }
+        content.albums = (0..<800).map { .init(id: "l.a\($0)", title: "Álbum \($0)", artist: "Artista \($0 % 450)", added: -$0 * 60) }
+        content.artists = (0..<450).map { .init(id: "r.\($0)", name: "Artista \($0)") }
+        let others = (0..<2_900).map { song($0, album: 5_000 + $0 % 900, artist: 600 + $0 % 300, prefix: "p") }
+        // Son 83 peticiones de pistas.
+        let sizes = [2_850, 500, 450, 420, 380, 350, 250, 200, 200, 180, 170, 163] + Array(repeating: 33, count: 17) + [26]
+        precondition(sizes.reduce(0, +) == 6_700 && sizes.count == 30)
         var next = 0
         content.playlists = sizes.enumerated().map { index, size in
             let tracks = (0..<size).map { _ in
                 defer { next += 1 }
-                return next < others.count ? others[next] : content.songs[next * 37 % 3_031]
+                return next < others.count ? others[next] : content.songs[next * 37 % 3_050]
             }
             return .init(id: "p.\(100 + index)", name: "Playlist \(index)", modified: "2026-01-01T00:00:00Z", tracks: tracks)
         }
