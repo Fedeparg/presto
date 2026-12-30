@@ -274,6 +274,20 @@ struct LyricsFollowerTests {
         }
     }
 
+    @Test("Lo que se lee de derecha a izquierda va a la derecha, y su segunda voz a la izquierda")
+    func sides() throws {
+        func line(_ text: String, agent: String = "v1") throws -> Lyrics.Line {
+            let ttml = "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\"><head><metadata><ttm:agent type=\"person\" xml:id=\"v1\"/><ttm:agent type=\"person\" xml:id=\"v2\"/></metadata></head><body><div><p ttm:agent=\"\(agent)\">\(text)</p></div></body></tt>"
+            return try #require(LyricsParser.parse(ttml: Data(ttml.utf8)).lines.first)
+        }
+        for text in ["una línea", "一二三", "12 (uno)", "Hey מילה"] {
+            #expect(try !line(text).isTrailing && line(text, agent: "v2").isTrailing, "\(text)")
+        }
+        for text in ["מילה ועוד", "كلمة أخرى", "«מילה» uno", "12 كلمة"] {
+            #expect(try line(text).isTrailing && !line(text, agent: "v2").isTrailing, "\(text)")
+        }
+    }
+
     /// Aquí solo importa que ocurra, no cuándo: con el Mac ocupado puede llegar tarde.
     @Test("Con el reloj de verdad también se despierta")
     func wakesUpForReal() async {
