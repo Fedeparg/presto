@@ -68,7 +68,7 @@ enum PagesSelfTest {
         print("    " + (title?.description ?? "sin título"), title?.frame ?? .zero)
         if let title {
             // El título acompaña al desplazamiento: se pulsa donde se ve, que es el margen de la página.
-            SelfTest.click(x: 208 + 34 + 40, y: SelfTest.window.frame.maxY - title.frame.midY)
+            SelfTest.click(x: 238 + 34 + 40, y: SelfTest.window.frame.maxY - title.frame.midY)
             await SelfTest.pause(300)
             SelfTest.check("pulsar el título, ya desplazado, abre la lista entera (\(UIAutomation.currentRoute?.name ?? "-"))", UIAutomation.currentRoute == .shelf(id: "top-songs", title: title.label))
             UIAutomation.goBack()
