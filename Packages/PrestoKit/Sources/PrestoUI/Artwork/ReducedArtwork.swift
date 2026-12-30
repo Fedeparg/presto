@@ -84,6 +84,10 @@ final class ReducedArtworkStore: Sendable {
         .eraseToAnyPublisher()
     }
 
+    /// Cambia con `forget()`. Quien pide una imagen lo apunta: si entretanto se cierra la sesión, lo
+    /// suyo ni se comparte con lo que se pida después, ni se baja, ni se guarda.
+    var generation: Int { state.withLock { $0.generation } }
+
     /// Si ya está la copia reducida en disco. Solo mira si existe el archivo.
     func hasCopy(of resource: String, side: Int) -> Bool {
         disk?.containsData(for: Self.key(resource, side: side)) == true
@@ -92,11 +96,12 @@ final class ReducedArtworkStore: Sendable {
     private static func key(_ resource: String, side: Int) -> String { "reducida|\(side)|\(resource)" }
 
     /// La copia reducida: del disco o, si no está, bajada de `url`.
-    func data(for resource: String, side: Int, from url: URL) async throws -> Data {
+    func data(for resource: String, side: Int, from url: URL, generation: Int) async throws -> Data {
+        // Se pidió antes de cerrar la sesión y le ha tocado el turno después.
+        guard generation == self.generation else { throw CancellationError() }
         let key = Self.key(resource, side: side)
-        let generation = state.withLock { $0.generation }
         if let data = disk?.cachedData(for: key) { return data }
-        let original = try await original(from: url)
+        let original = try await original(from: url, generation: generation)
         guard let small = await reducer.reduce(original, side: side) else { throw URLError(.cannotDecodeContentData) }
         try state.withLock { state in
             // La sesión se ha cerrado mientras se bajaba: es de la cuenta anterior.
@@ -112,13 +117,13 @@ final class ReducedArtworkStore: Sendable {
     }
 
     /// Baja el original. Si la dirección ya no vale, pide otra, una sola vez.
-    private func original(from url: URL) async throws -> Data {
+    private func original(from url: URL, generation: Int) async throws -> Data {
         let (address, isGivenUp) = state.withLock { ($0.renewed[url] ?? url, $0.givenUp.contains(url)) }
         do {
             return try await fetch(address)
         } catch let failure as Failure where Self.expiredStatuses.contains(failure.status) && !isGivenUp {
-            guard let renew, !Task.isCancelled else { throw failure }
-            let generation = state.withLock { $0.generation }
+            // Con la sesión cerrada no se pregunta por las playlists de la cuenta anterior.
+            guard let renew, !Task.isCancelled, generation == self.generation else { throw failure }
             let text: String?
             do { text = try await renew(address) } catch { throw failure }
             guard let text, let fresh = URL(string: text), fresh != address, ["http", "https"].contains(fresh.scheme?.lowercased()) else {

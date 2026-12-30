@@ -346,6 +346,42 @@ extension ArtworkPipelineTests {
         defer { load.cancel() }
         #expect(await eventually { shown.withLock { $0 } })
     }
+
+    @Test("Pedirla otra vez tras cerrar la sesión no se une a la descarga de antes")
+    func forgettingDoesNotShareTheOldDownload() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = configureHeld(directory: directory)
+        let address = signed("a", object: "lenta")
+        let first = try request(address, side: 40)
+        let old = Task { try await first.load() }
+        #expect(await eventually { server.started == 1 })
+        await ArtworkPipeline.removeAll()
+        let second = try request(address, side: 40)
+        let new = Task { try await second.load() }
+        #expect(await eventually { server.started == 2 })
+        server.release()
+        await #expect(throws: (any Error).self) { try await old.value }
+        #expect(width(try await new.value) == 80)
+    }
+
+    @Test("Lo que esperaba turno al cerrar la sesión ni se baja ni se guarda")
+    func forgettingDropsQueuedDownloads() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = configureHeld(directory: directory)
+        let busy = try held(0..<6).map { pending in Task { try await pending.load() } }
+        #expect(await eventually { server.started == 6 })
+        let waiting = try request(signed("a", object: "en-cola"), side: 40)
+        let queued = Task(priority: .high) { try await waiting.load() }
+        // Que llegue a la cola: cuando arranca su tarea, ya está apuntada detrás de las seis.
+        try await Task.sleep(for: .milliseconds(100))
+        await ArtworkPipeline.removeAll()
+        server.release()
+        await #expect(throws: (any Error).self) { try await queued.value }
+        for load in busy { _ = await load.result }
+        #expect(server.started == 6 && stored(in: directory).isEmpty)
+    }
 }
 
 /// Espera a que se cumpla algo que pasa en otro hilo, sin depender de cuánto tarde.

@@ -117,11 +117,15 @@ struct ArtworkRequest: Hashable {
         let store = ArtworkPipeline.reduced
         let resource = ReducedArtworkStore.resourceID(of: url)
         let side = ReducedArtworkStore.side(covering: max(decodeSize.width, decodeSize.height))
-        let data = ReducedArtworkStore.publisher { [url] in try await store.data(for: resource, side: side, from: url) }
+        let generation = store.generation
+        let data = ReducedArtworkStore.publisher { [url] in
+            try await store.data(for: resource, side: side, from: url, generation: generation)
+        }
         var options: ImageRequest.Options = [.disableDiskCacheReads, .disableDiskCacheWrites]
         // La cola de carga es la de las descargas: leer lo que ya está en disco no espera turno en ella.
         if lookingOnDisk, store.hasCopy(of: resource, side: side) { options.insert(.skipDataLoadingQueue) }
-        return ImageRequest(id: "\(side)|\(resource)", dataPublisher: data, priority: priority, options: options, userInfo: userInfo)
+        // Con la generación en el nombre, tras cerrar la sesión no se une a una descarga de antes.
+        return ImageRequest(id: "\(generation)|\(side)|\(resource)", dataPublisher: data, priority: priority, options: options, userInfo: userInfo)
     }
 
     /// Imagen ya decodificada en memoria, si la hay. No toca el disco.
