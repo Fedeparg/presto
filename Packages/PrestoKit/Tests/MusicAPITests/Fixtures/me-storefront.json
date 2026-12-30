@@ -1,0 +1,19 @@
+{
+ "data": [
+  {
+   "id": "es",
+   "type": "storefronts",
+   "href": "/v1/storefronts/es",
+   "attributes": {
+    "defaultLanguageTag": "es-ES",
+    "explicitContentPolicy": "allowed",
+    "name": "España",
+    "supportedLanguageTags": [
+     "es-ES",
+     "en-GB",
+     "ca"
+    ]
+   }
+  }
+ ]
+}

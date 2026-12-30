@@ -1,0 +1,122 @@
+import AppKit
+import Nuke
+
+/// Descarga, decodificación y caché de carátulas.
+///
+/// En disco se guardan los ficheros tal como llegan de la red; en memoria, las últimas
+/// imágenes, con un tope en megabytes. En macOS Nuke no las descomprime: lo hace CoreAnimation
+/// al pintarlas, en superficies YCbCr de 1,5 bytes por píxel. El tope cuenta 4 bytes por píxel,
+/// así que 20 MB son como mucho unos 7,5 MB reales.
+@MainActor
+public enum ArtworkPipeline {
+    public struct Configuration: Sendable {
+        public var memoryLimitMB: Int
+        public var diskLimitMB: Int
+        /// Carpeta de la caché en disco. Si es `nil`, `Library/Caches/app.presto.Presto/Artwork`.
+        public var directory: URL?
+
+        public init(memoryLimitMB: Int = 20, diskLimitMB: Int = 300, directory: URL? = nil) {
+            self.memoryLimitMB = memoryLimitMB
+            self.diskLimitMB = diskLimitMB
+            self.directory = directory
+        }
+    }
+
+    private(set) static var pipeline = makePipeline(Configuration())
+
+    /// Se llama una vez al arrancar, antes de crear la primera ventana. Si no se llama,
+    /// se usa la configuración por defecto.
+    public static func configure(_ configuration: Configuration = Configuration()) {
+        pipeline = makePipeline(configuration)
+    }
+
+    /// Suelta las imágenes decodificadas. Las que están en pantalla siguen ahí; las demás
+    /// se vuelven a leer del disco cuando hagan falta. Para avisos de presión de memoria.
+    public static func purgeMemoryCache() {
+        pipeline.configuration.imageCache?.removeAll()
+    }
+
+    /// Tope de la caché en memoria en uso.
+    static var memoryLimitBytes: Int? { (pipeline.configuration.imageCache as? ImageCache)?.costLimit }
+
+    private static func makePipeline(_ options: Configuration) -> ImagePipeline {
+        let session = URLSessionConfiguration.default
+        // La caché en disco la lleva Nuke: la de URLSession guardaría todo dos veces.
+        session.urlCache = nil
+        session.timeoutIntervalForRequest = 20
+
+        var configuration = ImagePipeline.Configuration(dataLoader: DataLoader(configuration: session))
+        let memory = ImageCache(costLimit: options.memoryLimitMB * 1_048_576)
+        // Por defecto una imagen no puede ocupar más del 10 %; las tarjetas grandes se acercan.
+        memory.entryCostLimit = 0.25
+        configuration.imageCache = memory
+
+        let directory = options.directory ?? URL.cachesDirectory.appending(components: "app.presto.Presto", "Artwork")
+        if let disk = try? DataCache(path: directory) {
+            disk.sizeLimit = options.diskLimitMB * 1_048_576
+            configuration.dataCache = disk
+        }
+        configuration.dataCachePolicy = .storeOriginalData
+        configuration.imageDecodingQueue.maxConcurrentOperationCount = 3
+        return ImagePipeline(configuration: configuration)
+    }
+}
+
+/// Una carátula a un tamaño concreto, lista para pedírsela a Nuke.
+struct ArtworkRequest: Hashable {
+    let url: URL
+    /// Tamaño al que reducir al decodificar; solo para las URL que no admiten tamaño.
+    let decodeSize: ArtworkURL.PixelSize?
+
+    /// `size` en puntos y `scale` de la pantalla.
+    init?(_ artwork: ArtworkSpec?, size: CGSize, scale: CGFloat) {
+        guard let artwork, !artwork.urlTemplate.isEmpty else { return nil }
+        let target = ArtworkURL.PixelSize(width: Int((size.width * scale).rounded()), height: Int((size.height * scale).rounded()))
+        var original: ArtworkURL.PixelSize?
+        if let width = artwork.width, let height = artwork.height { original = .init(width: width, height: height) }
+        let pixels = ArtworkURL.pixelSize(for: target, original: original, template: artwork.urlTemplate)
+        guard let url = ArtworkURL.url(template: artwork.urlTemplate, size: pixels) else { return nil }
+        self.url = url
+        decodeSize = ArtworkURL.isResizable(artwork.urlTemplate) ? nil : target
+    }
+
+    func imageRequest(priority: ImageRequest.Priority) -> ImageRequest {
+        var userInfo: [ImageRequest.UserInfoKey: Any] = [:]
+        if let decodeSize {
+            userInfo[.thumbnailKey] = ImageRequest.ThumbnailOptions(
+                size: CGSize(width: decodeSize.width, height: decodeSize.height), unit: .pixels, contentMode: .aspectFill
+            )
+        }
+        return ImageRequest(url: url, priority: priority, userInfo: userInfo.isEmpty ? nil : userInfo)
+    }
+
+    /// Imagen ya decodificada en memoria, si la hay. No toca el disco.
+    @MainActor
+    var cachedImage: NSImage? {
+        ArtworkPipeline.pipeline.cache.cachedImage(for: imageRequest(priority: .normal), caches: .memory)?.image
+    }
+
+    @MainActor
+    func load() async throws -> NSImage {
+        PaintMonitor.shared.artworkStarted()
+        defer { PaintMonitor.shared.artworkFinished() }
+        return try await ArtworkPipeline.pipeline.image(for: imageRequest(priority: .high))
+    }
+}
+
+/// Baja al disco, con prioridad mínima, carátulas que aún no están en pantalla.
+@MainActor
+final class ArtworkPrefetcher {
+    private let prefetcher: ImagePrefetcher
+
+    init() {
+        prefetcher = ImagePrefetcher(pipeline: ArtworkPipeline.pipeline, destination: .diskCache, maxConcurrentRequestCount: 3)
+        prefetcher.priority = .veryLow
+    }
+
+    func start(_ requests: [ArtworkRequest]) {
+        prefetcher.startPrefetching(with: requests.map { $0.imageRequest(priority: .veryLow) })
+    }
+
+    func stop() { prefetcher.stopPrefetching() }
+}

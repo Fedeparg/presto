@@ -1,0 +1,120 @@
+import SwiftUI
+
+/// Tarjeta con carátula cuadrada o redonda y dos líneas de texto debajo.
+/// Su altura depende solo del lado, para que filas y rejillas no tengan que medir nada.
+struct MediaCardView: View {
+    let card: MediaCard
+    let side: CGFloat
+
+    private static let textHeight: CGFloat = 32
+    private static let textGap: CGFloat = 8
+
+    static func height(side: CGFloat) -> CGFloat { side + textGap + textHeight }
+
+    var body: some View {
+        CardLink(route: card.route) {
+            VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
+                ArtworkView(card.artwork, side: side, isCircle: card.shape == .circle, placeholder: card.shape == .circle ? "music.microphone" : "music.note")
+                VStack(alignment: card.shape == .circle ? .center : .leading, spacing: 0) {
+                    HStack(spacing: 5) {
+                        Text(verbatim: card.title).foregroundStyle(.primary)
+                        if card.isExplicit { ExplicitBadge() }
+                    }
+                    if let subtitle = card.subtitle {
+                        Text(verbatim: subtitle).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.system(size: 12))
+                .lineLimit(1)
+                .frame(width: side, height: Self.textHeight, alignment: card.shape == .circle ? .top : .topLeading)
+            }
+            .contentShape(Rectangle())
+        }
+    }
+}
+
+/// Tarjeta grande vertical con el texto sobre la imagen, como «Recomendaciones» en Inicio.
+struct LargeCardView: View {
+    let card: MediaCard
+    let size: CGSize
+
+    var body: some View {
+        CardLink(route: card.route) {
+            ZStack(alignment: .bottomLeading) {
+                artwork
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(verbatim: card.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                        if card.isExplicit { ExplicitBadge() }
+                    }
+                    if let subtitle = card.subtitle {
+                        Text(verbatim: subtitle).font(.system(size: 11.5)).lineLimit(3).opacity(0.85)
+                    }
+                }
+                .foregroundStyle(usesDarkText ? .black : .white)
+                .padding(16)
+            }
+            .frame(width: size.width, height: size.height)
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+            .contentShape(Rectangle())
+        }
+    }
+
+    private var background: HexColor? { HexColor(card.artwork?.backgroundHex) }
+
+    /// Las imágenes verticales llenan la tarjeta; las cuadradas van arriba y el resto
+    /// continúa con su color de fondo.
+    private var isPortrait: Bool {
+        guard let width = card.artwork?.width, let height = card.artwork?.height else { return false }
+        return Double(height) > Double(width) * 1.15
+    }
+
+    private var usesDarkText: Bool { !isPortrait && background?.isLight == true }
+
+    @ViewBuilder private var artwork: some View {
+        if isPortrait {
+            ArtworkView(card.artwork, size: size, cornerRadius: 0, hasBorder: false)
+            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
+        } else if card.artwork?.urlTemplate.isEmpty != false {
+            (background?.color ?? Color(white: 0.25)).overlay {
+                Image(systemName: "music.note").font(.system(size: 80, weight: .light)).foregroundStyle(usesDarkText ? .black.opacity(0.25) : .white.opacity(0.25))
+            }
+        } else {
+            let color = background?.color ?? Color(white: 0.25)
+            ZStack(alignment: .top) {
+                color
+                ArtworkView(card.artwork, side: size.width, cornerRadius: 0, hasBorder: false)
+                LinearGradient(
+                    stops: [.init(color: color.opacity(0), location: 0.45), .init(color: color, location: size.width / size.height)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+        }
+    }
+}
+
+/// Clic para navegar y precarga al pasar el ratón.
+private struct CardLink<Label: View>: View {
+    let route: Route?
+    @ViewBuilder let label: Label
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
+        if let route {
+            Button { root.open(route) } label: { label }
+                .buttonStyle(CardButtonStyle())
+                .onHover { root.prefetcher.hover(route, isInside: $0) }
+        } else {
+            label
+        }
+    }
+}
+
+/// Sin adornos: solo se oscurece un poco mientras se pulsa.
+private struct CardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.brightness(configuration.isPressed ? -0.12 : 0)
+    }
+}

@@ -1,0 +1,48 @@
+name: Presto
+options:
+  bundleIdPrefix: app.presto
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+packages:
+  PrestoKit:
+    path: Packages/PrestoKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Presto:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: PrestoKit
+        product: AppCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Presto
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        LSApplicationCategoryType: public.app-category.music
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, es]
+        NSAppleMusicUsageDescription: Presto uses your Apple Music account to show your library and play music.
+        NSHumanReadableCopyright: MIT License
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.presto.Presto
+        PRODUCT_NAME: Presto
+        # Firma ad hoc para que compile en cualquier Mac. Scripts/build.sh vuelve a firmar
+        # con un certificado local estable si está configurado.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: NO
+        SWIFT_STRICT_CONCURRENCY: complete
+        ENABLE_USER_SCRIPT_SANDBOXING: YES

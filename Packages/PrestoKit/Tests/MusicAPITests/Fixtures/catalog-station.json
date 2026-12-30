@@ -1,0 +1,48 @@
+{
+ "data": [
+  {
+   "id": "ra.978194965",
+   "type": "stations",
+   "href": "/v1/catalog/es/stations/ra.978194965",
+   "attributes": {
+    "artwork": {
+     "bgColor": "f6f6f6",
+     "hasP3": false,
+     "height": 1080,
+     "textColor1": "160105",
+     "textColor2": "160306",
+     "textColor3": "433235",
+     "textColor4": "433436",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/f2/52/f6/f252f662-44e1-8860-73e8-5dab557d3e52/35d45158-76c3-4b9a-9a77-9a44317c1d79.png/{w}x{h}sr.jpg",
+     "width": 4320
+    },
+    "editorialNotes": {
+     "name": "Apple Music 1",
+     "short": "En directo ahora",
+     "tagline": "Música nueva y relevante."
+    },
+    "isLive": true,
+    "kind": "streaming",
+    "mediaKind": "audio",
+    "name": "Apple Music 1",
+    "playParams": {
+     "format": "stream",
+     "hasDrm": true,
+     "id": "ra.978194965",
+     "kind": "radioStation",
+     "mediaType": 0,
+     "stationHash": "CgkIBRoFlaS40gMQBA"
+    },
+    "radioUrl": "itsradio://music.apple.com/es/station/ra.978194965",
+    "requiresSubscription": false,
+    "stationProviderName": "Apple Music",
+    "supportedDrms": [
+     "fairplay",
+     "playready",
+     "widevine"
+    ],
+    "url": "https://music.apple.com/es/station/apple-music-1/ra.978194965"
+   }
+  }
+ ]
+}

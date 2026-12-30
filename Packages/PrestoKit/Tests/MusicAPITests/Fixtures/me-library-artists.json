@@ -1,0 +1,23 @@
+{
+ "data": [
+  {
+   "id": "r.FAKE1",
+   "type": "library-artists",
+   "href": "/v1/me/library/artists/r.FAKE1",
+   "attributes": {
+    "name": "Artista Inventado 1"
+   }
+  },
+  {
+   "id": "r.FAKE2",
+   "type": "library-artists",
+   "href": "/v1/me/library/artists/r.FAKE2",
+   "attributes": {
+    "name": "Artista Inventado 2"
+   }
+  }
+ ],
+ "meta": {
+  "total": 2
+ }
+}

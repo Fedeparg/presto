@@ -1,0 +1,83 @@
+import Darwin
+import Foundation
+import Metrics
+
+/// Arranque de la app: apunta cuándo nació el proceso para medir el tiempo hasta el
+/// primer contenido en pantalla.
+public enum AppBootstrap {
+    private static let state = BootstrapState()
+
+    /// Se llama lo antes posible, desde el `init` de la app. Abre la base de datos y deja
+    /// lista la fuente de páginas; no toca la red.
+    @MainActor
+    public static func start() {
+        // En Debug no: el depurador se detiene cada vez que un proceso se vuelve a ejecutar.
+        #if !DEBUG
+        CompactMalloc.relaunchIfNeeded()
+        #endif
+        state.set(\.started, to: Date())
+        Metrics.record(name: "launch.process", detail: "desde que nace el proceso hasta el código de la app", milliseconds: millisecondsSinceProcessStart())
+        _ = AppEnvironment.shared
+    }
+
+    /// Espera a la primera página pintada con contenido real y apunta cuánto ha tardado desde
+    /// que nació el proceso. El instante es el de la medida de pintado, no el de esta comprobación.
+    @MainActor
+    static func watchFirstContent() {
+        guard state.setOnce(\.firstContent) else { return }
+        Task {
+            let launchDate = Date().addingTimeInterval(-millisecondsSinceProcessStart() / 1000)
+            for _ in 0..<3000 {
+                if let paint = Metrics.recent.first(where: { $0.name == "page.paint" && !$0.detail.hasSuffix("abandoned") }) {
+                    // El detalle es «ruta · origen»: `cache` si salió del disco, `waited` si hubo que esperar a la red.
+                    let origin = paint.detail.split(separator: " · ").last.map(String.init) ?? ""
+                    Metrics.record(name: "launch.firstContent", detail: origin, milliseconds: paint.date.timeIntervalSince(launchDate) * 1000)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+    }
+
+    /// Se llama cuando la ventana aparece, tenga o no contenido.
+    public static func markWindowVisible() {
+        guard state.setOnce(\.windowVisible) else { return }
+        Metrics.record(name: "launch.window", detail: "ventana visible", milliseconds: millisecondsSinceProcessStart())
+    }
+
+    /// Milisegundos desde que el sistema creó el proceso, según el núcleo.
+    public static func millisecondsSinceProcessStart() -> Double {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0) == 0 else { return 0 }
+        let start = info.kp_proc.p_starttime
+        let startSeconds = Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
+        return (Date().timeIntervalSince1970 - startSeconds) * 1000
+    }
+}
+
+/// Estado mínimo del arranque, protegido para poder tocarlo desde cualquier hilo.
+final class BootstrapState: @unchecked Sendable {
+    struct Flags {
+        var started: Date?
+        var firstContent = false
+        var windowVisible = false
+    }
+
+    private var flags = Flags()
+    private let lock = NSLock()
+
+    func set<T>(_ keyPath: WritableKeyPath<Flags, T>, to value: T) {
+        lock.lock(); defer { lock.unlock() }
+        flags[keyPath: keyPath] = value
+    }
+
+    /// Pone la marca a `true` y dice si esta llamada fue la primera.
+    func setOnce(_ keyPath: WritableKeyPath<Flags, Bool>) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if flags[keyPath: keyPath] { return false }
+        flags[keyPath: keyPath] = true
+        return true
+    }
+}

@@ -1,0 +1,18 @@
+{
+ "data": [
+  {
+   "id": "me",
+   "type": "accounts",
+   "href": "/v1/me/account",
+   "attributes": {
+    "restrictions": {}
+   }
+  }
+ ],
+ "meta": {
+  "subscription": {
+   "active": true,
+   "storefront": "es"
+  }
+ }
+}

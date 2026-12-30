@@ -1,0 +1,482 @@
+{
+ "data": [
+  {
+   "id": "1848167530",
+   "type": "songs",
+   "href": "/v1/catalog/es/songs/1848167530",
+   "attributes": {
+    "albumArtistName": "ROSALÍA",
+    "albumName": "LUX",
+    "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+    "artwork": {
+     "bgColor": "788ea3",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "000508",
+     "textColor2": "15191a",
+     "textColor3": "182027",
+     "textColor4": "293035",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "audioLocale": "es-ES",
+    "audioTraits": [
+     "hi-res-lossless",
+     "lossless",
+     "lossy-stereo"
+    ],
+    "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez & Ryan Tedder",
+    "contentRating": "explicit",
+    "discNumber": 1,
+    "durationInMillis": 195547,
+    "genreNames": [
+     "Alternativa y rock en español",
+     "Música",
+     "Música latina",
+     "Músicas del mundo"
+    ],
+    "hasLyrics": true,
+    "hasTimeSyncedLyrics": true,
+    "isAppleDigitalMaster": false,
+    "isMasteredForItunes": false,
+    "isVocalAttenuationAllowed": false,
+    "isrc": "USSM12504035",
+    "name": "La Perla",
+    "playParams": {
+     "id": "1848167530",
+     "kind": "song"
+    },
+    "releaseDate": "2025-11-06",
+    "trackNumber": 7,
+    "url": "https://music.apple.com/es/album/la-perla/1848167516?i=1848167530"
+   },
+   "relationships": {
+    "albums": {
+     "href": "/v1/catalog/es/songs/1848167530/albums",
+     "data": [
+      {
+       "id": "1848167516",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1848167516",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 15,
+        "contentRating": "explicit",
+        "copyright": "℗ 2025 Columbia Records, a Division of Sony Music Entertainment",
+        "editorialNotes": {
+         "short": "La estrella se inspira en obras teológicas: “Lux es puro maximalismo”.",
+         "standard": "<i>LUX</i>, el cuarto álbum de larga duración de ROSALÍA, solo tiene “algunos fragmentos” de ella en las letras de sus canciones; y la artista prefiere que así sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “El disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad; pero lo cierto es que va mucho más sobre otras que sobre mí”.\n\nCon “otras”, ROSALÍA se refiere a varias santas, como Anandamayi Ma, Santa Rosa de Lima, Hildegard von Bingen, la mística sufí Rabia al Adawiyya y otras mártires de diferentes culturas, siglos y continentes, a quienes estudió con ahínco tras su tercer álbum. En lugar de escribir sobre la situación emocional que atravesaba después del lanzamiento de <i>MOTOMAMI </i>(2022), incluida la ruptura con su antiguo colaborador y prometido, Rauw Alejandro, la artista encontró la inspiración para su siguiente proyecto en los libros de teología. Tras un arduo estudio, ROSALÍA mezcló las experiencias y lenguas de estas mujeres religiosas con las suyas propias. “¿De dónde venían? ¿Qué idiomas hablaban?”, se preguntó. “Había muchas mujeres, que eran monjas, que eran poetas, y me resultaban interesantísimas. Y me propuse leer lo que escribieron e intentar contar sus historias”.\n\nROSALÍA invoca a estas santas en <i>LUX</i> en varios idiomas: además de en sus lenguas maternas (español y catalán), también canta en árabe, japonés, francés, portugués, italiano, ucraniano, alemán, etcétera, a través de las cuales cuenta historias de funerales con infinidad de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. La artista presentó al mundo entero su singular fusión de flamenco y pop con <i>EL MAL QUERER </i>(2018) e introdujo el reggaetón en su discografía con <i>MOTOMAMI</i>; y ahora <i>LUX</i> continúa la estela de sus predecesores a partir de una base operística de gran dramatismo, que combina la intensidad lírica con destreza vocal y florituras orquestales. En muchos temas, el cajón flamenco y las palmas casan a la perfección con una base urbana, el autotune y una música de cuerda sombría, como ocurre en “De Madrugá”. Su voz se eleva sobre cada melisma flamenco con total facilidad (“La Rumba Del Perdón”), se entreteje con un violonchelo siniestro (“Porcelana”), viaja sin aliento a través de un suave rasgueo de vals (“La Perla”) o alcanza notas operísticas tanto en la exquisita “Reliquia” como en “Mio Cristo Piange Diamanti” (su versión de un aria) y la cruda y surrealista “Berghain” (en colaboración con Björk e Yves Tumor).\n\nLa colaboración con la Orquesta Sinfónica de Londres sirvió a ROSALÍA para dar a <i>LUX</i> la profundidad sinfónica que merecía y, en ocasiones, la envergadura del proyecto le resultaba infranqueable. “Se me puso la piel de gallina muchas veces mientras grababa las partes vocales”, dice. “No creo que nunca antes haya llorado tanto haciendo un álbum; ni creo que haya llorado tanto grabando las partes vocales. Quizás no quería pasar por esto antes. Pensaba que no estaba lista. Sabía que tenía que hacer un álbum como este, pero aún no me sentía preparada”.\n\nDa igual si se dio cuenta o no en ese momento, pero sin duda estaba preparada para <i>LUX</i> y todo su halo de gloria. Ha ido trazando su rumbo hacia este álbum a través de la escritura, sin cortarse con la instrumentación, la devastación ni el lenguaje. “<i>MOTOMAMI</i> era minimalista”, dice. “<i>LUX</i> es puro maximalismo”.",
+         "tagline": "Nuevo álbum"
+        },
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "LUX",
+        "playParams": {
+         "id": "1848167516",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2025-11-07",
+        "trackCount": 15,
+        "upc": "196873722672",
+        "url": "https://music.apple.com/es/album/lux/1848167516"
+       }
+      }
+     ]
+    },
+    "artists": {
+     "href": "/v1/catalog/es/songs/1848167530/artists",
+     "data": [
+      {
+       "id": "313845115",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/313845115",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e3e3e3",
+         "defaultCropCode": "bb",
+         "hasP3": false,
+         "height": 2400,
+         "textColor1": "0e0e0e",
+         "textColor2": "322a23",
+         "textColor3": "393839",
+         "textColor4": "564f4a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 2400
+        },
+        "genreNames": [
+         "Pop"
+        ],
+        "name": "ROSALÍA",
+        "url": "https://music.apple.com/es/artist/rosal%C3%ADa/313845115"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/313845115/albums",
+         "next": "/v1/catalog/es/artists/313845115/albums?offset=25",
+         "data": [
+          {
+           "id": "1848167516",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1848167516",
+           "attributes": {
+            "artistName": "ROSALÍA",
+            "artwork": {
+             "bgColor": "788ea3",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "000508",
+             "textColor2": "15191a",
+             "textColor3": "182027",
+             "textColor4": "293035",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "hi-res-lossless",
+             "lossless",
+             "lossy-stereo"
+            ],
+            "availableTrackCount": 15,
+            "contentRating": "explicit",
+            "copyright": "℗ 2025 Columbia Records, a Division of Sony Music Entertainment",
+            "editorialNotes": {
+             "short": "La estrella se inspira en obras teológicas: “Lux es puro maximalismo”.",
+             "standard": "<i>LUX</i>, el cuarto álbum de larga duración de ROSALÍA, solo tiene “algunos fragmentos” de ella en las letras de sus canciones; y la artista prefiere que así sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “El disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad; pero lo cierto es que va mucho más sobre otras que sobre mí”.\n\nCon “otras”, ROSALÍA se refiere a varias santas, como Anandamayi Ma, Santa Rosa de Lima, Hildegard von Bingen, la mística sufí Rabia al Adawiyya y otras mártires de diferentes culturas, siglos y continentes, a quienes estudió con ahínco tras su tercer álbum. En lugar de escribir sobre la situación emocional que atravesaba después del lanzamiento de <i>MOTOMAMI </i>(2022), incluida la ruptura con su antiguo colaborador y prometido, Rauw Alejandro, la artista encontró la inspiración para su siguiente proyecto en los libros de teología. Tras un arduo estudio, ROSALÍA mezcló las experiencias y lenguas de estas mujeres religiosas con las suyas propias. “¿De dónde venían? ¿Qué idiomas hablaban?”, se preguntó. “Había muchas mujeres, que eran monjas, que eran poetas, y me resultaban interesantísimas. Y me propuse leer lo que escribieron e intentar contar sus historias”.\n\nROSALÍA invoca a estas santas en <i>LUX</i> en varios idiomas: además de en sus lenguas maternas (español y catalán), también canta en árabe, japonés, francés, portugués, italiano, ucraniano, alemán, etcétera, a través de las cuales cuenta historias de funerales con infinidad de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. La artista presentó al mundo entero su singular fusión de flamenco y pop con <i>EL MAL QUERER </i>(2018) e introdujo el reggaetón en su discografía con <i>MOTOMAMI</i>; y ahora <i>LUX</i> continúa la estela de sus predecesores a partir de una base operística de gran dramatismo, que combina la intensidad lírica con destreza vocal y florituras orquestales. En muchos temas, el cajón flamenco y las palmas casan a la perfección con una base urbana, el autotune y una música de cuerda sombría, como ocurre en “De Madrugá”. Su voz se eleva sobre cada melisma flamenco con total facilidad (“La Rumba Del Perdón”), se entreteje con un violonchelo siniestro (“Porcelana”), viaja sin aliento a través de un suave rasgueo de vals (“La Perla”) o alcanza notas operísticas tanto en la exquisita “Reliquia” como en “Mio Cristo Piange Diamanti” (su versión de un aria) y la cruda y surrealista “Berghain” (en colaboración con Björk e Yves Tumor).\n\nLa colaboración con la Orquesta Sinfónica de Londres sirvió a ROSALÍA para dar a <i>LUX</i> la profundidad sinfónica que merecía y, en ocasiones, la envergadura del proyecto le resultaba infranqueable. “Se me puso la piel de gallina muchas veces mientras grababa las partes vocales”, dice. “No creo que nunca antes haya llorado tanto haciendo un álbum; ni creo que haya llorado tanto grabando las partes vocales. Quizás no quería pasar por esto antes. Pensaba que no estaba lista. Sabía que tenía que hacer un álbum como este, pero aún no me sentía preparada”.\n\nDa igual si se dio cuenta o no en ese momento, pero sin duda estaba preparada para <i>LUX</i> y todo su halo de gloria. Ha ido trazando su rumbo hacia este álbum a través de la escritura, sin cortarse con la instrumentación, la devastación ni el lenguaje. “<i>MOTOMAMI</i> era minimalista”, dice. “<i>LUX</i> es puro maximalismo”.",
+             "tagline": "Nuevo álbum"
+            },
+            "genreNames": [
+             "Alternativa y rock en español",
+             "Música",
+             "Música latina",
+             "Músicas del mundo"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": false,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": false,
+            "name": "LUX",
+            "playParams": {
+             "id": "1848167516",
+             "kind": "album"
+            },
+            "recordLabel": "Columbia",
+            "releaseDate": "2025-11-07",
+            "trackCount": 15,
+            "upc": "196873722672",
+            "url": "https://music.apple.com/es/album/lux/1848167516"
+           }
+          },
+          {
+           "id": "1457085973",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1457085973",
+           "attributes": {
+            "artistName": "ROSALÍA & J Balvin",
+            "artwork": {
+             "bgColor": "ebb3d2",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "131113",
+             "textColor2": "2c2022",
+             "textColor3": "3e3139",
+             "textColor4": "523d45",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/82/72/d5/8272d5ad-49b7-f80a-59ec-0160215d2b86/886447616925.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "lossless",
+             "lossy-stereo"
+            ],
+            "availableTrackCount": 1,
+            "copyright": "℗ 2019 Columbia Records, a Division of Sony Music Entertainment",
+            "genreNames": [
+             "Pop",
+             "Música"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": false,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": true,
+            "name": "Con Altura (feat. El Guincho) - Single",
+            "playParams": {
+             "id": "1457085973",
+             "kind": "album"
+            },
+            "recordLabel": "Columbia",
+            "releaseDate": "2019-03-28",
+            "trackCount": 1,
+            "upc": "886447616925",
+            "url": "https://music.apple.com/es/album/con-altura-feat-el-guincho-single/1457085973"
+           }
+          },
+          {
+           "id": "1436309944",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1436309944",
+           "attributes": {
+            "artistName": "ROSALÍA",
+            "artwork": {
+             "bgColor": "d9d3c8",
+             "hasP3": false,
+             "height": 1500,
+             "textColor1": "0b0908",
+             "textColor2": "090b0e",
+             "textColor3": "34322f",
+             "textColor4": "333333",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/2c/55/e1/2c55e13f-15d8-1c7c-1826-c5fa55deaa8f/886447217139.jpg/{w}x{h}bb.jpg",
+             "width": 1500
+            },
+            "audioTraits": [
+             "lossless",
+             "lossy-stereo"
+            ],
+            "availableTrackCount": 11,
+            "copyright": "℗ 2018 Columbia Records, a Division of Sony Music Entertainment",
+            "editorialNotes": {
+             "short": "Tradición y vanguardia confluyen en un visionario álbum conceptual.",
+             "standard": "El segundo álbum de ROSALÍA no solo funde flamenco tradicional y pop contemporáneo en un clásico instantáneo, sino que también teje una historia basada en la literatura medieval. Inspiradas en <i>Flamenca</i>, un manuscrito occitano del siglo XIII que narra las desventuras de una mujer cautiva de los celos de su prometido, las once canciones que la catalana grabó con El Guincho como productor forman los capítulos de una relación imposible. Aquí, ROSALÍA las repasa una a una para Beats 1.<br />\n\n<b>MALAMENTE (Cap. 1: Augurio)</b> “Es una premonición, ese momento al principio de la historia en el que ya sabes cómo va a terminar, pero eliges vivirla de todas formas. Quería componer una canción que todo el mundo pudiera entender y, a la vez, experimentar con sonidos electrónicos sin perder la conexión con mis raíces y el flamenco. Es una combinación de esos dos mundos”.<br />\n\n<b>QUE NO SALGA LA LUNA (Cap. 2: Boda)</b> “Habla del compromiso y lo que sientes al empezar una relación con alguien. A veces, pierdes una parte de ti misma en el proceso. Es el lado oscuro del compromiso, que es algo bonito pero con una cara oculta”.<br />\n\n<b>PIENSO EN TU MIRÁ (Cap. 3: Celos)</b> “Empezó con un sample de voces búlgaras. La línea de bajo la hice en El Hierro, una isla que me inspiró muchísimo”.<br />\n\n<b>DE AQUÍ NO SALES (Cap. 4: Disputa)</b> “Esta es la parte más agresiva del álbum y una de las más arriesgadas. Quería usar las motos con un ritmo loco que combinara los capítulos 3 y 4. Khalid me dijo que le había gustado. Me encantaría hacer música con él”. <br />\n\n<b>RENIEGO (Cap. 5: Lamento)</b> “Es una melodía flamenca tradicional. Camarón la cantaba con orquesta y fue él quien creó este arreglo. Tiene algo mágico”.<br />\n\n<b>PRESO (Cap. 6: Clausura)</b> “La voz que se escucha es la de la emblemática actriz Rossy De Palma, y es la voz de la experiencia. Es un tema fuerte”.<br />\n\n<b>BAGDAD (Cap. 7: Liturgia)</b> “Me la inspiraron un club erótico de Barcelona que se llama Bagdad y ‘Cry Me a River’ de Justin Timberlake, que escuchó la canción y me dio permiso para utilizar la melodía. Fue muy emocionante, porque son cosas que no suele aprobar nunca”.<br />\n\n<b>DI MI NOMBRE (Cap. 8: Éxtasis)</b> “Tiene un aire muy de flamenco tradicional, pero la estructura es pop. Habla de la conexión entre dos personas, del momento sexual. La letra viene de ‘Say My Name’ de Destiny's Child. Es un homenaje a todas las artistas que escuchaba en mi adolescencia”.<br />\n\n<b>NANA (Cap. 9: Concepción)</b> “Es una canción de cuna, una melodía tradicional del flamenco. Me inspiré en lo que hace James Blake, en los espacios y la producción de sus canciones. Pienso que dentro de 50 años van a estudiarlo en las universidades”.<br />\n\n<b>MALDICIÓN (Cap. 10: Cordura)</b> “Estuve trabajando con Pablo (Díaz-Reixa, El Guincho) en la composición y la producción un año y medio, pero no terminaba de convencerme. Hasta que llegó el sample de Arthur Russell, que me parece perfecto para el momento”.<br />\n\n<b>A NINGÚN HOMBRE (Cap. 11: Poder)</b> “La última canción del álbum es la primera que escribí. Pablo estaba emocionado. Nos dimos cuenta de que sonábamos bien juntos y le propuse colaborar en todo el trabajo. Habla del poder de una mujer”.",
+             "tagline": "Álbum que nos gusta"
+            },
+            "genreNames": [
+             "Pop",
+             "Música",
+             "Música latina",
+             "Pop en español"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": true,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": false,
+            "name": "EL MAL QUERER",
+            "playParams": {
+             "id": "1436309944",
+             "kind": "album"
+            },
+            "recordLabel": "Columbia",
+            "releaseDate": "2018-11-02",
+            "trackCount": 11,
+            "upc": "886447217139",
+            "url": "https://music.apple.com/es/album/el-mal-querer/1436309944"
+           }
+          }
+         ]
+        }
+       }
+      },
+      {
+       "id": "1613375172",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/1613375172",
+       "attributes": {
+        "artwork": {
+         "bgColor": "0d0c09",
+         "defaultCropCode": "bb",
+         "hasP3": true,
+         "height": 2400,
+         "textColor1": "ede4de",
+         "textColor2": "e5cdb4",
+         "textColor3": "c0b9b3",
+         "textColor4": "baa692",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/b4/8a/2f/b48a2fe1-00ca-9833-f492-f46e30c6ec71/ami-identity-6499f1e1908b7ce9c16b313fc3af5ead-2026-03-05T23-46-33.957Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 2400
+        },
+        "genreNames": [
+         "Música mexicana"
+        ],
+        "name": "Yahritza Y Su Esencia",
+        "url": "https://music.apple.com/es/artist/yahritza-y-su-esencia/1613375172"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/1613375172/albums",
+         "data": [
+          {
+           "id": "1680806848",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1680806848",
+           "attributes": {
+            "artistName": "Yahritza Y Su Esencia & Grupo Frontera",
+            "artwork": {
+             "bgColor": "673f1c",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "edeae9",
+             "textColor2": "e4d4c9",
+             "textColor3": "d2c8c0",
+             "textColor4": "cbb6a6",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/96/ca/40/96ca4080-4188-d54a-c26a-4c5be02299a9/196871038362.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "atmos",
+             "lossless",
+             "lossy-stereo",
+             "spatial"
+            ],
+            "availableTrackCount": 1,
+            "copyright": "℗ 2023 Lumbre Music, Inc. under exclusive license to Columbia Records, a Division of Sony Music Entertainment and Sony Music Entertainment Latin/Iberia",
+            "genreNames": [
+             "Música mexicana",
+             "Música",
+             "Música latina"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": false,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": true,
+            "name": "Frágil - Single",
+            "playParams": {
+             "id": "1680806848",
+             "kind": "album"
+            },
+            "recordLabel": "Lumbre Music/Columbia",
+            "releaseDate": "2023-04-07",
+            "trackCount": 1,
+            "upc": "196871038362",
+            "url": "https://music.apple.com/es/album/fr%C3%A1gil-single/1680806848"
+           }
+          },
+          {
+           "id": "1633703724",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1633703724",
+           "attributes": {
+            "artistName": "Yahritza Y Su Esencia",
+            "artwork": {
+             "bgColor": "141312",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "f1e7e5",
+             "textColor2": "dad5d3",
+             "textColor3": "c5bdbb",
+             "textColor4": "b2aead",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/96/7f/e3/967fe339-ade6-2710-e0a1-ea275ef02a4c/196589306791.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "atmos",
+             "lossless",
+             "lossy-stereo",
+             "spatial"
+            ],
+            "availableTrackCount": 8,
+            "copyright": "℗ 2022 Lumbre Music, Inc. under exclusive license to Columbia Records, a Division of Sony Music Entertainment and Sony Music Entertainment Latin/Iberia",
+            "editorialNotes": {
+             "standard": "“Vi muchas parejas que rompían”, dice Yahritza Martínez a Apple Music sobre la inspiración detrás de “Soy El Único”, el arrollador éxito que hizo despegar su carrera. “Siento que todo el mundo puede sentirse identificado si su relación no va bien”. La cantante adolescente y sus hermanos Mando y Jairo forman Yahritza Y Su Esencia, un trío de música mexicana de Washington que ha convertido su popularidad viral en éxito instantáneo en las listas. Tras firmar con Lumbre, el sello de la banda Legado 7, lanzaron oficialmente la canción que los llevaría a la fama. “Ninguno de los tres hemos fumado nunca nada”, dice Mando sobre los corridos verdes por los que se conoce a Legado, “pero nos gusta el rollo que tienen las canciones”.\n\nUnas semanas después de la acogida sin precedentes del single, el grupo lanzó el esperado <i>Obsessed</i>, una historia de amor en forma de EP que alterna versiones de Nivel Codiciado (“Esta Noche”) y Los Del Limit (“Siendo Sincero”) con canciones originales marcadas por las letras y la voz de Yahritza. En esta versión ampliada del proyecto, han añadido dos temas, el nuevo tema original “Nadie Sabe” y su lectura de “Estás en Mi Pasado” de Ivan Cornejo. Aquí nos hablan de cada una de las canciones de la edición original.\n\n<b>Esta Noche</b>\nYahritza: “Nuestros fans son la razón por la que grabamos ‘Esta Noche’. Subí una versión a TikTok que causó mucho revuelo y encantó a los fans. La gente decía ‘Imagina lo bien que sonaría si la grabara en un estudio, todo el mundo se quedaría alucinado con su voz’. Creo que, además, se identificaban con la canción por esa sensación de que apenas has visto a alguien y ya te gusta”.\n\n<b>Enamorado</b>\nMando: “En ‘Esta Noche’ conoces a alguien que te lanza una mirada como diciendo ‘cuidado, porque no soy de enamorarme’. ‘Enamorado’ es el momento del flechazo, cuando descubres que esa persona te gusta de verdad”.\nYahritza: “Estás enamorada de esa persona, de los pies a la cabeza. Sinceramente, ’Enamorado’, ‘Soy El Único’ y ‘Déjalo Ir’ las escribí como un proceso de investigación. Cuando escribo canciones, no me dirijo a nadie en particular, sino que me dejo llevar por lo que le gusta a la gente, las cosas con las que se identifican. Me limito a observar lo que ocurre a mi alrededor”.\n\n<b>Soy El Único</b>\nYahritza: “Fue la primera canción que escribí. Vi una cita en TikTok que decía ‘no vas a encontrar a nadie como yo, soy el único’. Me fijé en que en los comentarios mucha gente decía cosas como ‘de verdad’ o ‘amor’. Entonces se me ocurrió convertirlo en una canción para que la gente la escuchara. Empecé a escribir y a poner todo en orden. Parece una locura, pero cuando terminé de escribirla no me pareció gran cosa. Pero cuando se la mostré a mis hermanos y a mi hermana, realmente se sorprendieron. A partir de ahí, Mando montó las guitarras y empezamos a trabajar el ritmo”.\n\n<b>Siendo Sincero</b>\nYahritza: “Canto a mi manera. Tengo la sensación de que ahora la gente intenta sonar como el artista, pero sentía que iba a quedar mejor si la cantaba a mi manera. Cuando la subí a TikTok, había gente que decía que sonaba mejor que la versión original. Siento que mi voz encaja con la canción”.\nMando: “Yo la hice más lenta. Es su canción, pero pensamos que sonaría mejor si la tocábamos un poco más despacio para que se pudiera entender la letra. Aquí la voz se siente”.\n\n<b>Déjalo Ir</b>\nYahritza: “Los dos géneros se pueden identificar con la canción. Quieres olvidar a alguien pero no puedes porque estás demasiado enamorada. Lo que intento transmitir al cantarla es que, si no saben tratarte bien, es hora de decir de adiós. Estás en una relación y hay alguien más que quiere estar contigo, pero no puedes dejar a la otra persona. Es como si ese alguien te estuviera cantando la canción”.\n\n<b>Nadie Sabe</b>\nYahritza: “Tenía la letra del tema y estaba en mi habitación, que es donde suelo escribir, pensando en gente que se siente totalmente feliz en una relación, pero al mismo tiempo no está segura de querer mantenerla”.\nMando: “Habla de cuando tu relación no va demasiado bien y la gente cree que romper es facilísimo, pero te cuesta dejar atrás a esa persona”.\n\n<b>Estás En Mi Pasado</b>\nJairo: “Es una versión que se hizo muy popular en TikTok y una de mis favoritas. A todos nos gustan la letra y la melodía, y nos encanta que esté en un tono tan alto, porque así conecta mejor con los sentimientos de la gente”."
+            },
+            "genreNames": [
+             "Música mexicana",
+             "Música",
+             "Música latina"
+            ],
+            "isCompilation": false,
+            "isComplete": false,
+            "isMasteredForItunes": false,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": false,
+            "name": "Obsessed Deluxe (Apple Music Edition)",
+            "playParams": {
+             "id": "1633703724",
+             "kind": "album"
+            },
+            "recordLabel": "Lumbre Music/Columbia",
+            "releaseDate": "2022-07-15",
+            "trackCount": 8,
+            "upc": "196589306791",
+            "url": "https://music.apple.com/es/album/obsessed-deluxe-apple-music-edition/1633703724"
+           }
+          },
+          {
+           "id": "1705307250",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1705307250",
+           "attributes": {
+            "artistName": "Yahritza Y Su Esencia",
+            "artwork": {
+             "bgColor": "101010",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "e6bf9e",
+             "textColor2": "dcad91",
+             "textColor3": "bb9c82",
+             "textColor4": "b38e77",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/ab/8c/fa/ab8cfa0e-c3ed-1db8-a02b-00406926d460/196871428415.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "atmos",
+             "lossless",
+             "lossy-stereo",
+             "spatial"
+            ],
+            "availableTrackCount": 8,
+            "copyright": "℗ 2023 Lumbre Music, Inc. under exclusive license to Columbia Records, a Division of Sony Music Entertainment and Sony Music Entertainment Latin/Iberia",
+            "genreNames": [
+             "Música mexicana",
+             "Música",
+             "Música latina"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": false,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": false,
+            "name": "Obsessed Pt. 2",
+            "playParams": {
+             "id": "1705307250",
+             "kind": "album"
+            },
+            "recordLabel": "Lumbre Music/Columbia",
+            "releaseDate": "2023-09-08",
+            "trackCount": 8,
+            "upc": "196871428415",
+            "url": "https://music.apple.com/es/album/obsessed-pt-2/1705307250"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

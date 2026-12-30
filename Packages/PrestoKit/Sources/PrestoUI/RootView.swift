@@ -1,0 +1,101 @@
+import SwiftUI
+
+/// Ventana principal: barra lateral, página actual, barra del reproductor y panel de rendimiento.
+///
+/// Para tener los menús y atajos (⌘[, ⌘]) hay que añadir `PrestoCommands` a la escena.
+public struct RootView: View {
+    @State private var root: RootModel
+    private let player: PlayerBarModel?
+
+    /// - Parameters:
+    ///   - source: de dónde salen los datos.
+    ///   - initialRoute: sección con la que se abre la ventana.
+    ///   - player: lo que suena. Sin él, o mientras no tenga nada, la barra del reproductor no se muestra.
+    ///   - showsDebugPanel: abre la ventana con el panel de rendimiento visible.
+    public init(source: any PageSource, initialRoute: Route = .home, player: PlayerBarModel? = nil, showsDebugPanel: Bool = false) {
+        _root = State(initialValue: RootModel(source: source, initialRoute: initialRoute, isDebugPanelVisible: showsDebugPanel))
+        self.player = player
+    }
+
+    public var body: some View {
+        NavigationSplitView {
+            SidebarView(root: root)
+                .toolbar(removing: .sidebarToggle)
+                .navigationSplitViewColumnWidth(min: 180, ideal: 208, max: 320)
+        } detail: {
+            ContentArea(root: root)
+                .overlay(alignment: .bottom) {
+                    if let player { PlayerBarOverlay(player: player) }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if root.isDebugPanelVisible { DebugPanel(root: root).padding(12) }
+                }
+                .toolbar { HistoryToolbar(root: root) }
+                .toolbar(removing: .title)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        }
+        .frame(minWidth: 760, minHeight: 480)
+        .environment(root)
+        .focusedSceneValue(root)
+        .onAppear { root.start() }
+        .onDisappear { root.stop() }
+    }
+}
+
+/// La página de la entrada actual del historial.
+private struct ContentArea: View {
+    let root: RootModel
+
+    var body: some View {
+        // El ancho hace falta antes de pintar la primera tarjeta, y así se conoce en la primera pasada.
+        GeometryReader { proxy in
+            let entry = root.navigation.current
+            let page = root.page(for: entry)
+            let _ = page.viewportWidth = proxy.size.width
+            PageView(page: page)
+                .id(entry.id)
+                .environment(\.pageLayout, PageLayout(width: proxy.size.width))
+        }
+    }
+}
+
+private struct HistoryToolbar: ToolbarContent {
+    let root: RootModel
+
+    var body: some ToolbarContent {
+        if root.navigation.canGoBack {
+            ToolbarItem(placement: .navigation) {
+                Button { root.goBack() } label: { Label(L10n.back.text, systemImage: "chevron.left") }
+                    .help(L10n.back.text)
+            }
+        }
+        ToolbarSpacer(.flexible)
+        // Además de abrir el panel, mantiene la altura de la barra: sin ningún elemento encoge
+        // y todo el contenido saltaría 20 puntos al aparecer el botón de volver.
+        ToolbarItem(placement: .primaryAction) { DebugPanelButton(root: root) }
+            .sharedBackgroundVisibility(.hidden)
+    }
+}
+
+/// Menús de Presto: historial y panel de rendimiento. Actúan sobre la ventana activa.
+public struct PrestoCommands: Commands {
+    @FocusedValue(RootModel.self) private var root
+
+    public init() {}
+
+    public var body: some Commands {
+        CommandMenu(L10n.navigationMenu.text) {
+            Button(L10n.back.text) { root?.goBack() }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(root?.navigation.canGoBack != true)
+            Button(L10n.forward.text) { root?.goForward() }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(root?.navigation.canGoForward != true)
+        }
+        CommandGroup(after: .sidebar) {
+            Button(L10n.debugPanel.text) { root?.isDebugPanelVisible.toggle() }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(root == nil)
+        }
+    }
+}

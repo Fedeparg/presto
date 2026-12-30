@@ -1,0 +1,158 @@
+{
+ "data": [
+  {
+   "id": "l.FAKE1",
+   "type": "library-albums",
+   "href": "/v1/me/library/albums/l.FAKE1",
+   "attributes": {
+    "name": "Álbum Inventado 1",
+    "artistName": "Artista Inventado",
+    "artwork": {
+     "width": 1200,
+     "height": 1200,
+     "url": "https://example.com/image/a/{w}x{h}bb.jpg",
+     "hasP3": false
+    },
+    "dateAdded": "2024-05-01T10:20:30Z",
+    "genreNames": [
+     "Pop"
+    ],
+    "isReleaseCountdownEnabled": false,
+    "playParams": {
+     "id": "l.FAKE1",
+     "isLibrary": true,
+     "kind": "album"
+    },
+    "releaseDate": "2020-01-01",
+    "trackCount": 2
+   },
+   "relationships": {
+    "tracks": {
+     "href": "/v1/me/library/albums/l.FAKE1/tracks",
+     "data": [
+      {
+       "id": "i.FAKE1",
+       "type": "library-songs",
+       "href": "/v1/me/library/songs/i.FAKE1",
+       "attributes": {
+        "name": "Canción inventada 1",
+        "artistName": "Artista Inventado",
+        "albumName": "Álbum Inventado",
+        "artwork": {
+         "width": 1200,
+         "height": 1200,
+         "url": "https://example.com/image/s/{w}x{h}bb.jpg",
+         "hasP3": false
+        },
+        "discNumber": 1,
+        "trackNumber": 1,
+        "durationInMillis": 180001,
+        "genreNames": [
+         "Pop"
+        ],
+        "hasLyrics": true,
+        "playParams": {
+         "id": "i.FAKE1",
+         "kind": "song",
+         "isLibrary": true,
+         "reporting": true,
+         "catalogId": "9000001",
+         "reportingId": "9000001"
+        },
+        "releaseDate": "2020-01-01"
+       }
+      },
+      {
+       "id": "i.FAKE2",
+       "type": "library-songs",
+       "href": "/v1/me/library/songs/i.FAKE2",
+       "attributes": {
+        "name": "Canción inventada 2",
+        "artistName": "Artista Inventado",
+        "albumName": "Álbum Inventado",
+        "artwork": {
+         "width": 1200,
+         "height": 1200,
+         "url": "https://example.com/image/s/{w}x{h}bb.jpg",
+         "hasP3": false
+        },
+        "discNumber": 1,
+        "trackNumber": 2,
+        "durationInMillis": 180002,
+        "genreNames": [
+         "Pop"
+        ],
+        "hasLyrics": true,
+        "playParams": {
+         "id": "i.FAKE2",
+         "kind": "song",
+         "isLibrary": true,
+         "reporting": false
+        },
+        "releaseDate": "2020-01-02"
+       }
+      }
+     ],
+     "meta": {
+      "total": 2
+     }
+    },
+    "artists": {
+     "href": "/v1/me/library/albums/l.FAKE1/artists",
+     "data": [
+      {
+       "id": "r.FAKE1",
+       "type": "library-artists",
+       "href": "/v1/me/library/artists/r.FAKE1",
+       "attributes": {
+        "name": "Artista Inventado 1"
+       }
+      }
+     ]
+    },
+    "catalog": {
+     "href": "/v1/me/library/albums/l.FAKE1/catalog",
+     "data": [
+      {
+       "id": "8000001",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/8000001",
+       "attributes": {
+        "name": "Disco de catálogo 1",
+        "artistName": "Artista Inventado",
+        "artwork": {
+         "width": 1200,
+         "height": 1200,
+         "url": "https://example.com/image/c/{w}x{h}bb.jpg",
+         "hasP3": false,
+         "bgColor": "102030",
+         "textColor1": "ffffff",
+         "textColor2": "eeeeee",
+         "textColor3": "dddddd",
+         "textColor4": "cccccc"
+        },
+        "contentRating": "explicit",
+        "genreNames": [
+         "Pop"
+        ],
+        "isSingle": false,
+        "isCompilation": false,
+        "isPrerelease": false,
+        "editorialNotes": {
+         "short": "Nota breve."
+        },
+        "playParams": {
+         "id": "8000001",
+         "kind": "album"
+        },
+        "releaseDate": "2020",
+        "trackCount": 10,
+        "url": "https://music.apple.com/es/album/8000001"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
