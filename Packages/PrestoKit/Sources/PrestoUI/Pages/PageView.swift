@@ -5,6 +5,7 @@ struct PageView: View {
     let page: PageModel
 
     var body: some View {
+        let _ = BodyCount.add("PageView")
         ZStack {
             if let content = page.state.content {
                 PageContentView(content: content, page: page)
@@ -138,6 +139,7 @@ struct TracksPage: View {
     @Environment(\.pageLayout) private var layout
 
     var body: some View {
+        let _ = BodyCount.add("TracksPage")
         let style = TrackRowStyle.songs(tracks, isWide: layout.isWide)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
