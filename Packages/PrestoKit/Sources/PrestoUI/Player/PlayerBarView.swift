@@ -4,12 +4,8 @@ import SwiftUI
 struct PlayerBarOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
-    /// Ancho de la zona de contenido, incluido lo que tape el panel de la cola.
-    let width: CGFloat
 
     static let maximumWidth: CGFloat = 700
-    /// Por debajo de este ancho la cápsula no cabe junto al panel y pasa por encima de él.
-    static let minimumWidth: CGFloat = 480
     static let bottomMargin: CGFloat = 20
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -20,13 +16,7 @@ struct PlayerBarOverlay: View {
             .frame(maxWidth: Self.maximumWidth)
             .padding(.horizontal, 24)
             .padding(.bottom, Self.bottomMargin)
-            .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: hasPanel))
             .animation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion), value: hasPanel)
-    }
-
-    /// Con el panel abierto la cápsula se centra en lo que queda de página.
-    static func trailingInset(width: CGFloat, isQueueVisible: Bool) -> CGFloat {
-        isQueueVisible && width - QueuePanel.width >= minimumWidth ? QueuePanel.width : 0
     }
 }
 

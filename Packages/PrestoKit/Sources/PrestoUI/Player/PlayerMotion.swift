@@ -6,7 +6,7 @@ import SwiftUI
 /// Con «Reducir movimiento» nada se desplaza ni cambia de tamaño: solo se funde.
 @MainActor
 enum PlayerMotion {
-    /// La cola que aparece o se va, y la cápsula que se aparta para dejarle sitio.
+    /// La cola que aparece o se va, y los botones de la cápsula que lo dicen.
     static var panel: Animation? { system(.smooth) }
     /// Otra canción en la cápsula.
     static var song: Animation? { system(.smooth) }
