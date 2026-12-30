@@ -183,7 +183,9 @@ Rama `trabajo/fase-8-cierre`. Junta lo que faltaba y arregla lo que solo se veí
 | Qué pasaba | Cómo queda | Commit |
 | --- | --- | --- |
 | Ajustes cambiaba entre dos editores de la biblioteca y volvía a montar la página | Un solo `LibraryEditor`, que mira el interruptor en cada orden. Los menús y las estrellas se enteran solos | `cc3bdd3` |
+| **Con la cola abierta y la pantalla apagada, la app se cerraba** al quedar una canción pendiente | El hueco bajo la última fila ya no cuenta para el alto mínimo del panel ([detalle](#cierre-inesperado-con-la-cola-abierta)) | `6772f76` |
 | Al cerrar la sesión, la cola y la letra se quedaban abiertas y vacías, y los menús no dejaban cerrarlas | Se cierran. Si la música sigue, no se tocan. Lo abierto siempre se puede cerrar desde el menú | `f17ec1d` |
+| Lo mismo en el minirreproductor, esté o no abierta la ventana principal | Su panel también se cierra. El aviso le llega por `PlayerBarModel.accountForgotten()` | `f9ce79d` |
 | La pregunta de cerrar sesión no decía que la música se para y que se borran las imágenes | Lo dice, en los dos idiomas | `9c86002` |
 | La foto del artista salía oscurecida entera y con un corte arriba | Solo se oscurece detrás del nombre | `713294f` |
 | El icono de la fila elegida de la barra lateral no se veía con el foco en ella | Blanco sobre el color de énfasis | `89eb930` |
@@ -193,19 +195,26 @@ Rama `trabajo/fase-8-cierre`. Junta lo que faltaba y arregla lo que solo se veí
 
 Cerrar e iniciar sesión tiene una prueba de extremo a extremo (`SidebarPrivacyTests`): desde Ajustes, con una canción sonando, un vídeo, historial, un diálogo a medias y la cola, la letra o la pantalla completa abiertas. Todo queda vacío o cerrado, y al volver a entrar vuelve la biblioteca y se puede reproducir. Con una sesión de mentira.
 
+### Cierre inesperado con la cola abierta
+
+- **Qué pasaba:** `NSGenericException`, «more Update Constraints in Window passes than there are views in the window».
+- **Causa:** para dejar lo siguiente arriba, la lista de la cola pone debajo un hueco que sale de su propio alto. Ese hueco contaba para el alto mínimo de la columna. Con una canción pendiente, el mínimo pasaba en un par de puntos de lo que hay en la ventana: la columna crecía, el hueco con ella, y así más de 1.700 veces.
+- **Cuándo:** con la cola abierta, o cerrada hace menos de 60 segundos, que es lo que tarda en soltarse. No hace falta tocar nada: basta con que suene el disco hasta su penúltima canción. Es la misma vista que lleva la app real, aunque ahí no se ha probado.
+- **Solo se ha visto con la pantalla apagada y la sesión bloqueada.** Con la pantalla encendida, el autotest hace lo mismo sin cerrarse. No se sabe por qué ahí el bucle se detiene.
+- **Protección:** `theRoomBelowDoesNotMakeThePanelTaller` mide el alto mínimo del panel. Sin el arreglo da entre 576 y 776 puntos.
+
 ### Verificación
 
-- **`swift test`: 1.286 pruebas**, dos pasadas en `8afa82d`. En la primera pasan todas. En la segunda falla `theLatePlaylistsOfThePreviousAccountAreNotShown`, que ya fallaba a ratos; a solas, pasa las cinco veces. La arregla `trabajo/fase-8-remates`.
+- **`swift test`: 1.288 pruebas en `f9ce79d`**, una pasada, todas bien. `theLatePlaylistsOfThePreviousAccountAreNotShown` falla a ratos con el Mac cargado, y a solas pasa. La arregla `trabajo/fase-8-remates`.
+- **Con la pantalla apagada**, la parte `player` del autotest llega al final sin cerrarse. Antes se cerraba siempre. Lo que ahí depende de la accesibilidad falla, porque el sistema no da las ventanas.
 - **Autotest en Release**, en `5efc193`: hasta que se apagó la pantalla, 402 comprobaciones bien y un fallo, el conocido de Buscar (20 ms por tecla; el tope es 16). Incluye el reproductor, la cola, las páginas, la letra y el vídeo.
-- **Sin una pasada válida en la punta: el texto al 150 y al 200 % en ventanas de 760, y el minirreproductor.** La pantalla se apagó a mitad, y así el sistema no da las ventanas a la accesibilidad. En `9c86002`, antes de la segunda fusión, pasaban. El último arreglo de la cola (`8afa82d`) solo lo cubren las pruebas.
+- **Sin una pasada válida en la punta: el texto al 150 y al 200 % en ventanas de 760, y el minirreproductor.** La pantalla se apagó a mitad, y así el sistema no da las ventanas a la accesibilidad. En `9c86002`, antes de la segunda fusión, pasaban. Los últimos arreglos (`8afa82d`, `6772f76` y `f9ce79d`) no se han visto con la pantalla encendida.
 - **La app firmada no se ha abierto**, ni se ha usado una cuenta real.
 
 ## Pendiente
 
-- **Con la pantalla apagada, la app de pruebas se cierra** al final de la parte `player`: «more Update Constraints in Window passes than there are views in the window». Pasa siempre, también en otras ramas que no llevan los arreglos de aquí. Hace falta la secuencia entera de `hoverButtons()` y cambiar de canción; no se cierra con 40 canciones seguidas (con la cola, la letra o nada abierto), ni abriendo y cerrando la cola, ni navegando. No se sabe la causa ni si le puede pasar a la app real.
 - **Con una tarjeta cargando, el botón de pausa no hace nada** y la tarjeta suena al llegar.
 - **La «×» de la letra a pantalla completa no se ha pulsado con el ratón**: el autotest cierra con Escape.
-- **El panel del minirreproductor** no se cierra solo al cerrar la sesión: se queda vacío, y su botón lo cierra.
 - **A 760 de ancho con la cola o la letra abierta**, el texto de las tarjetas de recomendaciones se monta sobre el dibujo de la carátula. Se lee.
 
 - **Carátulas de playlists subidas por el usuario.** Su dirección caduca a las 24 horas y solo se renueva al cambiar o abrir la playlist. Además se descargan enteras también para las miniaturas (una pesa 16 MB). Propuesta: renovarlas una vez al día en la sincronización y guardarlas por la dirección sin firma, en `Artwork/`.
