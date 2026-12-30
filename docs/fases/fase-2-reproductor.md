@@ -111,15 +111,76 @@ Lo que queda mal: la primera canción tras abrir la app tarda 1,4 s porque hay q
 ### Cómo se une con la interfaz
 
 - `PlayableMapper` convierte una fila de la interfaz en una pista reproducible sin guardar nada más: en las 399 canciones de las respuestas reales revisadas, el identificador de reproducción coincide con el de la canción. La cola es la página entera, empezando por la fila pulsada.
-- `PlayerCoordinator` crea el motor con la primera reproducción (no al arrancar: mirar la biblioteca no debe pagar el arranque del audio) y observa su estado para repintar la barra.
+- `PlayerCoordinator` crea el motor con la primera reproducción (no al arrancar: mirar la biblioteca no debe pagar el arranque del audio).
+- **Una sola regla:** se le da la orden al motor y, en la misma llamada, se copia a la interfaz lo que el motor ya sabe. La cola y el estado del motor cambian en el acto; lo que tarda es el sistema en sonar. Así no hay dos versiones de la cola que puedan discrepar, y si la interfaz se adelanta con algo que el motor no acepta, se corrige sola.
+- **La posición no se escribe de forma periódica.** Solo al empezar a sonar, pausar, saltar y cambiar de canción; entre medias la interfaz la calcula con el reloj.
 - **Cómo deshacerlo:** si alguna canción necesita datos de reproducción que la fila no lleva, el sitio es `PlayableMapper.track`.
+
+## Interfaz completa del reproductor
+
+Hecha en la rama `trabajo/fase-2-interfaz` (7 commits) y fusionada aquí.
+
+- **Barra:** transporte, aleatorio, repetir, progreso arrastrable (un solo salto al soltar), volumen desplegable, estado de carga y emisoras en directo.
+- **Panel de cola:** «a continuación» e historial en la misma lista, reordenable arrastrando, con quitar y vaciar.
+- **Páginas:** la fila que suena se marca sin repintar la página; botones de reproducir en filas, tarjetas y cabeceras; menú contextual con «Reproducir a continuación» y «Añadir al final».
+- **Menú Controles** con sus atajos.
+- **Volumen recordado** entre arranques.
+- **Tarjetas:** un álbum o una playlist ya guardados suenan en la misma llamada; si no, la barra enseña la tarjeta cargando mientras se piden sus canciones.
+
+### Mediciones de la interfaz (UIPreview, Release, pantalla bloqueada)
+
+| Qué | Resultado |
+| --- | --- |
+| Repintar la barra al cambiar de canción | mediana 10,9 ms, máximo 14,2 |
+| Abrir la cola con 2.000 entradas | primera vez 32,2 ms; después 1,9–19,5 ms |
+| Scroll de la cola entera | mediana 6,9 ms, p95 8,8 |
+| Procesador sonando a la vista / oculta / en pausa | 2,0 / 0,2 / 0,0 ms por segundo |
+| Evaluaciones de la página al cambiar de canción | 0 (solo 3 de la celda del icono) |
+| Scroll de la lista de 3.000, antes y después | 3,6 ms → 3,9–4,1 ms |
+| Memoria de UIPreview en reposo, antes y después | 79 MB → 83 MB |
+
+- La primera apertura de la cola (32 ms) no cumple «mismo fotograma». El panel se conserva 60 s tras cerrarlo para que las siguientes sí.
+- Las listas son algo más lentas (0,3–0,5 ms de mediana) por la marca de «sonando».
+
+### Mediciones en la app real, con todo unido (30-12-2026, pantalla bloqueada)
+
+| Medida | Resultado |
+| --- | --- |
+| Clic → la barra cambia en el modelo | 10–11 ms (incluye crear el motor, 8–9 ms) |
+| Clic → la barra está pintada | 63 ms (187 ms antes de ceder el hilo, ver abajo) |
+| Clic → suena, primera canción | 1,36–1,48 s |
+| Lo que ocupa la orden de pausar | 4–5 ms |
+| Reanudar → vuelve a sonar | 54–59 ms |
+| Memoria sonando | app 42 MB + audio 67–68 MB = **110 MB** |
+| Navegación sin reproducir (`measure.sh`) | primera visita 117 ms, ya visitada 77 ms, 46 MB |
+
+**Ceder el hilo antes de hablar con el sistema (commit `cb2fcb1`).** La primera orden al reproductor del sistema ocupa el hilo principal más de 150 ms, y la barra no se pintaba hasta que acababa: 187 ms tras el clic. El motor espera ahora 1 ms antes de esa llamada y la interfaz pinta primero: 63 ms. El sonido no se retrasa de forma medible. Para deshacerlo: `PlayerEngine.paintGap`.
+
+### App Nap falsea las mediciones con la pantalla bloqueada
+
+Tras unos 45 s con la ventana sin verse, macOS frena el proceso: el mismo scroll pasa de 6 a 45 ms. Las pruebas automáticas declaran ahora actividad mientras duran. No se ha comprobado si App Nap afecta a la app real con música sonando y la ventana tapada.
+
+### Diferencias con el cliente oficial
+
+- El panel de cola se superpone a la página en vez de estrecharla (así no la repinta), y no tiene animación de apertura.
+- Cada entrada muestra la duración y una ✕ al pasar el ratón, en vez de «…». Faltan los botones ∞ y de transición.
+- Los tiempos solo se ven con el ratón sobre la línea de progreso o al arrastrar.
+- Una canción repetida en una playlist se marca en todas sus filas.
 
 ## Pruebas
 
-- 75 pruebas del motor con el reproductor de mentira: pista reproducible, cola (aleatorio, repetir, historial, mover, quitar), ventana, detector de inicio y motor completo (órdenes, preparación, errores, edición de la cola mientras suena).
-- 10 pruebas del paso de filas a pistas y de la cola de una página (`PlayableMapperTests`).
+381 en la rama. Las de esta fase:
+
+- 75 del motor con el reproductor de mentira: pista reproducible, cola (aleatorio, repetir, historial, mover, quitar), ventana, detector de inicio y motor completo (órdenes, preparación, errores, edición de la cola mientras suena).
+- 43 de la interfaz del reproductor (`PlayerTests`): cola, reloj, fila marcada.
+- 16 del paso de filas a pistas y de la cola del motor al panel (`PlayableMapperTests`).
+- 31 del coordinador con el motor de verdad y el reproductor de mentira (`PlayerCoordinatorTests`): cada orden de la barra y de la cola, volumen recordado, fin de canción y de lista, pausa desde fuera, errores, tarjetas y emisoras.
+- 7 de las órdenes de reproducir desde las páginas con un servidor de mentira (`LivePagePlaybackTests`).
+- `PRESTO_SELFTEST=1 swift run -c release UIPreview`: la interfaz con clics simulados.
 - `Scripts/playback-check.sh`: la app real reproduciendo, con sus tiempos.
-- `EngineProbe`: escenarios contra Apple Music real (`formatos`, `principal`, `anticipo`, `cola`, `volumen`, `biblioteca`, `emisora`), que dejan un registro con los tiempos.
+- `EngineProbe`: escenarios contra Apple Music real.
+
+El reproductor de mentira vive en `Tests/EngineTestSupport` para que lo compartan las pruebas del motor y las de la app.
 
 ## Incidencias durante las pruebas reales
 
@@ -128,16 +189,19 @@ Lo que queda mal: la primera canción tras abrir la app tarda 1,4 s porque hay q
 
 ## Sin comprobar
 
+- **Con la pantalla bloqueada no se ha podido ver:** el cristal y los colores sobre él, la animación de las barritas, el spinner de carga, y en modo oscuro el texto de la barra lateral (en las capturas sale apagado; puede ser un artefacto de la captura).
+- **Ningún atajo de teclado se ha pulsado de verdad,** ni ningún botón con el ratón real: todo con clics simulados.
+- **En la app real solo se ha probado una canción suelta** (reproducir, pausar, reanudar, saltar). La cola, siguiente y anterior, las tarjetas, las emisoras y el volumen están probados con el reproductor de mentira, no con Apple Music: probarlos de verdad cambia el historial de escucha.
 - La vuelta natural de «repetir todo», las teclas multimedia, el Centro de Control y la recuperación tras una caída del servicio: solo con el reproductor de mentira.
 - Cuenta sin suscripción y permiso denegado.
 - Emisoras que no son en directo y canciones subidas por el usuario.
 - AirPlay, red lenta y sesiones largas.
 - Cómo se oye el volumen: solo hay registro, nadie lo ha escuchado.
-- Mediciones en Release.
+- VoiceOver.
 
 ## Pendiente
 
-- Interfaz completa del reproductor (cola, volumen, teclado, fila que suena marcada): en curso.
 - Preparar la canción con el ratón encima desde las listas: el motor lo sabe hacer, falta el aviso desde la interfaz.
-- Recordar el volumen entre arranques.
-- Pruebas del coordinador con un motor de mentira.
+- Enseñar los errores de reproducción al usuario: hoy la barra vuelve a pausa y el error solo queda en las medidas.
+- Las acciones de letras, salida de audio y «más» de la barra están sin conectar.
+- La primera canción tarda 1,4 s: arrancar el servicio de audio por adelantado (fase 6).
