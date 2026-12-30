@@ -110,9 +110,10 @@ enum IdleCostSelfTest {
         let moving = await measure("Inicio, carátulas en marcha, en pausa")
         if settings.isEnabled { SelfTest.check("se ha medido con las carátulas en marcha (\(count))", count >= 5) }
         play(true)
+        rewind()
         await SelfTest.pause(1500)
         let sounding = await measure("Inicio, carátulas en marcha, sonando")
-        if !isQuick { await withoutSidebar() }
+        if !isQuick { await withoutSidebar(before: rewind) }
         play(false)
 
         settings.lowPowerOverride = true
@@ -121,15 +122,16 @@ enum IdleCostSelfTest {
         let still = await measure("Inicio, carátulas quietas, en pausa")
         if !isQuick {
             play(true)
+            rewind()
             await SelfTest.pause(1500)
-            _ = await measure("Inicio, carátulas quietas, sonando")
+            checkQuiet("con las carátulas quietas y sonando, solo la línea de progreso", await measure("Inicio, carátulas quietas, sonando"), besides: ["PlaybackLine"])
             play(false)
         }
         settings.lowPowerOverride = false
 
-        SelfTest.check("con las carátulas en marcha no se evalúa la barra lateral", sidebarBodies(moving) + sidebarBodies(sounding) == 0)
-        SelfTest.check("ni las páginas ni las tarjetas (\(pageBodies(moving) + pageBodies(sounding)))", pageBodies(moving) + pageBodies(sounding) == 0)
-        SelfTest.check("y quietas y en pausa no se evalúa nada (\(still.bodies))", still.bodies.isEmpty)
+        checkQuiet("con las carátulas en marcha y en pausa no se evalúa nada", moving)
+        checkQuiet("con las carátulas en marcha y sonando, solo la línea de progreso", sounding, besides: ["PlaybackLine"])
+        checkQuiet("y quietas y en pausa no se evalúa nada", still)
     }
 
     /// Lo que cuestan los mismos vídeos sin SwiftUI de por medio: solo `AVPlayer` y su capa, en otra
@@ -186,16 +188,19 @@ enum IdleCostSelfTest {
         UIAutomation.open(.album(id: "3", library: false))
         play(false)
         await SelfTest.pause(2000)
-        if !isQuick { _ = await measure("Álbum sin vídeo, en pausa") }
+        if !isQuick { checkQuiet("en el álbum en pausa no se evalúa nada", await measure("Álbum sin vídeo, en pausa")) }
         play(true)
+        rewind()
         await SelfTest.pause(1500)
         let isDancing = PlayerSelfTest.equalizerBars.first?.animation(forKey: "dance") != nil
         SelfTest.check("las barras de «sonando» están en marcha", isDancing)
         let playing = await measure("Álbum sin vídeo, barras de «sonando» en marcha")
-        if !isQuick { await withoutSidebar() }
-        SelfTest.check("con las barras de «sonando» en marcha no se evalúa la barra lateral", sidebarBodies(playing) == 0)
-        SelfTest.check("ni la página (\(pageBodies(playing)))", pageBodies(playing) == 0)
+        if !isQuick { await withoutSidebar(before: rewind) }
+        checkQuiet("con las barras de «sonando» en marcha, solo la línea de progreso", playing, besides: ["PlaybackLine"])
     }
+
+    /// Lo que se mueve con la letra cantando.
+    private static let sung: Set<String> = ["PlaybackLine", "LyricRow", "SungText"]
 
     private static func lyrics() async {
         let disablesAnimations = UIAutomation.disablesAnimations
@@ -205,25 +210,24 @@ enum IdleCostSelfTest {
         play(true)
         if !UIAutomation.isLyricsVisible { UIAutomation.toggleLyrics() }
         await SelfTest.pause(2000)
-        sing()
+        rewind()
         await SelfTest.pause(1000)
         let singing = await measure("Álbum con la letra cantando en el panel")
         SelfTest.check("se ha medido con la letra rellenándose", singing.draws > 0)
         if !isQuick {
-            await withoutSidebar(before: sing)
+            await withoutSidebar(before: rewind)
             UIAutomation.toggleLyricsFullScreen()
             await SelfTest.pause(1500)
-            sing()
+            rewind()
             await SelfTest.pause(1000)
-            _ = await measure("Letra cantando a pantalla completa")
+            checkQuiet("a pantalla completa solo se evalúa lo que canta", await measure("Letra cantando a pantalla completa"), besides: sung)
             UIAutomation.toggleLyricsFullScreen()
             await SelfTest.pause(1500)
         }
         UIAutomation.toggleLyrics()
         await SelfTest.pause(800)
         play(false)
-        SelfTest.check("con la letra cantando no se evalúa la barra lateral", sidebarBodies(singing) == 0)
-        SelfTest.check("ni la página (\(pageBodies(singing)))", pageBodies(singing) == 0)
+        checkQuiet("con la letra cantando solo se evalúa lo que canta", singing, besides: sung)
     }
 
     /// La misma medida con la barra lateral oculta, para saber cuánto pone ella.
@@ -271,9 +275,11 @@ enum IdleCostSelfTest {
         return reading
     }
 
-    private static func sidebarBodies(_ reading: Reading) -> Int { reading.bodies.filter { $0.key.hasPrefix("Sidebar") }.values.reduce(0, +) }
-    private static func pageBodies(_ reading: Reading) -> Int {
-        ["RootView", "ContentArea", "PageView", "ShelfView", "MediaCardView", "LargeCardView", "DetailPage", "TrackRowView", "AnimatedArtwork"].reduce(0) { $0 + (reading.bodies[$1] ?? 0) }
+    /// Todo lo contado que no esté en `moving` es de más: una lista de lo que no puede evaluarse dejaba
+    /// fuera la cápsula del reproductor, y lo que se añada después.
+    private static func checkQuiet(_ name: String, _ reading: Reading, besides moving: Set<String> = []) {
+        let strays = reading.bodies.filter { !moving.contains($0.key) }.sorted { $0.key < $1.key }
+        SelfTest.check("\(name) (de más: \(strays.map { "\($0.key) \($0.value)" }.joined(separator: ", ")))", strays.isEmpty)
     }
 
     private static func usage() -> rusage_info_v4 {
@@ -339,8 +345,9 @@ enum IdleCostSelfTest {
         if model.nowPlaying?.isPlaying != isPlaying { model.actions.togglePlayPause?() }
     }
 
-    /// Al segundo 15 de la canción: las tandas de la letra recorren siempre las mismas líneas.
-    private static func sing() {
+    /// Al segundo 15 de la canción, antes de medir sonando: así no se acaba a media medida (y con ella
+    /// cambiaría la cápsula) y las tandas de la letra recorren siempre las mismas líneas.
+    private static func rewind() {
         guard var song = model.nowPlaying, let duration = song.duration else { return }
         song.position = 15
         song.positionDate = .now
