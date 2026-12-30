@@ -109,7 +109,7 @@ The whole queue lives in `Engine/PlaybackQueue.swift`; the system only gets the 
 | Storefront and language | One request the first time, and again after an account change (`APIAccess`) | `appState` table |
 | Which account the stored library belongs to | A SHA-256 digest of the account's personal station identifier (`AccountIdentity`) | `libraryInfo` table |
 
-If Apple changes that page, this fails with `DeveloperTokenError`.
+If Apple changes its web player, getting the developer token fails with `DeveloperTokenError`.
 
 There is no sign-in screen: Presto cannot sign the Mac out; "Sign Out" makes Presto stop asking for the token (`AccountSession`), stop playback, close any music video and delete the local library, the saved images and the account's cached data.
 

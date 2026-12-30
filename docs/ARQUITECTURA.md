@@ -109,7 +109,7 @@ La cola entera vive en `Engine/PlaybackQueue.swift`; al sistema solo se le da la
 | Tienda e idioma | Una petición la primera vez, y otra al cambiar de cuenta (`APIAccess`) | Tabla `appState` |
 | De qué cuenta es la biblioteca guardada | Un resumen SHA-256 del identificador de la emisora personal (`AccountIdentity`) | Tabla `libraryInfo` |
 
-Si Apple cambia esa web, fallará con `DeveloperTokenError`.
+Si Apple cambia su reproductor web, obtener el token de la app fallará con `DeveloperTokenError`.
 
 No hay pantalla de inicio de sesión: Presto no puede cerrar la sesión del Mac; «Cerrar sesión» hace que deje de pedir el token (`AccountSession`), para la reproducción, cierra el vídeo si lo hay y borra la biblioteca local, las imágenes guardadas y lo que había en caché de la cuenta.
 
