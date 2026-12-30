@@ -105,7 +105,7 @@ otras dos son parecidas):
 | Arrancar, álbum | 0 0 1 0 1 1 2 2 2 3 | 1 2 2 3 3 3 3 3 3 3 |
 | Arrancar, artista | 1 0 0 0 1 1 1 2 1 2 | 1 2 2 2 3 2 3 2 2 3 |
 | Mayor hueco al frenar (9 pasadas) | de 127 a 268 ms | de 59 a 79 ms |
-| Mayor hueco al arrancar (9 pasadas) | de 123 a 374 ms | de 52 a 59 ms |
+| Mayor hueco al arrancar (9 pasadas) | de 123 a 374 ms | de 55 a 59 ms |
 
 Con la app real, cinco mezclas en Inicio y pasando de verdad al Finder y de vuelta, unas 150 capturas por segundo de la
 ventana dan lo mismo: 64 ms de hueco máximo al frenar y 72 al arrancar.
@@ -223,7 +223,8 @@ marcha. El decodificador es un proceso del sistema (`VTDecoderXPCService`): mira
 - El proceso de audio va por su cuenta (de 57 a 144 MB, también con las carátulas apagadas hasta 88): no sirve para comparar.
 - **Peor caso, sin medir:** ocho vídeos a 14 MB serían unos 112 MB, y a los 10 de Inicio, unos 80. En Inicio se ven cinco.
 
-En la interfaz de prueba, con cuatro vídeos en Inicio: 114,8 MB la app y 30,2 el decodificador. Orientativo.
+En la interfaz de prueba, con cuatro vídeos en Inicio (orientativo): 92 MB la app y 32 el decodificador si solo se prueba esto;
+137 y 34 al final del autotest entero.
 Un programa con un solo reproductor gastaba 18 MB a 486×486 y 30 a 1024×576.
 
 ## Pendiente de medir
