@@ -2,6 +2,7 @@ import Foundation
 import MusicAPI
 import PrestoUI
 import Store
+import Synchronization
 import Testing
 @testable import AppCore
 
@@ -89,6 +90,93 @@ struct MotionVideoRepositoryTests {
         #expect(await videos.video(for: album) != nil)
     }
 
+    // MARK: Varias a la vez
+
+    /// Como Apple: solo devuelve los que tienen vídeo, y los impares no lo tienen.
+    private nonisolated static func batch(_ url: URL) -> StubServer.Reply {
+        let ids = identifiers(url), type = url.lastPathComponent
+        let data = ids.filter { Int($0.filter(\.isNumber))! % 2 == 0 }.map { id -> [String: Any] in
+            ["id": id, "type": type, "attributes": ["editorialVideo": ["motionDetailSquare": ["video": "https://example.com/\(type)-\(id).m3u8"]]]]
+        }
+        return .json(["data": data])
+    }
+
+    private nonisolated static func identifiers(_ url: URL) -> [String] {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ids" }?.value?.components(separatedBy: ",") ?? []
+    }
+
+    private func ask(_ videos: MotionVideoRepository, _ sources: [MotionSource]) async -> [String: String?] {
+        let tasks = sources.map { source in (source.id, Task { await videos.video(for: source)?.lastPathComponent }) }
+        var found: [String: String?] = [:]
+        for (id, task) in tasks { found[id] = .some(await task.value) }
+        return found
+    }
+
+    @Test("Las de una página van juntas: una petición para los álbumes y otra para las playlists")
+    func together() async throws {
+        let server = StubServer { url, _ in Self.batch(url) }
+        let sources = (1...4).map { MotionSource(kind: .album, id: "\($0)") } + [1, 2].map { MotionSource(kind: .playlist, id: "pl.\($0)") }
+        let videos = try repository(server)
+        // La misma carátula puede estar en dos filas.
+        let found = await ask(videos, sources + [sources[1]])
+        #expect(found == ["1": nil, "2": "albums-2.m3u8", "3": nil, "4": "albums-4.m3u8", "pl.1": nil, "pl.2": "playlists-pl.2.m3u8"])
+        #expect(Set(server.received.map(\.path)) == ["/v1/catalog/es/albums", "/v1/catalog/es/playlists"] && server.received.count == 2)
+        #expect(server.received.map { Self.identifiers($0).count }.sorted() == [2, 4])
+        // Al volver, ni con la app recién abierta se vuelve a preguntar; y vale también para su página.
+        await videos.saving?.value
+        #expect(await ask(videos, sources) == found)
+        #expect(await ask(try repository(server), sources) == found)
+        #expect(await (try repository(server)).video(for: sources[1]) != nil)
+        #expect(server.received.count == 2)
+    }
+
+    @Test("Nunca más de cien por petición")
+    func chunks() async throws {
+        let server = StubServer { url, _ in Self.batch(url) }
+        let found = await ask(try repository(server), (0..<250).map { MotionSource(kind: .album, id: "\($0)") })
+        #expect(server.received.map { Self.identifiers($0).count } == [100, 100, 50])
+        #expect(found.count == 250 && found.values.count { $0 != nil } == 125)
+    }
+
+    @Test("Una página que ya no se mira no corta la consulta: lo que llegue queda guardado")
+    func late() async throws {
+        let server = StubServer { url, _ in
+            var reply = Self.batch(url)
+            reply.delay = 0.2
+            return reply
+        }
+        let videos = try repository(server), sources = [2, 4].map { MotionSource(kind: .album, id: "\($0)") }
+        let tasks = sources.map { source in Task { await videos.video(for: source) } }
+        while server.received.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        for task in tasks { task.cancel() }
+        // Quien pregunta mientras tanto por una de ellas espera a la misma respuesta.
+        #expect(await videos.video(for: sources[0]) != nil)
+        #expect(await videos.video(for: sources[1]) != nil)
+        #expect(server.received.count == 1)
+    }
+
+    @Test("Sin red o sin sesión se quedan fijas y no se insiste hasta pasado un rato")
+    func failuresAreNotRetriedInALoop() async throws {
+        for failure in [StubServer.Reply.offline, StubServer.Reply(status: 401, body: Data("{}".utf8)), StubServer.Reply(body: Data("no es JSON".utf8))] {
+            let isBroken = Mutex(true)
+            let server = StubServer { url, _ in isBroken.withLock { $0 } ? failure : Self.batch(url) }
+            try store.state.set(testContext, for: .apiContext)
+            let access = APIAccess(state: store.state) { makeClient(server, context: $0) }
+            let videos = MotionVideoRepository(access: access, cache: store.responses, retryDelay: .milliseconds(400))
+            let sources = [2, 4].map { MotionSource(kind: .album, id: "\($0)") }
+            #expect(await ask(videos, sources) == ["2": nil, "4": nil])
+            let asked = server.received.count
+            for _ in 0..<3 { #expect(await ask(videos, sources) == ["2": nil, "4": nil]) }
+            #expect(server.received.count == asked)
+            isBroken.withLock { $0 = false }
+            try await Task.sleep(for: .milliseconds(450))
+            #expect(await ask(videos, sources) == ["2": "albums-2.m3u8", "4": "albums-4.m3u8"])
+            // Un fallo no se guarda como «no tiene».
+            await videos.saving?.value
+            try await store.responses.removeAll()
+        }
+    }
+
     @Test("Las playlists de la gente y lo que no está en el catálogo no se preguntan")
     func notWorthAsking() {
         #expect(MotionSource(.playlist, catalogID: "pl.u-abc") == nil)
@@ -123,8 +211,8 @@ struct MotionSourceMappingTests {
         #expect(try header(DisplayMapper.playlist(playlist, tracks: [])).motion == nil)
     }
 
-    /// En cualquier fila, también si está guardada en la biblioteca.
-    @Test func onlyMixesAnimateTheirCards() throws {
+    /// En cualquier fila, también si está guardada en la biblioteca. Las de la gente nunca tienen vídeo.
+    @Test func playlistCardsUseTheCatalogIdentifier() throws {
         func motion(_ id: String, globalID: String? = nil) throws -> MotionSource? {
             var resource = Sample.playlist(id)
             if let globalID { resource["attributes"] = ["name": "x", "canEdit": false, "playParams": ["id": id, "kind": "playlist", "isLibrary": true, "globalId": globalID]] }
@@ -134,12 +222,20 @@ struct MotionSourceMappingTests {
         let mix = MotionSource(kind: .playlist, id: "pl.pm-1")
         #expect(try motion("pl.pm-1") == mix)
         #expect(try motion("p.1", globalID: "pl.pm-1") == mix)
-        #expect(try motion("pl.1") == nil && motion("p.1") == nil && motion("p.1", globalID: "pl.u-1") == nil)
+        #expect(try motion("pl.1") == MotionSource(kind: .playlist, id: "pl.1"))
+        #expect(try motion("p.1") == nil && motion("p.1", globalID: "pl.u-1") == nil)
     }
 
-    @Test func aSavedMixAnimatesInTheLibraryToo() async throws {
+    @Test func albumCardsUseTheCatalogIdentifier() throws {
+        func motion(_ album: [String: Any]) throws -> MotionSource? { DisplayMapper.card(.album(try Sample.decode(Album.self, album)))?.motion }
+        #expect(try motion(Sample.album("1", library: false)) == MotionSource(kind: .album, id: "1"))
+        #expect(try motion(Sample.album("l.1", relationships: ["catalog": Sample.page([Sample.album("9", library: false)])])) == MotionSource(kind: .album, id: "9"))
+        #expect(try motion(Sample.album("l.1")) == nil)
+    }
+
+    @Test func savedPlaylistsAnimateInTheLibraryToo() async throws {
         let store = LocalStore.inMemory()
-        try await store.library.write { _ = try $0.save([LibraryPlaylistRecord(id: "p.1", name: "Mezcla", catalogID: "pl.pm-1"), LibraryPlaylistRecord(id: "p.2", name: "Otra", catalogID: "pl.2")]) }
+        try await store.library.write { _ = try $0.save([LibraryPlaylistRecord(id: "p.1", name: "Mezcla", catalogID: "pl.pm-1"), LibraryPlaylistRecord(id: "p.2", name: "Propia", catalogID: nil)]) }
         #expect(LibraryMapper.card(try #require(try store.library.playlist(id: "p.1"))).motion == MotionSource(kind: .playlist, id: "pl.pm-1"))
         #expect(LibraryMapper.card(try #require(try store.library.playlist(id: "p.2"))).motion == nil)
     }

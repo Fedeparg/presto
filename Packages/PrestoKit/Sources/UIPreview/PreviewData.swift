@@ -33,7 +33,7 @@ enum PreviewData {
     // MARK: Tarjetas
 
     static func album(_ index: Int, library: Bool = false) -> MediaCard {
-        MediaCard(id: "album-\(index)", title: title(index), subtitle: artist(index), artwork: artwork(index), isExplicit: index % 5 == 2, route: .album(id: "\(index)", library: library))
+        MediaCard(id: "album-\(index)", title: title(index), subtitle: artist(index), artwork: artwork(index), isExplicit: index % 5 == 2, route: .album(id: "\(index)", library: library), motion: PreviewMotion.coversEverything ? MotionSource(kind: .album, id: PreviewMotion.cardPrefix + "\(index)") : nil)
     }
 
     static func artistCard(_ index: Int) -> MediaCard {
@@ -81,11 +81,15 @@ enum PreviewData {
 
     static func albumPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
+        var more = [shelf(40 + index % 7, title: "Más de \(artist(index))"), shelf(50 + index % 7, title: "También te puede gustar", seeAll: false)]
+        if id == PreviewMotion.shelfAlbum {
+            for item in more[0].items.indices { more[0].items[item].motion = MotionSource(kind: .album, id: PreviewMotion.cardPrefix + "\(item)") }
+        }
         let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), hasArtwork: false) }
         return .detail(
             DetailHeader(title: title(index), subtitle: artist(index), caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados", motion: MotionSource(kind: .album, id: id)),
             tracks: tracks,
-            more: [shelf(40 + index % 7, title: "Más de \(artist(index))"), shelf(50 + index % 7, title: "También te puede gustar", seeAll: false)]
+            more: more
         )
     }
 

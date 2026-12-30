@@ -116,15 +116,6 @@ struct ArtworkAccessibilityTests {
     }
 }
 
-@Suite("Tarjetas que se mueven")
-struct MotionCardTests {
-    @Test("Solo las mezclas personales")
-    func mixes() {
-        #expect(MotionSource(mix: "pl.pm-1") == MotionSource(kind: .playlist, id: "pl.pm-1"))
-        #expect(MotionSource(mix: "pl.123") == nil && MotionSource(mix: "p.1") == nil && MotionSource(mix: nil) == nil)
-    }
-}
-
 @MainActor
 @Suite("Ajustes comunes de las carátulas animadas")
 struct MotionSettingsTests {
@@ -149,14 +140,14 @@ struct MotionSettingsTests {
         #expect(!settings.isLowPower)
     }
 
-    /// Con los ocho sitios ocupados.
+    /// Con todos los sitios ocupados.
     private func full() -> (MotionSettings, [MotionPlayer]) {
-        let settings = MotionSettings(environment: [:]), players = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }
+        let settings = MotionSettings(environment: [:]), players = (0..<settings.maximumVideos).map { _ in MotionPlayer() }
         #expect(players.allSatisfy { settings.claim($0) } && settings.claim(players[0]))
         return (settings, players)
     }
 
-    @Test("Caben ocho a la vez, y el hueco es para quien más tiempo lleva esperando")
+    @Test("Pasado el tope de seguridad, el hueco es para quien más tiempo lleva esperando")
     func queue() {
         let (settings, players) = full()
         let first = MotionPlayer(), second = MotionPlayer(), third = MotionPlayer()
@@ -172,7 +163,51 @@ struct MotionSettingsTests {
         settings.leave(players[1])
         #expect([first, second, third].map(\.turn) == [1, 0, 1])
         settings.leave(players[0])
-        #expect(settings.places == MotionSettings.maximumVideos - 1, "nadie esperaba")
+        #expect(settings.places == settings.maximumVideos - 1, "nadie esperaba")
+    }
+
+    /// Las que se ven de sobra en una ventana de 2560×1440 llena de carátulas con vídeo: once columnas
+    /// y seis filas. Ver el documento de la fase.
+    @Test("El tope da para una ventana grande y se puede cambiar para medir")
+    func maximum() {
+        let layout = PageLayout(width: 2560 - 208)
+        let rows = (CGFloat(1440 - 111) / (MediaCardView.height(side: layout.cardSide) + 22)).rounded(.up)
+        #expect(layout.columns * Int(rows) == 66)
+        #expect(MotionSettings(environment: [:]).maximumVideos >= 66)
+        #expect(MotionSettings(environment: ["PRESTO_MOTION_MAXIMUM": "2"]).maximumVideos == 2)
+    }
+
+    @Test("Arrancan de una en una, y la primera sin esperar")
+    func stagger() {
+        let settings = MotionSettings(environment: [:]), now = ContinuousClock.now, step = MotionSettings.stagger
+        #expect((0..<4).map { _ in settings.nextTurn(after: now) } == [now, now + step, now + step * 2, now + step * 3])
+        // La siguiente, un rato después, tampoco espera.
+        #expect(settings.nextTurn(after: now + .seconds(5)) == now + .seconds(5))
+    }
+
+    @Test("Mientras la página se desplaza no arranca nada")
+    func settles() async {
+        let settings = MotionSettings(environment: [:]), motion = MotionPlayer(), clock = ContinuousClock()
+        var asked: ContinuousClock.Instant?
+        settings.scrolled()
+        let task = Task { await motion.start(target: .zero, settings: settings) { asked = clock.now; return nil } }
+        var last = clock.now
+        for _ in 0..<8 {
+            try? await Task.sleep(for: .milliseconds(50))
+            #expect(asked == nil)
+            last = clock.now
+            settings.scrolled()
+        }
+        await task.value
+        #expect(asked.map { last.duration(to: $0) >= MotionSettings.settling } == true)
+        // Si entretanto sale de la pantalla, ni se pregunta.
+        asked = nil
+        settings.scrolled()
+        let gone = Task { await motion.start(target: .zero, settings: settings) { asked = clock.now; return nil } }
+        try? await Task.sleep(for: .milliseconds(20))
+        gone.cancel()
+        await gone.value
+        #expect(asked == nil)
     }
 
     @Test("Quien desaparece o se para mientras espera no se queda con el sitio")

@@ -132,15 +132,16 @@ struct AnimatedArtworkWiringTests {
     @Test("Cuando le toca el sitio que esperaba, lo vuelve a intentar")
     func gotPlace() async {
         let settings = MotionSettings(environment: [:], readLowPower: { false })
-        let others = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }
+        let others = (0..<settings.maximumVideos).map { _ in MotionPlayer() }
         #expect(others.allSatisfy { settings.claim($0) })
         #expect(await asked(settings: settings, video: URL(filePath: "/nada.mp4"), after: { settings.leave(others[0]) }) == 1)
     }
 
-    /// Qué vídeos piden unas tarjetas.
-    private func asked(by cards: some View) async -> [MotionSource] {
+    /// Qué vídeos piden unas tarjetas. `count`: cuántos se esperan.
+    private func asked(by cards: some View, count: Int = 1) async -> [MotionSource] {
         let source = Source()
         let content = ScrollView { cards }
+            .contentMargins(.bottom, PageLayout.playerClearance, for: .scrollContent)
             .environment(RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false))
             .transformEnvironment(\.self) { values in
                 values.motionAccessibilityOverride = MotionAccessibility()
@@ -150,12 +151,27 @@ struct AnimatedArtworkWiringTests {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: content)
         window.layoutIfNeeded()
-        for _ in 0..<60 where source.sources.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<200 where source.sources.count < count { try? await Task.sleep(for: .milliseconds(10)) }
+        // Por si llegan de más.
+        if count > 1 { try? await Task.sleep(for: .milliseconds(300)) }
         window.contentView = nil
         return source.sources
     }
 
-    @Test("Una mezcla se mueve en una fila normal, en una grande y con imagen vertical; lo demás ni pregunta")
+    /// En una ventana de 400×600: caben dos columnas de 160 y se ven tres filas y parte de la cuarta.
+    @Test("Solo pregunta por las que están a la vista, también la que asoma por abajo en el margen del reproductor")
+    func onlyWhatIsVisible() async {
+        let cards = (0..<60).map { MediaCard(id: "\($0)", title: "Disco", motion: MotionSource(kind: .album, id: "\($0)")) }
+        let columns = Array(repeating: GridItem(.fixed(160)), count: 2)
+        let grid = LazyVGrid(columns: columns, spacing: 0) { ForEach(cards, id: \.id) { MediaCardView(card: $0, side: 130) } }
+        // Filas de 170: la cuarta empieza en 510 y enseña 90 puntos de carátula.
+        #expect(Set(await asked(by: grid, count: 8).map(\.id)) == Set((0..<8).map(String.init)))
+        // Y en una fila horizontal dentro de la página: dos enteras y 40 puntos de la tercera.
+        let row = ScrollView(.horizontal) { LazyHStack(spacing: 20) { ForEach(cards, id: \.id) { MediaCardView(card: $0, side: 160) } } }.frame(height: 200)
+        #expect(Set(await asked(by: row, count: 3).map(\.id)) == ["0", "1", "2"])
+    }
+
+    @Test("Una tarjeta se mueve en una fila normal, en una grande y con imagen vertical; sin vídeo posible ni pregunta")
     func cards() async {
         let mix = MotionSource(kind: .playlist, id: "pl.pm-1")
         let square = ArtworkSpec(urlTemplate: "https://example.invalid/{w}x{h}.{f}", width: 600, height: 600)
@@ -164,7 +180,7 @@ struct AnimatedArtworkWiringTests {
         #expect(await asked(by: MediaCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), side: 160)) == [mix])
         #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), size: size)) == [mix])
         #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: tall, motion: mix), size: size)) == [MotionSource(kind: .playlist, id: "pl.pm-1", isTall: true)])
-        #expect(await asked(by: MediaCardView(card: MediaCard(id: "1", title: "Disco", artwork: square), side: 160)).isEmpty)
+        #expect(await asked(by: MediaCardView(card: MediaCard(id: "1", title: "Emisora", artwork: square), side: 160)).isEmpty)
     }
 
     @Test("Si llega otro reproductor antes de repintar, la capa pasa a enseñar el nuevo")
