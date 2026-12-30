@@ -135,6 +135,44 @@ import Testing
         #expect(long.received.count == 1)
     }
 
+    /// Una espera larga vale para todo el cliente: mientras dure, no sale ninguna otra petición.
+    @Test func aLongRateLimitHoldsEveryOtherRequest() async throws {
+        let server = StubServer { request, _ in
+            request.url?.lastPathComponent == "1" ? .init(status: 429, headers: ["Retry-After": "600"]) : .init()
+        }
+        let client = client(server)
+        await #expect(throws: MusicAPIError.self) { try await client.fetch(.catalogStation(id: "1")) }
+        await #expect { try await client.fetch(.catalogStation(id: "2")) } throws: { error in
+            if case MusicAPIError.rateLimited(let wait?) = error { wait > 0 && wait <= 600 } else { false }
+        }
+        #expect(server.received.count == 1)
+    }
+
+    /// Una corta se espera, y la otra petición sale después.
+    @Test func aShortRateLimitDelaysTheOthers() async throws {
+        let server = StubServer { request, _ in
+            request.url?.lastPathComponent == "1" ? .init(status: 429, headers: ["Retry-After": "0.3"]) : .init()
+        }
+        let client = MusicAPIClient(developerTokens: app, userTokens: user, storefront: "es", session: server.session, retryPolicy: RetryPolicy(rateLimitRetries: 0, maximumDelay: 5))
+        let start = ContinuousClock.now
+        await #expect(throws: MusicAPIError.self) { try await client.fetch(.catalogStation(id: "1")) }
+        _ = try await client.fetch(.catalogStation(id: "2"))
+        #expect(start.duration(to: .now) >= .milliseconds(300))
+        #expect(server.received.count == 2)
+    }
+
+    @Test func theRateLimitGateOpensOnTime() {
+        let gate = RateLimitGate(), start = ContinuousClock.now
+        #expect(gate.remaining(now: start) == nil)
+        gate.hold(for: 60, now: start)
+        gate.hold(for: 5, now: start)
+        #expect(gate.remaining(now: start) == 60, "una espera corta no acorta la larga")
+        #expect(gate.remaining(now: start + .seconds(45)) == 15)
+        #expect(gate.remaining(now: start + .seconds(60)) == nil)
+        gate.hold(for: 1e9, now: start)
+        #expect(gate.remaining(now: start) == RateLimitGate.longestHold)
+    }
+
     @Test func retryAfterAsDate() throws {
         let response = try #require(HTTPURLResponse(url: URL(string: "https://example.com")!, statusCode: 429, httpVersion: nil, headerFields: ["Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"]))
         #expect(MusicAPIClient.retryAfter(response, now: try #require(APIDate.timestamp("2026-10-21T07:27:30Z"))) == 30)

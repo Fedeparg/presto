@@ -57,6 +57,7 @@ public final class MusicAPIClient: Sendable {
     private let baseURL: String
     private let retryPolicy: RetryPolicy
     private let storefrontCache: StorefrontCache
+    private let rateLimit = RateLimitGate()
     /// Sin esto, `send(_:)` no envía nada.
     public let allowsWrites: Bool
 
@@ -178,6 +179,12 @@ public final class MusicAPIClient: Sendable {
                 urlRequest.setValue(token, forHTTPHeaderField: "Music-User-Token")
             }
 
+            // Lo que ha pedido Apple a una petición vale para todas.
+            while let wait = rateLimit.remaining() {
+                guard wait <= retryPolicy.maximumDelay else { throw MusicAPIError.rateLimited(retryAfter: wait) }
+                try await Task.sleep(for: .seconds(wait))
+            }
+
             let data: Data, response: HTTPURLResponse
             do {
                 // Las escrituras se apuntan con su método: en las medidas se distinguen de las lecturas.
@@ -206,11 +213,11 @@ public final class MusicAPIClient: Sendable {
             case 429:
                 let retryAfter = Self.retryAfter(response)
                 let delay = retryAfter ?? retryPolicy.delay(attempt: rateLimitAttempts)
+                rateLimit.hold(for: delay)
                 guard rateLimitAttempts < retryPolicy.rateLimitRetries, delay <= retryPolicy.maximumDelay else {
                     throw MusicAPIError.rateLimited(retryAfter: retryAfter)
                 }
                 rateLimitAttempts += 1
-                try await Task.sleep(for: .seconds(delay))
             case 500..<600 where transientAttempts < transientRetries:
                 try await Task.sleep(for: .seconds(retryPolicy.delay(attempt: transientAttempts)))
                 transientAttempts += 1
