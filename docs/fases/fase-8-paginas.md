@@ -1,6 +1,6 @@
 # Fase 8: canciones, álbum y artista
 
-Rama `trabajo/fase-8-paginas`, desde `fase-8-interfaz` (`376d412`). Cuatro cosas que pidió el usuario tras probar la app: doble clic para reproducir, artista pulsable en el álbum, botón de reproducir en el artista y favoritos. Después se añadieron dos reglas para todo: animaciones y accesibilidad como en el cliente oficial.
+Rama `trabajo/fase-8-paginas`, desde `fase-8-interfaz` (`376d412`). Cuatro mejoras que salieron de usar la app: doble clic para reproducir, artista pulsable en el álbum, botón de reproducir en el artista y favoritos. Después se añadieron dos reglas para todo: animaciones y accesibilidad como en el cliente oficial.
 
 | Commit | Qué |
 | --- | --- |
@@ -24,7 +24,7 @@ Ya existía, pero solo funcionaba si los dos clics llegaban casi a la vez. Con u
 | La lista volvía a pedir el foco con el primer clic | **Sin confirmar.** Quitando solo esa guarda, en segundo plano siguen saliendo 12 de 12. Se deja porque pedir un foco que ya se tiene no sirve de nada |
 | La hora se tomaba al atender el clic, no al darlo | Confirmada en la segunda ronda: con la app atascada entre los dos clics se perdía siempre |
 
-Los tres primeros arreglos juntos pasaron de 0 a 12 de 12, casi siempre: el verificador contó 179 de 180. El que faltaba lo explica la última causa (más abajo).
+Los tres primeros arreglos juntos pasaron de 0 a 12 de 12, casi siempre: la revisión independiente contó 179 de 180. El que faltaba lo explica la última causa (más abajo).
 
 Un clic selecciona en el acto, sin esperar a ver si viene otro. Intro reproduce la seleccionada.
 
@@ -34,11 +34,11 @@ La cola (`Queue/QueuePanel.swift`) sigue usando `SpatialTapGesture(count: 2)`, c
 
 Es un botón con aspecto de texto que se subraya con el ratón encima. Con varios artistas, hay un enlace para cada uno. En uno de la biblioteca, al artista del catálogo si se sabe cuál es y, si no, a sus álbumes guardados. Los recopilatorios se quedan en texto.
 
-En la biblioteca de prueba (780 álbumes) se encuentra el artista en 754: 750 por nombre exacto y 4 contenidos en el nombre. En 26 no.
+En la biblioteca de prueba (unos 800 álbumes) se encuentra el artista en alrededor del 97 %, casi siempre por nombre exacto y alguna vez contenido en el nombre. En el resto no.
 
 ## 3. Reproducir en el artista
 
-Suena lo que Apple da en la relación `default-playable-content`, que es lo que usa su web: casi siempre una emisora `ra.a-<id>` de clase `artistOnly`, es decir, canciones solo de ese artista elegidas por Apple. De 124 artistas, 108 daban una emisora y 16 un álbum. Responde a la duda del usuario: no es la lista de canciones principales, y el orden no se controla.
+Suena lo que Apple da en la relación `default-playable-content`, que es lo que usa su web: casi siempre una emisora `ra.a-<id>` de clase `artistOnly`, es decir, canciones solo de ese artista elegidas por Apple. De 124 artistas, 108 daban una emisora y 16 un álbum. No es la lista de canciones principales, y el orden no se controla.
 
 - Que Música en macOS haga lo mismo es una deducción a partir de su web. No se ha comprobado.
 - La relación no está documentada. Si no llega, suena la emisora del artista (`station`, documentada) y, si tampoco, las canciones más escuchadas que ya trae la página. Solo falta el botón si no hay nada que reproducir.
@@ -96,7 +96,7 @@ El autotest lee el árbol de accesibilidad de la propia app, que es lo que recib
 
 **Tamaño del texto: hoy no hace nada en macOS.** Los textos usan estilos del sistema (`.body`, `.subheadline`…) y las medidas, `@ScaledMetric`; las filas crecen con ellos, todas por igual para que la lista perezosa siga calculando su alto. Pero en macOS 26 `dynamicTypeSize` no cambia ni los estilos ni `@ScaledMetric`: medido con un programa aparte, 100 puntos siguen siendo 100 y el mismo texto mide 73 × 16 en `large`, `xxxLarge` y `accessibility3`. Está preparado por si Apple lo activa. Para ofrecer texto grande hoy haría falta un ajuste propio.
 
-## AppKit que queda en mi pieza
+## AppKit que queda en esta pieza
 
 | Dónde | Qué | Por qué |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Ninguna vista de AppKit. `UIPreview/AccessibilityTree.swift` también usa AppKit
 
 ## Cambios tras la verificación
 
-Segunda ronda, con lo que encontró un verificador independiente y dos decisiones del usuario.
+Segunda ronda, con lo que encontró una revisión independiente y dos decisiones de diseño.
 
 | Commit | Qué |
 | --- | --- |
@@ -135,16 +135,16 @@ Segunda ronda, con lo que encontró un verificador independiente y dos decisione
 | Respuestas de la cuenta ya guardadas por la app, sin pedirlo | No está en ninguna de las 1.824 `library-songs` |
 | Pedirlo con el token de usuario | **Sin comprobar**: el token solo lo consigue la app firmada, y en esta ronda no se podía abrir |
 
-Se deja `ratings`, que funciona con canciones en la cuenta real. Cambiarlo a ciegas podría apagar las estrellas sin dar ningún error. Además, las páginas del catálogo se piden hoy sin token de usuario: para que llegara habría que mandarlo en ellas. Queda por hacer, con la app firmada y solo lectura:
+Se deja `ratings`, que funciona con canciones en una cuenta real. Cambiarlo a ciegas podría apagar las estrellas sin dar ningún error. Además, las páginas del catálogo se piden hoy sin token de usuario: para que llegara habría que mandarlo en ellas. Queda por hacer, con la app firmada y solo lectura:
 
 - `GET /v1/catalog/{tienda}/artists/{id}?extend=inFavorites`, con `Music-User-Token`. Si llega, va en la petición de la página y se quita `ratings/artists`, que no está documentada.
-- `GET /v1/me/library/songs?limit=100&extend=inFavorites`. Si llega, la sincronización traería las 3.031 sin peticiones nuevas. Sustituiría a los tramos de 300, unas 11 peticiones por recorrer la lista entera cada 10 minutos, pero lo marcado en otro dispositivo no se vería hasta releer las canciones.
+- `GET /v1/me/library/songs?limit=100&extend=inFavorites`. Si llega, la sincronización traería las de todas las canciones sin peticiones nuevas. Sustituiría a los tramos de 300, unas 11 peticiones por recorrer la lista entera cada 10 minutos, pero lo marcado en otro dispositivo no se vería hasta releer las canciones.
 
 **Carrera en `FavoriteFeed`.** Lo que hay que pedir se calculaba una vez para varias peticiones seguidas. Marcando algo mientras se esperaba a la primera, la segunda lo preguntaba igual y una respuesta atrasada lo desmarcaba. La prueba nueva fallaba antes del arreglo. También hay pruebas de dos y tres pulsaciones antes de que Apple conteste (202/202, 500/202, 202/500, 500/500 y 500/202/202); esas ya pasaban.
 
 **Botón del artista.** `station` llegó en 124 de 124 artistas del catálogo público, así que la reserva casi siempre será una emisora. La reserva actúa cuando el dato no llega en la página y, desde la tercera ronda, también cuando llega pero no suena. La marca de lo que suena va por canción y el botón la buscaba por el álbum; ahora lo que se pone desde una tarjeta lleva también la marca de la tarjeta (`MediaCard.markID`) mientras dure su cola. Con un álbum que aún no se ha descargado, el botón cambia a pausa cuando llegan sus canciones; la barra sí responde en el acto.
 
-**Varios artistas.** El catálogo los da por separado: de 96 álbumes, 20 tenían varios, y en los 20 estaban todos los nombres en la firma. En la biblioteca, «A y B» es un artista más con el número de catálogo de uno de ellos: 159 de 780 álbumes. Se separa solo si ese artista está también suelto con el mismo número, que pasa en 99. En los otros 60 no se sabe si es un grupo: el enlace anuncia la firma entera.
+**Varios artistas.** El catálogo los da por separado: de 96 álbumes, 20 tenían varios, y en los 20 estaban todos los nombres en la firma. En la biblioteca, «A y B» es un artista más con el número de catálogo de uno de ellos: uno de cada cinco álbumes. Se separa solo si ese artista está también suelto con el mismo número, que pasa en más de la mitad de ellos. En los demás no se sabe si es un grupo: el enlace anuncia la firma entera.
 
 **Duración con palabras.** Es un `FormatStyle` dentro de `Text`, y SwiftUI no lo aplica hasta que alguien lee el valor: 0 veces antes de encender la accesibilidad y 5 al leer 5 filas.
 
@@ -175,7 +175,7 @@ Se deja `ratings`, que funciona con canciones en la cuenta real. Cambiarlo a cie
 }
 ```
 
-**Álbumes sin canciones.** Al añadir a una playlist una canción de fuera, Apple apunta también su álbum, vacío: 2 de 780, los dos con el título del álbum de una canción que solo está en una playlist. No salen en la lista, «Añadido recientemente», el artista, el total, el índice ni el buscador, y se ofrecen para añadir. El filtro está en las consultas de `LibraryStore`, no en la sincronización, que tiene que seguir contando lo que cuenta Apple. Mientras falten canciones por leer salen todos. Cuesta unos 0,3 ms en la lista entera (de 7,8 a 8,2, en depuración). Una canción añadida a una playlist ya no contaba como de la biblioteca hasta que Apple lo dice; ahora hay una prueba.
+**Álbumes sin canciones.** Al añadir a una playlist una canción de fuera, Apple apunta también su álbum, vacío: pasa en muy pocos, siempre con el título del álbum de una canción que solo está en una playlist. No salen en la lista, «Añadido recientemente», el artista, el total, el índice ni el buscador, y se ofrecen para añadir. El filtro está en las consultas de `LibraryStore`, no en la sincronización, que tiene que seguir contando lo que cuenta Apple. Mientras falten canciones por leer salen todos. Cuesta unos 0,3 ms en la lista entera (de 7,8 a 8,2, en depuración). Una canción añadida a una playlist ya no contaba como de la biblioteca hasta que Apple lo dice; ahora hay una prueba.
 
 ## Tercera ronda
 
@@ -198,7 +198,7 @@ De la primera ronda:
   - En la primera, 3 fallos del reproductor por la prueba: contaba las barritas a los 60 ms, cuando las de la fila anterior aún se están fundiendo. Ahora exige que la marca nueva esté ya y que después quede solo esa. En la segunda pasada, bien.
   - Uno distinto en cada pasada, los dos de las letras: «en pausa no se repinta nada» (la primera) y «con la letra a la vista» (la segunda; cambió la canción durante los 20 s que mide). Cada uno pasa en la otra pasada y con las letras solas. Parecen de la carga; la causa no está demostrada. Hay que repetirlo con el Mac tranquilo.
   - Con la app detrás no se prueban atajos ni barra lateral.
-- App real con la cuenta, solo lectura: el botón del artista aparece y la página de Canciones pinta su estrella. De las 100 primeras, 99 se preguntaron por el catálogo y 1 por la biblioteca, porque no está en el catálogo; volvieron 3 favoritas en 299 ms y se guardaron. La estrella de un artista favorito no se ha visto con la cuenta real.
+- App real con la cuenta, solo lectura: el botón del artista aparece y la página de Canciones pinta su estrella. Las primeras se preguntaron casi todas por el catálogo, y por la biblioteca la que no está en él; las favoritas volvieron en unos 300 ms y se guardaron. La estrella de un artista favorito no se ha visto con una cuenta real.
 
 Nuevas: `DoubleTapTests`, `FavoriteMarksTests`, `TrackAccessibilityTests`, `FavoriteFeedTests` y casos en `ArtistHeaderTests`, `DisplayMapperTests`, `LibraryPagesTests`, `LivePagePlaybackTests`, `LibraryWriteTests` y `PageRequestTests`.
 
@@ -219,7 +219,7 @@ Con el Mac tranquilo, comparando `376d412` con esta rama.
 | Cambio | Riesgo | Cómo medirlo |
 | --- | --- | --- |
 | La fila tiene más vistas: estrella, animaciones y accesibilidad | Tiempo por fotograma al desplazar 3.000 canciones | Autotest de UIPreview, «lista de 3000»: mediana, p95 y máximo |
-| Lo mismo, dato suelto | En igualdad de condiciones no se ve que empeore: el verificador midió 5,0–5,5 ms de mediana tanto en la base como en la rama, en depuración | Igual, en Release las dos |
+| Lo mismo, dato suelto | En igualdad de condiciones no se ve que empeore: la revisión midió 5,0–5,5 ms de mediana tanto en la base como en la rama, en depuración | Igual, en Release las dos |
 | `FavoriteMarks` y el registro de filas de `FavoriteFeed` | Memoria con toda la lista recorrida | Memoria del autotest antes y después de recorrerla |
 | `loadFavorite` por fila que aparece | Hilo principal; el primero de cada tramo pide las filas de la página | `Metrics`, y una lista de 3.000 en frío |
 | Petición de favoritos por tramo | Red y escritura en la base de datos | Intervalo `favorites.fetch` |

@@ -14,7 +14,7 @@ Imprime en la última línea la ruta de la app. Ábrela siempre con `open`, nunc
 open build/Build/Products/Release/Presto.app
 ```
 
-`Scripts/build.sh` firma con el certificado local «Presto Local Development» si existe `Scripts/local-signing.env` (no está en git: hay que copiarlo a cada copia de trabajo nueva).
+`Scripts/build.sh` firma con el certificado local «Presto Local Development» si existe `Scripts/local-signing.env` (no está en git). Cómo crearlo, en [COMPILAR.md](COMPILAR.md).
 
 ## Pruebas
 
@@ -84,7 +84,7 @@ Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app det
 
 ## Ramas
 
-Ninguna está borrada ni subida a GitHub. `main` es la suma de todas las fases, unidas con commits de fusión para que se vea de dónde viene cada cosa.
+Cada fase se hizo en su rama. `main` es la suma de todas las fases, unidas con commits de fusión para que se vea de dónde viene cada cosa.
 
 | Rama | Qué hay |
 | --- | --- |
@@ -96,7 +96,7 @@ Ninguna está borrada ni subida a GitHub. `main` es la suma de todas las fases, 
 | `fase-5-letras` | Letras y edición de la biblioteca |
 | `fase-6-rendimiento` | Preparar con el ratón encima, avisos de memoria, muestreador |
 | `experimento/fase-6-paginas-vivas` | Experimento descartado, con sus cifras |
-| `trabajo/…` | El trabajo de cada agente antes de fusionarlo en su fase |
+| `trabajo/…` | Cada pieza antes de fusionarse en su fase |
 
 Para ver qué aportó una fase: `git log --oneline --first-parent main` y, de cada fusión, `git log <fusión>^1..<fusión>^2`.
 

@@ -2,7 +2,7 @@
 
 Rama `trabajo/fase-8-auditoria`, sobre `fase-8-interfaz`. Equipo: macOS 27.3.1, Xcode 27.3; la app pide macOS 26 como mínimo.
 
-**La regla.** SwiftUI es la base única de la interfaz. AppKit solo entra donde SwiftUI no tiene equivalente, como excepción contada y con su motivo; nunca como alternativa de rendimiento pieza a pieza. Si una pantalla no cumple su tope con SwiftUI, se documenta con su medida y decide el usuario.
+**La regla.** SwiftUI es la base única de la interfaz. AppKit solo entra donde SwiftUI no tiene equivalente, como excepción contada y con su motivo; nunca como alternativa de rendimiento pieza a pieza. Si una pantalla no cumple su tope con SwiftUI, se documenta con su medida y se decide aparte.
 
 **Cómo leer este documento.** Cada afirmación lleva su origen cuando no es evidente:
 
@@ -70,7 +70,7 @@ Rutas dentro de `Packages/PrestoKit/Sources/`.
 | Cambio de página con `.id` e historial propio | `RootView.swift:54`, `Navigation/NavigationModel.swift` | `NavigationStack` con `NavigationPath` | **Sí en parte**: se mantiene el contenido de las páginas cercanas para volver en menos de 50 ms. No hay medida de `NavigationStack` |
 | Tamaños de letra fijos | 62 usos en toda la interfaz | Estilos de texto: 22 `.title`, 15 `.title3`, 13 `.body`, 12 `.callout`, 11 `.subheadline`, 10 `.caption` ([HIG, tipografía](https://developer.apple.com/design/human-interface-guidelines/typography)) | No. Casi todos conservan los puntos. Cambian tres: el campo de búsqueda y el artista a pantalla completa, de 14 a 15, y el aviso de contenido antiguo, de 11,5 a 11 |
 
-**En archivos de otros agentes** (no se tocan aquí; la lista de trabajo está en el apartado 6): `Player/`, `Queue/`, `Navigation/SidebarView.swift`, `TrackRowView`, `CardViews`, `DetailPage`, `ArtistPage` y `Artwork/`.
+**En archivos de otras ramas** (no se tocan aquí; la lista de trabajo está en el apartado 6): `Player/`, `Queue/`, `Navigation/SidebarView.swift`, `TrackRowView`, `CardViews`, `DetailPage`, `ArtistPage` y `Artwork/`.
 
 ### 1.3 Dependencias de terceros
 
@@ -151,7 +151,7 @@ En Novedades, la primera estantería no tiene título y deja un hueco de unos 50
 
 ## 5. Lista priorizada de cambios
 
-### Ya en marcha por otros agentes
+### Ya en marcha en otras ramas
 
 - **(a)** Reproductor siempre visible, icono de «sonando», cristal de la cápsula.
 - **(b)** Doble clic en las filas, artista pulsable en el álbum, reproducir y favorito en el artista, estrella.
@@ -177,9 +177,9 @@ En Novedades, la primera estantería no tiene título y deja un hueco de unos 50
 | 11 | Visibilidad de la ventana | `WindowVisibility.swift` | `scenePhase` | Medio: si no avisa al taparse, sube el consumo | Pequeño | **No**: no avisa al taparse [prueba]. Excepción |
 | 12 | Título de la ventana y volver a la última sección | `RootView.swift` | `navigationTitle`, `SceneStorage` | Bajo; arranque con `measure.sh` | Pequeño | Título, **hecho**. Volver a la última sección, pendiente |
 | 13 | Posición a pantalla completa | `LyricsFullScreen.swift` | `Slider` | Bajo: un repintado por segundo | Pequeño | **Hecho**, a medir |
-| 14 | Tabla de Canciones | `PageView.swift` | `Table` | **Alto**: 3.000 filas; desplazamiento y memoria | Grande | Tras la fusión: comparte la fila con `TrackRowView`, que es de otro agente |
+| 14 | Tabla de Canciones | `PageView.swift` | `Table` | **Alto**: 3.000 filas; desplazamiento y memoria | Grande | Tras la fusión: comparte la fila con `TrackRowView`, que es de otra rama |
 | 15 | Arrastrar canciones a playlists | Filas y barra lateral | `draggable`, `dropDestination` | Bajo | Medio | Tras la fusión |
-| 16 | Ventana de Ajustes | `PrestoScene.swift` | `Settings` | Nulo | Pequeño | Decide el usuario su contenido |
+| 16 | Ventana de Ajustes | `PrestoScene.swift` | `Settings` | Nulo | Pequeño | Por decidir su contenido |
 | — | Historial y cambio de página | `NavigationModel.swift`, `RootView.swift` | `NavigationStack` | Alto: tope de 50 ms al volver | Grande | Dejar propio: no es AppKit y mantiene las páginas cercanas; falta medir la alternativa |
 | — | Esqueleto de carga | `PageSkeletonView.swift` | `.redacted` | — | — | Dejar propio: `.redacted` necesita crear las vistas reales con datos falsos |
 | — | Degradado de la letra | `LyricsFullScreen.swift` | `MeshGradient` | 22 MB más (fase 5) | — | Dejar el degradado lineal, que también es de SwiftUI |
@@ -188,7 +188,7 @@ En Novedades, la primera estantería no tiene título y deja un hueco de unos 50
 
 ## 6. Qué migrar después de la fusión
 
-Archivos que ahora tienen otros agentes:
+Archivos que se estaban cambiando en otras ramas:
 
 | Archivo | Qué migrar | Referencia para medirlo |
 | --- | --- | --- |
@@ -202,7 +202,7 @@ Archivos que ahora tienen otros agentes:
 | `Pages/DetailPage.swift` | Reproducir y Aleatorio con `.glassProminent` y `.glass`, o `.borderedProminent`; color de fondo sin `nsColor` | Abrir un álbum |
 | `Pages/ArtistPage.swift` | `backgroundExtensionEffect()`; color de fondo sin `nsColor` | Memoria y abrir un artista |
 | `Artwork/` | `CGImage` en lugar de `NSImage`; color de fondo; después, `LyricsFullScreen.swift:74` | Memoria y desplazamiento |
-| `Lyrics/LyricsColumn.swift` | Relleno progresivo de cada sílaba con `TextRenderer`. **Lo hace el coordinador al integrar**; hoy cada sílaba se enciende entera |
+| `Lyrics/LyricsColumn.swift` | Relleno progresivo de cada sílaba con `TextRenderer`. **Se hace al integrar**; hoy cada sílaba se enciende entera |
 
 Al fusionar, `RootView.swift` chocará con quien haya tocado el reproductor: la barra es ahora un `.overlay` de toda la ventana, por encima de la columna lateral (apartado 14), y los paneles ya no están en `PlayerOverlay`. Lo que falta para el tamaño del texto está en el 11.
 
@@ -225,7 +225,7 @@ Al fusionar, `RootView.swift` chocará con quien haya tocado el reproductor: la 
 | Accesibilidad | `794bbca` | Pruebas de la lógica. **Sin oír VoiceOver** |
 | Tamaño del texto | `4979c85` | Pruebas, autoprueba (mide el título de la página y usa las órdenes del menú) y capturas al 100, 150 y 200 % |
 
-Los mensajes de seis de estos commits acaban en «MEDIDA:P1» a «MEDIDA:P6». Era un hueco para cifras que no se han tomado: no significa nada. Cinco ya estaban en GitHub, así que no se ha reescrito la historia.
+Los mensajes de seis de estos commits acaban en «MEDIDA:P1» a «MEDIDA:P6». Era un hueco para cifras que no se han tomado: no significa nada.
 
 **Cómo deshacer una pieza:** `git revert <commit>`. Las animaciones y la accesibilidad tocan archivos de los commits anteriores: para deshacer una pieza antigua puede hacer falta revertir antes esas dos.
 
@@ -240,7 +240,7 @@ Los mensajes de seis de estos commits acaban en «MEDIDA:P1» a «MEDIDA:P6». E
 | `NSApp.currentEvent` en `TextSizeAlternateKey` | Saber si ⌘= se ha pulsado con Mayúsculas: en el teclado español ⇧⌘0 es «Tamaño real» y también escribe «=» (apartado 11) | No es una cuestión de rendimiento |
 | `WindowSnapshot` | Capturar una ventana con el cristal del sistema | Herramienta de pruebas |
 | `NSImage` en carátulas y en el fondo de la letra | Es lo que entrega Nuke | Hasta migrar `Artwork/` (apartado 6) |
-| `EqualizerIcon`, `PlayerKeyGuard` y tres `Color(nsColor:)` | Están en archivos de otros agentes | Hasta la fusión (apartado 6) |
+| `EqualizerIcon`, `PlayerKeyGuard` y tres `Color(nsColor:)` | Están en archivos de otras ramas | Hasta la fusión (apartado 6) |
 
 ---
 
@@ -352,7 +352,7 @@ Los botones con borde o de cristal del sistema ignoran una fuente puesta desde f
 
 Los esqueletos usan el mismo factor, pero no se han mirado en capturas al 200 %.
 
-**Lo que falta tras la fusión.** Son archivos de otros agentes y hoy siguen al 100 %. Se hace con las tres piezas de arriba, pero **no es mecánico**: algunos estilos no miden lo mismo que el tamaño fijo que sustituyen (24 → `.title` da 22; 14 → `.body`, 13; 9 → `.caption2`, 10). Hay que mirar cada pantalla después:
+**Lo que falta tras la fusión.** Son archivos de otras ramas y hoy siguen al 100 %. Se hace con las tres piezas de arriba, pero **no es mecánico**: algunos estilos no miden lo mismo que el tamaño fijo que sustituyen (24 → `.title` da 22; 14 → `.body`, 13; 9 → `.caption2`, 10). Hay que mirar cada pantalla después:
 
 | Archivo | Fuentes | Medidas a `@TextScaled` | Líneas |
 | --- | --- | --- | --- |
@@ -485,7 +485,7 @@ La distribución estadounidense no se ha probado con la app, porque para eso hay
 
 ---
 
-## 12. Decisiones para el usuario
+## 12. Decisiones abiertas
 
 | Decisión | Opciones | Recomendación |
 | --- | --- | --- |
@@ -532,7 +532,7 @@ Una revisión independiente encontró los fallos de esta lista. Todo se ha compr
 
 **Correcciones a este documento:** la página anterior no vivía un cuarto de segundo sino medio, y ahora desaparece al momento; los estilos de texto sí cambian tres tamaños (1.2); `.searchable` no quita el teclado, lo que pesa es dónde pone el campo y el ámbito (15); y ⌃⌘U es de Música (11).
 
-**Archivos tocados fuera del encargo inicial**, para tenerlo en cuenta al fusionar: `Navigation/RootModel.swift` (ya en la primera ronda, sin decirlo), `DisplayModels.swift` (`PageSource.reload`), `AppCore/Pages/RouteLoader.swift` y `LivePageSource.swift`, `AppCore/Library/LibraryRouteLoader.swift` y `Player/PlayerCommands.swift` (solo para que ⇧⌘↑ y ⇧⌘↓ también lleguen a los campos de texto).
+**Archivos tocados fuera del alcance inicial**, para tenerlo en cuenta al fusionar: `Navigation/RootModel.swift` (ya en la primera ronda, sin decirlo), `DisplayModels.swift` (`PageSource.reload`), `AppCore/Pages/RouteLoader.swift` y `LivePageSource.swift`, `AppCore/Library/LibraryRouteLoader.swift` y `Player/PlayerCommands.swift` (solo para que ⇧⌘↑ y ⇧⌘↓ también lleguen a los campos de texto).
 
 ### Segunda verificación
 

@@ -1,12 +1,12 @@
 # El motor de reproducción: perfilado, flags y alternativas
 
-Documento de referencia sobre cómo suena una canción en Presto, dónde se va el tiempo, qué interruptores tiene el motor de Apple y qué otros motores podríamos usar. Fecha de las mediciones: 29-12-2026, en un M1 Pro con macOS 27.3 y 17 ms de ping a los servidores de Apple.
+Documento de referencia sobre cómo suena una canción en Presto, dónde se va el tiempo, qué interruptores tiene el motor de Apple y qué otros motores se podrían usar. Fecha de las mediciones: 29-12-2026, en un M1 Pro con macOS 27.3 y 17 ms de ping a los servidores de Apple.
 
-Los experimentos están en `../spikes/runner/exp/` y sus registros en `../spikes/runner/logs/`.
+Los experimentos están en `../spikes/runner/exp/`. Sus registros no se guardan en el repositorio.
 
 ## Cómo leer los tiempos
 
-«Hasta que suena» es el tiempo desde la orden hasta que **el reloj del audio avanza**. Es la medida más conservadora que tengo: el sistema avisa de «reproduciendo» bastante antes (31–41 ms con una canción preparada), pero no puedo comprobar desde aquí en cuál de los dos momentos sale sonido por los altavoces. El sonido real empieza en algún punto entre ambos.
+«Hasta que suena» es el tiempo desde la orden hasta que **el reloj del audio avanza**. Es la medida más conservadora: el sistema avisa de «reproduciendo» bastante antes (31–41 ms con una canción preparada), pero no se ha comprobado en cuál de los dos momentos sale sonido por los altavoces. El sonido real empieza en algún punto entre ambos.
 
 ## 1. Qué pasa al pulsar reproducir
 
@@ -46,7 +46,7 @@ El suelo de 0,26 s aparece hasta al reanudar una pausa, así que es del reproduc
 
 ## 3. Flags del motor de Apple (MusicKit JS 3.2646)
 
-No hay que construir nada: son interruptores que ya están en el código de Apple. Columna «Fuente»: **probado** significa que lo ejecuté y medí; **leído** significa que sale de leer el código minificado y no está comprobado.
+No hay que construir nada: son interruptores que ya están en el código de Apple. Columna «Fuente»: **probado** significa que se ha ejecutado y medido; **leído** significa que sale de leer el código minificado y no está comprobado.
 
 ### Flags en `localStorage` (valor `"1"`, puestos antes de cargar el motor)
 
@@ -78,7 +78,7 @@ No hay que construir nada: son interruptores que ya están en el código de Appl
 
 | Feature | Por defecto | Qué hace | Fuente |
 | --- | --- | --- | --- |
-| `seamless-audio-transitions` | Activo | Transiciones sin corte. Solo actúa con MSE, así que en WebKit no hace nada: medí 0,68 s de silencio entre pistas | Leído + medido el silencio |
+| `seamless-audio-transitions` | Activo | Transiciones sin corte. Solo actúa con MSE, así que en WebKit no hace nada: 0,68 s de silencio entre pistas | Leído + medido el silencio |
 | `enhanced-hls` | Inactivo | Sin uso visible en el código | Leído |
 | `bookmarking` | Inactivo | Recordar la posición | Leído |
 | `broadcast-radio` | Inactivo | Solo afecta a emisoras Shoutcast, no a Apple Music 1 | Leído |
@@ -123,11 +123,11 @@ Un `<audio>` nuestro por canción. Pedimos nosotros el permiso y la licencia a l
 - **A favor:** 0,27–0,32 s con la canción preparada, el mejor resultado medido. Preparar no envía avisos de reproducción. Sin segundo motor. Control total: se puede preparar la siguiente de la cola y la que está bajo el ratón.
 - **En contra:**
   - Hay que escribir y mantener lo que hoy hace Apple: licencias y su renovación, errores, calidades.
-  - **Hay que enviar nosotros los avisos de reproducción.** Sin ellos no se actualiza tu historial ni cuentan las escuchas para los artistas. No está investigado cómo; no daría este motor por bueno sin resolverlo.
+  - **Hay que enviar nosotros los avisos de reproducción.** Sin ellos no se actualiza el historial ni cuentan las escuchas para los artistas. No está investigado cómo, y sin resolverlo este motor no vale.
   - Llama directamente a los servicios de reproducción de la web de Apple. Si Apple los cambia, se rompe hasta que lo arreglemos. Mitigación: dejar A como respaldo.
   - Sin preparar, un clic tarda lo mismo que A (0,82 s).
   - El silencio entre pistas fue de 304 ms arrancando la siguiente al acabar la anterior. Arrancarla unos 0,28 s antes del final está sin probar.
-  - Solo probado con canciones del catálogo. Sin probar: canciones subidas a tu biblioteca, vídeos, contenido restringido.
+  - Solo probado con canciones del catálogo. Sin probar: canciones subidas a la biblioteca, vídeos, contenido restringido.
 - **Memoria:** 134–137 MB con cuatro canciones cargadas a la vez y 97 MB tras liberarlas, lo que da unos 10–13 MB por canción cargada. La configuración real (una sonando y una preparada) no está medida tal cual; por esa cuenta rondaría los 110 MB.
 
 ### D. Reproductor propio troceando el audio (MSE)
@@ -140,11 +140,11 @@ Descargar los trozos y dárselos al navegador por JavaScript, como hace la radio
 
 ### E. Chromium (Electron o CEF) con Widevine
 
-Lo que usan Sidra y Cider.
+Es la arquitectura de Sidra y Cider.
 
-- **Sin medir.** No he comparado su tiempo de arranque de canción con el de WebKit.
+- **Sin medir.** No se ha comparado su tiempo de arranque de canción con el de WebKit.
 - **Lo que sí se sabe:** las dos esperas de servidor (permiso y licencia, unos 500 ms) son las mismas con cualquier motor. Chromium solo podría ganar en la apertura del audio y en el arranque del reproductor, que juntos suman 0,2–0,5 s en WebKit.
-- **En contra:** Sidra ocupa 273 MB en disco. La memoria de un Electron en reposo no la he medido aquí, pero es incompatible con el tope de 150 MB. Widevine exige que Google o un tercero firme la app.
+- **En contra:** hay que incluir un Chromium entero en la app. Su memoria no se ha medido. Widevine exige que Google o un tercero firme la app.
 - **Cuándo valdría la pena medirlo:** si C y D no llegan al objetivo.
 
 ### F. MusicKit nativo de Apple (framework de Swift)
@@ -178,30 +178,30 @@ Preparar sin reproducir tarda 0,7–1,1 s en segundo plano.
   - Es el reproductor oficial del sistema: no hay que escribir licencias ni renovaciones.
   - Sin WebView para las canciones.
 - **En contra:**
-  - **Memoria:** el audio lo hace un proceso del sistema, `RemotePlayerService`, con 70–82 MB. La app se quedó en 19 MB usando solo el reproductor, y subió a 53 MB en cuanto usé las peticiones de datos del framework (`MusicDataRequest`, catálogo o biblioteca local). Total: 96 MB evitando esas peticiones, 123–135 MB usándolas. Hay que pedir los datos con nuestro propio cliente.
+  - **Memoria:** el audio lo hace un proceso del sistema, `RemotePlayerService`, con 70–82 MB. La app se quedó en 19 MB usando solo el reproductor, y subió a 53 MB al usar las peticiones de datos del framework (`MusicDataRequest`, catálogo o biblioteca local). Total: 96 MB evitando esas peticiones, 123–135 MB usándolas. Hay que pedir los datos con un cliente propio.
   - **Volumen propio solo por una función interna:** `ApplicationMusicPlayer` no tiene propiedad de volumen en macOS. El reproductor que hay debajo (`MPMusicPlayerApplicationController`) sí tiene `setRelativeVolume:`, que no figura en las cabeceras públicas de macOS. Probado: al ponerlo al 10 %, el proceso de audio registró el volumen del reproductor a 0,10 y el volumen del sistema no cambió. Funciona, pero Apple puede retirarlo sin avisar; si ocurre, la app sonaría al volumen del sistema.
   - **Una sola cola:** solo se prepara lo que está en la cola. Insertar una canción como siguiente es instantáneo (1 ms) y no interrumpe la actual, y saltar a ella tarda 0,18 s. Eso cubre «la siguiente» y «la del ratón», pero de una en una.
   - La búsqueda de catálogo del framework falla con este token (no envía la cabecera `Origin`). No importa: usamos nuestro cliente de API, que sí funciona.
   - Pide un permiso del sistema la primera vez, y con firma local lo vuelve a pedir en cada compilación nueva (comprobado).
   - Sigue apoyándose en el token de la web, con el mismo punto gris que el resto.
 - **Comprobado después:**
-  - **Avisos de reproducción: sí.** Tras 41 s de una canción que estaba en el puesto 10 de tu historial, subió al puesto 1 en menos de 20 s. Las canciones de las pruebas anteriores, de unos 3 s cada una, también aparecían en el historial.
+  - **Avisos de reproducción: sí.** Tras 41 s, una canción sube al primer puesto del historial en menos de 20 s. Las que suenan unos 3 s también entran.
   - **Calidad: AAC estéreo, 44,1 kHz, unos 256–276 kbps**, según el registro del proceso de audio. Es la misma calidad que la vía web. No reprodujo sin pérdida aunque Music.app lo tenga configurado.
   - **Canción entera:** saltó al segundo 75 de una canción de 202 s y siguió avanzando a velocidad normal. No es una muestra de 30 s.
 - **Comprobado a medias:**
-  - **Fin de pista:** al acabar una canción pasó sola a la siguiente; el reloj se detuvo como mucho 332 ms en el cambio. No sé cuánto de eso es silencio real.
-  - **Radio en directo:** el reproductor pasó a «reproduciendo» con Apple Music 1 a los 2,0 s y sin el fallo del primer intento de la vía web. No lo verifiqué con el reloj del audio.
+  - **Fin de pista:** al acabar una canción pasó sola a la siguiente; el reloj se detuvo como mucho 332 ms en el cambio. No se sabe cuánto de eso es silencio real.
+  - **Radio en directo:** el reproductor pasó a «reproduciendo» con Apple Music 1 a los 2,0 s y sin el fallo del primer intento de la vía web. No está verificado con el reloj del audio.
   - **Opción interna `prioritizeStartupOverQuality`:** existe y se deja activar. En tres clics válidos no cambió nada apreciable (1,01 s sin ella, 0,85 s con ella, 0,85 s sin ella). Prueba demasiado corta para concluir.
 - **Sin comprobar:**
-  - Emisoras personales, canciones subidas a tu biblioteca y vídeos.
+  - Emisoras personales, canciones subidas a la biblioteca y vídeos.
   - Si una firma estable evita que el permiso se pida en cada compilación.
   - Comportamiento en macOS 26.
 
-**Aviso sobre las pruebas:** cualquier canción que suene, aunque sean 3 s, entra en el historial de la cuenta. Las pruebas deben usar canciones que ya estén en el historial del usuario, no listas de éxitos.
+**Aviso sobre las pruebas:** cualquier canción que suene, aunque sean 3 s, entra en el historial de la cuenta. Las pruebas deben usar canciones que ya estén en el historial.
 
 ### G. Controlar Music.app por debajo
 
-Descartado: obliga a tener abierta la app que queremos sustituir, con sus 606 MB.
+Descartado: obliga a tener abierta otra app, y su memoria se suma a la de Presto.
 
 ## 5. Recomendación
 

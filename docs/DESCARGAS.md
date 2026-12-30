@@ -37,10 +37,10 @@ se habla de unos 30 días; al reconectar vuelven a sonar sin bajarlas otra vez.
 | Reproducir ese contenido sin red con `ApplicationMusicPlayer` | **Por probar.** |
 | `MPMediaItem`, `MPMediaQuery`, `MPMusicPlayerController` | No disponibles en macOS: la vía de iOS no existe en una app nativa de Mac. |
 | `ITLibrary` (`location`, `isCloud`, `isDRMProtected`) | Pública. Sirve para contrastar, no para reproducir. |
-| Orden `download` del diccionario de AppleScript de Música | Por probar. Abre el proceso de Música (606 MB medidos en este proyecto) y pide el permiso de Automatización. Solo acepta pistas que ya estén en la biblioteca. |
+| Orden `download` del diccionario de AppleScript de Música | Por probar. Abre el proceso de Música, con la memoria que eso suma, y pide el permiso de Automatización. Solo acepta pistas que ya estén en la biblioteca. |
 | Caché del sistema de lo recién escuchado | Desconocida. No se puede prometer nada sobre ella. |
 
-## Prueba pendiente (la hace el usuario: hay que cortar la red)
+## Prueba pendiente (a mano: hay que cortar la red)
 
 Decide si Presto puede tener un modo sin conexión **con audio**.
 

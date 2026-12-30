@@ -19,7 +19,7 @@ Se midieron las tres formas de leer la biblioteca, con Música cerrada y solo le
 
 **Decisión: la API web, guardada en SQLite.** Las vías locales son mucho más rápidas, pero no caben en el tope de memoria (la app tiene unos 60 MB para todo) y les faltan identificadores. La lentitud de la API se paga una sola vez, en segundo plano; después todo se lee del disco.
 
-- **Dato curioso de la investigación:** MusicKit local devuelve 5.957 canciones y la API 3.031. Las 2.926 de diferencia no tienen fecha de añadido: están solo dentro de playlists, no en «Canciones».
+- **Dato curioso de la investigación:** MusicKit local devuelve casi el doble de canciones que la API. Las de diferencia no tienen fecha de añadido: están solo dentro de playlists, no en «Canciones».
 - **Cómo deshacerlo:** la sincronización está detrás de un protocolo de red de un solo método y la lectura detrás de `LibraryStore`. Un proceso auxiliar que lea la biblioteca local y se cierre (medido: 0,5–4 s y 41–57 MB mientras vive) podría rellenar las mismas tablas.
 
 ## Decisiones y por qué
@@ -28,7 +28,7 @@ Se midieron las tres formas de leer la biblioteca, con Música cerrada y solo le
 
 Cada título, artista y álbum se guarda también como clave de orden: sin mayúsculas, sin acentos, sin signos, sin el artículo inicial («The Beatles» va en la B, «Los Planetas» en la P), con la ñ detrás de la n y los números por su valor.
 
-- **Por qué:** ordenar pasa a ser recorrer un índice de SQLite, sin comparar textos al leer. Las 3.031 canciones ordenadas salen en 6 ms.
+- **Por qué:** ordenar pasa a ser recorrer un índice de SQLite, sin comparar textos al leer. Unas 3.000 canciones ordenadas salen en 6 ms.
 
 ### Búsqueda con el índice de texto de SQLite (FTS5)
 
@@ -39,7 +39,7 @@ Cuatro índices (canciones, álbumes, artistas, playlists), por prefijo, sin dis
 
 ### Carátulas compartidas
 
-Las 3.031 canciones usan unas 800 carátulas distintas; se guardan una vez en su tabla.
+Unas 3.000 canciones usan unas 800 carátulas distintas; se guardan una vez en su tabla.
 
 ### Sincronización
 
@@ -52,14 +52,14 @@ Las 3.031 canciones usan unas 800 carátulas distintas; se guardan una vez en su
 
 ## Mediciones
 
-Release, fichero real en disco, biblioteca inventada del tamaño de la real (3.031 canciones, 780 álbumes, 426 artistas, 30 playlists con 6.715 pistas):
+Release, fichero real en disco, biblioteca inventada del tamaño de la real (unas 3.000 canciones, 800 álbumes, 400 artistas y varias decenas de playlists con miles de pistas):
 
 | Lectura | Mediana | Antes (decodificar la respuesta guardada) |
 | --- | --- | --- |
 | Primeras 100 canciones | 0,30 ms | |
-| Las 3.031 canciones por título | 6,4 ms | 65 ms |
-| 780 álbumes | 2,5 ms | 32–34 ms |
-| 426 artistas | 0,25 ms | 93–112 ms |
+| Las canciones (unas 3.000) por título | 6,4 ms | 65 ms |
+| Los álbumes (unos 800) | 2,5 ms | 32–34 ms |
+| Los artistas (unos 400) | 0,25 ms | 93–112 ms |
 | Pistas de un álbum | 0,02 ms | 1,5–2,5 ms |
 | Playlist de 500 canciones | 1,7 ms | |
 | Barra lateral | 0,14 ms | |
@@ -70,11 +70,11 @@ Release, fichero real en disco, biblioteca inventada del tamaño de la real (3.0
 | Guardar una página de 100 canciones nuevas | 10 ms |
 | Guardar toda la lectura inicial (sin contar la red) | 0,6 s |
 | Fichero de la base de datos | 3,6 MB |
-| Las 3.031 canciones en memoria | 2,4 MB |
+| Las canciones (unas 3.000) en memoria | 2,4 MB |
 
 Con 2,4 MB no compensa leer por ventanas: se pintan las 100 primeras y el resto se lee fuera del hilo principal.
 
-## Dentro de la app y contra la cuenta real
+## Dentro de la app y contra una cuenta real
 
 ### Cómo funciona
 
@@ -91,7 +91,7 @@ Con 2,4 MB no compensa leer por ventanas: se pintan las 100 primeras y el resto 
 | Lectura inicial | 35–37 s, 125 peticiones |
 | Comprobación sin cambios | 2,6–2,9 s, 4 peticiones |
 | Reanudar tras matar la app a mitad | continúa donde iba y acaba con los totales correctos |
-| Contenido leído | 780 álbumes, 3.031 canciones, 426 artistas, 30 playlists, 6.715 pistas de playlist (coincide con el total que da la API) |
+| Contenido leído | Todos los álbumes, canciones, artistas, playlists y pistas de playlist: coincide con el total que da la API |
 
 | Lectura en el hilo principal al abrir | Caché de respuestas (fase 1) | SQLite |
 | --- | --- | --- |
@@ -109,20 +109,20 @@ Con 2,4 MB no compensa leer por ventanas: se pintan las 100 primeras y el resto 
 | Memoria tras navegar | 45 MB | 44 MB |
 | Memoria tras navegar, con la lectura inicial recién hecha | no aplica | 45 MB |
 
-**La lectura ya no es el problema.** Leer cuesta de 2 a 8 ms y pintar el resto hasta los 75–90 ms. Bajar «sección ya visitada» de 50 ms es trabajo de pintado (fase 6), no de datos. La diferencia en «abrir un álbum» entra en el ruido de esta noche (mínimo 31 ms, máximo 96 en las tandas del agente).
+**La lectura ya no es el problema.** Leer cuesta de 2 a 8 ms y pintar el resto hasta los 75–90 ms. Bajar «sección ya visitada» de 50 ms es trabajo de pintado (fase 6), no de datos. La diferencia en «abrir un álbum» entra en el ruido de la medición (mínimo 31 ms, máximo 96).
 
 ### Lo que la API real no hacía como se suponía
 
 - **Artistas:** `include=catalog` arrastraba todos sus álbumes. Con `omit[resource:artists]=relationships` la petición baja de 282 KB y 955 ms a 71 KB y 421 ms.
 - **Playlists:** quién las firma solo viene del catálogo; se pide junto con las pistas.
-- **Álbumes:** las reseñas (150 de 780) y algunas fechas también vienen solo del catálogo.
-- **Canciones de playlist que no están en la biblioteca:** llevan `a.` más su número de catálogo (3.319 de las 6.173 canciones distintas de las playlists), con `isLibrary` puesto en sus parámetros de reproducción. Comprobado con una consulta de formas y recuentos sobre una base recién sincronizada. El reproductor las habría pedido al catálogo como `a.123`, que no existe: ahora `PlayableMapper` las pide por su número (el camino ya probado de las canciones de catálogo) y la fila se sigue marcando como «sonando». **Sin probar con sonido real:** reproducir una de esas canciones cambiaría el historial de escucha.
+- **Álbumes:** las reseñas (las tiene uno de cada cinco) y algunas fechas también vienen solo del catálogo.
+- **Canciones de playlist que no están en la biblioteca:** llevan `a.` más su número de catálogo (más de la mitad de las canciones distintas de las playlists), con `isLibrary` puesto en sus parámetros de reproducción. Comprobado con una consulta de formas y recuentos sobre una base recién sincronizada. El reproductor las habría pedido al catálogo como `a.123`, que no existe: ahora `PlayableMapper` las pide por su número (el camino ya probado de las canciones de catálogo) y la fila se sigue marcando como «sonando». **Sin probar con sonido real:** reproducir una de esas canciones cambiaría el historial de escucha.
 
 ### Cambios visibles frente a la fase 1
 
-- **Orden alfabético:** la API no ignora «The» y SQLite sí. Afecta a 51 álbumes, 129 canciones y 16 artistas. Es la decisión tomada arriba, pero la lista se reordena una vez, al pasar de API a SQLite en el primer arranque. **Pendiente de que lo valide el usuario.**
+- **Orden alfabético:** la API no ignora «The» y SQLite sí. Afecta a varias decenas de álbumes, más de cien canciones y algunos artistas. Es la decisión tomada arriba, pero la lista se reordena una vez, al pasar de API a SQLite en el primer arranque.
 - **Álbumes:** ahora salen la marca «E» y el fondo teñido.
-- **Dos álbumes** no tienen canciones bajo su identificador y siguen saliendo de la API.
+- **Algún álbum** no tiene canciones bajo su identificador y sigue saliendo de la API.
 
 ### Cómo deshacerlo
 
@@ -136,12 +136,12 @@ Con la integración en la app son 322 en la rama: 82 en `AppCore`, 45 en `Librar
 
 ## Sin comprobar
 
-Todo lo siguiente tiene pruebas con el Apple Music de mentira, pero no se ha visto contra la cuenta real:
+Todo lo siguiente tiene pruebas con el Apple Music de mentira, pero no se ha visto contra una cuenta real:
 
-- Altas, bajas y playlists editadas: exigen modificar la biblioteca, y eso necesita permiso del usuario.
+- Altas, bajas y playlists editadas: exigen modificar una biblioteca real. Se hizo después: [fase-5-letras.md](fase-5-letras.md).
 - Que la fecha de modificación de una playlist cambie al editar sus canciones (de eso depende detectarlas en segundo plano).
 - Cambio de cuenta. Además, si una cuenta no tiene emisora personal, el cambio no se detectaría.
-- Carpetas de playlists y playlists vacías (la cuenta no tiene).
+- Carpetas de playlists y playlists vacías.
 - Arranque sin red con la app real.
 - Salida normal de la app a mitad de la lectura inicial (solo se probó matándola).
 - El orden de la barra lateral coincide con el de la API; no se ha comparado con Música.
