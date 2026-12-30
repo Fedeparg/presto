@@ -144,8 +144,7 @@ private struct PlayingSong: View {
         }
     }
 
-    /// Parte de la canción bajo el ratón mientras se arrastra.
-    @State private var dragged: Double?
+    @State private var scrub = PlaybackScrub()
     @State private var isHoveringLine = false
 
     var body: some View {
@@ -157,8 +156,8 @@ private struct PlayingSong: View {
             VStack(alignment: .leading, spacing: 1) {
                 if let song {
                     Text(verbatim: song.title).font(.system(size: 12, weight: .semibold))
-                    if song.clock.duration != nil, dragged != nil || isHoveringLine {
-                        PlaybackTimes(clock: song.clock, dragged: dragged, isVisible: root.isWindowVisible)
+                    if song.clock.duration != nil, scrub.dragged != nil || isHoveringLine {
+                        PlaybackTimes(clock: song.clock, dragged: scrub.dragged, isVisible: root.isWindowVisible)
                     } else {
                         Text(verbatim: song.subtitle).font(.system(size: 12))
                     }
@@ -173,35 +172,14 @@ private struct PlayingSong: View {
         .frame(maxHeight: .infinity)
         .overlay(alignment: .bottom) {
             if let song, !song.isLive {
-                let clock = song.clock
-                let canSeek = player.actions.seek != nil && clock.duration != nil
-                PlaybackLine(clock: clock, dragged: dragged, isThick: canSeek && (isHoveringLine || dragged != nil), isVisible: root.isWindowVisible && !root.isLyricsFullScreen)
-                    .overlay { if canSeek { scrubber } }
+                PlaybackSlider(player: player, clock: song.clock, scrub: $scrub, isHovering: isHoveringLine, isVisible: root.isWindowVisible && !root.isLyricsFullScreen)
                     .onHover { isHoveringLine = $0 }
-                    .accessibilityElement()
-                    .accessibilityLabel(L10n.playbackPosition.text)
-                    .accessibilityValue(clock.labels(at: .now)?.elapsed ?? "")
-                    .accessibilityAdjustableAction { direction in
-                        guard canSeek else { return }
-                        player.seek(to: clock.progress(at: .now) + (direction == .increment ? 0.05 : -0.05))
+                    .onDisappear {
+                        // La canción se ha acabado con el ratón encima o a medio arrastrar.
+                        isHoveringLine = false
+                        scrub = PlaybackScrub()
                     }
             }
-        }
-    }
-
-    /// Zona que se pulsa o se arrastra. El salto se envía al soltar.
-    private var scrubber: some View {
-        GeometryReader { proxy in
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { dragged = min(max($0.location.x / max(proxy.size.width, 1), 0), 1) }
-                        .onEnded { _ in
-                            if let dragged { player.seek(to: dragged) }
-                            dragged = nil
-                        }
-                )
         }
     }
 }
@@ -259,8 +237,65 @@ struct PlaybackTimes: View {
     }
 }
 
-/// Línea de progreso. Es lo único de la barra que se repinta mientras suena, dos veces por
-/// segundo: en cada una avanza menos de dos píxeles.
+/// Progreso de la canción: el deslizador del sistema, sin tirador hasta que el ratón pasa por
+/// encima. El salto se envía al soltar. Es lo único de la barra que se repinta mientras suena,
+/// dos veces por segundo.
+struct PlaybackSlider: View {
+    let player: PlayerBarModel
+    let clock: PlaybackClock
+    @Binding var scrub: PlaybackScrub
+    let isHovering: Bool
+    let isVisible: Bool
+
+    var body: some View {
+        let canSeek = player.actions.seek != nil && clock.duration != nil
+        TimelineView(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible && scrub.dragged == nil)) { context in
+            let _ = BodyCount.add("PlaybackLine")
+            let progress = scrub.dragged ?? clock.progress(at: max(context.date, clock.date))
+            Slider(value: Binding { progress } set: { seek(scrub.change(to: $0)) }, in: 0...1) {
+                Text(verbatim: L10n.playbackPosition.text)
+            } onEditingChanged: {
+                seek(scrub.editingChanged($0))
+            }
+        }
+        .labelsHidden()
+        .controlSize(.mini)
+        .tint(.primary)
+        .sliderThumbVisibility(canSeek && (isHovering || scrub.dragged != nil) ? .visible : .hidden)
+        .allowsHitTesting(canSeek)
+        .accessibilityValue(clock.labels(at: .now)?.elapsed ?? "")
+    }
+
+    private func seek(_ target: Double?) {
+        if let target { player.seek(to: target) }
+    }
+}
+
+/// Decide cuándo salta la canción mientras se usa el deslizador: una sola vez, al soltar.
+struct PlaybackScrub: Equatable {
+    /// Parte de la canción bajo el ratón mientras se arrastra.
+    private(set) var dragged: Double?
+    private var isEditing = false
+
+    /// El deslizador ha cambiado de valor. Devuelve adónde saltar, si toca ya: un cambio que no es
+    /// de un arrastre (VoiceOver, teclado) no tiene un «soltar» que esperar.
+    mutating func change(to value: Double) -> Double? {
+        guard isEditing else { return value }
+        dragged = value
+        return nil
+    }
+
+    /// Empieza o acaba el arrastre. Devuelve adónde saltar.
+    mutating func editingChanged(_ isEditing: Bool) -> Double? {
+        self.isEditing = isEditing
+        guard !isEditing else { return nil }
+        defer { dragged = nil }
+        return dragged
+    }
+}
+
+/// Línea de progreso de la letra a pantalla completa. Se repinta dos veces por segundo: en
+/// cada una avanza menos de dos píxeles.
 struct PlaybackLine: View {
     let clock: PlaybackClock
     let dragged: Double?

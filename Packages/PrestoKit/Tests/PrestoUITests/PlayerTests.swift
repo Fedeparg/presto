@@ -341,6 +341,30 @@ struct PlayerBarModelTests {
     }
 }
 
+struct PlaybackScrubTests {
+    @Test func draggingJumpsOnceWhenReleased() {
+        var scrub = PlaybackScrub()
+        let steps = [scrub.editingChanged(true), scrub.change(to: 0.3), scrub.change(to: 0.6)]
+        #expect(steps == [nil, nil, nil])
+        #expect(scrub.dragged == 0.6)
+        let target = scrub.editingChanged(false)
+        #expect(target == 0.6)
+        #expect(scrub == PlaybackScrub())
+    }
+
+    @Test func releasingWithoutMovingDoesNotJump() {
+        var scrub = PlaybackScrub()
+        let steps = [scrub.editingChanged(true), scrub.editingChanged(false)]
+        #expect(steps == [nil, nil])
+    }
+
+    @Test func aChangeWithoutDraggingJumpsAtOnce() {
+        var scrub = PlaybackScrub()
+        let target = scrub.change(to: 0.4)
+        #expect(target == 0.4 && scrub.dragged == nil)
+    }
+}
+
 @MainActor
 struct EqualizerTests {
     private func bars(_ motion: EqualizerView.Motion) -> [CALayer] {
