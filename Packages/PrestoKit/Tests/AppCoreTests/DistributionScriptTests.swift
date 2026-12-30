@@ -85,4 +85,35 @@ struct DistributionScriptTests {
         #expect(run.status != 0 && run.build == nil)
         #expect(run.output.contains("brew install xcodegen"), "\(run.output)")
     }
+
+    /// Las líneas de `Makefile` o de `release.sh` que compilan, abren o firman algo que no se puede repartir.
+    private static func unfitToHandOut(in script: String) -> [String] {
+        script.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { line in
+            guard !line.hasPrefix("#") else { return false }
+            // La de desarrollo, o su carpeta.
+            if line.contains("build.sh"), !line.contains("--publica") { return true }
+            if line.contains("build/Build/Products") { return true }
+            // Volver a firmar sin esta opción quita el runtime reforzado.
+            return line.contains("codesign ") && line.contains("--sign ") && !line.contains("--options runtime")
+        }
+    }
+
+    @Test func theScanRecognisesWhatMustNotBeHandedOut() {
+        // Tal como están en `fase-7-publicacion`.
+        for line in ["\t@Scripts/build.sh Release", "\t@open build/Build/Products/Release/Presto.app", "BUILT=$(Scripts/build.sh Release | tail -1)", #"codesign --force --sign - --identifier app.presto.Presto "$APP""#] {
+            #expect(Self.unfitToHandOut(in: line).count == 1, "\(line)")
+        }
+        for line in ["\t@Scripts/build.sh Release --publica", "\t@open build/publica/Build/Products/Release/Presto.app", #"codesign --force --options runtime --sign - "$APP""#, #"codesign --verify --strict "$APP""#, "# Scripts/build.sh Release"] {
+            #expect(Self.unfitToHandOut(in: line).isEmpty, "\(line)")
+        }
+    }
+
+    /// El README manda compilar con `make`, y el zip sale de `release.sh`: ninguno de los dos puede dar la de
+    /// desarrollo. Todavía no están en esta rama; la prueba es para cuando lleguen al fusionar.
+    @Test(arguments: ["Makefile", "Scripts/release.sh"]) func whatIsRecommendedOrHandedOutIsThePublishedBuild(path: String) throws {
+        let file = Self.repository.appending(path: path)
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        let found = Self.unfitToHandOut(in: try String(contentsOf: file, encoding: .utf8))
+        #expect(found.isEmpty, "\(path): \(found). Ver docs/fases/fase-7-seguridad-binario.md, «Al fusionar».")
+    }
 }
