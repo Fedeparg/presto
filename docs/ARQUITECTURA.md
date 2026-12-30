@@ -2,7 +2,7 @@
 
 Presto es un cliente de Apple Music para macOS 26, en Swift 6 y SwiftUI, sin relación con Apple. Este es un mapa de su código. Versión en inglés: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-El código usa nombres en inglés; comentarios, pruebas, registros y demás documentos están en español.
+El código usa nombres en inglés; comentarios, descripciones de las pruebas, registros y documentación interna están en español.
 
 Rutas relativas a `Packages/PrestoKit/Sources/`, salvo `App/`, `Packages/`, `Scripts/`, y `docs/`.
 
