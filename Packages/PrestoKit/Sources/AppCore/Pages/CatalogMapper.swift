@@ -99,12 +99,21 @@ extension DisplayMapper {
 
     static func artist(_ artist: Artist) -> PageContent {
         let shelves = shelves(artist.views, order: artist.viewOrder) { .artistView(id: artist.id, view: $0) }
-        let header = ArtistHeader(id: artist.type.isLibrary ? nil : artist.id, name: artist.name, artwork: heroArtwork(artist.wideArtwork ?? artist.artwork), playable: artist.playableContent?.data.first.flatMap(playable))
+        let header = ArtistHeader(id: artist.type.isLibrary ? nil : artist.id, name: artist.name, artwork: heroArtwork(artist.wideArtwork ?? artist.artwork), playable: playable(artist))
         return .artist(header, shelves)
     }
 
-    /// Lo que suena con el botón de reproducir de un artista. En la web de Apple es una emisora, un
-    /// álbum o nada.
+    /// Lo que suena con el botón de reproducir de un artista.
+    ///
+    /// Primero lo mismo que en la web de Apple, que es una emisora o un álbum. Esa relación no está
+    /// documentada: si un día no llega, su emisora, que sí lo está, y si no sus canciones más
+    /// escuchadas, que ya vienen en la página.
+    private static func playable(_ artist: Artist) -> MediaCard? {
+        if let card = (artist.playableContent?.data.first).flatMap(playable) ?? (artist.station?.data.first).flatMap(playable) { return card }
+        let songs = (artist.views[ViewName.topSongs]?.page.data ?? []).compactMap { track($0, showsArtwork: true, showsNumber: false) }.filter(\.isPlayable)
+        return songs.isEmpty ? nil : MediaCard(id: "top-songs:" + artist.id, title: artist.name, artwork: artwork(artist.artwork), playable: .tracks(songs))
+    }
+
     private static func playable(_ content: Resource) -> MediaCard? {
         switch content {
         case .station, .album: card(content)
