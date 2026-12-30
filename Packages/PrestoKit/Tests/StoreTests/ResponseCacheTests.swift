@@ -192,12 +192,14 @@ import Testing
 
     @Test func removeAllReturnsSpace() async throws {
         let cache = try LocalStore.temporary().responses
+        // Las tablas vacías de la biblioteca también ocupan: se compara con el fichero recién creado.
+        let empty = try await cache.statistics().databaseBytes
         for index in 0..<20 { try await cache.store(randomBody(100_000), forKey: "k\(index)") }
         #expect(try await cache.statistics().databaseBytes > 2_000_000)
         try await cache.removeAll()
         let statistics = try await cache.statistics()
         #expect(statistics.entryCount == 0)
-        #expect(statistics.databaseBytes < 100_000)
+        #expect(statistics.databaseBytes <= empty)
     }
 
     @Test func undecodableBodyIsReported() async throws {

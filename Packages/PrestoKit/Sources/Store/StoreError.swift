@@ -10,4 +10,6 @@ public enum StoreError: Error, Equatable, Sendable {
     case corruptBody(key: String)
     /// El cuerpo supera `ResponseCache.maximumBodySize`.
     case bodyTooLarge(bytes: Int)
+    /// La biblioteca se ha vaciado o ha cambiado de cuenta desde que empezó esta escritura.
+    case libraryChangedOwner
 }
