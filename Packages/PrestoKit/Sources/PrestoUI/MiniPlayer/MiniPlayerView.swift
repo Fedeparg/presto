@@ -115,7 +115,7 @@ private struct MiniPlayerArtwork: View {
                 Spacer(minLength: 8)
                 VStack(spacing: 4) {
                     MiniPlayerText(now: now, alignment: .center)
-                    if let now, controls.contains(.progress) { MiniPlayerProgress(player: model.player, isVisible: model.host.isWindowVisible, clock: now.clock, showsTimes: true, focus: $focus) }
+                    if let now, controls.contains(.progress) { MiniPlayerPosition(model: model, clock: now.clock, showsTimes: true, focus: $focus) }
                     MiniPlayerTransport(player: model.player, isPlaying: now?.isPlaying == true, focus: $focus)
                 }
                 .padding(.horizontal, 12)
@@ -125,6 +125,18 @@ private struct MiniPlayerArtwork: View {
             }
         }
         .padding(8)
+    }
+}
+
+/// Mira si la ventana se ve, para que al taparla o destaparla solo se repinte el progreso.
+private struct MiniPlayerPosition: View {
+    let model: MiniPlayerModel
+    let clock: PlaybackClock
+    let showsTimes: Bool
+    let focus: MiniPlayerFocus
+
+    var body: some View {
+        MiniPlayerProgress(player: model.player, isVisible: model.host.isWindowVisible, clock: clock, showsTimes: showsTimes, focus: focus)
     }
 }
 
@@ -153,7 +165,7 @@ private struct MiniPlayerCompact: View {
                 }
             }
             if metrics.stacksControls { controls(now) }
-            if let now, hasProgress { MiniPlayerProgress(player: model.player, isVisible: model.host.isWindowVisible, clock: now.clock, showsTimes: false, focus: $focus) }
+            if let now, hasProgress { MiniPlayerPosition(model: model, clock: now.clock, showsTimes: false, focus: $focus) }
         }
         .padding(10)
         .background { Color.clear.contentShape(.rect).gesture(WindowDragGesture()) }

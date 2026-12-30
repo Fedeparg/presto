@@ -181,16 +181,28 @@ enum MiniPlayerSelfTest {
     }
 
     private static func repaints() async {
-        UIAutomation.isWindowVisible = false
+        // Las ventanas de otras apps pueden tapar o destapar esta a media medida, y entonces el
+        // progreso se repinta con razón: esa medida no vale y se repite.
+        nonisolated(unsafe) var occlusions = 0
+        let observer = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { _ in occlusions += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
         for (name, isVisible, isPlaying) in [("sonando", true, true), ("sonando y tapado", false, true), ("en pausa", true, false)] {
-            UIAutomation.isMiniPlayerVisible = isVisible
             if now?.isPlaying != isPlaying { model.actions.togglePlayPause?() }
-            await SelfTest.pause(700)
-            BodyCount.reset()
-            let start = SelfTest.cpuSeconds()
-            await SelfTest.pause(5000)
-            let counts = BodyCount.counts, ticks = counts["MiniPlayerProgress"] ?? 0
-            print("  procesador \(name): \(((SelfTest.cpuSeconds() - start) / 5 * 1000).formatted(.number.precision(.fractionLength(1)))) ms por segundo, repintados \(counts)")
+            var counts: [String: Int] = [:]
+            for _ in 0..<5 {
+                UIAutomation.isWindowVisible = false
+                UIAutomation.isMiniPlayerVisible = isVisible
+                await SelfTest.pause(700)
+                occlusions = 0
+                BodyCount.reset()
+                let start = SelfTest.cpuSeconds()
+                await SelfTest.pause(5000)
+                counts = BodyCount.counts
+                print("  procesador \(name): \(((SelfTest.cpuSeconds() - start) / 5 * 1000).formatted(.number.precision(.fractionLength(1)))) ms por segundo, repintados \(counts)")
+                if occlusions == 0 { break }
+                print("  otra ventana la ha tapado o destapado (\(occlusions)): se repite")
+            }
+            let ticks = counts["MiniPlayerProgress"] ?? 0
             if BodyCount.isEnabled || BodyCount.countsInRelease {
                 check("\(name), \(isVisible && isPlaying ? "solo se repinta el progreso, una vez por segundo" : "no se repinta nada")", counts.count <= 1 && (isVisible && isPlaying ? (4...6).contains(ticks) : counts.isEmpty))
             }
