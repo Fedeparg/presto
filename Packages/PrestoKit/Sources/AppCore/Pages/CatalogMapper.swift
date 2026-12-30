@@ -99,7 +99,7 @@ extension DisplayMapper {
 
     static func artist(_ artist: Artist) -> PageContent {
         let shelves = shelves(artist.views, order: artist.viewOrder) { .artistView(id: artist.id, view: $0) }
-        let header = ArtistHeader(name: artist.name, artwork: heroArtwork(artist.wideArtwork ?? artist.artwork), playable: artist.playableContent?.data.first.flatMap(playable))
+        let header = ArtistHeader(id: artist.type.isLibrary ? nil : artist.id, name: artist.name, artwork: heroArtwork(artist.wideArtwork ?? artist.artwork), playable: artist.playableContent?.data.first.flatMap(playable))
         return .artist(header, shelves)
     }
 

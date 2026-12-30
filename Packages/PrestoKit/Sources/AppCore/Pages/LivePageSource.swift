@@ -24,8 +24,10 @@ public final class LivePageSource: PageSource {
     var editor: LibraryEditor? {
         didSet {
             editor?.onChange = { [weak self] in self?.libraryEdited($0) }
+            editor?.onFavoriteChange = { [weak self] in self?.favoriteFeed.edited($0, $1) }
         }
     }
+    let favoriteFeed: FavoriteFeed
     /// Tarjeta pulsada cuyas canciones se están pidiendo. Otra orden de reproducir la cancela.
     private var cardTask: Task<Void, Never>?
 
@@ -34,6 +36,7 @@ public final class LivePageSource: PageSource {
         self.cache = cache
         self.library = library
         sidebar = SidebarFeed(access: access, cache: cache, library: library)
+        favoriteFeed = FavoriteFeed(access: access, store: library.store)
         self.capacity = capacity
         self.recipes = recipes
         access.onContextChange = { [weak self] in self?.reset() }
@@ -197,8 +200,19 @@ public final class LivePageSource: PageSource {
         editor?.notices() ?? AsyncStream { $0.finish() }
     }
 
+    // MARK: Favoritos
+
+    public var favorites: FavoriteMarks? { favoriteFeed.marks }
+
+    public func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {
+        favoriteFeed.show(track, at: index) { PlayableMapper.rows(in: loaders[route]?.cachedState()?.content).rows }
+    }
+
+    public func loadFavorite(ofArtist id: String) { favoriteFeed.show(artist: id) }
+
     /// La cuenta del sistema es otra: fuera las respuestas guardadas de la anterior.
     private func accountChanged() async {
+        favoriteFeed.reset()
         _ = try? await cache.removeAll(withPrefix: "/v1/me/")
         await access.verifyStorefront()
         loaders.values.forEach { $0.invalidate() }
@@ -206,6 +220,7 @@ public final class LivePageSource: PageSource {
 
     /// La cuenta ha cambiado de tienda: nada de lo montado vale.
     private func reset() {
+        favoriteFeed.reset()
         loaders.values.forEach { $0.cancel() }
         loaders = [:]
         recency = []

@@ -93,7 +93,7 @@ struct PageSkeletonView: View {
     }
 
     private var tracks: some View {
-        let style = TrackRowStyle(leading: .artwork, artistBelow: !layout.isWide, artistColumn: layout.isWide, albumColumn: layout.isWide, margin: PageLayout.margin - 10)
+        let style = TrackRowStyle(leading: .artwork, artistBelow: !layout.isWide, artistColumn: layout.isWide, albumColumn: layout.isWide, margin: PageLayout.margin - TrackColumns.inset)
         return VStack(alignment: .leading, spacing: 0) {
             title.padding(.bottom, 14)
             TrackColumnHeader(style: style)
@@ -103,7 +103,7 @@ struct PageSkeletonView: View {
 
     private var detail: some View {
         let side = DetailHeaderView.artworkSide(isWide: layout.isWide)
-        let style = TrackRowStyle(leading: .number, artistBelow: false, artistColumn: false, albumColumn: false, margin: PageLayout.detailMargin)
+        let style = TrackRowStyle(leading: .number, artistBelow: false, artistColumn: false, albumColumn: false, margin: TrackRowStyle.detailMargin)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 32) {
                 SkeletonBlock(width: side, height: side, cornerRadius: 6)

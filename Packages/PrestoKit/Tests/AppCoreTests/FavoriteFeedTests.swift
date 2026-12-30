@@ -1,0 +1,262 @@
+import Foundation
+import LibrarySync
+import LibraryTestSupport
+import MusicAPI
+import PrestoUI
+import Store
+import Synchronization
+import Testing
+@testable import AppCore
+
+// Todo contra un servidor de mentira: ninguna de estas pruebas sale a la red ni toca una cuenta.
+
+/// Lo que Apple tiene marcado, por ruta de `ratings`.
+private final class FakeRatings: Sendable {
+    struct State {
+        var favorites: [String: Set<String>] = [:]
+        var disliked: Set<String> = []
+        var status = 200
+        var writeStatus = 202
+        var delay: TimeInterval = 0
+    }
+
+    let state: Mutex<State>
+
+    init(songs: Set<String> = [], library: Set<String> = [], artists: Set<String> = []) {
+        state = Mutex(State(favorites: ["songs": songs, "library-songs": library, "artists": artists]))
+    }
+
+    func reply(_ url: URL) -> StubServer.Reply {
+        state.withLock { state in
+            guard url.path.hasPrefix("/v1/me/ratings/") else { return .init(status: state.writeStatus, body: Data()) }
+            guard state.status == 200 else { return .init(status: state.status, delay: state.delay) }
+            let type = url.lastPathComponent
+            // Como Apple: solo vuelven los que tienen valoración.
+            let rated = ids(url).compactMap { id -> [String: Any]? in
+                let value = state.favorites[type]?.contains(id) == true ? 1 : state.disliked.contains(id) ? -1 : 0
+                return value == 0 ? nil : ["id": id, "type": "ratings", "attributes": ["value": value]]
+            }
+            var reply = StubServer.Reply.json(["data": rated])
+            reply.delay = state.delay
+            return reply
+        }
+    }
+}
+
+private func ids(_ url: URL) -> [String] {
+    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ids" }?.value
+    return query?.split(separator: ",").map(String.init) ?? []
+}
+
+@MainActor
+private struct App {
+    let store = LocalStore.inMemory()
+    let ratings: FakeRatings
+    let stub: StubServer
+    let editor: LibraryEditor
+    let pages: LivePageSource
+
+    init(_ ratings: FakeRatings, songs: Int = 6, isEnabled: Bool = true) async throws {
+        self.ratings = ratings
+        stub = StubServer { url, _ in ratings.reply(url) }
+        try store.state.set(testContext, for: .apiContext)
+        let stub = stub
+        let access = APIAccess(state: store.state, preferredLanguages: ["es-ES"]) { context in
+            MusicAPIClient(
+                developerTokens: FakeTokens(), userTokens: FakeTokens(), storefront: context?.storefront, language: context?.language, session: stub.session,
+                retryPolicy: RetryPolicy(rateLimitRetries: 0, transientRetries: 0, baseDelay: 0.01, maximumDelay: 0.05), allowsWrites: isEnabled
+            )
+        }
+        let fake = LibraryTestSupport.FakeAppleMusic(.small(songs: songs, albums: 2, artists: 2))
+        let service = LibraryService(store: store.library, transport: fake)
+        try await LibrarySynchronizer(library: store.library, transport: fake).sync()
+        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), isEnabled: isEnabled)
+        pages = LivePageSource(access: access, cache: store.responses, library: service)
+        pages.editor = editor
+    }
+
+    var feed: FavoriteFeed { pages.favoriteFeed }
+    var marks: FavoriteMarks { feed.marks }
+    var asked: [URL] { stub.received.filter { $0.path.hasPrefix("/v1/me/ratings/") } }
+    var writes: [String] {
+        zip(stub.methods, stub.received).filter { $0.0 != "GET" }.map { method, url in
+            let ids = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name.hasPrefix("ids") }
+            return "\(method) \(url.path) \(ids?.name ?? "")=\(ids?.value ?? "")"
+        }
+    }
+
+    /// La biblioteca entera, como la tiene la página de Canciones.
+    func rows() async -> [TrackRow] {
+        for await state in pages.states(for: .librarySongs) {
+            if !state.isRefreshing, case .tracks(_, let rows) = state.content { return rows }
+        }
+        return []
+    }
+
+    func show(_ rows: [TrackRow], from index: Int = 0, count: Int = 20) async {
+        for index in index..<min(index + count, rows.count) { pages.loadFavorite(of: rows[index], at: index, in: .librarySongs) }
+        await feed.idle()
+    }
+
+    func show(_ ids: String...) async {
+        for id in ids { pages.loadFavorite(of: row(id), at: 0, in: .search) }
+        await feed.idle()
+    }
+}
+
+private func row(_ id: String) -> TrackRow { TrackRow(id: id, title: "x", artist: "y") }
+private func song(_ id: String) -> LibraryTarget { .track(row(id), route: .search) }
+private func artist(_ id: String) -> LibraryTarget { .card(MediaCard(id: id, title: "Ana", shape: .circle, route: .artist(id: id, library: false))) }
+
+@MainActor
+@Suite("Favoritos de lo que se ve")
+struct FavoriteFeedTests {
+    @Test func unaPeticiónPorCada300CancionesDeLaPágina() async throws {
+        let app = try await App(FakeRatings(), songs: 700)
+        let rows = await app.rows()
+        #expect(rows.count == 700)
+        await app.show(rows)
+        #expect(app.asked.map(\.path) == ["/v1/me/ratings/songs"])
+        #expect(ids(app.asked[0]).count == 300)
+        // Las vecinas ya están preguntadas.
+        await app.show(rows, from: 200)
+        #expect(app.asked.count == 1)
+        await app.show(rows, from: 290)
+        #expect(app.asked.count == 2)
+        await app.show(rows, from: 690)
+        #expect(app.asked.map { ids($0).count } == [300, 300, 100])
+        await app.show(rows)
+        #expect(app.asked.count == 3)
+    }
+
+    @Test func laEstrellaSaleEnTodasLasFormasDeLaMismaCanción() async throws {
+        let app = try await App(FakeRatings(songs: ["91000000"]))
+        for id in ["i.s1000000", "a.91000000", "91000000", "i.s1000001"] { app.pages.loadFavorite(of: row(id), at: 0, in: .search) }
+        #expect(!app.marks.isFavorite(track: "91000000"), "no retiene el pintado")
+        await app.feed.idle()
+        #expect(app.asked.count == 1)
+        for id in ["i.s1000000", "a.91000000", "91000000"] { #expect(app.marks.isFavorite(track: id)) }
+        #expect(!app.marks.isFavorite(track: "i.s1000001"))
+        // El menú dice lo mismo.
+        #expect(app.pages.libraryMenu(for: song("i.s1000000"))?.isFavorite == true)
+    }
+
+    @Test func loQueNoEstáEnElCatálogoSePreguntaPorLaBiblioteca() async throws {
+        let app = try await App(FakeRatings(library: ["i.subida"]))
+        await app.show("i.subida")
+        #expect(app.asked.map(\.path) == ["/v1/me/ratings/library-songs"])
+        #expect(app.marks.isFavorite(track: "i.subida"))
+    }
+
+    @Test func sugerirMenosNoEsFavorito() async throws {
+        let ratings = FakeRatings()
+        ratings.state.withLock { $0.disliked = ["500"] }
+        let app = try await App(ratings)
+        await app.show("500")
+        #expect(app.asked.count == 1 && !app.marks.isFavorite(track: "500"))
+    }
+
+    @Test func loQueNoEsUnaCanciónNoSePregunta() async throws {
+        let app = try await App(FakeRatings())
+        await app.show("raro-1")
+        await app.show("raro-1")
+        #expect(app.asked.isEmpty)
+    }
+
+    @Test func sinRedSeQuedaLoQueSeSabíaYNoInsiste() async throws {
+        let ratings = FakeRatings()
+        ratings.state.withLock { $0.status = 503 }
+        let app = try await App(ratings)
+        try await app.store.library.write { try $0.saveFavorites(.song, checked: ["500"], favorites: ["500"]) }
+        for _ in 0..<3 { await app.show("500") }
+        #expect(app.marks.isFavorite(track: "500"))
+        #expect(app.asked.count == 1)
+    }
+
+    @Test func loQueSeDesmarcóEnOtroSitioDejaDeSerlo() async throws {
+        let app = try await App(FakeRatings())
+        try await app.store.library.write { try $0.saveFavorites(.song, checked: ["500"], favorites: ["500"]) }
+        await app.show("500")
+        #expect(!app.marks.isFavorite(track: "500"))
+        #expect(try app.store.library.favorites(.song).isEmpty)
+    }
+
+    // MARK: Marcar
+
+    @Test func marcarYDesmarcarSeVeAlVolver() async throws {
+        let app = try await App(FakeRatings(songs: ["91000000"]))
+        await app.show("i.s1000000")
+        // Se marcó en otro dispositivo: Presto también puede desmarcarla.
+        app.pages.editLibrary(.setFavorite(false), on: song("i.s1000000"))
+        #expect(!app.marks.isFavorite(track: "i.s1000000"))
+        app.pages.editLibrary(.setFavorite(true), on: song("i.s1000000"))
+        #expect(app.marks.isFavorite(track: "i.s1000000"))
+        await app.editor.idle()
+        #expect(app.writes == ["DELETE /v1/me/favorites ids[songs]=91000000", "POST /v1/me/favorites ids[songs]=91000000"])
+    }
+
+    @Test func siAppleLoRechazaLaEstrellaVuelveACómoEstaba() async throws {
+        let ratings = FakeRatings()
+        ratings.state.withLock { $0.writeStatus = 403 }
+        let app = try await App(ratings)
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        app.pages.editLibrary(.setFavorite(true), on: artist("7"))
+        #expect(app.marks.isFavorite(track: "500") && app.marks.isFavorite(artist: "7"))
+        await app.editor.idle()
+        #expect(!app.marks.isFavorite(track: "500") && !app.marks.isFavorite(artist: "7"))
+        #expect(await collect(notices, timeout: .milliseconds(300)) { _ in false }.count == 2)
+    }
+
+    @Test func unaRespuestaAtrasadaNoDeshaceLoQueSeAcabaDeMarcar() async throws {
+        let ratings = FakeRatings()
+        ratings.state.withLock { $0.delay = 0.3 }
+        let app = try await App(ratings)
+        app.pages.loadFavorite(of: row("500"), at: 0, in: .search)
+        while app.asked.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        // Apple ya ha mirado, y aún no lo era.
+        app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        await app.editor.idle()
+        await app.feed.idle()
+        #expect(app.marks.isFavorite(track: "500"))
+        #expect(try app.store.library.isFavorite(.song, .init(id: "500", catalogID: "500")))
+    }
+
+    // MARK: Artistas
+
+    @Test func artistaFavorito() async throws {
+        let app = try await App(FakeRatings(artists: ["7"]))
+        app.pages.loadFavorite(ofArtist: "7")
+        app.pages.loadFavorite(ofArtist: "7")
+        await app.feed.idle()
+        #expect(app.asked.map(\.path) == ["/v1/me/ratings/artists"])
+        #expect(app.marks.isFavorite(artist: "7") && !app.marks.isFavorite(track: "7"))
+        app.pages.editLibrary(.setFavorite(false), on: artist("7"))
+        #expect(!app.marks.isFavorite(artist: "7"))
+        app.pages.editLibrary(.setFavorite(true), on: artist("8"))
+        await app.editor.idle()
+        #expect(app.writes == ["DELETE /v1/me/favorites ids[artists]=7", "POST /v1/me/favorites ids[artists]=8"])
+        // En la rejilla no se sabe si lo es: no hay menú que pueda mentir.
+        #expect(app.pages.libraryMenu(for: artist("7")) == nil)
+    }
+
+    @Test func conLaEdiciónApagadaSeVePeroNoSeCambia() async throws {
+        let app = try await App(FakeRatings(songs: ["500"], artists: ["7"]), isEnabled: false)
+        app.pages.loadFavorite(ofArtist: "7")
+        await app.show("500")
+        #expect(app.marks.isFavorite(track: "500") && app.marks.isFavorite(artist: "7"))
+        app.pages.editLibrary(.setFavorite(false), on: song("500"))
+        app.pages.editLibrary(.setFavorite(false), on: artist("7"))
+        await app.editor.idle()
+        #expect(app.marks.isFavorite(track: "500") && app.marks.isFavorite(artist: "7"))
+        #expect(app.writes.isEmpty)
+    }
+
+    @Test func alCambiarDeCuentaNoQuedaNinguna() async throws {
+        let app = try await App(FakeRatings(songs: ["500"]))
+        await app.show("500")
+        #expect(app.marks.isFavorite(track: "500"))
+        app.feed.reset()
+        #expect(!app.marks.isFavorite(track: "500"))
+    }
+}

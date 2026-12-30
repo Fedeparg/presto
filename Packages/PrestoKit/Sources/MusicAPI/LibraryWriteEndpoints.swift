@@ -4,9 +4,10 @@ import Foundation
 // y del JavaScript del cliente web de Apple Music. **Ninguna se ha ejecutado todavía contra la API
 // real**: antes de fiarse de una, hay que probarla.
 
-/// Tipos que se pueden añadir a la biblioteca, quitar de ella o marcar como favoritos.
+/// Tipos que se pueden añadir a la biblioteca, quitar de ella o marcar como favoritos. Los artistas,
+/// solo marcar: a la biblioteca llegan con su música.
 public enum LibraryItemType: String, Sendable, Hashable, CaseIterable {
-    case songs, albums, playlists
+    case songs, albums, playlists, artists
 }
 
 /// Una canción o un vídeo al que apunta una playlist.

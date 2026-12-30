@@ -15,6 +15,8 @@ struct TrackRowStyle: Hashable {
     var margin: CGFloat
 
     static let height: CGFloat = 46
+    /// El de un álbum: el número queda a 10 puntos del borde de la carátula.
+    static let detailMargin = PageLayout.detailMargin + 10 - TrackColumns.inset
 
     /// Álbum: número y título, y el artista solo si no es el del álbum.
     /// Playlist: carátula, artista y álbum.
@@ -26,7 +28,7 @@ struct TrackRowStyle: Hashable {
             impliedArtist: header.subtitle,
             artistColumn: hasArtwork && isWide,
             albumColumn: hasArtwork && isWide,
-            margin: PageLayout.detailMargin
+            margin: detailMargin
         )
     }
 
@@ -34,7 +36,7 @@ struct TrackRowStyle: Hashable {
         TrackRowStyle(
             leading: tracks.contains { $0.artwork != nil } ? .artwork : .nothing,
             artistBelow: !isWide, artistColumn: isWide, albumColumn: isWide,
-            margin: PageLayout.margin - 10
+            margin: PageLayout.margin - TrackColumns.inset
         )
     }
 }
@@ -93,6 +95,10 @@ struct TrackRowView: View {
                     .padding(.leading, TrackColumns.inset + (style.leading == .nothing ? 0 : TrackColumns.leading(style.leading) + 12))
                     .padding(.trailing, TrackColumns.inset)
             }
+        }
+        .overlay(alignment: .leading) {
+            TrackFavoriteStar(track: track, index: index, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
+                .padding(.leading, 3)
         }
         .contentShape(Rectangle())
         .onTap { page.selectedTrack = index } doubleTap: { root.play(track, in: page.route) }
@@ -203,7 +209,9 @@ private struct TrackMenu: View {
 
 /// Anchos compartidos por las filas y la cabecera de columnas.
 enum TrackColumns {
-    static let inset: CGFloat = 10
+    /// A la izquierda deja el hueco de la estrella.
+    static let inset: CGFloat = 20
+    static let star: CGFloat = 16
     static let number: CGFloat = 24
     static let artwork: CGFloat = 34
     static let time: CGFloat = 52

@@ -24,7 +24,7 @@ struct DetailPage: View {
                         Text(verbatim: footnote)
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, PageLayout.detailMargin + TrackColumns.inset)
+                            .padding(.horizontal, TrackRowStyle.detailMargin + TrackColumns.inset)
                             .padding(.top, 14)
                     }
                     ForEach(uniqueItems(more)) { shelf in

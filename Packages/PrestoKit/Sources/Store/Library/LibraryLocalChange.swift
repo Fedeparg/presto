@@ -45,7 +45,7 @@ public struct LibraryPlaylistAddition: Sendable, Hashable {
 }
 
 public enum LibraryFavoriteKind: String, Sendable, Hashable {
-    case song, album, playlist
+    case song, album, playlist, artist
 }
 
 // MARK: - Aplicar y deshacer

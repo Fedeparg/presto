@@ -72,6 +72,18 @@ struct LibraryWriteTests {
         try await expectSent(.addFavorite(.songs, id: "i.a", isLibraryID: true), "POST", "/v1/me/favorites", ["ids[library-songs]": "i.a"])
         try await expectSent(.removeFavorite(.albums, id: "33", isLibraryID: false), "DELETE", "/v1/me/favorites", ["ids[albums]": "33"])
         try await expectSent(.removeFavorite(.playlists, id: "p.c", isLibraryID: true), "DELETE", "/v1/me/favorites", ["ids[library-playlists]": "p.c"])
+        try await expectSent(.addFavorite(.artists, id: "7", isLibraryID: false), "POST", "/v1/me/favorites", ["ids[artists]": "7"])
+        try await expectSent(.removeFavorite(.artists, id: "7", isLibraryID: false), "DELETE", "/v1/me/favorites", ["ids[artists]": "7"])
+    }
+
+    @Test func valoraciones() throws {
+        let request = APIRequest.ratings(.songs, ids: ["11", "12"])
+        #expect(request.cacheKey == "/v1/me/ratings/songs?ids=11,12" && request.requiresUserToken)
+        #expect(APIRequest.ratings(.songs, ids: ["i.a"], isLibraryIDs: true).path == "/v1/me/ratings/library-songs")
+        #expect(APIRequest.ratings(.artists, ids: ["7"]).path == "/v1/me/ratings/artists")
+        let page = try request.decode(Data(#"{"data":[{"id":"11","type":"ratings","href":"x","attributes":{"value":1}},{"id":"12","type":"ratings","attributes":{"value":-1}}]}"#.utf8))
+        #expect(page.data.map(\.isFavorite) == [true, false])
+        #expect(try request.decode(Data(#"{"data":[]}"#.utf8)).data.isEmpty)
     }
 
     @Test func playlists() async throws {

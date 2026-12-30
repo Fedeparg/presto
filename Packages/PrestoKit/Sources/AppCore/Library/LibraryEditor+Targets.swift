@@ -36,8 +36,9 @@ extension LibraryEditor {
         return (LibraryItemKey(id: row.id, catalogID: catalogID), record, reference)
     }
 
-    /// Álbum o playlist de una tarjeta, con sus dos identificadores.
+    /// Álbum, playlist o artista de una tarjeta, con sus dos identificadores.
     private enum Collection {
+        case artist(LibraryItemKey)
         case album(LibraryItemKey)
         case playlist(LibraryItemKey)
     }
@@ -51,6 +52,10 @@ extension LibraryEditor {
             let id = isLibrary ? store.canonicalPlaylistID(id) : id
             let saved = isLibrary ? try? store.membership(ofPlaylist: .init(id: id)) : nil
             return .playlist(LibraryItemKey(id: id, catalogID: isLibrary ? saved?.catalogID : id))
+        case .artist(let id, let isLibrary):
+            // Solo los del catálogo se pueden marcar.
+            guard let catalogID = isLibrary ? try? store.artist(id: id)?.catalogID : id else { return nil }
+            return .artist(LibraryItemKey(id: id, catalogID: catalogID))
         default:
             return nil
         }
@@ -90,7 +95,8 @@ extension LibraryEditor {
                     isFavorite: key.catalogID != nil || key.id.hasPrefix("p.") ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
                     canRename: isOwn, isOwnPlaylist: isOwn
                 )
-            case nil:
+            case .artist, nil:
+                // De un artista solo se sabe si es favorito en su página: un menú en la rejilla podría mentir.
                 return nil
             }
         }
@@ -165,6 +171,7 @@ extension LibraryEditor {
             ))
         case (.playlist(let key), .removeFromLibrary): removePlaylist(key)
         case (.playlist(let key), .setFavorite(let value)): setFavorite(.playlist, key, value)
+        case (.artist(let key), .setFavorite(let value)): setFavorite(.artist, key, value)
         case (.playlist(let key), .renamePlaylist(let name)): renamePlaylist(id: key.id, to: name)
         default: break
         }

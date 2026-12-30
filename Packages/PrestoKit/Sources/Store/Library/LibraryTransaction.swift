@@ -87,6 +87,18 @@ public struct LibraryTransaction {
 
     init(_ db: Database) { self.db = db }
 
+    // MARK: - Favoritos
+
+    /// Apunta lo que ha dicho Apple de estos elementos; de los demás no toca nada. Devuelve los que
+    /// lo son. Los cambios del usuario sin confirmar van encima (ver `LibraryEditJournal`).
+    @discardableResult
+    public func saveFavorites(_ kind: LibraryFavoriteKind, checked: [String], favorites: Set<String>) throws -> Set<String> {
+        let add = try db.cachedStatement(sql: "INSERT OR IGNORE INTO libraryFavorite (kind, id) VALUES (?, ?)")
+        let remove = try db.cachedStatement(sql: "DELETE FROM libraryFavorite WHERE kind = ? AND id = ?")
+        for id in checked { try (favorites.contains(id) ? add : remove).execute(arguments: [kind.rawValue, id]) }
+        return favorites.intersection(checked)
+    }
+
     // MARK: - Insertar o actualizar
 
     /// Devuelve cuántas eran nuevas o han cambiado. Lo que ya estaba igual no se reescribe.

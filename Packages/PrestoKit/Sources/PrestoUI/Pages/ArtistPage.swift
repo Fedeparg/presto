@@ -77,7 +77,7 @@ struct ArtistHero: View {
                         .minimumScaleFactor(0.6)
                         .accessibilityAddTraits(.isHeader)
                     // Sobre la foto oscurecida, los colores del modo oscuro.
-                    ArtistActions(header: header).environment(\.colorScheme, .dark)
+                    ArtistActions(header: header, isCentered: true).environment(\.colorScheme, .dark)
                 }
                 .padding(.horizontal, PageLayout.margin)
                 .padding(.bottom, 22)

@@ -1,0 +1,71 @@
+import SwiftUI
+
+/// Estrella que marca o desmarca un favorito. Con la edición apagada solo enseña si lo es.
+struct FavoriteStar: View {
+    let isFavorite: Bool
+    let canEdit: Bool
+    let set: (Bool) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Veces que se ha marcado aquí. El salto acompaña al clic, no a los estados que llegan de Apple.
+    @State private var marked = 0
+
+    var body: some View {
+        if canEdit {
+            Button {
+                if !isFavorite, !reduceMotion { marked += 1 }
+                set(!isFavorite)
+            } label: {
+                star.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text)
+            .accessibilityLabel((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text)
+        } else {
+            star.accessibilityLabel(L10n.isFavorite.text)
+        }
+    }
+
+    private var star: some View {
+        Image(systemName: isFavorite ? "star.fill" : "star")
+            .symbolReplaceTransition()
+            .symbolEffect(.bounce, value: marked)
+            .animation(.snappy, value: isFavorite)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// La estrella de una fila, a la izquierda, como en Música: siempre a la vista en las favoritas; en
+/// las demás, con el ratón encima o seleccionada, para poder marcarla.
+///
+/// Es una vista aparte para que un cambio de favorita no repinte la fila.
+struct TrackFavoriteStar: View {
+    let track: TrackRow
+    let index: Int
+    let route: Route
+    let isSelected: Bool
+    let isHovering: Bool
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
+        let _ = BodyCount.add("TrackFavoriteStar")
+        let source = root.source
+        let isFavorite = source.favorites?.isFavorite(track: track.id) == true
+        let canEdit = source.canEditLibrary
+        let isShown = isFavorite || (canEdit && (isHovering || isSelected))
+        ZStack {
+            if isShown {
+                FavoriteStar(isFavorite: isFavorite, canEdit: canEdit) {
+                    source.editLibrary(.setFavorite($0), on: .track(track, route: route))
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
+                .transition(.opacity)
+            }
+        }
+        .frame(width: TrackColumns.star, height: 28)
+        .animation(.snappy, value: isShown)
+        .onAppear { source.loadFavorite(of: track, at: index, in: route) }
+    }
+}

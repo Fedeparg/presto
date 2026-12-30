@@ -33,6 +33,8 @@ enum L10n: String, CaseIterable {
     case volumeDown = "action.volumeDown"
     case playNext = "action.playNext"
     case playLast = "action.playLast"
+    case addToFavorites = "action.addToFavorites"
+    case removeFromFavorites = "action.removeFromFavorites"
     case retry = "action.retry"
     case scrollLeft = "action.scrollLeft"
     case scrollRight = "action.scrollRight"
@@ -64,6 +66,7 @@ enum L10n: String, CaseIterable {
     case playing = "status.playing"
     case paused = "status.paused"
     case live = "status.live"
+    case isFavorite = "status.favorite"
 
     case addToLibrary = "menu.addToLibrary"
     case removeFromLibrary = "menu.removeFromLibrary"

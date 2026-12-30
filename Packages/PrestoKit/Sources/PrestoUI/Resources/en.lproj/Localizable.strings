@@ -30,6 +30,8 @@
 "action.volumeDown" = "Decrease Volume";
 "action.playNext" = "Play Next";
 "action.playLast" = "Play Last";
+"action.addToFavorites" = "Add to Favorites";
+"action.removeFromFavorites" = "Remove from Favorites";
 "action.retry" = "Try Again";
 "action.scrollLeft" = "Scroll Left";
 "action.scrollRight" = "Scroll Right";
@@ -52,6 +54,7 @@
 "status.playbackPosition" = "Playback Position";
 "status.playing" = "Playing";
 "status.paused" = "Paused";
+"status.favorite" = "Favorite";
 "status.live" = "LIVE";
 
 "debug.panel" = "Performance Panel";
