@@ -8,12 +8,12 @@ enum TrackSpeech {
     }
 
     /// Lo demás: «3 minutos y 7 segundos, explícito, favorito, sonando».
-    static func value(_ track: TrackRow, isFavorite: Bool, mark: TrackMark?) -> String {
+    static func value(_ track: TrackSpeechFormat.Input) -> String {
         var parts: [String] = []
         if let duration = track.durationMs { parts.append(spoken(milliseconds: duration)) }
         if track.isExplicit { parts.append(L10n.explicit.text) }
-        if isFavorite { parts.append(L10n.isFavorite.text) }
-        if let mark { parts.append((mark == .paused ? L10n.paused : mark == .loading ? .loading : .playing).text) }
+        if track.isFavorite { parts.append(L10n.isFavorite.text) }
+        if let mark = track.mark { parts.append((mark == .paused ? L10n.paused : mark == .loading ? .loading : .playing).text) }
         if !track.isPlayable { parts.append(L10n.unavailable.text) }
         return parts.joined(separator: ", ")
     }
@@ -21,6 +21,26 @@ enum TrackSpeech {
     /// Leído tal cual, «4:07» parece una hora.
     static func spoken(milliseconds: Int) -> String {
         Duration.seconds(milliseconds / 1000).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(L10n.locale))
+    }
+}
+
+/// `TrackSpeech.value` como formato: SwiftUI no lo aplica hasta que alguien lee el texto, y sin
+/// VoiceOver nadie lo lee. Poner la duración en palabras en cada fila que aparece sería trabajo tirado.
+struct TrackSpeechFormat: FormatStyle {
+    struct Input: Hashable {
+        var durationMs: Int?
+        var isExplicit, isPlayable, isFavorite: Bool
+        var mark: TrackMark?
+
+        init(_ track: TrackRow, isFavorite: Bool, mark: TrackMark?) {
+            (durationMs, isExplicit, isPlayable) = (track.durationMs, track.isExplicit, track.isPlayable)
+            (self.isFavorite, self.mark) = (isFavorite, mark)
+        }
+    }
+
+    func format(_ input: Input) -> String {
+        if Thread.isMainThread { MainActor.assumeIsolated { BodyCount.add("TrackSpeech") } }
+        return TrackSpeech.value(input)
     }
 }
 
@@ -42,7 +62,7 @@ struct TrackAccessibility: ViewModifier {
         content
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: TrackSpeech.label(track)))
-            .accessibilityValue(Text(verbatim: TrackSpeech.value(track, isFavorite: isFavorite, mark: root.player?.marks.mark(for: track.id))))
+            .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
             // Control por voz: basta con decir el título.
             .accessibilityInputLabels([Text(verbatim: track.title)])
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

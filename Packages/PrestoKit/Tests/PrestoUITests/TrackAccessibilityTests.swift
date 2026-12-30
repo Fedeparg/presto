@@ -15,11 +15,11 @@ struct TrackAccessibilityTests {
 
     @Test func elEstadoVaEnOrden() {
         let duration = TrackSpeech.spoken(milliseconds: 247_000)
-        #expect(TrackSpeech.value(row(), isFavorite: false, mark: nil) == duration)
-        #expect(TrackSpeech.value(row(isExplicit: true), isFavorite: true, mark: .playing)
+        #expect(TrackSpeech.value(.init(row(), isFavorite: false, mark: nil)) == duration)
+        #expect(TrackSpeech.value(.init(row(isExplicit: true), isFavorite: true, mark: .playing))
             == [duration, L10n.explicit.text, L10n.isFavorite.text, L10n.playing.text].joined(separator: ", "))
-        #expect(TrackSpeech.value(row(), isFavorite: false, mark: .paused) == "\(duration), \(L10n.paused.text)")
-        #expect(TrackSpeech.value(row(isPlayable: false, durationMs: nil), isFavorite: false, mark: nil) == L10n.unavailable.text)
+        #expect(TrackSpeech.value(.init(row(), isFavorite: false, mark: .paused)) == "\(duration), \(L10n.paused.text)")
+        #expect(TrackSpeech.value(.init(row(isPlayable: false, durationMs: nil), isFavorite: false, mark: nil)) == L10n.unavailable.text)
     }
 
     /// «4:07» se lee como una hora: se dicen los minutos y los segundos.
