@@ -56,12 +56,12 @@ parte de ello puedes ayudar sin escribir código.
 
 **En curso**
 
-- Seleccionar varias canciones a la vez.
-- Una ventana de «Obtener información».
 - Tratar mejor las carátulas que subiste a tus propias playlists: hoy pueden dejar de cargar a las 24 horas.
 
 **Siguiente**
 
+- Seleccionar varias canciones a la vez.
+- Una ventana de «Obtener información».
 - Arrastrar canciones a una playlist o a la cola.
 - Ordenar la lista de Canciones pulsando las cabeceras de sus columnas.
 - Buscar dentro de la página que estás viendo.

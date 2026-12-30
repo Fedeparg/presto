@@ -56,12 +56,12 @@ You can help with many of them without writing code.
 
 **In progress**
 
-- Selecting several songs at once.
-- A “Get Info” window.
 - Better handling of the covers you uploaded to your own playlists: today they can stop loading after 24 hours.
 
 **Next**
 
+- Selecting several songs at once.
+- A “Get Info” window.
 - Drag songs onto a playlist or onto the queue.
 - Sort the Songs list by clicking its column headers.
 - Search inside the page you are looking at.
