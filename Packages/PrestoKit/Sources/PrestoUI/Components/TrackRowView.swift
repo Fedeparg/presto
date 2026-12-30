@@ -94,16 +94,8 @@ struct TrackRowView: View {
                     .padding(.trailing, TrackColumns.inset)
             }
         }
-        // Los clics los recoge el fondo, no la fila entera: así el botón de reproducir, que está
-        // delante, responde al momento. Dentro de la fila esperaría a descartar el doble clic.
-        .background {
-            Color.clear
-                .contentShape(Rectangle())
-                // Los dos gestos a la vez: con el doble clic en exclusiva, seleccionar esperaría a descartarlo.
-                .gesture(TapGesture(count: 2).onEnded { root.play(track, in: page.route) })
-                .simultaneousGesture(TapGesture().onEnded { page.selectedTrack = index })
-        }
         .contentShape(Rectangle())
+        .onTap { page.selectedTrack = index } doubleTap: { root.play(track, in: page.route) }
         .onHover { inside in
             isHovering = inside
             guard track.isPlayable else { return }
@@ -272,7 +264,9 @@ struct TrackKeyboard: ViewModifier {
                 root.play(tracks[index], in: page.route)
                 return .handled
             }
-            .onChange(of: page.selectedTrack) { _, new in if new != nil { isFocused = true } }
+            // Solo si no lo tiene ya: volver a pedirlo lo suelta y lo recupera, y SwiftUI pierde el
+            // clic que llega entre medias (el segundo de un doble clic).
+            .onChange(of: page.selectedTrack) { _, new in if new != nil, !isFocused { isFocused = true } }
     }
 
     private func move(_ step: Int) -> KeyPress.Result {
