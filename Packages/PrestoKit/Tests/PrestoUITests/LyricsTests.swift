@@ -227,6 +227,7 @@ struct LyricsPresentationTests {
         root.toggleLyrics()
         root.toggleLyricsFullScreen()
         #expect(!root.isPanelVisible, "a pantalla completa la letra ya se ve")
+        #expect(root.isPanelColumnOpen, "y la columna no se mueve, para no recolocar la página de debajo")
         root.closePanel()
         #expect(root.isLyricsVisible, "retirar la columna por la pantalla completa no olvida la letra")
         root.toggleLyricsFullScreen()

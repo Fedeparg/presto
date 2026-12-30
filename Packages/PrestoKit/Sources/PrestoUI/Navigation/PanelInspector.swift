@@ -56,7 +56,7 @@ private struct PanelInspector<Panel: View>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .inspector(isPresented: Binding { presentation.isPresented } set: { report($0) }) { panel }
-            .onChange(of: root.isPanelVisible, initial: true) { presentation.want(root.isPanelVisible) }
+            .onChange(of: root.isPanelColumnOpen, initial: true) { presentation.want(root.isPanelColumnOpen) }
             // Tras una respuesta atrasada. Aquí el sistema ya ha pintado con su valor, así que
             // el nuevo es un cambio; puesto a la vez que el suyo, no se enteraría.
             .onChange(of: presentation) { presentation.insist() }

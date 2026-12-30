@@ -170,6 +170,10 @@ final class RootModel {
     /// Alguno de los dos paneles laterales. A pantalla completa la letra ya se ve, y el panel se retira.
     var isPanelVisible: Bool { isQueueVisible || (isLyricsVisible && !isLyricsFullScreen) }
 
+    /// Si la columna lateral ocupa sitio. Debajo de la letra a pantalla completa se queda como estaba:
+    /// cerrarla ensancharía la página, y habría que recolocarla entera sin que se vea.
+    var isPanelColumnOpen: Bool { isQueueVisible || isLyricsVisible }
+
     /// La letra se ensancha con el texto, sin pasar del 40 % de lo que deja la barra lateral. La cola
     /// mide siempre lo mismo.
     func panelWidth(textScale: CGFloat) -> CGFloat {
