@@ -11,8 +11,11 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 4. Catálogo | `fase-4-catalogo` | [fase-4-catalogo.md](fase-4-catalogo.md) |
 | 5. Letras y edición | `fase-5-letras` | [fase-5-letras.md](fase-5-letras.md) |
 | 6. Rendimiento y pulido | `fase-6-rendimiento` | [fase-6-rendimiento.md](fase-6-rendimiento.md) |
+| 8. Integración de las cinco ramas y el icono | `trabajo/fase-8-integracion` | [fase-8-integracion.md](fase-8-integracion.md) |
+| 8. Auditoría: componentes de Apple, menús, texto y animaciones | `trabajo/fase-8-auditoria` | [fase-8-auditoria.md](fase-8-auditoria.md) |
 | 8. Interfaz: reproductor y cola | `trabajo/fase-8-reproductor` | [fase-8-reproductor.md](fase-8-reproductor.md) |
 | 8. Canciones, álbum y artista | `trabajo/fase-8-paginas` | [fase-8-paginas.md](fase-8-paginas.md) |
+| 8. Barra lateral | `trabajo/fase-8-barra-lateral` | [fase-8-barra-lateral.md](fase-8-barra-lateral.md) |
 | 8. Carátulas animadas | `trabajo/fase-8-caratulas` | [fase-8-caratulas-animadas.md](fase-8-caratulas-animadas.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
