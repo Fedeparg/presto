@@ -27,7 +27,19 @@ Velocidad y memoria tras cada cambio relevante. Máquina: MacBook Pro M1 Pro, ma
 
 ## Registro
 
-Las filas las añade `Scripts/measure.sh`, que compila en Release, abre la app en modo de medición, recorre un guion fijo de pantallas y apunta el resultado.
+Cada fila la añade `Scripts/measure.sh "qué ha cambiado"`. Compila en Release, abre la app tres veces con una carpeta de datos de prueba (una sin nada guardado y dos con caché) y recorre siempre el mismo guion: Inicio, primera visita a Añadido recientemente, Álbumes, Canciones y Artistas, vuelta por todas, y abrir un álbum, volver y abrirlo otra vez. El detalle de cada medición queda en `docs/mediciones/`.
 
-| Fecha | Commit | Cambio | Arranque: ventana | Arranque: contenido | Sección visitada | Memoria app | Memoria total |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+Cómo leer las columnas:
+
+- **Sin caché: contenido.** Primer arranque de la app, sin nada guardado: desde que nace el proceso hasta que Inicio está pintado con datos de la red. Depende sobre todo de Apple (token de la web, tienda y recomendaciones).
+- **Ventana** y **Contenido.** Arranque con caché: desde que nace el proceso hasta que la ventana es visible y hasta que Inicio está pintado con lo guardado. El objetivo es menos de 400 ms.
+- **Primera visita.** Abrir por primera vez en esa sesión una sección que está en la caché en disco: leer, descomprimir, decodificar y pintar.
+- **Ya visitada.** Volver a una sección abierta antes en esa sesión. El objetivo es menos de 50 ms.
+- **Álbum.** Abrir un álbum de la biblioteca que está en la caché.
+- **App** y **Total.** Memoria de Presto y memoria de Presto más el proceso de audio del sistema, tras todo el recorrido. Sin reproducir nada el proceso de audio no existe y el total coincide con la app.
+
+Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descripción indica que la medición se hizo con la pantalla bloqueada (de noche, sin nadie delante): el sistema no compone las ventanas y los tiempos de pintado pueden salir distintos de los reales; sirven para comparar entre sí.
+
+| Fecha | Commit | Cambio | Sin caché: contenido | Ventana | Contenido | Primera visita | Ya visitada | Álbum | App | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 30-12 01:16 | `1b16958+cambios` | Fase 1: app integrada, sin optimizar 🔒 | 1381 ms | 233 ms | 402 ms | 157 ms (máx. 212 ms) | 78 ms (máx. 296 ms) | 131 ms (máx. 192 ms) | 79 MB | 162 MB |

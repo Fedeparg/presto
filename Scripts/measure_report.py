@@ -3,6 +3,7 @@
 y guarda el detalle completo en docs/mediciones/."""
 import datetime
 import json
+import os
 import pathlib
 import statistics
 import subprocess
@@ -14,7 +15,8 @@ runs = {name: json.loads((work / f"{name}.json").read_text()) for name in ["sin-
 cold, warm = runs["sin-cache"], runs["con-cache-2"]
 
 commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
-dirty = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout.strip()
+# Los cambios en docs/ (este mismo registro) no cuentan como código sin guardar.
+dirty = subprocess.run(["git", "status", "--porcelain", "--", ".", ":!docs"], cwd=root, capture_output=True, text=True).stdout.strip()
 if dirty:
     commit += "+cambios"
 now = datetime.datetime.now()
@@ -52,6 +54,12 @@ row = [
 if warm.get("screenLocked"):
     row[2] += " 🔒"
 
+print("| " + " | ".join(row) + " |")
+if os.environ.get("PRESTO_MEASURE_DRY") == "1":
+    # Solo mirar: no se apunta nada en docs/.
+    print(json.dumps({name: {"launch": run["launch"], "memoryAfterLaunch": run.get("memoryAfterLaunch"), "memoryAfterNavigation": run.get("memoryAfterNavigation"), "memoryAfterPurge": run.get("memoryAfterPurge"), "steps": run["steps"], "cacheReads": run["cacheReads"]} for name, run in runs.items()}, indent=1, ensure_ascii=False))
+    sys.exit(0)
+
 log = root / "docs" / "MEDICIONES.md"
 text = log.read_text().rstrip("\n") + "\n| " + " | ".join(row) + " |\n"
 log.write_text(text)
@@ -61,7 +69,6 @@ detail.mkdir(exist_ok=True)
 name = f"{now.strftime('%Y-%m-%d-%H%M')}-{commit.split('+')[0]}.json"
 (detail / name).write_text(json.dumps({"label": label, "commit": commit, "date": now.isoformat(timespec="seconds"), "runs": runs}, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
 
-print("| " + " | ".join(row) + " |")
 print(f"Detalle: docs/mediciones/{name}")
 notes = [note for run in runs.values() for note in run.get("notes", [])]
 if notes:

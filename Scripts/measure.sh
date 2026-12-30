@@ -7,6 +7,7 @@
 # Hace tres arranques de la versión Release con una carpeta de datos de prueba, para no
 # tocar la caché de verdad: uno sin nada guardado (todo sale de la red) y dos con caché.
 # Necesita que Presto tenga ya el permiso de Apple Music. No reproduce nada.
+# Con PRESTO_MEASURE_DRY=1 solo imprime el resultado, sin apuntarlo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LABEL=${1:-sin descripción}
