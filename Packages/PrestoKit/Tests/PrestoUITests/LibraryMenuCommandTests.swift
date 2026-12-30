@@ -33,7 +33,7 @@ private let whole = MusicLinks(album: album, artists: [ana], address: address)
 
 @MainActor
 @Suite("El menú de una canción, un álbum o una playlist")
-struct MenuCommandTests {
+struct LibraryMenuCommandTests {
     private let source = Source()
 
     private func groups(_ target: LibraryTarget, on page: Route, _ links: MusicLinks = whole, _ library: LibraryMenuState? = nil) -> [[MenuCommand]] {

@@ -322,8 +322,8 @@ enum PagesSelfTest {
 
     // MARK: «…»
 
-    /// El menú de una fila. Como a todo menú con texto, el sistema le pone el nombre en el título.
-    private static func moreButtons() -> [AccessibleElement] { find { $0.role == "AXMenuButton" && ["More", "Más"].contains($0.title) } }
+    /// El menú de una fila (el de la cápsula es más ancho). Como a todo menú con texto, el sistema le pone el nombre en el título.
+    private static func moreButtons() -> [AccessibleElement] { find { $0.role == "AXMenuButton" && ["More", "Más"].contains($0.title) && $0.frame.width < 28 } }
 
     private static func moreButton(source: PreviewSource) async {
         AccessibleElement.enable()
