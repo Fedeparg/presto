@@ -40,7 +40,7 @@ public final class AppEnvironment {
             MusicAPIClient(developerTokens: developerTokens, userTokens: userTokens, storefront: context?.storefront, language: context?.language)
         }
         pages = LivePageSource(access: access, cache: store.responses)
-        player = PlayerCoordinator {
+        player = PlayerCoordinator(state: store.state) {
             PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
         }
         pages.player = player

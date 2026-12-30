@@ -3,121 +3,338 @@ import Foundation
 import Metrics
 import Observation
 import PrestoUI
+import Store
 
-/// Une el motor del reproductor con la barra que lo enseña.
+extension StateKey where Value == Double {
+    /// Volumen propio de la app, de 0 a 1. Se recuerda entre arranques.
+    static let playerVolume = StateKey("player.volume", default: 1)
+}
+
+/// Une el motor del reproductor con la barra y el panel de cola que lo enseñan.
+///
+/// La regla es una sola: se le da la orden al motor y, en la misma llamada, se copia a la
+/// interfaz lo que el motor ya sabe (su cola y su estado cambian en el acto; lo que tarda es el
+/// sistema en sonar). Así la interfaz responde en el fotograma del clic y nunca hay dos
+/// versiones de la cola que puedan discrepar.
 @MainActor
 public final class PlayerCoordinator {
-    /// Lo que pinta la barra del reproductor.
+    /// Lo que pintan la barra del reproductor y el panel de cola.
     public let bar = PlayerBarModel()
 
     private let makeEngine: @MainActor () -> PlayerEngine
+    private let state: StateStore?
     /// El motor se crea con la primera reproducción: crearlo arranca el servicio de audio del
     /// sistema, y no tiene sentido pagar ese arranque si solo se va a mirar la biblioteca.
     private var engine: PlayerEngine?
+    /// Canciones marcadas como explícitas en las páginas de donde salieron (el motor no lo guarda).
+    private var explicit: Set<String> = []
+    /// De dónde sale la cola: el nombre del álbum o de la playlist.
+    private var sourceTitle: String?
+    private var lastStatus: PlayerEngine.Status = .stopped
+    private var lastQueue: Engine.PlaybackQueue?
+    /// Hay una tarjeta cargándose: la barra enseña su nombre hasta que llegan sus canciones.
+    private var isShowingCard = false
+    private var pendingVolume: Double?
+    private var volumeTask: Task<Void, Never>?
 
-    init(makeEngine: @escaping @MainActor () -> PlayerEngine) {
+    /// Mínimo entre dos cambios de volumen seguidos. Arrastrando llegan decenas por segundo.
+    static let volumeInterval = Duration.milliseconds(30)
+
+    init(state: StateStore? = nil, makeEngine: @escaping @MainActor () -> PlayerEngine) {
+        self.state = state
         self.makeEngine = makeEngine
     }
+
+    // MARK: Reproducir
 
     /// Reproduce una fila dentro de su página: la cola es el resto de la página.
     func play(_ row: TrackRow, in content: PageContent?, routeName: String) {
         let queue = PlayableMapper.queue(startingAt: row, in: content)
         Metrics.event("player.requested", "\(routeName) · \(queue.tracks.count)")
         guard !queue.tracks.isEmpty else { return }
-        // La barra cambia en el mismo fotograma del clic, sin esperar al motor: la primera orden
-        // ocupa el hilo principal mientras arranca el reproductor del sistema (medido: la barra
-        // tardaba 168 ms en enterarse).
-        let first = queue.tracks[queue.start]
-        bar.nowPlaying = PlayableMapper.nowPlaying(
-            first, stationTitle: nil, isPlaying: false, position: 0, duration: first.duration,
-            isShuffled: engine?.isShuffled ?? false, repeatMode: engine?.repeatMode ?? .off
-        )
-        activeEngine().play(queue.tracks, startingAt: queue.start)
+        let page = PlayableMapper.rows(in: content)
+        start(title: page.title, rows: page.rows.isEmpty ? [row] : page.rows) { $0.play(queue.tracks, startingAt: queue.start) }
     }
+
+    /// Reproduce todas las canciones de una página, en orden o barajadas.
+    /// Devuelve `false` si la página no tiene nada que se pueda reproducir.
+    @discardableResult
+    func playAll(in content: PageContent?, shuffled: Bool, routeName: String) -> Bool {
+        let tracks = PlayableMapper.tracks(in: content)
+        Metrics.event("player.requested", "\(routeName) · \(tracks.count)\(shuffled ? " · aleatorio" : "")")
+        guard !tracks.isEmpty else { return false }
+        let page = PlayableMapper.rows(in: content)
+        start(title: page.title, rows: page.rows) { engine in
+            if shuffled { engine.playShuffled(tracks) } else { engine.play(tracks) }
+        }
+        return true
+    }
+
+    /// Reproduce la emisora de una tarjeta.
+    func playStation(_ card: MediaCard) {
+        guard let station = PlayableMapper.station(card) else { return }
+        Metrics.event("player.requested", "station")
+        start(title: nil, rows: []) { $0.play([station]) }
+    }
+
+    /// Pone una canción justo después de la que suena (`next`) o al final de la cola.
+    /// Si no hay nada en la cola, la reproduce.
+    func enqueue(_ row: TrackRow, in content: PageContent?, next: Bool) {
+        let page = PlayableMapper.rows(in: content)
+        guard let track = PlayableMapper.track(row, fallbackArtwork: page.artwork) else { return }
+        guard let engine, !engine.queue.isEmpty else {
+            return start(title: nil, rows: [row]) { $0.play([track]) }
+        }
+        if row.isExplicit { explicit.insert(row.id) }
+        run { engine in
+            if next { engine.playNext([track]) } else { engine.append([track]) }
+        }
+    }
+
+    /// La barra enseña ya la tarjeta pulsada, cargando, mientras se piden sus canciones.
+    func showLoading(_ card: MediaCard) {
+        _ = activeEngine()
+        isShowingCard = true
+        bar.nowPlaying = NowPlaying(id: "card:\(card.id)", title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true)
+    }
+
+    /// La tarjeta no ha traído nada que reproducir: la barra vuelve a lo que hubiera.
+    func cancelLoading() {
+        guard isShowingCard else { return }
+        isShowingCard = false
+        if let engine { sync(with: engine, afterOrder: true) }
+    }
+
+    private func start(title: String?, rows: [TrackRow], _ order: (PlayerEngine) -> Void) {
+        isShowingCard = false
+        sourceTitle = title
+        explicit = Set(rows.lazy.filter(\.isExplicit).map(\.id))
+        run(order)
+    }
+
+    /// Da una orden al motor y copia a la interfaz cómo ha quedado, sin esperar a que suene.
+    private func run(_ order: (PlayerEngine) -> Void) {
+        let engine = activeEngine()
+        order(engine)
+        sync(with: engine, afterOrder: true)
+    }
+
+    // MARK: Motor
 
     private func activeEngine() -> PlayerEngine {
         if let engine { return engine }
         let interval = Metrics.begin("player.engineStart")
         let engine = makeEngine()
         self.engine = engine
-        bar.actions = PlayerBarActions(
-            togglePlayPause: { [weak engine] in engine?.togglePlayPause() },
-            next: { [weak engine] in engine?.skipToNext() },
-            previous: { [weak engine] in engine?.skipToPrevious() },
-            toggleShuffle: { [weak engine] in
-                guard let engine else { return }
-                engine.setShuffled(!engine.isShuffled)
-            },
-            cycleRepeat: { [weak engine] in
-                guard let engine else { return }
-                let next: Engine.RepeatMode = switch engine.repeatMode {
-                case .off: .all
-                case .all: .one
-                case .one: .off
-                }
-                engine.setRepeatMode(next)
-            },
-            seek: { [weak self] fraction in self?.seek(toFraction: fraction) }
-        )
+        if engine.isVolumeControlAvailable {
+            let volume = min(max(state?.value(for: .playerVolume) ?? 1, 0), 1)
+            bar.volume = volume
+            if volume < 1 { engine.volume = volume }
+        }
+        var actions = PlayerBarActions()
+        actions.togglePlayPause = { [weak self] in self?.togglePlayPause() }
+        actions.next = { [weak self] in self?.next() }
+        actions.previous = { [weak self] in self?.previous() }
+        actions.toggleShuffle = { [weak self] in self?.toggleShuffle() }
+        actions.cycleRepeat = { [weak self] in self?.cycleRepeat() }
+        actions.seek = { [weak self] fraction in self?.seek(toFraction: fraction) }
+        if engine.isVolumeControlAvailable {
+            actions.setVolume = { [weak self] volume in self?.setVolume(volume) }
+        }
+        actions.playEntry = { [weak self] id in self?.playEntry(id) }
+        actions.removeEntry = { [weak self] id in self?.removeEntry(id) }
+        actions.moveEntry = { [weak self] id, before in self?.move(id, before: before) }
+        actions.clearUpcoming = { [weak self] in self?.clearUpcoming() }
+        bar.actions = actions
         observe(engine)
         interval.end()
         return engine
     }
 
-    private func seek(toFraction fraction: Double) {
-        guard let engine, let duration = engine.duration, duration > 0 else { return }
-        let target = min(max(fraction, 0), 1) * duration
-        engine.seek(to: target)
-        // El motor tarda unas decenas de milisegundos en dar la posición nueva: la barra no espera.
-        bar.nowPlaying?.position = target
-        bar.nowPlaying?.positionDate = .now
+    private func togglePlayPause() {
+        guard let engine, var shown = bar.nowPlaying, !isShowingCard else { return }
+        let now = Date.now
+        if shown.isPlaying {
+            // La barra ya sabe por dónde iba. Preguntárselo al sistema recién pausado ocupa el
+            // hilo principal 35–49 ms (medido).
+            shown.position = shown.elapsed(at: now)
+            shown.positionDate = now
+            shown.isPlaying = false
+            shown.isLoading = false
+            bar.nowPlaying = shown
+            engine.pause()
+        } else {
+            shown.positionDate = now
+            shown.isPlaying = true
+            bar.nowPlaying = shown
+            engine.resume()
+        }
+        sync(with: engine, afterOrder: true)
     }
 
-    /// Vuelve a pintar la barra cada vez que cambia algo del motor que la barra enseña.
+    private func next() {
+        run { $0.skipToNext() }
+    }
+
+    private func toggleShuffle() {
+        run { $0.setShuffled(!$0.isShuffled) }
+    }
+
+    private func cycleRepeat() {
+        run { engine in
+            switch engine.repeatMode {
+            case .off: engine.setRepeatMode(.all)
+            case .all: engine.setRepeatMode(.one)
+            case .one: engine.setRepeatMode(.off)
+            }
+        }
+    }
+
+    private func clearUpcoming() {
+        run { $0.clearUpcoming() }
+    }
+
+    private func playEntry(_ name: QueueEntry.ID) {
+        onEntry(name) { engine, item in engine.skip(to: item.id) }
+    }
+
+    private func removeEntry(_ name: QueueEntry.ID) {
+        onEntry(name) { engine, item in engine.remove(item.id) }
+    }
+
+    /// «Anterior» vuelve al principio de la canción si lleva más de 3 segundos; lo decide el motor.
+    private func previous() {
+        guard let engine else { return }
+        let before = engine.queue.current?.id
+        engine.skipToPrevious()
+        if engine.queue.current?.id == before, !isShowingCard, bar.nowPlaying != nil {
+            bar.nowPlaying?.position = 0
+            bar.nowPlaying?.positionDate = .now
+        }
+        sync(with: engine, afterOrder: true)
+    }
+
+    /// La interfaz ya ha movido la posición: solo hay que decírselo al motor.
+    private func seek(toFraction fraction: Double) {
+        guard let engine, let duration = engine.duration, duration > 0 else { return }
+        engine.seek(to: min(max(fraction, 0), 1) * duration)
+        sync(with: engine, afterOrder: true)
+    }
+
+    /// La interfaz ya enseña el volumen nuevo. Al motor le llega como mucho uno cada 30 ms, y
+    /// siempre el último.
+    private func setVolume(_ value: Double) {
+        let volume = min(max(value, 0), 1)
+        pendingVolume = volume
+        try? state?.set(volume, for: .playerVolume)
+        guard volumeTask == nil else { return }
+        applyVolume()
+        volumeTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.volumeInterval)
+            self?.volumeTask = nil
+            self?.applyVolume()
+        }
+    }
+
+    private func applyVolume() {
+        guard let volume = pendingVolume else { return }
+        pendingVolume = nil
+        engine?.volume = volume
+    }
+
+    /// Orden sobre una entrada de la cola. Si el motor ya no la tiene, la interfaz se corrige.
+    private func onEntry(_ name: QueueEntry.ID, _ order: (PlayerEngine, QueueItem) -> Void) {
+        guard let engine else { return }
+        let queue = engine.queue
+        if let item = (queue.upcoming + queue.previous).first(where: { PlayableMapper.entryID($0.id) == name }) {
+            isShowingCard = false
+            order(engine, item)
+        }
+        sync(with: engine, afterOrder: true)
+    }
+
+    /// Mueve una entrada pendiente delante de otra, o al final si `before` es `nil`.
+    private func move(_ name: QueueEntry.ID, before: QueueEntry.ID?) {
+        onEntry(name) { engine, item in
+            let rest = engine.queue.upcoming.filter { $0.id != item.id }
+            guard rest.count != engine.queue.upcoming.count else { return }
+            let index = before.flatMap { target in rest.firstIndex { PlayableMapper.entryID($0.id) == target } } ?? rest.count
+            engine.moveUpcoming(item.id, to: index)
+        }
+    }
+
+    // MARK: Del motor a la interfaz
+
+    /// Avisa cada vez que cambia algo del motor que la interfaz enseña: fin de canción, teclas
+    /// multimedia, un error, que por fin suena.
     private func observe(_ engine: PlayerEngine) {
         withObservationTracking {
             _ = engine.status
             _ = engine.queue
             _ = engine.stationNowPlaying
+            _ = engine.lastError
         } onChange: { [weak self, weak engine] in
             Task { @MainActor in
                 guard let self, let engine else { return }
-                self.refresh(from: engine)
+                self.sync(with: engine, afterOrder: false)
                 self.observe(engine)
             }
         }
     }
 
-    private func refresh(from engine: PlayerEngine) {
-        guard let track = engine.currentTrack else {
-            bar.nowPlaying = nil
+    /// Copia a la interfaz el estado del motor. Solo escribe lo que ha cambiado, para no
+    /// repintar de más.
+    ///
+    /// - Parameter afterOrder: viene de una orden del usuario; la interfaz puede haber cambiado
+    ///   ya su copia de la cola, así que se compara aunque la del motor no se haya movido.
+    private func sync(with engine: PlayerEngine, afterOrder: Bool) {
+        let interval = Metrics.begin("player.barUpdate")
+        defer {
+            lastStatus = engine.status
+            interval.end("\(engine.status)")
+        }
+        if afterOrder || lastQueue != engine.queue {
+            lastQueue = engine.queue
+            let queue = PlayableMapper.queue(engine.queue, sourceTitle: sourceTitle, explicit: explicit)
+            if queue != bar.queue { bar.queue = queue }
+        }
+        guard !isShowingCard else { return }
+        guard let item = PlayableMapper.displayed(engine.queue).current else {
+            if bar.nowPlaying != nil { bar.nowPlaying = nil }
             return
         }
-        let interval = Metrics.begin("player.barUpdate")
-        let position: TimeInterval
+        var now = PlayableMapper.nowPlaying(item, stationTitle: engine.stationNowPlaying, isShuffled: engine.isShuffled, repeatMode: engine.repeatMode)
+        let shown = bar.nowPlaying.flatMap { $0.id == now.id ? $0 : nil }
+        let date = Date.now
+        // La posición solo se escribe al empezar a sonar, al pausar, al saltar y al cambiar de
+        // canción. Entre medias la interfaz la calcula sola con el reloj.
         switch engine.status {
-        case .loading, .stopped:
-            position = 0
-        case .paused:
-            // Preguntarle la posición al sistema recién pausado ocupa el hilo principal 35–49 ms
-            // (medido). La barra ya sabe por dónde iba: se queda donde estaba.
-            if let shown = bar.nowPlaying, shown.id == track.id {
-                position = shown.position + (shown.isPlaying ? max(0, Date.now.timeIntervalSince(shown.positionDate)) : 0)
-            } else {
-                position = engine.position
-            }
+        case .loading:
+            now.isPlaying = true
+            // En la misma canción (reanudar, saltar dentro de ella) no se enseña «cargando»:
+            // son unas decenas de milisegundos y solo parpadearía.
+            now.isLoading = shown?.isLoading ?? true
+            now.position = shown?.elapsed(at: date) ?? 0
+            now.positionDate = date
+            if let shown, shown.isPlaying { (now.position, now.positionDate) = (shown.position, shown.positionDate) }
         case .playing:
-            position = engine.position
+            now.isPlaying = true
+            if let shown, shown.isPlaying, !shown.isLoading, lastStatus == .playing {
+                (now.position, now.positionDate) = (shown.position, shown.positionDate)
+            } else {
+                // Acaba de empezar a sonar: es el único momento en que se le pregunta al motor.
+                now.position = engine.position
+                now.positionDate = date
+            }
+        case .paused, .stopped:
+            now.isPlaying = false
+            if let shown {
+                let wasRunning = shown.isPlaying && !shown.isLoading
+                now.position = wasRunning ? shown.elapsed(at: date) : shown.position
+                now.positionDate = wasRunning ? date : shown.positionDate
+            }
         }
-        bar.nowPlaying = PlayableMapper.nowPlaying(
-            track,
-            stationTitle: engine.stationNowPlaying,
-            isPlaying: engine.status == .playing,
-            position: position,
-            duration: engine.duration,
-            isShuffled: engine.isShuffled,
-            repeatMode: engine.repeatMode
-        )
-        interval.end("\(engine.status)")
+        if bar.nowPlaying != now { bar.nowPlaying = now }
+        if let error = engine.lastError, afterOrder == false { Metrics.event("player.error", "\(error)") }
     }
 }
