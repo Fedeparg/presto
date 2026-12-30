@@ -261,7 +261,8 @@ final class RootModel {
 
     private func followResets(_ resets: AsyncStream<Void>) async {
         for await _ in resets {
-            // El historial también es de la otra cuenta. Se sigue en la misma sección si es de las fijas.
+            // El historial y lo buscado también son de la otra cuenta. Se sigue en la misma sección si es
+            // de las fijas.
             let section: Route = switch navigation.section {
             case .album, .artist, .playlist: .home
             case let fixed: fixed
@@ -269,6 +270,7 @@ final class RootModel {
             selectedPin = nil
             selectedFolder = nil
             pages = [:]
+            search.reset()
             navigation.restart(section: section)
             // Sin página activa aún no se ha enseñado nada, o ya se ha cerrado la ventana.
             if active != nil { activateCurrentPage() }

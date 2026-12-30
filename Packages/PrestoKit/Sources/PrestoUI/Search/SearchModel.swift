@@ -351,6 +351,19 @@ final class SearchModel {
 
     func requestFocus() { focusRequest += 1 }
 
+    /// Otra cuenta, o ninguna: lo escrito y lo encontrado eran de la anterior. Lo que se estuviera pidiendo
+    /// se cancela y, si llega, se descarta.
+    ///
+    /// Se conserva el ámbito: es una preferencia de este Mac, como el tamaño del texto, y no dice nada de
+    /// la cuenta. También el cursor, si estaba en el campo.
+    func reset() {
+        text = ""
+        term = ""
+        isScopeUnannounced = false
+        isRepeating = false
+        search()
+    }
+
     // MARK: Resultados
 
     private func showResults() {

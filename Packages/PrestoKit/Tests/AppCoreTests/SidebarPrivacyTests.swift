@@ -26,6 +26,12 @@ private struct FakeSession: UserTokenProviding {
     }
 }
 
+/// Unas preferencias que no guardan nada: el ámbito del buscador no pasa de una prueba a otra.
+private final class ForgetfulDefaults: UserDefaults {
+    override func string(forKey key: String) -> String? { nil }
+    override func set(_ value: Any?, forKey key: String) {}
+}
+
 /// La app con la ventana abierta, y una cuenta de la que todo lo que llega lleva el nombre de su dueño.
 @MainActor
 private final class Rig {
@@ -78,7 +84,8 @@ private final class Rig {
         }
         service = LibraryService(store: store.library, transport: music, tokens: tokens, window: .milliseconds(20))
         source = LivePageSource(access: access, cache: store.responses, library: service)
-        root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false)
+        let pages = source
+        root = RootModel(source: source, initialRoute: route, search: LiveSearchSource(access: access) { pages.searchLibrary($0, limitPerKind: $1) }, isDebugPanelVisible: false, defaults: ForgetfulDefaults())
         root.start()
         let root = root
         following = Task { await root.followSidebar() }
@@ -110,7 +117,13 @@ private final class Rig {
     var page: PageModel { root.page(for: root.navigation.current) }
     /// Todo lo que se lee en la ventana.
     var texts: [String] {
-        [sidebar.account?.name].compactMap { $0 } + sidebar.pins.map(\.title) + sidebar.playlists.map(\.name) + (page.state.content?.cardTitles ?? [])
+        [sidebar.account?.name].compactMap { $0 } + sidebar.pins.map(\.title) + sidebar.playlists.map(\.name) + (page.state.content?.cardTitles ?? []) + searchTexts
+    }
+    /// Lo escrito en el buscador y lo que ha encontrado.
+    var searchTexts: [String] {
+        let search = root.search
+        let suggested = search.suggestions.map { if case .item(let card) = $0 { card.title } else { "sugerencia" } }
+        return [search.text].filter { !$0.isEmpty } + search.library.songs.map(\.title) + search.libraryGroups.flatMap(\.cards).map(\.title) + suggested
     }
     func shows(_ text: String) -> Bool { texts.contains { $0.contains(text) } }
     func saved(_ key: String) -> String { (try? store.responses.response(forKey: key)).flatMap { String(data: $0.body, encoding: .utf8) } ?? "nada" }
@@ -167,6 +180,39 @@ private final class Rig {
         let relaunched = try Rig(store: rig.store, knowsStorefront: false)
         defer { relaunched.stop() }
         #expect(relaunched.sidebar == SidebarContents() && relaunched.texts.isEmpty)
+    }
+
+    /// Lo buscado en «Tu biblioteca» era de la cuenta anterior: ni el texto ni lo encontrado siguen ahí, se
+    /// cierre la sesión o se cambie de cuenta, a medio escribir o viendo los resultados.
+    @Test(arguments: [false, true], [false, true]) func changingAccountForgetsTheSearch(showsResults: Bool, isSignOut: Bool) async throws {
+        let rig = try Rig(route: .search)
+        defer { rig.stop() }
+        rig.round()
+        let search = rig.root.search
+        search.setScope(.library)
+        // Escribir otra vez busca otra vez: la biblioteca puede no haber llegado aún.
+        #expect(await rig.until {
+            $0.root.search.setText("")
+            $0.root.search.setText("lista")
+            return $0.searchTexts == ["lista", "Lista Vieja"]
+        })
+        if showsResults {
+            search.submit()
+            guard case .results = search.mode else { return #expect(Bool(false), "no enseña resultados") }
+        }
+
+        if isSignOut { rig.signOut() } else { rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos") }
+        rig.round()
+        #expect(await rig.until { $0.searchTexts.isEmpty })
+        #expect(search.mode == .landing && search.resultsPage == nil && search.selection == nil)
+        #expect(search.scope == .library, "dónde se busca es del Mac, no de la cuenta")
+        #expect(rig.root.navigation.current.route == .search)
+        guard !isSignOut else { return }
+        #expect(await rig.until {
+            $0.root.search.setText("")
+            $0.root.search.setText("lista")
+            return $0.searchTexts == ["lista", "Lista Nueva"]
+        })
     }
 
     /// La sesión se cerró con la app cerrada: se nota con la primera petición.

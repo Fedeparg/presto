@@ -245,6 +245,31 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(!fixture.model.suggestionsFailed && terms(fixture.model) == ["nueva"])
     }
 
+    /// Al cambiar de cuenta: nada de lo anterior, tampoco lo que llegue después.
+    @Test func resettingForgetsEverythingButTheScope() async {
+        let fixture = Fixture(), model = fixture.model
+        model.setText("la")
+        await fixture.search.answer("la", ["la perla"])
+        model.move(1)
+        model.setText("la p")
+        let asking = model.suggestionTask
+        model.reset()
+        #expect(model.text.isEmpty && model.mode == .landing && model.suggestions.isEmpty && model.selection == nil)
+        #expect(!model.isSuggesting && asking?.isCancelled == true && model.suggestionTask == nil)
+        await fixture.search.answer("la p", ["la perla"])
+        #expect(model.suggestions.isEmpty && model.mode == .landing, "lo pedido antes ya no vale")
+        // El mismo texto de antes se busca otra vez.
+        model.setText("la p")
+        await fixture.search.answer("la p", ["la primavera"])
+        #expect(model.mode == .typing && terms(model) == ["la primavera"])
+
+        let library = Fixture(.library).model
+        library.setText("a")
+        library.submit()
+        library.reset()
+        #expect(library.mode == .landing && library.library.isEmpty && library.resultsPage == nil && library.scope == .library)
+    }
+
     @Test func previousSuggestionsStayWhileTheNextOnesArrive() async {
         let fixture = Fixture()
         fixture.model.setText("r")
