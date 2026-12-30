@@ -56,4 +56,15 @@ extension APIRequest where Response == Page<EditorialVideos> {
             "extend": "editorialVideo", "fields[\(type.rawValue)]": "editorialVideo",
         ])
     }
+
+    /// Los identificadores que Apple admite en una petición. Con uno más responde 400.
+    public static var editorialVideosLimit: Int { 100 }
+
+    /// Lo mismo para muchos `albums` o `playlists` a la vez. Los que no tienen vídeo no vienen en la respuesta.
+    public static func editorialVideos(_ type: ResourceType, ids: [String]) -> Self {
+        Self(path: APIPath.catalog(type.rawValue), parameters: [
+            "platform": "web", "omit[resource]": "autos", "ids": ids.joined(separator: ","),
+            "extend": "editorialVideo", "fields[\(type.rawValue)]": "editorialVideo",
+        ])
+    }
 }
