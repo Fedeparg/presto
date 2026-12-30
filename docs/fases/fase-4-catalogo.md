@@ -199,3 +199,11 @@ Hecha en la rama `trabajo/fase-4-busqueda`.
 
 - La app real con la cuenta: ni la búsqueda ni la foto del artista se han visto con datos de Apple.
 - Teclado y ratón de verdad, el cristal y el modo claro (todo con eventos simulados y en oscuro).
+
+### Comprobado en la app real (por el orquestador, tras fusionar)
+
+- 628 pruebas en verde y la app compilada con Xcode (`Scripts/build.sh Release`).
+- Capturas con datos de Apple, solo con peticiones de lectura y un término genérico: la página Buscar, los resultados de «beatles» (mejores resultados, artistas, canciones) y la página del artista con su foto y el nombre encima. Se ven como se espera.
+- Medición con la búsqueda dentro (30-12-2026 04:10, pantalla bloqueada): arranque 437 ms, primera visita 84 ms, sección ya visitada 77 ms, abrir álbum 84 ms, 46 MB tras navegar. Sin regresión frente a la anterior (461 ms, 82, 77, 87, 45 MB).
+
+**Sigue sin comprobar:** escribir en el campo con el teclado de verdad en la app real (solo en la interfaz de prueba), ⌘F desde el menú, el modo claro y el cristal. La primera letra de una búsqueda tarda entre 20 y 43 ms en pintarse en la interfaz de prueba, por encima del objetivo de 16 ms; las siguientes, entre 12 y 15.
