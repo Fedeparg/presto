@@ -18,9 +18,12 @@ APP=$(Scripts/build.sh Release | tail -1)
 OUT=$(mktemp -d)/playback.json
 # Con --prepared [ms], la canción se prepara antes de pulsarla, como con el ratón encima ese
 # rato (3000 ms si no se dice). Con pocos milisegundos se pulsa a media preparación.
+# Con --lyrics, además abre la letra de la canción que suena y apunta qué llega (no el texto).
 HOVER=0
+LYRICS=0
 [[ "${1:-}" == "--prepared" ]] && HOVER=${2:-3000}
-open -n -W "$APP" --env PRESTO_PLAYBACK_CHECK="$OUT" --env PRESTO_PLAYBACK_PREPARE="$HOVER"
+[[ "${1:-}" == "--lyrics" ]] && LYRICS=1
+open -n -W "$APP" --env PRESTO_PLAYBACK_CHECK="$OUT" --env PRESTO_PLAYBACK_PREPARE="$HOVER" --env PRESTO_PLAYBACK_LYRICS="$LYRICS"
 [[ -f "$OUT" ]] || { echo "La prueba no ha dejado resultado" >&2; exit 1; }
 python3 - "$OUT" <<'PY'
 import json, sys
@@ -36,6 +39,8 @@ print(f"Barra tras saltar a la mitad:      {r.get('progressAfterSeek')}")
 for key, label in (("memoryBefore", "Memoria antes de reproducir"), ("memoryPlaying", "Memoria sonando")):
     m = r.get(key)
     if m: print(f"{label}: app {m['appMB']:.0f} MB + audio {m['audioServiceMB']:.0f} MB = {m['totalMB']:.0f} MB")
+l = r.get("lyrics")
+if l: print(f"Letra: {l['kind']}, {l['lines']} líneas; llega en {ms(l.get('loadMs'))}, pintada en {ms(l.get('paintMs'))}; peticiones: {l.get('responses') or 'ninguna (caché)'}; el catálogo dice que tiene letra: {l.get('songHasLyrics')}")
 slow = [e for e in r.get("engine", []) if e["ms"] >= 1]
 for e in slow: print(f"  {e['name']} {e['detail']}: {e['ms']:.1f} ms")
 for note in r.get("notes", []): print("Nota:", note)

@@ -22,6 +22,11 @@ enum PlaybackCheck {
         var prepareMs: Double?
         /// Mayor rato seguido con el hilo principal ocupado mientras se preparaba.
         var prepareStallMs: Double?
+        /// Con `PRESTO_PLAYBACK_LYRICS=1`: la letra de la canción que suena, sin su texto.
+        var lyrics: LyricsReport?
+        /// Con `PRESTO_PLAYBACK_LYRICS=only`: la letra de las últimas canciones del historial, sin
+        /// reproducir ninguna.
+        var lyricsSample: [LyricsReport]?
         /// Del clic a que la barra enseña la canción (respuesta visual).
         var clickToBarMs: Double?
         /// Del clic a que el motor confirma que suena.
@@ -40,6 +45,81 @@ enum PlaybackCheck {
         var notes: [String] = []
     }
 
+    struct LyricsReport: Codable {
+        /// `word`, `line`, `unsynced`, `unavailable`, `failed` o `timeout`.
+        var kind: String
+        var lines = 0
+        /// De abrir el panel a tener la letra (de la red o de la caché).
+        var loadMs: Double?
+        /// De abrir el panel a la letra pintada.
+        var paintMs: Double?
+        /// Peticiones de letra que salieron a la red (0 si estaba en caché).
+        var requests = 0
+        /// Cómo respondió cada una (`HTTP 200, 7120 B`), sin la ruta.
+        var responses: [String] = []
+        /// Lo que dice el catálogo de esa canción (`hasLyrics`).
+        var songHasLyrics: Bool?
+    }
+
+    /// Pide la letra de varias canciones como lo hace el panel, sin reproducirlas. Solo lee.
+    private static func sampleLyrics(_ songs: [Song], environment: AppEnvironment) async -> [LyricsReport] {
+        let repository = LyricsRepository(access: environment.access, cache: environment.store.responses)
+        let clock = ContinuousClock()
+        var reports: [LyricsReport] = []
+        for song in songs {
+            guard let id = LyricsSongID(trackIDs: [song.id]) else { continue }
+            let lastID = Metrics.recent.last?.id ?? 0
+            let start = clock.now
+            var report: LyricsReport
+            do {
+                switch try await repository.load(id) {
+                case .lyrics(let lyrics):
+                    let kind = switch lyrics.timing { case .word: "word"; case .line: "line"; case .unsynced: "unsynced" }
+                    report = LyricsReport(kind: kind, lines: lyrics.lines.count)
+                case .none: report = LyricsReport(kind: "unavailable")
+                }
+            } catch {
+                report = LyricsReport(kind: "failed")
+            }
+            report.loadMs = ms(clock.now - start)
+            let requests = Metrics.recent.filter { $0.id > lastID && $0.name == "api.request" }
+            report.requests = requests.count
+            report.responses = requests.map { $0.detail.replacing(/\d{5,}/, with: "{id}") }
+            report.songHasLyrics = song.hasLyrics
+            reports.append(report)
+        }
+        return reports
+    }
+
+    /// Abre el panel de la letra, como el botón de la barra, y apunta qué llega. El texto no se guarda.
+    private static func checkLyrics(bar: PlayerBarModel) async -> LyricsReport {
+        let clock = ContinuousClock()
+        let lastID = Metrics.recent.last?.id ?? 0
+        let start = clock.now
+        UIAutomation.toggleLyrics()
+        func loaded() -> Bool { if case .loading = bar.lyrics.state { false } else { true } }
+        guard await wait(.seconds(10), until: loaded) else { return LyricsReport(kind: "timeout") }
+        var report: LyricsReport
+        switch bar.lyrics.state {
+        case .ready(let lyrics):
+            let kind = switch lyrics.timing { case .word: "word"; case .line: "line"; case .unsynced: "unsynced" }
+            report = LyricsReport(kind: kind, lines: lyrics.lines.count)
+        case .unavailable: report = LyricsReport(kind: "unavailable")
+        case .failed: report = LyricsReport(kind: "failed")
+        case .loading: report = LyricsReport(kind: "timeout")
+        }
+        report.loadMs = ms(clock.now - start)
+        try? await Task.sleep(for: .milliseconds(1500))
+        let recent = Metrics.recent.filter { $0.id > lastID }
+        report.paintMs = recent.last { $0.name == "lyrics.paint" }?.milliseconds
+        let requests = recent.filter { $0.name == "api.request" && $0.detail.contains("lyrics") }
+        report.requests = requests.count
+        // La ruta sin el número de la canción: sirve para ver la tienda y la relación pedidas.
+        report.responses = requests.map { $0.detail.replacing(/\d{5,}/, with: "{id}") }
+        UIAutomation.toggleLyrics()
+        return report
+    }
+
     static func run(output: URL) async -> Never {
         var report = Report()
         report.screenLocked = PrestoAppDelegate.isScreenLocked
@@ -51,6 +131,7 @@ enum PlaybackCheck {
         let bar = environment.player.bar
 
         let row: TrackRow
+        var hasLyrics: Bool?
         do {
             let ready = try await environment.access.ready()
             let recent = try await ready.client.fetch(.recentlyPlayedTracks(limit: 5))
@@ -58,7 +139,27 @@ enum PlaybackCheck {
                 report.notes.append("El historial de escucha está vacío: no hay con qué probar.")
                 finish(report, output: output, code: 1)
             }
+            if ProcessInfo.processInfo.environment["PRESTO_PLAYBACK_LYRICS"] == "only" {
+                let songs = recent.data.compactMap { if case .song(let song) = $0 { song } else { nil } }
+                report.lyricsSample = await sampleLyrics(songs, environment: environment)
+                // Canciones de control (`PRESTO_LYRICS_IDS=1,2`): números de catálogo que se sabe que tienen letra.
+                for id in (ProcessInfo.processInfo.environment["PRESTO_LYRICS_IDS"] ?? "").split(separator: ",") {
+                    let clock = ContinuousClock(), start = clock.now
+                    var control = LyricsReport(kind: "control")
+                    do {
+                        let body = try await RawRequest(.syllableLyrics(songID: String(id)), context: ready.context).fetch(ready.client)
+                        control.responses = ["HTTP 200, \(body.count) B"]
+                        if case .lyrics(let lyrics)? = LyricsRepository.decode(body) { control.lines = lyrics.lines.count }
+                    } catch {
+                        control.responses = ["\(error)".replacing(/\d{5,}/, with: "{id}")]
+                    }
+                    control.loadMs = ms(clock.now - start)
+                    report.lyricsSample?.append(control)
+                }
+                finish(report, output: output, code: 0)
+            }
             row = first
+            if case .song(let song)? = recent.data.first(where: { $0.id == first.id }) { hasLyrics = song.hasLyrics }
         } catch {
             report.notes.append("No se pudo leer el historial de escucha.")
             finish(report, output: output, code: 1)
@@ -97,6 +198,11 @@ enum PlaybackCheck {
 
         try? await Task.sleep(for: .seconds(2))
         report.memoryPlaying = memory()
+
+        if ProcessInfo.processInfo.environment["PRESTO_PLAYBACK_LYRICS"] == "1" {
+            report.lyrics = await checkLyrics(bar: bar)
+            report.lyrics?.songHasLyrics = hasLyrics
+        }
 
         var start = clock.now
         bar.actions.togglePlayPause?()
