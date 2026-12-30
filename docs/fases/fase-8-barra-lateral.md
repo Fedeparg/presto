@@ -122,7 +122,7 @@ enseñan porque no se pueden reproducir.
 
 ## Comprobado
 
-- `swift test`: 801 pruebas en verde (769 antes de empezar).
+- `swift test`: 817 pruebas en verde (769 antes de empezar).
 - Autotest entero, en segundo plano y con datos de mentira: 128 comprobaciones en Debug y 119 en Release, sin
   fallos. Las nueve de diferencia, «en pausa» entre ellas, solo existen en Debug, porque `BodyCount.isEnabled` es
   falso en Release.
@@ -130,8 +130,13 @@ enseñan porque no se pueden reproducir.
   fallo. También pasa en la base (2 de 5), así que no es de esta rama.
 - La parte de la barra lateral (`PRESTO_SELFTEST_ONLY=sidebar`) cubre las secciones nuevas, los fijados, los cambios
   con el grupo desplegado, el teclado, el árbol de accesibilidad y la cuenta, con y sin nombre.
-- App real, con la cuenta en modo solo lectura y antes de los cambios de accesibilidad: Fijados, Videoclips, Hecho para ti y Todas las playlists enseñan sus
-  datos, con la favorita en su sitio y la cuenta abajo.
+- Con la app delante y datos de mentira: un clic abre la fila y la lista se queda con el teclado, las flechas cambian de
+  página, un clic en el triángulo despliega y pliega Fijados sin cambiar de página, y el tabulador llega a la primera
+  tarjeta, que enseña el anillo de foco y su botón, y la barra espaciadora la abre. Hay que abrir UIPreview con `open`, dentro de un
+  `.app`: lanzado suelto, el sistema no lo activa y estas pruebas se saltan.
+- App real, con la cuenta en modo solo lectura y después de los cambios de la verificación: Fijados (tres playlists y un álbum),
+  Videoclips (8), Hecho para ti (7) y Todas las playlists (30) enseñan sus datos, con la favorita en su sitio y la cuenta
+  abajo. Las respuestas tienen la forma que esperan las pruebas; no ha hecho falta cambiar los datos de ejemplo.
 
 ## Cambios tras la verificación
 
@@ -152,17 +157,18 @@ enseñan porque no se pueden reproducir.
 - Las animaciones en movimiento. Se han comprobado el estado final y las capturas, no la fluidez.
 - «Reducir movimiento» activado: no se han tocado los ajustes del sistema.
 - La foto del perfil: la cuenta usada no tiene, así que solo se ha visto con iniciales.
-- El clic real en el triángulo de Fijados y los atajos de teclado: las pruebas van en segundo plano y eso necesita la
-  app delante (`PRESTO_SELFTEST_FRONT=1`). El triángulo sí se ha probado con las flechas y con la preferencia.
 - La ventana de Ajustes: la escena no está en esta rama, se añade en `PrestoScene.swift` al fusionar. Hasta entonces, pulsar la
   cuenta no abre nada. `openSettings()` solo está probado con un doble: se sabe que al pulsar la fila se pide abrirla, no que
   se abra. **Hay que comprobarlo al fusionar.**
 - Cerrar la sesión o cambiar de cuenta en un Mac de verdad: todo está probado con una sesión de mentira. En concreto, no
   se sabe cuánto tarda MusicKit en decir que no hay sesión después de cerrarla, ni si antes sigue dando el token viejo.
   Mientras lo dé y Apple lo acepte, para Presto la sesión sigue abierta.
-- La app real tras los cambios de la verificación: no se ha abierto.
+- Artistas y canciones fijados, y carpetas, con datos de Apple: la cuenta usada no tiene ninguno. Solo se han visto
+  playlists y un álbum; lo demás está probado con respuestas inventadas.
 - Una de las tres capturas de Todas las playlists salió con una playlist abierta. Las otras dos, hechas
   después, salieron bien. Lo más probable es un clic del usuario en la ventana, pero no está demostrado.
+- Una de las ocho veces que se abrió la app real para esto, arrancó sin ventana visible y la captura se rindió a los 20 segundos. No se ha
+  repetido y no se sabe la causa. Fue la apertura siguiente a cerrar la app con una señal.
 
 ## Límites conocidos
 
@@ -175,7 +181,6 @@ enseñan porque no se pueden reproducir.
 - **Si la sesión se cierra con la app cerrada**, al abrirla se ve lo guardado hasta que falla la primera petición. Para
   evitarlo habría que esperar a la red antes del primer fotograma.
 - **Lo que esté sonando** no se para al cerrar la sesión: es del reproductor.
-
 - **Videoclips no se reproducen.** El motor es solo de audio. Haría falta un reproductor de vídeo (`VideoPlayer`
   de AVKit) con vídeo protegido con FairPlay, y el catálogo solo da la vista previa; o ver si MusicKit
   puede reproducirlos. La tarjeta no se puede pulsar.
@@ -183,8 +188,13 @@ enseñan porque no se pueden reproducir.
 - **Fijar y desfijar** no está: es escritura.
 - Apple dice por cada fijado si pulsarlo abre, reproduce o reproduce en aleatorio. Se ignora: en la barra
   lateral siempre se abre.
-- Algunas playlists (4 de 30 en la cuenta usada) tienen una carátula con dirección firmada que caduca. Si
-  caduca y no está en la caché de disco, la miniatura queda como un cuadro de color.
+- **Carátulas subidas por el usuario.** 4 de las 30 playlists de la cuenta usada tienen una dirección firmada y fija, sin
+  tamaño que elegir. Dos de ellas dicen caducar a las 24 horas. La biblioteca guarda la dirección y solo la renueva al
+  cambiar la playlist o abrirla, así que una carátula que no se haya visto el primer día, o que ya no esté en la
+  caché de disco, quedaría como un cuadro de color. No se ha visto pasar: la más antigua que había tenía 10 horas y
+  funcionaba. Haría falta que la sincronización renovara esas direcciones una vez al día.
+- Esas mismas carátulas se descargan enteras aunque sea para una miniatura: una pesa 16 MB. Como se guardan por su
+  dirección, se vuelven a descargar cuando Apple la firma de nuevo. Habría que guardarlas por la dirección sin la firma, en `Artwork/`.
 - Si los fijados cambian con el grupo desplegado, AppKit puede escribir en el registro «reentrant operation in
   its NSTableView delegate». No se ha visto ningún efecto en pantalla.
 
