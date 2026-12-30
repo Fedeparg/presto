@@ -205,7 +205,7 @@ public enum WindowSnapshot {
     private static func mainWindow() async throws -> NSWindow {
         // Con la pantalla bloqueada la ventana puede tardar mucho más de lo normal en crearse.
         for _ in 0..<800 {
-            if let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.styleMask.contains(.titled) }) { return window }
+            if let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.styleMask.contains(.titled) && !($0 is NSPanel) }) { return window }
             try await Task.sleep(for: .milliseconds(25))
         }
         throw Failure.noWindow

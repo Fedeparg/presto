@@ -65,9 +65,11 @@ final class PageModel {
         if state.content != nil { origin = .retained }
     }
 
-    func retry() {
+    /// Vuelve a pedirla, por reciente que sea lo que hay. Lo que se ve sigue ahí hasta que llegue lo nuevo.
+    func reload() {
         state.errorMessage = nil
         subscribe()
+        source.reload(route)
     }
 
     /// Suelta el contenido de una página lejana del historial para no gastar memoria.

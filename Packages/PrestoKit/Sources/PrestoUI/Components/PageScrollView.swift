@@ -39,9 +39,10 @@ struct PageTitle: View {
 
     var body: some View {
         Text(verbatim: title)
-            .font(.system(size: 34, weight: .bold))
-            .lineLimit(1)
-            .frame(height: 41)
+            // Como el de Música: más grande que `.largeTitle`, que en macOS se queda en 26 puntos.
+            .prestoFont(.system(size: 34, weight: .bold))
+            .prestoLineLimit(1)
+            .frame(minHeight: 41)
             .padding(.horizontal, PageLayout.margin)
             .accessibilityAddTraits(.isHeader)
     }

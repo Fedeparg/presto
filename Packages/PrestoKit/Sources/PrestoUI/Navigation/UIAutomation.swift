@@ -1,3 +1,5 @@
+import Foundation
+
 /// Mueve la ventana principal desde código, para guiones de medición y pruebas.
 ///
 /// Sigue el mismo camino que los clics del usuario, así que las medidas `page.paint`
@@ -30,6 +32,18 @@ public enum UIAutomation {
     public static func goForward() { root?.goForward() }
     /// Como ⌘F.
     public static func showSearch() { root?.showSearch() }
+    /// Escribe en el buscador y, si se pide, abre los resultados.
+    public static func search(_ text: String, showsResults: Bool = false) {
+        root?.search.setText(text)
+        if showsResults { root?.search.submit() }
+    }
+    /// El tamaño del texto, en tantos por ciento. Se guarda, como desde el menú.
+    public static var textSize: Int {
+        get { TextSize.percent() }
+        set { UserDefaults.standard.set(newValue, forKey: TextSize.key) }
+    }
+    /// Los tamaños que hay.
+    public static var textSizes: [Int] { TextSize.steps }
     /// Lo escrito en el buscador.
     public static var searchText: String { root?.search.text ?? "" }
     /// Las sugerencias que se ven.

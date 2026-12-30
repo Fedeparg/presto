@@ -21,7 +21,10 @@ public struct PrestoScene: Scene {
         .defaultSize(width: 1326, height: 826)
         // Sin esto, si la última vez se cerró la ventana antes de salir, la app arranca sin ventana.
         .defaultLaunchBehavior(.presented)
+        // Como en Música: ⌘0 trae la ventana de vuelta si se ha cerrado.
+        .keyboardShortcut("0", modifiers: .command)
         .commands { PrestoCommands() }
+        DebugPanelScene()
     }
 }
 

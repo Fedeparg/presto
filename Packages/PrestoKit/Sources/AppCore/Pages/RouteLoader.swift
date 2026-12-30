@@ -10,6 +10,8 @@ protocol RouteLoading: AnyObject {
     func cachedState() -> PageState?
     func subscribe() -> AsyncStream<PageState>
     func prefetch()
+    /// Vuelve a pedirlo aunque lo que hay sea reciente. Se sigue viendo hasta que llegue lo nuevo.
+    func reload()
     /// Tiene a alguien escuchando o una carga en marcha: no se puede soltar.
     var isBusy: Bool { get }
     /// Hay una carga de red en marcha.
@@ -83,6 +85,13 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     func prefetch() {
         readCacheIfNeeded()
         if isStale { refresh() }
+    }
+
+    func reload() {
+        readCacheIfNeeded()
+        freshUntil = nil
+        if let state { publish(PageState(content: state.content, isRefreshing: true)) }
+        refresh()
     }
 
     func cancel() {

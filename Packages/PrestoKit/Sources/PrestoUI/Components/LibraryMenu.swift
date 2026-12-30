@@ -136,6 +136,8 @@ struct LibraryCardMenu: ViewModifier {
 struct LibraryDialogs: ViewModifier {
     let root: RootModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func body(content: Content) -> some View {
         @Bindable var editing = root.editing
         content
@@ -150,17 +152,28 @@ struct LibraryDialogs: ViewModifier {
                 Button(L10n.cancel.text, role: .cancel) {}
             }
             .overlay(alignment: .top) {
-                if let notice = editing.notice {
-                    Text(verbatim: notice.message)
-                        .font(.system(size: 12))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(.regularMaterial, in: .capsule)
-                        .overlay { Capsule().strokeBorder(.separator, lineWidth: 0.5) }
+                ZStack {
+                    if let notice = editing.notice {
+                        // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
+                        Button { editing.dismissNotice() } label: {
+                            Text(verbatim: notice.message)
+                                .prestoFont(.callout)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                                .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
                         .padding(12)
-                        .onTapGesture { editing.dismissNotice() }
-                        .accessibilityAddTraits(.isStaticText)
+                        .transition(.notice(reduceMotion: reduceMotion))
+                    }
                 }
+                .animation(Motion.appear, value: editing.notice?.message)
+            }
+            // El aviso se va solo a los pocos segundos: con VoiceOver hay que oírlo sin ir a buscarlo.
+            .onChange(of: editing.notice?.message) { _, message in
+                if let message { Announcer.post(message) }
             }
             .task { await editing.follow(root.source.libraryNotices()) }
     }

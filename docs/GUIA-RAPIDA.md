@@ -44,6 +44,7 @@ El autotest y las capturas de UIPreview se ejecutan **en segundo plano**: la ven
 | La edición contra la cuenta real (**escribe en la cuenta** y lo deshace; `--ensayo` solo lee) | `Scripts/edit-check.sh --contra-mi-cuenta` |
 | En qué funciones se va el tiempo | añadir `--env PRESTO_PROFILE=/ruta/informe.txt` a una medición |
 | Navegación entre secciones, muchas vueltas | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=nav swift run -c release UIPreview` |
+| El tamaño del texto al 100, 150 y 200 % | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=text swift run -c release UIPreview`. Para abrir con un tamaño sin guardarlo: `-textSizePercent 150` |
 
 ## Variables de entorno de la app
 
@@ -54,7 +55,7 @@ Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app det
 | `PRESTO_DATA_DIR=/carpeta` | Usa otra carpeta de datos, sin tocar la de verdad |
 | `PRESTO_SNAPSHOT=/ruta.png` | Guarda una captura de la ventana y sale |
 | `PRESTO_ROUTE=library-albums` | Pantalla con la que se abre (`home`, `search`, `album:123`, `artist:123`…) |
-| `PRESTO_DEBUG_PANEL=1` | Abre con el panel de rendimiento (también ⇧⌘D) |
+| `PRESTO_DEBUG_PANEL=1` | Abre también la ventana del panel de rendimiento (⇧⌘D). No sale en `PRESTO_SNAPSHOT` |
 | `PRESTO_MEASURE=/ruta.json` | Recorre la app, mide y sale |
 | `PRESTO_PLAYBACK_CHECK=/ruta.json` | Reproduce la última canción del historial, mide y sale |
 | `PRESTO_PLAYBACK_LYRICS=only` | Con la anterior: pide la letra de las cinco últimas canciones del historial sin reproducir nada |

@@ -6,10 +6,12 @@ struct LyricsFullScreen: View {
     let player: PlayerBarModel
     let root: RootModel
 
+    @Environment(\.textScale) private var textScale
+
     var body: some View {
         let _ = BodyCount.add("LyricsFullScreen")
         GeometryReader { proxy in
-            let side = Self.artworkSide(in: proxy.size)
+            let side = Self.artworkSide(in: proxy.size, textScale: textScale)
             HStack(spacing: 0) {
                 NowPlayingColumn(player: player, root: root, side: side)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -25,11 +27,12 @@ struct LyricsFullScreen: View {
         .onTapGesture {}
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { root.toggleLyricsFullScreen() }
     }
 
     /// Cabe en su mitad y deja sitio debajo para el título, el progreso y los botones.
-    static func artworkSide(in size: CGSize) -> CGFloat {
-        let side = min(size.width * 0.48 - 96, size.height - 260, 520)
+    static func artworkSide(in size: CGSize, textScale: CGFloat = 1) -> CGFloat {
+        let side = min(size.width * 0.48 - 96, size.height - 260 - 110 * (textScale - 1), 520)
         // De 20 en 20, para no pedir una imagen nueva por cada paso al cambiar de tamaño.
         return max(160, (side / 20).rounded(.down) * 20)
     }
@@ -102,12 +105,12 @@ private struct NowPlayingColumn: View {
                 ArtworkView(now.artwork, side: side, cornerRadius: 10)
                     .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: now.title).font(.system(size: 15, weight: .semibold))
+                    Text(verbatim: now.title).prestoFont(.title3.weight(.semibold))
                     Text(verbatim: [now.artist, now.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "))
-                        .font(.system(size: 14))
+                        .prestoFont(.title3)
                         .foregroundStyle(.secondary)
                 }
-                .lineLimit(1)
+                .prestoLineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !now.isLive { FullScreenProgress(player: player, root: root, clock: now.clock) }
                 TransportControls(player: player, isPlaying: now.isPlaying, isLive: now.isLive, isShuffled: now.isShuffled, repeatMode: now.repeatMode, spread: true)
@@ -124,32 +127,29 @@ private struct FullScreenProgress: View {
     let root: RootModel
     let clock: PlaybackClock
 
-    @State private var dragged: Double?
+    @State private var scrub = SliderScrub()
 
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
         VStack(spacing: 2) {
-            PlaybackLine(clock: clock, dragged: dragged, isThick: true, isVisible: root.isWindowVisible)
-                .overlay {
-                    if canSeek {
-                        GeometryReader { proxy in
-                            Color.clear
-                                .contentShape(Rectangle())
-                                .gesture(
-                                    DragGesture(minimumDistance: 0)
-                                        .onChanged { dragged = min(max($0.location.x / max(proxy.size.width, 1), 0), 1) }
-                                        .onEnded { _ in
-                                            if let dragged { player.seek(to: dragged) }
-                                            dragged = nil
-                                        }
-                                )
-                        }
-                    }
+            TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: root.isWindowVisible && scrub.dragged == nil)) { context in
+                let date = max(context.date, clock.date)
+                Slider(value: Binding { scrub.dragged ?? clock.progress(at: date) } set: { seek(to: scrub.move(to: $0)) }) {
+                    seek(to: scrub.editingChanged($0))
                 }
-                .accessibilityElement()
+                // Aquí dentro y no fuera: así VoiceOver oye el mismo segundo que se ve.
                 .accessibilityLabel(L10n.playbackPosition.text)
-                .accessibilityValue(clock.labels(at: .now)?.elapsed ?? "")
-            PlaybackTimes(clock: clock, dragged: dragged, isVisible: root.isWindowVisible)
+                .accessibilityValue(clock.labels(at: date, fraction: scrub.dragged)?.elapsed ?? "")
+            }
+            .controlSize(.mini)
+            .tint(.white)
+            .labelsHidden()
+            .disabled(!canSeek)
+            PlaybackTimes(clock: clock, dragged: scrub.dragged, isVisible: root.isWindowVisible)
         }
+    }
+
+    private func seek(to fraction: Double?) {
+        if let fraction { player.seek(to: fraction) }
     }
 }

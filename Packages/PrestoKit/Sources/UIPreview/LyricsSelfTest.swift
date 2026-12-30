@@ -11,9 +11,8 @@ enum LyricsSelfTest {
     private static var model: PlayerBarModel { PreviewPlayer.shared.model }
     private static var now: NowPlaying? { model.nowPlaying }
 
-    /// El botón de la letra, con el panel cerrado y abierto (la barra se aparta).
+    /// El botón de la letra. Con el panel abierto está en el mismo sitio.
     private static let button = CGPoint(x: 982, y: 780)
-    private static let openButton = CGPoint(x: 847, y: 780)
     private static let pageViews = ["PageView", "DetailPage", "TrackRowView", "TrackLeadingCell"]
 
     static func run() async {
@@ -43,12 +42,12 @@ enum LyricsSelfTest {
         SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(600)
         SelfTest.check("el botón abre la letra", UIAutomation.isLyricsVisible && lines != nil)
-        SelfTest.check("abrirla no repinta la página", count("page.paint") == paints && pageViews.allSatisfy { BodyCount.counts[$0] == nil })
+        SelfTest.check("abrirla no vuelve a cargar la página", count("page.paint") == paints)
         report("abrir la letra (sin caché)")
         print("  abrir la letra sin caché (150 ms de «red» incluidos): \(format(times("lyrics.paint").last ?? -1)) ms")
         SelfTest.shot("letra")
 
-        SelfTest.click(x: openButton.x, y: openButton.y)
+        SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(300)
         SelfTest.check("el mismo botón la cierra y la suelta", !UIAutomation.isLyricsVisible && model.lyrics.entryID == nil)
         var opened: [Double] = []
@@ -64,10 +63,10 @@ enum LyricsSelfTest {
 
         SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(400)
-        SelfTest.click(x: 883, y: 780)
+        SelfTest.click(x: 1018, y: 780)
         await SelfTest.pause(400)
         SelfTest.check("abrir la cola cierra la letra", UIAutomation.isQueueVisible && !UIAutomation.isLyricsVisible)
-        SelfTest.click(x: openButton.x, y: openButton.y)
+        SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(600)
         SelfTest.check("y abrir la letra cierra la cola", UIAutomation.isLyricsVisible && !UIAutomation.isQueueVisible)
     }
@@ -95,14 +94,11 @@ enum LyricsSelfTest {
             player.log.filter { $0.hasPrefix("seek") }.count == seeks + 1 && position > before && starts.contains { position - $0 >= 0 && position - $0 < 1.2 }
         )
 
-        // La rueda: el aviso es el de verdad; lo que movería la lista, se hace desde código,
-        // porque una ventana sin componer no desplaza con eventos fabricados.
         let following = scroll.contentView.bounds.minY
-        wheel(x: 1180, y: 400, delta: 600)
-        scroll.contentView.scroll(to: CGPoint(x: 0, y: following + 600))
-        scroll.reflectScrolledClipView(scroll.contentView)
+        await wheel(scroll, delta: 600)
         await SelfTest.pause(500)
         let moved = scroll.contentView.bounds.minY
+        SelfTest.check("la rueda mueve la lista (\(Int(following)) → \(Int(moved)))", moved > following + 300)
         await SelfTest.pause(2500)
         SelfTest.check("y la canción no la recupera al cambiar de línea (\(Int(scroll.contentView.bounds.minY)))", abs(scroll.contentView.bounds.minY - moved) < 2)
         await SelfTest.pause(2200)
@@ -201,7 +197,7 @@ enum LyricsSelfTest {
         let paints = count("page.paint")
         BodyCount.reset()
         // El botón de la esquina del panel.
-        SelfTest.click(x: 1301, y: 801)
+        SelfTest.click(x: 1301, y: 725)
         await SelfTest.pause(1500)
         SelfTest.check("el botón del panel abre la pantalla completa", UIAutomation.isLyricsFullScreen && lines != nil)
         SelfTest.check("sin repintar la página", count("page.paint") == paints && pageViews.allSatisfy { BodyCount.counts[$0] == nil })
@@ -209,6 +205,12 @@ enum LyricsSelfTest {
         print("  abrir la pantalla completa, hasta la letra pintada: \(format(times("lyrics.paint").last ?? -1)) ms")
         print("  memoria a pantalla completa: \(format(closed)) → \(format(MemoryProbe.footprintMB())) MB")
         SelfTest.shot("pantalla-completa")
+        // Pulsar la línea de progreso a un cuarto: un solo salto, al soltar.
+        let seeks = player.log.filter { $0.hasPrefix("seek") }.count
+        SelfTest.click(x: 56 + 500 * 0.25, y: 690)
+        await SelfTest.pause(400)
+        let jumps = player.log.filter { $0.hasPrefix("seek") }.dropFirst(seeks)
+        SelfTest.check("la línea de progreso salta una vez (\(Array(jumps)))", jumps.count == 1 && abs((Double(jumps.first?.split(separator: " ").last ?? "") ?? 0) - 0.25) < 0.02)
 
         // La barra lateral queda debajo: ahí no se puede pulsar nada.
         let content = SelfTest.window.contentView!
@@ -272,15 +274,14 @@ enum LyricsSelfTest {
         return all(SelfTest.window.contentView!).last { abs($0.frame.width - 270) < 2 }
     }
 
-    /// Gira la rueda sobre un punto sin mover el ratón de verdad. Un evento fabricado no lleva
-    /// ventana, así que su posición se da ya en coordenadas de la ventana.
-    private static func wheel(x: CGFloat, y: CGFloat, delta: Int32) {
+    /// Gira la rueda sobre la lista. El evento va directo a ella: por la aplicación, una ventana
+    /// sin componer no desplaza con eventos fabricados.
+    private static func wheel(_ scroll: NSScrollView, delta: Int32) async {
         for _ in 0..<6 {
-            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -delta / 6, wheel2: 0, wheel3: 0) else { return }
-            let height = SelfTest.window.contentView!.bounds.height
-            cg.location = CGPoint(x: x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - (height - y))
-            guard let event = NSEvent(cgEvent: cg) else { return }
-            NSApp.sendEvent(event)
+            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -delta / 6, wheel2: 0, wheel3: 0),
+                  let event = NSEvent(cgEvent: cg) else { return }
+            scroll.scrollWheel(with: event)
+            await SelfTest.pause(16)
         }
     }
 

@@ -259,6 +259,22 @@ final class SearchModel {
         mode = .results(route)
     }
 
+    /// Vuelve a buscar lo escrito, en la biblioteca y en Apple. Lo que se ve se queda hasta que
+    /// llegue lo nuevo.
+    func reload() {
+        guard mode != .landing, let source else { return }
+        library = source.searchLibrary(term, limitPerKind: Self.libraryLimit)
+        if mode == .typing {
+            generation += 1
+            suggestionTask?.cancel()
+            suggestionsFailed = false
+            askForSuggestions(from: source)
+        } else {
+            if libraryPage?.route != library.songsRoute { libraryPage = library.songsRoute.map { PageModel(route: $0, source: pages) } }
+            catalogPage?.reload()
+        }
+    }
+
     private func closeResults() {
         catalogPage?.deactivate()
         catalogPage = nil

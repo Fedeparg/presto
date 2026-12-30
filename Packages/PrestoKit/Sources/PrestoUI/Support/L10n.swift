@@ -31,6 +31,8 @@ enum L10n: String, CaseIterable {
     case volume = "action.volume"
     case volumeUp = "action.volumeUp"
     case volumeDown = "action.volumeDown"
+    case volumeMaximum = "action.volumeMaximum"
+    case volumeMinimum = "action.volumeMinimum"
     case playNext = "action.playNext"
     case playLast = "action.playLast"
     case retry = "action.retry"
@@ -84,6 +86,18 @@ enum L10n: String, CaseIterable {
     case confirmDeletePlaylist = "dialog.confirmDeletePlaylist"
 
     case debugPanel = "debug.panel"
+    case debugSample = "debug.sample"
+
+    case reload = "menu.reload"
+    case increaseTextSize = "menu.increaseTextSize"
+    case decreaseTextSize = "menu.decreaseTextSize"
+    case actualTextSize = "menu.actualTextSize"
+    /// Lleva el tamaño, en tanto por ciento.
+    case textSizeAnnouncement = "accessibility.textSize"
+    case seekForward = "menu.seekForward"
+    case seekBackward = "menu.seekBackward"
+    case goToLine = "accessibility.goToLine"
+    case currentLine = "accessibility.currentLine"
     case debugApp = "debug.app"
     case debugAudio = "debug.audio"
     case debugTotal = "debug.total"

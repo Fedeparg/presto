@@ -80,20 +80,28 @@ struct LyricsFollowerTests {
         let follower = LyricsFollower(lyrics: sample(), clock: clock(8), resumeDelay: .milliseconds(80), now: { epoch })
         follower.appeared()
         let number = follower.scrollRequest?.number
-        follower.userScrolled()
+        follower.userScrollBegan()
         move(follower, to: 13)
-        #expect(!follower.isFollowing && follower.scrollRequest?.number == number)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(!follower.isFollowing && follower.scrollRequest?.number == number, "la espera no empieza hasta que suelta")
+        follower.scrollEnded()
+        #expect(!follower.isFollowing)
         #expect(follower.highlighted == [2], "lo resaltado sigue a la canción aunque el scroll no")
         for _ in 0..<100 where !follower.isFollowing { try? await Task.sleep(for: .milliseconds(10)) }
         #expect(follower.isFollowing && follower.scrollRequest?.line == 2)
     }
 
     @Test("Pulsar una línea vuelve a seguir desde ella en el acto")
-    func jump() {
-        let follower = follower(at: 8)
-        follower.userScrolled()
+    func jump() async {
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(8), resumeDelay: .milliseconds(80), now: { epoch })
+        follower.userScrollBegan()
         follower.jump(to: 2)
+        // Al pararse la lista ya está siguiendo: no hay nada que reanudar, ni ahora ni después.
+        let number = follower.scrollRequest?.number
+        follower.scrollEnded()
         #expect(follower.isFollowing && follower.scrollRequest?.line == 2)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(follower.scrollRequest?.number == number, "pararse no pide otro desplazamiento")
         #expect(follower.start(ofLine: 2) == 13)
         follower.stop()
     }
@@ -206,6 +214,25 @@ struct LyricsPresentationTests {
         root.toggleLyricsFullScreen()
         #expect(root.player?.lyrics.isPresented == false)
         #expect(log.entries == ["pedir 1", "cerrar", "pedir 1", "cerrar"])
+    }
+
+    @Test("La columna lateral se abre con cualquiera de los dos paneles y cerrarla los cierra")
+    func sidePanel() {
+        let root = RootModel(source: EmptySource(), initialRoute: .home, player: model(Log()), isDebugPanelVisible: false)
+        #expect(!root.isPanelVisible)
+        root.toggleQueue()
+        #expect(root.isPanelVisible)
+        root.closePanel()
+        #expect(!root.isPanelVisible && !root.isQueueVisible)
+        root.toggleLyrics()
+        root.toggleLyricsFullScreen()
+        #expect(!root.isPanelVisible, "a pantalla completa la letra ya se ve")
+        root.closePanel()
+        #expect(root.isLyricsVisible, "retirar la columna por la pantalla completa no olvida la letra")
+        root.toggleLyricsFullScreen()
+        #expect(root.isPanelVisible)
+        root.closePanel()
+        #expect(!root.isPanelVisible && root.player?.lyrics.isPresented == false)
     }
 }
 

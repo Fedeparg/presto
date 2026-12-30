@@ -1,5 +1,6 @@
 import Metrics
 import Observation
+import SwiftUI
 
 /// Estado de una ventana: historial, página de cada entrada y barra lateral.
 @MainActor
@@ -16,6 +17,11 @@ final class RootModel {
     private(set) var isLyricsVisible = false
     /// La letra a pantalla completa, por encima de toda la ventana.
     private(set) var isLyricsFullScreen = false
+    /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no
+    /// con la posición: al abrir un panel en una ventana estrecha, el sistema la desliza un momento.
+    var sidebarWidth: CGFloat = 0
+    var windowWidth: CGFloat = 0
+    var sidebarVisibility = NavigationSplitViewVisibility.automatic
     @ObservationIgnored private var lyricsPaint: Metrics.Interval?
     /// Con la ventana tapada, minimizada o la pantalla bloqueada, nada avanza solo.
     var isWindowVisible = true
@@ -29,6 +35,7 @@ final class RootModel {
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
+    @ObservationIgnored private let textSizeKey = TextSizeKey()
     @ObservationIgnored private var queuePaint: Metrics.Interval?
     @ObservationIgnored private var queueUnload: Task<Void, Never>?
 
@@ -86,6 +93,16 @@ final class RootModel {
         }
     }
 
+    /// ⌘R: vuelve a pedir lo que se ve, sin quitarlo mientras llega. En Buscar con texto escrito, eso
+    /// no es la página de categorías, que está debajo.
+    func reloadPage() {
+        if navigation.current.route == .search, search.source != nil, search.mode != .landing {
+            search.reload()
+        } else {
+            page(for: navigation.current).reload()
+        }
+    }
+
     func toggleQueue() {
         if !isQueueVisible, isLyricsVisible { toggleLyrics() }
         if !isQueueVisible { queuePaint = Metrics.begin("queue.paint", "\(player?.queue.upcoming.count ?? 0)") }
@@ -100,6 +117,22 @@ final class RootModel {
                 if !Task.isCancelled { self?.isQueueLoaded = false }
             }
         }
+    }
+
+    /// Alguno de los dos paneles laterales. A pantalla completa la letra ya se ve, y el panel se retira.
+    var isPanelVisible: Bool { isQueueVisible || (isLyricsVisible && !isLyricsFullScreen) }
+
+    /// La letra se ensancha con el texto, sin pasar del 40 % de lo que deja la barra lateral. La cola
+    /// mide siempre lo mismo.
+    func panelWidth(textScale: CGFloat) -> CGFloat {
+        let base = QueuePanel.width
+        guard isLyricsVisible, textScale > 1 else { return base }
+        return max(base, min(base * textScale, (windowWidth - sidebarWidth) * 0.4)).rounded()
+    }
+
+    func closePanel() {
+        if isQueueVisible { toggleQueue() }
+        if isLyricsVisible, !isLyricsFullScreen { toggleLyrics() }
     }
 
     func queueAppeared() {
@@ -146,6 +179,7 @@ final class RootModel {
         guard active == nil else { return }
         UIAutomation.root = self
         keyGuard.start()
+        textSizeKey.start()
         activateCurrentPage()
     }
 
@@ -154,6 +188,7 @@ final class RootModel {
         isLyricsVisible = false
         isLyricsFullScreen = false
         keyGuard.stop()
+        textSizeKey.stop()
         active?.deactivate()
         active = nil
     }

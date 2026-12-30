@@ -6,6 +6,8 @@ struct PageSkeletonView: View {
     let route: Route
 
     @Environment(\.pageLayout) private var layout
+    @TextScaled private var titleHeight = 41
+    @TextScaled private var shelfTitleHeight = 19
 
     enum Shape { case shelves, grid(isCircle: Bool), tracks, detail, artist }
 
@@ -44,7 +46,7 @@ struct PageSkeletonView: View {
         if let title = route.sectionTitle {
             PageTitle(title: title)
         } else {
-            SkeletonBar(width: 220, height: 26).frame(height: 41).padding(.horizontal, PageLayout.margin)
+            SkeletonBar(width: 220, height: 26).frame(height: titleHeight).padding(.horizontal, PageLayout.margin)
         }
     }
 
@@ -66,7 +68,7 @@ struct PageSkeletonView: View {
 
     private func shelf(isLarge: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SkeletonBar(width: 150, height: 13).frame(height: 19)
+            SkeletonBar(width: 150, height: 13).frame(height: shelfTitleHeight)
             HStack(alignment: .top, spacing: isLarge ? layout.largeCardSpacing : layout.cardSpacing) {
                 ForEach(0..<(isLarge ? layout.columns : layout.columns + 1), id: \.self) { _ in
                     if isLarge {
@@ -143,13 +145,15 @@ private struct SkeletonCard: View {
     let side: CGFloat
     let isCircle: Bool
 
+    @TextScaled private var textHeight = MediaCardView.height(side: 0)
+
     var body: some View {
         VStack(alignment: isCircle ? .center : .leading, spacing: 0) {
             SkeletonBlock(width: side, height: side, cornerRadius: isCircle ? side / 2 : 8)
             SkeletonBar(width: side * 0.7, height: 10).padding(.top, 11)
             SkeletonBar(width: side * 0.45, height: 10).padding(.top, 5)
         }
-        .frame(width: side, height: MediaCardView.height(side: side), alignment: .top)
+        .frame(width: side, height: side + textHeight, alignment: .top)
     }
 }
 

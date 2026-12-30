@@ -16,7 +16,7 @@ struct SearchResultsView: View {
             if search.hasNoResults {
                 NoResultsView(text: search.text)
             } else if search.library.isEmpty, case .failed(let message) = search.catalog {
-                PageErrorView(message: message) { page.retry() }
+                PageErrorView(message: message) { page.reload() }
             } else {
                 list
             }
@@ -100,15 +100,15 @@ struct SearchResultsView: View {
         case .failed(let message):
             HStack(spacing: 12) {
                 Label { Text(verbatim: L10n.searchFailed.text) } icon: { Image(systemName: "wifi.exclamationmark") }
-                Button(L10n.retry.text) { page.retry() }
+                Button { page.reload() } label: { Text(verbatim: L10n.retry.text).prestoFont(.body) }
             }
-            .font(.system(size: 12))
+            .prestoFont(.callout)
             .foregroundStyle(.secondary)
             .help(message)
             .padding(.horizontal, PageLayout.margin)
         case .empty:
             Text(verbatim: L10n.searchNoCatalog.text)
-                .font(.system(size: 12))
+                .prestoFont(.callout)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, PageLayout.margin)
         case .loaded(let shelves):
@@ -137,7 +137,7 @@ private struct SearchSourceTitle: View {
 
     var body: some View {
         Text(verbatim: title)
-            .font(.system(size: 22, weight: .bold))
+            .prestoFont(.title.bold())
             .padding(.horizontal, PageLayout.margin)
             .accessibilityAddTraits(.isHeader)
     }
@@ -159,12 +159,12 @@ private struct SongList: View {
         let items = uniqueItems(tracks)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(verbatim: title).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text(verbatim: title).prestoFont(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let seeAll {
                     Button(L10n.searchSeeAll.text) { root.open(seeAll) }
                         .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .medium))
+                        .prestoFont(.callout.weight(.medium))
                         .foregroundStyle(Color.accentColor)
                         .onHover { root.prefetcher.hover(seeAll, isInside: $0) }
                 }

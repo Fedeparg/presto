@@ -19,7 +19,7 @@ enum SelfTest {
         setvbuf(stdout, nil, _IOLBF, 0)
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Prueba automática")
         while window == nil {
-            window = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }
+            window = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
             await pause(50)
         }
         window.setContentSize(CGSize(width: 1326, height: 826))
@@ -43,6 +43,10 @@ enum SelfTest {
             await navigationBenchmark()
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "memory" {
+            await memoryRounds()
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics" {
             await LyricsSelfTest.run()
             finish()
@@ -53,6 +57,11 @@ enum SelfTest {
 
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
+            await PlayerSelfTest.narrowWindows()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
+            await TextSizeSelfTest.run()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
@@ -73,6 +82,13 @@ enum SelfTest {
         await pause(900)
         check("clic en una tarjeta abre su página (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("album:") == true)
         check("la página nueva empieza arriba", pageOffset < 1)
+        check("la ventana lleva el nombre de la página (\(window.title))", !window.title.isEmpty && window.title != "Presto")
+        let view = NSApp.mainMenu?.items.compactMap(\.submenu).first { menu in menu.items.contains { $0.action == #selector(NSSplitViewController.toggleSidebar(_:)) } }
+        view?.update()
+        print("  menú Visualización: \(view?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? [])")
+        check("se puede ocultar la barra lateral desde el menú", view != nil)
+        // Abrirlo pone una ventana flotante a la vista de quien esté usando el Mac.
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_FRONT"] == "1" { await debugPanel(in: view) }
 
         click(x: 700, y: 463)
         click(x: 700, y: 463, count: 2)
@@ -119,6 +135,8 @@ enum SelfTest {
         check("pulsar Canciones navega (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("library-songs") == true)
         await scrollBenchmark("lista de 3000")
 
+        await pageChanges()
+
         // Segunda vuelta por las secciones: todo sale de la caché.
         for row in [1, 7, 8, 1, 7, 8] {
             openSection(row: row)
@@ -148,6 +166,8 @@ enum SelfTest {
         ArtworkPipeline.purgeMemoryCache()
         await pause(300)
         print("Tras vaciar carátulas: \(Int(MemoryProbe.footprintMB())) MB")
+        await PlayerSelfTest.narrowWindows()
+        await TextSizeSelfTest.run()
         finish()
     }
 
@@ -202,7 +222,46 @@ enum SelfTest {
             print("  \(detail.padding(toLength: 44, withPad: " ", startingAt: 0)) mediana \(number(sorted[sorted.count / 2])), mín. \(number(sorted[0])), máx. \(number(sorted[sorted.count - 1])); procesador: mediana \(number(work[work.count / 2])), mín. \(number(work[0]))  [\(counts)]")
         }
         print("Memoria: \(Int(MemoryProbe.footprintMB())) MB")
+        await pageChanges()
         await coreCheck()
+    }
+
+    /// Cambiar de página es instantáneo: al acabar `page.paint` la nueva se ve entera y la anterior ya
+    /// no está, ni siquiera cambiando sin parar.
+    private static func pageChanges() async {
+        var most = 0, wrong: [String] = []
+        for step in 0..<20 {
+            let previous = lastPaint?.id
+            switch step % 4 {
+            case 0: openSection(row: 7)
+            case 1: UIAutomation.open(.album(id: "\(step)", library: false))
+            case 2: UIAutomation.goBack()
+            default: openSection(row: 1)
+            }
+            let start = ContinuousClock.now
+            var isPainted = false
+            while start.duration(to: .now) < .milliseconds(100) {
+                await pause(4)
+                let pages = livePages()
+                most = max(most, pages.count)
+                guard !isPainted, let paint = lastPaint, paint.id != previous else { continue }
+                isPainted = true
+                if pages.count != 1 || pages[0] < 0.99 { wrong.append("\(paint.detail): \(pages)") }
+            }
+        }
+        check("con 20 cambios de página cada 100 ms nunca hay más de 2 a la vez (\(most))", (1...2).contains(most))
+        check("al darse por pintada, la página se ve entera y sola (\(wrong))", wrong.isEmpty)
+        await pause(600)
+    }
+
+    /// La última página que ha llegado a pintarse, sin las que se dejaron a medias.
+    private static var lastPaint: Metrics.Sample? { Metrics.recent.last { $0.name == "page.paint" && !$0.detail.hasSuffix("abandoned") } }
+
+    /// Las páginas que hay en la ventana, cada una con la opacidad que se ve en pantalla.
+    private static func livePages() -> [Float] {
+        pageScrollViews.map { scroll in
+            sequence(first: scroll as NSView, next: \.superview).reduce(1) { $0 * (($1.layer?.presentation() ?? $1.layer)?.opacity ?? 1) }
+        }
     }
 
     /// ¿En qué núcleos corre el hilo principal? Con la pantalla bloqueada el sistema puede dejarlo
@@ -246,10 +305,26 @@ enum SelfTest {
 
     // MARK: Comprobaciones
 
+    /// El panel de rendimiento es una ventana auxiliar del sistema: se abre con su orden de menú.
+    private static func debugPanel(in menu: NSMenu?) async {
+        func panel() -> NSWindow? { NSApp.windows.first { $0 is NSPanel && $0.isVisible && $0.styleMask.contains(.titled) } }
+        check("el panel de rendimiento no se abre solo", panel() == nil)
+        guard let menu, let index = menu.items.firstIndex(where: { $0.keyEquivalent.lowercased() == "d" }) else {
+            return check("el panel de rendimiento tiene su orden en Visualización", false)
+        }
+        menu.performActionForItem(at: index)
+        await pause(1300)
+        check("y se abre desde el menú", panel() != nil)
+        if let panel = panel() { shot("panel-de-rendimiento", of: panel) }
+        panel()?.close()
+        window.makeKeyAndOrderFront(nil)
+        await pause(200)
+    }
+
     /// Guarda la ventana en la carpeta `PRESTO_SELFTEST_SHOTS`, si se ha indicado.
-    static func shot(_ name: String) {
+    static func shot(_ name: String, of other: NSWindow? = nil) {
         guard let folder = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] else { return }
-        try? WindowSnapshot.png(of: window).write(to: URL(filePath: folder).appending(path: "\(name).png"))
+        try? WindowSnapshot.png(of: other ?? window).write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
 
     static func check(_ name: String, _ passed: Bool) {
@@ -261,12 +336,67 @@ enum SelfTest {
 
     static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
 
+    // MARK: Accesibilidad
+
+    struct Element {
+        let role: String
+        let label: String
+        let value: String
+        /// Medido desde arriba a la izquierda de la ventana.
+        let frame: CGRect
+    }
+
+    /// Lo que un lector de pantalla encuentra en la ventana, por el mismo camino que él. Desde que
+    /// se pide por primera vez, SwiftUI mantiene ese árbol al día y todo cuesta más: hay que hacerlo
+    /// después de medir.
+    static func accessibleElements() -> [Element] {
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        func point(_ element: AXUIElement) -> CGPoint {
+            var point = CGPoint.zero
+            if let value = attribute(element, kAXPositionAttribute) { AXValueGetValue(value as! AXValue, .cgPoint, &point) }
+            return point
+        }
+        func size(_ element: AXUIElement) -> CGSize {
+            var size = CGSize.zero
+            if let value = attribute(element, kAXSizeAttribute) { AXValueGetValue(value as! AXValue, .cgSize, &size) }
+            return size
+        }
+        var found: [Element] = []
+        func walk(_ element: AXUIElement, in origin: CGPoint, depth: Int) {
+            guard depth < 60 else { return }
+            let position = point(element), extent = size(element)
+            found.append(Element(
+                role: attribute(element, kAXRoleAttribute) as? String ?? "",
+                label: [attribute(element, kAXDescriptionAttribute), attribute(element, kAXTitleAttribute)].compactMap { $0 as? String }.first { !$0.isEmpty } ?? "",
+                value: attribute(element, kAXValueAttribute).map { "\($0)" } ?? "",
+                frame: CGRect(x: (position.x - origin.x).rounded(), y: (position.y - origin.y).rounded(), width: extent.width.rounded(), height: extent.height.rounded())
+            ))
+            for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child, in: origin, depth: depth + 1) }
+        }
+        let windows = attribute(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute) as? [AXUIElement] ?? []
+        for window in windows where size(window).width == self.window.frame.width { walk(window, in: point(window), depth: 0) }
+        return found
+    }
+
+    /// Los botones de la barra del reproductor, de izquierda a derecha.
+    static func playerControls(from x: CGFloat = 200) -> [CGRect] {
+        accessibleElements()
+            .filter { $0.role == kAXButtonRole && abs($0.frame.midY - (window.frame.height - 46)) < 8 && $0.frame.minX > x && $0.frame.width < 60 }
+            .map(\.frame).sorted { $0.minX < $1.minX }
+    }
+
     // MARK: Scroll
 
     /// El scroll vertical de la página: el más ancho de los que ocupan toda la altura.
-    private static var pageScrollView: NSScrollView? {
+    private static var pageScrollView: NSScrollView? { pageScrollViews.max { $0.frame.width < $1.frame.width } }
+
+    /// Los que son tan altos como la ventana y más anchos que la barra lateral.
+    private static var pageScrollViews: [NSScrollView] {
         func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        return all(window.contentView!).filter { $0.frame.height > 700 }.max { $0.frame.width < $1.frame.width }
+        return all(window.contentView!).filter { $0.frame.height > 700 && $0.frame.width > 400 }
     }
 
     private static var pageOffset: CGFloat {
@@ -318,6 +448,28 @@ enum SelfTest {
         NSApp.postEvent(event, atStart: false)
     }
 
+    /// Varias tandas de navegación rápida, con y sin animaciones. Si cada tanda suma, algo no se
+    /// libera; si solo suma la primera, es memoria que el sistema se guarda.
+    private static func memoryRounds() async {
+        for animated in [false, true] {
+            UIAutomation.disablesAnimations = !animated
+            print(animated ? "Con animaciones:" : "Sin animaciones:")
+            for round in 0...4 {
+                if round > 0 {
+                    for _ in 0..<20 {
+                        for row in [1, 7, 8] {
+                            openSection(row: row)
+                            await pause(120)
+                        }
+                    }
+                    await pause(1000)
+                }
+                print("  tras \(round * 60) cambios: \(Int(MemoryProbe.footprintMB())) MB")
+            }
+        }
+        UIAutomation.disablesAnimations = false
+    }
+
     static func click(x: CGFloat, y: CGFloat, count: Int = 1) {
         mouse(.leftMouseDown, x, y, count: count)
         mouse(.leftMouseUp, x, y, count: count)
@@ -336,8 +488,21 @@ enum SelfTest {
         if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }
     }
 
+    /// Por la cola de eventos de la app, donde lo ven los que vigilan el teclado.
+    static func command(_ characters: String, code: UInt16) {
+        if let event = keyEvent(characters, code: code, modifiers: .command) { NSApp.postEvent(event, atStart: false) }
+    }
+
     static func shortcut(_ character: String) {
         guard let event = keyEvent(character, code: character == "[" ? 33 : character == "f" ? 3 : 30, modifiers: .command) else { return }
-        if NSApp.mainMenu?.performKeyEquivalent(with: event) != true { print("  (ningún menú ha respondido a ⌘\(character))") }
+        guard NSApp.mainMenu?.performKeyEquivalent(with: event) != true else { return }
+        // El sistema adapta los atajos al teclado: con el español, ⌘[ es ⌘ñ.
+        print("  (ningún menú ha respondido a ⌘\(character): se llama a la orden)")
+        switch character {
+        case "[": UIAutomation.goBack()
+        case "]": UIAutomation.goForward()
+        case "f": UIAutomation.showSearch()
+        default: break
+        }
     }
 }

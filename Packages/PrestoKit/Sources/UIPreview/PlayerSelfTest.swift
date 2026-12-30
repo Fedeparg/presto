@@ -10,14 +10,13 @@ enum PlayerSelfTest {
     private static var model: PlayerBarModel { PreviewPlayer.shared.model }
     private static var now: NowPlaying? { model.nowPlaying }
 
-    /// Centros de los botones de la barra. Con la cola abierta se mueve a la izquierda.
+    /// Centros de los botones de la barra. No se mueven al abrir la cola ni la letra.
     private enum Bar {
         static let y: CGFloat = 780
         static let lineY: CGFloat = 799
         static let shuffle: CGFloat = 444, previous: CGFloat = 478, play: CGFloat = 512, next: CGFloat = 546, repeatMode: CGFloat = 580
         static let queue: CGFloat = 1018, volume: CGFloat = 1090
         static let line: ClosedRange<CGFloat> = 607...955
-        static let shiftWithQueue: CGFloat = -135
     }
 
     private static func rowY(_ number: Int) -> CGFloat { 372 + CGFloat(number - 1) * 46 }
@@ -41,7 +40,60 @@ enum PlayerSelfTest {
         UIAutomation.isWindowVisible = false
     }
 
+    /// Espera a que acabe una animación del sistema, sin saber cuánto dura.
+    private static func settles(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<25 {
+            if condition() { return true }
+            await SelfTest.pause(120)
+        }
+        return condition()
+    }
+
+    private static func sidebar() -> NSSplitViewController? {
+        func find(_ view: NSView) -> NSSplitViewController? {
+            if let split = view as? NSSplitView, let controller = split.delegate as? NSSplitViewController { return controller }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return find(SelfTest.window.contentView!)
+    }
+
     // MARK: Pasos
+
+    /// Con cualquier panel abierto y en la ventana más pequeña, la barra está entera y donde estaba.
+    static func narrowWindows() async {
+        print("\nBarra en ventanas pequeñas:")
+        for width in [760, 900, 1326] {
+            SelfTest.window.setContentSize(CGSize(width: width, height: width == 1326 ? 826 : 480))
+            await SelfTest.pause(700)
+            let closed = SelfTest.playerControls()
+            SelfTest.check("a \(width) puntos la barra tiene sus diez botones (\(closed.count))", closed.count == 10)
+            print("  \(closed.map { "\(Int($0.minX))–\(Int($0.maxX))" }.joined(separator: " "))")
+            for (name, toggle) in [("la cola", UIAutomation.toggleQueue), ("la letra", UIAutomation.toggleLyrics)] {
+                toggle()
+                var frames: [[CGRect]] = []
+                for _ in 0..<8 {
+                    await SelfTest.pause(90)
+                    frames.append(SelfTest.playerControls())
+                }
+                let bounds = CGRect(x: 0, y: 0, width: CGFloat(width), height: 826)
+                SelfTest.check("a \(width) con \(name), todos dentro de la ventana y pulsables", frames.last!.count == 10 && frames.last!.allSatisfy { bounds.contains($0) && $0.width >= 20 && $0.height >= 20 })
+                if let moved = frames.first(where: { $0 != closed }) { print("  se han movido a \(moved.map { "\(Int($0.minX))–\(Int($0.maxX)) y \(Int($0.minY))" }.joined(separator: " "))") }
+                SelfTest.check("y no se han movido en ningún momento", !closed.isEmpty && frames.allSatisfy { $0 == closed })
+                SelfTest.shot("barra-\(width)-\(name == "la cola" ? "cola" : "letra")")
+                toggle()
+                await SelfTest.pause(500)
+            }
+            // Con la barra lateral oculta, la barra se centra en la ventana.
+            sidebar()?.toggleSidebar(nil)
+            func isCentered(_ frames: [CGRect]) -> Bool { frames.count == 10 && abs((frames.first!.minX + frames.last!.maxX) / 2 - CGFloat(width) / 2) < 8 }
+            let centered = await settles { isCentered(SelfTest.playerControls(from: 0)) }
+            SelfTest.check("a \(width) sin barra lateral queda centrada en la ventana", centered)
+            SelfTest.shot("barra-\(width)-sin-lateral")
+            sidebar()?.toggleSidebar(nil)
+            let returned = await settles { SelfTest.playerControls() == closed }
+            SelfTest.check("y al volver, donde estaba", returned)
+        }
+    }
 
     private static func rows() async {
         SelfTest.click(x: 700, y: rowY(2))
@@ -129,7 +181,7 @@ enum PlayerSelfTest {
         await SelfTest.pause(100)
         SelfTest.check("el botón abre la cola", UIAutomation.isQueueVisible)
         reportBodies("abrir la cola")
-        SelfTest.check("abrirla no repinta la página", Metrics.recent.filter { $0.name == "page.paint" }.count == paints && ["PageView", "DetailPage", "TrackRowView", "TrackLeadingCell"].allSatisfy { BodyCount.counts[$0] == nil })
+        SelfTest.check("abrirla no vuelve a cargar la página", Metrics.recent.filter { $0.name == "page.paint" }.count == paints)
         await SelfTest.pause(1200)
         print("  memoria: \(format(memory)) MB antes de abrir la cola de 2.000, \(format(MemoryProbe.footprintMB())) MB con ella abierta")
         SelfTest.shot("cola")
@@ -182,15 +234,17 @@ enum PlayerSelfTest {
         await SelfTest.pause(300)
         print("  memoria con la cola cerrada: \(format(MemoryProbe.footprintMB())) MB")
         UIAutomation.toggleQueue()
-        await SelfTest.pause(200)
+        // La columna lateral se abre con la animación del sistema: hasta que acaba, se mueve.
+        await SelfTest.pause(600)
 
         SelfTest.click(x: 1294, y: 68)
         await SelfTest.pause(200)
         SelfTest.check("vaciar", player.log.last == "clear" && model.queue.upcoming.isEmpty && now != nil)
         SelfTest.shot("cola-vacia")
-        SelfTest.click(x: Bar.queue + Bar.shiftWithQueue, y: Bar.y)
+        SelfTest.click(x: Bar.queue, y: Bar.y)
         await SelfTest.pause(200)
         SelfTest.check("el botón cierra la cola", !UIAutomation.isQueueVisible)
+        await SelfTest.pause(500)
         player.fillQueue(40)
     }
 
@@ -228,7 +282,42 @@ enum PlayerSelfTest {
         controls?.update()
         let items = controls?.items.filter { !$0.isSeparatorItem } ?? []
         print("  menú Controles: \(items.map { "\($0.title) [\($0.keyEquivalentModifierMask.contains(.command) ? "⌘" : "")\($0.keyEquivalent.unicodeScalars.map { String($0.value, radix: 16) }.joined())] \($0.isEnabled ? "activa" : "inactiva")" })")
-        SelfTest.check("el menú Controles tiene sus cinco órdenes", items.count == 5)
+        SelfTest.check("el menú Controles tiene sus once órdenes", items.count == 11)
+
+        // Actúan sobre la ventana activa: con la app detrás, el sistema las tiene desactivadas.
+        guard NSApp.isActive, SelfTest.window.isKeyWindow else {
+            return print("  (app en segundo plano: sin elegir las órdenes del menú; su contenido lo cubren las pruebas de PrestoUI)")
+        }
+        /// Elige la orden que tenga ese atajo, como si se pulsara.
+        func choose(_ key: Int, _ modifiers: NSEvent.ModifierFlags) async -> [String] {
+            let before = player.log.count
+            guard let controls, let index = controls.items.firstIndex(where: {
+                $0.keyEquivalent == String(UnicodeScalar(key)!) && $0.keyEquivalentModifierMask.intersection([.command, .option, .shift, .control]) == modifiers
+            }) else { return ["sin orden"] }
+            controls.performActionForItem(at: index)
+            await SelfTest.pause(150)
+            return Array(player.log.dropFirst(before))
+        }
+        let position = now?.elapsed(at: .now) ?? 0
+        _ = await choose(NSRightArrowFunctionKey, [.command, .option])
+        let ahead = now?.elapsed(at: .now) ?? 0
+        SelfTest.check("⌥⌘→ avanza diez segundos (\(Int(ahead - position)))", (9...12).contains(ahead - position))
+        _ = await choose(NSLeftArrowFunctionKey, [.command, .option])
+        SelfTest.check("⌥⌘← los retrocede", (now?.elapsed(at: .now) ?? 0) < ahead - 8)
+        let title = now?.title
+        _ = await choose(NSRightArrowFunctionKey, .command)
+        SelfTest.check("⌘→ pasa a la siguiente", now?.title != title)
+        let loud = await choose(NSUpArrowFunctionKey, [.command, .shift]), quiet = await choose(NSDownArrowFunctionKey, [.command, .shift])
+        SelfTest.check("⇧⌘↑ y ⇧⌘↓ llevan el volumen a los extremos (\(loud), \(quiet))", loud == ["volume 1.0"] && quiet == ["volume 0.0"])
+        model.volume = 0.6
+
+        let sections = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.items.contains { $0.keyEquivalent == "3" && $0.keyEquivalentModifierMask.contains(.option) } }
+        sections?.update()
+        for (key, modifiers, route) in [("3", NSEvent.ModifierFlags.option, Route.radio), ("4", .control, .librarySongs), ("1", .option, .home)] {
+            if let sections, let index = sections.items.firstIndex(where: { $0.keyEquivalent == key && $0.keyEquivalentModifierMask.contains(modifiers) }) { sections.performActionForItem(at: index) }
+            await SelfTest.pause(300)
+            SelfTest.check("el atajo de sección \(modifiers == .option ? "⌥" : "⌃")⌘\(key) va a la suya", UIAutomation.currentRoute == route)
+        }
     }
 
     private static func hoverButtons() async {

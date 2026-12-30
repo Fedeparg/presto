@@ -49,10 +49,12 @@ private final class FakePages: PageSource {
     var states: [Route: PageState] = [:]
     private(set) var played: [(id: String, route: Route)] = []
     private(set) var playedCards: [String] = []
+    private(set) var reloads: [Route] = []
 
     func cachedState(for route: Route) -> PageState? { states[route] }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
     func prefetch(_ route: Route) {}
+    func reload(_ route: Route) { reloads.append(route) }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
     func play(_ track: TrackRow, in route: Route) { played.append((track.id, route)) }
     func play(_ card: MediaCard) { playedCards.append(card.id) }
@@ -87,6 +89,34 @@ private struct Fixture {
 @MainActor
 private func terms(_ model: SearchModel) -> [String] {
     model.suggestions.compactMap { if case .term(let term, _) = $0 { term } else { nil } }
+}
+
+@MainActor
+@Suite struct SearchReloadTests {
+    /// ⌘R en Buscar: lo que se ve, no la página de categorías que hay debajo.
+    @Test func reloadsWhatIsOnScreen() async {
+        let search = FakeSearch(), pages = FakePages()
+        pages.states[.search] = PageState(content: .shelves(title: "Buscar", []))
+        let root = RootModel(source: pages, initialRoute: .search, search: search, isDebugPanelVisible: false)
+        root.start()
+        root.reloadPage()
+        #expect(pages.reloads == [.search])
+
+        root.search.setText("la")
+        await search.answer("la", ["uno"])
+        root.reloadPage()
+        #expect(pages.reloads == [.search])
+        #expect(search.librarySearches == ["la", "la"])
+        #expect(terms(root.search) == ["uno"], "las sugerencias se quedan mientras llegan otras")
+        await search.answer("la", ["dos"])
+        #expect(search.asked == ["la", "la"] && terms(root.search) == ["dos"])
+
+        root.search.submit()
+        root.reloadPage()
+        #expect(pages.reloads == [.search, .shelf(id: "search:la", title: "la")])
+        #expect(root.search.mode == .results(.shelf(id: "search:la", title: "la")))
+        root.stop()
+    }
 }
 
 @MainActor
@@ -198,6 +228,15 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(model.selection == model.items.count - 1)
         for _ in 0..<10 { model.move(-1) }
         #expect(model.selection == nil)
+    }
+
+    @Test func theChosenRowHasATitleToAnnounce() async {
+        let model = await typed().model
+        #expect(model.selectedTitle == nil)
+        model.move(1)
+        #expect(model.selectedTitle == "uno")
+        model.move(1); model.move(1)
+        #expect(model.selectedTitle == "Canción 0, Artista")
     }
 
     @Test func arrowsDoNothingOnTheCategories() {

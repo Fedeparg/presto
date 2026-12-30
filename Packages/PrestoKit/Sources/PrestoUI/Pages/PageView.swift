@@ -20,23 +20,46 @@ struct PageView: View {
 struct PageStateView: View {
     let page: PageModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         ZStack {
             if let content = page.state.content {
                 PageContentView(content: content, page: page)
                     .onAppear { page.contentAppeared() }
                     .overlay(alignment: .top) {
-                        if page.state.errorMessage != nil { StaleNotice() }
+                        ZStack {
+                            if page.state.errorMessage != nil { StaleNotice().transition(.notice(reduceMotion: reduceMotion)) }
+                        }
+                        .animation(Motion.appear, value: page.state.errorMessage != nil)
                     }
+                    // Entero desde el primer fotograma: lo que se funde es el esqueleto, por encima.
+                    .transition(.identity)
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {
-                PageErrorView(message: message) { page.retry() }
+                PageErrorView(message: message) { page.reload() }
                     .onAppear { page.errorAppeared() }
             } else {
                 PageSkeletonView(route: page.route)
                     .onAppear { page.skeletonAppeared() }
+                    .allowsHitTesting(false)
+                    .zIndex(1)
+                    .transition(Motion.fade)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // No se ve en la barra, pero es el nombre de la ventana en el menú Ventana, en Mission
+        // Control y para VoiceOver.
+        .navigationTitle(page.state.content?.title ?? "Presto")
+    }
+}
+
+extension PageContent {
+    var title: String {
+        switch self {
+        case .shelves(let title, _), .grid(let title, _), .tracks(let title, _), .placeholder(let title, _): title
+        case .detail(let header, _, _): header.title
+        case .artist(let header, _): header.name
+        }
     }
 }
 
@@ -129,15 +152,28 @@ struct GridPage: View {
     let page: PageModel
 
     @Environment(\.pageLayout) private var layout
+    @FocusState private var focusedItem: String?
 
     var body: some View {
-        PageScrollView(page: page) {
-            VStack(alignment: .leading, spacing: 18) {
-                PageTitle(title: title)
-                LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
-                    ForEach(uniqueItems(cards)) { MediaCardView(card: $0.value, side: layout.cardSide) }
+        let items = uniqueItems(cards)
+        ScrollViewReader { reader in
+            PageScrollView(page: page) {
+                VStack(alignment: .leading, spacing: 18) {
+                    PageTitle(title: title)
+                    LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
+                        ForEach(items) { item in
+                            MediaCardView(card: item.value, side: layout.cardSide).focused($focusedItem, equals: item.id)
+                        }
+                    }
+                    .padding(.horizontal, PageLayout.margin)
                 }
-                .padding(.horizontal, PageLayout.margin)
+            }
+            // Con el teclado en una tarjeta, las flechas recorren la rejilla.
+            .onMoveCommand { direction in
+                guard let index = items.firstIndex(where: { $0.id == focusedItem }),
+                      let target = KeyboardStep.target(from: index, direction, columns: layout.columns, count: items.count) else { return }
+                reader.scrollTo(items[target].id)
+                Task { focusedItem = items[target].id }
             }
         }
     }
@@ -185,7 +221,7 @@ struct PlaceholderPage: View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitle(title: title)
             ContentUnavailableView {
-                Label { Text(verbatim: message).font(.system(size: 15)) } icon: { Image(systemName: "hammer") }
+                Label { Text(verbatim: message).prestoFont(.title3) } icon: { Image(systemName: "hammer") }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -198,11 +234,12 @@ struct PageErrorView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label { Text(verbatim: L10n.loadFailed.text) } icon: { Image(systemName: "wifi.exclamationmark") }
+            Label { Text(verbatim: L10n.loadFailed.text).prestoFont(.unavailable) } icon: { Image(systemName: "wifi.exclamationmark") }
         } description: {
-            Text(verbatim: message)
+            Text(verbatim: message).prestoFont(.unavailable)
         } actions: {
-            Button(L10n.retry.text, action: retry)
+            // La letra va en el texto: a la de un botón del sistema no le llega la de fuera.
+            Button(action: retry) { Text(verbatim: L10n.retry.text).prestoFont(.body) }
         }
     }
 }
@@ -211,11 +248,12 @@ struct PageErrorView: View {
 private struct StaleNotice: View {
     var body: some View {
         Label { Text(verbatim: L10n.showingSaved.text) } icon: { Image(systemName: "wifi.exclamationmark") }
-            .font(.system(size: 11.5))
+            .prestoFont(.subheadline)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .floatingGlass(.capsule)
+            .background(.regularMaterial, in: .capsule)
             .padding(.top, 4)
+            .onAppear { Announcer.post(L10n.showingSaved.text) }
     }
 }

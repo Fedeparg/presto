@@ -52,12 +52,13 @@ final class PlayerKeyGuard {
         monitor = nil
     }
 
-    /// Espacio solo, o ⌘ con una flecha.
+    /// Espacio solo, ⌘ con una flecha, o ⇧⌘ con las del volumen.
     static func isPlayerShortcut(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
         let pressed = modifiers.intersection([.command, .option, .control, .shift])
         switch keyCode {
         case 49: return pressed.isEmpty
-        case 123...126: return pressed == .command
+        case 123, 124: return pressed == .command
+        case 125, 126: return pressed == .command || pressed == [.command, .shift]
         default: return false
         }
     }

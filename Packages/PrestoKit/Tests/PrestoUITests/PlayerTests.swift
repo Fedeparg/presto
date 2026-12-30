@@ -204,6 +204,22 @@ struct PlayerBarModelTests {
         #expect(log.calls == ["seek 0.25", "seek 1.0"])
     }
 
+    @Test func skippingStaysInsideTheSong() {
+        let log = Log(), player = player(log), date = Date.now
+        player.nowPlaying?.isPlaying = false
+        player.nowPlaying?.position = 100
+        player.skip(by: 10, at: date)
+        #expect(abs((player.nowPlaying?.position ?? 0) - 110) < 0.001)
+        player.skip(by: -500, at: date)
+        #expect(player.nowPlaying?.position == 0)
+        player.skip(by: 500, at: date)
+        #expect(player.nowPlaying?.position == 200)
+        let live = self.player(log, isLive: true)
+        let calls = log.calls.count
+        live.skip(by: 10)
+        #expect(!live.canSkip && log.calls.count == calls)
+    }
+
     @Test func liveStationsOnlyPlayAndPause() {
         let log = Log(), player = player(log, isLive: true)
         player.seek(to: 0.5)
