@@ -14,10 +14,10 @@ private func window(limit: Int, offset: Int, _ extra: [String: String]) -> [Stri
 
 extension APIRequest where Response == Page<Album> {
     /// Página de álbumes. Del catálogo solo interesan el identificador, que viene siempre, y lo que
-    /// la biblioteca no da: el color de fondo de la carátula y la marca de explícito.
+    /// la biblioteca no da: el color de fondo de la carátula, la marca de explícito y la reseña.
     public static func librarySyncAlbums(limit: Int = LibrarySyncLimits.pageSize, offset: Int = 0) -> Self {
         Self(path: APIPath.library("albums"), parameters: window(limit: limit, offset: offset, [
-            "sort": "-dateAdded", "include": "catalog", "fields[albums]": "artwork,contentRating",
+            "sort": "-dateAdded", "include": "catalog", "fields[albums]": "artwork,contentRating,editorialNotes,releaseDate",
         ]))
     }
 
@@ -43,10 +43,37 @@ extension APIRequest where Response == Page<Song> {
 
 extension APIRequest where Response == Page<Artist> {
     /// Página de artistas con su foto, que está en el catálogo. No admiten orden por fecha.
+    ///
+    /// Sin `omit`, cada artista del catálogo trae la lista de todos sus álbumes: 282 KB por página y
+    /// 955 ms, frente a 71 KB y 421 ms.
     public static func librarySyncArtists(limit: Int = LibrarySyncLimits.pageSize, offset: Int = 0) -> Self {
         Self(path: APIPath.library("artists"), parameters: window(limit: limit, offset: offset, [
-            "sort": "name", "include": "catalog", "fields[artists]": "artwork",
+            "sort": "name", "include": "catalog", "fields[artists]": "artwork", "omit[resource:artists]": "relationships",
         ]))
+    }
+
+    /// Un artista de la biblioteca con sus álbumes de la biblioteca.
+    public static func libraryArtist(id: String) -> Self {
+        Self(path: APIPath.library("artists", id), parameters: ["include": "albums"])
+    }
+}
+
+extension APIRequest where Response == Page<Recommendation> {
+    /// Las recomendaciones en su versión más corta (36 KB en vez de 233), que basta para encontrar la
+    /// emisora personal: su identificador, `ra.u-…`, es distinto en cada cuenta.
+    public static var personalStationHint: Self {
+        Self(path: "/v1/me/recommendations", parameters: [
+            "fields[personal-recommendation]": "kind", "fields[stations]": "name", "fields[albums]": "name", "fields[playlists]": "name",
+        ])
+    }
+}
+
+extension Page where Element == Recommendation {
+    /// Identificador de la emisora personal, si está entre las recomendaciones.
+    public var personalStationID: String? {
+        data.lazy.flatMap { $0.contents?.data ?? [] }.compactMap { resource in
+            if case .station(let station) = resource, station.id.hasPrefix("ra.u-") { station.id } else { nil }
+        }.first
     }
 }
 
