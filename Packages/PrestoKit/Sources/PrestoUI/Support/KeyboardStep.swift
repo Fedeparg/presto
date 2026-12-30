@@ -14,10 +14,4 @@ enum KeyboardStep {
         }
         return (0..<count).contains(target) ? target : nil
     }
-
-    /// Desplazamiento de una fila que deja entera a la vista una tarjeta, moviéndola lo mínimo.
-    static func offset(revealing index: Int, from offset: CGFloat, step: CGFloat, itemWidth: CGFloat, visibleWidth: CGFloat) -> CGFloat {
-        let start = CGFloat(index) * step
-        return min(max(offset, start + itemWidth - visibleWidth), start)
-    }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Scroll horizontal que recuerda su posición y enseña flechas al pasar el ratón.
+/// Scroll horizontal que recuerda su posición y enseña flechas al pasar el ratón. Es el único de la app: las
+/// estanterías de tarjetas y lo destacado de un artista.
 struct HorizontalScroller<Content: View>: View {
     /// Con qué nombre se guarda su posición en la página.
     let id: String
@@ -47,6 +48,7 @@ struct HorizontalScroller<Content: View>: View {
             .frame(height: height)
             .onScrollGeometryChange(for: CGFloat.self) { $0.scrolledX } action: { _, offset in
                 page.shelfOffsets[id] = offset
+                MotionSettings.shared.scrolled()
             }
             .onScrollGeometryChange(for: Edges.self) { geometry in
                 Edges(canGoLeft: geometry.scrolledX > 1, canGoRight: geometry.contentOffset.x < geometry.contentSize.width - geometry.containerSize.width - 1)
@@ -72,19 +74,20 @@ struct HorizontalScroller<Content: View>: View {
             }
     }
 
-    @ViewBuilder private func arrow(_ label: L10n, symbol: String, direction: Int, isVisible: Bool) -> some View {
-        if isHovering && isVisible {
-            Button { scroll(to: first + direction * visible) } label: {
-                Image(systemName: symbol)
-                    .font(.system(size: 26))
-                    .frame(width: 27, height: 52)
-                    .contentShape(Rectangle())
+    private func arrow(_ label: L10n, symbol: String, direction: Int, isVisible: Bool) -> some View {
+        ZStack {
+            if isHovering && isVisible {
+                Button { scroll(to: first + direction * visible) } label: {
+                    Image(systemName: symbol).font(.largeTitle).frame(height: 44)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.roundedRectangle(radius: 10))
+                .padding(.horizontal, 6)
+                .accessibilityLabel(label.text)
+                .transition(.opacity)
             }
-            .buttonStyle(.plain)
-            .floatingGlass(.rect(cornerRadius: 10), isInteractive: true)
-            .padding(.horizontal, 6)
-            .accessibilityLabel(label.text)
         }
+        .animation(Motion.appear, value: isHovering && isVisible)
     }
 
     /// La primera columna a la vista.
@@ -97,7 +100,7 @@ struct HorizontalScroller<Content: View>: View {
     }
 
     private func scroll(to target: CGFloat) {
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { position.scrollTo(x: target) }
+        withAnimation(Motion.scroll(reduceMotion: reduceMotion)) { position.scrollTo(x: target) }
     }
 }
 
