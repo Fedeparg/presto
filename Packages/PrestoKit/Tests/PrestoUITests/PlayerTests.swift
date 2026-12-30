@@ -341,6 +341,28 @@ struct PlayerBarModelTests {
     }
 }
 
+@MainActor
+struct EqualizerTests {
+    private func bars(_ motion: EqualizerView.Motion) -> [CALayer] {
+        let view = EqualizerView()
+        view.configure(color: .controlAccentColor, motion: motion)
+        return view.layer?.sublayers ?? []
+    }
+
+    @Test func threeBarsThatFillTheIcon() {
+        let bars = bars(.still)
+        #expect(bars.count == 3)
+        #expect(bars.first?.frame.minX == 0 && bars.last?.frame.maxX == EqualizerView.size.width)
+        #expect(bars.allSatisfy { $0.frame.minY == 0 && $0.frame.height <= EqualizerView.size.height })
+    }
+
+    @Test func onlyMovesWhilePlayingOrLoading() {
+        #expect(bars(.still).allSatisfy { $0.animationKeys() == nil })
+        #expect(bars(.bouncing).allSatisfy { ($0.animation(forKey: "motion") as? CAPropertyAnimation)?.keyPath == "transform.scale.y" })
+        #expect(bars(.pulsing).allSatisfy { ($0.animation(forKey: "motion") as? CAPropertyAnimation)?.keyPath == "opacity" })
+    }
+}
+
 struct QueueLayoutTests {
     private let layout = QueueLayout(historyCount: 2, upcomingCount: 3)
 

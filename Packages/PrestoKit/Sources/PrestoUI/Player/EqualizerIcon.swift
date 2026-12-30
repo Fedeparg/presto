@@ -1,8 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Barritas de «sonando». Las anima el compositor del sistema con Core Animation: la app
-/// no ejecuta nada por fotograma, y con la ventana oculta tampoco lo hace el sistema.
+/// Tres barritas de «sonando», como las de Música en macOS: una animación fija, que no
+/// reacciona al sonido.
+///
+/// El sistema no trae este icono: ningún símbolo tiene tres barras que suban y bajen (`waveform`
+/// tiene seis, y sus efectos cambian el color, no la altura). Las anima el compositor con Core
+/// Animation, sin que la app ejecute nada por fotograma: 0,1 ms de procesador por segundo.
+/// Cualquier animación continua de SwiftUI, incluido `symbolEffect`, cuesta entre 25 y 180.
+/// Las cifras, en `docs/fases/fase-8-reproductor.md`.
 struct EqualizerIcon: NSViewRepresentable {
     let mark: TrackMark
     let color: NSColor
@@ -22,9 +28,10 @@ final class EqualizerView: NSView {
     enum Motion { case still, pulsing, bouncing }
 
     static let size = CGSize(width: 14, height: 12)
+    private static let barWidth: CGFloat = 3
     /// Altura de cada barra a lo largo de un ciclo. El primer valor es el que se ve en reposo.
     private static let heights: [[CGFloat]] = [
-        [0.45, 0.9, 0.3, 0.7, 0.45], [0.9, 0.4, 0.75, 0.25, 0.9], [0.6, 0.95, 0.35, 0.8, 0.6], [0.35, 0.65, 1, 0.4, 0.35],
+        [0.45, 0.9, 0.3, 0.7, 0.45], [0.9, 0.4, 0.75, 0.25, 0.9], [0.6, 0.95, 0.35, 1, 0.6],
     ]
 
     private let bars = heights.map { _ in CALayer() }
@@ -34,7 +41,7 @@ final class EqualizerView: NSView {
     override init(frame: NSRect) {
         super.init(frame: CGRect(origin: .zero, size: Self.size))
         wantsLayer = true
-        let width: CGFloat = 2, gap = (Self.size.width - width * CGFloat(bars.count)) / CGFloat(bars.count - 1)
+        let width = Self.barWidth, gap = (Self.size.width - width * CGFloat(bars.count)) / CGFloat(bars.count - 1)
         for (index, bar) in bars.enumerated() {
             bar.anchorPoint = CGPoint(x: 0.5, y: 0)
             bar.bounds = CGRect(x: 0, y: 0, width: width, height: Self.size.height)
