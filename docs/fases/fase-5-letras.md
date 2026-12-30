@@ -79,17 +79,51 @@ Las respuestas de ejemplo son reales en estructura y tiempos, pero **el texto es
 - **Trampa:** un degradado de malla (`MeshGradient`) a pantalla completa costaba 22 MB; el fondo usa uno lineal.
 - **Cifras** (UIPreview, Release, pantalla bloqueada): abrir en caché 18–38 ms; procesador con la letra a la vista 15–45 ms por segundo según en qué núcleo caiga (barra sola: 1–6), oculta 0,1, en pausa 0–1; el panel añade unos 2 MB y la pantalla completa unos 3, que se sueltan al cerrar.
 
+## Comprobado contra la API real
+
+Solo lectura, sin guardar el texto de ninguna letra. `Scripts/playback-check.sh --lyrics` abre el panel con la canción más reciente del historial sonando (Mac silenciado); `PRESTO_PLAYBACK_LYRICS=only` pide la letra de las cinco últimas sin reproducir nada.
+
+### El fallo que solo se veía con la API de verdad
+
+La primera prueba real dio «sin letra» en las cinco canciones, y las cinco tenían `hasLyrics`. Dos canciones de control que en la fase 0 habían devuelto letra tampoco: `404 No related resources found for syllable-lyrics`.
+
+- **Causa:** el cliente solo mandaba el token de usuario en las rutas `/v1/me/…`. La letra está en una ruta de catálogo, pero va con la suscripción, y sin ese token Apple responde 404, exactamente igual que cuando una canción no tiene letra.
+- **Por qué no lo vieron las pruebas:** trabajan con respuestas grabadas y con un servidor de mentira, que no comprueban cabeceras. La prueba de la fase 0 mandaba el token en todas las peticiones, así que allí funcionaba.
+- **Arreglo:** `APIRequest.requiresUserToken` incluye las rutas `/lyrics` y `/syllable-lyrics`, con su prueba.
+- **Efecto secundario:** mi primer intento guardó un «sin letra» falso en la caché de la app real (dura 7 días). Lo borré a mano; era la única entrada.
+
+### Cifras con letras reales
+
+| | |
+| --- | --- |
+| Canciones con letra, de las 5 últimas del historial | 5 de 5 (4 por línea, 1 por palabra) |
+| Tamaño de la respuesta | 2,4–9,9 KB por línea; 21,7 KB por palabra (control) |
+| Pedir y analizar una letra | 246–272 ms |
+| Abrir el panel sin caché, canción sonando | 394 ms hasta la letra pintada |
+| Abrir el panel con la letra en caché | letra disponible en 4 ms; **pintada en 129 ms** |
+| Memoria con la canción sonando y el panel abierto | 111 MB (app 43–44 + audio 67–68) |
+
+Los 129 ms son la primera apertura del panel en la sesión, con 61 líneas y la pantalla bloqueada. En la interfaz de prueba, las aperturas repetidas tardan 18–45 ms. No se ha separado cuánto es «primera vez» y cuánto es la letra.
+
+Medición de la app con todo (`30-12 05:07`): arranque 438 ms, primera visita 79 ms, sección ya visitada 81 ms, álbum 88 ms, 46 MB. Sin cambios respecto a antes de las letras.
+
 ## Sin comprobar
 
+- **Que la letra vaya a tiempo con el sonido.** Con el Mac silenciado no se puede juzgar; es lo primero que hay que mirar con la pantalla encendida.
+- **La pantalla completa sobre la barra lateral.** En las capturas la barra lateral sale encima y tapa parte de la carátula. La captura dibuja la barra lateral aparte y al final, así que puede ser cosa suya, pero no se ha visto la ventana compuesta de verdad.
+- **Una canción de biblioteca sin número de catálogo en la base local** (el paso por `/v1/me/library/songs/{id}/catalog`) y una letra estática: no salió ninguna en la muestra.
+- **Posible fallo en la cola:** el mismo problema de los clics en el margen de contenido podría afectar a la franja inferior de 96 puntos del panel de la cola (`QueueScroller`). Queda casi toda bajo la barra del reproductor; sin verificar.
 - Letras de derecha a izquierda (árabe, hebreo): solo una prueba inventada.
 - Qué lado de la pantalla usa Apple para cada voz cuando hay más de dos cantantes.
 - Si en audio espacial la letra va desplazada (el TTML trae un desfase aparte que se ignora).
 - Lo visual, con la pantalla desbloqueada: el cristal, las animaciones del scroll, la rueda y el trackpad, y la pantalla completa sobre la barra lateral.
-- Nada con audio real ni contra la API real: la interfaz se ha probado con datos inventados.
 
 ## Pendiente
 
-- Edición de la biblioteca. **Bloqueo:** probarla modifica la cuenta real, así que necesita permiso expreso.
+- **Probar la edición de la biblioteca.** Está hecha y apagada (ver abajo). **Bloqueo:** probarla modifica la cuenta real, así que necesita permiso expreso.
+- **Procesador con la letra a la vista:** 15–45 ms por segundo en la interfaz de prueba, frente a 1–6 con solo la barra. Es el resaltado por sílabas; sin él medí 7. Falta medirlo con las animaciones de scroll, que con la pantalla bloqueada no avanzan.
+- **Desactivar el botón de letra** cuando la canción no tiene (`hasLyrics` ya llega con la canción).
+- Lo que falta respecto al cliente oficial: relleno progresivo de la sílaba, desenfoque de las líneas lejanas, traducción y pronunciación, y en la pantalla completa volumen, salida de audio y el conmutador letra/cola.
 
 ## Edición de la biblioteca
 
