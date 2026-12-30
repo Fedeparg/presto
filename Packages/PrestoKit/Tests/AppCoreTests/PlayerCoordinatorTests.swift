@@ -568,6 +568,18 @@ struct PlayerCoordinatorPreparationTests {
         #expect(coordinator.bar.queue.upcoming.map(\.title) == ["Y", "Z"])
     }
 
+    @Test func unaTarjetaDeCancionPreparadaSuenaSinVolverACargar() async {
+        let row = rows("X")[0]
+        coordinator.prepare(row)
+        await prepared()
+        backend.clearLog()
+        // Así la reproduce una tarjeta: ella sola, sin página.
+        coordinator.play(row, in: nil, routeName: "card")
+        await settle()
+        #expect(!backend.log.contains { $0.hasPrefix("cola") }, "aprovecha la preparada: \(backend.log)")
+        #expect(coordinator.bar.nowPlaying?.title == "X")
+    }
+
     @Test func pasarPorVariasFilasSoloPreparaLaUltima() async {
         for row in rows("MNOP") {
             coordinator.prepare(row)

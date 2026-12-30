@@ -113,6 +113,12 @@ private struct CardLink<Label: View>: View {
         if card.playsOnClick {
             Button { root.source.play(card) } label: { label }
                 .buttonStyle(CardButtonStyle())
+                // Una canción suelta se deja lista con el ratón encima, como las filas.
+                .onHover { inside in
+                    guard case .track(let track) = card.playable else { return }
+                    let route = root.navigation.current.route
+                    if inside { root.source.prepare(track, in: route) } else { root.source.cancelPreparation(of: track) }
+                }
         } else if let route = card.route {
             Button { root.open(route) } label: { label }
                 .buttonStyle(CardButtonStyle())

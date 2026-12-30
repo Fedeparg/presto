@@ -76,7 +76,7 @@ Lo propio (abrir la base de datos y montar el entorno) es el 4 %. No se ha encon
 
 ### Preparar la canción con el ratón encima
 
-El motor ya sabía preparar una canción sin reproducirla (fase 2, `PlayerEngine.prepare`), pero nadie se lo pedía. Ahora lo piden las filas de canciones al pasar el ratón.
+El motor ya sabía preparar una canción sin reproducirla (fase 2, `PlayerEngine.prepare`), pero nadie se lo pedía. Ahora lo piden las filas y las tarjetas de canción al pasar el ratón.
 
 - A los 120 ms de estar sobre una fila se pide su permiso de reproducción y se deja cargada. Pasar deprisa por muchas filas solo prepara la última.
 - No cambia lo que suena, ni la cola que se ve, ni la barra.
@@ -130,7 +130,7 @@ Una ejecución de cada caso, para no tocar más el historial de escucha.
 Por orden de lo que creo que más rinde:
 
 1. **Medir con la pantalla encendida.** Es lo primero: puede que los 40–100 ms sean otros.
-2. **Preparar también desde las tarjetas de canción y el botón de reproducir de un álbum** (ahora solo las filas).
+2. **Preparar también desde el botón de reproducir de un álbum o una playlist** (ahora, las filas y las tarjetas de canción).
 3. **Barra lateral propia** en vez de `List`: su actualización es un 12 % de cada navegación y un 6 % del arranque.
 4. **Listas y rejillas en AppKit** (`NSCollectionView`): es lo que haría falta para bajar de verdad la construcción de páginas. Trabajo grande.
 5. **Enseñar los errores de reproducción** en la interfaz.
