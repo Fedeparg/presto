@@ -13,6 +13,56 @@ private func page(limit: Int?, offset: Int?, include: [String] = []) -> [String:
     query(["limit": limit.map(String.init), "offset": offset.map(String.init), "include": list(include)])
 }
 
+/// Atributos que se piden de cada tipo (`fields[tipo]`). Sin ellos las respuestas pesan alrededor
+/// del doble. Un atributo que no esté aquí llega vacío al modelo.
+private enum FieldSet {
+    /// Tarjetas y filas de canciones.
+    static let cards: [String: String] = [
+        "fields[albums]": "artistName,artwork,contentRating,name,playParams,url,releaseDate",
+        "fields[playlists]": "artwork,curatorName,name,playParams,url,lastModifiedDate",
+        "fields[songs]": "artistName,albumName,artwork,contentRating,durationInMillis,name,playParams,url,hasLyrics",
+        "fields[stations]": "artwork,name,isLive,mediaKind,playParams,url,editorialNotes",
+        "fields[music-videos]": "artistName,artwork,contentRating,durationInMillis,name,playParams,url",
+    ]
+
+    /// Tarjetas de páginas editoriales, que además llevan vídeos subidos por artistas.
+    static let editorialCards = cards.merging(["fields[uploaded-videos]": "artistName,artwork,name"]) { $1 }
+
+    /// Lo mismo, con categorías y programas de radio.
+    static let editorialPage = editorialCards.merging(["fields[apple-curators]": curatorTile]) { $1 }
+
+    /// Lo mínimo para Novedades y Radio, que traen cientos de tarjetas. No incluye `url`.
+    static let tiles: [String: String] = [
+        "fields[albums]": "artistName,artwork,name,playParams,contentRating",
+        "fields[playlists]": "artwork,curatorName,name,playParams",
+        "fields[songs]": "artistName,albumName,artwork,contentRating,durationInMillis,name,playParams",
+        "fields[stations]": "artwork,name,isLive,kind,playParams,editorialNotes,streamingRadioSubType,durationInMillis",
+        "fields[music-videos]": "artistName,artwork,contentRating,name,playParams",
+        "fields[uploaded-videos]": "artistName,artwork,name",
+        "fields[apple-curators]": curatorTile,
+    ]
+
+    static let curatorTile = "artwork,name,shortName,kind,url"
+    static let artistTile = "name,artwork,url"
+}
+
+/// Une varios grupos de parámetros; en los repetidos gana el último.
+private func merge(_ groups: [String: String]...) -> [String: String] {
+    groups.reduce(into: [:]) { $0.merge($1) { $1 } }
+}
+
+/// `platform` es obligatorio en las páginas editoriales por nombre.
+private let web = ["platform": "web"]
+
+/// Quita las relaciones que Apple añade sin que nadie las pida, como los 25 álbumes de cada
+/// artista. No se puede usar en las páginas editoriales: llegarían sin contenido.
+private let withoutExtras = ["omit[resource]": "autos"]
+
+/// Parámetros de una vista pedida aparte.
+private func viewPage(limit: Int?, offset: Int?) -> [String: String] {
+    merge(page(limit: limit, offset: offset), web, withoutExtras, FieldSet.cards, ["fields[artists]": FieldSet.artistTile])
+}
+
 // MARK: - Cuenta e Inicio
 
 extension APIRequest where Response == Page<Storefront> {
@@ -29,6 +79,32 @@ extension APIRequest where Response == Page<Recommendation> {
     /// Filas de Inicio.
     public static func recommendations(limit: Int? = nil) -> Self {
         Self(path: "/v1/me/recommendations", parameters: page(limit: limit, offset: nil))
+    }
+
+    /// «Ver todo» de una fila de Inicio. La respuesta es la misma fila, ahora con todo su
+    /// contenido en `contents`, o en `sections` si está dividida en secciones con título.
+    ///
+    /// - Parameters:
+    ///   - id: El de la última respuesta de Inicio. Caducan: uno antiguo da un 404.
+    ///   - timeZone: Apple exige el desfase horario del usuario.
+    public static func recommendationSeeAll(id: String, timeZone: TimeZone = .current, date: Date = Date()) -> Self {
+        // Sin `name` Apple responde 200, pero solo con los elementos que ya se ven en Inicio.
+        let parameters = [
+            "name": "listen-now",
+            "timezone": offsetText(timeZone.secondsFromGMT(for: date)),
+            "types": "albums,artists,editorial-items,library-albums,library-playlists,playlists,stations",
+            "with": "library",
+            "limit[contents]": "100",
+            // Sin esto las secciones llegan sin contenido.
+            "include[personal-recommendation]": "contents",
+        ]
+        return Self(path: APIPath.recommendation(id, "view", "see-all"), parameters: merge(web, FieldSet.cards, parameters))
+    }
+
+    /// Desfase como `+01:00`.
+    private static func offsetText(_ seconds: Int) -> String {
+        let minutes = abs(seconds) / 60
+        return (seconds < 0 ? "-" : "+") + String(format: "%02d:%02d", minutes / 60, minutes % 60)
     }
 }
 
@@ -67,9 +143,26 @@ extension APIRequest where Response == Page<Resource> {
         Self(path: APIPath.catalog("playlists", id, "tracks"), parameters: page(limit: limit, offset: offset))
     }
 
-    /// Una sección de la página de un artista, para «Ver todo»: `top-songs`, `singles`…
+    /// Una vista de la página de un artista, para «Ver todo». `view` es una clave de `ViewName`.
+    /// En canciones se ha probado hasta `limit: 100`; en las demás vistas, 20.
     public static func catalogArtistView(id: String, view: String, limit: Int? = nil, offset: Int? = nil) -> Self {
-        Self(path: APIPath.catalog("artists", id, "view", view), parameters: page(limit: limit, offset: offset))
+        Self(path: APIPath.catalog("artists", id, "view", view), parameters: viewPage(limit: limit, offset: offset))
+    }
+
+    /// Una vista del pie de un álbum, para «Ver todo».
+    public static func catalogAlbumView(id: String, view: String, limit: Int? = nil, offset: Int? = nil) -> Self {
+        Self(path: APIPath.catalog("albums", id, "view", view), parameters: viewPage(limit: limit, offset: offset))
+    }
+
+    /// Una vista del pie de una playlist, para «Ver todo».
+    public static func catalogPlaylistView(id: String, view: String, limit: Int? = nil, offset: Int? = nil) -> Self {
+        Self(path: APIPath.catalog("playlists", id, "view", view), parameters: viewPage(limit: limit, offset: offset))
+    }
+
+    /// Elementos de una sala por posición. Para seguir desde una sala ya descargada es más
+    /// sencillo `next(within:)`.
+    public static func editorialRoomContents(id: String, limit: Int? = nil, offset: Int? = nil) -> Self {
+        Self(path: APIPath.editorial("rooms", id, "contents"), parameters: merge(page(limit: limit, offset: offset), web, FieldSet.editorialPage))
     }
 }
 
@@ -81,6 +174,53 @@ extension APIRequest where Response == Page<Station> {
 
     public static func catalogStation(id: String) -> Self {
         Self(path: APIPath.catalog("stations", id))
+    }
+
+    /// Emisora personal del usuario. Está en el catálogo, pero necesita su token.
+    public static var personalStation: Self {
+        Self(path: APIPath.catalog("stations"), parameters: ["filter[identity]": "personal"])
+    }
+}
+
+// MARK: - Páginas editoriales
+
+extension APIRequest where Response == Page<EditorialPage> {
+    /// Novedades.
+    public static var editorialBrowse: Self { named("music") }
+
+    /// Radio.
+    public static var editorialRadio: Self { named("radio") }
+
+    /// Página editorial por identificador, como la de vídeos musicales.
+    public static func editorialPage(id: String) -> Self {
+        Self(path: APIPath.editorial("groupings", id), parameters: merge(web, subscriber, FieldSet.editorialPage))
+    }
+
+    /// Página de un evento, con sus propias estanterías.
+    public static func editorialMultiroom(id: String) -> Self {
+        Self(path: APIPath.editorial("multirooms", id), parameters: merge(web, FieldSet.editorialPage))
+    }
+
+    private static func named(_ name: String) -> Self {
+        Self(path: APIPath.editorial("groupings"), parameters: merge(web, subscriber, FieldSet.tiles, ["name": name]))
+    }
+
+    /// Sin esto, Radio trae también las pestañas de quien no está suscrito.
+    private static var subscriber: [String: String] { ["tabs": "subscriber"] }
+}
+
+extension APIRequest where Response == Page<EditorialRoom> {
+    /// «Ver todo» de una estantería editorial. `id` es `EditorialElement.roomID`.
+    public static func editorialRoom(id: String) -> Self {
+        Self(path: APIPath.editorial("rooms", id), parameters: merge(web, FieldSet.editorialPage))
+    }
+}
+
+extension APIRequest where Response == Page<Curator> {
+    /// Página de una categoría de la búsqueda o de un programa de radio: `Curator.grouping`.
+    public static func curatorPage(id: String) -> Self {
+        // Sin limitar los campos de `apple-curators`, que también recortarían su propia cabecera.
+        Self(path: APIPath.catalog("apple-curators", id), parameters: merge(web, FieldSet.editorialCards, ["include": "grouping"]))
     }
 }
 
@@ -99,6 +239,22 @@ extension APIRequest where Response == Page<Album> {
     /// Detalle de un álbum del catálogo. Las canciones vienen siempre.
     public static func catalogAlbum(id: String, include: [String] = ["artists"], views: [String] = []) -> Self {
         Self(path: APIPath.catalog("albums", id), parameters: query(["include": list(include), "views": list(views)]))
+    }
+
+    /// Página de un álbum del catálogo con canciones y pie: más del artista, también te puede
+    /// gustar, otras versiones, dónde aparece y vídeos.
+    public static func catalogAlbumPage(
+        id: String,
+        views: [String] = [ViewName.moreByArtist, ViewName.youMightAlsoLike, ViewName.otherVersions, ViewName.appearsOn, ViewName.relatedVideos]
+    ) -> Self {
+        var fields = FieldSet.cards
+        // Del propio álbum hacen falta fecha, sello, copyright y reseña, y `fields` valdría para
+        // todos los álbumes de la respuesta.
+        fields["fields[albums]"] = nil
+        fields["fields[stations]"] = nil
+        fields["fields[songs]", default: ""] += ",trackNumber,discNumber"
+        fields["fields[artists]"] = "name,url"
+        return Self(path: APIPath.catalog("albums", id), parameters: merge(web, withoutExtras, fields, query(["include": "tracks,artists", "views": list(views)])))
     }
 
     /// Todos los álbumes de un artista del catálogo.
@@ -138,6 +294,23 @@ extension APIRequest where Response == Page<Artist> {
     ) -> Self {
         Self(path: APIPath.catalog("artists", id), parameters: query(["views": list(views)]))
     }
+
+    /// Página de un artista con lo justo para pintarla: foto ancha y hasta 10 elementos por vista.
+    public static func catalogArtistPage(
+        id: String,
+        views: [String] = [
+            ViewName.topSongs, ViewName.latestRelease, ViewName.fullAlbums, ViewName.singles,
+            ViewName.playlists, ViewName.topMusicVideos, ViewName.appearsOnAlbums, ViewName.similarArtists,
+        ]
+    ) -> Self {
+        let own = query(["views": list(views), "extend": "editorialArtwork", "fields[artists]": "name,artwork,url,genreNames,editorialArtwork"])
+        return Self(path: APIPath.catalog("artists", id), parameters: merge(web, withoutExtras, FieldSet.cards, own))
+    }
+
+    /// Artista del catálogo que corresponde a uno de la biblioteca.
+    public static func libraryArtistCatalog(id: String) -> Self {
+        Self(path: APIPath.library("artists", id, "catalog"))
+    }
 }
 
 // MARK: - Playlists
@@ -155,6 +328,17 @@ extension APIRequest where Response == Page<Playlist> {
     /// Detalle de una playlist del catálogo. Las canciones vienen siempre.
     public static func catalogPlaylist(id: String, include: [String] = ["curator"]) -> Self {
         Self(path: APIPath.catalog("playlists", id), parameters: query(["include": list(include)]))
+    }
+
+    /// Página de una playlist del catálogo con canciones y pie: artistas destacados y más del
+    /// mismo curador.
+    public static func catalogPlaylistPage(id: String, views: [String] = [ViewName.featuredArtists, ViewName.moreByCurator]) -> Self {
+        let own = query([
+            "include": "tracks", "limit[tracks]": "300", "extend": "trackCount", "views": list(views),
+            "fields[playlists]": "artwork,curatorName,name,playParams,url,lastModifiedDate,description,trackCount,playlistType",
+            "fields[artists]": FieldSet.artistTile,
+        ])
+        return Self(path: APIPath.catalog("playlists", id), parameters: merge(web, withoutExtras, FieldSet.cards, own))
     }
 }
 
@@ -181,6 +365,52 @@ extension APIRequest where Response == SearchResults {
     ) -> Self {
         let extra = query(["term": term, "types": list(types), "with": topResults ? "topResults" : nil])
         return Self(path: APIPath.catalog("search"), parameters: page(limit: limit, offset: offset).merging(extra) { $1 })
+    }
+
+    /// Página de resultados del catálogo, con lo justo para pintarla.
+    public static func searchPage(
+        term: String,
+        types: [ResourceType] = [.artists, .albums, .songs, .playlists, .stations, .musicVideos],
+        limit: Int = 10
+    ) -> Self {
+        let own = query(["term": term, "types": list(types), "limit": String(limit), "with": "topResults", "fields[artists]": FieldSet.artistTile])
+        return Self(path: APIPath.catalog("search"), parameters: merge(web, withoutExtras, FieldSet.cards, own))
+    }
+
+    /// Página siguiente de una sola sección de los resultados, o `nil` si no hay más. La respuesta
+    /// trae solo esa sección.
+    public func next(of type: ResourceType, after results: SearchResults) -> Self? {
+        following(results[type]?.next)
+    }
+}
+
+extension APIRequest where Response == SearchSuggestions {
+    /// Sugerencias mientras se escribe: textos y recursos.
+    public static func searchSuggestions(
+        term: String,
+        types: [ResourceType] = [.artists, .albums, .songs, .playlists],
+        terms: Int = 5,
+        topResults: Int = 8
+    ) -> Self {
+        let own = query([
+            "term": term, "types": list(types), "kinds": "terms,topResults",
+            "limit[results:terms]": String(terms), "limit[results:topResults]": String(topResults),
+            "fields[artists]": FieldSet.artistTile,
+        ])
+        return Self(path: APIPath.catalog("search", "suggestions"), parameters: merge(web, withoutExtras, FieldSet.cards, own))
+    }
+}
+
+extension APIRequest where Response == SearchLanding {
+    /// Categorías que se enseñan en la búsqueda antes de escribir nada.
+    public static var searchLanding: Self {
+        let own = [
+            "name": "search-landing",
+            "types": "apple-curators,editorial-items",
+            "fields[apple-curators]": FieldSet.curatorTile,
+            "fields[editorial-items]": "editorialNotes,editorialArtwork,link,url",
+        ]
+        return Self(path: "/v1/recommendations/" + APIPath.storefrontPlaceholder, parameters: merge(web, withoutExtras, own))
     }
 }
 
