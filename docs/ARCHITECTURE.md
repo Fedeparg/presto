@@ -111,7 +111,7 @@ The whole queue lives in `Engine/PlaybackQueue.swift`; the system only gets the 
 
 If Apple changes that page, this fails with `DeveloperTokenError`.
 
-There is no sign-in screen: "Sign out" only stops Presto from asking for the token (`AccountSession`).
+There is no sign-in screen: Presto cannot sign the Mac out; "Sign Out" makes Presto stop asking for the token (`AccountSession`), stop playback, close any music video and delete the local library, the saved images and the account's cached data.
 
 API requests go to `amp-api.music.apple.com` without cookies or URL cache. The other hosts are Apple's too.
 

@@ -111,7 +111,7 @@ La cola entera vive en `Engine/PlaybackQueue.swift`; al sistema solo se le da la
 
 Si Apple cambia esa web, fallará con `DeveloperTokenError`.
 
-No hay pantalla de inicio de sesión: «Cerrar sesión» solo hace que Presto deje de pedir el token (`AccountSession`).
+No hay pantalla de inicio de sesión: Presto no puede cerrar la sesión del Mac; «Cerrar sesión» hace que deje de pedir el token (`AccountSession`), para la reproducción, cierra el vídeo si lo hay y borra la biblioteca local, las imágenes guardadas y lo que había en caché de la cuenta.
 
 Las peticiones a la API van a `amp-api.music.apple.com` sin cookies ni caché de URL. El resto de servidores también son de Apple.
 
