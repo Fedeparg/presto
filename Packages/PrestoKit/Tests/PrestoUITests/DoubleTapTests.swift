@@ -7,7 +7,7 @@ struct DoubleTapTests {
     /// Qué toques, dados en estos segundos, completan un doble clic.
     private func doubles(_ seconds: Double...) -> [Bool] {
         var detector = DoubleTapDetector()
-        return seconds.map { detector.tap(at: Date(timeIntervalSinceReferenceDate: $0), within: 0.5) }
+        return seconds.map { detector.tap(at: $0, within: 0.5) }
     }
 
     @Test func dosToquesSeguidosSonUnDobleClic() {

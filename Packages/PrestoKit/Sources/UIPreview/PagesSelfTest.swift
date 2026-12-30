@@ -55,6 +55,8 @@ enum PagesSelfTest {
                 row += 1
             }
         }
+        await busyDoubleClick(source: source)
+        await burst(source: source)
         let before = source.played.count
         SelfTest.click(x: 420, y: rowY(0))
         await SelfTest.pause(900)
@@ -64,6 +66,39 @@ enum PagesSelfTest {
         SelfTest.key("\r", code: 36)
         await SelfTest.pause(100)
         SelfTest.check("Intro reproduce la seleccionada", source.played.count == before + 1)
+    }
+
+    /// Los dos clics llegan a 150 ms, pero la app está ocupada y ve el segundo mucho después.
+    private static func busyDoubleClick(source: PreviewSource) async {
+        let before = source.played.count
+        SelfTest.click(x: 420, y: rowY(1))
+        await SelfTest.pause(150)
+        SelfTest.click(x: 420, y: rowY(1), count: 2)
+        block(NSEvent.doubleClickInterval + 0.2)
+        await SelfTest.pause(200)
+        SelfTest.check("un doble clic vale aunque la app se atasque entre los dos clics (\(source.played.count - before))", source.played.count == before + 1)
+        await SelfTest.pause(700)
+    }
+
+    private static func block(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
+
+    /// `PRESTO_DOUBLE_CLICKS=400`: tantos dobles clics seguidos, para ver si se pierde alguno.
+    private static func burst(source: PreviewSource) async {
+        guard let count = Int(ProcessInfo.processInfo.environment["PRESTO_DOUBLE_CLICKS"] ?? "") else { return }
+        let gaps = [60, 150, 300, 420], zones: [CGFloat] = [420, 800, 1215]
+        var lost: [String] = [], late = 0
+        for index in 0..<count {
+            let gap = gaps[index % gaps.count], x = zones[index / gaps.count % zones.count]
+            let before = source.played.count, start = ContinuousClock.now
+            await doubleClick(x: x, y: rowY(index % 3), gap: gap)
+            // Las pausas se alargan si la máquina está cargada: pasado el plazo del sistema ya no es un doble clic.
+            let elapsed = Int((ContinuousClock.now - start) / .milliseconds(1))
+            await SelfTest.pause(120)
+            let played = source.played.count - before
+            if elapsed > Int(NSEvent.doubleClickInterval * 1000) { late += 1 } else if played != 1 { lost.append("\(gap) ms (\(elapsed) reales), x \(Int(x)): \(played)") }
+            await SelfTest.pause(550)
+        }
+        SelfTest.check("ráfaga de \(count) dobles clics: se pierden \(lost.count) \(lost); \(late) llegaron fuera de plazo y no cuentan", lost.isEmpty)
     }
 
     // MARK: Favoritos y accesibilidad

@@ -9,15 +9,24 @@ struct DoubleTapDetector {
     /// Lo que deja el sistema entre los dos clics. SwiftUI no ofrece este ajuste.
     @MainActor static var systemInterval: TimeInterval { NSEvent.doubleClickInterval }
 
-    private var last: Date?
+    /// Cuándo se ha dado el clic que se está atendiendo, en segundos desde el arranque.
+    ///
+    /// No vale la hora actual: si la app se atasca entre los dos clics, atiende el segundo tarde, y
+    /// un doble clic bueno parecería lento.
+    @MainActor static var clickTime: TimeInterval {
+        if let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) { return event.timestamp }
+        return ProcessInfo.processInfo.systemUptime
+    }
+
+    private var last: TimeInterval?
 
     /// Apunta un toque. `true` si completa un doble clic; el siguiente empieza otro.
-    mutating func tap(at date: Date = .now, within interval: TimeInterval) -> Bool {
-        if let last, date >= last, date.timeIntervalSince(last) <= interval {
+    mutating func tap(at time: TimeInterval, within interval: TimeInterval) -> Bool {
+        if let last, time >= last, time - last <= interval {
             self.last = nil
             return true
         }
-        last = date
+        last = time
         return false
     }
 }
@@ -40,7 +49,7 @@ private struct DoubleTapModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.gesture(TapGesture().onEnded {
-            if detector.tap(within: DoubleTapDetector.systemInterval) { doubleTap() } else { select() }
+            if detector.tap(at: DoubleTapDetector.clickTime, within: DoubleTapDetector.systemInterval) { doubleTap() } else { select() }
         })
     }
 }
