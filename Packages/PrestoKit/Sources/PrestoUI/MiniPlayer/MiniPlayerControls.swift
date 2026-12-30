@@ -173,6 +173,8 @@ struct MiniPlayerVolume: View {
     let model: MiniPlayerModel
     let focus: MiniPlayerFocus
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let player = model.player
         if let volume = player.volume {
@@ -186,7 +188,7 @@ struct MiniPlayerVolume: View {
                         .accessibilityLabel(L10n.volume.text)
                 }
                 MiniPlayerButton(label: .volume, symbol: VolumeControl.symbol(for: volume), isOn: model.isVolumeExpanded, control: .volume, focus: focus) {
-                    withAnimation(Motion.appear) { model.isVolumeExpanded.toggle() }
+                    withAnimation(reduceMotion ? nil : Motion.appear) { model.isVolumeExpanded.toggle() }
                 }
                 .accessibilityValue(volume.formatted(.percent.precision(.fractionLength(0))))
             }
