@@ -5,8 +5,8 @@ import Testing
 @testable import Metrics
 @testable import PrestoUI
 
-/// Lo que garantiza que la app que se reparte no obedece variables de entorno. La segunda suite solo existe en la
-/// compilación de publicación: `swift test -Xswiftc -DPRESTO_PUBLICA`.
+/// Lo que garantiza que la app que se reparte no obedece variables de entorno. «Compilación de publicación» solo existe en esa
+/// compilación: `swift test -Xswiftc -DPRESTO_PUBLICA`.
 @Suite("Variables de prueba en el código")
 struct TestVariablesInCodeTests {
     /// Las líneas con el nombre de una variable entre comillas que quedarían en la de publicación.

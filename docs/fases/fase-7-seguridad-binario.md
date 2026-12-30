@@ -15,7 +15,9 @@
 
 La condición es `PRESTO_PUBLICA` y va **al revés** de lo que se suele: el código de pruebas está dentro de `#if !PRESTO_PUBLICA`. Los ajustes de `project.yml` no llegan a los targets del paquete, solo los de la línea de órdenes de `xcodebuild`, y por la línea de órdenes se puede añadir una condición pero no quitar una puesta en `Package.swift`. Con una condición positiva, el autotest (`swift run -c release UIPreview`) se quedaría sin capturas ni recuentos si alguien olvidara añadirla.
 
-**Lo que eso no cubre:** una Release hecha por otro camino (Xcode, `xcodebuild` a mano) lleva los modos de prueba. Lo que se reparte tiene que salir de `--publica`, que al terminar ejecuta `Scripts/comprueba-publicacion.sh` y falla si queda algo.
+**Lo que eso no cubre:** una Release hecha por otro camino (Xcode, `xcodebuild` a mano, `Scripts/build.sh Release` a secas) lleva los modos de prueba. Lo que se reparte tiene que salir de `--publica`, que al terminar ejecuta `Scripts/comprueba-publicacion.sh` y falla si queda algo.
+
+**Ojo:** `make build` y `make run`, que es como el README de `fase-7-publicacion` manda compilar desde el código, llaman hoy a `Scripts/build.sh Release`, así que dan la variante de desarrollo, con el fallo grave dentro. Hay que cambiarlo al fusionar (ver «Al fusionar»).
 
 Las pruebas pasan en las dos:
 
@@ -25,7 +27,7 @@ swift test
 swift test -Xswiftc -DPRESTO_PUBLICA --scratch-path .build-publica
 ```
 
-`PublicationTests.swift` tiene dos partes: una, en las dos variantes, recorre el código y falla si aparece un `"PRESTO_…"` fuera de la condición (también si llega al fusionar otra rama); la otra, solo en publicación, comprueba que un entorno con todas las variables a la vez no cambia nada.
+`PublicationTests.swift` recorre el código en las dos variantes y falla si aparece un `"PRESTO_…"` fuera de la condición (también si llega al fusionar otra rama); en publicación comprueba además que un entorno con todas las variables a la vez no cambia nada. `DistributionScriptTests.swift` ejecuta `build.sh` con herramientas de mentira y, si hay `Makefile` o `release.sh`, falla si compilan, abren o firman algo que no se puede repartir.
 
 ## Inventario de variables
 
@@ -43,7 +45,7 @@ Todas las que lee el código de la app (sin contar `UIPreview` ni `EngineProbe`,
 | `PRESTO_MEASURE` | Manejar la app sola y sobrescribir un archivo | No existe |
 | `PRESTO_PROFILE`, `PRESTO_PROFILE_METRICS` | Muestrear el hilo principal y sobrescribir archivos | No existen |
 | `PRESTO_SNAPSHOT`, `_PHASE`, `_SIZE`, `PRESTO_APPEARANCE`, `PRESTO_PLAYER_PANEL` | **Capturar la ventana, con la biblioteca, sin permiso de grabación de pantalla** | No existen |
-| `PRESTO_DATA_DIR` | Llevar la base de datos y el token de la app a otra carpeta | No existe |
+| `PRESTO_DATA_DIR` | Llevar la base de datos y el token de la app a otra carpeta | No existe la variable (ver «Lo que queda fuera») |
 | `PRESTO_ROUTE`, `PRESTO_DEBUG_PANEL` | Elegir la pantalla; enseñar el botón del panel | No existen |
 | `PRESTO_ANIMATED_ARTWORK`, `PRESTO_MOTION_BRAKE`, `PRESTO_MOTION_MAXIMUM`, `PRESTO_FLAT_GLASS` | Ajustes de aspecto | No existen |
 | `PRESTO_BODY_COUNT`, `PRESTO_SELFTEST` | Contar repintados; apagar la edición | No existen |
@@ -52,7 +54,7 @@ Todas las que lee el código de la app (sin contar `UIPreview` ni `EngineProbe`,
 
 ## Evidencia sobre el binario
 
-Las dos compiladas desde el mismo código, el 30-12-2026 (arm64):
+Las dos compiladas con `Scripts/build.sh` desde el mismo código (`7bcdbd6`), el 30-12-2026 (arm64):
 
 | | Desarrollo | Publicación |
 | --- | --- | --- |
@@ -60,7 +62,8 @@ Las dos compiladas desde el mismo código, el 30-12-2026 (arm64):
 | Nombres cortos montados en registros | 8 | **0** |
 | Símbolos de `Measure/` (`nm`) | 3466 | **0** |
 | Muestreador y captura | el código entero | solo las funciones públicas vacías (`run`, `png`, `quickImage`, `startIfRequested`, `writeReport`), que otros programas del paquete nombran |
-| Firma (`codesign -dv`) | sin `runtime` | `flags=0x10000(runtime)` |
+| Firma (`codesign -dv`) | sin `runtime`, `flags=0x0(none)` | `flags=0x10000(runtime)` |
+| Vaciado de los argumentos al arrancar (`NSArgumentDomain` en `nm`) | no | sí |
 | `get-task-allow` | no (aquí hay certificado local) | no |
 | Tamaño del ejecutable | 21,2 MB | 19,6 MB |
 
@@ -72,7 +75,7 @@ Sobre una copia de la app de publicación, con la firma ad hoc que hace hoy `rel
 
 - **Redirecciones** (`MusicAPI/RedirectGuard.swift`). Al cambiar de servidor URLSession quita `Authorization` pero deja `Music-User-Token`. Ahora solo se sigue una redirección al mismo origen o, por `https`, a `apple.com` y sus subdominios; las demás acaban como error 3xx. Probado con dos servidores en 127.0.0.1.
 - **Vista web de vídeos.** El marco principal solo admite la carga que pide el motor; lo demás se cancela (guion, formulario, enlace) y se apunta como `video.navigationBlocked`. Si aun así se confirmara otra navegación, la página deja de estar lista y se recarga la nuestra antes de entregar ningún token. Los avisos solo valen si vienen del marco principal y del origen de la página. Los marcos interiores siguen navegando: MusicKit puede usarlos.
-- **Cerrar la sesión.** La emisora personal, la letra y la relación de un elemento del catálogo con la biblioteca van en rutas `/v1/catalog/` pero se piden con el token del usuario: ahora se guardan bajo `/v1/me/~…`, que es lo que se borra (y lo que impide que una respuesta tardía de la cuenta anterior se guarde). También se borra la emisora guardada con la clave de antes. La letra se guarda ya con «ticket», como lo demás. Consecuencia: al cambiar de cuenta se vuelven a descargar las letras; en las cuentas sin emisora, cuyo dueño se duda en cada arranque, también.
+- **Cerrar la sesión.** La emisora personal, la letra y la relación de un elemento del catálogo con la biblioteca van en rutas `/v1/catalog/` pero se piden con el token del usuario: ahora se guardan bajo `/v1/me/~…`, que es lo que se borra (y lo que impide que una respuesta tardía de la cuenta anterior se guarde). También se borra lo que las versiones anteriores guardaron con la clave de catálogo, la emisora y la letra; como la caché solo borra por prefijo, con la letra se van las fichas sueltas de canciones (`/v1/catalog/<tienda>/songs/`), de la tienda actual. La letra se guarda ya con «ticket», como lo demás. Consecuencia: al cambiar de cuenta se vuelven a descargar las letras; en las cuentas sin emisora, cuyo dueño se duda en cada arranque, también.
 - **Runtime reforzado y sin `get-task-allow`** en la de publicación. Con firma ad hoc Xcode desactiva el runtime reforzado aunque se le pida, así que `build.sh` vuelve a firmar con `--options runtime`.
 
 ## Sin probar: pasarlo en la app real
@@ -85,12 +88,27 @@ No se ha abierto Presto ni tocado ninguna cuenta. Tampoco se ha pasado el autote
 4. Abrir un videoclip: tiene que verse, pausar y saltar (FairPlay y MusicKit JS con la política nueva). En el panel de rendimiento (⇧⌘D) no debería salir `video.navigationBlocked`; si sale y el vídeo falla, MusicKit navega el marco principal y hay que revisar la política.
 5. Carátulas animadas, Radio, cerrar la sesión y volver a entrar.
 6. Con Presto cerrado: `open -g -n <app> --env PRESTO_SNAPSHOT=/tmp/no.png` → abre como siempre y no escribe el archivo.
+7. Con la edición apagada en Ajustes y Presto cerrado: `open -g -n <app> --args -library.editing NO` → la edición sigue apagada. (Los argumentos se descartan al arrancar: antes, cualquier texto, también `NO`, la encendía. Comprobado en una prueba y con un programa mínimo, no en Presto.)
 
 El runtime reforzado no debería necesitar ningún permiso especial (entitlement) para MusicKit ni para la vista web, pero **no está comprobado**.
 
-## Qué tiene que cambiar `Scripts/release.sh`
+## Al fusionar con `fase-7-publicacion`
 
-Está en `fase-7-publicacion` y no se ha tocado. Al fusionar:
+Esa rama no se ha tocado. Cuatro cosas, además de los conflictos que no son de este trabajo:
+
+1. **`Scripts/build.sh` da conflicto: quedarse con el de esta rama** (con `git merge fase-7-publicacion` desde ella, `git checkout --ours Scripts/build.sh`). Ya lleva las comprobaciones de requisitos y los mensajes de aquella. El suyo solo mira el primer argumento e ignoraría `--publica` sin avisar; si se cuela, `DistributionScriptTests` falla.
+2. **`Makefile`:**
+
+```diff
+-	@Scripts/build.sh Release
++	@Scripts/build.sh Release --publica
+@@
+-	@open build/Build/Products/Release/Presto.app
++	@open build/publica/Build/Products/Release/Presto.app
+```
+
+3. **`README.md`, `README.es.md` y `docs/COMPILAR.md`** dicen que `make build` deja la app en `build/Build/Products/Release/`: pasa a `build/publica/Build/Products/Release/`.
+4. **`Scripts/release.sh`:**
 
 ```diff
 -BUILT=$(Scripts/build.sh Release | tail -1)
@@ -109,7 +127,9 @@ Está en `fase-7-publicacion` y no se ha tocado. Al fusionar:
 
 Sin `--options runtime` en esa línea, la firma de `release.sh` **quitaría** el runtime reforzado. Las licencias se siguen copiando de `build/SourcePackages`: `--publica` usa la misma carpeta de paquetes.
 
+Hasta que estén los puntos 2 y 4, `swift test` falla en `DistributionScriptTests` a propósito.
+
 ## Lo que queda fuera
 
-- `open Presto.app --args -library.editing YES` (el dominio de argumentos de `UserDefaults`) sigue pudiendo cambiar un ajuste durante esa ejecución, incluido el de edición o el de sesión cerrada. Ya no hay ningún modo que actúe solo, pero habría que descartar ese dominio al arrancar si se quiere cerrar del todo.
+- macOS sigue permitiendo mover la carpeta personal del proceso, y con ella `Application Support` y `Caches`, con la variable `CFFIXED_USER_HOME`, como en cualquier app sin sandbox. Comprobado con un programa mínimo firmado con runtime reforzado, no con Presto. No da nada que un proceso del mismo usuario no pueda hacer ya sobre las carpetas de verdad.
 - No hay sandbox.
