@@ -48,6 +48,7 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 | Clic → suena con la canción preparada | `Scripts/playback-check.sh --prepared` |
 | La letra real de la canción que suena (tipo y tiempos, no el texto) | `Scripts/playback-check.sh --lyrics` |
 | La edición contra la cuenta real (**escribe en la cuenta** y lo deshace; `--ensayo` solo lee) | `Scripts/edit-check.sh --contra-mi-cuenta` |
+| Presto frente a Música, desde fuera y con el mismo método | `Scripts/bench/compare.sh --ayuda`. Método y resultados en [COMPARATIVA.md](COMPARATIVA.md) |
 | En qué funciones se va el tiempo | añadir `--env PRESTO_PROFILE=/ruta/informe.txt` a una medición |
 | Navegación entre secciones, muchas vueltas | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=nav swift run -c release UIPreview` |
 | El tamaño del texto al 100, 150 y 200 % | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=text swift run -c release UIPreview`. Para abrir con un tamaño sin guardarlo: `-textSizePercent 150` |
