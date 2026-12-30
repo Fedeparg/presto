@@ -18,7 +18,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 for run in sin-cache con-cache-1 con-cache-2; do
   # -W espera a que la app termine; ella sola sale al acabar el guion.
-  open -n -W "$APP" --env PRESTO_MEASURE="$WORK/$run.json" --env PRESTO_DATA_DIR="$WORK/data"
+  open -g -n -W "$APP" --env PRESTO_MEASURE="$WORK/$run.json" --env PRESTO_DATA_DIR="$WORK/data"
   [[ -f "$WORK/$run.json" ]] || { echo "La medición «$run» no ha dejado resultado" >&2; exit 1; }
 done
 

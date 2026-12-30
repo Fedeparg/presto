@@ -27,7 +27,7 @@ esac
 APP=$(Scripts/build.sh Release | tail -1)
 DIR=$(mktemp -d)
 OUT=$DIR/edit.json
-open -n -W "$APP" --env PRESTO_EDIT_CHECK="$OUT" --env PRESTO_ALLOW_LIBRARY_WRITES=1 --env PRESTO_DATA_DIR="$DIR/data" --env PRESTO_EDIT_CHECK_RESUME="$RESUME" --env PRESTO_EDIT_CHECK_DRY="$DRY" --env PRESTO_EDIT_CHECK_REPAIR="${PRESTO_EDIT_CHECK_REPAIR:-0}"
+open -g -n -W "$APP" --env PRESTO_EDIT_CHECK="$OUT" --env PRESTO_ALLOW_LIBRARY_WRITES=1 --env PRESTO_DATA_DIR="$DIR/data" --env PRESTO_EDIT_CHECK_RESUME="$RESUME" --env PRESTO_EDIT_CHECK_DRY="$DRY" --env PRESTO_EDIT_CHECK_REPAIR="${PRESTO_EDIT_CHECK_REPAIR:-0}"
 rm -rf "$DIR/data"
 [[ -f "$OUT" ]] || { echo "La prueba no ha dejado resultado" >&2; exit 1; }
 echo "Informe: $OUT"
