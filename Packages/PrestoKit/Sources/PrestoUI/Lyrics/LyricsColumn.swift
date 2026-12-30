@@ -141,6 +141,7 @@ private struct LyricsScroller: View {
                             Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and))))
                                 .prestoFont(.callout)
                                 .foregroundStyle(.secondary)
+                                .modifier(Glides(glide: follower.glides[follower.lyrics.lines.count]))
                         }
                     }
                     .padding(.horizontal, style.margin)
@@ -150,7 +151,6 @@ private struct LyricsScroller: View {
                     .padding(.top, Self.top)
                     .padding(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : PageLayout.playerClearance)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .modifier(Glides(glide: follower.glide))
                 }
                 .scrollIndicators(.never)
                 .onScrollPhaseChange { _, phase in
@@ -211,18 +211,6 @@ private struct LyricsStack: Layout {
     func makeCache(subviews: Subviews) -> [CGSize] { [] }
 }
 
-/// Lleva el contenido de la lista desde donde estaba hasta su sitio. Va aparte para no volver a montarla.
-private struct Glides: ViewModifier {
-    let glide: LyricsGlide
-    @LyricsEffectsReader private var effects
-
-    func body(content: Content) -> some View {
-        content
-            .modifier(Shift(y: -glide.distance).animation(effects.scroll))
-            .modifier(Shift(y: glide.distance))
-    }
-}
-
 /// Lleva la lista adonde pide el seguidor. Va aparte para que cada cambio de línea no vuelva a
 /// montar la lista entera.
 private struct FollowsLyrics: ViewModifier {
@@ -248,8 +236,8 @@ private struct FollowsLyrics: ViewModifier {
                 guard request.isAnimated, effects.scroll != nil, let target = follower.offset(of: request.line) else {
                     return scroller.scrollTo(request.line, anchor: UnitPoint(x: 0, y: anchor))
                 }
-                // La lista va de golpe y su contenido hace el recorrido: ver `LyricsGlide`.
-                follower.glide.move(by: target - follower.contentOffset)
+                // La lista va de golpe y las filas hacen el recorrido: ver `LyricsGlide`.
+                follower.glide(to: target, line: request.line, isCascading: request.isCascading)
                 position.scrollTo(y: target)
             }
     }
@@ -301,7 +289,7 @@ private struct LyricRow: View {
         // solo la opacidad: la lista no se vuelve a montar.
         .padding(.top, startsSection ? style.spacing * 0.6 : 0)
         .modifier(DistanceBlur(look: look, effects: effects, fontSize: style.fontSize))
-        .modifier(CascadeEffect(cascade: look.cascade, effects: effects))
+        .modifier(Glides(glide: follower.glides[line.index]))
     }
 
     private var startsSection: Bool {

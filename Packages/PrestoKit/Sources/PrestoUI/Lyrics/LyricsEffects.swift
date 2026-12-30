@@ -95,14 +95,6 @@ final class LyricLineState {
         var distance = 0
         /// Si `distance` ha cambiado porque el usuario desplaza, y no porque la canción avance.
         var isManual = false
-        var cascade = Cascade()
-    }
-
-    /// Lo que se ha movido la letra desde el principio y en qué puesto sale esta línea.
-    struct Cascade: Equatable {
-        var shift: CGFloat = 0
-        var rank = 0
-        var isAnimated = false
     }
 
     fileprivate(set) var look = Look()
@@ -112,19 +104,30 @@ final class LyricLineState {
     }
 }
 
-/// El recorrido de la lista al cambiar de línea.
+/// El recorrido de una fila al cambiar de línea.
 ///
 /// No se anima el desplazamiento de la lista: en macOS, si llega otro antes de que acabe, SwiftUI pierde
 /// el segundo y la letra se queda donde no toca (medido con `ScrollViewReader` y con `ScrollPosition`).
-/// En su lugar la lista va de golpe a su sitio y el contenido se dibuja donde estaba, corrido lo mismo, y
-/// recorre esa distancia con el muelle. Los recorridos encadenados se suman.
+/// En su lugar la lista va de golpe a su sitio, y cada fila que se ve se dibuja donde estaba, corrida lo
+/// mismo, y recorre esa distancia con el muelle. Los recorridos encadenados se suman.
+///
+/// Van por filas y no con la lista entera: las que no se ven no gastan, y las de debajo de la actual
+/// pueden salir una detrás de otra.
 @MainActor
 @Observable
 final class LyricsGlide {
-    /// Todo lo recorrido desde el principio.
-    private(set) var distance: CGFloat = 0
+    struct Travel: Equatable {
+        /// Todo lo recorrido desde el principio.
+        var distance: CGFloat = 0
+        /// En qué puesto sale.
+        var rank = 0
+    }
 
-    func move(by distance: CGFloat) { self.distance += distance }
+    private(set) var travel = Travel()
+
+    func move(by distance: CGFloat, rank: Int) {
+        travel = Travel(distance: travel.distance + distance, rank: rank)
+    }
 }
 
 /// Corre lo que se dibuja. No vale `offset`: dos seguidos con animaciones distintas no se animan (medido).
@@ -142,19 +145,16 @@ struct Shift: GeometryEffect {
     func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: 0, y: y)) }
 }
 
-/// Retrasa una línea respecto a las de encima mientras la letra se desplaza.
-///
-/// Son dos desplazamientos opuestos hacia el mismo sitio, uno con el muelle de la lista y otro con ese
-/// muelle y retraso: quietos se anulan, y en marcha dejan la línea un poco por debajo de donde le
-/// tocaría. Los anima el sistema, y si llega otra línea antes de acabar, los encadena.
-struct CascadeEffect: ViewModifier {
-    let cascade: LyricLineState.Cascade
-    let effects: LyricsEffects
+/// Mueve una fila desde donde estaba hasta su sitio. Va aparte para no volver a evaluar la fila.
+struct Glides: ViewModifier {
+    let glide: LyricsGlide
+    @LyricsEffectsReader private var effects
 
     func body(content: Content) -> some View {
+        let travel = glide.travel
         content
-            .modifier(Shift(y: cascade.shift).animation(cascade.isAnimated ? effects.scroll : nil))
-            .modifier(Shift(y: -cascade.shift).animation(cascade.isAnimated ? effects.cascade(cascade.rank) : nil))
+            .modifier(Shift(y: -travel.distance).animation(effects.cascade(travel.rank)))
+            .modifier(Shift(y: travel.distance))
     }
 }
 

@@ -223,6 +223,8 @@ private struct LiveBadge: View {
 
 /// Tiempo transcurrido y restante. Se repinta una vez por segundo.
 struct PlaybackTimes: View {
+    static let font = Font.system(size: 12).monospacedDigit()
+
     let clock: PlaybackClock
     let dragged: Double?
     let isVisible: Bool
@@ -238,7 +240,7 @@ struct PlaybackTimes: View {
                 }
             }
         }
-        .font(.system(size: 12).monospacedDigit())
+        .font(Self.font)
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
     }

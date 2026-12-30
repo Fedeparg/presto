@@ -21,6 +21,8 @@ final class LyricsFollower {
         let number: Int
         let line: Int
         let isAnimated: Bool
+        /// Las líneas de debajo salen una detrás de otra.
+        let isCascading: Bool
     }
 
     /// Líneas resaltadas. Entre dos líneas sigue la última, salvo en una pausa instrumental.
@@ -38,7 +40,10 @@ final class LyricsFollower {
 
     /// Una por línea: cada fila solo mira la suya.
     @ObservationIgnored let states: [LyricLineState]
-    @ObservationIgnored let glide = LyricsGlide()
+    /// Uno por fila, y el último, el de los autores.
+    @ObservationIgnored let glides: [LyricsGlide]
+    /// Desde dónde y cuándo se movió la lista por última vez.
+    @ObservationIgnored private var lastMove: (from: CGFloat, date: Date)?
     /// Por dónde va la lista, contando desde el principio del contenido. Lo escribe la vista.
     @ObservationIgnored var contentOffset: CGFloat = 0
     /// Dónde ha quedado colocada cada fila, dentro de la lista. Lo escribe la vista.
@@ -68,6 +73,7 @@ final class LyricsFollower {
         self.lyrics = lyrics
         self.now = now
         states = lyrics.lines.map { _ in LyricLineState() }
+        glides = (0...lyrics.lines.count).map { _ in LyricsGlide() }
         interludes = Self.interludes(in: lyrics)
         self.clock = clock
         playhead = Self.stopped(clock, at: now())
@@ -148,16 +154,23 @@ final class LyricsFollower {
 
     /// Las filas se han colocado. La última puede ser la de los autores.
     func place(_ rows: [CGRect]) {
-        frames = Dictionary(uniqueKeysWithValues: zip(lyrics.lines.indices, rows))
+        frames = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($0.offset, $0.element) })
     }
 
-    /// Si la fila se ve con la lista en esa posición.
-    private func isInView(_ line: Int, at offset: CGFloat) -> Bool {
-        frames[line].map { $0.maxY > offset && $0.minY < offset + viewport.height } ?? false
+    /// La lista va a pasar de golpe a otra posición: las filas que se ven en el camino lo hacen andando.
+    func glide(to target: CGFloat, line: Int, isCascading: Bool) {
+        // Si la anterior no ha acabado, aún se están viendo las filas de donde venía.
+        let start = lastMove.flatMap { now().timeIntervalSince($0.date) < 2 * LyricsTuning.scrollDuration ? min($0.from, contentOffset) : nil } ?? contentOffset
+        lastMove = (contentOffset, now())
+        let path = min(start, target)...max(contentOffset, target) + viewport.height
+        for (index, glide) in glides.enumerated() {
+            guard let frame = frames[index], frame.maxY >= path.lowerBound, frame.minY <= path.upperBound else { continue }
+            glide.move(by: target - contentOffset, rank: isCascading ? max(0, index - line) : 0)
+        }
     }
 
-    private func scroll(to line: Int, animated: Bool) {
-        scrollRequest = ScrollRequest(number: (scrollRequest?.number ?? 0) + 1, line: line, isAnimated: animated)
+    private func scroll(to line: Int, animated: Bool, isCascading: Bool = false) {
+        scrollRequest = ScrollRequest(number: (scrollRequest?.number ?? 0) + 1, line: line, isAnimated: animated, isCascading: isCascading)
     }
 
     // MARK: Tiempo
@@ -225,20 +238,18 @@ final class LyricsFollower {
                 quietSince = nil
                 isFollowing = true
             }
-            if isFollowing, let target { scroll(to: target, animated: animated) }
             // En cascada solo al pasar a la línea siguiente: tras un salto o al volver de otro sitio, la
             // letra se mueve entera.
             let isNext = previous.map { target == $0 + 1 } ?? false
-            updateLooks(cascadingFrom: animated && isFollowing && !resumes && isNext ? previous : nil)
+            if isFollowing, let target { scroll(to: target, animated: animated, isCascading: isNext && !resumes) }
+            updateLooks()
         } else if isNewLine {
             updateLooks()
         }
     }
 
     /// Reparte entre las líneas lo que le toca a cada una. Solo escribe en las que cambian.
-    private func updateLooks(cascadingFrom previous: Int? = nil, isManual: Bool = false) {
-        let shift = focus.flatMap(offset)
-        let previousShift = previous.flatMap(offset)
+    private func updateLooks(isManual: Bool = false) {
         let near = focus.map { $0 - LyricsTuning.linesAbove...$0 + LyricsTuning.linesBelow }
         for (index, state) in states.enumerated() {
             var look = state.look
@@ -248,14 +259,6 @@ final class LyricsFollower {
                 // Con dos voces a la vez hay dos líneas actuales.
                 let distance = highlighted.map { abs($0 - index) }.min() ?? abs(focus - index)
                 look.distance = isFollowing ? distance : 0
-                if let shift, shift != look.cascade.shift {
-                    // Una fila que acaba de acercarse trae el sitio de hace rato: se pone al día sin moverse.
-                    let isUpToDate = look.cascade.shift == previousShift
-                    // Las de arriba van con la lista, y las que no se ven, sin animar: cada fila que se
-                    // anima cuesta en cada fotograma.
-                    let rank = index - focus
-                    look.cascade = .init(shift: shift, rank: max(0, rank), isAnimated: isUpToDate && rank > 0 && isInView(index, at: shift))
-                }
             } else {
                 look.distance = 0
             }

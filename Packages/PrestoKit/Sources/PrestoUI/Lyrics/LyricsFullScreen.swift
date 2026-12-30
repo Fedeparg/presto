@@ -130,8 +130,22 @@ private struct FullScreenProgress: View {
     @State private var scrub = SliderScrub()
 
     var body: some View {
+        // El tamaño lo pone una copia quieta. Con un `TimelineView` dentro, mientras se anima cualquier
+        // cosa SwiftUI vuelve a medir la columna en cada fotograma: triplicaba el gasto de la pantalla
+        // completa (medido).
+        VStack(spacing: Self.spacing) {
+            Slider(value: .constant(0)).controlSize(.mini).labelsHidden()
+            Text(verbatim: "0:00").font(PlaybackTimes.font)
+        }
+        .hidden()
+        .overlay { progress }
+    }
+
+    private static let spacing: CGFloat = 2
+
+    private var progress: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
-        VStack(spacing: 2) {
+        return VStack(spacing: Self.spacing) {
             TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: root.isWindowVisible && scrub.dragged == nil)) { context in
                 let date = max(context.date, clock.date)
                 Slider(value: Binding { scrub.dragged ?? clock.progress(at: date) } set: { seek(to: scrub.move(to: $0)) }) {
