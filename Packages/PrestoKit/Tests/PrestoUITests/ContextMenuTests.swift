@@ -44,6 +44,23 @@ struct ContextMenuTests {
         #expect(actions == [L10n.play.text], "ni se marca ni va a la cola")
     }
 
+    /// En una lista, un vídeo tampoco se marca ni va a la cola: ni con la estrella, ni con VoiceOver.
+    @Test func laFilaDeUnVídeo() async {
+        for isVideo in [false, true] {
+            let track = TrackRow(id: "77", title: "Faro", artist: "Ana", isVideo: isVideo), route = Route.playlist(id: "pl.x", library: false)
+            let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
+            let row = await mount(Text(verbatim: "Faro").modifier(TrackAccessibility(track: track, route: route, isSelected: true)))
+            let found = await mount(Text(verbatim: "Faro").modifier(MenuAccessibility(target: .track(track, route: route), root: root)))
+            let star = await mount(TrackFavoriteStar(track: track, index: 0, route: route, isSelected: true, isHovering: true))
+            defer { for mounted in [row, found, star] { mounted.close() } }
+            for mounted in [row, found] {
+                let names = Set(mounted.elements.flatMap { $0.actions.map(\.name) })
+                #expect(names.isDisjoint(with: [L10n.addToFavorites.text, L10n.playNext.text, L10n.playLast.text]) == isVideo, "\(names)")
+            }
+            #expect((star.element(L10n.isFavorite.text) == nil) == isVideo)
+        }
+    }
+
     @Test func lasSugerenciasDeBuscar() async {
         source.menu = LibraryMenuState(membership: .canAdd, isFavorite: false)
         let song = MediaCard(id: "5", title: "Una", playable: .track(TrackRow(id: "5", title: "Una", artist: "Ana")))

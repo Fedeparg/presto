@@ -60,7 +60,7 @@ final class FavoriteFeed {
     ///
     /// - Parameter page: las filas de su página. Solo se piden si hace falta.
     func show(_ row: TrackRow, at index: Int, page: () -> [TrackRow]) {
-        show(row, at: index, page: page) { Row(kind: .song, id: $0.id) }
+        show(row, at: index, page: page) { $0.isVideo ? nil : Row(kind: .song, id: $0.id) }
     }
 
     /// Lo mismo con una tarjeta y las que van con ella en su fila o en su rejilla.

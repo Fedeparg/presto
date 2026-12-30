@@ -169,6 +169,15 @@ struct FavoriteFeedTests {
         #expect(app.asked.count == 1 && !app.marks.isFavorite(track: "500"))
     }
 
+    @Test func deUnVídeoNoSePregunta() async throws {
+        let app = try await App(FakeRatings())
+        var video = row("500")
+        video.isVideo = true
+        app.pages.loadFavorite(of: video, at: 0, in: .search)
+        await app.feed.idle()
+        #expect(app.asked.isEmpty)
+    }
+
     @Test func loQueNoEsUnaCanciónNoSePregunta() async throws {
         let app = try await App(FakeRatings())
         await app.show("raro-1")

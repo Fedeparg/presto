@@ -71,7 +71,8 @@ final class PreviewLibrary {
         }
     }
 
-    /// Lo mismo que se puede hacer de verdad: con un artista, marcarlo; con la tarjeta de un vídeo, nada.
+    /// Lo mismo que se puede hacer de verdad: con un artista, marcarlo; con la tarjeta de un vídeo, nada; con su
+    /// fila, solo playlists.
     func menu(for target: LibraryTarget) -> LibraryMenuState? {
         if case .card(let card) = target {
             if case .artist = card.route { return LibraryMenuState(isFavorite: favorites.contains(identifier(target))) }
@@ -80,8 +81,9 @@ final class PreviewLibrary {
         let id = identifier(target)
         var isPlaylist = false, inPlaylist = false, hasTracks = false
         switch target {
-        case .track(_, let route):
+        case .track(let row, let route):
             if case .playlist = route { inPlaylist = true }
+            if row.isVideo { return LibraryMenuState(playlists: playlists, canRemoveFromPlaylist: inPlaylist) }
             hasTracks = true
         case .card(let card):
             if case .playlist = card.route { isPlaylist = true } else { hasTracks = true }

@@ -39,6 +39,9 @@ final class StubServer: Sendable {
     /// Método de cada petición recibida.
     var methods: [String] { verbs.withLock { $0 } }
     fileprivate let verbs = Mutex<[String]>([])
+    /// Lo que se ha enviado en las peticiones que llevan algo.
+    var bodies: [String] { sent.withLock { $0 } }
+    fileprivate let sent = Mutex<[String]>([])
     func count(path: String) -> Int { received.count { $0.path == path } }
 
     fileprivate func reply(to url: URL) -> Reply {
@@ -66,6 +69,13 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
             return
         }
         server.verbs.withLock { $0.append(request.httpMethod ?? "GET") }
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var body = Data(), buffer = [UInt8](repeating: 0, count: 4096)
+            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { body.append(contentsOf: buffer[..<count]) }
+            stream.close()
+            server.sent.withLock { $0.append(String(decoding: body, as: UTF8.self)) }
+        }
         let reply = server.reply(to: url)
         if reply.delay > 0 {
             DispatchQueue.global().asyncAfter(deadline: .now() + reply.delay) { [self] in finish(reply) }

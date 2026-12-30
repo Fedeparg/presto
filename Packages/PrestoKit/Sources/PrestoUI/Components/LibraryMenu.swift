@@ -133,9 +133,10 @@ struct MenuAccessibility: ViewModifier {
     private var favorite: Bool? {
         guard root.source.canEditLibrary, let favorites = root.source.favorites else { return nil }
         switch target {
+        // Los vídeos no se marcan.
+        case let target? where target.isVideo: return nil
         case .track(let track, _): return favorites.isFavorite(track: track.id)
-        // Los vídeos no se editan.
-        case .card(let card): return target?.isVideo == true ? nil : favorites.isFavorite(card)
+        case .card(let card): return favorites.isFavorite(card)
         case nil: return nil
         }
     }

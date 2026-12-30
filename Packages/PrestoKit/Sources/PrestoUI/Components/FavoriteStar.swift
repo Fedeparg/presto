@@ -60,7 +60,8 @@ struct TrackFavoriteStar: View {
         let _ = BodyCount.add("TrackFavoriteStar")
         let source = root.source
         let isFavorite = source.favorites?.isFavorite(track: track.id) == true
-        let canEdit = source.canEditLibrary
+        // Los vídeos no se marcan.
+        let canEdit = source.canEditLibrary && !track.isVideo
         let isShown = isFavorite || (canEdit && (isHovering || isSelected))
         ZStack {
             if isShown {

@@ -6,14 +6,15 @@ import Store
 /// De una fila o una tarjeta a las órdenes de `LibraryEditor`.
 extension LibraryEditor {
     /// Lo que se sabe de la canción de una fila.
-    private func song(_ row: TrackRow, content: PageContent?) -> (key: LibraryItemKey, record: LibrarySongRecord, reference: TrackReference?) {
+    private func song(_ row: TrackRow, content: PageContent?) -> (key: LibraryItemKey, record: LibrarySongRecord, reference: TrackReference?, isVideo: Bool) {
         let catalogID: String? = if row.id.hasPrefix("i.") {
             try? store.catalogID(ofSong: row.id)
         } else {
             PlayableMapper.catalogID(fromPlaylistID: row.id) ?? (!row.id.isEmpty && row.id.allSatisfy(\.isNumber) ? row.id : nil)
         }
         let saved = try? store.song(id: row.id)
-        let isVideo = saved?.playParameters?.kind == "musicVideo"
+        // De lo que no está guardado solo lo sabe la fila.
+        let isVideo = row.isVideo || saved?.playParameters?.kind == "musicVideo"
         // En la página de un álbum las filas no llevan carátula ni álbum: son los de la cabecera.
         var header: DetailHeader?
         if case .detail(let detail, _, _) = content { header = detail }
@@ -33,7 +34,7 @@ extension LibraryEditor {
         } else {
             catalogID.map { TrackReference(id: $0, type: isVideo ? .musicVideos : .songs) }
         }
-        return (LibraryItemKey(id: row.id, catalogID: catalogID), record, reference)
+        return (LibraryItemKey(id: row.id, catalogID: catalogID), record, reference, isVideo)
     }
 
     /// Álbum, playlist o artista de una tarjeta, con sus dos identificadores.
@@ -102,8 +103,10 @@ extension LibraryEditor {
         }
     }
 
+    /// Un vídeo solo se mete en playlists: añadirlo, quitarlo y marcarlo son órdenes de canciones.
     private func trackMenu(_ row: TrackRow) -> LibraryMenuState {
         let song = song(row, content: nil)
+        if song.isVideo { return LibraryMenuState(playlists: song.reference != nil ? choices : nil) }
         let isMember = (try? store.membership(ofSong: song.key)) != nil
         return LibraryMenuState(
             membership: isMember ? .canRemove : song.key.catalogID != nil ? .canAdd : nil,
@@ -133,6 +136,7 @@ extension LibraryEditor {
         let song = song(row, content: content)
         let track = song.reference.map { Track(song: song.record, reference: $0) }
         switch command {
+        case .addToLibrary where song.isVideo, .removeFromLibrary where song.isVideo, .setFavorite where song.isVideo: break
         case .addToLibrary: add(song.record)
         case .removeFromLibrary: removeSong(song.key)
         case .setFavorite(let value): setFavorite(.song, song.key, value)

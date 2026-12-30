@@ -68,12 +68,12 @@ struct TrackAccessibility: ViewModifier {
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { if track.isPlayable { root.play(track, in: route) } }
             .accessibilityActions {
-                if source.canEditLibrary, source.favorites != nil {
+                if source.canEditLibrary, source.favorites != nil, !track.isVideo {
                     Button((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text) {
                         source.editLibrary(.setFavorite(!isFavorite), on: .track(track, route: route))
                     }
                 }
-                if track.isPlayable {
+                if LibraryTarget.track(track, route: route).isQueueable {
                     Button(L10n.playNext.text) { source.playNext(track, in: route) }
                     Button(L10n.playLast.text) { source.playLast(track, in: route) }
                 }
