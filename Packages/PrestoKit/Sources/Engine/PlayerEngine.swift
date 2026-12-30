@@ -81,6 +81,8 @@ public final class PlayerEngine {
     static let orderTimeout = 12.0
     /// Pasado este tiempo sin que el salto surta efecto, se carga la pista con una cola nueva.
     static let jumpTimeout = 1.5
+    /// Segundos sin los que no da tiempo a comprobar que una pista suena: se acaba antes.
+    static let unconfirmableTail = StartDetector.settleTime + 0.7
 
     @ObservationIgnored private let backend: any PlayerBackend
     @ObservationIgnored private let clock: EngineClock
@@ -96,6 +98,8 @@ public final class PlayerEngine {
     @ObservationIgnored private var lastEdit: ContinuousClock.Instant?
     /// El usuario quiere que suene algo, aunque ahora mismo no suene por un error.
     @ObservationIgnored private var wantsToPlay = false
+    /// Se ha mandado sonar con la pista a punto de acabar: que se pare es que ha acabado.
+    @ObservationIgnored private var isEnding = false
     @ObservationIgnored private var rng = SystemRandomNumberGenerator()
 
     /// Canción preparada, por si se pulsa. Vive en la ventana, nunca en `queue`.
@@ -169,6 +173,7 @@ public final class PlayerEngine {
         guard status == .playing || status == .loading else { return }
         cancelOrder()
         wantsToPlay = false
+        isEnding = false
         backend.pause()
         status = .paused
         Metrics.event("player.pause")
@@ -230,8 +235,11 @@ public final class PlayerEngine {
     public func seek(to seconds: TimeInterval) {
         guard !isStation, isWindowSent, !window.isEmpty, queue.current != nil else { return }
         let target = min(max(seconds, 0), max((duration ?? .infinity) - 0.5, 0))
-        // Cerca del final podría llegar a sonar la preparada.
         cancelPreparation()
+        // Cerca del final, la preparada podría entrar sola antes de que se recoloque la ventana.
+        if order == nil, window.preparedIndex != nil, isPreparationRisky(at: target), canJump, backend.currentIndex == window.index {
+            apply(window.edits(for: queue, prepared: nil))
+        }
         let shouldPlay = status == .playing || status == .loading
         begin("salto", metric: "player.seek", at: window.index, base: target, playing: shouldPlay) { backend in
             await backend.seek(to: target)
@@ -316,6 +324,11 @@ public final class PlayerEngine {
         guard !Task.isCancelled, prepared == track else { return }
         prepared = nil
         reconcile()
+    }
+
+    /// Desde `seconds` hasta el final hay menos de lo que vive una preparada.
+    private func isPreparationRisky(at seconds: Double) -> Bool {
+        duration.map { $0 - seconds < Self.preparationLifetime.seconds + 5 } ?? false
     }
 
     private func loadAlone(_ track: PlayableTrack) async {
@@ -432,6 +445,7 @@ public final class PlayerEngine {
         orderPosition = base
         lastError = nil
         wantsToPlay = playing
+        isEnding = false
         status = playing ? .loading : .paused
         let start = clock.now
         let title = currentTrack?.title ?? ""
@@ -455,7 +469,14 @@ public final class PlayerEngine {
                 if let self, self.order == nil, self.status == .paused { backend.pause() }
                 return
             }
-            if playing {
+            if playing, base > 0, let duration = self.duration, duration - base < Self.unconfirmableTail {
+                // Se da por buena: lo que venga ahora (la siguiente, o el final de la lista) lo
+                // recoge `sync()` como cualquier otro final de pista.
+                self.isEnding = true
+                self.status = .playing
+                self.queue.markCurrentHeard()
+                self.finishOrder(order)
+            } else if playing {
                 await self.confirm(order, metric: metric, since: start, title: title)
             } else {
                 self.finishOrder(order)
@@ -556,6 +577,10 @@ public final class PlayerEngine {
             }
             return
         }
+        apply(edits)
+    }
+
+    private func apply(_ edits: [QueueWindow.Edit]) {
         do {
             try backend.apply(edits)
             for edit in edits { window.apply(edit) }
@@ -613,8 +638,9 @@ public final class PlayerEngine {
         guard backend.entryCount == window.slots.count, let index = backend.currentIndex else { return }
         // Al acabarse la lista, el sistema vuelve a la primera entrada, al segundo 0 y en pausa.
         let wasLast = window.index == window.slots.count - 1 && queue.next(1).isEmpty
-        if wasLast, !isPlaying, status == .playing, index != window.index || backend.time < 0.1 { return finishQueue() }
+        if wasLast, !isPlaying, status == .playing || isEnding, index != window.index || backend.time < 0.1 { return finishQueue() }
         if index != window.index, window.slots.indices.contains(index) {
+            isEnding = false
             guard let id = window.slots[index].item else {
                 // Ha entrado sola la preparada: nadie la ha pedido, así que se pasa a la que tocaba.
                 window.index = index
@@ -638,6 +664,7 @@ public final class PlayerEngine {
         queue.finish()
         window = QueueWindow()
         wantsToPlay = false
+        isEnding = false
         status = .stopped
     }
 

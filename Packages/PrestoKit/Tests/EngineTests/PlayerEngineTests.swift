@@ -414,6 +414,70 @@ struct PlayerEngineTests {
         #expect(engine.status == .paused)
     }
 
+    /// Quedan menos segundos de los que hacen falta para confirmar que suena: antes, 12 s con la
+    /// barra parada al final y un error, con la siguiente sonando por debajo.
+    @Test func arrastrarHastaElFinalPasaALaSiguiente() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.seek(to: 200)
+        await clock.advance(milliseconds: 100)
+        #expect(engine.status == .playing)
+        #expect(!engine.hasPendingOrder)
+        await clock.advance(milliseconds: 400)
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.currentTrack?.id == "B")
+        #expect(engine.status == .playing)
+        await clock.advance(by: .seconds(15))
+        #expect(engine.lastError == nil)
+        #expect(engine.currentTrack?.id == "B")
+        #expect(engine.queue.history.ids == "A")
+    }
+
+    @Test func arrastrarHastaElFinalDeLaUltimaAcabaLaLista() async {
+        engine.play(tracks("AB"), startingAt: 1)
+        await settle()
+        engine.seek(to: 200)
+        await clock.advance(milliseconds: 500)
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.status == .stopped)
+        #expect(engine.currentTrack == nil)
+        #expect(engine.lastError == nil)
+    }
+
+    /// El sistema puede decir que está en pausa un momento al reanudar: el final cuenta igual.
+    @Test func reanudarEnElUltimoSegundoAcabaLaLista() async {
+        engine.play(tracks("AB"), startingAt: 1)
+        await settle()
+        engine.pause()
+        backend.setTime(199.2)
+        engine.resume()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.status == .playing)
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.status == .stopped)
+        #expect(engine.lastError == nil)
+    }
+
+    /// Con el ratón sobre una fila, la preparada va justo detrás de la actual.
+    @Test func arrastrarHastaElFinalNoHaceSonarLaPreparada() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.prepare(track("X"))
+        await settle()
+        #expect(backend.text == "[A]XBC")
+        engine.seek(to: 200)
+        await clock.advance(milliseconds: 100)
+        #expect(backend.text == "[A]BC")
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.currentTrack?.id == "B")
+        #expect(backend.currentTitle?.title == "B")
+        #expect(backend.log.count { $0.hasPrefix("cola") } == 1, "sin rehacer la cola")
+    }
+
     @Test func pararVaciaLaCola() async {
         engine.play(tracks("AB"))
         await settle()
