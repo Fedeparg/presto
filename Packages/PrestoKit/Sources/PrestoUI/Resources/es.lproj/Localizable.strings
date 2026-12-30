@@ -32,6 +32,8 @@
 "action.playLast" = "Añadir al final";
 "action.addToFavorites" = "Añadir a favoritos";
 "action.removeFromFavorites" = "Quitar de favoritos";
+"action.goToArtist" = "Ir al artista %@";
+"action.playNamed" = "Reproducir %@";
 "action.retry" = "Reintentar";
 "action.scrollLeft" = "Desplazar a la izquierda";
 "action.scrollRight" = "Desplazar a la derecha";
@@ -55,6 +57,9 @@
 "status.playing" = "Sonando";
 "status.paused" = "En pausa";
 "status.favorite" = "Favorito";
+"status.addedToFavorites" = "Añadido a favoritos";
+"status.removedFromFavorites" = "Quitado de favoritos";
+"status.unavailable" = "No disponible";
 "status.live" = "EN DIRECTO";
 
 "debug.panel" = "Panel de rendimiento";

@@ -12,15 +12,16 @@ struct FavoriteStar: View {
 
     var body: some View {
         if canEdit {
-            Button {
-                if !isFavorite, !reduceMotion { marked += 1 }
-                set(!isFavorite)
-            } label: {
-                star.contentShape(Rectangle())
+            // Un conmutador, para que se anuncie como tal, con su valor.
+            Toggle(isOn: Binding { isFavorite } set: { isOn in
+                if isOn, !reduceMotion { marked += 1 }
+                set(isOn)
+            }) {
+                star
             }
-            .buttonStyle(.plain)
+            .toggleStyle(StarToggleStyle())
             .help((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text)
-            .accessibilityLabel((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text)
+            .accessibilityLabel(L10n.isFavorite.text)
         } else {
             star.accessibilityLabel(L10n.isFavorite.text)
         }
@@ -32,6 +33,12 @@ struct FavoriteStar: View {
             .symbolEffect(.bounce, value: marked)
             .animation(.snappy, value: isFavorite)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct StarToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: { configuration.label.contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 }
 
@@ -59,7 +66,7 @@ struct TrackFavoriteStar: View {
                 FavoriteStar(isFavorite: isFavorite, canEdit: canEdit) {
                     source.editLibrary(.setFavorite($0), on: .track(track, route: route))
                 }
-                .font(.system(size: 10))
+                .font(.caption)
                 .foregroundStyle(isSelected ? AnyShapeStyle(.white) : isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
                 .transition(.opacity)
             }

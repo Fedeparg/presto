@@ -6,6 +6,7 @@ struct PageSkeletonView: View {
     let route: Route
 
     @Environment(\.pageLayout) private var layout
+    @ScaledMetric(relativeTo: .body) private var textScale = 1.0
 
     enum Shape { case shelves, grid(isCircle: Bool), tracks, detail, artist }
 
@@ -93,7 +94,7 @@ struct PageSkeletonView: View {
     }
 
     private var tracks: some View {
-        let style = TrackRowStyle(leading: .artwork, artistBelow: !layout.isWide, artistColumn: layout.isWide, albumColumn: layout.isWide, margin: PageLayout.margin - TrackColumns.inset)
+        let style = TrackRowStyle(leading: .artwork, artistBelow: !layout.isWide, artistColumn: layout.isWide, albumColumn: layout.isWide, margin: PageLayout.margin - TrackColumns.inset, textScale: textScale)
         return VStack(alignment: .leading, spacing: 0) {
             title.padding(.bottom, 14)
             TrackColumnHeader(style: style)
@@ -103,7 +104,7 @@ struct PageSkeletonView: View {
 
     private var detail: some View {
         let side = DetailHeaderView.artworkSide(isWide: layout.isWide)
-        let style = TrackRowStyle(leading: .number, artistBelow: false, artistColumn: false, albumColumn: false, margin: TrackRowStyle.detailMargin)
+        let style = TrackRowStyle(leading: .number, artistBelow: false, artistColumn: false, albumColumn: false, margin: TrackRowStyle.detailMargin, textScale: textScale)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 32) {
                 SkeletonBlock(width: side, height: side, cornerRadius: 6)
@@ -124,16 +125,16 @@ struct PageSkeletonView: View {
             HStack(spacing: 12) {
                 switch style.leading {
                 case .artwork: SkeletonBlock(width: TrackColumns.artwork, height: TrackColumns.artwork, cornerRadius: 4)
-                case .number: SkeletonBar(width: 12, height: 11).frame(width: TrackColumns.number)
+                case .number: SkeletonBar(width: 12, height: 11).frame(width: style.leadingWidth)
                 case .nothing: EmptyView()
                 }
                 SkeletonBar(width: [180, 130, 220, 160][index % 4], height: 11).frame(maxWidth: .infinity, alignment: .leading)
                 if style.artistColumn { SkeletonBar(width: [90, 120, 70][index % 3], height: 11).frame(maxWidth: .infinity, alignment: .leading) }
                 if style.albumColumn { SkeletonBar(width: [120, 80, 140][index % 3], height: 11).frame(maxWidth: .infinity, alignment: .leading) }
-                SkeletonBar(width: 28, height: 11).frame(width: TrackColumns.time, alignment: .trailing)
+                SkeletonBar(width: 28, height: 11).frame(width: style.timeWidth, alignment: .trailing)
             }
             .padding(.horizontal, TrackColumns.inset)
-            .frame(height: TrackRowStyle.height)
+            .frame(height: style.height)
             .padding(.horizontal, style.margin)
         }
     }

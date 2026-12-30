@@ -32,6 +32,8 @@
 "action.playLast" = "Play Last";
 "action.addToFavorites" = "Add to Favorites";
 "action.removeFromFavorites" = "Remove from Favorites";
+"action.goToArtist" = "Go to Artist %@";
+"action.playNamed" = "Play %@";
 "action.retry" = "Try Again";
 "action.scrollLeft" = "Scroll Left";
 "action.scrollRight" = "Scroll Right";
@@ -55,6 +57,9 @@
 "status.playing" = "Playing";
 "status.paused" = "Paused";
 "status.favorite" = "Favorite";
+"status.addedToFavorites" = "Added to Favorites";
+"status.removedFromFavorites" = "Removed from Favorites";
+"status.unavailable" = "Not available";
 "status.live" = "LIVE";
 
 "debug.panel" = "Performance Panel";

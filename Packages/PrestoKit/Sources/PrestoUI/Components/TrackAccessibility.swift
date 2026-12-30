@@ -1,0 +1,63 @@
+import SwiftUI
+
+/// Lo que se dice de una canción sin verla. Aparte de la vista, para poder probarlo.
+enum TrackSpeech {
+    /// «Título, artista»: lo que identifica la fila.
+    static func label(_ track: TrackRow) -> String {
+        [track.title, track.artist].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// Lo demás: «3 minutos y 7 segundos, explícito, favorito, sonando».
+    static func value(_ track: TrackRow, isFavorite: Bool, mark: TrackMark?) -> String {
+        var parts: [String] = []
+        if let duration = track.durationMs { parts.append(spoken(milliseconds: duration)) }
+        if track.isExplicit { parts.append(L10n.explicit.text) }
+        if isFavorite { parts.append(L10n.isFavorite.text) }
+        if let mark { parts.append((mark == .paused ? L10n.paused : mark == .loading ? .loading : .playing).text) }
+        if !track.isPlayable { parts.append(L10n.unavailable.text) }
+        return parts.joined(separator: ", ")
+    }
+
+    /// Leído tal cual, «4:07» parece una hora.
+    static func spoken(milliseconds: Int) -> String {
+        Duration.seconds(milliseconds / 1000).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(L10n.locale))
+    }
+}
+
+/// La fila es un solo elemento, con las órdenes que con el ratón salen al pasar por encima, con el
+/// doble clic o en el menú.
+///
+/// Es un modificador aparte porque lee el reproductor y las favoritas: así un cambio de canción no
+/// repinta la fila.
+struct TrackAccessibility: ViewModifier {
+    let track: TrackRow
+    let route: Route
+    let isSelected: Bool
+
+    @Environment(RootModel.self) private var root
+
+    func body(content: Content) -> some View {
+        let source = root.source
+        let isFavorite = source.favorites?.isFavorite(track: track.id) == true
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: TrackSpeech.label(track)))
+            .accessibilityValue(Text(verbatim: TrackSpeech.value(track, isFavorite: isFavorite, mark: root.player?.marks.mark(for: track.id))))
+            // Control por voz: basta con decir el título.
+            .accessibilityInputLabels([Text(verbatim: track.title)])
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { if track.isPlayable { root.play(track, in: route) } }
+            .accessibilityActions {
+                if source.canEditLibrary, source.favorites != nil {
+                    Button((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text) {
+                        source.editLibrary(.setFavorite(!isFavorite), on: .track(track, route: route))
+                        AccessibilityNotification.Announcement((isFavorite ? L10n.removedFromFavorites : .addedToFavorites).text).post()
+                    }
+                }
+                if track.isPlayable {
+                    Button(L10n.playNext.text) { source.playNext(track, in: route) }
+                    Button(L10n.playLast.text) { source.playLast(track, in: route) }
+                }
+            }
+    }
+}

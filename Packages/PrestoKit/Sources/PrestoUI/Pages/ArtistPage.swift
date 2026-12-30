@@ -46,6 +46,8 @@ struct ArtistHero: View {
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ScaledMetric(relativeTo: .largeTitle) private var nameSize = 44.0
 
     var body: some View {
         let height = Self.height(width: width)
@@ -60,7 +62,7 @@ struct ArtistHero: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0.45),
-                        .init(color: .black.opacity(0.55), location: 0.85),
+                        .init(color: .black.opacity(contrast == .increased ? 0.8 : 0.55), location: 0.85),
                         .init(color: colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : .black.opacity(0.65), location: 1),
                     ],
                     startPoint: .top, endPoint: .bottom
@@ -69,7 +71,7 @@ struct ArtistHero: View {
             .overlay(alignment: .bottom) {
                 VStack(spacing: 12) {
                     Text(verbatim: header.name)
-                        .font(.system(size: 44, weight: .bold))
+                        .font(.system(size: nameSize, weight: .bold))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
                         .multilineTextAlignment(.center)

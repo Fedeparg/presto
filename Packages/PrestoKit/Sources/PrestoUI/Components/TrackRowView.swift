@@ -13,14 +13,26 @@ struct TrackRowStyle: Hashable {
     var albumColumn: Bool
     /// Separación entre el borde del contenido y la fila.
     var margin: CGFloat
+    /// Cuánto crece el texto del sistema (`@ScaledMetric` con base 1). Lo lee la página una vez, no cada fila.
+    var textScale: CGFloat = 1
 
-    static let height: CGFloat = 46
+    /// Todas las filas miden lo mismo: la lista perezosa puede calcular su alto sin montarlas.
+    var height: CGFloat { max(46, (46 * textScale).rounded()) }
+    var timeWidth: CGFloat { max(TrackColumns.time, (TrackColumns.time * textScale).rounded()) }
+    var leadingWidth: CGFloat {
+        switch leading {
+        case .number: max(TrackColumns.number, (TrackColumns.number * textScale).rounded())
+        case .artwork: TrackColumns.artwork
+        case .nothing: 0
+        }
+    }
+
     /// El de un álbum: el número queda a 10 puntos del borde de la carátula.
     static let detailMargin = PageLayout.detailMargin + 10 - TrackColumns.inset
 
     /// Álbum: número y título, y el artista solo si no es el del álbum.
     /// Playlist: carátula, artista y álbum.
-    static func detail(_ header: DetailHeader, tracks: [TrackRow], isWide: Bool) -> TrackRowStyle {
+    static func detail(_ header: DetailHeader, tracks: [TrackRow], isWide: Bool, textScale: CGFloat) -> TrackRowStyle {
         let hasArtwork = tracks.contains { $0.artwork != nil }
         return TrackRowStyle(
             leading: hasArtwork ? .artwork : .number,
@@ -28,15 +40,16 @@ struct TrackRowStyle: Hashable {
             impliedArtist: header.subtitle,
             artistColumn: hasArtwork && isWide,
             albumColumn: hasArtwork && isWide,
-            margin: detailMargin
+            margin: detailMargin,
+            textScale: textScale
         )
     }
 
-    static func songs(_ tracks: [TrackRow], isWide: Bool) -> TrackRowStyle {
+    static func songs(_ tracks: [TrackRow], isWide: Bool, textScale: CGFloat) -> TrackRowStyle {
         TrackRowStyle(
             leading: tracks.contains { $0.artwork != nil } ? .artwork : .nothing,
             artistBelow: !isWide, artistColumn: isWide, albumColumn: isWide,
-            margin: PageLayout.margin - TrackColumns.inset
+            margin: PageLayout.margin - TrackColumns.inset, textScale: textScale
         )
     }
 }
@@ -50,6 +63,7 @@ struct TrackRowView: View {
     let isLast: Bool
 
     @Environment(RootModel.self) private var root
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var isHovering = false
 
     var body: some View {
@@ -58,7 +72,7 @@ struct TrackRowView: View {
         let isSelected = page.selectedTrack == index
         HStack(spacing: 12) {
             if style.leading != .nothing {
-                TrackLeadingCell(track: track, index: index, leading: style.leading, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
+                TrackLeadingCell(track: track, index: index, leading: style.leading, width: style.leadingWidth, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
             }
             Group {
                 VStack(alignment: .leading, spacing: 1) {
@@ -67,7 +81,7 @@ struct TrackRowView: View {
                         if track.isExplicit { ExplicitBadge() }
                     }
                     if style.artistBelow, track.artist != style.impliedArtist {
-                        Text(verbatim: track.artist).font(.system(size: 11)).foregroundStyle(secondary(isSelected))
+                        Text(verbatim: track.artist).font(.subheadline).foregroundStyle(secondary(isSelected))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -76,23 +90,23 @@ struct TrackRowView: View {
                 Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
                     .monospacedDigit()
                     .foregroundStyle(secondary(isSelected))
-                    .frame(width: TrackColumns.time, alignment: .trailing)
+                    .frame(width: style.timeWidth, alignment: .trailing)
             }
             .allowsHitTesting(false)
         }
-        .font(.system(size: 13))
+        .font(.body)
         .lineLimit(1)
         .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
         .opacity(track.isPlayable ? 1 : 0.4)
         .padding(.horizontal, TrackColumns.inset)
-        .frame(height: TrackRowStyle.height)
+        .frame(height: style.height)
         .background {
             if isSelected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor) }
         }
         .overlay(alignment: .bottom) {
             if !isSelected && !isLast {
                 Rectangle().fill(.separator).frame(height: 0.5)
-                    .padding(.leading, TrackColumns.inset + (style.leading == .nothing ? 0 : TrackColumns.leading(style.leading) + 12))
+                    .padding(.leading, TrackColumns.inset + (style.leading == .nothing ? 0 : style.leadingWidth + 12))
                     .padding(.trailing, TrackColumns.inset)
             }
         }
@@ -110,13 +124,11 @@ struct TrackRowView: View {
         }
         .contextMenu { TrackMenu(track: track, route: page.route, root: root) }
         .padding(.horizontal, style.margin)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { root.play(track, in: page.route) }
+        .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected))
     }
 
     private func secondary(_ isSelected: Bool) -> AnyShapeStyle {
-        isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary)
+        isSelected ? AnyShapeStyle(.white.opacity(contrast == .increased ? 1 : 0.85)) : AnyShapeStyle(.secondary)
     }
 
     private func column(_ text: String, _ isSelected: Bool) -> some View {
@@ -132,6 +144,7 @@ private struct TrackLeadingCell: View {
     let track: TrackRow
     let index: Int
     let leading: TrackRowStyle.Leading
+    let width: CGFloat
     let route: Route
     let isSelected: Bool
     let isHovering: Bool
@@ -146,44 +159,51 @@ private struct TrackLeadingCell: View {
         case .nothing:
             EmptyView()
         case .number:
-            Group {
+            ZStack {
                 if showsButton {
-                    playButton(mark)
+                    playButton(mark).transition(.opacity)
                 } else if let mark {
-                    equalizer(mark, color: isSelected ? .white : .controlAccentColor)
+                    EqualizerIcon(mark: mark, color: isSelected ? .white : .controlAccentColor).transition(.opacity)
                 } else {
                     Text(verbatim: "\(track.number ?? index + 1)").monospacedDigit()
                         .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                        .transition(.opacity)
                 }
             }
-            .frame(width: TrackColumns.number)
+            .frame(width: width)
+            .animation(.snappy, value: showsButton)
+            .animation(.snappy, value: mark != nil)
         case .artwork:
             ArtworkView(track.artwork, side: TrackColumns.artwork, cornerRadius: 4)
                 .allowsHitTesting(false)
                 .overlay {
-                    if showsButton || mark != nil {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.black.opacity(0.45))
-                            if showsButton { playButton(mark).foregroundStyle(.white) } else if let mark { equalizer(mark, color: .white) }
+                    ZStack {
+                        if showsButton || mark != nil {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.black.opacity(0.45)).transition(.opacity)
+                        }
+                        if showsButton {
+                            playButton(mark).foregroundStyle(.white).transition(.opacity)
+                        } else if let mark {
+                            EqualizerIcon(mark: mark, color: .white).transition(.opacity)
                         }
                     }
+                    .animation(.snappy, value: showsButton)
+                    .animation(.snappy, value: mark != nil)
                 }
         }
-    }
-
-    private func equalizer(_ mark: TrackMark, color: NSColor) -> some View {
-        EqualizerIcon(mark: mark, color: color)
-            .accessibilityElement()
-            .accessibilityLabel((mark == .paused ? L10n.paused : mark == .loading ? .loading : .playing).text)
     }
 
     private func playButton(_ mark: TrackMark?) -> some View {
         let isPlaying = mark != nil && mark != .paused
         return Button { root.playOrPause(track, in: route) } label: {
-            Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.system(size: 12)).frame(width: 24, height: 24).contentShape(Rectangle())
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.callout)
+                .symbolReplaceTransition()
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel((isPlaying ? L10n.pause : .play).text)
+        .animation(.snappy, value: isPlaying)
     }
 }
 
@@ -215,14 +235,6 @@ enum TrackColumns {
     static let number: CGFloat = 24
     static let artwork: CGFloat = 34
     static let time: CGFloat = 52
-
-    static func leading(_ leading: TrackRowStyle.Leading) -> CGFloat {
-        switch leading {
-        case .number: number
-        case .artwork: artwork
-        case .nothing: 0
-        }
-    }
 }
 
 struct TrackColumnHeader: View {
@@ -230,17 +242,17 @@ struct TrackColumnHeader: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if style.leading != .nothing { Color.clear.frame(width: TrackColumns.leading(style.leading), height: 1) }
+            if style.leading != .nothing { Color.clear.frame(width: style.leadingWidth, height: 1) }
             title(.columnTitle)
             if style.artistColumn { title(.columnArtist) }
             if style.albumColumn { title(.columnAlbum) }
-            Text(verbatim: L10n.columnTime.text).frame(width: TrackColumns.time, alignment: .trailing)
+            Text(verbatim: L10n.columnTime.text).frame(width: style.timeWidth, alignment: .trailing)
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.subheadline.weight(.medium))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .padding(.horizontal, TrackColumns.inset)
-        .frame(height: 24)
+        .frame(height: (24 * style.textScale).rounded())
         .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5) }
         .padding(.horizontal, style.margin)
         .accessibilityHidden(true)
@@ -263,7 +275,8 @@ struct TrackKeyboard: ViewModifier {
         content
             .focusable()
             .focused($isFocused)
-            .focusEffectDisabled()
+            // Con una fila seleccionada, el foco se ve en ella; sin ninguna, en el marco del sistema.
+            .focusEffectDisabled(page.selectedTrack != nil)
             .onKeyPress(.downArrow) { move(1) }
             .onKeyPress(.upArrow) { move(-1) }
             .onKeyPress(.return) {

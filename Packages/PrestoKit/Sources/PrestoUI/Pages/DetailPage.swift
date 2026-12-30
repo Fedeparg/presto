@@ -8,10 +8,11 @@ struct DetailPage: View {
     let page: PageModel
 
     @Environment(\.pageLayout) private var layout
+    @ScaledMetric(relativeTo: .body) private var textScale = 1.0
 
     var body: some View {
         let _ = BodyCount.add("DetailPage")
-        let style = TrackRowStyle.detail(header, tracks: tracks, isWide: layout.isWide)
+        let style = TrackRowStyle.detail(header, tracks: tracks, isWide: layout.isWide, textScale: textScale)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
             PageScrollView(page: page) {
@@ -22,7 +23,7 @@ struct DetailPage: View {
                     }
                     if let footnote = header.footnote {
                         Text(verbatim: footnote)
-                            .font(.system(size: 11.5))
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, TrackRowStyle.detailMargin + TrackColumns.inset)
                             .padding(.top, 14)
@@ -43,9 +44,11 @@ struct DetailPage: View {
 private struct DetailTint: View {
     let hex: String?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        if let color = HexColor(hex)?.color {
+        // Con «Aumentar contraste», el fondo de siempre: el texto secundario se lee peor sobre un color.
+        if contrast != .increased, let color = HexColor(hex)?.color {
             Color(nsColor: .windowBackgroundColor)
                 .mix(with: color, by: colorScheme == .dark ? 0.42 : 0.16)
                 .ignoresSafeArea()
@@ -71,6 +74,8 @@ private struct HeaderLink: View {
             isHovering = inside
             root.prefetcher.hover(route, isInside: inside)
         }
+        .accessibilityLabel(L10n.goToArtist.text(title))
+        .accessibilityInputLabels([Text(verbatim: title), Text(verbatim: L10n.goToArtist.text(title))])
         .accessibilityAddTraits(.isLink)
     }
 }
@@ -83,6 +88,9 @@ struct DetailHeaderView: View {
     @Environment(\.pageLayout) private var layout
     @Environment(RootModel.self) private var root
 
+    @ScaledMetric(relativeTo: .title) private var subtitleSize = 24.0
+    @ScaledMetric(relativeTo: .body) private var buttonSide = 36.0
+
     static func artworkSide(isWide: Bool) -> CGFloat { isWide ? 270 : 190 }
 
     var body: some View {
@@ -90,10 +98,11 @@ struct DetailHeaderView: View {
         HStack(alignment: .center, spacing: 32) {
             ArtworkView(header.artwork, side: side, cornerRadius: 6)
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
                 Text(verbatim: header.title)
-                    .font(.system(size: 26, weight: .bold))
+                    .font(.largeTitle.bold())
                     .lineLimit(3)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
@@ -105,15 +114,15 @@ struct DetailHeaderView: View {
                             Text(verbatim: subtitle)
                         }
                     }
-                    .font(.system(size: 24))
+                    .font(.system(size: subtitleSize))
                     .lineLimit(2)
                 }
                 if let caption = header.caption {
-                    Text(verbatim: caption).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 5)
+                    Text(verbatim: caption).font(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 5)
                 }
                 if let description = header.description {
                     Text(verbatim: description)
-                        .font(.system(size: 12))
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
                         .padding(.top, 10)
@@ -123,7 +132,8 @@ struct DetailHeaderView: View {
                 actions
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: side)
+            // Al menos lo que la carátula: con el texto grande, la cabecera crece en vez de cortarlo.
+            .frame(minHeight: side)
         }
         .padding(.horizontal, PageLayout.detailMargin)
         .padding(.bottom, 26)
@@ -132,7 +142,7 @@ struct DetailHeaderView: View {
     private var actions: some View {
         HStack(spacing: 12) {
             Button { root.source.playAll(in: page.route, shuffled: true) } label: {
-                Image(systemName: "shuffle").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).contentShape(.circle)
+                Image(systemName: "shuffle").font(.body.weight(.semibold)).frame(width: buttonSide, height: buttonSide).contentShape(.circle)
             }
             .buttonStyle(.plain)
             .background(.quaternary, in: .circle)
@@ -141,9 +151,10 @@ struct DetailHeaderView: View {
             Button { root.source.playAll(in: page.route, shuffled: false) } label: {
                 Label { Text(verbatim: L10n.play.text) } icon: { Image(systemName: "play.fill") }
                     .labelStyle(.titleAndIcon)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.background)
-                    .frame(width: 130, height: 36)
+                    .padding(.horizontal, 14)
+                    .frame(minWidth: 130, minHeight: buttonSide)
                     .background(.primary, in: .capsule)
                     .contentShape(.capsule)
             }

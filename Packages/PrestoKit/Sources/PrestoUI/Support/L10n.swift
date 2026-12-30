@@ -35,6 +35,8 @@ enum L10n: String, CaseIterable {
     case playLast = "action.playLast"
     case addToFavorites = "action.addToFavorites"
     case removeFromFavorites = "action.removeFromFavorites"
+    case goToArtist = "action.goToArtist"
+    case playNamed = "action.playNamed"
     case retry = "action.retry"
     case scrollLeft = "action.scrollLeft"
     case scrollRight = "action.scrollRight"
@@ -67,6 +69,9 @@ enum L10n: String, CaseIterable {
     case paused = "status.paused"
     case live = "status.live"
     case isFavorite = "status.favorite"
+    case addedToFavorites = "status.addedToFavorites"
+    case removedFromFavorites = "status.removedFromFavorites"
+    case unavailable = "status.unavailable"
 
     case addToLibrary = "menu.addToLibrary"
     case removeFromLibrary = "menu.removeFromLibrary"
@@ -117,6 +122,9 @@ enum L10n: String, CaseIterable {
     }()
 
     var text: String { Self.localized.localizedString(forKey: rawValue, value: nil, table: nil) }
+
+    /// El idioma de los textos, para que las cifras y las duraciones vayan en el mismo.
+    static let locale = Locale(identifier: localized.bundleURL.pathExtension == "lproj" ? localized.bundleURL.deletingPathExtension().lastPathComponent : "en")
 
     /// Textos con un hueco (`%@`).
     func text(_ argument: String) -> String { String(format: text, argument) }

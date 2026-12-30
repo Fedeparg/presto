@@ -10,6 +10,7 @@ enum PagesSelfTest {
     static func run(source: PreviewSource) async {
         print("\nPáginas:")
         await doubleClicks(source: source)
+        await favorites(source: source)
         await artistLink()
     }
 
@@ -50,6 +51,64 @@ enum PagesSelfTest {
         SelfTest.check("Intro reproduce la seleccionada", source.played.count == before + 1)
     }
 
+    // MARK: Favoritos y accesibilidad
+
+    private static func favorites(source: PreviewSource) async {
+        AccessibleElement.enable()
+        await SelfTest.pause(300)
+        let id = trackID(at: 0), marks = source.library.marks
+        let rows = find { $0.role == "AXButton" && $0.label.contains(", ") && !$0.actions.isEmpty }
+        rows.prefix(5).forEach { print("    " + $0.description) }
+        guard let row = rows.first else { return SelfTest.check("hay filas accesibles", false) }
+        SelfTest.check("cada canción es un solo elemento, con sus acciones (\(rows.count))", rows.count >= 8 && rows.allSatisfy { $0.children.isEmpty })
+        SelfTest.check("la fila elegida se anuncia seleccionada", row.isSelected)
+        guard let mark = favoriteAction(row) else { return SelfTest.check("la fila ofrece marcarla", false) }
+        let value = row.value, label = row.label
+        row.perform(mark)
+        await SelfTest.pause(500)
+        SelfTest.check("la acción «\(mark.name)» la marca", marks.isFavorite(track: id))
+        SelfTest.shot("album-favorita")
+        let after = find { $0.label == label }.first
+        print("    " + (after?.description ?? ""))
+        SelfTest.check("y ahora ofrece quitarla", after.flatMap(favoriteAction).map { $0.name != mark.name } == true && after?.value != value)
+        SelfTest.click(x: rowStarX, y: rowY(0))
+        await SelfTest.pause(500)
+        SelfTest.check("pulsar la estrella la desmarca", !marks.isFavorite(track: id))
+        let played = source.played.count
+        row.press()
+        await SelfTest.pause(100)
+        SelfTest.check("la acción por defecto de la fila reproduce", source.played.count == played + 1)
+        let link = find { $0.role != "AXStaticText" && $0.label.hasSuffix(" " + PreviewData.artist(3)) && $0.actions.isEmpty }
+        link.forEach { print("    " + $0.description) }
+        SelfTest.check("el artista del álbum se anuncia como enlace a su página", link.contains { $0.role == "AXLink" })
+    }
+
+    private static func artistAccessibility() async {
+        let marks = PreviewSource.shared.library.marks
+        let headings = find { $0.role == "AXHeading" }.map(\.label)
+        SelfTest.check("el nombre y las secciones son cabeceras (\(headings.count))", headings.contains(PreviewData.artist(3)) && headings.contains("Álbumes"))
+        let star = find { $0.role == "AXCheckBox" }
+        (find { ["AXButton", "AXHeading"].contains($0.role) }.filter { $0.label.isEmpty || $0.label.contains(PreviewData.artist(3)) } + star).forEach { print("    " + $0.description, $0.frame) }
+        guard let star = star.first else { return SelfTest.check("la estrella del artista es un conmutador", false) }
+        SelfTest.check("la estrella del artista es un conmutador apagado", star.value == "0")
+        star.press()
+        await SelfTest.pause(500)
+        SelfTest.check("y al pulsarla queda encendido", marks.isFavorite(artist: "3") && find { $0.role == "AXCheckBox" }.first?.value == "1")
+        SelfTest.shot("artista-favorito")
+    }
+
+    /// Centro de la estrella de una fila del álbum.
+    private static let rowStarX: CGFloat = 249
+
+    private static func favoriteAction(_ row: AccessibleElement) -> NSAccessibilityCustomAction? { row.actions.first { $0.name.localizedCaseInsensitiveContains("favorit") } }
+
+    private static func find(_ matches: (AccessibleElement) -> Bool) -> [AccessibleElement] { AccessibleElement.find(in: SelfTest.window, matches) }
+
+    private static func trackID(at index: Int) -> String {
+        guard case .detail(_, let tracks, _) = PreviewSource.shared.cachedState(for: .album(id: "3", library: false))?.content else { return "" }
+        return tracks[index].id
+    }
+
     private static func artistPlayButton() async {
         let model = PreviewPlayer.shared.model
         SelfTest.click(x: artistPlay.x, y: artistPlay.y)
@@ -57,8 +116,12 @@ enum PagesSelfTest {
         SelfTest.check("el botón grande pone la emisora del artista", model.nowPlaying?.id == "ra.a-3" && model.nowPlaying?.isPlaying == true)
         await SelfTest.pause(900)
         SelfTest.shot("artista-sonando")
+        await artistAccessibility()
         SelfTest.click(x: artistPlay.x, y: artistPlay.y)
         await SelfTest.pause(50)
+        let play = find { $0.role == "AXButton" && $0.label.hasSuffix(" " + PreviewData.artist(3)) && !$0.label.contains(",") }
+        play.forEach { print("    " + $0.description) }
+        SelfTest.check("el botón grande dice a quién reproduce", play.contains { $0.frame.width == $0.frame.height })
         SelfTest.check("y con ella puesta, pausa", model.nowPlaying?.id == "ra.a-3" && model.nowPlaying?.isPlaying == false)
         UIAutomation.open(.artist(id: "sin-foto", library: false))
         await SelfTest.pause(1000)
