@@ -16,6 +16,10 @@ public enum UIAutomation {
     /// del ratón de verdad. Afecta a lo que se pinte a partir de entonces.
     public static var simulatesHover = false
 
+    /// Los desplazamientos automáticos son instantáneos: en una ventana que no se compone
+    /// (pantalla bloqueada) una animación no avanza nunca.
+    public static var disablesAnimations = false
+
     /// Como pulsar una sección en la barra lateral.
     public static func select(section: Route) { root?.select(section: section) }
     /// Como pulsar una tarjeta.

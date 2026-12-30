@@ -5,7 +5,7 @@ import PrestoUI
 /// Prueba la interfaz de verdad con clics y teclas simulados dentro del propio proceso:
 /// no mueve el ratón del usuario ni necesita permisos. Imprime el resultado de cada paso
 /// y los tiempos medidos, y termina con código 1 si algo falla. Con
-/// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor.
+/// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra.
 @MainActor
 enum SelfTest {
     private static var failures = 0
@@ -30,6 +30,11 @@ enum SelfTest {
         let isActive = NSApp.isActive && window.isKeyWindow
         if !isActive { print("La app no ha podido activarse (¿pantalla bloqueada?): sin probar los atajos ni los clics en la barra lateral.") }
         check("inicio pintado tras el esqueleto", last("page.paint")?.detail == "home · waited")
+
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics" {
+            await LyricsSelfTest.run()
+            finish()
+        }
 
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
@@ -106,6 +111,7 @@ enum SelfTest {
             print("  \(sample.detail.padding(toLength: 60, withPad: " ", startingAt: 0)) \(sample.milliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
         }
         await PlayerSelfTest.run()
+        await LyricsSelfTest.run()
 
         // Navegar mucho no debe hacer crecer la memoria: si crece, alguna página no se libera.
         let before = MemoryProbe.footprintMB()

@@ -124,24 +124,18 @@ private struct LyricsScroller: View {
                         }
                     }
                     .padding(.horizontal, style.margin)
+                    // Abajo sobra sitio para que la última línea pueda subir hasta donde se lee.
+                    // Va como relleno y no como margen de contenido: en un margen, AppKit no
+                    // entrega los clics, y ocuparía casi todo el panel.
+                    .padding(.top, 24)
+                    .padding(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : PageLayout.playerClearance)
                 }
                 .scrollIndicators(.never)
-                // Abajo sobra sitio para que la última línea pueda subir hasta donde se lee.
-                .contentMargins(.top, 24, for: .scrollContent)
-                .contentMargins(.bottom, isSynced ? proxy.size.height * (1 - style.anchor) : PageLayout.playerClearance, for: .scrollContent)
                 .onScrollPhaseChange { _, phase in
                     if phase == .interacting { follower.userScrolled() }
                 }
                 .background { ScrollWheelSensor { follower.userScrolled() } }
-                .onChange(of: follower.scrollRequest) { _, request in
-                    guard let request else { return }
-                    let anchor = UnitPoint(x: 0, y: style.anchor)
-                    if request.isAnimated {
-                        withAnimation(.smooth(duration: 0.45)) { scroller.scrollTo(request.line, anchor: anchor) }
-                    } else {
-                        scroller.scrollTo(request.line, anchor: anchor)
-                    }
-                }
+                .modifier(FollowsLyrics(follower: follower, scroller: scroller, anchor: style.anchor))
                 .onAppear { follower.appeared() }
             }
         }
@@ -163,6 +157,26 @@ private struct LyricsScroller: View {
     }
 }
 
+/// Lleva la lista adonde pide el seguidor. Va aparte para que cada cambio de línea no vuelva a
+/// montar la lista entera.
+private struct FollowsLyrics: ViewModifier {
+    let follower: LyricsFollower
+    let scroller: ScrollViewProxy
+    let anchor: CGFloat
+
+    func body(content: Content) -> some View {
+        content.onChange(of: follower.scrollRequest) { _, request in
+            guard let request else { return }
+            let point = UnitPoint(x: 0, y: anchor)
+            if request.isAnimated, !UIAutomation.disablesAnimations {
+                withAnimation(.smooth(duration: 0.45)) { scroller.scrollTo(request.line, anchor: point) }
+            } else {
+                scroller.scrollTo(request.line, anchor: point)
+            }
+        }
+    }
+}
+
 /// Una línea, con la pausa instrumental que la preceda y la separación de estrofa.
 private struct LyricRow: View {
     let line: Lyrics.Line
@@ -181,22 +195,25 @@ private struct LyricRow: View {
                 InterludeDots(isActive: follower.interlude == line.index, size: style.fontSize / 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            VStack(alignment: alignment, spacing: 4) {
-                if !line.main.text.isEmpty { text(line.main, isActive: isActive, isBackground: false) }
-                if let background = line.background { text(background, isActive: isActive, isBackground: true) }
+            // Un botón: responde al clic, al teclado y a VoiceOver. En una letra sin tiempos no
+            // hace nada y no recibe el ratón (desactivarlo lo atenuaría).
+            Button(action: action) {
+                VStack(alignment: alignment, spacing: 4) {
+                    if !line.main.text.isEmpty { text(line.main, isActive: isActive, isBackground: false) }
+                    if let background = line.background { text(background, isActive: isActive, isBackground: true) }
+                }
+                .multilineTextAlignment(line.voice == .second ? .trailing : .leading)
+                .frame(maxWidth: .infinity, alignment: line.voice == .second ? .trailing : .leading)
+                .contentShape(Rectangle())
             }
-            .multilineTextAlignment(line.voice == .second ? .trailing : .leading)
-            .frame(maxWidth: .infinity, alignment: line.voice == .second ? .trailing : .leading)
-            .contentShape(Rectangle())
-            .onTapGesture { if canSeek { action() } }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(canSeek ? .isButton : [])
+            .buttonStyle(.plain)
+            .allowsHitTesting(canSeek)
+            .accessibilityRemoveTraits(canSeek ? [] : .isButton)
             .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
-            .accessibilityAction { if canSeek { action() } }
         }
-        // Las estrofas se separan algo más que las líneas.
+        // Las estrofas se separan algo más que las líneas. El resaltado cambia sin fundido: animarlo
+        // costaba más que todo lo demás junto (unos 40 ms de procesador por segundo frente a 15).
         .padding(.top, startsSection ? style.spacing * 0.6 : 0)
-        .animation(.easeOut(duration: 0.2), value: isActive)
     }
 
     private var startsSection: Bool {
@@ -278,7 +295,9 @@ private struct ScrollWheelSensor: NSViewRepresentable {
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
                 MainActor.assumeIsolated {
-                    if let self, event.window === self.window, self.bounds.contains(self.convert(event.locationInWindow, from: nil)) {
+                    // Los eventos fabricados por la prueba automática no llevan ventana.
+                    if let self, event.window === self.window || (UIAutomation.acceptsGesturesWhileInactive && event.window == nil),
+                       self.bounds.contains(self.convert(event.locationInWindow, from: nil)) {
                         self.action?()
                     }
                 }
