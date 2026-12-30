@@ -147,7 +147,8 @@ struct HoverPrefetcherTests {
         var requested: [Route] = []
         let prefetcher = HoverPrefetcher(dwell: .milliseconds(10)) { requested.append($0) }
         for _ in 0..<5 { prefetcher.hover(.home, isInside: true) }
-        try await Task.sleep(for: .milliseconds(100))
+        // Con el Mac cargado, los 10 ms pueden ser muchos más.
+        for _ in 0..<500 where requested.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         prefetcher.hover(.home, isInside: false)
         prefetcher.hover(.home, isInside: true)
         try await Task.sleep(for: .milliseconds(100))
@@ -162,7 +163,7 @@ struct HoverPrefetcherTests {
         prefetcher.hover(.radio, isInside: true)
         // El aviso de salida de una tarjeta puede llegar después del de entrada en la siguiente.
         prefetcher.hover(.home, isInside: false)
-        try await Task.sleep(for: .milliseconds(500))
+        for _ in 0..<500 where requested.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(requested == [.radio])
     }
 }
