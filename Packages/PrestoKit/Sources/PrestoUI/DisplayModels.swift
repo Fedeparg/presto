@@ -233,6 +233,17 @@ public protocol PageSource: AnyObject {
     func prepare(_ track: TrackRow, in route: Route)
     /// El ratón ha salido de esa canción.
     func cancelPreparation(of track: TrackRow)
+
+    // Edición de la biblioteca. Ver `LibraryEditing.swift`.
+
+    /// Se puede editar la biblioteca. Con `false` no se enseña ningún menú de edición.
+    var canEditLibrary: Bool { get }
+    /// Qué se puede hacer con esto ahora. Se pregunta al abrir el menú: no puede tocar la red.
+    func libraryMenu(for target: LibraryTarget) -> LibraryMenuState?
+    /// Pide una orden. El cambio tiene que verse al volver; lo que tarde Apple va aparte.
+    func editLibrary(_ command: LibraryCommand, on target: LibraryTarget)
+    /// Avisos para el usuario, como que una orden no se ha podido hacer.
+    func libraryNotices() -> AsyncStream<LibraryNotice>
 }
 
 // Una fuente sin reproductor solo tiene que implementar lo demás.
@@ -243,6 +254,10 @@ extension PageSource {
     public func play(_ card: MediaCard) {}
     public func playNext(_ track: TrackRow, in route: Route) {}
     public func playLast(_ track: TrackRow, in route: Route) {}
+    public var canEditLibrary: Bool { false }
+    public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
+    public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}
+    public func libraryNotices() -> AsyncStream<LibraryNotice> { AsyncStream { $0.finish() } }
 }
 
 extension MediaCard {

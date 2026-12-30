@@ -1,0 +1,180 @@
+import Foundation
+import MusicAPI
+import PrestoUI
+import Store
+
+/// De una fila o una tarjeta a las órdenes de `LibraryEditor`.
+extension LibraryEditor {
+    /// Lo que se sabe de la canción de una fila.
+    private func song(_ row: TrackRow, content: PageContent?) -> (key: LibraryItemKey, record: LibrarySongRecord, reference: TrackReference?) {
+        let catalogID: String? = if row.id.hasPrefix("i.") {
+            try? store.catalogID(ofSong: row.id)
+        } else {
+            PlayableMapper.catalogID(fromPlaylistID: row.id) ?? (!row.id.isEmpty && row.id.allSatisfy(\.isNumber) ? row.id : nil)
+        }
+        let saved = try? store.song(id: row.id)
+        let isVideo = saved?.playParameters?.kind == "musicVideo"
+        // En la página de un álbum las filas no llevan carátula ni álbum: son los de la cabecera.
+        var header: DetailHeader?
+        if case .detail(let detail, _, _) = content { header = detail }
+        let artwork = (row.artwork ?? header?.artwork).map {
+            LibraryArtwork(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.backgroundHex)
+        }
+        // Lo que aún no está en la biblioteca se guarda como `a.<catálogo>`, igual que hace Apple
+        // con las pistas de playlist.
+        let id = row.id.hasPrefix("i.") || catalogID == nil ? row.id : "a.\(catalogID!)"
+        let record = LibrarySongRecord(
+            id: id, title: row.title, artist: row.artist, album: row.album ?? header?.title, artwork: artwork, isExplicit: row.isExplicit,
+            trackNumber: row.number, durationInMillis: row.durationMs, catalogID: catalogID,
+            playParameters: row.isPlayable ? LibraryPlayParameters(id: catalogID ?? row.id, kind: isVideo ? "musicVideo" : "song", isLibrary: catalogID == nil, catalogID: catalogID) : nil
+        )
+        let reference: TrackReference? = if row.id.hasPrefix("i.") {
+            TrackReference(id: row.id, type: isVideo ? .libraryMusicVideos : .librarySongs)
+        } else {
+            catalogID.map { TrackReference(id: $0, type: isVideo ? .musicVideos : .songs) }
+        }
+        return (LibraryItemKey(id: row.id, catalogID: catalogID), record, reference)
+    }
+
+    /// Álbum o playlist de una tarjeta, con sus dos identificadores.
+    private enum Collection {
+        case album(LibraryItemKey)
+        case playlist(LibraryItemKey)
+    }
+
+    private func collection(_ card: MediaCard) -> Collection? {
+        switch card.route {
+        case .album(let id, let isLibrary):
+            let saved = isLibrary ? try? store.membership(ofAlbum: .init(id: id)) : nil
+            return .album(LibraryItemKey(id: id, catalogID: isLibrary ? saved?.catalogID : id))
+        case .playlist(let id, let isLibrary):
+            let id = isLibrary ? store.canonicalPlaylistID(id) : id
+            let saved = isLibrary ? try? store.membership(ofPlaylist: .init(id: id)) : nil
+            return .playlist(LibraryItemKey(id: id, catalogID: isLibrary ? saved?.catalogID : id))
+        default:
+            return nil
+        }
+    }
+
+    private var choices: [LibraryPlaylistChoice] {
+        ((try? store.editablePlaylists()) ?? []).map { LibraryPlaylistChoice(id: $0.id, name: $0.name) }
+    }
+
+    // MARK: Menú
+
+    func menu(for target: LibraryTarget) -> LibraryMenuState? {
+        guard isEnabled else { return nil }
+        switch target {
+        case .track(let row, let route):
+            var menu = trackMenu(row)
+            if case .playlist(let id, true) = route, (try? store.playlist(id: id))?.canEdit == true { menu.canRemoveFromPlaylist = true }
+            return menu
+        case .card(let card):
+            if case .track(let row) = card.playable, card.route == nil { return trackMenu(row) }
+            switch collection(card) {
+            case .album(let key):
+                let isMember = (try? store.membership(ofAlbum: key)) != nil
+                let canIdentify = key.catalogID != nil || key.id.hasPrefix("l.")
+                return LibraryMenuState(
+                    membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
+                    isFavorite: canIdentify ? (try? store.isFavorite(.album, key)) ?? false : nil,
+                    // Solo de los álbumes cuyas canciones se conocen.
+                    playlists: (try? store.tracks(ofAlbum: key.id))?.isEmpty == false ? choices : nil
+                )
+            case .playlist(let key):
+                let saved = try? store.playlist(id: key.id)
+                let isMember = (try? store.membership(ofPlaylist: key)) != nil
+                let isOwn = saved?.canEdit == true
+                return LibraryMenuState(
+                    membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
+                    isFavorite: key.catalogID != nil || key.id.hasPrefix("p.") ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
+                    canRename: isOwn, isOwnPlaylist: isOwn
+                )
+            case nil:
+                return nil
+            }
+        }
+    }
+
+    private func trackMenu(_ row: TrackRow) -> LibraryMenuState {
+        let song = song(row, content: nil)
+        let isMember = (try? store.membership(ofSong: song.key)) != nil
+        return LibraryMenuState(
+            membership: isMember ? .canRemove : song.key.catalogID != nil ? .canAdd : nil,
+            isFavorite: song.reference != nil ? (try? store.isFavorite(.song, song.key)) ?? false : nil,
+            playlists: song.reference != nil ? choices : nil
+        )
+    }
+
+    // MARK: Órdenes
+
+    /// - Parameter content: la página de la que sale la fila, o la de la tarjeta, si está montada.
+    func perform(_ command: LibraryCommand, on target: LibraryTarget, content: PageContent?) {
+        guard isEnabled else { return }
+        switch target {
+        case .track(let row, let route):
+            perform(command, onTrack: row, route: route, content: content)
+        case .card(let card):
+            if case .track(let row) = card.playable, card.route == nil {
+                perform(command, onTrack: row, route: .search, content: nil)
+            } else {
+                perform(command, onCard: card, content: content)
+            }
+        }
+    }
+
+    private func perform(_ command: LibraryCommand, onTrack row: TrackRow, route: Route, content: PageContent?) {
+        let song = song(row, content: content)
+        let track = song.reference.map { Track(song: song.record, reference: $0) }
+        switch command {
+        case .addToLibrary: add(song.record)
+        case .removeFromLibrary: removeSong(song.key)
+        case .setFavorite(let value): setFavorite(.song, song.key, value)
+        case .addToPlaylist(let id): track.map { addTracks([$0], toPlaylist: id) }
+        case .createPlaylist(let name): createPlaylist(name: name, tracks: track.map { [$0] } ?? [])
+        case .removeFromPlaylist:
+            if case .playlist(let id, true) = route, let track { removeTrack(track, fromPlaylist: id) }
+        case .renamePlaylist: break
+        }
+    }
+
+    private func perform(_ command: LibraryCommand, onCard card: MediaCard, content: PageContent?) {
+        guard let collection = collection(card) else { return }
+        let artwork = card.artwork.map { LibraryArtwork(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.backgroundHex) }
+        switch (collection, command) {
+        case (.album(let key), .addToLibrary):
+            guard let catalogID = key.catalogID else { return }
+            var rows: [TrackRow] = []
+            if case .detail(_, let tracks, _) = content { rows = tracks }
+            let id = Self.localPrefix + catalogID
+            let record = LibraryAlbumRecord(
+                id: id, title: card.title, artist: card.subtitle ?? "", artwork: artwork, isExplicit: card.isExplicit, dateAdded: Date(),
+                catalogID: catalogID, playParameters: LibraryPlayParameters(id: catalogID, kind: "album", isLibrary: false, catalogID: catalogID)
+            )
+            add(record, songs: rows.map { song($0, content: content).record })
+        case (.album(let key), .removeFromLibrary): removeAlbum(key)
+        case (.album(let key), .setFavorite(let value)): setFavorite(.album, key, value)
+        case (.album(let key), .addToPlaylist(let id)): addTracks(albumTracks(key), toPlaylist: id)
+        case (.album(let key), .createPlaylist(let name)): createPlaylist(name: name, tracks: albumTracks(key))
+        case (.playlist(let key), .addToLibrary):
+            guard let catalogID = key.catalogID else { return }
+            let id = Self.localPrefix + catalogID
+            add(LibraryPlaylistRecord(
+                id: id, name: card.title, curator: card.subtitle, artwork: artwork, dateAdded: Date(), catalogID: catalogID,
+                playParameters: LibraryPlayParameters(id: catalogID, kind: "playlist", isLibrary: false, catalogID: catalogID)
+            ))
+        case (.playlist(let key), .removeFromLibrary): removePlaylist(key)
+        case (.playlist(let key), .setFavorite(let value)): setFavorite(.playlist, key, value)
+        case (.playlist(let key), .renamePlaylist(let name)): renamePlaylist(id: key.id, to: name)
+        default: break
+        }
+    }
+
+    /// Las canciones guardadas de un álbum, para meterlas en una playlist.
+    private func albumTracks(_ key: LibraryItemKey) -> [Track] {
+        ((try? store.tracks(ofAlbum: key.id)) ?? []).compactMap { saved in
+            let song = song(LibraryMapper.track(saved, showsArtwork: true, showsNumber: true), content: nil)
+            return song.reference.map { Track(song: song.record, reference: $0) }
+        }
+    }
+}

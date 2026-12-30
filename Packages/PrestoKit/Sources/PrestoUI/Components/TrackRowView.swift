@@ -202,6 +202,10 @@ private struct TrackMenu: View {
             Button(L10n.playLast.text) { root.source.playLast(track, in: route) }
         }
         .disabled(!track.isPlayable)
+        if root.source.canEditLibrary {
+            Divider()
+            LibraryMenuItems(target: .track(track, route: route), root: root)
+        }
     }
 }
 

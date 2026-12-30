@@ -9,6 +9,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 2. Reproductor | `fase-2-reproductor` | [fase-2-reproductor.md](fase-2-reproductor.md) |
 | 3. Biblioteca local | `fase-3-biblioteca` | [fase-3-biblioteca.md](fase-3-biblioteca.md) |
 | 4. Catálogo | `fase-4-catalogo` | [fase-4-catalogo.md](fase-4-catalogo.md) |
+| 5. Letras y edición | `fase-5-letras` | [fase-5-letras.md](fase-5-letras.md) |
 | 6. Rendimiento y pulido | `fase-6-rendimiento` | [fase-6-rendimiento.md](fase-6-rendimiento.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 

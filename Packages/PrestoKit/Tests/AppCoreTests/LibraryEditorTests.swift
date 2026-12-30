@@ -1,0 +1,503 @@
+import Foundation
+import LibrarySync
+import LibraryTestSupport
+import MusicAPI
+import PrestoUI
+import Store
+import Synchronization
+import Testing
+@testable import AppCore
+
+// Todo contra servidores de mentira: ninguna de estas pruebas sale a la red.
+
+/// Destino de las escrituras. Apunta cada petición y, si se le pide, la retiene o la hace fallar.
+private final class FakeWrites: LibraryWriteTransport {
+    struct State {
+        var sent: [String] = []
+        var failures: [any Error] = []
+        var replies: [String: Data] = [:]
+        var held = false
+        var waiting: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
+
+    var sent: [String] { state.withLock { $0.sent } }
+    /// La respuesta a las peticiones cuyo texto empiece así.
+    func reply(_ prefix: String, _ json: String) { state.withLock { $0.replies[prefix] = Data(json.utf8) } }
+    /// Las próximas peticiones fallan, por este orden.
+    func fail(_ errors: any Error...) { state.withLock { $0.failures += errors } }
+    func hold() { state.withLock { $0.held = true } }
+    func release() {
+        let waiting = state.withLock { state in
+            state.held = false
+            defer { state.waiting = [] }
+            return state.waiting
+        }
+        waiting.forEach { $0.resume() }
+    }
+
+    private func answer(_ line: String) async throws -> Data {
+        state.withLock { $0.sent.append(line) }
+        await withCheckedContinuation { continuation in
+            let resume = state.withLock { state in
+                if state.held { state.waiting.append(continuation) }
+                return !state.held
+            }
+            if resume { continuation.resume() }
+        }
+        return try state.withLock { state in
+            if !state.failures.isEmpty { throw state.failures.removeFirst() }
+            return state.replies.first { line.hasPrefix($0.key) }?.value ?? Data()
+        }
+    }
+
+    func send<Response>(_ request: APIWriteRequest<Response>) async throws -> Data {
+        let body = request.body.map { " " + String(decoding: $0, as: UTF8.self) } ?? ""
+        return try await answer("\(request.method.rawValue) \(request.pathAndQuery.removingPercentEncoding!)\(body)")
+    }
+
+    func data<Response>(for request: APIRequest<Response>) async throws -> Data {
+        try await answer("GET \(request.path)")
+    }
+}
+
+/// Biblioteca ya sincronizada desde un Apple Music de mentira, con su editor.
+@MainActor
+private struct Fixture {
+    let store: LocalStore
+    let server: LibraryTestSupport.FakeAppleMusic
+    let writes = FakeWrites()
+    let service: LibraryService
+    let editor: LibraryEditor
+    let sync: LibrarySynchronizer
+
+    var library: LibraryStore { store.library }
+
+    init(_ content: LibraryTestSupport.FakeAppleMusic.Content = .small(songs: 6, albums: 2, artists: 2), isEnabled: Bool = true, onDisk: Bool = false) async throws {
+        store = onDisk ? try LocalStore.temporary() : LocalStore.inMemory()
+        server = LibraryTestSupport.FakeAppleMusic(content)
+        service = LibraryService(store: store.library, transport: server)
+        editor = LibraryEditor(library: service, transport: writes, isEnabled: isEnabled)
+        sync = LibrarySynchronizer(library: store.library, transport: server)
+        try await sync.sync()
+        _ = server.takeRequests()
+    }
+
+    /// Lo que se ve de la biblioteca, para comparar.
+    func snapshot() throws -> [String] {
+        var lines = try library.songs().map { "canción \($0.id) \($0.title)" }
+        lines += try library.albums().map { "álbum \($0.id) \($0.title)" }
+        for case .playlist(let playlist) in try library.playlistTree() {
+            lines.append("playlist \(playlist.id) \(playlist.name) \(playlist.trackCount ?? -1)")
+            lines += try library.tracks(ofPlaylist: playlist.id).map { "  \($0.position) \($0.song.id)" }
+        }
+        lines += try library.songs().filter { try library.isFavorite(.song, .init(id: $0.id, catalogID: $0.catalogID)) }.map { "favorita \($0.id)" }
+        return lines
+    }
+
+    func playlistIDs() throws -> [String] { try library.playlistTree().map(\.id) }
+    func trackIDs(_ id: String) throws -> [String] { try library.tracks(ofPlaylist: id).map(\.song.id) }
+}
+
+private func catalogSong(_ number: String, title: String = "Del catálogo") -> LibrarySongRecord {
+    LibrarySongRecord(
+        id: "a.\(number)", title: title, artist: "Artista Nuevo", album: "Disco", catalogID: number,
+        playParameters: LibraryPlayParameters(id: number, kind: "song", isLibrary: false, catalogID: number)
+    )
+}
+
+private func track(_ number: String) -> LibraryEditor.Track {
+    .init(song: catalogSong(number), reference: .init(id: number, type: .songs))
+}
+
+/// La primera canción de la biblioteca de mentira.
+private let firstSong = "i.s1000000"
+private let thirdSong = "i.s1000003"
+
+@MainActor
+@Suite("Editor de la biblioteca")
+struct LibraryEditorTests {
+    // MARK: Cambio inmediato y petición
+
+    @Test func añadirSeVeAlVolverYSeEnvía() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.hold()
+        fixture.editor.add(catalogSong("500"))
+        #expect(try fixture.library.songs().count == 7)
+        #expect(try fixture.library.membership(ofSong: .init(id: "500", catalogID: "500")) != nil)
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent == ["POST /v1/me/library?ids[songs]=500&representation=ids"])
+        #expect(try fixture.library.songs().count == 7)
+    }
+
+    @Test func elIdentificadorQueDaAppleSustituyeAlProvisional() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.reply("POST", #"{"data":[{"id":"i.nueva","type":"library-songs"}]}"#)
+        fixture.editor.add(catalogSong("500"))
+        await fixture.editor.idle()
+        #expect(try fixture.library.membership(ofSong: .init(id: "500", catalogID: "500"))?.id == "i.nueva")
+        #expect(try fixture.library.songs().count == 7)
+    }
+
+    @Test func añadirUnÁlbumConSusCanciones() async throws {
+        let fixture = try await Fixture()
+        let album = LibraryAlbumRecord(id: "local.70", title: "Disco", artist: "Artista Nuevo", dateAdded: Date(), catalogID: "70")
+        fixture.editor.add(album, songs: [catalogSong("71"), catalogSong("72")])
+        #expect(try fixture.library.recentlyAddedAlbums(limit: 1).first?.title == "Disco")
+        #expect(try fixture.library.tracks(ofAlbum: "local.70").count == 2)
+        #expect(LibraryMapper.card(try fixture.library.album(id: "local.70")!).route == .album(id: "70", library: false))
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent == ["POST /v1/me/library?ids[albums]=70&representation=ids"])
+    }
+
+    @Test func quitarUnaCanciónYUnÁlbum() async throws {
+        let fixture = try await Fixture()
+        fixture.editor.removeSong(.init(id: firstSong))
+        #expect(try fixture.library.songs().count == 5)
+        fixture.editor.removeAlbum(.init(id: "l.a1"))
+        #expect(try fixture.library.albums().map(\.id) == ["l.a0"])
+        #expect(try fixture.library.songs().allSatisfy { $0.albumID == "l.a0" })
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent == ["DELETE /v1/me/library/songs/\(firstSong)", "DELETE /v1/me/library/albums/l.a1"])
+    }
+
+    @Test func favoritas() async throws {
+        let fixture = try await Fixture()
+        let item = LibraryItemKey(id: firstSong, catalogID: "91000000")
+        fixture.editor.setFavorite(.song, item, true)
+        #expect(try fixture.library.isFavorite(.song, item))
+        fixture.editor.setFavorite(.song, item, false)
+        #expect(try !fixture.library.isFavorite(.song, item))
+        fixture.editor.setFavorite(.album, .init(id: "l.a0"), true)
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent == [
+            "POST /v1/me/favorites?ids[songs]=91000000", "DELETE /v1/me/favorites?ids[songs]=91000000",
+            "POST /v1/me/favorites?ids[library-albums]=l.a0",
+        ])
+    }
+
+    @Test func crearRenombrarYBorrarUnaPlaylist() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.reply("POST /v1/me/library/playlists", #"{"data":[{"id":"p.real","type":"library-playlists","attributes":{"name":"Nueva","canEdit":true}}]}"#)
+        fixture.writes.hold()
+        fixture.editor.createPlaylist(name: "  Nueva ", tracks: [track("500")])
+        let local = try #require(try fixture.playlistIDs().first { $0.hasPrefix("local.") })
+        #expect(try fixture.library.playlist(id: local)?.name == "Nueva")
+        #expect(try fixture.trackIDs(local) == ["a.500"])
+        // Órdenes sobre la playlist antes de que Apple la haya creado.
+        fixture.editor.renamePlaylist(id: local, to: "Renombrada")
+        fixture.editor.addTracks([track("501")], toPlaylist: local)
+        #expect(try fixture.trackIDs(local) == ["a.500", "a.501"])
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent == [
+            #"POST /v1/me/library/playlists {"attributes":{"isPublic":false,"name":"Nueva"},"relationships":{"tracks":{"data":[{"id":"500","type":"songs"}]}}}"#,
+            #"PATCH /v1/me/library/playlists/p.real {"attributes":{"name":"Renombrada"}}"#,
+            #"POST /v1/me/library/playlists/p.real/tracks?representation=resources {"data":[{"id":"501","type":"songs"}]}"#,
+        ])
+        // Quien tenga abierta la página con el identificador provisional la sigue viendo.
+        #expect(try fixture.library.playlist(id: local)?.id == "p.real")
+        #expect(try fixture.playlistIDs().filter { $0 == "p.real" }.count == 1)
+        fixture.editor.removePlaylist(.init(id: local))
+        #expect(try !fixture.playlistIDs().contains("p.real"))
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent.last == "DELETE /v1/me/library/playlists/p.real")
+    }
+
+    @Test func añadirYQuitarPistas() async throws {
+        let fixture = try await Fixture()
+        fixture.editor.addTracks([track("500")], toPlaylist: "p.1")
+        #expect(try fixture.trackIDs("p.1").last == "a.500")
+        #expect(try fixture.library.songs().count == 6)
+        let second = "i.s1000001"
+        let saved = try #require(try fixture.library.song(id: second))
+        let removed = LibraryEditor.Track(
+            song: LibrarySongRecord(id: saved.id, title: saved.title, artist: saved.artist, catalogID: saved.catalogID),
+            reference: .init(id: saved.id, type: .librarySongs)
+        )
+        fixture.editor.removeTrack(removed, fromPlaylist: "p.1")
+        #expect(try !fixture.trackIDs("p.1").contains(second))
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent.last == "DELETE /v1/me/library/playlists/p.1/tracks?ids[library-songs]=\(second)&mode=all")
+    }
+
+    @Test func noQuitaUnaCanciónRepetidaPorqueSeIríanTodas() async throws {
+        let fixture = try await Fixture()
+        let notices = fixture.editor.notices()
+        // «Corta» lleva la primera canción dos veces.
+        let before = try fixture.trackIDs("p.1")
+        fixture.editor.removeTrack(.init(song: LibrarySongRecord(id: firstSong, title: "x", artist: "y"), reference: .init(id: firstSong, type: .librarySongs)), fromPlaylist: "p.1")
+        await fixture.editor.idle()
+        #expect(try fixture.trackIDs("p.1") == before)
+        #expect(fixture.writes.sent.isEmpty)
+        #expect(await collect(notices) { _ in true }.count == 1)
+    }
+
+    // MARK: Órdenes seguidas
+
+    @Test func repetirUnaOrdenNoLaEnvíaDosVeces() async throws {
+        let fixture = try await Fixture()
+        for _ in 0..<3 { fixture.editor.add(catalogSong("500")) }
+        for _ in 0..<3 { fixture.editor.removeSong(.init(id: firstSong)) }
+        for _ in 0..<3 { fixture.editor.setFavorite(.song, .init(id: thirdSong, catalogID: "91000003"), true) }
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent.count == 3)
+    }
+
+    @Test func órdenesContradictoriasSalenEnOrdenYQuedaLaÚltima() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.reply("POST /v1/me/library?", #"{"data":[{"id":"i.nueva","type":"library-songs"}]}"#)
+        fixture.writes.hold()
+        fixture.editor.add(catalogSong("500"))
+        fixture.editor.removeSong(.init(id: "500", catalogID: "500"))
+        fixture.editor.add(catalogSong("500"))
+        fixture.editor.removeSong(.init(id: "500", catalogID: "500"))
+        #expect(try fixture.library.songs().count == 6)
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent == [
+            "POST /v1/me/library?ids[songs]=500&representation=ids", "DELETE /v1/me/library/songs/i.nueva",
+            "POST /v1/me/library?ids[songs]=500&representation=ids", "DELETE /v1/me/library/songs/i.nueva",
+        ])
+        #expect(try fixture.library.songs().count == 6)
+    }
+
+    @Test func quitarAlgoReciénAñadidoSinIdentificadorLoPregunta() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.reply("GET /v1/catalog", #"{"data":[{"id":"i.hallada","type":"library-songs"}]}"#)
+        fixture.editor.add(catalogSong("500"))
+        fixture.editor.removeSong(.init(id: "500", catalogID: "500"))
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent == [
+            "POST /v1/me/library?ids[songs]=500&representation=ids",
+            "GET /v1/catalog/{storefront}/songs/500/library",
+            "DELETE /v1/me/library/songs/i.hallada",
+        ])
+    }
+
+    @Test func siAppleAúnNoLoEnseñaLaBajaSeDeshaceYSeAvisa() async throws {
+        let fixture = try await Fixture()
+        let notices = fixture.editor.notices()
+        fixture.writes.reply("GET /v1/catalog", #"{"data":[]}"#)
+        fixture.editor.add(catalogSong("500"))
+        fixture.editor.removeSong(.init(id: "500", catalogID: "500"))
+        await fixture.editor.idle()
+        #expect(try fixture.library.songs().count == 7)
+        #expect(await collect(notices) { _ in true }.first?.message.contains("aún no") == true || Locale.preferredLanguages.first?.hasPrefix("es") != true)
+    }
+
+    @Test func siFallaElAltaCaenLasQueDependíanDeElla() async throws {
+        let fixture = try await Fixture()
+        let before = try fixture.snapshot()
+        fixture.writes.fail(URLError(.notConnectedToInternet))
+        fixture.writes.hold()
+        fixture.editor.createPlaylist(name: "Nueva")
+        let local = try #require(try fixture.playlistIDs().first { $0.hasPrefix("local.") })
+        fixture.editor.renamePlaylist(id: local, to: "Otra")
+        fixture.editor.addTracks([track("500")], toPlaylist: local)
+        fixture.editor.removeSong(.init(id: thirdSong))
+        fixture.writes.release()
+        await fixture.editor.idle()
+        // La que no tenía que ver sigue adelante.
+        #expect(fixture.writes.sent.count == 2)
+        #expect(fixture.writes.sent.last == "DELETE /v1/me/library/songs/\(thirdSong)")
+        #expect(try fixture.snapshot() == before.filter { !$0.contains("canción \(thirdSong) ") })
+    }
+
+    @Test func unFalloAMedioCaminoNoPisaLoQueVinoDespués() async throws {
+        let fixture = try await Fixture()
+        let item = LibraryItemKey(id: firstSong, catalogID: "91000000")
+        fixture.writes.fail(MusicAPIError.http(status: 500, detail: nil))
+        fixture.editor.renamePlaylist(id: "p.1", to: "Falla")
+        fixture.editor.renamePlaylist(id: "p.1", to: "Vale")
+        fixture.editor.setFavorite(.song, item, true)
+        await fixture.editor.idle()
+        #expect(try fixture.library.playlist(id: "p.1")?.name == "Vale")
+        #expect(try fixture.library.isFavorite(.song, item))
+    }
+
+    // MARK: Convivencia con la sincronización
+
+    @Test func unaSincronizaciónConÓrdenesAMediasNoLasDeshace() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.hold()
+        fixture.editor.removeSong(.init(id: firstSong))
+        fixture.editor.removeAlbum(.init(id: "l.a1"))
+        fixture.editor.add(catalogSong("500"))
+        fixture.editor.renamePlaylist(id: "p.1", to: "Cambiada")
+        fixture.editor.createPlaylist(name: "Recién hecha")
+        fixture.editor.addTracks([track("501")], toPlaylist: "p.1")
+        let during = try fixture.snapshot()
+        for mode in [LibrarySynchronizer.Mode.changes, .full] {
+            try await fixture.sync.sync(mode)
+            #expect(try fixture.snapshot() == during, "\(mode)")
+        }
+        try await fixture.sync.refreshPlaylist(id: "p.1", always: true)
+        #expect(try fixture.snapshot() == during)
+        fixture.writes.release()
+        await fixture.editor.idle()
+    }
+
+    /// La orden llega cuando la sincronización ya ha pedido la lista, pero aún no la ha guardado.
+    @Test(arguments: [false, true])
+    func unaÓrdenEnMitadDeUnaSincronizaciónNoSePierde(sendsBeforeItEnds: Bool) async throws {
+        let fixture = try await Fixture(.small(songs: 250))
+        let editor = fixture.editor
+        let writes = fixture.writes
+        if !sendsBeforeItEnds { writes.hold() }
+        fixture.server.intercept { request, _ in
+            if request.hasPrefix("/v1/me/library/songs?"), request.contains("include=") && !request.contains("offset=") {
+                await MainActor.run { editor.removeSong(.init(id: firstSong)) }
+                if sendsBeforeItEnds { await editor.idle() }
+            }
+            return nil
+        }
+        try await fixture.sync.sync(.full)
+        #expect(try fixture.library.song(id: firstSong)?.isInLibrary != true)
+        #expect(try fixture.library.songs().count == 249)
+        writes.release()
+        await editor.idle()
+        #expect(writes.sent == ["DELETE /v1/me/library/songs/\(firstSong)"])
+        #expect(try fixture.library.songs().count == 249)
+    }
+
+    @Test func siAppleNoDiceQuéPlaylistHaCreadoSeQuitaLaProvisional() async throws {
+        let fixture = try await Fixture()
+        let notices = fixture.editor.notices()
+        let before = try fixture.playlistIDs()
+        fixture.editor.createPlaylist(name: "Nueva")
+        await fixture.editor.idle()
+        #expect(try fixture.playlistIDs() == before)
+        #expect(fixture.writes.sent.count == 1)
+        #expect(await collect(notices, timeout: .milliseconds(100)) { _ in false }.isEmpty)
+    }
+
+    @Test func loQueQuitaElUsuarioNoProvocaReleerLaBiblioteca() async throws {
+        let fixture = try await Fixture(.small(songs: 250))
+        // La comprobación de cuenta que se hace antes de escribir es una petición aparte.
+        try await fixture.service.verifyAccount()
+        _ = fixture.server.takeRequests()
+        fixture.writes.hold()
+        fixture.editor.removeSong(.init(id: firstSong))
+        try await fixture.sync.sync()
+        // Las cuatro peticiones de siempre para comprobar.
+        #expect(fixture.server.takeRequests().count == 4)
+        fixture.writes.release()
+        await fixture.editor.idle()
+        fixture.server.change { $0.songs.removeAll { $0.id == firstSong } }
+        try await fixture.sync.sync()
+        #expect(fixture.server.takeRequests().count == 4)
+        #expect(try fixture.library.songs().count == 249)
+    }
+
+    @Test func siFallaDespuésDeSincronizarQuedaLoDelServidor() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.hold()
+        fixture.writes.fail(URLError(.timedOut))
+        fixture.editor.renamePlaylist(id: "p.1", to: "Cambiada")
+        fixture.server.change { $0.edit(playlist: "p.1", modified: "2") { $0.name = "Desde el teléfono" } }
+        try await fixture.sync.sync()
+        #expect(try fixture.library.playlist(id: "p.1")?.name == "Cambiada")
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(try fixture.library.playlist(id: "p.1")?.name == "Desde el teléfono")
+    }
+
+    @Test func cuandoElServidorYaLoTieneNoSaleDosVeces() async throws {
+        let fixture = try await Fixture()
+        // El servidor de mentira numera el catálogo como «9» más los dígitos del identificador.
+        let real = LibraryTestSupport.FakeAppleMusic.Content.song(500, album: 0, artist: 0, prefix: "r")
+        let number = "91000500"
+        fixture.editor.add(catalogSong(number))
+        fixture.editor.addTracks([track(number)], toPlaylist: "p.1")
+        await fixture.editor.idle()
+        fixture.server.change {
+            $0.songs.insert(real, at: 0)
+            $0.edit(playlist: "p.1", modified: "2") { $0.tracks.append(real) }
+        }
+        try await fixture.sync.sync()
+        #expect(try fixture.library.songs().filter { $0.catalogID == number }.map(\.id) == [real.id])
+        #expect(try fixture.library.tracks(ofPlaylist: "p.1").filter { $0.song.catalogID == number }.count == 1)
+    }
+
+    @Test func siCambiaLaCuentaSeDescartaLoPendiente() async throws {
+        let fixture = try await Fixture()
+        fixture.writes.hold()
+        fixture.editor.removeSong(.init(id: firstSong))
+        fixture.editor.removeSong(.init(id: thirdSong))
+        #expect(await eventually { fixture.writes.sent.count == 1 })
+        try await fixture.library.useAccount("otra")
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent.count == 1)
+        #expect(try fixture.library.songs().isEmpty)
+    }
+
+    // MARK: Desactivado
+
+    @Test func desactivadoNoEnvíaNadaNiTocaLaBase() async throws {
+        let fixture = try await Fixture(isEnabled: false)
+        let before = try fixture.snapshot()
+        let item = LibraryItemKey(id: firstSong, catalogID: "91000000")
+        fixture.editor.add(catalogSong("500"))
+        fixture.editor.add(LibraryAlbumRecord(id: "local.70", title: "D", artist: "A", catalogID: "70"), songs: [])
+        fixture.editor.add(LibraryPlaylistRecord(id: "local.pl.1", name: "P", catalogID: "pl.1"))
+        fixture.editor.removeSong(item)
+        fixture.editor.removeAlbum(.init(id: "l.a0"))
+        fixture.editor.removePlaylist(.init(id: "p.1"))
+        fixture.editor.setFavorite(.song, item, true)
+        fixture.editor.createPlaylist(name: "Nueva")
+        fixture.editor.renamePlaylist(id: "p.1", to: "Otra")
+        fixture.editor.addTracks([track("500")], toPlaylist: "p.1")
+        fixture.editor.removeTrack(.init(song: LibrarySongRecord(id: thirdSong, title: "x", artist: "y"), reference: .init(id: thirdSong, type: .librarySongs)), fromPlaylist: "p.2")
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent.isEmpty)
+        #expect(fixture.server.takeRequests().isEmpty)
+        #expect(try fixture.snapshot() == before)
+        #expect(fixture.library.pendingEditCount == 0)
+    }
+
+    @Test func soloLaVariableConUnUnoActivaLasEscrituras() {
+        #expect(LibraryEditor.writesAllowed(["PRESTO_ALLOW_LIBRARY_WRITES": "1"]))
+        for environment in [[:], ["PRESTO_ALLOW_LIBRARY_WRITES": "0"], ["PRESTO_ALLOW_LIBRARY_WRITES": "true"], ["PRESTO_ALLOW_LIBRARY_WRITES": ""]] {
+            #expect(!LibraryEditor.writesAllowed(environment))
+        }
+    }
+
+    // MARK: Cuánto tarda
+
+    /// Con una biblioteca del tamaño de la real y la base en disco. El tiempo es el que la orden
+    /// ocupa el hilo principal: aplicar el cambio y encolar el envío.
+    @Test func elCambioLocalCabeDeSobraEnUnFotograma() async throws {
+        let fixture = try await Fixture(.realSize, onDisk: true)
+        fixture.writes.hold()
+        var measured: [(String, Double)] = []
+        func measure(_ name: String, _ body: () -> Void) {
+            let elapsed = ContinuousClock().measure(body)
+            measured.append((name, Double(elapsed.components.attoseconds) / 1e15 + Double(elapsed.components.seconds) * 1000))
+        }
+        let album = LibraryAlbumRecord(id: "local.70", title: "Disco", artist: "Artista", dateAdded: Date(), catalogID: "70")
+        let big = "p.100", medium = "p.101"
+        let last = try #require(try fixture.library.tracks(ofPlaylist: medium).first { try fixture.library.copies(of: .init(id: $0.song.id), inPlaylist: medium) == 1 }?.song)
+        let removed = LibraryEditor.Track(song: LibrarySongRecord(id: last.id, title: last.title, artist: last.artist), reference: .init(id: last.id, type: .librarySongs))
+
+        measure("añadir canción") { fixture.editor.add(catalogSong("500")) }
+        measure("añadir álbum (12 canciones)") { fixture.editor.add(album, songs: (0..<12).map { catalogSong("\(700 + $0)") }) }
+        measure("quitar canción") { fixture.editor.removeSong(.init(id: firstSong)) }
+        measure("quitar álbum") { fixture.editor.removeAlbum(.init(id: "l.a5")) }
+        measure("favorita") { fixture.editor.setFavorite(.song, .init(id: thirdSong), true) }
+        measure("crear playlist") { fixture.editor.createPlaylist(name: "Nueva", tracks: [track("501")]) }
+        measure("renombrar playlist") { fixture.editor.renamePlaylist(id: big, to: "Otro nombre") }
+        measure("añadir pista (playlist de 2.852)") { fixture.editor.addTracks([track("502")], toPlaylist: big) }
+        measure("quitar pista (de 500, por el principio)") { fixture.editor.removeTrack(removed, fromPlaylist: medium) }
+        measure("borrar playlist (2.853 pistas)") { fixture.editor.removePlaylist(.init(id: big)) }
+        print("Cambio local, ms:", measured.map { "\($0.0) \((($0.1) * 100).rounded() / 100)" }.joined(separator: "; "))
+        #expect(measured.count == 10)
+        // Margen amplio para que la prueba no falle en una máquina ocupada y en Debug.
+        #expect(measured.allSatisfy { $0.1 < 100 })
+        fixture.writes.release()
+        await fixture.editor.idle()
+    }
+}

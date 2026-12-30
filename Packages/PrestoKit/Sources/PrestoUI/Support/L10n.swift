@@ -49,6 +49,13 @@ enum L10n: String, CaseIterable {
     case clearQueue = "queue.clear"
     case removeFromQueue = "queue.remove"
 
+    case lyricsUnavailable = "lyrics.unavailable"
+    case lyricsFailed = "lyrics.failed"
+    /// Lleva los nombres de quienes la escribieron.
+    case writtenBy = "lyrics.writtenBy"
+    case fullScreenLyrics = "lyrics.fullScreen"
+    case closeFullScreen = "lyrics.closeFullScreen"
+
     case loading = "status.loading"
     case loadFailed = "status.loadFailed"
     case showingSaved = "status.showingSaved"
@@ -57,6 +64,24 @@ enum L10n: String, CaseIterable {
     case playing = "status.playing"
     case paused = "status.paused"
     case live = "status.live"
+
+    case addToLibrary = "menu.addToLibrary"
+    case removeFromLibrary = "menu.removeFromLibrary"
+    case favorite = "menu.favorite"
+    case addToPlaylist = "menu.addToPlaylist"
+    case newPlaylist = "menu.newPlaylist"
+    case removeFromPlaylist = "menu.removeFromPlaylist"
+    case renamePlaylist = "menu.renamePlaylist"
+    case deletePlaylist = "menu.deletePlaylist"
+    case playlistName = "dialog.playlistName"
+    case newPlaylistTitle = "dialog.newPlaylist"
+    case renameTitle = "dialog.rename.title"
+    case create = "dialog.create"
+    case rename = "dialog.rename"
+    case delete = "dialog.delete"
+    case cancel = "dialog.cancel"
+    case confirmRemove = "dialog.confirmRemove"
+    case confirmDeletePlaylist = "dialog.confirmDeletePlaylist"
 
     case debugPanel = "debug.panel"
     case debugApp = "debug.app"

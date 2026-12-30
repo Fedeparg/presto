@@ -49,7 +49,11 @@ package struct LibraryPlaylistSyncState: Sendable, Equatable {
 
 extension LibraryStore {
     package func syncState(_ kind: LibraryKind) throws -> LibrarySyncState {
-        try connection.read { try LibraryTransaction($0).syncState(kind) }
+        var state = try connection.read { try LibraryTransaction($0).syncState(kind) }
+        // Lo que el usuario ha añadido o quitado y aún no consta en Apple no cuenta: si no, parecería
+        // que la lista no cuadra y se releería entera.
+        state.storedCount -= edits.journal.withLock { $0.surplus(kind) }
+        return state
     }
 
     /// Si la lectura inicial de todos estos tipos terminó: mientras no, las listas están a medias.

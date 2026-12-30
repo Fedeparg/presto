@@ -1,0 +1,17 @@
+{
+ "data": [
+  {
+   "id": "1780408729",
+   "type": "lyrics",
+   "attributes": {
+    "playParams": {
+     "catalogId": "1780408729",
+     "displayType": 2,
+     "id": "AP_1762656732",
+     "kind": "lyric"
+    },
+    "ttml": "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:itunes=\"http://music.apple.com/lyric-ttml-internal\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\" itunes:timing=\"Line\" xml:lang=\"en\"><head><metadata><ttm:agent type=\"person\" xml:id=\"v1\"/><ttm:agent type=\"person\" xml:id=\"v2\"/><ttm:agent type=\"group\" xml:id=\"v1000\"/><iTunesMetadata xmlns=\"http://music.apple.com/lyric-ttml-internal\" leadingSilence=\"0.160\"><translations/><songwriters><songwriter>Autor</songwriter><songwriter>Autor</songwriter><songwriter>Autor</songwriter><songwriter>Autor</songwriter><songwriter>Autor</songwriter></songwriters></iTunesMetadata></metadata></head><body dur=\"4:11.668\" ttm:agent=\"v2\"><div begin=\"3.432\" end=\"6.045\" itunes:songPart=\"Intro\"><p begin=\"3.432\" end=\"6.045\" itunes:key=\"L1\" ttm:agent=\"v2\">uno, dos</p></div><div begin=\"9.147\" end=\"29.233\" itunes:songPart=\"Verse\"><p begin=\"9.147\" end=\"15.034\" itunes:key=\"L2\" ttm:agent=\"v2\">tres, cuatro cinco seis siete ocho nueve diez</p><p begin=\"15.872\" end=\"19.844\" itunes:key=\"L3\" ttm:agent=\"v2\">uno dos tres cuatro cinco seis siete ocho</p><p begin=\"20.489\" end=\"24.257\" itunes:key=\"L4\" ttm:agent=\"v2\">nueve diez uno dos tres cuatro cinco seis</p></div><div begin=\"1:25.193\" end=\"1:46.082\" itunes:songPart=\"Verse\" ttm:agent=\"v1\"><p begin=\"1:25.193\" end=\"1:32.431\" itunes:key=\"L19\" ttm:agent=\"v1\">siete, ocho, nueve diez uno dos tres cuatro cinco</p><p begin=\"1:37.994\" end=\"1:41.240\" itunes:key=\"L21\" ttm:agent=\"v1000\">'seis siete ocho nueve diez uno dos tres cuatro</p></div></body></tt>"
+   }
+  }
+ ]
+}

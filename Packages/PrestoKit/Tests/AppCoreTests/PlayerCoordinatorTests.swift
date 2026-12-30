@@ -624,3 +624,21 @@ struct PlayerCoordinatorPreparationTests {
         #expect(box.created == 0)
     }
 }
+
+/// La conexión de la letra con el reproductor: aparte, para no tocar las pruebas de arriba.
+extension PlayerCoordinatorTests {
+    @Test("Sin servicio de letra el botón queda desactivado; con él, hay abrir y cerrar")
+    func lyricsActions() {
+        play("A", in: "AB")
+        #expect(bar.actions.showLyrics == nil && bar.actions.hideLyrics == nil)
+
+        let other = Box()
+        let connected = Self.makeCoordinator(backend: FakeBackend(), store: store, box: other)
+        let server = StubServer { _, _ in .offline }
+        let access = APIAccess(state: store.state) { makeClient(server, context: $0) }
+        connected.lyrics = LyricsService(bar: connected.bar, repository: LyricsRepository(access: access, cache: store.responses))
+        connected.play(TrackRow(id: "A", title: "A", artist: "a"), in: nil, routeName: "album")
+        #expect(connected.bar.actions.showLyrics != nil && connected.bar.actions.hideLyrics != nil)
+        #expect(server.received.isEmpty)
+    }
+}

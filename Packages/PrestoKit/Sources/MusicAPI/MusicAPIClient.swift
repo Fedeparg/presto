@@ -57,10 +57,13 @@ public final class MusicAPIClient: Sendable {
     private let baseURL: String
     private let retryPolicy: RetryPolicy
     private let storefrontCache: StorefrontCache
+    /// Sin esto, `send(_:)` no envía nada.
+    public let allowsWrites: Bool
 
     /// - Parameters:
     ///   - storefront: Tienda ya conocida, p. ej. la de la última vez. Evita una petición al arrancar.
     ///   - language: Idioma de los textos, p. ej. `es-ES`. Sin él, Apple usa el de la tienda.
+    ///   - allowsWrites: permite las peticiones que cambian la cuenta. Apagado por defecto.
     public init(
         developerTokens: any DeveloperTokenProviding,
         userTokens: (any UserTokenProviding)?,
@@ -68,8 +71,10 @@ public final class MusicAPIClient: Sendable {
         language: String? = nil,
         session: URLSession = MusicAPIClient.defaultSession,
         baseURL: URL = MusicAPIClient.defaultBaseURL,
-        retryPolicy: RetryPolicy = RetryPolicy()
+        retryPolicy: RetryPolicy = RetryPolicy(),
+        allowsWrites: Bool = false
     ) {
+        self.allowsWrites = allowsWrites
         self.developerTokens = developerTokens
         self.userTokens = userTokens
         self.language = language
@@ -121,10 +126,28 @@ public final class MusicAPIClient: Sendable {
         return .modified(data, etag: response.value(forHTTPHeaderField: "ETag"))
     }
 
+    /// Envía una petición que cambia la cuenta y devuelve el cuerpo de la respuesta, que puede venir
+    /// vacío. Lanza `LibraryWritesDisabled` sin tocar la red si no se permiten las escrituras.
+    ///
+    /// Solo se repite cuando se sabe que Apple no la ha aplicado (token rechazado o 429). Ante un
+    /// 5xx o una conexión cortada no se insiste: se podría crear o añadir algo dos veces.
+    @concurrent
+    @discardableResult
+    public func send<Response>(_ request: APIWriteRequest<Response>) async throws -> Data {
+        guard allowsWrites else { throw LibraryWritesDisabled() }
+        return try await load(request.target.resolved(storefront: nil, language: language), write: request, etag: nil).0
+    }
+
     /// Envía la petición y se ocupa de tokens y reintentos. Solo devuelve un 304 si se envió `etag`.
     private func load<Response>(_ request: APIRequest<Response>, etag: String?) async throws -> (Data, HTTPURLResponse) {
-        let request = try await resolve(request)
+        try await load(try await resolve(request), write: APIWriteRequest<NoContent>?.none, etag: etag)
+    }
+
+    private func load<Response, Written>(
+        _ request: APIRequest<Response>, write: APIWriteRequest<Written>?, etag: String?
+    ) async throws -> (Data, HTTPURLResponse) {
         guard let url = URL(string: baseURL + request.cacheKey) else { throw MusicAPIError.invalidRequest(request.path) }
+        let transientRetries = write == nil ? retryPolicy.transientRetries : 0
 
         // Cada token se renueva como mucho una vez por petición.
         var rejectedDeveloperToken: String?
@@ -139,6 +162,13 @@ public final class MusicAPIClient: Sendable {
             let developerToken = try await developerToken(replacing: rejectedDeveloperToken)
             rejectedDeveloperToken = nil
             var urlRequest = URLRequest(url: url)
+            if let write {
+                urlRequest.httpMethod = write.method.rawValue
+                if let body = write.body {
+                    urlRequest.httpBody = body
+                    urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                }
+            }
             urlRequest.setValue("Bearer \(developerToken)", forHTTPHeaderField: "Authorization")
             urlRequest.setValue("https://music.apple.com", forHTTPHeaderField: "Origin")
             if let etag { urlRequest.setValue(etag, forHTTPHeaderField: "If-None-Match") }
@@ -151,7 +181,7 @@ public final class MusicAPIClient: Sendable {
             let data: Data, response: HTTPURLResponse
             do {
                 (data, response) = try await send(urlRequest, path: request.path)
-            } catch MusicAPIError.transport(let error) where error.code == .networkConnectionLost && transientAttempts < retryPolicy.transientRetries {
+            } catch MusicAPIError.transport(let error) where error.code == .networkConnectionLost && transientAttempts < transientRetries {
                 try await Task.sleep(for: .seconds(retryPolicy.delay(attempt: transientAttempts)))
                 transientAttempts += 1
                 continue
@@ -180,7 +210,7 @@ public final class MusicAPIClient: Sendable {
                 }
                 rateLimitAttempts += 1
                 try await Task.sleep(for: .seconds(delay))
-            case 500..<600 where transientAttempts < retryPolicy.transientRetries:
+            case 500..<600 where transientAttempts < transientRetries:
                 try await Task.sleep(for: .seconds(retryPolicy.delay(attempt: transientAttempts)))
                 transientAttempts += 1
             default:

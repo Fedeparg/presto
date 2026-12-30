@@ -12,10 +12,11 @@ import SwiftUI
 /// - `PRESTO_SNAPSHOT_SIZE`: tamaño de la ventana en puntos, p. ej. `1326x826`.
 /// - `PRESTO_FLAT_GLASS`: `1` para pintar el cristal liso, si la pantalla está bloqueada.
 /// - `PRESTO_DEBUG_PANEL`: `1` para abrir el panel de rendimiento.
-/// - `PRESTO_PLAYER_PANEL`: `queue` para abrir el panel de la cola; `volume`, el deslizador de volumen.
+/// - `PRESTO_PLAYER_PANEL`: `queue` para abrir el panel de la cola; `lyrics`, el de la
+///   letra; `lyrics-full`, la letra a pantalla completa; `volume`, el deslizador de volumen.
 public struct SnapshotRequest: Sendable {
     public enum Phase: String, Sendable { case skeleton, content }
-    public enum PlayerPanel: String, Sendable { case queue, volume }
+    public enum PlayerPanel: String, Sendable { case queue, volume, lyrics, lyricsFullScreen = "lyrics-full" }
 
     public var file: URL
     public var route: Route?
@@ -74,6 +75,8 @@ public enum WindowSnapshot {
             switch request.playerPanel {
             case .queue: UIAutomation.toggleQueue()
             case .volume: UIAutomation.toggleVolume()
+            case .lyrics: UIAutomation.toggleLyrics()
+            case .lyricsFullScreen: UIAutomation.toggleLyricsFullScreen()
             case nil: break
             }
             // Las carátulas del panel también tienen que llegar.

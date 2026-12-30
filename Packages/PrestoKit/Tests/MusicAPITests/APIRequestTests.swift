@@ -68,4 +68,13 @@ import Testing
         #expect(APIRequest.librarySearch(term: "a", types: [.librarySongs], limit: 5).cacheKey == "/v1/me/library/search?limit=5&term=a&types=library-songs")
         #expect(APIRequest.catalogStation(id: "a/b").cacheKey == "/v1/catalog/{storefront}/stations/a%2Fb")
     }
+
+    /// Sin el token de usuario la letra da 404, como una canción sin letra. Así llegó a la
+    /// primera prueba contra la API de verdad: todas las canciones «sin letra».
+    @Test func laLetraNecesitaElTokenDeUsuario() {
+        #expect(APIRequest.syllableLyrics(songID: "1").requiresUserToken)
+        #expect(APIRequest.lyrics(songID: "1").requiresUserToken)
+        #expect(APIRequest.syllableLyrics(songID: "1").resolved(storefront: "es", language: "es-ES").requiresUserToken)
+        #expect(APIRequest.librarySongCatalog(id: "i.x").requiresUserToken)
+    }
 }

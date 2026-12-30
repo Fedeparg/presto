@@ -53,7 +53,14 @@ public struct APIRequest<Response: Decodable & Sendable>: Hashable, Sendable {
 
     /// Las rutas `/v1/me/` necesitan el token de usuario además del de la app. También la emisora
     /// personal, que está en una ruta de catálogo pero depende de quién la pida.
-    public var requiresUserToken: Bool { path.hasPrefix("/v1/me/") || self["filter[identity]"] == "personal" }
+    public var requiresUserToken: Bool {
+        path.hasPrefix("/v1/me/") || self["filter[identity]"] == "personal"
+            // La relación con la biblioteca de un recurso del catálogo.
+            || (path.hasPrefix("/v1/catalog/") && path.hasSuffix("/library"))
+            // La letra va con la suscripción: sin el token de usuario Apple responde 404, igual
+            // que si la canción no tuviera letra (comprobado con canciones que sí la tienen).
+            || (path.hasPrefix("/v1/catalog/") && (path.hasSuffix("/lyrics") || path.hasSuffix("/syllable-lyrics")))
+    }
 
     /// Indica si falta por rellenar la tienda.
     public var needsStorefront: Bool { path.contains(APIPath.storefrontPlaceholder) }

@@ -36,6 +36,9 @@ final class StubServer: Sendable {
     }
 
     var received: [URL] { requests.withLock { $0 } }
+    /// Método de cada petición recibida.
+    var methods: [String] { verbs.withLock { $0 } }
+    fileprivate let verbs = Mutex<[String]>([])
     func count(path: String) -> Int { received.count { $0.path == path } }
 
     fileprivate func reply(to url: URL) -> Reply {
@@ -62,6 +65,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
             return
         }
+        server.verbs.withLock { $0.append(request.httpMethod ?? "GET") }
         let reply = server.reply(to: url)
         if reply.delay > 0 {
             DispatchQueue.global().asyncAfter(deadline: .now() + reply.delay) { [self] in finish(reply) }

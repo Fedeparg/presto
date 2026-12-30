@@ -92,11 +92,15 @@ public struct PlayerBarActions {
     public var moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)?
     /// Vacía «a continuación». Lo que suena sigue sonando.
     public var clearUpcoming: Action?
+    /// La letra está a la vista: hay que poner en `PlayerBarModel.lyrics` la de lo que suena.
+    /// Se llama al abrirla y en cada cambio de canción mientras siga abierta.
     public var showLyrics: Action?
+    /// La letra se ha cerrado.
+    public var hideLyrics: Action?
     public var showOutput: Action?
     public var showMore: Action?
 
-    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, showLyrics: Action? = nil, showOutput: Action? = nil, showMore: Action? = nil) {
+    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, showLyrics: Action? = nil, hideLyrics: Action? = nil, showOutput: Action? = nil, showMore: Action? = nil) {
         self.togglePlayPause = togglePlayPause
         self.next = next
         self.previous = previous
@@ -109,6 +113,7 @@ public struct PlayerBarActions {
         self.moveEntry = moveEntry
         self.clearUpcoming = clearUpcoming
         self.showLyrics = showLyrics
+        self.hideLyrics = hideLyrics
         self.showOutput = showOutput
         self.showMore = showMore
     }
@@ -127,6 +132,8 @@ public final class PlayerBarModel {
     public var queue: PlaybackQueue
     /// Volumen de 0 a 1. `nil` si no se puede controlar: el control no se muestra.
     public var volume: Double?
+    /// La letra. Solo la observa su vista, mientras está abierta.
+    public let lyrics = LyricsModel()
     public var actions: PlayerBarActions
 
     /// Lo que necesitan saber el menú y la ventana. Solo cambia cuando cambia de verdad,
@@ -154,6 +161,7 @@ public final class PlayerBarModel {
         let updated = nowPlaying.map { Summary(hasContent: true, isPlaying: $0.isPlaying, isLive: $0.isLive) } ?? Summary()
         if updated != summary { summary = updated }
         marks.update(ids: nowPlaying?.trackIDs ?? [], mark: nowPlaying.map(TrackMark.init))
+        if lyrics.isPresented, nowPlaying?.id != old?.id || nowPlaying?.trackIDs != old?.trackIDs { actions.showLyrics?() }
         if let nowPlaying, nowPlaying.id != old?.id {
             let paint = Metrics.begin("player.paint")
             AfterCommit.run { paint.end() }
@@ -173,6 +181,18 @@ extension PlayerBarModel {
     func togglePlayPause() { if canTogglePlayPause { actions.togglePlayPause?() } }
     func next() { if canGoNext { actions.next?() } }
     func previous() { if canGoPrevious { actions.previous?() } }
+
+    /// Abre o cierra la letra: con ella cerrada no se pide ni se guarda nada.
+    func setLyricsPresented(_ isPresented: Bool) {
+        guard isPresented != lyrics.isPresented else { return }
+        lyrics.isPresented = isPresented
+        if isPresented {
+            actions.showLyrics?()
+        } else {
+            actions.hideLyrics?()
+            lyrics.clear()
+        }
+    }
 
     func seek(to fraction: Double) {
         guard let seek = actions.seek, var now = nowPlaying, let duration = now.clock.duration else { return }

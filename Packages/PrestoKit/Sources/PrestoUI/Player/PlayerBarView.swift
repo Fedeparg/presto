@@ -18,7 +18,7 @@ struct PlayerBarOverlay: View {
                 .frame(maxWidth: Self.maximumWidth)
                 .padding(.horizontal, 24)
                 .padding(.bottom, Self.bottomMargin)
-                .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: root.isQueueVisible))
+                .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: root.isQueueVisible || root.isLyricsVisible))
         }
     }
 
@@ -82,17 +82,19 @@ struct PlayerButton: View {
     }
 }
 
-private struct TransportControls: View {
+struct TransportControls: View {
     let player: PlayerBarModel
     let isPlaying: Bool
     let isLive: Bool
     let isShuffled: Bool
     let repeatMode: NowPlaying.RepeatMode
+    /// Repartidos a lo ancho, como en la pantalla completa.
+    var spread = false
 
     var body: some View {
         let _ = BodyCount.add("TransportControls")
         let actions = player.actions
-        HStack(spacing: 4) {
+        HStack(spacing: spread ? 36 : 4) {
             PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, action: isLive ? nil : actions.toggleShuffle)
             PlayerButton(label: .previous, symbol: "backward.fill", size: 16, action: player.canGoPrevious ? player.previous : nil)
             PlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
@@ -110,7 +112,7 @@ private struct PanelControls: View {
         let _ = BodyCount.add("PanelControls")
         let actions = player.actions
         HStack(spacing: 6) {
-            PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, action: actions.showLyrics)
+            PlayerButton(label: .lyrics, symbol: "quote.bubble", size: 15, isOn: root.isLyricsVisible, action: actions.showLyrics == nil ? nil : root.toggleLyrics)
             PlayerButton(label: .queue, symbol: "list.bullet", size: 15, isOn: root.isQueueVisible, action: root.toggleQueue)
             PlayerButton(label: .output, symbol: "airplay.audio", size: 15, action: actions.showOutput)
             VolumeControl(player: player, root: root)
@@ -140,6 +142,7 @@ private struct PlayingSong: View {
         HStack(spacing: 8) {
             ArtworkView(artwork, side: 34, cornerRadius: 4)
                 .overlay { if isLoading { LoadingVeil() } }
+                .onTapGesture { if player.actions.showLyrics != nil { root.toggleLyricsFullScreen() } }
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: title).font(.system(size: 12, weight: .semibold))
                 if clock.duration != nil, dragged != nil || isHoveringLine {
@@ -157,7 +160,7 @@ private struct PlayingSong: View {
         .frame(maxHeight: .infinity)
         .overlay(alignment: .bottom) {
             if !isLive {
-                PlaybackLine(clock: clock, dragged: dragged, isThick: canSeek && (isHoveringLine || dragged != nil), isVisible: root.isWindowVisible)
+                PlaybackLine(clock: clock, dragged: dragged, isThick: canSeek && (isHoveringLine || dragged != nil), isVisible: root.isWindowVisible && !root.isLyricsFullScreen)
                     .overlay { if canSeek { scrubber } }
                     .onHover { isHoveringLine = $0 }
                     .accessibilityElement()
@@ -219,7 +222,7 @@ private struct LiveBadge: View {
 }
 
 /// Tiempo transcurrido y restante. Se repinta una vez por segundo.
-private struct PlaybackTimes: View {
+struct PlaybackTimes: View {
     let clock: PlaybackClock
     let dragged: Double?
     let isVisible: Bool
@@ -243,7 +246,7 @@ private struct PlaybackTimes: View {
 
 /// Línea de progreso. Es lo único de la barra que se repinta mientras suena, dos veces por
 /// segundo: en cada una avanza menos de dos píxeles.
-private struct PlaybackLine: View {
+struct PlaybackLine: View {
     let clock: PlaybackClock
     let dragged: Double?
     let isThick: Bool
