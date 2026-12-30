@@ -91,6 +91,11 @@ struct LibraryWriteTests {
             body: #"{"data":[{"id":"11","type":"songs"},{"id":"i.v","type":"library-music-videos"}]}"#
         )
         try await expectSent(
+            .replaceTracks(ofPlaylist: "p.c", [.init(id: "i.b", type: .librarySongs), .init(id: "i.a", type: .librarySongs)]),
+            "PUT", "/v1/me/library/playlists/p.c/tracks",
+            body: #"{"data":[{"id":"i.b","type":"library-songs"},{"id":"i.a","type":"library-songs"}]}"#
+        )
+        try await expectSent(
             .removeTrack(fromPlaylist: "p.c", .init(id: "i.a", type: .librarySongs)),
             "DELETE", "/v1/me/library/playlists/p.c/tracks", ["ids[library-songs]": "i.a", "mode": "all"]
         )

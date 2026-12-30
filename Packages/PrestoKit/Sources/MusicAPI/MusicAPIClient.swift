@@ -180,7 +180,8 @@ public final class MusicAPIClient: Sendable {
 
             let data: Data, response: HTTPURLResponse
             do {
-                (data, response) = try await send(urlRequest, path: request.path)
+                // Las escrituras se apuntan con su método: en las medidas se distinguen de las lecturas.
+                (data, response) = try await send(urlRequest, path: (write.map { $0.method.rawValue + " " } ?? "") + request.path)
             } catch MusicAPIError.transport(let error) where error.code == .networkConnectionLost && transientAttempts < transientRetries {
                 try await Task.sleep(for: .seconds(retryPolicy.delay(attempt: transientAttempts)))
                 transientAttempts += 1

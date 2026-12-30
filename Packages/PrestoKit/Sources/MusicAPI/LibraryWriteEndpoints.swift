@@ -100,6 +100,12 @@ extension APIWriteRequest where Response == NoContent {
         Self(.post, path: APIPath.library("playlists", id, "tracks"), parameters: ["representation": "resources"], body: TracksBody(data: tracks))
     }
 
+    /// Sustituye la lista entera de una playlist por la dada, en ese orden: así reordena la web.
+    /// Lo que no vaya en la lista sale de la playlist.
+    public static func replaceTracks(ofPlaylist id: String, _ tracks: [TrackReference]) -> Self {
+        Self(.put, path: APIPath.library("playlists", id, "tracks"), body: TracksBody(data: tracks))
+    }
+
     /// Quita una canción de una playlist. Con `mode=all` se supone que salen todas sus
     /// apariciones: por eso no se ofrece quitar una canción repetida.
     public static func removeTrack(fromPlaylist id: String, _ track: TrackReference) -> Self {
