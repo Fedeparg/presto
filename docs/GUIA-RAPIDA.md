@@ -30,7 +30,7 @@ cd Packages/PrestoKit && PRESTO_SELFTEST=1 swift run -c release UIPreview
 
 Sin `PRESTO_SELFTEST` abre la misma interfaz para mirarla a mano, sin tocar la cuenta.
 
-El autotest se ejecuta **en segundo plano**: su ventana se queda detrás y no te quita el foco. Así no prueba los atajos de teclado ni los clics reales en la barra lateral (usa un camino alternativo); con `PRESTO_SELFTEST_FRONT=1` se pone delante y los prueba.
+El autotest y las capturas de UIPreview se ejecutan **en segundo plano**: la ventana se aparca en la esquina inferior izquierda (solo asoma una esquina) y no te quita el foco. Así no prueba los atajos de teclado ni los clics reales en la barra lateral (usa un camino alternativo); con `PRESTO_SELFTEST_FRONT=1` se pone delante y los prueba.
 
 ## Medir
 
