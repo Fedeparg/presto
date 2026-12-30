@@ -18,8 +18,12 @@ struct PageLayout: Hashable, Sendable {
     private static let targetSide: CGFloat = 190
     private static let minimumSpacing: CGFloat = 18
     private static let step: CGFloat = 4
-    /// Dos tarjetas pequeñas. Con más, en la ventana mínima y el panel abierto se salían de la página.
-    private static let minimumWidth: CGFloat = 194
+    /// Más estrechas no se lee lo que dicen: antes que encoger, hay una columna menos.
+    private static let minimumSide: CGFloat = 120
+    /// Las grandes llevan dentro un título de dos líneas.
+    private static let minimumLargeSide: CGFloat = 160
+    /// Lo que ocupa el texto de una tarjeta grande: dos líneas de título, dos de subtítulo y el margen de abajo.
+    private static let largeTextHeight: CGFloat = 78
 
     /// Ancho de la página.
     let width: CGFloat
@@ -32,30 +36,41 @@ struct PageLayout: Hashable, Sendable {
     /// Caben las columnas de artista y álbum, y la carátula grande.
     let isWide: Bool
 
-    var largeCardHeight: CGFloat { (largeCardWidth * 4 / 3).rounded() }
+    /// La de Música, 4:3, mientras quepa el texto debajo de la carátula, que es cuadrada.
+    let largeCardHeight: CGFloat
 
     /// Con el texto ampliado hay menos tarjetas y más anchas, y las columnas de texto se juntan antes.
     init(width: CGFloat, textScale: CGFloat = 1) {
         self.width = width
-        let available = max(Self.minimumWidth, width - Self.margin - Self.peek)
+        // La página más estrecha es la de la ventana mínima con un panel abierto. Más pequeña solo es un
+        // momento, mientras se coloca la ventana.
+        let full = max(Self.minimumSide, width - 2 * Self.margin)
+        let available = max(Self.minimumSide, width - Self.margin - Self.peek)
+        // Los lados crecen menos que el texto, o ampliado no cabría más que una.
+        let growth = 1 + (textScale - 1) / 4
         func cards(_ side: CGFloat) -> Int { max(2, Int(((available + 20) / (side + 20)).rounded())) }
-        // Las grandes llevan el texto encima y ya les sobra sitio.
         let regularCount = cards(Self.targetSide)
-        let count = cards(Self.targetSide * (1 + (textScale - 1) / 4))
-        (cardSide, cardSpacing) = Self.fit(count: count, in: available)
-        columns = count
-        let gridWidth = max(Self.minimumWidth, width - 2 * Self.margin)
-        gridSpacing = ((gridWidth - CGFloat(count) * cardSide) / CGFloat(count - 1)).rounded(.down)
-        (largeCardWidth, largeCardSpacing) = Self.fit(count: max(2, regularCount - 1), in: available)
+        let small = Self.fit(count: cards(Self.targetSide * growth), in: available, full: full, minimum: Self.minimumSide * growth, single: Self.targetSide * growth)
+        (cardSide, cardSpacing, columns) = small
+        gridSpacing = small.count > 1 ? ((full - CGFloat(small.count) * small.side) / CGFloat(small.count - 1)).rounded(.down) : Self.minimumSpacing
+        // Las grandes son las mismas ampliadas: son más anchas y ya les sobra sitio.
+        let large = Self.fit(count: max(2, regularCount - 1), in: available, full: full, minimum: Self.minimumLargeSide * growth, single: Self.targetSide * growth)
+        (largeCardWidth, largeCardSpacing) = (large.side, large.spacing)
+        largeCardHeight = max(large.side * 4 / 3, large.side + Self.largeTextHeight * textScale).rounded()
         isWide = Self.isWide(width, textScale: textScale)
     }
 
     static func isWide(_ width: CGFloat, textScale: CGFloat) -> Bool { width >= 700 * textScale }
 
-    private static func fit(count: Int, in available: CGFloat) -> (side: CGFloat, spacing: CGFloat) {
-        let gaps = CGFloat(count - 1)
-        let side = ((available - minimumSpacing * gaps) / CGFloat(count) / step).rounded(.down) * step
-        return (side, ((available - CGFloat(count) * side) / gaps).rounded(.down))
+    /// Las que se piden, repartidas en el ancho, o las que quepan si quedan por debajo del mínimo. Cuando
+    /// solo cabe una, llega hasta el margen y no crece más que `single`: la siguiente asoma lo que sobre.
+    private static func fit(count: Int, in available: CGFloat, full: CGFloat, minimum: CGFloat, single: CGFloat) -> (side: CGFloat, spacing: CGFloat, count: Int) {
+        for count in stride(from: count, to: 1, by: -1) {
+            let gaps = CGFloat(count - 1)
+            let side = ((available - minimumSpacing * gaps) / CGFloat(count) / step).rounded(.down) * step
+            if side >= minimum { return (side, ((available - CGFloat(count) * side) / gaps).rounded(.down), count) }
+        }
+        return ((min(full, single) / step).rounded(.down) * step, minimumSpacing, 1)
     }
 }
 

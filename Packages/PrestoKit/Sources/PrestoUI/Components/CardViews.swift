@@ -52,10 +52,13 @@ struct MediaCardView: View {
     }
 }
 
-/// Tarjeta grande vertical con el texto sobre la imagen, como «Recomendaciones» en Inicio.
+/// Tarjeta grande vertical, como «Recomendaciones» en Inicio. El texto va debajo de la carátula, en lo que le
+/// deja `PageLayout.largeCardHeight`; solo las imágenes verticales, hechas para eso, lo llevan encima.
 struct LargeCardView: View {
     let card: MediaCard
     let size: CGSize
+
+    private static let margin: CGFloat = 16
 
     var body: some View {
         let _ = BodyCount.add("LargeCardView")
@@ -67,12 +70,15 @@ struct LargeCardView: View {
                         Text(verbatim: card.title).prestoFont(.headline).lineLimit(2)
                         if card.isExplicit { ExplicitBadge() }
                     }
+                    // Lo que se acorta si no cabe todo es el subtítulo.
+                    .layoutPriority(1)
                     if let subtitle = card.subtitle {
                         Text(verbatim: subtitle).prestoFont(.subheadline).lineLimit(3).opacity(0.85)
                     }
                 }
                 .foregroundStyle(usesDarkText ? .black : .white)
-                .padding(16)
+                .frame(maxHeight: max(0, size.height - size.width - Self.margin), alignment: .bottom)
+                .padding([.horizontal, .bottom], Self.margin)
             }
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -110,8 +116,9 @@ struct LargeCardView: View {
                 color
                 ArtworkView(card.artwork, side: size.width, cornerRadius: 0, hasBorder: false)
                     .animatedArtwork(card.motion, size: CGSize(width: size.width, height: size.width))
+                // Se funde con el color en el último tercio de la carátula, que es cuadrada.
                 LinearGradient(
-                    stops: [.init(color: color.opacity(0), location: 0.45), .init(color: color, location: size.width / size.height)],
+                    stops: [.init(color: color.opacity(0), location: 0.6 * size.width / size.height), .init(color: color, location: size.width / size.height)],
                     startPoint: .top, endPoint: .bottom
                 )
             }
