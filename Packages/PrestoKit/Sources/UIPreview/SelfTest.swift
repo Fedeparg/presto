@@ -19,7 +19,7 @@ enum SelfTest {
         setvbuf(stdout, nil, _IOLBF, 0)
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Prueba automática")
         while window == nil {
-            window = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }
+            window = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
             await pause(50)
         }
         window.setContentSize(CGSize(width: 1326, height: 826))
@@ -70,6 +70,7 @@ enum SelfTest {
         view?.update()
         print("  menú Visualización: \(view?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? [])")
         check("se puede ocultar la barra lateral desde el menú", view != nil)
+        await debugPanel(in: view)
 
         click(x: 700, y: 463)
         click(x: 700, y: 463, count: 2)
@@ -243,10 +244,26 @@ enum SelfTest {
 
     // MARK: Comprobaciones
 
+    /// El panel de rendimiento es una ventana auxiliar del sistema: se abre con su orden de menú.
+    private static func debugPanel(in menu: NSMenu?) async {
+        func panel() -> NSWindow? { NSApp.windows.first { $0 is NSPanel && $0.isVisible && $0.styleMask.contains(.titled) } }
+        check("el panel de rendimiento no se abre solo", panel() == nil)
+        guard let menu, let index = menu.items.firstIndex(where: { $0.keyEquivalent.lowercased() == "d" }) else {
+            return check("el panel de rendimiento tiene su orden en Visualización", false)
+        }
+        menu.performActionForItem(at: index)
+        await pause(1300)
+        check("y se abre desde el menú", panel() != nil)
+        if let panel = panel() { shot("panel-de-rendimiento", of: panel) }
+        panel()?.close()
+        window.makeKeyAndOrderFront(nil)
+        await pause(200)
+    }
+
     /// Guarda la ventana en la carpeta `PRESTO_SELFTEST_SHOTS`, si se ha indicado.
-    static func shot(_ name: String) {
+    static func shot(_ name: String, of other: NSWindow? = nil) {
         guard let folder = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] else { return }
-        try? WindowSnapshot.png(of: window).write(to: URL(filePath: folder).appending(path: "\(name).png"))
+        try? WindowSnapshot.png(of: other ?? window).write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
 
     static func check(_ name: String, _ passed: Bool) {

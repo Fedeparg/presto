@@ -22,6 +22,7 @@ public struct PrestoScene: Scene {
         // Sin esto, si la última vez se cerró la ventana antes de salir, la app arranca sin ventana.
         .defaultLaunchBehavior(.presented)
         .commands { PrestoCommands() }
+        DebugPanelScene()
     }
 }
 

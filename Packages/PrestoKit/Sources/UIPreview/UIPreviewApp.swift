@@ -30,6 +30,7 @@ struct UIPreviewApp: App {
         }
         .defaultSize(width: 1326, height: 826)
         .commands { PrestoCommands() }
+        DebugPanelScene()
     }
 }
 

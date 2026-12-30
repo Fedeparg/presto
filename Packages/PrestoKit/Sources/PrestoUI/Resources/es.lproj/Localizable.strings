@@ -55,6 +55,7 @@
 "status.live" = "EN DIRECTO";
 
 "debug.panel" = "Panel de rendimiento";
+"debug.sample" = "Medida";
 "debug.app" = "App";
 "debug.audio" = "Proceso de audio";
 "debug.total" = "Total";

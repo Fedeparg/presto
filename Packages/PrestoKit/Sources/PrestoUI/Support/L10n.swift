@@ -84,6 +84,7 @@ enum L10n: String, CaseIterable {
     case confirmDeletePlaylist = "dialog.confirmDeletePlaylist"
 
     case debugPanel = "debug.panel"
+    case debugSample = "debug.sample"
     case debugApp = "debug.app"
     case debugAudio = "debug.audio"
     case debugTotal = "debug.total"

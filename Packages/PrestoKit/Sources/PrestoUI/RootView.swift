@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// Ventana principal: barra lateral, página actual, barra del reproductor y panel de rendimiento.
+/// Ventana principal: barra lateral, página actual y barra del reproductor.
 ///
-/// Para tener los menús y atajos (⌘[, ⌘]) hay que añadir `PrestoCommands` a la escena.
+/// Para tener los menús y atajos (⌘[, ⌘]) hay que añadir `PrestoCommands` a la escena, y
+/// `DebugPanelScene` a la app para el panel de rendimiento.
 public struct RootView: View {
     @State private var root: RootModel
+    @Environment(\.openWindow) private var openWindow
     private let player: PlayerBarModel?
 
     /// - Parameters:
@@ -12,7 +14,7 @@ public struct RootView: View {
     ///   - initialRoute: sección con la que se abre la ventana.
     ///   - player: lo que suena. Sin él, o mientras no tenga nada, la barra del reproductor no se muestra.
     ///   - search: el buscador. Sin él, la página Buscar solo tiene las categorías.
-    ///   - showsDebugPanel: abre la ventana con el panel de rendimiento visible.
+    ///   - showsDebugPanel: abre también la ventana del panel de rendimiento.
     public init(source: any PageSource, initialRoute: Route = .home, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, showsDebugPanel: Bool = false) {
         _root = State(initialValue: RootModel(source: source, initialRoute: initialRoute, player: player, search: search, isDebugPanelVisible: showsDebugPanel))
         self.player = player
@@ -26,9 +28,6 @@ public struct RootView: View {
         } detail: {
             ContentArea(root: root)
                 .overlay { if let player { PlayerOverlay(player: player, root: root) } }
-                .overlay(alignment: .topTrailing) {
-                    if root.isDebugPanelVisible { DebugPanel(root: root).padding(12) }
-                }
                 .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
                 .toolbar { HistoryToolbar(root: root) }
                 .toolbar(removing: .title)
@@ -40,7 +39,10 @@ public struct RootView: View {
         .environment(root)
         .focusedSceneValue(root)
         .background { WindowVisibilityReader { [root] in root.isWindowVisible = $0 } }
-        .onAppear { root.start() }
+        .onAppear {
+            root.start()
+            if root.isDebugPanelVisible { openWindow(id: DebugPanelScene.id) }
+        }
         .onDisappear { root.stop() }
     }
 }
@@ -98,14 +100,15 @@ private struct HistoryToolbar: ToolbarContent {
         ToolbarSpacer(.flexible)
         // Además de abrir el panel, mantiene la altura de la barra: sin ningún elemento encoge
         // y todo el contenido saltaría 20 puntos al aparecer el botón de volver.
-        ToolbarItem(placement: .primaryAction) { DebugPanelButton(root: root).opacity(root.isLyricsFullScreen ? 0 : 1) }
+        ToolbarItem(placement: .primaryAction) { DebugPanelButton().opacity(root.isLyricsFullScreen ? 0 : 1) }
             .sharedBackgroundVisibility(.hidden)
     }
 }
 
-/// Menús de Presto: historial, controles del reproductor y panel de rendimiento. Actúan sobre la ventana activa.
+/// Menús de Presto: historial, controles del reproductor, letra y cola. Actúan sobre la ventana activa.
 public struct PrestoCommands: Commands {
     @FocusedValue(RootModel.self) private var root
+    @Environment(\.openWindow) private var openWindow
 
     public init() {}
 
@@ -133,9 +136,8 @@ public struct PrestoCommands: Commands {
                 .keyboardShortcut("u", modifiers: [.command, .option])
                 .disabled(root?.player?.nowPlaying == nil || root?.isLyricsFullScreen == true)
             Divider()
-            Button(L10n.debugPanel.text) { root?.isDebugPanelVisible.toggle() }
+            Button(L10n.debugPanel.text) { openWindow(id: DebugPanelScene.id) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
-                .disabled(root == nil)
         }
     }
 }
