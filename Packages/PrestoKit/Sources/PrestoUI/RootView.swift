@@ -11,9 +11,10 @@ public struct RootView: View {
     ///   - source: de dónde salen los datos.
     ///   - initialRoute: sección con la que se abre la ventana.
     ///   - player: lo que suena. Sin él, o mientras no tenga nada, la barra del reproductor no se muestra.
+    ///   - search: el buscador. Sin él, la página Buscar solo tiene las categorías.
     ///   - showsDebugPanel: abre la ventana con el panel de rendimiento visible.
-    public init(source: any PageSource, initialRoute: Route = .home, player: PlayerBarModel? = nil, showsDebugPanel: Bool = false) {
-        _root = State(initialValue: RootModel(source: source, initialRoute: initialRoute, player: player, isDebugPanelVisible: showsDebugPanel))
+    public init(source: any PageSource, initialRoute: Route = .home, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, showsDebugPanel: Bool = false) {
+        _root = State(initialValue: RootModel(source: source, initialRoute: initialRoute, player: player, search: search, isDebugPanelVisible: showsDebugPanel))
         self.player = player
     }
 
@@ -108,6 +109,10 @@ public struct PrestoCommands: Commands {
             Button(L10n.forward.text) { root?.goForward() }
                 .keyboardShortcut("]", modifiers: .command)
                 .disabled(root?.navigation.canGoForward != true)
+            Divider()
+            Button(L10n.search.text) { root?.showSearch() }
+                .keyboardShortcut("f", modifiers: .command)
+                .disabled(root == nil)
         }
         CommandMenu(L10n.controlsMenu.text) { PlayerMenu(player: root?.player) }
         CommandGroup(after: .sidebar) {

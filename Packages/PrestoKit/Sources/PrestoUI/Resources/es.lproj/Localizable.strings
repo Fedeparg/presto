@@ -77,3 +77,14 @@
 "dialog.cancel" = "Cancelar";
 "dialog.confirmRemove" = "¿Eliminar «%@» de la biblioteca?";
 "dialog.confirmDeletePlaylist" = "¿Eliminar la playlist «%@»? No se puede deshacer.";
+"search.prompt" = "Artistas, álbumes, canciones y playlists";
+"search.clear" = "Borrar la búsqueda";
+"search.suggestions" = "Sugerencias";
+"search.suggestionsFailed" = "No se han podido pedir sugerencias";
+"search.inLibrary" = "En tu biblioteca";
+"search.catalog" = "Apple Music";
+"search.seeAll" = "Ver todo";
+"search.failed" = "No se ha podido buscar en Apple Music";
+"search.noCatalog" = "Nada en Apple Music.";
+"search.noResults" = "No hay resultados para «%@»";
+"search.noResultsHint" = "Revisa la ortografía o prueba con otras palabras.";

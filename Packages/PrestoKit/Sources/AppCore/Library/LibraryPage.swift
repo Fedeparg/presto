@@ -18,6 +18,13 @@ struct LibraryPage: Sendable {
     let read: @Sendable (LibraryStore, Int?) throws -> PageContent?
 
     private static let recentlyAddedLimit = 100
+    private static let searchPrefix = "library-search:"
+    /// Canciones como mucho en la lista de las encontradas.
+    static let searchSongsLimit = 500
+
+    /// Todas las canciones de la biblioteca que casan con lo buscado. Es la cola de las que se
+    /// reproducen desde el buscador y su «Ver todo».
+    static func searchRoute(term: String) -> Route { .shelf(id: searchPrefix + term, title: term) }
 
     /// `nil` si la ruta no es de la biblioteca.
     init?(_ route: Route) {
@@ -59,6 +66,12 @@ struct LibraryPage: Sendable {
             self.init(requires: [.artists, .albums, .songs], dependsOn: [.artists, .albums, .songs]) { library, _ in
                 guard let artist = try library.artist(id: id) else { return nil }
                 return .grid(title: artist.name, try library.albums(ofArtist: id).map(LibraryMapper.card))
+            }
+        case .shelf(let id, let title) where id.hasPrefix(Self.searchPrefix):
+            let term = String(id.dropFirst(Self.searchPrefix.count))
+            // Sin requisitos: como el buscador, enseña lo que haya guardado, aunque falte por leer.
+            self.init(requires: [], dependsOn: [.songs]) { library, _ in
+                .tracks(title: title, try library.search(term, limitPerKind: Self.searchSongsLimit).songs.map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) })
             }
         default:
             return nil
