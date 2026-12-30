@@ -489,9 +489,9 @@ enum LyricsSelfTest {
         await SelfTest.pause(300)
         await movement("a pantalla completa")
         await fullScreenSweep()
-        // Lo que oye alguien con VoiceOver en la línea de progreso: el tiempo, no un tanto por uno.
+        // Lo que oye alguien con VoiceOver en la línea de progreso: por dónde va y cuánto dura, como en la barra.
         let spoken = SelfTest.accessibleElements().filter { $0.role == kAXSliderRole && $0.frame.minY > 600 }.map(\.value)
-        SelfTest.check("la línea de progreso dice por dónde va (\(spoken))", spoken.contains { $0.wholeMatch(of: /\d+:\d\d/) != nil })
+        SelfTest.check("la línea de progreso dice por dónde va (\(spoken))", spoken.contains { $0.wholeMatch(of: /\d+:\d\d \D+ \d+:\d\d/) != nil })
 
         // Esc.
         SelfTest.key("\u{1B}", code: 53)

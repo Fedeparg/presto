@@ -152,9 +152,8 @@ private struct FullScreenProgress: View {
                 Slider(value: Binding { dragged ?? clock.progress(at: date) } set: { seek(to: scrub.change(to: $0, in: player.nowPlaying?.id)) }) {
                     seek(to: scrub.editingChanged($0, in: player.nowPlaying?.id))
                 }
-                // Aquí dentro y no fuera: así VoiceOver oye el mismo segundo que se ve.
                 .accessibilityLabel(L10n.playbackPosition.text)
-                .accessibilityValue(clock.labels(at: date, fraction: dragged)?.elapsed ?? "")
+                .playbackPositionAccessibility(player: player, clock: clock, at: date, dragged: dragged)
             }
             .controlSize(.mini)
             .tint(.white)
