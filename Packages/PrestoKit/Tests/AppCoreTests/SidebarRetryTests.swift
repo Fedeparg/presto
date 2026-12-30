@@ -28,10 +28,10 @@ import Testing
 @Suite(.timeLimit(.minutes(1))) struct SidebarRetryTests {
     private final class Clock { var now = Date(timeIntervalSince1970: 1_800_000_000) }
 
-    @Test func theWaitGrowsUpToWhatTheDataLasts() {
+    @Test func theWaitGrowsUpToAnHour() {
         let store = LocalStore.inMemory(), access = makeAccess(SidebarServer().stub, store: store)
         let account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: store.responses)
-        #expect([1, 2, 3, 4, 5, 50].map(account.wait(afterFailures:)) == [900, 3600, 14_400, 57_600, 86_400, 86_400])
+        #expect([1, 2, 3, 4, 5, 50].map(account.wait(afterFailures:)) == [900, 3600, 3600, 3600, 3600, 3600])
         let pins = SidebarDetail(name: "pins", recipe: Recipes.pins, empty: [], access: access, cache: store.responses)
         #expect([1, 2, 50].map(pins.wait(afterFailures:)) == [900, 900, 900])
     }
@@ -63,10 +63,32 @@ import Testing
         clock.now += 1
         detail.refresh()
         #expect(await values.next()?.name == "Laura Ejemplo")
-        // Al caducar se pide sin arrastrar la espera de antes.
+        // Al caducar se vuelve a pedir, y otro fallo empieza otra vez por un cuarto de hora.
+        server.hasProfile.withLock { $0 = false }
         clock.now += 86_401
+        #expect(await refresh(detail, server, asks: 4))
+        clock.now += 900
+        #expect(await refresh(detail, server, asks: 5))
+    }
+
+    /// La espera era de la cuenta anterior.
+    @Test func forgettingTheAccountForgetsTheWait() async throws {
+        let (server, store) = (SidebarServer(), LocalStore.inMemory())
+        server.hasProfile.withLock { $0 = false }
+        let detail = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: makeAccess(server.stub, store: store), cache: store.responses)
+        #expect(await refresh(detail, server, asks: 1))
+        #expect(await refresh(detail, server, asks: 1))
+        detail.reset()
+        #expect(await refresh(detail, server, asks: 2))
+    }
+
+    /// Si después de `refresh()` se ha pedido el perfil esas veces en total, ni una más.
+    private func refresh(_ detail: SidebarDetail<ListRecipe<SocialProfile, SidebarAccount>>, _ server: SidebarServer, asks expected: Int) async -> Bool {
         detail.refresh()
-        #expect(await eventually { server.stub.count(path: "/v1/me/social/profile") == 4 })
+        let arrived = await eventually { server.stub.count(path: "/v1/me/social/profile") >= expected }
+        // Lo que tardaría en salir otra, y en apuntarse el fallo de esta.
+        try? await Task.sleep(for: .milliseconds(80))
+        return arrived && server.stub.count(path: "/v1/me/social/profile") == expected
     }
 
     /// Sin conexión no se ha llegado a preguntar: al volver no hay que esperar un cuarto de hora.

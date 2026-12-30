@@ -90,7 +90,8 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
         }
     }
 
-    /// Olvida lo que se sabía: la cuenta es otra.
+    /// Olvida lo que se sabía: la cuenta es otra, o no hay sesión. Cancela también lo que se esté pidiendo,
+    /// que es de la anterior.
     func reset() {
         download?.cancel()
         download = nil
@@ -106,25 +107,30 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
         return now().timeIntervalSince(savedAt) > Double(recipe.freshness.components.seconds)
     }
 
-    /// Un cuarto de hora, una hora, cuatro… y como mucho lo que tarda en caducar: lo que cambia a
-    /// menudo, como los fijados, no puede quedarse un día sin pedir.
+    /// Un cuarto de hora y luego una hora. Lo que caduca antes, como los fijados, siempre un cuarto de hora.
     func wait(afterFailures failures: Int) -> TimeInterval {
-        min(900 * pow(4, Double(max(failures, 1) - 1)), max(900, Double(recipe.freshness.components.seconds)))
+        let longest = min(3600, max(900, Double(recipe.freshness.components.seconds)))
+        return min(900 * pow(4, Double(max(failures, 1) - 1)), longest)
     }
 
-    /// - Parameter wasAsked: `false` si no hay sesión y no se ha llegado a pedir.
+    /// - Parameter wasAsked: `false` si no se sabe ni de qué tienda es la cuenta y no se ha llegado a pedir.
     private func failed(_ error: (any Error)?, wasAsked: Bool) {
-        // Sin sesión o sin conexión, Apple no ha dicho que no: se pide en cuanto se pueda.
-        if wasAsked, !Self.isOffline(error) {
+        // Solo cuenta si Apple ha contestado que no; si no, se pide en cuanto se pueda.
+        if wasAsked, Self.reachedApple(error) {
             failures += 1
             retryAt = now().addingTimeInterval(wait(afterFailures: failures))
         }
         if value == nil { subscribers.values.forEach { $0.yield(empty) } }
     }
 
-    private static func isOffline(_ error: (any Error)?) -> Bool {
-        guard case .transport(let failure)? = error as? MusicAPIError else { return false }
-        return [.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff].contains(failure.code)
+    /// `false` sin conexión, o si el sistema no ha dado un token porque no hay sesión.
+    private static func reachedApple(_ error: (any Error)?) -> Bool {
+        switch error as? MusicAPIError {
+        case .transport(let failure)?:
+            ![.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff].contains(failure.code)
+        case .userTokenUnavailable?, .developerTokenUnavailable?: false
+        default: true
+        }
     }
 
     private func receive(_ output: Recipe.Output) {
