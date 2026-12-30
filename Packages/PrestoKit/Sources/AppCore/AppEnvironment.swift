@@ -25,6 +25,7 @@ public final class AppEnvironment {
     public let paths: AppPaths
     public let store: LocalStore
     public let pages: LivePageSource
+    public let player: PlayerCoordinator
     let access: APIAccess
 
     /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
@@ -39,6 +40,10 @@ public final class AppEnvironment {
             MusicAPIClient(developerTokens: developerTokens, userTokens: userTokens, storefront: context?.storefront, language: context?.language)
         }
         pages = LivePageSource(access: access, cache: store.responses)
+        player = PlayerCoordinator(state: store.state) {
+            PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
+        }
+        pages.player = player
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
         interval.end("\(store.opening)")
     }

@@ -1,0 +1,506 @@
+{
+ "commit": "cb2fcb1",
+ "date": "2026-12-30T03:06:34",
+ "label": "Fase 2: interfaz completa del reproductor unida al motor",
+ "runs": {
+  "con-cache-1": {
+   "apiRequestCount": 2,
+   "apiRequestMedianMs": 835.861875,
+   "cacheReads": [
+    {
+     "detail": "home · hit",
+     "ms": 3.363458,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "radio · hit",
+     "ms": 0.003916,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "recently-added · hit",
+     "ms": 6.655167,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-albums · hit",
+     "ms": 31.465833,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-songs · hit",
+     "ms": 75.145959,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-artists · hit",
+     "ms": 112.19375,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-album · hit",
+     "ms": 3.12625,
+     "name": "page.fromCache"
+    }
+   ],
+   "launch": {
+    "environmentMs": 10.740042,
+    "firstContentMs": 453.42397689819336,
+    "firstContentOrigin": "cache",
+    "processMs": 51.31387710571289,
+    "windowMs": 257.2340965270996
+   },
+   "memoryAfterLaunch": {
+    "appMB": 39.61029052734375,
+    "audioServiceMB": 0,
+    "totalMB": 39.61029052734375
+   },
+   "memoryAfterNavigation": {
+    "appMB": 45.454063415527344,
+    "audioServiceMB": 0,
+    "totalMB": 45.454063415527344
+   },
+   "memoryAfterPurge": {
+    "appMB": 45.141563415527344,
+    "audioServiceMB": 0,
+    "totalMB": 45.141563415527344
+   },
+   "networkLoads": [
+    {
+     "detail": "ok",
+     "ms": 837.705,
+     "name": "sidebar.fromNetwork"
+    }
+   ],
+   "notes": [],
+   "screenLocked": true,
+   "steps": [
+    {
+     "action": "primera visita",
+     "origin": "cache",
+     "paintMs": 93.388583,
+     "route": "recently-added"
+    },
+    {
+     "action": "primera visita",
+     "origin": "cache",
+     "paintMs": 91.4085,
+     "route": "library-albums"
+    },
+    {
+     "action": "primera visita",
+     "origin": "cache",
+     "paintMs": 124.035959,
+     "route": "library-songs"
+    },
+    {
+     "action": "primera visita",
+     "origin": "cache",
+     "paintMs": 147.584708,
+     "route": "library-artists"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 91.957459,
+     "route": "home"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 86.020208,
+     "route": "recently-added"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 76.167625,
+     "route": "library-albums"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 89.514375,
+     "route": "library-songs"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 53.455167,
+     "route": "library-artists"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 98.811166,
+     "route": "home"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 70.757833,
+     "route": "library-albums"
+    },
+    {
+     "action": "abrir álbum",
+     "origin": "cache",
+     "paintMs": 94.817542,
+     "route": "library-album"
+    },
+    {
+     "action": "volver atrás",
+     "origin": "retained",
+     "paintMs": 79.564542,
+     "route": "library-albums"
+    },
+    {
+     "action": "abrir álbum otra vez",
+     "origin": "cache",
+     "paintMs": 42.536708,
+     "route": "library-album"
+    }
+   ]
+  },
+  "con-cache-2": {
+   "apiRequestCount": 2,
+   "apiRequestMedianMs": 814.381792,
+   "cacheReads": [
+    {
+     "detail": "home · hit",
+     "ms": 3.299875,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "radio · hit",
+     "ms": 0.003709,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "recently-added · hit",
+     "ms": 5.411834,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-albums · hit",
+     "ms": 44.318416,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-songs · hit",
+     "ms": 79.846291,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-artists · hit",
+     "ms": 114.254,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-album · hit",
+     "ms": 3.024,
+     "name": "page.fromCache"
+    }
+   ],
+   "launch": {
+    "environmentMs": 10.703958,
+    "firstContentMs": 438.2951259613037,
+    "firstContentOrigin": "cache",
+    "processMs": 61.070919036865234,
+    "windowMs": 255.74588775634766
+   },
+   "memoryAfterLaunch": {
+    "appMB": 39.641517639160156,
+    "audioServiceMB": 0,
+    "totalMB": 39.641517639160156
+   },
+   "memoryAfterNavigation": {
+    "appMB": 45.59466552734375,
+    "audioServiceMB": 0,
+    "totalMB": 45.59466552734375
+   },
+   "memoryAfterPurge": {
+    "appMB": 45.12591552734375,
+    "audioServiceMB": 0,
+    "totalMB": 45.12591552734375
+   },
+   "networkLoads": [
+    {
+     "detail": "ok",
+     "ms": 816.845,
+     "name": "sidebar.fromNetwork"
+    }
+   ],
+   "notes": [],
+   "screenLocked": true,
+   "steps": [
+    {
+     "action": "primera visita",
+     "origin": "cache",
+     "paintMs": 73.565042,
+     "route": "recently-added"
+    },
+    {
+     "action": "primera visita",
+     "origin": "cache",
+     "paintMs": 105.117833,
+     "route": "library-albums"
+    },
+    {
+     "action": "primera visita",
+     "origin": "cache",
+     "paintMs": 129.661083,
+     "route": "library-songs"
+    },
+    {
+     "action": "primera visita",
+     "origin": "cache",
+     "paintMs": 148.263708,
+     "route": "library-artists"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 103.583,
+     "route": "home"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 75.448875,
+     "route": "recently-added"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 77.273167,
+     "route": "library-albums"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 87.872875,
+     "route": "library-songs"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 72.554208,
+     "route": "library-artists"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 103.48225,
+     "route": "home"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 73.514625,
+     "route": "library-albums"
+    },
+    {
+     "action": "abrir álbum",
+     "origin": "cache",
+     "paintMs": 90.793,
+     "route": "library-album"
+    },
+    {
+     "action": "volver atrás",
+     "origin": "retained",
+     "paintMs": 73.706708,
+     "route": "library-albums"
+    },
+    {
+     "action": "abrir álbum otra vez",
+     "origin": "cache",
+     "paintMs": 80.5005,
+     "route": "library-album"
+    }
+   ]
+  },
+  "sin-cache": {
+   "apiRequestCount": 103,
+   "apiRequestMedianMs": 1106.893417,
+   "cacheReads": [
+    {
+     "detail": "recently-added · miss",
+     "ms": 0.824917,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-albums · miss",
+     "ms": 0.527292,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-songs · miss",
+     "ms": 0.333917,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-artists · miss",
+     "ms": 0.448166,
+     "name": "page.fromCache"
+    },
+    {
+     "detail": "library-album · miss",
+     "ms": 0.492125,
+     "name": "page.fromCache"
+    }
+   ],
+   "launch": {
+    "environmentMs": 18.694125,
+    "firstContentMs": 1301.8231391906738,
+    "firstContentOrigin": "waited",
+    "processMs": 142.66395568847656,
+    "windowMs": 339.6871089935303
+   },
+   "memoryAfterLaunch": {
+    "appMB": 39.81341552734375,
+    "audioServiceMB": 0,
+    "totalMB": 39.81341552734375
+   },
+   "memoryAfterNavigation": {
+    "appMB": 45.172813415527344,
+    "audioServiceMB": 0,
+    "totalMB": 45.172813415527344
+   },
+   "memoryAfterPurge": {
+    "appMB": 44.875938415527344,
+    "audioServiceMB": 0,
+    "totalMB": 44.875938415527344
+   },
+   "networkLoads": [
+    {
+     "detail": "radio · ok",
+     "ms": 335.706709,
+     "name": "page.fromNetwork"
+    },
+    {
+     "detail": "home · ok",
+     "ms": 863.706,
+     "name": "page.fromNetwork"
+    },
+    {
+     "detail": "ok",
+     "ms": 1148.763209,
+     "name": "sidebar.fromNetwork"
+    },
+    {
+     "detail": "recently-added · ok",
+     "ms": 4227.3369999999995,
+     "name": "page.fromNetwork"
+    },
+    {
+     "detail": "library-albums · ok",
+     "ms": 4319.922375,
+     "name": "page.fromNetwork"
+    },
+    {
+     "detail": "library-artists · ok",
+     "ms": 1909.917458,
+     "name": "page.fromNetwork"
+    },
+    {
+     "detail": "library-songs · ok",
+     "ms": 10193.341708,
+     "name": "page.fromNetwork"
+    },
+    {
+     "detail": "library-album · ok",
+     "ms": 689.534125,
+     "name": "page.fromNetwork"
+    }
+   ],
+   "notes": [],
+   "screenLocked": true,
+   "steps": [
+    {
+     "action": "primera visita",
+     "origin": "waited",
+     "paintMs": 1146.598959,
+     "route": "recently-added"
+    },
+    {
+     "action": "primera visita",
+     "origin": "waited",
+     "paintMs": 1574.784625,
+     "route": "library-albums"
+    },
+    {
+     "action": "primera visita",
+     "origin": "waited",
+     "paintMs": 1218.790084,
+     "route": "library-songs"
+    },
+    {
+     "action": "primera visita",
+     "origin": "waited",
+     "paintMs": 934.590292,
+     "route": "library-artists"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 101.206917,
+     "route": "home"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 75.984,
+     "route": "recently-added"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 76.813,
+     "route": "library-albums"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 90.371458,
+     "route": "library-songs"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 66.88525,
+     "route": "library-artists"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 100.793916,
+     "route": "home"
+    },
+    {
+     "action": "sección ya visitada",
+     "origin": "cache",
+     "paintMs": 71.610875,
+     "route": "library-albums"
+    },
+    {
+     "action": "abrir álbum",
+     "origin": "waited",
+     "paintMs": 764.66475,
+     "route": "library-album"
+    },
+    {
+     "action": "volver atrás",
+     "origin": "retained",
+     "paintMs": 79.852333,
+     "route": "library-albums"
+    },
+    {
+     "action": "abrir álbum otra vez",
+     "origin": "cache",
+     "paintMs": 88.943333,
+     "route": "library-album"
+    }
+   ]
+  }
+ }
+}

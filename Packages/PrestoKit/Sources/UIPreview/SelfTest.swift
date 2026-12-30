@@ -4,13 +4,20 @@ import PrestoUI
 
 /// Prueba la interfaz de verdad con clics y teclas simulados dentro del propio proceso:
 /// no mueve el ratón del usuario ni necesita permisos. Imprime el resultado de cada paso
-/// y los tiempos medidos, y termina con código 1 si algo falla.
+/// y los tiempos medidos, y termina con código 1 si algo falla. Con
+/// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor.
 @MainActor
 enum SelfTest {
     private static var failures = 0
-    private static var window: NSWindow!
+    /// Con la ventana tapada o la pantalla bloqueada, macOS frena la app (App Nap) al cabo de
+    /// unos segundos y todo tarda unas siete veces más. Se evita para medir lo que tarda delante.
+    private static var activity: (any NSObjectProtocol)?
+    static var window: NSWindow!
 
     static func run(source: PreviewSource) async {
+        // Al redirigir la salida, que se vea según avanza.
+        setvbuf(stdout, nil, _IOLBF, 0)
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Prueba automática")
         while window == nil {
             window = NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }
             await pause(50)
@@ -20,9 +27,14 @@ enum SelfTest {
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         await pause(1500)
-let isActive = NSApp.isActive && window.isKeyWindow
+        let isActive = NSApp.isActive && window.isKeyWindow
         if !isActive { print("La app no ha podido activarse (¿pantalla bloqueada?): sin probar los atajos ni los clics en la barra lateral.") }
         check("inicio pintado tras el esqueleto", last("page.paint")?.detail == "home · waited")
+
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
+            await PlayerSelfTest.run()
+            finish()
+        }
 
         // Ratón encima: una sola precarga aunque el ratón se mueva dentro de la tarjeta.
         for x in stride(from: 300, through: 380, by: 10) { hover(x: CGFloat(x), y: 616) }
@@ -93,6 +105,8 @@ let isActive = NSApp.isActive && window.isKeyWindow
         for sample in Metrics.recent where sample.name == "page.paint" {
             print("  \(sample.detail.padding(toLength: 60, withPad: " ", startingAt: 0)) \(sample.milliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
         }
+        await PlayerSelfTest.run()
+
         // Navegar mucho no debe hacer crecer la memoria: si crece, alguna página no se libera.
         let before = MemoryProbe.footprintMB()
         for _ in 0..<20 {
@@ -108,6 +122,10 @@ let isActive = NSApp.isActive && window.isKeyWindow
         ArtworkPipeline.purgeMemoryCache()
         await pause(300)
         print("Tras vaciar carátulas: \(Int(MemoryProbe.footprintMB())) MB")
+        finish()
+    }
+
+    private static func finish() -> Never {
         print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
         exit(failures == 0 ? 0 : 1)
     }
@@ -115,19 +133,19 @@ let isActive = NSApp.isActive && window.isKeyWindow
     // MARK: Comprobaciones
 
     /// Guarda la ventana en la carpeta `PRESTO_SELFTEST_SHOTS`, si se ha indicado.
-    private static func shot(_ name: String) {
+    static func shot(_ name: String) {
         guard let folder = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_SHOTS"] else { return }
         try? WindowSnapshot.png(of: window).write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
 
-    private static func check(_ name: String, _ passed: Bool) {
+    static func check(_ name: String, _ passed: Bool) {
         print("\(passed ? "✓" : "✗ FALLO:") \(name)")
         if !passed { failures += 1 }
     }
 
-    private static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
+    static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
 
-    private static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
+    static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
 
     // MARK: Scroll
 
@@ -167,7 +185,7 @@ let isActive = NSApp.isActive && window.isKeyWindow
     }
 
     /// Elige una fila de la barra lateral a través de su lista, sin ratón.
-    private static func openSection(row: Int) {
+    static func openSection(row: Int) {
         func table(in view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
         table(in: window.contentView!)?.selectRowIndexes([row], byExtendingSelection: false)
     }
@@ -176,24 +194,22 @@ let isActive = NSApp.isActive && window.isKeyWindow
 
     private static func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: window.contentView!.bounds.height - y) }
 
-    private static func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, count: Int = 1) {
+    /// Pasa por la cola de eventos de la app, como los de verdad: las listas y los
+    /// deslizadores de AppKit esperan ahí el «soltar» mientras procesan el «pulsar».
+    static func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, count: Int = 1) {
         guard let event = NSEvent.mouseEvent(
             with: type, location: point(x, y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseUp || type == .mouseMoved ? 0 : 1
         ) else { return }
-        window.sendEvent(event)
+        NSApp.postEvent(event, atStart: false)
     }
 
-    private static func click(x: CGFloat, y: CGFloat, count: Int = 1) {
-        // Las listas de AppKit esperan el «soltar» en la cola mientras procesan el «pulsar».
-        if let up = NSEvent.mouseEvent(
-            with: .leftMouseUp, location: point(x, y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 0
-        ) { NSApp.postEvent(up, atStart: false) }
+    static func click(x: CGFloat, y: CGFloat, count: Int = 1) {
         mouse(.leftMouseDown, x, y, count: count)
+        mouse(.leftMouseUp, x, y, count: count)
     }
 
-    private static func hover(x: CGFloat, y: CGFloat) { mouse(.mouseMoved, x, y) }
+    static func hover(x: CGFloat, y: CGFloat) { mouse(.mouseMoved, x, y) }
 
     private static func keyEvent(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags) -> NSEvent? {
         NSEvent.keyEvent(
@@ -202,11 +218,11 @@ let isActive = NSApp.isActive && window.isKeyWindow
         )
     }
 
-    private static func key(_ characters: String, code: UInt16) {
+    static func key(_ characters: String, code: UInt16) {
         if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }
     }
 
-    private static func shortcut(_ character: String) {
+    static func shortcut(_ character: String) {
         guard let event = keyEvent(character, code: character == "[" ? 33 : 30, modifiers: .command) else { return }
         if NSApp.mainMenu?.performKeyEquivalent(with: event) != true { print("  (ningún menú ha respondido a ⌘\(character))") }
     }

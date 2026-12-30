@@ -1,0 +1,651 @@
+import Foundation
+import Metrics
+import Observation
+
+/// Única puerta al reproductor. La cola de verdad es `queue`; al reproductor del sistema solo
+/// se le da una ventana de ella (ver `QueueWindow`).
+///
+/// Las órdenes vuelven al momento y el resultado se ve en `status` y `lastError`. Una orden
+/// nueva anula la anterior.
+@MainActor
+@Observable
+public final class PlayerEngine {
+    public enum Status: Sendable, Hashable {
+        /// No hay nada cargado, o se ha acabado la lista.
+        case stopped
+        /// Se ha pedido una pista y todavía no suena.
+        case loading
+        case playing
+        case paused
+    }
+
+    // MARK: Estado observable
+
+    public private(set) var status: Status = .stopped
+    public private(set) var queue = PlaybackQueue()
+    public private(set) var lastError: PlayerError?
+    /// Qué suena según el sistema cuando es una emisora (en directo, el programa o la canción).
+    public private(set) var stationNowPlaying: String?
+
+    public var currentTrack: PlayableTrack? { queue.current?.track }
+    public var isShuffled: Bool { queue.isShuffled }
+    public var repeatMode: RepeatMode { queue.repeatMode }
+
+    /// Volumen propio, de 0 a 1. No hace nada si `isVolumeControlAvailable` es `false`.
+    public var volume: Double = 1 {
+        didSet {
+            let clamped = min(max(volume, 0), 1)
+            if clamped != volume { volume = clamped }
+            backend.setVolume(clamped)
+        }
+    }
+
+    public var isVolumeControlAvailable: Bool { backend.isVolumeControlAvailable }
+
+    /// Segundo actual. No es observable a propósito: la interfaz lo consulta mientras se vea.
+    /// Leerlo no sale del proceso (el reproductor lo extrapola).
+    public var position: TimeInterval {
+        // Con una orden a medias, leer la posición puede bloquear: se usa la última muestra.
+        if order != nil { return orderPosition }
+        return status == .stopped || isStation ? 0 : max(backend.time, 0)
+    }
+
+    public var duration: TimeInterval? { currentTrack?.duration }
+
+    // MARK: Interno
+
+    /// Una orden de «que suene esto» hasta que se confirma que suena.
+    private struct Order {
+        let id: Int
+        let name: String
+        /// Posición esperada en la ventana del sistema.
+        let index: Int
+        /// Segundo en el que tiene que arrancar.
+        let base: Double
+        /// Es un salto dentro de la ventana, no una cola nueva.
+        let isJump: Bool
+        /// Si no sale bien, se intenta otra vez con una cola nueva.
+        let canRetry: Bool
+    }
+
+    /// Lo que se espera antes de hablar con el sistema, para que la interfaz pinte primero.
+    static let paintGap = Duration.milliseconds(1)
+
+    /// Tiempo que tarda el servicio de audio en asimilar un cambio de cola. Saltar antes no
+    /// funciona: vuelve a empezar la actual o se queda en pausa (medido: con 10 ms falla, con 300 no).
+    static let queueSettleTime = Duration.milliseconds(350)
+    /// Lo que se le da al servicio para que quite de su cola las pistas que no reconoce.
+    static let rejectionTime = Duration.seconds(1)
+    static let preparationDelay = Duration.milliseconds(120)
+    static let preparationLifetime = Duration.seconds(12)
+    static let orderTimeout = 12.0
+    /// Pasado este tiempo sin que el salto surta efecto, se carga la pista con una cola nueva.
+    static let jumpTimeout = 1.5
+
+    @ObservationIgnored private let backend: any PlayerBackend
+    @ObservationIgnored private let clock = ContinuousClock()
+    @ObservationIgnored private var window = QueueWindow()
+    /// `window` ya está en el sistema. Es `false` desde que se decide una cola nueva hasta que se envía.
+    @ObservationIgnored private var isWindowSent = false
+    @ObservationIgnored private var order: Order?
+    @ObservationIgnored private var orderTask: Task<Void, Never>?
+    @ObservationIgnored private var orderCount = 0
+    @ObservationIgnored private var orderPosition: TimeInterval = 0
+    @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var reconcileTask: Task<Void, Never>?
+    @ObservationIgnored private var lastEdit: ContinuousClock.Instant?
+    /// El usuario quiere que suene algo, aunque ahora mismo no suene por un error.
+    @ObservationIgnored private var wantsToPlay = false
+    @ObservationIgnored private var rng = SystemRandomNumberGenerator()
+
+    /// Canción preparada, por si se pulsa. Vive en la ventana, nunca en `queue`.
+    @ObservationIgnored private var prepared: PlayableTrack?
+    /// La preparada es lo único que hay en el reproductor (no había nada cargado).
+    @ObservationIgnored private var isPreparedAlone = false
+    @ObservationIgnored private var preparationTask: Task<Void, Never>?
+    @ObservationIgnored private var loneLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var isStation = false
+
+    /// - Parameter developerToken: el token de app que usa el cliente de la API.
+    public convenience init(developerToken: @escaping @Sendable () async throws -> String) {
+        self.init(backend: MusicKitBackend(developerToken: developerToken))
+    }
+
+    init(backend: any PlayerBackend) {
+        self.backend = backend
+        backend.onChange = { [weak self] in self?.scheduleSync() }
+    }
+
+    // MARK: Reproducir
+
+    /// Reproduce una lista empezando por `index`.
+    public func play(_ tracks: [PlayableTrack], startingAt index: Int = 0) {
+        guard tracks.indices.contains(index) else { return }
+        let target = tracks[index]
+        guard target.isPlayable else { return fail(.notPlayable(title: target.title)) }
+        let playable = tracks.filter(\.isPlayable)
+        let start = tracks[..<index].count { $0.isPlayable }
+        queue.load(playable, startingAt: start, using: &rng)
+        if target.kind == .station { return startFresh("emisora") }
+
+        if isPreparedAlone, prepared?.isSameRecording(as: target) == true {
+            window.slots = [slot(for: queue.current!)]
+            window.index = 0
+            isWindowSent = true
+            forgetPreparation()
+            return begin("preparada", at: 0) { try await $0.play() }
+        }
+        // Es la misma que ya está sonando o en pausa: basta con volver al principio.
+        if canJump, window.slots[window.index].track.isSameRecording(as: target) {
+            window.slots[window.index] = slot(for: queue.current!)
+            forgetPreparation()
+            return begin("desde el principio", at: window.index) { backend in
+                await backend.seek(to: 0)
+                try await backend.play()
+            }
+        }
+        // Si es justo la que el sistema tiene como siguiente, ya está cargada (o a medias). Sale a
+        // cuenta aunque haya que esperar a que se asimile: una cola nueva competiría con esa carga
+        // (medido: 925 ms con el ratón encima 0,3 s, peor que sin preparar).
+        let next = window.index + 1
+        if order == nil, timeUntilJump != nil, window.slots.indices.contains(next), window.slots[next].track.isSameRecording(as: target) {
+            window.slots[next] = slot(for: queue.current!)
+            forgetPreparation()
+            return jump(to: next, "preparada")
+        }
+        startFresh("clic")
+    }
+
+    /// Baraja la lista y reproduce empezando por una al azar.
+    public func playShuffled(_ tracks: [PlayableTrack]) {
+        let playable = tracks.filter(\.isPlayable)
+        guard let first = playable.indices.randomElement(using: &rng) else { return }
+        queue.setShuffled(true, using: &rng)
+        play(playable, startingAt: first)
+    }
+
+    public func pause() {
+        guard status == .playing || status == .loading else { return }
+        cancelOrder()
+        wantsToPlay = false
+        backend.pause()
+        status = .paused
+        Metrics.event("player.pause")
+        scheduleReconcile()
+    }
+
+    /// Sigue donde estaba. Si la lista se había acabado, vuelve a empezarla.
+    public func resume() {
+        switch status {
+        case .playing, .loading: return
+        case .paused:
+            // Tras un error, o con la cola nueva sin enviar, no hay nada que reanudar en el sistema.
+            guard isWindowSent, lastError == nil else { return startFresh("reanudar") }
+            begin("reanudar", at: window.index, base: position) { try await $0.play() }
+        case .stopped:
+            // Si se ha añadido algo después de acabar, se sigue por ahí.
+            if queue.advance() || queue.restart() { startFresh("reiniciar") }
+        }
+    }
+
+    public func togglePlayPause() {
+        if status == .playing || status == .loading { pause() } else { resume() }
+    }
+
+    /// Para y vacía la cola. El historial se conserva.
+    public func stop() {
+        cancelOrder()
+        forgetPreparation()
+        backend.stop()
+        queue.clear()
+        window = QueueWindow()
+        wantsToPlay = false
+        status = .stopped
+        stationNowPlaying = nil
+        isStation = false
+    }
+
+    // MARK: Moverse por la cola
+
+    public func skipToNext() {
+        guard queue.advance() else { return }
+        goToCurrent("siguiente")
+    }
+
+    /// Vuelve al principio de la pista si lleva más de 3 segundos; si no, va a la anterior.
+    public func skipToPrevious() {
+        guard queue.current != nil else { return }
+        if position > 3 || queue.previous.isEmpty { return seek(to: 0) }
+        queue.goBack()
+        goToCurrent("anterior")
+    }
+
+    /// Va a una pista de la cola, pendiente o ya pasada, y la reproduce.
+    public func skip(to id: QueueItem.ID) {
+        guard queue.current?.id != id, queue.jump(to: id) else { return }
+        goToCurrent("fila de la cola", forcePlay: true)
+    }
+
+    public func seek(to seconds: TimeInterval) {
+        guard !isStation, isWindowSent, !window.isEmpty, queue.current != nil else { return }
+        let target = min(max(seconds, 0), max((duration ?? .infinity) - 0.5, 0))
+        // Cerca del final podría llegar a sonar la preparada.
+        cancelPreparation()
+        let shouldPlay = status == .playing || status == .loading
+        begin("salto", metric: "player.seek", at: window.index, base: target, playing: shouldPlay) { backend in
+            await backend.seek(to: target)
+            if shouldPlay { try await backend.play() }
+        }
+    }
+
+    // MARK: Editar la cola
+
+    public func playNext(_ tracks: [PlayableTrack]) { edit { $0.playNext(tracks.filter(\.isPlayable)) } }
+    public func append(_ tracks: [PlayableTrack]) { edit { $0.append(tracks.filter(\.isPlayable)) } }
+    public func remove(_ id: QueueItem.ID) { edit { $0.remove(id) } }
+    /// `index` es la posición final dentro de lo pendiente.
+    public func moveUpcoming(_ id: QueueItem.ID, to index: Int) { edit { $0.moveUpcoming(id, to: index) } }
+    public func clearUpcoming() { edit { $0.clearUpcoming() } }
+    public func clearHistory() { queue.clearHistory() }
+
+    public func setShuffled(_ on: Bool) {
+        queue.setShuffled(on, using: &rng)
+        scheduleReconcile()
+    }
+
+    public func setRepeatMode(_ mode: RepeatMode) {
+        queue.repeatMode = mode
+        backend.repeatsCurrent = mode == .one
+        scheduleReconcile()
+    }
+
+    private func edit(_ change: (inout PlaybackQueue) -> Void) {
+        change(&queue)
+        scheduleReconcile()
+    }
+
+    // MARK: Preparar por adelantado
+
+    /// Prepara la canción que probablemente se pulse (ratón encima). No cambia `queue` ni lo que
+    /// suena. Si llegan varias seguidas solo se prepara la última, y caduca sola a los 12 s.
+    public func prepare(_ track: PlayableTrack) {
+        guard track.isPlayable, track.kind != .station, !isStation, prepared != track else { return }
+        preparationTask?.cancel()
+        preparationTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.preparationDelay)
+            guard !Task.isCancelled else { return }
+            await self?.runPreparation(track)
+        }
+    }
+
+    /// Descarta la preparada (el ratón ha salido de la lista).
+    public func cancelPreparation() {
+        preparationTask?.cancel()
+        preparationTask = nil
+        guard prepared != nil else { return }
+        // Estando parado se deja cargada: no estorba a nada y puede que vuelva el ratón.
+        if isPreparedAlone { return }
+        prepared = nil
+        scheduleReconcile()
+    }
+
+    private func runPreparation(_ track: PlayableTrack) async {
+        if queue.current == nil {
+            // De una en una: cambiar la cola a media preparación hace que la siguiente tarde
+            // mucho más (medido: 2,3 s frente a 0,7).
+            while let running = loneLoadTask { await running.value }
+            guard !Task.isCancelled, queue.current == nil else { return }
+            loneLoadTask = Task { [weak self] in
+                await self?.loadAlone(track)
+                self?.loneLoadTask = nil
+            }
+            return
+        }
+        // Con una orden en marcha, primero que suene lo que se ha pedido.
+        await waitForPendingOrder()
+        guard !Task.isCancelled else { return }
+        // Pegada al final de la actual podría llegar a sonar sin que nadie la pulse.
+        let isNearEnd = duration.map { $0 - backend.time < Self.preparationLifetime.seconds + 5 } ?? false
+        // La actual y la siguiente de verdad ya están cargadas: no hay nada que hacer.
+        let isLoaded = ([queue.current] + queue.next(1)).contains { $0?.track.isSameRecording(as: track) == true }
+        prepared = isNearEnd || isLoaded ? nil : track
+        reconcile()
+        guard prepared != nil else { return }
+        try? await Task.sleep(for: Self.preparationLifetime)
+        guard !Task.isCancelled, prepared == track else { return }
+        prepared = nil
+        reconcile()
+    }
+
+    private func loadAlone(_ track: PlayableTrack) async {
+        guard queue.current == nil else { return }
+        let interval = Metrics.begin("player.prepare", track.title)
+        do {
+            try backend.setQueue([track], startingAt: 0)
+            lastEdit = clock.now
+            prepared = track
+            isPreparedAlone = true
+            backend.setVolume(volume)
+            try await backend.prepare()
+            interval.end()
+        } catch {
+            interval.end("no se pudo")
+            // Una preparación fallida no es un error para el usuario: ya fallará el clic.
+            if isPreparedAlone, prepared == track { forgetPreparation() }
+        }
+    }
+
+    private func forgetPreparation() {
+        preparationTask?.cancel()
+        preparationTask = nil
+        prepared = nil
+        isPreparedAlone = false
+    }
+
+    // MARK: Órdenes
+
+    private func slot(for item: QueueItem) -> QueueWindow.Slot { .init(item: item.id, track: item.track) }
+
+    /// Lo que hay que esperar para poder saltar dentro de la ventana. `nil` si no hay ventana
+    /// con la que contar.
+    private var timeUntilJump: Duration? {
+        guard isWindowSent, !window.isEmpty, !isPreparedAlone, !isStation, backend.entryCount == window.slots.count else { return nil }
+        guard let lastEdit else { return .zero }
+        return max(Self.queueSettleTime - (clock.now - lastEdit), .zero)
+    }
+
+    /// Se puede saltar ya mismo.
+    private var canJump: Bool { timeUntilJump == .zero }
+
+    /// Lleva el reproductor a `queue.current`, por el camino más corto.
+    private func goToCurrent(_ name: String, forcePlay: Bool = false) {
+        guard let item = queue.current else { return }
+        let shouldPlay = forcePlay || wantsToPlay
+        forgetPreparation()
+        if canJump, let i = window.position(of: item.id, near: window.index) {
+            jump(to: i, name, playing: shouldPlay)
+        } else {
+            startFresh(name, playing: shouldPlay)
+        }
+    }
+
+    private func jump(to index: Int, _ name: String, playing: Bool = true) {
+        // «Siguiente» y «anterior» parten de donde esté el sistema. Con otra orden a medias
+        // no se sabe dónde está, y hay que nombrar la entrada.
+        let step = order == nil ? index - window.index : 0
+        let wait = timeUntilJump ?? .zero
+        window.index = index
+        begin(name, at: index, isJump: true, playing: playing) { backend in
+            if wait > .zero { try await Task.sleep(for: wait) }
+            switch step {
+            case 1: try await backend.skipToNext()
+            case -1: try await backend.skipToPrevious()
+            default: backend.select(index)
+            }
+            // Sin esto, el salto puede dejar el reproductor en pausa.
+            if playing { try await backend.play() }
+        }
+    }
+
+    /// Cola nueva en el sistema: la anterior, la actual y las dos siguientes.
+    private func startFresh(_ name: String, playing: Bool = true, canRetry: Bool = true) {
+        guard let item = queue.current else { return }
+        forgetPreparation()
+        isStation = item.track.kind == .station
+        stationNowPlaying = nil
+        let before = isStation ? [] : queue.previous.suffix(1)
+        let next = isStation ? [] : queue.next(QueueWindow.lookahead)
+        window.slots = (before + [item] + next).map(slot)
+        window.index = before.count
+        let index = window.index
+        isWindowSent = false
+        let tracks = window.slots.map(\.track)
+        begin(name, at: index, canRetry: canRetry, playing: playing) { [weak self] backend in
+            try backend.setQueue(tracks, startingAt: index)
+            self?.lastEdit = self?.clock.now
+            self?.isWindowSent = true
+            // El volumen se conserva entre canciones y colas, pero no si el servicio se reinicia.
+            if let self {
+                backend.setVolume(volume)
+                backend.repeatsCurrent = queue.repeatMode == .one
+            }
+            if playing { try await backend.play() } else { try await backend.prepare() }
+        }
+    }
+
+    private func cancelOrder() {
+        orderTask?.cancel()
+        orderTask = nil
+        order = nil
+    }
+
+    private func begin(
+        _ name: String, metric: String = "player.timeToSound", at index: Int, base: Double = 0, isJump: Bool = false,
+        canRetry: Bool = true, playing: Bool = true, _ action: @escaping @MainActor (any PlayerBackend) async throws -> Void
+    ) {
+        cancelOrder()
+        reconcileTask?.cancel()
+        orderCount += 1
+        let order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, canRetry: canRetry)
+        self.order = order
+        orderPosition = base
+        lastError = nil
+        wantsToPlay = playing
+        status = playing ? .loading : .paused
+        let start = clock.now
+        let title = currentTrack?.title ?? ""
+        orderTask = Task { [weak self, backend] in
+            // Hablar con el reproductor del sistema ocupa el hilo principal (la primera vez, más
+            // de 150 ms). Cediendo un instante, la interfaz pinta antes el fotograma del clic.
+            try? await Task.sleep(for: Self.paintGap)
+            // Pulsando «siguiente» muchas veces seguidas, solo llega al sistema la última.
+            guard self?.order?.id == order.id else { return }
+            do {
+                try await action(backend)
+            } catch {
+                guard let self, self.order?.id == order.id, !PlayerError.isInterruption(error) else { return }
+                let problem = await backend.accountProblem()
+                guard self.order?.id == order.id else { return }
+                self.fail(problem ?? PlayerError(error, title: title))
+                return
+            }
+            guard let self, self.order?.id == order.id else {
+                // La han pausado mientras arrancaba: el sistema puede haber empezado igual.
+                if let self, self.order == nil, self.status == .paused { backend.pause() }
+                return
+            }
+            if playing {
+                await self.confirm(order, metric: metric, since: start, title: title)
+            } else {
+                self.finishOrder(order)
+            }
+        }
+    }
+
+    /// Vigila el reloj hasta estar seguro de que la pista pedida suena.
+    private func confirm(_ order: Order, metric: String, since start: ContinuousClock.Instant, title: String) async {
+        var detector = StartDetector(base: order.base)
+        while self.order?.id == order.id, !Task.isCancelled {
+            let sample = await backend.sampleTime()
+            guard self.order?.id == order.id else { return }
+            let elapsed = (sample.at - start).seconds
+            if backend.hasLostQueue {
+                Metrics.event("player.serviceLost", order.name)
+                isWindowSent = false
+                return order.canRetry ? startFresh(order.name + " (rehecha)", canRetry: false) : fail(.serviceInterrupted)
+            }
+            if isStation {
+                // Una emisora no tiene posición fiable: basta con que el sistema diga que suena.
+                if backend.isPlaying, backend.currentIndex != nil || backend.currentTitle != nil { return finish(order, metric, elapsed) }
+            } else if let index = backend.currentIndex, index == order.index || !order.isJump {
+                // En una cola nueva el sistema tarda en enseñar las entradas de alrededor, y
+                // mientras tanto la actual aparece en la posición 0.
+                if let sound = detector.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) {
+                    let entry = backend.entryNames[index]
+                    // Si no reconoce la pedida, el sistema puede haber arrancado con la de al lado.
+                    guard currentTrack?.matches(id: entry.id, title: entry.title) == true else { return fail(.notPlayable(title: title)) }
+                    return finish(order, metric, sound)
+                }
+                if detector.hasAdvanced { orderPosition = sample.position }
+                if detector.hasAdvanced, status == .loading { status = .playing }
+            }
+            if order.isJump, !detector.hasAdvanced, elapsed > Self.jumpTimeout,
+               backend.currentIndex != order.index || !backend.isPlaying {
+                Metrics.event("player.jumpFailed", order.name)
+                return startFresh(order.name + " (rehecha)", canRetry: false)
+            }
+            if elapsed > Self.orderTimeout { return fail(.timedOut(title: title)) }
+            try? await Task.sleep(for: .milliseconds(15))
+        }
+    }
+
+    private func finish(_ order: Order, _ metric: String, _ seconds: Double) {
+        Metrics.record(name: metric, detail: order.name, milliseconds: seconds * 1000)
+        status = .playing
+        queue.markCurrentHeard()
+        // Si el servicio se ha reiniciado por el camino, vuelve a estar a 1.
+        if !order.isJump { backend.setVolume(volume) }
+        finishOrder(order)
+    }
+
+    private func finishOrder(_ order: Order) {
+        guard self.order?.id == order.id else { return }
+        self.order = nil
+        orderTask = nil
+        scheduleReconcile()
+        scheduleSync()
+    }
+
+    private func fail(_ error: PlayerError) {
+        cancelOrder()
+        backend.pause()
+        lastError = error
+        status = queue.current == nil ? .stopped : .paused
+        Metrics.event("player.error", "\(error)")
+    }
+
+    // MARK: Reflejar la cola en el sistema
+
+    /// Junta las ediciones seguidas en un solo cambio.
+    private func scheduleReconcile(after delay: Duration = .milliseconds(30)) {
+        reconcileTask?.cancel()
+        reconcileTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.reconcile()
+        }
+    }
+
+    private func reconcile(attempt: Int = 0) {
+        // Con una orden en marcha se deja para cuando suene.
+        guard order == nil, queue.current != nil, !isStation, !window.isEmpty, !isPreparedAlone else { return }
+        let edits = window.edits(for: queue, prepared: prepared)
+        let matches = backend.entryCount == window.slots.count
+        if !matches, let lastEdit, clock.now - lastEdit > Self.rejectionTime { return dropRejected() }
+        guard !edits.isEmpty || !matches else { return }
+        // Mientras el servicio asimila un cambio, la cola que enseña el sistema va y viene.
+        guard canJump, backend.currentIndex == window.index else {
+            // Si no se aclara en 5 s, se deja: la siguiente orden empezará con una cola nueva.
+            guard attempt < 50 else { return Metrics.event("player.error", "la cola del sistema no coincide") }
+            reconcileTask?.cancel()
+            reconcileTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled else { return }
+                self?.reconcile(attempt: attempt + 1)
+            }
+            return
+        }
+        do {
+            try backend.apply(edits)
+            for edit in edits { window.apply(edit) }
+            lastEdit = clock.now
+            // Una segunda pasada, por si el servicio rechaza alguna pista.
+            scheduleReconcile(after: Self.rejectionTime + .milliseconds(100))
+        } catch {
+            Metrics.event("player.error", "ventana: \(error)")
+        }
+    }
+
+    /// El sistema ha quitado de su cola pistas que Apple no reconoce: fuera también de la nuestra.
+    private func dropRejected() {
+        guard let missing = window.dropMissing(comparedTo: backend.entryNames) else {
+            return Metrics.event("player.error", "la cola del sistema no coincide")
+        }
+        for slot in missing {
+            Metrics.event("player.rejected", slot.track.title)
+            if let id = slot.item { queue.remove(id) }
+        }
+        scheduleReconcile()
+        scheduleSync()
+    }
+
+    // MARK: Escuchar al sistema
+
+    /// Los avisos llegan a ráfagas y antes de que el cambio esté hecho.
+    private func scheduleSync() {
+        guard syncTask == nil else { return }
+        syncTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(20))
+            self?.syncTask = nil
+            self?.sync()
+        }
+    }
+
+    /// Recoge lo que ha pasado sin que lo pidamos: fin de pista, teclas multimedia, Centro de Control.
+    private func sync() {
+        guard order == nil, !isPreparedAlone, queue.current != nil, lastError == nil else { return }
+        let isPlaying = backend.isPlaying
+        if isWindowSent, backend.hasLostQueue {
+            // No se reanuda solo: el sistema tarda unos segundos en soltar la conexión rota y
+            // al hacerlo pausa lo que haya.
+            isWindowSent = false
+            Metrics.event("player.serviceLost")
+            lastError = .serviceInterrupted
+            status = .paused
+            return
+        }
+        if isStation {
+            stationNowPlaying = backend.currentTitle.map { [$0.title, $0.subtitle].compactMap(\.self).joined(separator: " — ") }
+            status = isPlaying ? .playing : .paused
+            return
+        }
+        guard backend.entryCount == window.slots.count, let index = backend.currentIndex else { return }
+        // Al acabarse la lista, el sistema vuelve a la primera entrada, al segundo 0 y en pausa.
+        let wasLast = window.index == window.slots.count - 1 && queue.next(1).isEmpty
+        if wasLast, !isPlaying, status == .playing, index != window.index || backend.time < 0.1 { return finishQueue() }
+        if index != window.index, window.slots.indices.contains(index) {
+            guard let id = window.slots[index].item else {
+                // Ha entrado sola la preparada: nadie la ha pedido, así que se pasa a la que tocaba.
+                window.index = index
+                prepared = nil
+                if queue.advance() { startFresh("corrección") } else { finishQueue() }
+                return
+            }
+            window.index = index
+            // Al dar la vuelta con «repetir todo», la siguiente todavía no está en `upcoming`.
+            if queue.next(1).first?.id == id { queue.advance() } else { queue.jump(to: id) }
+            if isPlaying { queue.markCurrentHeard() }
+            Metrics.event("player.trackChange")
+            scheduleReconcile()
+        }
+        status = isPlaying ? .playing : .paused
+        wantsToPlay = isPlaying
+    }
+
+    private func finishQueue() {
+        backend.pause()
+        queue.finish()
+        window = QueueWindow()
+        wantsToPlay = false
+        status = .stopped
+    }
+
+    /// Espera a que la orden en curso acabe, bien o mal. Para pruebas y mediciones.
+    public func waitForPendingOrder() async {
+        while let task = orderTask, order != nil { await task.value }
+    }
+}
+
+extension Duration {
+    var seconds: Double { Double(components.seconds) + Double(components.attoseconds) / 1e18 }
+}

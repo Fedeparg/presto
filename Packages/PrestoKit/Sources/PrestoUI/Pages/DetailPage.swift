@@ -10,6 +10,7 @@ struct DetailPage: View {
     @Environment(\.pageLayout) private var layout
 
     var body: some View {
+        let _ = BodyCount.add("DetailPage")
         let style = TrackRowStyle.detail(header, tracks: tracks, isWide: layout.isWide)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
@@ -100,15 +101,14 @@ struct DetailHeaderView: View {
 
     private var actions: some View {
         HStack(spacing: 12) {
-            // El aleatorio necesita el reproductor, que llega en la fase 2.
-            Button {} label: { Image(systemName: "shuffle").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36) }
-                .buttonStyle(.plain)
-                .background(.quaternary, in: .circle)
-                .disabled(true)
-                .accessibilityLabel(L10n.shuffle.text)
-            Button {
-                if let first = tracks.first(where: \.isPlayable) { root.play(first, in: page.route) }
-            } label: {
+            Button { root.source.playAll(in: page.route, shuffled: true) } label: {
+                Image(systemName: "shuffle").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .background(.quaternary, in: .circle)
+            .help(L10n.shuffle.text)
+            .accessibilityLabel(L10n.shuffle.text)
+            Button { root.source.playAll(in: page.route, shuffled: false) } label: {
                 Label { Text(verbatim: L10n.play.text) } icon: { Image(systemName: "play.fill") }
                     .labelStyle(.titleAndIcon)
                     .font(.system(size: 14, weight: .semibold))
@@ -118,7 +118,7 @@ struct DetailHeaderView: View {
                     .contentShape(.capsule)
             }
             .buttonStyle(.plain)
-            .disabled(!tracks.contains(where: \.isPlayable))
         }
+        .disabled(!tracks.contains(where: \.isPlayable))
     }
 }

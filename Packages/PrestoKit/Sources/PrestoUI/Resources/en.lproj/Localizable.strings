@@ -13,6 +13,8 @@
 "navigation.forward" = "Forward";
 "navigation.menu" = "Go";
 
+"controls.menu" = "Controls";
+
 "action.play" = "Play";
 "action.pause" = "Pause";
 "action.shuffle" = "Shuffle";
@@ -24,6 +26,10 @@
 "action.queue" = "Playing Next";
 "action.output" = "Audio Output";
 "action.volume" = "Volume";
+"action.volumeUp" = "Increase Volume";
+"action.volumeDown" = "Decrease Volume";
+"action.playNext" = "Play Next";
+"action.playLast" = "Play Last";
 "action.retry" = "Try Again";
 "action.scrollLeft" = "Scroll Left";
 "action.scrollRight" = "Scroll Right";
@@ -33,11 +39,20 @@
 "column.album" = "Album";
 "column.time" = "Time";
 
+"queue.history" = "History";
+"queue.from" = "From %@";
+"queue.empty" = "Nothing Playing Next";
+"queue.clear" = "Clear";
+"queue.remove" = "Remove from Queue";
+
 "status.loading" = "Loading";
 "status.loadFailed" = "Couldn’t Load This Page";
 "status.showingSaved" = "Couldn’t update. Showing saved content.";
 "status.explicit" = "Explicit";
 "status.playbackPosition" = "Playback Position";
+"status.playing" = "Playing";
+"status.paused" = "Paused";
+"status.live" = "LIVE";
 
 "debug.panel" = "Performance Panel";
 "debug.app" = "App";
