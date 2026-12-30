@@ -184,3 +184,9 @@
 "settings.account.signOut.confirm" = "Cerrar sesión";
 "settings.account.signOut.title" = "¿Cerrar la sesión en Presto?";
 "settings.account.signOut.message" = "La música se parará, y se borrarán de este Mac la copia local de la biblioteca, las imágenes y los datos guardados de tu cuenta. En Apple Music no se borra nada, y la app Música sigue con la sesión iniciada.";
+
+/* Ajustes: fundido entre canciones */
+"settings.playback" = "Reproducción";
+"settings.playback.crossfade" = "Fundido entre canciones";
+"settings.playback.crossfade.duration" = "Duración";
+"settings.playback.crossfade.footer" = "Experimental: depende de una función no documentada del reproductor de Apple y puede dejar de funcionar al actualizar macOS. Los cambios valen desde la próxima canción que elijas o saltes en Presto.";

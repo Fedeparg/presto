@@ -16,6 +16,6 @@ public struct PrestoSettingsScene: Scene {
                 .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
         }
         .windowResizability(.contentSize)
-        .defaultSize(width: SettingsView.width(textScale: 1), height: SettingsView.idealHeight)
+        .defaultSize(width: SettingsView.width(textScale: 1), height: SettingsView.idealHeight(hasCrossfade: model.crossfade.isAvailable))
     }
 }

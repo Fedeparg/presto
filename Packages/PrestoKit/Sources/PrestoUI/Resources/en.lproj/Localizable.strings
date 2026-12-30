@@ -184,3 +184,9 @@
 "settings.account.signOut.confirm" = "Sign Out";
 "settings.account.signOut.title" = "Sign Out of Presto?";
 "settings.account.signOut.message" = "Playback will stop, and the local copy of your library, saved images, and your account’s data will be deleted from this Mac. Nothing is deleted from Apple Music, and the Music app stays signed in.";
+
+/* Settings: crossfade */
+"settings.playback" = "Playback";
+"settings.playback.crossfade" = "Crossfade Songs";
+"settings.playback.crossfade.duration" = "Duration";
+"settings.playback.crossfade.footer" = "Experimental: relies on an undocumented feature of Apple’s player and may stop working after a macOS update. Changes apply the next time you choose or skip a song in Presto.";
