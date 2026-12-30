@@ -24,8 +24,8 @@ r = json.load(open(sys.argv[1]))
 def ms(v): return "sin dato" if v is None else f"{v:.0f} ms"
 print(f"Clic → la barra enseña la canción: {ms(r.get('clickToBarMs'))}")
 print(f"Clic → suena:                      {ms(r.get('clickToPlayingMs'))}")
-print(f"Pausa:                             {ms(r.get('pauseMs'))}")
-print(f"Reanudar:                          {ms(r.get('resumeMs'))}")
+print(f"Pausa (lo que ocupa la orden):     {ms(r.get('pauseMs'))}")
+print(f"Reanudar → vuelve a sonar:         {ms(r.get('resumeMs'))}")
 print(f"Barra tras saltar a la mitad:      {r.get('progressAfterSeek')}")
 for key, label in (("memoryBefore", "Memoria antes de reproducir"), ("memoryPlaying", "Memoria sonando")):
     m = r.get(key)

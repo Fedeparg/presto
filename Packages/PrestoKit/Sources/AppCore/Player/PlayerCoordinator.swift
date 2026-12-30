@@ -45,6 +45,10 @@ public final class PlayerCoordinator {
         self.makeEngine = makeEngine
     }
 
+    /// Estado del motor, para las comprobaciones: la barra se adelanta al motor a propósito, así
+    /// que no sirve para saber cuándo suena de verdad.
+    var engineStatus: PlayerEngine.Status? { engine?.status }
+
     // MARK: Reproducir
 
     /// Reproduce una fila dentro de su página: la cola es el resto de la página.

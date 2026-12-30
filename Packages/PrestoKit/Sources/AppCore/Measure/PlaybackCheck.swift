@@ -22,7 +22,9 @@ enum PlaybackCheck {
         var clickToBarMs: Double?
         /// Del clic a que el motor confirma que suena.
         var clickToPlayingMs: Double?
+        /// Lo que ocupa el hilo principal la orden de pausar (la barra cambia dentro de ella).
         var pauseMs: Double?
+        /// De la orden de reanudar a que el motor confirma que vuelve a sonar.
         var resumeMs: Double?
         /// Parte de la canción que marca la barra medio segundo después de saltar a la mitad.
         var progressAfterSeek: Double?
@@ -65,7 +67,9 @@ enum PlaybackCheck {
         let click = clock.now
         environment.player.play(row, in: .tracks(title: "", [row]), routeName: "playback-check")
         if await wait(.seconds(2), until: { bar.nowPlaying != nil }) { report.clickToBarMs = ms(clock.now - click) }
-        guard await wait(.seconds(20), until: { bar.nowPlaying?.isPlaying == true }) else {
+        let player = environment.player
+        // La barra dice «reproduciendo» desde el clic: cuándo suena de verdad lo sabe el motor.
+        guard await wait(.seconds(20), until: { player.engineStatus == .playing && bar.nowPlaying?.isLoading == false }) else {
             report.notes.append("No llegó a sonar en 20 s.")
             collect(into: &report)
             finish(report, output: output, code: 1)
@@ -77,12 +81,14 @@ enum PlaybackCheck {
 
         var start = clock.now
         bar.actions.togglePlayPause?()
-        if await wait(.seconds(5), until: { bar.nowPlaying?.isPlaying == false }) { report.pauseMs = ms(clock.now - start) } else { report.notes.append("La pausa no se reflejó en la barra.") }
+        report.pauseMs = ms(clock.now - start)
+        if bar.nowPlaying?.isPlaying != false || player.engineStatus != .paused { report.notes.append("La pausa no se reflejó en la barra o en el motor.") }
         try? await Task.sleep(for: .milliseconds(600))
 
         start = clock.now
         bar.actions.togglePlayPause?()
-        if await wait(.seconds(5), until: { bar.nowPlaying?.isPlaying == true }) { report.resumeMs = ms(clock.now - start) } else { report.notes.append("La reanudación no se reflejó en la barra.") }
+        if bar.nowPlaying?.isPlaying != true { report.notes.append("La reanudación no se reflejó en la barra.") }
+        if await wait(.seconds(5), until: { player.engineStatus == .playing }) { report.resumeMs = ms(clock.now - start) } else { report.notes.append("El motor no volvió a sonar tras reanudar.") }
 
         bar.actions.seek?(0.5)
         try? await Task.sleep(for: .milliseconds(500))
@@ -90,7 +96,7 @@ enum PlaybackCheck {
         try? await Task.sleep(for: .milliseconds(700))
 
         bar.actions.togglePlayPause?()
-        _ = await wait(.seconds(5), until: { bar.nowPlaying?.isPlaying == false })
+        _ = await wait(.seconds(5), until: { player.engineStatus == .paused })
         collect(into: &report)
         finish(report, output: output, code: 0)
     }
