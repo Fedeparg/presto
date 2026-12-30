@@ -27,6 +27,38 @@ private func clock(_ position: TimeInterval, running: Bool = false, duration: Ti
     PlaybackClock(position: position, date: epoch, duration: duration, isRunning: running)
 }
 
+/// Un reloj que solo avanza cuando se le dice. Quien duerme despierta al llegar su hora, o al cancelarse.
+@MainActor
+private final class FakeTime {
+    private(set) var now = epoch
+    private var waiting: [UUID: (until: Date, wake: CheckedContinuation<Void, Never>)] = [:]
+
+    var sleepers: Int { waiting.count }
+
+    func sleep(_ milliseconds: Int) async {
+        let id = UUID(), until = now + TimeInterval(milliseconds) / 1000
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { wake in
+                if Task.isCancelled { wake.resume() } else { waiting[id] = (until, wake) }
+            }
+        } onCancel: {
+            Task { @MainActor in self.waiting.removeValue(forKey: id)?.wake.resume() }
+        }
+    }
+
+    /// Deja que acabe lo que está ya en marcha en el hilo principal. No depende de cuánto tarde.
+    func settle() async { for _ in 0..<50 { await Task.yield() } }
+
+    func advance(by seconds: TimeInterval) async {
+        now += seconds
+        for (id, sleeper) in waiting where sleeper.until <= now { waiting.removeValue(forKey: id)?.wake.resume() }
+        await settle()
+    }
+
+    /// Hasta esos segundos desde el principio.
+    func advance(until seconds: TimeInterval) async { await advance(by: seconds - now.timeIntervalSince(epoch)) }
+}
+
 @MainActor
 @Suite("Seguimiento de la letra")
 struct LyricsFollowerTests {
@@ -210,24 +242,46 @@ struct LyricsFollowerTests {
     }
 
     @Test("Se despierta solo en los cambios, y nunca en pausa ni con la ventana tapada")
-    func wakeups() async {
+    func wakeups() async throws {
+        let time = FakeTime()
+        let follower = LyricsFollower(lyrics: sample(), now: { time.now }, sleep: { await time.sleep($0) })
         // En marcha desde justo antes de la segunda sílaba de la primera línea.
-        let start = Date.now
-        let follower = LyricsFollower(lyrics: sample())
-        follower.update(clock: PlaybackClock(position: 8.85, date: start, duration: 40, isRunning: true), isVisible: true)
-        #expect(follower.sung[0]?.main == 0)
-        for _ in 0..<200 where follower.sung[0]?.main != 1 { try? await Task.sleep(for: .milliseconds(10)) }
-        #expect(follower.sung[0]?.main == 1)
-        let count = follower.refreshCount
-        try? await Task.sleep(for: .milliseconds(300))
-        // El siguiente cambio está a casi un segundo: nada entre medias.
-        #expect(follower.refreshCount == count)
-        for (running, visible) in [(false, true), (true, false)] {
-            follower.update(clock: PlaybackClock(position: 9.45, date: .now, duration: 40, isRunning: running), isVisible: visible)
+        follower.update(clock: clock(8.85, running: true), isVisible: true)
+        #expect(follower.sung[0]?.main == 0 && follower.refreshCount == 1)
+        await time.settle()
+        // Un despertar por cambio, justo pasado su momento, y nada entre medias. En 10,5 acaba una sílaba.
+        for (count, position) in [(2, 9.0), (3, 10.0), (4, 10.5), (5, 11.0), (6, 12.0)] {
+            #expect(time.sleepers == 1)
+            await time.advance(until: position - 8.85 - 0.01)
+            #expect(follower.refreshCount == count - 1, "aún no toca: \(position)")
+            await time.advance(until: position - 8.85 + 0.01)
+            #expect(follower.refreshCount == count, "\(position)")
+        }
+        #expect(follower.highlighted == [1] && follower.sung[1]?.main == .max)
+        // En pausa, con la ventana tapada o ya sin vista, el sueño que hubiera se corta y no hay otro.
+        for (running, visible, stops) in [(false, true, false), (true, false, false), (true, true, true)] {
+            follower.update(clock: PlaybackClock(position: 8.85, date: time.now, duration: 40, isRunning: true), isVisible: true)
+            await time.settle()
+            #expect(time.sleepers == 1)
+            if stops { follower.stop() } else {
+                follower.update(clock: PlaybackClock(position: 8.85, date: time.now, duration: 40, isRunning: running), isVisible: visible)
+            }
             let count = follower.refreshCount
-            try? await Task.sleep(for: .milliseconds(700))
+            await time.settle()
+            #expect(time.sleepers == 0)
+            await time.advance(by: 60)
             #expect(follower.refreshCount == count)
         }
+    }
+
+    /// Aquí solo importa que ocurra, no cuándo: con el Mac ocupado puede llegar tarde.
+    @Test("Con el reloj de verdad también se despierta")
+    func wakesUpForReal() async {
+        let follower = LyricsFollower(lyrics: sample())
+        follower.update(clock: PlaybackClock(position: 8.95, date: .now, duration: 40, isRunning: true), isVisible: true)
+        let count = follower.refreshCount, start = ContinuousClock.now
+        while follower.refreshCount == count, start.duration(to: .now) < .seconds(30) { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(follower.refreshCount > count)
         follower.stop()
     }
 
