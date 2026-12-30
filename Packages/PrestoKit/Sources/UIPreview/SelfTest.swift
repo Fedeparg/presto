@@ -54,6 +54,7 @@ enum SelfTest {
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "sidebar" {
             await SidebarSelfTest.run(source: source, isActive: isActive)
             await SidebarSelfTest.accessibility(source: source)
+            if isActive { await SidebarSelfTest.front(source: source) }
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
