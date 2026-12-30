@@ -200,6 +200,11 @@ enum L10n: String, CaseIterable {
     case signOutTitle = "settings.account.signOut.title"
     case signOutMessage = "settings.account.signOut.message"
 
+    // Menús y Dock, con los nombres de Música.
+    case repeatChoiceOff = "menu.repeat.off"
+    case repeatChoiceAll = "menu.repeat.all"
+    case repeatChoiceOne = "menu.repeat.one"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 
