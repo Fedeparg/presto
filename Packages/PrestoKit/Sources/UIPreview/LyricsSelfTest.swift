@@ -290,7 +290,8 @@ enum LyricsSelfTest {
         let paused = brightness("relleno-pausa-1")
         await SelfTest.pause(1500)
         let later = brightness("relleno-pausa-2")
-        SelfTest.check("en pausa no cambia ni un píxel del texto (\(paused) y \(later)) ni se pinta nada (\(LyricsDrawing.count))", paused == later && LyricsDrawing.count == 0 && BodyCount.counts.isEmpty)
+        // El panel es translúcido: si cambia lo de detrás, algún borde cruza el umbral con el que se cuenta.
+        SelfTest.check("en pausa no cambia el texto (\(paused) y \(later)) ni se pinta nada (\(LyricsDrawing.count))", abs(paused - later) <= 5 && LyricsDrawing.count == 0 && BodyCount.counts.isEmpty)
         model.actions.togglePlayPause?()
         await SelfTest.pause(60)
         let resumed = brightness("relleno-reanudado")
@@ -550,6 +551,10 @@ enum LyricsSelfTest {
     /// Lo que gasta la app en unos segundos. Para comparar dos versiones valen las instrucciones: los
     /// milisegundos cambian al doble según lo ocupado que esté el Mac y en qué núcleos caiga.
     private static func processor(during seconds: Int) async -> String {
+        // Con las animaciones puestas, como al usarla: pasar de línea es buena parte del gasto.
+        let disablesAnimations = UIAutomation.disablesAnimations
+        UIAutomation.disablesAnimations = false
+        defer { UIAutomation.disablesAnimations = disablesAnimations }
         let time = cpuSeconds(), work = instructions()
         await SelfTest.pause(seconds * 1000)
         return "\(format((cpuSeconds() - time) / Double(seconds) * 1000)) ms y \(Int((instructions() - work) / Double(seconds) / 1e6)) millones de instrucciones por segundo"
