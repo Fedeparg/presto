@@ -170,19 +170,7 @@ public struct PrestoCommands: Commands {
 
     public var body: some Commands {
         CommandMenu(L10n.navigationMenu.text) {
-            Button(L10n.back.text) { root?.goBack() }
-                .keyboardShortcut("[", modifiers: .command)
-                .disabled(root?.canGoBackFromMenu != true)
-            Button(L10n.forward.text) { root?.goForward() }
-                .keyboardShortcut("]", modifiers: .command)
-                .disabled(root?.canGoForwardFromMenu != true)
-            Button(L10n.reload.text) { root?.reloadPage() }
-                .keyboardShortcut("r", modifiers: .command)
-                .disabled(root?.canNavigate != true)
-            Divider()
-            Button(L10n.search.text) { root?.showSearch() }
-                .keyboardShortcut("f", modifiers: .command)
-                .disabled(root?.canNavigate != true)
+            HistoryMenu(root: root)
             Divider()
             SectionMenu(root: root)
         }

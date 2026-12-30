@@ -25,6 +25,28 @@ struct SectionCommand: Hashable {
     ]
 }
 
+/// Lo primero del menú «Ir»: historial, recargar y buscar. Es una vista aparte para poder montarla en
+/// una prueba y ver qué se apaga.
+struct HistoryMenu: View {
+    let root: RootModel?
+
+    var body: some View {
+        Button(L10n.back.text) { root?.goBack() }
+            .keyboardShortcut("[", modifiers: .command)
+            .disabled(root?.canGoBackFromMenu != true)
+        Button(L10n.forward.text) { root?.goForward() }
+            .keyboardShortcut("]", modifiers: .command)
+            .disabled(root?.canGoForwardFromMenu != true)
+        Button(L10n.reload.text) { root?.reloadPage() }
+            .keyboardShortcut("r", modifiers: .command)
+            .disabled(root?.canNavigate != true)
+        Divider()
+        Button(L10n.search.text) { root?.showSearch() }
+            .keyboardShortcut("f", modifiers: .command)
+            .disabled(root?.canNavigate != true)
+    }
+}
+
 struct SectionMenu: View {
     let root: RootModel?
 
