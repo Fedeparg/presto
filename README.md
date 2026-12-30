@@ -4,7 +4,9 @@
 
 # Presto
 
-**A fast, light, native Apple Music client for the Mac.**
+**A fast, light, native client for Apple Music on the Mac.**
+
+An independent project: not made, sponsored or endorsed by Apple. You need your own Apple Music subscription.
 
 English · [Español](README.es.md)
 
@@ -150,8 +152,9 @@ the same API as that web page, part of which is undocumented.
   Presto sends only to Apple.
 - **No analytics, and no servers of its own.** Presto's own requests go only to Apple.
 
-Presto is an independent project, **not affiliated with, sponsored or endorsed by Apple**. Apple Music, Mac, macOS and MusicKit are
-trademarks of Apple Inc.
+Presto is an independent project, **not affiliated with, sponsored or endorsed by Apple**. Apple, Apple Music, AirPlay, Mac,
+macOS, MusicKit, Swift, SwiftUI and Xcode are trademarks of Apple Inc., registered in the U.S. and other countries and regions.
+Other names belong to their owners.
 
 ## Suggestions and contributions
 

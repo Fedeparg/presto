@@ -4,7 +4,9 @@
 
 # Presto
 
-**Un cliente nativo de Apple Music para el Mac, rápido y ligero.**
+**Un cliente nativo para Apple Music en el Mac, rápido y ligero.**
+
+Un proyecto independiente: ni hecho, ni patrocinado, ni aprobado por Apple. Hace falta tu propia suscripción a Apple Music.
 
 [English](README.md) · Español
 
@@ -146,8 +148,9 @@ que esa página, que en parte no está documentada.
 - **Tu contraseña nunca pasa por Presto.** macOS te pide permiso y da a la app un token de tu cuenta, que Presto solo envía a Apple.
 - **Sin analítica y sin servidores propios.** Las peticiones de Presto van solo a Apple.
 
-Presto es un proyecto independiente, **sin relación con Apple, ni patrocinado ni aprobado por ella**. Apple Music, Mac, macOS y MusicKit
-son marcas de Apple Inc.
+Presto es un proyecto independiente, **sin relación con Apple, ni patrocinado ni aprobado por ella**. Apple, Apple Music, AirPlay, Mac,
+macOS, MusicKit, Swift, SwiftUI y Xcode son marcas de Apple Inc., registradas en Estados Unidos y en otros países y regiones.
+Los demás nombres son de sus dueños.
 
 ## Sugerencias y contribuciones
 
