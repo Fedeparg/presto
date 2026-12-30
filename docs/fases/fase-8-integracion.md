@@ -144,12 +144,21 @@ Rama `trabajo/fase-8-arreglos-verificacion-2`, desde `b83ceab`. Los del vídeo, 
 | Colores de AppKit donde SwiftUI tiene los suyos | `.windowBackground` y `Color.accentColor` | `d3bc7ed` |
 | La migración a la v4 solo se probaba desde una base sin biblioteca | Prueba desde la v3 con datos | `0fb9170` |
 | Al 200 %, la estrella de una fila se quedaba en 10 puntos | Crece hasta una vez y media: ver «Tamaño del texto» | `36919c9` |
+| «Añadido recientemente» salía cortado en la barra lateral | La columna mide 238 puntos, y 260 con los iconos grandes del sistema: cabe marcada y con las barras de desplazamiento siempre a la vista. A 760 quedan 522 para la página, y 252 con la cola abierta | `728dc77` |
+| Un vídeo de una lista se editaba como si fuera una canción | Va a las playlists como vídeo. Añadirlo a la biblioteca, quitarlo y marcarlo ni se ofrecen ni se envían | `d11e3fa` |
+| Un diálogo de edición abierto seguía ahí al cambiar de cuenta | Se cierra y se descarta lo escrito | `520e4dd` |
 
-`swift test`: 1208 pruebas, todas pasan. Las partes `pages`, `sidebar`, `menu` y `search` del autotest, en segundo plano y en Release: 79, 32, 27 y 29 comprobaciones, sin fallos. No se han probado los clics ni los atajos que exigen la app delante.
+`swift test`: 1215 pruebas, todas pasan. El autotest entero, en segundo plano y en Release, pasa salvo tres cosas:
+
+- «Cada tecla enseña la biblioteca enseguida»: 24,1 ms de mediana, con el Mac en bajo consumo y muy cargado. Es la medida justa de antes y no se ha repetido en calma.
+- La línea de progreso de la letra: otra ventana tapaba la de la prueba. Repetida la parte `lyrics`, 53 de 53.
+- Las carátulas animadas: en bajo consumo no se mueven, a propósito, y la parte `motion` no lo tiene en cuenta. Repetida sin bajo consumo, 53 de 53.
+
+No se han probado los clics ni los atajos que exigen la app delante.
 
 **Sin comprobar con la cuenta:** los favoritos de álbumes, playlists y artistas. La petición es la de las canciones con otro tipo, y está probada con respuestas inventadas. Tampoco se han oído con VoiceOver los anuncios ni las acciones nuevas.
 
-**No se ofrece:** compartir un artista desde su tarjeta, porque la orden no sabe su dirección; y ningún menú en los términos sugeridos al buscar, que no son nada que se pueda reproducir ni guardar.
+**No se ofrece:** añadir un vídeo a la biblioteca ni marcarlo, porque no se ha probado cómo lo pide Apple; compartir un artista desde su tarjeta, porque la orden no sabe su dirección; y ningún menú en los términos sugeridos al buscar, que no son nada que se pueda reproducir ni guardar.
 
 ## Pendiente
 
