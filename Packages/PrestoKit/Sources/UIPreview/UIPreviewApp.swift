@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PreviewPlayer.shared.prepare(environment: ProcessInfo.processInfo.environment)
         if Self.showsOnlyMiniPlayer { MiniPlayerSnapshot.prepare() }
         let isAutomated = Self.snapshot != nil || Self.isSelfTest
-        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.contains("PrestoUI.RootView") {
+        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.hasPrefix("NSWindow Frame ") || key.hasPrefix("NSSplitView Subview Frames ") {
             // En las pruebas, ancho de la barra lateral y tamaño de ventana siempre iguales. A mano
             // solo se olvida una posición aparcada, para que la ventana no nazca fuera de la pantalla.
             if isAutomated || (value as? String)?.hasPrefix("-") == true { UserDefaults.standard.removeObject(forKey: key) }

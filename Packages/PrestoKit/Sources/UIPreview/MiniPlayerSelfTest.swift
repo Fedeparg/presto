@@ -159,15 +159,15 @@ enum MiniPlayerSelfTest {
 
     /// Una sola letra para las dos ventanas: cerrar una no se la quita a la otra.
     private static func sharedLyrics() async {
-        // Una canción cuya letra no se haya pedido aún.
         model.actions.next?()
         await SelfTest.pause(700)
-        let requests = player.lyrics.requests.count
         UIAutomation.toggleLyrics()
         await SelfTest.pause(600)
+        // La primera ventana puede pedirla o tenerla ya en la caché; la segunda, nunca.
+        let requests = player.lyrics.requests.count
         UIAutomation.toggleMiniPlayerPanel("lyrics")
         await SelfTest.pause(500)
-        check("con la letra en las dos ventanas se pide una vez (\(player.lyrics.requests.count - requests))", player.lyrics.requests.count == requests + 1)
+        check("enseñar la letra también aquí no la vuelve a pedir (\(player.lyrics.requests.count - requests))", player.lyrics.requests.count == requests && model.lyrics.entryID == now?.id)
         UIAutomation.toggleMiniPlayerPanel("lyrics")
         await SelfTest.pause(300)
         check("cerrarla aquí no la quita de la principal", model.lyrics.entryID == now?.id && UIAutomation.isLyricsVisible)
