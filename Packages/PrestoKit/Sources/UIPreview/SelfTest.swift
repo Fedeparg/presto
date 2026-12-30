@@ -150,12 +150,12 @@ enum SelfTest {
         for _ in 0..<15 {
             for row in rows { await visit(row) }
         }
-        // El peor caso: la sección se dejó con el scroll movido.
+        // El peor caso: la sección a la que se vuelve se dejó con el scroll lejos del principio.
         for _ in 0..<8 {
             for row in rows {
-                scrollPage(to: 2400)
+                scrollPage(to: 9000)
                 await pause(250)
-                await visit(row == rows.last ? rows[0] : rows[rows.firstIndex(of: row)! + 1], label: " (la anterior, con scroll)")
+                await visit(row == rows.last ? rows[0] : rows[rows.firstIndex(of: row)! + 1], label: " (se dejó con scroll)")
             }
         }
         print("\nNavegación entre secciones (ms hasta estar pintada):")
