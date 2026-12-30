@@ -10,7 +10,8 @@ Cómo reproducir los videoclips de Apple Music dentro de Presto. Investigación 
 | ¿Hay otra vía oficial? | Sí: MusicKit JS, la biblioteca web de Apple, en una vista web |
 | ¿Reproduce el vídeo entero? | Sí, con la cuenta real: carga, avanza y salta |
 | ¿Hay que iniciar sesión otra vez? | No: vale el token de usuario que el sistema da a la app |
-| ¿Se ve la imagen? | **Sin confirmar.** Las capturas no sirven para saberlo (ver más abajo). Falta mirarlo en pantalla |
+| ¿Se ve la imagen? | Sí. Lo ha visto una persona en pantalla el 30-12-2026; las capturas no sirven para saberlo |
+| ¿Con qué calidad? | Hasta 1920 × 820 en las pruebas. Muchos vídeos antiguos solo están en 640 × 360 |
 
 ## MusicKit nativo
 
@@ -81,8 +82,23 @@ sesión en la vista web.
 | Foto de la propia vista (`takeSnapshot`) | Se ve la imagen | Lisa, sin imagen |
 
 La captura de la ventana no recoge ningún vídeo, tampoco el que no está protegido. La foto de la vista sí recoge el que no lo
-está. Encaja con que la protección anticopia impida fotografiar el vídeo entero, pero no demuestra que se vea en pantalla. Además,
-`requestVideoFrameCallback` no respondió con el vídeo entero; no se ha comparado con el avance.
+está. Encaja con que la protección anticopia impida fotografiar el vídeo entero, así que ninguna prueba automática puede decir si
+se ve. **Lo ha comprobado una persona mirando la pantalla el 30-12-2026:** se ve el videoclip, y no notó saltos.
+
+### Calidad
+
+Lista de calidades que entrega Apple para los seis videoclips de la biblioteca que tienen número de catálogo:
+
+| Vídeos | Calidades | La mejor | Qué se reproduce |
+| --- | --- | --- | --- |
+| 4, de 2008 y 2010 | 4 | 638 × 358 o 640 × 360 | La mejor, desde el principio |
+| 1, con fecha de 2010 | 12 | 1920 × 820 | 1466 × 626 al empezar y 1920 × 820 antes de 10 s |
+| 1, de 2023 y 22 segundos | 12 | 1920 × 816 | No arrancó en tres intentos; no se sabe por qué |
+
+- El tamaño de la ventana no influye: con 480, 960 y 1600 puntos de ancho acaba en 1920 × 820.
+- `music.bitrate` no cambia el vídeo, y en el código de MusicKit JS no se ha visto otro ajuste de calidad. No hay nada que forzar.
+- Las calidades de 1172 puntos de ancho o más piden HDCP («TYPE-0»). En la pantalla del portátil funcionan; en una externa no se ha probado.
+- Ninguno de los seis está en 4K, así que no se sabe si llega por esta vía. No se ha encontrado una cifra oficial de Apple.
 
 ### Memoria
 
@@ -108,7 +124,8 @@ Al destruir la vista desaparecen los procesos de contenido y de red. Queda el de
 
 ## Sin comprobar
 
-- Que la imagen se vea en pantalla.
+- Si la app Música enseña con más calidad los vídeos que aquí solo llegan a 640 × 360.
+- Vídeos en 4K y pantallas externas.
 - Pantalla completa, e imagen en imagen con la ventana delante. Con la ventana aparcada, el vídeo dice que no admite imagen en imagen.
 - Qué enseña «Ahora suena» y a quién obedecen las teclas multimedia.
 - El enlace `music://` a un videoclip: abriría la app Música del usuario.
