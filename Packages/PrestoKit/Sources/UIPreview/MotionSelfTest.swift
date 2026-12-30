@@ -59,11 +59,16 @@ enum MotionSelfTest {
         }
         SelfTest.check("vuelve a empezar sola (\(wraps) vez en 4 s; dura \(text(PreviewMotion.seconds)) s)", wraps >= 1 && settings.activeVideo?.isPlaying == true)
         let moving = accessibilityElements()
-        let artworks = moving.filter { $0.contains("AXImage") && ($0.contains("Artwork for") || $0.contains("Carátula de")) }
-        SelfTest.check("VoiceOver encuentra una sola carátula, con su nombre (\(moving.count) elementos)", artworks.count == 1)
-        SelfTest.check("el vídeo no añade elementos (\(still.count) sin él, \(moving.count) con él)", still.count == moving.count)
+        if still.isEmpty || moving.isEmpty {
+            print("  sin comprobar VoiceOver: la ventana está en otro escritorio y el sistema no la enseña")
+        } else {
+            let artworks = moving.filter { $0.hasPrefix("AXImage") && ($0.contains("Artwork for") || $0.contains("Carátula de")) }
+            SelfTest.check("VoiceOver encuentra una sola carátula, con su nombre (\(moving.count) elementos)", artworks.count == 1)
+            SelfTest.check("el vídeo no añade elementos (\(still.count) sin él, \(moving.count) con él)", still.count == moving.count)
+        }
         NSApp.accessibilitySetValue(false, forAttribute: voiceOver)
-        print(moving.prefix(40))
+        let difference = moving.difference(from: still)
+        if !difference.isEmpty { print("  cambia:", difference.map { "\($0)" }, "junto a", moving.firstIndex { $0.contains("Artwork for") } ?? -1) }
         let playing = await cpu(seconds: 4)
         print("  memoria: \(text(before)) MB sin vídeo, \(text(MemoryProbe.footprintMB())) MB con él, y \(text(decoderMB)) MB del decodificador")
         print("  procesador: \(text(idle)) ms por segundo sin vídeo, \(text(playing)) con él")
@@ -139,15 +144,26 @@ enum MotionSelfTest {
         print("  procesador tras soltarla: \(text(after)) ms por segundo")
     }
 
-    /// Papel y etiqueta de lo que la ventana ofrece a VoiceOver.
+    /// Papel y descripción de lo que la app ofrece a VoiceOver, leído con la misma API que usa él.
     private static func accessibilityElements() -> [String] {
-        var found: [String] = []
-        func visit(_ element: Any, depth: Int) {
-            guard depth < 60, let element = element as? any NSAccessibilityProtocol else { return }
-            if element.isAccessibilityElement() { found.append("\(element.accessibilityRole()?.rawValue ?? "") \(element.accessibilityLabel() ?? "")") }
-            for child in element.accessibilityChildren() ?? [] { visit(child, depth: depth + 1) }
+        func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
         }
-        if let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }) { visit(window, depth: 0) }
+        var found: [String] = []
+        func visit(_ element: AXUIElement, depth: Int) {
+            guard depth < 60 else { return }
+            found.append("\(value(element, kAXRoleAttribute) as? String ?? "") \(value(element, kAXDescriptionAttribute) as? String ?? "")")
+            var owner: pid_t = 0
+            AXUIElementGetPid(element, &owner)
+            if owner != getpid() {
+                var path = [CChar](repeating: 0, count: 4096)
+                proc_pidpath(owner, &path, 4096)
+                print("  de otro proceso:", owner, String(cString: path))
+            }
+            for child in value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { visit(child, depth: depth + 1) }
+        }
+        for window in value(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute) as? [AXUIElement] ?? [] { visit(window, depth: 0) }
         return found
     }
 
