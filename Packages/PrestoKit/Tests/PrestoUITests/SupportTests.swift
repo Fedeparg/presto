@@ -46,6 +46,15 @@ struct HexColorTests {
 }
 
 struct PageLayoutTests {
+    /// La ventana mínima con el panel abierto: dos tarjetas enteras, sin salirse de la página.
+    @Test(arguments: [283.0, 300, 330, 400]) func narrowPagesKeepTheirCardsInside(_ width: Double) {
+        let layout = PageLayout(width: width)
+        #expect(layout.columns == 2)
+        #expect(PageLayout.margin + 2 * layout.cardSide + layout.cardSpacing <= width)
+        #expect(PageLayout.margin + 2 * layout.largeCardWidth + layout.largeCardSpacing <= width)
+        #expect(2 * PageLayout.margin + 2 * layout.cardSide + layout.gridSpacing <= width)
+    }
+
     @Test func matchesMusicAtItsReferenceWidth() {
         // Ancho del contenido en las capturas de Music.app: cinco tarjetas de unos 189 puntos y cuatro grandes de 242.
         let layout = PageLayout(width: 1117)
