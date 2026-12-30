@@ -203,7 +203,8 @@ final class LibraryService {
                 await willForgetAccount?(.closed)
                 try? await synchronizer.forgetAccount()
                 await didForgetAccount?(.closed)
-                onSession?(.closed)
+                // Olvidar tarda: si mientras tanto ha vuelto a haber sesión, el aviso ya no vale.
+                if tokens.isClosed { onSession?(.closed) }
             }
         }
     }

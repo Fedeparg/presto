@@ -4,11 +4,11 @@ import LibrarySync
 import LibraryTestSupport
 import MusicAPI
 import MusicKit
-import PrestoUI
 import Store
 import Synchronization
 import Testing
 @testable import AppCore
+@testable import PrestoUI
 
 private struct FixedAppToken: DeveloperTokenProviding {
     var failure: (any Error & Sendable)?
@@ -75,7 +75,11 @@ private final class Rig {
         system.requestAccess = { permission }
         system.canPlayCatalog = { true }
         session = AccountSession(defaults: UserDefaults(suiteName: preferences)!)
-        self.userTokens = WatchedUserTokens(base: userTokens, watch: tokens)
+        // Como en la app: con la sesión cerrada en Presto no se llega a preguntar al sistema.
+        let defaults = preferences
+        self.userTokens = WatchedUserTokens(
+            base: SessionUserTokens(base: userTokens, isSignedOut: { UserDefaults(suiteName: defaults)?.bool(forKey: AccountSession.key) ?? false }), watch: tokens
+        )
         model = .live(session: session, developerTokens: developerTokens, userTokens: self.userTokens, access: access, library: library, system: system)
     }
 
@@ -241,5 +245,34 @@ struct FirstRunLiveTests {
         isOnline.withLock { $0 = true }
         #expect(await rig.connected() == nil)
         #expect(await eventually { rig.library.lastSync?.outcome == .finished })
+    }
+
+    /// El borrado de la cuenta tarda: si mientras tanto se vuelve a iniciar sesión, su aviso llega tarde.
+    @Test func elAvisoAtrasadoDeSesiónCerradaNoEchaAQuienYaHaVueltoAEntrar() async throws {
+        let rig = Rig(api: storefrontServer(), saved: testContext)
+        rig.session.connect(tokens: rig.userTokens, library: rig.library)
+        _ = try await rig.userTokens.userToken(developerToken: "app", forceRefresh: false)
+
+        // El borrado se queda a medias hasta que se le deje seguir.
+        let (release, gate) = AsyncStream.makeStream(of: Void.self)
+        var isForgetting = false
+        rig.library.willForgetAccount = { [access = rig.access] change in
+            guard change == .closed else { return }
+            access.forget()
+            isForgetting = true
+            for await _ in release { break }
+        }
+        rig.session.signOut()
+        rig.model.signedOutChanged(true)
+        #expect(await eventually { isForgetting })
+
+        rig.model.signIn()
+        await rig.model.settle()
+        #expect(rig.model.step == nil)
+
+        gate.yield()
+        // Espera a que acabe lo que se estaba olvidando.
+        try await rig.library.verifyAccount()
+        #expect(rig.model.step == nil)
     }
 }
