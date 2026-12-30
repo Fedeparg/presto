@@ -139,19 +139,34 @@ Las respuestas de ejemplo que dependen de la cuenta («Ver todo» de Inicio, emi
 
 Comprobado además con la app real y la cuenta, viendo capturas: Novedades, Radio (con la emisora personal y las escuchadas), categorías de búsqueda y una página de artista.
 
+## Junto a las fases 2 y 3
+
+La rama incorpora ya el reproductor y la biblioteca local. Lo que hubo que decidir al juntarlas:
+
+- **Artista de la biblioteca:** la fase 3 enseña sus álbumes de la biblioteca (desde SQLite, al instante) y esta fase lo llevaba a su página del catálogo. Se queda lo primero: en la sección Biblioteca se espera ver lo que uno tiene. `ArtistRecipe` conserva el camino al catálogo para enlazarlo desde esa página. **Decisión fácil de cambiar:** es un `case` en `Recipes.recipe(for:)`.
+- **Tarjetas de canción y de emisora:** no tienen página, así que pulsarlas las reproduce (`MediaCard.playsOnClick`). Una canción suelta suena ella sola, sin cola.
+
+| Medición con las fases 1 a 4 juntas (30-12-2026, pantalla bloqueada) | Resultado |
+| --- | --- |
+| Arranque con caché, Inicio pintado | 461 ms |
+| Primera visita a una sección | 82 ms |
+| Sección ya visitada | 77 ms |
+| Abrir un álbum | 87 ms |
+| Memoria tras navegar | 45 MB |
+| Pruebas | 595 en verde |
+
 ## Sin comprobar
 
-- «Ver todo» de una fila de Inicio y artista de la biblioteca a catálogo: solo con datos inventados.
-- Un artista de la biblioteca que no esté en el catálogo da error; haría falta una página con sus álbumes de la biblioteca.
+- «Ver todo» de una fila de Inicio: solo con datos inventados.
+- Reproducir de verdad una emisora o una tarjeta de canción: solo con el reproductor de mentira (hacerlo cambia el historial de escucha).
 - La página de evento y la de vídeos musicales no han pasado por su receta.
 - Otras tiendas distintas de España.
 
 ## Lo que le falta a la interfaz
 
-1. Que las tarjetas de canción y de emisora suenen al pulsarlas.
-2. Cabecera de artista con foto (la imagen ancha ya llega).
+1. Campo de búsqueda con sugerencias y teclado, y un «sin resultados» propio (en curso).
+2. Cabecera de artista con foto (la imagen ancha ya llega) (en curso).
 3. Fila de canciones en columnas de tres o cuatro líneas.
 4. Tarjeta destacada apaisada con su antetítulo, y tarjeta de emisora «en directo».
 5. Vídeos en 16:9.
-6. Campo de búsqueda con sugerencias y teclado, y un «sin resultados» propio.
-7. Esqueleto de lista para «Ver todo» de canciones.
+6. Esqueleto de lista para «Ver todo» de canciones.
