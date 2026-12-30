@@ -6,10 +6,12 @@ import PrestoUI
 /// `album:motion`, `playlist:motion` y `artist:motion`.
 enum PreviewMotion {
     static let id = "motion"
+    /// La mezcla personal que hay en Inicio.
+    static let mixID = "pl.pm-motion"
     static let seconds = 3.0
 
     static func video(for source: MotionSource) async -> URL? {
-        guard source.id == id else { return nil }
+        guard source.id == id || source.id == mixID else { return nil }
         let size = source.kind == .artist ? CGSize(width: 1024, height: 576) : CGSize(width: 486, height: 486)
         let file = FileManager.default.temporaryDirectory.appending(path: "presto-motion-\(Int(size.width))x\(Int(size.height)).mp4")
         if !FileManager.default.fileExists(atPath: file.path) {

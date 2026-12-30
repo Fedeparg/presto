@@ -75,6 +75,7 @@ struct MotionConditionsTests {
         #expect(plan { $0.autoplaysAnimatedImages = false } == .off)
         #expect(plan { $0.isLowPower = true } == .off)
         #expect(plan { $0.isMemoryShort = true } == .off)
+        #expect(plan { $0.isWanted = false } == .off)
     }
 
     @Test("Si no se ve, se para al momento y se suelta enseguida")
@@ -89,6 +90,18 @@ struct MotionConditionsTests {
     func inactive() {
         #expect(plan { $0.isAppActive = false } == .linger(MotionConditions.inactiveGrace))
         #expect(plan { $0.isAppActive = false; $0.isLowPower = true } == .off)
+    }
+}
+
+@Suite("Tarjetas que se mueven")
+struct MotionCardTests {
+    @Test("Solo las mezclas personales")
+    func mixes() {
+        #expect(MotionSource(mix: .playlist(id: "pl.pm-1", library: false)) == MotionSource(kind: .playlist, id: "pl.pm-1"))
+        #expect(MotionSource(mix: .playlist(id: "pl.123", library: false)) == nil)
+        #expect(MotionSource(mix: .playlist(id: "p.1", library: true)) == nil)
+        #expect(MotionSource(mix: .album(id: "1", library: false)) == nil)
+        #expect(MotionSource(mix: nil) == nil)
     }
 }
 
@@ -179,6 +192,23 @@ struct MotionPlayerTests {
         #expect(motion.status?.isPlaying == false)
         motion.release()
         #expect(motion.player == nil && motion.status == nil && settings.activeVideo == nil)
+        task.cancel()
+    }
+
+    /// Sin una vista detrás la animación termina al momento; interrumpirla se prueba en `UIPreview`.
+    @Test("El fundido de salida lo suelta al terminar")
+    func fadesOut() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let motion = MotionPlayer(), settings = MotionSettings(environment: [:])
+        let task = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
+        try await wait { motion.player != nil }
+        #expect(!motion.isShowing, "sin fotograma no tapa la carátula fija")
+        motion.becameReady()
+        #expect(motion.isShowing)
+        motion.fadeOut()
+        try await wait { motion.player == nil }
+        #expect(motion.player == nil && !motion.isShowing && settings.activeVideo == nil)
         task.cancel()
     }
 

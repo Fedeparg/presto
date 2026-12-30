@@ -5,9 +5,9 @@ extension View {
     /// Pone la versión en movimiento encima de una carátula fija, si la tiene y se puede.
     ///
     /// La carátula de debajo se pinta como siempre, sin esperar a nada. `size` en puntos: decide
-    /// qué resolución se descarga.
-    func animatedArtwork(_ source: MotionSource?, size: CGSize, cornerRadius: CGFloat = 0) -> some View {
-        modifier(AnimatedArtwork(source: source, size: size, cornerRadius: cornerRadius))
+    /// qué resolución se descarga. Con `isWanted` a `false` no se mueve aunque se vea.
+    func animatedArtwork(_ source: MotionSource?, size: CGSize, cornerRadius: CGFloat = 0, isWanted: Bool = true) -> some View {
+        modifier(AnimatedArtwork(source: source, size: size, cornerRadius: cornerRadius, isWanted: isWanted))
     }
 }
 
@@ -15,6 +15,7 @@ private struct AnimatedArtwork: ViewModifier {
     let source: MotionSource?
     let size: CGSize
     let cornerRadius: CGFloat
+    let isWanted: Bool
 
     @Environment(RootModel.self) private var root
     @Environment(\.displayScale) private var displayScale
@@ -30,7 +31,8 @@ private struct AnimatedArtwork: ViewModifier {
         MotionConditions(
             hasVideo: source != nil, isEnabled: settings.isEnabled, reducesMotion: reduceMotion,
             autoplaysAnimatedImages: playsAnimatedImages, isLowPower: settings.isLowPower, isMemoryShort: settings.isMemoryShort,
-            isOnScreen: isOnScreen, isWindowVisible: root.isWindowVisible && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive
+            isOnScreen: isOnScreen, isWindowVisible: root.isWindowVisible && !root.isLyricsFullScreen, isAppActive: appearsActive || settings.treatsAppAsActive,
+            isWanted: isWanted
         ).plan
     }
 
@@ -47,12 +49,10 @@ private struct AnimatedArtwork: ViewModifier {
                     PlayerLayer(player: player) { motion.becameReady() }
                         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                         .opacity(motion.isShowing ? 1 : 0)
-                        .transition(.opacity)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
-            .animation(.easeInOut(duration: MotionPlayer.fade), value: motion.isShowing)
             .onScrollVisibilityChange(threshold: 0.1) { isOnScreen = $0 }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: DispatchQueue.main)) { _ in
                 settings.powerStateChanged()
@@ -72,13 +72,14 @@ private struct AnimatedArtwork: ViewModifier {
         case .pause(let delay):
             motion.pause()
             try? await Task.sleep(for: delay)
+            // Cancelada: ha cambiado algo, y ya decide la tarea nueva.
+            if !Task.isCancelled { motion.release() }
         case .linger(let delay):
             try? await Task.sleep(for: delay)
+            if !Task.isCancelled { motion.fadeOut() }
         case .off:
-            break
+            motion.fadeOut()
         }
-        // Cancelada: ha cambiado algo, y ya decide la tarea nueva.
-        if !Task.isCancelled { motion.release() }
     }
 }
 

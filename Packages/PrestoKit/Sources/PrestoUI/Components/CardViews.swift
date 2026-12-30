@@ -40,6 +40,7 @@ struct MediaCardView: View {
 struct LargeCardView: View {
     let card: MediaCard
     let size: CGSize
+    @State private var isHovering = false
 
     var body: some View {
         let _ = BodyCount.add("LargeCardView")
@@ -66,6 +67,7 @@ struct LargeCardView: View {
         // Arriba: abajo está el texto.
         .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: size.width, height: CardPlayButton.side + 2 * CardPlayButton.margin)))
         .modifier(LibraryCardMenu(card: card))
+        .onHover { isHovering = $0 }
     }
 
     private var background: HexColor? { HexColor(card.artwork?.backgroundHex) }
@@ -92,6 +94,7 @@ struct LargeCardView: View {
             ZStack(alignment: .top) {
                 color
                 ArtworkView(card.artwork, side: size.width, cornerRadius: 0, hasBorder: false)
+                    .animatedArtwork(MotionSource(mix: card.route), size: CGSize(width: size.width, height: size.width), isWanted: isHovering || UIAutomation.simulatesHover)
                 LinearGradient(
                     stops: [.init(color: color.opacity(0), location: 0.45), .init(color: color, location: size.width / size.height)],
                     startPoint: .top, endPoint: .bottom

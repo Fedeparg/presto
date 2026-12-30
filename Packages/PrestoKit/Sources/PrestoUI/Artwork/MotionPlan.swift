@@ -8,7 +8,7 @@ enum MotionPlan: Hashable, Sendable {
     case pause(releaseAfter: Duration)
     /// Dejarlo moverse un rato más y soltarlo.
     case linger(Duration)
-    /// Soltarlo ya, o no llegar a crearlo.
+    /// Que se funda con la carátula fija y se suelte, o no llegar a crearlo.
     case off
 }
 
@@ -27,6 +27,8 @@ struct MotionConditions: Hashable, Sendable {
     var isOnScreen = true
     var isWindowVisible = true
     var isAppActive = true
+    /// Las tarjetas solo se mueven con el ratón encima: hay muchas y solo cabe un vídeo.
+    var isWanted = true
 
     /// Lo justo para que un desplazamiento corto o una ventana que pasa por delante no obliguen a
     /// descargar otra vez el vídeo.
@@ -35,7 +37,7 @@ struct MotionConditions: Hashable, Sendable {
     static let inactiveGrace = Duration.seconds(10)
 
     var plan: MotionPlan {
-        guard hasVideo, isEnabled, !reducesMotion, autoplaysAnimatedImages, !isLowPower, !isMemoryShort else { return .off }
+        guard hasVideo, isEnabled, !reducesMotion, autoplaysAnimatedImages, !isLowPower, !isMemoryShort, isWanted else { return .off }
         guard isOnScreen, isWindowVisible else { return .pause(releaseAfter: Self.hiddenGrace) }
         return isAppActive ? .play : .linger(Self.inactiveGrace)
     }

@@ -46,7 +46,7 @@ public final class MotionSettings {
         }
     }
 
-    func powerStateChanged(isLowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) {
+    public func powerStateChanged(isLowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) {
         if isLowPower != self.isLowPower { self.isLowPower = isLowPower }
     }
 

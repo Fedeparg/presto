@@ -5,12 +5,6 @@ import PrestoUI
 import Store
 
 extension MotionSource {
-    /// `nil` para lo que no está en el catálogo o nunca tiene vídeo: las playlists que crea la gente.
-    init?(_ kind: Kind, catalogID: String?) {
-        guard let catalogID, !catalogID.isEmpty, !catalogID.hasPrefix("pl.u-") else { return nil }
-        self.init(kind: kind, id: catalogID)
-    }
-
     fileprivate var type: ResourceType {
         switch kind {
         case .album: .albums

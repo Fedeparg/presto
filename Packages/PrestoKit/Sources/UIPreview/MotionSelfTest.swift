@@ -88,6 +88,38 @@ enum MotionSelfTest {
         UIAutomation.goBack()
         await wait(5000) { settings.activeVideo?.isPlaying == true }
         SelfTest.check("volver atrás la pone en marcha", settings.activeVideo?.isPlaying == true)
+
+        UIAutomation.select(section: .home)
+        await SelfTest.pause(2000)
+        SelfTest.check("en Inicio ninguna tarjeta se mueve sola", settings.activeVideo == nil)
+        UIAutomation.simulatesHover = true
+        // Lo simulado solo afecta a lo que se pinte a partir de ahora.
+        UIAutomation.select(section: .search)
+        await SelfTest.pause(800)
+        UIAutomation.select(section: .home)
+        await wait(5000) { settings.activeVideo?.isPlaying == true }
+        SelfTest.check("la mezcla con el ratón encima se mueve", settings.activeVideo?.isPlaying == true)
+        await SelfTest.pause(1000)
+        SelfTest.shot("motion-mezcla")
+        UIAutomation.simulatesHover = false
+        // Como al activar «Reducir movimiento» o el bajo consumo: se funde y se suelta.
+        settings.powerStateChanged(isLowPower: true)
+        await wait(3000) { settings.activeVideo == nil }
+        SelfTest.check("en bajo consumo se funde y se suelta", settings.activeVideo == nil)
+        settings.powerStateChanged(isLowPower: false)
+
+        UIAutomation.open(.album(id: PreviewMotion.id, library: false))
+        await wait(5000) { settings.activeVideo?.isPlaying == true }
+        SelfTest.check("y al terminar el bajo consumo vuelve", settings.activeVideo?.isPlaying == true)
+        // Un fundido interrumpido a medias: el vídeo sigue, sin empezar de nuevo ni soltarse después.
+        await SelfTest.pause(1200)
+        let interrupted = settings.activeVideo?.seconds ?? 0
+        settings.powerStateChanged(isLowPower: true)
+        await SelfTest.pause(100)
+        settings.powerStateChanged(isLowPower: false)
+        await SelfTest.pause(900)
+        let resumed = settings.activeVideo?.seconds ?? 0
+        SelfTest.check("un fundido interrumpido sigue donde estaba (\(text(interrupted)) → \(text(resumed)) s)", resumed > interrupted && settings.activeVideo?.isPlaying == true)
         settings.relieveMemory()
         await SelfTest.pause(1000)
         SelfTest.check("un aviso de memoria la suelta y no vuelve", settings.activeVideo == nil)

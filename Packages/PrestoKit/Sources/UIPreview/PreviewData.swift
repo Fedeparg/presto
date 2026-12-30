@@ -53,7 +53,7 @@ enum PreviewData {
             MediaCard(
                 id: "pick-\(index)", title: ["Hecho para ti", "Energía", "Marta Quiroga y artistas similares", "Lo mejor de 2026"][index % 4],
                 subtitle: ["Los Faros, Hotel Norte, DJ Persiana, Óscar Lindes, Violeta & The Fuses y más", "No bajes el ritmo.", nil, "Las canciones del año."][index % 4],
-                artwork: artwork(index * 3 + 1), route: .playlist(id: "\(index)", library: false)
+                artwork: artwork(index * 3 + 1), route: .playlist(id: index == 1 ? PreviewMotion.mixID : "\(index)", library: false)
             )
         }
         // La primera fila repite elementos a propósito: la API real también lo hace.

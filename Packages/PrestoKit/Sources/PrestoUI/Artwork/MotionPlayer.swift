@@ -1,6 +1,7 @@
 import AVFoundation
 import Metrics
 import Observation
+import SwiftUI
 
 /// Reproductor de una carátula animada: elige la resolución, no suena y vuelve a empezar solo.
 ///
@@ -14,16 +15,19 @@ final class MotionPlayer {
     private(set) var player: AVPlayer?
     /// Ya hay un fotograma en pantalla: puede tapar la carátula fija.
     private(set) var isShowing = false
+    /// La capa ha pintado algo, aunque ahora esté fundiéndose.
+    @ObservationIgnored private var hasFrame = false
 
     @ObservationIgnored private var endObserver: (any NSObjectProtocol)?
     /// Cambia con cada arranque y cada parada: lo que llegue de una carga anterior se descarta.
     @ObservationIgnored private var generation = 0
+    /// Cambia con cada fundido: al acabar uno que se interrumpió no hay que soltar nada.
+    @ObservationIgnored private var fades = 0
     @ObservationIgnored private var isWaiting = false
     @ObservationIgnored private var interval: Metrics.Interval?
 
     /// Si en este tiempo no ha dado ni un fotograma (sin red, vídeo retirado), se suelta.
     private static let patience = Duration.seconds(15)
-    static let fade = 0.5
 
     /// Prepara el vídeo y lo pone en marcha. Si ya hay uno, solo lo reanuda.
     /// - Parameter target: píxeles que va a ocupar.
@@ -31,6 +35,7 @@ final class MotionPlayer {
         if let player {
             settings.activate(self)
             player.play()
+            if hasFrame { fadeIn() }
             return
         }
         generation += 1
@@ -64,17 +69,39 @@ final class MotionPlayer {
         player.play()
 
         try? await Task.sleep(for: Self.patience)
-        if current == generation, !isShowing, !Task.isCancelled { release() }
+        if current == generation, !hasFrame, !Task.isCancelled { release() }
     }
 
     /// La capa ya tiene un fotograma que enseñar.
     func becameReady() {
-        guard player != nil, !isShowing else { return }
-        isShowing = true
+        guard player != nil, !hasFrame else { return }
+        hasFrame = true
+        fadeIn()
         stopWaiting(status.map { "\(Int($0.size.width))×\(Int($0.size.height))" } ?? "")
     }
 
     func pause() { player?.pause() }
+
+    private func fadeIn() {
+        fades += 1
+        withAnimation(.smooth) { isShowing = true }
+    }
+
+    /// Se funde con la carátula fija y, cuando el sistema avisa de que ha terminado, se suelta.
+    /// Se puede interrumpir: `start` lo recupera donde estaba.
+    func fadeOut() {
+        guard isShowing else {
+            // Si ya se está yendo, lo suelta el fundido en marcha.
+            if !hasFrame { release() }
+            return
+        }
+        fades += 1
+        let current = fades
+        withAnimation(.smooth) { isShowing = false } completion: { [weak self] in
+            guard let self, fades == current else { return }
+            release()
+        }
+    }
 
     /// Quita el vídeo y suelta todo lo que ocupa. Lo que se ve pasa a ser la carátula fija.
     func release() {
@@ -82,11 +109,13 @@ final class MotionPlayer {
         stopWaiting("soltado")
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
+        fades += 1
         guard let player else { return }
         player.pause()
         player.replaceCurrentItem(with: nil)
         self.player = nil
         isShowing = false
+        hasFrame = false
     }
 
     var status: (size: CGSize, seconds: Double, isPlaying: Bool)? {

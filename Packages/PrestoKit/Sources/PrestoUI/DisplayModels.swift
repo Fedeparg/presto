@@ -33,6 +33,19 @@ public struct MotionSource: Hashable, Sendable {
         self.kind = kind
         self.id = id
     }
+
+    /// `nil` para lo que no está en el catálogo o nunca tiene vídeo: las playlists que crea la gente.
+    public init?(_ kind: Kind, catalogID: String?) {
+        guard let catalogID, !catalogID.isEmpty, !catalogID.hasPrefix("pl.u-") else { return nil }
+        self.init(kind: kind, id: catalogID)
+    }
+
+    /// Solo si lleva a una de las mezclas que Apple hace para el usuario. Las demás tarjetas grandes
+    /// pueden llevar una imagen propia que no se parece al vídeo.
+    init?(mix route: Route?) {
+        guard case .playlist(let id, library: false) = route, id.hasPrefix("pl.pm-") else { return nil }
+        self.init(kind: .playlist, id: id)
+    }
 }
 
 /// Destino de navegación.

@@ -39,6 +39,14 @@ enum MotionCheck {
         report.isEnabled = MotionSettings.shared.isEnabled
         report.screenLocked = PrestoAppDelegate.isScreenLocked
         report.kind = UIAutomation.currentRoute?.name.split(separator: ":").first.map(String.init) ?? ""
+        // En Inicio las mezclas solo se mueven con el ratón encima: se simula, y gana la última.
+        if report.kind == "home" {
+            UIAutomation.simulatesHover = true
+            // Lo simulado solo afecta a lo que se pinte a partir de ahora.
+            UIAutomation.select(section: .search)
+            try? await Task.sleep(for: .seconds(2))
+            UIAutomation.select(section: .home)
+        }
         let start = ContinuousClock.now
         var previous: (at: Double, app: Double, decoder: Double) = (0, MemoryProbe.cpuMilliseconds(), 0)
 
