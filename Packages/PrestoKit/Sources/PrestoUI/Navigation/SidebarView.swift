@@ -18,6 +18,7 @@ struct SidebarView: View {
                 row(.libraryAlbums, .albums, "square.stack")
                 row(.librarySongs, .songs, "music.note")
                 row(.libraryMusicVideos, .musicVideos, "music.note.tv")
+                row(.madeForYou, .madeForYou, "person.crop.square")
             }
 
             Section(L10n.playlists.text) {

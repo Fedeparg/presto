@@ -341,6 +341,16 @@ extension APIRequest where Response == Page<Playlist> {
         Self(path: APIPath.library("playlists"), parameters: page(limit: limit, offset: offset))
     }
 
+    /// Playlists de la biblioteca que Apple hace para el usuario: las mezclas y los resúmenes del año.
+    /// Quién las firma solo lo dice el catálogo.
+    public static func libraryMadeForYou(limit: Int? = nil, offset: Int? = nil) -> Self {
+        let own = [
+            "filter[featured]": "made-for-you", "sort": "type", "include": "catalog",
+            "fields[library-playlists]": "artwork,name,playParams", "fields[playlists]": "curatorName",
+        ]
+        return Self(path: APIPath.library("playlists"), parameters: merge(page(limit: limit, offset: offset), withoutExtras, own))
+    }
+
     /// Detalle de una playlist de la biblioteca, con su primera página de canciones.
     public static func libraryPlaylist(id: String, include: [String] = ["tracks", "catalog"]) -> Self {
         Self(path: APIPath.library("playlists", id), parameters: query(["include": list(include)]))

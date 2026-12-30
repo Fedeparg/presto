@@ -54,6 +54,9 @@ enum Recipes {
         case .libraryMusicVideos:
             let title = Strings.text("page.musicVideos")
             return ListRecipe(first: .libraryMusicVideos(limit: 100), freshness: libraryFreshness) { DisplayMapper.musicVideos($0, title: title) }
+        case .madeForYou:
+            let title = Strings.text("page.madeForYou")
+            return ListRecipe(first: .libraryMadeForYou(limit: 100), freshness: libraryFreshness) { DisplayMapper.grid($0.map(Resource.playlist), title: title) }
         case .album(let id, let library):
             return CollectionRecipe(
                 head: library ? .libraryAlbum(id: id) : .catalogAlbumPage(id: id),

@@ -41,6 +41,8 @@ public enum Route: Hashable, Sendable, Codable {
     /// Lo que el usuario tiene fijado.
     case pins
     case libraryMusicVideos
+    /// Las playlists que Apple hace para el usuario y tiene en su biblioteca.
+    case madeForYou
 }
 
 /// Lo que suena al pulsar algo que no abre página.

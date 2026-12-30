@@ -214,3 +214,17 @@ final class SidebarServer: Sendable {
         #expect(content == .grid(title: Strings.text("page.musicVideos"), []))
     }
 }
+
+@Suite struct MadeForYouTests {
+    @Test func theSignatureComesFromTheCatalog() throws {
+        let mix = Sample.playlist("p.1", name: "Mezcla inventada", relationships: ["catalog": ["data": [["id": "pl.pm-1", "type": "playlists", "attributes": ["curatorName": "Apple Music para ti"]]]]])
+        let recipe = try #require(Recipes.recipe(for: .madeForYou) as? ListRecipe<Playlist, PageContent>)
+        let (content, keys) = try run(recipe) { _ in Sample.data(Sample.page([mix, Sample.playlist("p.2", name: "Otra")])) }
+        let key = try #require(keys.first?.removingPercentEncoding)
+        #expect(keys.count == 1 && key.hasPrefix("/v1/me/library/playlists?") && key.contains("filter[featured]=made-for-you"))
+        // En el orden en que las da Apple.
+        #expect(content?.cards.map(\.title) == ["Mezcla inventada", "Otra"])
+        #expect(content?.cards.map(\.subtitle) == ["Apple Music para ti", nil])
+        #expect(content?.cards.first?.route == .playlist(id: "p.1", library: true))
+    }
+}

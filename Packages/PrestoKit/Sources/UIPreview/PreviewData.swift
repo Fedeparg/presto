@@ -212,5 +212,6 @@ enum PreviewText {
     static let songs = isSpanish ? "Canciones" : "Songs"
     static let pins = isSpanish ? "Fijados" : "Pins"
     static let musicVideos = isSpanish ? "Videoclips" : "Music Videos"
+    static let madeForYou = isSpanish ? "Hecho para ti" : "Made for You"
     static let allPlaylists = isSpanish ? "Todas las playlists" : "All Playlists"
 }
