@@ -45,6 +45,31 @@ private func address(_ signature: String) -> String {
         #expect(music.requestCount == 0)
     }
 
+    /// Con el hilo principal parado a propósito: si la búsqueda lo necesitara, no acabaría.
+    @Test("Buscar de qué playlist es una carátula no pasa por el hilo principal")
+    func looksUpTheOwnerOffTheMainThread() async throws {
+        let store = LocalStore.inMemory()
+        try await store.library.write { transaction in
+            try transaction.save([LibraryPlaylistRecord(id: "p.1", name: "Lista", artwork: LibraryArtwork(urlTemplate: address("vieja")))])
+        }
+        let library = store.library
+        let finished = finishesWhileTheMainThreadWaits {
+            _ = try? await LibraryService.playlist(showing: URL(string: address("nueva"))!, in: library)
+        }
+        #expect(finished)
+        #expect(try await LibraryService.playlist(showing: URL(string: address("nueva"))!, in: store.library) == "p.1")
+    }
+
+    private func finishesWhileTheMainThreadWaits(_ work: @escaping @Sendable () async -> Void) -> Bool {
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            await work()
+            done.signal()
+        }
+        // El plazo solo se agota si falla.
+        return done.wait(timeout: .now() + 30) == .success
+    }
+
     /// Con una playlist local, que no se pide a Apple: ni red ni cuenta.
     @Test("La app engancha la renovación a su biblioteca")
     func theAppWiresTheRenewal() async throws {
