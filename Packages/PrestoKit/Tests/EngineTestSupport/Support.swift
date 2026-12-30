@@ -1,0 +1,154 @@
+import Foundation
+@testable import Engine
+
+func track(_ id: String, duration: TimeInterval? = 200) -> PlayableTrack {
+    PlayableTrack(id: id, kind: .song, playParams: .init(id: id, kind: "song"), title: id, artist: "Artista", duration: duration)
+}
+
+func tracks(_ ids: String) -> [PlayableTrack] { ids.map { track(String($0)) } }
+
+extension [QueueItem] {
+    var ids: String { map(\.track.id).joined() }
+}
+
+extension PlaybackQueue {
+    /// «anteriores|actual|siguientes»
+    var text: String { "\(previous.ids)|\(current?.track.id ?? "-")|\(upcoming.ids)" }
+}
+
+struct SeededRNG: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
+/// Reproductor de mentira que imita lo observado en el de verdad: avisa de los cambios, tarda
+/// en cargar y, al acabarse la cola, vuelve a la primera entrada y se queda en pausa.
+@MainActor
+final class FakeBackend: PlayerBackend {
+    var onChange: (() -> Void)?
+    var entries: [PlayableTrack] = []
+    var currentIndex: Int?
+    var repeatsCurrent = false
+    var loadDelay = Duration.milliseconds(20)
+    var playError: (any Error)?
+    var problem: PlayerError?
+    /// Simula un salto que el servicio ignora.
+    var ignoresJumps = false
+    var isVolumeControlAvailable = true
+    private(set) var volumes: [Double] = []
+    private(set) var log: [String] = []
+
+    private var startedAt: Date?
+    private var offset: TimeInterval = 0
+
+    var isPlaying: Bool { startedAt != nil }
+    var entryCount: Int { entries.count }
+    var entryNames: [(id: String?, title: String)] { entries.map { ($0.id, $0.title) } }
+    /// Pistas que el servicio no reconoce: las quita de su cola al poco de recibirlas.
+    var unknown: Set<String> = []
+    var time: TimeInterval { offset + (startedAt.map { Date().timeIntervalSince($0) } ?? 0) }
+    func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (time, .now) }
+    func seek(to seconds: TimeInterval) async {
+        log.append("posición \(Int(seconds))")
+        setTime(seconds)
+    }
+    func setTime(_ seconds: TimeInterval) {
+        offset = seconds
+        if startedAt != nil { startedAt = Date() }
+    }
+
+    var hasLostQueue = false
+    /// El servicio de audio se cierra y pierde la cola.
+    func crash() {
+        entries = []
+        currentIndex = nil
+        startedAt = nil
+        hasLostQueue = true
+        onChange?()
+    }
+    var currentTitle: (title: String, subtitle: String?)? { currentIndex.map { (entries[$0].title, nil) } }
+    var text: String { entries.enumerated().map { $0 == currentIndex ? "[\($1.id)]" : $1.id }.joined() }
+
+    private func move(to index: Int, playing: Bool) {
+        currentIndex = index
+        offset = 0
+        startedAt = playing ? Date() : nil
+        onChange?()
+    }
+
+    func setQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {
+        log.append("cola " + tracks.map(\.id).joined())
+        entries = tracks
+        hasLostQueue = false
+        move(to: index, playing: false)
+        rejectUnknown()
+    }
+
+    func apply(_ edits: [QueueWindow.Edit]) throws {
+        log.append("editar")
+        for edit in edits {
+            precondition(edit.range.lowerBound > 0 || edit.slots.isEmpty, "insertar en cabeza tumba el servicio real")
+            entries.replaceSubrange(edit.range, with: edit.slots.map(\.track))
+            if let i = currentIndex, edit.range.upperBound <= i { currentIndex = i + edit.slots.count - edit.range.count }
+        }
+        onChange?()
+        rejectUnknown()
+    }
+
+    private func rejectUnknown() {
+        guard entries.contains(where: { unknown.contains($0.id) }) else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            for i in entries.indices.reversed() where unknown.contains(entries[i].id) {
+                entries.remove(at: i)
+                if let current = currentIndex, i < current { currentIndex = current - 1 }
+            }
+            onChange?()
+        }
+    }
+
+    func prepare() async throws {
+        log.append("preparar")
+        try await Task.sleep(for: loadDelay)
+        if let playError { throw playError }
+    }
+
+    func play() async throws {
+        log.append("play")
+        if let playError { throw playError }
+        guard startedAt == nil else { return }
+        try await Task.sleep(for: loadDelay)
+        startedAt = Date()
+        onChange?()
+    }
+
+    func pause() {
+        log.append("pausa")
+        offset = time
+        startedAt = nil
+        onChange?()
+    }
+
+    func stop() { log.append("parar"); pause() }
+    func skipToNext() async throws { log.append("siguiente"); if !ignoresJumps { move(to: currentIndex! + 1, playing: isPlaying) } }
+    func skipToPrevious() async throws { log.append("anterior"); if !ignoresJumps { move(to: currentIndex! - 1, playing: isPlaying) } }
+    func select(_ index: Int) { log.append("elegir \(index)"); if !ignoresJumps { move(to: index, playing: isPlaying) } }
+    func setVolume(_ volume: Double) { volumes.append(volume) }
+    func accountProblem() async -> PlayerError? { problem }
+
+    /// La pista llega sola a su final.
+    func reachEnd() {
+        if repeatsCurrent { return move(to: currentIndex!, playing: true) }
+        if currentIndex! + 1 < entries.count { move(to: currentIndex! + 1, playing: true) } else { move(to: 0, playing: false) }
+    }
+
+    /// Orden desde fuera de la app (teclas multimedia, Centro de Control).
+    func externalMove(to index: Int) { move(to: index, playing: isPlaying) }
+    func clearLog() { log = [] }
+}

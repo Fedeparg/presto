@@ -8,18 +8,32 @@ final class RootModel {
     let navigation: NavigationModel
     var isDebugPanelVisible: Bool
     private(set) var playlists: [SidebarPlaylist] = []
+    private(set) var isQueueVisible = false
+    /// El panel está creado, se vea o no.
+    private(set) var isQueueLoaded = false
+    var isVolumeExpanded = false
+    /// Con la ventana tapada, minimizada o la pantalla bloqueada, nada avanza solo.
+    var isWindowVisible = true
 
     @ObservationIgnored let source: any PageSource
+    @ObservationIgnored let player: PlayerBarModel?
     @ObservationIgnored let prefetcher: HoverPrefetcher
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
+    @ObservationIgnored private let keyGuard = PlayerKeyGuard()
+    @ObservationIgnored private var queuePaint: Metrics.Interval?
+    @ObservationIgnored private var queueUnload: Task<Void, Never>?
 
     /// Páginas a cada lado de la actual que conservan su contenido en memoria.
     /// Las demás solo recuerdan el scroll y vuelven a leer de la caché.
     private static let retainedDistance = 6
+    /// Crear el panel de la cola cuesta más de un fotograma; volver a enseñarlo, no. Se conserva
+    /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
+    private static let queueRetention = Duration.seconds(60)
 
-    init(source: any PageSource, initialRoute: Route, isDebugPanelVisible: Bool) {
+    init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, isDebugPanelVisible: Bool) {
         self.source = source
+        self.player = player
         self.isDebugPanelVisible = isDebugPanelVisible
         navigation = NavigationModel(section: initialRoute)
         prefetcher = HoverPrefetcher { [weak source] in source?.prefetch($0) }
@@ -40,19 +54,56 @@ final class RootModel {
     func goBack() { move { navigation.goBack() } }
     func goForward() { move { navigation.goForward() } }
 
+    // MARK: Reproducción
+
     func play(_ track: TrackRow, in route: Route) {
         guard track.isPlayable else { return }
         source.play(track, in: route)
     }
 
+    /// Botón de una fila: si es la que suena, pausa o reanuda; si no, la reproduce.
+    func playOrPause(_ track: TrackRow, in route: Route) {
+        if let player, player.canTogglePlayPause, player.marks.mark(for: track.id) != nil {
+            player.togglePlayPause()
+        } else {
+            play(track, in: route)
+        }
+    }
+
+    func toggleQueue() {
+        if !isQueueVisible { queuePaint = Metrics.begin("queue.paint", "\(player?.queue.upcoming.count ?? 0)") }
+        isQueueVisible.toggle()
+        queueUnload?.cancel()
+        queueUnload = nil
+        if isQueueVisible {
+            isQueueLoaded = true
+        } else {
+            queueUnload = Task { [weak self] in
+                try? await Task.sleep(for: Self.queueRetention)
+                if !Task.isCancelled { self?.isQueueLoaded = false }
+            }
+        }
+    }
+
+    func queueAppeared() {
+        AfterCommit.run { [self] in
+            queuePaint?.end()
+            queuePaint = nil
+        }
+    }
+
+    // MARK: Ciclo de vida
+
     /// Activa la página inicial. Se puede llamar más de una vez.
     func start() {
         guard active == nil else { return }
         UIAutomation.root = self
+        keyGuard.start()
         activateCurrentPage()
     }
 
     func stop() {
+        keyGuard.stop()
         active?.deactivate()
         active = nil
     }

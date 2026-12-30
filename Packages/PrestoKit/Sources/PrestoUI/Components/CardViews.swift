@@ -30,6 +30,7 @@ struct MediaCardView: View {
             }
             .contentShape(Rectangle())
         }
+        .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: side, height: side)))
     }
 }
 
@@ -59,6 +60,8 @@ struct LargeCardView: View {
             .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
             .contentShape(Rectangle())
         }
+        // Arriba: abajo está el texto.
+        .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: size.width, height: CardPlayButton.side + 2 * CardPlayButton.margin)))
     }
 
     private var background: HexColor? { HexColor(card.artwork?.backgroundHex) }
@@ -116,5 +119,45 @@ private struct CardLink<Label: View>: View {
 private struct CardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.brightness(configuration.isPressed ? -0.12 : 0)
+    }
+}
+
+/// Botón de reproducir sobre la carátula, solo con el ratón encima. Va por fuera del
+/// enlace de la tarjeta para que pulsarlo no la abra.
+private struct CardPlayButton: ViewModifier {
+    let card: MediaCard
+    /// Zona de la tarjeta, desde arriba, en cuya esquina inferior izquierda va el botón.
+    let artworkSize: CGSize
+
+    static let side: CGFloat = 32
+    static let margin: CGFloat = 10
+
+    @Environment(RootModel.self) private var root
+    @State private var isHovering = false
+
+    func body(content: Content) -> some View {
+        if card.isPlayable {
+            content
+                .overlay(alignment: .topLeading) {
+                    if isHovering || UIAutomation.simulatesHover {
+                        Button { root.source.play(card) } label: {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.white)
+                                .frame(width: Self.side, height: Self.side)
+                                .background(.black.opacity(0.55), in: .circle)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.play.text)
+                        .padding(.leading, Self.margin)
+                        .padding(.top, artworkSize.height - Self.side - Self.margin)
+                    }
+                }
+                .onHover { isHovering = $0 }
+                .accessibilityAction(named: Text(verbatim: L10n.play.text)) { root.source.play(card) }
+        } else {
+            content
+        }
     }
 }

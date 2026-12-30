@@ -12,6 +12,7 @@ public struct PrestoScene: Scene {
             RootView(
                 source: AppEnvironment.shared.pages,
                 initialRoute: LaunchOptions.current.route ?? .home,
+                player: AppEnvironment.shared.player.bar,
                 showsDebugPanel: LaunchOptions.current.showsDebugPanel
             )
             .onAppear { AppBootstrap.markWindowVisible() }
@@ -36,12 +37,15 @@ struct LaunchOptions {
     let showsDebugPanel: Bool
     /// `PRESTO_MEASURE=/ruta.json`: recorrer el guion de medición, guardar las cifras y salir.
     let measureOutput: URL?
+    /// Con `PRESTO_PLAYBACK_CHECK=/ruta.json`, reproduce unos segundos, mide y sale.
+    let playbackCheckOutput: URL?
 
     init(environment: [String: String]) {
         snapshot = SnapshotRequest(environment: environment)
         route = snapshot?.route ?? environment["PRESTO_ROUTE"].flatMap(Route.init(name:))
         showsDebugPanel = snapshot?.showsDebugPanel ?? (environment["PRESTO_DEBUG_PANEL"] == "1")
         measureOutput = environment["PRESTO_MEASURE"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+        playbackCheckOutput = environment["PRESTO_PLAYBACK_CHECK"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
     }
 }
 
@@ -51,7 +55,7 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         AppBootstrap.watchFirstContent()
         let options = LaunchOptions.current
-        guard options.snapshot != nil || options.measureOutput != nil else { return }
+        guard options.snapshot != nil || options.measureOutput != nil || options.playbackCheckOutput != nil else { return }
         // Con la pantalla bloqueada el sistema lanza la app sin ventana. Pedirle que «se reabra»
         // es lo mismo que hace un clic en su icono del Dock.
         if Self.isScreenLocked { Self.reopen() }
@@ -59,6 +63,8 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
             Task { await WindowSnapshot.run(snapshot) }
         } else if let output = options.measureOutput {
             Task { await MeasureRun.run(output: output) }
+        } else if let output = options.playbackCheckOutput {
+            Task { await PlaybackCheck.run(output: output) }
         }
     }
 

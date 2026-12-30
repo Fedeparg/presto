@@ -28,6 +28,7 @@ public final class AppEnvironment {
     public let paths: AppPaths
     public let store: LocalStore
     public let pages: LivePageSource
+    public let player: PlayerCoordinator
     let access: APIAccess
     /// No sincroniza hasta que se llama a `start()`: lo hace el arranque, con la primera página ya pintada.
     let library: LibraryService
@@ -46,6 +47,10 @@ public final class AppEnvironment {
         }
         library = LibraryService(store: store.library, transport: AppLibraryTransport(access: access), tokens: tokenWatch)
         pages = LivePageSource(access: access, cache: store.responses, library: library)
+        player = PlayerCoordinator(state: store.state) {
+            PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
+        }
+        pages.player = player
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
         interval.end("\(store.opening)")
     }

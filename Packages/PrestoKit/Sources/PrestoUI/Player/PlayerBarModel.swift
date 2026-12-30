@@ -1,49 +1,76 @@
 import Foundation
+import Metrics
 import Observation
 
-/// Lo que suena, tal como lo pinta la barra del reproductor.
+/// Lo que suena, tal como lo pintan la barra del reproductor y las listas.
 public struct NowPlaying: Hashable, Sendable {
     public enum RepeatMode: Hashable, Sendable { case off, all, one }
 
-    /// Identificador de lo que suena.
+    /// Identificador de lo que suena. Debe cambiar cada vez que cambia la canción, así que
+    /// lo natural es usar el de la entrada de la cola (`QueueEntry.id`).
     public var id: String
+    /// Identificadores con los que la canción puede aparecer en una página (`TrackRow.id`):
+    /// el del catálogo, el de la biblioteca o ambos. Las filas que tengan uno de ellos salen marcadas.
+    public var trackIDs: [String]
     public var title: String
     public var artist: String
     public var album: String?
     public var artwork: ArtworkSpec?
+    /// Intención del usuario: `true` desde que pide reproducir, aunque aún no se oiga nada.
+    /// Decide si el botón enseña «pausar» o «reproducir».
     public var isPlaying: Bool
+    /// Se ha pedido reproducir y todavía no suena. El tiempo no avanza mientras sea `true`.
+    public var isLoading: Bool
     /// Segundos reproducidos en el instante `positionDate`. Mientras suena, la barra avanza
-    /// sola a partir de ahí: basta con actualizarlo al pausar, saltar o cambiar de canción.
+    /// sola a partir de ahí: basta con actualizarlo al empezar a sonar, pausar, saltar o
+    /// cambiar de canción.
     public var position: TimeInterval
     public var positionDate: Date
-    /// `nil` en la radio en directo.
+    /// Segundos. `nil` si no se conoce o no la hay: entonces no se puede saltar.
     public var duration: TimeInterval?
+    /// Emisora en directo: sin progreso, ni salto, ni anterior o siguiente, ni aleatorio o repetir.
+    public var isLive: Bool
     public var isShuffled: Bool
     public var repeatMode: RepeatMode
 
-    public init(id: String, title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, isPlaying: Bool, position: TimeInterval = 0, positionDate: Date = .now, duration: TimeInterval? = nil, isShuffled: Bool = false, repeatMode: RepeatMode = .off) {
+    public init(id: String, trackIDs: [String] = [], title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, isPlaying: Bool, isLoading: Bool = false, position: TimeInterval = 0, positionDate: Date = .now, duration: TimeInterval? = nil, isLive: Bool = false, isShuffled: Bool = false, repeatMode: RepeatMode = .off) {
         self.id = id
+        self.trackIDs = trackIDs
         self.title = title
         self.artist = artist
         self.album = album
         self.artwork = artwork
         self.isPlaying = isPlaying
+        self.isLoading = isLoading
         self.position = position
         self.positionDate = positionDate
         self.duration = duration
+        self.isLive = isLive
         self.isShuffled = isShuffled
         self.repeatMode = repeatMode
     }
 
-    /// Parte reproducida, de 0 a 1, en un instante dado.
-    public func progress(at date: Date) -> Double {
-        guard let duration, duration > 0 else { return 0 }
-        let elapsed = position + (isPlaying ? max(0, date.timeIntervalSince(positionDate)) : 0)
-        return min(max(elapsed / duration, 0), 1)
+    /// Reloj de la canción: la parte de este estado que depende de la hora.
+    var clock: PlaybackClock {
+        PlaybackClock(position: position, date: positionDate, duration: isLive ? nil : duration, isRunning: isPlaying && !isLoading)
     }
+
+    /// Segundos reproducidos en un instante dado.
+    public func elapsed(at date: Date) -> TimeInterval { clock.elapsed(at: date) }
+
+    /// Parte reproducida, de 0 a 1, en un instante dado.
+    public func progress(at date: Date) -> Double { clock.progress(at: date) }
 }
 
-/// Acciones de la barra. Las que son `nil` salen desactivadas.
+/// Lo que hace la app cuando el usuario usa el reproductor. Las acciones que son `nil`
+/// salen desactivadas u ocultas.
+///
+/// Para que todo responda en el mismo fotograma hay dos clases de acciones:
+/// - Las que llevan un valor (`seek`, `setVolume`, `removeEntry`, `moveEntry`,
+///   `clearUpcoming`): la interfaz ya ha cambiado el modelo cuando las llama.
+/// - Las demás: quien las implementa cambia el modelo antes de volver, sin esperar al motor.
+///
+/// En los dos casos, si el motor acaba en otro estado, basta con volver a escribir el modelo.
 public struct PlayerBarActions {
     public typealias Action = @MainActor () -> Void
 
@@ -51,40 +78,137 @@ public struct PlayerBarActions {
     public var next: Action?
     public var previous: Action?
     public var toggleShuffle: Action?
+    /// Pasa al siguiente modo: apagado, todo, una.
     public var cycleRepeat: Action?
-    /// Salta a una parte de la canción, de 0 a 1.
+    /// Salta a una parte de la canción, de 0 a 1. Se llama una vez, al soltar.
     public var seek: (@MainActor (Double) -> Void)?
+    /// Fija el volumen, de 0 a 1. Se llama muchas veces seguidas mientras se arrastra.
+    public var setVolume: (@MainActor (Double) -> Void)?
+    /// Salta a una entrada de la cola, de «a continuación» o del historial.
+    public var playEntry: (@MainActor (QueueEntry.ID) -> Void)?
+    /// Quita una entrada de «a continuación».
+    public var removeEntry: (@MainActor (QueueEntry.ID) -> Void)?
+    /// Pone la primera entrada justo delante de la segunda, o al final si es `nil`.
+    public var moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)?
+    /// Vacía «a continuación». Lo que suena sigue sonando.
+    public var clearUpcoming: Action?
     public var showLyrics: Action?
-    public var showQueue: Action?
     public var showOutput: Action?
-    public var showVolume: Action?
     public var showMore: Action?
 
-    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, showLyrics: Action? = nil, showQueue: Action? = nil, showOutput: Action? = nil, showVolume: Action? = nil, showMore: Action? = nil) {
+    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, showLyrics: Action? = nil, showOutput: Action? = nil, showMore: Action? = nil) {
         self.togglePlayPause = togglePlayPause
         self.next = next
         self.previous = previous
         self.toggleShuffle = toggleShuffle
         self.cycleRepeat = cycleRepeat
         self.seek = seek
+        self.setVolume = setVolume
+        self.playEntry = playEntry
+        self.removeEntry = removeEntry
+        self.moveEntry = moveEntry
+        self.clearUpcoming = clearUpcoming
         self.showLyrics = showLyrics
-        self.showQueue = showQueue
         self.showOutput = showOutput
-        self.showVolume = showVolume
         self.showMore = showMore
     }
 }
 
-/// Modelo de la barra del reproductor. Solo la barra lo observa: cambiarlo no repinta la página.
+/// Estado del reproductor que pinta la interfaz. Lo escribe la app y lo leen la barra, el
+/// panel de la cola, las filas de canciones y el menú. Cambiarlo no repinta la página.
 @MainActor
 @Observable
 public final class PlayerBarModel {
-    /// `nil` cuando no hay nada cargado; la barra no se muestra.
-    public var nowPlaying: NowPlaying?
-    @ObservationIgnored public var actions: PlayerBarActions
+    /// Lo que suena o se está cargando. `nil` cuando no hay nada: la barra no se muestra.
+    public var nowPlaying: NowPlaying? {
+        didSet { nowPlayingChanged(from: oldValue) }
+    }
+    /// La cola. Solo la observa su panel, mientras está abierto.
+    public var queue: PlaybackQueue
+    /// Volumen de 0 a 1. `nil` si no se puede controlar: el control no se muestra.
+    public var volume: Double?
+    public var actions: PlayerBarActions
 
-    public init(nowPlaying: NowPlaying? = nil, actions: PlayerBarActions = PlayerBarActions()) {
+    /// Lo que necesitan saber el menú y la ventana. Solo cambia cuando cambia de verdad,
+    /// no con cada canción ni con cada salto.
+    private(set) var summary = Summary()
+    /// Filas marcadas como «sonando».
+    @ObservationIgnored let marks = TrackMarks()
+
+    struct Summary: Equatable {
+        var hasContent = false
+        var isPlaying = false
+        var isLive = false
+    }
+
+    public init(nowPlaying: NowPlaying? = nil, queue: PlaybackQueue = PlaybackQueue(), volume: Double? = nil, actions: PlayerBarActions = PlayerBarActions()) {
         self.nowPlaying = nowPlaying
+        self.queue = queue
+        self.volume = volume
         self.actions = actions
+        nowPlayingChanged(from: nil)
+    }
+
+    private func nowPlayingChanged(from old: NowPlaying?) {
+        guard nowPlaying != old else { return }
+        let updated = nowPlaying.map { Summary(hasContent: true, isPlaying: $0.isPlaying, isLive: $0.isLive) } ?? Summary()
+        if updated != summary { summary = updated }
+        marks.update(ids: nowPlaying?.trackIDs ?? [], mark: nowPlaying.map(TrackMark.init))
+        if let nowPlaying, nowPlaying.id != old?.id {
+            let paint = Metrics.begin("player.paint")
+            AfterCommit.run { paint.end() }
+        }
+    }
+}
+
+// Órdenes de la interfaz. Las comparten la barra, el panel de la cola, las filas y el menú.
+extension PlayerBarModel {
+    static let volumeStep = 1.0 / 16
+
+    var canTogglePlayPause: Bool { summary.hasContent && actions.togglePlayPause != nil }
+    var canGoNext: Bool { summary.hasContent && !summary.isLive && actions.next != nil }
+    var canGoPrevious: Bool { summary.hasContent && !summary.isLive && actions.previous != nil }
+    var canChangeVolume: Bool { volume != nil && actions.setVolume != nil }
+
+    func togglePlayPause() { if canTogglePlayPause { actions.togglePlayPause?() } }
+    func next() { if canGoNext { actions.next?() } }
+    func previous() { if canGoPrevious { actions.previous?() } }
+
+    func seek(to fraction: Double) {
+        guard let seek = actions.seek, var now = nowPlaying, let duration = now.clock.duration else { return }
+        let fraction = min(max(fraction, 0), 1)
+        now.position = fraction * duration
+        now.positionDate = .now
+        nowPlaying = now
+        seek(fraction)
+    }
+
+    func setVolume(_ value: Double) {
+        guard let setVolume = actions.setVolume, let volume else { return }
+        let value = min(max(value, 0), 1)
+        guard value != volume else { return }
+        self.volume = value
+        setVolume(value)
+    }
+
+    func changeVolume(steps: Double) {
+        if let volume { setVolume(volume + steps * Self.volumeStep) }
+    }
+
+    func playEntry(_ id: QueueEntry.ID) { actions.playEntry?(id) }
+
+    func removeEntry(_ id: QueueEntry.ID) {
+        guard let removeEntry = actions.removeEntry, queue.remove(id) else { return }
+        removeEntry(id)
+    }
+
+    func moveEntry(_ id: QueueEntry.ID, before target: QueueEntry.ID?) {
+        guard let moveEntry = actions.moveEntry, queue.move(id, before: target) else { return }
+        moveEntry(id, target)
+    }
+
+    func clearUpcoming() {
+        guard let clearUpcoming = actions.clearUpcoming, queue.clearUpcoming() else { return }
+        clearUpcoming()
     }
 }

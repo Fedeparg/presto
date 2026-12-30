@@ -51,26 +51,32 @@ struct TrackRowView: View {
     @State private var isHovering = false
 
     var body: some View {
+        let _ = BodyCount.add("TrackRowView")
         // Se lee del modelo para que un cambio de selección solo repinte las filas visibles.
         let isSelected = page.selectedTrack == index
         HStack(spacing: 12) {
-            leading(isSelected)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(verbatim: track.title)
-                    if track.isExplicit { ExplicitBadge() }
-                }
-                if style.artistBelow, track.artist != style.impliedArtist {
-                    Text(verbatim: track.artist).font(.system(size: 11)).foregroundStyle(secondary(isSelected))
-                }
+            if style.leading != .nothing {
+                TrackLeadingCell(track: track, index: index, leading: style.leading, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if style.artistColumn { column(track.artist, isSelected) }
-            if style.albumColumn { column(track.album ?? "", isSelected) }
-            Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
-                .monospacedDigit()
-                .foregroundStyle(secondary(isSelected))
-                .frame(width: TrackColumns.time, alignment: .trailing)
+            Group {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(verbatim: track.title)
+                        if track.isExplicit { ExplicitBadge() }
+                    }
+                    if style.artistBelow, track.artist != style.impliedArtist {
+                        Text(verbatim: track.artist).font(.system(size: 11)).foregroundStyle(secondary(isSelected))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if style.artistColumn { column(track.artist, isSelected) }
+                if style.albumColumn { column(track.album ?? "", isSelected) }
+                Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
+                    .monospacedDigit()
+                    .foregroundStyle(secondary(isSelected))
+                    .frame(width: TrackColumns.time, alignment: .trailing)
+            }
+            .allowsHitTesting(false)
         }
         .font(.system(size: 13))
         .lineLimit(1)
@@ -88,11 +94,18 @@ struct TrackRowView: View {
                     .padding(.trailing, TrackColumns.inset)
             }
         }
+        // Los clics los recoge el fondo, no la fila entera: así el botón de reproducir, que está
+        // delante, responde al momento. Dentro de la fila esperaría a descartar el doble clic.
+        .background {
+            Color.clear
+                .contentShape(Rectangle())
+                // Los dos gestos a la vez: con el doble clic en exclusiva, seleccionar esperaría a descartarlo.
+                .gesture(TapGesture(count: 2).onEnded { root.play(track, in: page.route) })
+                .simultaneousGesture(TapGesture().onEnded { page.selectedTrack = index })
+        }
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
-        // Los dos gestos a la vez: con el doble clic en exclusiva, seleccionar esperaría a descartarlo.
-        .gesture(TapGesture(count: 2).onEnded { root.play(track, in: page.route) })
-        .simultaneousGesture(TapGesture().onEnded { page.selectedTrack = index })
+        .contextMenu { TrackMenu(track: track, route: page.route, root: root) }
         .padding(.horizontal, style.margin)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -106,39 +119,84 @@ struct TrackRowView: View {
     private func column(_ text: String, _ isSelected: Bool) -> some View {
         Text(verbatim: text).foregroundStyle(secondary(isSelected)).frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    @ViewBuilder private func leading(_ isSelected: Bool) -> some View {
-        switch style.leading {
+/// Número o carátula de la fila; en la canción que suena, las barritas, y con el ratón
+/// encima, el botón de reproducir o pausar.
+///
+/// Es una vista aparte porque es la única parte de la fila que depende del reproductor.
+private struct TrackLeadingCell: View {
+    let track: TrackRow
+    let index: Int
+    let leading: TrackRowStyle.Leading
+    let route: Route
+    let isSelected: Bool
+    let isHovering: Bool
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
+        let _ = BodyCount.add("TrackLeadingCell")
+        let mark = root.player?.marks.mark(for: track.id)
+        let showsButton = isHovering && track.isPlayable
+        switch leading {
         case .nothing:
             EmptyView()
         case .number:
             Group {
-                if isHovering && track.isPlayable {
-                    playButton
+                if showsButton {
+                    playButton(mark)
+                } else if let mark {
+                    equalizer(mark, color: isSelected ? .white : .controlAccentColor)
                 } else {
-                    Text(verbatim: "\(track.number ?? index + 1)").monospacedDigit().foregroundStyle(secondary(isSelected))
+                    Text(verbatim: "\(track.number ?? index + 1)").monospacedDigit()
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
                 }
             }
             .frame(width: TrackColumns.number)
         case .artwork:
             ArtworkView(track.artwork, side: TrackColumns.artwork, cornerRadius: 4)
+                .allowsHitTesting(false)
                 .overlay {
-                    if isHovering && track.isPlayable {
+                    if showsButton || mark != nil {
                         ZStack {
                             RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.black.opacity(0.45))
-                            playButton.foregroundStyle(.white)
+                            if showsButton { playButton(mark).foregroundStyle(.white) } else if let mark { equalizer(mark, color: .white) }
                         }
                     }
                 }
         }
     }
 
-    private var playButton: some View {
-        Button { root.play(track, in: page.route) } label: {
-            Image(systemName: "play.fill").font(.system(size: 12)).frame(width: 24, height: 24).contentShape(Rectangle())
+    private func equalizer(_ mark: TrackMark, color: NSColor) -> some View {
+        EqualizerIcon(mark: mark, color: color)
+            .accessibilityElement()
+            .accessibilityLabel((mark == .paused ? L10n.paused : mark == .loading ? .loading : .playing).text)
+    }
+
+    private func playButton(_ mark: TrackMark?) -> some View {
+        let isPlaying = mark != nil && mark != .paused
+        return Button { root.playOrPause(track, in: route) } label: {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.system(size: 12)).frame(width: 24, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L10n.play.text)
+        .accessibilityLabel((isPlaying ? L10n.pause : .play).text)
+    }
+}
+
+private struct TrackMenu: View {
+    let track: TrackRow
+    let route: Route
+    let root: RootModel
+
+    var body: some View {
+        Group {
+            Button(L10n.play.text) { root.play(track, in: route) }
+            Divider()
+            Button(L10n.playNext.text) { root.source.playNext(track, in: route) }
+            Button(L10n.playLast.text) { root.source.playLast(track, in: route) }
+        }
+        .disabled(!track.isPlayable)
     }
 }
 
