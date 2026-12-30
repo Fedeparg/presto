@@ -68,6 +68,9 @@ public final class PlayerEngine {
         let canRetry: Bool
     }
 
+    /// Lo que se espera antes de hablar con el sistema, para que la interfaz pinte primero.
+    static let paintGap = Duration.milliseconds(1)
+
     /// Tiempo que tarda el servicio de audio en asimilar un cambio de cola. Saltar antes no
     /// funciona: vuelve a empezar la actual o se queda en pausa (medido: con 10 ms falla, con 300 no).
     static let queueSettleTime = Duration.milliseconds(350)
@@ -432,6 +435,9 @@ public final class PlayerEngine {
         let start = clock.now
         let title = currentTrack?.title ?? ""
         orderTask = Task { [weak self, backend] in
+            // Hablar con el reproductor del sistema ocupa el hilo principal (la primera vez, más
+            // de 150 ms). Cediendo un instante, la interfaz pinta antes el fotograma del clic.
+            try? await Task.sleep(for: Self.paintGap)
             // Pulsando «siguiente» muchas veces seguidas, solo llega al sistema la última.
             guard self?.order?.id == order.id else { return }
             do {
