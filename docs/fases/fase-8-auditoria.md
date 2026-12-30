@@ -20,7 +20,7 @@ La interfaz **ya es SwiftUI casi entera**. No hay `NSHostingView`, `NSTableView`
 
 Lo que se aparta de Apple no es tanto el framework como **los componentes**: hay SwiftUI dibujado a mano donde existe un control estándar (campo de búsqueda, botones de cristal, paneles laterales, panel de depuración) y faltan piezas de cualquier app de Mac (Ajustes, mostrar u ocultar la barra lateral, buscar dentro de una página, restaurar dónde se estaba).
 
-**Qué ha cambiado en esta rama:** la cola y la letra están en la columna lateral del sistema, el panel de rendimiento es una ventana auxiliar, los menús tienen los atajos de Música que se podían poner, hay animaciones y se ha quitado AppKit de la letra, la búsqueda y los fondos.
+**Qué ha cambiado en esta rama:** la cola y la letra están en la columna lateral del sistema, el panel de rendimiento es una ventana auxiliar, los menús tienen los atajos de Música que se podían poner, hay animaciones y se ha quitado AppKit de la letra, la búsqueda y los fondos. El texto se puede ampliar hasta el 200 %, por ahora solo en las pantallas de esta rama. Lo corregido después de la revisión independiente está en el apartado 14.
 
 ---
 
@@ -53,7 +53,7 @@ Rutas dentro de `Packages/PrestoKit/Sources/`.
 
 | Qué | Dónde | Componente oficial | ¿Medida que justifique lo propio? |
 | --- | --- | --- | --- |
-| Campo de búsqueda (cápsula, lupa, borrar, anillo de foco) | `Search/SearchPage.swift:60-135` | `.searchable` con `searchFocused`: en macOS va al extremo de la barra de herramientas ([guía](https://developer.apple.com/documentation/swiftui/adding-a-search-interface-to-your-app)) | No hay medida, pero sí un motivo: con `.searchable` las flechas no llegan ni a `onKeyPress` ni a `onMoveCommand` [prueba], y se perdería elegir sugerencias con el teclado. Sí para las filas de sugerencias: crear filas en cada letra costaba varias veces más (fase 4) |
+| Campo de búsqueda (cápsula, lupa, borrar, anillo de foco) | `Search/SearchPage.swift:60-135` | `.searchable` con `searchFocused`: en macOS va al extremo de la barra de herramientas ([guía](https://developer.apple.com/documentation/swiftui/adding-a-search-interface-to-your-app)) | No hay medida, pero sí un motivo: las sugerencias van en dos columnas (sugerencias y biblioteca) y el menú de `searchSuggestions` es una lista única. Ese menú trae su propio manejo con el teclado, así que con él no se perderían las flechas; lo que no funciona es recorrer con ellas una vista propia, porque con `.searchable` no llegan ni a `onKeyPress` ni a `onMoveCommand` [prueba]. Sí para las filas de sugerencias: crear filas en cada letra costaba varias veces más (fase 4) |
 | Sugerencias con `onTapGesture` | `Search/SearchPage.swift:206` | `Button`, o `searchSuggestions` | Solo la identidad de las filas, no el gesto |
 | Sin resultados | `Search/SearchPage.swift` (`NoResultsView`) | `ContentUnavailableView.search(text:)` | No |
 | Flechas de las estanterías | `Components/ShelfView.swift:114` | `.buttonStyle(.glass)` | No |
@@ -68,7 +68,7 @@ Rutas dentro de `Packages/PrestoKit/Sources/`.
 | Esqueleto de carga | `Pages/PageSkeletonView.swift` | `.redacted(reason: .placeholder)` | Es propio para no crear las vistas reales ni animar; sin comparación escrita |
 | «E» de explícito | `Components/ExplicitBadge.swift` | Símbolo `e.square.fill` | No |
 | Cambio de página con `.id` e historial propio | `RootView.swift:54`, `Navigation/NavigationModel.swift` | `NavigationStack` con `NavigationPath` | **Sí en parte**: se mantiene el contenido de las páginas cercanas para volver en menos de 50 ms. No hay medida de `NavigationStack` |
-| Tamaños de letra fijos | 62 usos en toda la interfaz | Estilos de texto: 22 `.title`, 15 `.title3`, 13 `.body`, 12 `.callout`, 11 `.subheadline`, 10 `.caption` ([HIG, tipografía](https://developer.apple.com/design/human-interface-guidelines/typography)) | No. Son los mismos puntos, así que no cambia el aspecto |
+| Tamaños de letra fijos | 62 usos en toda la interfaz | Estilos de texto: 22 `.title`, 15 `.title3`, 13 `.body`, 12 `.callout`, 11 `.subheadline`, 10 `.caption` ([HIG, tipografía](https://developer.apple.com/design/human-interface-guidelines/typography)) | No. Casi todos conservan los puntos. Cambian tres: el campo de búsqueda y el artista a pantalla completa, de 14 a 15, y el aviso de contenido antiguo, de 11,5 a 11 |
 
 **En archivos de otros agentes** (no se tocan aquí; la lista de trabajo está en el apartado 6): `Player/`, `Queue/`, `Navigation/SidebarView.swift`, `TrackRowView`, `CardViews`, `DetailPage`, `ArtistPage` y `Artwork/`.
 
@@ -166,7 +166,7 @@ En Novedades, la primera estantería no tiene título y deja un hueco de unos 50
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Quitar el monitor de la rueda en la letra | `LyricsColumn.swift` | `onScrollPhaseChange` | Bajo; autotest `lyrics` y prueba con rueda real | Pequeño | **Hecho**, a medir |
 | 2 | Barra lateral ocultable y menús de Visualización | `RootView.swift` | `SidebarCommands`, `CommandGroup` | Bajo; autotest `nav` | Pequeño | **Hecho**. Adelante se queda en el menú: Música tampoco lo enseña en la barra |
-| 3 | Campo de búsqueda | `SearchPage.swift` | `.searchable`, `searchFocused` | Medio: tope de una letra en el mismo fotograma; autotest `search` | Medio | **No**: se perderían las flechas (ver 1.2). Decide el usuario |
+| 3 | Campo de búsqueda | `SearchPage.swift` | `.searchable`, `searchFocused` | Medio: tope de una letra en el mismo fotograma; autotest `search` | Medio | **No**: se perderían las dos columnas (ver 1.2). Decide el usuario |
 | 4 | Paneles laterales | `RootView.swift`, `LyricsPanel.swift`, `Queue/` | `.inspector` | **Alto**: estrecha y repinta la página; autotest `player` y `lyrics` | Medio | **Hecho**, a medir |
 | 5 | Botones de cristal estándar | `ShelfView.swift`, `LyricsPanel.swift` | `.buttonStyle(.glass)` | Bajo; autotest `nav` | Pequeño | **Hecho** |
 | 6 | Estilos de texto en lugar de tamaños fijos | Toda la interfaz | `.font(.body)` y similares | Nulo previsto; autotest | Medio | **Hecho** en los archivos de esta rama |
@@ -204,7 +204,7 @@ Archivos que ahora tienen otros agentes:
 | `Artwork/` | `CGImage` en lugar de `NSImage`; color de fondo; después, `LyricsFullScreen.swift:74` | Memoria y desplazamiento |
 | `Lyrics/LyricsColumn.swift` | Relleno progresivo de cada sílaba con `TextRenderer`. **Lo hace el coordinador al integrar**; hoy cada sílaba se enciende entera |
 
-Al fusionar, `RootView.swift` chocará con quien haya tocado el reproductor: la barra va ahora en el `.overlay` de `ContentArea`, **antes** de `.inspector`, y los paneles ya no están en `PlayerOverlay`.
+Al fusionar, `RootView.swift` chocará con quien haya tocado el reproductor: la barra es ahora un `.overlay` de toda la ventana, por encima de la columna lateral (apartado 14), y los paneles ya no están en `PlayerOverlay`. Lo que falta para el tamaño del texto está en el 11.
 
 ---
 
@@ -220,9 +220,10 @@ Al fusionar, `RootView.swift` chocará con quien haya tocado el reproductor: la 
 | Panel de rendimiento: `UtilityWindow` | `3791640` | Autoprueba y captura, antes de prohibir las ventanas delante |
 | Posición a pantalla completa: `Slider` | `1c2b3d7` | Autoprueba (un clic, un salto) y captura |
 | Cola y letra: `.inspector` | `37b5338` | Autoprueba del reproductor y de la letra, y capturas de los dos paneles |
-| Animaciones | `18f4c56` | Autoprueba. **El movimiento no se ha visto** |
-| Menús y atajos | `ca75837` | Pruebas de la lógica y recuento del menú |
+| Animaciones | `18f4c56`, `9188c3a` | Autoprueba. **El movimiento no se ha visto** |
+| Menús y atajos | `ca75837`, `58eeabd` | Pruebas de la lógica y recuento del menú. **Sin pulsarlos con la app delante** |
 | Accesibilidad | `794bbca` | Pruebas de la lógica. **Sin oír VoiceOver** |
+| Tamaño del texto | `4979c85` | Pruebas, autoprueba (mide el título de la página y usa las órdenes del menú) y capturas al 100, 150 y 200 % |
 
 Los mensajes de seis de estos commits acaban en «MEDIDA:P1» a «MEDIDA:P6». Era un hueco para cifras que no se han tomado: no significa nada. Cinco ya estaban en GitHub, así que no se ha reescrito la historia.
 
@@ -236,6 +237,7 @@ Los mensajes de seis de estos commits acaban en «MEDIDA:P1» a «MEDIDA:P6». E
 | --- | --- | --- |
 | `WindowVisibilityReader` | `scenePhase` no avisa cuando otra ventana tapa la de Presto | Tapada, `scenePhase` sigue en `.active` [prueba]. Con el aviso, 2,0 → 0,2 ms/s (fase 2) |
 | `PrestoAppDelegate` | Guardar al salir, seguir abierta sin ventanas y reabrir con la pantalla bloqueada | No es una cuestión de rendimiento |
+| `TextSizeKey`: monitor de `.keyDown` | Que ⌘= amplíe como ⌘+. Un menú solo admite un atajo por orden, y uno con «+» no responde a ⌘= [prueba] | No es una cuestión de rendimiento |
 | `WindowSnapshot` | Capturar una ventana con el cristal del sistema | Herramienta de pruebas |
 | `NSImage` en carátulas y en el fondo de la letra | Es lo que entrega Nuke | Hasta migrar `Artwork/` (apartado 6) |
 | `EqualizerIcon`, `PlayerKeyGuard` y tres `Color(nsColor:)` | Están en archivos de otros agentes | Hasta la fusión (apartado 6) |
@@ -249,9 +251,11 @@ Con la máquina tranquila. «Base» es `376d412`. Cada commit se puede comparar 
 | Pieza | Commit | Presupuesto que puede tocar | Cómo medirlo |
 | --- | --- | --- | --- |
 | `.inspector` para la cola y la letra | `37b5338` | **El de más riesgo.** Respuesta en el mismo fotograma: la página se recoloca durante la animación, y las tarjetas pueden pedir carátulas de otros tamaños | `PRESTO_SELFTEST_ONLY=player` («abrir la cola») y `lyrics` («abrir la letra»); referencia: 1,9–19,5 ms y 18–45 ms |
-| Fundido entre páginas | `18f4c56` | Sección visitada < 50 ms y memoria: la página anterior vive un cuarto de segundo más | `PRESTO_SELFTEST_ONLY=nav`, `PRESTO_SELFTEST_ONLY=memory` y `PRESTO_MEASURE_DRY=1 Scripts/measure.sh "fundido"` |
+| Cambio de página sin fundido | `9188c3a` | Sección visitada < 50 ms y memoria. La página anterior desaparece en el mismo fotograma; solo se funde el esqueleto | `PRESTO_SELFTEST_ONLY=nav`, `PRESTO_SELFTEST_ONLY=memory` y `PRESTO_MEASURE_DRY=1 Scripts/measure.sh "páginas"` |
+| Tamaño del texto | `4979c85` | Cada texto y cada medida leen un valor del entorno. En reposo y al desplazar no debería costar nada; al cambiar el tamaño se repinta todo, y se acepta. **Con 3.000 filas no se puede medir hasta que `TrackRowView` lo use** | Autotest completo, «scroll», al 100 y al 200 % (`-textSizePercent 200`) |
+| Árbol de accesibilidad | — | La autoprueba lo activa para leer posiciones, y con él activo SwiftUI trabaja más | Medir memoria con `PRESTO_SELFTEST_ONLY=memory`, que no lo activa |
 | Fundido de cada línea de la letra | `18f4c56` | Procesador con la letra a la vista (15–45 ms/s en la fase 5) | `PRESTO_SELFTEST_ONLY=lyrics` |
-| Fundido de la búsqueda | `18f4c56` | Primera letra (20–43 ms en la fase 4) | `PRESTO_SELFTEST_ONLY=search` |
+| Fundido de la búsqueda (solo al borrar; al escribir es instantáneo) | `18f4c56`, `9188c3a` | Primera letra (20–43 ms en la fase 4) | `PRESTO_SELFTEST_ONLY=search` |
 | Foco por tarjeta en estanterías y rejillas | `794bbca` | Desplazamiento (2,5 ms la rejilla de 800) | Autotest completo, «scroll, rejilla de 800» |
 | Panel de rendimiento como segunda escena | `3791640` | Arranque < 400 ms | `PRESTO_MEASURE_DRY=1 Scripts/measure.sh "escena"` |
 | Menús que miran la canción | `ca75837` | Cambio de canción | `PRESTO_SELFTEST_ONLY=player` |
@@ -262,27 +266,38 @@ Con la máquina tranquila. «Base» es `376d412`. Cada commit se puede comparar 
 
 ## 10. Animaciones
 
-La [HIG](https://developer.apple.com/design/human-interface-guidelines/motion) pide movimiento breve, con un propósito, que se pueda interrumpir y que nadie tenga que esperar. También dice que, en general, se evite en lo que se hace a menudo, porque los componentes del sistema ya traen el suyo. Por eso entre páginas hay un fundido y no un desplazamiento.
+La [HIG](https://developer.apple.com/design/human-interface-guidelines/motion) pide movimiento breve, con un propósito, que se pueda interrumpir y que nadie tenga que esperar. También dice que, en general, se evite en lo que se hace a menudo, porque los componentes del sistema ya traen el suyo. Por eso el cambio de página es instantáneo, como hace el sistema (abajo).
+
+**Qué hace el sistema al cambiar de página en macOS** [prueba, macOS 27.3: programa aparte con `NavigationSplitView`, `List` y `NavigationStack`, que mira en cada fotograma qué páginas hay y con qué opacidad y posición]:
+
+| Navegación | Sistema | Presto |
+| --- | --- | --- |
+| Cambiar de sección en la barra lateral | Instantáneo | Instantáneo |
+| Entrar en una página (`push`) | Instantáneo | Instantáneo |
+| Atrás y adelante | Instantáneo | Instantáneo |
+| Volver a la raíz | Instantáneo | Instantáneo |
+
+En los cuatro casos, el primer fotograma ya tiene la página nueva entera y en su sitio, y la vieja no está. Encaja con la HIG de [movimiento](https://developer.apple.com/design/human-interface-guidelines/motion): «generally avoid adding motion to UI interactions that occur frequently». La transición [`automatic`](https://developer.apple.com/documentation/swiftui/navigationtransition/automatic) la elige el sistema según el contexto; en una columna de macOS elige no animar.
 
 `navigationTransition(.zoom)`, de la tarjeta a su página, **no existe en macOS**: [su página](https://developer.apple.com/documentation/swiftui/zoomnavigationtransition) enumera iOS, iPadOS, Mac Catalyst, tvOS, visionOS y watchOS. `NavigationTransition` sí está en macOS 15, pero sin el zoom. Imitarlo con `matchedGeometryEffect` sería otra pieza propia.
 
 | Sitio | Antes | Lo esperable en una app de Mac | Ahora |
 | --- | --- | --- | --- |
-| Entre páginas, atrás y adelante | Nada | Cambio breve | Fundido de un cuarto de segundo |
-| Esqueleto → contenido | Nada | Fundido | Fundido |
+| Entre páginas, atrás y adelante | Nada | Nada: es lo que hace el sistema | Nada |
+| Esqueleto → contenido | Nada | Fundido | El contenido aparece entero al momento y el esqueleto se desvanece encima |
 | Cola y letra | Nada | La de la columna del sistema | La del sistema, con `.inspector` |
 | Letra a pantalla completa | Nada | Fundido, con la carátula viajando desde el reproductor | Fundido. La carátula, tras la fusión |
 | Cambio de línea de la letra | Solo el desplazamiento | Desplazamiento y cambio de intensidad | Los dos |
 | Avisos | Nada | Entrar desde el borde | Entran desde arriba |
 | Flechas de las estanterías | Nada | Fundido | Fundido |
-| Categorías ↔ sugerencias en Buscar | Nada | Fundido | Fundido solo de la opacidad |
+| Categorías ↔ sugerencias en Buscar | Nada | Fundido | Al escribir, instantáneo; al borrar, fundido de la opacidad |
 | Diálogos y menús | Las del sistema | Las del sistema | Igual |
 | Reproducir/pausa, aleatorio, tiempos | Nada | [`contentTransition`](https://developer.apple.com/documentation/swiftui/contenttransition): `.symbolEffect(.replace)` y `.numericText()` | **Tras la fusión** (`Player/`) |
 | Botón de reproducir en tarjetas y filas | Nada | Fundido | **Tras la fusión** (`CardViews`, `TrackRowView`) |
 | Reordenar la cola | Sí | Sí | Igual (`QueueRow`) |
 | Cristales del reproductor que se funden | Nada | `GlassEffectContainer` y `glassEffectID` | **Tras la fusión** (`Player/`) |
 
-Con «Reducir movimiento» no hay desplazamientos animados ni avisos que entren: solo fundidos ([`accessibilityReduceMotion`](https://developer.apple.com/documentation/swiftui/environmentvalues/accessibilityreducemotion)). La duración de un cuarto de segundo es propia: el muelle `.smooth` del sistema dura medio, que para cambiar de página parece mucho [supuesto].
+Con «Reducir movimiento» no hay desplazamientos animados ni avisos que entren: solo fundidos ([`accessibilityReduceMotion`](https://developer.apple.com/documentation/swiftui/environmentvalues/accessibilityreducemotion)). La duración de un cuarto de segundo es propia: el muelle `.smooth` del sistema dura medio, que para un fundido parece mucho [supuesto].
 
 ---
 
@@ -290,7 +305,65 @@ Con «Reducir movimiento» no hay desplazamientos animados ni avisos que entren:
 
 ### El tamaño del texto
 
-**macOS no tiene Dynamic Type.** Lo dicen la [HIG](https://developer.apple.com/design/human-interface-guidelines/typography) («macOS doesn’t support Dynamic Type») y la página de [`dynamicTypeSize`](https://developer.apple.com/documentation/swiftui/environmentvalues/dynamictypesize): en macOS el usuario no puede cambiarlo y no afecta al tamaño. Los estilos de texto y `@ScaledMetric` son lo correcto, pero **por sí solos no agrandan nada**. La HIG de [accesibilidad](https://developer.apple.com/design/human-interface-guidelines/accessibility) recomienda poder agrandar el texto al menos un 200 %, y admite hacerlo con un ajuste propio. Eso es una decisión para el usuario (apartado 12).
+**macOS no tiene Dynamic Type.** Lo dicen la [HIG](https://developer.apple.com/design/human-interface-guidelines/typography) («macOS doesn’t support Dynamic Type») y la página de [`dynamicTypeSize`](https://developer.apple.com/documentation/swiftui/environmentvalues/dynamictypesize). Los estilos de texto miden siempre lo mismo. La HIG de [accesibilidad](https://developer.apple.com/design/human-interface-guidelines/accessibility) recomienda poder agrandar el texto al menos un 200 % y admite un control propio. Es lo que hay ahora.
+
+**Las órdenes**, en el menú Visualización:
+
+| Orden | Atajo | De dónde sale |
+| --- | --- | --- |
+| Aumentar tamaño del texto | ⌘+ y ⌘= | Mail, Notas, Pages y Notas Adhesivas usan ⌘+ y ⌘− [leído en sus menús] |
+| Reducir tamaño del texto | ⌘− | Ídem |
+| Tamaño real | ⇧⌘0 | Notas. Safari, Vista Previa y Pages usan ⌘0, pero en Música ⌘0 abre la ventana principal, y aquí también |
+
+Los pasos son 100, 110, 125, 150, 175 y 200 %. Por debajo del 100 % no hay ninguno: el estilo más pequeño mide 10 puntos, el mínimo de la HIG en macOS. Las órdenes se desactivan en los extremos, el tamaño se guarda entre sesiones y VoiceOver lo anuncia («Tamaño del texto: 150 %»).
+
+**El mecanismo** está en `Support/TextSize.swift`. Un factor en el entorno (`textScale`), que pone la raíz de la ventana, y tres piezas:
+
+| En lugar de | Se escribe | Qué hace |
+| --- | --- | --- |
+| `.font(.body)` | `.prestoFont(.body)` | Multiplica el estilo del sistema con [`Font.scaled(by:)`](https://developer.apple.com/documentation/swiftui/font/scaled(by:)), de macOS 26 |
+| `static let height: CGFloat = 46` o `@ScaledMetric` | `@TextScaled var height = 46` | Multiplica una medida que depende del texto |
+| `.lineLimit(1)` | `.prestoLineLimit(1)` | Ampliado, admite dos líneas más: parte antes de cortar |
+
+Se siguen escribiendo estilos del sistema, no tamaños: si Apple cambia los suyos, Presto cambia con ellos. Al 100 % la fuente es la del sistema, sin tocar.
+
+**Alternativas descartadas:**
+
+| Alternativa | Por qué no |
+| --- | --- |
+| `dynamicTypeSize` y `@ScaledMetric` | En macOS no hacen nada: `.body` mide lo mismo con `.accessibility3` [prueba] |
+| `.font(.system(size: 13 * factor))` | Vuelve a los tamaños fijos y pierde el interlineado y el peso de cada estilo |
+| `scaleEffect` en toda la ventana | Agranda también carátulas y controles, y no recoloca nada: lo que crece se sale o se pisa |
+| Un `.font` en la raíz | Cada texto con su propio estilo lo ignora |
+
+Los botones con borde o de cristal del sistema ignoran una fuente puesta desde fuera: hay que ponerla en el `Text` de su etiqueta [prueba].
+
+**Qué aguanta el 200 %**, visto en capturas de `UIPreview` a 1326 × 826 y a 760 × 480:
+
+| Pantalla | Al 200 % |
+| --- | --- |
+| Buscar: campo, sugerencias y sin resultados | Bien. En ventanas estrechas las dos columnas pasan a una |
+| Resultados de la búsqueda | Títulos y «Ver todo», bien. Las filas siguen al 100 % (`TrackRowView`) |
+| Inicio y estanterías | Bien. El hueco del texto crece con el factor; con las tarjetas ampliadas en una copia temporal no se cortaba ni se pisaba nada |
+| Error de página | Bien |
+| Aviso de contenido antiguo | Se lee entero. A 760 × 480 tapa parte de la carátula y roza el título del álbum |
+| Panel de la letra | Bien. Se ensancha hasta el 40 % del espacio |
+| Letra a pantalla completa | Bien a tamaño normal. A 760 × 480, un subtítulo largo se corta tras tres líneas |
+
+Los esqueletos usan el mismo factor, pero no se han mirado en capturas al 200 %.
+
+**Lo que falta tras la fusión.** Son archivos de otros agentes y hoy siguen al 100 %. El cambio es mecánico, con las tres piezas de arriba:
+
+| Archivo | Fuentes | Medidas a `@TextScaled` | Líneas |
+| --- | --- | --- | --- |
+| `Components/TrackRowView.swift` | 13 → `.body`; 11 → `.subheadline`; icono de 12 → `.callout` | `TrackRowStyle.height` (46), cabecera (24), `TrackColumns.number` (24) y `time` (52). `PageSkeletonView` usa las mismas | Título y artista |
+| `Components/CardViews.swift` | 12 → `.callout`; 13 seminegrita → `.headline`; 11,5 → `.subheadline` | `textHeight` (32). `ShelfView` ya reserva el hueco ampliado | Las de una y dos líneas se quedan en `.lineLimit`: el hueco es fijo |
+| `Pages/DetailPage.swift` | 26 → `.largeTitle`; 24 → `.title`; 12 → `.callout`; 11,5 → `.subheadline`; 14 → `.body` | Botones de 36 y 130; la cabecera no puede tener de alto solo la carátula | Todas |
+| `Pages/ArtistPage.swift` | 44: no hay estilo tan grande; `.system(size: 44)` dentro de `prestoFont` | — | Nombre |
+| `Navigation/SidebarView.swift` | Añadir `.prestoFont(.body)` a cada `Text`; comprobar que la fila crece | Ancho de la columna, en `RootView` | Nombres |
+| `Player/PlayerBarView.swift` | 12 → `.callout`; 9 → `.caption2` | `PlayerBarView.height` (52); con ella, el hueco inferior de las páginas | Título y artista: mejor una línea, no cabe más |
+| `Queue/QueuePanel.swift`, `QueueRow.swift`, `QueueLayout.swift` | 15 → `.title3`; 13 → `.body`; 12,5 y 12 → `.callout`; 11 → `.subheadline`; 10 → `.caption` | `rowHeight` (50), `separatorHeight` (40), cabecera (48). `QueueLayout` calcula posiciones con ellas: hay que pasarle el factor. Quitar el ancho fijo de 270 | Una, por el cálculo de posiciones |
+| `Debug/DebugPanel.swift` | `.subheadline`, `.caption` y `.body` → `prestoFont`. Es otra ventana: necesita su propio `TextSizing()` | Tamaño inicial | — |
 
 ### Inventario por pantalla
 
@@ -305,7 +378,7 @@ Con «Reducir movimiento» no hay desplazamientos animados ni avisos que entren:
 | Artista (`ArtistPage`) | Nombre como cabecera | — | Texto sobre la foto: contraste sin medir |
 | Reproductor (`PlayerBarView`) | Controles con etiqueta; posición ajustable. **Repetir** dice que está activo, pero no si es una o todas. La carátula abre la letra solo con un gesto: **sin acción accesible** | Tab. Botones de 30 × 34 pt: bien (el mínimo es 20) | Aleatorio y repetir activos se distinguen **solo por el color**. Tiempos ocultos a VoiceOver, a propósito |
 | Cola | Filas combinadas con acción; cabeceras bien. **Reordenar solo se puede arrastrando** | Flechas, Intro y Suprimir. **Falta mover con el teclado** | Filas de 50 pt fijas |
-| Búsqueda | **Hecho:** anuncia la fila elegida y la falta de resultados | Flechas, Intro y Escape | Campo de 32 pt fijo |
+| Búsqueda | **Hecho:** anuncia la fila elegida y la falta de resultados | Flechas, Intro y Escape | **Hecho:** campo y filas crecen con el texto |
 | Letra | **Hecho:** cada línea es un botón que dice que reproduce desde ella, la que suena está marcada y hay un [rotor](https://developer.apple.com/documentation/swiftui/view/accessibilityrotor(_:entries:)) para ir a ella. No se anuncia en cada cambio: taparía la música | Tab y Espacio | **Hecho:** con «Aumentar contraste» las demás líneas pasan del 32 % al 65 % |
 | Letra a pantalla completa | Modal; **hecho:** Escape la cierra y la posición es un `Slider` | **Hecho** con el `Slider` | Ídem |
 | Estanterías | Título como cabecera; **hecho:** cada una es un grupo con nombre. Las flechas en pantalla solo salen con el ratón | **Hecho:** flechas | «Reducir movimiento»: bien |
@@ -326,32 +399,47 @@ Con «Reducir movimiento» no hay desplazamientos animados ni avisos que entren:
 
 ### Atajos de Música
 
-De la [guía de Música para Mac](https://support.apple.com/guide/music/keyboard-shortcuts-mus1019/mac), consultada el 30-12-2026.
+De la [guía de Música para Mac](https://support.apple.com/guide/music/keyboard-shortcuts-mus1019/mac), consultada el 30-12-2026, y de los menús de la propia app en macOS 27, leídos de su `MainMenu.nib`. Los que solo están en los menús van marcados con «menú».
 
-| Orden | En Música | En Presto |
+**Los que tiene Presto:**
+
+| Atajo | En Música | En Presto |
 | --- | --- | --- |
-| Reproducir o pausar | Espacio | Sí |
-| Reproducir la selección desde el principio | Intro | Sí |
-| Avanzar o retroceder en la canción | ⌥⌘→ y ⌥⌘← | **Añadido** (10 segundos; la guía no dice cuántos) |
-| Canción siguiente o anterior | → y ← | Con ⌘. La guía pone la flecha sola, que aquí mueve el foco |
-| Subir o bajar el volumen | ⌘↑ y ⌘↓ | Sí |
-| Ir a la canción que suena | ⌘L | **Falta**: la canción no sabe de qué álbum viene (`Player/`, `DisplayModels`) |
-| Parar | ⌘. | Falta |
-| Mostrar la cola | ⌥⌘U | **Añadido** |
-| Álbum siguiente o anterior | ⌥→ y ⌥← | Falta |
-| Nueva playlist | ⌘N | **Falta**: hoy una playlist solo se crea a partir de una canción o un álbum |
-| Playlist con la selección | ⇧⌘N | Falta |
-| Quitar de la playlist o la biblioteca | Suprimir | Solo en la cola |
-| Buscar | ⌘F | Sí |
-| Seleccionar todas | ⌘A | Falta: no hay selección múltiple |
-| Pantalla completa del reproductor | ⇧⌘F | **Añadido** |
-| MiniReproductor | ⌥⌘M | Falta |
-| Página anterior o siguiente | ⌘[ y ⌘] (de la tienda) | Sí |
-| Recargar | ⌘R | **Añadido** |
-| Abrir la ventana | ⌘0 | **Añadido** |
-| Información | ⌘I | Falta |
-| Ajustes | ⌘, | Falta: no hay ajustes |
-| Letra | No está en la guía | ⌃⌘U, elegido aquí |
+| Espacio | Reproducir o pausar | Igual |
+| Intro | Reproducir la selección | Igual |
+| ⌘→ y ⌘← | Siguiente y anterior (menú; la guía pone la flecha sola) | Igual |
+| ⌥⌘→ y ⌥⌘← | Avanzar y retroceder en la canción | Igual. 10 segundos: la guía no dice cuántos |
+| ⌘↑ y ⌘↓ | Subir y bajar el volumen | Igual |
+| ⇧⌘↑ y ⇧⌘↓ | Volumen al máximo y al mínimo (menú) | **Añadido** |
+| ⌥⌘U | Mostrar la cola | Igual |
+| ⌃⌘U | Mostrar la letra (menú) | Igual. **Es de Música**, no una elección de Presto |
+| ⇧⌘F | Reproductor a pantalla completa | Letra a pantalla completa, que es lo que tiene Presto |
+| ⌘F | Buscar | Igual |
+| ⌘[ y ⌘] | Página anterior y siguiente | Igual |
+| ⌘R | Recargar | Igual. **Ahora pide los datos siempre**, aunque sean recientes |
+| ⌘0 | Ventana de Música | Ventana de Presto |
+| ⌥⌘1, ⌥⌘2 y ⌥⌘3 | Inicio, Novedades y Radio (menú) | **Añadido** |
+| ⌃⌘1 a ⌃⌘4 | Añadido recientemente, Artistas, Álbumes y Canciones (menú) | **Añadido** |
+| ⌘+, ⌘− y ⇧⌘0 | No los tiene | Tamaño del texto; son los de Notas |
+| ⇧⌘D | — | Panel de rendimiento, propio |
+
+**Los que faltan y por qué:**
+
+| Atajo | En Música | Motivo |
+| --- | --- | --- |
+| ⌘L | Ir a la canción que suena | La canción no sabe de qué álbum viene (`Player/`, `DisplayModels`) |
+| ⌘. | Parar | Tras la fusión (`Player/`) |
+| ⌥→ y ⌥← | Álbum siguiente y anterior | Tras la fusión (`Player/`) |
+| ⌘N, ⇧⌘N, ⌥⌘N | Playlist nueva, con la selección, inteligente | Una playlist solo se crea a partir de una canción o un álbum; no hay selección múltiple ni listas inteligentes |
+| ⌘A, ⇧⌘A | Seleccionar todas o ninguna | No hay selección múltiple |
+| Suprimir, ⌥Suprimir, ⌘⌫ | Quitar de la playlist o de la biblioteca | Solo en la cola. En las listas, tras la fusión (`TrackRowView`) |
+| ⌘I y ⌥⌘I | Información | No hay ventana de información |
+| ⌥⌘F | Buscar dentro de la página (menú) | No existe esa función |
+| ⌘J y ⌘B | Opciones de visualización y navegador por columnas | No existen aquí |
+| ⌃⌘5 a ⌃⌘8 | Géneros, Compositores, Vídeos musicales, Películas y TV (menú) | Presto no tiene esas secciones |
+| ⌥⌘M y ⇧⌘M | MiniReproductor | No existe |
+| ⌘, | Ajustes | No hay ajustes todavía |
+| ⌥⌘E, ⌘T, ⌥Espacio, ⌘E, ⌘S, ⌘U, ⌘O, ⇧⌘B, ⌥⌘L, ⇧⌘R | Ecualizador, visualizador, Genius, expulsar, grabar, emisión, importar, comprar, actividad, Finder | Funciones que Presto no tiene |
 
 macOS adapta los atajos al teclado: con el español, Atrás sale como ⌘ñ [prueba].
 
@@ -362,6 +450,7 @@ macOS adapta los atajos al teclado: con el español, Atrás sale como ⌘ñ [pru
 - `TrackRowView` y `CardViews`: las órdenes del menú contextual como `accessibilityActions`; estilos de texto.
 - `DetailPage`: descripción completa en un popover o una hoja. `ArtistPage`: contraste del nombre sobre la foto.
 - Menús: ⌘L, ⌘N, ⌘. y Suprimir en las listas.
+- Tamaño del texto: la tabla de archivos de arriba.
 - `QueueRow`: dos clics seguidos en la «x» a veces quitan una sola entrada. Pasa igual sin los cambios de esta rama [prueba].
 
 ### Lo que no se puede comprobar sin oír VoiceOver o con la app delante
@@ -377,12 +466,11 @@ macOS adapta los atajos al teclado: con el español, Atrás sale como ⌘ñ [pru
 
 | Decisión | Opciones | Recomendación |
 | --- | --- | --- |
-| **Tamaño del texto** | macOS no lo agranda. Se puede añadir un ajuste propio (⌘+ y ⌘−) que escale textos y filas | Hacerlo: es lo único que cumple con quien necesita letra grande. Afecta a todas las pantallas |
-| **Campo de búsqueda** | El propio, que permite elegir con las flechas, o `.searchable`, del sistema y en la barra de herramientas, con su propio menú de sugerencias | Seguir con el propio. Con el del sistema habría que renunciar a las dos columnas |
+| **Campo de búsqueda** | El propio, que permite elegir con las flechas, o `.searchable`, del sistema y en la barra de herramientas, con su propio menú de sugerencias | Seguir con el propio. El del sistema se maneja igual de bien con el teclado, pero obliga a renunciar a las dos columnas |
 | **Mínimo macOS 27** | Hoy es macOS 26. Con 27 habría reordenación estándar (`reorderable()`), `AsyncImage` con caché y más control de la barra | Esperar. Con el 27 se podrían revisar la cola y Nuke |
 | **Nuke** | Mantenerla, o escribir con `URLSession` e ImageIO lo que hace | Mantenerla |
 | **GRDB** | Mantenerla, o SwiftData sin búsqueda de texto completo | Mantenerla |
-| **Ajustes** | Qué opciones debe tener la ventana | Tamaño del texto y animación de carátulas serían las primeras |
+| **Ajustes** | Qué opciones debe tener la ventana | Animación de carátulas y tamaño del texto (hoy en Visualización) serían las primeras |
 | **`.inspector`** | Si al medirlo no cumple el tope, volver a los paneles superpuestos o aceptar el coste | Decidir con la cifra |
 
 ---
@@ -390,7 +478,36 @@ macOS adapta los atajos al teclado: con el español, Atrás sale como ⌘ñ [pru
 ## 13. Sin comprobar
 
 - **Con la app delante:** los atajos pulsados de verdad, el foco al moverse con las flechas y las animaciones en movimiento. Las pruebas van ahora en segundo plano para no molestar.
+- **Órdenes del menú que dependen de la ventana activa** (⌥⌘→, ⌘→, ⇧⌘↑, secciones…): el sistema las desactiva con la app detrás. La autoprueba las elige solo si la app está delante, y si no lo dice. En segundo plano no se han probado; su contenido tiene pruebas.
+- **Tamaño del texto:** ⌘= se ha probado con un evento simulado, no con un teclado. La letra a pantalla completa en 760 × 480 corta los subtítulos muy largos.
 - **Con VoiceOver y los ajustes de accesibilidad:** ver el final del apartado 11.
 - **En la app real:** la cola, la letra, la pantalla completa y el panel de rendimiento solo se han visto en la app de pruebas (`UIPreview`), con datos inventados. No se ha reproducido música.
 - **En macOS 26:** todo se ha probado en macOS 27.3. Los comportamientos marcados como [prueba] pueden ser distintos.
 - **El rendimiento:** apartado 9.
+
+---
+
+## 14. Cambios tras la verificación
+
+Una revisión independiente encontró los fallos de esta lista. Todo se ha comprobado con datos inventados y la ventana de pruebas detrás.
+
+| Qué fallaba | Qué se ha hecho | Commit |
+| --- | --- | --- |
+| La barra del reproductor se cortaba con un panel abierto a 760 y 900 puntos, y se movía mientras el panel se abría | Va anclada a la ventana (abajo) | `eb84d49` |
+| ⌘R no pedía nada si la página era reciente, y en Buscar no hacía nada | Pide siempre, sin vaciar la pantalla. En Buscar repite la búsqueda. Sin conexión, se queda lo que había y sale el aviso | `e170341` |
+| Navegando deprisa había hasta cinco páginas vivas, y se daban por pintadas antes de verse | Cambio instantáneo: con 20 cambios cada 100 ms nunca hay más de dos, y al darse por pintada la página se ve entera y sola | `9188c3a` |
+| Se podían romper partes de esta rama sin que fallara ninguna prueba | Pruebas nuevas (abajo) | `bea8921` |
+| «Pantalla completa» se confundía con la de la ventana | «Letra a pantalla completa» y «Cerrar la letra a pantalla completa» | `58eeabd` |
+| VoiceOver leía una posición atrasada en la letra a pantalla completa | El valor se calcula dentro del reloj que mueve la barra | `bea8921` |
+| Faltaban atajos de Música | Secciones y extremos del volumen; el resto, en el apartado 11 con su motivo | `58eeabd` |
+| El texto no se podía ampliar | Del 100 al 200 % (apartado 11) | `4979c85`, `63a48e4` |
+
+**La barra del reproductor.** Es un `.overlay` de toda la ventana, por encima de la columna lateral. Se centra en lo que deja libre la barra lateral, y para eso usa su **ancho** y si está visible, no su posición. El motivo: al abrir un panel en una ventana estrecha, `NavigationSplitView` mide por un momento más que la ventana (1004 puntos en una de 760) y desplaza la barra lateral. Abrir o cerrar un panel ya no la mueve en ningún fotograma [prueba, a 760, 900 y 1326 con la cola y con la letra]. A 760 puntos con un panel abierto, la cabecera de álbum sí se corta por la derecha: es de `DetailPage`, para después de la fusión.
+
+**Pruebas nuevas.** Se rompió a propósito cada una de estas nueve cosas y las nueve veces falló alguna prueba: recargar vacío, recargar solo volviendo a escuchar, no caducar los datos, avanzar al revés, «Reducir movimiento» en el desplazamiento y en los avisos, saltar al arrastrar la barra de posición, no anunciar la búsqueda y no respetar el fin del desplazamiento en la letra.
+
+**Dos comprobaciones de la autoprueba son más flojas que antes.** «Abrirla no repinta la página», en la cola y en la letra, dice ahora «abrirla no vuelve a cargar la página». Con `.inspector` la página se estrecha, así que recolocarse y repintarse es lo normal. Lo que ya no vigila nadie es cuánto se repinta: queda para medir (apartado 9).
+
+**Correcciones a este documento:** la página anterior no vivía un cuarto de segundo sino medio, y ahora desaparece al momento; los estilos de texto sí cambian tres tamaños (1.2); `.searchable` no quita el teclado, lo que pesa son las dos columnas (1.2); y ⌃⌘U es de Música (11).
+
+**Archivos tocados fuera del encargo inicial**, para tenerlo en cuenta al fusionar: `Navigation/RootModel.swift` (ya en la primera ronda, sin decirlo), `DisplayModels.swift` (`PageSource.reload`), `AppCore/Pages/RouteLoader.swift` y `LivePageSource.swift`, `AppCore/Library/LibraryRouteLoader.swift` y `Player/PlayerCommands.swift` (solo para que ⇧⌘↑ y ⇧⌘↓ también lleguen a los campos de texto).
