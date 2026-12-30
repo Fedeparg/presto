@@ -13,7 +13,7 @@ enum ErrorText {
 
     static func key(for error: any Error) -> String {
         switch error {
-        case is MusicAccessDenied:
+        case is MusicAccessDenied, is MusicAccessUndecided:
             return "error.access"
         case is MusicSessionClosed:
             return "error.session"
@@ -26,7 +26,7 @@ enum ErrorText {
             case .unauthorized(.userToken, _): return "error.access"
             case .userTokenUnavailable(let underlying): 
                 switch underlying {
-                case is MusicAccessDenied: return "error.access"
+                case is MusicAccessDenied, is MusicAccessUndecided: return "error.access"
                 case is MusicSessionClosed: return "error.session"
                 default: return "error.generic"
                 }

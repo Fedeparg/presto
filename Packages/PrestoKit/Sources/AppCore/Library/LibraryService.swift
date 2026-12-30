@@ -67,6 +67,13 @@ final class LibraryService {
     /// Antes de cada vuelta de la sincronización, con la cuenta ya comprobada: el momento de poner al
     /// día lo que es de la cuenta y no está en la biblioteca local.
     var onRound: (@MainActor () -> Void)?
+    /// Avance de la primera lectura, para enseñarlo. `nil`: no hay nada que contar.
+    var onSyncStatus: (@MainActor (LibrarySyncStatus?) -> Void)?
+    /// El sistema ha dejado de dar token, o vuelve a dar uno. Si se ha cerrado, avisa con todo ya olvidado.
+    var onSession: (@MainActor (UserTokenWatch.Change) -> Void)?
+    private(set) var syncStatus: LibrarySyncStatus? {
+        didSet { if syncStatus != oldValue { onSyncStatus?(syncStatus) } }
+    }
 
     /// - Parameter window: tiempo mínimo entre dos avisos a las pantallas.
     init(store: LibraryStore, transport: some LibraryTransport, tokens: UserTokenWatch = UserTokenWatch(), window: Duration = .milliseconds(500)) {
@@ -187,6 +194,7 @@ final class LibraryService {
         switch change {
         case .another:
             syncSoon()
+            onSession?(.another)
         case .closed:
             let previous = closing
             closing = Task {
@@ -195,6 +203,7 @@ final class LibraryService {
                 await willForgetAccount?(.closed)
                 try? await synchronizer.forgetAccount()
                 await didForgetAccount?(.closed)
+                onSession?(.closed)
             }
         }
     }
@@ -204,11 +213,19 @@ final class LibraryService {
     private func receive(_ event: LibrarySyncEvent) {
         switch event {
         case .started(let isInitial): running = (.now, isInitial)
-        case .progress: break
+        // Solo llega cuando de verdad se está leyendo algo por primera vez.
+        case .progress(let progress): syncStatus = .reading(.init(progress.phase), completed: progress.completed, total: progress.total)
         case .changed(let changes): enqueue(changes)
-        case .finished(let summary): finish(.finished, changedParts: summary.changes.count)
-        case .cancelled: finish(.cancelled)
-        case .failed: finish(.failed)
+        case .finished(let summary):
+            syncStatus = nil
+            finish(.finished, changedParts: summary.changes.count)
+        case .cancelled:
+            syncStatus = nil
+            finish(.cancelled)
+        case .failed:
+            // Sin avance a la vista no hay nada que dar por pausado: lo dicen las propias páginas.
+            if syncStatus != nil { syncStatus = .paused }
+            finish(.failed)
         }
     }
 
