@@ -39,6 +39,8 @@ SHOTS=(
   "lyrics-full   PRESTO_ROUTE=album:0 PRESTO_PLAYER_PANEL=lyrics-full ONLY=dark"
   "queue         PRESTO_ROUTE=playlist:0 PRESTO_PLAYER_PANEL=queue"
   "mini          PRESTO_MINI=1 PRESTO_MINI_PANEL=lyrics ONLY=dark"
+  # La ventana de Ajustes llega con la rama trabajo/fase-8-ajustes. Al fusionarla, quitar la almohadilla:
+  # "settings      PRESTO_SETTINGS=1"
 )
 
 echo "Compilando UIPreview…"

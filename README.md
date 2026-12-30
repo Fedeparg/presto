@@ -60,6 +60,7 @@ one that shows music videos, because MusicKit has no video on the Mac.
 - **Animated artwork** on albums, playlists and artists that have it.
 - **Music videos** in their own window.
 - **Mini player** with its own lyrics and queue.
+- **Settings:** account, text size, animated artwork, whether Presto may change your library, and which windows stay in front.
 - **Favorites and library editing:** add and remove music; create, rename and delete playlists.
 - **Accessibility:** VoiceOver labels, keyboard control, adjustable text size, Reduce Motion.
 - **English and Spanish**, following the system language.

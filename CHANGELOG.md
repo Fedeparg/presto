@@ -16,6 +16,7 @@ First public version, in early development.
 - Animated artwork.
 - Music videos in their own window.
 - Mini player with lyrics and queue.
+- Settings: account, text size, animated artwork, library editing, and keeping the mini player and video windows in front.
 - Favorites, adding and removing music, and creating, renaming and deleting playlists.
 - VoiceOver labels, keyboard control and adjustable text size.
 - English and Spanish.

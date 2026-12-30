@@ -60,6 +60,7 @@ que enseña los videoclips, porque MusicKit no tiene vídeo en el Mac.
 - **Carátulas animadas** en los álbumes, playlists y artistas que las tienen.
 - **Videoclips** en su propia ventana.
 - **Minirreproductor** con su letra y su cola.
+- **Ajustes:** cuenta, tamaño del texto, carátulas animadas, si Presto puede cambiar tu biblioteca y qué ventanas se quedan delante.
 - **Favoritos y edición de la biblioteca:** añadir y quitar música; crear, renombrar y borrar playlists.
 - **Accesibilidad:** etiquetas para VoiceOver, control con el teclado, tamaño de texto ajustable, Reducir movimiento.
 - **Inglés y español**, según el idioma del sistema.
