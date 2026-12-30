@@ -224,13 +224,17 @@ mentira, no con la cuenta.
 | Al cerrar la sesión seguían la música, la cola y el vídeo, y quedaban las imágenes en el disco | No queda nada |
 | «Mantener siempre encima» no hacía nada con la ventana ya abierta | Se aplica en el acto |
 | La ventana no seguía el tamaño de texto y su línea de tiempo se repintaba tapada | Lo sigue, y se para |
+| VoiceOver decía por dónde iba el vídeo, pero no cuánto dura, y saltaba de diez en diez segundos | Dice las dos cosas y salta como en las canciones: de 5 en 5, y más en los largos |
+| «Siguiente», o una canción de la cola, sonaba y una tarjeta a medio cargar la quitaba | La cancela cualquier orden que cambie lo que suena |
 
 Si al volver a la app no se sabe si la cuenta es otra (las que no tienen emisora personal), no se corta lo que suena: puede ser solo un
 token renovado.
 
-En el minirreproductor y la barra: Escape cierra la cola y la letra del minirreproductor, que ya no dejan el hueco de una barra que allí no
-hay; VoiceOver dice y ajusta la posición igual en la barra, el minirreproductor y la letra a pantalla completa; el «…» de la barra se
-apaga mientras carga una tarjeta y no ofrece ir a la página que ya se ve; y la cola se abre por lo siguiente aunque quepa entera.
+En el minirreproductor y la barra: Escape cierra lo que haya abierto en el minirreproductor, primero el volumen y luego la cola o la letra,
+que ya no dejan el hueco de una barra que allí no hay, como tampoco la letra a pantalla completa; VoiceOver dice y ajusta la posición
+igual en la barra, el minirreproductor, la letra a pantalla completa y el vídeo; el «…» de la barra se apaga mientras carga una tarjeta y
+no ofrece ir a la página que ya se ve; y la cola se abre por lo siguiente aunque quepa entera. Cuando ya ha sonado todo, se abre por el
+final del historial y dice que no hay nada a continuación.
 
 ### Cómo quitarlo
 

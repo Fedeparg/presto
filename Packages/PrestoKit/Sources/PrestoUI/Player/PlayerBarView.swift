@@ -98,6 +98,8 @@ struct PlayerButton: View {
     var value = ""
     let action: PlayerBarActions.Action?
 
+    static let width: CGFloat = 30
+
     @State private var presses = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
@@ -115,7 +117,7 @@ struct PlayerButton: View {
                 .symbolEffect(.bounce, value: presses)
                 .font(.system(size: size, weight: .medium))
                 .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                .frame(width: 30, height: 34)
+                .frame(width: Self.width, height: 34)
                 .background {
                     // El color no puede ser la única señal de que está encendido.
                     if isOn, differentiateWithoutColor { RoundedRectangle(cornerRadius: 8).fill(.quaternary) }
@@ -141,12 +143,14 @@ struct TransportControls: View {
     let isLive: Bool
     let isShuffled: Bool
     let repeatMode: NowPlaying.RepeatMode
-    /// Repartidos a lo ancho, como en la pantalla completa.
-    var spread = false
+    var spacing: CGFloat = 4
+
+    /// Lo que ocupan los cinco botones, sin los huecos.
+    static let buttonsWidth = 5 * PlayerButton.width
 
     var body: some View {
         let _ = BodyCount.add("TransportControls")
-        HStack(spacing: spread ? 36 : 4) {
+        HStack(spacing: spacing) {
             PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(isShuffled), action: player.canToggleShuffle ? player.toggleShuffle : nil)
             PlayerButton(label: .previous, symbol: "backward.fill", size: 16, bounces: true, action: player.canGoPrevious ? player.previous : nil)
             PlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
@@ -382,7 +386,7 @@ struct PlaybackSlider: View {
             } onEditingChanged: {
                 seek(scrub.editingChanged($0, in: player.nowPlaying?.id))
             }
-            .playbackPositionAccessibility(player: player, clock: clock, at: max(context.date, clock.date), dragged: dragged)
+            .playbackPositionAccessibility(clock: clock, at: max(context.date, clock.date), dragged: dragged, step: player.step)
         }
         .focused($isFocused)
         .labelsHidden()
@@ -398,17 +402,18 @@ struct PlaybackSlider: View {
 }
 
 extension View {
-    /// Lo que VoiceOver dice y hace con la posición de la canción: igual en la barra, en el minirreproductor y
-    /// en la letra a pantalla completa. Va en el deslizador, dentro de su `TimelineView`: así se oye el mismo
+    /// Lo que VoiceOver dice y hace con la posición de la canción o del vídeo: igual en la barra, en el
+    /// minirreproductor, en la letra a pantalla completa y en la ventana de vídeo. Va en el deslizador, dentro de su `TimelineView`: así se oye el mismo
     /// segundo que se ve. El nombre no va aquí: el de la barra ya sale del texto del propio deslizador, y con dos
     /// se oiría repetido.
-    func playbackPositionAccessibility(player: PlayerBarModel, clock: PlaybackClock, at date: Date, dragged: Double?) -> some View {
+    /// - Parameter step: avanza, o retrocede si es negativo, tantos pasos de `PlaybackClock.stepLength`.
+    func playbackPositionAccessibility(clock: PlaybackClock, at date: Date, dragged: Double?, step: @escaping (Double) -> Void) -> some View {
         accessibilityValue(clock.spokenPosition(at: date, fraction: dragged))
             // El paso del sistema es una décima parte de la canción.
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: player.step(by: 1)
-                case .decrement: player.step(by: -1)
+                case .increment: step(1)
+                case .decrement: step(-1)
                 @unknown default: break
                 }
             }

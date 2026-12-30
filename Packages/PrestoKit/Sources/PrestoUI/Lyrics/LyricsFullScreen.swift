@@ -22,12 +22,22 @@ struct LyricsFullScreen: View {
         }
         .background { ArtworkBackdrop(artwork: player.nowPlaying?.artwork) }
         .environment(\.colorScheme, .dark)
+        // La barra queda debajo, y los controles van a la izquierda: nada tapa el final de la letra.
+        .environment(\.hasPlayerBar, false)
         // Lo que hay debajo no recibe ni clics ni rueda.
         .contentShape(Rectangle())
         .onTapGesture {}
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { root.toggleLyricsFullScreen() }
+    }
+
+    /// Tamaño y separación de los botones para que no se salgan del ancho de la carátula. Primero se juntan;
+    /// si ni así caben ampliados, se quedan en su tamaño normal.
+    static func transport(width: CGFloat) -> (scale: CGFloat, spacing: CGFloat) {
+        let buttons = TransportControls.buttonsWidth
+        let scale: CGFloat = width >= 1.15 * (buttons + 4 * 4) ? 1.15 : 1
+        return (scale, min(36, max(0, (width / scale - buttons) / 4)))
     }
 
     /// Cabe en su mitad y deja sitio debajo para el título, el progreso y los botones.
@@ -100,6 +110,7 @@ private struct NowPlayingColumn: View {
 
     var body: some View {
         let _ = BodyCount.add("NowPlayingColumn")
+        let transport = LyricsFullScreen.transport(width: side)
         if let now = player.nowPlaying {
             VStack(spacing: 14) {
                 ArtworkView(now.artwork, side: side, cornerRadius: 10)
@@ -110,11 +121,12 @@ private struct NowPlayingColumn: View {
                         .prestoFont(.title3)
                         .foregroundStyle(.secondary)
                 }
-                .prestoLineLimit(1)
+                // Una línea también con el texto ampliado: aquí el alto es para la carátula y los controles.
+                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !now.isLive { FullScreenProgress(player: player, root: root, clock: now.clock) }
-                TransportControls(player: player, isPlaying: now.isPlaying, isLive: now.isLive, isShuffled: now.isShuffled, repeatMode: now.repeatMode, spread: true)
-                    .scaleEffect(1.15)
+                TransportControls(player: player, isPlaying: now.isPlaying, isLive: now.isLive, isShuffled: now.isShuffled, repeatMode: now.repeatMode, spacing: transport.spacing)
+                    .scaleEffect(transport.scale)
             }
             .frame(width: side)
         }
@@ -153,7 +165,7 @@ private struct FullScreenProgress: View {
                     seek(to: scrub.editingChanged($0, in: player.nowPlaying?.id))
                 }
                 .accessibilityLabel(L10n.playbackPosition.text)
-                .playbackPositionAccessibility(player: player, clock: clock, at: date, dragged: dragged)
+                .playbackPositionAccessibility(clock: clock, at: date, dragged: dragged, step: player.step)
             }
             .controlSize(.mini)
             .tint(.white)

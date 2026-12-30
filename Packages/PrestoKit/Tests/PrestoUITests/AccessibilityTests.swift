@@ -111,13 +111,31 @@ struct MenuCommandTests {
         #expect(texts == [TextSizing.announcement(150)])
         #expect(texts.first?.contains("150") == true)
     }
+
+    /// La principal, el minirreproductor y el vídeo aplican el tamaño cada una por su lado.
+    @Test func changingItIsAnnouncedOnceWithSeveralWindows() async throws {
+        let name = "presto.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let news = TextSizeNews()
+        func window() -> some View { Text(verbatim: "a").modifier(TextSizing(store: defaults, news: news)) }
+        let others = [NSHostingView(rootView: window()), NSHostingView(rootView: window())]
+        func set(_ percent: Int) -> () -> Void {
+            { defaults.set(percent, forKey: TextSize.key) }
+        }
+        let texts = await listen(to: window(), alongside: others, [set(150), set(200), set(150)])
+        #expect(texts == [150, 200, 150].map(TextSizing.announcement))
+        // Se cambia sin ninguna ventana abierta y se vuelve a abrir una: eso no se dice, y lo siguiente sí.
+        set(100)()
+        #expect(await listen(to: window(), [set(150)]) == [TextSizing.announcement(150)])
+    }
 }
 
 private final class Heard { var texts: [String] = [] }
 
 /// Monta la vista en una ventana que no se enseña y deja que se actualice tras cada paso.
 @MainActor
-private func listen(to view: some View, _ steps: [() -> Void]) async -> [String] {
+private func listen(to view: some View, alongside others: [NSView] = [], _ steps: [() -> Void]) async -> [String] {
     let heard = Heard(), original = Announcer.post
     Announcer.post = { heard.texts.append($0) }
     defer { Announcer.post = original }
@@ -125,13 +143,19 @@ private func listen(to view: some View, _ steps: [() -> Void]) async -> [String]
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
     window.isReleasedWhenClosed = false
     window.contentView = NSHostingView(rootView: view)
+    let otherWindows = others.map { other in
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = other
+        return window
+    }
     for step in [{}] + steps {
         step()
         for _ in 0..<5 {
-            window.contentView?.layoutSubtreeIfNeeded()
+            for window in [window] + otherWindows { window.contentView?.layoutSubtreeIfNeeded() }
             try? await Task.sleep(for: .milliseconds(10))
         }
     }
-    window.contentView = nil
+    for window in [window] + otherWindows { window.contentView = nil }
     return heard.texts
 }

@@ -498,7 +498,7 @@ enum LyricsSelfTest {
         await SelfTest.pause(600)
         if UIAutomation.isLyricsFullScreen {
             print("  (Esc no ha llegado, con la app sin activar; se cierra con el botón)")
-            SelfTest.click(x: 264, y: 26)
+            SelfTest.click(x: 1300, y: 26)
             await SelfTest.pause(600)
         }
         SelfTest.check("se cierra y vuelve el panel", !UIAutomation.isLyricsFullScreen && UIAutomation.isLyricsVisible && lines != nil)

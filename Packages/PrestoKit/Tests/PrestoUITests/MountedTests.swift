@@ -14,7 +14,9 @@ import Testing
         }
 
         @Test func escapeClosesThePanelAndNothingElse() async throws {
-            let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false })
+            let player = player()
+            player.volume = 0.5
+            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
             let mounted = Mounted(MiniPlayerView(model: model).defaultAppStorage(.temporary()), size: CGSize(width: 300, height: 700))
             defer { mounted.close() }
             let escape = try #require(NSEvent.keyEvent(
@@ -27,6 +29,13 @@ import Testing
                 #expect(await mounted.until { mounted.window.performKeyEquivalent(with: escape) })
                 #expect(await mounted.until { model.panel == nil })
             }
+            // Con el volumen desplegado, primero él: es lo último que se ha abierto y lo más pequeño.
+            model.toggle(.queue)
+            model.isVolumeExpanded = true
+            #expect(mounted.window.performKeyEquivalent(with: escape))
+            #expect(await mounted.until { !model.isVolumeExpanded } && model.panel == .queue)
+            #expect(mounted.window.performKeyEquivalent(with: escape))
+            #expect(await mounted.until { model.panel == nil })
             #expect(mounted.window.performKeyEquivalent(with: escape), "sin nada abierto también se la queda: si no, el sistema pita")
             #expect(model.panel == nil)
         }
@@ -42,20 +51,26 @@ import Testing
             #expect(await mounted.until { list.contentInsets.bottom == (isMini ? 0 : PageLayout.playerClearance) }, "\(list.contentInsets.bottom)")
         }
 
-        @Test(arguments: [true, false]) func neitherDoTheLyrics(isMini: Bool) async throws {
+        enum LyricsPlace: CaseIterable { case window, mini, fullScreen }
+
+        @Test(arguments: LyricsPlace.allCases) func neitherDoTheLyrics(place: LyricsPlace) async throws {
             let player = player()
             let root = RootModel(source: EmptySource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
-            let view = isMini ? AnyView(mini(player, showing: .lyrics)) : AnyView(LyricsContent(player: player, root: root, style: .mini))
+            let view = switch place {
+            case .window: AnyView(LyricsContent(player: player, root: root, style: .mini))
+            case .mini: AnyView(mini(player, showing: .lyrics))
+            case .fullScreen: AnyView(LyricsFullScreen(player: player, root: root))
+            }
             player.setLyricsPresented(true)
             let lyrics = try LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p>una</p></div></body></tt>".utf8))
             #expect(lyrics.timing == .unsynced)
             player.lyrics.show(.ready(lyrics), for: "1")
-            let mounted = Mounted(view, size: CGSize(width: 300, height: 700))
+            let mounted = Mounted(view, size: CGSize(width: place == .fullScreen ? 1000 : 300, height: 700))
             defer { mounted.close() }
             /// La línea y sus márgenes.
             func height() -> CGFloat? { mounted.views(NSScrollView.self).first?.documentView?.frame.height }
             #expect(await mounted.until { (height() ?? 0) > 0 })
-            #expect(isMini ? height()! < 100 : height()! > PageLayout.playerClearance + 24, "\(height()!)")
+            #expect(place == .window ? height()! > PageLayout.playerClearance + 24 : height()! < 100, "\(height()!)")
         }
 
         private func mini(_ player: PlayerBarModel, showing panel: MiniPlayerPanel) -> some View {
@@ -131,6 +146,121 @@ import Testing
         }
     }
 
+    /// Ha sonado todo: la lista solo tiene historial, y no debe parecer que es lo que viene ahora.
+    @MainActor struct FinishedQueueTests {
+        private func entries(_ name: String, _ count: Int) -> [QueueEntry] {
+            (0..<count).map { QueueEntry(id: "\(name)\($0)", title: "Canción \($0)", artist: "Alguien") }
+        }
+
+        private func panel(_ player: PlayerBarModel) -> Mounted {
+            Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 270, height: 500), isAccessible: true)
+        }
+
+        private func isVisible(row: Int, _ mounted: Mounted) -> Bool {
+            guard let table = mounted.views(NSTableView.self).first, let list = table.enclosingScrollView, (0..<table.numberOfRows).contains(row) else { return false }
+            var visible = list.contentView.bounds
+            visible.origin.y += list.contentInsets.top
+            visible.size.height -= list.contentInsets.top + list.contentInsets.bottom
+            return visible.insetBy(dx: 0, dy: -1).contains(table.rect(ofRow: row).insetBy(dx: 0, dy: 4))
+        }
+
+        private func says(_ text: String, _ mounted: Mounted) -> Bool {
+            // La tabla no da sus filas al recorrerla entera: se mira dentro de cada una.
+            ([nil] + mounted.views(NSTableRowView.self)).contains { (($0 ?? mounted.window.contentView).map(mounted.elements) ?? []).contains { $0.value == text || $0.label == text } }
+        }
+
+        /// Las filas son el historial, el título y el aviso.
+        @Test(arguments: [3, 40]) func opensAtTheEndSayingThereIsNothingNext(count: Int) async {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+            player.queue = PlaybackQueue(history: entries("h", count), sourceTitle: "Disco")
+            let mounted = panel(player)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == count + 2 && isVisible(row: count + 1, mounted) })
+            #expect(isVisible(row: count - 1, mounted), "también se ve lo último que ha sonado")
+            #expect(await mounted.until { says(L10n.queueEmpty.text, mounted) })
+            #expect(says(L10n.history.text, mounted), "el título de arriba dice que es el historial")
+        }
+
+        @Test func followsWhenTheQueueRunsOutAndWhenItIsFilledAgain() async throws {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+            let all = entries("e", 32)
+            player.queue = PlaybackQueue(history: Array(all[..<30]), current: all[30], upcoming: [all[31]])
+            let mounted = panel(player)
+            defer { mounted.close() }
+            #expect(await mounted.until { isVisible(row: 31, mounted) && !isVisible(row: 29, mounted) })
+            #expect(!says(L10n.queueEmpty.text, mounted))
+            // Empieza la última.
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31])
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 33 && isVisible(row: 32, mounted) })
+            // Se añaden muchas: vuelve a empezar por lo siguiente.
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31], upcoming: entries("n", 60))
+            let table = try #require(mounted.views(NSTableView.self).first)
+            func top() -> Int { table.row(at: CGPoint(x: 100, y: table.enclosingScrollView!.contentView.bounds.minY + table.enclosingScrollView!.contentInsets.top + 25)) }
+            #expect(await mounted.until { table.numberOfRows == 92 && top() == 32 }, "\(table.numberOfRows), \(top())")
+            #expect(!says(L10n.queueEmpty.text, mounted))
+            // Se vacía desde más abajo: también se ve que ya no queda nada.
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31])
+            #expect(await mounted.until { table.numberOfRows == 33 && isVisible(row: 32, mounted) && says(L10n.queueEmpty.text, mounted) })
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31], upcoming: entries("n", 60))
+            #expect(await mounted.until { table.numberOfRows == 92 && top() == 32 }, "\(table.numberOfRows), \(top())")
+            // Quien está mirando el historial no se mueve de ahí.
+            table.enclosingScrollView!.contentView.scroll(to: .zero)
+            table.enclosingScrollView!.reflectScrolledClipView(table.enclosingScrollView!.contentView)
+            try? await Task.sleep(for: .milliseconds(200))
+            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31])
+            #expect(await mounted.until { table.numberOfRows == 33 })
+            try? await Task.sleep(for: .milliseconds(200))
+            #expect(top() == 0, "\(top())")
+        }
+    }
+
+    /// Con la ventana en su tamaño mínimo y el texto al doble.
+    @MainActor struct TightLayoutTests {
+        private func player() -> PlayerBarModel {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(
+                id: "1", title: "Un título que no cabe de ninguna manera en una sola línea", artist: "Alguien con un nombre muy largo", album: "Otro nombre muy largo",
+                isPlaying: false, position: 60, duration: 200
+            ))
+            player.actions.next = {}
+            player.actions.clearUpcoming = {}
+            player.queue = PlaybackQueue(upcoming: [QueueEntry(id: "u", title: "Una", artist: "Alguien")], sourceTitle: "Un disco con un nombre que tampoco cabe")
+            return player
+        }
+
+        @Test(arguments: [1, 2], [CGSize(width: 760, height: 480), CGSize(width: 1326, height: 826)])
+        func fullScreenControlsStayWithinTheArtwork(scale: CGFloat, size: CGSize) async throws {
+            let player = player()
+            let root = RootModel(source: EmptySource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+            let mounted = Mounted(LyricsFullScreen(player: player, root: root).environment(\.textScale, scale).environment(root), size: size, isAccessible: true)
+            defer { mounted.close() }
+            let labels = [L10n.shuffle, .previous, .play, .next, .repeatMode].map(\.text)
+            func frames(_ labels: [String]) -> [CGRect] { labels.compactMap { label in mounted.element(label)?.frame } }
+            #expect(await mounted.until { frames(labels).count == 5 && frames([L10n.playbackPosition.text]).first?.width ?? 0 > 0 })
+            // La línea de progreso mide lo que la carátula.
+            let column = try #require(frames([L10n.playbackPosition.text]).first).insetBy(dx: -1, dy: 0), buttons = frames(labels)
+            #expect(buttons.allSatisfy { $0.minX >= column.minX && $0.maxX <= column.maxX }, "\(buttons) en \(column)")
+            #expect(zip(buttons, buttons.dropFirst()).allSatisfy { $0.maxX <= $1.minX + 1 }, "sin pisarse")
+            let texts = mounted.elements.filter { $0.role == "AXStaticText" && $0.value.contains("nombre") || $0.value.contains("título") }.map(\.frame.height)
+            #expect(texts.count == 2 && texts.allSatisfy { $0 < 30 * scale }, "una línea cada uno: \(texts)")
+        }
+
+        @Test(arguments: [(1, 270), (1.5, 270), (2, 270), (2, 210)]) func theQueueTitleIsNotCut(scale: CGFloat, width: CGFloat) async throws {
+            let player = player()
+            let mounted = Mounted(QueuePanel(player: player, isVisible: true).environment(\.textScale, scale), size: CGSize(width: width, height: 480), isAccessible: true)
+            defer { mounted.close() }
+            func title() -> CGRect? { mounted.elements.first { $0.role == "AXHeading" && $0.label == L10n.queue.text }?.frame }
+            func button() -> CGRect? { mounted.element(L10n.clearQueue.text)?.frame }
+            guard await mounted.until({ title() != nil && button() != nil }), let title = title(), let button = button() else {
+                Issue.record("no se encuentran: \(mounted.elements.map { [$0.role, $0.label, $0.value] })")
+                return
+            }
+            let whole = NSAttributedString(string: L10n.queue.text, attributes: [.font: NSFont.systemFont(ofSize: 15 * scale, weight: .semibold)]).size().width
+            #expect(title.width >= whole - 2, "\(title), \(whole)")
+            #expect(title.maxX <= button.minX || title.minY >= button.maxY, "sin pisarse")
+            #expect((button.minX > title.maxX) == (width == 270), "al lado mientras quepa: \(title), \(button)")
+        }
+    }
+
     @MainActor struct SongMenuButtonTests {
         /// Al pulsar una tarjeta se ve su título antes de saber qué canciones trae: aún no hay nada que ofrecer.
         @Test func isOffWhileACardLoads() async {
@@ -150,7 +280,7 @@ import Testing
 
     /// Las tres posiciones que hay se tienen que oír y ajustar igual.
     @MainActor struct PlaybackPositionAccessibilityTests {
-        enum Place: CaseIterable { case bar, mini, fullScreen }
+        enum Place: CaseIterable { case bar, mini, fullScreen, video }
 
         @Test(arguments: Place.allCases) func isSpokenAndAdjustedTheSameEverywhere(place: Place) async throws {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
@@ -158,10 +288,15 @@ import Testing
             let root = RootModel(source: EmptySource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
             let defaults = UserDefaults.temporary()
             defaults.set(true, forKey: MiniPlayerSettings.hidesArtworkKey)
+            let video = VideoPlayerModel()
+            video.present(VideoItem(id: "v", title: "Uno", artist: "Alguien"), volume: 1)
+            video.update(phase: .paused, position: 60, duration: 200)
+            var position: Double? { place == .video ? video.position : player.nowPlaying?.position }
             let view = switch place {
             case .bar: AnyView(PlayerBarView(player: player, root: root))
             case .mini: AnyView(MiniPlayerView(model: MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })))
             case .fullScreen: AnyView(LyricsFullScreen(player: player, root: root))
+            case .video: AnyView(VideoControls(video: video, isScrubbing: .constant(false)))
             }
             let mounted = Mounted(view.environment(root).defaultAppStorage(defaults), size: CGSize(width: 1000, height: 700), isAccessible: true)
             defer { mounted.close() }
@@ -169,9 +304,9 @@ import Testing
             #expect(await mounted.until { slider() != nil })
             #expect(slider()?.value == L10n.positionOf.text("1:00", "3:20"))
             try #require(slider()).increment()
-            #expect(player.nowPlaying?.position == 65, "de cinco en cinco segundos")
+            #expect(position == 65, "de cinco en cinco segundos")
             try #require(slider()).decrement()
-            #expect(player.nowPlaying?.position == 60)
+            #expect(position == 60)
         }
     }
 }

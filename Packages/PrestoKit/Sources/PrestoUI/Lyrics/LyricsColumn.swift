@@ -261,7 +261,8 @@ private struct LyricRow: View {
         let isSynced = follower.lyrics.timing != .unsynced
         let look = follower.states[line.index].look
         let isActive = !isSynced || look.isHighlighted
-        let alignment: HorizontalAlignment = line.voice == .second ? .trailing : .leading
+        let isTrailing = line.isTrailing
+        let alignment: HorizontalAlignment = isTrailing ? .trailing : .leading
         VStack(alignment: alignment, spacing: style.spacing) {
             if follower.interludes.contains(line.index) {
                 InterludeDots(isActive: follower.interlude == line.index, size: style.fontSize / 3)
@@ -274,8 +275,8 @@ private struct LyricRow: View {
                     if !line.main.text.isEmpty { text(line.main, isActive: isActive, isBackground: false) }
                     if let background = line.background { text(background, isActive: isActive, isBackground: true) }
                 }
-                .multilineTextAlignment(line.voice == .second ? .trailing : .leading)
-                .frame(maxWidth: .infinity, alignment: line.voice == .second ? .trailing : .leading)
+                .multilineTextAlignment(isTrailing ? .trailing : .leading)
+                .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -309,7 +310,7 @@ private struct LyricRow: View {
             // Encima y no en su lugar: el tamaño de la línea sigue siendo el de este texto, que no
             // cambia. Si dependiera del que se anima, la lista entera se recolocaría en cada
             // fotograma (un tercio más de procesador, medido).
-            .overlay(alignment: line.voice == .second ? .topTrailing : .topLeading) {
+            .overlay(alignment: line.isTrailing ? .topTrailing : .topLeading) {
                 if isSung {
                     SungText(part: part, follower: follower, line: line.index, isBackground: isBackground, size: size)
                         .transition(.asymmetric(insertion: .identity, removal: Motion.fade))
@@ -321,8 +322,26 @@ private struct LyricRow: View {
 }
 
 extension Lyrics.Line {
+    /// Va pegada a la derecha: la segunda voz, o la primera si se lee de derecha a izquierda. En esas letras las
+    /// dos voces cambian de lado.
+    var isTrailing: Bool { (voice == .second) != (main.text.isEmpty ? background?.text ?? "" : main.text).isRightToLeft }
+
     /// Lo que lee VoiceOver: la voz principal y, detrás, la de fondo.
     var spokenText: String { [main.text, background?.text ?? ""].filter { !$0.isEmpty }.joined(separator: ", ") }
+}
+
+extension String {
+    /// Por su primera letra con dirección propia, como el sistema al colocar un párrafo. Cuentan el hebreo, el
+    /// árabe y los demás alfabetos de esos bloques; los números y los signos no deciden.
+    var isRightToLeft: Bool {
+        for scalar in unicodeScalars where scalar.properties.isAlphabetic {
+            return switch scalar.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: true
+            default: false
+            }
+        }
+        return false
+    }
 }
 
 /// Tres puntos mientras no canta nadie, como en Música.
