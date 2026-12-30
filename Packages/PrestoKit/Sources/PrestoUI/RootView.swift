@@ -106,6 +106,7 @@ private struct HistoryToolbar: ToolbarContent {
 /// Menús de Presto: historial, controles del reproductor y panel de rendimiento. Actúan sobre la ventana activa.
 public struct PrestoCommands: Commands {
     @FocusedValue(RootModel.self) private var root
+    @FocusedValue(VideoPlayerModel.self) private var video
 
     public init() {}
 
@@ -122,7 +123,9 @@ public struct PrestoCommands: Commands {
                 .keyboardShortcut("f", modifiers: .command)
                 .disabled(root == nil)
         }
-        CommandMenu(L10n.controlsMenu.text) { PlayerMenu(player: root?.player) }
+        CommandMenu(L10n.controlsMenu.text) {
+            if let video { VideoMenu(video: video) } else { PlayerMenu(player: root?.player) }
+        }
         CommandGroup(after: .sidebar) {
             Button(L10n.debugPanel.text) { root?.isDebugPanelVisible.toggle() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])

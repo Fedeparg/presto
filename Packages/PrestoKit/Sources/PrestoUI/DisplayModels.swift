@@ -50,6 +50,8 @@ public indirect enum Playable: Hashable, Sendable {
     case track(TrackRow)
     /// `isLive`: emisión en directo, sin cola ni posición.
     case station(id: String, isLive: Bool)
+    /// Se abre en su ventana.
+    case video(VideoItem)
 }
 
 /// Tarjeta con carátula: álbum, playlist, artista, emisora…
@@ -119,8 +121,10 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     public var artwork: ArtworkSpec?
     public var isExplicit: Bool
     public var isPlayable: Bool
+    /// Es un videoclip: reproducirlo abre la ventana de vídeo, y no entra en la cola.
+    public var isVideo: Bool
 
-    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true) {
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, isVideo: Bool = false) {
         self.id = id
         self.number = number
         self.title = title
@@ -130,6 +134,7 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.artwork = artwork
         self.isExplicit = isExplicit
         self.isPlayable = isPlayable
+        self.isVideo = isVideo
     }
 }
 

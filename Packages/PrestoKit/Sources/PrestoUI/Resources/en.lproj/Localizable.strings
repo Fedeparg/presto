@@ -100,3 +100,12 @@
 "lyrics.writtenBy" = "Written By %@";
 "lyrics.fullScreen" = "Full Screen";
 "lyrics.closeFullScreen" = "Close Full Screen";
+
+"video.window" = "Video";
+"video.back" = "Go Back 10 Seconds";
+"video.forward" = "Skip Ahead 10 Seconds";
+"video.staysOnTop" = "Keep on Top";
+"video.fullScreen" = "Full Screen";
+"video.exitFullScreen" = "Exit Full Screen";
+"video.failed" = "Can’t Play This Video";
+"video.openInMusic" = "Open in Music";

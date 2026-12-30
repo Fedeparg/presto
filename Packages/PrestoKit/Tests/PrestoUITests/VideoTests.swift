@@ -1,0 +1,97 @@
+import Foundation
+import Testing
+@testable import PrestoUI
+
+@MainActor
+@Suite("Ventana de vídeo")
+struct VideoTests {
+    private final class Orders { var all: [String] = [] }
+    private let orders = Orders()
+
+    private func model(duration: Double? = 200, phase: VideoPhase = .playing, position: Double = 50) -> VideoPlayerModel {
+        let model = VideoPlayerModel()
+        let orders = orders
+        model.actions.play = { orders.all.append("play") }
+        model.actions.pause = { orders.all.append("pause") }
+        model.actions.seek = { orders.all.append("seek \(Int($0.rounded()))") }
+        model.actions.setVolume = { orders.all.append("volume \($0)") }
+        model.present(VideoItem(id: "1", title: "Vídeo"), volume: 0.5)
+        model.update(phase: phase, position: position, duration: duration)
+        return model
+    }
+
+    @Test("Pausar cambia el botón en el acto y congela la posición")
+    func pauses() {
+        let model = model()
+        model.togglePlayPause()
+        #expect(model.phase == .paused)
+        #expect(!model.clock.isRunning && abs(model.position - 50) < 0.5)
+        model.togglePlayPause()
+        #expect(model.phase == .playing)
+        #expect(orders.all == ["pause", "play"])
+    }
+
+    @Test("Al acabar, reproducir empieza desde el principio")
+    func replays() {
+        let model = model(phase: .ended, position: 200)
+        model.togglePlayPause()
+        #expect(orders.all == ["seek 0", "play"])
+        #expect(model.position < 0.5)
+    }
+
+    @Test("Los saltos no se salen del vídeo", arguments: [(5.0, -10.0, 0), (195, 10, 200), (50, 10, 60)])
+    func skips(from: Double, by: Double, to: Int) {
+        let model = model(phase: .paused, position: from)
+        model.skip(by)
+        #expect(orders.all == ["seek \(to)"])
+    }
+
+    @Test("Sin duración o con un fallo no se puede saltar ni pausar")
+    func disabled() {
+        let loading = model(duration: nil, phase: .loading, position: 0)
+        loading.skip(10)
+        #expect(!loading.canSeek && loading.canControl)
+        let failed = model(phase: .failed(message: "No"))
+        failed.togglePlayPause()
+        failed.skip(10)
+        #expect(!failed.canControl && !failed.canSeek)
+        #expect(orders.all.isEmpty)
+    }
+
+    @Test("Los avisos seguidos no mueven el reloj si ya iba bien")
+    func clockStaysPut() {
+        let model = model()
+        let before = model.clock
+        model.update(phase: .playing, position: 51.2, duration: 200, at: before.date.addingTimeInterval(1))
+        #expect(model.clock == before)
+        model.update(phase: .playing, position: 90, duration: 200, at: before.date.addingTimeInterval(2))
+        #expect(model.clock.position == 90)
+    }
+
+    @Test("El volumen se queda entre cero y uno")
+    func volume() {
+        let model = model()
+        model.setVolume(3)
+        model.changeVolume(steps: 1)
+        #expect(model.volume == 1)
+        #expect(orders.all == ["volume 1.0"])
+    }
+
+    @Test("Cada vídeo pedido abre la ventana, aunque sea el mismo")
+    func presents() {
+        let model = model()
+        let first = model.presentation
+        model.present(VideoItem(id: "1", title: "Vídeo"), volume: 1)
+        #expect(model.presentation == first + 1 && model.phase == .loading)
+        model.dismiss()
+        #expect(model.item == nil && model.surface == nil)
+    }
+
+    @Test("Los controles solo se esconden viendo el vídeo, y nunca con VoiceOver")
+    func controls() {
+        #expect(VideoControlsPolicy.canHide(phase: .playing, isAssisted: false, isUsingControls: false))
+        #expect(!VideoControlsPolicy.canHide(phase: .playing, isAssisted: true, isUsingControls: false))
+        #expect(!VideoControlsPolicy.canHide(phase: .playing, isAssisted: false, isUsingControls: true))
+        #expect(!VideoControlsPolicy.canHide(phase: .paused, isAssisted: false, isUsingControls: false))
+    }
+}

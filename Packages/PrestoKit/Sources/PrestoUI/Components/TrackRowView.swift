@@ -197,9 +197,12 @@ private struct TrackMenu: View {
     var body: some View {
         Group {
             Button(L10n.play.text) { root.play(track, in: route) }
-            Divider()
-            Button(L10n.playNext.text) { root.source.playNext(track, in: route) }
-            Button(L10n.playLast.text) { root.source.playLast(track, in: route) }
+            // La cola aún no mezcla canciones y vídeos.
+            if !track.isVideo {
+                Divider()
+                Button(L10n.playNext.text) { root.source.playNext(track, in: route) }
+                Button(L10n.playLast.text) { root.source.playLast(track, in: route) }
+            }
         }
         .disabled(!track.isPlayable)
         if root.source.canEditLibrary {
