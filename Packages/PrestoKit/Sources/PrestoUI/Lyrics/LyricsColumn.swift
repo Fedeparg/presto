@@ -84,7 +84,7 @@ private struct LyricsMessage<Actions: View>: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(verbatim: text).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(verbatim: text).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
             actions
         }
         .padding(20)
@@ -119,7 +119,7 @@ private struct LyricsScroller: View {
                         }
                         if !follower.lyrics.songwriters.isEmpty {
                             Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and))))
-                                .font(.system(size: 12))
+                                .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
                     }

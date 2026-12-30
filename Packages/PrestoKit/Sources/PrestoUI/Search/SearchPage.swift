@@ -87,7 +87,7 @@ private struct SearchField: View {
                 .accessibilityLabel(L10n.searchClear.text)
             }
         }
-        .font(.system(size: 14))
+        .font(.title3)
         .padding(.horizontal, 12)
         .frame(height: 32)
         .background(.quaternary.opacity(0.7), in: .capsule)
@@ -132,7 +132,7 @@ private struct SearchTypingView: View {
                         }
                         if search.suggestionsFailed {
                             Label { Text(verbatim: L10n.searchSuggestionsFailed.text) } icon: { Image(systemName: "wifi.exclamationmark") }
-                                .font(.system(size: 12))
+                                .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 8)
                                 .padding(.top, 6)
@@ -188,12 +188,12 @@ private struct SearchRow: View {
                     if isExplicit { ExplicitBadge() }
                 }
                 if let subtitle {
-                    Text(verbatim: subtitle).font(.system(size: 11)).foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                    Text(verbatim: subtitle).font(.subheadline).foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
                 }
             }
             Spacer(minLength: 0)
         }
-        .font(.system(size: 13))
+        .font(.body)
         .lineLimit(1)
         .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
         .padding(.horizontal, 8)
@@ -241,7 +241,7 @@ private struct SearchRow: View {
 
     @ViewBuilder private var leading: some View {
         if isTerm {
-            Image(systemName: "magnifyingglass").font(.system(size: 11)).frame(width: 34).opacity(0.6)
+            Image(systemName: "magnifyingglass").font(.subheadline).frame(width: 34).opacity(0.6)
         } else if case .librarySong(let track) = item {
             ArtworkView(track.artwork, side: TrackColumns.artwork, cornerRadius: 4).id(track.artwork)
         } else {
@@ -255,7 +255,7 @@ struct SearchSectionTitle: View {
 
     var body: some View {
         Text(verbatim: title)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.title3.weight(.semibold))
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
             .accessibilityAddTraits(.isHeader)
@@ -267,7 +267,7 @@ private struct SearchGroupTitle: View {
 
     var body: some View {
         Text(verbatim: title)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .padding(.top, 8)

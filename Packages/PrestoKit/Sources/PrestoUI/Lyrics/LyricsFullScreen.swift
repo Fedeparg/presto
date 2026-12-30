@@ -102,9 +102,9 @@ private struct NowPlayingColumn: View {
                 ArtworkView(now.artwork, side: side, cornerRadius: 10)
                     .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: now.title).font(.system(size: 15, weight: .semibold))
+                    Text(verbatim: now.title).font(.title3.weight(.semibold))
                     Text(verbatim: [now.artist, now.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "))
-                        .font(.system(size: 14))
+                        .font(.title3)
                         .foregroundStyle(.secondary)
                 }
                 .lineLimit(1)

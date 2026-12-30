@@ -40,7 +40,7 @@ struct ShelfView: View {
                 Button { root.open(route) } label: {
                     HStack(spacing: 5) {
                         title
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                 }
@@ -50,13 +50,13 @@ struct ShelfView: View {
                 title
             }
             if let subtitle = shelf.subtitle {
-                Text(verbatim: subtitle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
         }
     }
 
     private var title: some View {
-        Text(verbatim: shelf.title).font(.system(size: 15, weight: .semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+        Text(verbatim: shelf.title).font(.title3.weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -110,7 +110,7 @@ private struct ShelfScroller<Content: View>: View {
     @ViewBuilder private func arrow(_ label: L10n, symbol: String, direction: CGFloat, isVisible: Bool) -> some View {
         if isHovering && isVisible {
             Button { scroll(direction) } label: {
-                Image(systemName: symbol).font(.system(size: 26)).frame(height: 44)
+                Image(systemName: symbol).font(.largeTitle).frame(height: 44)
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.roundedRectangle(radius: 10))

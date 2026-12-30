@@ -102,13 +102,13 @@ struct SearchResultsView: View {
                 Label { Text(verbatim: L10n.searchFailed.text) } icon: { Image(systemName: "wifi.exclamationmark") }
                 Button(L10n.retry.text) { page.retry() }
             }
-            .font(.system(size: 12))
+            .font(.callout)
             .foregroundStyle(.secondary)
             .help(message)
             .padding(.horizontal, PageLayout.margin)
         case .empty:
             Text(verbatim: L10n.searchNoCatalog.text)
-                .font(.system(size: 12))
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, PageLayout.margin)
         case .loaded(let shelves):
@@ -137,7 +137,7 @@ private struct SearchSourceTitle: View {
 
     var body: some View {
         Text(verbatim: title)
-            .font(.system(size: 22, weight: .bold))
+            .font(.title.bold())
             .padding(.horizontal, PageLayout.margin)
             .accessibilityAddTraits(.isHeader)
     }
@@ -159,12 +159,12 @@ private struct SongList: View {
         let items = uniqueItems(tracks)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(verbatim: title).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text(verbatim: title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let seeAll {
                     Button(L10n.searchSeeAll.text) { root.open(seeAll) }
                         .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.callout.weight(.medium))
                         .foregroundStyle(Color.accentColor)
                         .onHover { root.prefetcher.hover(seeAll, isInside: $0) }
                 }

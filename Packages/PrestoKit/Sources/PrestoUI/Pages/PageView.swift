@@ -198,7 +198,7 @@ struct PlaceholderPage: View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitle(title: title)
             ContentUnavailableView {
-                Label { Text(verbatim: message).font(.system(size: 15)) } icon: { Image(systemName: "hammer") }
+                Label { Text(verbatim: message).font(.title3) } icon: { Image(systemName: "hammer") }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -224,7 +224,7 @@ struct PageErrorView: View {
 private struct StaleNotice: View {
     var body: some View {
         Label { Text(verbatim: L10n.showingSaved.text) } icon: { Image(systemName: "wifi.exclamationmark") }
-            .font(.system(size: 11.5))
+            .font(.subheadline)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)

@@ -14,9 +14,9 @@ struct DebugPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(verbatim: L10n.debugPanel.text).font(.system(size: 12, weight: .semibold))
+                Text(verbatim: L10n.debugPanel.text).font(.callout.weight(.semibold))
                 Spacer()
-                Button { root.isDebugPanelVisible = false } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
+                Button { root.isDebugPanelVisible = false } label: { Image(systemName: "xmark").font(.caption.bold()) }
                     .buttonStyle(.plain)
             }
             if let memory { memoryView(memory) }
@@ -54,7 +54,7 @@ struct DebugPanel: View {
             }
             .frame(height: 4)
         }
-        .font(.system(size: 11).monospacedDigit())
+        .font(.subheadline.monospacedDigit())
     }
 
     private var samplesView: some View {
@@ -72,7 +72,7 @@ struct DebugPanel: View {
             }
         }
         .frame(height: 220)
-        .font(.system(size: 10.5, design: .monospaced))
+        .font(.caption.monospaced())
     }
 
     private func line(_ name: String, _ value: String) -> some View {
@@ -95,7 +95,7 @@ struct DebugPanelButton: View {
     var body: some View {
         Button { root.isDebugPanelVisible.toggle() } label: {
             Image(systemName: "gauge.with.dots.needle.33percent")
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(root.isDebugPanelVisible ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
