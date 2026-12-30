@@ -136,7 +136,7 @@ enum PreviewData {
     }
 
     static let playlists: [SidebarPlaylist] = [
-        SidebarPlaylist(id: "p0", name: "Favoritas", route: .playlist(id: "20", library: true), artwork: artwork(20)),
+        SidebarPlaylist(id: "p0", name: "Canciones favoritas", route: .playlist(id: "20", library: true), artwork: artwork(20), isFavorites: true),
         SidebarPlaylist(id: "f1", name: "Trabajo", children: [
             SidebarPlaylist(id: "p1", name: "Concentración", route: .playlist(id: "21", library: true), artwork: artwork(21)),
             SidebarPlaylist(id: "f2", name: "Reuniones", children: [SidebarPlaylist(id: "p2", name: "Espera telefónica", route: .playlist(id: "22", library: true))]),

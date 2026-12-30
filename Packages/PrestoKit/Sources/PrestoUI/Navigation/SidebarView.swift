@@ -99,7 +99,7 @@ private struct SidebarPlaylistRow: View {
             }
             .selectionDisabled()
         } else if let route = playlist.route {
-            SidebarRow(title: playlist.name, symbol: "music.note.list", route: route, root: root, artwork: playlist.artwork)
+            SidebarRow(title: playlist.name, symbol: playlist.isFavorites ? "star.square" : "music.note.list", route: route, root: root, artwork: playlist.isFavorites ? nil : playlist.artwork)
                 .modifier(LibrarySidebarMenu(card: MediaCard(id: playlist.id, title: playlist.name, route: route), root: root))
         } else {
             SidebarLabel(title: playlist.name, symbol: "folder")

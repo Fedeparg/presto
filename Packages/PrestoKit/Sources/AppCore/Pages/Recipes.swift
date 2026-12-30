@@ -6,6 +6,8 @@ import PrestoUI
 enum Recipes {
     /// La biblioteca cambia cuando el usuario añade o quita algo, quizá desde otro dispositivo.
     static let libraryFreshness = Duration.seconds(120)
+    /// Cuál es la playlist de favoritas no cambia mientras exista.
+    static let favoritesFreshness = Duration.seconds(86_400)
     /// Las recomendaciones cambian pocas veces al día.
     static let homeFreshness = Duration.seconds(300)
     /// Álbumes, playlists, artistas y salas: cambian como mucho unas pocas veces al día.
@@ -83,6 +85,9 @@ enum Recipes {
             return ShelfSource(id: id).map { recipe(for: $0, title: title) } ?? placeholder(title)
         }
     }
+
+    /// Identificador de la playlist de favoritas. Vacío si la cuenta aún no tiene.
+    static let favorites = ListRecipe<Playlist, [String]>(first: .libraryPlaylistTags(), freshness: favoritesFreshness) { $0.filter(\.isFavorites).map(\.id) }
 
     private static func recipe(for source: ShelfSource, title: String) -> any PageRecipe<PageContent> {
         switch source {

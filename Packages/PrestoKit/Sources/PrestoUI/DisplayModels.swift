@@ -194,13 +194,16 @@ public struct SidebarPlaylist: Identifiable, Hashable, Sendable {
     public var children: [SidebarPlaylist]
     /// Miniatura. Las playlists vacías no tienen.
     public var artwork: ArtworkSpec?
+    /// «Canciones favoritas»: va la primera y con su propio icono.
+    public var isFavorites: Bool
 
-    public init(id: String, name: String, route: Route? = nil, children: [SidebarPlaylist] = [], artwork: ArtworkSpec? = nil) {
+    public init(id: String, name: String, route: Route? = nil, children: [SidebarPlaylist] = [], artwork: ArtworkSpec? = nil, isFavorites: Bool = false) {
         self.id = id
         self.name = name
         self.route = route
         self.children = children
         self.artwork = artwork
+        self.isFavorites = isFavorites
     }
 }
 

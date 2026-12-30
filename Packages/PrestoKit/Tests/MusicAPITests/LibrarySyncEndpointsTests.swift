@@ -12,9 +12,18 @@ import Testing
         #expect(text(.libraryNewestAlbum) == "/v1/me/library/albums?limit=1&sort=-dateAdded")
         #expect(text(.libraryNewestSong) == "/v1/me/library/songs?limit=1&sort=-dateAdded")
         #expect(text(.libraryPlaylistRevisions()) == "/v1/me/library/playlists?fields[library-playlists]=canEdit,dateAdded,lastModifiedDate,name,playParams&limit=100")
+        #expect(text(.libraryPlaylistTags()) == "/v1/me/library/playlists?extend[library-playlists]=tags&fields[library-playlists]=tags&limit=100")
+        #expect(APIRequest.libraryPlaylistTags().requiresUserToken)
         #expect(APIRequest.librarySyncSongs().requiresUserToken)
         #expect(text(.libraryArtist(id: "r.1")) == "/v1/me/library/artists/r.1?include=albums")
         #expect(APIRequest.personalStationHint.requiresUserToken)
+    }
+
+    /// Una playlist sin marcas llega sin atributos.
+    @Test func tellsTheFavoritesPlaylistByItsTags() throws {
+        let body = #"{"data":[{"id":"p.1","type":"library-playlists"},{"id":"p.2","type":"library-playlists","attributes":{"tags":["favorited"]}},{"id":"p.3","type":"library-playlists","attributes":{"tags":["otra"]}}],"meta":{"total":3}}"#
+        let page = try APIRequest.libraryPlaylistTags().decode(Data(body.utf8))
+        #expect(page.data.map(\.isFavorites) == [false, true, false])
     }
 
     @Test func findsThePersonalStationAmongTheRecommendations() throws {

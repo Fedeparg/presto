@@ -1,0 +1,102 @@
+import Foundation
+import Metrics
+import MusicAPI
+import Store
+
+/// Un dato pequeño de la barra lateral que no está en la biblioteca local, como cuál de las
+/// playlists es la de favoritas.
+///
+/// Vive en la caché de respuestas: al arrancar sale de ahí, sin red. Pedirlo otra vez es cosa de
+/// `refresh()`, que se llama cuando la primera página ya está pintada.
+@MainActor
+final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
+    private let name: String
+    private let recipe: Recipe
+    private let access: APIAccess
+    private let cache: ResponseCache
+    private var value: Recipe.Output?
+    private var savedAt: Date?
+    private var isCacheRead = false
+    private var download: Task<Void, Never>?
+    private var subscribers: [Int: AsyncStream<Recipe.Output>.Continuation] = [:]
+    private var nextSubscriber = 0
+
+    /// Avisa de cada valor nuevo que llega de la red.
+    var onChange: (() -> Void)?
+
+    init(name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache) {
+        self.name = name
+        self.recipe = recipe
+        self.access = access
+        self.cache = cache
+    }
+
+    /// Lo último que se sabe. No toca la red.
+    func current() -> Recipe.Output? {
+        if !isCacheRead, let context = access.context {
+            isCacheRead = true
+            if let hit = RecipeRunner.cached(recipe, context: context, cache: cache), hit.isComplete {
+                value = hit.output
+                savedAt = Date(timeIntervalSinceNow: -hit.age)
+            }
+        }
+        return value
+    }
+
+    /// Primero lo guardado, si hay; después, cada cambio.
+    func subscribe() -> AsyncStream<Recipe.Output> {
+        let id = nextSubscriber
+        nextSubscriber += 1
+        let (stream, continuation) = AsyncStream<Recipe.Output>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        subscribers[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.subscribers[id] = nil }
+        }
+        if let value = current() { continuation.yield(value) }
+        return stream
+    }
+
+    /// Lo pide a Apple si lo que hay ha caducado. Si falla, se sigue viendo lo guardado.
+    func refresh(force: Bool = false) {
+        _ = current()
+        guard download == nil, force || isStale else { return }
+        download = Task { [weak self, name, recipe, access, cache] in
+            let interval = Metrics.begin("sidebar.detail", name)
+            var output: Recipe.Output?
+            do {
+                let ready = try await access.ready()
+                output = try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache)
+                interval.end("ok")
+            } catch {
+                interval.end("error")
+            }
+            // Cancelada: ya es de otra cuenta.
+            guard let self, !Task.isCancelled else { return }
+            download = nil
+            if let output { receive(output) }
+        }
+    }
+
+    /// Olvida lo que se sabía: la cuenta es otra.
+    func reset() {
+        download?.cancel()
+        download = nil
+        value = nil
+        savedAt = nil
+        isCacheRead = false
+    }
+
+    private var isStale: Bool {
+        guard let savedAt else { return true }
+        return Date().timeIntervalSince(savedAt) > Double(recipe.freshness.components.seconds)
+    }
+
+    private func receive(_ output: Recipe.Output) {
+        savedAt = Date()
+        isCacheRead = true
+        guard output != value else { return }
+        value = output
+        subscribers.values.forEach { $0.yield(output) }
+        onChange?()
+    }
+}

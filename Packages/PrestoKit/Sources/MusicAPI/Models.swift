@@ -451,6 +451,8 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
     public let hasCollaboration: Bool
     /// Total de canciones. Solo llega si la petición lo pide.
     public let trackCount: Int?
+    /// Marcas de Apple. Solo llegan si la petición las pide (`extend`).
+    public let tags: [String]
     public let url: String?
     /// Canciones y vídeos. En playlists largas solo llega la primera página.
     public let tracks: Page<Resource>?
@@ -481,6 +483,7 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
         canDelete = attributes.flag("canDelete")
         hasCatalog = attributes.flag("hasCatalog")
         hasCollaboration = attributes.flag("hasCollaboration")
+        tags = attributes("tags") ?? []
         trackCount = attributes("trackCount")
         url = attributes.text("url")
         tracks = resource.relationships("tracks")
@@ -489,6 +492,9 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
         views = resource.resourceViews()
         viewOrder = resource.viewOrder
     }
+
+    /// «Canciones favoritas», la que Apple llena sola con lo que se marca con la estrella.
+    public var isFavorites: Bool { tags.contains("favorited") }
 }
 
 /// Carpeta de playlists de la biblioteca. Su contenido se pide con `libraryPlaylistFolderChildren`.

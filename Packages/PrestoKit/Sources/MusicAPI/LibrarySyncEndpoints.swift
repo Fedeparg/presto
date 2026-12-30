@@ -85,4 +85,12 @@ extension APIRequest where Response == Page<Playlist> {
             "fields[library-playlists]": "name,lastModifiedDate,dateAdded,canEdit,playParams",
         ]))
     }
+
+    /// Solo las marcas de cada playlist, para saber cuál es la de favoritas (`Playlist.isFavorites`).
+    /// Sin `extend`, Apple no las manda.
+    public static func libraryPlaylistTags(limit: Int = LibrarySyncLimits.pageSize) -> Self {
+        Self(path: APIPath.library("playlists"), parameters: [
+            "limit": String(limit), "extend[library-playlists]": "tags", "fields[library-playlists]": "tags",
+        ])
+    }
 }

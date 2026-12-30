@@ -39,6 +39,7 @@ public final class LivePageSource: PageSource {
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
         library.onAccountChange = { [weak self] in await self?.accountChanged() }
+        library.onRound = { [weak self] in self?.refreshSidebar() }
     }
 
     public func cachedState(for route: Route) -> PageState? {
@@ -55,6 +56,11 @@ public final class LivePageSource: PageSource {
 
     public func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {
         sidebar.subscribe()
+    }
+
+    /// Pone al día lo de la barra lateral que no trae la sincronización.
+    func refreshSidebar() {
+        sidebar.refresh()
     }
 
     // MARK: Reproducir
@@ -200,6 +206,7 @@ public final class LivePageSource: PageSource {
     /// La cuenta del sistema es otra: fuera las respuestas guardadas de la anterior.
     private func accountChanged() async {
         _ = try? await cache.removeAll(withPrefix: "/v1/me/")
+        sidebar.reset()
         await access.verifyStorefront()
         loaders.values.forEach { $0.invalidate() }
     }
