@@ -11,6 +11,10 @@ public enum AppBootstrap {
     /// lista la fuente de páginas; no toca la red.
     @MainActor
     public static func start() {
+        // En Debug no: el depurador se detiene cada vez que un proceso se vuelve a ejecutar.
+        #if !DEBUG
+        CompactMalloc.relaunchIfNeeded()
+        #endif
         state.set(\.started, to: Date())
         Metrics.record(name: "launch.process", detail: "desde que nace el proceso hasta el código de la app", milliseconds: millisecondsSinceProcessStart())
         _ = AppEnvironment.shared
