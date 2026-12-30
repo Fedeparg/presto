@@ -235,11 +235,16 @@ enum IdleCostSelfTest {
     private static func withoutSidebar(before: () -> Void = {}) async {
         toggleSidebar()
         await SelfTest.pause(1500)
-        before()
-        await SelfTest.pause(1000)
-        _ = await measure("  lo mismo, sin la barra lateral")
+        // Sin esto, la fila «sin la barra lateral» podría salir con ella puesta y parecer que no cuesta nada.
+        SelfTest.check("la barra lateral se oculta para medir sin ella", isSidebarHidden)
+        if isSidebarHidden {
+            before()
+            await SelfTest.pause(1000)
+            _ = await measure("  lo mismo, sin la barra lateral")
+        }
         toggleSidebar()
         await SelfTest.pause(1500)
+        SelfTest.check("y vuelve a su sitio", !isSidebarHidden)
     }
 
     // MARK: Medida
@@ -363,10 +368,12 @@ enum IdleCostSelfTest {
         return all(SelfTest.window.contentView!)
     }
 
+    private static var sidebarController: NSSplitViewController? { splitViews().compactMap { $0.delegate as? NSSplitViewController }.first }
+
+    private static var isSidebarHidden: Bool { sidebarController?.splitViewItems.first?.isCollapsed == true }
+
     /// Como «Ver > Ocultar barra lateral».
-    private static func toggleSidebar() {
-        splitViews().compactMap { $0.delegate as? NSSplitViewController }.first?.toggleSidebar(nil)
-    }
+    private static func toggleSidebar() { sidebarController?.toggleSidebar(nil) }
 
     private static func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
     private static func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(value < 10 ? 1 : 0))) }
