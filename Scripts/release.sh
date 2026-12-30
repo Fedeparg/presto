@@ -1,0 +1,51 @@
+#!/bin/zsh
+# Prepara el zip de una versión: build/release/Presto-<versión>.zip, con su SHA-256.
+#
+# Uso: Scripts/release.sh <versión>       por ejemplo: Scripts/release.sh 0.1.0
+#
+# Solo lo deja en el disco: ni sube nada ni toca GitHub. La versión tiene que ser la de
+# MARKETING_VERSION en project.yml. La app sale firmada ad hoc y sin notarizar, aunque haya un
+# certificado local: ese solo vale en el Mac de quien lo creó.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+VERSION=${1:-}
+[[ -n "$VERSION" ]] || { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+EXPECTED=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)".*/\1/p' project.yml)
+[[ "$VERSION" == "$EXPECTED" ]] || { echo "Has pedido la $VERSION, pero project.yml dice $EXPECTED (MARKETING_VERSION)" >&2; exit 1; }
+[[ -z "$(git status --porcelain 2>/dev/null)" ]] || echo "Aviso: hay cambios sin guardar en git; el zip no corresponderá a ningún commit." >&2
+
+BUILT=$(Scripts/build.sh Release | tail -1)
+[[ -d "$BUILT" ]] || { echo "La compilación no ha dejado ninguna app" >&2; exit 1; }
+
+# Cada vez en una carpeta nueva: nunca se mezcla con restos de otra versión y no hay que borrar nada.
+OUT=build/release
+mkdir -p "$OUT"
+STAGE=$(mktemp -d "$OUT/paso-$VERSION.XXXXXX")
+APP="$STAGE/Presto.app" ZIP="$OUT/Presto-$VERSION.zip"
+ditto "$BUILT" "$APP"
+# Atributos del Mac que compila: en el zip serían archivos «._» que rompen la firma al descomprimir.
+xattr -cr "$APP"
+# Se firma otra vez entera y sin permisos especiales. Xcode añade a las compilaciones locales
+# `get-task-allow`, que deja a cualquier proceso depurar la app: no puede ir en lo que se reparte.
+codesign --force --sign - --identifier app.presto.Presto "$APP"
+codesign --verify --deep --strict "$APP"
+if codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q get-task-allow; then echo "La app sigue llevando get-task-allow" >&2; exit 1; fi
+built=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
+[[ "$built" == "$VERSION" ]] || { echo "La app dice ser la $built" >&2; exit 1; }
+# Las rutas del Mac que compila llevan el nombre de su dueño.
+if grep -rqF "$HOME/" "$APP"; then echo "La app lleva dentro rutas de $HOME" >&2; exit 1; fi
+
+ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
+
+# Lo que cuenta es que la firma aguante después de descomprimirlo.
+ditto -x -k "$ZIP" "$STAGE/descomprimida"
+codesign --verify --deep --strict "$STAGE/descomprimida/Presto.app"
+
+(cd "$OUT" && shasum -a 256 "Presto-$VERSION.zip" > "Presto-$VERSION.zip.sha256")
+echo "Versión:       $VERSION ($(git rev-parse --short HEAD 2>/dev/null || echo 'sin git'))"
+echo "Arquitectura:  $(lipo -archs "$APP/Contents/MacOS/Presto")"
+echo "macOS mínimo:  $(plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist")"
+echo "Tamaño:        $(( $(stat -f %z "$ZIP") / 1024 )) KB el zip, $(du -sk "$APP" | cut -f1) KB la app"
+echo "SHA-256:       $(cut -d' ' -f1 "$ZIP.sha256")"
+echo "$ZIP"
