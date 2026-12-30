@@ -15,8 +15,9 @@ extension LibraryStore {
         try membership("librarySong", item, "AND isInLibrary = 1")
     }
 
+    /// Un álbum sin canciones en la biblioteca no cuenta: se puede añadir.
     public func membership(ofAlbum item: LibraryItemKey) throws -> LibraryMembership? {
-        try membership("libraryAlbum", item)
+        try membership("libraryAlbum", item, "AND \(Self.hasSongs)")
     }
 
     public func membership(ofPlaylist item: LibraryItemKey) throws -> LibraryMembership? {

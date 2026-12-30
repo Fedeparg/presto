@@ -47,6 +47,16 @@ public final class LibraryStore: Sendable {
 
     // MARK: - Álbumes
 
+    /// Los que tienen alguna canción en la biblioteca. Al añadir a una playlist una canción que no
+    /// está en ella, Apple apunta también su álbum, vacío.
+    ///
+    /// Mientras no se hayan leído todas las canciones no se sabe cuáles son: salen todos. Y lo recién
+    /// añadido desde Presto (`local.`) puede estar aún sin las suyas.
+    static let hasSongs = """
+        (EXISTS (SELECT 1 FROM librarySong WHERE isInLibrary = 1 AND albumID = libraryAlbum.id) \
+        OR id LIKE 'local.%' OR NOT EXISTS (SELECT 1 FROM librarySync WHERE kind = 'songs' AND isComplete = 1))
+        """
+
     public func albums(by order: LibraryAlbumOrder = .title, reversed: Bool = false, offset: Int = 0, limit: Int? = nil) throws -> [LibraryAlbum] {
         try read("library.albums") { db in
             try Self.albums(db, "\(Self.listClauses(order, reversed: reversed)) LIMIT ? OFFSET ?", [limit ?? -1, max(0, offset)])
@@ -71,7 +81,7 @@ public final class LibraryStore: Sendable {
         try read("library.artistAlbums") {
             try Self.albums($0, """
                 WHERE id IN (SELECT albumID FROM librarySong WHERE isInLibrary = 1 AND \(Self.songIsByArtist))
-                    OR artistSort = (SELECT nameSort FROM libraryArtist WHERE id = ?1)
+                    OR artistSort = (SELECT nameSort FROM libraryArtist WHERE id = ?1) AND \(Self.hasSongs)
                 ORDER BY releaseDate DESC, titleSort, key
                 """, [id])
         }
@@ -160,7 +170,7 @@ public final class LibraryStore: Sendable {
         try read("library.count") { db in
             let source = switch list {
             case .songs: "librarySong WHERE isInLibrary = 1"
-            case .albums: "libraryAlbum"
+            case .albums: "libraryAlbum WHERE \(Self.hasSongs)"
             case .artists: "libraryArtist"
             }
             return try Int.fetchOne(db.cachedStatement(sql: "SELECT COUNT(*) FROM \(source)"))!
@@ -175,8 +185,8 @@ public final class LibraryStore: Sendable {
         case .songs(.title): (table, column) = ("librarySong WHERE isInLibrary = 1 AND", "titleSort")
         case .songs(.artist): (table, column) = ("librarySong WHERE isInLibrary = 1 AND", "artistSort")
         case .songs(.album): (table, column) = ("librarySong WHERE isInLibrary = 1 AND", "albumSort")
-        case .albums(.title): (table, column) = ("libraryAlbum WHERE", "titleSort")
-        case .albums(.artist): (table, column) = ("libraryAlbum WHERE", "artistSort")
+        case .albums(.title): (table, column) = ("libraryAlbum WHERE \(Self.hasSongs) AND", "titleSort")
+        case .albums(.artist): (table, column) = ("libraryAlbum WHERE \(Self.hasSongs) AND", "artistSort")
         case .artists: (table, column) = ("libraryArtist WHERE", "nameSort")
         case .songs(.dateAdded), .songs(.duration), .albums(.dateAdded): return []
         }
@@ -225,7 +235,7 @@ public final class LibraryStore: Sendable {
         case .artist: ("ByArtist", "artistSort \(direction), titleSort, key")
         case .dateAdded: ("ByDateAdded", reversed ? "dateAdded ASC NULLS LAST, key" : "dateAdded DESC, key DESC")
         }
-        return "INDEXED BY libraryAlbum\(index) ORDER BY \(terms)"
+        return "INDEXED BY libraryAlbum\(index) WHERE \(hasSongs) ORDER BY \(terms)"
     }
 
     /// El primer parámetro de la consulta es el identificador del artista.
