@@ -145,6 +145,16 @@ public final class LivePageSource: PageSource {
         recency.removeAll { loaders[$0] == nil }
     }
 
+    /// Suelta todas las páginas montadas que nadie está mirando ni cargando. Volver a una de ellas
+    /// la lee otra vez del disco. Devuelve cuántas ha soltado.
+    @discardableResult
+    func releaseIdlePages() -> Int {
+        let idle = loaders.filter { !$0.value.isBusy }.map(\.key)
+        for route in idle { loaders[route] = nil }
+        recency.removeAll { loaders[$0] == nil }
+        return idle.count
+    }
+
     private func libraryChanged(_ changes: Set<LibraryChange>) {
         loaders.values.forEach { $0.libraryChanged(changes) }
         sidebar.libraryChanged(changes)
