@@ -332,9 +332,11 @@ enum OpenPanel: CaseIterable {
         root.open(.album(id: "1", library: false))
         root.open(.artist(id: "2", library: false))
         panel.open(in: root)
+        let mini = MiniPlayerModel(player: bar, isLyricsShownElsewhere: { false })
+        mini.toggle(.queue)
         root.editing.ask(.newPlaylist(.track(songs[0], route: .librarySongs)))
         root.editing.draft = "A medias"
-        #expect(videos.isOpen && bar.summary.hasContent && root.navigation.canGoBack && root.editing.prompt != nil && panel.isOpen(in: root))
+        #expect(videos.isOpen && bar.summary.hasContent && root.navigation.canGoBack && root.editing.prompt != nil && panel.isOpen(in: root) && mini.panel != nil)
 
         settings.confirmSignOut()
         #expect(settings.account == .signedOut, "se nota en el acto")
@@ -343,6 +345,7 @@ enum OpenPanel: CaseIterable {
         #expect(bar.queue.upcoming.isEmpty && bar.queue.history.isEmpty && bar.nowPlaying == nil && video.log.last == "close")
         #expect(!root.isQueueVisible && !root.isLyricsVisible && !root.isLyricsFullScreen)
         #expect(!root.canToggleQueue && !root.canToggleLyrics && !root.canToggleLyricsFullScreen)
+        #expect(await rig.until { _ in mini.panel == nil }, "el minirreproductor también")
         #expect(await rig.until { _ in wipes.withLock { $0 } == 1 })
 
         settings.signIn()

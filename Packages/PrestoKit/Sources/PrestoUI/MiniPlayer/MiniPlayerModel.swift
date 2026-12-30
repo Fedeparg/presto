@@ -27,6 +27,7 @@ final class MiniPlayerModel {
         self.player = player
         self.isLyricsShownElsewhere = isLyricsShownElsewhere
         host = RootModel(source: NoPages(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+        watchAccount()
     }
 
     var canShowLyrics: Bool { player.summary.hasContent && player.actions.showLyrics != nil }
@@ -43,6 +44,17 @@ final class MiniPlayerModel {
 
     /// La ventana se cierra.
     func close() { show(nil) }
+
+    /// Al cerrar la sesión, la cola y la letra se quedan vacías: se cierran, como en la ventana principal.
+    private func watchAccount() {
+        withObservationTracking { _ = player.forgottenAccounts } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.close()
+                self.watchAccount()
+            }
+        }
+    }
 
     private func show(_ new: MiniPlayerPanel?) {
         let old = panel

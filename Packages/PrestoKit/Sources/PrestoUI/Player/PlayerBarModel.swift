@@ -138,11 +138,17 @@ public final class PlayerBarModel {
     /// Cambia cuando la cola es otra o se ha barajado: su panel rehace entonces las filas en vez
     /// de moverlas una a una.
     private(set) var queueArrangement = 0
+    /// Cambia cuando se olvida la cuenta: lo que hay abierto con su música se cierra. El minirreproductor no
+    /// tiene otra forma de saberlo, porque la ventana principal puede estar cerrada.
+    private(set) var forgottenAccounts = 0
     /// Volumen de 0 a 1. `nil` si no se puede controlar: el altavoz sale desactivado.
     public var volume: Double?
     /// La letra. Solo la observa su vista, mientras está abierta.
     public let lyrics = LyricsModel()
     public var actions: PlayerBarActions
+
+    /// La cuenta ya no es la que era.
+    public func accountForgotten() { forgottenAccounts += 1 }
 
     /// Lo que necesitan saber el menú y la ventana. Solo cambia cuando cambia de verdad,
     /// no con cada canción ni con cada salto.

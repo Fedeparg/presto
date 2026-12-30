@@ -122,6 +122,21 @@ struct MiniPlayerModelTests {
         #expect(model.panel == nil)
     }
 
+    /// También la segunda vez que se cierra la sesión, y no cuando solo se acaba la música.
+    @Test(arguments: MiniPlayerPanel.allCases) func signingOutClosesThePanel(panel: MiniPlayerPanel) async {
+        let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false }), song = model.player.nowPlaying
+        for _ in 0..<2 {
+            model.player.nowPlaying = song
+            model.toggle(panel)
+            model.player.nowPlaying = nil
+            for _ in 0..<50 { await Task.yield() }
+            #expect(model.panel == panel)
+            model.player.accountForgotten()
+            for _ in 0..<50 where model.panel != nil { await Task.yield() }
+            #expect(model.panel == nil && !model.player.lyrics.isPresented)
+        }
+    }
+
     @Test func lyricsNeedSomeoneToProvideThem() {
         let player = player()
         player.actions.showLyrics = nil

@@ -174,6 +174,7 @@ public final class PlayerCoordinator {
     func forgetAccount() {
         cancelLoading()
         (sourceTitle, sourceMark, explicit, hovered) = (nil, nil, [], nil)
+        bar.accountForgotten()
         guard engine != nil else { return }
         run { engine in
             engine.stop()
