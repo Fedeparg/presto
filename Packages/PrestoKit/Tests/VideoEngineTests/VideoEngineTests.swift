@@ -15,11 +15,12 @@ struct VideoEngineTests {
       playbackState: 0, currentPlaybackTime: 0, currentPlaybackDuration: 0, previewOnly: false, volume: 1, known: false,
       addEventListener(name, f) { (listeners[name] = listeners[name] || []).push(f) },
       set(state) { this.playbackState = state; emit('playbackStateDidChange') },
-      set musicUserToken(t) { calls.push('token ' + t) },
+      set musicUserToken(t) { calls.push('token ' + t); this.token = t },
       async me() { calls.push('me'); this.known = true },
       async setQueue(q) {
         calls.push('queue ' + q.musicVideo);
         if (!this.known) throw {reason: 'CONTENT_EQUIVALENT'};
+        if (this.token === 'old') throw {reason: 'AUTHORIZATION_ERROR'};
         if (q.musicVideo === 'missing') throw {reason: 'NOT_FOUND'};
         if (q.musicVideo === 'busy') throw {reason: 'UNKNOWN_ERROR', data: {failureType: '3062'}};
         this.previewOnly = q.musicVideo === 'preview';
@@ -88,6 +89,46 @@ struct VideoEngineTests {
         let calls = await calls(engine)
         #expect(calls.filter { $0.hasPrefix("configure") }.count == 1)
         #expect(calls.filter { $0.hasPrefix("queue") } == ["queue 1", "queue 2"])
+        engine.close()
+    }
+
+    @Test("Con el token caducado y la ventana abierta, el nuevo llega a Apple sin otra vista ni otro almacén")
+    func freshToken() async {
+        let engine = engine()
+        let view = engine.view, store = (view as? WKWebView)?.configuration.websiteDataStore
+        var old = session
+        old.userToken = "old"
+        engine.load(id: "1", session: old, volume: 1)
+        await wait("Apple lo rechaza") { engine.status.phase == .failed(.unauthorized) }
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena con el nuevo") { engine.status.phase == .playing }
+        #expect(await calls(engine).prefix(3) == ["configure app es", "token user", "me"])
+        #expect(engine.view === view && (engine.view as? WKWebView)?.configuration.websiteDataStore === store)
+        engine.close()
+    }
+
+    @Test("Otra cuenta con un vídeo en marcha: el siguiente va con la suya")
+    func anotherAccount() async {
+        let engine = engine()
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena el primero") { engine.status.phase == .playing }
+        engine.load(id: "2", session: VideoSession(developerToken: "app", userToken: "other", storefront: "us"), volume: 1)
+        await wait("suena el segundo") { engine.status.phase == .playing }
+        #expect(await calls(engine).prefix(4) == ["configure app us", "token other", "me", "queue 2"])
+        engine.close()
+    }
+
+    @Test("Lo que diga una página que ya no está no cuenta")
+    func latePage() async {
+        let engine = engine()
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena") { engine.status.phase == .playing }
+        let web = engine.view as? WKWebView
+        for page in [0, 1] {
+            _ = try? await web?.callAsyncJavaScript("webkit.messageHandlers.presto.postMessage({page, kind: 'error', reason: 'NOT_FOUND'})", arguments: ["page": page], contentWorld: .page)
+            _ = await calls(engine)
+            #expect(engine.status.phase == (page == 0 ? .playing : .failed(.notFound)))
+        }
         engine.close()
     }
 
@@ -161,7 +202,7 @@ struct VideoEngineTests {
 
     @Test("La página de verdad pide MusicKit a Apple y no lleva ningún token dentro")
     func applePage() {
-        #expect(VideoPage.apple.html.contains("https://js-cdn.music.apple.com/musickit/v3/musickit.js"))
+        #expect(VideoPage.apple.html(number: 1).contains("https://js-cdn.music.apple.com/musickit/v3/musickit.js"))
         #expect(VideoPage.apple.baseURL.host() == "music.apple.com")
     }
 }

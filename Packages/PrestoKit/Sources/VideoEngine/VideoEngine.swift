@@ -3,7 +3,7 @@ import Metrics
 import WebKit
 
 /// Lo que hace falta para pedirle a Apple un vídeo en nombre de la cuenta.
-public struct VideoSession: Sendable {
+public struct VideoSession: Sendable, Hashable {
     public var developerToken: String
     public var userToken: String
     public var storefront: String
@@ -63,6 +63,11 @@ public final class VideoEngine: NSObject, VideoPlaying {
     private let page: VideoPage
     /// La página está cargada y `presto` existe.
     private var isReady = false
+    /// La carga en curso. Lo que diga una anterior ya no cuenta.
+    private var navigation: WKNavigation?
+    private var pageNumber = 0
+    /// Con qué se abrió la sesión en la página cargada.
+    private var pageSession: VideoSession?
     private var pending: (() -> Void)?
     private var isClosed = false
     private var watchdog: Task<Void, Never>?
@@ -87,7 +92,10 @@ public final class VideoEngine: NSObject, VideoPlaying {
 
     public func load(id: String, session: VideoSession, volume: Double) {
         guard !isClosed else { return }
-        if case .failed(.crashed) = status.phase { loadPage() }
+        // MusicKit JS se queda con los tokens con los que se configura. Para darle otros se carga la página otra vez
+        // en esta misma vista: ni otra vista ni otro almacén, que para Apple sería otro dispositivo.
+        if let pageSession, pageSession != session { loadPage() }
+        pageSession = session
         update(VideoStatus())
         startWatchdog()
         whenReady { [weak self] in
@@ -138,7 +146,9 @@ public final class VideoEngine: NSObject, VideoPlaying {
 
     private func loadPage() {
         isReady = false
-        web.loadHTMLString(page.html, baseURL: page.baseURL)
+        pageSession = nil
+        pageNumber += 1
+        navigation = web.loadHTMLString(page.html(number: pageNumber), baseURL: page.baseURL)
     }
 
     private func whenReady(_ order: @escaping () -> Void) {
@@ -152,7 +162,7 @@ public final class VideoEngine: NSObject, VideoPlaying {
     }
 
     fileprivate func receive(_ body: Any) {
-        guard !isClosed, let message = VideoMessage(body) else { return }
+        guard !isClosed, (body as? [String: Any])?["page"] as? Int == pageNumber, let message = VideoMessage(body) else { return }
         update(status.applying(message))
     }
 
@@ -175,7 +185,7 @@ public final class VideoEngine: NSObject, VideoPlaying {
 
 extension VideoEngine: WKNavigationDelegate, WKUIDelegate {
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard !isClosed else { return }
+        guard !isClosed, navigation === self.navigation else { return }
         isReady = true
         pending?()
         pending = nil

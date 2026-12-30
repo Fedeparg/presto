@@ -25,13 +25,14 @@ public struct VideoPage: Sendable {
         self.baseURL = baseURL
     }
 
-    var html: String {
+    /// - Parameter number: cuál es, para reconocer los avisos de una página que ya no está.
+    func html(number: Int) -> String {
         """
         <!doctype html><html><head><meta charset="utf-8"><style>
         html,body{margin:0;height:100%;background:#000;overflow:hidden}
         #apple-music-video-container,video{width:100%;height:100%}
         video{object-fit:contain}
-        </style><script>\(Self.bridge)</script></head>
+        </style><script>const pageNumber = \(number);\(Self.bridge)</script></head>
         <body><div id="apple-music-video-container"></div>\(library)</body></html>
         """
     }
@@ -41,7 +42,7 @@ public struct VideoPage: Sendable {
     /// `presto.start` no contesta con el resultado: todo lo que pasa llega como aviso, también los fallos.
     private static let bridge = """
     const presto = {
-      post(message) { webkit.messageHandlers.\(handler).postMessage(message) },
+      post(message) { webkit.messageHandlers.\(handler).postMessage({page: pageNumber, ...message}) },
       fail(reason) { this.post({kind: 'error', reason: String(reason || 'UNKNOWN')}) },
       // Lo que MusicKit no sabe nombrar trae al menos el número del servidor.
       failed(e) { this.fail(e && (e.reason === 'UNKNOWN_ERROR' && e.data && e.data.failureType || e.reason || e.name)) },
