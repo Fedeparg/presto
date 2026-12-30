@@ -106,3 +106,11 @@
 "menu.seekBackward" = "Retroceder 10 segundos";
 "accessibility.goToLine" = "Reproduce desde esta línea";
 "accessibility.currentLine" = "Línea actual";
+
+"miniPlayer.title" = "Minirreproductor";
+"miniPlayer.switchTo" = "Cambiar a minirreproductor";
+"miniPlayer.switchFrom" = "Cambiar desde minirreproductor";
+"miniPlayer.onTop" = "Mantener el minirreproductor delante del resto de las ventanas";
+"miniPlayer.showArtwork" = "Mostrar ilustración grande";
+"miniPlayer.hideArtwork" = "Ocultar ilustración grande";
+"miniPlayer.notPlaying" = "No se está reproduciendo nada";

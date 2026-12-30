@@ -60,6 +60,10 @@ enum SelfTest {
             await PlayerSelfTest.narrowWindows()
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "mini" {
+            await MiniPlayerSelfTest.run()
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
             await TextSizeSelfTest.run()
             finish()
@@ -168,6 +172,7 @@ enum SelfTest {
         print("Tras vaciar carátulas: \(Int(MemoryProbe.footprintMB())) MB")
         await PlayerSelfTest.narrowWindows()
         await TextSizeSelfTest.run()
+        await MiniPlayerSelfTest.run()
         finish()
     }
 
@@ -333,6 +338,21 @@ enum SelfTest {
     }
 
     static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
+
+    /// Hace algo con otra ventana en lugar de la principal.
+    static func inWindow<Result>(_ other: NSWindow, _ action: () -> Result) -> Result {
+        let previous = window
+        window = other
+        defer { window = previous }
+        return action()
+    }
+
+    static func cpuSeconds() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        func seconds(_ time: timeval) -> Double { Double(time.tv_sec) + Double(time.tv_usec) / 1e6 }
+        return seconds(usage.ru_utime) + seconds(usage.ru_stime)
+    }
 
     static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
 

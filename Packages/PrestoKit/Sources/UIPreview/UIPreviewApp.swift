@@ -11,7 +11,7 @@ import SwiftUI
 ///
 /// `PRESTO_PLAYER` elige con qué se abre el reproductor: `playing` (lo normal), `paused`,
 /// `loading` (no termina nunca de cargar), `live` o `idle` (nada). `PRESTO_QUEUE_COUNT`, cuántas
-/// canciones hay a continuación.
+/// canciones hay a continuación. Las capturas del minirreproductor, en `MiniPlayerSnapshot`.
 @main
 struct UIPreviewApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -19,7 +19,7 @@ struct UIPreviewApp: App {
     @State private var player = PreviewPlayer.shared.model
 
     var body: some Scene {
-        WindowGroup {
+        Window("Presto", id: MiniPlayerScene.mainWindowID) {
             RootView(
                 source: source,
                 initialRoute: AppDelegate.snapshot?.route ?? .home,
@@ -29,7 +29,10 @@ struct UIPreviewApp: App {
             )
         }
         .defaultSize(width: 1326, height: 826)
+        .defaultLaunchBehavior(AppDelegate.showsOnlyMiniPlayer ? .suppressed : .presented)
+        .keyboardShortcut("0", modifiers: .command)
         .commands { PrestoCommands() }
+        MiniPlayerScene(player: player, opensAtLaunch: AppDelegate.showsOnlyMiniPlayer)
         DebugPanelScene()
     }
 }
@@ -41,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// En las pruebas y las capturas la ventana se aparca fuera de la pantalla: quien esté usando
     /// el Mac no la ve aparecer. `PRESTO_SELFTEST_FRONT=1` la deja a la vista y delante.
     static let isParked = (snapshot != nil || isSelfTest) && ProcessInfo.processInfo.environment["PRESTO_SELFTEST_FRONT"] != "1"
+    static let showsOnlyMiniPlayer = snapshot != nil && MiniPlayerSnapshot.isRequested
     static let parkingX: CGFloat = -30000
     private var parking: (any NSObjectProtocol)?
     private var parked: [Int: CGPoint] = [:]
@@ -49,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ArtworkPipeline.configure()
         UIAutomation.acceptsGesturesWhileInactive = Self.isSelfTest
         PreviewPlayer.shared.prepare(environment: ProcessInfo.processInfo.environment)
+        if Self.showsOnlyMiniPlayer { MiniPlayerSnapshot.prepare() }
         let isAutomated = Self.snapshot != nil || Self.isSelfTest
         for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.contains("PrestoUI.RootView") {
             // En las pruebas, ancho de la barra lateral y tamaño de ventana siempre iguales. A mano
@@ -77,7 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainThreadProfiler.startIfRequested()
-        if let snapshot = Self.snapshot {
+        if let snapshot = Self.snapshot, Self.showsOnlyMiniPlayer {
+            Task { await MiniPlayerSnapshot.run(snapshot) }
+        } else if let snapshot = Self.snapshot {
             Task { await WindowSnapshot.run(snapshot) }
         } else if Self.isSelfTest {
             Task { await SelfTest.run(source: PreviewSource.shared) }
@@ -86,5 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { !MiniPlayerScene.showMainWindow() }
+
+    /// La prueba automática cierra ventanas y, como en la app, no debe cerrarse todo con ellas.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Self.isSelfTest }
 }

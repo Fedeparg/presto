@@ -1,0 +1,331 @@
+import AppKit
+import Metrics
+import PrestoUI
+
+/// Parte de la prueba automática dedicada al minirreproductor. `PRESTO_SELFTEST_ONLY=mini`. Va la
+/// última de todas: cierra y vuelve a abrir la ventana principal.
+@MainActor
+enum MiniPlayerSelfTest {
+    private static var player: PreviewPlayer { .shared }
+    private static var model: PlayerBarModel { PreviewPlayer.shared.model }
+    private static var now: NowPlaying? { model.nowPlaying }
+    private static func check(_ name: String, _ passed: Bool) { SelfTest.check(name, passed) }
+
+    private static var main: NSWindow? { window(MiniPlayerScene.mainWindowID) }
+    private static var mini: NSWindow? { window(MiniPlayerScene.id) }
+
+    private static func window(_ id: String) -> NSWindow? {
+        NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue.hasPrefix(id) == true }
+    }
+
+    static func run() async {
+        print("\nMinirreproductor:")
+        let hidArtwork = UIAutomation.miniPlayerHidesArtwork, stayedOnTop = UIAutomation.miniPlayerStaysOnTop
+        defer { (UIAutomation.miniPlayerHidesArtwork, UIAutomation.miniPlayerStaysOnTop) = (hidArtwork, stayedOnTop) }
+        (UIAutomation.miniPlayerHidesArtwork, UIAutomation.miniPlayerStaysOnTop) = (false, false)
+        UIAutomation.simulatesHover = false
+        UIAutomation.textSize = 100
+        UIAutomation.open(.album(id: "3", library: false))
+        await SelfTest.pause(900)
+        PreviewSource.shared.play(PreviewData.track(42), in: .album(id: "3", library: false))
+        await SelfTest.pause(900)
+        check("hay algo sonando (\(now?.title ?? "-"))", now?.isPlaying == true && now?.isLoading == false)
+
+        check("cerrado, no hay ventana ni nada vivo", mini == nil && !UIAutomation.isMiniPlayerOpen && !UIAutomation.isMiniPlayerAlive)
+        menuShortcuts()
+        await opening()
+        await controls()
+        await sizes()
+        await onTop()
+        await sharedLyrics()
+        await repaints()
+        await textSizes()
+        await withoutMainWindow()
+        await closing()
+    }
+
+    // MARK: Pasos
+
+    private static func menuShortcuts() {
+        let all = NSApp.mainMenu?.items.compactMap(\.submenu).flatMap { menu in
+            menu.delegate?.menuNeedsUpdate?(menu)
+            return menu.items.map { (menu.title, $0) }
+        } ?? []
+        let keys: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
+        let withM = all.filter { $0.1.keyEquivalent.lowercased() == "m" }
+        print("  órdenes con la M: \(withM.map { "\($0.0) ▸ \($0.1.title) \($0.1.keyEquivalentModifierMask.intersection(keys).rawValue)" })")
+        let shortcuts = Dictionary(grouping: all.filter { !$0.1.keyEquivalent.isEmpty }) { "\($0.1.keyEquivalent) \($0.1.keyEquivalentModifierMask.intersection(keys).rawValue)" }
+        let repeated = shortcuts.values.filter { $0.count > 1 }.map { $0.map(\.1.title) }
+        check("ningún atajo repetido en los menús (\(repeated))", repeated.isEmpty)
+        check("Ventana tiene sus tres órdenes", item(.option) != nil && item(.shift) != nil && onTopItem != nil)
+    }
+
+    private static func opening() async {
+        let paints = Metrics.recent.filter { $0.name == "page.paint" }.count
+        BodyCount.reset()
+        let before = MemoryProbe.footprintMB()
+        await choose(item(.option))
+        check("se abre desde el menú, con la principal en su sitio", mini != nil && main != nil && UIAutomation.isMiniPlayerOpen)
+        UIAutomation.trackMiniPlayer()
+        await UIAutomation.waitForArtwork()
+        check("mide lo que la ilustración (\(size))", size == CGSize(width: 300, height: 300))
+        check("abrirlo no repinta la página ni la vuelve a cargar", BodyCount.counts["PageView"] == nil && Metrics.recent.filter { $0.name == "page.paint" }.count == paints)
+        print("  memoria: \(Int(before)) MB antes, \(Int(MemoryProbe.footprintMB())) MB abierto")
+        check("sin el ratón encima no hay controles ni relojes", BodyCount.counts["MiniPlayerProgress"] == nil && BodyCount.counts["MiniPlayerTransport"] == nil)
+        check("el menú lo marca como abierto", item(.option)?.state == .on)
+        SelfTest.shot("mini-ilustracion", of: mini)
+    }
+
+    private static func controls() async {
+        // Se pintan como con el ratón encima desde que se vuelve a abrir.
+        await reopen(hover: true)
+        SelfTest.shot("mini-controles", of: mini)
+        let labels = elements().filter { $0.role != kAXGroupRole && !$0.label.isEmpty }.map { "\($0.role) «\($0.label)» \($0.value)" }
+        print("  accesibilidad: \(labels)")
+        let buttons = elements().filter { [kAXButtonRole, kAXMenuButtonRole, kAXPopUpButtonRole].contains($0.role) }
+            // Los de cerrar y minimizar son del sistema, que los nombra por su cuenta.
+            .filter { !($0.label.isEmpty && $0.frame.maxX < 80 && $0.frame.maxY < 40) }
+        check("todos los botones tienen etiqueta (\(buttons.count))", buttons.count == 7 && buttons.allSatisfy { !$0.label.isEmpty })
+        check("y miden al menos 20 puntos", buttons.allSatisfy { $0.frame.width >= 20 && $0.frame.height >= 20 })
+
+        let entry = now?.id
+        let transport = transportButtons()
+        guard transport.count == 3 else { return check("anterior, reproducir y siguiente (\(transport.count))", false) }
+        await click(transport[1])
+        check("pausar pausa el reproductor de la ventana principal", now?.isPlaying == false && now?.id == entry)
+        await click(transport[1])
+        check("y reproducir lo reanuda", now?.isPlaying == true && now?.id == entry)
+        await click(transport[2])
+        await SelfTest.pause(600)
+        let second = now?.id
+        check("siguiente cambia de canción", second != entry && model.queue.history.last?.id == entry)
+        await click(transport[0])
+        await SelfTest.pause(600)
+        check("anterior vuelve", now?.id == entry)
+
+        guard let slider = elements().first(where: { $0.role == kAXSliderRole }) else { return check("hay deslizador de posición", false) }
+        let seeks = player.log.count
+        await click(CGPoint(x: slider.frame.minX + slider.frame.width * 0.75, y: slider.frame.midY))
+        await SelfTest.pause(200)
+        let progress = now.map { $0.progress(at: .now) } ?? 0
+        check("pulsar la línea de tiempo salta una vez (\(player.log.dropFirst(seeks)), \(progress))", player.log.count == seeks + 1 && abs(progress - 0.75) < 0.05)
+
+        for (name, key) in [("queue", "cola"), ("lyrics", "letra")] {
+            UIAutomation.toggleMiniPlayerPanel(name)
+            await SelfTest.pause(700)
+            check("la \(key) se despliega debajo (\(size))", size.width == 300 && size.height >= 500 && UIAutomation.miniPlayerPanel == name)
+            check("sin abrir la de la ventana principal", !UIAutomation.isQueueVisible && !UIAutomation.isLyricsVisible)
+            SelfTest.shot("mini-\(key)", of: mini)
+        }
+        let top = mini?.frame.maxY
+        UIAutomation.toggleMiniPlayerPanel("lyrics")
+        await SelfTest.pause(700)
+        check("al cerrarla la ventana vuelve a su tamaño (\(size)) sin mover el borde de arriba", size == CGSize(width: 300, height: 300) && mini?.frame.maxY == top)
+        check("y la letra se suelta", model.lyrics.entryID == nil)
+
+        let volume = model.volume
+        UIAutomation.toggleMiniPlayerVolume()
+        await SelfTest.pause(400)
+        check("el altavoz abre su deslizador", elements().filter { $0.role == kAXSliderRole }.count == 2)
+        model.volume = 0.25
+        await SelfTest.pause(200)
+        check("que enseña el volumen de la app", elements().contains { $0.role == kAXSliderRole && Double($0.value) == 0.25 })
+        model.volume = volume
+        UIAutomation.toggleMiniPlayerVolume()
+    }
+
+    private static func sizes() async {
+        UIAutomation.miniPlayerHidesArtwork = true
+        await SelfTest.pause(500)
+        check("sin la ilustración grande queda la fila pequeña (\(size))", size.width == 300 && size.height < 110)
+        check("con el transporte a la vista", transportButtons().count == 3)
+        SelfTest.shot("mini-pequeno", of: mini)
+        UIAutomation.miniPlayerHidesArtwork = false
+        await SelfTest.pause(500)
+        check("y vuelve a crecer (\(size))", size == CGSize(width: 300, height: 300))
+    }
+
+    private static func onTop() async {
+        check("de fábrica es una ventana normal", mini?.level == .normal && onTopItem?.state == .off)
+        await choose(onTopItem)
+        check("«delante del resto» la pone a flotar en el acto, y se guarda", mini?.level == .floating && UIAutomation.miniPlayerStaysOnTop)
+        await reopen(hover: true)
+        check("y sigue al volver a abrirla", mini?.level == .floating)
+        await choose(onTopItem)
+        check("y se quita igual", mini?.level == .normal && !UIAutomation.miniPlayerStaysOnTop)
+        // Sigue detrás de todo lo que tenga abierto quien usa el Mac.
+        mini?.orderBack(nil)
+    }
+
+    /// Una sola letra para las dos ventanas: cerrar una no se la quita a la otra.
+    private static func sharedLyrics() async {
+        // Una canción cuya letra no se haya pedido aún.
+        model.actions.next?()
+        await SelfTest.pause(700)
+        let requests = player.lyrics.requests.count
+        UIAutomation.toggleLyrics()
+        await SelfTest.pause(600)
+        UIAutomation.toggleMiniPlayerPanel("lyrics")
+        await SelfTest.pause(500)
+        check("con la letra en las dos ventanas se pide una vez (\(player.lyrics.requests.count - requests))", player.lyrics.requests.count == requests + 1)
+        UIAutomation.toggleMiniPlayerPanel("lyrics")
+        await SelfTest.pause(300)
+        check("cerrarla aquí no la quita de la principal", model.lyrics.entryID == now?.id && UIAutomation.isLyricsVisible)
+        UIAutomation.toggleMiniPlayerPanel("lyrics")
+        UIAutomation.toggleLyrics()
+        await SelfTest.pause(700)
+        check("cerrarla en la principal no la quita de aquí", model.lyrics.entryID == now?.id && UIAutomation.miniPlayerPanel == "lyrics")
+        UIAutomation.toggleMiniPlayerPanel("lyrics")
+        await SelfTest.pause(300)
+        check("sin nadie que la enseñe, se suelta", model.lyrics.entryID == nil)
+    }
+
+    private static func repaints() async {
+        UIAutomation.isWindowVisible = false
+        for (name, isVisible, isPlaying) in [("sonando", true, true), ("sonando y tapado", false, true), ("en pausa", true, false)] {
+            UIAutomation.isMiniPlayerVisible = isVisible
+            if now?.isPlaying != isPlaying { model.actions.togglePlayPause?() }
+            await SelfTest.pause(700)
+            BodyCount.reset()
+            let start = SelfTest.cpuSeconds()
+            await SelfTest.pause(5000)
+            let counts = BodyCount.counts, ticks = counts["MiniPlayerProgress"] ?? 0
+            print("  procesador \(name): \(((SelfTest.cpuSeconds() - start) / 5 * 1000).formatted(.number.precision(.fractionLength(1)))) ms por segundo, repintados \(counts)")
+            if BodyCount.isEnabled || BodyCount.countsInRelease {
+                check("\(name), \(isVisible && isPlaying ? "solo se repinta el progreso, una vez por segundo" : "no se repinta nada")", counts.count <= 1 && (isVisible && isPlaying ? (4...6).contains(ticks) : counts.isEmpty))
+            }
+        }
+        UIAutomation.isMiniPlayerVisible = true
+        model.actions.togglePlayPause?()
+    }
+
+    private static func textSizes() async {
+        for percent in [100, 150, 200] {
+            UIAutomation.textSize = percent
+            for isCompact in [false, true] {
+                UIAutomation.miniPlayerHidesArtwork = isCompact
+                await SelfTest.pause(600)
+                let bounds = CGRect(origin: .zero, size: size)
+                let inside = elements().filter { [kAXButtonRole, kAXSliderRole, kAXStaticTextRole].contains($0.role) && !$0.label.isEmpty }
+                check("al \(percent) %\(isCompact ? ", pequeño," : "") cabe todo en la ventana (\(Int(size.width))×\(Int(size.height)))", inside.count >= 4 && inside.allSatisfy { bounds.insetBy(dx: -1, dy: -1).contains($0.frame) })
+                SelfTest.shot("mini-\(percent)\(isCompact ? "-pequeno" : "")", of: mini)
+            }
+        }
+        UIAutomation.miniPlayerHidesArtwork = false
+        UIAutomation.textSize = 100
+        await SelfTest.pause(400)
+        // Con las dos ventanas abiertas hay un solo vigilante de ⌘=.
+        SelfTest.command("=", code: 24)
+        await SelfTest.pause(300)
+        check("⌘= amplía un solo paso (\(UIAutomation.textSize))", UIAutomation.textSize == 110)
+        UIAutomation.textSize = 100
+        await SelfTest.pause(300)
+    }
+
+    private static func withoutMainWindow() async {
+        let entry = now?.id
+        UIAutomation.toggleMiniPlayerPanel("lyrics")
+        await SelfTest.pause(500)
+        main?.close()
+        await SelfTest.pause(900)
+        check("cerrar la principal no cierra el minirreproductor ni la app", main == nil && mini != nil)
+        check("ni para la música", now?.id == entry && now?.isPlaying == true)
+        check("ni quita la letra de aquí", model.lyrics.entryID == entry)
+        UIAutomation.toggleMiniPlayerPanel("lyrics")
+        await SelfTest.pause(300)
+        check("⇧⌘M se llama ahora «cambiar desde»", item(.shift)?.title != item(.option)?.title && item(.option)?.state == .on)
+
+        // Lo mismo que hace el sistema al pulsar el icono del Dock.
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication),
+            targetDescriptor: .currentProcess(), returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID)
+        )
+        _ = try? event.sendEvent(options: .noReply, timeout: 1)
+        await SelfTest.pause(900)
+        check("un clic en el Dock trae la principal", main != nil)
+        main?.close()
+        await SelfTest.pause(500)
+        await choose(menuItem { $0.keyEquivalent == "0" && $0.keyEquivalentModifierMask.intersection([.command, .shift]) == .command })
+        check("y Ventana ▸ Presto (⌘0), también", main != nil && mini != nil)
+        check("con su página pintada", SelfTest.last("page.paint").map { !$0.detail.hasSuffix("abandoned") } == true)
+
+        await choose(item(.shift))
+        check("⇧⌘M desde el minirreproductor vuelve a la principal", main != nil && mini == nil)
+        await choose(item(.shift))
+        check("y otra vez cambia al minirreproductor", main == nil && mini != nil)
+        check("sin que haya dejado de sonar", now?.id == entry && now?.isPlaying == true)
+        await choose(item(.shift))
+    }
+
+    private static func closing() async {
+        for hover in [true, false] {
+            await reopen(hover: hover)
+            UIAutomation.trackMiniPlayer()
+            check("abierto otra vez", mini != nil && UIAutomation.isMiniPlayerAlive)
+            mini?.performClose(nil)
+            await SelfTest.pause(900)
+            check("cerrado \(hover ? "con los controles a la vista" : "sin controles"), su estado ya no existe", !UIAutomation.isMiniPlayerAlive)
+        }
+        check("⌘W lo cierra aunque su botón esté escondido", mini == nil && !UIAutomation.isMiniPlayerOpen)
+        BodyCount.reset()
+        await SelfTest.pause(2500)
+        check("ni se repinta nada suyo (\(BodyCount.counts))", !BodyCount.counts.keys.contains { $0.hasPrefix("MiniPlayer") })
+        check("y la música sigue", now?.isPlaying == true)
+        print("  memoria con él cerrado: \(Int(MemoryProbe.footprintMB())) MB")
+        if let main { SelfTest.window = main }
+    }
+
+    // MARK: Ayudas
+
+    private static var size: CGSize { mini?.frame.size ?? .zero }
+
+    /// `simulatesHover` solo cuenta para lo que se pinta después de ponerlo.
+    private static func reopen(hover: Bool) async {
+        if mini != nil { await choose(item(.option)) }
+        UIAutomation.simulatesHover = hover
+        await choose(item(.option))
+        await UIAutomation.waitForArtwork()
+        UIAutomation.isMiniPlayerVisible = true
+        mini?.orderBack(nil)
+    }
+
+    private static func menuItem(_ matches: (NSMenuItem) -> Bool) -> NSMenuItem? {
+        for menu in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
+            menu.delegate?.menuNeedsUpdate?(menu)
+            if let item = menu.items.first(where: matches) { return item }
+        }
+        return nil
+    }
+
+    private static func item(_ modifier: NSEvent.ModifierFlags) -> NSMenuItem? {
+        menuItem { $0.keyEquivalent.lowercased() == "m" && $0.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control]) == [.command, modifier] }
+    }
+
+    /// La orden que va justo detrás de «cambiar».
+    private static var onTopItem: NSMenuItem? {
+        guard let swap = item(.shift), let menu = swap.menu, menu.items.indices.contains(menu.index(of: swap) + 1) else { return nil }
+        return menu.items[menu.index(of: swap) + 1]
+    }
+
+    private static func choose(_ item: NSMenuItem?) async {
+        guard let item, let menu = item.menu else { return check("la orden de menú existe", false) }
+        menu.performActionForItem(at: menu.index(of: item))
+        await SelfTest.pause(900)
+    }
+
+    private static func elements() -> [SelfTest.Element] {
+        guard let mini else { return [] }
+        return SelfTest.inWindow(mini) { SelfTest.accessibleElements() }
+    }
+
+    private static func transportButtons() -> [CGPoint] {
+        let names = ["Previous", "Anterior", "Pause", "Pausa", "Play", "Reproducir", "Next", "Siguiente"]
+        return elements().filter { $0.role == kAXButtonRole && names.contains($0.label) }.sorted { $0.frame.minX < $1.frame.minX }.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
+    }
+
+    private static func click(_ point: CGPoint) async {
+        guard let mini else { return }
+        SelfTest.inWindow(mini) { SelfTest.click(x: point.x, y: point.y) }
+        await SelfTest.pause(250)
+    }
+}

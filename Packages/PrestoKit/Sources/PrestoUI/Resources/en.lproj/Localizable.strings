@@ -106,3 +106,11 @@
 "menu.seekBackward" = "Back 10 Seconds";
 "accessibility.goToLine" = "Plays from this line";
 "accessibility.currentLine" = "Current Line";
+
+"miniPlayer.title" = "MiniPlayer";
+"miniPlayer.switchTo" = "Switch to MiniPlayer";
+"miniPlayer.switchFrom" = "Switch from MiniPlayer";
+"miniPlayer.onTop" = "Keep MiniPlayer on Top of All Other Windows";
+"miniPlayer.showArtwork" = "Show Large Artwork";
+"miniPlayer.hideArtwork" = "Hide Large Artwork";
+"miniPlayer.notPlaying" = "Not Playing";

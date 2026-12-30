@@ -85,6 +85,14 @@ enum L10n: String, CaseIterable {
     case confirmRemove = "dialog.confirmRemove"
     case confirmDeletePlaylist = "dialog.confirmDeletePlaylist"
 
+    case miniPlayer = "miniPlayer.title"
+    case switchToMiniPlayer = "miniPlayer.switchTo"
+    case switchFromMiniPlayer = "miniPlayer.switchFrom"
+    case miniPlayerOnTop = "miniPlayer.onTop"
+    case showLargeArtwork = "miniPlayer.showArtwork"
+    case hideLargeArtwork = "miniPlayer.hideArtwork"
+    case notPlaying = "miniPlayer.notPlaying"
+
     case debugPanel = "debug.panel"
     case debugSample = "debug.sample"
 
