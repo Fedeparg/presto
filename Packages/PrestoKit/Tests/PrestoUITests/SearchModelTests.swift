@@ -117,6 +117,58 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(root.search.mode == .results(.shelf(id: "search:la", title: "la")))
         root.stop()
     }
+
+    /// Repetir una búsqueda sin resultados no quita el mensaje para volver a ponerlo (y a decirlo).
+    @Test func noResultsStaysWhileAskingAgain() async {
+        let fixture = Fixture()
+        fixture.search.library = { _ in LibrarySearchContent() }
+        fixture.model.setText("xyz")
+        #expect(!fixture.model.hasNoResults)
+        await fixture.search.answer("xyz", [])
+        #expect(fixture.model.hasNoResults)
+        fixture.model.reload()
+        #expect(fixture.model.isSuggesting && fixture.model.hasNoResults)
+        await fixture.search.answer("xyz", ["ahora sí"])
+        #expect(!fixture.model.hasNoResults)
+        // Otra búsqueda empieza de cero.
+        fixture.model.setText("xyzz")
+        #expect(!fixture.model.hasNoResults)
+    }
+
+    /// La biblioteca ha cambiado entre medias: sigue elegida la misma canción, en su sitio nuevo.
+    @Test func theSelectionFollowsTheSongAfterAReload() async {
+        let fixture = Fixture()
+        fixture.search.library = { FakeSearch.content($0, songs: 4) }
+        fixture.model.setText("la")
+        await fixture.search.answer("la", [])
+        fixture.model.move(1); fixture.model.move(1)
+        let typed = fixture.model.selectedItem?.id
+        func shift() {
+            fixture.search.library = { term in
+                var content = FakeSearch.content(term, songs: 4)
+                content.songs.insert(TrackRow(id: "nueva", title: "Nueva", artist: "A"), at: 0)
+                return content
+            }
+        }
+        shift()
+        fixture.model.reload()
+        #expect(typed != nil && fixture.model.selectedItem?.id == typed && fixture.model.selection == 2)
+
+        fixture.search.library = { FakeSearch.content($0, songs: 4) }
+        fixture.model.reload()
+        await fixture.search.answer("la", [])
+        fixture.model.escape()
+        fixture.model.submit()
+        fixture.model.move(1); fixture.model.move(1)
+        let song = fixture.model.librarySongRows[1].id
+        shift()
+        fixture.model.reload()
+        #expect(fixture.model.songSelection == .init(isLibrary: true, index: 2) && fixture.model.librarySongRows[2].id == song)
+        // Si ya no está, no queda elegida otra.
+        fixture.search.library = { _ in LibrarySearchContent() }
+        fixture.model.reload()
+        #expect(fixture.model.songSelection == nil)
+    }
 }
 
 @MainActor

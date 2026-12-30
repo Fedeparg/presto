@@ -20,6 +20,16 @@ final class SearchModel {
         case suggestion(SearchSuggestion)
         case librarySong(TrackRow)
         case libraryCard(MediaCard)
+
+        /// Lo que la identifica entre las demás, sin los datos que pueden cambiar.
+        var id: String {
+            switch self {
+            case .suggestion(.term(let search, _)): "term:\(search)"
+            case .suggestion(.item(let card)): "item:\(card.id)"
+            case .librarySong(let track): "song:\(track.id)"
+            case .libraryCard(let card): "card:\(card.id)"
+            }
+        }
     }
 
     /// Lo que hay de los resultados del catálogo.
@@ -49,6 +59,8 @@ final class SearchModel {
     private(set) var suggestions: [SearchSuggestion] = []
     /// Se están esperando las sugerencias de lo que hay escrito.
     private(set) var isSuggesting = false
+    /// Se está repitiendo la búsqueda (⌘R): lo que se sabía sigue valiendo hasta que contesten.
+    private(set) var isRepeating = false
     private(set) var suggestionsFailed = false
     /// Posición en `items` de lo elegido con las flechas mientras se escribe.
     private(set) var selection: Int?
@@ -111,9 +123,10 @@ final class SearchModel {
         AfterCommit.run { paint.end() }
     }
 
-    private func askForSuggestions(from source: any SearchSource) {
+    private func askForSuggestions(from source: any SearchSource, isRepeat: Bool = false) {
         // Las anteriores se quedan a la vista hasta que lleguen las nuevas: así no parpadea.
         isSuggesting = true
+        isRepeating = isRepeat
         let generation = generation
         suggestionTask = Task { [weak self, term] in
             do {
@@ -138,8 +151,9 @@ final class SearchModel {
             suggestionsFailed = true
         }
         isSuggesting = false
+        isRepeating = false
         // La selección sigue a lo elegido, no a la posición.
-        selection = selected.flatMap(items.firstIndex)
+        selection = selected.flatMap(position)
     }
 
     // MARK: Elegir
@@ -167,6 +181,9 @@ final class SearchModel {
         let items = items
         return selection.flatMap { items.indices.contains($0) ? items[$0] : nil }
     }
+
+    /// Dónde está ahora algo que ya estaba elegido, aunque hayan cambiado sus datos.
+    private func position(of item: Item) -> Int? { items.firstIndex { $0.id == item.id } }
 
     /// Flecha arriba o abajo. Devuelve `false` si no hay nada que recorrer.
     @discardableResult
@@ -263,13 +280,17 @@ final class SearchModel {
     /// llegue lo nuevo.
     func reload() {
         guard mode != .landing, let source else { return }
+        // La biblioteca puede haber cambiado: lo elegido se busca por lo que es, no por su posición.
+        let selected = selectedItem
+        let selectedSong = libraryPage?.selectedTrack.flatMap { librarySongRows.indices.contains($0) ? librarySongRows[$0].id : nil }
         library = source.searchLibrary(term, limitPerKind: Self.libraryLimit)
         if mode == .typing {
+            selection = selected.flatMap(position)
             generation += 1
             suggestionTask?.cancel()
-            suggestionsFailed = false
-            askForSuggestions(from: source)
+            askForSuggestions(from: source, isRepeat: true)
         } else {
+            defer { libraryPage?.selectedTrack = selectedSong.flatMap { id in librarySongRows.firstIndex { $0.id == id } } }
             if libraryPage?.route != library.songsRoute { libraryPage = library.songsRoute.map { PageModel(route: $0, source: pages) } }
             catalogPage?.reload()
         }
@@ -300,7 +321,7 @@ final class SearchModel {
         guard library.isEmpty else { return false }
         return switch mode {
         case .landing: false
-        case .typing: !isSuggesting && !suggestionsFailed && suggestions.isEmpty
+        case .typing: (!isSuggesting || isRepeating) && !suggestionsFailed && suggestions.isEmpty
         case .results: catalog == .empty
         }
     }
@@ -313,9 +334,9 @@ final class SearchModel {
         return Array(Self.tracks(in: songs).prefix(Self.resultSongs))
     }
 
-    static let songsShelfID = "songs"
+    nonisolated static let songsShelfID = "songs"
 
-    static func tracks(in shelf: Shelf) -> [TrackRow] {
+    nonisolated static func tracks(in shelf: Shelf) -> [TrackRow] {
         shelf.items.compactMap { if case .track(let row) = $0.playable { row } else { nil } }
     }
 
