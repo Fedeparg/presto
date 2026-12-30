@@ -66,7 +66,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(header.title == "Álbum 7" && header.subtitle == "Artista 7" && header.caption == "Pop · 2020")
         #expect(header.description == "Reseña de Álbum 7", "la reseña viene del catálogo, sin etiquetas")
         #expect(header.artwork?.backgroundHex == "102030" && header.footnote != nil)
-        #expect(header.subtitleRoute == .artist(id: "97", library: false), "el artista del catálogo, que es la página completa")
+        #expect(header.artists.first?.route == .artist(id: "97", library: false), "el artista del catálogo, que es la página completa")
         #expect(tracks.count == 3)
         #expect(tracks.allSatisfy { $0.number == 1 && $0.artwork == nil && $0.isPlayable })
         #expect(fixture.music.requestCount == 0)
@@ -86,7 +86,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         let pages = try Fixture(store: store).pages
         func route(_ id: String) -> Route? {
             guard case .detail(let header, _, _) = pages.cachedState(for: .album(id: id, library: true))?.content else { return nil }
-            return header.subtitleRoute
+            return header.artists.first?.route
         }
         #expect(route("l.1") == .artist(id: "r.1", library: true))
         #expect(route("l.2") == nil, "de una recopilación no se sabe a quién ir")

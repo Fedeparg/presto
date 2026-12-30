@@ -56,9 +56,37 @@ private struct DetailTint: View {
     }
 }
 
+/// Quién firma el álbum o la playlist. Con varios artistas, un enlace para cada uno.
+private struct HeaderSubtitle: View {
+    let parts: [DetailHeader.SubtitlePart]
+
+    var body: some View {
+        if parts.count < 2 {
+            content
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) { content }.lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) { content }
+            }
+        }
+    }
+
+    private var content: some View {
+        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+            if let artist = part.artist {
+                HeaderLink(title: part.text, name: artist.name.isEmpty ? part.text : artist.name, route: artist.route)
+            } else {
+                Text(verbatim: part.text)
+            }
+        }
+    }
+}
+
 /// El artista de un álbum: parece texto, como en Música, y se subraya con el ratón encima.
 private struct HeaderLink: View {
     let title: String
+    /// El artista al que lleva, que es lo que se anuncia: `title` puede ser la firma entera.
+    let name: String
     let route: Route
 
     @Environment(RootModel.self) private var root
@@ -74,8 +102,8 @@ private struct HeaderLink: View {
             isHovering = inside
             root.prefetcher.hover(route, isInside: inside)
         }
-        .accessibilityLabel(L10n.goToArtist.text(title))
-        .accessibilityInputLabels([Text(verbatim: title), Text(verbatim: L10n.goToArtist.text(title))])
+        .accessibilityLabel(L10n.goToArtist.text(name))
+        .accessibilityInputLabels([Text(verbatim: title), Text(verbatim: name), Text(verbatim: L10n.goToArtist.text(name))])
         .accessibilityAddTraits(.isLink)
     }
 }
@@ -106,17 +134,9 @@ struct DetailHeaderView: View {
                     .lineLimit(3)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
-                if let subtitle = header.subtitle {
-                    Group {
-                        if let route = header.subtitleRoute {
-                            HeaderLink(title: subtitle, route: route)
-                        } else {
-                            Text(verbatim: subtitle)
-                        }
-                    }
+                HeaderSubtitle(parts: header.subtitleParts)
                     .font(.system(size: subtitleSize))
                     .lineLimit(2)
-                }
                 if let caption = header.caption {
                     Text(verbatim: caption).font(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 5)
                 }

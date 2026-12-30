@@ -127,12 +127,25 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Un artista de los que firman un álbum y su página.
+public struct ArtistLink: Hashable, Sendable {
+    /// Vacío si no se sabe: entonces se anuncia lo que diga la firma.
+    public var name: String
+    public var route: Route
+
+    public init(name: String, route: Route) {
+        self.name = name
+        self.route = route
+    }
+}
+
 /// Cabecera de una página de álbum o playlist.
 public struct DetailHeader: Hashable, Sendable {
     public var title: String
     public var subtitle: String?
-    /// Adónde lleva pulsar el subtítulo: la página del artista de un álbum. `nil`: solo es texto.
-    public var subtitleRoute: Route?
+    /// Los artistas de un álbum: pulsar el nombre de cada uno en el subtítulo lleva a su página.
+    /// Vacío: el subtítulo solo es texto.
+    public var artists: [ArtistLink]
     /// Línea pequeña bajo el subtítulo, p. ej. «Pop · 2024».
     public var caption: String?
     public var artwork: ArtworkSpec?
@@ -140,10 +153,10 @@ public struct DetailHeader: Hashable, Sendable {
     /// Pie de la lista, p. ej. «12 canciones, 43 minutos».
     public var footnote: String?
 
-    public init(title: String, subtitle: String? = nil, subtitleRoute: Route? = nil, caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil) {
+    public init(title: String, subtitle: String? = nil, artists: [ArtistLink] = [], caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil) {
         self.title = title
         self.subtitle = subtitle
-        self.subtitleRoute = subtitleRoute
+        self.artists = artists
         self.caption = caption
         self.artwork = artwork
         self.description = description

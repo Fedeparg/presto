@@ -3,6 +3,7 @@ import MusicAPI
 import PrestoUI
 import Testing
 @testable import AppCore
+@testable import Store
 
 @Suite struct DisplayMapperTests {
     @Test func homeBuildsOneShelfPerRecommendationWithContents() throws {
@@ -111,7 +112,7 @@ import Testing
     private func artistRoute(library: Bool = false, _ relationships: [String: Any]?) throws -> Route? {
         let album = try Sample.decode(Album.self, Sample.album("1", library: library, relationships: relationships))
         guard case .detail(let header, _, _) = DisplayMapper.album(album, tracks: []) else { return nil }
-        return header.subtitleRoute
+        return header.artists.first?.route
     }
 
     @Test func elArtistaDelÁlbumLlevaASuPágina() throws {
@@ -126,13 +127,46 @@ import Testing
         #expect(try artistRoute(nil) == nil)
     }
 
+    /// Con varios, llegan todos y con su nombre: cada uno tendrá su enlace.
+    @Test func losArtistasDeUnÁlbumLleganPorSeparado() throws {
+        func artist(_ id: String, _ name: String) -> [String: Any] { ["id": id, "type": "artists", "attributes": ["name": name]] }
+        let album = try Sample.decode(Album.self, Sample.album("1", library: false, relationships: ["artists": ["data": [artist("7", "Ana"), artist("8", "Hotel Norte")]]]))
+        guard case .detail(let header, _, _) = DisplayMapper.album(album, tracks: []) else { Issue.record("no es un álbum"); return }
+        #expect(header.artists == [
+            ArtistLink(name: "Ana", route: .artist(id: "7", library: false)), ArtistLink(name: "Hotel Norte", route: .artist(id: "8", library: false)),
+        ])
+    }
+
+    /// Nombres de quienes firman un álbum de la biblioteca. Cada artista, «nombre/número de catálogo».
+    private func signers(_ signature: String, among: [String], known: [String] = []) -> [String] {
+        func artists(_ all: [String]) -> [LibraryArtist] {
+            all.map { text in
+                let parts = text.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+                return LibraryArtist(id: "r." + text, name: parts[0], catalogID: parts.count > 1 ? parts[1] : nil, artwork: nil)
+            }
+        }
+        let album = LibraryAlbum(
+            id: "l.1", title: "Disco", artist: signature, artwork: nil, isExplicit: false, trackCount: nil, genre: nil, releaseDate: nil,
+            dateAdded: nil, catalogID: nil, playParameters: nil
+        )
+        return LibraryMapper.artists(of: album, among: artists(among), known: artists(known)).map(\.name)
+    }
+
     @Test func quiénFirmaUnÁlbumDeLaBiblioteca() {
-        #expect(LibraryMapper.mainArtist(in: "Hotel Norte", among: ["Ana", "hotel norte"]) == 1)
-        #expect(LibraryMapper.mainArtist(in: "Los Faros y Hotel Norte", among: ["Hotel Norte", "Los Faros"]) == 1)
-        #expect(LibraryMapper.mainArtist(in: "Los Faros, Ana", among: ["Los", "Los Faros"]) == 1)
-        #expect(LibraryMapper.mainArtist(in: "Fairground", among: ["Air"]) == nil)
-        #expect(LibraryMapper.mainArtist(in: "Varios artistas", among: ["Ana", ""]) == nil)
-        #expect(LibraryMapper.mainArtist(in: "", among: ["", "Ana"]) == nil)
+        #expect(signers("Hotel Norte", among: ["Ana", "hotel norte"]) == ["hotel norte"])
+        #expect(signers("Los Faros y Hotel Norte", among: ["Hotel Norte", "Los Faros", "Eva"]) == ["Hotel Norte", "Los Faros"])
+        #expect(signers("Fairground", among: ["Air"]).isEmpty)
+        #expect(signers("Varios artistas", among: ["Ana", ""]).isEmpty)
+        #expect(signers("", among: ["", "Ana"]).isEmpty)
+    }
+
+    /// En la biblioteca «Ana y Eva» es un artista más, con el número de catálogo de Ana.
+    @Test func laFirmaConjuntaSeSeparaSoloSiSeSabeDeQuiénEs() {
+        #expect(signers("Ana y Eva", among: ["Ana y Eva/7"], known: ["Ana/7", "Eva/8"]) == ["Ana", "Eva"])
+        #expect(signers("Ana y Eva", among: ["Ana y Eva/7"], known: ["Ana/7"]) == ["Ana"])
+        // Un grupo con número propio no se separa, aunque haya alguien que se llame como una parte.
+        #expect(signers("Ana y Eva", among: ["Ana y Eva/9"], known: ["Ana/7", "Eva/8"]) == ["Ana y Eva"])
+        #expect(LibraryMapper.names(in: "Ana, Eva & Los Faros y Hotel Norte") == ["Ana", "Eva", "Los Faros", "Hotel Norte"])
     }
 
     @Test func playlistDetailShowsArtworkPerTrack() throws {

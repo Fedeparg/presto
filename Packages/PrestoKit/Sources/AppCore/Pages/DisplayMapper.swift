@@ -99,7 +99,7 @@ enum DisplayMapper {
         let header = DetailHeader(
             title: album.name,
             subtitle: album.artistName.nilIfEmpty,
-            subtitleRoute: artistRoute(album),
+            artists: artists(of: album),
             caption: caption.nilIfEmpty,
             artwork: artwork(album.artwork ?? catalog?.artwork),
             description: plainText((album.editorialNotes ?? catalog?.editorialNotes).flatMap { $0.short ?? $0.standard }),
@@ -108,14 +108,13 @@ enum DisplayMapper {
         return .detail(header, tracks: rows, more: shelves(album.views, order: album.viewOrder) { .albumView(id: album.id, view: $0) })
     }
 
-    /// La página del artista de un álbum. Mejor la del catálogo, que es la que tiene foto, botón de
-    /// reproducir y toda su música; si solo se conoce el de la biblioteca, sus álbumes guardados.
-    ///
-    /// Con varios artistas («A y B») lleva al primero, que es el principal: es un solo enlace.
-    private static func artistRoute(_ album: Album) -> Route? {
-        let artists = (album.catalog?.data.first?.artists?.data ?? []) + (album.artists?.data ?? [])
-        guard let artist = artists.first(where: { !$0.type.isLibrary }) ?? artists.first else { return nil }
-        return .artist(id: artist.id, library: artist.type.isLibrary)
+    /// Los artistas de un álbum y sus páginas. Mejor las del catálogo, que son las que tienen foto,
+    /// botón de reproducir y toda su música; si solo se conocen los de la biblioteca, sus álbumes
+    /// guardados.
+    private static func artists(of album: Album) -> [ArtistLink] {
+        let all = (album.catalog?.data.first?.artists?.data ?? []) + (album.artists?.data ?? [])
+        let catalog = all.filter { !$0.type.isLibrary }
+        return (catalog.isEmpty ? all : catalog).map { ArtistLink(name: $0.name, route: .artist(id: $0.id, library: $0.type.isLibrary)) }
     }
 
     static func playlist(_ playlist: Playlist, tracks: [Resource]) -> PageContent {

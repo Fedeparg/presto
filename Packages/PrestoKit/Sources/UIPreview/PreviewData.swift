@@ -75,11 +75,14 @@ enum PreviewData {
 
     static func songs(_ count: Int) -> PageContent { .tracks(title: PreviewText.songs, (0..<count).map { track($0) }) }
 
+    /// Uno de cada diez lo firman dos artistas.
     static func albumPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
+        let artists = index % 10 == 9 ? [index, index + 1] : [index]
+        let signature = artists.map(artist).joined(separator: " y ")
         let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), hasArtwork: false) }
         return .detail(
-            DetailHeader(title: title(index), subtitle: artist(index), subtitleRoute: .artist(id: "\(index)", library: false), caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados"),
+            DetailHeader(title: title(index), subtitle: signature, artists: artists.map { ArtistLink(name: artist($0), route: .artist(id: "\($0)", library: false)) }, caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados"),
             tracks: tracks,
             more: [shelf(40 + index % 7, title: "Más de \(artist(index))"), shelf(50 + index % 7, title: "También te puede gustar", seeAll: false)]
         )
