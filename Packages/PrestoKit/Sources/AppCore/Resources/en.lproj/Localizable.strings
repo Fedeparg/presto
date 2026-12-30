@@ -50,6 +50,8 @@
 "error.notFound" = "This item is no longer available.";
 "error.generic" = "Apple Music didn’t respond as expected.";
 "error.playback" = "This couldn’t be played. Try again in a moment.";
+"error.videoRestricted" = "This video isn’t available for this account or in this country.";
+"error.deviceLimit" = "Apple Music is already playing on other devices with this account. Stop it there, wait a moment, and try again.";
 
 "edit.add" = "Couldn’t add to your library.";
 "edit.remove" = "Couldn’t remove from your library.";

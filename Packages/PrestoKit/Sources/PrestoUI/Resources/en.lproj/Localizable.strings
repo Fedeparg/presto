@@ -144,3 +144,12 @@
 "accessibility.currentLine" = "Current Line";
 
 "artwork.of" = "Artwork for %@";
+
+"video.window" = "Video";
+"video.back" = "Go Back 10 Seconds";
+"video.forward" = "Skip Ahead 10 Seconds";
+"video.staysOnTop" = "Keep on Top";
+"video.fullScreen" = "Full Screen";
+"video.exitFullScreen" = "Exit Full Screen";
+"video.failed" = "Can’t Play This Video";
+"video.openInMusic" = "Open in Music";

@@ -29,6 +29,8 @@ public final class LivePageSource: PageSource {
     /// Avisos que no son de la edición de la biblioteca: lo que no se ha podido reproducir.
     private let ownNotices = NoticeHub()
     private var notices: NoticeHub { editor?.hub ?? ownNotices }
+    /// Quien enseña los vídeos. Sin él, pulsar uno no hace nada.
+    var videos: VideoCoordinator?
     /// Quien edita la biblioteca. Sin él, o desactivado, no se ofrece ninguna orden.
     var editor: LibraryEditor? {
         didSet {
@@ -142,6 +144,10 @@ public final class LivePageSource: PageSource {
 
     public func play(_ track: TrackRow, in route: Route) {
         cardTask?.cancel()
+        if track.isVideo {
+            if track.isPlayable { videos?.open(VideoItem(id: track.id, title: track.title, artist: track.artist)) }
+            return
+        }
         // La página pulsada está montada: su contenido sale de memoria, sin leer el disco.
         player?.play(track, in: cachedState(for: route)?.content, routeName: route.name)
     }
@@ -219,7 +225,7 @@ public final class LivePageSource: PageSource {
         if artists.isEmpty { artists = signers(of: track, saved: saved) }
         if artists.isEmpty { artists = answer?.artists ?? [] }
         // Los vídeos no son de ningún álbum y se piden de otra forma.
-        let isVideo = saved?.playParameters?.kind == "musicVideo" || (!track.artists.isEmpty && track.albumRoute == nil)
+        let isVideo = track.isVideo || saved?.playParameters?.kind == "musicVideo" || (!track.artists.isEmpty && track.albumRoute == nil)
         return MusicLinks(
             album: album, artists: artists, address: address(isVideo ? "music-video" : "song", catalogID),
             canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty)
@@ -266,6 +272,11 @@ public final class LivePageSource: PageSource {
 
     /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.
     public func play(_ card: MediaCard, orElse others: [MediaCard]) {
+        if case .video(let item) = card.playable {
+            cardTask?.cancel()
+            videos?.open(item)
+            return
+        }
         guard let player else { return }
         cardTask?.cancel()
         start(card, with: player) { [weak self] in

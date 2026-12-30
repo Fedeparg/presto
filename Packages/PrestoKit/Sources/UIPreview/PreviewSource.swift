@@ -116,6 +116,7 @@ final class PreviewSource: PageSource {
     }
 
     func play(_ card: MediaCard) {
+        if case .video(let item) = card.playable { return PreviewVideo.shared.open(item) }
         // Una canción suelta (sugerencias, mejores resultados) suena ella sola.
         if case .track(let row) = card.playable {
             played.append(row.id)

@@ -25,10 +25,12 @@ let package = Package(
         .target(name: "LibrarySync", dependencies: ["Metrics", "MusicAPI", "Store"]),
         // MusicKit nativo: permiso, token de usuario y reproductor. No depende de la API.
         .target(name: "Engine", dependencies: ["Metrics"]),
+        // Videoclips: MusicKit JS en una vista web, que es la única vía para ver la imagen. Lo único que usa WebKit.
+        .target(name: "VideoEngine", dependencies: ["Metrics"]),
         // Pantallas y componentes. No conoce la API: trabaja con modelos de presentación.
         .target(name: "PrestoUI", dependencies: ["Metrics", "Lyrics", .product(name: "Nuke", package: "Nuke")], resources: [.process("Resources")]),
         // Une API, caché, motor e interfaz.
-        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Lyrics", "Store", "LibrarySync", "Engine", "PrestoUI"], resources: [.process("Resources")]),
+        .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Lyrics", "Store", "LibrarySync", "Engine", "VideoEngine", "PrestoUI"], resources: [.process("Resources")]),
         // Interfaz con datos de mentira, para desarrollarla sin red ni cuenta.
         .executableTarget(name: "UIPreview", dependencies: ["PrestoUI", "Metrics", "Lyrics"]),
         // Pruebas del reproductor contra el Apple Music real. Mide y escribe un registro.
@@ -44,7 +46,8 @@ let package = Package(
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI", "Lyrics"]),
         // El reproductor de mentira lo comparten las pruebas del motor y las del coordinador.
         .target(name: "EngineTestSupport", dependencies: ["Engine"], path: "Tests/EngineTestSupport"),
-        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "Lyrics"]),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "VideoEngine", "Lyrics"]),
+        .testTarget(name: "VideoEngineTests", dependencies: ["VideoEngine"]),
         .testTarget(name: "EngineTests", dependencies: ["Engine", "EngineTestSupport"]),
     ],
     swiftLanguageModes: [.v6]

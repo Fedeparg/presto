@@ -179,7 +179,11 @@ enum PreviewData {
     static let sidebarPins = pins.compactMap { card in card.route.map { SidebarPin(id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: $0) } }
 
     static func video(_ index: Int) -> MediaCard {
-        MediaCard(id: "video-\(index)", title: title(index), subtitle: artist(index), artwork: index == 3 ? nil : artwork(index + 7), shape: .wide, isExplicit: index % 5 == 2)
+        // El 4 no se puede ver, como los que están en la biblioteca y ya no en el catálogo; el 5 falla al abrirlo.
+        MediaCard(
+            id: "video-\(index)", title: title(index), subtitle: artist(index), artwork: index == 3 ? nil : artwork(index + 7), shape: .wide, isExplicit: index % 5 == 2,
+            playable: index == 4 ? nil : .video(VideoItem(id: index == 5 ? PreviewVideo.failingID : "video-\(index)", title: title(index), artist: artist(index)))
+        )
     }
 
     static func playlistCard(_ index: Int) -> MediaCard {

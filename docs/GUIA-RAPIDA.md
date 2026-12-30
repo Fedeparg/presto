@@ -39,6 +39,8 @@ El autotest y las capturas de UIPreview se ejecutan **en segundo plano**: la ven
 | Arranque, navegación y memoria de la app real | `Scripts/measure.sh "qué ha cambiado"` (añade una fila a [MEDICIONES.md](MEDICIONES.md)) |
 | Lo mismo sin apuntarlo | `PRESTO_MEASURE_DRY=1 Scripts/measure.sh` |
 | Clic → suena, pausa, memoria sonando | `Scripts/playback-check.sh` (reproduce 4 s la última canción del historial; exige el Mac silenciado) |
+| Un videoclip en la app real: avance, calidad y memoria (cuenta como un dispositivo sonando) | `Scripts/video-check.sh --con-mi-cuenta` |
+| La ventana de vídeo con un vídeo de mentira | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=video swift run -c release UIPreview` |
 | Clic → suena con la canción preparada | `Scripts/playback-check.sh --prepared` |
 | La letra real de la canción que suena (tipo y tiempos, no el texto) | `Scripts/playback-check.sh --lyrics` |
 | La edición contra la cuenta real (**escribe en la cuenta** y lo deshace; `--ensayo` solo lee) | `Scripts/edit-check.sh --contra-mi-cuenta` |
@@ -59,6 +61,7 @@ Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app det
 | `PRESTO_MEASURE=/ruta.json` | Recorre la app, mide y sale |
 | `PRESTO_PLAYBACK_CHECK=/ruta.json` | Reproduce la última canción del historial, mide y sale |
 | `PRESTO_PLAYBACK_LYRICS=only` | Con la anterior: pide la letra de las cinco últimas canciones del historial sin reproducir nada |
+| `PRESTO_VIDEO_CHECK=/ruta.json` | Abre un videoclip sin sonido, mide y sale; mejor con `Scripts/video-check.sh`. `PRESTO_VIDEO_ID` elige cuál |
 | `PRESTO_PROFILE=/ruta.txt` | Muestreador del hilo principal |
 | `PRESTO_ANIMATED_ARTWORK=0` | Apaga las carátulas animadas. Encendidas por defecto |
 | `PRESTO_MOTION_BRAKE=rate` | Cómo se paran las carátulas animadas al pasar a otra app: `rate` (frenan, por defecto), `fade` (fundido con la fija) o `cut` (en seco) |

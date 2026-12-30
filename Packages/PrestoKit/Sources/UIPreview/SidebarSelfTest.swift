@@ -165,8 +165,9 @@ enum SidebarSelfTest {
         SelfTest.shot("barra-cuenta-sin-nombre")
         source.changeAccount(SidebarAccount(name: "Laura Ejemplo"))
 
-        let video = videos.filter { $0.name.contains(", ") && $0.actions.isEmpty }
-        SelfTest.check("cada videoclip se lee de una vez y no dice ser un botón (\(video.count))", !video.isEmpty && video.allSatisfy { $0.role != "AXButton" })
+        let clips = videos.filter { $0.name.contains(", ") }
+        let buttons = clips.filter { $0.role == "AXButton" && $0.actions.count == 1 }
+        SelfTest.check("cada videoclip es un botón con «Reproducir», y el que no se puede ver no (\(buttons.count) de \(clips.count))", buttons.count > 1 && clips.count == buttons.count + 1)
 
         let cards = await page(Row.madeForYou).filter { !$0.actions.isEmpty && $0.name.contains(", ") }
         SelfTest.check("cada playlist es un botón con título, autor y «Reproducir» (\(cards.count))", cards.count == 7 && cards.allSatisfy { $0.role == "AXButton" && $0.actions.count == 1 })

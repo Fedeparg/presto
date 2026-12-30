@@ -87,6 +87,17 @@ struct LibraryMenuCommandTests {
         #expect(groups(.card(MediaCard(id: "500", title: "Faro", playable: .track(row))), on: .search).joined().contains(.goToAlbum(album)))
     }
 
+    /// Los vídeos van en su ventana: la cola aún no los mezcla con las canciones.
+    @Test func unVideoSeVePeroNoSePoneEnLaCola() {
+        var video = row
+        video.isVideo = true
+        let card = MediaCard(id: "v", title: "Faro", playable: .video(VideoItem(id: "v", title: "Faro", artist: "Ana")))
+        for target in [LibraryTarget.track(video, route: playlist), .card(card)] {
+            let commands = groups(target, on: playlist).joined()
+            #expect(commands.contains(.play) && !commands.contains(.playNext) && !commands.contains(.addToQueue))
+        }
+    }
+
     @Test func cadaOrdenLlamaALoSuyo() {
         let root = RootModel(source: source, initialRoute: playlist, isDebugPanelVisible: false)
         let song = LibraryTarget.track(row, route: playlist), disc = LibraryTarget.card(MediaCard(id: "70", title: "Disco", route: album))

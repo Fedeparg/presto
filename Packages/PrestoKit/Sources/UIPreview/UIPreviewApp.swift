@@ -27,10 +27,12 @@ struct UIPreviewApp: App {
                 search: PreviewSearch.shared,
                 showsDebugPanel: AppDelegate.snapshot?.showsDebugPanel ?? false
             )
+            .opensVideos(of: PreviewVideo.shared.model)
         }
         .defaultSize(width: 1326, height: 826)
         .commands { PrestoCommands() }
         DebugPanelScene()
+        VideoScene(video: PreviewVideo.shared.model)
     }
 }
 

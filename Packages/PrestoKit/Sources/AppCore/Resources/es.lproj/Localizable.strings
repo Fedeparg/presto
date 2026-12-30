@@ -50,6 +50,8 @@
 "error.notFound" = "Este contenido ya no está disponible.";
 "error.generic" = "Apple Music no ha respondido como se esperaba.";
 "error.playback" = "No se ha podido reproducir. Inténtalo de nuevo dentro de un momento.";
+"error.videoRestricted" = "Este vídeo no se puede ver con esta cuenta o en este país.";
+"error.deviceLimit" = "Apple Music ya suena en otros dispositivos con esta cuenta. Páralo allí, espera un momento y vuelve a intentarlo.";
 
 "edit.add" = "No se ha podido añadir a la biblioteca.";
 "edit.remove" = "No se ha podido eliminar de la biblioteca.";

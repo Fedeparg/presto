@@ -76,6 +76,8 @@ public indirect enum Playable: Hashable, Sendable {
     case station(id: String, isLive: Bool)
     /// Varias canciones seguidas, empezando por la primera.
     case tracks([TrackRow])
+    /// Se abre en su ventana.
+    case video(VideoItem)
 }
 
 /// Tarjeta con carátula: álbum, playlist, artista, emisora…
@@ -155,8 +157,10 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     /// Su álbum y sus artistas, si llegaron con ella. Lo que falte lo sabe `PageSource.links`.
     public var albumRoute: Route?
     public var artists: [ArtistLink]
+    /// Es un videoclip: reproducirlo abre la ventana de vídeo, y no entra en la cola.
+    public var isVideo: Bool
 
-    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = []) {
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false) {
         self.id = id
         self.number = number
         self.title = title
@@ -168,6 +172,7 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.isPlayable = isPlayable
         self.albumRoute = albumRoute
         self.artists = artists
+        self.isVideo = isVideo
     }
 }
 

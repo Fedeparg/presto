@@ -158,6 +158,16 @@ enum L10n: String, CaseIterable {
     case searchNoResults = "search.noResults"
     case searchNoResultsHint = "search.noResultsHint"
 
+    /// Nombre de la ventana de vídeo.
+    case video = "video.window"
+    case videoBack = "video.back"
+    case videoForward = "video.forward"
+    case videoStaysOnTop = "video.staysOnTop"
+    case videoFullScreen = "video.fullScreen"
+    case videoExitFullScreen = "video.exitFullScreen"
+    case videoFailed = "video.failed"
+    case openInMusic = "video.openInMusic"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

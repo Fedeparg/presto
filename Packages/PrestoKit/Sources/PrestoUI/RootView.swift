@@ -158,6 +158,7 @@ private struct HistoryToolbar: ToolbarContent {
 public struct PrestoCommands: Commands {
     @FocusedValue(RootModel.self) private var root
     @Environment(\.openWindow) private var openWindow
+    @FocusedValue(VideoPlayerModel.self) private var video
 
     public init() {}
 
@@ -180,10 +181,14 @@ public struct PrestoCommands: Commands {
             SectionMenu(root: root)
         }
         CommandMenu(L10n.controlsMenu.text) {
-            PlayerMenu(player: root?.player)
-            VolumeExtremesMenu(player: root?.player)
-            Divider()
-            PlaybackMenu(player: root?.player)
+            if let video {
+                VideoMenu(video: video)
+            } else {
+                PlayerMenu(player: root?.player)
+                VolumeExtremesMenu(player: root?.player)
+                Divider()
+                PlaybackMenu(player: root?.player)
+            }
         }
         CommandMenu(L10n.songMenu.text) { SongMenu(root: root) }
         // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.

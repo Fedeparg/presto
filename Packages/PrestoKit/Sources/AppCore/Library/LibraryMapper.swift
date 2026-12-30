@@ -38,7 +38,8 @@ enum LibraryMapper {
     static func track(_ song: LibrarySong, showsArtwork: Bool, showsNumber: Bool) -> TrackRow {
         TrackRow(
             id: song.id, number: showsNumber ? song.trackNumber : nil, title: song.title, artist: song.artist, album: song.album,
-            durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.isExplicit, isPlayable: song.isPlayable
+            durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.isExplicit, isPlayable: song.isPlayable,
+            isVideo: song.playParameters?.kind == "musicVideo"
         )
     }
 

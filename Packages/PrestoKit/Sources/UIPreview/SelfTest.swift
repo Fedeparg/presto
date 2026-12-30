@@ -96,6 +96,10 @@ enum SelfTest {
             if isActive { await SidebarSelfTest.front(source: source) }
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "video" {
+            await VideoSelfTest.run(source: source, isActive: isActive)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
             await PlayerSelfTest.narrowWindows()
@@ -215,6 +219,7 @@ enum SelfTest {
         await PagesSelfTest.run(source: source)
         await SearchSelfTest.run(source: source)
         await LyricsSelfTest.run()
+        await VideoSelfTest.run(source: source, isActive: isActive)
         await MotionSelfTest.run()
 
         // Navegar mucho no debe hacer crecer la memoria: si crece, alguna página no se libera.

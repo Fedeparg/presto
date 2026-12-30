@@ -212,8 +212,12 @@ final class SidebarServer: Sendable {
         #expect(cards.map(\.title) == ["Uno", "Dos"])
         #expect(cards.allSatisfy { $0.shape == .wide && $0.subtitle == "Artista Inventado" })
         #expect(cards.map { $0.artwork?.urlTemplate.contains("apaisada") } == [true, false])
-        // Aún no se pueden reproducir: que no lo parezca.
-        #expect(cards.allSatisfy { $0.route == nil && $0.playable == nil })
+        // No tienen página: pulsarlos abre la ventana de vídeo, con el número de catálogo si se sabe.
+        #expect(cards.allSatisfy { $0.route == nil })
+        #expect(cards.map(\.playable) == [
+            .video(VideoItem(id: "i.1", catalogID: "9", title: "Uno", artist: "Artista Inventado")),
+            .video(VideoItem(id: "i.2", title: "Dos", artist: "Artista Inventado")),
+        ])
     }
 
     @Test func anEmptyLibraryIsAnEmptyGrid() throws {

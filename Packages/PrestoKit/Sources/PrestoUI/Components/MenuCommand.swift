@@ -63,7 +63,8 @@ enum MenuCommand: Hashable {
     ///   - library: `nil` si la biblioteca no se puede editar.
     static func groups(for target: LibraryTarget, on page: Route, links: MusicLinks, library: LibraryMenuState?) -> [[MenuCommand]] {
         var play: [MenuCommand] = [], edit: [MenuCommand] = [], go: [MenuCommand] = [], share: [MenuCommand] = [], remove: [MenuCommand] = []
-        if target.isPlayable { play = [.play, .playNext, .addToQueue] }
+        // La cola aún no mezcla canciones y vídeos: solo se pueden ver.
+        if target.isPlayable { play = target.isVideo ? [.play] : [.play, .playNext, .addToQueue] }
         if let library {
             if library.membership == .canAdd { edit.append(.addToLibrary) }
             if let playlists = library.playlists { edit.append(.addToPlaylist(playlists)) }
@@ -103,6 +104,13 @@ extension LibraryTarget {
     var isPlayable: Bool {
         if let track { return track.isPlayable }
         if case .card(let card) = self { return card.isPlayable }
+        return false
+    }
+
+    /// Un videoclip, en una lista o en su tarjeta.
+    var isVideo: Bool {
+        if let track { return track.isVideo }
+        if case .card(let card) = self, case .video = card.playable { return true }
         return false
     }
 

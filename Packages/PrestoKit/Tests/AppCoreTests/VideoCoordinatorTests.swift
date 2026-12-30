@@ -1,0 +1,267 @@
+import AppKit
+import MusicAPI
+import PrestoUI
+import Store
+import Testing
+import VideoEngine
+
+@testable import AppCore
+@testable import Engine
+@testable import EngineTestSupport
+
+/// Motor de vídeo de mentira: apunta lo que se le pide y cuenta lo que la prueba le diga.
+@MainActor
+private final class FakeVideo: VideoPlaying {
+    let view = NSView()
+    var onChange: ((VideoStatus) -> Void)?
+    private(set) var log: [String] = []
+
+    func load(id: String, session: VideoSession, volume: Double) { log.append("load \(id) \(session.storefront) \(session.userToken) \(volume)") }
+    func play() { log.append("play") }
+    func pause() { log.append("pause") }
+    func seek(to seconds: Double) { log.append("seek \(seconds)") }
+    func setVolume(_ volume: Double) { log.append("volume \(volume)") }
+    func close() { log.append("close") }
+    func say(_ phase: VideoStatus.Phase, at position: Double = 0) { onChange?(VideoStatus(phase: phase, position: position, duration: 200)) }
+    var loads: [String] { log.filter { $0.hasPrefix("load") } }
+}
+
+@MainActor
+@Suite("Abrir vídeos y repartir el sonido con la música")
+struct VideoCoordinatorTests {
+    private final class Box {
+        var engines: [FakeVideo] = []
+        var urls: [URL] = []
+        var refreshes: [Bool] = []
+        var sessionError: (any Error)?
+    }
+
+    private let box = Box()
+    private let store = LocalStore.inMemory()
+    private let server: StubServer
+    private let player: PlayerCoordinator
+    private let videos: VideoCoordinator
+    private let song = TrackRow(id: "77", title: "Canción", artist: "Alguien", durationMs: 180_000)
+
+    init() {
+        server = StubServer { url, _ in
+            switch url.path {
+            case "/v1/me/storefront": .json(["data": [["id": "es", "type": "storefronts", "attributes": ["defaultLanguageTag": "es-ES", "supportedLanguageTags": ["es-ES"]]]]])
+            case "/v1/me/library/music-videos/i.1/catalog": .json(["data": [["id": "100", "type": "music-videos", "attributes": ["name": "Vídeo"]]]])
+            case "/v1/me/library/music-videos/i.404/catalog": .init(status: 404)
+            case "/v1/catalog/es/music-videos" where url.query()?.contains("200") == true: .json(["data": [["id": "201", "type": "music-videos", "attributes": ["name": "Vídeo"]]]])
+            default: .init()
+            }
+        }
+        let box = box, backend = FakeBackend()
+        player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: backend) }
+        videos = VideoCoordinator(
+            player: player, access: makeAccess(server, store: store), state: store.state,
+            session: { forced in
+                box.refreshes.append(forced)
+                if let error = box.sessionError { throw error }
+                return VideoSession(developerToken: "app", userToken: forced ? "nuevo" : "user", storefront: "es")
+            },
+            makeEngine: {
+                box.engines.append(FakeVideo())
+                return box.engines.last!
+            },
+            openURL: { box.urls.append($0) }
+        )
+    }
+
+    private var model: VideoPlayerModel { videos.video }
+
+    private func wait(_ what: Comment, until condition: () -> Bool) async {
+        let limit = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(condition(), what)
+    }
+
+    private func open(_ item: VideoItem = VideoItem(id: "42", title: "Vídeo")) async -> FakeVideo {
+        videos.open(item)
+        let engine = box.engines.last!
+        let before = engine.loads.count
+        await wait("se carga") { engine.loads.count > before }
+        return engine
+    }
+
+    private func isFailed(_ key: String) -> Bool { model.phase == .failed(message: Strings.text(key)) }
+
+    @Test("El motor nace con el primer vídeo y se suelta al cerrar la ventana")
+    func lifetime() async {
+        #expect(!videos.isOpen && box.engines.isEmpty)
+        let engine = await open()
+        #expect(videos.isOpen && model.surface === engine.view && model.phase == .loading)
+        #expect(engine.loads == ["load 42 es user 1.0"])
+        engine.say(.playing, at: 3)
+        #expect(model.phase == .playing && model.position >= 3)
+
+        // Otro vídeo usa el mismo motor.
+        _ = await open(VideoItem(id: "43", title: "Otro"))
+        #expect(box.engines.count == 1 && engine.loads.count == 2)
+
+        model.actions.close()
+        #expect(!videos.isOpen && engine.log.last == "close" && model.surface == nil && model.item == nil)
+        _ = await open()
+        #expect(box.engines.count == 2)
+    }
+
+    @Test("Cerrar mientras se carga no deja nada detrás")
+    func closingWhileLoading() async {
+        videos.open(VideoItem(id: "i.1", title: "Vídeo"))
+        let engine = box.engines[0]
+        model.actions.close()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(engine.loads.isEmpty && !videos.isOpen)
+    }
+
+    @Test("Abrir un vídeo calla la música, y no la reanuda al cerrar")
+    func silencesMusic() async {
+        player.play(song, in: nil, routeName: "test")
+        await wait("suena la canción") { player.engineStatus == .playing }
+        _ = await open()
+        #expect(player.bar.nowPlaying?.isPlaying == false)
+        await wait("el motor de música se para") { player.engineStatus == .paused }
+        model.actions.close()
+        #expect(player.bar.nowPlaying?.isPlaying == false)
+    }
+
+    @Test("Si la música vuelve a sonar, el vídeo se pausa; y al darle al vídeo, calla la música")
+    func takesTurns() async {
+        player.play(song, in: nil, routeName: "test")
+        let engine = await open()
+        engine.say(.playing, at: 10)
+        player.bar.actions.togglePlayPause?()
+        await wait("el vídeo se pausa") { model.phase == .paused }
+        #expect(engine.log.last == "pause")
+        #expect(player.bar.nowPlaying?.isPlaying == true)
+
+        model.togglePlayPause()
+        #expect(engine.log.last == "play")
+        #expect(player.bar.nowPlaying?.isPlaying == false)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(model.phase == .playing)
+    }
+
+    @Test("Pausar un vídeo que aún se carga lo deja parado cuando empieza")
+    func pausedWhileLoading() async {
+        let engine = await open()
+        model.togglePlayPause()
+        engine.say(.loading)
+        #expect(model.phase == .paused)
+        engine.say(.playing)
+        #expect(model.phase == .paused && engine.log.last == "pause")
+    }
+
+    @Test("El número de catálogo: el que ya se sabe, el de las playlists o el que diga Apple", arguments: [
+        (VideoItem(id: "i.9", catalogID: "5", title: ""), "5"), (VideoItem(id: "a.6", title: ""), "6"), (VideoItem(id: "7", title: ""), "7"), (VideoItem(id: "i.1", title: ""), "100"),
+    ])
+    func resolvesTheCatalogID(item: VideoItem, id: String) async {
+        let engine = await open(item)
+        #expect(engine.loads == ["load \(id) es user 1.0"])
+        #expect(server.received.contains { $0.path.contains("music-videos") } == (item.id == "i.1"))
+    }
+
+    @Test("Un vídeo que ya no está en el catálogo lo dice")
+    func notInTheCatalog() async {
+        videos.open(VideoItem(id: "i.404", title: "Vídeo"))
+        await wait("lo dice") { isFailed("error.notFound") }
+        #expect(box.engines[0].loads.isEmpty)
+    }
+
+    @Test("Si en esta tienda tiene otro número, se prueba con él una vez")
+    func equivalent() async {
+        let engine = await open(VideoItem(id: "200", title: "Vídeo"))
+        engine.say(.failed(.needsEquivalent))
+        await wait("prueba el otro") { engine.loads.count == 2 }
+        #expect(engine.loads.last == "load 201 es user 1.0" && model.phase == .loading)
+        engine.say(.failed(.notFound))
+        #expect(isFailed("error.notFound"))
+    }
+
+    @Test("Con el token caducado se pide otro una vez")
+    func freshTokens() async {
+        let engine = await open()
+        engine.say(.failed(.unauthorized))
+        await wait("prueba con otro") { engine.loads.count == 2 }
+        #expect(engine.loads.last == "load 42 es nuevo 1.0" && box.refreshes == [false, true])
+        engine.say(.failed(.unauthorized))
+        #expect(isFailed("error.access"))
+    }
+
+    @Test("Cada fallo con su frase, y Reintentar vuelve a empezar")
+    func failures() async {
+        let engine = await open()
+        engine.say(.failed(.deviceLimit))
+        #expect(isFailed("error.deviceLimit"))
+        model.actions.retry()
+        #expect(model.phase == .loading)
+        await wait("lo pide otra vez") { engine.loads.count == 2 }
+        #expect(VideoErrorText.key(for: VideoError.restricted) == "error.videoRestricted")
+        #expect(VideoErrorText.key(for: VideoError.timeout) == "error.generic")
+        #expect(VideoErrorText.key(for: URLError(.notConnectedToInternet)) == "error.offline")
+        for key in ["error.deviceLimit", "error.videoRestricted"] { #expect(Strings.text(key) != key) }
+    }
+
+    @Test("Sin permiso no se abre nada, y se dice")
+    func noSession() async {
+        box.sessionError = MusicAccessDenied()
+        videos.open(VideoItem(id: "42", title: "Vídeo"))
+        await wait("lo dice") { isFailed("error.access") }
+    }
+
+    @Test("«Abrir en Música» lleva a ese vídeo en la tienda de la cuenta y pausa el de aquí")
+    func openInMusic() async {
+        let engine = await open(VideoItem(id: "i.1", title: "Vídeo"))
+        engine.say(.playing)
+        model.actions.openInMusic()
+        #expect(box.urls.map(\.absoluteString) == ["music://music.apple.com/es/music-video/100"])
+        #expect(model.phase == .paused)
+    }
+
+    @Test("El volumen es el de la app, y se recuerda")
+    func volume() async {
+        let engine = await open()
+        #expect(engine.loads == ["load 42 es user 1.0"])
+        model.actions.setVolume(0.25)
+        #expect(player.bar.volume == 0.25, "la barra enseña el mismo")
+        videos.open(VideoItem(id: "43", title: "Otro"))
+        await wait("el siguiente empieza con él") { engine.loads.last == "load 43 es user 0.25" }
+        model.actions.setVolume(0.75)
+        #expect(engine.log.last == "volume 0.75")
+        #expect(player.bar.volume == 0.75)
+        await wait("se recuerda") { store.state.value(for: .playerVolume) == 0.75 }
+    }
+
+    @Test("Un vídeo de una lista abre la ventana y no entra en la cola")
+    func rows() async {
+        let source = LivePageSource(access: makeAccess(server, store: store), cache: store.responses, library: makeLibrary(store, access: makeAccess(server, store: store)))
+        source.player = player
+        source.videos = videos
+        let row = TrackRow(id: "42", title: "Vídeo", artist: "Alguien", isVideo: true)
+        #expect(PlayableMapper.track(row) == nil)
+        #expect(PlayableMapper.tracks(in: .tracks(title: "", [song, row])).map(\.id) == ["77"])
+        source.play(row, in: .librarySongs)
+        #expect(model.item?.id == "42" && player.bar.nowPlaying == nil)
+        model.actions.close()
+
+        source.play(TrackRow(id: "42", title: "", artist: "", isPlayable: false, isVideo: true), in: .librarySongs)
+        #expect(!videos.isOpen)
+        source.play(MediaCard(id: "c", title: "", playable: .video(VideoItem(id: "43", title: "Tarjeta"))))
+        #expect(model.item?.title == "Tarjeta")
+        model.actions.close()
+    }
+
+    @Test("Solo se pueden abrir los videoclips, no los vídeos que suben los artistas")
+    func cards() throws {
+        func card(_ type: String, playParams: Bool = true) throws -> MediaCard? {
+            var attributes: [String: Any] = ["name": "Vídeo", "artistName": "Alguien"]
+            if playParams { attributes["playParams"] = ["id": "8", "kind": "musicVideo"] }
+            return DisplayMapper.card(try Sample.decode(Resource.self, ["id": "8", "type": type, "attributes": attributes] as [String: Any]))
+        }
+        #expect(try card("music-videos")?.playable == .video(VideoItem(id: "8", catalogID: "8", title: "Vídeo", artist: "Alguien")))
+        #expect(try card("music-videos", playParams: false)?.playable == nil)
+        #expect(try card("uploaded-videos")?.playable == nil)
+    }
+}
