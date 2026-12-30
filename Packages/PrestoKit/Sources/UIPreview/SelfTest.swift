@@ -42,6 +42,10 @@ enum SelfTest {
             await navigationBenchmark()
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "memory" {
+            await memoryRounds()
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics" {
             await LyricsSelfTest.run()
             finish()
@@ -338,6 +342,28 @@ enum SelfTest {
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseUp || type == .mouseMoved ? 0 : 1
         ) else { return }
         NSApp.postEvent(event, atStart: false)
+    }
+
+    /// Varias tandas de navegación rápida, con y sin animaciones. Si cada tanda suma, algo no se
+    /// libera; si solo suma la primera, es memoria que el sistema se guarda.
+    private static func memoryRounds() async {
+        for animated in [false, true] {
+            UIAutomation.disablesAnimations = !animated
+            print(animated ? "Con animaciones:" : "Sin animaciones:")
+            for round in 0...4 {
+                if round > 0 {
+                    for _ in 0..<20 {
+                        for row in [1, 7, 8] {
+                            openSection(row: row)
+                            await pause(120)
+                        }
+                    }
+                    await pause(1000)
+                }
+                print("  tras \(round * 60) cambios: \(Int(MemoryProbe.footprintMB())) MB")
+            }
+        }
+        UIAutomation.disablesAnimations = false
     }
 
     static func click(x: CGFloat, y: CGFloat, count: Int = 1) {
