@@ -27,9 +27,11 @@ struct MediaCardView: View {
                         Text(verbatim: subtitle).foregroundStyle(.secondary)
                     }
                 }
-                .font(.system(size: 12))
+                .font(.callout)
                 .lineLimit(1)
-                .frame(width: side, height: Self.textHeight, alignment: card.shape == .circle ? .top : .topLeading)
+                .frame(width: side, alignment: card.shape == .circle ? .top : .topLeading)
+                // Si el sistema agranda el texto, la tarjeta crece en vez de cortarlo.
+                .frame(minHeight: Self.textHeight, alignment: .top)
             }
             .contentShape(Rectangle())
         }
@@ -126,7 +128,8 @@ private struct CardLink<Label: View>: View {
                 .buttonStyle(CardButtonStyle())
                 .onHover { root.prefetcher.hover(route, isInside: $0) }
         } else {
-            label
+            // Sin nada que hacer al pulsarla, pero se lee de una vez, como las demás.
+            label.accessibilityElement(children: .combine)
         }
     }
 }
@@ -138,7 +141,8 @@ private struct CardButtonStyle: ButtonStyle {
     }
 }
 
-/// Botón de reproducir sobre la carátula, solo con el ratón encima. Va por fuera del
+/// Botón de reproducir sobre la carátula, con el ratón encima o con el foco del teclado en la tarjeta: el
+/// tabulador pasa de la tarjeta al botón. VoiceOver lo tiene como una acción de la tarjeta. Va por fuera del
 /// enlace de la tarjeta para que pulsarlo no la abra.
 private struct CardPlayButton: ViewModifier {
     let card: MediaCard
@@ -150,12 +154,13 @@ private struct CardPlayButton: ViewModifier {
 
     @Environment(RootModel.self) private var root
     @State private var isHovering = false
+    @FocusState private var isFocused: Bool
 
     func body(content: Content) -> some View {
         if card.isPlayable {
             content
                 .overlay(alignment: .topLeading) {
-                    if isHovering || UIAutomation.simulatesHover {
+                    if isHovering || isFocused || UIAutomation.simulatesHover {
                         Button { root.source.play(card) } label: {
                             Image(systemName: "play.fill")
                                 .font(.system(size: 13))
@@ -165,11 +170,12 @@ private struct CardPlayButton: ViewModifier {
                                 .contentShape(.circle)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(L10n.play.text)
+                        .accessibilityHidden(true)
                         .padding(.leading, Self.margin)
                         .padding(.top, artworkSize.height - Self.side - Self.margin)
                     }
                 }
+                .focused($isFocused)
                 .onHover { isHovering = $0 }
                 .accessibilityAction(named: Text(verbatim: L10n.play.text)) { root.source.play(card) }
         } else {
