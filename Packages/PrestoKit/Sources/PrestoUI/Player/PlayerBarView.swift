@@ -382,7 +382,7 @@ struct PlaybackSlider: View {
             } onEditingChanged: {
                 seek(scrub.editingChanged($0, in: player.nowPlaying?.id))
             }
-            .playbackPositionAccessibility(player: player, clock: clock, at: max(context.date, clock.date), dragged: dragged)
+            .playbackPositionAccessibility(clock: clock, at: max(context.date, clock.date), dragged: dragged, step: player.step)
         }
         .focused($isFocused)
         .labelsHidden()
@@ -398,17 +398,18 @@ struct PlaybackSlider: View {
 }
 
 extension View {
-    /// Lo que VoiceOver dice y hace con la posición de la canción: igual en la barra, en el minirreproductor y
-    /// en la letra a pantalla completa. Va en el deslizador, dentro de su `TimelineView`: así se oye el mismo
+    /// Lo que VoiceOver dice y hace con la posición de la canción o del vídeo: igual en la barra, en el
+    /// minirreproductor, en la letra a pantalla completa y en la ventana de vídeo. Va en el deslizador, dentro de su `TimelineView`: así se oye el mismo
     /// segundo que se ve. El nombre no va aquí: el de la barra ya sale del texto del propio deslizador, y con dos
     /// se oiría repetido.
-    func playbackPositionAccessibility(player: PlayerBarModel, clock: PlaybackClock, at date: Date, dragged: Double?) -> some View {
+    /// - Parameter step: avanza, o retrocede si es negativo, tantos pasos de `PlaybackClock.stepLength`.
+    func playbackPositionAccessibility(clock: PlaybackClock, at date: Date, dragged: Double?, step: @escaping (Double) -> Void) -> some View {
         accessibilityValue(clock.spokenPosition(at: date, fraction: dragged))
             // El paso del sistema es una décima parte de la canción.
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: player.step(by: 1)
-                case .decrement: player.step(by: -1)
+                case .increment: step(1)
+                case .decrement: step(-1)
                 @unknown default: break
                 }
             }

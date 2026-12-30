@@ -88,8 +88,7 @@ private struct VideoTimeline: View {
                 .labelsHidden()
                 .disabled(!video.canSeek)
                 .accessibilityLabel(L10n.playbackPosition.text)
-                .accessibilityValue(labels?.elapsed ?? "")
-                .accessibilityAdjustableAction { video.skip($0 == .increment ? VideoPlayerModel.skipSeconds : -VideoPlayerModel.skipSeconds) }
+                .playbackPositionAccessibility(clock: clock, at: now, dragged: dragged, step: video.step)
                 Text(verbatim: labels?.remaining ?? "").accessibilityHidden(true)
             }
             .prestoFont(.callout.monospacedDigit())

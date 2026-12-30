@@ -221,7 +221,7 @@ final class Mounted {
 
     /// Las tres posiciones que hay se tienen que oír y ajustar igual.
     @MainActor struct PlaybackPositionAccessibilityTests {
-        enum Place: CaseIterable { case bar, mini, fullScreen }
+        enum Place: CaseIterable { case bar, mini, fullScreen, video }
 
         @Test(arguments: Place.allCases) func isSpokenAndAdjustedTheSameEverywhere(place: Place) async throws {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
@@ -229,10 +229,15 @@ final class Mounted {
             let root = RootModel(source: EmptySource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
             let defaults = UserDefaults.temporary()
             defaults.set(true, forKey: MiniPlayerSettings.hidesArtworkKey)
+            let video = VideoPlayerModel()
+            video.present(VideoItem(id: "v", title: "Uno", artist: "Alguien"), volume: 1)
+            video.update(phase: .paused, position: 60, duration: 200)
+            var position: Double? { place == .video ? video.position : player.nowPlaying?.position }
             let view = switch place {
             case .bar: AnyView(PlayerBarView(player: player, root: root))
             case .mini: AnyView(MiniPlayerView(model: MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })))
             case .fullScreen: AnyView(LyricsFullScreen(player: player, root: root))
+            case .video: AnyView(VideoControls(video: video, isScrubbing: .constant(false)))
             }
             let mounted = Mounted(view.environment(root).defaultAppStorage(defaults), size: CGSize(width: 1000, height: 700), isAccessible: true)
             defer { mounted.close() }
@@ -240,9 +245,9 @@ final class Mounted {
             #expect(await mounted.until { slider() != nil })
             #expect(slider()?.value == L10n.positionOf.text("1:00", "3:20"))
             try #require(slider()).perform("accessibilityPerformIncrement")
-            #expect(player.nowPlaying?.position == 65, "de cinco en cinco segundos")
+            #expect(position == 65, "de cinco en cinco segundos")
             try #require(slider()).perform("accessibilityPerformDecrement")
-            #expect(player.nowPlaying?.position == 60)
+            #expect(position == 60)
         }
     }
 }

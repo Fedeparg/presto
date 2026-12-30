@@ -148,7 +148,7 @@ struct MiniPlayerProgress: View {
                 .labelsHidden()
                 .focused(focus, equals: .progress)
                 .accessibilityLabel(L10n.playbackPosition.text)
-                .playbackPositionAccessibility(player: player, clock: clock, at: date, dragged: dragged)
+                .playbackPositionAccessibility(clock: clock, at: date, dragged: dragged, step: player.step)
                 if showsTimes {
                     HStack {
                         Text(verbatim: labels?.elapsed ?? " ")

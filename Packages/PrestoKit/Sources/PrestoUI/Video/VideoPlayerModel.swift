@@ -139,6 +139,11 @@ public final class VideoPlayerModel {
 
     func skip(_ seconds: Double) { seek(toSeconds: position + seconds) }
 
+    /// Con VoiceOver: los mismos pasos que en las canciones.
+    func step(by steps: Double) {
+        if let length = clock.stepLength { skip(steps * length) }
+    }
+
     func setVolume(_ value: Double) {
         let value = min(max(value, 0), 1)
         guard value != volume else { return }

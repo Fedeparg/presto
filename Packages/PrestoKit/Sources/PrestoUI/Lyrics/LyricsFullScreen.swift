@@ -153,7 +153,7 @@ private struct FullScreenProgress: View {
                     seek(to: scrub.editingChanged($0, in: player.nowPlaying?.id))
                 }
                 .accessibilityLabel(L10n.playbackPosition.text)
-                .playbackPositionAccessibility(player: player, clock: clock, at: date, dragged: dragged)
+                .playbackPositionAccessibility(clock: clock, at: date, dragged: dragged, step: player.step)
             }
             .controlSize(.mini)
             .tint(.white)
