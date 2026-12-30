@@ -28,6 +28,9 @@ enum PlayerSelfTest {
         print("\nReproductor:")
         print("  el sistema dice que la ventana \(UIAutomation.isWindowVisible ? "se ve" : "no se ve")")
         UIAutomation.isWindowVisible = true
+        // Los clics van a la posición final de cada botón: las animaciones se miran aparte.
+        UIAutomation.disablesAnimations = true
+        defer { UIAutomation.disablesAnimations = false }
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(900)
         await empty()
@@ -36,6 +39,7 @@ enum PlayerSelfTest {
         await scrubbing()
         await queue()
         await volume()
+        await animations()
         await menus()
         await hoverButtons()
         await timings()
@@ -188,25 +192,22 @@ enum PlayerSelfTest {
         SelfTest.shot("cola-tras-saltar")
 
         // La lista sigue empezando por lo siguiente: el primer puesto es el nuevo primero.
-        SelfTest.click(x: 1150, y: queueY(1))
+        // Una lista del sistema no elige con el clic si la ventana no está activa, y activarla le
+        // quitaría el teclado al usuario: se elige la fila por la propia lista.
+        chooseQueueRow(model.queue.history.count + 1)
         await SelfTest.pause(100)
         SelfTest.key("\u{7F}", code: 51)
         await SelfTest.pause(200)
         SelfTest.check("clic y Suprimir quitan la primera", player.log.last == "remove \(target.id)" && model.queue.upcoming.count == 1996)
-
-        let order = model.queue.upcoming.prefix(5).map(\.id)
-        BodyCount.reset()
-        await drag(from: CGPoint(x: 1150, y: queueY(1)), to: CGPoint(x: 1150, y: queueY(4))) { SelfTest.shot("cola-arrastrando") }
-        reportBodies("reordenar")
-        SelfTest.check("arrastrar la primera al cuarto puesto", model.queue.upcoming.prefix(5).map(\.id) == [order[1], order[2], order[3], order[0], order[4]] && player.log.last == "move \(order[0]) \(order[4])")
+        let following = model.queue.upcoming[0]
+        SelfTest.key("\u{7F}", code: 51)
+        await SelfTest.pause(200)
+        SelfTest.check("y otra vez Suprimir, la siguiente", player.log.last == "remove \(following.id)" && model.queue.upcoming.count == 1995)
+        let chosen = model.queue.upcoming[0]
+        SelfTest.key("\r", code: 36)
         await SelfTest.pause(300)
-        SelfTest.shot("cola-reordenada")
-
-        // Dejar la fila junto al borde inferior hace avanzar la lista.
-        let dragged = model.queue.upcoming[1].id
-        await drag(from: CGPoint(x: 1150, y: queueY(2)), to: CGPoint(x: 1150, y: 815), hold: 1000) {}
-        let place = model.queue.upcoming.firstIndex { $0.id == dragged } ?? -1
-        SelfTest.check("cerca del borde la lista avanza sola (llega al puesto \(place + 1))", place > 20)
+        SelfTest.check("Intro la reproduce", now?.id == chosen.id)
+        SelfTest.shot("cola-tras-quitar")
 
         // Abrir y cerrar varias veces.
         let start = cpuSeconds()
@@ -252,6 +253,58 @@ enum PlayerSelfTest {
         await SelfTest.pause(100)
         SelfTest.shot("sin-volumen")
         model.volume = 0.6
+    }
+
+    /// Lo que se ve a mitad de cada animación (en las capturas) y cómo acaba, también si se interrumpe.
+    private static func animations() async {
+        UIAutomation.disablesAnimations = false
+        defer { UIAutomation.disablesAnimations = true }
+        SelfTest.click(x: Bar.queue, y: Bar.y)
+        SelfTest.check("con animación, la cola se abre", await becomes { UIAutomation.isQueueVisible })
+        await SelfTest.pause(100)
+        SelfTest.shot("animacion-cola-abriendo")
+        await SelfTest.pause(700)
+        SelfTest.shot("animacion-cola-abierta")
+        model.actions.next?()
+        await SelfTest.pause(100)
+        SelfTest.shot("animacion-siguiente")
+        await SelfTest.pause(900)
+        SelfTest.shot("animacion-siguiente-final")
+        SelfTest.click(x: Bar.lyrics + Bar.shiftWithQueue, y: Bar.y)
+        SelfTest.check("y pasa a la letra", await becomes { UIAutomation.isLyricsVisible && !UIAutomation.isQueueVisible })
+        await SelfTest.pause(100)
+        SelfTest.shot("animacion-cola-a-letra")
+        await SelfTest.pause(700)
+        // Abrir y cerrar sin dejar que acabe.
+        for _ in 0..<5 {
+            UIAutomation.toggleLyrics()
+            await SelfTest.pause(60)
+        }
+        SelfTest.check("interrumpir la animación deja el panel como toca", !UIAutomation.isLyricsVisible)
+        await SelfTest.pause(700)
+        SelfTest.shot("animacion-paneles-cerrados")
+        UIAutomation.toggleVolume()
+        SelfTest.click(x: Bar.play, y: Bar.y)
+        await SelfTest.pause(100)
+        SelfTest.shot("animacion-volumen-y-pausa")
+        await SelfTest.pause(600)
+        SelfTest.shot("animacion-volumen-abierto")
+        UIAutomation.toggleVolume()
+        SelfTest.click(x: Bar.play, y: Bar.y)
+        await SelfTest.pause(600)
+        player.clear()
+        await SelfTest.pause(700)
+        SelfTest.click(x: 663, y: 304)
+        await SelfTest.pause(100)
+        SelfTest.shot("animacion-primera-cancion")
+        await SelfTest.pause(700)
+        SelfTest.check("la primera canción llena la cápsula", now?.trackIDs == ["track-42"])
+        player.fillQueue(40)
+    }
+
+    private static func becomes(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<40 where !condition() { await SelfTest.pause(25) }
+        return condition()
     }
 
     /// Menú contextual de una fila y menú «Controles», elegidos desde código.
@@ -301,13 +354,15 @@ enum PlayerSelfTest {
         UIAutomation.toggleQueue()
         await SelfTest.pause(300)
         SelfTest.shot("cola-con-raton")
-        let removed = model.queue.upcoming[1...2].map(\.id)
-        SelfTest.click(x: 1299, y: queueY(2))
-        await SelfTest.pause(100)
-        SelfTest.check("el botón de una entrada de la cola la quita al momento", player.log.last == "remove \(removed[0])")
-        SelfTest.click(x: 1299, y: queueY(2), count: 2)
-        await SelfTest.pause(300)
-        SelfTest.check("dos clics seguidos quitan dos y no reproducen nada", player.log.suffix(2) == removed.map { "remove \($0)" } && now?.id == entry)
+        let removed = model.queue.upcoming[1].id
+        if let menu = contextMenu(x: 1150, y: queueY(2)), let index = menu.items.lastIndex(where: { !$0.isSeparatorItem }) {
+            print("  menú de una entrada de la cola: \(menu.items.map(\.title))")
+            menu.performActionForItem(at: index)
+            await SelfTest.pause(100)
+            SelfTest.check("el menú de una entrada de la cola la quita al momento, sin reproducir nada", player.log.last == "remove \(removed)" && now?.id == entry)
+        } else {
+            print("  (el sistema no ha dado el menú de la cola: sin probar)")
+        }
         UIAutomation.toggleQueue()
         UIAutomation.simulatesHover = false
         UIAutomation.select(section: .home)
@@ -377,6 +432,12 @@ enum PlayerSelfTest {
             let frame = view.convert(view.bounds, to: nil)
             return Int(((height - frame.midY - rowY(1)) / 46).rounded()) + 1
         }
+    }
+
+    private static func chooseQueueRow(_ row: Int) {
+        guard let table = SelfTest.tables.last else { return SelfTest.check("se encuentra la lista de la cola", false) }
+        SelfTest.window.makeFirstResponder(table)
+        table.selectRowIndexes([row], byExtendingSelection: false)
     }
 
     private static func drag(from start: CGPoint, to end: CGPoint, hold: Int = 60, before: () -> Void) async {

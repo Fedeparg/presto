@@ -290,10 +290,15 @@ enum SelfTest {
         check("el scroll avanza", pageOffset > 17_000)
     }
 
+    /// Listas del sistema a la vista, de izquierda a derecha: la barra lateral es la primera y la cola, la última.
+    static var tables: [NSTableView] {
+        func tables(in view: NSView) -> [NSTableView] { (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables) }
+        return tables(in: window.contentView!).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
+
     /// Elige una fila de la barra lateral a través de su lista, sin ratón.
     static func openSection(row: Int) {
-        func table(in view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
-        table(in: window.contentView!)?.selectRowIndexes([row], byExtendingSelection: false)
+        tables.first?.selectRowIndexes([row], byExtendingSelection: false)
     }
 
     // MARK: Eventos. `y` se mide desde arriba.

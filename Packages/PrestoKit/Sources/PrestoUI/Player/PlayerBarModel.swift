@@ -245,6 +245,28 @@ extension PlayerBarModel {
         moveEntry(id, target)
     }
 
+    /// Quita una entrada y devuelve la que debe quedar elegida, la siguiente, para poder quitar
+    /// varias seguidas con el teclado. Lo del historial no se quita.
+    func removeEntryAndSelectNext(_ id: QueueEntry.ID) -> QueueEntry.ID? {
+        guard actions.removeEntry != nil, let index = queue.upcoming.firstIndex(where: { $0.id == id }) else { return id }
+        removeEntry(id)
+        let left = queue.upcoming
+        return left.isEmpty ? nil : left[min(index, left.count - 1)].id
+    }
+
+    // Lo que pide la lista del sistema, que habla de puestos y no de entradas.
+
+    func removeUpcoming(at offsets: IndexSet) {
+        for id in offsets.map({ queue.upcoming[$0].id }) { removeEntry(id) }
+    }
+
+    /// `destination` es el puesto, antes de mover nada, delante del que se ha soltado.
+    func moveUpcoming(from offsets: IndexSet, to destination: Int) {
+        let upcoming = queue.upcoming
+        let target = upcoming.indices.contains(destination) ? upcoming[destination].id : nil
+        for id in offsets.map({ upcoming[$0].id }) { moveEntry(id, before: target) }
+    }
+
     func clearUpcoming() {
         guard let clearUpcoming = actions.clearUpcoming, queue.clearUpcoming() else { return }
         clearUpcoming()
