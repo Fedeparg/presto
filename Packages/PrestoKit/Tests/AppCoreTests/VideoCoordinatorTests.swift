@@ -11,7 +11,7 @@ import Testing
 
 /// Motor de vídeo de mentira: apunta lo que se le pide y cuenta lo que la prueba le diga.
 @MainActor
-private final class FakeVideo: VideoPlaying {
+final class FakeVideo: VideoPlaying {
     let view = NSView()
     var onChange: ((VideoStatus) -> Void)?
     private(set) var log: [String] = []

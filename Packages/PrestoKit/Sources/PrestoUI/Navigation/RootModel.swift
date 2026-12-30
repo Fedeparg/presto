@@ -191,6 +191,20 @@ final class RootModel {
         if isLyricsVisible, !isLyricsFullScreen { toggleLyrics() }
     }
 
+    /// Lo que ya está abierto siempre se puede cerrar, aunque la música se haya acabado. A pantalla completa
+    /// los paneles están debajo.
+    var canToggleQueue: Bool { !isLyricsFullScreen && (isQueueVisible || hasContent) }
+    var canToggleLyrics: Bool { !isLyricsFullScreen && (isLyricsVisible || hasContent) }
+    var canToggleLyricsFullScreen: Bool { isLyricsFullScreen || hasContent }
+    private var hasContent: Bool { player?.summary.hasContent == true }
+
+    /// La cola y la letra se quedan sin nada que enseñar cuando se olvida la cuenta. Si la música sigue, no.
+    private func closeEmptyPanels() {
+        guard !hasContent else { return }
+        if isLyricsFullScreen { toggleLyricsFullScreen() }
+        closePanel()
+    }
+
     func queueAppeared() {
         AfterCommit.run { [self] in
             queuePaint?.end()
@@ -272,6 +286,7 @@ final class RootModel {
             pages = [:]
             search.reset()
             editing.reset()
+            closeEmptyPanels()
             navigation.restart(section: section)
             // Sin página activa aún no se ha enseñado nada, o ya se ha cerrado la ventana.
             if active != nil { activateCurrentPage() }

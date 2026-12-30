@@ -48,7 +48,7 @@ struct SongMenuItems: View {
     }
 
     /// Lo que suena, como fila de una página, para las órdenes de la biblioteca.
-    static func row(_ now: NowPlaying, isExplicit: Bool) -> TrackRow? {
+    nonisolated static func row(_ now: NowPlaying, isExplicit: Bool) -> TrackRow? {
         guard let id = now.trackIDs.first, !now.isLive else { return nil }
         return TrackRow(
             id: id, title: now.title, artist: now.artist, album: now.album, durationMs: now.duration.map { Int($0 * 1000) },

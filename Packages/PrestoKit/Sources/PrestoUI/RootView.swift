@@ -203,13 +203,13 @@ public struct PrestoCommands: Commands {
         CommandGroup(after: .sidebar) {
             Toggle(L10n.lyrics.text, isOn: Binding { root?.isLyricsVisible ?? (mini?.panel == .lyrics) } set: { _ in root?.toggleLyrics() ?? mini?.toggle(.lyrics) })
                 .keyboardShortcut("u", modifiers: [.command, .control])
-                .disabled(player?.summary.hasContent != true || root?.isLyricsFullScreen == true)
+                .disabled(!(root?.canToggleLyrics ?? mini?.canToggle(.lyrics) ?? false))
             Toggle(L10n.queue.text, isOn: Binding { root?.isQueueVisible ?? (mini?.panel == .queue) } set: { _ in root?.toggleQueue() ?? mini?.toggle(.queue) })
                 .keyboardShortcut("u", modifiers: [.command, .option])
-                .disabled(player?.summary.hasContent != true || root?.isLyricsFullScreen == true)
+                .disabled(!(root?.canToggleQueue ?? mini?.canToggle(.queue) ?? false))
             Button((root?.isLyricsFullScreen == true ? L10n.closeFullScreen : .fullScreenLyrics).text) { root?.toggleLyricsFullScreen() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
-                .disabled(root?.player?.summary.hasContent != true)
+                .disabled(root?.canToggleLyricsFullScreen != true)
             Divider()
             TextSizeMenu()
             Divider()

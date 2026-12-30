@@ -1,10 +1,12 @@
-import Engine
 import Foundation
 import LibraryTestSupport
 import MusicAPI
 import Store
 import Testing
+import VideoEngine
 @testable import AppCore
+@testable import Engine
+@testable import EngineTestSupport
 @testable import PrestoUI
 
 private typealias FakeLibrary = LibraryTestSupport.FakeAppleMusic
@@ -46,6 +48,8 @@ private final class Rig {
     let server: StubServer
     let music: FakeLibrary
     let tokens = UserTokenWatch()
+    let userTokens: any UserTokenProviding
+    let player: PlayerCoordinator
     /// La sesión tal como la lleva Ajustes, con sus propias preferencias.
     let preferences = "presto.tests.\(UUID().uuidString)"
     let sessionHere: AccountSession
@@ -77,6 +81,7 @@ private final class Rig {
         sessionHere = AccountSession(defaults: UserDefaults(suiteName: preferences)!)
         let gate = SessionUserTokens(base: session) { UserDefaults(suiteName: preferences)!.bool(forKey: AccountSession.key) }
         let userTokens = WatchedUserTokens(base: gate, watch: tokens), server = server
+        self.userTokens = userTokens
         access = APIAccess(state: store.state, preferredLanguages: ["en-GB"]) { context in
             MusicAPIClient(
                 developerTokens: FakeTokens(), userTokens: userTokens, storefront: context?.storefront, language: context?.language, session: server.session,
@@ -91,8 +96,10 @@ private final class Rig {
         service = LibraryService(store: store.library, transport: music, tokens: tokens, window: .milliseconds(20))
         sessionHere.connect(tokens: userTokens, library: service)
         source = LivePageSource(access: access, cache: store.responses, library: service)
-        let pages = source
-        root = RootModel(source: source, initialRoute: route, search: LiveSearchSource(access: access) { pages.searchLibrary($0, limitPerKind: $1) }, isDebugPanelVisible: false, defaults: ForgetfulDefaults())
+        let backend = FakeBackend(), pages = source
+        player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: backend) }
+        source.player = player
+        root = RootModel(source: source, initialRoute: route, player: player.bar, search: LiveSearchSource(access: access) { pages.searchLibrary($0, limitPerKind: $1) }, isDebugPanelVisible: false, defaults: ForgetfulDefaults())
         root.start()
         let root = root
         following = Task { await root.followSidebar() }
@@ -145,6 +152,28 @@ private final class Rig {
         following?.cancel()
         root.stop()
         UserDefaults(suiteName: preferences)?.removePersistentDomain(forName: preferences)
+    }
+}
+
+enum OpenPanel: CaseIterable {
+    case queue, lyrics, lyricsFullScreen
+
+    @MainActor func open(in root: RootModel) {
+        switch self {
+        case .queue: root.toggleQueue()
+        case .lyrics: root.toggleLyrics()
+        case .lyricsFullScreen:
+            root.toggleLyrics()
+            root.toggleLyricsFullScreen()
+        }
+    }
+
+    @MainActor func isOpen(in root: RootModel) -> Bool {
+        switch self {
+        case .queue: root.isQueueVisible
+        case .lyrics: root.isLyricsVisible
+        case .lyricsFullScreen: root.isLyricsFullScreen
+        }
     }
 }
 
@@ -273,6 +302,71 @@ private final class Rig {
 
         rig.sessionHere.signIn()
         #expect(await rig.showsEverythingOf("Vieja"))
+    }
+
+    /// Con la app a medio usar: de lo que había abierto no queda nada, ni sonando ni en pantalla, y al volver
+    /// a entrar se puede usar como antes.
+    @Test(arguments: OpenPanel.allCases) func signingOutInSettingsClosesWhateverIsOpen(panel: OpenPanel) async throws {
+        let rig = try Rig(), wipes = Shared(0), video = FakeVideo(), store = rig.store
+        defer { rig.stop() }
+        rig.source.forgetArtwork = { wipes.withLock { $0 += 1 } }
+        let videos = VideoCoordinator(
+            player: rig.player, access: rig.access, state: store.state,
+            session: { [userTokens = rig.userTokens] in
+                VideoSession(developerToken: "app", userToken: try await userTokens.userToken(developerToken: "app", forceRefresh: $0), storefront: "es")
+            },
+            makeEngine: { video }
+        )
+        rig.source.videos = videos
+        let settings = SettingsModel(source: rig.source, animatedArtwork: .fixed(true), libraryEditing: .fixed(true), session: rig.sessionHere)
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+
+        let root = rig.root, bar = rig.player.bar
+        videos.open(VideoItem(id: "42", title: "Vídeo"))
+        #expect(await rig.until { _ in !video.loads.isEmpty })
+        let songs = (1...3).map { TrackRow(id: "\($0)", title: "Canción \($0)", artist: "Alguien", durationMs: 180_000) }
+        let page = PageContent.tracks(title: "Lista", songs)
+        rig.player.play(songs[0], in: page, routeName: "test")
+        #expect(await rig.until { _ in rig.player.engineStatus == .playing })
+        root.open(.album(id: "1", library: false))
+        root.open(.artist(id: "2", library: false))
+        panel.open(in: root)
+        root.editing.ask(.newPlaylist(.track(songs[0], route: .librarySongs)))
+        root.editing.draft = "A medias"
+        #expect(videos.isOpen && bar.summary.hasContent && root.navigation.canGoBack && root.editing.prompt != nil && panel.isOpen(in: root))
+
+        settings.confirmSignOut()
+        #expect(settings.account == .signedOut, "se nota en el acto")
+        #expect(await rig.until { $0.sidebar == SidebarContents() && $0.texts.isEmpty && !bar.summary.hasContent && !videos.isOpen })
+        #expect(await rig.until { !$0.root.navigation.canGoBack && $0.root.editing.prompt == nil && $0.root.editing.draft.isEmpty })
+        #expect(bar.queue.upcoming.isEmpty && bar.queue.history.isEmpty && bar.nowPlaying == nil && video.log.last == "close")
+        #expect(!root.isQueueVisible && !root.isLyricsVisible && !root.isLyricsFullScreen)
+        #expect(!root.canToggleQueue && !root.canToggleLyrics && !root.canToggleLyricsFullScreen)
+        #expect(await rig.until { _ in wipes.withLock { $0 } == 1 })
+
+        settings.signIn()
+        rig.root.select(section: .madeForYou)
+        #expect(await rig.showsEverythingOf("Vieja"))
+        #expect(!bar.summary.hasContent && !videos.isOpen, "lo de antes no vuelve solo")
+        rig.player.play(songs[1], in: page, routeName: "test")
+        #expect(await rig.until { _ in rig.player.engineStatus == .playing && bar.nowPlaying?.title == "Canción 2" })
+        #expect(root.canToggleQueue && root.canToggleLyrics)
+        #expect(wipes.withLock { $0 } == 1)
+    }
+
+    /// Un cambio que no toca la música tampoco cierra la cola: solo se vuelve a pedir la página.
+    @Test func theQueueStaysOpenWhileTheMusicGoesOn() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        rig.player.play(TrackRow(id: "1", title: "Canción", artist: "Alguien", durationMs: 180_000), in: nil, routeName: "test")
+        rig.root.toggleQueue()
+        rig.root.open(.album(id: "1", library: false))
+        await rig.service.didForgetAccount?(.unknown(isNewToken: true))
+        #expect(await rig.until { !$0.root.navigation.canGoBack })
+        #expect(rig.root.isQueueVisible && rig.player.bar.summary.hasContent)
     }
 
     /// La sesión se cerró con la app cerrada: se nota con la primera petición.

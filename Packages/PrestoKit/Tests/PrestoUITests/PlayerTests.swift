@@ -817,6 +817,22 @@ struct RootPlayerTests {
         #expect(!root.isLyricsVisible && root.escapeTarget == .nothing)
     }
 
+    /// Los menús siguen la regla de los botones: lo abierto se puede cerrar aunque la música se haya acabado.
+    @Test func whatIsOpenCanAlwaysBeClosed() {
+        let root = window()
+        root.player?.nowPlaying = nil
+        #expect(!root.canToggleQueue && !root.canToggleLyrics && !root.canToggleLyricsFullScreen)
+        root.player?.nowPlaying = playing()
+        #expect(root.canToggleQueue && root.canToggleLyrics && root.canToggleLyricsFullScreen)
+        root.toggleQueue()
+        root.player?.nowPlaying = nil
+        #expect(root.canToggleQueue && !root.canToggleLyrics)
+        root.toggleLyrics()
+        #expect(root.canToggleLyrics && !root.canToggleQueue)
+        root.toggleLyricsFullScreen()
+        #expect(root.canToggleLyricsFullScreen && !root.canToggleLyrics, "a pantalla completa solo se sale de ella")
+    }
+
     @Test func escapeClosesTheNewestFirst() {
         let root = window()
         root.toggleQueue()
