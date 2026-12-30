@@ -270,10 +270,27 @@ struct PlayerCoordinatorTests {
         // Otro arranque con los mismos datos.
         let secondBackend = FakeBackend()
         let second = Self.makeCoordinator(backend: secondBackend, store: store, box: Box())
-        #expect(second.bar.volume == nil)
+        #expect(second.bar.volume == 0.6)
         second.play(rows("A")[0], in: album("A"), routeName: "album")
         #expect(second.bar.volume == 0.6)
         #expect(secondBackend.volumes.contains(0.6))
+    }
+
+    @Test("Antes de que suene nada el volumen ya se puede cambiar, sin arrancar el motor, y vale para la primera canción")
+    func volumeBeforePlaying() async {
+        let backend = FakeBackend()
+        var engines = 0
+        let coordinator = PlayerCoordinator(state: store.state) {
+            engines += 1
+            return PlayerEngine(backend: backend)
+        }
+        #expect(coordinator.bar.volume == 1)
+        coordinator.bar.volume = 0.3
+        coordinator.bar.actions.setVolume?(0.3)
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(engines == 0 && store.state.value(for: .playerVolume) == 0.3)
+        coordinator.play(rows("A")[0], in: album("A"), routeName: "album")
+        #expect(engines == 1 && coordinator.bar.volume == 0.3 && backend.volumes.last == 0.3)
     }
 
     @Test("Un volumen fuera de rango se recorta")

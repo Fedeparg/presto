@@ -50,6 +50,9 @@ public final class PlayerCoordinator {
     init(state: StateStore? = nil, makeEngine: @escaping @MainActor () -> PlayerEngine) {
         self.state = state
         self.makeEngine = makeEngine
+        // El volumen es de la app, no de la canción: se puede cambiar antes de que suene nada.
+        bar.volume = min(max(state?.value(for: .playerVolume) ?? 1, 0), 1)
+        bar.actions.setVolume = { [weak self] volume in self?.setVolume(volume) }
     }
 
     /// Estado del motor, para las comprobaciones: la barra se adelanta al motor a propósito, así
@@ -155,10 +158,11 @@ public final class PlayerCoordinator {
         let interval = Metrics.begin("player.engineStart")
         let engine = makeEngine()
         self.engine = engine
-        if engine.isVolumeControlAvailable {
-            let volume = min(max(state?.value(for: .playerVolume) ?? 1, 0), 1)
-            bar.volume = volume
-            if volume < 1 { engine.volume = volume }
+        // Hasta aquí no se sabía si el sistema deja cambiarlo.
+        if !engine.isVolumeControlAvailable {
+            bar.volume = nil
+        } else if let volume = bar.volume, volume < 1 {
+            engine.volume = volume
         }
         var actions = PlayerBarActions()
         actions.togglePlayPause = { [weak self] in self?.togglePlayPause() }
