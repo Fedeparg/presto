@@ -422,11 +422,14 @@ public final class LivePageSource: PageSource {
     /// Primero el disco: si la app se cierra a mitad, al abrirla se vuelve a empezar por aquí. Lo que se
     /// pidió con la cuenta anterior ya no se puede guardar, aunque llegue después (`ResponseCache.Ticket`).
     private func willForgetAccount(_ change: LibraryService.AccountChange) async {
-        // Hasta el 30-12-2026 la emisora personal se guardaba con su clave de catálogo: también hay que borrarla.
-        let oldStation = access.context.map { APIRequest.personalStation.resolved(storefront: $0.storefront, language: $0.language).cacheKey }
+        // Hasta el 30-12-2026 la emisora personal y la letra se guardaban con su clave de catálogo: también hay que
+        // borrarlas. La letra cuelga de su canción, así que se van además las fichas sueltas de canciones, que se
+        // vuelven a pedir.
+        let oldKeys = access.context.map { context in
+            [APIRequest.personalStation.resolved(storefront: context.storefront, language: context.language).cacheKey, "/v1/catalog/\(context.storefront)/songs/"]
+        } ?? []
         if change == .closed { access.forget() }
-        _ = try? await cache.removeAll(withPrefix: RawRequest.accountPrefix)
-        if let oldStation { _ = try? await cache.removeAll(withPrefix: oldStation) }
+        for prefix in [RawRequest.accountPrefix] + oldKeys { _ = try? await cache.removeAll(withPrefix: prefix) }
         // Las imágenes no llevan nombre: se borran todas. En una cuenta sin emisora la duda se repite en cada
         // arranque, y entonces habría que bajarlas siempre otra vez.
         if change != .unknown(isNewToken: false) { await forgetArtwork() }

@@ -208,15 +208,18 @@ enum OpenPanel: CaseIterable {
         let lyrics = RawRequest(APIRequest<Page<LyricsResource>>.syllableLyrics(songID: "11"), context: testContext).cacheKey
         // Como la guardaban las versiones anteriores.
         let oldStation = APIRequest.personalStation.resolved(storefront: testContext.storefront, language: testContext.language).cacheKey
+        let oldLyrics = [APIRequest<Page<LyricsResource>>.syllableLyrics(songID: "11"), .lyrics(songID: "11")]
+            .map { $0.resolved(storefront: testContext.storefront, language: testContext.language).cacheKey }
         let catalog = RawRequest(APIRequest.editorialBrowse, context: testContext).cacheKey
         // Leer la página es lo que hace la ventana: sin eso no se pide.
         #expect(await rig.until { _ = $0.page; return $0.saved(station) != "nada" }, "la página de Radio guarda la emisora con esa clave")
-        for key in [lyrics, oldStation, catalog] { try await rig.store.responses.store(Data("{}".utf8), forKey: key) }
+        for key in [lyrics, oldStation, catalog] + oldLyrics { try await rig.store.responses.store(Data("{}".utf8), forKey: key) }
 
         await rig.service.willForgetAccount?(change)
         #expect(rig.saved(station) == "nada")
         #expect(rig.saved(lyrics) == "nada")
         #expect(rig.saved(oldStation) == "nada")
+        #expect(oldLyrics.map(rig.saved) == ["nada", "nada"])
         #expect(rig.saved(catalog) == "{}", "lo que es igual para todos se queda")
     }
 
