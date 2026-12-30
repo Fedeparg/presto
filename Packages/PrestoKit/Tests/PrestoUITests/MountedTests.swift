@@ -114,6 +114,27 @@ import Testing
             #expect(top(mounted, player) == -sizes.history - 1)
         }
 
+        /// La ventana toma de la columna su alto mínimo. El hueco bajo la última fila sale del alto de la lista: si
+        /// contara, cada pasada pediría un poco más que la anterior, y AppKit cierra la app.
+        @Test(arguments: [1, 2, 5]) func theRoomBelowDoesNotMakeThePanelTaller(upcoming: Int) async throws {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+            player.queue = PlaybackQueue(history: entries("h", 12), upcoming: entries("u", upcoming))
+            // Como en la ventana, pero preguntando al controlador por el mínimo, que es lo que mira la columna.
+            let controller = NSHostingController(rootView: QueuePanel(player: player, isVisible: true))
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 270, height: 826), styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = controller.view
+            defer { window.contentView = nil }
+            // El hueco se conoce después de colocar la lista por primera vez.
+            for _ in 0..<20 {
+                controller.view.layoutSubtreeIfNeeded()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(controller.view.frame.height == 826)
+            let least = controller.sizeThatFits(in: .zero)
+            #expect(least.height < 300, "\(least)")
+        }
+
         /// La cola se acorta y, casi a la vez, avanza la canción: la tabla recoloca las filas después del salto y se
         /// quedaba en el título.
         @Test func neverStopsAtTheTitle() async throws {

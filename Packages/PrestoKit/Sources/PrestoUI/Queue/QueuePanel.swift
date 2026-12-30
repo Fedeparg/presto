@@ -143,6 +143,10 @@ private struct QueueList: View {
             .environment(\.defaultMinListRowHeight, rowHeight)
             .scrollContentBackground(.hidden)
             .safeAreaPadding(.bottom, bottomRoom)
+            // Que ese hueco no cuente para el alto mínimo. Sale del alto de la lista: con una o dos canciones
+            // pendientes, la columna pedía cada vez un poco más, la lista crecía y vuelta a empezar, hasta que
+            // AppKit cerraba la app.
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .contextMenu(forSelectionType: QueueEntry.ID.self) { ids in
                 if let id = ids.first { QueueEntryMenu(id: id, player: player) }
