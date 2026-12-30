@@ -478,6 +478,110 @@ struct PlayerEngineTests {
         #expect(backend.log.count { $0.hasPrefix("cola") } == 1, "sin rehacer la cola")
     }
 
+    /// Un salto aplazado (la cola se acaba de editar) y, antes de que salga, una pausa: el sistema
+    /// sigue en la canción de antes.
+    @Test func pausarUnSaltoQueNoHaSalidoNoLoDeshace() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.prepare(track("X"))
+        await clock.advance(milliseconds: 200)
+        #expect(backend.text == "[A]XBC")
+        backend.clearLog()
+        engine.play(tracks("WXYZ"), startingAt: 1)
+        await clock.advance(milliseconds: 50)
+        #expect(engine.hasPendingOrder)
+        engine.pause()
+        await settle()
+        #expect(!backend.log.contains("siguiente"))
+        #expect(engine.currentTrack?.id == "X")
+        #expect(engine.queue.text == "W|X|YZ")
+        #expect(engine.position == 0, "no la de la canción de antes")
+        engine.resume()
+        await settle()
+        #expect(engine.lastError == nil)
+        #expect(engine.status == .playing)
+        #expect(backend.currentTitle?.title == "X")
+    }
+
+    /// Lo mismo moviendo la posición en vez de pausar.
+    @Test func moverLaPosicionDeUnSaltoQueNoHaSalido() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.prepare(track("X"))
+        await clock.advance(milliseconds: 200)
+        engine.play([track("X")])
+        await clock.advance(milliseconds: 50)
+        engine.seek(to: 90)
+        #expect(engine.position == 90)
+        await settle()
+        #expect(engine.lastError == nil)
+        #expect(engine.status == .playing)
+        #expect(backend.currentTitle?.title == "X")
+        #expect(engine.position > 90 && engine.position < 95)
+    }
+
+    @Test func pausarAntesDeQueSalgaLaColaNueva() async {
+        engine.play(tracks("AB"))
+        await settle()
+        engine.play(tracks("MN"))
+        engine.pause()
+        await settle()
+        #expect(engine.queue.text == "|M|N")
+        engine.resume()
+        await settle()
+        #expect(backend.currentTitle?.title == "M")
+        #expect(engine.status == .playing)
+    }
+
+    @Test func trasUnErrorLaMismaCancionLlevaColaNueva() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        engine.play(tracks("AB"))
+        await settle()
+        #expect(engine.lastError != nil)
+        backend.playError = nil
+        backend.clearLog()
+        engine.play(tracks("AB"))
+        await settle()
+        #expect(backend.log.first == "cola AB", "esa misma cola podría volver a fallar")
+        #expect(engine.status == .playing)
+    }
+
+    /// Lo que se reanuda tras un fallo sigue por donde iba, no desde el principio.
+    @Test func reanudarTrasUnErrorSiguePorDondeIba() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        engine.seek(to: 60)
+        await settle()
+        #expect(engine.status == .paused)
+        #expect(engine.position == 60)
+        backend.playError = nil
+        engine.seek(to: 70)
+        #expect(engine.position == 70, "en pausa se puede elegir otro sitio")
+        engine.resume()
+        await settle()
+        #expect(engine.lastError == nil)
+        #expect(engine.position > 70 && engine.position < 75)
+    }
+
+    /// No está comprobado que el sistema haga caso a la posición de una cola recién puesta.
+    @Test func siLaColaNuevaEmpiezaDesdeElPrincipioSeSaltaDespues() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        engine.seek(to: 60)
+        await settle()
+        backend.playError = nil
+        backend.ignoredSeeks = 1
+        engine.resume()
+        await settle()
+        #expect(engine.lastError == nil)
+        #expect(engine.status == .playing)
+        #expect(engine.position > 60 && engine.position < 65)
+    }
+
     @Test func pararVaciaLaCola() async {
         engine.play(tracks("AB"))
         await settle()

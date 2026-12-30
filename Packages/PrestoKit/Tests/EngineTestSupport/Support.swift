@@ -44,6 +44,8 @@ final class FakeBackend: PlayerBackend {
     var problem: PlayerError?
     /// Simula un salto que el servicio ignora.
     var ignoresJumps = false
+    /// Cambios de posición a los que el servicio no hará caso.
+    var ignoredSeeks = 0
     var isVolumeControlAvailable = true
     private(set) var volumes: [Double] = []
     private(set) var log: [String] = []
@@ -64,6 +66,7 @@ final class FakeBackend: PlayerBackend {
     func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (time, clock.now) }
     func seek(to seconds: TimeInterval) async {
         log.append("posición \(Int(seconds))")
+        if ignoredSeeks > 0 { return ignoredSeeks -= 1 }
         setTime(seconds)
     }
     func setTime(_ seconds: TimeInterval) {

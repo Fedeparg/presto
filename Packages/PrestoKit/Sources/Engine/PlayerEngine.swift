@@ -47,7 +47,8 @@ public final class PlayerEngine {
     public var position: TimeInterval {
         // Con una orden a medias, leer la posición puede bloquear: se usa la última muestra.
         if order != nil { return orderPosition }
-        return status == .stopped || isStation ? 0 : max(backend.time, 0)
+        guard status != .stopped, !isStation else { return 0 }
+        return heldPosition ?? max(backend.time, 0)
     }
 
     public var duration: TimeInterval? { currentTrack?.duration }
@@ -64,8 +65,12 @@ public final class PlayerEngine {
         let base: Double
         /// Es un salto dentro de la ventana, no una cola nueva.
         let isJump: Bool
+        /// Lleva una cola nueva.
+        let isFresh: Bool
         /// Si no sale bien, se intenta otra vez con una cola nueva.
         let canRetry: Bool
+        /// Ya se le ha dicho al sistema.
+        var isSent = false
     }
 
     /// Lo que se espera antes de hablar con el sistema, para que la interfaz pinte primero.
@@ -89,6 +94,9 @@ public final class PlayerEngine {
     @ObservationIgnored private var window = QueueWindow()
     /// `window` ya está en el sistema. Es `false` desde que se decide una cola nueva hasta que se envía.
     @ObservationIgnored private var isWindowSent = false
+    /// Por dónde seguir cuando no vale lo que tenga el sistema: se le ha caído la cola, la orden ha
+    /// fallado o se ha pausado antes de mandársela. Con valor, lo siguiente que suene va con cola nueva.
+    @ObservationIgnored private var heldPosition: TimeInterval?
     @ObservationIgnored private var order: Order?
     @ObservationIgnored private var orderTask: Task<Void, Never>?
     @ObservationIgnored private var orderCount = 0
@@ -128,6 +136,8 @@ public final class PlayerEngine {
         guard tracks.indices.contains(index) else { return }
         let target = tracks[index]
         guard target.isPlayable else { return fail(.notPlayable(title: target.title)) }
+        // Hay un salto sin mandar: el sistema sigue en la canción de antes y no valen los atajos.
+        if hasUnsentJump { isWindowSent = false }
         let playable = tracks.filter(\.isPlayable)
         let start = tracks[..<index].count { $0.isPlayable }
         queue.load(playable, startingAt: start, using: &rng)
@@ -171,6 +181,11 @@ public final class PlayerEngine {
 
     public func pause() {
         guard status == .playing || status == .loading else { return }
+        // El sistema sigue en la canción de antes: ni la ventana ni su posición son las de esta.
+        if let order, !order.isSent {
+            isWindowSent = false
+            heldPosition = order.base
+        }
         cancelOrder()
         wantsToPlay = false
         isEnding = false
@@ -186,7 +201,7 @@ public final class PlayerEngine {
         case .playing, .loading: return
         case .paused:
             // Tras un error, o con la cola nueva sin enviar, no hay nada que reanudar en el sistema.
-            guard isWindowSent, lastError == nil else { return startFresh("reanudar") }
+            guard isWindowSent, lastError == nil, heldPosition == nil else { return startFresh("reanudar", from: heldPosition ?? 0) }
             begin("reanudar", at: window.index, base: position) { try await $0.play() }
         case .stopped:
             // Si se ha añadido algo después de acabar, se sigue por ahí.
@@ -233,8 +248,16 @@ public final class PlayerEngine {
     }
 
     public func seek(to seconds: TimeInterval) {
-        guard !isStation, isWindowSent, !window.isEmpty, queue.current != nil else { return }
+        guard !isStation, !window.isEmpty, queue.current != nil else { return }
         let target = min(max(seconds, 0), max((duration ?? .infinity) - 0.5, 0))
+        if hasUnsentJump { isWindowSent = false }
+        guard isWindowSent, lastError == nil, heldPosition == nil else {
+            // Sin la canción en el sistema no hay dónde saltar: si tiene que sonar, con cola nueva
+            // desde ahí; si no, se recuerda para cuando se reanude.
+            if status == .playing || status == .loading { return startFresh("salto", from: target) }
+            heldPosition = target
+            return
+        }
         cancelPreparation()
         // Cerca del final, la preparada podría entrar sola antes de que se recoloque la ventana.
         if order == nil, window.preparedIndex != nil, isPreparationRisky(at: target), canJump, backend.currentIndex == window.index {
@@ -363,10 +386,14 @@ public final class PlayerEngine {
     /// Lo que hay que esperar para poder saltar dentro de la ventana. `nil` si no hay ventana
     /// con la que contar.
     private var timeUntilJump: Duration? {
-        guard isWindowSent, !window.isEmpty, !isPreparedAlone, !isStation, backend.entryCount == window.slots.count else { return nil }
+        // Tras un error, esa misma cola podría volver a fallar.
+        guard isWindowSent, lastError == nil, heldPosition == nil, !window.isEmpty, !isPreparedAlone, !isStation, backend.entryCount == window.slots.count else { return nil }
         guard let lastEdit else { return .zero }
         return max(Self.queueSettleTime - (clock.now - lastEdit), .zero)
     }
+
+    /// Hay un salto que aún no ha salido hacia el sistema, así que `window.index` se le adelanta.
+    private var hasUnsentJump: Bool { order.map { $0.isJump && !$0.isSent } ?? false }
 
     /// Se puede saltar ya mismo.
     private var canJump: Bool { timeUntilJump == .zero }
@@ -389,8 +416,7 @@ public final class PlayerEngine {
         let step = order == nil ? index - window.index : 0
         let wait = timeUntilJump ?? .zero
         window.index = index
-        begin(name, at: index, isJump: true, playing: playing) { [clock] backend in
-            if wait > .zero { try await clock.sleep(for: wait) }
+        begin(name, at: index, after: wait, isJump: true, playing: playing) { backend in
             switch step {
             case 1: try await backend.skipToNext()
             case -1: try await backend.skipToPrevious()
@@ -402,7 +428,8 @@ public final class PlayerEngine {
     }
 
     /// Cola nueva en el sistema: la anterior, la actual y las dos siguientes.
-    private func startFresh(_ name: String, playing: Bool = true, canRetry: Bool = true) {
+    /// - Parameter seconds: por dónde empieza la actual.
+    private func startFresh(_ name: String, playing: Bool = true, canRetry: Bool = true, from seconds: TimeInterval = 0) {
         guard let item = queue.current else { return }
         forgetPreparation()
         isStation = item.track.kind == .station
@@ -414,7 +441,8 @@ public final class PlayerEngine {
         let index = window.index
         isWindowSent = false
         let tracks = window.slots.map(\.track)
-        begin(name, at: index, canRetry: canRetry, playing: playing) { [weak self] backend in
+        let seconds = isStation ? 0 : seconds
+        begin(name, at: index, base: seconds, canRetry: canRetry, isFresh: true, playing: playing) { [weak self] backend in
             try backend.setQueue(tracks, startingAt: index)
             self?.lastEdit = self?.clock.now
             self?.isWindowSent = true
@@ -423,7 +451,10 @@ public final class PlayerEngine {
                 backend.setVolume(volume)
                 backend.repeatsCurrent = queue.repeatMode == .one
             }
-            if playing { try await backend.play() } else { try await backend.prepare() }
+            // Cargarla primero: con la cola recién puesta no hay todavía dónde mover la posición.
+            if seconds > 0 || !playing { try await backend.prepare() }
+            if seconds > 0 { await backend.seek(to: seconds) }
+            if playing { try await backend.play() }
         }
     }
 
@@ -434,15 +465,16 @@ public final class PlayerEngine {
     }
 
     private func begin(
-        _ name: String, metric: String = "player.timeToSound", at index: Int, base: Double = 0, isJump: Bool = false,
-        canRetry: Bool = true, playing: Bool = true, _ action: @escaping @MainActor (any PlayerBackend) async throws -> Void
+        _ name: String, metric: String = "player.timeToSound", at index: Int, base: Double = 0, after wait: Duration = .zero, isJump: Bool = false,
+        canRetry: Bool = true, isFresh: Bool = false, playing: Bool = true, _ action: @escaping @MainActor (any PlayerBackend) async throws -> Void
     ) {
         cancelOrder()
         reconcileTask?.cancel()
         orderCount += 1
-        let order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, canRetry: canRetry)
+        let order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, canRetry: canRetry)
         self.order = order
         orderPosition = base
+        heldPosition = nil
         lastError = nil
         wantsToPlay = playing
         isEnding = false
@@ -453,8 +485,10 @@ public final class PlayerEngine {
             // Hablar con el reproductor del sistema ocupa el hilo principal (la primera vez, más
             // de 150 ms). Cediendo un instante, la interfaz pinta antes el fotograma del clic.
             try? await clock.sleep(for: Self.paintGap)
+            if wait > .zero { try? await clock.sleep(for: wait) }
             // Pulsando «siguiente» muchas veces seguidas, solo llega al sistema la última.
             guard self?.order?.id == order.id else { return }
+            self?.order?.isSent = true
             do {
                 try await action(backend)
             } catch {
@@ -487,6 +521,8 @@ public final class PlayerEngine {
     /// Vigila el reloj hasta estar seguro de que la pista pedida suena.
     private func confirm(_ order: Order, metric: String, since start: ContinuousClock.Instant, title: String) async {
         var detector = StartDetector(base: order.base)
+        // Una cola nueva que tenía que empezar a mitad y ha empezado desde el principio.
+        var fromStart = order.isFresh && order.base > 1 ? StartDetector(base: 0) : nil
         while self.order?.id == order.id, !Task.isCancelled {
             let sample = await backend.sampleTime()
             guard self.order?.id == order.id else { return }
@@ -494,7 +530,7 @@ public final class PlayerEngine {
             if backend.hasLostQueue {
                 Metrics.event("player.serviceLost", order.name)
                 isWindowSent = false
-                return order.canRetry ? startFresh(order.name + " (rehecha)", canRetry: false) : fail(.serviceInterrupted)
+                return order.canRetry ? startFresh(order.name + " (rehecha)", canRetry: false, from: order.base) : fail(.serviceInterrupted)
             }
             if isStation {
                 // Una emisora no tiene posición fiable: basta con que el sistema diga que suena.
@@ -508,13 +544,18 @@ public final class PlayerEngine {
                     guard currentTrack?.matches(id: entry.id, title: entry.title) == true else { return fail(.notPlayable(title: title)) }
                     return finish(order, metric, sound)
                 }
+                if fromStart?.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) != nil {
+                    fromStart = nil
+                    await backend.seek(to: order.base)
+                    continue
+                }
                 if detector.hasAdvanced { orderPosition = sample.position }
                 if detector.hasAdvanced, status == .loading { status = .playing }
             }
             if order.isJump, !detector.hasAdvanced, elapsed > Self.jumpTimeout,
                backend.currentIndex != order.index || !backend.isPlaying {
                 Metrics.event("player.jumpFailed", order.name)
-                return startFresh(order.name + " (rehecha)", canRetry: false)
+                return startFresh(order.name + " (rehecha)", canRetry: false, from: order.base)
             }
             if elapsed > Self.orderTimeout { return fail(.timedOut(title: title)) }
             try? await clock.sleep(for: .milliseconds(15))
@@ -539,6 +580,7 @@ public final class PlayerEngine {
     }
 
     private func fail(_ error: PlayerError) {
+        heldPosition = order?.base ?? position
         cancelOrder()
         backend.pause()
         lastError = error
@@ -561,6 +603,8 @@ public final class PlayerEngine {
     private func reconcile(attempt: Int = 0) {
         // Con una orden en marcha se deja para cuando suene.
         guard order == nil, queue.current != nil, !isStation, !window.isEmpty, !isPreparedAlone else { return }
+        // Lo siguiente que suene irá con cola nueva: esta ya no hay que retocarla.
+        guard isWindowSent, lastError == nil, heldPosition == nil else { return }
         let edits = window.edits(for: queue, prepared: prepared)
         let matches = backend.entryCount == window.slots.count
         if !matches, let lastEdit, clock.now - lastEdit > Self.rejectionTime { return dropRejected() }
@@ -619,7 +663,7 @@ public final class PlayerEngine {
 
     /// Recoge lo que ha pasado sin que lo pidamos: fin de pista, teclas multimedia, Centro de Control.
     private func sync() {
-        guard order == nil, !isPreparedAlone, queue.current != nil, lastError == nil else { return }
+        guard order == nil, !isPreparedAlone, queue.current != nil, lastError == nil, heldPosition == nil else { return }
         let isPlaying = backend.isPlaying
         if isWindowSent, backend.hasLostQueue {
             // No se reanuda solo: el sistema tarda unos segundos en soltar la conexión rota y
