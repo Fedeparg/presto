@@ -9,7 +9,7 @@ Rama `trabajo/fase-8-letra-relleno`. Vale para el panel lateral y para la pantal
 - Lo cantado tiene un **brillo** suave, más fuerte en la sílaba que suena.
 - Las líneas se **difuminan** según se alejan de la que suena, por arriba y por abajo.
 - **Al desplazar a mano se ve todo nítido.** Tras dos segundos quieta, la letra vuelve en el siguiente cambio de línea.
-- Cuesta bastante más procesador mientras se canta (ver [Coste](#coste)). En pausa, nada.
+- Mientras se canta cuesta la mitad que en la primera versión en el panel y un tercio a pantalla completa, pero **sigue siendo bastante**: unos 160 ms de procesador por segundo (ver [Coste](#coste)). En pausa, nada.
 - **El movimiento no lo ha juzgado nadie con sus ojos todavía**: hay medidas y capturas fijas.
 
 ## Valores para ajustar a ojo
@@ -32,14 +32,16 @@ No se ha copiado código de esos proyectos: solo se han mirado sus números, y t
 
 ### Relleno
 
-Un `TextRenderer` pinta la línea que suena: base atenuada y, encima, lo cantado a través de una máscara con el borde degradado. Lo mueve **una sola animación lineal por línea**, desde el instante actual hasta el final de la línea; qué parte de cada sílaba corresponde a cada instante lo calcula `SungTimeline`. El modelo no repinta nada en cada fotograma.
+El texto de la línea que suena se pinta **una sola vez**. Encima lleva una máscara: atenuada en lo que falta y opaca en lo cantado. Cada palabra tiene su cortina, un rectángulo con la punta degradada que se desliza por dentro de su hueco. Las mueve **una sola animación lineal por línea**, desde el instante actual hasta el final de la línea.
 
-- **60 pasos por segundo como mucho.** En una pantalla de 120 Hz, los fotogramas intermedios no cambian nada y no se pintan.
+`Text.LayoutKey` dice dónde ha quedado cada letra; con eso y los tiempos, `SungLayout` calcula el recorrido de cada cortina una vez (`SungPath`), y no en cada fotograma. El modelo no repinta nada.
+
+- **60 pasos por segundo como mucho**, y solo en la palabra que suena. Entre dos sílabas no se mueve nada.
 - **El texto animado va encima de otro fijo e invisible**, que es el que da el tamaño. Si el tamaño dependiera del animado, SwiftUI recolocaría la lista entera en cada fotograma: costaba un tercio más.
 - **Cada pausa, reanudación o salto empieza una animación nueva.** SwiftUI suma las animaciones: cambiar el valor sin animar no detiene la que ya corre.
 - **Desfases con el reproductor:** hasta 8 ms se ignoran, hasta 250 ms se corrigen sin salto cambiando el ritmo, y a partir de ahí se recoloca de golpe.
 
-Se probaron también `TimelineView` y `keyframeAnimator` en un programa aparte: gastan lo mismo o más.
+La primera versión repintaba el texto en cada paso con un `TextRenderer`. Además de costar más, al encenderse una línea larga partía los renglones por otro sitio y llegaba al borde del panel; ahora parte igual encendida que apagada.
 
 ### Por qué la letra saltaba
 
@@ -48,17 +50,19 @@ El desplazamiento ya estaba animado, pero fallaba por dos motivos:
 1. **La lista era perezosa** (`LazyVStack`). Al crear una fila en plena animación corregía la altura estimada, y la letra saltaba o retrocedía. No pasaba en todos los cambios de línea. Ahora es un `VStack`: se crean todas las filas al abrir, que son unas decenas de textos.
 2. **SwiftUI pierde un desplazamiento animado si ya hay otro en marcha.** Con dos saltos seguidos, la letra se quedaba en la línea que no era: 8 de 14 veces. Pasa igual con `ScrollViewReader` y con `ScrollPosition`, y ni siquiera un desplazamiento sin animar lo interrumpe.
 
-Por lo segundo, **la lista ya no se anima**. Va de golpe a su sitio y su contenido se dibuja donde estaba, corrido lo mismo, y recorre esa distancia con el muelle (`LyricsGlide`). Los recorridos encadenados se suman: 14 de 14 acaban bien.
+Por lo segundo, **la lista ya no se anima**. Va de golpe a su sitio, y cada fila se dibuja donde estaba, corrida lo mismo, y recorre esa distancia con el muelle (`LyricsGlide`). Los recorridos encadenados se suman: 14 de 14 acaban bien.
 
 ### Cascada
 
-Cada línea lleva dos desplazamientos opuestos hacia el mismo sitio: uno con el muelle de la lista y otro con ese muelle y retraso. Quietos se anulan. En marcha dejan la línea un poco por debajo de donde le tocaría. Los anima el sistema y no hay trabajo propio por fotograma. Solo ocurre al pasar a la línea siguiente: tras un salto o al volver de otro sitio, la letra se mueve entera.
+Cada fila hace su propio recorrido, con el mismo muelle y un poco más de retraso cuanto más abajo está. **Solo se mueven las que se ven en el camino**; el resto no se toca. Los anima el sistema y no hay trabajo propio por fotograma. La cascada solo ocurre al pasar a la línea siguiente: tras un salto o al volver de otro sitio, la letra se mueve entera.
+
+En marcha van de medio en medio píxel, así que la cola del muelle, que dura más de dos segundos, no mueve nada.
 
 Los desplazamientos son un `GeometryEffect` propio (`Shift`) y no `offset`: dos `offset` seguidos con animaciones distintas no se animan.
 
 ### Brillo
 
-Una copia desenfocada de lo cantado, debajo del texto, pintada por el mismo `TextRenderer`. Con texto alineado a la derecha, SwiftUI corre los renglones al reservar sitio para el halo; `SungRenderer.misplacement` lo compensa y hay una prueba que avisará si el sistema deja de hacerlo.
+Una copia desenfocada de cada renglón, debajo del texto, con otra máscara que va pegada al corte. También se pinta una sola vez.
 
 ### Desenfoque y desplazamiento a mano
 
@@ -96,28 +100,75 @@ Los ajustes se han probado simulándolos en las pruebas, no cambiándolos en el 
 
 ## Coste
 
-Orientativo: el Mac estaba compilando otras cosas a la vez. Milisegundos de procesador por segundo, contando la barra del reproductor.
+Las dos versiones, seguidas y en las mismas condiciones: autotest de la letra en Release, en segundo plano, con la ventana aparcada en la esquina y visible para el sistema. Cuenta toda la app, barra del reproductor incluida.
 
-| | Antes de esta rama | Solo el relleno | Con todo |
-| --- | --- | --- | --- |
-| Panel, cantando | 17 | 127 | 139 a 162 |
-| Pantalla completa, cantando | 21 | 151 | 231 a 249 |
-| En pausa o con la ventana tapada | 0,1 a 1,3 | 0,1 a 0,8 | 0,1 a 1,4 |
-| Memoria que añade abrir la letra (MB) | 1 a 2 | 6 a 7 | 8 a 12 |
+**Lo que vale para comparar son las instrucciones.** Los milisegundos cambian al doble según lo ocupado que esté el Mac y en qué núcleos caiga: el mismo programa ha dado 139 y 260.
 
-- Esas cifras son con la ventana aparcada casi fuera de la pantalla. **Con la ventana delante gasta más del doble: 342 en el panel y 400 a pantalla completa**, es decir, entre un tercio y dos quintos de un núcleo mientras se canta. Delante no hay medida de antes de esta rama.
-- Con la ventana aparcada, el desenfoque añade unos 20 en el panel y unos 45 a pantalla completa. El brillo no se distingue del ruido.
-- El grueso es el ciclo de animación del sistema a 120 Hz: pintar el texto es una parte pequeña.
-- En pausa no se evalúa ninguna vista ni se pinta nada.
+| | Instrucciones por segundo (millones), primera versión | Ahora | Milisegundos por segundo, primera versión | Ahora |
+| --- | --- | --- | --- | --- |
+| Panel, cantando | 1.325 | **690** | 271 | **158** |
+| Pantalla completa, cantando | 1.883 | **625** | 352 | **173** |
+| En pausa o con la ventana tapada | 0 | 0 | 0,1 | 0,1 |
+
+Abrir la letra añade 7 MB en el panel y 12 a pantalla completa, como antes. No hay medida nueva con la ventana delante: las cifras antiguas de ese caso (342 y 400 ms) eran en parte carga del Mac y no se pueden comparar con estas.
+
+### De dónde venía
+
+Medido apagando una cosa cada vez, en tandas de 5 segundos con la ventana detrás de las demás. En millones de instrucciones por segundo, en la primera versión:
+
+| Pieza | Panel | Pantalla completa |
+| --- | --- | --- |
+| Todo apagado | 20 | 19 |
+| Relleno | + 364 | + 1.025 |
+| Brillo | + 35 | + 41 |
+| Desenfoque de las líneas quietas | + 8 | + 7 |
+| Muelle y cascada | + 536 | + 572 |
+
+- **La pantalla completa gastaba el triple en el relleno por la línea de progreso.** Sus `TimelineView` hacían que SwiftUI volviera a medir la columna entera en cada fotograma mientras se animara cualquier cosa. Ahora el tamaño lo pone una copia quieta: de 1.044 a 407.
+- **El muelle y la cascada movían 24 filas**, con dos animaciones cada una y la lista entera por debajo. Ahora, una animación por fila y solo en las que se ven.
+- **El relleno** ya no repinta el texto.
+- **Lo que no era:** solo la línea que suena se rellenaba, y las difuminadas y quietas no costaban casi nada.
+
+### El suelo
+
+Mientras haya **una sola animación viva en la ventana**, la que sea, SwiftUI trabaja 120 veces por segundo:
+
+| Ventana | Millones de instrucciones por segundo |
+| --- | --- |
+| Una vista suelta con una animación, en un programa aparte | 45 a 56 |
+| La ventana de Presto vacía | 71 a 98 |
+| Con la barra lateral | 114 a 175 |
+| Entera, sin la letra | 164 a 170 |
+
+- **La mayor parte de la diferencia es el `List` de la barra lateral**, unos 60. No es cosa de sus filas: una lista cualquiera de 14 textos cuesta lo mismo, y ninguna vista suya se evalúa.
+- La cápsula del reproductor son unos 18, y la página, entre 15 y 50. El material del panel no cuesta nada: lo pone el sistema.
+- **No se ha encontrado cómo evitarlo sin dejar los componentes del sistema.** Aislar la letra con `compositingGroup` no cambia nada (359 frente a 374), y con `drawingGroup` baja a 319, pero gasta el doble de milisegundos.
+
+Con la letra abierta y sin cambiar de línea son unos 340 a 375. El resto, hasta 690, es el paso de una línea a otra. Para acercarse a unas decenas de milisegundos habría que recortar efectos.
+
+### Descartado
+
+| Idea | Por qué no |
+| --- | --- |
+| `TimelineView` a 60 o 30 pasos | Gasta más: 546 y 472 frente a 343 |
+| `Canvas`, `keyframeAnimator` | Lo mismo o más, en un programa aparte |
+| `drawingGroup` en la línea que suena | Igual que sin él |
+| Desenfoque a escalones | No baja |
+| Desenfoque que cambia en 0,25 s en vez de con el muelle | Ahorra algo, pero cambia el aspecto |
 
 ## Comprobado
 
-- **Pruebas:** 835 con `swift test` sobre el código final, todas bien. En pasadas anteriores falló a ratos `HoverPrefetcherTests`, ajena a la letra: depende de tiempos y el Mac estaba cargado.
-- **Autotest de la letra, con la ventana delante y la app activa:** todo bien salvo «sin repintar la página» al abrir la pantalla completa, que ya fallaba antes de esta rama.
-- **Movimiento, medido en las capas en esa pasada:** la mitad del recorrido en 117 ms, el 90 % en 300 y el 99 % en 533. Ningún salto: 3,7 puntos por paso como mucho en un recorrido de 76. La línea visible de más abajo va unos 250 ms por detrás.
-- **Volver tras desplazar a mano:** a los 4,7 s, 24 ms después de empezar una línea, y no a los 2 s justos.
-- **Autotest entero, en segundo plano:** siete fallos. Uno es el anterior. Cinco son del tamaño del texto y los causaba el argumento `-textSizePercent 100` con el que se lanzó: sin él pasan todos. El último, «solo cambian los iconos de dos filas», es del reproductor y pasó dos de dos veces al repetirlo.
-- **Capturas miradas:** la secuencia de un cambio de línea, el desenfoque, la letra nítida al desplazar, la segunda voz, el hebreo, el japonés y las líneas largas.
+- **Pruebas:** 841 con `swift test`, todas bien.
+- **Autotest de la letra, en segundo plano:** todo bien en la pasada con la que se midió el coste.
+- **El aspecto no ha cambiado con la rebaja.** Sin brillo, las imágenes de prueba son iguales punto por punto, salvo el redondeo del subrayado. Con brillo, el halo es un poco más vivo en la punta del corte.
+- **El movimiento tampoco:** la mitad del recorrido en 117 ms, el 90 % en 302 y el 99 % en 509. Ningún salto, ni con dos cambios de línea seguidos.
+- **Volver tras desplazar a mano:** en el siguiente cambio de línea, y no a los 2 s justos.
+- **Abrir la pantalla completa ya no evalúa la página.** Cerraba la columna lateral por debajo, y la página cambiaba de ancho en cada paso. Ahora la columna sigue abierta y vacía.
+- **Autotest entero, en segundo plano:** dos fallos, «en pausa no se repinta nada» y «a pantalla completa también avanza». En el segundo, el sistema empezó a mitad a dar las capturas a menos de la mitad de resolución. El primero se achaca a lo mismo, sin comprobarlo. Los dos pasan en las dos pasadas del autotest de la letra solo.
+- **Una pasada más del autotest de la letra dio otro fallo**, «al reanudar sigue desde ahí». Repetido 25 veces, reanudó bien en las 24 en que la ventana estaba visible. En la otra, el sistema la dio por tapada, y entonces la letra se para a propósito.
+- **Capturas miradas:** las dos versiones lado a lado, con líneas largas, hebreo, voz de fondo, pausa y pantalla completa.
+
+El autotest de la letra pone él mismo el texto al 100 %. **No hay que lanzarlo con `-textSizePercent 100`**: ese argumento manda sobre los cambios y hace fallar las pruebas del tamaño del texto. Si al empezar dice «visible para el sistema: false» (por ejemplo, con otra app a pantalla completa), las comprobaciones de VoiceOver fallan sin motivo. Lo mismo puede pasar con las del relleno si la ventana se tapa a mitad.
 
 Para probarlo delante hay que abrir la herramienta de pruebas como `.app` con `open`. Como ejecutable suelto no llega a estar activa aunque se pida, y el autotest lo dice.
 
@@ -132,5 +183,6 @@ Para probarlo delante hay que abrir la herramienta de pruebas como `.app` con `o
 ## Cómo deshacerlo
 
 - **Quitar un efecto:** en `LyricsTuning`, `blurLimit = 0`, `cascadeStep = 0`, o `glowAtCut` y `glowBehind` a 0.
-- **Volver al desplazamiento anterior, sin brillo ni desenfoque:** `git revert ed5bd9f 1d109cd f77503f fc6158a f6b9abc`.
+- **Volver a la versión que gastaba más:** `git revert 57f8222 d585ad0 da91ec9 883dccf`.
+- **Volver al desplazamiento anterior, sin brillo ni desenfoque:** además, `git revert ed5bd9f 1d109cd f77503f fc6158a f6b9abc`.
 - **Volver a la palabra que se enciende de golpe:** además, `git revert 853aaa5 8382588 16a60da`.
