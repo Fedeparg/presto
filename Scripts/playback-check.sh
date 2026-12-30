@@ -23,7 +23,7 @@ HOVER=0
 LYRICS=0
 [[ "${1:-}" == "--prepared" ]] && HOVER=${2:-3000}
 [[ "${1:-}" == "--lyrics" ]] && LYRICS=1
-open -n -W "$APP" --env PRESTO_PLAYBACK_CHECK="$OUT" --env PRESTO_PLAYBACK_PREPARE="$HOVER" --env PRESTO_PLAYBACK_LYRICS="$LYRICS"
+open -g -n -W "$APP" --env PRESTO_PLAYBACK_CHECK="$OUT" --env PRESTO_PLAYBACK_PREPARE="$HOVER" --env PRESTO_PLAYBACK_LYRICS="$LYRICS"
 [[ -f "$OUT" ]] || { echo "La prueba no ha dejado resultado" >&2; exit 1; }
 python3 - "$OUT" <<'PY'
 import json, sys
