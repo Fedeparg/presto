@@ -16,6 +16,8 @@ final class RootModel {
     var isWindowVisible = true
 
     @ObservationIgnored let source: any PageSource
+    /// Preguntas y avisos de la edición de la biblioteca.
+    @ObservationIgnored let editing = LibraryEditingModel()
     @ObservationIgnored let player: PlayerBarModel?
     @ObservationIgnored let prefetcher: HoverPrefetcher
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]

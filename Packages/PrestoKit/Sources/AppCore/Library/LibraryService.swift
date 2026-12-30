@@ -90,7 +90,23 @@ final class LibraryService {
     }
 
     /// Pone al día las pistas de una playlist que se acaba de abrir.
-    func refreshPlaylist(id: String) async throws { try await synchronizer.refreshPlaylist(id: id) }
+    func refreshPlaylist(id: String) async throws {
+        let id = store.canonicalPlaylistID(id)
+        // Aún no existe en Apple: no hay nada que pedir.
+        guard !id.hasPrefix(LibraryEditor.localPrefix) else { return }
+        try await synchronizer.refreshPlaylist(id: id)
+    }
+
+    /// Comprueba los cambios sin esperar a la próxima vuelta, por ejemplo tras añadir algo, para
+    /// traer sus identificadores de verdad. Sin la sincronización en marcha, no hace nada.
+    func syncSoon() {
+        guard keepingUpdated != nil else { return }
+        Task(priority: .utility) { [weak self] in
+            guard let self else { return }
+            try? await verifyAccount()
+            _ = try? await synchronizer.sync()
+        }
+    }
 
     /// Comprueba de quién es la cuenta: una petición por arranque, y otra si el sistema cambia de
     /// token. Si es distinta de la guardada, vacía la biblioteca. Si no se puede preguntar, lanza un
@@ -153,11 +169,15 @@ final class LibraryService {
 }
 
 /// El cliente de la API, tal como esté configurado en cada momento, visto por la sincronización.
-struct AppLibraryTransport: LibraryTransport {
+struct AppLibraryTransport: LibraryTransport, LibraryWriteTransport {
     let access: APIAccess
 
     func data<Response>(for request: APIRequest<Response>) async throws -> Data {
         try await access.ready().client.data(for: request)
+    }
+
+    func send<Response>(_ request: APIWriteRequest<Response>) async throws -> Data {
+        try await access.ready().client.send(request)
     }
 }
 

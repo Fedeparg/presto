@@ -9,6 +9,8 @@ import Metrics
 /// devuelven una lista admiten ventana (`offset` y `limit`); sin `limit`, llegan hasta el final.
 public final class LibraryStore: Sendable {
     let connection: StoreConnection
+    /// Cambios del usuario que se aplican encima de lo sincronizado.
+    let edits = LibraryEditState()
 
     init(connection: StoreConnection) { self.connection = connection }
 
@@ -90,7 +92,8 @@ public final class LibraryStore: Sendable {
     // MARK: - Playlists
 
     public func playlist(id: String) throws -> LibraryPlaylist? {
-        try read("library.playlist") { try Self.playlists($0, "WHERE id = ?", [id]).first?.playlist }
+        let id = edits.canonical(id)
+        return try read("library.playlist") { try Self.playlists($0, "WHERE id = ?", [id]).first?.playlist }
     }
 
     /// Últimas playlists añadidas, la más reciente primero.
@@ -126,7 +129,8 @@ public final class LibraryStore: Sendable {
     /// Pistas de una playlist en su orden. Vacío si está vacía o si aún no se han descargado: lo
     /// distingue `LibraryPlaylist.trackCount`.
     public func tracks(ofPlaylist id: String, offset: Int = 0, limit: Int? = nil) throws -> [LibraryPlaylistTrack] {
-        try read("library.playlistTracks") { db in
+        let id = edits.canonical(id)
+        return try read("library.playlistTracks") { db in
             let artworks = ArtworkLoader(db)
             let rows = try Row.fetchCursor(db.cachedStatement(sql: """
                 SELECT \(Self.songColumns), position

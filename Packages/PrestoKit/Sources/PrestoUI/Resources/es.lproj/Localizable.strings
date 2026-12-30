@@ -59,3 +59,21 @@
 "debug.audio" = "Proceso de audio";
 "debug.total" = "Total";
 "debug.noSamples" = "Aún no hay medidas";
+
+"menu.addToLibrary" = "Añadir a la biblioteca";
+"menu.removeFromLibrary" = "Eliminar de la biblioteca";
+"menu.favorite" = "Favorita";
+"menu.addToPlaylist" = "Añadir a una playlist";
+"menu.newPlaylist" = "Nueva playlist…";
+"menu.removeFromPlaylist" = "Quitar de la playlist";
+"menu.renamePlaylist" = "Cambiar nombre…";
+"menu.deletePlaylist" = "Eliminar playlist";
+"dialog.playlistName" = "Nombre de la playlist";
+"dialog.newPlaylist" = "Nueva playlist";
+"dialog.rename.title" = "Cambiar el nombre de la playlist";
+"dialog.create" = "Crear";
+"dialog.rename" = "Cambiar nombre";
+"dialog.delete" = "Eliminar";
+"dialog.cancel" = "Cancelar";
+"dialog.confirmRemove" = "¿Eliminar «%@» de la biblioteca?";
+"dialog.confirmDeletePlaylist" = "¿Eliminar la playlist «%@»? No se puede deshacer.";

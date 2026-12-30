@@ -59,3 +59,21 @@
 "debug.audio" = "Audio process";
 "debug.total" = "Total";
 "debug.noSamples" = "No measurements yet";
+
+"menu.addToLibrary" = "Add to Library";
+"menu.removeFromLibrary" = "Remove from Library";
+"menu.favorite" = "Favorite";
+"menu.addToPlaylist" = "Add to Playlist";
+"menu.newPlaylist" = "New Playlist…";
+"menu.removeFromPlaylist" = "Remove from Playlist";
+"menu.renamePlaylist" = "Rename…";
+"menu.deletePlaylist" = "Delete Playlist";
+"dialog.playlistName" = "Playlist Name";
+"dialog.newPlaylist" = "New Playlist";
+"dialog.rename.title" = "Rename Playlist";
+"dialog.create" = "Create";
+"dialog.rename" = "Rename";
+"dialog.delete" = "Delete";
+"dialog.cancel" = "Cancel";
+"dialog.confirmRemove" = "Remove “%@” from your library?";
+"dialog.confirmDeletePlaylist" = "Delete the playlist “%@”? This can’t be undone.";

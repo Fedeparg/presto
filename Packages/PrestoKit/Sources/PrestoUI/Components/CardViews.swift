@@ -31,6 +31,7 @@ struct MediaCardView: View {
             .contentShape(Rectangle())
         }
         .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: side, height: side)))
+        .modifier(LibraryCardMenu(card: card))
     }
 }
 
@@ -62,6 +63,7 @@ struct LargeCardView: View {
         }
         // Arriba: abajo está el texto.
         .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: size.width, height: CardPlayButton.side + 2 * CardPlayButton.margin)))
+        .modifier(LibraryCardMenu(card: card))
     }
 
     private var background: HexColor? { HexColor(card.artwork?.backgroundHex) }

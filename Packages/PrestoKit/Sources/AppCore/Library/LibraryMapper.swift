@@ -5,12 +5,24 @@ import Store
 enum LibraryMapper {
     // MARK: Piezas
 
+    /// Lo recién añadido desde Presto aún no tiene identificador de biblioteca (empieza por
+    /// `local.`): hasta que la sincronización lo traiga, su página es la del catálogo.
+    private static func albumRoute(_ id: String, catalogID: String?) -> Route {
+        if id.hasPrefix(LibraryEditor.localPrefix), let catalogID { return .album(id: catalogID, library: false) }
+        return .album(id: id, library: true)
+    }
+
+    private static func playlistRoute(_ id: String, catalogID: String?) -> Route {
+        if id.hasPrefix(LibraryEditor.localPrefix), let catalogID { return .playlist(id: catalogID, library: false) }
+        return .playlist(id: id, library: true)
+    }
+
     static func artwork(_ artwork: LibraryArtwork?) -> ArtworkSpec? {
         artwork.map { ArtworkSpec(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.backgroundHex) }
     }
 
     static func card(_ album: LibraryAlbum) -> MediaCard {
-        MediaCard(id: album.id, title: album.title, subtitle: album.artist.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.isExplicit, route: .album(id: album.id, library: true))
+        MediaCard(id: album.id, title: album.title, subtitle: album.artist.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.isExplicit, route: albumRoute(album.id, catalogID: album.catalogID))
     }
 
     static func card(_ artist: LibraryArtist) -> MediaCard {
@@ -18,7 +30,7 @@ enum LibraryMapper {
     }
 
     static func card(_ playlist: LibraryPlaylist) -> MediaCard {
-        MediaCard(id: playlist.id, title: playlist.name, subtitle: playlist.curator?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: true))
+        MediaCard(id: playlist.id, title: playlist.name, subtitle: playlist.curator?.nilIfEmpty, artwork: artwork(playlist.artwork), route: playlistRoute(playlist.id, catalogID: playlist.catalogID))
     }
 
     /// `showsArtwork` es `false` dentro de un álbum, donde todas comparten carátula.
@@ -67,7 +79,7 @@ enum LibraryMapper {
     static func sidebar(_ nodes: [LibraryPlaylistNode]) -> [SidebarPlaylist] {
         nodes.map { node in
             switch node {
-            case .playlist(let playlist): SidebarPlaylist(id: playlist.id, name: playlist.name, route: .playlist(id: playlist.id, library: true))
+            case .playlist(let playlist): SidebarPlaylist(id: playlist.id, name: playlist.name, route: playlistRoute(playlist.id, catalogID: playlist.catalogID))
             case .folder(let id, let name, let children): SidebarPlaylist(id: id, name: name, children: sidebar(children))
             }
         }
