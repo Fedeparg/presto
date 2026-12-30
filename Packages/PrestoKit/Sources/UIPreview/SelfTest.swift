@@ -1,6 +1,7 @@
 import AppKit
 import Metrics
 import PrestoUI
+import Synchronization
 
 /// Prueba la interfaz de verdad con clics y teclas simulados dentro del propio proceso:
 /// no mueve el ratón del usuario ni necesita permisos. Imprime el resultado de cada paso
@@ -54,6 +55,10 @@ enum SelfTest {
 
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "front" {
+            await FrontSelfTest.run()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
@@ -266,6 +271,28 @@ enum SelfTest {
 
     static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
 
+    /// Da la prueba por fallida si el hilo principal deja de contestar mientras dura `work`: con la app
+    /// bloqueada, la propia prueba no podría decirlo.
+    static func whileAlive(_ name: String, _ work: () async -> Void) async {
+        let beat = Mutex(Date.now)
+        await withDiscardingTaskGroup { group in
+            group.addTask {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard !Task.isCancelled else { return }
+                    let answered = Task { @MainActor in beat.withLock { $0 = .now } }
+                    _ = answered
+                    if beat.withLock({ Date.now.timeIntervalSince($0) }) > 15 {
+                        print("✗ FALLO: \(name): la app lleva 15 segundos bloqueada")
+                        exit(1)
+                    }
+                }
+            }
+            await work()
+            group.cancelAll()
+        }
+    }
+
     // MARK: Scroll
 
     /// El scroll vertical de la página: el más ancho de los que ocupan toda la altura.
@@ -349,6 +376,11 @@ enum SelfTest {
 
     static func key(_ characters: String, code: UInt16) {
         if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }
+    }
+
+    /// Una tecla por la cola de eventos de la app: pasa por los menús, los atajos y el foco.
+    static func type(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) {
+        if let event = keyEvent(characters, code: code, modifiers: modifiers) { NSApp.postEvent(event, atStart: false) }
     }
 
     static func shortcut(_ character: String) {

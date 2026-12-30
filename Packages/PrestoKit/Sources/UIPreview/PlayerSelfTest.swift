@@ -39,6 +39,7 @@ enum PlayerSelfTest {
         await transport()
         await scrubbing()
         await scrubbingAcrossSongs()
+        await songsEnd()
         await queue()
         await volume()
         await animations()
@@ -163,6 +164,37 @@ enum PlayerSelfTest {
     }
 
     private static var seeks: [String] { player.log.filter { $0.hasPrefix("seek") } }
+
+    /// Canciones que se acaban solas, con siguiente y sin ella. Las duraciones no son redondas: con
+    /// una de cada dos, el progreso se quedaba dando vueltas en el último instante.
+    private static func songsEnd() async {
+        await SelfTest.whileAlive("canciones que se acaban") {
+            for index in 0..<8 {
+                let isLast = index == 7
+                player.fillQueue(isLast ? 0 : 3)
+                if now == nil { return SelfTest.check("hay una canción que acabar", false) }
+                let first = now?.id
+                let duration = 100.137 + Double(index) * 0.371
+                model.nowPlaying?.duration = duration
+                model.nowPlaying?.position = duration - 0.9
+                model.nowPlaying?.positionDate = .now
+                model.actions.seek?(0.99)
+                await SelfTest.pause(2100)
+                if isLast {
+                    SelfTest.check("la última se acaba y no queda nada sonando", now == nil)
+                } else if now?.id == first {
+                    SelfTest.check("al acabarse una canción empieza la siguiente", false)
+                }
+            }
+            BodyCount.reset()
+            let start = cpuSeconds()
+            await SelfTest.pause(2000)
+            print("  procesador tras acabarse la música: \(format((cpuSeconds() - start) / 2 * 1000)) ms por segundo")
+            SelfTest.check("y la app se queda en reposo", BodyCount.counts.values.reduce(0, +) == 0)
+        }
+        SelfTest.click(x: 663, y: 304)
+        await SelfTest.pause(600)
+    }
 
     private static func scrubbing() async {
         let width = Bar.line.upperBound - Bar.line.lowerBound
@@ -666,6 +698,9 @@ enum PlayerSelfTest {
         func seconds(_ time: timeval) -> Double { Double(time.tv_sec) + Double(time.tv_usec) / 1e6 }
         return seconds(usage.ru_utime) + seconds(usage.ru_stime)
     }
+
+    /// Las barras de «sonando» que hay a la vista.
+    static var equalizerBars: [CALayer] { views(named: "EqualizerView").first?.layer?.sublayers ?? [] }
 
     private static func views(named name: String) -> [NSView] {
         func all(_ view: NSView) -> [NSView] { (String(describing: type(of: view)) == name ? [view] : []) + view.subviews.flatMap(all) }

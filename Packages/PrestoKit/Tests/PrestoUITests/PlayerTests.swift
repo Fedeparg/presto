@@ -385,6 +385,25 @@ struct PlaybackScrubTests {
     }
 }
 
+/// El calendario del progreso tiene que acabarse siempre. Si repite una fecha, `TimelineView` no sale
+/// nunca de ella y la app se queda parada.
+struct PlaybackScheduleEndTests {
+    @Test(arguments: [0.5, 1])
+    func neverRepeatsADateAtTheEnd(step: TimeInterval) {
+        let base = Date(timeIntervalSinceReferenceDate: 820_000_000)
+        var stuck = 0
+        for index in 0..<4000 {
+            // Posiciones, duraciones e instantes cualesquiera, como los que da un reproductor.
+            let duration = 120 + Double(index) * 0.0371, position = duration - 1.7 - Double(index % 97) * 0.0113
+            let clock = PlaybackClock(position: position, date: base.addingTimeInterval(Double(index) * 0.7313), duration: duration, isRunning: true)
+            let dates = Array(PlaybackSchedule(clock: clock, step: step, isVisible: true).entries(from: clock.date, mode: .normal).prefix(20))
+            if dates.count == 20 || !zip(dates, dates.dropFirst()).allSatisfy({ $0 < $1 }) { stuck += 1 }
+            #expect(dates.last.map { abs(clock.elapsed(at: $0) - duration) < 0.002 } == true)
+        }
+        #expect(stuck == 0, "se queda parada en \(stuck) de 4000")
+    }
+}
+
 /// El «…» de la cápsula: a dónde lleva y qué canción les da a las órdenes de la biblioteca.
 @MainActor
 struct SongMenuTests {
