@@ -81,3 +81,92 @@ Las respuestas de ejemplo son reales en estructura y tiempos, pero **el texto es
 - Petición de letras en `MusicAPI` y caché.
 - Panel de letras y vista a pantalla completa.
 - Edición de la biblioteca. **Bloqueo:** probarla modifica la cuenta real, así que necesita permiso expreso.
+
+## Edición de la biblioteca
+
+Rama de trabajo: `trabajo/fase-5-edicion`, fusionada aquí. **Nada de esto se ha ejecutado contra Apple**: no hay permiso para añadir ni quitar nada de la cuenta, así que todo está probado con servidores de mentira y la edición viene apagada.
+
+### El interruptor
+
+Solo `PRESTO_ALLOW_LIBRARY_WRITES=1` activa la edición. Apagada (lo normal):
+
+- no aparece ningún menú de edición;
+- `LibraryEditor` no cambia la base local ni envía nada;
+- y, por si lo anterior fallara, `MusicAPIClient` se crea con `allowsWrites: false` y lanza `LibraryWritesDisabled` antes de tocar la red.
+
+Hay pruebas de las dos barreras: apagado, ninguna petición que no sea GET y la base intacta.
+
+**Para deshacerlo:** quitar el interruptor es borrar la comprobación en `AppEnvironment`; quitar la función entera es `git revert -m 1` de la fusión.
+
+### Cómo funciona una orden
+
+1. El cambio se aplica a SQLite en el acto, así que la pantalla lo enseña en el mismo fotograma.
+2. Se envía la petición.
+3. Si falla, se deshace el cambio local y sale un aviso arriba de la ventana.
+
+Las escrituras solo se repiten ante un 401, 403 o 429, que es cuando se sabe que Apple no las ha aplicado. Ante un 5xx o un corte no se insiste: se podría crear o añadir algo dos veces.
+
+Una sincronización que llegue con una orden a medias no la deshace: los cambios sin confirmar, o confirmados hace menos de 10 minutos, se vuelven a aplicar encima de lo que escribe la sincronización, en la misma transacción. Ese diario vive en memoria; si la app se cierra con una orden a medias, manda lo que diga Apple.
+
+### Peticiones
+
+| Orden | Método y ruta | En la documentación pública | Seguridad en que es correcta |
+| --- | --- | --- | --- |
+| Añadir a la biblioteca | `POST /v1/me/library?ids[songs\|albums\|playlists]=…` | Sí | Alta |
+| Quitar de la biblioteca | `DELETE /v1/me/library/{tipo}/{id}` | No | Media-alta |
+| Favorita y quitarla | `POST` / `DELETE /v1/me/favorites?ids[tipo]=…` | No | Media |
+| Crear playlist | `POST /v1/me/library/playlists` | Sí | Alta |
+| Renombrar playlist | `PATCH /v1/me/library/playlists/{id}` | No | Media |
+| Borrar playlist | `DELETE /v1/me/library/playlists/{id}` | No | Media |
+| Añadir canciones a una playlist | `POST /v1/me/library/playlists/{id}/tracks` | Sí | Alta |
+| Quitar una pista | `DELETE …/playlists/{id}/tracks?ids[library-songs]={id}&mode=all` | No | Media-baja |
+
+Las no documentadas salen de lo que hace la web de Apple Music (ver `spikes/api-recon`, fuera del repositorio).
+
+### Lo que tarda el cambio local
+
+Biblioteca inventada del tamaño de la real (3.031 canciones), base en disco, Release, hilo principal:
+
+| Orden | ms |
+| --- | --- |
+| Favorita | 0,16–0,18 |
+| Renombrar playlist | 0,22–0,25 |
+| Quitar canción | 0,32–0,36 |
+| Añadir canción | 0,70–0,80 |
+| Crear playlist | 0,73–0,80 |
+| Añadir álbum (12 canciones) | 1,6–1,7 |
+| Borrar playlist (2.853 pistas) | 2,0–2,1 |
+| Quitar canción releyendo la página de 3.031 abierta | 4,3–4,9 |
+
+Todo cabe de sobra en un fotograma (16 ms). No incluye el pintado de SwiftUI.
+
+### Decisiones que conviene validar
+
+- Una canción repetida en una playlist no se deja quitar, porque `mode=all` parece llevarse todas las copias.
+- «Añadir a una playlist» en una tarjeta de álbum solo aparece si el álbum está en la biblioteca.
+- La cabecera de la página de álbum o de playlist no tiene menú de edición.
+- Migración `v3-library-editing` (tabla de favoritas e índices por identificador de catálogo): se aplica aunque la edición esté apagada.
+
+### Sin comprobar
+
+- **Nada contra la API real.**
+- **Nada a la vista:** menús, submenú, diálogos y aviso compilan y tienen pruebas de lógica, pero no se han pintado.
+- **Favoritas:** la sincronización no las trae, así que solo se conocen las marcadas desde Presto.
+- **Pistas que solo están en playlists (`a.<número>`):** quitarlas es el caso más dudoso.
+- **Vídeos musicales:** se envían como canciones; probablemente fallen y se deshagan.
+
+### Cómo probarlo cuando haya permiso
+
+En este orden, porque cada paso deshace el anterior y no toca nada que ya existiera. Comprobar cada uno en Música.
+
+1. Crear una playlist vacía «Prueba Presto». Mirar que es privada.
+2. Renombrarla.
+3. Añadirle una canción del catálogo. Mirar que cambia `lastModifiedDate`, de lo que depende la sincronización.
+4. Añadirle otra distinta y quitar una. Mirar que la otra se queda.
+5. Borrar la playlist.
+6. Añadir a la biblioteca una canción que **no** esté y quitarla.
+7. Lo mismo con un álbum que no esté y con una playlist del catálogo.
+8. Marcar y desmarcar favorita una canción que no lo fuera (puede influir en las recomendaciones).
+
+No probar nunca las bajas sobre algo que ya estuviera en la biblioteca.
+
