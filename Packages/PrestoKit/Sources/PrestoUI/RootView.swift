@@ -67,7 +67,7 @@ public struct RootView: View {
         .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)
-        .background { TextSizeAlternateKeys() }
+        .background { TextSizeAlternateKey() }
         .background { WindowVisibilityReader { [root] in UIAutomation.windowVisibilityChanged($0, in: root) } onFullScreen: { [root] in root.isWindowFullScreen = $0 } }
         .onAppear {
             root.start()

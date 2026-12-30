@@ -34,7 +34,7 @@ import Testing
         let keys = try Self.keys("com.apple.keylayout.Spanish-ISO")
         #expect(keys["+"] == Key(code: 30, needsShift: false), "⌘+ se teclea sin Mayúsculas")
         #expect(keys["-"] == Key(code: 44, needsShift: false))
-        // Por esto «Tamaño real» tiene que ir delante de ⌘= en `TextSizeAlternateKeys`.
+        // Por esto `TextSizeAlternateKey` mira si Mayúsculas estaba pulsada.
         #expect(keys["0"] == Key(code: 29, needsShift: false) && keys["="] == Key(code: 29, needsShift: true))
         // Los corchetes necesitan ⌥: el sistema los cambia por otra tecla en los menús (⌘ñ y ⌘´).
         #expect(keys["["] == nil && keys["]"] == nil)
@@ -50,7 +50,7 @@ import Testing
     @Test(arguments: ["Spanish-ISO", "US", "British", "German", "Italian-Pro", "Spanish"])
     func enlargingNeverNeedsShift(_ name: String) throws {
         let keys = try Self.keys("com.apple.keylayout." + name)
-        let enlarging = [TextSizeCommand.increase.key, TextSizeAlternateKeys.increase].compactMap { keys[String($0.character)] }
+        let enlarging = [TextSizeCommand.increase.key, TextSizeAlternateKey.key].compactMap { keys[String($0.character)] }
         #expect(enlarging.contains { !$0.needsShift })
     }
 }

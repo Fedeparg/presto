@@ -65,6 +65,9 @@ struct FavoriteCommandTests {
 
     @Test func enElBuscadorEsLaDeLosResultados() throws {
         let root = root(.search)
+        let scope = root.search.scope
+        defer { root.search.setScope(scope) }
+        root.search.setScope(.library)
         root.search.setText("ana")
         root.search.submit()
         root.search.move(1)

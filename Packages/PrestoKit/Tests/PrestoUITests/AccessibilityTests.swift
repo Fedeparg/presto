@@ -96,14 +96,23 @@ struct MenuCommandTests {
 
     @Test func searchSaysWhatIsSelectedAndWhenThereIsNothing() async {
         let source = Source()
-        let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false)
+        let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false, defaults: .temporary())
+        root.search.setScope(.library)
+        root.search.scopeAnnounced()
         let page = SearchPage(landing: root.page(for: root.navigation.current), search: root.search).environment(root)
         let texts = await listen(to: page, [
             { root.search.setText("la") },
             { root.search.move(1) },
             { root.search.setText("zzz") },
+            { root.search.setText("la") },
+            { root.search.setScope(.appleMusic) },
+            { root.search.setScope(.library) },
         ])
-        #expect(texts == ["Lagartija, Nadie", L10n.searchNoResults.text("zzz")])
+        let library = SearchScope.library.title.text, catalog = SearchScope.appleMusic.title.text
+        #expect(texts == [
+            "Lagartija, Nadie", L10n.searchNoResults.text("zzz"),
+            "\(catalog). \(L10n.searchNoResults.text("la"))", "\(library). \(L10n.searchCount.text("1"))",
+        ])
     }
 
     @Test func changingItIsAnnounced() async throws {

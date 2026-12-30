@@ -50,7 +50,8 @@ struct TextSizeTests {
         #expect(TextSizeCommand.increase.key == "+" && TextSizeCommand.decrease.key == "-" && TextSizeCommand.increase.modifiers == .command)
         // ⌘0 es la ventana principal.
         #expect(TextSizeCommand.actual.key == "0" && TextSizeCommand.actual.modifiers == [.command, .shift])
-        #expect(TextSizeAlternateKeys.increase == "=")
+        #expect(TextSizeAlternateKey.key == "=")
+        #expect(TextSizeAlternateKey.command(isShiftDown: false) == .increase && TextSizeAlternateKey.command(isShiftDown: true) == .actual)
     }
 
     /// El tamaño guardado llega a las vistas de dentro.

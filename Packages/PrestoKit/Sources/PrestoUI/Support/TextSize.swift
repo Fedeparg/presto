@@ -137,26 +137,23 @@ struct TextSizeMenu: View {
 /// ⌘= amplía igual que ⌘+: en el teclado estadounidense el «+» está en la tecla del «=», con
 /// Mayúsculas. Un menú solo admite un atajo por orden, así que este va en la ventana, en un botón
 /// que no se ve.
-///
-/// En el teclado español el «=» es ⇧0, así que ⇧⌘0 también vale para ese botón, y la ventana ve las
-/// teclas antes que el menú. Por eso «Tamaño real» está aquí otra vez y **delante**: gana el primero.
-struct TextSizeAlternateKeys: View {
-    static let increase: KeyEquivalent = "="
+struct TextSizeAlternateKey: View {
+    static let key: KeyEquivalent = "="
 
     var body: some View {
-        ZStack {
-            // Siempre activo: si se desactivara al 100 %, ⇧⌘0 ampliaría.
-            key(.actual, TextSizeCommand.actual.key, TextSizeCommand.actual.modifiers)
-            key(.increase, Self.increase, .command)
+        Button(TextSizeCommand.increase.title.text) {
+            Self.command(isShiftDown: NSApp.currentEvent?.modifierFlags.contains(.shift) == true).perform()
         }
+        .keyboardShortcut(Self.key, modifiers: .command)
         .opacity(0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func key(_ command: TextSizeCommand, _ key: KeyEquivalent, _ modifiers: EventModifiers) -> some View {
-        Button(command.title.text) { command.perform() }.keyboardShortcut(key, modifiers: modifiers)
-    }
+    /// En el teclado español, y en otros, el «=» es ⇧0: ⇧⌘0 también llega aquí, y antes que al menú.
+    /// Con Mayúsculas lo que se ha pulsado es «Tamaño real». Otro botón con ⇧⌘0 no lo resuelve: entre
+    /// los dos, SwiftUI no siempre elige el mismo.
+    static func command(isShiftDown: Bool) -> TextSizeCommand { isShiftDown ? .actual : .increase }
 }
 
 extension Font {

@@ -57,7 +57,7 @@ Todas se deshacen con un cambio pequeño; el diario de cada fase dice cuál.
 3. **Asignador de memoria en modo compacto** (`MallocSpaceEfficient`): ahorra 33 MB, cuesta 17 ms de arranque y no está documentado por Apple.
 4. **Páginas vivas con límite 2**: navegación más rápida a cambio de memoria. Descartado con límite 5; con 2 no se ha medido.
 5. **El artista de la biblioteca enseña sus álbumes de la biblioteca**, no su página del catálogo.
-6. **La búsqueda en dos columnas** (biblioteca y catálogo a la vez).
+6. ~~La búsqueda en dos columnas.~~ Ahora se elige dónde buscar, en Apple Music o en tu biblioteca, como en Música.
 7. **Una canción repetida en una playlist no se puede quitar** desde Presto (la API no distingue cuál).
 
 ## Qué mirar primero con la pantalla encendida

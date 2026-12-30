@@ -29,6 +29,8 @@ import Testing
     @Test func withoutSongsThereIsNoRoute() {
         let found = source(found: LibrarySearchContent(albums: [MediaCard(id: "a", title: "A")])).searchLibrary("a", limitPerKind: 5)
         #expect(found.songsRoute == nil && !found.isEmpty)
+        #expect(found.albumsRoute == .shelf(id: "library-search-albums:a", title: "a"))
+        #expect(found.artistsRoute == nil && found.playlistsRoute == nil)
     }
 
     @Test func theQueueOfACatalogResultIsTheRowOfSongs() {

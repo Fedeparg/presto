@@ -32,6 +32,11 @@ enum SelfTest {
             await pause(50)
         }
         window.setContentSize(CGSize(width: 1326, height: 826))
+        switch ProcessInfo.processInfo.environment["PRESTO_APPEARANCE"] {
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        default: break
+        }
         // El que dejara otra pasada descoloca los clics.
         UIAutomation.textSize = 100
         // Los menús y las listas solo responden en la app activa, pero ponerse delante le quita
@@ -44,6 +49,11 @@ enum SelfTest {
         } else {
             window.orderBack(nil)
             print("Ventana aparcada en \(Int(window.frame.minX)),\(Int(window.frame.minY)) (\(Int(window.frame.width))×\(Int(window.frame.height)); pantalla \(Int(window.screen?.frame.width ?? 0))×\(Int(window.screen?.frame.height ?? 0))), en pantalla: \(window.screen != nil), visible para el sistema: \(window.occlusionState.contains(.visible))")
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "shift" {
+            await pause(500)
+            await TextSizeSelfTest.actualSize()
+            finish()
         }
         await pause(1500)
         let isActive = NSApp.isActive && window.isKeyWindow
@@ -90,6 +100,10 @@ enum SelfTest {
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "panel" {
             await PlayerSelfTest.panelFlips()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "keys" {
+            await TextSizeSelfTest.menu()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
@@ -629,16 +643,40 @@ enum SelfTest {
         if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }
     }
 
-    /// Por la cola de eventos de la app. El evento sale del código de la tecla, como los de verdad: a
-    /// uno hecho a mano, los menús de SwiftUI no siempre responden. Solo si el teclado no tiene ese
-    /// carácter en esa tecla se hace a mano.
+    /// Un atajo por la cola de eventos de la app. El evento sale del código de la tecla, como los de
+    /// verdad: a uno hecho a mano, los menús de SwiftUI no siempre responden. Solo si el teclado no
+    /// tiene ese carácter en esa tecla se hace a mano.
     static func command(_ characters: String, code: UInt16) {
-        let real = CGEvent(keyboardEventSource: CGEventSource(stateID: .privateState), virtualKey: code, keyDown: true).flatMap { event in
-            event.flags = .maskCommand
+        let real = realEvent(code: code, flags: .maskCommand)
+        let event = real?.charactersIgnoringModifiers == characters ? real : keyEvent(characters, code: code, modifiers: .command)
+        if let event { deliver(event) }
+    }
+
+    /// Una tecla del teclado que haya puesto, por su código y con lo que escriba.
+    static func press(code: UInt16, _ flags: CGEventFlags) {
+        if let event = realEvent(code: code, flags: flags) { deliver(event) }
+    }
+
+    /// Por la cola de eventos, que es lo que lo convierte en el evento actual. Con la app detrás no hay
+    /// ventana activa y el sistema se salta el primer paso, así que se da aquí en su orden: antes la
+    /// ventana y después el menú.
+    private static func deliver(_ event: NSEvent) {
+        if !wantsFront, shortcutMonitor == nil {
+            shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard event.modifierFlags.contains(.command) else { return event }
+                return window.performKeyEquivalent(with: event) || NSApp.mainMenu?.performKeyEquivalent(with: event) == true ? nil : event
+            }
+        }
+        NSApp.postEvent(event, atStart: false)
+    }
+
+    private static var shortcutMonitor: Any?
+
+    private static func realEvent(code: UInt16, flags: CGEventFlags) -> NSEvent? {
+        CGEvent(keyboardEventSource: CGEventSource(stateID: .privateState), virtualKey: code, keyDown: true).flatMap { event in
+            event.flags = flags
             return NSEvent(cgEvent: event)
         }
-        let event = real?.charactersIgnoringModifiers == characters ? real : keyEvent(characters, code: code, modifiers: .command)
-        if let event { NSApp.postEvent(event, atStart: false) }
     }
 
     /// Una tecla por la cola de eventos de la app: pasa por los menús, los atajos y el foco.

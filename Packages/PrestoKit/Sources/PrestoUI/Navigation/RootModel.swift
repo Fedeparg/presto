@@ -62,7 +62,7 @@ final class RootModel {
     /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
     private static let queueRetention = Duration.seconds(60)
 
-    init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool) {
+    init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool, defaults: UserDefaults = .standard) {
         self.source = source
         let sidebar = source.cachedSidebar()
         self.sidebar = sidebar
@@ -70,9 +70,14 @@ final class RootModel {
         self.player = player
         self.isDebugPanelVisible = isDebugPanelVisible
         navigation = NavigationModel(section: initialRoute)
-        prefetcher = HoverPrefetcher { [weak source] in source?.prefetch($0) }
-        self.search = SearchModel(source: search, pages: source)
-        self.search.open = { [weak self] in self?.open($0) }
+        let searchModel = SearchModel(source: search, pages: source, defaults: defaults)
+        self.search = searchModel
+        prefetcher = HoverPrefetcher { [weak source] route in
+            if route == .search, searchModel.isLibraryOnly { return }
+            source?.prefetch(route)
+        }
+        searchModel.open = { [weak self] in self?.open($0) }
+        searchModel.scopeChanged = { [weak self] in self?.updateSearchLanding() }
     }
 
     /// Página de una entrada del historial. Se crea la primera vez que se pide.
@@ -146,7 +151,7 @@ final class RootModel {
     /// ⌘R: vuelve a pedir lo que se ve, sin quitarlo mientras llega. En Buscar con texto escrito, eso
     /// no es la página de categorías, que está debajo.
     func reloadPage() {
-        if navigation.current.route == .search, search.source != nil, search.mode != .landing {
+        if navigation.current.route == .search, search.isLibraryOnly || (search.source != nil && search.mode != .landing) {
             search.reload()
         } else {
             page(for: navigation.current).reload()
@@ -310,8 +315,14 @@ final class RootModel {
         PaintMonitor.shared.painted(.nothing)
         let page = page(for: entry)
         active = page
-        page.activate(paint: paint)
+        page.activate(paint: paint, subscribes: entry.route != .search || !search.isLibraryOnly)
         discardOldPages()
+    }
+
+    /// Las categorías solo se piden buscando en Apple Music.
+    private func updateSearchLanding() {
+        guard let active, active.route == .search else { return }
+        if search.isLibraryOnly { active.deactivate() } else { active.activate(paint: nil) }
     }
 
     private func discardOldPages() {

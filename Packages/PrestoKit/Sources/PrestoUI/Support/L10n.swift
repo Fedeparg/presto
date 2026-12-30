@@ -140,11 +140,16 @@ enum L10n: String, CaseIterable {
     case searchClear = "search.clear"
     case searchSuggestions = "search.suggestions"
     case searchSuggestionsFailed = "search.suggestionsFailed"
-    case searchInLibrary = "search.inLibrary"
+    /// Cómo se llama el selector de ámbito para VoiceOver.
+    case searchScope = "search.scope"
+    case searchYourLibrary = "search.yourLibrary"
+    case searchLibraryPrompt = "search.libraryPrompt"
+    /// Llevan cuántos resultados hay.
+    case searchCount = "search.count"
+    case searchCountOrMore = "search.countOrMore"
     case searchCatalog = "search.catalog"
     case searchSeeAll = "search.seeAll"
     case searchFailed = "search.failed"
-    case searchNoCatalog = "search.noCatalog"
     /// Lleva lo buscado.
     case searchNoResults = "search.noResults"
     case searchNoResultsHint = "search.noResultsHint"

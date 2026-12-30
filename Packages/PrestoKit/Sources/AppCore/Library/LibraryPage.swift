@@ -19,12 +19,19 @@ struct LibraryPage: Sendable {
 
     private static let recentlyAddedLimit = 100
     private static let searchPrefix = "library-search:"
-    /// Canciones como mucho en la lista de las encontradas.
-    static let searchSongsLimit = 500
+    private static let searchAlbumsPrefix = "library-search-albums:"
+    private static let searchArtistsPrefix = "library-search-artists:"
+    private static let searchPlaylistsPrefix = "library-search-playlists:"
+    /// Elementos como mucho en las páginas de lo encontrado.
+    static let searchLimit = 500
 
     /// Todas las canciones de la biblioteca que casan con lo buscado. Es la cola de las que se
     /// reproducen desde el buscador y su «Ver todo».
     static func searchRoute(term: String) -> Route { .shelf(id: searchPrefix + term, title: term) }
+    /// «Ver todo» de los demás tipos.
+    static func searchAlbumsRoute(term: String) -> Route { .shelf(id: searchAlbumsPrefix + term, title: term) }
+    static func searchArtistsRoute(term: String) -> Route { .shelf(id: searchArtistsPrefix + term, title: term) }
+    static func searchPlaylistsRoute(term: String) -> Route { .shelf(id: searchPlaylistsPrefix + term, title: term) }
 
     /// `nil` si la ruta no es de la biblioteca.
     init?(_ route: Route) {
@@ -81,10 +88,24 @@ struct LibraryPage: Sendable {
             let term = String(id.dropFirst(Self.searchPrefix.count))
             // Sin requisitos: como el buscador, enseña lo que haya guardado, aunque falte por leer.
             self.init(requires: [], dependsOn: [.songs]) { library, _ in
-                .tracks(title: title, try library.search(term, limitPerKind: Self.searchSongsLimit).songs.map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) })
+                .tracks(title: title, try library.search(term, limitPerKind: Self.searchLimit).songs.map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) })
             }
+        case .shelf(let id, let title) where id.hasPrefix(Self.searchAlbumsPrefix):
+            self.init(foundIn: .albums, title: title, term: id.dropFirst(Self.searchAlbumsPrefix.count)) { $0.albums.map(LibraryMapper.card) }
+        case .shelf(let id, let title) where id.hasPrefix(Self.searchArtistsPrefix):
+            self.init(foundIn: .artists, title: title, term: id.dropFirst(Self.searchArtistsPrefix.count)) { $0.artists.map(LibraryMapper.card) }
+        case .shelf(let id, let title) where id.hasPrefix(Self.searchPlaylistsPrefix):
+            self.init(foundIn: .playlists, title: title, term: id.dropFirst(Self.searchPlaylistsPrefix.count)) { $0.playlists.map(LibraryMapper.card) }
         default:
             return nil
+        }
+    }
+
+    /// Las tarjetas de un tipo que casan con lo buscado.
+    private init(foundIn change: LibraryChange, title: String, term: Substring, cards: @escaping @Sendable (LibrarySearchResults) -> [MediaCard]) {
+        let term = String(term)
+        self.init(requires: [], dependsOn: [change]) { library, _ in
+            .grid(title: title, cards(try library.search(term, limitPerKind: Self.searchLimit)))
         }
     }
 

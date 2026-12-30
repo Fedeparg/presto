@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import PrestoUI
 
 /// Parte de la prueba automática dedicada al tamaño del texto. `PRESTO_SELFTEST_ONLY=text`.
@@ -28,16 +29,24 @@ enum TextSizeSelfTest {
                 UIAutomation.textSize = percent
                 let name = "texto-\(width)-\(percent)"
                 UIAutomation.select(section: .search)
-                UIAutomation.search("marea")
-                await SelfTest.pause(700)
-                SelfTest.shot("\(name)-escribiendo")
-                SelfTest.check("a \(width) y \(percent) %, lo que se ofrece al escribir cabe a lo ancho", fits())
-                UIAutomation.search("marea", showsResults: true)
-                await SelfTest.pause(900)
-                SelfTest.shot("\(name)-resultados")
-                UIAutomation.search("zzz")
-                await SelfTest.pause(600)
-                SelfTest.shot("\(name)-sin-resultados")
+                for library in [false, true] {
+                    UIAutomation.isSearchingLibrary = library
+                    let place = library ? "biblioteca-" : ""
+                    UIAutomation.search("marea")
+                    await SelfTest.pause(700)
+                    SelfTest.shot("\(name)-\(place)escribiendo")
+                    SelfTest.check("a \(width) y \(percent) %, lo que se ofrece al escribir en \(library ? "la biblioteca" : "Apple Music") cabe a lo ancho", fits())
+                    UIAutomation.search("marea", showsResults: true)
+                    await SelfTest.pause(900)
+                    SelfTest.shot("\(name)-\(place)resultados")
+                    UIAutomation.search("zzz")
+                    await SelfTest.pause(600)
+                    SelfTest.shot("\(name)-\(place)sin-resultados")
+                    UIAutomation.search("")
+                    await SelfTest.pause(400)
+                    SelfTest.shot("\(name)-\(place)sin-texto")
+                }
+                UIAutomation.isSearchingLibrary = false
                 UIAutomation.search("")
                 UIAutomation.open(.album(id: "error", library: false))
                 await SelfTest.pause(900)
@@ -55,7 +64,7 @@ enum TextSizeSelfTest {
     }
 
     /// Las órdenes de Visualización. No dependen de la ventana activa, así que funcionan también detrás.
-    private static func menu() async {
+    static func menu() async {
         guard let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.items.contains { $0.keyEquivalent == "+" } }) else {
             return SelfTest.check("Visualización tiene las órdenes de tamaño", false)
         }
@@ -79,11 +88,67 @@ enum TextSizeSelfTest {
         SelfTest.command("=", code: 24)
         await SelfTest.pause(250)
         SelfTest.check("⌘= amplía como ⌘+ (\(UIAutomation.textSize))", UIAutomation.textSize == 125)
+        await keys()
         UIAutomation.textSize = 200
         await SelfTest.pause(250)
         SelfTest.check("al 200 % no se puede ampliar más", item("+")?.isEnabled == false && item("-")?.isEnabled == true)
         sizes = [await choose("0")]
         SelfTest.check("«Tamaño real» vuelve al 100 % (\(sizes))", sizes == [100])
+    }
+
+    /// Solo ⇧⌘0 y ⌘=, para repetirlo en muchos arranques: con dos botones que respondían a la misma
+    /// tecla, cuál ganaba cambiaba de un arranque a otro.
+    static func actualSize() async {
+        var failures = 0
+        for _ in 0..<5 {
+            UIAutomation.textSize = 150
+            await SelfTest.pause(60)
+            SelfTest.press(code: 29, [.maskCommand, .maskShift])
+            await SelfTest.pause(60)
+            if UIAutomation.textSize != 100 { failures += 1 }
+            SelfTest.command("=", code: 24)
+            await SelfTest.pause(60)
+            if UIAutomation.textSize != 110 { failures += 1 }
+        }
+        SelfTest.check("⇧⌘0 vuelve al 100 % y ⌘= amplía, cinco veces cada uno (\(failures) fallos)", failures == 0)
+    }
+
+    /// Las teclas de verdad, según la distribución que haya puesta.
+    private static func keys() async {
+        let layout = TISCopyCurrentKeyboardLayoutInputSource().takeRetainedValue()
+        let name = TISGetInputSourceProperty(layout, kTISPropertyInputSourceID).map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String } ?? "-"
+        let steps: [(String, UInt16, CGEventFlags, Int)]
+        switch name {
+        case "com.apple.keylayout.Spanish-ISO":
+            // Aquí ⇧0 escribe «=», así que ⇧⌘0 no puede acabar ampliando.
+            steps = [("⌘+", 30, .maskCommand, 110), ("⌘+", 30, .maskCommand, 125), ("⌘−", 44, .maskCommand, 110), ("⇧⌘0", 29, [.maskCommand, .maskShift], 100), ("⇧⌘0 al 100 %", 29, [.maskCommand, .maskShift], 100)]
+        case "com.apple.keylayout.US", "com.apple.keylayout.ABC":
+            steps = [("⌘=", 24, .maskCommand, 110), ("⇧⌘=", 24, [.maskCommand, .maskShift], 125), ("⌘−", 27, .maskCommand, 110), ("⇧⌘0", 29, [.maskCommand, .maskShift], 100)]
+        default:
+            return print("  (teclado \(name): sin tabla de teclas, no se prueban por su código)")
+        }
+        // Sin nada enfocado y con el cursor en un campo de texto: las teclas no hacen el mismo camino.
+        for isTyping in [false, true] {
+            if isTyping {
+                UIAutomation.showSearch()
+                await SelfTest.pause(900)
+                SelfTest.check("el cursor está en el campo de Buscar", SelfTest.window.firstResponder is NSText)
+            } else {
+                SelfTest.window.makeFirstResponder(nil)
+            }
+            UIAutomation.textSize = 100
+            await SelfTest.pause(250)
+            for (key, code, flags, percent) in steps {
+                SelfTest.press(code: code, flags)
+                await SelfTest.pause(350)
+                SelfTest.check("teclado \(name.split(separator: ".").last ?? "")\(isTyping ? ", escribiendo" : ""): \(key) deja el texto al \(percent) % (\(UIAutomation.textSize))", UIAutomation.textSize == percent)
+            }
+            UIAutomation.textSize = 100
+            await SelfTest.pause(250)
+            SelfTest.command("=", code: 24)
+            await SelfTest.pause(350)
+            SelfTest.check("⌘= amplía\(isTyping ? ", escribiendo" : "") (\(UIAutomation.textSize))", UIAutomation.textSize == 110)
+        }
     }
 
     /// El título grande de la página: el texto más alto de la zona de contenido.
