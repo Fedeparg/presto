@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="degradado" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D3F75A"/>
+      <stop offset="1" stop-color="#8FDB1E"/>
+    </linearGradient>
+  </defs>
+  <g id="fondo">
+    <rect width="1024" height="1024" fill="url(#degradado)"/>
+  </g>
+  <g id="glifo" fill="#14290C" fill-rule="evenodd">
+    <path d="M366 716L366 325.1L747.9 206.7L747.9 625.6L657.5 625.6L657.5 479.6L456.3 541.9L456.3 716ZM456.3 402L456.3 437L657.5 374.6L657.5 339.7Z"/>
+    <path d="M452.8 693.7C467.8 739.7 433.9 791.8 377.3 810.2C320.6 828.6 262.6 806.3 247.7 760.4C232.7 714.5 266.6 662.3 323.2 643.9C379.9 625.5 437.9 647.8 452.8 693.7Z"/>
+    <path d="M744.4 603.4C759.3 649.3 725.5 701.5 668.8 719.9C612.1 738.3 554.1 716 539.2 670C524.3 624.1 558.1 571.9 614.7 553.5C671.4 535.1 729.4 557.4 744.4 603.4Z"/>
+  </g>
+</svg>
