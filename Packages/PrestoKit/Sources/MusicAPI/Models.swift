@@ -352,6 +352,10 @@ public struct Album: Decodable, Sendable, Hashable, Identifiable {
     public let editorialNotes: EditorialNotes?
     public let copyright: String?
     public let recordLabel: String?
+    /// Código de barras. Solo llega con el álbum entero, no en las listas.
+    public let upc: String?
+    /// `lossless`, `hi-res-lossless`, `atmos`, `spatial`, `lossy-stereo`. Igual que `upc`.
+    public let audioTraits: [String]
     public let isSingle: Bool
     public let isCompilation: Bool
     public let isPrerelease: Bool
@@ -381,6 +385,8 @@ public struct Album: Decodable, Sendable, Hashable, Identifiable {
         editorialNotes = attributes("editorialNotes")
         copyright = attributes.text("copyright")
         recordLabel = attributes.text("recordLabel")
+        upc = attributes.text("upc")
+        audioTraits = attributes("audioTraits") ?? []
         isSingle = attributes.flag("isSingle")
         isCompilation = attributes.flag("isCompilation")
         isPrerelease = attributes.flag("isPrerelease")
