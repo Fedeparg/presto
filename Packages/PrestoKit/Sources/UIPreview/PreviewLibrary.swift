@@ -26,10 +26,47 @@ final class PreviewLibrary {
         }
     }
 
+    /// Lo mismo desde su tarjeta que desde su página: cuenta adónde lleva.
+    /// Uno de cada cinco álbumes y playlists, como las canciones.
+    func load(_ card: MediaCard) {
+        let target = LibraryTarget.card(card), id = identifier(target)
+        if case .track(let row) = card.playable, card.route == nil { return load(row.id) }
+        guard loaded.insert(id).inserted, let number = Int(id.drop { !$0.isNumber }), number % 5 == 3 else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            favorites.insert(id)
+            mark(target, true)
+        }
+    }
+
     private func identifier(_ target: LibraryTarget) -> String {
         switch target {
-        case .track(let row, _): row.id
-        case .card(let card): card.id
+        case .track(let row, _): return row.id
+        case .card(let card):
+            if case .track(let row) = card.playable, card.route == nil { return row.id }
+            return card.route.map(Self.name) ?? card.id
+        }
+    }
+
+    private static func name(_ route: Route) -> String {
+        switch route {
+        case .album(let id, _): "album:" + id
+        case .playlist(let id, _): id.hasPrefix("p.") ? id : "playlist:" + id
+        case .artist(let id, _): "artist:" + id
+        default: "\(route)"
+        }
+    }
+
+    private func mark(_ target: LibraryTarget, _ isFavorite: Bool) {
+        switch target {
+        case .track(let row, _): marks.set(track: row.id, isFavorite)
+        case .card(let card):
+            switch card.route {
+            case .album(let id, _): marks.set(album: id, isFavorite)
+            case .playlist(let id, _): marks.set(playlist: id, isFavorite)
+            case .artist(let id, _): marks.set(artist: id, isFavorite)
+            default: if case .track(let row) = card.playable { marks.set(track: row.id, isFavorite) }
+            }
         }
     }
 
@@ -65,7 +102,7 @@ final class PreviewLibrary {
             playlists.removeAll { $0.id == id }
         case .setFavorite(let value):
             if value { favorites.insert(id) } else { favorites.remove(id) }
-            if case .card(let card) = target, case .artist(let artist, _) = card.route { marks.set(artist: artist, value) } else { marks.set(track: id, value) }
+            mark(target, value)
         case .createPlaylist(let name): playlists.append(.init(id: "p.\(UUID().uuidString)", name: name))
         case .renamePlaylist(let name):
             if let index = playlists.firstIndex(where: { $0.id == id }) { playlists[index].name = name }
@@ -82,6 +119,8 @@ extension PreviewSource {
     func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {
         library.load(track.id)
     }
+
+    func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) { library.load(card) }
 
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { library.menu(for: target) }
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { library.perform(command, on: target) }

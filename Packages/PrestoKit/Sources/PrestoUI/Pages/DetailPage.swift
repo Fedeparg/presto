@@ -211,17 +211,31 @@ struct DetailHeaderView: View {
             .frame(minHeight: measures.isStacked ? nil : side)
         }
         .padding(.horizontal, PageLayout.detailMargin)
+        .contentShape(.rect)
+        .modifier(HeaderMenu(card: card))
         .padding(.bottom, 26)
+        .onAppear { if let card { root.source.loadFavorite(of: card) } }
     }
+
+    private var card: MediaCard? { header.card(for: page.route, tracks: tracks) }
 
     /// En una línea; si no caben, en dos; y si ni así, «Reproducir» se queda en su símbolo.
     private var actions: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { shuffle; play(isIconOnly: false) }
-            VStack(alignment: .leading, spacing: 12) { play(isIconOnly: false); shuffle }
-            HStack(spacing: 12) { shuffle; play(isIconOnly: true) }
+            HStack(spacing: 12) { shuffle; play(isIconOnly: false); library }
+            VStack(alignment: .leading, spacing: 12) { play(isIconOnly: false); HStack(spacing: 12) { shuffle; library } }
+            HStack(spacing: 12) { shuffle; play(isIconOnly: true); library }
         }
-        .disabled(!tracks.contains(where: \.isPlayable))
+    }
+
+    private var isPlayable: Bool { tracks.contains(where: \.isPlayable) }
+
+    /// Lo que se puede hacer con el álbum o la playlist aunque no suene ninguna de sus canciones.
+    @ViewBuilder private var library: some View {
+        if let card {
+            HeaderFavoriteStar(card: card, side: buttonSide)
+            HeaderMoreButton(card: card, side: buttonSide)
+        }
     }
 
     private var shuffle: some View {
@@ -230,6 +244,7 @@ struct DetailHeaderView: View {
         }
         .buttonStyle(.plain)
         .background(.quaternary, in: .circle)
+        .disabled(!isPlayable)
         .help(L10n.shuffle.text)
         .accessibilityLabel(L10n.shuffle.text)
     }
@@ -252,7 +267,76 @@ struct DetailHeaderView: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .disabled(!isPlayable)
         .help(isIconOnly ? L10n.play.text : "")
         .accessibilityLabel(L10n.play.text)
+    }
+}
+
+extension DetailHeader {
+    /// El álbum o la playlist de la página, como en una tarjeta suya: lo mismo que se le puede hacer a ella
+    /// se le puede hacer aquí. `nil` si la página es otra cosa.
+    func card(for route: Route, tracks: [TrackRow]) -> MediaCard? {
+        switch route {
+        // Apple marca un álbum como explícito si lo es alguna de sus canciones.
+        case .album(let id, _): MediaCard(id: id, title: title, subtitle: subtitle, artwork: artwork, isExplicit: tracks.contains(where: \.isExplicit), route: route, motion: motion)
+        case .playlist(let id, _): MediaCard(id: id, title: title, subtitle: subtitle, artwork: artwork, route: route, motion: motion)
+        default: nil
+        }
+    }
+}
+
+/// La estrella de un álbum o de una playlist. Es una vista aparte para que un cambio no repinte la cabecera.
+private struct HeaderFavoriteStar: View {
+    let card: MediaCard
+    let side: CGFloat
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
+        let source = root.source
+        let isFavorite = source.favorites?.isFavorite(card) == true
+        // Con la edición apagada solo se enseña si lo es.
+        if source.favorites != nil, source.canEditLibrary || isFavorite {
+            FavoriteStar(isFavorite: isFavorite, canEdit: source.canEditLibrary) { source.editLibrary(.setFavorite($0), on: .card(card)) }
+                .prestoFont(.body.weight(.semibold))
+                .frame(width: side, height: side)
+                .contentShape(.circle)
+                .background(.quaternary, in: .circle)
+        }
+    }
+}
+
+/// «…»: el menú de la tarjeta del álbum o de la playlist, con un clic normal.
+private struct HeaderMoreButton: View {
+    let card: MediaCard
+    let side: CGFloat
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
+        Menu { LibraryMenuItems(target: .card(card), root: root) } label: {
+            Label(L10n.more.text, systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+                .prestoFont(.body.weight(.semibold))
+                .frame(width: side, height: side)
+                .contentShape(.circle)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .background(.quaternary, in: .circle)
+        .help(L10n.more.text)
+        .accessibilityLabel(L10n.more.text)
+    }
+}
+
+/// El mismo menú con el clic derecho en cualquier punto de la cabecera.
+private struct HeaderMenu: ViewModifier {
+    let card: MediaCard?
+
+    func body(content: Content) -> some View {
+        if let card { content.modifier(LibraryCardMenu(card: card)) } else { content }
     }
 }
