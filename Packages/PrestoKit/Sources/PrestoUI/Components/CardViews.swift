@@ -15,7 +15,7 @@ struct MediaCardView: View {
         let _ = BodyCount.add("MediaCardView")
         CardLink(card: card) {
             VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
-                ArtworkView(card.artwork, side: side, isCircle: card.shape == .circle, placeholder: card.shape == .circle ? "music.microphone" : "music.note")
+                artwork
                 VStack(alignment: card.shape == .circle ? .center : .leading, spacing: 0) {
                     HStack(spacing: 5) {
                         Text(verbatim: card.title).foregroundStyle(.primary)
@@ -33,6 +33,16 @@ struct MediaCardView: View {
         }
         .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: side, height: side)))
         .modifier(LibraryCardMenu(card: card))
+    }
+
+    @ViewBuilder private var artwork: some View {
+        let still = ArtworkView(card.artwork, side: side, isCircle: card.shape == .circle, placeholder: card.shape == .circle ? "music.microphone" : "music.note")
+        // Las demás tarjetas, que son casi todas, no cargan ni con el modificador.
+        if let motion = card.motion {
+            still.animatedArtwork(motion, size: CGSize(width: side, height: side), cornerRadius: still.cornerRadius, hasBorder: true)
+        } else {
+            still
+        }
     }
 }
 
@@ -82,6 +92,7 @@ struct LargeCardView: View {
     @ViewBuilder private var artwork: some View {
         if isPortrait {
             ArtworkView(card.artwork, size: size, cornerRadius: 0, hasBorder: false)
+                .animatedArtwork(card.motion.map { MotionSource(kind: $0.kind, id: $0.id, isTall: true) }, size: size)
             LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
         } else if card.artwork?.urlTemplate.isEmpty != false {
             (background?.color ?? Color(white: 0.25)).overlay {
@@ -92,7 +103,7 @@ struct LargeCardView: View {
             ZStack(alignment: .top) {
                 color
                 ArtworkView(card.artwork, side: size.width, cornerRadius: 0, hasBorder: false)
-                    .animatedArtwork(MotionSource(mix: card.route), size: CGSize(width: size.width, height: size.width))
+                    .animatedArtwork(card.motion, size: CGSize(width: size.width, height: size.width))
                 LinearGradient(
                     stops: [.init(color: color.opacity(0), location: 0.45), .init(color: color, location: size.width / size.height)],
                     startPoint: .top, endPoint: .bottom

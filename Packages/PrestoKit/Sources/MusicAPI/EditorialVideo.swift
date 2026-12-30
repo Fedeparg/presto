@@ -40,6 +40,9 @@ public struct EditorialVideos: Decodable, Sendable, Hashable, Identifiable {
         let slots: [Slot] = type == .artists ? [.artistFullscreen, .artistWide] : [.detailSquare, .square]
         return slots.lazy.compactMap { playlists[$0] }.first
     }
+
+    /// El de una tarjeta vertical. Si no lo hay, el de la cabecera, que se recorta al hueco.
+    public var tallCard: URL? { playlists[.tall] ?? header }
 }
 
 extension APIRequest where Response == Page<EditorialVideos> {

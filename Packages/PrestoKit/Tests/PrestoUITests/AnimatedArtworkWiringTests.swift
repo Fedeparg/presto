@@ -10,6 +10,7 @@ import Testing
 struct AnimatedArtworkWiringTests {
     private final class Source: PageSource {
         var asked = 0
+        var sources: [MotionSource] = []
         var video: URL?
         func cachedState(for route: Route) -> PageState? { nil }
         func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
@@ -18,6 +19,7 @@ struct AnimatedArtworkWiringTests {
         func play(_ track: TrackRow, in route: Route) {}
         func motionVideo(for source: MotionSource) async -> URL? {
             asked += 1
+            sources.append(source)
             return video
         }
     }
@@ -109,5 +111,35 @@ struct AnimatedArtworkWiringTests {
         let others = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }
         #expect(others.allSatisfy { settings.claim($0) })
         #expect(await asked(settings: settings, video: URL(filePath: "/nada.mp4"), after: { settings.leave(others[0]) }) == 1)
+    }
+
+    /// Qué vídeos piden unas tarjetas.
+    private func asked(by cards: some View) async -> [MotionSource] {
+        let source = Source()
+        let content = ScrollView { cards }
+            .environment(RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false))
+            .transformEnvironment(\.self) { values in
+                values.motionAccessibilityOverride = MotionAccessibility()
+                values.appearsActive = true
+            }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: content)
+        window.layoutIfNeeded()
+        for _ in 0..<60 where source.sources.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+        window.contentView = nil
+        return source.sources
+    }
+
+    @Test("Una mezcla se mueve en una fila normal, en una grande y con imagen vertical; lo demás ni pregunta")
+    func cards() async {
+        let mix = MotionSource(kind: .playlist, id: "pl.pm-1")
+        let square = ArtworkSpec(urlTemplate: "https://example.invalid/{w}x{h}.{f}", width: 600, height: 600)
+        let tall = ArtworkSpec(urlTemplate: "https://example.invalid/{w}x{h}.{f}", width: 600, height: 800)
+        let size = CGSize(width: 200, height: 270)
+        #expect(await asked(by: MediaCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), side: 160)) == [mix])
+        #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), size: size)) == [mix])
+        #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: tall, motion: mix), size: size)) == [MotionSource(kind: .playlist, id: "pl.pm-1", isTall: true)])
+        #expect(await asked(by: MediaCardView(card: MediaCard(id: "1", title: "Disco", artwork: square), side: 160)).isEmpty)
     }
 }

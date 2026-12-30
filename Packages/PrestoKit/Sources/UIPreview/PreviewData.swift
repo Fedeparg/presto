@@ -53,12 +53,16 @@ enum PreviewData {
             MediaCard(
                 id: "pick-\(index)", title: ["Hecho para ti", "Energía", "Marta Quiroga y artistas similares", "Lo mejor de 2026"][index % 4],
                 subtitle: ["Los Faros, Hotel Norte, DJ Persiana, Óscar Lindes, Violeta & The Fuses y más", "No bajes el ritmo.", nil, "Las canciones del año."][index % 4],
-                artwork: artwork(index * 3 + 1), route: .playlist(id: PreviewMotion.mixPrefix + "\(index)", library: false)
+                artwork: artwork(index * 3 + 1), route: .playlist(id: PreviewMotion.mixPrefix + "\(index)", library: false),
+                motion: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix + "\(index)")
             )
         }
         // La primera fila repite elementos a propósito: la API real también lo hace.
         var recent = shelf(1, title: "Escuchado recientemente")
         recent.items.insert(recent.items[2], at: 0)
+        // Una mezcla puede estar en una fila normal.
+        recent.items[1].route = .playlist(id: PreviewMotion.smallMix, library: false)
+        recent.items[1].motion = MotionSource(kind: .playlist, id: PreviewMotion.smallMix)
         return .shelves(title: PreviewText.home, [Shelf(id: "picks", title: "Recomendaciones", style: .largeCards, items: picks), recent]
             + (2..<14).map { shelf($0, title: ["Novedades para ti", "Más de Los Faros", "Para concentrarse", "Porque escuchas jazz"][$0 % 4], seeAll: $0 % 3 != 0) })
     }

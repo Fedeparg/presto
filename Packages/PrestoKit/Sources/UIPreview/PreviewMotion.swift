@@ -8,11 +8,20 @@ enum PreviewMotion {
     static let id = "motion"
     /// Las mezclas personales que hay en Inicio.
     static let mixPrefix = "pl.pm-motion-"
+    /// La que está en una fila normal. Su vídeo mide distinto para poder reconocerlo.
+    static let smallMix = mixPrefix + "fila"
+    static let smallSide = 360.0
+    static let tallSize = CGSize(width: 486, height: 648)
     static let seconds = 3.0
 
     static func video(for source: MotionSource) async -> URL? {
         guard source.id == id || source.id.hasPrefix(mixPrefix) else { return nil }
-        let size = source.kind == .artist ? CGSize(width: 1024, height: 576) : CGSize(width: 486, height: 486)
+        let size = switch source {
+        case _ where source.kind == .artist: CGSize(width: 1024, height: 576)
+        case _ where source.isTall: tallSize
+        case _ where source.id == smallMix: CGSize(width: smallSide, height: smallSide)
+        default: CGSize(width: 486, height: 486)
+        }
         let file = FileManager.default.temporaryDirectory.appending(path: "presto-motion-\(Int(size.width))x\(Int(size.height)).mp4")
         if !FileManager.default.fileExists(atPath: file.path) {
             do { try await write(size: size, to: file) } catch {

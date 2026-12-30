@@ -120,11 +120,8 @@ struct ArtworkAccessibilityTests {
 struct MotionCardTests {
     @Test("Solo las mezclas personales")
     func mixes() {
-        #expect(MotionSource(mix: .playlist(id: "pl.pm-1", library: false)) == MotionSource(kind: .playlist, id: "pl.pm-1"))
-        #expect(MotionSource(mix: .playlist(id: "pl.123", library: false)) == nil)
-        #expect(MotionSource(mix: .playlist(id: "p.1", library: true)) == nil)
-        #expect(MotionSource(mix: .album(id: "1", library: false)) == nil)
-        #expect(MotionSource(mix: nil) == nil)
+        #expect(MotionSource(mix: "pl.pm-1") == MotionSource(kind: .playlist, id: "pl.pm-1"))
+        #expect(MotionSource(mix: "pl.123") == nil && MotionSource(mix: "p.1") == nil && MotionSource(mix: nil) == nil)
     }
 }
 

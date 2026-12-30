@@ -118,6 +118,8 @@ enum MotionSelfTest {
         UIAutomation.select(section: .home)
         await wait(6000) { settings.videos.count >= 3 && settings.videos.allSatisfy(\.isPlaying) }
         SelfTest.check("en Inicio se mueven a la vez todas las mezclas a la vista (\(settings.videos.count))", settings.videos.count >= 3 && settings.videos.allSatisfy(\.isPlaying))
+        await wait(4000) { settings.videos.contains { $0.size.width == PreviewMotion.smallSide && $0.isPlaying } }
+        SelfTest.check("también la que está en una fila normal", settings.videos.contains { $0.size.width == PreviewMotion.smallSide && $0.isPlaying })
         await SelfTest.pause(1500)
         SelfTest.shot("motion-inicio")
         print("  memoria con las de Inicio: \(text(MemoryProbe.footprintMB())) MB y \(text(decoderMB)) MB del decodificador")

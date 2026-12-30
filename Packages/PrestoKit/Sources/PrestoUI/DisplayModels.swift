@@ -28,10 +28,13 @@ public struct MotionSource: Hashable, Sendable {
     public var kind: Kind
     /// Identificador del catálogo, aunque la página sea de la biblioteca.
     public var id: String
+    /// Para una tarjeta con imagen vertical: el vídeo vertical, si lo hay.
+    public var isTall = false
 
-    public init(kind: Kind, id: String) {
+    public init(kind: Kind, id: String, isTall: Bool = false) {
         self.kind = kind
         self.id = id
+        self.isTall = isTall
     }
 
     /// `nil` para lo que no está en el catálogo o nunca tiene vídeo: las playlists que crea la gente.
@@ -40,11 +43,11 @@ public struct MotionSource: Hashable, Sendable {
         self.init(kind: kind, id: catalogID)
     }
 
-    /// Solo si lleva a una de las mezclas que Apple hace para el usuario. Las demás tarjetas grandes
-    /// pueden llevar una imagen propia que no se parece al vídeo.
-    init?(mix route: Route?) {
-        guard case .playlist(let id, library: false) = route, id.hasPrefix("pl.pm-") else { return nil }
-        self.init(kind: .playlist, id: id)
+    /// Solo si es una de las mezclas que Apple hace para el usuario, aunque la haya guardado en su
+    /// biblioteca. De las demás tarjetas no se sabe si tienen vídeo sin preguntarlo.
+    public init?(mix catalogID: String?) {
+        guard let catalogID, catalogID.hasPrefix("pl.pm-") else { return nil }
+        self.init(kind: .playlist, id: catalogID)
     }
 }
 
@@ -89,8 +92,10 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     public var playable: Playable?
     /// Antetítulo de una tarjeta destacada, p. ej. «PLAYLIST ACTUALIZADA».
     public var badge: String?
+    /// De dónde sacar la carátula en movimiento. `nil` si no se anima.
+    public var motion: MotionSource?
 
-    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil) {
+    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil, motion: MotionSource? = nil) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -100,6 +105,7 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
         self.route = route
         self.playable = playable
         self.badge = badge
+        self.motion = motion
     }
 }
 
