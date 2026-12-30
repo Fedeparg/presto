@@ -57,6 +57,10 @@ public final class AppEnvironment {
         }
         pages.player = player
         pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), isEnabled: allowsWrites)
+        let libraryStore = library.store
+        player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {
+            (try? libraryStore.song(id: $0))?.catalogID
+        })
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
         memoryPressure = MemoryPressureWatcher(relief: MemoryRelief(
             purgeArtwork: { ArtworkPipeline.purgeMemoryCache() },

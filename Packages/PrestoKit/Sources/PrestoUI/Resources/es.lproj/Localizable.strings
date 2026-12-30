@@ -88,3 +88,8 @@
 "search.noCatalog" = "Nada en Apple Music.";
 "search.noResults" = "No hay resultados para «%@»";
 "search.noResultsHint" = "Revisa la ortografía o prueba con otras palabras.";
+"lyrics.unavailable" = "Sin letra";
+"lyrics.failed" = "No se ha podido cargar la letra";
+"lyrics.writtenBy" = "Escrita por %@";
+"lyrics.fullScreen" = "Ver a pantalla completa";
+"lyrics.closeFullScreen" = "Cerrar la pantalla completa";

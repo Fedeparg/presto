@@ -49,6 +49,13 @@ enum L10n: String, CaseIterable {
     case clearQueue = "queue.clear"
     case removeFromQueue = "queue.remove"
 
+    case lyricsUnavailable = "lyrics.unavailable"
+    case lyricsFailed = "lyrics.failed"
+    /// Lleva los nombres de quienes la escribieron.
+    case writtenBy = "lyrics.writtenBy"
+    case fullScreenLyrics = "lyrics.fullScreen"
+    case closeFullScreen = "lyrics.closeFullScreen"
+
     case loading = "status.loading"
     case loadFailed = "status.loadFailed"
     case showingSaved = "status.showingSaved"

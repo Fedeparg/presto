@@ -1,6 +1,6 @@
 # Fase 5: edición y letras
 
-Rama: `fase-5-letras`. Empezada el 30-12-2026. De momento solo contiene el módulo de letras; la interfaz y la edición de la biblioteca están pendientes.
+Rama: `fase-5-letras`. Empezada el 30-12-2026. La primera parte es el módulo de letras; la interfaz está en `trabajo/fase-5-letras-ui` (ver «La interfaz»). La edición de la biblioteca sigue pendiente.
 
 ## Objetivo
 
@@ -69,17 +69,26 @@ Comprobado además contra 32 letras reales completas (fuera del repositorio, sin
 
 Las respuestas de ejemplo son reales en estructura y tiempos, pero **el texto está sustituido por palabras de relleno**: las letras tienen derechos de autor y este repositorio se publicará.
 
+## La interfaz
+
+- **Datos:** `AppCore/Lyrics`. Se pide `syllable-lyrics` y, si responde 404, `lyrics`. El cuerpo se guarda en la caché de respuestas: 90 días la letra, 7 días la falta de letra. Una canción de biblioteca usa el número de catálogo de la base local y, si no está, `/v1/me/library/songs/{id}/catalog`.
+- **Solo trabaja a la vista:** `showLyrics`/`hideLyrics` de `PlayerBarActions`. Cerrada, ni peticiones ni modelo en memoria.
+- **Sin temporizador fijo:** `LyricsFollower` duerme hasta `nextChange`. En pausa y con la ventana tapada no despierta.
+- **Scroll a mano:** la rueda y el trackpad detienen el seguimiento 4 segundos.
+- **Trampa:** en un margen de contenido (`contentMargins`) de un `ScrollView`, AppKit no entrega los clics. El hueco de abajo de la letra va como relleno.
+- **Trampa:** un degradado de malla (`MeshGradient`) a pantalla completa costaba 22 MB; el fondo usa uno lineal.
+- **Cifras** (UIPreview, Release, pantalla bloqueada): abrir en caché 18–38 ms; procesador con la letra a la vista 15–45 ms por segundo según en qué núcleo caiga (barra sola: 1–6), oculta 0,1, en pausa 0–1; el panel añade unos 2 MB y la pantalla completa unos 3, que se sueltan al cerrar.
+
 ## Sin comprobar
 
 - Letras de derecha a izquierda (árabe, hebreo): solo una prueba inventada.
 - Qué lado de la pantalla usa Apple para cada voz cuando hay más de dos cantantes.
 - Si en audio espacial la letra va desplazada (el TTML trae un desfase aparte que se ignora).
-- Todo lo visual: aún no hay interfaz de letras.
+- Lo visual, con la pantalla desbloqueada: el cristal, las animaciones del scroll, la rueda y el trackpad, y la pantalla completa sobre la barra lateral.
+- Nada con audio real ni contra la API real: la interfaz se ha probado con datos inventados.
 
 ## Pendiente
 
-- Petición de letras en `MusicAPI` y caché.
-- Panel de letras y vista a pantalla completa.
 - Edición de la biblioteca. **Bloqueo:** probarla modifica la cuenta real, así que necesita permiso expreso.
 
 ## Edición de la biblioteca
