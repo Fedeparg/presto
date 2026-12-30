@@ -1,0 +1,157 @@
+import AppKit
+import PrestoUI
+
+/// La barra de menús tal como la monta SwiftUI, el menú del Dock y «Ir a la canción actual».
+/// `PRESTO_SELFTEST_ONLY=menubar`.
+///
+/// En segundo plano la ventana no es la activa y el sistema tiene apagado lo que actúa sobre ella:
+/// aquí se mira que cada orden exista con su atajo y que ninguno se repita. Cuándo se apaga cada una
+/// lo cubren las pruebas de PrestoUI.
+@MainActor
+enum MenuBarSelfTest {
+    private struct Order {
+        /// En inglés y en español.
+        let titles: [String]
+        /// Varios si el sistema cambia la tecla según el teclado.
+        let shortcuts: [String]
+
+        init(_ english: String, _ spanish: String, _ shortcuts: String...) {
+            titles = [english, spanish]
+            self.shortcuts = shortcuts
+        }
+    }
+
+    private static let orders = [
+        Order("Back", "Atrás", "⌘[", "⌘Ñ"), Order("Forward", "Adelante", "⌘]", "⌘´"), Order("Reload Page", "Recargar la página", "⌘R"),
+        Order("Search", "Buscar", "⌘F"), Order("Home", "Inicio", "⌥⌘1"), Order("New", "Novedades", "⌥⌘2"), Order("Radio", "Radio", "⌥⌘3"),
+        Order("Recently Added", "Añadido recientemente", "⌃⌘1"), Order("Artists", "Artistas", "⌃⌘2"), Order("Albums", "Álbumes", "⌃⌘3"),
+        Order("Songs", "Canciones", "⌃⌘4"), Order("Music Videos", "Vídeos musicales", "⌃⌘7"),
+        Order("Pause", "Pausa", "Espacio"), Order("Play", "Reproducir", "Espacio"), Order("Next", "Siguiente", "⌘→"), Order("Previous", "Anterior", "⌘←"),
+        Order("Go to Current Song", "Ir a la canción actual", "⌘L"), Order("Increase Volume", "Subir volumen", "⌘↑"),
+        Order("Decrease Volume", "Bajar volumen", "⌘↓"), Order("Set Volume to Maximum", "Volumen al máximo", "⇧⌘↑"),
+        Order("Set Volume to Minimum", "Volumen al mínimo", "⇧⌘↓"), Order("Forward 10 Seconds", "Avanzar 10 segundos", "⌥⌘→"),
+        Order("Back 10 Seconds", "Retroceder 10 segundos", "⌥⌘←"),
+        Order("Playlist from Selection…", "Playlist a partir de la selección…", "⇧⌘N"),
+        Order("Lyrics", "Letra", "⌃⌘U"), Order("Playing Next", "A continuación", "⌥⌘U"), Order("Full-Screen Lyrics", "Letra a pantalla completa", "⇧⌘F"),
+        Order("Increase Text Size", "Aumentar tamaño del texto", "⌘+"), Order("Decrease Text Size", "Reducir tamaño del texto", "⌘-"),
+        Order("Actual Size", "Tamaño real", "⇧⌘0"), Order("Performance Panel", "Panel de rendimiento", "⇧⌘D"),
+        Order("MiniPlayer", "Minirreproductor", "⌥⌘M"), Order("Switch to MiniPlayer", "Cambiar a minirreproductor", "⇧⌘M"),
+        Order("Presto", "Presto", "⌘0"),
+    ]
+
+    @MainActor private struct Line {
+        let depth: Int
+        let item: NSMenuItem
+        var shortcut: String { item.keyEquivalent.isEmpty ? "" : MenuBarSelfTest.shortcut(item) }
+    }
+
+    static func run() async {
+        let lines = outline(NSApp.mainMenu, depth: 0)
+        print("Barra de menús:")
+        for line in lines {
+            let flags = [line.item.isHidden ? "oculta" : nil, line.item.isAlternate ? "alternativa" : nil, line.item.isEnabled ? nil : "apagada"].compactMap(\.self)
+            print(String(repeating: "  ", count: line.depth) + line.item.title + (line.shortcut.isEmpty ? "" : "  [\(line.shortcut)]") + (flags.isEmpty ? "" : "  (\(flags.joined(separator: ", ")))"))
+        }
+        checkOrders(lines)
+        checkDuplicates(lines)
+        await dock()
+        await currentSong()
+    }
+
+    private static func checkOrders(_ lines: [Line]) {
+        // «Play» y «Pause» son la misma orden: está la que toque.
+        let playOrPause = orders.filter { $0.shortcuts == ["Espacio"] }
+        let missing = orders.filter { order in
+            order.shortcuts != ["Espacio"] && !lines.contains { order.titles.contains($0.item.title) && order.shortcuts.contains($0.shortcut) }
+        }
+        SelfTest.check("cada orden está con su atajo \(missing.isEmpty ? "" : "(faltan \(missing.map { "\($0.titles[0]) \($0.shortcuts[0])" }))")", missing.isEmpty)
+        SelfTest.check("reproducir o pausar, con la barra espaciadora", lines.contains { line in line.shortcut == "Espacio" && playOrPause.contains { $0.titles.contains(line.item.title) } })
+
+        func children(of titles: [String]) -> [String] {
+            guard let index = lines.firstIndex(where: { titles.contains($0.item.title) && $0.item.submenu != nil }) else { return [] }
+            return lines.dropFirst(index + 1).prefix { $0.depth > lines[index].depth }.map(\.item.title)
+        }
+        let modes = children(of: ["Repeat", "Repetir"])
+        SelfTest.check("Repetir tiene los tres modos (\(modes))", modes == ["Off", "All", "One"] || modes == ["Desactivado", "Todo", "Una"])
+        SelfTest.check("Aleatorio está", lines.contains { ["Shuffle", "Aleatorio"].contains($0.item.title) })
+        SelfTest.check("«Canción que suena» está en el menú Canción", lines.contains { ["Current Song", "Canción que suena"].contains($0.item.title) })
+        SelfTest.check("Archivo tiene «Nueva»", !children(of: ["New", "Nueva"]).isEmpty)
+    }
+
+    private static func checkDuplicates(_ lines: [Line]) {
+        let used = lines.filter { !$0.shortcut.isEmpty && !$0.item.isHidden && !$0.item.isAlternate }
+        let repeated = Dictionary(grouping: used, by: \.shortcut).filter { $0.value.count > 1 }.mapValues { $0.map(\.item.title) }
+        SelfTest.check("ningún atajo repetido \(repeated.isEmpty ? "" : "\(repeated)")", repeated.isEmpty)
+    }
+
+    /// Se pide como lo pide el sistema, al delegado de la app.
+    private static func dock() async {
+        let model = PreviewPlayer.shared.model
+        func menu() -> NSMenu? { NSApp.delegate?.applicationDockMenu?(NSApp) }
+        guard let first = menu(), let now = model.nowPlaying else { return SelfTest.check("el sistema recibe el menú del Dock", false) }
+        print("  menú del Dock: \(first.items.map { $0.isSeparatorItem ? "—" : "\($0.title)\($0.isEnabled ? "" : " (apagada)")" })")
+        SelfTest.check("el menú del Dock enseña la canción que suena", first.items.contains { $0.title == now.title })
+        func choose(_ titles: [String]) async {
+            guard let menu = menu(), let index = menu.items.firstIndex(where: { titles.contains($0.title) && $0.action != nil }) else { return SelfTest.check("el Dock tiene \(titles[0])", false) }
+            menu.performActionForItem(at: index)
+            await SelfTest.pause(100)
+        }
+        let wasPlaying = now.isPlaying
+        await choose(["Pause", "Pausa", "Play", "Reproducir"])
+        SelfTest.check("desde el Dock se pausa y se reanuda", model.nowPlaying?.isPlaying == !wasPlaying)
+        await choose(["Pause", "Pausa", "Play", "Reproducir"])
+        await choose(["Next", "Siguiente"])
+        SelfTest.check("desde el Dock se pasa a la siguiente", model.nowPlaying?.title != now.title)
+        await choose(["Previous", "Anterior"])
+        SelfTest.check("y se vuelve a la anterior", model.nowPlaying?.title == now.title)
+    }
+
+    private static func currentSong() async {
+        // Ventana baja: la fila queda por debajo del borde y hay que ir a ella.
+        SelfTest.window.setContentSize(CGSize(width: 900, height: 480))
+        UIAutomation.select(section: .home)
+        await SelfTest.pause(600)
+        guard let ids = PreviewPlayer.shared.model.nowPlaying?.trackIDs else { return SelfTest.check("hay algo sonando", false) }
+        UIAutomation.goToCurrentSong()
+        await SelfTest.pause(1200)
+        let selected = UIAutomation.selectedTrackID
+        SelfTest.check("«Ir a la canción actual» abre su álbum (\(UIAutomation.currentRoute?.name ?? "-"))", UIAutomation.currentRoute?.name.hasPrefix("album:") == true)
+        SelfTest.check("y la selecciona (\(selected ?? "-") de \(ids))", selected.map(ids.contains) == true)
+        SelfTest.check("y baja hasta ella (\(Int(pageOffset)) pt)", pageOffset > 1)
+        SelfTest.shot("cancion-actual")
+        // Ya en su álbum, desde arriba del todo: se mueve sin abrir otra página.
+        UIAutomation.goBack()
+        await SelfTest.pause(400)
+        UIAutomation.goForward()
+        await SelfTest.pause(600)
+        UIAutomation.goToCurrentSong()
+        await SelfTest.pause(600)
+        SelfTest.check("en su propia lista no abre nada más", UIAutomation.selectedTrackID.map(ids.contains) == true)
+        SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
+    }
+
+    /// Cuánto se ha bajado en la página. La de `SelfTest` busca una vista alta, y esta ventana no lo es.
+    private static var pageOffset: CGFloat {
+        func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+        let scrolls = all(SelfTest.window.contentView!).filter { $0.frame.height > 300 && $0.frame.width > 400 }
+        guard let scroll = scrolls.max(by: { $0.frame.width < $1.frame.width }) else { return -1 }
+        return scroll.contentView.bounds.minY + scroll.contentInsets.top
+    }
+
+    private static func outline(_ menu: NSMenu?, depth: Int) -> [Line] {
+        guard let menu else { return [] }
+        // Es lo que hace el sistema antes de abrirlo: sin esto SwiftUI no pone al día sus órdenes.
+        menu.delegate?.menuNeedsUpdate?(menu)
+        return menu.items.filter { !$0.isSeparatorItem }.flatMap { [Line(depth: depth, item: $0)] + outline($0.submenu, depth: depth + 1) }
+    }
+
+    private static func shortcut(_ item: NSMenuItem) -> String {
+        let names = [NSUpArrowFunctionKey: "↑", NSDownArrowFunctionKey: "↓", NSLeftArrowFunctionKey: "←", NSRightArrowFunctionKey: "→", 32: "Espacio", 27: "Esc", 13: "Intro", 8: "⌫", 127: "⌦"]
+        var mask = item.keyEquivalentModifierMask
+        let key = item.keyEquivalent
+        if key.count == 1, key != key.lowercased() { mask.insert(.shift) }
+        let signs: [(NSEvent.ModifierFlags, String)] = [(.function, "fn "), (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        let name = key.unicodeScalars.first.flatMap { names[Int($0.value)] } ?? key.uppercased()
+        return signs.filter { mask.contains($0.0) }.map(\.1).joined() + name
+    }
+}
