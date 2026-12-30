@@ -5,7 +5,8 @@ import Observation
 /// Qué línea y qué sílaba de la letra hay que resaltar, y adónde tiene que estar el scroll.
 ///
 /// No hay ningún temporizador fijo: se duerme hasta `Lyrics.Moment.nextChange` y solo escribe lo
-/// que ha cambiado, así que la vista se repinta únicamente al cambiar de línea o de sílaba.
+/// que ha cambiado, así que la vista se repinta únicamente al cambiar de línea o de sílaba. El
+/// relleno de la línea que suena no pasa por aquí: lo anima `SungText` a partir de `playhead`.
 @MainActor
 @Observable
 final class LyricsFollower {
@@ -28,6 +29,9 @@ final class LyricsFollower {
     private(set) var sung: [Int: Sung] = [:]
     /// Línea antes de la cual está la pausa instrumental en curso.
     private(set) var interlude: Int?
+    /// El reloj con el que se rellena la línea que suena: el de la canción, parado si la ventana no
+    /// se ve. Solo cambia al reproducir, pausar o saltar.
+    private(set) var playhead: PlaybackClock
     private(set) var scrollRequest: ScrollRequest?
     /// El scroll acompaña a la canción. Deja de hacerlo mientras el usuario lo mueve.
     private(set) var isFollowing = true
@@ -44,7 +48,7 @@ final class LyricsFollower {
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
-    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored let now: () -> Date
     @ObservationIgnored private let resumeDelay: Duration
 
     /// A partir de esta duración, en milisegundos, un hueco sin letra es una pausa instrumental.
@@ -57,6 +61,7 @@ final class LyricsFollower {
         self.resumeDelay = resumeDelay
         interludes = Self.interludes(in: lyrics)
         self.clock = clock
+        playhead = Self.stopped(clock, at: now())
         // El primer fotograma ya sale con su línea resaltada.
         if let clock { apply(moment(at: clock), animated: false) }
     }
@@ -71,7 +76,14 @@ final class LyricsFollower {
     func update(clock: PlaybackClock, isVisible: Bool) {
         self.clock = clock
         self.isVisible = isVisible
+        let playhead = isVisible ? clock : Self.stopped(clock, at: now())
+        if playhead != self.playhead { self.playhead = playhead }
         tick(animated: true)
+    }
+
+    private static func stopped(_ clock: PlaybackClock?, at now: Date) -> PlaybackClock {
+        if let clock, !clock.isRunning { return clock }
+        return PlaybackClock(position: clock?.elapsed(at: now) ?? 0, date: now, duration: clock?.duration, isRunning: false)
     }
 
     func stop() {

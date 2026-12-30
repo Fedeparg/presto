@@ -138,6 +138,38 @@ struct LyricsFollowerTests {
         follower.stop()
     }
 
+    @Test("El reloj del relleno solo cambia al reproducir, pausar o saltar, y se para con la ventana tapada")
+    func playhead() {
+        var date = epoch
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(8, running: true), now: { date })
+        #expect(!follower.playhead.isRunning, "sin saber aún si se ve, quieto")
+        follower.update(clock: clock(8, running: true), isVisible: true)
+        #expect(follower.playhead == clock(8, running: true))
+        date += 1.5
+        follower.update(clock: clock(8, running: true), isVisible: false)
+        #expect(!follower.playhead.isRunning && follower.playhead.position == 9.5)
+        date += 0.5
+        follower.update(clock: clock(8, running: true), isVisible: true)
+        #expect(follower.playhead == clock(8, running: true), "al volver a verse va por donde va la canción")
+        // En pausa es el mismo reloj, se vea o no: taparla y destaparla no cambia nada.
+        for isVisible in [true, false, true] {
+            follower.update(clock: clock(10), isVisible: isVisible)
+            #expect(follower.playhead == clock(10))
+        }
+        follower.stop()
+    }
+
+    @Test("VoiceOver lee la línea entera, con la voz de fondo detrás")
+    func spokenText() throws {
+        let ttml = """
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>\
+        <p begin="1.000" end="3.000"><span begin="1.000" end="1.500">can</span><span begin="1.500" end="2.000">tar</span>\
+        <span ttm:role="x-bg"><span begin="2.000" end="3.000">(sol)</span></span></p></div></body></tt>
+        """
+        #expect(try LyricsParser.parse(ttml: Data(ttml.utf8)).lines[0].spokenText == "cantar, (sol)")
+        #expect(sample().lines[0].spokenText == "uno dos")
+    }
+
     @Test("Pasado el final de la canción no se sigue despertando")
     func pastTheEnd() {
         let lyrics = sample()
@@ -160,7 +192,7 @@ struct LyricsFollowerTests {
 @MainActor
 private enum LyricsColumnText {
     static func sung(_ part: Lyrics.Part, _ syllable: Int) -> String {
-        let text = SungText.attributed(part, through: syllable)
+        let text = SungText.attributed(part, through: syllable, look: SungLook(dimmed: 0.3, size: 20, isUnderlined: false))
         return text.runs.filter { $0.foregroundColor == .primary }.map { String(text[$0.range].characters) }.joined()
     }
 }

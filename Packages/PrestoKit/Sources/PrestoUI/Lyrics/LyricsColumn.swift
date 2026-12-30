@@ -234,6 +234,8 @@ private struct LyricRow: View {
             }
             .buttonStyle(.plain)
             .allowsHitTesting(canSeek)
+            // La línea entera y siempre igual, se esté rellenando o no.
+            .accessibilityLabel(line.spokenText)
             .accessibilityRemoveTraits(canSeek ? [] : .isButton)
             .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
             .accessibilityHint(canSeek ? L10n.goToLine.text : "")
@@ -247,50 +249,32 @@ private struct LyricRow: View {
         line.index > 0 && follower.lyrics.lines[line.index - 1].section != line.section
     }
 
-    @ViewBuilder private func text(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool) -> some View {
+    private func text(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool) -> some View {
         let size = isBackground ? style.fontSize * 0.68 : style.fontSize
-        Group {
-            if isActive, follower.lyrics.timing == .word, !part.syllables.isEmpty {
-                SungText(part: part, follower: follower, line: line.index, isBackground: isBackground)
-            } else {
-                Text(verbatim: part.text)
+        // Sin sílabas (letra por líneas, o una línea suelta que no las trae) se enciende entera.
+        let isSung = isActive && !part.syllables.isEmpty
+        return Text(verbatim: part.text)
+            // Lo que se rellena no se funde al encenderse: ya sale atenuado y se va encendiendo.
+            .animation(part.syllables.isEmpty ? Motion.replace : nil) {
+                $0.opacity(isSung ? 0 : isActive ? 1 : LyricsStyle.dimmed(contrast))
             }
-        }
-        // Al encenderse una letra por sílabas no hay fundido: ya sale atenuada y se va encendiendo.
-        .animation(isActive && follower.lyrics.timing == .word ? nil : Motion.replace) {
-            $0.opacity(isActive ? 1 : LyricsStyle.dimmed(contrast))
-        }
-        .font(.system(size: size, weight: .bold))
-        .fixedSize(horizontal: false, vertical: true)
+            // Encima y no en su lugar: el tamaño de la línea sigue siendo el de este texto, que no
+            // cambia. Si dependiera del que se anima, la lista entera se recolocaría en cada
+            // fotograma (un tercio más de procesador, medido).
+            .overlay(alignment: .topLeading) {
+                if isSung {
+                    SungText(part: part, follower: follower, line: line.index, isBackground: isBackground, size: size)
+                        .transition(.asymmetric(insertion: .identity, removal: Motion.fade))
+                }
+            }
+            .font(.system(size: size, weight: .bold))
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// Texto de una línea activa, con lo ya cantado resaltado. Es lo único que se repinta en cada sílaba.
-struct SungText: View {
-    let part: Lyrics.Part
-    let follower: LyricsFollower
-    let line: Int
-    let isBackground: Bool
-
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        let _ = BodyCount.add("SungText")
-        let sung = follower.sung[line]
-        Text(Self.attributed(part, through: (isBackground ? sung?.background : sung?.main) ?? -1, dimmed: LyricsStyle.dimmed(contrast)))
-    }
-
-    static func attributed(_ part: Lyrics.Part, through syllable: Int, dimmed: Double = LyricsStyle.dimmed(.standard)) -> AttributedString {
-        let text = part.text
-        let syllables = part.syllables
-        let end = syllable < 0 ? text.startIndex : syllable >= syllables.count - 1 ? text.endIndex : syllables[syllable].range(in: text).upperBound
-        var result = AttributedString(text[..<end])
-        result.foregroundColor = .primary
-        var rest = AttributedString(text[end...])
-        rest.foregroundColor = .primary.opacity(dimmed)
-        result.append(rest)
-        return result
-    }
+extension Lyrics.Line {
+    /// Lo que lee VoiceOver: la voz principal y, detrás, la de fondo.
+    var spokenText: String { [main.text, background?.text ?? ""].filter { !$0.isEmpty }.joined(separator: ", ") }
 }
 
 /// Tres puntos mientras no canta nadie, como en Música.
