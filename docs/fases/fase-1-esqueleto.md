@@ -113,20 +113,64 @@ Dónde se va la memoria con Inicio abierto (82 MB): 36 MB de memoria dinámica (
 
 **Conclusión:** el arranque está en el límite, la navegación algo por encima y la memoria claramente fuera. La memoria es tope duro, así que se ataca ya, en esta misma fase.
 
+### Dieta de memoria: de 78 a 39 MB con Inicio abierto
+
+Dos cambios independientes, cada uno en su commit y medido por separado:
+
+| Memoria de la app | Antes | Carátulas al tamaño justo | Más asignador compacto |
+| --- | --- | --- | --- |
+| Con Inicio abierto | 78 MB | 49 MB | 39 MB |
+| Tras recorrer todas las secciones | 77–79 MB | 77 MB | 44–45 MB |
+
+**1. Carátulas al tamaño del hueco (commit `ca51eb2`).** Las cinco tarjetas grandes de Inicio ocupaban 28 MB. Apple anuncia esas imágenes como 4320×1080 con un código de recorte (`cc`); para conservar esa proporción se pedían 1952×488 píxeles, y ese código devuelve un cuadrado del lado mayor: 1952×1952 para un hueco de 488.
+
+- **Qué se hace ahora:** si el código de la plantilla indica que el servidor recorta, se pide el hueco exacto.
+- **De regalo:** cada tarjeta grande descarga 31 KB en vez de 221 KB.
+- **Calidad:** Álbumes sale idéntico píxel a píxel; en la fila de tarjetas grandes la diferencia media es de 0,8 sobre 255.
+- **Cómo deshacerlo:** `git revert ca51eb2`.
+
+**2. Asignador de memoria en modo compacto (commit `4f0f530`).** Tras navegar, 21 MB eran páginas vacías que el asignador del sistema no devolvía. La variable de entorno `MallocSpaceEfficient=1` lo evita, pero solo se lee al nacer el proceso: la app se vuelve a ejecutar a sí misma con ella puesta (mismo proceso, 17 ms más de arranque).
+
+- **Riesgo:** la variable no está documentada por Apple. Si un macOS futuro la ignora, la app funciona igual y vuelve a ocupar unos 77 MB; la medición lo delataría.
+- **Coste medido:** entre 0 y 12 ms más en la primera visita a una sección; el resto igual.
+- **Solo en Release:** en Debug el depurador se detendría al volver a ejecutarse.
+- **Descartado:** ponerla en el `Info.plist` (macOS se niega a veces a abrir la app tras recompilar) y pedirle al asignador que suelte memoria (0,1–0,2 MB).
+- **Cómo deshacerlo:** `git revert 4f0f530`. Para comparar sin recompilar: `open Presto.app --env MallocSpaceEfficient=0`.
+
+**Dónde está el suelo:** una app SwiftUI mínima con barra lateral ocupa 30 MB (23 en modo compacto). Presto en una sección vacía, 28 MB. Los modelos de las páginas visitadas, 2,7 MB.
+
+**Otras ideas medidas y descartadas:** superficies YCbCr propias (el sistema ya decodifica las carátulas así), bajar la caché de imágenes (vaciarla libera menos de 0,5 MB) y soltar las imágenes al ocultar la ventana (5 MB como mucho).
+
 ## Pruebas
 
-205 pruebas automáticas, todas en verde (`swift test` en `Packages/PrestoKit`):
+209 pruebas automáticas, todas en verde (`swift test` en `Packages/PrestoKit`):
 
 | Módulo | Pruebas | Qué cubren |
 | --- | --- | --- |
 | `Metrics` | 3 | Intervalos, búfer y lectura de memoria |
 | `MusicAPI` | 50 | Decodificación tolerante con respuestas reales del catálogo, claves canónicas, paginación, token de la web, reintentos, errores, cancelación |
 | `Store` | 44 | Apertura, migraciones, ficheros dañados, caché, poda, estado, rendimiento |
-| `PrestoUI` | 46 | Historial de navegación, estado de página, tamaños de carátula |
-| `AppCore` | 62 | Recetas, lectura de caché parcial y completa, carga en paralelo, revalidación, errores con y sin caché, idioma, cambio de tienda, barra lateral |
+| `PrestoUI` | 49 | Historial de navegación, estado de página, tamaños de carátula |
+| `AppCore` | 63 | Recetas, lectura de caché parcial y completa, carga en paralelo, revalidación, errores con y sin caché, idioma, cambio de tienda, barra lateral |
 
 Además: prueba automática de `UIPreview` con clics simulados, prueba real del cliente contra Apple (`PRESTO_LIVE_TESTS=1`) y la app real abierta con la cuenta y revisada con capturas (Inicio, Álbumes, Canciones, Artistas, Añadido recientemente).
 
 ## Pendiente y bloqueos
 
-Pendiente: se rellena al cerrar la fase.
+Fase cerrada el 30-12-2026 y fusionada en `main`.
+
+Estado frente a los presupuestos (medido con la pantalla bloqueada y otros procesos compilando; hay que repetirlo con la pantalla encendida):
+
+| Métrica | Medido | Objetivo | Dónde se ataca |
+| --- | --- | --- | --- |
+| Arranque con caché, Inicio pintado | 432–476 ms | < 400 ms | Fase 6 |
+| Volver a una sección ya visitada | 71–86 ms | < 50 ms | Fase 3 (biblioteca en SQLite) y fase 6 |
+| Memoria de la app tras navegar | 45 MB | unos 60 MB | Cumplido |
+
+Sin comprobar por estar la pantalla bloqueada:
+
+- Los efectos de cristal de la barra lateral y del reproductor.
+- Los atajos ⌘[ y ⌘] y los clics reales en la barra lateral.
+- Si con la pantalla encendida aparecen más superficies de imagen (la memoria podría subir algo).
+
+Incidencia: durante la dieta de memoria se adjuntó un depurador a la app y macOS dejó abierta una petición de autorización de herramientas de desarrollo. Hay que cancelarla; mientras siga abierta, la herramienta `footprint` se queda colgada.
