@@ -148,9 +148,10 @@ private struct HistoryToolbar: ToolbarContent {
             }
         }
         ToolbarSpacer(.flexible)
-        // Además de abrir el panel, mantiene la altura de la barra: sin ningún elemento encoge
-        // y todo el contenido saltaría 20 puntos al aparecer el botón de volver.
-        ToolbarItem(placement: .primaryAction) { DebugPanelButton().opacity(root.isLyricsFullScreen ? 0 : 1) }
+        // Está siempre, aunque no se vea, para mantener la altura de la barra: sin ningún elemento encoge
+        // y todo el contenido saltaría 20 puntos al aparecer el botón de volver. El botón es una herramienta
+        // de desarrollo: solo sale si se ha abierto la app con el panel (`PRESTO_DEBUG_PANEL=1`).
+        ToolbarItem(placement: .primaryAction) { DebugPanelButton(isShown: root.isDebugPanelVisible && !root.isLyricsFullScreen) }
             .sharedBackgroundVisibility(.hidden)
     }
 }

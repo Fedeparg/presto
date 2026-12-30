@@ -18,11 +18,11 @@ final class Mounted {
 
     /// - Parameter isAccessible: hace falta para mirar `elements`. SwiftUI no prepara lo que lee VoiceOver hasta que
     ///   se pide, y frena a las demás pruebas: solo se enciende donde se mira.
-    init(_ view: some View, size: CGSize = CGSize(width: 900, height: 600), isAccessible: Bool = false) {
+    init(_ view: some View, size: CGSize = CGSize(width: 900, height: 600), styleMask: NSWindow.StyleMask = .borderless, isAccessible: Bool = false) {
         _ = NSApplication.shared
         self.isAccessible = isAccessible
         if isAccessible { Self.accessibleCount += 1 }
-        window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: true)
+        window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: styleMask, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
     }
@@ -57,14 +57,16 @@ final class Mounted {
         return window.contentView.map(all) ?? []
     }
 
-    var elements: [Element] {
+    var elements: [Element] { window.contentView.map(elements) ?? [] }
+
+    func elements(in view: NSView) -> [Element] {
         var found: [Element] = []
         func visit(_ element: Element, _ depth: Int) {
             guard depth < 60 else { return }
             found.append(element)
             for child in element.children { visit(child, depth + 1) }
         }
-        if let view = window.contentView { visit(Element(object: view), 0) }
+        visit(Element(object: view), 0)
         return found
     }
 

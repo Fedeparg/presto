@@ -84,14 +84,23 @@ struct DebugPanel: View {
 
 /// Botón discreto en la esquina de la barra de herramientas.
 struct DebugPanelButton: View {
+    /// Escondido, guarda el mismo sitio y no existe para VoiceOver ni para el teclado.
+    let isShown: Bool
+
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        if isShown { button } else { Color.clear.frame(width: Self.side, height: Self.side).accessibilityHidden(true) }
+    }
+
+    private static let side: CGFloat = 24
+
+    private var button: some View {
         Button { openWindow(id: DebugPanelScene.id) } label: {
             Image(systemName: "gauge.with.dots.needle.33percent")
                 .font(.body)
                 .foregroundStyle(.tertiary)
-                .frame(width: 24, height: 24)
+                .frame(width: Self.side, height: Self.side)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
