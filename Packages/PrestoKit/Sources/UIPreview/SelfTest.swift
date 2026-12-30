@@ -56,6 +56,10 @@ enum SelfTest {
             await SidebarSelfTest.accessibility(source: source)
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "video" {
+            await VideoSelfTest.run(source: source, isActive: isActive)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
             finish()
@@ -138,6 +142,7 @@ enum SelfTest {
         await PlayerSelfTest.run()
         await SearchSelfTest.run(source: source)
         await LyricsSelfTest.run()
+        await VideoSelfTest.run(source: source, isActive: isActive)
 
         // Navegar mucho no debe hacer crecer la memoria: si crece, alguna página no se libera.
         let before = MemoryProbe.footprintMB()

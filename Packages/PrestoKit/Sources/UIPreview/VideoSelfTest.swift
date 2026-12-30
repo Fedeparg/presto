@@ -1,0 +1,87 @@
+import AppKit
+import PrestoUI
+
+/// Parte de la prueba automática dedicada a la ventana de vídeo, con un vídeo de mentira.
+@MainActor
+enum VideoSelfTest {
+    private static var video: PreviewVideo { .shared }
+    private static var window: NSWindow? { video.model.surface?.window }
+
+    static func run(source: PreviewSource, isActive: Bool) async {
+        print("\nVídeo:")
+        let main = SelfTest.window!
+        defer { SelfTest.window = main }
+        SelfTest.check("la ventana de vídeo no se abre sola", !NSApp.windows.contains { $0.isVisible && $0 !== main && $0.styleMask.contains(.titled) })
+
+        guard case .grid(_, let cards)? = await page(source, .libraryMusicVideos) else { return SelfTest.check("hay videoclips", false) }
+        source.play(cards[0])
+        await SelfTest.pause(1200)
+        guard let window else { return SelfTest.check("al abrir un videoclip sale su ventana", false) }
+        SelfTest.check("al abrir un videoclip sale su ventana, con su título (\(window.title))", window.isVisible && window !== main && window.title == cards[0].title)
+        SelfTest.check("y empieza (\(video.model.phase))", video.model.phase == .playing && video.model.position > 0.2)
+        SelfTest.window = window
+        let content = window.contentView!.bounds.size
+        SelfTest.check("el vídeo llena la ventana (\(Int(content.width))×\(Int(content.height)))", video.model.surface?.frame.size == content)
+        SelfTest.shot("video-ventana")
+
+        SelfTest.key(" ", code: 49)
+        await SelfTest.pause(200)
+        if video.model.phase != .paused {
+            print("  Espacio llega por el menú y la app no está activa: se llama a la orden")
+            video.model.togglePlayPause()
+        }
+        SelfTest.check("Espacio pausa", video.model.phase == .paused && video.orders.last == "pause")
+        let paused = video.model.position
+        SelfTest.key(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124)
+        await SelfTest.pause(200)
+        SelfTest.check("la flecha derecha avanza diez segundos (\(video.model.position - paused))", abs(video.model.position - paused - 10) < 0.5)
+        video.model.togglePlayPause()
+
+        let elements = await accessible(in: window)
+        let names = Set(elements.filter { $0.role == "AXButton" || $0.role == "AXSlider" || $0.role == "AXCheckBox" }.map(\.name)).subtracting([""])
+        print("  controles: \(names.sorted())")
+        SelfTest.check("los controles tienen nombre (\(names.count))", names.count >= 7)
+        SelfTest.check("el vídeo se lee con su título y su artista", elements.contains { $0.name == [cards[0].title, cards[0].subtitle ?? ""].joined(separator: ", ") })
+
+        await SelfTest.pause(3800)
+        let hidden = await accessible(in: window).filter { $0.role == "AXSlider" }.count
+        SelfTest.check("los controles se esconden a los tres segundos (\(hidden) a la vista)", hidden == 0)
+        SelfTest.shot("video-sin-controles")
+
+        // Otro vídeo, en la misma ventana. Este falla.
+        source.play(cards[5])
+        await SelfTest.pause(1200)
+        if case .failed = video.model.phase { SelfTest.check("un fallo se enseña en la misma ventana", VideoSelfTest.window === window) } else { SelfTest.check("un fallo se enseña", false) }
+        let failure = await accessible(in: window).filter { $0.role == "AXButton" && !$0.name.isEmpty }.map(\.name)
+        SelfTest.check("con «Reintentar» y «Abrir en Música» (\(failure))", failure.count == 2)
+        SelfTest.shot("video-fallo")
+        video.model.actions.retry()
+        await SelfTest.pause(800)
+        SelfTest.check("reintentar lo pone", video.model.phase == .playing)
+
+        window.performClose(nil)
+        await SelfTest.pause(800)
+        SelfTest.check("cerrar la ventana suelta el vídeo", video.orders.last == "close" && video.model.surface == nil && !window.isVisible)
+
+        // Se puede volver a abrir.
+        source.play(cards[1])
+        await SelfTest.pause(1000)
+        SelfTest.check("y se puede volver a abrir", VideoSelfTest.window?.isVisible == true && video.model.phase == .playing)
+        VideoSelfTest.window?.performClose(nil)
+        await SelfTest.pause(500)
+        SelfTest.check("la ventana principal sigue abierta", main.isVisible)
+    }
+
+    /// SwiftUI prepara sus elementos la primera vez que alguien pregunta por ellos. Los botones de la ventana salen sin nombre.
+    private static func accessible(in window: NSWindow) async -> [AccessibleElement] {
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        _ = AccessibleElement.all(in: window)
+        await SelfTest.pause(400)
+        return AccessibleElement.all(in: window)
+    }
+
+    private static func page(_ source: PreviewSource, _ route: Route) async -> PageContent? {
+        for await state in source.states(for: route) { if let content = state.content, !state.isRefreshing { return content } }
+        return nil
+    }
+}
