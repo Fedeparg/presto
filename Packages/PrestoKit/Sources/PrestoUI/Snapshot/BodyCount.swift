@@ -1,15 +1,26 @@
 import Foundation
 
 /// Cuenta cuántas veces se evalúa el `body` de una vista, para comprobar que un cambio solo
-/// repinta lo que debe. Solo cuenta en depuración; en la versión final no hace nada.
+/// repinta lo que debe. Cuenta en depuración y, en Release, solo en el autotest o si se pide; en
+/// la app que usa la gente no hace nada.
 @MainActor
 public enum BodyCount {
     public private(set) static var counts: [String: Int] = [:]
 
     public static func reset() { counts = [:] }
 
-    /// Con `PRESTO_BODY_COUNT=1` cuenta también en Release (para los bancos de pruebas).
-    nonisolated(unsafe) public static var countsInRelease = ProcessInfo.processInfo.environment["PRESTO_BODY_COUNT"] == "1"
+    /// En Release cuenta con `PRESTO_BODY_COUNT=1` y en el autotest (`PRESTO_SELFTEST`), que es como
+    /// lo pasa todo el mundo: sin esto, las comprobaciones de «no se repinta de más» no se
+    /// ejecutaban nunca con la orden de la guía. `PRESTO_BODY_COUNT=0` lo apaga.
+    nonisolated(unsafe) public static var countsInRelease = countsInRelease(ProcessInfo.processInfo.environment)
+
+    nonisolated static func countsInRelease(_ environment: [String: String]) -> Bool {
+        switch environment["PRESTO_BODY_COUNT"] {
+        case "1": true
+        case "0": false
+        default: environment["PRESTO_SELFTEST"]?.isEmpty == false
+        }
+    }
 
     @inline(__always)
     static func add(_ view: StaticString) {
@@ -25,7 +36,7 @@ public enum BodyCount {
         #if DEBUG
         true
         #else
-        false
+        countsInRelease
         #endif
     }
 }
