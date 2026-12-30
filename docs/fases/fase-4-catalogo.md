@@ -176,7 +176,7 @@ Hecha en la rama `trabajo/fase-4-busqueda`.
 ### Decisiones y por qué
 
 - **Todo pasa en la página Buscar.** El campo va arriba y debajo se ven las categorías, lo encontrado mientras se escribe o los resultados. El buscador vive en la ventana (`SearchModel`), así que al volver atrás está todo como se dejó.
-- **Mientras se escribe, dos columnas:** sugerencias a la izquierda y biblioteca a la derecha. Las sugerencias llegan después; en una sola columna empujarían lo que ya se ve.
+- **Mientras se escribe, dos columnas** (hasta la fase 8, que añade el selector de ámbito: [fase-8-auditoria.md](fase-8-auditoria.md), apartado 15)**:** sugerencias a la izquierda y biblioteca a la derecha. Las sugerencias llegan después; en una sola columna empujarían lo que ya se ve.
 - **Los resultados de la biblioteca se calculan en la propia pulsación** (SQLite, sin esperas). Las sugerencias las pide `LiveSearchSource`, que espera 80 ms y cancela la petición anterior; el modelo descarta además cualquier respuesta de un texto que ya no está.
 - **Las canciones de la biblioteca encontradas son una página** (`library-search:TEXTO`, `LibraryPage`): sirve de cola al reproducir una y de «Ver todo», sin órdenes nuevas en `PageSource`. En el catálogo, la cola es la fila de canciones de los resultados.
 - **Las filas de «mientras se escribe» se identifican por posición** y la vista está montada desde el principio: crear filas nuevas en cada letra costaba varias veces más que cambiarlas.
