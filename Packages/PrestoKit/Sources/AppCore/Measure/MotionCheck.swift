@@ -22,7 +22,7 @@ enum MotionCheck {
             var decoderMB: Double
             /// Proceso del sistema que reproduce la música. Cero si no ha sonado nada.
             var audioMB: Double
-            /// Lo que se compara con el tope de 150 MB.
+            /// Todo junto. El audio varía por su cuenta: para saber lo que cuestan los vídeos, sin él.
             var totalMB: Double
             /// Tiempo de procesador por segundo desde la muestra anterior, de la app y del decodificador.
             var appCPU: Double
