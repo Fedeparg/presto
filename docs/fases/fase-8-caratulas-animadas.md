@@ -252,8 +252,6 @@ open -n -W build/Build/Products/Release/Presto.app --env PRESTO_ROUTE=home --env
 - «Atenuar luces intermitentes» encendido en el sistema: las pruebas comprueban que se lee ese ajuste y no otro, y que
   si vale verdadero no hay vídeo.
 - VoiceOver de viva voz: se ha leído lo que la app le ofrece, no se ha escuchado.
-- Un álbum o una playlist de la biblioteca animándose en la app real: hay pruebas de que se usa su identificador
-  de catálogo, no una captura.
 - «Modo de datos reducidos»: se le pide al sistema que no descargue, sin prueba automática.
 
 ## Cómo se prueba
