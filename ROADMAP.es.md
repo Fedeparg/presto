@@ -11,7 +11,7 @@ Aquí está en qué se trabaja en Presto, qué podría venir después y qué no 
 
 | Etiqueta | Qué significa |
 | --- | --- |
-| **En curso** | Se está construyendo en una rama aparte. No está en Presto 0.1.0, y puede cambiar o no llegar |
+| **En curso** | Se está construyendo en una rama aparte, aún sin fusionar. Puede cambiar o no llegar |
 | **Siguiente** | Lo más útil que se puede hacer después. En mucho de esto se puede echar una mano |
 | **Más adelante** | Merece la pena, pero nadie está con ello |
 | **No previsto** | No se va a hacer, o no se puede tal como están las cosas. Se dice por qué |

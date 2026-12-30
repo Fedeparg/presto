@@ -11,7 +11,7 @@ There are **no dates and no promises**, and the order inside each list is not a 
 
 | Label | What it means |
 | --- | --- |
-| **In progress** | Being built on a separate branch. It is not in Presto 0.1.0, and it may change or not arrive |
+| **In progress** | Being built on a separate branch, not merged yet. It may change or not arrive |
 | **Next** | The most useful things to do after that. Many are good places to help |
 | **Later** | Worth doing, with no one on it |
 | **Not planned** | Will not be done, or cannot be done as things stand. The reason is given |
