@@ -562,9 +562,16 @@ enum SelfTest {
         if let event = keyEvent(characters, code: code, modifiers: []) { window.sendEvent(event) }
     }
 
-    /// Por la cola de eventos de la app, donde lo ven los que vigilan el teclado.
+    /// Por la cola de eventos de la app. El evento sale del código de la tecla, como los de verdad: a
+    /// uno hecho a mano, los menús de SwiftUI no siempre responden. Solo si el teclado no tiene ese
+    /// carácter en esa tecla se hace a mano.
     static func command(_ characters: String, code: UInt16) {
-        if let event = keyEvent(characters, code: code, modifiers: .command) { NSApp.postEvent(event, atStart: false) }
+        let real = CGEvent(keyboardEventSource: CGEventSource(stateID: .privateState), virtualKey: code, keyDown: true).flatMap { event in
+            event.flags = .maskCommand
+            return NSEvent(cgEvent: event)
+        }
+        let event = real?.charactersIgnoringModifiers == characters ? real : keyEvent(characters, code: code, modifiers: .command)
+        if let event { NSApp.postEvent(event, atStart: false) }
     }
 
     static func shortcut(_ character: String) {
