@@ -1,0 +1,59 @@
+import Engine
+import Foundation
+import Metrics
+import MusicAPI
+import PrestoUI
+import Store
+
+/// Token de usuario que da el sistema, pidiendo antes el permiso de Apple Music si hace falta.
+struct SystemUserTokens: UserTokenProviding {
+    let session = MusicSession()
+
+    func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
+        var access = session.access
+        if access == .notDetermined { access = await session.requestAccess() }
+        guard access == .authorized else { throw MusicAccessDenied() }
+        return try await session.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
+    }
+}
+
+/// Todo lo que vive mientras la app está abierta: rutas, base de datos, cliente y fuente de páginas.
+@MainActor
+public final class AppEnvironment {
+    public static let shared = AppEnvironment()
+
+    public let paths: AppPaths
+    public let store: LocalStore
+    public let pages: LivePageSource
+    let access: APIAccess
+
+    /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
+    ///   para medir un arranque sin caché sin tocar los datos de verdad.
+    init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        let interval = Metrics.begin("launch.environment")
+        paths = Self.paths(environment: environment)
+        store = LocalStore.open(at: paths.database)
+        let developerTokens = WebDeveloperTokenProvider(cacheFile: paths.developerToken)
+        let userTokens = SystemUserTokens()
+        access = APIAccess(state: store.state) { context in
+            MusicAPIClient(developerTokens: developerTokens, userTokens: userTokens, storefront: context?.storefront, language: context?.language)
+        }
+        pages = LivePageSource(access: access, cache: store.responses)
+        ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
+        interval.end("\(store.opening)")
+    }
+
+    private static func paths(environment: [String: String]) -> AppPaths {
+        if let custom = environment["PRESTO_DATA_DIR"], !custom.isEmpty {
+            let root = URL(fileURLWithPath: custom, isDirectory: true)
+            let paths = AppPaths(support: root, caches: root.appendingPathComponent("Caches", isDirectory: true))
+            try? FileManager.default.createDirectory(at: paths.caches, withIntermediateDirectories: true)
+            return paths
+        }
+        if let standard = try? AppPaths.standard() { return standard }
+        // Sin carpeta de datos (disco lleno, permisos) la app funciona igual, sin recordar nada.
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("Presto", isDirectory: true)
+        try? FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        return AppPaths(support: temporary, caches: temporary)
+    }
+}
