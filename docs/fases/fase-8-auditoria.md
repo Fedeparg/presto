@@ -314,7 +314,7 @@ Con «Reducir movimiento» no hay desplazamientos animados ni avisos que entren:
 | Reducir tamaño del texto | ⌘− | Ídem |
 | Tamaño real | ⇧⌘0 | Notas. Safari, Vista Previa y Pages usan ⌘0, pero en Música ⌘0 abre la ventana principal, y aquí también |
 
-Los pasos son 100, 110, 125, 150, 175 y 200 %. Por debajo del 100 % no hay ninguno: el estilo más pequeño mide 10 puntos, el mínimo de la HIG en macOS. ⌘= va aparte: un menú solo admite un atajo por orden, así que lo lleva un botón de SwiftUI que no se ve ni se anuncia (`TextSizeAlternateKey`). En el teclado español el «=» está en ⇧0, y ahí ⌘= no se puede teclear: ⌘+ tiene su propia tecla. Las órdenes se desactivan en los extremos, el tamaño se guarda entre sesiones y VoiceOver lo anuncia («Tamaño del texto: 150 %»).
+Los pasos son 100, 110, 125, 150, 175 y 200 %. Por debajo del 100 % no hay ninguno: el estilo más pequeño mide 10 puntos, el mínimo de la HIG en macOS. Las órdenes se desactivan en los extremos, el tamaño se guarda entre sesiones y VoiceOver lo anuncia («Tamaño del texto: 150 %»).
 
 **El mecanismo** está en `Support/TextSize.swift`. Un factor en el entorno (`textScale`), que pone la raíz de la ventana, y tres piezas:
 
@@ -440,7 +440,19 @@ De la [guía de Música para Mac](https://support.apple.com/guide/music/keyboard
 | ⌘, | Ajustes | No hay ajustes todavía |
 | ⌥⌘E, ⌘T, ⌥Espacio, ⌘E, ⌘S, ⌘U, ⌘O, ⇧⌘B, ⌥⌘L, ⇧⌘R | Ecualizador, visualizador, Genius, expulsar, grabar, emisión, importar, comprar, actividad, Finder | Funciones que Presto no tiene |
 
-macOS adapta los atajos al teclado: con el español, Atrás sale como ⌘ñ [prueba].
+**Los signos, según el teclado.** El de este Mac es «Spanish - ISO». Todo lo de esta tabla se ha probado en él con eventos creados a partir del código de cada tecla:
+
+| Atajo | En el teclado español | En el estadounidense |
+| --- | --- | --- |
+| ⌘+ | Tecla propia, sin Mayúsculas (código 30) | ⇧⌘=, y también ⌘= |
+| ⌘− | Tecla propia | Tecla propia |
+| ⇧⌘0 (tamaño real) | Igual; ahí ⇧0 escribe «=» | Igual |
+| ⌘[ y ⌘] (atrás y adelante) | **⌘ñ y ⌘´**: los corchetes necesitan ⌥, y macOS cambia la tecla solo, en el menú y al pulsar | ⌘[ y ⌘] |
+| ⌘0, ⌥⌘1 a ⌥⌘3, ⌃⌘1 a ⌃⌘4 | Igual | Igual |
+
+⌘= no lo da el menú: con un evento simulado, ni los de SwiftUI ni los de AppKit lo toman por ⌘+ [prueba]. Lo lleva un botón de SwiftUI que no se ve ni se anuncia (`TextSizeAlternateKeys`). Con el teclado español ese botón también responde a ⇧⌘0, y la ventana ve las teclas antes que el menú: «Tamaño real» habría ampliado. Por eso está ahí también ⇧⌘0, delante. La distribución estadounidense no se ha probado con la app, porque para eso hay que cambiar la del Mac; una prueba comprueba en qué tecla está cada signo en las dos.
+
+**Música**, en los signos: ⌘, (Ajustes), ⌘/ (barra de estado), ⌘. (parar), ⌘[ (atrás) y ⌘? (ayuda), sin atajos propios en su traducción al español [leído en sus recursos]. Todas esas órdenes dejan que macOS adapte la tecla, así que en el teclado español Atrás debería salir también como ⌘ñ, y la barra de estado como ⌘'; el menú de la app no se ha abierto para verlo. No tiene órdenes de tamaño del texto. Presto aún no tiene ⌘, ni ⌘.: las dos se teclean sin Mayúsculas en español.
 
 ### Después de la fusión
 
@@ -516,7 +528,7 @@ Una revisión independiente encontró los fallos de esta lista. Todo se ha compr
 | --- | --- |
 | Al abrir y cerrar la cola muy deprisa, se quedaba cerrada: el sistema avisa tarde de que ha cerrado la columna, y ese aviso cerraba la que se acababa de abrir | Manda el modelo. Un aviso que llega menos de un segundo después del último cambio no lo cierra; como la columna sí está cerrada, se vuelve a pedir que se abra |
 | ⌘R sin conexión en la biblioteca no decía nada | El error llega a la página, como en el catálogo. Y en cualquier página, si la recarga tarda más de 0,4 s, sale «Actualizando» |
-| ⌘= necesitaba un monitor de AppKit | Botón de SwiftUI que no se ve (apartado 11) |
+| ⌘= necesitaba un monitor de AppKit | Botón de SwiftUI que no se ve. En el teclado español también respondía a ⇧⌘0: corregido (apartado 11) |
 | «Reintentar» quedaba debajo del reproductor en la ventana mínima con el texto al 200 % | La página de error respeta ese hueco y se desplaza si no cabe |
 | El aviso de contenido antiguo tapaba el título | Rectángulo redondeado, abajo |
 | La cápsula del reproductor se deslizaba al ocultar la barra lateral aunque estuviera puesto «Reducir movimiento» | Salta a su sitio |
