@@ -230,25 +230,42 @@ private struct QueueHeader: View {
 
     var body: some View {
         let sourceTitle = player.queue.sourceTitle
-        HStack(alignment: .firstTextBaseline) {
+        let titles = VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: (isShowingHistory ? L10n.history : .queue).text)
+                .prestoFont(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            if let sourceTitle, !isShowingHistory {
+                Text(verbatim: L10n.queueFrom.text(sourceTitle))
+                    .prestoFont(.callout)
+                    .foregroundStyle(.secondary)
+                    // El nombre del disco se corta: no cuenta para saber si el botón cabe al lado.
+                    .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .lineLimit(1)
+        // Con el texto ampliado, el botón pasa debajo antes que cortar el título.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                titles
+                Spacer(minLength: 8)
+                clear
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: (isShowingHistory ? L10n.history : .queue).text)
-                    .prestoFont(.title3.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                if let sourceTitle, !isShowingHistory {
-                    Text(verbatim: L10n.queueFrom.text(sourceTitle)).prestoFont(.callout).foregroundStyle(.secondary)
-                }
+                titles
+                clear
             }
-            .lineLimit(1)
-            Spacer(minLength: 8)
-            if player.actions.clearUpcoming != nil {
-                Button { withAnimation(PlayerMotion.control) { player.clearUpcoming() } } label: { Text(verbatim: L10n.clearQueue.text).prestoFont(.body) }
-                    .buttonStyle(.link)
-                    .disabled(player.queue.upcoming.isEmpty)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
         .frame(minHeight: 48)
+    }
+
+    @ViewBuilder private var clear: some View {
+        if player.actions.clearUpcoming != nil {
+            Button { withAnimation(PlayerMotion.control) { player.clearUpcoming() } } label: { Text(verbatim: L10n.clearQueue.text).prestoFont(.body) }
+                .buttonStyle(.link)
+                .disabled(player.queue.upcoming.isEmpty)
+        }
     }
 }

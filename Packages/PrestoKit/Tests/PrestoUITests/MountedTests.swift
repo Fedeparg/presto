@@ -317,6 +317,22 @@ final class Mounted {
             let texts = mounted.accessible { $0.role == "AXStaticText" && $0.value.contains("nombre") || $0.value.contains("título") }.map(\.frame.height)
             #expect(texts.count == 2 && texts.allSatisfy { $0 < 30 * scale }, "una línea cada uno: \(texts)")
         }
+
+        @Test(arguments: [(1, 270), (1.5, 270), (2, 270), (2, 210)]) func theQueueTitleIsNotCut(scale: CGFloat, width: CGFloat) async throws {
+            let player = player()
+            let mounted = Mounted(QueuePanel(player: player, isVisible: true).environment(\.textScale, scale), size: CGSize(width: width, height: 480), isAccessible: true)
+            defer { mounted.close() }
+            func title() -> CGRect? { mounted.accessible { $0.role == "AXHeading" && $0.label == L10n.queue.text }.first?.frame }
+            func button() -> CGRect? { mounted.accessible { $0.label == L10n.clearQueue.text }.first?.frame }
+            guard await mounted.until({ title() != nil && button() != nil }), let title = title(), let button = button() else {
+                Issue.record("no se encuentran: \(mounted.accessible { _ in true }.map { [$0.role, $0.label, $0.value] })")
+                return
+            }
+            let whole = NSAttributedString(string: L10n.queue.text, attributes: [.font: NSFont.systemFont(ofSize: 15 * scale, weight: .semibold)]).size().width
+            #expect(title.width >= whole - 2, "\(title), \(whole)")
+            #expect(title.maxX <= button.minX || title.minY >= button.maxY, "sin pisarse")
+            #expect((button.minX > title.maxX) == (width == 270), "al lado mientras quepa: \(title), \(button)")
+        }
     }
 
     @MainActor struct SongMenuButtonTests {

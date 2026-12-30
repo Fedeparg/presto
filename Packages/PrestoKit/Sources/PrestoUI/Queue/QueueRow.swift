@@ -15,34 +15,41 @@ struct QueueRow: View {
 
     @Environment(\.textScale) private var textScale
 
-    /// Lo que crece son las dos líneas de texto, no los márgenes.
-    nonisolated static func height(textScale: CGFloat) -> CGFloat { (height + 36 * (textScale - 1)).rounded() }
+    /// Lo que crece son las líneas de texto, no los márgenes.
+    nonisolated static func height(textScale: CGFloat) -> CGFloat {
+        (height + 36 * (textScale - 1) + (isTall(textScale: textScale) ? 18 * textScale : 0)).rounded()
+    }
+
+    /// Con el texto muy ampliado, en una línea solo caben unas pocas letras: el título ocupa dos y la duración
+    /// baja a la del artista. Todas las filas miden lo mismo, que es con lo que cuenta `QueueViewport`.
+    nonisolated static func isTall(textScale: CGFloat) -> Bool { textScale >= 1.5 }
 
     var body: some View {
         let _ = BodyCount.add("QueueRow")
+        let isTall = Self.isTall(textScale: textScale)
         let showsMenu = isHovering || selection.entry == entry.id || UIAutomation.simulatesHover
         HStack(spacing: 8) {
             ArtworkView(entry.artwork, side: 36, cornerRadius: 4).opacity(isPast ? 0.6 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    Text(verbatim: entry.title).foregroundStyle(isPast ? .secondary : .primary)
+                    Text(verbatim: entry.title).foregroundStyle(isPast ? .secondary : .primary).lineLimit(isTall ? 2 : 1)
                     if entry.isExplicit { ExplicitBadge() }
                 }
                 .prestoFont(.body)
-                Text(verbatim: [entry.artist, entry.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "))
-                    .prestoFont(.callout)
-                    .foregroundStyle(isPast ? .tertiary : .secondary)
+                HStack(spacing: 8) {
+                    Text(verbatim: [entry.artist, entry.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "))
+                        .prestoFont(.callout)
+                        .foregroundStyle(isPast ? .tertiary : .secondary)
+                        .frame(maxWidth: isTall ? .infinity : nil, alignment: .leading)
+                    if isTall { duration.layoutPriority(1) }
+                }
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             .padding(.leading, 4)
             if showsMenu { menu }
-            if let duration = entry.durationMs {
-                Text(verbatim: DurationText.format(milliseconds: duration))
-                    .prestoFont(.callout.monospacedDigit())
-                    .foregroundStyle(isPast ? .tertiary : .secondary)
-            }
+            if !isTall { duration }
         }
         .frame(height: Self.height(textScale: textScale))
         .contentShape(Rectangle())
@@ -54,6 +61,14 @@ struct QueueRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { player.playEntry(entry.id) }
         .accessibilityActions { QueueEntryMenu(id: entry.id, player: player) }
+    }
+
+    @ViewBuilder private var duration: some View {
+        if let duration = entry.durationMs {
+            Text(verbatim: DurationText.format(milliseconds: duration))
+                .prestoFont(.callout.monospacedDigit())
+                .foregroundStyle(isPast ? .tertiary : .secondary)
+        }
     }
 
     private var menu: some View {

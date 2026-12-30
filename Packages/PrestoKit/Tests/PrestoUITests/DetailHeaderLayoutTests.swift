@@ -55,7 +55,9 @@ struct TextScaleLayoutTests {
         for scale in [1.0, 1.25, 1.5, 2] {
             // Título de 13 puntos y artista de 12, con la altura de línea del sistema.
             let lines = (16 + 15) * scale
-            #expect(QueueRow.height(textScale: scale) >= lines && PlayerBarView.height(textScale: scale) >= lines, "al \(scale)")
+            // En la cola, el título pasa a dos antes que quedarse en unas pocas letras.
+            let queueLines = lines + (QueueRow.isTall(textScale: scale) ? 16 * scale : 0)
+            #expect(QueueRow.height(textScale: scale) >= queueLines && PlayerBarView.height(textScale: scale) >= lines, "al \(scale)")
         }
     }
 }
