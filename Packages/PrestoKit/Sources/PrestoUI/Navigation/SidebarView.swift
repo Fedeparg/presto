@@ -7,6 +7,7 @@ struct SidebarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let _ = BodyCount.add("SidebarView")
         List(selection: selection) {
             row(.search, .search, "magnifyingglass")
             row(.home, .home, "house")
@@ -70,6 +71,7 @@ private struct SidebarLabel: View {
     @Environment(\.sidebarRowSize) private var rowSize
 
     var body: some View {
+        let _ = BodyCount.add("SidebarLabel")
         // El icono no crece con el texto: la lista le guarda una columna fija y taparía el nombre.
         Label {
             Text(verbatim: title).prestoLineLimit(1).modifier(SidebarFont())
@@ -176,6 +178,7 @@ private struct SidebarPins: View {
     static let expandedKey = "sidebar.pins.expanded"
 
     var body: some View {
+        let _ = BodyCount.add("SidebarPins")
         // Siempre desplegable, aunque no haya nada: la fila no cambia de forma al llegar los fijados.
         DisclosureGroup(isExpanded: $isExpanded) {
             ForEach(root.sidebar.pins) { pin in
@@ -204,6 +207,7 @@ private struct SidebarAccountRow: View {
     private var side: CGFloat { rowSize.thumbnailSide + 6 }
 
     var body: some View {
+        let _ = BodyCount.add("SidebarAccountRow")
         ZStack {
             if let account = root.sidebar.account {
                 Button(action: open) {
@@ -241,6 +245,7 @@ private struct SidebarPlaylistRow: View {
     @State private var isExpanded = false
 
     var body: some View {
+        let _ = BodyCount.add("SidebarPlaylistRow")
         if !playlist.children.isEmpty {
             DisclosureGroup(isExpanded: $isExpanded) {
                 ForEach(playlist.children) { SidebarPlaylistRow(playlist: $0, root: root) }

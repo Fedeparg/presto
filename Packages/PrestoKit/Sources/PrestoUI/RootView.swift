@@ -25,6 +25,7 @@ public struct RootView: View {
     }
 
     public var body: some View {
+        let _ = BodyCount.add("RootView")
         NavigationSplitView(columnVisibility: $root.sidebarVisibility) {
             SidebarView(root: root)
                 .toolbar(removing: .sidebarToggle)
@@ -85,6 +86,7 @@ private struct ContentArea: View {
     @Environment(\.textScale) private var textScale
 
     var body: some View {
+        let _ = BodyCount.add("ContentArea")
         // El ancho hace falta antes de pintar la primera tarjeta, y así se conoce en la primera pasada.
         let entry = root.navigation.current
         GeometryReader { proxy in
@@ -123,6 +125,7 @@ private struct PlayerOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let _ = BodyCount.add("PlayerOverlay")
         // Ancho cero: no hay que apartarse de ningún panel.
         PlayerBarOverlay(player: player, root: root, width: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
