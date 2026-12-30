@@ -4,6 +4,8 @@ import SwiftUI
 struct SidebarView: View {
     let root: RootModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         List(selection: selection) {
             row(.search, .search, "magnifyingglass")
@@ -27,7 +29,13 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        // Las playlists y los fijados que llegan de Apple entran y salen con la animación de la lista. Al
+        // abrir la app no hay nada que animar: lo guardado está desde el primer fotograma.
+        .animation(reduceMotion ? nil : .smooth, value: root.sidebar)
+        // Como en Música: fija abajo, con las filas pasando por detrás.
+        .safeAreaBar(edge: .bottom) { SidebarAccountRow(root: root) }
         .task { await root.followSidebar() }
+        .task { await root.followAccount() }
     }
 
     private var selection: Binding<SidebarItem?> {
@@ -116,6 +124,45 @@ private struct SidebarPins: View {
             SidebarRow(title: L10n.pins.text, symbol: "pin", route: .pins, root: root)
         }
         .tag(SidebarItem.section(.pins))
+    }
+}
+
+/// La cuenta: foto o iniciales, y el nombre. Mientras no se sabe de quién es, no ocupa sitio.
+private struct SidebarAccountRow: View {
+    let root: RootModel
+
+    private static let side: CGFloat = 28
+
+    var body: some View {
+        ZStack {
+            if let account = root.account {
+                HStack(spacing: 6) {
+                    avatar(account)
+                    Text(verbatim: account.name).fontWeight(.semibold).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .accessibilityElement(children: .combine)
+                .transition(.opacity)
+            }
+        }
+        .animation(.smooth, value: root.account)
+    }
+
+    @ViewBuilder private func avatar(_ account: SidebarAccount) -> some View {
+        if let artwork = account.artwork {
+            ArtworkView(artwork, side: Self.side, isCircle: true, placeholder: "person.crop.circle")
+        } else if account.initials.isEmpty {
+            Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary).frame(width: Self.side, height: Self.side)
+        } else {
+            Text(verbatim: account.initials)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .frame(width: Self.side, height: Self.side)
+                .background(Color.indigo.mix(with: .gray, by: 0.5).gradient, in: .circle)
+                .accessibilityHidden(true)
+        }
     }
 }
 

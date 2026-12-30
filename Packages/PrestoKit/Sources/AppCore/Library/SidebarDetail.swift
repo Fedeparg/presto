@@ -3,8 +3,8 @@ import Metrics
 import MusicAPI
 import Store
 
-/// Un dato pequeño de la barra lateral que no está en la biblioteca local, como cuál de las
-/// playlists es la de favoritas.
+/// Un dato pequeño de la barra lateral que no está en la biblioteca local, como los
+/// fijados, la cuenta o cuál de las playlists es la de favoritas.
 ///
 /// Vive en la caché de respuestas: al arrancar sale de ahí, sin red. Pedirlo otra vez es cosa de
 /// `refresh()`, que se llama cuando la primera página ya está pintada.
@@ -12,6 +12,8 @@ import Store
 final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     private let name: String
     private let recipe: Recipe
+    /// Lo que se enseña cuando ya no se sabe nada, al cambiar de cuenta.
+    private let empty: Recipe.Output
     private let access: APIAccess
     private let cache: ResponseCache
     private var value: Recipe.Output?
@@ -24,9 +26,10 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     /// Avisa de cada valor nuevo que llega de la red.
     var onChange: (() -> Void)?
 
-    init(name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache) {
+    init(name: String, recipe: Recipe, empty: Recipe.Output, access: APIAccess, cache: ResponseCache) {
         self.name = name
         self.recipe = recipe
+        self.empty = empty
         self.access = access
         self.cache = cache
     }
@@ -84,6 +87,7 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
         value = nil
         savedAt = nil
         isCacheRead = false
+        subscribers.values.forEach { $0.yield(empty) }
     }
 
     private var isStale: Bool {

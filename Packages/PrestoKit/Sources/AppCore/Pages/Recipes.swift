@@ -8,6 +8,8 @@ enum Recipes {
     static let libraryFreshness = Duration.seconds(120)
     /// Cuál es la playlist de favoritas no cambia mientras exista.
     static let favoritesFreshness = Duration.seconds(86_400)
+    /// Nadie se cambia el nombre a menudo.
+    static let accountFreshness = Duration.seconds(86_400)
     /// Las recomendaciones cambian pocas veces al día.
     static let homeFreshness = Duration.seconds(300)
     /// Álbumes, playlists, artistas y salas: cambian como mucho unas pocas veces al día.
@@ -100,6 +102,11 @@ enum Recipes {
 
     /// Lo fijado, para la barra lateral. Es la misma respuesta que la de su página.
     static let pins = ListRecipe<Resource, [SidebarPin]>(first: .libraryPins, freshness: libraryFreshness) { $0.compactMap(DisplayMapper.pin) }
+
+    /// La cuenta, al pie de la barra lateral. `nil` si el perfil no tiene nombre.
+    static let account = ListRecipe<SocialProfile, SidebarAccount?>(first: .socialProfile, freshness: accountFreshness) { profiles in
+        profiles.first.flatMap { $0.name.isEmpty ? nil : SidebarAccount(name: $0.name, artwork: DisplayMapper.artwork($0.artwork)) }
+    }
 
     private static func recipe(for source: ShelfSource, title: String) -> any PageRecipe<PageContent> {
         switch source {

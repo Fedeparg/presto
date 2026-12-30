@@ -71,4 +71,9 @@ struct SidebarTests {
         for _ in 0..<400 where !root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
         #expect(root.sidebar.pins.isEmpty && root.sidebar.playlists.count == 1)
     }
+
+    @Test(arguments: [("Ana López", "AL"), ("ana maría garcía lópez", "AG"), ("Madonna", "M"), ("  ", "")])
+    func initials(name: String, expected: String) {
+        #expect(SidebarAccount(name: name).initials == expected)
+    }
 }

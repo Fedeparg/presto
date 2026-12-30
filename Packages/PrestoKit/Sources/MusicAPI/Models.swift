@@ -779,3 +779,18 @@ public struct Account: Decodable, Sendable, Hashable {
         storefront = subscription.text("storefront")
     }
 }
+
+/// Perfil del usuario en Apple Music: el nombre que enseña Música al pie de la barra lateral.
+public struct SocialProfile: Decodable, Sendable, Hashable, Identifiable {
+    public let id: String
+    public let name: String
+    /// Foto, si ha puesto una.
+    public let artwork: Artwork?
+
+    public init(from decoder: any Decoder) throws {
+        let resource = try ResourceEnvelope(from: decoder)
+        id = resource.id
+        name = resource.attributes("name") ?? ""
+        artwork = resource.attributes("artwork")
+    }
+}

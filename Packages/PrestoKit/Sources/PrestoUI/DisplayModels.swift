@@ -235,6 +235,22 @@ public struct SidebarPin: Identifiable, Hashable, Sendable {
     }
 }
 
+/// De quién es la cuenta, para la fila de abajo de la barra lateral.
+public struct SidebarAccount: Hashable, Sendable {
+    public let name: String
+    /// Dos letras como mucho, según el orden de nombre y apellido de cada idioma.
+    public let initials: String
+    /// Foto del perfil. Casi nadie la tiene.
+    public let artwork: ArtworkSpec?
+
+    public init(name: String, artwork: ArtworkSpec? = nil) {
+        self.name = name
+        self.artwork = artwork
+        let components = try? PersonNameComponents(name, strategy: .name)
+        initials = String((components?.formatted(.name(style: .abbreviated)) ?? "").prefix(2)).uppercased()
+    }
+}
+
 /// Lo que la barra lateral enseña del usuario.
 public struct SidebarContents: Hashable, Sendable {
     public var playlists: [SidebarPlaylist]
@@ -262,6 +278,8 @@ public protocol PageSource: AnyObject {
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]>
     /// Lo fijado, en su orden: primero la caché, luego la red.
     func sidebarPins() -> AsyncStream<[SidebarPin]>
+    /// La cuenta, o `nil` si no se sabe.
+    func sidebarAccount() -> AsyncStream<SidebarAccount?>
 
     // Reproducción. Todas deben volver enseguida, con `PlayerBarModel` ya cambiado a
     // «cargando» (o la cola actualizada): lo que tarde el motor va aparte.
@@ -301,6 +319,7 @@ public protocol PageSource: AnyObject {
 extension PageSource {
     public func cachedSidebar() -> SidebarContents { SidebarContents() }
     public func sidebarPins() -> AsyncStream<[SidebarPin]> { AsyncStream { $0.finish() } }
+    public func sidebarAccount() -> AsyncStream<SidebarAccount?> { AsyncStream { $0.finish() } }
     public func prepare(_ track: TrackRow, in route: Route) {}
     public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}

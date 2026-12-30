@@ -9,6 +9,7 @@ final class RootModel {
     var isDebugPanelVisible: Bool
     /// Lo que la barra lateral enseña del usuario.
     private(set) var sidebar: SidebarContents
+    private(set) var account: SidebarAccount?
     /// Fijado elegido en la barra lateral, mientras se siga en su sección.
     private var selectedPin: SidebarPin?
     private(set) var isQueueVisible = false
@@ -195,6 +196,13 @@ final class RootModel {
         async let playlists: Void = follow(allPlaylists) { $0.playlists = $1 }
         async let pins: Void = follow(allPins) { $0.pins = $1 }
         _ = await (playlists, pins)
+    }
+
+    /// Mantiene al día la cuenta hasta que se cancele la tarea.
+    func followAccount() async {
+        for await update in source.sidebarAccount() where update != account {
+            account = update
+        }
     }
 
     private func follow<Value: Sendable>(_ updates: AsyncStream<Value>, _ change: (inout SidebarContents, Value) -> Void) async {

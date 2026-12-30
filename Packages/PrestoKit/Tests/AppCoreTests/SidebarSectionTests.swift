@@ -56,14 +56,17 @@ import Testing
 final class SidebarServer: Sendable {
     let isOffline = Shared(false)
     let tags = Shared<[String: [String]]>(["p.1": [], "p.2": ["favorited"]])
+    let name = Shared("Laura Ejemplo")
     let stub: StubServer
 
     init() {
-        let isOffline = isOffline, tags = tags
+        let isOffline = isOffline, tags = tags, name = name
         stub = StubServer { url, _ in
             if isOffline.withLock({ $0 }) { return .offline }
             switch url.path {
             case "/v1/me/storefront": return .json(Sample.storefront)
+            case "/v1/me/social/profile":
+                return .json(Sample.page([["id": "sp.1", "type": "personal-social-profiles", "attributes": ["name": name.withLock { $0 }]]]))
             case "/v1/me/library/pins": return .json(SidebarServer.pins)
             case "/v1/me/library/playlists":
                 let playlists: [[String: Any]] = tags.withLock { $0 }.sorted { $0.key < $1.key }.map { ["id": $0.key, "type": "library-playlists", "attributes": ["tags": $0.value]] }
@@ -226,5 +229,52 @@ final class SidebarServer: Sendable {
         #expect(content?.cards.map(\.title) == ["Mezcla inventada", "Otra"])
         #expect(content?.cards.map(\.subtitle) == ["Apple Music para ti", nil])
         #expect(content?.cards.first?.route == .playlist(id: "p.1", library: true))
+    }
+}
+
+@MainActor
+@Suite struct SidebarAccountTests {
+    private nonisolated static let key = RawRequest(APIRequest.socialProfile, context: testContext).cacheKey
+
+    @Test func theNameIsAskedOnceAndRemembered() async throws {
+        let server = SidebarServer(), store = LocalStore.inMemory()
+        let source = server.source(store)
+        let stream = source.sidebarAccount()
+        source.refreshSidebar()
+        let account = try #require(await collect(stream) { $0 != nil }.last ?? nil)
+        #expect(account.name == "Laura Ejemplo" && account.initials == "LE" && account.artwork == nil)
+        #expect(await eventually { (try? store.responses.response(forKey: Self.key)) != nil })
+
+        let relaunched = server.source(store)
+        let saved = await collect(relaunched.sidebarAccount()) { _ in true }
+        #expect(saved.first == account)
+        relaunched.refreshSidebar()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(server.stub.count(path: "/v1/me/social/profile") == 1)
+    }
+
+    /// Sin nombre no hay fila, en vez de una fila vacía.
+    @Test func aProfileWithoutNameIsNotShown() async throws {
+        let server = SidebarServer()
+        server.name.withLock { $0 = "" }
+        let source = server.source(.inMemory())
+        let stream = source.sidebarAccount()
+        source.refreshSidebar()
+        #expect(await collect(stream, timeout: .milliseconds(500)) { $0 != nil }.compactMap(\.self).isEmpty)
+    }
+
+    /// Al cambiar de cuenta no se queda el nombre de la anterior.
+    @Test func changingAccountForgetsTheName() async throws {
+        let server = SidebarServer(), store = LocalStore.inMemory()
+        let access = makeAccess(server.stub, store: store)
+        let detail = SidebarDetail(name: "account", recipe: Recipes.account, empty: nil, access: access, cache: store.responses)
+        var values = detail.subscribe().makeAsyncIterator()
+        detail.refresh()
+        #expect(await values.next() == SidebarAccount(name: "Laura Ejemplo"))
+        detail.reset()
+        #expect(await values.next() == .some(nil))
+        server.name.withLock { $0 = "Otra Persona" }
+        detail.refresh(force: true)
+        #expect(await values.next() == SidebarAccount(name: "Otra Persona"))
     }
 }

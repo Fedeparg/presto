@@ -14,6 +14,7 @@ public final class LivePageSource: PageSource {
     private let library: LibraryService
     private let sidebar: SidebarFeed
     private let pins: SidebarDetail<ListRecipe<Resource, [SidebarPin]>>
+    private let account: SidebarDetail<ListRecipe<SocialProfile, SidebarAccount?>>
     private let recipes: (Route) -> any PageRecipe<PageContent>
     private var loaders: [Route: any RouteLoading] = [:]
     /// Rutas por orden de uso, la más reciente al final.
@@ -36,7 +37,8 @@ public final class LivePageSource: PageSource {
         self.cache = cache
         self.library = library
         sidebar = SidebarFeed(access: access, cache: cache, library: library)
-        pins = SidebarDetail(name: "pins", recipe: Recipes.pins, access: access, cache: cache)
+        pins = SidebarDetail(name: "pins", recipe: Recipes.pins, empty: [], access: access, cache: cache)
+        account = SidebarDetail(name: "account", recipe: Recipes.account, empty: nil, access: access, cache: cache)
         self.capacity = capacity
         self.recipes = recipes
         access.onContextChange = { [weak self] in self?.reset() }
@@ -69,10 +71,15 @@ public final class LivePageSource: PageSource {
         pins.subscribe()
     }
 
+    public func sidebarAccount() -> AsyncStream<SidebarAccount?> {
+        account.subscribe()
+    }
+
     /// Pone al día lo de la barra lateral que no trae la sincronización.
     func refreshSidebar() {
         sidebar.refresh()
         pins.refresh()
+        account.refresh()
     }
 
     // MARK: Reproducir
@@ -220,6 +227,7 @@ public final class LivePageSource: PageSource {
         _ = try? await cache.removeAll(withPrefix: "/v1/me/")
         sidebar.reset()
         pins.reset()
+        account.reset()
         await access.verifyStorefront()
         loaders.values.forEach { $0.invalidate() }
     }

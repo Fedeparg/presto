@@ -75,6 +75,13 @@ extension APIRequest where Response == Account {
     public static var account: Self { Self(path: "/v1/me/account", parameters: ["meta": "subscription"]) }
 }
 
+extension APIRequest where Response == Page<SocialProfile> {
+    /// Nombre y foto del usuario. `account` no los trae. Solo lectura.
+    public static var socialProfile: Self {
+        Self(path: "/v1/me/social/profile", parameters: ["fields[personal-social-profiles]": "name,artwork"])
+    }
+}
+
 extension APIRequest where Response == Page<Recommendation> {
     /// Filas de Inicio.
     public static func recommendations(limit: Int? = nil) -> Self {

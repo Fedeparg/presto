@@ -26,7 +26,7 @@ final class SidebarFeed {
         self.access = access
         self.cache = cache
         self.library = library
-        favorites = SidebarDetail(name: "favorites", recipe: Recipes.favorites, access: access, cache: cache)
+        favorites = SidebarDetail(name: "favorites", recipe: Recipes.favorites, empty: [], access: access, cache: cache)
         favorites.onChange = { [weak self] in self?.favoritesChanged() }
     }
 
