@@ -37,16 +37,37 @@ struct UIPreviewApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static let snapshot = SnapshotRequest()
     static let isSelfTest = ProcessInfo.processInfo.environment["PRESTO_SELFTEST"] == "1"
+    /// En las pruebas y las capturas la ventana se aparca fuera de la pantalla: quien esté usando
+    /// el Mac no la ve aparecer. `PRESTO_SELFTEST_FRONT=1` la deja a la vista y delante.
+    static let isParked = (snapshot != nil || isSelfTest) && ProcessInfo.processInfo.environment["PRESTO_SELFTEST_FRONT"] != "1"
+    static let parkingX: CGFloat = -30000
+    private var parking: (any NSObjectProtocol)?
+    private var parked: [Int: CGPoint] = [:]
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         ArtworkPipeline.configure()
         UIAutomation.acceptsGesturesWhileInactive = Self.isSelfTest
         PreviewPlayer.shared.prepare(environment: ProcessInfo.processInfo.environment)
         if Self.isSelfTest { SidebarSelfTest.prepare() }
-        if Self.snapshot != nil || Self.isSelfTest {
-            // Ancho de la barra lateral y tamaño de ventana siempre iguales.
-            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains("PrestoUI.RootView") {
-                UserDefaults.standard.removeObject(forKey: key)
+        let isAutomated = Self.snapshot != nil || Self.isSelfTest
+        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.contains("PrestoUI.RootView") {
+            // En las pruebas, ancho de la barra lateral y tamaño de ventana siempre iguales. A mano
+            // solo se olvida una posición aparcada, para que la ventana no nazca fuera de la pantalla.
+            if isAutomated || (value as? String)?.hasPrefix("-") == true { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        if Self.isParked {
+            // Tras cada vuelta del bucle de eventos y antes de que se pinte: la ventana que SwiftUI
+            // acaba de crear se va fuera de la pantalla sin llegar a verse.
+            parking = NotificationCenter.default.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: nil) { _ in
+                MainActor.assumeIsolated {
+                    for window in NSApp.windows where window.styleMask.contains(.titled) && window.frame.origin != self.parked[window.windowNumber] {
+                        // El sistema no deja sacarla del todo: la arrima a la esquina inferior
+                        // izquierda y deja a la vista una esquina de la ventana. Mejor así: sigue
+                        // contando como visible y se pinta y se captura como siempre.
+                        window.setFrameOrigin(NSPoint(x: Self.parkingX, y: Self.parkingX))
+                        self.parked[window.windowNumber] = window.frame.origin
+                    }
+                }
             }
         }
         // Es un ejecutable suelto, sin paquete .app: hay que pedir ventana y menús. En los
