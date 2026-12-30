@@ -101,6 +101,9 @@ enum EditCheck {
     private static var playlistID: String?
     private static var lastModified: String?
     private static var addedID: String?
+    private static var isResuming = false
+    /// Playlists cuya fecha de cambio se sabe que la prueba mueve sin remedio.
+    private static var expectedDates: Set<String> = []
 
     private static var environment: AppEnvironment { .shared }
     private static var pages: LivePageSource { environment.pages }
@@ -135,8 +138,10 @@ enum EditCheck {
                 finish(code: 1)
             }
             state = saved
+            isResuming = true
             report.before = state.before.counts
             report.notes.append("Solo limpieza, a partir de un estado guardado.")
+            if ProcessInfo.processInfo.environment["PRESTO_EDIT_CHECK_REPAIR"] == "1" { await repairEmptyAlbums() }
             await restore()
             finish(code: report.restored == true ? 0 : 1)
         }
@@ -474,7 +479,8 @@ enum EditCheck {
     /// que ya estuviera.
     private static func restore() async {
         await pages.editor?.idle()
-        for attempt in 0..<8 {
+        // Tras la prueba se insiste, porque las listas de Apple tardan en ponerse al día.
+        for attempt in 0..<(isResuming ? 2 : 8) {
             if attempt > 0 { try? await Task.sleep(for: .seconds(8)) }
             do {
                 let (now, names) = try await snapshot()
@@ -490,6 +496,41 @@ enum EditCheck {
                     guard let id = try await counterpart(.albums, catalogID), state.before.albums[id] == nil, now.albums[id] != nil else { continue }
                     try await client.send(.removeFromLibrary(.albums, id: id))
                     report.cleanup.append("Quitado en la limpieza el álbum de la prueba, que seguía en la biblioteca.")
+                }
+                // Un álbum que antes no estaba y que está vacío o solo tiene canciones de la prueba:
+                // el que deja una canción añadida a través de una playlist.
+                for id in now.albums.keys where state.before.albums[id] == nil {
+                    let inside = items(try await json("/v1/me/library/albums/\(id)/tracks", ["limit": "100"]))
+                    let foreign = inside.filter { item in
+                        guard let catalogID = (attributes(item)["playParams"] as? [String: Any])?["catalogId"] as? String else { return true }
+                        return !state.songs.contains(catalogID)
+                    }
+                    // Es un álbum del catálogo recién llegado, no algo del usuario: se puede nombrar.
+                    let album = items(try await json("/v1/me/library/albums/\(id)")).first.map(attributes) ?? [:]
+                    report.notes.append("Álbum de más: «\(text(album["name"]))» de \(text(album["artistName"])), añadido \(text(album["dateAdded"])), trackCount \(text(album["trackCount"])); \(inside.count) canciones, \(foreign.count) que no son de la prueba.")
+                    guard foreign.isEmpty else { continue }
+                    try await client.send(.removeFromLibrary(.albums, id: id))
+                    report.cleanup.append("Quitado en la limpieza un álbum que dejó la prueba (\(inside.count) canciones dentro).")
+                }
+                for (id, date) in now.playlists where state.before.playlists[id] != nil && state.before.playlists[id] != date {
+                    let details = try await playlist(id) ?? [:]
+                    let looksLikeFavorites = (names[id] ?? "").contains(/(?i)favou?rit/)
+                    var inside: [[String: Any]] = []
+                    while let page = try await json("/v1/me/library/playlists/\(id)/tracks", ["limit": "100", "offset": String(inside.count)]) {
+                        inside += items(page)
+                        if items(page).isEmpty || page["next"] == nil { break }
+                    }
+                    let touched = inside.filter { state.songs.contains((attributes($0)["playParams"] as? [String: Any])?["catalogId"] as? String ?? "") }.count
+                    // Marcar y desmarcar una favorita cambia la fecha de la playlist de favoritas, y eso
+                    // no tiene vuelta atrás: se apunta, pero no cuenta como algo sin restaurar.
+                    if looksLikeFavorites, !state.favorites.isEmpty, touched == 0, details["canEdit"] as? Bool != true {
+                        expectedDates.insert(id)
+                        if !report.notes.contains(where: { $0.hasPrefix("La playlist de favoritas") }) {
+                            report.notes.append("La playlist de favoritas tiene otra fecha de cambio (\(state.before.playlists[id] ?? "") → \(date)) por haber marcado y desmarcado una canción; dentro no queda nada de la prueba (\(inside.count) pistas).")
+                        }
+                    } else {
+                        report.notes.append("Playlist con otra fecha: \(state.before.playlists[id] ?? "") → \(date); canEdit: \(text(details["canEdit"])); parece la de favoritas: \(looksLikeFavorites); \(inside.count) pistas, \(touched) de la prueba.")
+                    }
                 }
                 for catalogID in state.playlists {
                     guard let id = try await counterpart(.playlists, catalogID), state.before.playlists[id] == nil, now.playlists[id] != nil else { continue }
@@ -513,6 +554,45 @@ enum EditCheck {
         }
     }
 
+    /// Quitar la última canción de un álbum puede dejar el álbum vacío en la lista, y borrarlo así
+    /// no hace nada. Se prueba a devolverle la canción y quitar el álbum entero, que sí sale limpio.
+    private static func repairEmptyAlbums() async {
+        do {
+            let now = try await snapshot().0
+            for id in now.albums.keys where state.before.albums[id] == nil {
+                let ghost = items(try await json("/v1/me/library/albums/\(id)")).first.map(attributes) ?? [:]
+                guard ghost["trackCount"] as? Int ?? 0 == 0, let name = ghost["name"] as? String else { continue }
+                let touched = try await client.fetch(.catalogSongs(ids: Array(state.songs))).data
+                guard let song = touched.first(where: { $0.albumName == name }), await isOutside(.songs, song.id) else {
+                    report.notes.append("Reparación: ninguna canción de la prueba es de ese álbum, o ya está en la biblioteca. No se toca.")
+                    continue
+                }
+                try await client.send(.addToLibrary(.songs, catalogIDs: [song.id]))
+                var songID: String?
+                for _ in 0..<25 where songID == nil {
+                    try? await Task.sleep(for: .milliseconds(700))
+                    songID = try await counterpart(.songs, song.id)
+                }
+                guard let songID, state.before.songs[songID] == nil else {
+                    report.notes.append("Reparación: la canción no ha vuelto a la biblioteca con un identificador nuevo. No se toca más.")
+                    continue
+                }
+                let albumID = items(try await json("/v1/me/library/songs/\(songID)/albums")).first?["id"] as? String
+                report.notes.append("Reparación: la canción vuelve con el álbum \(albumID == id ? "vacío de antes" : albumID == nil ? "sin identificar" : "en otro identificador").")
+                if let albumID, state.before.albums[albumID] == nil {
+                    try await client.send(.removeFromLibrary(.albums, id: albumID))
+                    report.cleanup.append("Reparación: quitado el álbum entero, con su canción.")
+                } else {
+                    try await client.send(.removeFromLibrary(.songs, id: songID))
+                    report.cleanup.append("Reparación: no se ha podido identificar el álbum; quitada solo la canción.")
+                }
+                try? await Task.sleep(for: .seconds(4))
+            }
+        } catch {
+            report.notes.append("Reparación sin terminar: \(describe(error))")
+        }
+    }
+
     private static func difference(from before: Snapshot, to now: Snapshot) -> [String] {
         var lines: [String] = []
         func compare(_ kind: String, _ old: Set<String>, _ new: Set<String>) {
@@ -523,7 +603,7 @@ enum EditCheck {
         compare("canciones", Set(before.songs.keys), Set(now.songs.keys))
         compare("álbumes", Set(before.albums.keys), Set(now.albums.keys))
         compare("playlists", Set(before.playlists.keys), Set(now.playlists.keys))
-        let changed = before.playlists.filter { now.playlists[$0.key] != nil && now.playlists[$0.key] != $0.value }.count
+        let changed = before.playlists.filter { now.playlists[$0.key] != nil && now.playlists[$0.key] != $0.value && !expectedDates.contains($0.key) }.count
         if changed > 0 { lines.append("playlists con otra fecha de cambio: \(changed)") }
         return lines
     }

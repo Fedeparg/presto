@@ -8,7 +8,9 @@ CONFIG=${1:-Debug}
 xcodegen generate --quiet
 xcodebuild -project Presto.xcodeproj -scheme Presto -configuration "$CONFIG" \
   -derivedDataPath build -skipPackagePluginValidation build \
-  | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
+  | tee build/last-build.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
+# Si la compilación falla, la app que queda es la de antes: mejor parar que probar algo viejo.
+grep -q "BUILD SUCCEEDED" build/last-build.log || { echo "La compilación ha fallado" >&2; exit 1; }
 
 APP="build/Build/Products/$CONFIG/Presto.app"
 [[ -d "$APP" ]] || { echo "No se ha generado $APP" >&2; exit 1; }

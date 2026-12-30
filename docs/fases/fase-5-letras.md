@@ -127,7 +127,7 @@ Medición de la app con todo (`30-12 05:07`): arranque 438 ms, primera visita 79
 
 ## Edición de la biblioteca
 
-Rama de trabajo: `trabajo/fase-5-edicion`, fusionada aquí. **Nada de esto se ha ejecutado contra Apple**: no hay permiso para añadir ni quitar nada de la cuenta, así que todo está probado con servidores de mentira y la edición viene apagada.
+Rama de trabajo: `trabajo/fase-5-edicion`, fusionada aquí. La edición viene apagada. El 30-12-2026, con permiso del usuario, se probó entera contra la cuenta real (rama `trabajo/fase-5-edicion-real`): ver «Comprobado contra la cuenta real», más abajo.
 
 ### El interruptor
 
@@ -153,16 +153,17 @@ Una sincronización que llegue con una orden a medias no la deshace: los cambios
 
 ### Peticiones
 
-| Orden | Método y ruta | En la documentación pública | Seguridad en que es correcta |
+| Orden | Método y ruta | En la documentación pública | Contra la API real |
 | --- | --- | --- | --- |
-| Añadir a la biblioteca | `POST /v1/me/library?ids[songs\|albums\|playlists]=…` | Sí | Alta |
-| Quitar de la biblioteca | `DELETE /v1/me/library/{tipo}/{id}` | No | Media-alta |
-| Favorita y quitarla | `POST` / `DELETE /v1/me/favorites?ids[tipo]=…` | No | Media |
-| Crear playlist | `POST /v1/me/library/playlists` | Sí | Alta |
-| Renombrar playlist | `PATCH /v1/me/library/playlists/{id}` | No | Media |
-| Borrar playlist | `DELETE /v1/me/library/playlists/{id}` | No | Media |
-| Añadir canciones a una playlist | `POST /v1/me/library/playlists/{id}/tracks` | Sí | Alta |
-| Quitar una pista | `DELETE …/playlists/{id}/tracks?ids[library-songs]={id}&mode=all` | No | Media-baja |
+| Añadir a la biblioteca | `POST /v1/me/library?ids[songs\|albums\|playlists]=…` | Sí | 200, devuelve el identificador |
+| Quitar de la biblioteca | `DELETE /v1/me/library/{tipo}/{id}` | No | 204 |
+| Favorita y quitarla | `POST` / `DELETE /v1/me/favorites?ids[tipo]=…` | No | 202 / 204 |
+| Crear playlist | `POST /v1/me/library/playlists` | Sí | 201, privada |
+| Renombrar playlist | `PATCH /v1/me/library/playlists/{id}` | No | 204 |
+| Borrar playlist | `DELETE /v1/me/library/playlists/{id}` | No | 204 |
+| Añadir canciones a una playlist | `POST /v1/me/library/playlists/{id}/tracks` | Sí | 200 |
+| Quitar una pista | `DELETE …/playlists/{id}/tracks?ids[library-songs]={id}&mode=all` | No | 204 |
+| Reordenar (sin interfaz aún) | `PUT /v1/me/library/playlists/{id}/tracks` con la lista entera | No | 204 |
 
 Las no documentadas salen de lo que hace la web de Apple Music (ver `spikes/api-recon`, fuera del repositorio).
 
@@ -192,24 +193,64 @@ Todo cabe de sobra en un fotograma (16 ms). No incluye el pintado de SwiftUI.
 
 ### Sin comprobar
 
-- **Nada contra la API real.**
 - **Nada a la vista:** menús, submenú, diálogos y aviso compilan y tienen pruebas de lógica, pero no se han pintado.
-- **Favoritas:** la sincronización no las trae, así que solo se conocen las marcadas desde Presto.
-- **Pistas que solo están en playlists (`a.<número>`):** quitarlas es el caso más dudoso.
+- **Favoritas:** la sincronización no las trae, así que solo se conocen las marcadas desde Presto. Se pueden leer: `GET /v1/me/ratings/songs?ids=…` da valor 1 a las favoritas.
+- **Favoritas de álbumes y playlists**, y la edición sobre **vídeos musicales**: sin probar contra Apple.
 - **Vídeos musicales:** se envían como canciones; probablemente fallen y se deshagan.
 
-### Cómo probarlo cuando haya permiso
+### Comprobado contra la cuenta real (30-12-2026)
 
-En este orden, porque cada paso deshace el anterior y no toca nada que ya existiera. Comprobar cada uno en Música.
+`Scripts/edit-check.sh --contra-mi-cuenta` lanza la app firmada con `PRESTO_EDIT_CHECK` (código en `AppCore/Measure/EditCheck.swift`). Las órdenes salen por el mismo camino que los menús (`LivePageSource.editLibrary`), con una carpeta de datos temporal para no tocar la base de la app.
 
-1. Crear una playlist vacía «Prueba Presto». Mirar que es privada.
-2. Renombrarla.
-3. Añadirle una canción del catálogo. Mirar que cambia `lastModifiedDate`, de lo que depende la sincronización.
-4. Añadirle otra distinta y quitar una. Mirar que la otra se queda.
-5. Borrar la playlist.
-6. Añadir a la biblioteca una canción que **no** esté y quitarla.
-7. Lo mismo con un álbum que no esté y con una playlist del catálogo.
-8. Marcar y desmarcar favorita una canción que no lo fuera (puede influir en las recomendaciones).
+**Cómo se asegura de no dejar rastro**
 
-No probar nunca las bajas sobre algo que ya estuviera en la biblioteca.
+1. Antes de escribir, apunta los identificadores de todas las canciones, álbumes y playlists de la cuenta.
+2. Solo prueba con cosas que no estaban: dos playlists «Prueba Presto …» y una canción, un álbum y una playlist de la lista de éxitos, tras preguntar a Apple que no están en la biblioteca.
+3. Nunca quita nada que estuviera en la lista del paso 1.
+4. Al acabar vuelve a leer la cuenta, la compara y borra lo que sobre y sea de la prueba.
+5. Deja un `.state.json` con lo tocado: `--limpiar` repite solo los pasos 4 y 5. `--ensayo` solo lee.
+
+**Resultado: 21 de 23 pasos bien, y los dos «fallos» son de la comprobación, no de la orden.** Tiempos en milisegundos, Release, biblioteca de 3.031 canciones:
+
+| Paso | Cambio local | Apple contesta | Una lectura ya lo ve |
+| --- | --- | --- | --- |
+| Crear playlist vacía | 6,2 | 437 | 377 |
+| Renombrarla | 2,2 | 424 | 299 |
+| Añadirle una canción de la biblioteca | 4,4 | 442 | 835 |
+| Añadirle otra por su número de catálogo | 4,0 | 581 | 407 |
+| Añadirle una que no está en la biblioteca | 5,3 | 528 | 403 |
+| Reordenar (petición suelta) | — | 321 | 405 |
+| Quitar una pista desde su fila | 2,0 | 337 | 407 |
+| Añadir una repetida | 2,4 | 557 | 393 |
+| Borrar la playlist | 4,1 | 688 | ver abajo |
+| Crear playlist con una canción dentro | 5,0 | 498 | 529 |
+| Añadir una canción a la biblioteca | 2,8 | 581 | 398 |
+| Marcarla favorita / desmarcarla | 2,5 / 1,3 | 509 / 490 | 216 / 225 |
+| Quitarla de la biblioteca | 1,7 | 338 | 256 |
+| Añadir un álbum de 23 canciones | 12,3 | 624 | 5.388 |
+| Quitarlo | 19,9 | 514 | 549 |
+| Añadir una playlist del catálogo | 6,1 | 450 | 354 |
+| Quitarla | 20,5 | 350 | 275 |
+
+La pantalla cambia con el cambio local (1 a 20 ms); la red, entre 0,3 y 0,7 s, va por detrás y no se espera. **Quitar un álbum o una playlist del catálogo tarda 20 ms en local: más de un fotograma (16 ms).** Con la biblioteca inventada salían 2 ms; aquí había una sincronización escribiendo a la vez. Pendiente de medir por separado.
+
+**Lo que se ha aprendido de Apple**
+
+- **Todas las peticiones no documentadas funcionan** tal como las hace la web (tabla de arriba).
+- **Las playlists nuevas nacen privadas** (`isPublic: false`, `hasCatalog: false`) y cada cambio mueve `lastModifiedDate`, que es de lo que depende la sincronización.
+- **Dos copias de la misma canción en una playlist comparten identificador**, y quitar con `mode=all` se lleva las dos. La decisión de no dejar quitar una canción repetida era correcta: el aviso sale y no se envía nada.
+- **Reordenar funciona** con un `PUT` de la lista entera. Falta la interfaz (arrastrar filas).
+- **Añadir a una playlist una canción que no está en la biblioteca la mete en la biblioteca**: Apple le da un identificador `i.…` y pasa a responder en `/v1/catalog/…/songs/{id}/library`. Al quitarla de la playlist se queda. Presto hoy la guarda como «solo en playlist»: hay que corregirlo, o la sincronización lo arreglará más tarde con un salto en pantalla. Probablemente depende del ajuste «Añadir canciones de las playlists» de la cuenta; sin comprobar con el ajuste apagado.
+- **Una playlist borrada sigue respondiendo por su identificador** (`GET /v1/me/library/playlists/{id}`) más de 15 s, aunque ya no sale en la lista. Por eso «fallan» los dos pasos de borrar: la comprobación preguntaba por el identificador.
+- **Añadir un álbum tarda 5,4 s en verse** en `/library`, frente a 0,4 s de una canción.
+- **Quitar la última canción de un álbum puede dejar el álbum vacío en la lista** (`trackCount: 0`, sin artista), y `DELETE` sobre ese álbum responde 204 sin hacer nada. Pasó con una de las dos canciones de prueba. Se arregló devolviéndole la canción y quitando después canción y álbum. Presto pintaría ese álbum vacío: hay que ocultar los álbumes sin canciones.
+- **Marcar una favorita cambia la fecha de la playlist «Favourite Songs»**, que no es editable. Al desmarcarla la canción sale, pero la fecha no vuelve atrás.
+- **Pedir la lista de canciones con `fields[library-songs]=playParams` esconde las que no se pueden reproducir** (2.991 de 3.031). Sin `fields` salen todas.
+
+**Cómo quedó la cuenta**
+
+Igual que antes en canciones (3.031), álbumes (780) y playlists (30), identificador por identificador, comprobado dos veces con minutos de diferencia. Hizo falta una limpieza a mano para el álbum vacío. Lo único que no se puede deshacer es la fecha de cambio de la playlist de favoritas (21-12 → 30-12).
+
+**Para deshacerlo:** `git revert -m 1` de la fusión de `trabajo/fase-5-edicion-real` quita la prueba y el script; la edición no cambia.
+
 
