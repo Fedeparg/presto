@@ -141,6 +141,14 @@ struct LiveTests {
         #expect(numbers.count > 10)
     }
 
+    @Test func editorialVideos() async throws {
+        let live = try await LiveClient()
+        for (type, id) in [(ResourceType.albums, "1848167516"), (.artists, "313845115"), (.playlists, "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35")] {
+            let videos = try #require(try await live.fetch("vídeos de \(type.rawValue)", .editorialVideos(type, id: id)).data.first)
+            #expect(videos.header?.pathExtension == "m3u8")
+        }
+    }
+
     @Test func searchPages() async throws {
         let live = try await LiveClient()
         let suggestions = try await live.fetch("sugerencias", .searchSuggestions(term: "rosal"))
