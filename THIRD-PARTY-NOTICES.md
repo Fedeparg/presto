@@ -311,6 +311,8 @@ SOFTWARE.
 
 ## Test data
 
-The tests of the API client use responses recorded from the Apple Music catalog: titles, names, identifiers and artwork
-addresses of real recordings. Reviews, biographies and other editorial text were replaced with made-up text. That data belongs to
-its owners, is not covered by Presto's MIT license and is not part of the app. The lyrics used in the tests are made up.
+The tests of the API client use responses recorded from the Apple Music catalog, with catalog data of real recordings and
+artists: titles, names, identifiers, codes, dates, credits, labels, artists' places of origin, and artwork and preview addresses.
+Reviews, biographies and other editorial text were replaced with made-up text. That data belongs to its owners, is not covered
+by Presto's MIT license and is not part of the app. The lyrics used in the tests keep the structure and timing of real
+responses, with filler words instead of the real text.
