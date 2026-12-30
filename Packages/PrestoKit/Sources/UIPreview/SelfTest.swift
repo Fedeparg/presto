@@ -13,6 +13,12 @@ enum SelfTest {
     /// unos segundos y todo tarda unas siete veces más. Se evita para medir lo que tarda delante.
     private static var activity: (any NSObjectProtocol)?
     static var window: NSWindow!
+    /// Se ha pedido probar con la app delante.
+    static let wantsFront = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_FRONT"] == "1"
+    /// Las veces que, habiéndolo pedido, la app no era la activa: lo que se haya probado así no vale.
+    private static var timesBehind = 0
+    private static var timesLooked = 0
+    private static var wasBehind = false
 
     static func run(source: PreviewSource) async {
         // Al redirigir la salida, que se vea según avanza.
@@ -23,11 +29,13 @@ enum SelfTest {
             await pause(50)
         }
         window.setContentSize(CGSize(width: 1326, height: 826))
+        // El que dejara otra pasada descoloca los clics.
+        UIAutomation.textSize = 100
         // Los menús y las listas solo responden en la app activa, pero ponerse delante le quita
         // el foco a quien esté usando el Mac: solo se hace si se pide con PRESTO_SELFTEST_FRONT=1.
         // Sin eso la ventana se queda detrás y los atajos y los clics de la barra lateral se
         // prueban por el camino alternativo.
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_FRONT"] == "1" {
+        if wantsFront {
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
         } else {
@@ -37,6 +45,12 @@ enum SelfTest {
         await pause(1500)
         let isActive = NSApp.isActive && window.isKeyWindow
         if !isActive { print("La app está en segundo plano (o la pantalla, bloqueada): sin probar los atajos ni los clics en la barra lateral. Con PRESTO_SELFTEST_FRONT=1 se pone delante y los prueba.") }
+        if wantsFront {
+            // Un ejecutable suelto no siempre consigue ponerse delante: hay que abrirlo con `open`, en un .app.
+            check("la app está delante, como se ha pedido", isActive)
+            timesBehind = 0
+            timesLooked = 0
+        }
         check("inicio pintado tras el esqueleto", last("page.paint")?.detail == "home · waited")
 
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "nav" {
@@ -58,6 +72,10 @@ enum SelfTest {
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
             await PlayerSelfTest.narrowWindows()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "panel" {
+            await PlayerSelfTest.panelFlips()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
@@ -88,7 +106,7 @@ enum SelfTest {
         print("  menú Visualización: \(view?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? [])")
         check("se puede ocultar la barra lateral desde el menú", view != nil)
         // Abrirlo pone una ventana flotante a la vista de quien esté usando el Mac.
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_FRONT"] == "1" { await debugPanel(in: view) }
+        if wantsFront { await debugPanel(in: view) }
 
         click(x: 700, y: 463)
         click(x: 700, y: 463, count: 2)
@@ -114,6 +132,9 @@ enum SelfTest {
             check("⌘] avanza (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("album:") == true && last("page.paint")?.detail.hasSuffix("retained") == true)
 
         }
+
+        await reload(source: source)
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "pages" { finish() }
 
         // Pulsar la sección ya elegida vuelve a su primera página.
         if isActive {
@@ -299,8 +320,46 @@ enum SelfTest {
 
     private static func finish() -> Never {
         MainThreadProfiler.writeReport()
+        if wantsFront { check("ha seguido delante toda la prueba (\(timesLooked - timesBehind) de \(timesLooked) veces)", timesBehind == 0 && timesLooked > 0) }
         print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    /// ⌘R: se vuelve a pedir lo que se ve sin quitarlo mientras llega, y si no se puede se dice.
+    private static func reload(source: PreviewSource) async {
+        let isActive = NSApp.isActive && window.isKeyWindow
+        func ask() { if isActive { command("r", code: 15) } else { UIAutomation.reload() } }
+        guard let route = UIAutomation.currentRoute else { return check("hay una página que recargar", false) }
+        let before = source.reloaded.count, latency = source.latency
+        // Una que tarda: a los 400 ms se dice que se está actualizando.
+        source.latency = .milliseconds(1500)
+        ask()
+        await pause(100)
+        check("⌘R vuelve a pedir la página que se ve", Array(source.reloaded.dropFirst(before)) == [route] && UIAutomation.isReloading)
+        await pause(800)
+        check("si tarda, se avisa", accessibleElements().contains { ["Updating", "Actualizando"].contains($0.label) || ["Updating", "Actualizando"].contains($0.value) })
+        shot("recargando")
+        source.latency = latency
+        await pause(1300)
+        check("y al llegar deja de esperar, sin aviso de error", !UIAutomation.isReloading && !UIAutomation.showsSavedContent)
+
+        UIAutomation.open(.album(id: "stale", library: false))
+        await pause(900)
+        ask()
+        await pause(900)
+        check("sin red sigue lo guardado, con su aviso", UIAutomation.showsSavedContent)
+        shot("recarga-sin-red")
+        UIAutomation.goBack()
+        await pause(500)
+    }
+
+    /// El panel lateral, medido en la columna del sistema: puede decir una cosa el modelo y verse otra.
+    static var panelWidth: CGFloat {
+        func all(_ view: NSView) -> [NSSplitView] { ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+        let columns = all(window.contentView!).flatMap(\.arrangedSubviews).filter { !$0.isHiddenOrHasHiddenAncestor && $0.frame.height > 300 }
+        let edge = window.contentView!.bounds.maxX
+        return columns.map { $0.convert($0.bounds, to: nil) }
+            .filter { abs($0.maxX - edge) < 2 && $0.width < 500 && $0.width > 1 }.map(\.width).max() ?? 0
     }
 
     // MARK: Comprobaciones
@@ -332,9 +391,24 @@ enum SelfTest {
         if !passed { failures += 1 }
     }
 
+    /// Solo cuando la compilación cuenta los repintados.
+    static func checkFewBodies(_ view: String, atMost limit: Int, _ name: String) {
+        guard BodyCount.isEnabled else { return }
+        let count = BodyCount.counts[view] ?? 0
+        check("\(name) (\(view): \(count))", count <= limit)
+    }
+
     static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
 
-    static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
+    static func pause(_ milliseconds: Int) async {
+        try? await Task.sleep(for: .milliseconds(milliseconds))
+        guard wantsFront else { return }
+        timesLooked += 1
+        let isBehind = !NSApp.isActive
+        if isBehind { timesBehind += 1 }
+        if isBehind != wasBehind { print(isBehind ? "  (la app ha dejado de estar delante: ahora lo está \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-"))" : "  (la app vuelve a estar delante)") }
+        wasBehind = isBehind
+    }
 
     // MARK: Accesibilidad
 
@@ -371,7 +445,7 @@ enum SelfTest {
             found.append(Element(
                 role: attribute(element, kAXRoleAttribute) as? String ?? "",
                 label: [attribute(element, kAXDescriptionAttribute), attribute(element, kAXTitleAttribute)].compactMap { $0 as? String }.first { !$0.isEmpty } ?? "",
-                value: attribute(element, kAXValueAttribute).map { "\($0)" } ?? "",
+                value: (attribute(element, kAXValueDescriptionAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 } ?? attribute(element, kAXValueAttribute).map { "\($0)" } ?? "",
                 frame: CGRect(x: (position.x - origin.x).rounded(), y: (position.y - origin.y).rounded(), width: extent.width.rounded(), height: extent.height.rounded())
             ))
             for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child, in: origin, depth: depth + 1) }
