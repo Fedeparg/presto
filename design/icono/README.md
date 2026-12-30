@@ -1,4 +1,4 @@
-# Icono de Presto: propuestas
+# Icono de Presto
 
 La idea: el símbolo habitual de «música» son dos corcheas unidas por **una** barra. Presto lleva dos
 **semicorcheas**, unidas por **dos** barras: la misma nota, el doble de rápida.
@@ -11,7 +11,46 @@ La idea: el símbolo habitual de «música» son dos corcheas unidas por **una**
 - `ronda-2-propuestas.png`, `ronda-2-en-contexto.png`, `ronda-2-paletas.png` y `ronda-2-tamanos.png`: lo mismo
   para la segunda ronda, la «P» con estela.
 
-Ningún icono está conectado a la app: falta elegir.
+## Icono elegido
+
+**2.1, Dos cuñas, en amarillo**, afinado. Está en `App/AppIcon.icon`, conectado a la app en `project.yml`, y se ve
+entero en `final.png`. El usuario eligió el dibujo; el amarillo es la propuesta por defecto, a falta de que diga otro.
+
+**Qué se afinó** (antes y después, en `final.png`):
+
+- Las dos cuñas miden casi lo mismo (antes la de abajo era bastante más corta), con la punta más roma y más
+  separadas de la plica: se cuentan como dos, como las dos barras de la semicorchea.
+- Barra más hueco mide justo dos píxeles de la rejilla de 16, y el canto de arriba cae en el borde de una fila. Las
+  barras se empastan menos a 16 px: 39 % de separación frente al 26 % de antes, con el mismo color.
+- El conjunto es algo más pequeño, con más aire alrededor. La cabeza y el ojo de la «P» apenas cambian.
+- Centrado a medias entre la caja del dibujo y su centro de masas, porque la estela pesa menos que la letra.
+- Las cuñas van en un segundo tono, más claro que en la ronda 2 en oscuro y en tintado para que no se apaguen. En esas
+  dos apariencias y en la transparente el sistema añade su brillo al borde; en clara no, porque aclaraba el glifo negro.
+
+**A 16 píxeles** se ve el mismo dibujo reducido: se reconocen la «P» y la cabeza, y las cuñas quedan en una mancha
+tostada. No hay forma de dar otro dibujo a ese tamaño con un `.icon`: la documentación de Apple dice que el sistema genera
+todos los tamaños «from your single Icon Composer file», y `ictool` no hizo caso de las claves de tamaño que probé (`size` y
+`point-size`; la de apariencia, en la misma prueba, sí funcionó). Afecta sobre todo a pantallas sin Retina: con Retina,
+16 puntos son 32 píxeles, y ahí las dos cuñas se distinguen.
+
+**Cambiar el color:** en `generar.swift`, poner otro nombre en `colorElegido` («Turquesa» o «Naranja», o una paleta nueva
+en `coloresFinales`), y después:
+
+```sh
+swift design/icono/generar.swift final   # App/AppIcon.icon, plantillas, svg/final/ y final.png
+Scripts/build.sh Release
+swift design/icono/generar.swift final   # otra vez, para que la hoja lleve el icono recién compilado
+```
+
+`App/AppIcon.icon` se borra y se reescribe cada vez: un retoque hecho a mano en Icon Composer se perdería.
+
+**Plantillas de un color**, en SVG y PDF vectorial de 18 × 18 puntos, para la barra de menús y para dentro de la app:
+`plantilla` (con cuñas) y `plantilla-sin-estela` (más limpia en pequeño). Aún no se usan en la app.
+
+**Sin comprobar:** el Dock, el Finder y la barra de menús reales (los Docks de las hojas son simulados), y las apariencias
+oscura, tintada y transparente en el sistema: están dibujadas con `ictool` con el aspecto de macOS 26. La imagen
+«Icono que le da el sistema» sí la dibuja macOS (27) a partir de la app compilada, pero solo en clara. Tampoco hay una
+comprobación de marcas registradas.
 
 ## Las propuestas
 
@@ -98,8 +137,7 @@ empastadas). La mide `generar.swift`:
 
 A 32 px (lo que usa una pantalla Retina para 16 puntos) las dos barras se distinguen en todas.
 
-**Límite importante:** hasta donde sé, un documento `.icon` lleva un solo dibujo para todos los tamaños
-(la documentación de Apple no lo dice expresamente). La versión
+**Límite importante:** un documento `.icon` lleva un solo dibujo para todos los tamaños (ver «Icono elegido»). La versión
 simplificada sirve para sitios que controlamos nosotros (la barra de menús, dentro de la app). Para usarla
 también en el icono de 16 px habría que volver al catálogo de imágenes clásico, con un PNG por tamaño, y
 perder el cristal del sistema. No compensa: afecta solo a pantallas sin Retina.
@@ -107,11 +145,12 @@ perder el cristal del sistema. No compensa: afecta solo a pantallas sin Retina.
 ## Archivos y cómo regenerarlos
 
 ```sh
-swift design/icono/generar.swift      # las dos rondas
-swift design/icono/generar.swift 2    # solo la segunda; con 1, solo la primera
+swift design/icono/generar.swift final   # solo el icono elegido
+swift design/icono/generar.swift 2       # solo la segunda ronda; con 1, solo la primera
+swift design/icono/generar.swift         # todo
 ```
 
-Tarda algo más de un minuto, necesita Xcode y no abre ventanas. Produce:
+Todo tarda alrededor de minuto y medio, necesita Xcode y no abre ventanas. Produce, además de lo del icono elegido:
 
 - `svg/NN-nombre/`: `claro`, `oscuro` y `monocromo`, y los mismos con `pequeno-` delante. Lienzo de
   1024 × 1024 sin recortar, con los grupos `fondo` y `glifo` (la 3 añade `estela`; la 5 usa `notas` y `barras`).
@@ -126,17 +165,6 @@ demás se reducen desde 1024.
 
 En las propuestas con el glifo oscuro sobre fondo claro (1, 2, 4 y 7) están quitados el brillo y la
 transparencia del glifo, porque lo aclaraban por dentro y se perdían las barras.
-
-## Para convertir la elegida en el icono real
-
-1. Copiar `icon/NN-nombre.icon` a `App/AppIcon.icon`.
-2. En `project.yml`, en los `settings` del destino `Presto`, añadir `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon`.
-3. Regenerar el proyecto con XcodeGen y compilar. No hace falta crear un `Assets.xcassets`: Xcode genera
-   `AppIcon.icns` y `Assets.car` a partir del `.icon`. Comprobado en un proyecto de prueba aparte.
-4. Abrirlo en Icon Composer para el ajuste fino (brillo, sombra, transparencia) y mirarlo en el Dock real,
-   también en las apariencias transparente y tintada, y en macOS 27.
-5. Si se quiere icono en la barra de menús, usar `svg/NN-nombre/pequeno-monocromo.svg` (en la 4,
-   `monocromo.svg`) como imagen de plantilla, recortando el margen.
 
 ## Referencias
 
