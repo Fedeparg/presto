@@ -683,11 +683,8 @@ enum PlayerSelfTest {
         } else {
             print("  (el sistema no ha dado el menú contextual: sin probar)")
         }
-        let controls = NSApp.mainMenu?.items.first { ["Controls", "Controles"].contains($0.title) }?.submenu
-        // Es lo que hace el sistema antes de abrir un menú o de buscar en él un atajo: con `update()`,
-        // SwiftUI no pone al día sus órdenes y salen todas desactivadas.
-        if let controls { controls.delegate?.menuNeedsUpdate?(controls) }
-        let items = controls?.items.filter { !$0.isSeparatorItem } ?? []
+        let controls = controlsSubmenu
+        let items = controlsMenu
         print("  menú Controles: \(items.map { "\($0.title) [\($0.keyEquivalentModifierMask.contains(.command) ? "⌘" : "")\($0.keyEquivalent.unicodeScalars.map { String($0.value, radix: 16) }.joined())] \($0.isEnabled ? "activa" : "inactiva")" })")
         SelfTest.check("el menú Controles tiene sus doce órdenes, la última la de favorito", items.count == 12 && ["Favorite", "Favorito", "Remove from Favorites", "Quitar de favoritos"].contains(items.last?.title))
 
@@ -727,6 +724,18 @@ enum PlayerSelfTest {
             await SelfTest.pause(300)
             SelfTest.check("el atajo de sección \(modifiers == .option ? "⌥" : "⌃")⌘\(key) va a la suya", UIAutomation.currentRoute == route)
         }
+    }
+
+    private static var controlsSubmenu: NSMenu? {
+        NSApp.mainMenu?.items.first { ["Controls", "Controles"].contains($0.title) }?.submenu
+    }
+
+    static var controlsMenu: [NSMenuItem] {
+        let controls = controlsSubmenu
+        // Es lo que hace el sistema antes de abrir un menú o de buscar en él un atajo: con `update()`,
+        // SwiftUI no pone al día sus órdenes y salen todas desactivadas.
+        if let controls { controls.delegate?.menuNeedsUpdate?(controls) }
+        return controls?.items.filter { !$0.isSeparatorItem } ?? []
     }
 
     private static func hoverButtons() async {

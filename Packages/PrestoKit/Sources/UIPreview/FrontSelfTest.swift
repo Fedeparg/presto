@@ -58,6 +58,11 @@ enum FrontSelfTest {
     // MARK: Atajos y cola
 
     private static func shortcuts() async {
+        // El menú «Controles» sabe de la ventana por `focusedSceneValue`.
+        func isReady() -> Bool { PlayerSelfTest.controlsMenu.first?.isEnabled == true }
+        let start = Date.now
+        while !isReady(), Date.now.timeIntervalSince(start) < 4 { await SelfTest.pause(50) }
+        SelfTest.check("el menú «Controles» está activo (tras \(Int(Date.now.timeIntervalSince(start) * 1000)) ms; foco en \(window.firstResponder.map { "\(type(of: $0))".prefix(40) } ?? "-"))", isReady())
         let song = model.nowPlaying?.id
         SelfTest.type(" ", code: 49)
         await SelfTest.pause(250)
@@ -203,12 +208,19 @@ enum FrontSelfTest {
         let bars = PlayerSelfTest.equalizerBars
         func has(_ key: String) -> Bool { !bars.isEmpty && bars.allSatisfy { $0.animation(forKey: key) != nil } }
         SelfTest.check("delante y sonando, las barras se mueven (\(bars.count))", has("dance"))
-        await burst("real-frenado") { NSApp.deactivate() }
-        await SelfTest.pause(500)
+        // Otra app se pone delante, y al cerrarse vuelve esta: la ruta es la de `PRESTO_OTHER_APP`.
+        guard let path = ProcessInfo.processInfo.environment["PRESTO_OTHER_APP"] else { return print("  (sin PRESTO_OTHER_APP: sin probar el paso a segundo plano)") }
+        let options = NSWorkspace.OpenConfiguration()
+        options.createsNewApplicationInstance = true
+        let other = try? await NSWorkspace.shared.openApplication(at: URL(filePath: path), configuration: options)
+        await untilActive(false)
+        await burst("real-frenado", waits: false) {}
+        await SelfTest.pause(200)
         SelfTest.check("al dejar de estar delante acaban quietas (activa: \(NSApp.isActive))", !NSApp.isActive && bars.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
-        await burst("real-arranque") { NSApp.activate() }
-        await SelfTest.pause(800)
-        SelfTest.check("y al volver se mueven (activa: \(NSApp.isActive))", has("dance"))
+        other?.terminate()
+        await untilActive(true)
+        await burst("real-arranque", waits: false) {}
+        SelfTest.check("y al volver se mueven (activa: \(NSApp.isActive), con el teclado: \(window.isKeyWindow))", has("dance"))
         await burst("real-pausa") { model.actions.togglePlayPause?() }
         await burst("real-reanudar") { model.actions.togglePlayPause?() }
         window.miniaturize(nil)
@@ -216,12 +228,16 @@ enum FrontSelfTest {
         SelfTest.check("con la ventana minimizada no queda ninguna animación", bars.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
         window.deminiaturize(nil)
         await SelfTest.pause(1500)
-        SelfTest.check("y al recuperarla se mueven", has("dance"))
+        SelfTest.check("y al recuperarla se mueven (activa: \(NSApp.isActive), con el teclado: \(window.isKeyWindow), a la vista: \(UIAutomation.isWindowVisible))", has("dance"))
+    }
+
+    private static func untilActive(_ isActive: Bool) async {
+        for _ in 0..<300 where NSApp.isActive != isActive { await SelfTest.pause(10) }
     }
 
     /// Una captura cada 40 ms, aproximadamente, durante segundo y medio.
-    private static func burst(_ name: String, _ change: () -> Void) async {
-        await SelfTest.pause(1500)
+    private static func burst(_ name: String, waits: Bool = true, _ change: () -> Void) async {
+        if waits { await SelfTest.pause(1500) }
         SelfTest.shot("\(name)-00")
         change()
         let start = CACurrentMediaTime()
