@@ -8,6 +8,9 @@ La idea: el símbolo habitual de «música» son dos corcheas unidas por **una**
 - `paletas.png`: la favorita en seis familias de color.
 - `tamanos.png`: todas a 512, 128, 64, 32 y 16 píxeles, en claro y en oscuro.
 
+- `ronda-2-propuestas.png`, `ronda-2-en-contexto.png`, `ronda-2-paletas.png` y `ronda-2-tamanos.png`: lo mismo
+  para la segunda ronda, la «P» con estela.
+
 Ningún icono está conectado a la app: falta elegir.
 
 ## Las propuestas
@@ -35,7 +38,55 @@ ligero»: es luminoso, se aleja del rojo y el rosa, y da un contraste alto con e
 Si importa más la nitidez en listas y pantallas sin Retina que la sensación de velocidad, es esta. El
 celeste es la segunda familia que recomendaría.
 
+## Ronda 2: P con estela
+
+La propuesta 8 (la nota que es una «P») con el rastro de velocidad de la 3. Las barras de la semicorchea son
+los dos trazos horizontales de la panza; en 2.1 a 2.4 la estela sale de ellos, así que se mantiene el «dos».
+
+| | Qué busca | ¿Letra y nota a la vez? Punto débil |
+|---|---|---|
+| **2.1 Dos cuñas** | Las dos barras siguen por detrás de la plica en dos cuñas sueltas, la de arriba más larga. 14° de inclinación. | Sí, las dos. A 16 px las cuñas son ruido. |
+| **2.2 Insinuada** | La contenida: cada barra asoma en una punta corta, en la misma pieza. 10°, como la 8. | Sí, pero dos trazos que cruzan la plica recuerdan al símbolo del peso filipino (₱). |
+| **2.3 Cortes** | Sin nada a la izquierda: una ranura en cada barra, como rayas de carreras. La más gruesa. | Antes letra que nota. En pequeño la ranura de arriba la acerca a una «B». |
+| **2.4 Desvanecida** | Las dos barras se alargan hacia atrás y se pierden en transparencia. 16°. | Sí, las dos. En oscuro y tintado la estela se apaga, y a 32 px queda borrosa. |
+| **2.5 A la carrera** | La más expresiva: tres rachas y 22° de inclinación. | Letra veloz antes que nota. Con tres rachas se pierde el «dos» y se acerca a un logotipo de mensajería. |
+| **2.6 Haz** | Una sola estela ancha, del alto de la panza, que se desvanece. | Letra sí, nota a medias: la estela parece el haz de una linterna. |
+
+También probé una estela que salía de la cabeza de la nota. La descarté: suelta parecía una flecha hacia atrás, y
+unida deformaba la cabeza hasta que dejaba de leerse como nota.
+
+**Favorita de la ronda: 2.1, Dos cuñas.** Es la que mejor mantiene las dos lecturas, conserva el guiño de las
+dos barras y la estela aguanta hasta 32 px. De color, el amarillo otra vez, por contraste; el violeta es la
+alternativa, porque es donde más se separa la estela de la letra.
+
+**Frente a la 2, Cursiva: sigo prefiriendo la Cursiva.** Se lee como música sin pensarlo, es la idea original
+(la nota de siempre con el doble de barras) y no depende de un adorno. La 2.1 gana en dos cosas: lleva la inicial,
+así que es más propia de Presto, y a 16 px se lee mejor. A cambio, una letra con rayas de velocidad es un recurso
+muy visto, y lo que la salva de parecer una empresa de reparto es la cabeza de la nota.
+
+**En pequeño.** A 16 px todas comparten la misma versión simplificada: la «P» sola, sin estela. Probé a dejar dos
+trocitos de barra y la «P» se convertía en una «F». A 32 px las rayas de 2.1 y 2.5 todavía se distinguen; las
+estelas de 2.4 y 2.6 quedan en un borrón.
+
+| | 2.1 | 2.2 | 2.3 | 2.4 | 2.5 | 2.6 |
+|---|---|---|---|---|---|---|
+| Barras separadas a 16 px | 49 % | 46 % | 39 % | 24 % | 25 % | 13 % |
+| Simplificada (la misma) | 69 % | 69 % | 69 % | 69 % | 69 % | 69 % |
+
+**Parecidos.** Búsqueda rápida, hecha a ojo sobre los iconos de la App Store de una quincena de marcas con «P» o
+de reparto; no es una comprobación de marcas registradas.
+
+- PedidosYa (vi su icono navideño de estos días, no el habitual): una «P» blanca inclinada con la panza abierta por la izquierda, sobre rojo. Es el más cercano, sobre
+  todo a 2.3 y algo a 2.2. No usaría ninguna de las dos en naranja o rojo.
+- Pushover: una «P» cursiva blanca sobre azul claro. Evitar esa combinación; el celeste de aquí lleva la letra oscura.
+- PhonePe: un carácter blanco parecido a una «P» sobre violeta. A tener en cuenta si se elige el violeta.
+- DHL: rayas horizontales sobre amarillo, pero en rojo y con sus letras. No lo veo confundible.
+- PayPal: dos «P» superpuestas. Por eso no hay ninguna variante con una «P» repetida como eco.
+- Bancos de imágenes: abundan los logotipos de «P» con rayas de velocidad. Solo vi los títulos, no los dibujos.
+
 ## Tamaños pequeños
+
+Estos datos son de la primera ronda.
 
 Separación entre las dos barras en el icono de 16 px que genera Xcode (100 % = hueco limpio, 0 % =
 empastadas). La mide `generar.swift`:
@@ -47,7 +98,8 @@ empastadas). La mide `generar.swift`:
 
 A 32 px (lo que usa una pantalla Retina para 16 puntos) las dos barras se distinguen en todas.
 
-**Límite importante:** un documento `.icon` lleva un solo dibujo para todos los tamaños. La versión
+**Límite importante:** hasta donde sé, un documento `.icon` lleva un solo dibujo para todos los tamaños
+(la documentación de Apple no lo dice expresamente). La versión
 simplificada sirve para sitios que controlamos nosotros (la barra de menús, dentro de la app). Para usarla
 también en el icono de 16 px habría que volver al catálogo de imágenes clásico, con un PNG por tamaño, y
 perder el cristal del sistema. No compensa: afecta solo a pantallas sin Retina.
@@ -55,16 +107,18 @@ perder el cristal del sistema. No compensa: afecta solo a pantallas sin Retina.
 ## Archivos y cómo regenerarlos
 
 ```sh
-swift design/icono/generar.swift
+swift design/icono/generar.swift      # las dos rondas
+swift design/icono/generar.swift 2    # solo la segunda; con 1, solo la primera
 ```
 
-Tarda alrededor de un minuto, necesita Xcode y no abre ventanas. Produce:
+Tarda algo más de un minuto, necesita Xcode y no abre ventanas. Produce:
 
 - `svg/NN-nombre/`: `claro`, `oscuro` y `monocromo`, y los mismos con `pequeno-` delante. Lienzo de
   1024 × 1024 sin recortar, con los grupos `fondo` y `glifo` (la 3 añade `estela`; la 5 usa `notas` y `barras`).
+- `svg/ronda-2/` e `icon/ronda-2/`: lo mismo para la segunda ronda, en turquesa y en naranja.
 - `icon/NN-nombre.icon`: documento de Icon Composer, con una capa por grupo y colores para cada apariencia.
-- `png/`: cada apariencia a 1024 y los demás tamaños. No se guarda en el repositorio (unos 50 MB).
-- Las cuatro hojas.
+- `png/`: cada apariencia a 1024 y los demás tamaños. No se guarda en el repositorio (unos 120 MB).
+- Las hojas de cada ronda.
 
 El cristal de las hojas no está imitado: lo dibuja `ictool`, la herramienta de Icon Composer, con el aspecto
 de macOS 26. Los iconos de 16, 32 y 128 px en claro son los que genera `actool`, el compilador de Xcode; los
