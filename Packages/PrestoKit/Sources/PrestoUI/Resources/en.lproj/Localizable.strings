@@ -59,3 +59,15 @@
 "debug.audio" = "Audio process";
 "debug.total" = "Total";
 "debug.noSamples" = "No measurements yet";
+
+"search.prompt" = "Artists, albums, songs and playlists";
+"search.clear" = "Clear Search";
+"search.suggestions" = "Suggestions";
+"search.suggestionsFailed" = "Suggestions are unavailable";
+"search.inLibrary" = "In Your Library";
+"search.catalog" = "Apple Music";
+"search.seeAll" = "See All";
+"search.failed" = "Couldn’t search Apple Music";
+"search.noCatalog" = "Nothing on Apple Music.";
+"search.noResults" = "No results for “%@”";
+"search.noResultsHint" = "Check the spelling or try other words.";

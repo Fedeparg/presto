@@ -1,11 +1,26 @@
 import SwiftUI
 
-/// Página de cualquier ruta: contenido si lo hay, esqueleto si aún no, error si falla.
+/// Página de cualquier ruta. La de Buscar lleva el campo encima de su contenido.
 struct PageView: View {
     let page: PageModel
 
+    @Environment(RootModel.self) private var root
+
     var body: some View {
         let _ = BodyCount.add("PageView")
+        if page.route == .search, root.search.source != nil {
+            SearchPage(landing: page, search: root.search)
+        } else {
+            PageStateView(page: page)
+        }
+    }
+}
+
+/// Contenido si lo hay, esqueleto si aún no, error si falla.
+struct PageStateView: View {
+    let page: PageModel
+
+    var body: some View {
         ZStack {
             if let content = page.state.content {
                 PageContentView(content: content, page: page)

@@ -13,6 +13,7 @@ public struct PrestoScene: Scene {
                 source: AppEnvironment.shared.pages,
                 initialRoute: LaunchOptions.current.route ?? .home,
                 player: AppEnvironment.shared.player.bar,
+                search: AppEnvironment.shared.search,
                 showsDebugPanel: LaunchOptions.current.showsDebugPanel
             )
             .onAppear { AppBootstrap.markWindowVisible() }

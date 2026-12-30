@@ -64,6 +64,19 @@ enum L10n: String, CaseIterable {
     case debugTotal = "debug.total"
     case debugNoSamples = "debug.noSamples"
 
+    case searchPrompt = "search.prompt"
+    case searchClear = "search.clear"
+    case searchSuggestions = "search.suggestions"
+    case searchSuggestionsFailed = "search.suggestionsFailed"
+    case searchInLibrary = "search.inLibrary"
+    case searchCatalog = "search.catalog"
+    case searchSeeAll = "search.seeAll"
+    case searchFailed = "search.failed"
+    case searchNoCatalog = "search.noCatalog"
+    /// Lleva lo buscado.
+    case searchNoResults = "search.noResults"
+    case searchNoResultsHint = "search.noResultsHint"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

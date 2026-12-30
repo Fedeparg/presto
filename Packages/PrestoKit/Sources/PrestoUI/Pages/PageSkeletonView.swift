@@ -163,7 +163,7 @@ private struct SkeletonBlock: View {
     }
 }
 
-private struct SkeletonBar: View {
+struct SkeletonBar: View {
     let width: CGFloat
     let height: CGFloat
 
