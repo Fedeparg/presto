@@ -8,7 +8,7 @@ public struct PrestoScene: Scene {
     public init() {}
 
     public var body: some Scene {
-        Window("Presto", id: "main") {
+        Window("Presto", id: MiniPlayerScene.mainWindowID) {
             RootView(
                 source: AppEnvironment.shared.pages,
                 initialRoute: LaunchOptions.current.route ?? .home,
@@ -25,6 +25,7 @@ public struct PrestoScene: Scene {
         // Como en Música: ⌘0 trae la ventana de vuelta si se ha cerrado.
         .keyboardShortcut("0", modifiers: .command)
         .commands { PrestoCommands() }
+        MiniPlayerScene(player: AppEnvironment.shared.player.bar)
         DebugPanelScene()
         VideoScene(video: AppEnvironment.shared.videos.video)
     }
@@ -110,8 +111,8 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
         try? AppEnvironment.shared.store.flushBlocking()
     }
 
-    /// Como en Música: cerrar la ventana no cierra la app.
+    /// Como en Música: cerrar la ventana no cierra la app ni para lo que suena.
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { true }
+    public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { !MiniPlayerScene.showMainWindow() }
 }

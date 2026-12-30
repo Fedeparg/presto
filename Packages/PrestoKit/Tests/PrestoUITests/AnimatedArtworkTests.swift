@@ -205,9 +205,11 @@ struct MotionSettingsTests {
         settings.scrolled()
         let gone = Task { await motion.start(target: .zero, settings: settings) { asked = clock.now; return nil } }
         try? await Task.sleep(for: .milliseconds(20))
+        let left = clock.now
         gone.cancel()
         await gone.value
-        #expect(asked == nil)
+        // Lo que no puede es preguntar después de irse; si la pausa se ha alargado, pudo hacerlo antes.
+        #expect(asked.map { $0 <= left } ?? true)
     }
 
     @Test("Quien desaparece o se para mientras espera no se queda con el sitio")

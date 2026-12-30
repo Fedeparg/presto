@@ -1,0 +1,172 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+struct MiniPlayerLayoutTests {
+    @Test func theLargeSizeHasEverythingOnTheArtwork() {
+        let contents = MiniPlayerContents(layout: MiniPlayerLayout(hidesArtwork: false), hasContent: true)
+        #expect(contents.controls == Set(MiniPlayerControl.allCases))
+        #expect(contents.menuControls.isEmpty)
+    }
+
+    @Test func theSmallSizeMovesTheRestToTheMenu() {
+        let contents = MiniPlayerContents(layout: MiniPlayerLayout(hidesArtwork: true), hasContent: true)
+        #expect(contents.controls == [.previous, .playPause, .next, .progress, .more])
+        #expect(contents.menuControls == [.volume, .lyrics, .queue])
+    }
+
+    @Test(arguments: MiniPlayerLayout.allCases) func nothingIsLost(_ layout: MiniPlayerLayout) {
+        let contents = MiniPlayerContents(layout: layout, hasContent: true)
+        #expect(contents.controls.union(contents.menuControls) == Set(MiniPlayerControl.allCases))
+        #expect(contents.controls.isDisjoint(with: contents.menuControls))
+    }
+
+    @Test(arguments: MiniPlayerLayout.allCases) func whatDoesNotApplyIsNotShown(_ layout: MiniPlayerLayout) {
+        #expect(!MiniPlayerContents(layout: layout, hasContent: true, isLive: true).controls.contains(.progress), "en directo no hay progreso")
+        let empty = MiniPlayerContents(layout: layout, hasContent: false, hasVolume: false)
+        #expect(!empty.controls.contains(.progress) && empty.controls.isSuperset(of: [.previous, .playPause, .next, .more]))
+        #expect(!empty.controls.union(empty.menuControls).contains(.volume))
+    }
+
+    @Test func controlsAppearForWhoeverNeedsThem() {
+        #expect(!MiniPlayerReveal().showsControls)
+        #expect(MiniPlayerReveal(isHovering: true).showsControls)
+        #expect(MiniPlayerReveal(hasFocus: true).showsControls)
+        #expect(MiniPlayerReveal(usesAssistiveControl: true).showsControls)
+        #expect(MiniPlayerReveal(hasContent: false).showsControls, "sin canción, la ventana no puede quedar muda")
+    }
+
+    @Test func theWindowGrowsWithTheText() {
+        let sizes = TextSize.steps.map { MiniPlayerMetrics(textScale: TextSize.scale($0)) }
+        #expect(sizes.first?.width == 300 && sizes.last?.width == 450)
+        #expect(sizes.map(\.width) == sizes.map(\.width).sorted())
+        #expect(sizes.first?.stacksControls == false && sizes.last?.stacksControls == true)
+        // La cola mide un ancho fijo: tiene que caber siempre.
+        #expect(sizes.allSatisfy { $0.width >= QueuePanel.width && $0.panelMinHeight < $0.panelIdealHeight && $0.panelIdealHeight < MiniPlayerMetrics.panelMaxHeight })
+    }
+}
+
+@MainActor
+struct MiniPlayerCommandTests {
+    @Test func shortcutsAreTheOnesInMusic() {
+        #expect(MiniPlayerCommand.toggle.key == "m" && MiniPlayerCommand.toggle.modifiers == [.command, .option])
+        #expect(MiniPlayerCommand.swap.key == "m" && MiniPlayerCommand.swap.modifiers == [.command, .shift])
+    }
+
+    @Test func theTitleSaysWhereItGoes() {
+        #expect(MiniPlayerCommand.swap.title(isOpen: false) == .switchToMiniPlayer)
+        #expect(MiniPlayerCommand.swap.title(isOpen: true) == .switchFromMiniPlayer)
+        #expect(MiniPlayerCommand.toggle.title(isOpen: true) == .miniPlayer && MiniPlayerCommand.toggle.title(isOpen: false) == .miniPlayer)
+    }
+
+    @Test func swappingNeverLeavesTheAppWithoutWindows() {
+        #expect(MiniPlayerCommand.swap.steps(isOpen: false) == [.openMini, .closeMain])
+        #expect(MiniPlayerCommand.swap.steps(isOpen: true) == [.openMain, .closeMini])
+        #expect(MiniPlayerCommand.toggle.steps(isOpen: false) == [.openMini])
+        #expect(MiniPlayerCommand.toggle.steps(isOpen: true) == [.closeMini])
+    }
+
+    @Test func theWindowLevelFollowsThePreference() {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 10, height: 10), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let setter = WindowLevelSetter.Setter()
+        setter.staysOnTop = true
+        window.contentView?.addSubview(setter)
+        #expect(window.level == .floating, "al abrir la ventana, lo guardado")
+        setter.staysOnTop = false
+        #expect(window.level == .normal)
+        setter.staysOnTop = true
+        #expect(window.level == .floating, "y en el acto con ella abierta")
+    }
+}
+
+@MainActor
+struct MiniPlayerModelTests {
+    private final class Lyrics { var shown = 0, hidden = 0 }
+
+    private func player(_ lyrics: Lyrics = Lyrics(), hasContent: Bool = true) -> PlayerBarModel {
+        PlayerBarModel(
+            nowPlaying: hasContent ? NowPlaying(id: "1", title: "Uno", artist: "Alguien", album: "Disco", isPlaying: true, duration: 100) : nil, volume: 0.5,
+            actions: PlayerBarActions(showLyrics: { lyrics.shown += 1 }, hideLyrics: { lyrics.hidden += 1 })
+        )
+    }
+
+    @Test func onePanelAtATime() {
+        let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false })
+        #expect(model.panel == nil)
+        model.toggle(.queue)
+        #expect(model.panel == .queue)
+        model.toggle(.lyrics)
+        #expect(model.panel == .lyrics && model.player.lyrics.isPresented)
+        model.toggle(.lyrics)
+        #expect(model.panel == nil && !model.player.lyrics.isPresented)
+    }
+
+    @Test func nothingToOpenWithoutASong() {
+        let player = player(hasContent: false)
+        let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+        for panel in MiniPlayerPanel.allCases {
+            #expect(!model.canToggle(panel))
+            model.toggle(panel)
+            #expect(model.panel == nil)
+        }
+    }
+
+    @Test func anOpenPanelCanAlwaysBeClosed() {
+        let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false })
+        model.toggle(.queue)
+        model.player.nowPlaying = nil
+        #expect(model.canToggle(.queue) && !model.canToggle(.lyrics))
+        model.toggle(.queue)
+        #expect(model.panel == nil)
+    }
+
+    @Test func lyricsNeedSomeoneToProvideThem() {
+        let player = player()
+        player.actions.showLyrics = nil
+        let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+        #expect(!model.canToggle(.lyrics) && model.canToggle(.queue))
+    }
+
+    @Test func closingHereKeepsTheLyricsOfTheMainWindow() {
+        let lyrics = Lyrics()
+        let model = MiniPlayerModel(player: player(lyrics), isLyricsShownElsewhere: { true })
+        model.player.setLyricsPresented(true)
+        model.toggle(.lyrics)
+        #expect(lyrics.shown == 1, "ya estaba pedida")
+        model.close()
+        #expect(model.player.lyrics.isPresented && lyrics.hidden == 0)
+    }
+
+    @Test func closingTheMainWindowKeepsTheLyricsHere() async {
+        let lyrics = Lyrics()
+        let model = MiniPlayerModel(player: player(lyrics), isLyricsShownElsewhere: { false })
+        // Dos veces, para que quede una vigilancia antigua sin gastar.
+        for _ in 0..<3 { model.toggle(.lyrics) }
+        let before = lyrics.shown
+        model.player.setLyricsPresented(false)
+        for _ in 0..<50 where !model.player.lyrics.isPresented { await Task.yield() }
+        #expect(model.player.lyrics.isPresented && lyrics.shown == before + 1)
+        model.close()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!model.player.lyrics.isPresented, "cerrada, no la vuelve a pedir")
+    }
+
+    @Test func closedItIsReleased() {
+        weak var released: MiniPlayerModel?
+        do {
+            let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false })
+            released = model
+            model.toggle(.lyrics)
+            model.close()
+        }
+        #expect(released == nil)
+    }
+
+    @Test func voiceOverHearsTheAlbumToo() {
+        #expect(MiniPlayerText.spoken(player().nowPlaying) == "Uno, Alguien, Disco")
+        #expect(MiniPlayerText.spoken(nil) == L10n.notPlaying.text)
+        #expect(MiniPlayerText.spoken(NowPlaying(id: "r", title: "Radio", artist: "", isPlaying: true, isLive: true)) == "Radio, \(L10n.live.text)")
+    }
+}

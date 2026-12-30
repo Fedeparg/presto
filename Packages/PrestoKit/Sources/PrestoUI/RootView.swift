@@ -155,11 +155,15 @@ private struct HistoryToolbar: ToolbarContent {
     }
 }
 
-/// Menús de Presto: historial, controles del reproductor, letra y cola. Actúan sobre la ventana activa.
+/// Menús de Presto: historial, controles del reproductor, letra y cola. Actúan sobre la ventana activa,
+/// que puede ser la del minirreproductor.
 public struct PrestoCommands: Commands {
     @FocusedValue(RootModel.self) private var root
+    @FocusedValue(MiniPlayerModel.self) private var mini
     @Environment(\.openWindow) private var openWindow
     @FocusedValue(VideoPlayerModel.self) private var video
+
+    private var player: PlayerBarModel? { root?.player ?? mini?.player }
 
     public init() {}
 
@@ -185,22 +189,23 @@ public struct PrestoCommands: Commands {
             if let video {
                 VideoMenu(video: video)
             } else {
-                PlayerMenu(player: root?.player)
-                VolumeExtremesMenu(player: root?.player)
+                PlayerMenu(player: player)
+                VolumeExtremesMenu(player: player)
                 Divider()
-                PlaybackMenu(player: root?.player)
+                PlaybackMenu(player: player)
             }
         }
         CommandMenu(L10n.songMenu.text) { SongMenu(root: root) }
+        MiniPlayerCommands()
         // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.
         SidebarCommands()
         CommandGroup(after: .sidebar) {
-            Toggle(L10n.lyrics.text, isOn: Binding { root?.isLyricsVisible == true } set: { _ in root?.toggleLyrics() })
+            Toggle(L10n.lyrics.text, isOn: Binding { root?.isLyricsVisible ?? (mini?.panel == .lyrics) } set: { _ in root?.toggleLyrics() ?? mini?.toggle(.lyrics) })
                 .keyboardShortcut("u", modifiers: [.command, .control])
-                .disabled(root?.player?.summary.hasContent != true || root?.isLyricsFullScreen == true)
-            Toggle(L10n.queue.text, isOn: Binding { root?.isQueueVisible == true } set: { _ in root?.toggleQueue() })
+                .disabled(player?.summary.hasContent != true || root?.isLyricsFullScreen == true)
+            Toggle(L10n.queue.text, isOn: Binding { root?.isQueueVisible ?? (mini?.panel == .queue) } set: { _ in root?.toggleQueue() ?? mini?.toggle(.queue) })
                 .keyboardShortcut("u", modifiers: [.command, .option])
-                .disabled(root?.player?.summary.hasContent != true || root?.isLyricsFullScreen == true)
+                .disabled(player?.summary.hasContent != true || root?.isLyricsFullScreen == true)
             Button((root?.isLyricsFullScreen == true ? L10n.closeFullScreen : .fullScreenLyrics).text) { root?.toggleLyricsFullScreen() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(root?.player?.summary.hasContent != true)

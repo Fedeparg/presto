@@ -153,3 +153,11 @@
 "video.exitFullScreen" = "Salir de pantalla completa";
 "video.failed" = "No se puede ver el vídeo";
 "video.openInMusic" = "Abrir en Música";
+
+"miniPlayer.title" = "Minirreproductor";
+"miniPlayer.switchTo" = "Cambiar a minirreproductor";
+"miniPlayer.switchFrom" = "Cambiar desde minirreproductor";
+"miniPlayer.onTop" = "Mantener el minirreproductor delante del resto de las ventanas";
+"miniPlayer.showArtwork" = "Mostrar ilustración grande";
+"miniPlayer.hideArtwork" = "Ocultar ilustración grande";
+"miniPlayer.notPlaying" = "No se está reproduciendo nada";

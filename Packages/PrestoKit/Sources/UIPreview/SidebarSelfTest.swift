@@ -165,9 +165,11 @@ enum SidebarSelfTest {
         SelfTest.shot("barra-cuenta-sin-nombre")
         source.changeAccount(SidebarAccount(name: "Laura Ejemplo"))
 
-        let clips = videos.filter { $0.name.contains(", ") }
+        // La canción de la barra del reproductor también se dice con comas: solo cuentan los de la página.
+        let album = PreviewPlayer.shared.model.nowPlaying?.album ?? "-"
+        let clips = videos.filter { $0.name.contains(", ") && !$0.name.hasSuffix(", \(album)") }
         let buttons = clips.filter { $0.role == "AXButton" && $0.actions.count == 1 }
-        SelfTest.check("cada videoclip es un botón con «Reproducir», y el que no se puede ver no (\(buttons.count) de \(clips.count))", buttons.count > 1 && clips.count == buttons.count + 1)
+        SelfTest.check("cada videoclip es un botón con «Reproducir», y el que no se puede ver no (\(buttons.count) de \(clips.count))", clips.count == 9 && buttons.count == 8)
 
         let cards = await page(Row.madeForYou).filter { !$0.actions.isEmpty && $0.name.contains(", ") }
         SelfTest.check("cada playlist es un botón con título, autor y «Reproducir» (\(cards.count))", cards.count == 7 && cards.allSatisfy { $0.role == "AXButton" && $0.actions.count == 1 })

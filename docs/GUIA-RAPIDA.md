@@ -47,6 +47,7 @@ El autotest y las capturas de UIPreview se ejecutan **en segundo plano**: la ven
 | En qué funciones se va el tiempo | añadir `--env PRESTO_PROFILE=/ruta/informe.txt` a una medición |
 | Navegación entre secciones, muchas vueltas | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=nav swift run -c release UIPreview` |
 | El tamaño del texto al 100, 150 y 200 % | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=text swift run -c release UIPreview`. Para abrir con un tamaño sin guardarlo: `-textSizePercent 150` |
+| El minirreproductor | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=mini swift run UIPreview`. Capturas: `PRESTO_MINI=1` con `PRESTO_SNAPSHOT` |
 
 ## Variables de entorno de la app
 

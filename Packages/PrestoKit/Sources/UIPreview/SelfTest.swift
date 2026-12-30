@@ -21,6 +21,10 @@ enum SelfTest {
     private static var timesBehind = 0
     private static var timesLooked = 0
     private static var wasBehind = false
+    /// Aparcada, las veces que la ventana no se veía: tapada del todo o en otro espacio. Entonces el
+    /// sistema no la pinta, y si está en otro espacio tampoco la da a la accesibilidad.
+    private static var timesHidden = 0
+    private static var wasHidden = false
 
     static func run(source: PreviewSource) async {
         // Al redirigir la salida, que se vea según avanza.
@@ -49,6 +53,11 @@ enum SelfTest {
         } else {
             window.orderBack(nil)
             print("Ventana aparcada en \(Int(window.frame.minX)),\(Int(window.frame.minY)) (\(Int(window.frame.width))×\(Int(window.frame.height)); pantalla \(Int(window.screen?.frame.width ?? 0))×\(Int(window.screen?.frame.height ?? 0))), en pantalla: \(window.screen != nil), visible para el sistema: \(window.occlusionState.contains(.visible))")
+            for _ in 0..<40 where !window.isOnActiveSpace { try? await Task.sleep(for: .milliseconds(50)) }
+            guard window.isOnActiveSpace || isScreenLocked else {
+                print("✗ FALLO: la ventana de la prueba está en otro espacio (¿una app a pantalla completa?): el sistema no la pinta ni la da a la accesibilidad, y casi todo fallaría sin motivo. No se ha probado nada.")
+                exit(2)
+            }
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "shift" {
             await pause(500)
@@ -112,6 +121,10 @@ enum SelfTest {
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "keys" {
             await TextSizeSelfTest.menu()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "mini" {
+            await MiniPlayerSelfTest.run()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
@@ -243,6 +256,7 @@ enum SelfTest {
         await reload(source: source)
         await TextSizeSelfTest.run()
         await SidebarSelfTest.accessibility(source: source)
+        await MiniPlayerSelfTest.run()
         finish()
     }
 
@@ -378,6 +392,7 @@ enum SelfTest {
         MainThreadProfiler.writeReport()
         if wantsFront { check("ha seguido delante toda la prueba (\(timesLooked - timesBehind) de \(timesLooked) veces)", timesBehind == 0 && timesLooked > 0) }
         print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
+        if timesHidden > 0 { print("La ventana no se veía en \(timesHidden) de \(timesLooked) miradas.\(failures == 0 ? "" : " Los fallos de esta pasada pueden venir de ahí: hay que repetirla.")") }
         exit(failures == 0 ? 0 : 1)
     }
 
@@ -463,9 +478,37 @@ enum SelfTest {
 
     static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
 
+    private static var isScreenLocked: Bool {
+        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+    }
+
+    private static func watchVisibility() {
+        guard let window, window.isVisible, !isScreenLocked else { return }
+        timesLooked += 1
+        let isAway = !window.isOnActiveSpace, isHidden = isAway || !window.occlusionState.contains(.visible)
+        if isHidden { timesHidden += 1 }
+        if isHidden != wasHidden { print(isHidden ? "  (la ventana ha dejado de verse: \(isAway ? "está en otro espacio" : "otra la tapa"))" : "  (la ventana vuelve a verse)") }
+        wasHidden = isHidden
+    }
+
+    /// Hace algo con otra ventana en lugar de la principal.
+    static func inWindow<Result>(_ other: NSWindow, _ action: () -> Result) -> Result {
+        let previous = window
+        window = other
+        defer { window = previous }
+        return action()
+    }
+
+    static func cpuSeconds() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        func seconds(_ time: timeval) -> Double { Double(time.tv_sec) + Double(time.tv_usec) / 1e6 }
+        return seconds(usage.ru_utime) + seconds(usage.ru_stime)
+    }
+
     static func pause(_ milliseconds: Int) async {
         try? await Task.sleep(for: .milliseconds(milliseconds))
-        guard wantsFront else { return }
+        guard wantsFront else { return watchVisibility() }
         timesLooked += 1
         let isBehind = !NSApp.isActive
         if isBehind { timesBehind += 1 }
@@ -513,7 +556,13 @@ enum SelfTest {
             ))
             for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child, in: origin, depth: depth + 1) }
         }
-        let windows = attribute(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute) as? [AXUIElement] ?? []
+        var list: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute as CFString, &list)
+        let windows = list as? [AXUIElement] ?? []
+        if !windows.contains(where: { size($0).width == self.window.frame.width }) {
+            // Sin esto, cero elementos parecen un fallo de la interfaz.
+            print("  (accesibilidad: la ventana de la prueba, de \(Int(self.window.frame.width)) puntos, no está entre las \(windows.count) que da el sistema (error \(error.rawValue)): \(windows.map { Int(size($0).width) }))")
+        }
         for window in windows where size(window).width == self.window.frame.width { walk(window, in: point(window), depth: 0) }
         return found
     }

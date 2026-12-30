@@ -211,24 +211,27 @@ private struct PlayingSong: View {
 
     @State private var scrub = PlaybackScrub()
     @State private var isHoveringLine = false
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let _ = BodyCount.add("PlayingSong")
         HStack(spacing: 8) {
             // Lo que cambia se pone encima de lo que había y se funden, sin mover nada.
-            Button { root.toggleLyricsFullScreen() } label: {
+            // Como en Música: la carátula lleva al minirreproductor.
+            Button { openWindow(id: MiniPlayerScene.id) } label: {
                 ZStack {
                     ArtworkView(song?.artwork, side: 34, cornerRadius: 4)
                         .id(song?.artwork)
                         .transition(.opacity)
                 }
                 .overlay { if song?.isLoading == true { LoadingVeil() } }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(song == nil || player.actions.showLyrics == nil)
-            .help(L10n.fullScreenLyrics.text)
-            .accessibilityLabel(L10n.fullScreenLyrics.text)
+            .disabled(song == nil)
+            .help(L10n.miniPlayer.text)
+            .accessibilityLabel(L10n.miniPlayer.text)
             ZStack(alignment: .leading) {
                 // Sin canción también ocupa su sitio, para que VoiceOver diga que no suena nada.
                 Color.clear
@@ -295,6 +298,8 @@ private struct LoadingVeil: View {
                 try? await Task.sleep(for: .milliseconds(250))
                 if !Task.isCancelled { isSlow = true }
             }
+            // El indicador es una vista de AppKit: sin esto se queda los clics de la carátula.
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
