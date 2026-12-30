@@ -1,0 +1,144 @@
+import Foundation
+import LibraryTestSupport
+import MusicAPI
+import Store
+import Testing
+@testable import AppCore
+@testable import PrestoUI
+
+/// En este módulo hay otro `FakeAppleMusic`, el del catálogo.
+private typealias FakeLibrary = LibraryTestSupport.FakeAppleMusic
+
+/// La barra lateral de punta a punta: lo que enseña la ventana cuando la app sincroniza, cambia de
+/// cuenta o Apple no responde. Todos los datos son inventados.
+@MainActor
+private final class LiveSidebar {
+    let store: LocalStore
+    let server = SidebarServer()
+    let music: FakeLibrary
+    let tokens = UserTokenWatch()
+    let service: LibraryService
+    let root: RootModel
+    private let pages: LivePageSource
+    private var following: Task<Void, Never>?
+
+    init(store: LocalStore = .inMemory(), knowsStorefront: Bool = true, configure: (SidebarServer) -> Void = { _ in }) throws {
+        self.store = store
+        configure(server)
+        var content = FakeLibrary.Content()
+        content.stationID = "ra.u-uno"
+        content.playlists = [Self.playlist("p.1", "Una"), Self.playlist("p.2", "Otra")]
+        content.folders = ["p.playlistsroot": [.playlist("p.1"), .playlist("p.2")]]
+        music = FakeLibrary(content)
+        if knowsStorefront { try store.state.set(testContext, for: .apiContext) }
+        let access = makeAccess(server.stub, store: store)
+        service = LibraryService(store: store.library, transport: music, tokens: tokens, window: .milliseconds(20))
+        pages = LivePageSource(access: access, cache: store.responses, library: service)
+        root = RootModel(source: pages, initialRoute: .home, isDebugPanelVisible: false)
+        let root = root
+        following = Task { await root.followSidebar() }
+    }
+
+    static func playlist(_ id: String, _ name: String) -> FakeLibrary.Playlist { .init(id: id, name: name, modified: "2026-01-01T00:00:00Z", tracks: []) }
+
+    var sidebar: SidebarContents { root.sidebar }
+    var favorites: [String] { sidebar.playlists.filter(\.isFavorites).map(\.id) }
+    func refresh() { pages.refreshSidebar() }
+
+    func shows(_ condition: @escaping @MainActor (SidebarContents) -> Bool) async -> Bool {
+        let root = root
+        return await eventually { await condition(root.sidebar) }
+    }
+
+    func stop() {
+        service.stop()
+        following?.cancel()
+    }
+}
+
+@MainActor
+@Suite struct SidebarLiveTests {
+    /// Es la sincronización la que pone al día fijados, favoritas y cuenta: nadie más los pide.
+    @Test func eachSyncRoundBringsWhatIsNotInTheLibrary() async throws {
+        let live = try LiveSidebar()
+        defer { live.stop() }
+        #expect(live.server.stub.received.isEmpty)
+        live.service.start()
+        #expect(await live.shows { $0.pins.count == 5 && $0.account?.name == "Laura Ejemplo" && $0.playlists.first?.isFavorites == true })
+        #expect(live.favorites == ["p.2"])
+    }
+
+    /// Con la app abierta, el sistema pasa a otra cuenta y Apple no responde a lo demás: no puede quedar
+    /// nada de la anterior a la vista.
+    @Test func anotherAccountNeverSeesTheNameThePinsOrTheFavoritesOfThePreviousOne() async throws {
+        let live = try LiveSidebar()
+        defer { live.stop() }
+        live.tokens.note("primero")
+        live.service.start()
+        #expect(await live.shows { $0.pins.count == 5 && $0.account?.name == "Laura Ejemplo" && $0.playlists.first?.isFavorites == true })
+        let asked = live.server.stub.count(path: "/v1/me/library/playlists")
+
+        live.server.isOffline.withLock { $0 = true }
+        live.tokens.note("segundo")
+        live.music.change { $0.stationID = "ra.u-dos" }
+        try await live.service.verifyAccount()
+        #expect(await live.shows { $0.pins.isEmpty && $0.account == .unnamed })
+
+        // Vuelve la red: es todo de la cuenta nueva, aunque lo anterior no hubiera caducado.
+        live.server.name.withLock { $0 = "Otra Persona" }
+        live.server.tags.withLock { $0 = ["p.1": ["favorited"], "p.2": []] }
+        live.server.pinned.withLock { $0 = 1 }
+        live.server.isOffline.withLock { $0 = false }
+        live.service.stop()
+        live.service.start()
+        #expect(await live.shows { $0.account?.name == "Otra Persona" && $0.pins.count == 1 && $0.playlists.first?.id == "p.1" })
+        #expect(live.favorites == ["p.1"])
+        #expect(live.server.stub.count(path: "/v1/me/library/playlists") > asked)
+
+        // Y es lo que se ve al abrir la app otra vez.
+        #expect(await eventually { (try? live.store.responses.response(forKey: SidebarAccountTests.key)) != nil })
+        let relaunched = try LiveSidebar(store: live.store)
+        defer { relaunched.stop() }
+        #expect(relaunched.sidebar.account?.name == "Otra Persona")
+    }
+
+    /// Apple crea la playlist de favoritas al marcar la primera canción: no hay que esperar un día.
+    @Test func theFavoritesPlaylistIsFoundAsSoonAsItIsCreated() async throws {
+        let live = try LiveSidebar { $0.tags.withLock { $0 = ["p.1": [], "p.2": []] } }
+        defer { live.stop() }
+        live.service.start()
+        #expect(await live.shows { $0.playlists.count == 2 && $0.pins.count == 5 })
+        #expect(await eventually { (try? live.store.responses.response(forKey: SidebarFavoritesTests.key)) != nil })
+        #expect(live.favorites.isEmpty)
+
+        live.server.tags.withLock { $0["p.3"] = ["favorited"] }
+        live.music.change {
+            $0.playlists.append(LiveSidebar.playlist("p.3", "Favoritas"))
+            $0.folders["p.playlistsroot"]?.append(.playlist("p.3"))
+        }
+        live.service.syncSoon()
+        #expect(await live.shows { $0.playlists.map(\.id) == ["p.3", "p.1", "p.2"] && $0.playlists[0].isFavorites })
+    }
+
+    /// La fila de la cuenta está siempre que haya sesión, aunque el perfil falle.
+    @Test func theAccountRowIsThereEvenIfAppleDoesNotAnswer() async throws {
+        let live = try LiveSidebar { $0.hasProfile.withLock { $0 = false } }
+        defer { live.stop() }
+        #expect(live.sidebar.account == .unnamed, "desde el primer fotograma")
+        #expect(SidebarAccount.unnamed.initials.isEmpty)
+
+        // En el primer arranque de todos no se sabe si hay sesión hasta preguntar.
+        let first = try LiveSidebar(knowsStorefront: false) { $0.hasProfile.withLock { $0 = false } }
+        defer { first.stop() }
+        #expect(first.sidebar.account == nil)
+        first.service.start()
+        #expect(await first.shows { $0.account == .unnamed })
+
+        // Las demás vueltas no insisten.
+        for _ in 0..<3 {
+            first.refresh()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(first.server.stub.count(path: "/v1/me/social/profile") == 1)
+    }
+}

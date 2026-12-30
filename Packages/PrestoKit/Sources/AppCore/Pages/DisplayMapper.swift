@@ -20,7 +20,7 @@ enum DisplayMapper {
             return MediaCard(id: album.id, title: album.name, subtitle: album.artistName.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.contentRating == .explicit, route: .album(id: album.id, library: album.type.isLibrary))
         case .playlist(let playlist):
             guard !playlist.isReference else { return nil }
-            return MediaCard(id: playlist.id, title: playlist.name, subtitle: playlist.curatorName?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary))
+            return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary))
         case .station(let station):
             guard !station.isReference else { return nil }
             return MediaCard(id: station.id, title: station.name, subtitle: subtitle(of: station), artwork: artwork(station.artwork), isExplicit: station.contentRating == .explicit, route: .station(id: station.id), playable: .station(id: station.id, isLive: station.playback == .live))
@@ -85,6 +85,14 @@ enum DisplayMapper {
         .grid(title: title, resources.compactMap(card))
     }
 
+    /// Vídeos de la biblioteca, con el fotograma apaisado. Reproducirlos necesita un reproductor de
+    /// vídeo, que Presto no tiene: de momento la tarjeta no hace nada al pulsarla.
+    static func musicVideos(_ videos: [MusicVideo], title: String) -> PageContent {
+        .grid(title: title, videos.filter { !$0.isReference }.map { video in
+            MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.catalog?.data.first?.artwork ?? video.artwork), shape: .wide, isExplicit: video.contentRating == .explicit)
+        })
+    }
+
     static func songs(_ songs: [Song], title: String) -> PageContent {
         .tracks(title: title, songs.compactMap { track(.song($0), showsArtwork: true, showsNumber: false) })
     }
@@ -131,13 +139,26 @@ enum DisplayMapper {
         return .detail(header, tracks: rows, more: shelves(playlist.views, order: playlist.viewOrder) { .playlistView(id: playlist.id, view: $0) })
     }
 
+    /// Un fijado en la barra lateral. Como en la web de Apple Music, una canción o un vídeo llevan a su
+    /// álbum; sin álbum no hay adónde ir y no salen.
+    static func pin(_ resource: Resource) -> SidebarPin? {
+        guard let card = card(resource) else { return nil }
+        let album: Album? = switch resource {
+        case .song(let song): song.albums?.data.first
+        case .musicVideo(let video): video.albums?.data.first
+        default: nil
+        }
+        guard let route = card.route ?? album.map({ .album(id: $0.id, library: $0.type.isLibrary) }) else { return nil }
+        return SidebarPin(id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: route)
+    }
+
     /// Contenido de una carpeta de playlists, con sus subcarpetas dentro.
     static func sidebar(folder: String, pages: [String: [Resource]], depth: Int = 0) -> [SidebarPlaylist] {
         guard depth < 8 else { return [] }
         return (pages[folder] ?? []).compactMap { resource in
             switch resource {
             case .playlist(let playlist):
-                SidebarPlaylist(id: playlist.id, name: playlist.name, route: .playlist(id: playlist.id, library: playlist.type.isLibrary))
+                SidebarPlaylist(id: playlist.id, name: playlist.name, route: .playlist(id: playlist.id, library: playlist.type.isLibrary), artwork: artwork(playlist.artwork))
             case .playlistFolder(let child):
                 SidebarPlaylist(id: child.id, name: child.name, children: sidebar(folder: child.id, pages: pages, depth: depth + 1))
             default:

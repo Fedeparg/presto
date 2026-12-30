@@ -4,6 +4,8 @@ import SwiftUI
 struct SidebarView: View {
     let root: RootModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         List(selection: selection) {
             row(.search, .search, "magnifyingglass")
@@ -11,28 +13,45 @@ struct SidebarView: View {
             row(.browse, .browse, "square.grid.2x2")
             row(.radio, .radio, "dot.radiowaves.left.and.right")
 
-            Section(L10n.library.text) {
+            Section {
+                SidebarPins(root: root)
                 row(.recentlyAdded, .recentlyAdded, "clock")
                 row(.libraryArtists, .artists, "music.microphone")
                 row(.libraryAlbums, .albums, "square.stack")
                 row(.librarySongs, .songs, "music.note")
+                row(.libraryMusicVideos, .musicVideos, "music.note.tv")
+                row(.madeForYou, .madeForYou, "person.crop.square")
+            } header: {
+                header(.library)
             }
 
-            if !root.playlists.isEmpty {
-                Section(L10n.playlists.text) {
-                    ForEach(root.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
-                }
+            Section {
+                row(.libraryPlaylists, .allPlaylists, "square.grid.3x3")
+                ForEach(root.sidebar.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
+            } header: {
+                header(.playlists)
             }
         }
         .listStyle(.sidebar)
-        .task { await root.followPlaylists() }
+        // Las playlists y los fijados que llegan de Apple entran y salen con la animación de la lista. Al
+        // abrir la app no hay nada que animar: lo guardado está desde el primer fotograma.
+        .animation(reduceMotion ? nil : .smooth, value: root.sidebar)
+        // Como en Música: fija abajo, con las filas pasando por detrás.
+        .safeAreaBar(edge: .bottom) { SidebarAccountRow(root: root) }
+        // Con el borde suave, que es el que sale solo, la fila de detrás se lee a través del nombre.
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
+        .task { await root.followSidebar() }
     }
 
-    private var selection: Binding<Route?> {
+    private func header(_ title: L10n) -> some View {
+        Text(verbatim: title.text).accessibilityAddTraits(.isHeader)
+    }
+
+    private var selection: Binding<SidebarItem?> {
         Binding {
-            root.navigation.section
-        } set: { route in
-            if let route { root.select(section: route) }
+            root.sidebarItem
+        } set: { item in
+            if let item { root.select(item) }
         }
     }
 
@@ -41,22 +60,155 @@ struct SidebarView: View {
     }
 }
 
+/// Icono y nombre. Lo que tiene carátula la enseña en miniatura en vez del símbolo.
+private struct SidebarLabel: View {
+    let title: String
+    let symbol: String
+    var artwork: ArtworkSpec?
+    var isCircle = false
+
+    @Environment(\.sidebarRowSize) private var rowSize
+
+    var body: some View {
+        Label {
+            Text(verbatim: title).lineLimit(1)
+        } icon: {
+            if let artwork {
+                ArtworkView(artwork, side: rowSize.thumbnailSide, cornerRadius: 4, isCircle: isCircle, placeholder: symbol)
+            } else {
+                // Decorativo: el nombre está al lado.
+                Image(systemName: symbol).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+extension SidebarRowSize {
+    /// Lado de las miniaturas según «Tamaño de los iconos de la barra lateral», en Ajustes del Sistema.
+    /// La lista ya cambia sola el texto, los símbolos y el alto de las filas. En el mediano, el de Música.
+    var thumbnailSide: CGFloat {
+        switch self {
+        case .small: 18
+        case .large: 26
+        default: 22
+        }
+    }
+}
+
 private struct SidebarRow: View {
     let title: String
     let symbol: String
     let route: Route
     let root: RootModel
+    var artwork: ArtworkSpec?
 
     var body: some View {
-        Label { Text(verbatim: title).lineLimit(1) } icon: { Image(systemName: symbol).foregroundStyle(Color.accentColor) }
+        SidebarLabel(title: title, symbol: symbol, artwork: artwork).modifier(SidebarItemRow(item: .section(route), route: route, root: root))
+    }
+}
+
+/// Lo que hace que una etiqueta sea una fila que se puede elegir.
+private struct SidebarItemRow: ViewModifier {
+    let item: SidebarItem
+    let route: Route
+    let root: RootModel
+
+    func body(content: Content) -> some View {
+        content
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             // La lista no avisa al pulsar la sección ya elegida; Music.app vuelve a su primera página.
             .simultaneousGesture(TapGesture().onEnded {
-                if root.navigation.section == route { root.select(section: route) }
+                if root.sidebarItem == item { root.select(item) }
             })
             .onHover { root.prefetcher.hover(route, isInside: $0) }
-            .tag(route)
+            .tag(item)
+    }
+}
+
+/// «Fijados»: abre su página y, desplegado, enseña lo fijado.
+private struct SidebarPins: View {
+    let root: RootModel
+
+    @AppStorage(SidebarPins.expandedKey) private var isExpanded = false
+
+    static let expandedKey = "sidebar.pins.expanded"
+
+    var body: some View {
+        // Siempre desplegable, aunque no haya nada: la fila no cambia de forma al llegar los fijados.
+        DisclosureGroup(isExpanded: $isExpanded) {
+            ForEach(root.sidebar.pins) { pin in
+                SidebarLabel(title: pin.title, symbol: pin.shape.placeholder, artwork: pin.artwork, isCircle: pin.shape == .circle)
+                    .modifier(SidebarItemRow(item: .pin(id: pin.id), route: pin.route, root: root))
+            }
+        } label: {
+            // El sistema da por cabecera lo que se despliega; en VoiceOver solo lo son «Biblioteca» y «Playlists».
+            SidebarRow(title: L10n.pins.text, symbol: "pin", route: .pins, root: root)
+        }
+        .accessibilityRemoveTraits(.isHeader)
+        .accessibilityAddTraits(.isStaticText)
+        .tag(SidebarItem.section(.pins))
+    }
+}
+
+/// La cuenta: foto o iniciales, y el nombre, o «Cuenta» si Apple no lo dice. Abre los Ajustes de la app.
+/// Sin sesión no ocupa sitio.
+private struct SidebarAccountRow: View {
+    let root: RootModel
+
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.sidebarRowSize) private var rowSize
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var side: CGFloat { rowSize.thumbnailSide + 6 }
+
+    var body: some View {
+        ZStack {
+            if let account = root.sidebar.account {
+                Button(action: open) {
+                    HStack(spacing: 6) {
+                        avatar(account)
+                        Text(verbatim: account.name.isEmpty ? L10n.account.text : account.name).font(.body.weight(.semibold)).lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .contentShape(.rect(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .help(L10n.opensSettings.text)
+                // La etiqueta es el nombre, que es lo que se ve y lo que se dice en Control por voz.
+                .accessibilityHint(L10n.opensSettings.text)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .transition(.opacity)
+            }
+        }
+        .animation(.smooth, value: root.sidebar.account)
+    }
+
+    private func open() {
+        if let instead = UIAutomation.openSettings { instead() } else { openSettings() }
+    }
+
+    @ViewBuilder private func avatar(_ account: SidebarAccount) -> some View {
+        if let artwork = account.artwork {
+            ArtworkView(artwork, side: side, isCircle: true, placeholder: "person.crop.circle")
+        } else if account.initials.isEmpty {
+            Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary).frame(width: side, height: side).accessibilityHidden(true)
+        } else {
+            Text(verbatim: account.initials)
+                // Va dentro de un círculo de tamaño fijo: crece con él, no con el texto.
+                .font(.system(size: side * 0.43, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .frame(width: side, height: side)
+                .background(avatarColor.gradient, in: .circle)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var avatarColor: Color {
+        contrast == .increased ? Color.indigo.mix(with: .black, by: 0.4) : Color.indigo.mix(with: .gray, by: 0.5)
     }
 }
 
@@ -72,15 +224,17 @@ private struct SidebarPlaylistRow: View {
             DisclosureGroup(isExpanded: $isExpanded) {
                 ForEach(playlist.children) { SidebarPlaylistRow(playlist: $0, root: root) }
             } label: {
-                Label { Text(verbatim: playlist.name).lineLimit(1) } icon: { Image(systemName: "folder").foregroundStyle(Color.accentColor) }
+                SidebarLabel(title: playlist.name, symbol: "folder")
             }
-            .selectionDisabled()
+            .accessibilityRemoveTraits(.isHeader)
+            .accessibilityAddTraits(.isStaticText)
+            .tag(SidebarItem.folder(id: playlist.id))
         } else if let route = playlist.route {
-            SidebarRow(title: playlist.name, symbol: "music.note.list", route: route, root: root)
+            SidebarRow(title: playlist.name, symbol: playlist.isFavorites ? "star.square" : "music.note.list", route: route, root: root, artwork: playlist.isFavorites ? nil : playlist.artwork)
                 .modifier(LibrarySidebarMenu(card: MediaCard(id: playlist.id, title: playlist.name, route: route), root: root))
         } else {
-            Label { Text(verbatim: playlist.name).lineLimit(1) } icon: { Image(systemName: "folder").foregroundStyle(Color.accentColor) }
-                .selectionDisabled()
+            SidebarLabel(title: playlist.name, symbol: "folder")
+                .tag(SidebarItem.folder(id: playlist.id))
         }
     }
 }

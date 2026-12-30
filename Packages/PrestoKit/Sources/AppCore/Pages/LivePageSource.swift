@@ -1,6 +1,7 @@
 import Foundation
 import LibrarySync
 import Metrics
+import MusicAPI
 import PrestoUI
 import Store
 
@@ -12,6 +13,8 @@ public final class LivePageSource: PageSource {
     private let cache: ResponseCache
     private let library: LibraryService
     private let sidebar: SidebarFeed
+    private let pins: SidebarDetail<ListRecipe<Resource, [SidebarPin]>>
+    private let account: SidebarDetail<ListRecipe<SocialProfile, SidebarAccount>>
     private let recipes: (Route) -> any PageRecipe<PageContent>
     private var loaders: [Route: any RouteLoading] = [:]
     /// Rutas por orden de uso, la más reciente al final.
@@ -37,11 +40,14 @@ public final class LivePageSource: PageSource {
         self.library = library
         sidebar = SidebarFeed(access: access, cache: cache, library: library)
         favoriteFeed = FavoriteFeed(access: access, store: library.store)
+        pins = SidebarDetail(name: "pins", recipe: Recipes.pins, empty: [], access: access, cache: cache)
+        account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: cache)
         self.capacity = capacity
         self.recipes = recipes
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
         library.onAccountChange = { [weak self] in await self?.accountChanged() }
+        library.onRound = { [weak self] in self?.refreshSidebar() }
     }
 
     public func cachedState(for route: Route) -> PageState? {
@@ -60,8 +66,37 @@ public final class LivePageSource: PageSource {
         loader(for: route).prefetch()
     }
 
+    public func cachedSidebar() -> SidebarContents {
+        SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? (hasSession ? .unnamed : nil))
+    }
+
     public func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {
         sidebar.subscribe()
+    }
+
+    public func sidebarPins() -> AsyncStream<[SidebarPin]> {
+        pins.subscribe()
+    }
+
+    public func sidebarAccount() -> AsyncStream<SidebarAccount?> {
+        let accounts = account.subscribe()
+        return AsyncStream { continuation in
+            let task = Task { [weak self] in
+                for await account in accounts { continuation.yield(account != .unnamed || self?.hasSession == true ? account : nil) }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Se sabe la tienda de la cuenta, de este arranque o de otro: Apple solo la da con la sesión abierta.
+    private var hasSession: Bool { access.context != nil }
+
+    /// Pone al día lo de la barra lateral que no trae la sincronización.
+    func refreshSidebar() {
+        sidebar.refresh()
+        pins.refresh()
+        account.refresh()
     }
 
     // MARK: Reproducir
@@ -222,6 +257,9 @@ public final class LivePageSource: PageSource {
     private func accountChanged() async {
         favoriteFeed.reset()
         _ = try? await cache.removeAll(withPrefix: "/v1/me/")
+        sidebar.reset()
+        pins.reset()
+        account.reset()
         await access.verifyStorefront()
         loaders.values.forEach { $0.invalidate() }
     }

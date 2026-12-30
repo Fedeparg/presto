@@ -6,6 +6,10 @@
 "page.artists" = "Artistas";
 "page.albums" = "Álbumes";
 "page.songs" = "Canciones";
+"page.allPlaylists" = "Todas las playlists";
+"page.musicVideos" = "Videoclips";
+"page.madeForYou" = "Hecho para ti";
+"page.pins" = "Fijados";
 "page.artist" = "Artista";
 "page.station" = "Emisora";
 

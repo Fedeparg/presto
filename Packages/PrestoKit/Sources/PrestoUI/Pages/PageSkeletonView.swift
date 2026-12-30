@@ -10,14 +10,15 @@ struct PageSkeletonView: View {
     @TextScaled private var shelfTitleHeight = 19
     @ScaledMetric(relativeTo: .body) private var textScale = 1.0
 
-    enum Shape { case shelves, grid(isCircle: Bool), tracks, detail, artist }
+    enum Shape { case shelves, grid(MediaCard.Shape), tracks, detail, artist }
 
     static func shape(for route: Route) -> Shape {
         switch route {
         case .home, .browse, .radio, .artist(_, library: true), .station: .shelves
         case .artist(_, library: false): .artist
-        case .search, .recentlyAdded, .libraryAlbums, .shelf: .grid(isCircle: false)
-        case .libraryArtists: .grid(isCircle: true)
+        case .search, .recentlyAdded, .libraryAlbums, .shelf, .libraryPlaylists, .pins, .madeForYou: .grid(.square)
+        case .libraryArtists: .grid(.circle)
+        case .libraryMusicVideos: .grid(.wide)
         case .librarySongs: .tracks
         case .album, .playlist: .detail
         }
@@ -29,7 +30,7 @@ struct PageSkeletonView: View {
             Group {
                 switch Self.shape(for: route) {
                 case .shelves: shelves
-                case .grid(let isCircle): grid(isCircle: isCircle)
+                case .grid(let shape): grid(shape)
                 case .tracks: tracks
                 case .detail: detail
                 case .artist: artist
@@ -75,7 +76,7 @@ struct PageSkeletonView: View {
                     if isLarge {
                         SkeletonBlock(width: layout.largeCardWidth, height: layout.largeCardHeight, cornerRadius: 9)
                     } else {
-                        SkeletonCard(side: layout.cardSide, isCircle: false)
+                        SkeletonCard(side: layout.cardSide, shape: .square)
                     }
                 }
             }
@@ -85,11 +86,11 @@ struct PageSkeletonView: View {
         .frame(width: 0, alignment: .leading)
     }
 
-    private func grid(isCircle: Bool) -> some View {
+    private func grid(_ shape: MediaCard.Shape) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             title
             LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
-                ForEach(0..<layout.columns * 4, id: \.self) { _ in SkeletonCard(side: layout.cardSide, isCircle: isCircle) }
+                ForEach(0..<layout.columns * 4, id: \.self) { _ in SkeletonCard(side: layout.cardSide, shape: shape) }
             }
             .padding(.horizontal, PageLayout.margin)
         }
@@ -144,17 +145,18 @@ struct PageSkeletonView: View {
 
 private struct SkeletonCard: View {
     let side: CGFloat
-    let isCircle: Bool
+    let shape: MediaCard.Shape
 
     @TextScaled private var textHeight = MediaCardView.height(side: 0)
 
     var body: some View {
+        let isCircle = shape == .circle, size = shape.size(width: side)
         VStack(alignment: isCircle ? .center : .leading, spacing: 0) {
-            SkeletonBlock(width: side, height: side, cornerRadius: isCircle ? side / 2 : 8)
+            SkeletonBlock(width: size.width, height: size.height, cornerRadius: isCircle ? side / 2 : 8)
             SkeletonBar(width: side * 0.7, height: 10).padding(.top, 11)
             SkeletonBar(width: side * 0.45, height: 10).padding(.top, 5)
         }
-        .frame(width: side, height: side + textHeight, alignment: .top)
+        .frame(width: side, height: size.height + textHeight, alignment: .top)
     }
 }
 
@@ -188,6 +190,10 @@ extension Route {
         case .libraryAlbums: L10n.albums.text
         case .librarySongs: L10n.songs.text
         case .shelf(_, let title): title
+        case .libraryPlaylists: L10n.allPlaylists.text
+        case .pins: L10n.pins.text
+        case .libraryMusicVideos: L10n.musicVideos.text
+        case .madeForYou: L10n.madeForYou.text
         case .album, .playlist, .artist, .station: nil
         }
     }

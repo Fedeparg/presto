@@ -46,6 +46,9 @@ final class LibraryService {
     /// La cuenta es otra. Se espera a que termine antes de vaciar la biblioteca: es el momento de
     /// olvidar lo que hubiera guardado de la anterior.
     var onAccountChange: (@MainActor () async -> Void)?
+    /// Antes de cada vuelta de la sincronización, con la cuenta ya comprobada: el momento de poner al
+    /// día lo que es de la cuenta y no está en la biblioteca local.
+    var onRound: (@MainActor () -> Void)?
 
     /// - Parameter window: tiempo mínimo entre dos avisos a las pantallas.
     init(store: LibraryStore, transport: some LibraryTransport, tokens: UserTokenWatch = UserTokenWatch(), window: Duration = .milliseconds(500)) {
@@ -85,6 +88,7 @@ final class LibraryService {
 
     private func prepareSync() async throws {
         try await verifyAccount()
+        onRound?()
         // Se apunta aquí y no al recibir `.started`: el aviso puede llegar con peticiones ya hechas.
         requestsBeforeSync = transport.count
     }

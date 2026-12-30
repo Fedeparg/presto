@@ -1,0 +1,85 @@
+import Foundation
+import MusicAPI
+import Store
+import Testing
+@testable import AppCore
+@testable import PrestoUI
+
+/// Sin sesión no hay cuenta que enseñar; al iniciarla, aparece sin esperar.
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct SidebarSessionTests {
+    @Test func withoutSessionThereIsNoAccountRow() async throws {
+        let server = SidebarServer(), store = LocalStore.inMemory()
+        server.hasSession.withLock { $0 = false }
+        let source = server.source(store)
+        #expect(source.cachedSidebar().account == nil)
+        var accounts = source.sidebarAccount().makeAsyncIterator()
+        source.refreshSidebar()
+        #expect(await accounts.next() == .some(nil))
+        #expect(server.stub.count(path: "/v1/me/social/profile") == 0)
+
+        server.hasSession.withLock { $0 = true }
+        source.refreshSidebar()
+        #expect(await accounts.next()??.name == "Laura Ejemplo")
+    }
+}
+
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct SidebarRetryTests {
+    private final class Clock { var now = Date(timeIntervalSince1970: 1_800_000_000) }
+
+    @Test func theWaitGrowsUpToWhatTheDataLasts() {
+        let store = LocalStore.inMemory(), access = makeAccess(SidebarServer().stub, store: store)
+        let account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: store.responses)
+        #expect([1, 2, 3, 4, 5, 50].map(account.wait(afterFailures:)) == [900, 3600, 14_400, 57_600, 86_400, 86_400])
+        let pins = SidebarDetail(name: "pins", recipe: Recipes.pins, empty: [], access: access, cache: store.responses)
+        #expect([1, 2, 50].map(pins.wait(afterFailures:)) == [900, 900, 900])
+    }
+
+    @Test func aFailureWaitsBeforeAskingAgainAndASuccessForgetsIt() async throws {
+        let (server, store, clock) = (SidebarServer(), LocalStore.inMemory(), Clock())
+        server.hasProfile.withLock { $0 = false }
+        let detail = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: makeAccess(server.stub, store: store), cache: store.responses) { clock.now }
+        var values = detail.subscribe().makeAsyncIterator()
+        func asked() -> Int { server.stub.count(path: "/v1/me/social/profile") }
+
+        detail.refresh()
+        #expect(await values.next() == .unnamed)
+        clock.now += 899
+        detail.refresh()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(asked() == 1)
+        clock.now += 1
+        detail.refresh()
+        #expect(await values.next() == .unnamed)
+        #expect(asked() == 2)
+        // El segundo fallo espera una hora.
+        clock.now += 3599
+        detail.refresh()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(asked() == 2)
+
+        server.hasProfile.withLock { $0 = true }
+        clock.now += 1
+        detail.refresh()
+        #expect(await values.next()?.name == "Laura Ejemplo")
+        // Al caducar se pide sin arrastrar la espera de antes.
+        clock.now += 86_401
+        detail.refresh()
+        #expect(await eventually { server.stub.count(path: "/v1/me/social/profile") == 4 })
+    }
+
+    /// Sin conexión no se ha llegado a preguntar: al volver no hay que esperar un cuarto de hora.
+    @Test func beingOfflineDoesNotCount() async throws {
+        let (server, store) = (SidebarServer(), LocalStore.inMemory())
+        try store.state.set(testContext, for: .apiContext)
+        server.isOffline.withLock { $0 = true }
+        let detail = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: makeAccess(server.stub, store: store), cache: store.responses)
+        var values = detail.subscribe().makeAsyncIterator()
+        detail.refresh()
+        #expect(await values.next() == .unnamed)
+        server.isOffline.withLock { $0 = false }
+        detail.refresh()
+        #expect(await values.next()?.name == "Laura Ejemplo")
+    }
+}

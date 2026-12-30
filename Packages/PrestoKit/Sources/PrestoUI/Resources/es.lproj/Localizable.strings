@@ -8,6 +8,12 @@
 "section.albums" = "Álbumes";
 "section.songs" = "Canciones";
 "section.playlists" = "Playlists";
+"section.allPlaylists" = "Todas las playlists";
+"section.musicVideos" = "Videoclips";
+"account.unnamed" = "Cuenta";
+"account.opensSettings" = "Abre los ajustes";
+"section.madeForYou" = "Hecho para ti";
+"section.pins" = "Fijados";
 
 "navigation.back" = "Atrás";
 "navigation.forward" = "Adelante";
@@ -63,6 +69,7 @@
 "status.loading" = "Cargando";
 "status.loadFailed" = "No se ha podido cargar esta página";
 "status.showingSaved" = "No se ha podido actualizar. Se muestra lo guardado.";
+"status.empty" = "Aquí todavía no hay nada.";
 "status.explicit" = "Explícito";
 "status.playbackPosition" = "Posición de reproducción";
 "status.playing" = "Sonando";

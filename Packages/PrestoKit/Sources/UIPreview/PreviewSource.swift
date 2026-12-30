@@ -69,11 +69,22 @@ final class PreviewSource: PageSource {
         }
     }
 
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {
-        AsyncStream { continuation in
-            continuation.yield(PreviewData.playlists)
-            continuation.finish()
-        }
+    // MARK: Barra lateral
+
+    private let playlistUpdates = AsyncStream<[SidebarPlaylist]>.makeStream()
+    private let pinUpdates = AsyncStream<[SidebarPin]>.makeStream()
+    private let accountUpdates = AsyncStream<SidebarAccount?>.makeStream()
+
+    func cachedSidebar() -> SidebarContents { SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins, account: SidebarAccount(name: "Laura Ejemplo")) }
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlistUpdates.stream }
+    func sidebarPins() -> AsyncStream<[SidebarPin]> { pinUpdates.stream }
+    func sidebarAccount() -> AsyncStream<SidebarAccount?> { accountUpdates.stream }
+    func changeAccount(_ account: SidebarAccount?) { accountUpdates.continuation.yield(account) }
+
+    /// Como si la sincronización trajera cambios.
+    func changeSidebar(playlists: [SidebarPlaylist], pins: [SidebarPin]) {
+        playlistUpdates.continuation.yield(playlists)
+        pinUpdates.continuation.yield(pins)
     }
 
     // MARK: Reproducción
@@ -127,6 +138,10 @@ final class PreviewSource: PageSource {
         case .libraryArtists: .grid(title: PreviewText.artists, (0..<300).map(PreviewData.artistCard))
         case .libraryAlbums: .grid(title: PreviewText.albums, (0..<800).map { PreviewData.album($0, library: true) })
         case .librarySongs: PreviewData.songs(3000)
+        case .libraryPlaylists: .grid(title: PreviewText.allPlaylists, (0..<30).map { PreviewData.playlistCard(20 + $0) })
+        case .pins: .grid(title: PreviewText.pins, PreviewData.pins)
+        case .libraryMusicVideos: .grid(title: PreviewText.musicVideos, (0..<9).map(PreviewData.video))
+        case .madeForYou: .grid(title: PreviewText.madeForYou, (40..<47).map(PreviewData.playlistCard))
         case .album(let id, _): PreviewData.albumPage(id)
         case .playlist(let id, _): PreviewData.playlistPage(id)
         case .artist(let id, library: false): PreviewData.artistPage(id)

@@ -113,10 +113,40 @@ enum LibraryMapper {
         return all.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }.prefix(limit).map(\.card)
     }
 
+    /// Saca de su sitio la playlist de favoritas y la pone la primera, con su marca.
+    static func favoritesFirst(_ playlists: [SidebarPlaylist], ids: Set<String>) -> [SidebarPlaylist] {
+        guard !ids.isEmpty else { return playlists }
+        var favorites: [SidebarPlaylist] = []
+        func rest(of playlists: [SidebarPlaylist]) -> [SidebarPlaylist] {
+            playlists.compactMap { playlist in
+                var playlist = playlist
+                if ids.contains(playlist.id) {
+                    playlist.isFavorites = true
+                    favorites.append(playlist)
+                    return nil
+                }
+                playlist.children = rest(of: playlist.children)
+                return playlist
+            }
+        }
+        let others = rest(of: playlists)
+        return favorites + others
+    }
+
+    /// Todas las playlists en el orden de la barra lateral. Las de una carpeta van donde esté la carpeta.
+    static func cards(_ nodes: [LibraryPlaylistNode]) -> [MediaCard] {
+        nodes.flatMap { node in
+            switch node {
+            case .playlist(let playlist): [card(playlist)]
+            case .folder(_, _, let children): cards(children)
+            }
+        }
+    }
+
     static func sidebar(_ nodes: [LibraryPlaylistNode]) -> [SidebarPlaylist] {
         nodes.map { node in
             switch node {
-            case .playlist(let playlist): SidebarPlaylist(id: playlist.id, name: playlist.name, route: playlistRoute(playlist.id, catalogID: playlist.catalogID))
+            case .playlist(let playlist): SidebarPlaylist(id: playlist.id, name: playlist.name, route: playlistRoute(playlist.id, catalogID: playlist.catalogID), artwork: artwork(playlist.artwork))
             case .folder(let id, let name, let children): SidebarPlaylist(id: id, name: name, children: sidebar(children))
             }
         }

@@ -36,6 +36,13 @@ public enum Route: Hashable, Sendable, Codable {
     case station(id: String)
     /// Página «Ver todo» de una fila.
     case shelf(id: String, title: String)
+    /// Todas las playlists de la biblioteca, en rejilla.
+    case libraryPlaylists
+    /// Lo que el usuario tiene fijado.
+    case pins
+    case libraryMusicVideos
+    /// Las playlists que Apple hace para el usuario y tiene en su biblioteca.
+    case madeForYou
 }
 
 /// Lo que suena al pulsar algo que no abre página.
@@ -49,7 +56,12 @@ public indirect enum Playable: Hashable, Sendable {
 
 /// Tarjeta con carátula: álbum, playlist, artista, emisora…
 public struct MediaCard: Identifiable, Hashable, Sendable {
-    public enum Shape: Hashable, Sendable { case square, circle }
+    public enum Shape: Hashable, Sendable {
+        case square, circle
+        /// Apaisada, 16:9: un vídeo.
+        case wide
+    }
+
 
     public var id: String
     public var title: String
@@ -218,12 +230,69 @@ public struct SidebarPlaylist: Identifiable, Hashable, Sendable {
     public var route: Route?
     /// Si no está vacío, es una carpeta.
     public var children: [SidebarPlaylist]
+    /// Miniatura. Las playlists vacías no tienen.
+    public var artwork: ArtworkSpec?
+    /// «Canciones favoritas»: va la primera y con su propio icono.
+    public var isFavorites: Bool
 
-    public init(id: String, name: String, route: Route? = nil, children: [SidebarPlaylist] = []) {
+    public init(id: String, name: String, route: Route? = nil, children: [SidebarPlaylist] = [], artwork: ArtworkSpec? = nil, isFavorites: Bool = false) {
         self.id = id
         self.name = name
         self.route = route
         self.children = children
+        self.artwork = artwork
+        self.isFavorites = isFavorites
+    }
+}
+
+/// Álbum, playlist, artista o canción fijados, en la barra lateral.
+public struct SidebarPin: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var title: String
+    public var artwork: ArtworkSpec?
+    public var shape: MediaCard.Shape
+    /// Página que abre. Una canción abre su álbum.
+    public var route: Route
+
+    public init(id: String, title: String, artwork: ArtworkSpec? = nil, shape: MediaCard.Shape = .square, route: Route) {
+        self.id = id
+        self.title = title
+        self.artwork = artwork
+        self.shape = shape
+        self.route = route
+    }
+}
+
+/// De quién es la cuenta, para la fila de abajo de la barra lateral.
+public struct SidebarAccount: Hashable, Sendable {
+    /// Vacío si hay sesión pero Apple no ha dicho el nombre: se enseña un texto genérico.
+    public let name: String
+    /// Dos letras como mucho, según el orden de nombre y apellido de cada idioma. Vacío sin nombre.
+    public let initials: String
+    /// Foto del perfil. Casi nadie la tiene.
+    public let artwork: ArtworkSpec?
+
+    /// Hay sesión y no se sabe más.
+    public static let unnamed = SidebarAccount(name: "")
+
+    public init(name: String, artwork: ArtworkSpec? = nil) {
+        self.name = name
+        self.artwork = artwork
+        let components = try? PersonNameComponents(name, strategy: .name)
+        initials = String((components?.formatted(.name(style: .abbreviated)) ?? "").prefix(2)).uppercased()
+    }
+}
+
+/// Lo que la barra lateral enseña del usuario.
+public struct SidebarContents: Hashable, Sendable {
+    public var playlists: [SidebarPlaylist]
+    public var pins: [SidebarPin]
+    public var account: SidebarAccount?
+
+    public init(playlists: [SidebarPlaylist] = [], pins: [SidebarPin] = [], account: SidebarAccount? = nil) {
+        self.playlists = playlists
+        self.pins = pins
+        self.account = account
     }
 }
 
@@ -240,8 +309,14 @@ public protocol PageSource: AnyObject {
     func reload(_ route: Route)
     /// Aviso de que el usuario probablemente abra esta página (ratón encima). No debe bloquear.
     func prefetch(_ route: Route)
+    /// Lo que se sepa ya de la barra lateral, para pintarla entera en el primer fotograma. No toca la red.
+    func cachedSidebar() -> SidebarContents
     /// Playlists de la barra lateral: primero la caché, luego la red.
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]>
+    /// Lo fijado, en su orden: primero la caché, luego la red.
+    func sidebarPins() -> AsyncStream<[SidebarPin]>
+    /// La cuenta, o `nil` si no hay sesión.
+    func sidebarAccount() -> AsyncStream<SidebarAccount?>
 
     // Reproducción. Todas deben volver enseguida, con `PlayerBarModel` ya cambiado a
     // «cargando» (o la cola actualizada): lo que tarde el motor va aparte.
@@ -288,6 +363,9 @@ public protocol PageSource: AnyObject {
 // Una fuente sin reproductor solo tiene que implementar lo demás.
 extension PageSource {
     public func reload(_ route: Route) {}
+    public func cachedSidebar() -> SidebarContents { SidebarContents() }
+    public func sidebarPins() -> AsyncStream<[SidebarPin]> { AsyncStream { $0.finish() } }
+    public func sidebarAccount() -> AsyncStream<SidebarAccount?> { AsyncStream { $0.finish() } }
     public func prepare(_ track: TrackRow, in route: Route) {}
     public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}
@@ -301,6 +379,22 @@ extension PageSource {
     public var favorites: FavoriteMarks? { nil }
     public func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {}
     public func loadFavorite(ofArtist id: String) {}
+}
+
+extension MediaCard.Shape {
+    /// Tamaño de la carátula en una columna de este ancho.
+    func size(width: CGFloat) -> CGSize {
+        CGSize(width: width, height: self == .wide ? (width * 9 / 16).rounded() : width)
+    }
+
+    /// Símbolo cuando no hay carátula.
+    var placeholder: String {
+        switch self {
+        case .square: "music.note"
+        case .circle: "music.microphone"
+        case .wide: "music.note.tv"
+        }
+    }
 }
 
 extension MediaCard {

@@ -1,0 +1,152 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+@MainActor
+private final class FakeSidebar: PageSource {
+    var contents = SidebarContents()
+    let playlists = AsyncStream<[SidebarPlaylist]>.makeStream()
+    let pins = AsyncStream<[SidebarPin]>.makeStream()
+    let account = AsyncStream<SidebarAccount?>.makeStream()
+
+    func cachedState(for route: Route) -> PageState? { nil }
+    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+    func prefetch(_ route: Route) {}
+    func cachedSidebar() -> SidebarContents { contents }
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlists.stream }
+    func sidebarPins() -> AsyncStream<[SidebarPin]> { pins.stream }
+    func sidebarAccount() -> AsyncStream<SidebarAccount?> { account.stream }
+    func play(_ track: TrackRow, in route: Route) {}
+}
+
+@MainActor
+struct SidebarTests {
+    private static let playlist = Route.playlist(id: "p.1", library: true)
+    private static let pin = SidebarPin(id: "p.1", title: "Una", route: playlist)
+
+    private func root(_ source: FakeSidebar) -> RootModel {
+        RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
+    }
+
+    @Test func whatIsSavedIsThereFromTheStart() {
+        let source = FakeSidebar()
+        source.contents = SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist)], pins: [Self.pin])
+        #expect(root(source).sidebar == source.contents)
+    }
+
+    /// Un fijado y su playlist abren la misma página: solo se marca la fila pulsada.
+    @Test func onlyTheClickedRowIsSelected() {
+        let source = FakeSidebar()
+        source.contents.pins = [Self.pin]
+        let root = root(source)
+        #expect(root.sidebarItem == .section(.home))
+
+        root.select(.pin(id: "p.1"))
+        #expect(root.navigation.current.route == Self.playlist)
+        #expect(root.sidebarItem == .pin(id: "p.1"))
+
+        // Abrir algo desde la página no cambia la fila marcada.
+        root.open(.album(id: "1", library: false))
+        #expect(root.sidebarItem == .pin(id: "p.1"))
+        // Pulsarla otra vez vuelve a su primera página.
+        root.select(.pin(id: "p.1"))
+        #expect(root.navigation.current.route == Self.playlist && !root.navigation.canGoBack)
+
+        root.select(.section(Self.playlist))
+        #expect(root.sidebarItem == .section(Self.playlist))
+        root.select(.section(.pins))
+        #expect(root.sidebarItem == .section(.pins))
+        // Una sección que no se elige en la barra lateral también lo desmarca.
+        root.select(.pin(id: "p.1"))
+        root.showSearch()
+        #expect(root.sidebarItem == .section(.search))
+        root.select(.section(.pins))
+        // Uno que ya no está no lleva a ninguna parte.
+        root.select(.pin(id: "p.9"))
+        #expect(root.sidebarItem == .section(.pins))
+    }
+
+    /// Una carpeta no tiene página, pero tiene que poder marcarse: si no, las flechas se la saltan y no
+    /// hay forma de desplegarla con el teclado.
+    @Test func aFolderIsMarkedWithoutLeavingThePage() {
+        let source = FakeSidebar()
+        source.contents.playlists = [SidebarPlaylist(id: "f.0", name: "Fuera", children: [SidebarPlaylist(id: "f.1", name: "Dentro")])]
+        let root = root(source)
+        root.select(.section(.libraryAlbums))
+        root.open(.album(id: "1", library: true))
+        root.select(.folder(id: "f.1"))
+        #expect(root.sidebarItem == .folder(id: "f.1"))
+        #expect(root.navigation.current.route == .album(id: "1", library: true))
+
+        root.select(.section(.libraryAlbums))
+        #expect(root.sidebarItem == .section(.libraryAlbums) && root.navigation.current.route == .libraryAlbums)
+        // Un cambio de sección que no viene de la barra lateral también la desmarca.
+        root.select(.folder(id: "f.1"))
+        root.showSearch()
+        #expect(root.sidebarItem == .section(.search))
+    }
+
+    /// Ir a otra página de la misma sección, por el medio que sea, desmarca la carpeta.
+    @Test func movingWithinTheSectionUnmarksTheFolder() {
+        let source = FakeSidebar()
+        source.contents.playlists = [SidebarPlaylist(id: "f.1", name: "Carpeta")]
+        let root = root(source)
+        root.select(.section(.libraryAlbums))
+        for move in [{ root.open(.album(id: "1", library: true)) }, { root.goBack() }, { root.goForward() }] {
+            root.select(.folder(id: "f.1"))
+            #expect(root.sidebarItem == .folder(id: "f.1"))
+            move()
+            #expect(root.sidebarItem == .section(.libraryAlbums))
+        }
+        // Un botón que no lleva a ninguna parte no cambia nada.
+        root.select(.folder(id: "f.1"))
+        root.goForward()
+        #expect(root.sidebarItem == .folder(id: "f.1"))
+    }
+
+    /// Lo elegido se quita en otro dispositivo con su página abierta: se marca una fila que exista.
+    @Test func aRowThatDisappearsLeavesTheSectionMarked() async {
+        let source = FakeSidebar()
+        source.contents = SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist), SidebarPlaylist(id: "f.1", name: "Carpeta")], pins: [Self.pin])
+        let root = root(source)
+        let following = Task { await root.followSidebar() }
+        defer { following.cancel() }
+
+        root.select(.pin(id: "p.1"))
+        #expect(root.sidebarItem == .pin(id: "p.1"))
+        source.pins.continuation.yield([])
+        for _ in 0..<400 where !root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.navigation.current.route == Self.playlist)
+        #expect(root.sidebarItem == .section(Self.playlist))
+
+        root.select(.folder(id: "f.1"))
+        source.playlists.continuation.yield([SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist)])
+        for _ in 0..<400 where root.sidebar.playlists.count > 1 { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.sidebarItem == .section(Self.playlist))
+    }
+
+    /// Las miniaturas siguen el tamaño de barra lateral que haya en Ajustes del Sistema.
+    @Test func thumbnailsFollowTheSystemSidebarSize() {
+        #expect([SidebarRowSize.small, .medium, .large].map(\.thumbnailSide) == [18, 22, 26])
+    }
+
+    @Test func updatesArriveTogether() async {
+        let source = FakeSidebar(), root = root(source)
+        let following = Task { await root.followSidebar() }
+        defer { following.cancel() }
+        source.playlists.continuation.yield([SidebarPlaylist(id: "p.1", name: "Una")])
+        source.pins.continuation.yield([Self.pin])
+        source.account.continuation.yield(SidebarAccount(name: "Ana López"))
+        for _ in 0..<400 where root.sidebar.pins.isEmpty || root.sidebar.playlists.isEmpty || root.sidebar.account == nil { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.sidebar == SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una")], pins: [Self.pin], account: SidebarAccount(name: "Ana López")))
+        source.pins.continuation.yield([])
+        for _ in 0..<400 where !root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.sidebar.pins.isEmpty && root.sidebar.playlists.count == 1)
+    }
+
+    @Test(arguments: [("Ana López", "AL"), ("ana maría garcía lópez", "AG"), ("Madonna", "M"), ("  ", "")])
+    func initials(name: String, expected: String) {
+        #expect(SidebarAccount(name: name).initials == expected)
+    }
+}

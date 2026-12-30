@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Tarjeta con carátula cuadrada o redonda y dos líneas de texto debajo.
-/// Su altura depende solo del lado, para que filas y rejillas no tengan que medir nada.
+/// Su altura depende solo del lado, para que filas y rejillas no tengan que medir nada. La de un
+/// vídeo es apaisada y ocupa el mismo ancho.
 struct MediaCardView: View {
     let card: MediaCard
     let side: CGFloat
@@ -13,9 +14,10 @@ struct MediaCardView: View {
 
     var body: some View {
         let _ = BodyCount.add("MediaCardView")
+        let artworkSize = card.shape.size(width: side)
         CardLink(card: card) {
             VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
-                ArtworkView(card.artwork, side: side, isCircle: card.shape == .circle, placeholder: card.shape == .circle ? "music.microphone" : "music.note")
+                ArtworkView(card.artwork, size: artworkSize, isCircle: card.shape == .circle, placeholder: card.shape.placeholder)
                 VStack(alignment: card.shape == .circle ? .center : .leading, spacing: 0) {
                     HStack(spacing: 5) {
                         Text(verbatim: card.title).foregroundStyle(.primary)
@@ -25,13 +27,15 @@ struct MediaCardView: View {
                         Text(verbatim: subtitle).foregroundStyle(.secondary)
                     }
                 }
-                .font(.system(size: 12))
+                .font(.callout)
                 .lineLimit(1)
-                .frame(width: side, height: Self.textHeight, alignment: card.shape == .circle ? .top : .topLeading)
+                .frame(width: side, alignment: card.shape == .circle ? .top : .topLeading)
+                // Si el sistema agranda el texto, la tarjeta crece en vez de cortarlo.
+                .frame(minHeight: Self.textHeight, alignment: .top)
             }
             .contentShape(Rectangle())
         }
-        .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: side, height: side)))
+        .modifier(CardPlayButton(card: card, artworkSize: artworkSize))
         .modifier(LibraryCardMenu(card: card))
     }
 }
@@ -124,7 +128,8 @@ private struct CardLink<Label: View>: View {
                 .buttonStyle(CardButtonStyle())
                 .onHover { root.prefetcher.hover(route, isInside: $0) }
         } else {
-            label
+            // Sin nada que hacer al pulsarla, pero se lee de una vez, como las demás.
+            label.accessibilityElement(children: .combine)
         }
     }
 }
@@ -136,7 +141,8 @@ private struct CardButtonStyle: ButtonStyle {
     }
 }
 
-/// Botón de reproducir sobre la carátula, solo con el ratón encima. Va por fuera del
+/// Botón de reproducir sobre la carátula, con el ratón encima o con el foco del teclado en la tarjeta: el
+/// tabulador pasa de la tarjeta al botón. VoiceOver lo tiene como una acción de la tarjeta. Va por fuera del
 /// enlace de la tarjeta para que pulsarlo no la abra.
 private struct CardPlayButton: ViewModifier {
     let card: MediaCard
@@ -148,12 +154,13 @@ private struct CardPlayButton: ViewModifier {
 
     @Environment(RootModel.self) private var root
     @State private var isHovering = false
+    @FocusState private var isFocused: Bool
 
     func body(content: Content) -> some View {
         if card.isPlayable {
             content
                 .overlay(alignment: .topLeading) {
-                    if isHovering || UIAutomation.simulatesHover {
+                    if isHovering || isFocused || UIAutomation.simulatesHover {
                         Button { root.source.play(card) } label: {
                             Image(systemName: "play.fill")
                                 .font(.system(size: 13))
@@ -163,11 +170,12 @@ private struct CardPlayButton: ViewModifier {
                                 .contentShape(.circle)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(L10n.play.text)
+                        .accessibilityHidden(true)
                         .padding(.leading, Self.margin)
                         .padding(.top, artworkSize.height - Self.side - Self.margin)
                     }
                 }
+                .focused($isFocused)
                 .onHover { isHovering = $0 }
                 .accessibilityAction(named: Text(verbatim: L10n.play.text)) { root.source.play(card) }
         } else {

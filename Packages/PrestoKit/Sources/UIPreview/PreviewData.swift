@@ -144,14 +144,27 @@ enum PreviewData {
 
     // MARK: Barra lateral
 
+    /// La primera es una de las playlists de más abajo: las dos filas abren la misma página.
+    static let pins: [MediaCard] = [playlistCard(24), album(12, library: true), artistCard(5), album(31, library: true)]
+
+    static let sidebarPins = pins.compactMap { card in card.route.map { SidebarPin(id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: $0) } }
+
+    static func video(_ index: Int) -> MediaCard {
+        MediaCard(id: "video-\(index)", title: title(index), subtitle: artist(index), artwork: index == 3 ? nil : artwork(index + 7), shape: .wide, isExplicit: index % 5 == 2)
+    }
+
+    static func playlistCard(_ index: Int) -> MediaCard {
+        MediaCard(id: "p-\(index)", title: String(titles[index % titles.count].prefix(18)), subtitle: artist(index), artwork: artwork(index), route: .playlist(id: "\(index)", library: true))
+    }
+
     static let playlists: [SidebarPlaylist] = [
-        SidebarPlaylist(id: "p0", name: "Favoritas", route: .playlist(id: "20", library: true)),
+        SidebarPlaylist(id: "p0", name: "Canciones favoritas", route: .playlist(id: "20", library: true), artwork: artwork(20), isFavorites: true),
         SidebarPlaylist(id: "f1", name: "Trabajo", children: [
-            SidebarPlaylist(id: "p1", name: "Concentración", route: .playlist(id: "21", library: true)),
+            SidebarPlaylist(id: "p1", name: "Concentración", route: .playlist(id: "21", library: true), artwork: artwork(21)),
             SidebarPlaylist(id: "f2", name: "Reuniones", children: [SidebarPlaylist(id: "p2", name: "Espera telefónica", route: .playlist(id: "22", library: true))]),
         ]),
         SidebarPlaylist(id: "p3", name: "Una playlist con un nombre demasiado largo para la barra", route: .playlist(id: "23", library: true)),
-    ] + (4..<30).map { SidebarPlaylist(id: "p\($0)", name: "\(titles[$0 % titles.count].prefix(18))", route: .playlist(id: "\(20 + $0)", library: true)) }
+    ] + (4..<30).map { SidebarPlaylist(id: "p\($0)", name: "\(titles[$0 % titles.count].prefix(18))", route: .playlist(id: "\(20 + $0)", library: true), artwork: $0 % 5 == 0 ? nil : artwork(20 + $0)) }
 
     // MARK: Imágenes públicas del catálogo
 
@@ -210,4 +223,8 @@ enum PreviewText {
     static let artists = isSpanish ? "Artistas" : "Artists"
     static let albums = isSpanish ? "Álbumes" : "Albums"
     static let songs = isSpanish ? "Canciones" : "Songs"
+    static let pins = isSpanish ? "Fijados" : "Pins"
+    static let musicVideos = isSpanish ? "Videoclips" : "Music Videos"
+    static let madeForYou = isSpanish ? "Hecho para ti" : "Made for You"
+    static let allPlaylists = isSpanish ? "Todas las playlists" : "All Playlists"
 }

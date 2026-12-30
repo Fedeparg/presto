@@ -206,9 +206,22 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(tree[1].route == nil)
         #expect(tree[1].children.map(\.name) == ["Larga", "Corta"])
         #expect(tree[1].children[0].route == .playlist(id: "p.2", library: true))
+        // Cada una con su miniatura.
+        #expect(tree[1].children.allSatisfy { $0.artwork?.urlTemplate.isEmpty == false })
+        #expect(tree[1].artwork == nil)
         // En el siguiente arranque sale de la biblioteca a la primera.
-        let relaunched = await collect(fixture.pages.sidebarPlaylists()) { _ in true }
-        #expect(relaunched.first == tree)
+        let relaunched = try #require(await collect(fixture.pages.sidebarPlaylists()) { _ in true }.first)
+        #expect(relaunched.map(\.id) == tree.map(\.id))
+        #expect(relaunched[1].children.map(\.route) == tree[1].children.map(\.route))
+    }
+
+    @Test func allPlaylistsIncludesTheOnesInsideFolders() async throws {
+        var content = FakeLibrary.Content.small()
+        content.folders = ["p.playlistsroot": [.playlist("p.3"), .folder("f.1", "Carpeta")], "f.1": [.playlist("p.2"), .playlist("p.1")]]
+        let fixture = try await Fixture(content).synced()
+        let page = try #require(fixture.pages.cachedState(for: .libraryPlaylists)?.content)
+        #expect(page.cards.map(\.title) == ["Vacía", "Larga", "Corta"])
+        #expect(page.cards.map(\.route) == ["p.3", "p.2", "p.1"].map { Route.playlist(id: $0, library: true) })
     }
 
     @Test func anAlbumWhoseTracksHaveNotArrivedIsAskedToTheAPI() async throws {

@@ -458,6 +458,8 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
     public let hasCollaboration: Bool
     /// Total de canciones. Solo llega si la petición lo pide.
     public let trackCount: Int?
+    /// Marcas de Apple. Solo llegan si la petición las pide (`extend`).
+    public let tags: [String]
     public let url: String?
     /// Canciones y vídeos. En playlists largas solo llega la primera página.
     public let tracks: Page<Resource>?
@@ -488,6 +490,7 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
         canDelete = attributes.flag("canDelete")
         hasCatalog = attributes.flag("hasCatalog")
         hasCollaboration = attributes.flag("hasCollaboration")
+        tags = attributes("tags") ?? []
         trackCount = attributes("trackCount")
         url = attributes.text("url")
         tracks = resource.relationships("tracks")
@@ -496,6 +499,9 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
         views = resource.resourceViews()
         viewOrder = resource.viewOrder
     }
+
+    /// «Canciones favoritas», la que Apple llena sola con lo que se marca con la estrella.
+    public var isFavorites: Bool { tags.contains("favorited") }
 }
 
 /// Carpeta de playlists de la biblioteca. Su contenido se pide con `libraryPlaylistFolderChildren`.
@@ -595,7 +601,10 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
     public let dateAdded: String?
     public let genreNames: [String]
     public let url: String?
+    public let albums: Page<Album>?
     public let artists: Page<Artist>?
+    /// El mismo vídeo en el catálogo, con su carátula apaisada.
+    public let catalog: Page<MusicVideo>?
 
     public init(from decoder: any Decoder) throws {
         let resource = try ResourceEnvelope(from: decoder, accepting: [.musicVideos, .libraryMusicVideos, .uploadedVideos])
@@ -616,7 +625,9 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
         dateAdded = attributes.text("dateAdded")
         genreNames = attributes("genreNames") ?? []
         url = attributes.text("url")
+        albums = resource.relationships("albums")
         artists = resource.relationships("artists")
+        catalog = resource.relationships("catalog")
     }
 }
 
@@ -773,5 +784,20 @@ public struct Account: Decodable, Sendable, Hashable {
         let subscription = Fields(container: container).nested("meta").nested("subscription")
         hasActiveSubscription = subscription("active")
         storefront = subscription.text("storefront")
+    }
+}
+
+/// Perfil del usuario en Apple Music: el nombre que enseña Música al pie de la barra lateral.
+public struct SocialProfile: Decodable, Sendable, Hashable, Identifiable {
+    public let id: String
+    public let name: String
+    /// Foto, si ha puesto una.
+    public let artwork: Artwork?
+
+    public init(from decoder: any Decoder) throws {
+        let resource = try ResourceEnvelope(from: decoder)
+        id = resource.id
+        name = resource.attributes("name") ?? ""
+        artwork = resource.attributes("artwork")
     }
 }

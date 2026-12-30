@@ -75,6 +75,13 @@ extension APIRequest where Response == Account {
     public static var account: Self { Self(path: "/v1/me/account", parameters: ["meta": "subscription"]) }
 }
 
+extension APIRequest where Response == Page<SocialProfile> {
+    /// Nombre y foto del usuario. `account` no los trae. Solo lectura.
+    public static var socialProfile: Self {
+        Self(path: "/v1/me/social/profile", parameters: ["fields[personal-social-profiles]": "name,artwork"])
+    }
+}
+
 extension APIRequest where Response == Page<Recommendation> {
     /// Filas de Inicio.
     public static func recommendations(limit: Int? = nil) -> Self {
@@ -124,6 +131,15 @@ extension APIRequest where Response == Page<Resource> {
     /// Álbumes, playlists y demás añadidos recientemente a la biblioteca.
     public static func libraryRecentlyAdded(limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: APIPath.library("recently-added"), parameters: page(limit: limit, offset: offset))
+    }
+
+    /// Lo que el usuario tiene fijado, en su orden. Las canciones y los vídeos llegan con su álbum, y
+    /// los artistas con su foto del catálogo. Solo lectura.
+    public static var libraryPins: Self {
+        Self(path: APIPath.library("pins"), parameters: [
+            "limit": "25", "include[library-songs]": "albums", "include[library-music-videos]": "albums",
+            "include[library-artists]": "catalog", "fields[artists]": "artwork",
+        ])
     }
 
     /// Playlists y carpetas que hay dentro de una carpeta. Por defecto, la raíz.
@@ -318,11 +334,32 @@ extension APIRequest where Response == Page<Artist> {
     }
 }
 
+// MARK: - Vídeos musicales
+
+extension APIRequest where Response == Page<MusicVideo> {
+    /// Vídeos de la biblioteca, por título. La carátula de la biblioteca es cuadrada; la del vídeo
+    /// está en el catálogo.
+    public static func libraryMusicVideos(limit: Int? = nil, offset: Int? = nil) -> Self {
+        let own = ["include": "catalog", "fields[music-videos]": "artwork"]
+        return Self(path: APIPath.library("music-videos"), parameters: merge(page(limit: limit, offset: offset), own))
+    }
+}
+
 // MARK: - Playlists
 
 extension APIRequest where Response == Page<Playlist> {
     public static func libraryPlaylists(limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: APIPath.library("playlists"), parameters: page(limit: limit, offset: offset))
+    }
+
+    /// Playlists de la biblioteca que Apple hace para el usuario: las mezclas y los resúmenes del año.
+    /// Quién las firma solo lo dice el catálogo.
+    public static func libraryMadeForYou(limit: Int? = nil, offset: Int? = nil) -> Self {
+        let own = [
+            "filter[featured]": "made-for-you", "sort": "type", "include": "catalog",
+            "fields[library-playlists]": "artwork,name,playParams", "fields[playlists]": "curatorName",
+        ]
+        return Self(path: APIPath.library("playlists"), parameters: merge(page(limit: limit, offset: offset), withoutExtras, own))
     }
 
     /// Detalle de una playlist de la biblioteca, con su primera página de canciones.

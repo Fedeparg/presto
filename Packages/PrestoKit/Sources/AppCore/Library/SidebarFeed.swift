@@ -1,6 +1,7 @@
 import Foundation
 import LibrarySync
 import Metrics
+import MusicAPI
 import PrestoUI
 import Store
 
@@ -17,11 +18,25 @@ final class SidebarFeed {
     private let library: LibraryService
     private var subscribers: [Int: Subscriber] = [:]
     private var nextSubscriber = 0
+    private let favorites: SidebarDetail<ListRecipe<Playlist, [String]>>
+    /// Lo último que se ha enseñado, tal como llegó.
+    private var latest: [SidebarPlaylist]?
 
     init(access: APIAccess, cache: ResponseCache, library: LibraryService) {
         self.access = access
         self.cache = cache
         self.library = library
+        favorites = SidebarDetail(name: "favorites", recipe: Recipes.favorites, empty: [], access: access, cache: cache)
+        favorites.onChange = { [weak self] in self?.favoritesChanged() }
+    }
+
+    /// Averigua otra vez cuál es la playlist de favoritas, si hace tiempo que no se pregunta.
+    func refresh() { favorites.refresh() }
+
+    /// La cuenta es otra.
+    func reset() {
+        favorites.reset()
+        latest = nil
     }
 
     func subscribe() -> AsyncStream<[SidebarPlaylist]> {
@@ -32,17 +47,26 @@ final class SidebarFeed {
         continuation.onTermination = { [weak self] _ in
             Task { @MainActor in self?.subscribers.removeValue(forKey: id)?.download?.cancel() }
         }
-        if let playlists = read() { continuation.yield(playlists) } else { startDownload(for: id) }
+        if let playlists = read() { continuation.yield(arranged(playlists)) } else { startDownload(for: id) }
         return stream
+    }
+
+    /// Lo guardado, sin red. Vacío la primera vez que se abre la app.
+    func cached() -> [SidebarPlaylist] {
+        if let playlists = read() { return arranged(playlists) }
+        guard let context = access.context, let hit = RecipeRunner.cached(SidebarRecipe(), context: context, cache: cache) else { return [] }
+        return arranged(hit.output)
     }
 
     func libraryChanged(_ changes: Set<LibraryChange>) {
         guard changes.contains(.playlists), !subscribers.isEmpty else { return }
+        // Apple crea la playlist de favoritas al marcar la primera canción.
+        if favorites.current()?.isEmpty == true { favorites.refresh(force: true) }
         let playlists = read()
         for id in Array(subscribers.keys) {
             if let playlists {
                 subscribers[id]?.download?.cancel()
-                subscribers[id]?.continuation.yield(playlists)
+                subscribers[id]?.continuation.yield(arranged(playlists))
             } else if subscribers[id]?.download == nil {
                 startDownload(for: id)
             }
@@ -58,13 +82,13 @@ final class SidebarFeed {
     private func startDownload(for id: Int) {
         guard let continuation = subscribers[id]?.continuation else { return }
         let recipe = SidebarRecipe()
-        if let context = access.context, let hit = RecipeRunner.cached(recipe, context: context, cache: cache) { continuation.yield(hit.output) }
+        if let context = access.context, let hit = RecipeRunner.cached(recipe, context: context, cache: cache) { continuation.yield(arranged(hit.output)) }
         subscribers[id]?.download = Task { [weak self, access, cache] in
             let interval = Metrics.begin("sidebar.fromNetwork")
             do {
                 let ready = try await access.ready()
-                if let playlists = try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache), !Task.isCancelled {
-                    continuation.yield(playlists)
+                if let playlists = try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache), !Task.isCancelled, let self {
+                    continuation.yield(arranged(playlists))
                 }
                 interval.end("ok")
             } catch {
@@ -72,5 +96,17 @@ final class SidebarFeed {
             }
             self?.subscribers[id]?.download = nil
         }
+    }
+
+    private func favoritesChanged() {
+        guard let latest else { return }
+        let playlists = arranged(latest)
+        subscribers.values.forEach { $0.continuation.yield(playlists) }
+    }
+
+    /// Pone la playlist de favoritas la primera, esté donde esté.
+    private func arranged(_ playlists: [SidebarPlaylist]) -> [SidebarPlaylist] {
+        latest = playlists
+        return LibraryMapper.favoritesFirst(playlists, ids: Set(favorites.current() ?? []))
     }
 }

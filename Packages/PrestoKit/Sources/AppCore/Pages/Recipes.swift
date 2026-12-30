@@ -6,6 +6,10 @@ import PrestoUI
 enum Recipes {
     /// La biblioteca cambia cuando el usuario añade o quita algo, quizá desde otro dispositivo.
     static let libraryFreshness = Duration.seconds(120)
+    /// Cuál es la playlist de favoritas no cambia mientras exista.
+    static let favoritesFreshness = Duration.seconds(86_400)
+    /// Nadie se cambia el nombre a menudo.
+    static let accountFreshness = Duration.seconds(86_400)
     /// Las recomendaciones cambian pocas veces al día.
     static let homeFreshness = Duration.seconds(300)
     /// Álbumes, playlists, artistas y salas: cambian como mucho unas pocas veces al día.
@@ -43,6 +47,18 @@ enum Recipes {
         case .librarySongs:
             let title = Strings.text("page.songs")
             return ListRecipe(first: .librarySongs(limit: 100), freshness: libraryFreshness) { DisplayMapper.songs($0, title: title) }
+        case .libraryPlaylists:
+            let title = Strings.text("page.allPlaylists")
+            return ListRecipe(first: .libraryPlaylists(limit: 100), freshness: libraryFreshness) { DisplayMapper.grid($0.map(Resource.playlist), title: title) }
+        case .pins:
+            let title = Strings.text("page.pins")
+            return ListRecipe(first: .libraryPins, freshness: libraryFreshness) { DisplayMapper.grid($0, title: title) }
+        case .libraryMusicVideos:
+            let title = Strings.text("page.musicVideos")
+            return ListRecipe(first: .libraryMusicVideos(limit: 100), freshness: libraryFreshness) { DisplayMapper.musicVideos($0, title: title) }
+        case .madeForYou:
+            let title = Strings.text("page.madeForYou")
+            return ListRecipe(first: .libraryMadeForYou(limit: 100), freshness: libraryFreshness) { DisplayMapper.grid($0.map(Resource.playlist), title: title) }
         case .album(let id, let library):
             return CollectionRecipe(
                 head: library ? .libraryAlbum(id: id) : .catalogAlbumPage(id: id),
@@ -79,6 +95,17 @@ enum Recipes {
         case .shelf(let id, let title):
             return ShelfSource(id: id).map { recipe(for: $0, title: title) } ?? placeholder(title)
         }
+    }
+
+    /// Identificador de la playlist de favoritas. Vacío si la cuenta aún no tiene.
+    static let favorites = ListRecipe<Playlist, [String]>(first: .libraryPlaylistTags(), freshness: favoritesFreshness) { $0.filter(\.isFavorites).map(\.id) }
+
+    /// Lo fijado, para la barra lateral. Es la misma respuesta que la de su página.
+    static let pins = ListRecipe<Resource, [SidebarPin]>(first: .libraryPins, freshness: libraryFreshness) { $0.compactMap(DisplayMapper.pin) }
+
+    /// La cuenta, al pie de la barra lateral. Hay perfiles sin nombre.
+    static let account = ListRecipe<SocialProfile, SidebarAccount>(first: .socialProfile, freshness: accountFreshness) { profiles in
+        SidebarAccount(name: profiles.first?.name ?? "", artwork: DisplayMapper.artwork(profiles.first?.artwork))
     }
 
     private static func recipe(for source: ShelfSource, title: String) -> any PageRecipe<PageContent> {

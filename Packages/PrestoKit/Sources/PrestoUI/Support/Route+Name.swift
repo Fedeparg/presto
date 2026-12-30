@@ -20,12 +20,19 @@ extension Route {
         case .artist(let id, let library): (library ? "library-artist:" : "artist:") + id
         case .station(let id): "station:" + id
         case .shelf(let id, _): "shelf:" + id
+        case .libraryPlaylists: "library-playlists"
+        case .pins: "pins"
+        case .libraryMusicVideos: "library-music-videos"
+        case .madeForYou: "made-for-you"
         }
     }
 
     /// Inversa de `name`. Una fila (`shelf:…`) usa su identificador como título.
     public init?(name: String) {
-        let sections: [Route] = [.search, .home, .browse, .radio, .recentlyAdded, .libraryArtists, .libraryAlbums, .librarySongs]
+        let sections: [Route] = [
+            .search, .home, .browse, .radio, .recentlyAdded, .libraryArtists, .libraryAlbums, .librarySongs,
+            .libraryPlaylists, .pins, .libraryMusicVideos, .madeForYou,
+        ]
         if let section = sections.first(where: { $0.name == name }) {
             self = section
             return

@@ -8,7 +8,12 @@ import SwiftUI
 final class RootModel {
     let navigation: NavigationModel
     var isDebugPanelVisible: Bool
-    private(set) var playlists: [SidebarPlaylist] = []
+    /// Lo que la barra lateral enseña del usuario.
+    private(set) var sidebar: SidebarContents
+    /// Fijado elegido en la barra lateral, hasta que se elija otra sección: solo se cambia con `select(section:)`.
+    private var selectedPin: SidebarPin?
+    /// Carpeta marcada, hasta que se vaya a otra página por el medio que sea.
+    private var selectedFolder: String?
     private(set) var isQueueVisible = false
     /// El panel está creado, se vea o no.
     private(set) var isQueueLoaded = false
@@ -42,16 +47,23 @@ final class RootModel {
     @ObservationIgnored private let textSizeKey = TextSizeKey()
     @ObservationIgnored private var queuePaint: Metrics.Interval?
     @ObservationIgnored private var queueUnload: Task<Void, Never>?
+    @ObservationIgnored private var newSidebar: SidebarContents
+    @ObservationIgnored private var sidebarDelivery: Task<Void, Never>?
 
     /// Páginas a cada lado de la actual que conservan su contenido en memoria.
     /// Las demás solo recuerdan el scroll y vuelven a leer de la caché.
     private static let retainedDistance = 6
+    /// Tiempo mínimo entre dos cambios de la barra lateral.
+    private static let sidebarWindow = Duration.milliseconds(100)
     /// Crear el panel de la cola cuesta más de un fotograma; volver a enseñarlo, no. Se conserva
     /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
     private static let queueRetention = Duration.seconds(60)
 
     init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool) {
         self.source = source
+        let sidebar = source.cachedSidebar()
+        self.sidebar = sidebar
+        newSidebar = sidebar
         self.player = player
         self.isDebugPanelVisible = isDebugPanelVisible
         navigation = NavigationModel(section: initialRoute)
@@ -71,7 +83,34 @@ final class RootModel {
     // MARK: Navegación
 
     func open(_ route: Route) { move { navigation.open(route) } }
-    func select(section route: Route) { move { navigation.select(section: route) } }
+    func select(section route: Route) {
+        selectedPin = nil
+        selectedFolder = nil
+        move { navigation.select(section: route) }
+    }
+
+    /// Fila elegida de la barra lateral. Si el fijado o la carpeta ya no están (se han quitado en otro
+    /// dispositivo), la de la sección, que para una playlist es su propia fila.
+    var sidebarItem: SidebarItem {
+        if let selectedFolder, sidebar.playlists.contains(where: { $0.contains(folder: selectedFolder) }) { return .folder(id: selectedFolder) }
+        if let selectedPin, sidebar.pins.contains(where: { $0.id == selectedPin.id }) { return .pin(id: selectedPin.id) }
+        return .section(navigation.section)
+    }
+
+    /// Pulsar una fila de la barra lateral, aunque sea la ya elegida.
+    func select(_ item: SidebarItem) {
+        switch item {
+        case .section(let route):
+            select(section: route)
+        case .pin(let id):
+            guard let pin = sidebar.pins.first(where: { $0.id == id }) else { return }
+            select(section: pin.route)
+            selectedPin = pin
+        case .folder(let id):
+            // Sin página: se queda la que hay. Se puede marcar para llegar a ella con las flechas y desplegarla.
+            selectedFolder = id
+        }
+    }
     func goBack() { move { navigation.goBack() } }
     func goForward() { move { navigation.goForward() } }
 
@@ -199,15 +238,41 @@ final class RootModel {
         active = nil
     }
 
-    /// Mantiene al día las playlists de la barra lateral hasta que se cancele la tarea.
-    func followPlaylists() async {
-        for await update in source.sidebarPlaylists() where update != playlists {
-            playlists = update
+    /// Mantiene al día la barra lateral hasta que se cancele la tarea.
+    func followSidebar() async {
+        let (allPlaylists, allPins, accounts) = (source.sidebarPlaylists(), source.sidebarPins(), source.sidebarAccount())
+        async let playlists: Void = follow(allPlaylists) { $0.playlists = $1 }
+        async let pins: Void = follow(allPins) { $0.pins = $1 }
+        async let account: Void = follow(accounts) { $0.account = $1 }
+        _ = await (playlists, pins, account)
+    }
+
+    private func follow<Value: Sendable>(_ updates: AsyncStream<Value>, _ change: (inout SidebarContents, Value) -> Void) async {
+        for await update in updates {
+            change(&newSidebar, update)
+            deliverSidebar()
+        }
+    }
+
+    /// Junta los cambios que llegan seguidos y los enseña de una vez, para no colocar las filas dos
+    /// veces. Lo guardado ya está desde el primer fotograma (`cachedSidebar`): si los fijados llegan con
+    /// el grupo desplegado, la lista del sistema avisa de que la cambian mientras se coloca («reentrant
+    /// operation in its NSTableView delegate»).
+    private func deliverSidebar() {
+        guard sidebarDelivery == nil else { return }
+        sidebarDelivery = Task { [weak self] in
+            await Task.yield()
+            if let self, sidebar != newSidebar { sidebar = newSidebar }
+            try? await Task.sleep(for: Self.sidebarWindow)
+            guard let self else { return }
+            sidebarDelivery = nil
+            if sidebar != newSidebar { deliverSidebar() }
         }
     }
 
     private func move(_ change: () -> Bool) {
         guard change() else { return }
+        selectedFolder = nil
         activateCurrentPage()
     }
 
@@ -229,4 +294,17 @@ final class RootModel {
             page.releaseContent()
         }
     }
+}
+
+/// Fila que se puede elegir en la barra lateral. Un fijado y su playlist abren la misma página,
+/// pero son dos filas, y solo se marca la que se ha pulsado.
+enum SidebarItem: Hashable {
+    case section(Route)
+    case pin(id: String)
+    case folder(id: String)
+}
+
+private extension SidebarPlaylist {
+    /// Si es esa carpeta o la tiene dentro.
+    func contains(folder id: String) -> Bool { route == nil && (self.id == id || children.contains { $0.contains(folder: id) }) }
 }

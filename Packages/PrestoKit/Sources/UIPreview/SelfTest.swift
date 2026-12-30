@@ -55,6 +55,11 @@ enum SelfTest {
         await pause(2500)
         print("Memoria de la app en reposo, en Inicio: \(Int(MemoryProbe.footprintMB())) MB")
 
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "sidebar" {
+            await SidebarSelfTest.run(source: source, isActive: isActive)
+            await SidebarSelfTest.accessibility(source: source)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
             await PlayerSelfTest.run()
             await PlayerSelfTest.narrowWindows()
@@ -130,11 +135,11 @@ enum SelfTest {
         await pause(600)
         check("pulsar Inicio en la barra lateral reinicia (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · cache")
         check("y empieza arriba (\(pageOffset))", pageOffset < 1)
-        isActive ? click(x: 80, y: 292) : openSection(row: 7)
+        isActive ? click(x: 80, y: SidebarSelfTest.Row.y(8)) : openSection(row: 8)
         await pause(1200)
         check("pulsar Álbumes navega (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("library-albums") == true)
         await scrollBenchmark("rejilla de 800")
-        isActive ? click(x: 80, y: 324) : openSection(row: 8)
+        isActive ? click(x: 80, y: SidebarSelfTest.Row.y(9)) : openSection(row: 9)
         await pause(1500)
         check("pulsar Canciones navega (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("library-songs") == true)
         await scrollBenchmark("lista de 3000")
@@ -142,7 +147,7 @@ enum SelfTest {
         await pageChanges()
 
         // Segunda vuelta por las secciones: todo sale de la caché.
-        for row in [1, 7, 8, 1, 7, 8] {
+        for row in [1, 8, 9, 1, 8, 9] {
             openSection(row: row)
             await pause(500)
         }
@@ -151,6 +156,7 @@ enum SelfTest {
         for sample in Metrics.recent where sample.name == "page.paint" {
             print("  \(sample.detail.padding(toLength: 60, withPad: " ", startingAt: 0)) \(sample.milliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
         }
+        await SidebarSelfTest.run(source: source, isActive: isActive)
         await PlayerSelfTest.run()
         await PagesSelfTest.run(source: source)
         await SearchSelfTest.run(source: source)
@@ -159,7 +165,7 @@ enum SelfTest {
         // Navegar mucho no debe hacer crecer la memoria: si crece, alguna página no se libera.
         let before = MemoryProbe.footprintMB()
         for _ in 0..<20 {
-            for row in [1, 7, 8] {
+            for row in [1, 8, 9] {
                 openSection(row: row)
                 await pause(120)
             }
@@ -173,13 +179,14 @@ enum SelfTest {
         print("Tras vaciar carátulas: \(Int(MemoryProbe.footprintMB())) MB")
         await PlayerSelfTest.narrowWindows()
         await TextSizeSelfTest.run()
+        await SidebarSelfTest.accessibility(source: source)
         finish()
     }
 
     /// Banco de pruebas de la navegación: va y vuelve entre secciones y resume lo que tarda cada una
     /// en estar pintada y cuántas vistas ha habido que construir. `PRESTO_SELFTEST_ONLY=nav`.
     private static func navigationBenchmark() async {
-        let rows = [1, 7, 8]
+        let rows = [1, 8, 9]
         for row in rows {
             openSection(row: row)
             await pause(1500)
@@ -238,7 +245,7 @@ enum SelfTest {
         for step in 0..<20 {
             let previous = lastPaint?.id
             switch step % 4 {
-            case 0: openSection(row: 7)
+            case 0: openSection(row: 8)
             case 1: UIAutomation.open(.album(id: "\(step)", library: false))
             case 2: UIAutomation.goBack()
             default: openSection(row: 1)
@@ -442,8 +449,11 @@ enum SelfTest {
 
     /// Elige una fila de la barra lateral a través de su lista, sin ratón.
     static func openSection(row: Int) {
-        tables.first?.selectRowIndexes([row], byExtendingSelection: false)
+        sidebarTable?.selectRowIndexes([row], byExtendingSelection: false)
     }
+
+    /// La lista del sistema que hay debajo de la barra lateral.
+    static var sidebarTable: NSTableView? { tables.first }
 
     // MARK: Eventos. `y` se mide desde arriba.
 
@@ -468,7 +478,7 @@ enum SelfTest {
             for round in 0...4 {
                 if round > 0 {
                     for _ in 0..<20 {
-                        for row in [1, 7, 8] {
+                        for row in [1, 8, 9] {
                             openSection(row: row)
                             await pause(120)
                         }
@@ -488,7 +498,7 @@ enum SelfTest {
 
     static func hover(x: CGFloat, y: CGFloat) { mouse(.mouseMoved, x, y) }
 
-    private static func keyEvent(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags) -> NSEvent? {
+    static func keyEvent(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) -> NSEvent? {
         NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code

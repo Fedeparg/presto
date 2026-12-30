@@ -22,6 +22,9 @@ public enum UIAutomation {
     /// (pantalla bloqueada) una animación no avanza nunca.
     public static var disablesAnimations = false
 
+    /// En las pruebas, qué hacer en vez de abrir los Ajustes de la app.
+    public static var openSettings: (() -> Void)?
+
     /// Como pulsar una sección en la barra lateral.
     public static func select(section: Route) { root?.select(section: section) }
     /// Como pulsar una tarjeta.

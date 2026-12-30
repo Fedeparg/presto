@@ -106,10 +106,11 @@ enum ArtworkForecast {
 
     static func requests(for content: PageContent, layout: PageLayout, scale: CGFloat) -> [ArtworkRequest] {
         var requests: [ArtworkRequest] = []
-        func add(_ artwork: ArtworkSpec?, _ side: CGFloat) {
-            guard requests.count < limit, let request = ArtworkRequest(artwork, size: CGSize(width: side, height: side), scale: scale) else { return }
+        func add(_ artwork: ArtworkSpec?, _ size: CGSize) {
+            guard requests.count < limit, let request = ArtworkRequest(artwork, size: size, scale: scale) else { return }
             requests.append(request)
         }
+        func add(_ artwork: ArtworkSpec?, _ side: CGFloat) { add(artwork, CGSize(width: side, height: side)) }
         func add(_ shelves: [Shelf]) {
             // Lo que se ve de cada fila y una pantalla más hacia la derecha.
             for shelf in shelves where shelf.style == .cards {
@@ -118,7 +119,7 @@ enum ArtworkForecast {
         }
         switch content {
         case .shelves(_, let shelves): add(shelves)
-        case .grid(_, let cards): for card in cards.prefix(limit) { add(card.artwork, layout.cardSide) }
+        case .grid(_, let cards): for card in cards.prefix(limit) { add(card.artwork, card.shape.size(width: layout.cardSide)) }
         case .tracks(_, let tracks): for track in tracks.prefix(limit) { add(track.artwork, TrackColumns.artwork) }
         case .detail(_, let tracks, let more):
             for track in tracks.prefix(limit / 2) { add(track.artwork, TrackColumns.artwork) }
@@ -166,6 +167,9 @@ struct GridPage: View {
                         }
                     }
                     .padding(.horizontal, PageLayout.margin)
+                    if cards.isEmpty {
+                        ContentUnavailableView(L10n.emptyPage.text, systemImage: "music.note").frame(maxWidth: .infinity, minHeight: 300)
+                    }
                 }
             }
             // Con el teclado en una tarjeta, las flechas recorren la rejilla.
