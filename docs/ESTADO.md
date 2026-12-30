@@ -42,7 +42,7 @@ Los dos que no cumplen son tiempo de AppKit y SwiftUI construyendo la ventana y 
 
 ## Lo que la noche ha enseñado (para el artículo)
 
-1. **Probar contra la API de verdad encontró lo que 760 pruebas no veían.** Todas las letras salían «sin letra»: la ruta es de catálogo, pero Apple exige el token de usuario y sin él responde 404, igual que cuando no hay letra. Las pruebas con respuestas grabadas no miran cabeceras.
+1. **Probar contra la API de verdad encontró lo que 767 pruebas no veían.** Todas las letras salían «sin letra»: la ruta es de catálogo, pero Apple exige el token de usuario y sin él responde 404, igual que cuando no hay letra. Las pruebas con respuestas grabadas no miran cabeceras.
 2. **El motor ya sabía preparar canciones desde la fase 2 y nadie se lo pedía.** Conectarlo al ratón bajó «clic → suena» de 1,35 s a 0,10 s.
 3. **Medir antes de optimizar ahorró una reescritura.** El perfil dijo que ni las tarjetas, ni las carátulas, ni el código propio eran el problema de la navegación.
 4. **Un experimento que funciona también se puede descartar.** Las páginas vivas bajaban la navegación a menos de la mitad y se quedaron fuera por memoria.
@@ -65,7 +65,7 @@ Todas se deshacen con un cambio pequeño; el diario de cada fase dice cuál.
 1. Abrir la app y navegar: ¿se ve bien el cristal?, ¿se siente rápida? Repetir `Scripts/measure.sh` desbloqueado: puede que los tiempos sean otros.
 2. Reproducir un álbum entero con sonido: siguiente, anterior, aleatorio, cola, una emisora.
 3. Posar el ratón sobre una canción un segundo y pulsarla: debería sonar al instante.
-4. Abrir la letra de una canción con letra sincronizada: ¿va a tiempo? Y la pantalla completa: ¿tapa la barra lateral? (en las capturas no, pero la captura no es fiable ahí).
+4. Abrir la letra de una canción con letra sincronizada: ¿va a tiempo? Y la pantalla completa: ¿cubre toda la ventana? En las capturas la barra lateral queda encima, pero la captura la dibuja aparte y no es fiable ahí.
 5. ⌘F, escribir, flechas y Intro en la búsqueda.
 
 ## Incidencias
