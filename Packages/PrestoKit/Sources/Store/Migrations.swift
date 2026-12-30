@@ -40,6 +40,21 @@ enum Migrations {
 
         migrator.registerMigration("v2-library", migrate: LibrarySchema.create)
 
+        migrator.registerMigration("v3-library-editing") { db in
+            // La sincronización no trae las favoritas: aquí están solo las que se han marcado desde
+            // Presto. Los índices sirven para saber si algo del catálogo está en la biblioteca.
+            try db.execute(sql: """
+                CREATE TABLE libraryFavorite (
+                    kind TEXT NOT NULL,
+                    id TEXT NOT NULL,
+                    PRIMARY KEY (kind, id)
+                ) WITHOUT ROWID;
+                CREATE INDEX librarySongByCatalogID ON librarySong(catalogID);
+                CREATE INDEX libraryAlbumByCatalogID ON libraryAlbum(catalogID);
+                CREATE INDEX libraryPlaylistByCatalogID ON libraryPlaylist(catalogID);
+                """)
+        }
+
         return migrator
     }
 }

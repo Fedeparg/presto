@@ -12,9 +12,20 @@ extension LibraryStore {
     public func write<T: Sendable>(ifEpoch epoch: Int? = nil, _ body: @escaping @Sendable (LibraryTransaction) throws -> T) async throws -> T {
         let interval = Metrics.begin("library.write")
         defer { interval.end() }
-        return try await connection.writeAsync { db in
+        return try await connection.writeAsync { [edits] db in
             if let epoch, try Self.info(db).epoch != epoch { throw StoreError.libraryChangedOwner }
-            return try body(LibraryTransaction(db))
+            // Lo que se escribe va sobre lo que dijo el servidor, sin los cambios del usuario encima;
+            // después se vuelven a aplicar (ver `LibraryEditJournal`).
+            var journal = edits.journal.withLock { $0 }
+            guard !journal.entries.isEmpty else { return try body(LibraryTransaction(db)) }
+            // Lo confirmado hace tiempo se da por recogido: se queda como está y sale del diario.
+            let expired = Date().addingTimeInterval(-Self.confirmedEditLifetime)
+            journal.entries.removeAll { $0.confirmedAt.map { $0 < expired } ?? false }
+            try Self.unapply(journal, in: db)
+            let result = try body(LibraryTransaction(db))
+            try Self.reapply(&journal, in: db)
+            Self.keep(journal, in: edits, after: db)
+            return result
         }
     }
 
@@ -30,8 +41,9 @@ extension LibraryStore {
     /// - Parameter id: texto opaco; solo se guarda y se compara.
     @discardableResult
     public func useAccount(_ id: String) async throws -> Bool {
-        try await connection.writeAsync { db in
+        try await connection.writeAsync { [edits] db in
             guard try Self.info(db).accountID != id else { return false }
+            Self.keep(LibraryEditJournal(), in: edits, after: db)
             let hadData = try Self.clear(db)
             try db.execute(sql: "UPDATE libraryInfo SET accountID = ?", arguments: [id])
             return hadData
@@ -40,7 +52,8 @@ extension LibraryStore {
 
     /// Vacía la biblioteca y olvida la cuenta (al cerrar la sesión, por ejemplo).
     public func removeAll() async throws {
-        try await connection.writeAsync { db in
+        try await connection.writeAsync { [edits] db in
+            Self.keep(LibraryEditJournal(), in: edits, after: db)
             try Self.clear(db)
             try db.execute(sql: "UPDATE libraryInfo SET accountID = NULL")
         }
@@ -59,7 +72,7 @@ extension LibraryStore {
     private static func clear(_ db: Database) throws -> Bool {
         var removed = 0
         // Las pistas van antes que las canciones a las que apuntan.
-        for table in ["libraryPlaylistTrack", "libraryPlaylist", "libraryPlaylistFolder", "librarySong", "libraryAlbum", "libraryArtist", "libraryArtwork", "librarySync", "librarySyncPage"] {
+        for table in ["libraryPlaylistTrack", "libraryPlaylist", "libraryPlaylistFolder", "librarySong", "libraryAlbum", "libraryArtist", "libraryArtwork", "librarySync", "librarySyncPage", "libraryFavorite"] {
             try db.execute(sql: "DELETE FROM \(table)")
             removed += db.changesCount
         }
