@@ -7,7 +7,7 @@ struct DoubleTapTests {
     /// Qué toques, dados en estos segundos, completan un doble clic.
     private func doubles(_ seconds: Double...) -> [Bool] {
         var detector = DoubleTapDetector()
-        return seconds.map { detector.tap(at: $0, within: 0.5) }
+        return seconds.map { detector.tap(on: "A", at: $0, within: 0.5) }
     }
 
     @Test func dosToquesSeguidosSonUnDobleClic() {
@@ -21,6 +21,16 @@ struct DoubleTapTests {
 
     @Test func elTercerToqueNoRepiteElDobleClic() {
         #expect(doubles(0, 0.1, 0.2) == [false, true, false])
+    }
+
+    @Test func unClicEnOtraFilaCortaElDobleClic() {
+        var detector = DoubleTapDetector()
+        func taps(_ rows: String) -> [Bool] { rows.enumerated().map { detector.tap(on: $1, at: Double($0) * 0.1, within: 0.5) } }
+        #expect(taps("ABA") == [false, false, false])
+        detector = DoubleTapDetector()
+        #expect(taps("ABB") == [false, false, true])
+        detector = DoubleTapDetector()
+        #expect(taps("ABAA") == [false, false, false, true])
     }
 
     @Test func siElRelojRetrocedeNoCuenta() {

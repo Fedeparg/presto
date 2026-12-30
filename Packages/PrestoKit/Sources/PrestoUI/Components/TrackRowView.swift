@@ -115,7 +115,7 @@ struct TrackRowView: View {
                 .padding(.leading, 3)
         }
         .contentShape(Rectangle())
-        .onTap { page.selectedTrack = index } doubleTap: { root.play(track, in: page.route) }
+        .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.selectedTrack = index } doubleTap: { root.play(track, in: page.route) }
         .onHover { inside in
             isHovering = inside
             guard track.isPlayable else { return }
@@ -125,6 +125,13 @@ struct TrackRowView: View {
         .contextMenu { TrackMenu(track: track, route: page.route, root: root) }
         .padding(.horizontal, style.margin)
         .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected))
+    }
+
+    /// Dónde se pulsa. Con la canción: si la lista cambia entre los dos clics, el segundo es en otra.
+    private struct TrackTap: Hashable {
+        let page: ObjectIdentifier
+        let index: Int
+        let id: TrackRow.ID
     }
 
     private func secondary(_ isSelected: Bool) -> AnyShapeStyle {

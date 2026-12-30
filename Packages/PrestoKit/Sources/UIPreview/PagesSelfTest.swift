@@ -47,16 +47,19 @@ enum PagesSelfTest {
         var row = 0
         for (zone, x) in [("el título", 420.0), ("el hueco", 800.0), ("la duración", 1215.0)] {
             for gap in [60, 150, 300, 420] {
-                let before = source.played.count
-                await doubleClick(x: x, y: rowY(row % 3), gap: gap)
-                await SelfTest.pause(120)
-                SelfTest.check("doble clic a \(gap) ms sobre \(zone) reproduce una vez (\(source.played.count - before))", source.played.count == before + 1)
-                await SelfTest.pause(700)
+                var attempt = await attemptDoubleClick(x: x, row: row, gap: gap, source: source)
+                // Con la máquina cargada, el banco puede dar el segundo clic fuera de plazo: se repite.
+                for _ in 0..<4 where attempt.isLate {
+                    print("    a \(gap) ms sobre \(zone): entregado a \(attempt.elapsed) ms, fuera de plazo; no cuenta")
+                    attempt = await attemptDoubleClick(x: x, row: row, gap: gap, source: source)
+                }
+                SelfTest.check("doble clic a \(gap) ms (\(attempt.elapsed) reales) sobre \(zone) reproduce una vez (\(attempt.played))", attempt.played == 1 && !attempt.isLate)
                 row += 1
             }
         }
         await busyDoubleClick(source: source)
         await burst(source: source)
+        await alternateRows(source: source)
         let before = source.played.count
         SelfTest.click(x: 420, y: rowY(0))
         await SelfTest.pause(900)
@@ -82,6 +85,30 @@ enum PagesSelfTest {
 
     private static func block(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
+    /// Un doble clic y cuántas veces ha sonado algo con él.
+    private static func attemptDoubleClick(x: CGFloat, row: Int, gap: Int, source: PreviewSource) async -> (played: Int, elapsed: Int, isLate: Bool) {
+        let before = source.played.count
+        let elapsed = await doubleClick(x: x, y: rowY(row % 3), gap: gap)
+        await SelfTest.pause(120)
+        let played = source.played.count - before
+        await SelfTest.pause(600)
+        // Las pausas se alargan si la máquina está cargada: pasado el plazo del sistema ya no es un doble clic.
+        return (played, elapsed, elapsed > Int(NSEvent.doubleClickInterval * 1000))
+    }
+
+    /// Primera, segunda y primera otra vez, todo dentro del plazo: son tres clics, no un doble clic.
+    private static func alternateRows(source: PreviewSource) async {
+        let before = source.played.count, start = ContinuousClock.now
+        for row in [0, 1, 0] {
+            SelfTest.click(x: 420, y: rowY(row))
+            await SelfTest.pause(80)
+        }
+        let elapsed = Int((ContinuousClock.now - start) / .milliseconds(1))
+        await SelfTest.pause(200)
+        SelfTest.check("clic en A, en B y en A (\(elapsed) ms) no reproduce (\(source.played.count - before))", source.played.count == before)
+        await SelfTest.pause(600)
+    }
+
     /// `PRESTO_DOUBLE_CLICKS=400`: tantos dobles clics seguidos, para ver si se pierde alguno.
     private static func burst(source: PreviewSource) async {
         guard let count = Int(ProcessInfo.processInfo.environment["PRESTO_DOUBLE_CLICKS"] ?? "") else { return }
@@ -89,14 +116,8 @@ enum PagesSelfTest {
         var lost: [String] = [], late = 0
         for index in 0..<count {
             let gap = gaps[index % gaps.count], x = zones[index / gaps.count % zones.count]
-            let before = source.played.count, start = ContinuousClock.now
-            await doubleClick(x: x, y: rowY(index % 3), gap: gap)
-            // Las pausas se alargan si la máquina está cargada: pasado el plazo del sistema ya no es un doble clic.
-            let elapsed = Int((ContinuousClock.now - start) / .milliseconds(1))
-            await SelfTest.pause(120)
-            let played = source.played.count - before
-            if elapsed > Int(NSEvent.doubleClickInterval * 1000) { late += 1 } else if played != 1 { lost.append("\(gap) ms (\(elapsed) reales), x \(Int(x)): \(played)") }
-            await SelfTest.pause(550)
+            let attempt = await attemptDoubleClick(x: x, row: index, gap: gap, source: source)
+            if attempt.isLate { late += 1 } else if attempt.played != 1 { lost.append("\(gap) ms (\(attempt.elapsed) reales), x \(Int(x)): \(attempt.played)") }
         }
         SelfTest.check("ráfaga de \(count) dobles clics: se pierden \(lost.count) \(lost); \(late) llegaron fuera de plazo y no cuentan", lost.isEmpty)
     }
@@ -197,15 +218,19 @@ enum PagesSelfTest {
     /// Centro del botón de reproducir de un artista con foto.
     private static let artistPlay = CGPoint(x: 767, y: 352)
 
-    static func doubleClick(x: CGFloat, y: CGFloat, gap: Int) async {
+    /// Devuelve los milisegundos que han pasado de verdad entre los dos clics.
+    @discardableResult
+    static func doubleClick(x: CGFloat, y: CGFloat, gap: Int) async -> Int {
         SelfTest.mouse(.leftMouseDown, x, y)
         await SelfTest.pause(20)
         SelfTest.mouse(.leftMouseUp, x, y)
+        let first = ContinuousClock.now
         await SelfTest.pause(20)
         SelfTest.hover(x: x + 1, y: y)
         await SelfTest.pause(max(1, gap - 40))
         SelfTest.mouse(.leftMouseDown, x, y, count: 2)
         await SelfTest.pause(20)
         SelfTest.mouse(.leftMouseUp, x, y, count: 2)
+        return Int((ContinuousClock.now - first) / .milliseconds(1))
     }
 }
