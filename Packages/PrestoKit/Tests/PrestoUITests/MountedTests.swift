@@ -65,6 +65,8 @@ final class Mounted {
         var label: String { read("accessibilityLabel") as? String ?? "" }
         /// Lo que se dice del valor, si no es el propio valor.
         var value: String { (read("accessibilityValueDescription") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? read("accessibilityValue").map { "\($0)" } ?? "" }
+        /// En la pantalla.
+        var frame: CGRect { (object.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue ?? .zero }
         var isEnabled: Bool { (object.value(forKey: "accessibilityEnabled") as? NSNumber)?.boolValue == true }
         func perform(_ action: String) { _ = object.perform(NSSelectorFromString(action)) }
 
@@ -283,6 +285,37 @@ final class Mounted {
             #expect(await mounted.until { table.numberOfRows == 33 })
             try? await Task.sleep(for: .milliseconds(200))
             #expect(top() == 0, "\(top())")
+        }
+    }
+
+    /// Con la ventana en su tamaño mínimo y el texto al doble.
+    @MainActor struct TightLayoutTests {
+        private func player() -> PlayerBarModel {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(
+                id: "1", title: "Un título que no cabe de ninguna manera en una sola línea", artist: "Alguien con un nombre muy largo", album: "Otro nombre muy largo",
+                isPlaying: false, position: 60, duration: 200
+            ))
+            player.actions.next = {}
+            player.actions.clearUpcoming = {}
+            player.queue = PlaybackQueue(upcoming: [QueueEntry(id: "u", title: "Una", artist: "Alguien")], sourceTitle: "Un disco con un nombre que tampoco cabe")
+            return player
+        }
+
+        @Test(arguments: [1, 2], [CGSize(width: 760, height: 480), CGSize(width: 1326, height: 826)])
+        func fullScreenControlsStayWithinTheArtwork(scale: CGFloat, size: CGSize) async throws {
+            let player = player()
+            let root = RootModel(source: EmptySource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+            let mounted = Mounted(LyricsFullScreen(player: player, root: root).environment(\.textScale, scale).environment(root), size: size, isAccessible: true)
+            defer { mounted.close() }
+            let labels = [L10n.shuffle, .previous, .play, .next, .repeatMode].map(\.text)
+            func frames(_ labels: [String]) -> [CGRect] { labels.compactMap { label in mounted.accessible { $0.label == label }.first?.frame } }
+            #expect(await mounted.until { frames(labels).count == 5 && frames([L10n.playbackPosition.text]).first?.width ?? 0 > 0 })
+            // La línea de progreso mide lo que la carátula.
+            let column = try #require(frames([L10n.playbackPosition.text]).first).insetBy(dx: -1, dy: 0), buttons = frames(labels)
+            #expect(buttons.allSatisfy { $0.minX >= column.minX && $0.maxX <= column.maxX }, "\(buttons) en \(column)")
+            #expect(zip(buttons, buttons.dropFirst()).allSatisfy { $0.maxX <= $1.minX + 1 }, "sin pisarse")
+            let texts = mounted.accessible { $0.role == "AXStaticText" && $0.value.contains("nombre") || $0.value.contains("título") }.map(\.frame.height)
+            #expect(texts.count == 2 && texts.allSatisfy { $0 < 30 * scale }, "una línea cada uno: \(texts)")
         }
     }
 

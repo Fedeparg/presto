@@ -98,6 +98,8 @@ struct PlayerButton: View {
     var value = ""
     let action: PlayerBarActions.Action?
 
+    static let width: CGFloat = 30
+
     @State private var presses = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
@@ -115,7 +117,7 @@ struct PlayerButton: View {
                 .symbolEffect(.bounce, value: presses)
                 .font(.system(size: size, weight: .medium))
                 .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                .frame(width: 30, height: 34)
+                .frame(width: Self.width, height: 34)
                 .background {
                     // El color no puede ser la única señal de que está encendido.
                     if isOn, differentiateWithoutColor { RoundedRectangle(cornerRadius: 8).fill(.quaternary) }
@@ -141,12 +143,14 @@ struct TransportControls: View {
     let isLive: Bool
     let isShuffled: Bool
     let repeatMode: NowPlaying.RepeatMode
-    /// Repartidos a lo ancho, como en la pantalla completa.
-    var spread = false
+    var spacing: CGFloat = 4
+
+    /// Lo que ocupan los cinco botones, sin los huecos.
+    static let buttonsWidth = 5 * PlayerButton.width
 
     var body: some View {
         let _ = BodyCount.add("TransportControls")
-        HStack(spacing: spread ? 36 : 4) {
+        HStack(spacing: spacing) {
             PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(isShuffled), action: player.canToggleShuffle ? player.toggleShuffle : nil)
             PlayerButton(label: .previous, symbol: "backward.fill", size: 16, bounces: true, action: player.canGoPrevious ? player.previous : nil)
             PlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
