@@ -257,6 +257,8 @@ App real el 30-12-2026, **sin música**, ventana de 1326×826, una pasada por ca
 - En la interfaz de prueba, con 24 en marcha: 95 MB la app y 82 el decodificador. Con 44, 127 y 158. El decodificador varía
   mucho de una vez a otra: con 36 ha dado 126 y 234.
 - Al salir de la página, el decodificador baja a 4 MB a los 8 s (17 al salir de Inicio, aún soltando).
+- Desplazarse por una cuadrícula de 800 con todas las tarjetas con vídeo cuesta entre 0 y 1 ms más por paso que sin ninguna (mediana de
+  2,8-3,5 a 3,5-3,6 ms; el peor paso, de 13-16 a 17-18). Orientativo: interfaz de prueba, Mac cargado, dos o tres pasadas.
 - El procesador es orientativo. La cuenta no es solo de memoria: **15 vídeos ocupan un tercio de un núcleo**
   mientras se miran. En reposo, sin vídeos o con otra app delante, nada.
 

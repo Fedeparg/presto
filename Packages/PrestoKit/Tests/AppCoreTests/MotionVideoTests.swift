@@ -162,17 +162,19 @@ struct MotionVideoRepositoryTests {
             let server = StubServer { url, _ in isBroken.withLock { $0 } ? failure : Self.batch(url) }
             try store.state.set(testContext, for: .apiContext)
             let access = APIAccess(state: store.state) { makeClient(server, context: $0) }
-            let videos = MotionVideoRepository(access: access, cache: store.responses, retryDelay: .milliseconds(400))
+            // Con tiempo de sobra: lo que tarde la prueba no debe contar.
+            let videos = MotionVideoRepository(access: access, cache: store.responses, retryDelay: .seconds(600))
             let sources = [2, 4].map { MotionSource(kind: .album, id: "\($0)") }
             #expect(await ask(videos, sources) == ["2": nil, "4": nil])
             let asked = server.received.count
             for _ in 0..<3 { #expect(await ask(videos, sources) == ["2": nil, "4": nil]) }
             #expect(server.received.count == asked)
+            // Pasado el rato se vuelve a preguntar, y el fallo no se ha guardado como «no tiene».
+            let patient = MotionVideoRepository(access: access, cache: store.responses, retryDelay: .zero)
+            #expect(await ask(patient, sources) == ["2": nil, "4": nil])
             isBroken.withLock { $0 = false }
-            try await Task.sleep(for: .milliseconds(450))
-            #expect(await ask(videos, sources) == ["2": "albums-2.m3u8", "4": "albums-4.m3u8"])
-            // Un fallo no se guarda como «no tiene».
-            await videos.saving?.value
+            #expect(await ask(patient, sources) == ["2": "albums-2.m3u8", "4": "albums-4.m3u8"])
+            await patient.saving?.value
             try await store.responses.removeAll()
         }
     }
