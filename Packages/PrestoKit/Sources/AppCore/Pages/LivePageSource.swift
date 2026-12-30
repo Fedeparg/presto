@@ -14,6 +14,8 @@ public final class LivePageSource: PageSource {
     private var recency: [Route] = []
     /// Páginas que se conservan montadas en memoria para volver a ellas sin leer el disco.
     private let capacity: Int
+    /// Quien reproduce. Sin él, pulsar una canción no hace nada.
+    var player: PlayerCoordinator?
 
     init(access: APIAccess, cache: ResponseCache, capacity: Int = 24, recipes: @escaping (Route) -> any PageRecipe<PageContent> = Recipes.recipe(for:)) {
         self.access = access
@@ -59,8 +61,8 @@ public final class LivePageSource: PageSource {
     }
 
     public func play(_ track: TrackRow, in route: Route) {
-        // La reproducción llega en la fase 2.
-        Metrics.event("player.requested", route.name)
+        // La página pulsada está montada: su contenido sale de memoria, sin leer el disco.
+        player?.play(track, in: cachedState(for: route)?.content, routeName: route.name)
     }
 
     /// Número de páginas montadas en memoria.
