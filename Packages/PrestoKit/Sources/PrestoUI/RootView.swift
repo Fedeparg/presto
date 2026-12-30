@@ -7,7 +7,10 @@ import SwiftUI
 public struct RootView: View {
     @State private var root: RootModel
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(TextSize.key) private var textSize = TextSize.standard
     private let player: PlayerBarModel?
+
+    private var textScale: CGFloat { TextSize.scale(textSize) }
 
     /// - Parameters:
     ///   - source: de dónde salen los datos.
@@ -35,7 +38,7 @@ public struct RootView: View {
                     if let player {
                         SidePanel(player: player, root: root)
                             .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
-                            .inspectorColumnWidth(QueuePanel.width)
+                            .inspectorColumnWidth(root.panelWidth(textScale: textScale))
                     }
                 }
                 .toolbar { HistoryToolbar(root: root) }
@@ -45,6 +48,7 @@ public struct RootView: View {
         // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen
         // de ella un momento.
         .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [root] in root.windowWidth = $0 }
         // En la ventana y no en la columna de contenido, que cambia de ancho mientras se abre el
         // panel: la barra se movería debajo del ratón.
         .overlay {
@@ -59,6 +63,7 @@ public struct RootView: View {
             }
         }
         .modifier(LibraryDialogs(root: root))
+        .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)
         .background { WindowVisibilityReader { [root] in root.isWindowVisible = $0 } }
@@ -74,6 +79,8 @@ public struct RootView: View {
 private struct ContentArea: View {
     let root: RootModel
 
+    @Environment(\.textScale) private var textScale
+
     var body: some View {
         // El ancho hace falta antes de pintar la primera tarjeta, y así se conoce en la primera pasada.
         let entry = root.navigation.current
@@ -82,7 +89,7 @@ private struct ContentArea: View {
             let _ = page.viewportWidth = proxy.size.width
             PageView(page: page)
                 .id(entry.id)
-                .environment(\.pageLayout, PageLayout(width: proxy.size.width))
+                .environment(\.pageLayout, PageLayout(width: proxy.size.width, textScale: textScale))
                 // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
                 // ve entera en el primer fotograma y la anterior se suelta en ese momento.
                 .transition(.identity)
@@ -186,6 +193,8 @@ public struct PrestoCommands: Commands {
             Button((root?.isLyricsFullScreen == true ? L10n.closeFullScreen : .fullScreenLyrics).text) { root?.toggleLyricsFullScreen() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(root?.player?.summary.hasContent != true)
+            Divider()
+            TextSizeMenu()
             Divider()
             Button(L10n.debugPanel.text) { openWindow(id: DebugPanelScene.id) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])

@@ -20,6 +20,7 @@ final class RootModel {
     /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no
     /// con la posición: al abrir un panel en una ventana estrecha, el sistema la desliza un momento.
     var sidebarWidth: CGFloat = 0
+    var windowWidth: CGFloat = 0
     var sidebarVisibility = NavigationSplitViewVisibility.automatic
     @ObservationIgnored private var lyricsPaint: Metrics.Interval?
     /// Con la ventana tapada, minimizada o la pantalla bloqueada, nada avanza solo.
@@ -34,6 +35,7 @@ final class RootModel {
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
+    @ObservationIgnored private let textSizeKey = TextSizeKey()
     @ObservationIgnored private var queuePaint: Metrics.Interval?
     @ObservationIgnored private var queueUnload: Task<Void, Never>?
 
@@ -120,6 +122,14 @@ final class RootModel {
     /// Alguno de los dos paneles laterales. A pantalla completa la letra ya se ve, y el panel se retira.
     var isPanelVisible: Bool { isQueueVisible || (isLyricsVisible && !isLyricsFullScreen) }
 
+    /// La letra se ensancha con el texto, sin pasar del 40 % de lo que deja la barra lateral. La cola
+    /// mide siempre lo mismo.
+    func panelWidth(textScale: CGFloat) -> CGFloat {
+        let base = QueuePanel.width
+        guard isLyricsVisible, textScale > 1 else { return base }
+        return max(base, min(base * textScale, (windowWidth - sidebarWidth) * 0.4)).rounded()
+    }
+
     func closePanel() {
         if isQueueVisible { toggleQueue() }
         if isLyricsVisible, !isLyricsFullScreen { toggleLyrics() }
@@ -169,6 +179,7 @@ final class RootModel {
         guard active == nil else { return }
         UIAutomation.root = self
         keyGuard.start()
+        textSizeKey.start()
         activateCurrentPage()
     }
 
@@ -177,6 +188,7 @@ final class RootModel {
         isLyricsVisible = false
         isLyricsFullScreen = false
         keyGuard.stop()
+        textSizeKey.stop()
         active?.deactivate()
         active = nil
     }

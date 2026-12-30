@@ -7,6 +7,7 @@ struct ShelfView: View {
     var margin = PageLayout.margin
 
     @Environment(\.pageLayout) private var layout
+    @Environment(\.textScale) private var textScale
     @Environment(RootModel.self) private var root
     @FocusState private var focusedItem: String?
 
@@ -46,7 +47,13 @@ struct ShelfView: View {
     }
 
     private var spacing: CGFloat { shelf.style == .cards ? layout.cardSpacing : layout.largeCardSpacing }
-    private var rowHeight: CGFloat { shelf.style == .cards ? MediaCardView.height(side: layout.cardSide) : layout.largeCardHeight }
+    /// Se sabe sin medir ninguna tarjeta: la carátula más el texto, que es lo que crece al ampliarlo.
+    private var rowHeight: CGFloat {
+        switch shelf.style {
+        case .cards: layout.cardSide + (MediaCardView.height(side: 0) * textScale).rounded()
+        case .largeCards: layout.largeCardHeight
+        }
+    }
 
     @ViewBuilder private var header: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -54,7 +61,7 @@ struct ShelfView: View {
                 Button { root.open(route) } label: {
                     HStack(spacing: 5) {
                         title
-                        Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").prestoFont(.subheadline.bold()).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                 }
@@ -64,13 +71,13 @@ struct ShelfView: View {
                 title
             }
             if let subtitle = shelf.subtitle {
-                Text(verbatim: subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: subtitle).prestoFont(.callout).foregroundStyle(.secondary).prestoLineLimit(1)
             }
         }
     }
 
     private var title: some View {
-        Text(verbatim: shelf.title).font(.title3.weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+        Text(verbatim: shelf.title).prestoFont(.title3.weight(.semibold)).prestoLineLimit(1).accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -12,6 +12,13 @@ struct LyricsStyle: Equatable {
     static let panel = LyricsStyle(fontSize: 22, spacing: 22, margin: 18, anchor: 0.22)
     static let fullScreen = LyricsStyle(fontSize: 32, spacing: 34, margin: 24, anchor: 0.3)
 
+    func scaled(by scale: CGFloat) -> LyricsStyle {
+        var style = self
+        style.fontSize = (fontSize * scale).rounded()
+        style.spacing = (spacing * scale).rounded()
+        return style
+    }
+
     /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más.
     static func dimmed(_ contrast: ColorSchemeContrast) -> Double { contrast == .increased ? 0.65 : 0.32 }
 }
@@ -21,6 +28,8 @@ struct LyricsContent: View {
     let player: PlayerBarModel
     let root: RootModel
     let style: LyricsStyle
+
+    @Environment(\.textScale) private var textScale
 
     var body: some View {
         let _ = BodyCount.add("LyricsContent")
@@ -33,10 +42,10 @@ struct LyricsContent: View {
             case .unavailable: LyricsMessage(text: L10n.lyricsUnavailable.text)
             case .failed:
                 LyricsMessage(text: L10n.lyricsFailed.text) {
-                    Button(L10n.retry.text) { player.actions.showLyrics?() }
+                    Button { player.actions.showLyrics?() } label: { Text(verbatim: L10n.retry.text).prestoFont(.body) }
                 }
             case .ready(let lyrics):
-                LyricsScroller(player: player, root: root, lyrics: lyrics, style: style)
+                LyricsScroller(player: player, root: root, lyrics: lyrics, style: style.scaled(by: textScale))
                     // Otra canción empieza con su propio scroll.
                     .id(model.entryID)
                     .transition(Motion.fade)
@@ -87,7 +96,7 @@ private struct LyricsMessage<Actions: View>: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(verbatim: text).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(verbatim: text).prestoFont(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
             actions
         }
         .padding(20)
@@ -122,7 +131,7 @@ private struct LyricsScroller: View {
                         }
                         if !follower.lyrics.songwriters.isEmpty {
                             Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and))))
-                                .font(.callout)
+                                .prestoFont(.callout)
                                 .foregroundStyle(.secondary)
                         }
                     }

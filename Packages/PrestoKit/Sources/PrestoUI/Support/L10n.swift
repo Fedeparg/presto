@@ -89,6 +89,11 @@ enum L10n: String, CaseIterable {
     case debugSample = "debug.sample"
 
     case reload = "menu.reload"
+    case increaseTextSize = "menu.increaseTextSize"
+    case decreaseTextSize = "menu.decreaseTextSize"
+    case actualTextSize = "menu.actualTextSize"
+    /// Lleva el tamaño, en tanto por ciento.
+    case textSizeAnnouncement = "accessibility.textSize"
     case seekForward = "menu.seekForward"
     case seekBackward = "menu.seekBackward"
     case goToLine = "accessibility.goToLine"

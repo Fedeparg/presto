@@ -59,11 +59,10 @@ struct MenuCommandTests {
     }
 }
 
-/// Lo que oiría alguien con VoiceOver, con la vista de verdad montada fuera de la pantalla.
+/// Lo que oiría alguien con VoiceOver, con la vista de verdad montada fuera de la pantalla. De una en
+/// una: todas escuchan en el mismo sitio.
 @MainActor
 @Suite(.serialized) struct AnnouncementTests {
-    private final class Heard { var texts: [String] = [] }
-
     private final class Source: PageSource, SearchSource {
         func cachedState(for route: Route) -> PageState? { PageState(content: .shelves(title: "Buscar", [])) }
         func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
@@ -78,26 +77,6 @@ struct MenuCommandTests {
         func results(for text: String) -> Route? { nil }
     }
 
-    /// Monta la vista en una ventana que no se enseña y deja que se actualice tras cada paso.
-    private func listen(to view: some View, _ steps: [() -> Void]) async -> [String] {
-        let heard = Heard(), original = Announcer.post
-        Announcer.post = { heard.texts.append($0) }
-        defer { Announcer.post = original }
-        _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: view)
-        for step in [{}] + steps {
-            step()
-            for _ in 0..<5 {
-                window.contentView?.layoutSubtreeIfNeeded()
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-        }
-        window.contentView = nil
-        return heard.texts
-    }
-
     @Test func searchSaysWhatIsSelectedAndWhenThereIsNothing() async {
         let source = Source()
         let root = RootModel(source: source, initialRoute: .search, search: source, isDebugPanelVisible: false)
@@ -109,4 +88,36 @@ struct MenuCommandTests {
         ])
         #expect(texts == ["Lagartija, Nadie", L10n.searchNoResults.text("zzz")])
     }
+
+    @Test func changingItIsAnnounced() async throws {
+        let name = "presto.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let texts = await listen(to: Text(verbatim: "a").modifier(TextSizing(store: defaults)), [{ defaults.set(150, forKey: TextSize.key) }])
+        #expect(texts == [TextSizing.announcement(150)])
+        #expect(texts.first?.contains("150") == true)
+    }
+}
+
+private final class Heard { var texts: [String] = [] }
+
+/// Monta la vista en una ventana que no se enseña y deja que se actualice tras cada paso.
+@MainActor
+private func listen(to view: some View, _ steps: [() -> Void]) async -> [String] {
+    let heard = Heard(), original = Announcer.post
+    Announcer.post = { heard.texts.append($0) }
+    defer { Announcer.post = original }
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: view)
+    for step in [{}] + steps {
+        step()
+        for _ in 0..<5 {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+    window.contentView = nil
+    return heard.texts
 }

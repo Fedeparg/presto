@@ -157,12 +157,12 @@ struct LibraryDialogs: ViewModifier {
                         // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
                         Button { editing.dismissNotice() } label: {
                             Text(verbatim: notice.message)
-                                .font(.callout)
+                                .prestoFont(.callout)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 9)
-                                .background(.regularMaterial, in: .capsule)
-                                .overlay { Capsule().strokeBorder(.separator, lineWidth: 0.5) }
-                                .contentShape(.capsule)
+                                .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                                .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
+                                .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .padding(12)

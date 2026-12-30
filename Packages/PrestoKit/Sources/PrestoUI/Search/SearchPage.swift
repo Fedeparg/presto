@@ -77,6 +77,7 @@ private struct SearchAnnouncements: ViewModifier {
 private struct SearchField: View {
     let search: SearchModel
     var isFocused: FocusState<Bool>.Binding
+    @TextScaled private var height = 32
 
     var body: some View {
         HStack(spacing: 7) {
@@ -104,9 +105,9 @@ private struct SearchField: View {
                 .accessibilityLabel(L10n.searchClear.text)
             }
         }
-        .font(.title3)
+        .prestoFont(.title3)
         .padding(.horizontal, 12)
-        .frame(height: 32)
+        .frame(height: height)
         .background(.quaternary.opacity(0.7), in: .capsule)
         .overlay { Capsule().strokeBorder(isFocused.wrappedValue ? AnyShapeStyle(Color.accentColor.opacity(0.7)) : AnyShapeStyle(.separator), lineWidth: isFocused.wrappedValue ? 2 : 0.5) }
     }
@@ -122,6 +123,10 @@ private struct SearchField: View {
 /// Dos columnas, para que las sugerencias, que llegan después, no muevan lo de la biblioteca.
 private struct SearchTypingView: View {
     let search: SearchModel
+
+    @Environment(\.pageLayout) private var layout
+    @Environment(\.textScale) private var textScale
+    @TextScaled private var suggestionsWidth = 300
 
     var body: some View {
         ZStack {
@@ -140,16 +145,19 @@ private struct SearchTypingView: View {
         // Posición del primer elemento de cada bloque en el orden de las flechas.
         var starts: [Int] = [suggestions.count + songs.count]
         for group in groups { starts.append(starts[starts.count - 1] + group.cards.count) }
+        // Con el texto ampliado en una ventana estrecha no caben las dos: una debajo de otra.
+        let isStacked = layout.width < 540 * textScale
+        let arrangement = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(alignment: .top, spacing: 30))
         return ScrollViewReader { reader in
             ScrollView(.vertical) {
-                HStack(alignment: .top, spacing: 30) {
+                arrangement {
                     VStack(alignment: .leading, spacing: 2) {
                         if !search.library.isEmpty || !suggestions.isEmpty || search.suggestionsFailed {
                             SearchSectionTitle(title: L10n.searchSuggestions.text)
                         }
                         if search.suggestionsFailed {
                             Label { Text(verbatim: L10n.searchSuggestionsFailed.text) } icon: { Image(systemName: "wifi.exclamationmark") }
-                                .font(.callout)
+                                .prestoFont(.callout)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 8)
                                 .padding(.top, 6)
@@ -158,7 +166,8 @@ private struct SearchTypingView: View {
                             row(.suggestion(suggestion), index: index, selection: selection)
                         }
                     }
-                    .frame(width: 300, alignment: .leading)
+                    .frame(width: isStacked ? nil : suggestionsWidth, alignment: .leading)
+                    .frame(maxWidth: isStacked ? .infinity : nil, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         if !search.library.isEmpty {
                             SearchSectionTitle(title: L10n.searchInLibrary.text)
@@ -196,6 +205,10 @@ private struct SearchRow: View {
     let isSelected: Bool
     let action: () -> Void
 
+    @Environment(\.textScale) private var textScale
+    @TextScaled private var termHeight = 28
+    @TextScaled private var height = 42
+
     var body: some View {
         HStack(spacing: 10) {
             leading
@@ -205,16 +218,17 @@ private struct SearchRow: View {
                     if isExplicit { ExplicitBadge() }
                 }
                 if let subtitle {
-                    Text(verbatim: subtitle).font(.subheadline).foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                    Text(verbatim: subtitle).prestoFont(.subheadline).foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
                 }
             }
             Spacer(minLength: 0)
         }
-        .font(.body)
-        .lineLimit(1)
+        .prestoFont(.body)
+        .prestoLineLimit(1)
         .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
         .padding(.horizontal, 8)
-        .frame(height: height)
+        .padding(.vertical, textScale == 1 ? 0 : 4)
+        .frame(minHeight: isTerm ? termHeight : height)
         .background {
             if isSelected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor) }
         }
@@ -227,7 +241,6 @@ private struct SearchRow: View {
     }
 
     private var isTerm: Bool { if case .suggestion(.term) = item { true } else { false } }
-    private var height: CGFloat { isTerm ? 28 : 42 }
 
     private var card: MediaCard? { item.card }
 
@@ -246,7 +259,7 @@ private struct SearchRow: View {
 
     @ViewBuilder private var leading: some View {
         if isTerm {
-            Image(systemName: "magnifyingglass").font(.subheadline).frame(width: 34).opacity(0.6).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").prestoFont(.subheadline).frame(width: 34).opacity(0.6).accessibilityHidden(true)
         } else if case .librarySong(let track) = item {
             ArtworkView(track.artwork, side: TrackColumns.artwork, cornerRadius: 4).id(track.artwork)
         } else {
@@ -260,7 +273,7 @@ struct SearchSectionTitle: View {
 
     var body: some View {
         Text(verbatim: title)
-            .font(.title3.weight(.semibold))
+            .prestoFont(.title3.weight(.semibold))
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
             .accessibilityAddTraits(.isHeader)
@@ -272,7 +285,7 @@ private struct SearchGroupTitle: View {
 
     var body: some View {
         Text(verbatim: title)
-            .font(.subheadline.weight(.semibold))
+            .prestoFont(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .padding(.top, 8)
@@ -285,9 +298,9 @@ struct NoResultsView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label { Text(verbatim: L10n.searchNoResults.text(text)) } icon: { Image(systemName: "magnifyingglass") }
+            Label { Text(verbatim: L10n.searchNoResults.text(text)).prestoFont(.unavailable) } icon: { Image(systemName: "magnifyingglass") }
         } description: {
-            Text(verbatim: L10n.searchNoResultsHint.text)
+            Text(verbatim: L10n.searchNoResultsHint.text).prestoFont(.unavailable)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -25,20 +25,25 @@ struct PageLayout: Hashable, Sendable {
     let gridSpacing: CGFloat
     let largeCardWidth: CGFloat
     let largeCardSpacing: CGFloat
+    /// Caben las columnas de artista y álbum, y la carátula grande.
     let isWide: Bool
 
     var largeCardHeight: CGFloat { (largeCardWidth * 4 / 3).rounded() }
 
-    init(width: CGFloat) {
+    /// Con el texto ampliado hay menos tarjetas y más anchas, y las columnas de texto se juntan antes.
+    init(width: CGFloat, textScale: CGFloat = 1) {
         self.width = width
         let available = max(300, width - Self.margin - Self.peek)
-        let count = max(2, Int(((available + 20) / (Self.targetSide + 20)).rounded()))
+        func cards(_ side: CGFloat) -> Int { max(2, Int(((available + 20) / (side + 20)).rounded())) }
+        // Las grandes llevan el texto encima y ya les sobra sitio.
+        let regularCount = cards(Self.targetSide)
+        let count = cards(Self.targetSide * (1 + (textScale - 1) / 4))
         (cardSide, cardSpacing) = Self.fit(count: count, in: available)
         columns = count
         let gridWidth = max(300, width - 2 * Self.margin)
         gridSpacing = ((gridWidth - CGFloat(count) * cardSide) / CGFloat(count - 1)).rounded(.down)
-        (largeCardWidth, largeCardSpacing) = Self.fit(count: max(2, count - 1), in: available)
-        isWide = width >= 700
+        (largeCardWidth, largeCardSpacing) = Self.fit(count: max(2, regularCount - 1), in: available)
+        isWide = width >= 700 * textScale
     }
 
     private static func fit(count: Int, in available: CGFloat) -> (side: CGFloat, spacing: CGFloat) {

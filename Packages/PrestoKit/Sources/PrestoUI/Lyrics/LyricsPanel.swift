@@ -22,7 +22,7 @@ struct LyricsPanel: View {
 
     var body: some View {
         LyricsContent(player: player, root: root, style: .panel)
-            .frame(width: Self.width)
+            .frame(maxWidth: .infinity)
             .overlay(alignment: .bottomTrailing) {
                 Button { root.toggleLyricsFullScreen() } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")

@@ -98,6 +98,10 @@
 "lyrics.closeFullScreen" = "Cerrar la letra a pantalla completa";
 
 "menu.reload" = "Recargar la página";
+"menu.increaseTextSize" = "Aumentar tamaño del texto";
+"menu.decreaseTextSize" = "Reducir tamaño del texto";
+"menu.actualTextSize" = "Tamaño real";
+"accessibility.textSize" = "Tamaño del texto: %@";
 "menu.seekForward" = "Avanzar 10 segundos";
 "menu.seekBackward" = "Retroceder 10 segundos";
 "accessibility.goToLine" = "Reproduce desde esta línea";

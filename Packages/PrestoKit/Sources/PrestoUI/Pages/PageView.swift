@@ -221,7 +221,7 @@ struct PlaceholderPage: View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitle(title: title)
             ContentUnavailableView {
-                Label { Text(verbatim: message).font(.title3) } icon: { Image(systemName: "hammer") }
+                Label { Text(verbatim: message).prestoFont(.title3) } icon: { Image(systemName: "hammer") }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -234,11 +234,12 @@ struct PageErrorView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label { Text(verbatim: L10n.loadFailed.text) } icon: { Image(systemName: "wifi.exclamationmark") }
+            Label { Text(verbatim: L10n.loadFailed.text).prestoFont(.unavailable) } icon: { Image(systemName: "wifi.exclamationmark") }
         } description: {
-            Text(verbatim: message)
+            Text(verbatim: message).prestoFont(.unavailable)
         } actions: {
-            Button(L10n.retry.text, action: retry)
+            // La letra va en el texto: a la de un botón del sistema no le llega la de fuera.
+            Button(action: retry) { Text(verbatim: L10n.retry.text).prestoFont(.body) }
         }
     }
 }
@@ -247,7 +248,7 @@ struct PageErrorView: View {
 private struct StaleNotice: View {
     var body: some View {
         Label { Text(verbatim: L10n.showingSaved.text) } icon: { Image(systemName: "wifi.exclamationmark") }
-            .font(.subheadline)
+            .prestoFont(.subheadline)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)

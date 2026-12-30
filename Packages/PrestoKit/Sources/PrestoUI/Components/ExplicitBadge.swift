@@ -6,7 +6,7 @@ struct ExplicitBadge: View {
 
     var body: some View {
         Image(systemName: "e.square.fill")
-            .font(.system(size: size))
+            .prestoFont(.system(size: size))
             .foregroundStyle(.secondary)
             .accessibilityLabel(L10n.explicit.text)
     }

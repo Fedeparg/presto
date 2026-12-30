@@ -60,6 +60,10 @@ enum SelfTest {
             await PlayerSelfTest.narrowWindows()
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
+            await TextSizeSelfTest.run()
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
             await SearchSelfTest.run(source: source)
             finish()
@@ -163,6 +167,7 @@ enum SelfTest {
         await pause(300)
         print("Tras vaciar carátulas: \(Int(MemoryProbe.footprintMB())) MB")
         await PlayerSelfTest.narrowWindows()
+        await TextSizeSelfTest.run()
         finish()
     }
 
