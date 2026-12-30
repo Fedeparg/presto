@@ -2,25 +2,7 @@ import Foundation
 import MusicAPI
 import PrestoUI
 
-/// Lo que se ofrece mientras se escribe en el buscador.
-public enum SearchSuggestion: Hashable, Sendable {
-    /// Texto que buscar (`search`) y cómo enseñarlo (`display`).
-    case term(search: String, display: String)
-    /// Álbum, artista, canción o playlist al que ir directamente. Una canción no tiene `route`, sino `playable`.
-    case item(MediaCard)
-}
-
-/// Datos del buscador. Las categorías que se ven antes de escribir son la página `Route.search`, y
-/// los resultados, la página que da `results(for:)`: las dos salen de `PageSource` como cualquier otra.
-@MainActor
-public protocol SearchSource: AnyObject {
-    /// Sugerencias para lo que hay escrito. Se puede llamar con cada pulsación: cada llamada cancela
-    /// la anterior, que termina con `CancellationError`. Sin texto devuelve una lista vacía y no pide nada.
-    func suggestions(for text: String) async throws -> [SearchSuggestion]
-    /// Página con los resultados de buscar ese texto, o `nil` si está vacío.
-    func results(for text: String) -> Route?
-}
-
+/// El buscador de verdad: la biblioteca local al momento y el catálogo por la API.
 @MainActor
 public final class LiveSearchSource: SearchSource {
     private struct Key: Hashable { let context: APIContext; let term: String }
@@ -29,13 +11,24 @@ public final class LiveSearchSource: SearchSource {
     /// Pausa antes de pedir, para no lanzar una petición por letra a quien escribe rápido.
     private let delay: Duration
     private var current: Task<[SearchSuggestion], any Error>?
+    /// Busca en la biblioteca local.
+    private let library: @MainActor (String, Int) -> LibrarySearchContent
     /// Sugerencias ya recibidas: al borrar letras salen al instante.
     private var known: [Key: [SearchSuggestion]] = [:]
     private static let maximumKnown = 100
 
-    init(access: APIAccess, delay: Duration = .milliseconds(80)) {
+    init(access: APIAccess, delay: Duration = .milliseconds(80), library: @escaping @MainActor (String, Int) -> LibrarySearchContent = { _, _ in LibrarySearchContent() }) {
+        self.library = library
         self.access = access
         self.delay = delay
+    }
+
+    public func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent {
+        let term = Self.normalized(text)
+        guard !term.isEmpty else { return LibrarySearchContent() }
+        var found = library(term, limitPerKind)
+        if !found.songs.isEmpty { found.songsRoute = LibraryPage.searchRoute(term: term) }
+        return found
     }
 
     public func suggestions(for text: String) async throws -> [SearchSuggestion] {

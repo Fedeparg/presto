@@ -74,21 +74,13 @@ enum LibraryMapper {
     }
 }
 
-/// Resultados de buscar en la biblioteca, listos para pintar.
-public struct LibrarySearchContent: Sendable, Hashable {
-    public var songs: [TrackRow] = []
-    public var albums: [MediaCard] = []
-    public var artists: [MediaCard] = []
-    public var playlists: [MediaCard] = []
-
-    public var isEmpty: Bool { songs.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty }
-
+extension LibrarySearchContent {
     init(_ results: LibrarySearchResults) {
-        songs = results.songs.map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) }
-        albums = results.albums.map(LibraryMapper.card)
-        artists = results.artists.map(LibraryMapper.card)
-        playlists = results.playlists.map(LibraryMapper.card)
+        self.init(
+            songs: results.songs.map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) },
+            albums: results.albums.map(LibraryMapper.card),
+            artists: results.artists.map(LibraryMapper.card),
+            playlists: results.playlists.map(LibraryMapper.card)
+        )
     }
-
-    init() {}
 }

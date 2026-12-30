@@ -361,3 +361,19 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("dos")))
     }
 }
+
+@MainActor
+@Suite struct LibrarySearchPageTests {
+    @Test func theFoundSongsAreAPageThatPlaysAndAsksNothing() async throws {
+        let fixture = try await Fixture().synced()
+        let route = LibraryPage.searchRoute(term: "artista 3")
+        guard case .tracks(let title, let rows) = fixture.pages.cachedState(for: route)?.content else { Issue.record("Falta la lista"); return }
+        #expect(title == "artista 3")
+        // Las mismas que encuentra el buscador, pero sin su tope.
+        let found = fixture.pages.searchLibrary("artista 3", limitPerKind: 500).songs
+        #expect(rows == found && rows.count > 5)
+        let queue = PlayableMapper.queue(startingAt: rows[2], in: fixture.pages.cachedState(for: route)?.content)
+        #expect(queue.start == 2 && queue.tracks.count == rows.filter(\.isPlayable).count)
+        #expect(fixture.music.requestCount == 0)
+    }
+}
