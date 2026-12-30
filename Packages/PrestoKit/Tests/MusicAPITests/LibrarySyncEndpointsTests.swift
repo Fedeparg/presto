@@ -3,9 +3,10 @@ import Testing
 @testable import MusicAPI
 
 @Suite struct LibrarySyncEndpointsTests {
+    private func text(_ request: APIRequest<some Decodable & Sendable>) -> String? { request.cacheKey.removingPercentEncoding }
+
     /// Los mismos parámetros con los que se midió la API.
     @Test func requests() {
-        func text(_ request: APIRequest<some Decodable & Sendable>) -> String? { request.cacheKey.removingPercentEncoding }
         #expect(text(.librarySyncAlbums(offset: 200)) == "/v1/me/library/albums?fields[albums]=artwork,contentRating,editorialNotes,releaseDate&include=catalog&limit=100&offset=200&sort=-dateAdded")
         #expect(text(.librarySyncSongs()) == "/v1/me/library/songs?fields[library-albums]=name&fields[library-artists]=name&include=albums,artists&limit=100&sort=-dateAdded")
         #expect(text(.librarySyncArtists(limit: 1)) == "/v1/me/library/artists?fields[artists]=artwork&include=catalog&limit=1&omit[resource:artists]=relationships&sort=name")
@@ -17,6 +18,15 @@ import Testing
         #expect(APIRequest.librarySyncSongs().requiresUserToken)
         #expect(text(.libraryArtist(id: "r.1")) == "/v1/me/library/artists/r.1?include=albums")
         #expect(APIRequest.personalStationHint.requiresUserToken)
+    }
+
+    /// Lo que pide la barra lateral y sus páginas. Sin `include` no llega el álbum de una canción fijada,
+    /// que entonces desaparece, ni la carátula apaisada de un videoclip, ni quién firma una mezcla.
+    @Test func theSidebarAsksForEverythingItShows() {
+        #expect(text(.libraryPins) == "/v1/me/library/pins?fields[artists]=artwork&include[library-artists]=catalog&include[library-music-videos]=albums&include[library-songs]=albums&limit=25")
+        #expect(text(.socialProfile) == "/v1/me/social/profile?fields[personal-social-profiles]=artwork,name")
+        #expect(text(.libraryMusicVideos(limit: 100)) == "/v1/me/library/music-videos?fields[music-videos]=artwork&include=catalog&limit=100")
+        #expect(text(.libraryMadeForYou(limit: 100)) == "/v1/me/library/playlists?fields[library-playlists]=artwork,name,playParams&fields[playlists]=curatorName&filter[featured]=made-for-you&include=catalog&limit=100&omit[resource]=autos&sort=type")
     }
 
     /// Una playlist sin marcas llega sin atributos.
