@@ -317,7 +317,9 @@ enum PlayerSelfTest {
         print("  elementos de accesibilidad: \(bar.count)")
         let song = bar.first { $0.label.hasPrefix((now?.title ?? "-") + ", ") && $0.role != "AXButton" }
         SelfTest.check("VoiceOver: la canción de la cápsula es un texto (\(song?.role ?? "no está"): \(song?.label ?? "-"))", song?.role == "AXStaticText")
-        let more = bar.filter { ["More", "Más"].contains($0.label) }
+        // Dentro de la cápsula: la fila que haya debajo del ratón también enseña el suyo.
+        let capsule = bar.first { $0.role == "AXGroup" && ["Controls", "Controles"].contains($0.label) }
+        let more = (capsule.map { elements(in: $0.element) } ?? []).filter { ["More", "Más"].contains($0.label) }
         var isEnabled: CFTypeRef?
         if let first = more.first { AXUIElementCopyAttributeValue(first.element, kAXEnabledAttribute as CFString, &isEnabled) }
         SelfTest.check("VoiceOver: el «…» de la cápsula es un menú y está activo (\(more.map(\.role)))", more.count == 1 && ["AXMenuButton", "AXPopUpButton"].contains(more[0].role) && isEnabled as? Bool == true)
