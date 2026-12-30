@@ -8,6 +8,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 1. Esqueleto | `fase-1-esqueleto` | [fase-1-esqueleto.md](fase-1-esqueleto.md) |
 | 2. Reproductor | `fase-2-reproductor` | [fase-2-reproductor.md](fase-2-reproductor.md) |
 | 3. Biblioteca local | `fase-3-biblioteca` | [fase-3-biblioteca.md](fase-3-biblioteca.md) |
+| 4. Catálogo | `fase-4-catalogo` | [fase-4-catalogo.md](fase-4-catalogo.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
 
