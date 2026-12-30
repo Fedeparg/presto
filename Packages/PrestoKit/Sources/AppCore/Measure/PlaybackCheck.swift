@@ -18,6 +18,10 @@ enum PlaybackCheck {
             var ms: Double
         }
 
+        /// Con `PRESTO_PLAYBACK_PREPARE=<ms con el ratón encima>`: lo que tarda en estar lista la canción.
+        var prepareMs: Double?
+        /// Mayor rato seguido con el hilo principal ocupado mientras se preparaba.
+        var prepareStallMs: Double?
         /// Del clic a que la barra enseña la canción (respuesta visual).
         var clickToBarMs: Double?
         /// Del clic a que el motor confirma que suena.
@@ -62,8 +66,23 @@ enum PlaybackCheck {
         try? await Task.sleep(for: .seconds(1))
         report.memoryBefore = memory()
 
-        // Una sola canción en la cola: al terminar la prueba no puede sonar otra.
         let clock = ContinuousClock()
+        if let hoverMs = ProcessInfo.processInfo.environment["PRESTO_PLAYBACK_PREPARE"].flatMap(Int.init), hoverMs > 0 {
+            // Como dejar el ratón sobre la fila ese rato antes de pulsarla.
+            let hover = clock.now
+            environment.player.prepare(row)
+            var last = clock.now, stall = Duration.zero
+            while clock.now - hover < .milliseconds(hoverMs) {
+                try? await Task.sleep(for: .milliseconds(2))
+                stall = max(stall, clock.now - last)
+                last = clock.now
+            }
+            report.prepareStallMs = ms(stall)
+            report.prepareMs = Metrics.recent.last { $0.name == "player.prepare" }?.milliseconds
+            if report.prepareMs == nil { report.notes.append("Se pulsó a los \(hoverMs) ms, antes de que la canción estuviera preparada.") }
+        }
+
+        // Una sola canción en la cola: al terminar la prueba no puede sonar otra.
         let click = clock.now
         environment.player.play(row, in: .tracks(title: "", [row]), routeName: "playback-check")
         if await wait(.seconds(2), until: { bar.nowPlaying != nil }) { report.clickToBarMs = ms(clock.now - click) }

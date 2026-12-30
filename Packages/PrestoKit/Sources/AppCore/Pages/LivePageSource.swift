@@ -59,6 +59,10 @@ public final class LivePageSource: PageSource {
         player?.play(track, in: cachedState(for: route)?.content, routeName: route.name)
     }
 
+    public func prepare(_ track: TrackRow, in route: Route) { player?.prepare(track) }
+
+    public func cancelPreparation(of track: TrackRow) { player?.cancelPreparation(of: track) }
+
     public func playAll(in route: Route, shuffled: Bool) {
         cardTask?.cancel()
         player?.playAll(in: cachedState(for: route)?.content, shuffled: shuffled, routeName: route.name)

@@ -16,12 +16,18 @@ fi
 
 APP=$(Scripts/build.sh Release | tail -1)
 OUT=$(mktemp -d)/playback.json
-open -n -W "$APP" --env PRESTO_PLAYBACK_CHECK="$OUT"
+# Con --prepared [ms], la canción se prepara antes de pulsarla, como con el ratón encima ese
+# rato (3000 ms si no se dice). Con pocos milisegundos se pulsa a media preparación.
+HOVER=0
+[[ "${1:-}" == "--prepared" ]] && HOVER=${2:-3000}
+open -n -W "$APP" --env PRESTO_PLAYBACK_CHECK="$OUT" --env PRESTO_PLAYBACK_PREPARE="$HOVER"
 [[ -f "$OUT" ]] || { echo "La prueba no ha dejado resultado" >&2; exit 1; }
 python3 - "$OUT" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))
 def ms(v): return "sin dato" if v is None else f"{v:.0f} ms"
+if r.get("prepareMs") is not None or r.get("prepareStallMs") is not None:
+    print(f"Preparar con el ratón encima:      {ms(r.get('prepareMs'))} (hilo principal ocupado como mucho {ms(r.get('prepareStallMs'))})")
 print(f"Clic → la barra enseña la canción: {ms(r.get('clickToBarMs'))}")
 print(f"Clic → suena:                      {ms(r.get('clickToPlayingMs'))}")
 print(f"Pausa (lo que ocupa la orden):     {ms(r.get('pauseMs'))}")

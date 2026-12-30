@@ -514,3 +514,91 @@ struct PlayerCoordinatorTests {
         #expect(bar.nowPlaying?.title == "Radio de prueba")
     }
 }
+
+/// Preparar una canción con el ratón encima.
+@MainActor
+@Suite("Coordinador: preparar por adelantado")
+struct PlayerCoordinatorPreparationTests {
+    let backend = FakeBackend()
+    let store = LocalStore.inMemory()
+    let box = PlayerCoordinatorTests.Box()
+    let coordinator: PlayerCoordinator
+
+    init() {
+        coordinator = PlayerCoordinatorTests.makeCoordinator(backend: backend, store: store, box: box)
+    }
+
+    private func rows(_ ids: String) -> [TrackRow] {
+        ids.map { TrackRow(id: String($0), title: String($0), artist: "Artista", album: "Álbum", durationMs: 200_000) }
+    }
+
+    private func settle(_ ms: Int = 500) async {
+        await box.engine?.waitForPendingOrder()
+        try? await Task.sleep(for: .milliseconds(ms))
+    }
+
+    @Test func elRatonEncimaPreparaSinCambiarLaBarraNiLaCola() async {
+        coordinator.prepare(rows("X")[0])
+        await settle()
+        #expect(backend.log == ["cola X", "preparar"])
+        #expect(coordinator.bar.nowPlaying == nil)
+        #expect(coordinator.bar.queue.current == nil)
+        #expect(coordinator.engineStatus == .stopped)
+    }
+
+    @Test func pulsarLaPreparadaNoVuelveACargarLaCola() async {
+        let page = PageContent.tracks(title: "Canciones", rows("WXYZ"))
+        coordinator.prepare(rows("X")[0])
+        await settle()
+        backend.clearLog()
+        coordinator.play(rows("X")[0], in: page, routeName: "prueba")
+        await settle()
+        #expect(!backend.log.contains { $0.hasPrefix("cola") }, "aprovecha la preparada: \(backend.log)")
+        #expect(coordinator.bar.nowPlaying?.title == "X")
+        #expect(coordinator.bar.queue.upcoming.map(\.title) == ["Y", "Z"])
+    }
+
+    @Test func pasarPorVariasFilasSoloPreparaLaUltima() async {
+        for row in rows("MNOP") {
+            coordinator.prepare(row)
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        await settle()
+        #expect(backend.log == ["cola P", "preparar"])
+    }
+
+    @Test func salirDeUnaFilaCuandoYaSeEstaEnOtraNoCancela() async {
+        let all = rows("AB")
+        // El aviso de entrar en B llega antes que el de salir de A.
+        coordinator.prepare(all[0])
+        coordinator.prepare(all[1])
+        coordinator.cancelPreparation(of: all[0])
+        await settle()
+        #expect(backend.log == ["cola B", "preparar"])
+    }
+
+    @Test func salirAntesDeTiempoNoPreparaNada() async {
+        let row = rows("A")[0]
+        coordinator.prepare(row)
+        coordinator.cancelPreparation(of: row)
+        await settle()
+        #expect(backend.log.isEmpty)
+    }
+
+    @Test func prepararMientrasSuenaNoCambiaLoQueSeVe() async {
+        let page = PageContent.tracks(title: "Canciones", rows("ABC"))
+        coordinator.play(rows("A")[0], in: page, routeName: "prueba")
+        await settle()
+        let before = coordinator.bar.queue
+        coordinator.prepare(rows("X")[0])
+        await settle()
+        #expect(coordinator.bar.nowPlaying?.title == "A")
+        #expect(coordinator.bar.queue == before)
+    }
+
+    @Test func unaFilaQueNoSePuedeReproducirNoArrancaElMotor() {
+        let row = TrackRow(id: "v", title: "Vídeo", artist: "Artista", album: "", durationMs: 1000, isPlayable: false)
+        coordinator.prepare(row)
+        #expect(box.created == 0)
+    }
+}
