@@ -1,0 +1,1423 @@
+{
+ "data": [
+  {
+   "id": "313845115",
+   "type": "artists",
+   "href": "/v1/catalog/es/artists/313845115",
+   "attributes": {
+    "artistBio": "En apenas cuatro años, ROSALÍA (1992) ha redefinido los límites del género urbano y su lenguaje expresivo no solo en una, sino en dos ocasiones. Lo que hace su historia todavía más improbable es que su debut, <i>Los Ángeles</i>, es una reflexión sobre la muerte arraigada en raíces flamencas y en la que solo la guitarra de Raül Refree acompaña su voz. Sin embargo, siente tanta afinidad por el R&B, el hip-hop y los ritmos latinos como por el cante jondo. Todas sus influencias confluyen en su segundo álbum, <i>EL MAL QUERER</i> (2018). Con El Guincho como productor, ROSALÍA funde aquí flamenco, electrónica y atmósferas urbanas en una colección de canciones que forman la crónica de una relación destructiva y la triunfante liberación que espera al otro lado. El cambio de década fue una época de colaboraciones para ella, que encontró socios creativos ideales en artistas tan diversos como Bad Bunny, Billie Eilish y Oneohtrix Point Never. Convertida en un icono más allá de los confines de la escena urbana y ante la disyuntiva de ofrecer más de lo mismo o abrir un nuevo capítulo, apostó firmemente por lo segundo. <i>MOTOMAMI</i> no dejó a nadie indiferente cuando vio la luz en 2022. En un género que a menudo peca de conservador, ROSALÍA había dado forma a una obra de vanguardia, un caleidoscopio musical con vistas al funk ruidoso en el tema que le da título, un dueto con The Weeknd en la evocadora “LA FAMA”, pasajes experimentales tan arrebatadores como “HENTAI” y el reggaetón deconstruido de “SAOKO”.",
+    "artwork": {
+     "bgColor": "e3e3e3",
+     "defaultCropCode": "bb",
+     "hasP3": false,
+     "height": 2400,
+     "textColor1": "0e0e0e",
+     "textColor2": "322a23",
+     "textColor3": "393839",
+     "textColor4": "564f4a",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}bb.jpg",
+     "width": 2400
+    },
+    "bornOrFormed": "25 de septiembre de 1992",
+    "genreNames": [
+     "Pop"
+    ],
+    "name": "ROSALÍA",
+    "origin": "Sant Cugat del Vallès, Catalonia, Spain",
+    "url": "https://music.apple.com/es/artist/rosal%C3%ADa/313845115"
+   },
+   "relationships": {
+    "albums": {
+     "href": "/v1/catalog/es/artists/313845115/albums",
+     "next": "/v1/catalog/es/artists/313845115/albums?offset=25",
+     "data": [
+      {
+       "id": "1848167516",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1848167516",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 15,
+        "contentRating": "explicit",
+        "copyright": "℗ 2025 Columbia Records, a Division of Sony Music Entertainment",
+        "editorialNotes": {
+         "short": "La estrella se inspira en obras teológicas: “Lux es puro maximalismo”.",
+         "standard": "<i>LUX</i>, el cuarto álbum de larga duración de ROSALÍA, solo tiene “algunos fragmentos” de ella en las letras de sus canciones; y la artista prefiere que así sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “El disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad; pero lo cierto es que va mucho más sobre otras que sobre mí”.\n\nCon “otras”, ROSALÍA se refiere a varias santas, como Anandamayi Ma, Santa Rosa de Lima, Hildegard von Bingen, la mística sufí Rabia al Adawiyya y otras mártires de diferentes culturas, siglos y continentes, a quienes estudió con ahínco tras su tercer álbum. En lugar de escribir sobre la situación emocional que atravesaba después del lanzamiento de <i>MOTOMAMI </i>(2022), incluida la ruptura con su antiguo colaborador y prometido, Rauw Alejandro, la artista encontró la inspiración para su siguiente proyecto en los libros de teología. Tras un arduo estudio, ROSALÍA mezcló las experiencias y lenguas de estas mujeres religiosas con las suyas propias. “¿De dónde venían? ¿Qué idiomas hablaban?”, se preguntó. “Había muchas mujeres, que eran monjas, que eran poetas, y me resultaban interesantísimas. Y me propuse leer lo que escribieron e intentar contar sus historias”.\n\nROSALÍA invoca a estas santas en <i>LUX</i> en varios idiomas: además de en sus lenguas maternas (español y catalán), también canta en árabe, japonés, francés, portugués, italiano, ucraniano, alemán, etcétera, a través de las cuales cuenta historias de funerales con infinidad de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. La artista presentó al mundo entero su singular fusión de flamenco y pop con <i>EL MAL QUERER </i>(2018) e introdujo el reggaetón en su discografía con <i>MOTOMAMI</i>; y ahora <i>LUX</i> continúa la estela de sus predecesores a partir de una base operística de gran dramatismo, que combina la intensidad lírica con destreza vocal y florituras orquestales. En muchos temas, el cajón flamenco y las palmas casan a la perfección con una base urbana, el autotune y una música de cuerda sombría, como ocurre en “De Madrugá”. Su voz se eleva sobre cada melisma flamenco con total facilidad (“La Rumba Del Perdón”), se entreteje con un violonchelo siniestro (“Porcelana”), viaja sin aliento a través de un suave rasgueo de vals (“La Perla”) o alcanza notas operísticas tanto en la exquisita “Reliquia” como en “Mio Cristo Piange Diamanti” (su versión de un aria) y la cruda y surrealista “Berghain” (en colaboración con Björk e Yves Tumor).\n\nLa colaboración con la Orquesta Sinfónica de Londres sirvió a ROSALÍA para dar a <i>LUX</i> la profundidad sinfónica que merecía y, en ocasiones, la envergadura del proyecto le resultaba infranqueable. “Se me puso la piel de gallina muchas veces mientras grababa las partes vocales”, dice. “No creo que nunca antes haya llorado tanto haciendo un álbum; ni creo que haya llorado tanto grabando las partes vocales. Quizás no quería pasar por esto antes. Pensaba que no estaba lista. Sabía que tenía que hacer un álbum como este, pero aún no me sentía preparada”.\n\nDa igual si se dio cuenta o no en ese momento, pero sin duda estaba preparada para <i>LUX</i> y todo su halo de gloria. Ha ido trazando su rumbo hacia este álbum a través de la escritura, sin cortarse con la instrumentación, la devastación ni el lenguaje. “<i>MOTOMAMI</i> era minimalista”, dice. “<i>LUX</i> es puro maximalismo”.",
+         "tagline": "Nuevo álbum"
+        },
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "LUX",
+        "playParams": {
+         "id": "1848167516",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2025-11-07",
+        "trackCount": 15,
+        "upc": "196873722672",
+        "url": "https://music.apple.com/es/album/lux/1848167516"
+       }
+      },
+      {
+       "id": "1457085973",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1457085973",
+       "attributes": {
+        "artistName": "ROSALÍA & J Balvin",
+        "artwork": {
+         "bgColor": "ebb3d2",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "131113",
+         "textColor2": "2c2022",
+         "textColor3": "3e3139",
+         "textColor4": "523d45",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/82/72/d5/8272d5ad-49b7-f80a-59ec-0160215d2b86/886447616925.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 1,
+        "copyright": "℗ 2019 Columbia Records, a Division of Sony Music Entertainment",
+        "genreNames": [
+         "Pop",
+         "Música"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": true,
+        "name": "Con Altura (feat. El Guincho) - Single",
+        "playParams": {
+         "id": "1457085973",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2019-03-28",
+        "trackCount": 1,
+        "upc": "886447616925",
+        "url": "https://music.apple.com/es/album/con-altura-feat-el-guincho-single/1457085973"
+       }
+      },
+      {
+       "id": "1436309944",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1436309944",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "d9d3c8",
+         "hasP3": false,
+         "height": 1500,
+         "textColor1": "0b0908",
+         "textColor2": "090b0e",
+         "textColor3": "34322f",
+         "textColor4": "333333",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/2c/55/e1/2c55e13f-15d8-1c7c-1826-c5fa55deaa8f/886447217139.jpg/{w}x{h}bb.jpg",
+         "width": 1500
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 11,
+        "copyright": "℗ 2018 Columbia Records, a Division of Sony Music Entertainment",
+        "editorialNotes": {
+         "short": "Tradición y vanguardia confluyen en un visionario álbum conceptual.",
+         "standard": "El segundo álbum de ROSALÍA no solo funde flamenco tradicional y pop contemporáneo en un clásico instantáneo, sino que también teje una historia basada en la literatura medieval. Inspiradas en <i>Flamenca</i>, un manuscrito occitano del siglo XIII que narra las desventuras de una mujer cautiva de los celos de su prometido, las once canciones que la catalana grabó con El Guincho como productor forman los capítulos de una relación imposible. Aquí, ROSALÍA las repasa una a una para Beats 1.<br />\n\n<b>MALAMENTE (Cap. 1: Augurio)</b> “Es una premonición, ese momento al principio de la historia en el que ya sabes cómo va a terminar, pero eliges vivirla de todas formas. Quería componer una canción que todo el mundo pudiera entender y, a la vez, experimentar con sonidos electrónicos sin perder la conexión con mis raíces y el flamenco. Es una combinación de esos dos mundos”.<br />\n\n<b>QUE NO SALGA LA LUNA (Cap. 2: Boda)</b> “Habla del compromiso y lo que sientes al empezar una relación con alguien. A veces, pierdes una parte de ti misma en el proceso. Es el lado oscuro del compromiso, que es algo bonito pero con una cara oculta”.<br />\n\n<b>PIENSO EN TU MIRÁ (Cap. 3: Celos)</b> “Empezó con un sample de voces búlgaras. La línea de bajo la hice en El Hierro, una isla que me inspiró muchísimo”.<br />\n\n<b>DE AQUÍ NO SALES (Cap. 4: Disputa)</b> “Esta es la parte más agresiva del álbum y una de las más arriesgadas. Quería usar las motos con un ritmo loco que combinara los capítulos 3 y 4. Khalid me dijo que le había gustado. Me encantaría hacer música con él”. <br />\n\n<b>RENIEGO (Cap. 5: Lamento)</b> “Es una melodía flamenca tradicional. Camarón la cantaba con orquesta y fue él quien creó este arreglo. Tiene algo mágico”.<br />\n\n<b>PRESO (Cap. 6: Clausura)</b> “La voz que se escucha es la de la emblemática actriz Rossy De Palma, y es la voz de la experiencia. Es un tema fuerte”.<br />\n\n<b>BAGDAD (Cap. 7: Liturgia)</b> “Me la inspiraron un club erótico de Barcelona que se llama Bagdad y ‘Cry Me a River’ de Justin Timberlake, que escuchó la canción y me dio permiso para utilizar la melodía. Fue muy emocionante, porque son cosas que no suele aprobar nunca”.<br />\n\n<b>DI MI NOMBRE (Cap. 8: Éxtasis)</b> “Tiene un aire muy de flamenco tradicional, pero la estructura es pop. Habla de la conexión entre dos personas, del momento sexual. La letra viene de ‘Say My Name’ de Destiny's Child. Es un homenaje a todas las artistas que escuchaba en mi adolescencia”.<br />\n\n<b>NANA (Cap. 9: Concepción)</b> “Es una canción de cuna, una melodía tradicional del flamenco. Me inspiré en lo que hace James Blake, en los espacios y la producción de sus canciones. Pienso que dentro de 50 años van a estudiarlo en las universidades”.<br />\n\n<b>MALDICIÓN (Cap. 10: Cordura)</b> “Estuve trabajando con Pablo (Díaz-Reixa, El Guincho) en la composición y la producción un año y medio, pero no terminaba de convencerme. Hasta que llegó el sample de Arthur Russell, que me parece perfecto para el momento”.<br />\n\n<b>A NINGÚN HOMBRE (Cap. 11: Poder)</b> “La última canción del álbum es la primera que escribí. Pablo estaba emocionado. Nos dimos cuenta de que sonábamos bien juntos y le propuse colaborar en todo el trabajo. Habla del poder de una mujer”.",
+         "tagline": "Álbum que nos gusta"
+        },
+        "genreNames": [
+         "Pop",
+         "Música",
+         "Música latina",
+         "Pop en español"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "EL MAL QUERER",
+        "playParams": {
+         "id": "1436309944",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2018-11-02",
+        "trackCount": 11,
+        "upc": "886447217139",
+        "url": "https://music.apple.com/es/album/el-mal-querer/1436309944"
+       }
+      }
+     ]
+    }
+   },
+   "views": {
+    "featured-playlists": {
+     "href": "/v1/catalog/es/artists/313845115/view/featured-playlists",
+     "attributes": {
+      "title": "Playlists"
+     },
+     "data": [
+      {
+       "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e3e3e3",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "0e0e0e",
+         "textColor2": "322a23",
+         "textColor3": "393839",
+         "textColor4": "564f4a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.FPESS05.jpg?l=es-ES",
+         "width": 1080
+        },
+        "audioTraits": [],
+        "curatorName": "Apple Music",
+        "description": {
+         "short": "Una voz destinada a romper moldes en el flamenco y el pop urbano.",
+         "standard": "Su voz cautiva en cantos flamencos tradicionales y también cuando se inspira en ellos para crear canciones de R&B electrónico, como su hit “Malamente”. Esta artista catalana conquista el mercado con sencillos que muestran su inspiración latina y fascinación por el pop sin fronteras. Con su álbum debut <I>Los Ángeles</I> (2017) sorprende por la facilidad con la que presenta el flamenco a las nuevas generaciones, acompañada tan sólo por la guitarra de Raül Refree. Rosalía también derrocha su pasión interpretativa de sabor gitano en colaboraciones con J Balvin y Fernando Vacas."
+        },
+        "editorialNotes": {
+         "name": "ROSALÍA: imprescindibles",
+         "short": "Una voz destinada a romper moldes en el flamenco y el pop urbano.",
+         "standard": "Su voz cautiva en cantos flamencos tradicionales y también cuando se inspira en ellos para crear canciones de R&B electrónico, como su hit “Malamente”. Esta artista catalana conquista el mercado con sencillos que muestran su inspiración latina y fascinación por el pop sin fronteras. Con su álbum debut <i>Los Ángeles</i> (2017) sorprende por la facilidad con la que presenta el flamenco a las nuevas generaciones, acompañada tan sólo por la guitarra de Raül Refree. Rosalía también derrocha su pasión interpretativa de sabor gitano en colaboraciones con J Balvin y Fernando Vacas."
+        },
+        "editorialPlaylistKind": "artist-franchise",
+        "hasCollaboration": false,
+        "isChart": false,
+        "lastModifiedDate": "2026-04-17T12:28:20Z",
+        "name": "ROSALÍA: imprescindibles",
+        "playParams": {
+         "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+         "kind": "playlist",
+         "versionHash": "60a165c8fd21337229125d52d24b331dfb199045d2234baba1f9264f90f96cb5"
+        },
+        "playlistType": "editorial",
+        "supportsSing": false,
+        "url": "https://music.apple.com/es/playlist/rosal%C3%ADa-imprescindibles/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35"
+       }
+      },
+      {
+       "id": "pl.48b009738a7c42af826339c6e746bd0d",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.48b009738a7c42af826339c6e746bd0d",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e3e3e3",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "0e0e0e",
+         "textColor2": "322a23",
+         "textColor3": "393839",
+         "textColor4": "564f4a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.MVESS05.jpg?l=es-ES",
+         "width": 1080
+        },
+        "audioTraits": [],
+        "curatorName": "Apple Music Urbano latino",
+        "description": {
+         "standard": "Una revolución pop, vídeo a vídeo."
+        },
+        "editorialNotes": {
+         "name": "ROSALÍA: vídeos imprescindibles",
+         "short": "Una revolución pop, vídeo a vídeo.",
+         "standard": "Una revolución pop, vídeo a vídeo."
+        },
+        "hasCollaboration": false,
+        "isChart": false,
+        "lastModifiedDate": "2025-10-28T14:11:43Z",
+        "name": "ROSALÍA: vídeos imprescindibles",
+        "playParams": {
+         "id": "pl.48b009738a7c42af826339c6e746bd0d",
+         "kind": "playlist",
+         "versionHash": "8b6300f31367349f17d51eb9f904d06593c78687787ff04d0e7b6ecacc725904"
+        },
+        "playlistType": "editorial",
+        "supportsSing": false,
+        "url": "https://music.apple.com/es/playlist/rosal%C3%ADa-v%C3%ADdeos-imprescindibles/pl.48b009738a7c42af826339c6e746bd0d"
+       }
+      },
+      {
+       "id": "pl.ef04df0c88e34d86ac87d8b63f8ef7fc",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.ef04df0c88e34d86ac87d8b63f8ef7fc",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e3e3e3",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "0e0e0e",
+         "textColor2": "322a23",
+         "textColor3": "393839",
+         "textColor4": "564f4a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.FPSL03.jpg?l=es-ES",
+         "width": 1080
+        },
+        "audioTraits": [],
+        "curatorName": "Apple Music Urbano latino",
+        "description": {
+         "standard": "Escucha todas las canciones de la gira en una sola playlist."
+        },
+        "editorialNotes": {
+         "name": "Setlist: LUX Tour de ROSALÍA",
+         "short": "Escucha todas las canciones de la gira en una sola playlist.",
+         "standard": "Escucha todas las canciones de la gira en una sola playlist.",
+         "tagline": "Setlist: ROSALÍA"
+        },
+        "editorialPlaylistKind": "artist-franchise",
+        "editorialPlaylistSubKind": "artist-set-list",
+        "hasCollaboration": false,
+        "isChart": false,
+        "lastModifiedDate": "2026-03-23T17:27:06Z",
+        "name": "Setlist: LUX Tour de ROSALÍA",
+        "playParams": {
+         "id": "pl.ef04df0c88e34d86ac87d8b63f8ef7fc",
+         "kind": "playlist",
+         "versionHash": "eade5ccb3d967321363cc7b177522d66a342a51c8834a3556520f63b55988f44"
+        },
+        "playlistType": "editorial",
+        "supportsSing": false,
+        "url": "https://music.apple.com/es/playlist/setlist-lux-tour-de-rosal%C3%ADa/pl.ef04df0c88e34d86ac87d8b63f8ef7fc"
+       }
+      }
+     ]
+    },
+    "full-albums": {
+     "href": "/v1/catalog/es/artists/313845115/view/full-albums",
+     "attributes": {
+      "title": "Álbumes"
+     },
+     "data": [
+      {
+       "id": "1893474283",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1893474283",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "cabd8f",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "0a0709",
+         "textColor2": "1b1f22",
+         "textColor3": "312b24",
+         "textColor4": "3e3e38",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/c3/89/2cc38990-47fc-11c1-d29a-e4c56e9f5fbc/196874306376.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 18,
+        "contentRating": "explicit",
+        "copyright": "℗ 2026 Columbia Records, a Division of Sony Music Entertainment",
+        "editorialNotes": {
+         "short": "Escucha lo último de la visionaria que ha roto las cadenas del pop.",
+         "standard": "Para ROSALÍA, las letras de su cuarto álbum de estudio, <i>LUX</i>, solo contienen “pequeños retazos” de sí misma, y así prefiere que sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “Este disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad, pero lo cierto es que habla mucho más de otras personas que de mí misma”.\n\nEsas “personas” a las que se refiere son un grupo de santas, como Santa Rosa de Lima, Anandamayi Ma, Hildegarda de Bingen, la mística sufí Rabia al Adawiyya y otras mártires de distintas culturas, épocas y continentes, cuyas historias estudió con avidez tras publicar su tercer álbum, <i>MOTOMAMI</i>, en 2022. En lugar de escribir inmediatamente sobre la agitación emocional que había vivido después de aquel disco (una etapa que incluyó el final de su compromiso con su antiguo colaborador Rauw Alejandro), buscó la inspiración para su siguiente proyecto en libros de teología. ROSALÍA fusionó las experiencias (y las lenguas) de estas mujeres de fe con las suyas propias. “¿De dónde venían? ¿Qué idioma hablaban?”, cuenta. “Muchas de estas mujeres, entre las que había monjas y poetas, me parecieron fascinantes, así que me propuse leer lo que escribieron e intentar contar sus historias”.\n\nA lo largo de <i>LUX</i>, ROSALÍA invoca a estas santas en varios idiomas: además de en español y catalán (sus lenguas maternas), también canta en árabe, japonés, francés, portugués, italiano, ucraniano y alemán para narrar relatos de funerales cubiertos de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. Si <i>EL MAL QUERER</i> (2018) dio a conocer al mundo su singular fusión de flamenco y pop, y <i>MOTOMAMI</i> incorporó el reggaetón a la mezcla, <i>LUX</i> continúa su evolución musical a partir de una base operística de gran dramatismo que combina la intensidad de sus letras con su virtuosismo vocal y el esplendor de los arreglos orquestales. El cajón y las palmas se funden con frecuencia con los bajos de la música urbana, el autotune y las cuerdas sombrías, especialmente en <b>“De Madrugá”</b>. Su voz se eleva con soltura en cada pasaje flamenco de <b>“La Rumba Del Perdón”</b>, para entretejerse después sobre un siniestro violonchelo en <b>“Porcelana”</b>, deslizarse sin aliento por un vals de suaves acordes en <b>“La Perla”</b>, o alcanzar las alturas de cualquier gran teatro de ópera en temas como la exquisita <b>“Reliquia”</b>, en su personal aria <b>“Mio Cristo Piange Diamanti”</b>, y en la brutal y surrealista <b>“Berghain”</b> junto a Björk e Yves Tumor.\n\nLa participación de la Orquesta Sinfónica de Londres permitió a ROSALÍA dotar a <i>LUX</i> de la envergadura musical que merecía, aunque en ocasiones la magnitud del proyecto pareciera inabarcable. “Muchas veces me estremecía mientras grababa las voces”, confiesa. “Creo que nunca he llorado tanto haciendo un disco. Sabía que tenía que hacer un álbum como este, pero antes sentía que no estaba preparada”.\n\nTanto si era consciente de ello como si no, no cabe duda de que estaba preparada para <i>LUX</i> y todo su halo de gloria. Este álbum es el destino hacia el que llevaba tiempo componiendo: un proyecto que no pone límites a la instrumentación, a la devastación emocional ni al idioma. “<i>MOTOMAMI</i> era minimalista”, afirma. “<i>LUX</i>, en cambio, es puro maximalismo”."
+        },
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "LUX (Complete Works)",
+        "playParams": {
+         "id": "1893474283",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2026-04-16",
+        "trackCount": 18,
+        "upc": "196874306376",
+        "url": "https://music.apple.com/es/album/lux-complete-works/1893474283"
+       }
+      },
+      {
+       "id": "1848167516",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1848167516",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 15,
+        "contentRating": "explicit",
+        "copyright": "℗ 2025 Columbia Records, a Division of Sony Music Entertainment",
+        "editorialNotes": {
+         "short": "La estrella se inspira en obras teológicas: “Lux es puro maximalismo”.",
+         "standard": "<i>LUX</i>, el cuarto álbum de larga duración de ROSALÍA, solo tiene “algunos fragmentos” de ella en las letras de sus canciones; y la artista prefiere que así sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “El disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad; pero lo cierto es que va mucho más sobre otras que sobre mí”.\n\nCon “otras”, ROSALÍA se refiere a varias santas, como Anandamayi Ma, Santa Rosa de Lima, Hildegard von Bingen, la mística sufí Rabia al Adawiyya y otras mártires de diferentes culturas, siglos y continentes, a quienes estudió con ahínco tras su tercer álbum. En lugar de escribir sobre la situación emocional que atravesaba después del lanzamiento de <i>MOTOMAMI </i>(2022), incluida la ruptura con su antiguo colaborador y prometido, Rauw Alejandro, la artista encontró la inspiración para su siguiente proyecto en los libros de teología. Tras un arduo estudio, ROSALÍA mezcló las experiencias y lenguas de estas mujeres religiosas con las suyas propias. “¿De dónde venían? ¿Qué idiomas hablaban?”, se preguntó. “Había muchas mujeres, que eran monjas, que eran poetas, y me resultaban interesantísimas. Y me propuse leer lo que escribieron e intentar contar sus historias”.\n\nROSALÍA invoca a estas santas en <i>LUX</i> en varios idiomas: además de en sus lenguas maternas (español y catalán), también canta en árabe, japonés, francés, portugués, italiano, ucraniano, alemán, etcétera, a través de las cuales cuenta historias de funerales con infinidad de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. La artista presentó al mundo entero su singular fusión de flamenco y pop con <i>EL MAL QUERER </i>(2018) e introdujo el reggaetón en su discografía con <i>MOTOMAMI</i>; y ahora <i>LUX</i> continúa la estela de sus predecesores a partir de una base operística de gran dramatismo, que combina la intensidad lírica con destreza vocal y florituras orquestales. En muchos temas, el cajón flamenco y las palmas casan a la perfección con una base urbana, el autotune y una música de cuerda sombría, como ocurre en “De Madrugá”. Su voz se eleva sobre cada melisma flamenco con total facilidad (“La Rumba Del Perdón”), se entreteje con un violonchelo siniestro (“Porcelana”), viaja sin aliento a través de un suave rasgueo de vals (“La Perla”) o alcanza notas operísticas tanto en la exquisita “Reliquia” como en “Mio Cristo Piange Diamanti” (su versión de un aria) y la cruda y surrealista “Berghain” (en colaboración con Björk e Yves Tumor).\n\nLa colaboración con la Orquesta Sinfónica de Londres sirvió a ROSALÍA para dar a <i>LUX</i> la profundidad sinfónica que merecía y, en ocasiones, la envergadura del proyecto le resultaba infranqueable. “Se me puso la piel de gallina muchas veces mientras grababa las partes vocales”, dice. “No creo que nunca antes haya llorado tanto haciendo un álbum; ni creo que haya llorado tanto grabando las partes vocales. Quizás no quería pasar por esto antes. Pensaba que no estaba lista. Sabía que tenía que hacer un álbum como este, pero aún no me sentía preparada”.\n\nDa igual si se dio cuenta o no en ese momento, pero sin duda estaba preparada para <i>LUX</i> y todo su halo de gloria. Ha ido trazando su rumbo hacia este álbum a través de la escritura, sin cortarse con la instrumentación, la devastación ni el lenguaje. “<i>MOTOMAMI</i> era minimalista”, dice. “<i>LUX</i> es puro maximalismo”.",
+         "tagline": "Nuevo álbum"
+        },
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "LUX",
+        "playParams": {
+         "id": "1848167516",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2025-11-07",
+        "trackCount": 15,
+        "upc": "196873722672",
+        "url": "https://music.apple.com/es/album/lux/1848167516"
+       }
+      },
+      {
+       "id": "1643048319",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1643048319",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "ab0a15",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "fba7a2",
+         "textColor2": "fb9e86",
+         "textColor3": "eb8786",
+         "textColor4": "eb806f",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/cb/58/8b/cb588bc8-1872-b1ba-afb3-45c8b3e17e1d/886449876266.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 24,
+        "contentRating": "explicit",
+        "copyright": "℗ 2022 Columbia Records, a Division of Sony Music Entertainment",
+        "editorialNotes": {
+         "short": "La versión deluxe suma nueva música a un álbum visionario.",
+         "standard": "ROSALÍA ha transitado del flamenco a la exploración de nuevos géneros que son evidentes en la propuesta sonora de MOTOMAMI, la entrega discográfica en la que fusiona ritmos latinos con un minimalismo vanguardista. Durante su gira mundial estrenó algunos temas que ahora lanza en esta edición de lujo. Los sencillos que se suman son “DESPECHÁ”, un remix de “CANDY” con Chencho Corleone y el hermoso “AISLAMIENTO”, entre otras sorpresas de una de las estrellas más innovadoras de la década."
+        },
+        "genreNames": [
+         "Pop en español",
+         "Música",
+         "Música latina"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "MOTOMAMI +",
+        "playParams": {
+         "id": "1643048319",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2022-09-09",
+        "trackCount": 24,
+        "upc": "886449876266",
+        "url": "https://music.apple.com/es/album/motomami/1643048319"
+       }
+      }
+     ]
+    },
+    "latest-release": {
+     "href": "/v1/catalog/es/artists/313845115/view/latest-release",
+     "attributes": {
+      "title": "Último lanzamiento"
+     },
+     "data": [
+      {
+       "id": "6815391781",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/6815391781",
+       "attributes": {
+        "artistName": "Fontaines D.C. & ROSALÍA",
+        "artwork": {
+         "bgColor": "271c1b",
+         "hasP3": false,
+         "height": 4000,
+         "textColor1": "ceca75",
+         "textColor2": "c9b3ab",
+         "textColor3": "aca762",
+         "textColor4": "a9958e",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e4/48/48/e44848c3-dd72-8ec0-b0ce-cb0298624edf/191404170939.png/{w}x{h}bb.jpg",
+         "width": 4000
+        },
+        "audioTraits": [
+         "atmos",
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo",
+         "spatial"
+        ],
+        "availableTrackCount": 1,
+        "copyright": "℗ 2026 32 County Love Train Ltd under exclusive license to XL Recordings Ltd",
+        "genreNames": [
+         "Alternativa",
+         "Música"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": true,
+        "name": "Where Is Gone? - Single",
+        "playParams": {
+         "id": "6815391781",
+         "kind": "album"
+        },
+        "recordLabel": "XL Recordings",
+        "releaseDate": "2026-10-12",
+        "trackCount": 1,
+        "upc": "191404170939",
+        "url": "https://music.apple.com/es/album/where-is-gone-single/6815391781"
+       }
+      }
+     ]
+    },
+    "similar-artists": {
+     "href": "/v1/catalog/es/artists/313845115/view/similar-artists",
+     "next": "/v1/catalog/es/artists/313845115/view/similar-artists?offset=10",
+     "attributes": {
+      "title": "Artistas similares"
+     },
+     "data": [
+      {
+       "id": "1336405189",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/1336405189",
+       "attributes": {
+        "artistBio": "Nacida en 1995 en Argentina y afincada en España desde los nueve años, Nathy Peluso comenzó su carrera artística interpretando versiones de figuras míticas del jazz y del soul como Nina Simone, Etta James o Frank Sinatra en locales de la costa levantina. En 2017 debutó con <i>Esmeralda</i>, un recopilatorio cuya fusión de trap, neo-soul y ritmos latinos no tardó en despertar el interés de la prensa especializada. <i>La Sandunguera</i>, su EP de 2018, añadió aún más blues, funk y ritmos africanos a una receta sonora que extrae de la música negra y de los clásicos latinoamericanos sus principales ingredientes. “Buenos Aires”, tema con el que consiguió dos nominaciones a los Latin Grammy, y “No Se Perdona”, su dueto con el mallorquín Rels B, sirvieron como adelanto de <i>Calambre</i> (2020) y de su esperada colaboración con Bizarrap en “Bzrp Music Sessions, Vol. 36”, que sirvió para destapar la faceta más electrónica y experimental de la bonaerense, siempre dispuesta a aportar un toque diferente a una escena urbana que ya la ha encumbrado como una de sus reinas.",
+        "artwork": {
+         "bgColor": "271511",
+         "defaultCropCode": "bb",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "b4e0df",
+         "textColor2": "dc8d7b",
+         "textColor3": "98b8b6",
+         "textColor4": "b87566",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/07/d8/a6/07d8a6ec-bce0-3389-00b4-b5b4b79b2f7f/ami-identity-0488acb9d58bc3d612d86c841fba995c-2025-10-06T09-53-47.294Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "bornOrFormed": "12 de enero de 1995",
+        "genreNames": [
+         "Urbano latino"
+        ],
+        "name": "Nathy Peluso",
+        "origin": "Luján, Buenos Aires, Argentina",
+        "url": "https://music.apple.com/es/artist/nathy-peluso/1336405189"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/1336405189/albums",
+         "next": "/v1/catalog/es/artists/1336405189/albums?offset=25",
+         "data": [
+          {
+           "id": "1542129886",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1542129886",
+           "attributes": {
+            "artistName": "Bizarrap & Nathy Peluso",
+            "artwork": {
+             "bgColor": "616161",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "e8f8e3",
+             "textColor2": "d3e9e9",
+             "textColor3": "cddac9",
+             "textColor4": "bccece",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/67/ef/03/67ef03ea-a5cf-42ad-050b-a360b743b455/195497700486.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "atmos",
+             "lossless",
+             "lossy-stereo",
+             "spatial"
+            ],
+            "availableTrackCount": 1,
+            "copyright": "℗ 2020 DALE PLAY Records",
+            "genreNames": [
+             "Hip-hop/Rap",
+             "Música"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": false,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": true,
+            "name": "Nathy Peluso: Bzrp Music Sessions, Vol. 36 - Single",
+            "playParams": {
+             "id": "1542129886",
+             "kind": "album"
+            },
+            "recordLabel": "DALE PLAY Records",
+            "releaseDate": "2020-11-27",
+            "trackCount": 1,
+            "upc": "195497700486",
+            "url": "https://music.apple.com/es/album/nathy-peluso-bzrp-music-sessions-vol-36-single/1542129886"
+           }
+          },
+          {
+           "id": "1588048904",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1588048904",
+           "attributes": {
+            "artistName": "C. Tangana & Nathy Peluso",
+            "artwork": {
+             "bgColor": "6f5c47",
+             "hasP3": false,
+             "height": 3034,
+             "textColor1": "f1ebe3",
+             "textColor2": "e7e0d1",
+             "textColor3": "d7cec4",
+             "textColor4": "cfc5b5",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/e7/8f/59/e78f5936-326a-9904-1761-c93f24bf0d73/886449590704.jpg/{w}x{h}bb.jpg",
+             "width": 3034
+            },
+            "audioTraits": [
+             "lossless",
+             "lossy-stereo"
+            ],
+            "availableTrackCount": 1,
+            "copyright": "℗ 2021 Sony Music Entertainment España, S.L",
+            "genreNames": [
+             "Urbano latino",
+             "Música",
+             "Música latina"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": true,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": true,
+            "name": "Ateo - Single",
+            "playParams": {
+             "id": "1588048904",
+             "kind": "album"
+            },
+            "recordLabel": "Sony Music Entertainment",
+            "releaseDate": "2021-10-08",
+            "trackCount": 1,
+            "upc": "886449590704",
+            "url": "https://music.apple.com/es/album/ateo-single/1588048904"
+           }
+          },
+          {
+           "id": "1531341280",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1531341280",
+           "attributes": {
+            "artistName": "Nathy Peluso",
+            "artwork": {
+             "bgColor": "c0d1db",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "0f2628",
+             "textColor2": "212824",
+             "textColor3": "33484c",
+             "textColor4": "414a49",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/e9/16/69/e91669b1-53be-1516-a632-6ce93891c101/886448636915.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "lossless",
+             "lossy-stereo"
+            ],
+            "availableTrackCount": 12,
+            "contentRating": "explicit",
+            "copyright": "℗ 2020 Sony Music Entertainment España, S.L",
+            "editorialNotes": {
+             "short": "Pop ecléctico entre el arrebato emocional y la magia del baile."
+            },
+            "genreNames": [
+             "Urbano latino",
+             "Música",
+             "Música latina"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": true,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": false,
+            "name": "Calambre",
+            "playParams": {
+             "id": "1531341280",
+             "kind": "album"
+            },
+            "recordLabel": "Sony Music Entertainment",
+            "releaseDate": "2020-10-02",
+            "trackCount": 12,
+            "upc": "886448636915",
+            "url": "https://music.apple.com/es/album/calambre/1531341280"
+           }
+          }
+         ]
+        }
+       }
+      },
+      {
+       "id": "1174817313",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/1174817313",
+       "attributes": {
+        "artistBio": "Dicen de ella que ha ennoblecido géneros como el trap o el reggaetón, y lo cierto es que, junto a productores de la talla de Scott Storch (50 Cent, Dr. Dre), Supa Dups (Nicki Minaj, Becky G) o El Guincho (ROSALÍA), Bad Gyal (Vilassar de Mar, 1997) ha logrado acumular una lista de éxitos que han convencido a la crítica especializada con la misma facilidad con la que se han adueñado de las listas de ventas y las plataformas de streaming. La artista catalana se dio a conocer en redes versionando a Rihanna en 2016. Sus mixtapes <i>Slow Wine Mixtape</i> (2016) y <i>Worlwide Angel</i> (2018), le reportaron éxitos como “Fiebre”, “Mercadona”, “Candela” o “Blink”, con los que reclamaría su hueco en la industria. 2019 marcó un antes y un después en su carrera. Su fichaje por Insterscope hizo que su música tuviera un alcance global y que su comunidad de fans creciera dentro y fuera de nuestras fronteras. El fenómeno Bad Gyal había nacido y era imparable. En 2021 vieron la luz dos EPs, <i>Warm Up</i>, en el que colabora con Rauw Alejandro, y <i>Sound System: The Final Releases<i>, con solo tres temas y una producción de lujo. Sin duda, es una de las propuestas más interesantes que la música urbana ha dado en nuestro país en los últimos años.",
+        "artwork": {
+         "bgColor": "e7e9ec",
+         "defaultCropCode": "bb",
+         "hasP3": true,
+         "height": 3543,
+         "textColor1": "37201c",
+         "textColor2": "41231a",
+         "textColor3": "5a4845",
+         "textColor4": "624b44",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/7e/b3/8f/7eb38f8e-5b56-8080-da11-110c09ddfb11/ami-identity-8b83c0d8900ec920d189105611cb2b91-2026-03-04T22-45-24.402Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 3543
+        },
+        "bornOrFormed": "7 de marzo de 1997",
+        "genreNames": [
+         "Urbano latino"
+        ],
+        "name": "Bad Gyal",
+        "origin": "Vilassar de Mar, Barcelona, Spain",
+        "url": "https://music.apple.com/es/artist/bad-gyal/1174817313"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/1174817313/albums",
+         "next": "/v1/catalog/es/artists/1174817313/albums?offset=25",
+         "data": [
+          {
+           "id": "1483152910",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1483152910",
+           "attributes": {
+            "artistName": "Omar Montes & Bad Gyal",
+            "artwork": {
+             "bgColor": "030306",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "e3b19e",
+             "textColor2": "e99779",
+             "textColor3": "b68e7f",
+             "textColor4": "bb7a62",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/06/4b/e9/064be94d-4391-5e8e-c2bd-aae05ba4fe62/19UMGIM91158.rgb.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "lossless",
+             "lossy-stereo"
+            ],
+            "availableTrackCount": 1,
+            "copyright": "Aftercluv/Interscope; ℗ 2019 UMG Recordings, Inc.",
+            "genreNames": [
+             "Urbano latino",
+             "Música",
+             "Música latina"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": true,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": true,
+            "name": "Alocao - Single",
+            "playParams": {
+             "id": "1483152910",
+             "kind": "album"
+            },
+            "recordLabel": "Bad Gyal Aftercluv/Interscope",
+            "releaseDate": "2019-10-24",
+            "trackCount": 1,
+            "upc": "00602508421235",
+            "url": "https://music.apple.com/es/album/alocao-single/1483152910"
+           }
+          },
+          {
+           "id": "1489663391",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1489663391",
+           "attributes": {
+            "artistName": "Bad Gyal",
+            "artwork": {
+             "bgColor": "0a0e0f",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "75e650",
+             "textColor2": "e38d61",
+             "textColor3": "5fbb43",
+             "textColor4": "b77351",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/1a/31/01/1a31015e-e4ff-8818-9e33-80c9fa7720de/19UMGIM71372.rgb.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "lossless",
+             "lossy-stereo"
+            ],
+            "availableTrackCount": 1,
+            "contentRating": "explicit",
+            "copyright": "Aftercluv/Interscope; ℗ 2019 UMG Recordings, Inc.",
+            "genreNames": [
+             "Música latina",
+             "Música"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": true,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": true,
+            "name": "Zorra - Single",
+            "playParams": {
+             "id": "1489663391",
+             "kind": "album"
+            },
+            "recordLabel": "Bad Gyal Aftercluv/Interscope",
+            "releaseDate": "2019-12-12",
+            "trackCount": 1,
+            "upc": "00602508180132",
+            "url": "https://music.apple.com/es/album/zorra-single/1489663391"
+           }
+          },
+          {
+           "id": "1876382588",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1876382588",
+           "attributes": {
+            "artistName": "Bad Gyal",
+            "artwork": {
+             "bgColor": "3e3e3e",
+             "hasP3": false,
+             "height": 3000,
+             "textColor1": "f8f8f8",
+             "textColor2": "e0e0e0",
+             "textColor3": "d3d3d3",
+             "textColor4": "c0c0c0",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/99/aa/ba/99aaba84-e57c-6fbe-dd03-8bbb83f4ee08/26UMGIM11786.rgb.jpg/{w}x{h}bb.jpg",
+             "width": 3000
+            },
+            "audioTraits": [
+             "atmos",
+             "lossless",
+             "lossy-stereo",
+             "spatial"
+            ],
+            "availableTrackCount": 19,
+            "contentRating": "explicit",
+            "copyright": "Interscope Records / Universal Music Latino; ℗ 2026 UMG Recordings, Inc.",
+            "editorialNotes": {
+             "short": "Un cóctel humeante de sonidos afrocaribeños y espíritu empoderador.",
+             "standard": "Casi una década después de irrumpir en la escena internacional con <i>Slow Wine Mixtape</i>, Bad Gyal da un paso más en su evolución, tanto musical como estética, con <i>Más Cara</i>. Tras consolidar su posición en los últimos años con éxitos junto a KAROL G y Omar Courtz, la artista barcelonesa da continuidad a su álbum debut de 2024, <i>La Joia</i>, con otra colección de temas cargados de descaro para la pista de baile.\n\nSu característico sonido retrofuturista, que suele moverse entre el reggaetón y el dancehall, proporciona a este segundo álbum una sólida base rítmica sobre la que se desenvuelve con una soltura incontestable. Desde <b>“Más Cara”,</b> tema que abre y da título al disco, hasta la frenética <b>“Da Me”</b> y los ritmos de club de <b>“Fa$hion Killa”</b> y <b>“Fuma”</b>, Bad Gyal encuentra espacio para explorar las posibilidades de su voz, habitualmente cargada de efectos. También recupera sonidos del hip-hop de otras épocas en <b>“Un Coro y Ya :)”</b> y en <b>“Gatitas”</b> (al más puro estilo de Tyga).\n\nAl igual que en <i>La Joia</i>, la lista de invitados de <i>Más Cara</i> incluye a pesos pesados y nombres destacados de la escena musical latina. La mayoría, como es de esperar, vienen del Caribe, con duetos junto a Chencho Corleone en la contundente <b>“Choque”</b> y con Ozuna en la tropical <b>“Última Noche”</b>. Pero son las alianzas femeninas de <b>“Hoy Te Toca”</b>, junto a Jenny La Sexy Voz, y <b>“Muñeca”</b>, con De La Rose, las que refuerzan el sello Bad Gyal."
+            },
+            "genreNames": [
+             "Música latina",
+             "Música"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": true,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": false,
+            "name": "Más Cara",
+            "playParams": {
+             "id": "1876382588",
+             "kind": "album"
+            },
+            "recordLabel": "Interscope Records / Universal Music Latino",
+            "releaseDate": "2026-03-05",
+            "trackCount": 19,
+            "upc": "00199957407656",
+            "url": "https://music.apple.com/es/album/m%C3%A1s-cara/1876382588"
+           }
+          }
+         ]
+        }
+       }
+      },
+      {
+       "id": "432942256",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/432942256",
+       "attributes": {
+        "artistBio": "La ambición creativa de Charli xcx y su deseo inagotable de expandir sus horizontes la establecieron con rapidez como una de las artistas más fascinantes del pop del siglo XXI. Charlotte Aitchison nació en 1992 en Cambridge, Inglaterra. Empezó a escribir canciones a los 14 años, firmó su primer contrato discográfico a los 18 y conoció el éxito internacional con “I Love It”, en colaboración con el dúo sueco Icona Pop, a los 20. En lanzamientos como <i>SUCKER</i> (2014) y el EP <i>Vroom Vroom</i> (2016), esta vocalista demostró tener un paladar ecléctico que puede oscilar entre el electropop y el punk, así como experimentar con el hyperpop. Mientras que su quinto álbum de estudio, <i>CRASH</i> (2022), enfrentó la ideología del mainstream con una mirada irónica y sexualizada. La energía arrolladora de <i>BRAT</i> (2024) fue un triunfo apoteósico, tanto a nivel artístico como comercial. Por otra parte, el frenesí de joyas impresionistas como “Guess” (con Billie Eilish) y “Von dutch”, incluidas en <i>Brat and it's completely different but also still brat</i> (2024), le rinden homenaje a los antros ingleses de su adolescencia y resumen su propio viaje creativo con una mirada introspectiva. Más que ningún otro disco, <i>BRAT</i> sintetizó el caos, confuso, hermoso e irresistible, de la cultura pop global en 2024.",
+        "artwork": {
+         "bgColor": "252524",
+         "defaultCropCode": "bb",
+         "hasP3": true,
+         "height": 1934,
+         "textColor1": "f9f9f3",
+         "textColor2": "e5e5df",
+         "textColor3": "cfcfca",
+         "textColor4": "bebeba",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/e4/9b/ce/e49bce72-8d64-ff52-8580-12c65d1a18db/ami-identity-cb4aed1ba5e50eba1e49f90cd4295ee2-2026-04-29T17-27-56.049Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 1934
+        },
+        "bornOrFormed": "2 de agosto de 1992",
+        "genreNames": [
+         "Pop"
+        ],
+        "name": "Charli xcx",
+        "origin": "Great Britain",
+        "url": "https://music.apple.com/es/artist/charli-xcx/432942256"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/432942256/albums",
+         "next": "/v1/catalog/es/artists/432942256/albums?offset=25",
+         "data": [
+          {
+           "id": "1739079974",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1739079974",
+           "attributes": {
+            "artistName": "Charli xcx",
+            "artwork": {
+             "bgColor": "8acf00",
+             "hasP3": false,
+             "height": 3600,
+             "textColor1": "050800",
+             "textColor2": "070a00",
+             "textColor3": "203000",
+             "textColor4": "213100",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/88/4e/63/884e6321-ad41-aab1-f6f0-20efcafcfd55/075679666130.jpg/{w}x{h}bb.jpg",
+             "width": 3600
+            },
+            "audioTraits": [
+             "atmos",
+             "lossless",
+             "lossy-stereo",
+             "spatial"
+            ],
+            "availableTrackCount": 15,
+            "contentRating": "explicit",
+            "copyright": "℗ 2024 Atlantic Recording Corporation",
+            "editorialNotes": {
+             "short": "La artista enmarca sus canciones más confesionales en electrónica de club.",
+             "standard": "No es ninguna sorpresa que Charli xcx haya adoptado el nombre “PARTYGIRL” para las noches de DJ que organizó para lanzar <i>BRAT</i>. Aunque es prácticamente su marca personal, en su sexto álbum de estudio, la estrella del pop británica se deleita en el brillo encantador y un tanto extravagante del antro. <i>BRAT</i> celebra la exuberancia de las pistas de baile vibrantes y pegajosas con alcopops cuyos sabores excesivamente dulces permanecen en el paladar llenos de efervescencia, posibilidades y una vanidad que resuena: “Siempre seré la única” (“I’ll always be the one”), se burla con delicia en “360”, la canción de apertura producida por A. G. Cook y Cirkut.\n\nPor supuesto, Charli xcx, cuyo nombre real es Charlotte Aitchison, ha deleitado a sus fans lanzando canciones que exaltan el amor propio, así como temas con reflexiones personales conmovedoras. Por ejemplo, su álbum conceptual <i>CRASH</i> (2022), de un estilo pop-girl personal, fue precedido por <i>how i’m feeling now</i>, un material estructurado a modo de diario que produjo durante el confinamiento. Sin embargo, hay algo especialmente tentador en la honestidad de la también compositora respecto a los seductores humos del hedonismo. En efecto, ella se divierte al máximo con sus amigas <i>it-girl</i>, pero una noche de fiesta también implica momentos de introspección que pueden surgir en medio de la algarabía o el temor abrumador del día siguiente.\n\nEn “So I” expresa nostalgia por su amiga y colega SOPHIE y hace una referencia lírica al tema “It’s Okay to Cry” (2017). Desde siempre, la fallecida artista ha inspirado a Charli xcx, lo cual se puede percibir en los sonidos innovadores de muchas de las voces y en las texturas presentes en <i>BRAT</i>. En el track agudo “Girl, so confusing”, con influencias de la artista Uffie, la vocalista intenta averiguar si está conectando con una nueva amiga por amor o celos a la vez que critica audazmente la banalidad del feminismo de “chica de chicas”. En “I might say something stupid”, se preocupa por haberse avergonzado a sí misma en una fiesta, mientras que en “Rewind” desearía no estar tan preocupada por la imagen y la fama, y en “I think about it all the time” incluso se cuestiona con sinceridad si desea ser madre. En definitiva, <i>BRAT</i> presenta música de celebración grandiosa y arrogante, pero siempre con un trasfondo sincero y emotivo.\n\nDurante mucho tiempo, Charli xcx ha sido considerada una especie de artista underground, a pesar de haber firmado con un sello importante y de haber lanzado constantemente álbumes y sencillos en los años previos a este disco. En su era <i>BRAT</i>, ya sea exuberante y egocéntrica o triste e introspectiva, la cantante nos recuerda que ella sigue su propio camino y está floreciendo. Como ella misma afirma en “Von dutch”: “Clásico de culto, pero sigo siendo popular” (“Cult classic, but I still pop”).",
+             "tagline": "Nuevo álbum"
+            },
+            "genreNames": [
+             "Electrónica",
+             "Música"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": true,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": false,
+            "name": "BRAT",
+            "playParams": {
+             "id": "1739079974",
+             "kind": "album"
+            },
+            "recordLabel": "Atlantic Records",
+            "releaseDate": "2024-06-07",
+            "trackCount": 15,
+            "upc": "075679666130",
+            "url": "https://music.apple.com/es/album/brat/1739079974"
+           }
+          },
+          {
+           "id": "1760420560",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1760420560",
+           "attributes": {
+            "artistName": "Charli xcx & Billie Eilish",
+            "artwork": {
+             "bgColor": "090909",
+             "hasP3": false,
+             "height": 1425,
+             "textColor1": "d3d3d3",
+             "textColor2": "e2d642",
+             "textColor3": "ababab",
+             "textColor4": "b6ad36",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/2c/a7/a2/2ca7a20f-13aa-81ac-9423-a09147acab76/075679636072.jpg/{w}x{h}bb.jpg",
+             "width": 1425
+            },
+            "audioTraits": [
+             "atmos",
+             "lossless",
+             "lossy-stereo",
+             "spatial"
+            ],
+            "availableTrackCount": 1,
+            "copyright": "℗ 2024 Atlantic Recording Corporation",
+            "genreNames": [
+             "Dance",
+             "Música"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": true,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": true,
+            "name": "Guess featuring Billie Eilish - Single",
+            "playParams": {
+             "id": "1760420560",
+             "kind": "album"
+            },
+            "recordLabel": "Atlantic Records",
+            "releaseDate": "2024-08-01",
+            "trackCount": 1,
+            "upc": "075679636072",
+            "url": "https://music.apple.com/es/album/guess-featuring-billie-eilish-single/1760420560"
+           }
+          },
+          {
+           "id": "1753114723",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1753114723",
+           "attributes": {
+            "artistName": "Charli xcx & Lorde",
+            "artwork": {
+             "bgColor": "181818",
+             "hasP3": false,
+             "height": 1425,
+             "textColor1": "e6e6e6",
+             "textColor2": "eddf4d",
+             "textColor3": "bdbdbd",
+             "textColor4": "c2b742",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8d/2b/5f/8d2b5f79-df89-eb5f-7a6c-c7e59e66cfc8/075679641427.jpg/{w}x{h}bb.jpg",
+             "width": 1425
+            },
+            "audioTraits": [
+             "atmos",
+             "lossless",
+             "lossy-stereo",
+             "spatial"
+            ],
+            "availableTrackCount": 1,
+            "copyright": "℗ 2024 Atlantic Recording Corporation",
+            "genreNames": [
+             "Dance",
+             "Música"
+            ],
+            "isCompilation": false,
+            "isComplete": true,
+            "isMasteredForItunes": true,
+            "isPrerelease": false,
+            "isReleaseCountdownEnabled": false,
+            "isSingle": true,
+            "name": "Girl, so confusing featuring lorde - Single",
+            "playParams": {
+             "id": "1753114723",
+             "kind": "album"
+            },
+            "recordLabel": "Atlantic Records",
+            "releaseDate": "2024-06-21",
+            "trackCount": 1,
+            "upc": "075679641427",
+            "url": "https://music.apple.com/es/album/girl-so-confusing-featuring-lorde-single/1753114723"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    "singles": {
+     "href": "/v1/catalog/es/artists/313845115/view/singles",
+     "next": "/v1/catalog/es/artists/313845115/view/singles?offset=10",
+     "attributes": {
+      "title": "Singles y EP"
+     },
+     "data": [
+      {
+       "id": "6815391781",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/6815391781",
+       "attributes": {
+        "artistName": "Fontaines D.C. & ROSALÍA",
+        "artwork": {
+         "bgColor": "271c1b",
+         "hasP3": false,
+         "height": 4000,
+         "textColor1": "ceca75",
+         "textColor2": "c9b3ab",
+         "textColor3": "aca762",
+         "textColor4": "a9958e",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e4/48/48/e44848c3-dd72-8ec0-b0ce-cb0298624edf/191404170939.png/{w}x{h}bb.jpg",
+         "width": 4000
+        },
+        "audioTraits": [
+         "atmos",
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo",
+         "spatial"
+        ],
+        "availableTrackCount": 1,
+        "copyright": "℗ 2026 32 County Love Train Ltd under exclusive license to XL Recordings Ltd",
+        "genreNames": [
+         "Alternativa",
+         "Música"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": true,
+        "name": "Where Is Gone? - Single",
+        "playParams": {
+         "id": "6815391781",
+         "kind": "album"
+        },
+        "recordLabel": "XL Recordings",
+        "releaseDate": "2026-10-12",
+        "trackCount": 1,
+        "upc": "191404170939",
+        "url": "https://music.apple.com/es/album/where-is-gone-single/6815391781"
+       }
+      },
+      {
+       "id": "1883156562",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1883156562",
+       "attributes": {
+        "artistName": "ROSALÍA, Björk & Yves Tumor",
+        "artwork": {
+         "bgColor": "fe00a3",
+         "hasP3": false,
+         "height": 4500,
+         "textColor1": "140004",
+         "textColor2": "140004",
+         "textColor3": "430024",
+         "textColor4": "430024",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/09/de/5d/09de5dbf-51bb-fc12-f80b-08e40e353f3e/ticket.bbbxngku.jpg/{w}x{h}bb.jpg",
+         "width": 4500
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 2,
+        "contentRating": "explicit",
+        "copyright": "℗ 2026 Columbia Records, a Division of Sony Music Entertainment",
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "Berghain (Remix) - Single",
+        "playParams": {
+         "id": "1883156562",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2026-03-06",
+        "trackCount": 2,
+        "upc": "196874182260",
+        "url": "https://music.apple.com/es/album/berghain-remix-single/1883156562"
+       }
+      },
+      {
+       "id": "1876371834",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1876371834",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "030303",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "df9d56",
+         "textColor2": "d59056",
+         "textColor3": "b37e45",
+         "textColor4": "ab7345",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/59/19/d0/5919d01a-5f44-f0a8-9ee4-6870b591390d/196874104514.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 3,
+        "copyright": "℗ 2026 Columbia Records, a Division of Sony Music Entertainment",
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Clásica",
+         "Crossover clásico",
+         "Músicas del mundo"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "Sauvignon Blanc - Single",
+        "playParams": {
+         "id": "1876371834",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2026-02-11",
+        "trackCount": 3,
+        "upc": "196874104514",
+        "url": "https://music.apple.com/es/album/sauvignon-blanc-single/1876371834"
+       }
+      }
+     ]
+    },
+    "top-songs": {
+     "href": "/v1/catalog/es/artists/313845115/view/top-songs",
+     "next": "/v1/catalog/es/artists/313845115/view/top-songs?offset=10",
+     "attributes": {
+      "title": "Top canciones"
+     },
+     "data": [
+      {
+       "id": "1542103215",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1542103215",
+       "attributes": {
+        "albumArtistName": "Bad Bunny",
+        "albumName": "EL ÚLTIMO TOUR DEL MUNDO",
+        "artistName": "Bad Bunny & ROSALÍA",
+        "artwork": {
+         "bgColor": "0f0f18",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "de907c",
+         "textColor2": "f1492f",
+         "textColor3": "b47668",
+         "textColor4": "c43e2a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/64/70/1c/64701cff-71ed-912f-ce62-71d409f5e6ad/195497640560.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "atmos",
+         "lossless",
+         "lossy-stereo",
+         "spatial"
+        ],
+        "composerName": "Benito A. Martinez Ocasio, Rosalía Vila & Chris Jedi",
+        "discNumber": 1,
+        "durationInMillis": 203201,
+        "genreNames": [
+         "Urbano latino",
+         "Música",
+         "Música latina"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": true,
+        "isrc": "QMFME2066840",
+        "name": "LA NOCHE DE ANOCHE",
+        "playParams": {
+         "id": "1542103215",
+         "kind": "song"
+        },
+        "releaseDate": "2020-11-27",
+        "trackNumber": 5,
+        "url": "https://music.apple.com/es/album/la-noche-de-anoche/1542102907?i=1542103215"
+       }
+      },
+      {
+       "id": "1848167530",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167530",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez & Ryan Tedder",
+        "contentRating": "explicit",
+        "discNumber": 1,
+        "durationInMillis": 195547,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": false,
+        "isrc": "USSM12504035",
+        "name": "La Perla",
+        "playParams": {
+         "id": "1848167530",
+         "kind": "song"
+        },
+        "releaseDate": "2025-11-06",
+        "trackNumber": 7,
+        "url": "https://music.apple.com/es/album/la-perla/1848167516?i=1848167530"
+       }
+      },
+      {
+       "id": "1848167528",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167528",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA, Björk & Yves Tumor",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, Björk Guðmundsdóttir & Jake Miller",
+        "contentRating": "explicit",
+        "discNumber": 1,
+        "durationInMillis": 178853,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": false,
+        "isrc": "USSM12504034",
+        "name": "Berghain",
+        "playParams": {
+         "id": "1848167528",
+         "kind": "song"
+        },
+        "releaseDate": "2025-10-27",
+        "trackNumber": 6,
+        "url": "https://music.apple.com/es/album/berghain/1848167516?i=1848167528"
+       }
+      }
+     ]
+    }
+   },
+   "meta": {
+    "views": {
+     "order": [
+      "latest-release",
+      "top-songs",
+      "full-albums",
+      "featured-playlists",
+      "singles",
+      "similar-artists"
+     ]
+    }
+   }
+  }
+ ]
+}

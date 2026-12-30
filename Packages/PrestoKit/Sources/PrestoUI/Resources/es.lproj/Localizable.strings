@@ -1,0 +1,46 @@
+"section.search" = "Buscar";
+"section.home" = "Inicio";
+"section.browse" = "Novedades";
+"section.radio" = "Radio";
+"section.library" = "Biblioteca";
+"section.recentlyAdded" = "Añadidos recientemente";
+"section.artists" = "Artistas";
+"section.albums" = "Álbumes";
+"section.songs" = "Canciones";
+"section.playlists" = "Playlists";
+
+"navigation.back" = "Atrás";
+"navigation.forward" = "Adelante";
+"navigation.menu" = "Ir";
+
+"action.play" = "Reproducir";
+"action.pause" = "Pausar";
+"action.shuffle" = "Aleatorio";
+"action.repeat" = "Repetir";
+"action.previous" = "Anterior";
+"action.next" = "Siguiente";
+"action.more" = "Más";
+"action.lyrics" = "Letra";
+"action.queue" = "A continuación";
+"action.output" = "Salida de audio";
+"action.volume" = "Volumen";
+"action.retry" = "Reintentar";
+"action.scrollLeft" = "Desplazar a la izquierda";
+"action.scrollRight" = "Desplazar a la derecha";
+
+"column.title" = "Título";
+"column.artist" = "Artista";
+"column.album" = "Álbum";
+"column.time" = "Duración";
+
+"status.loading" = "Cargando";
+"status.loadFailed" = "No se ha podido cargar esta página";
+"status.showingSaved" = "No se ha podido actualizar. Se muestra lo guardado.";
+"status.explicit" = "Explícito";
+"status.playbackPosition" = "Posición de reproducción";
+
+"debug.panel" = "Panel de rendimiento";
+"debug.app" = "App";
+"debug.audio" = "Proceso de audio";
+"debug.total" = "Total";
+"debug.noSamples" = "Aún no hay medidas";

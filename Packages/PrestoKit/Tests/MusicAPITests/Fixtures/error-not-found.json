@@ -1,0 +1,11 @@
+{
+ "errors": [
+  {
+   "id": "YTP2HNXNV532YTRZYFDD3DXMTI",
+   "title": "Resource Not Found",
+   "detail": "Resource with requested id was not found",
+   "status": "404",
+   "code": "40400"
+  }
+ ]
+}

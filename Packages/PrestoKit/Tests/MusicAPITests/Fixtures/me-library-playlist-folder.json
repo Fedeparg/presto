@@ -1,0 +1,36 @@
+{
+ "data": [
+  {
+   "id": "p.FAKEFOLDER",
+   "type": "library-playlist-folders",
+   "href": "/v1/me/library/playlist-folders/p.FAKEFOLDER",
+   "attributes": {
+    "name": "Carpeta inventada",
+    "dateAdded": "2022-02-02T02:02:02Z"
+   }
+  },
+  {
+   "id": "p.FAKE2",
+   "type": "library-playlists",
+   "href": "/v1/me/library/playlists/p.FAKE2",
+   "attributes": {
+    "name": "Playlist inventada 2",
+    "canDelete": true,
+    "canEdit": true,
+    "dateAdded": "2023-01-02T03:04:05Z",
+    "lastModifiedDate": "2024-01-02T03:04:05Z",
+    "hasCatalog": false,
+    "hasCollaboration": false,
+    "isPublic": false,
+    "playParams": {
+     "id": "p.FAKE2",
+     "isLibrary": true,
+     "kind": "playlist"
+    }
+   }
+  }
+ ],
+ "meta": {
+  "total": 2
+ }
+}

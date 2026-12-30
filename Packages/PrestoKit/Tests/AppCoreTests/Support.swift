@@ -1,0 +1,230 @@
+import Foundation
+import MusicAPI
+import PrestoUI
+import Store
+import Synchronization
+import Testing
+@testable import AppCore
+
+// MARK: Servidor de mentira
+
+/// Responde a las peticiones del cliente sin red. Cada uno tiene su sesión, así que los tests van en paralelo.
+final class StubServer: Sendable {
+    struct Reply: Sendable {
+        var status = 200
+        var body = Data(#"{"data":[]}"#.utf8)
+        var failure: URLError.Code?
+        var delay: TimeInterval = 0
+
+        static func json(_ object: Any) -> Reply { Reply(body: try! JSONSerialization.data(withJSONObject: object)) }
+        static let offline = Reply(failure: .notConnectedToInternet)
+    }
+
+    let session: URLSession
+    private let id = UUID().uuidString
+    private let requests = Mutex<[URL]>([])
+    private let handler: @Sendable (URL, Int) -> Reply
+
+    /// El manejador recibe la URL y cuántas peticiones a la misma ruta hubo antes.
+    init(_ handler: @escaping @Sendable (URL, Int) -> Reply) {
+        self.handler = handler
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        configuration.httpAdditionalHeaders = [StubProtocol.header: id]
+        session = URLSession(configuration: configuration)
+        StubProtocol.servers.withLock { $0[id] = self }
+    }
+
+    var received: [URL] { requests.withLock { $0 } }
+    func count(path: String) -> Int { received.count { $0.path == path } }
+
+    fileprivate func reply(to url: URL) -> Reply {
+        let previous = requests.withLock { all in
+            defer { all.append(url) }
+            return all.count { $0.path == url.path }
+        }
+        return handler(url, previous)
+    }
+}
+
+final class StubProtocol: URLProtocol, @unchecked Sendable {
+    static let header = "X-Stub-Server"
+    static let servers = Mutex<[String: StubServer]>([:])
+    private let stopped = Mutex(false)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() { stopped.withLock { $0 = true } }
+
+    override func startLoading() {
+        let id = request.value(forHTTPHeaderField: Self.header) ?? ""
+        guard let server = Self.servers.withLock({ $0[id] }), let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
+            return
+        }
+        let reply = server.reply(to: url)
+        if reply.delay > 0 {
+            DispatchQueue.global().asyncAfter(deadline: .now() + reply.delay) { [self] in finish(reply) }
+        } else {
+            finish(reply)
+        }
+    }
+
+    private func finish(_ reply: StubServer.Reply) {
+        guard !stopped.withLock({ $0 }) else { return }
+        if let failure = reply.failure {
+            client?.urlProtocol(self, didFailWithError: URLError(failure))
+            return
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: reply.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+struct FakeTokens: DeveloperTokenProviding, UserTokenProviding {
+    func developerToken(replacing rejected: String?) async throws -> String { "app" }
+    func userToken(developerToken: String, forceRefresh: Bool) async throws -> String { "user" }
+}
+
+func makeClient(_ server: StubServer, context: APIContext? = testContext) -> MusicAPIClient {
+    MusicAPIClient(
+        developerTokens: FakeTokens(), userTokens: FakeTokens(),
+        storefront: context?.storefront, language: context?.language,
+        session: server.session,
+        retryPolicy: RetryPolicy(rateLimitRetries: 0, transientRetries: 0, baseDelay: 0.01, maximumDelay: 0.05)
+    )
+}
+
+let testContext = APIContext(storefront: "es", language: "en-GB")
+
+// MARK: Respuestas de ejemplo (inventadas)
+
+enum Sample {
+    static func page(_ data: [[String: Any]], next: String? = nil, total: Int? = nil) -> [String: Any] {
+        var page: [String: Any] = ["data": data]
+        if let next { page["next"] = next }
+        if let total { page["meta"] = ["total": total] }
+        return page
+    }
+
+    static func artwork(_ name: String = "a") -> [String: Any] {
+        ["width": 1200, "height": 1200, "url": "https://example.com/\(name)/{w}x{h}bb.jpg", "bgColor": "102030"]
+    }
+
+    static func album(_ id: String, name: String? = nil, library: Bool = true, extra: [String: Any] = [:], relationships: [String: Any]? = nil) -> [String: Any] {
+        var attributes: [String: Any] = ["name": name ?? "Álbum \(id)", "artistName": "Artista Inventado", "artwork": artwork(id), "genreNames": ["Pop", "Music"], "releaseDate": "2020-03-04", "trackCount": 2, "playParams": ["id": id, "kind": "album"]]
+        attributes.merge(extra) { $1 }
+        var resource: [String: Any] = ["id": id, "type": library ? "library-albums" : "albums", "attributes": attributes]
+        if let relationships { resource["relationships"] = relationships }
+        return resource
+    }
+
+    static func song(_ id: String, name: String? = nil, number: Int = 1, library: Bool = true, playable: Bool = true, duration: Int = 180_000, explicit: Bool = false) -> [String: Any] {
+        var attributes: [String: Any] = ["name": name ?? "Canción \(id)", "artistName": "Artista Inventado", "albumName": "Álbum Inventado", "artwork": artwork(id), "trackNumber": number, "durationInMillis": duration, "genreNames": ["Pop"]]
+        if playable { attributes["playParams"] = ["id": id, "kind": "song"] }
+        if explicit { attributes["contentRating"] = "explicit" }
+        return ["id": id, "type": library ? "library-songs" : "songs", "attributes": attributes]
+    }
+
+    static func playlist(_ id: String, name: String? = nil, relationships: [String: Any]? = nil) -> [String: Any] {
+        var resource: [String: Any] = ["id": id, "type": "library-playlists", "attributes": ["name": name ?? "Playlist \(id)", "canEdit": true, "playParams": ["id": id, "kind": "playlist", "isLibrary": true]]]
+        if let relationships { resource["relationships"] = relationships }
+        return resource
+    }
+
+    static func folder(_ id: String, name: String) -> [String: Any] {
+        ["id": id, "type": "library-playlist-folders", "attributes": ["name": name]]
+    }
+
+    static func station(_ id: String) -> [String: Any] {
+        ["id": id, "type": "stations", "attributes": ["name": "Emisora \(id)", "isLive": false, "playParams": ["id": id, "kind": "radioStation"]]]
+    }
+
+    static func recommendation(_ id: String, title: String, display: String = "MusicCoverShelf", seeAll: Bool = false, contents: [[String: Any]]) -> [String: Any] {
+        [
+            "id": id, "type": "personal-recommendation",
+            "attributes": ["title": ["stringForDisplay": title], "display": ["kind": display], "hasSeeAll": seeAll, "kind": "music-recommendations", "resourceTypes": ["albums"]],
+            "relationships": ["contents": ["data": contents]],
+        ]
+    }
+
+    static var storefront: [String: Any] {
+        page([["id": "es", "type": "storefronts", "attributes": ["name": "España", "defaultLanguageTag": "es-ES", "supportedLanguageTags": ["es-ES", "en-GB", "ca"]]]])
+    }
+
+    static var home: [String: Any] {
+        page([
+        recommendation("rec-1", title: "Top Picks", display: "MusicNotesHeroShelf", contents: [album("100", library: false), album("101", library: false)]),
+        recommendation("rec-2", title: "Recently Played", seeAll: true, contents: [album("102", library: false), station("ra.1")]),
+        recommendation("rec-3", title: "Vacía", contents: []),
+    ])
+    }
+
+    static func data(_ object: Any) -> Data { try! JSONSerialization.data(withJSONObject: object) }
+
+    static func decode<T: Decodable>(_ type: T.Type, _ object: Any) throws -> T {
+        try MusicAPIDecoder.decode(type, from: data(object))
+    }
+}
+
+// MARK: Ayudas
+
+/// Recoge valores de un flujo hasta que uno cumple la condición o vence el plazo.
+func collect<T: Sendable>(_ stream: AsyncStream<T>, timeout: Duration = .seconds(5), until done: @escaping @Sendable (T) -> Bool) async -> [T] {
+    let task = Task {
+        var all: [T] = []
+        for await value in stream {
+            all.append(value)
+            if done(value) { break }
+        }
+        return all
+    }
+    let watchdog = Task {
+        try? await Task.sleep(for: timeout)
+        task.cancel()
+    }
+    let result = await task.value
+    watchdog.cancel()
+    return result
+}
+
+/// Espera a que se cumpla algo que ocurre en segundo plano (p. ej. que la caché termine de guardar).
+func eventually(timeout: Duration = .seconds(5), _ condition: @Sendable () async -> Bool) async -> Bool {
+    let start = ContinuousClock.now
+    while start.duration(to: .now) < timeout {
+        if await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return false
+}
+
+extension PageContent {
+    var cardTitles: [String] {
+        switch self {
+        case .grid(_, let cards): cards.map(\.title)
+        case .shelves(_, let shelves): shelves.flatMap { $0.items.map(\.title) }
+        default: []
+        }
+    }
+
+    var trackTitles: [String] {
+        switch self {
+        case .tracks(_, let rows), .detail(_, let rows, _): rows.map(\.title)
+        default: []
+        }
+    }
+}
+
+@MainActor
+func makeAccess(_ server: StubServer, store: LocalStore, preferredLanguages: [String] = ["en-GB", "es-ES"]) -> APIAccess {
+    APIAccess(state: store.state, preferredLanguages: preferredLanguages) { makeClient(server, context: $0) }
+}
+
+/// Valor compartido entre el test y el servidor de mentira.
+final class Shared<Value: Sendable>: Sendable {
+    private let storage: Mutex<Value>
+    init(_ value: Value) { storage = Mutex(value) }
+    func withLock<Result>(_ body: (inout Value) -> Result) -> Result { storage.withLock { body(&$0) } }
+}

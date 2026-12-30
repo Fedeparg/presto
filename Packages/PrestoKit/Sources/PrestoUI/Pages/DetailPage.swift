@@ -1,0 +1,124 @@
+import SwiftUI
+
+/// Álbum o playlist: cabecera, canciones y filas relacionadas.
+struct DetailPage: View {
+    let header: DetailHeader
+    let tracks: [TrackRow]
+    let more: [Shelf]
+    let page: PageModel
+
+    @Environment(\.pageLayout) private var layout
+
+    var body: some View {
+        let style = TrackRowStyle.detail(header, tracks: tracks, isWide: layout.isWide)
+        let items = uniqueItems(tracks)
+        ScrollViewReader { reader in
+            PageScrollView(page: page) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    DetailHeaderView(header: header, tracks: tracks, page: page)
+                    ForEach(items) { item in
+                        TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1)
+                    }
+                    if let footnote = header.footnote {
+                        Text(verbatim: footnote)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, PageLayout.detailMargin + TrackColumns.inset)
+                            .padding(.top, 14)
+                    }
+                    ForEach(uniqueItems(more)) { shelf in
+                        ShelfView(shelf: shelf.value, page: page, margin: PageLayout.detailMargin).padding(.top, 34)
+                    }
+                }
+            }
+            .modifier(TrackKeyboard(page: page) { reader.scrollTo(items[$0].id) })
+        }
+        .background { DetailTint(hex: header.artwork?.backgroundHex) }
+    }
+}
+
+/// Fondo de la página teñido con el color de la carátula. Se mezcla con el fondo de
+/// la ventana para que el texto se siga leyendo en claro y en oscuro.
+private struct DetailTint: View {
+    let hex: String?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if let color = HexColor(hex)?.color {
+            Color(nsColor: .windowBackgroundColor)
+                .mix(with: color, by: colorScheme == .dark ? 0.42 : 0.16)
+                .ignoresSafeArea()
+        }
+    }
+}
+
+struct DetailHeaderView: View {
+    let header: DetailHeader
+    let tracks: [TrackRow]
+    let page: PageModel
+
+    @Environment(\.pageLayout) private var layout
+    @Environment(RootModel.self) private var root
+
+    static func artworkSide(isWide: Bool) -> CGFloat { isWide ? 270 : 190 }
+
+    var body: some View {
+        let side = Self.artworkSide(isWide: layout.isWide)
+        HStack(alignment: .center, spacing: 32) {
+            ArtworkView(header.artwork, side: side, cornerRadius: 6)
+                .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer(minLength: 0)
+                Text(verbatim: header.title)
+                    .font(.system(size: 26, weight: .bold))
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle = header.subtitle {
+                    Text(verbatim: subtitle).font(.system(size: 24)).lineLimit(2)
+                }
+                if let caption = header.caption {
+                    Text(verbatim: caption).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 5)
+                }
+                if let description = header.description {
+                    Text(verbatim: description)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .padding(.top, 10)
+                        .help(description)
+                }
+                Spacer(minLength: 12)
+                actions
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: side)
+        }
+        .padding(.horizontal, PageLayout.detailMargin)
+        .padding(.bottom, 26)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
+            // El aleatorio necesita el reproductor, que llega en la fase 2.
+            Button {} label: { Image(systemName: "shuffle").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36) }
+                .buttonStyle(.plain)
+                .background(.quaternary, in: .circle)
+                .disabled(true)
+                .accessibilityLabel(L10n.shuffle.text)
+            Button {
+                if let first = tracks.first(where: \.isPlayable) { root.play(first, in: page.route) }
+            } label: {
+                Label { Text(verbatim: L10n.play.text) } icon: { Image(systemName: "play.fill") }
+                    .labelStyle(.titleAndIcon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.background)
+                    .frame(width: 130, height: 36)
+                    .background(.primary, in: .capsule)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .disabled(!tracks.contains(where: \.isPlayable))
+        }
+    }
+}

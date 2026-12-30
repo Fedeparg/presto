@@ -7,16 +7,32 @@ import Metrics
 public enum AppBootstrap {
     private static let state = BootstrapState()
 
-    /// Se llama lo antes posible, desde el `init` de la app.
+    /// Se llama lo antes posible, desde el `init` de la app. Abre la base de datos y deja
+    /// lista la fuente de páginas; no toca la red.
+    @MainActor
     public static func start() {
         state.set(\.started, to: Date())
         Metrics.record(name: "launch.process", detail: "desde que nace el proceso hasta el código de la app", milliseconds: millisecondsSinceProcessStart())
+        _ = AppEnvironment.shared
     }
 
-    /// Se llama cuando la ventana pinta contenido por primera vez. Solo cuenta la primera llamada.
-    public static func markFirstContent(fromCache: Bool) {
+    /// Espera a la primera página pintada con contenido real y apunta cuánto ha tardado desde
+    /// que nació el proceso. El instante es el de la medida de pintado, no el de esta comprobación.
+    @MainActor
+    static func watchFirstContent() {
         guard state.setOnce(\.firstContent) else { return }
-        Metrics.record(name: "launch.firstContent", detail: fromCache ? "desde caché" : "desde la red", milliseconds: millisecondsSinceProcessStart())
+        Task {
+            let launchDate = Date().addingTimeInterval(-millisecondsSinceProcessStart() / 1000)
+            for _ in 0..<3000 {
+                if let paint = Metrics.recent.first(where: { $0.name == "page.paint" && !$0.detail.hasSuffix("abandoned") }) {
+                    // El detalle es «ruta · origen»: `cache` si salió del disco, `waited` si hubo que esperar a la red.
+                    let origin = paint.detail.split(separator: " · ").last.map(String.init) ?? ""
+                    Metrics.record(name: "launch.firstContent", detail: origin, milliseconds: paint.date.timeIntervalSince(launchDate) * 1000)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
     }
 
     /// Se llama cuando la ventana aparece, tenga o no contenido.

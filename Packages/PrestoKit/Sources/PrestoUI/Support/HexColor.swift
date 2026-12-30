@@ -1,0 +1,22 @@
+import SwiftUI
+
+/// Color en hexadecimal tal como lo da la API: seis cifras, con o sin almohadilla.
+struct HexColor: Hashable, Sendable {
+    let red: Double
+    let green: Double
+    let blue: Double
+
+    init?(_ hex: String?) {
+        guard var digits = hex?[...] else { return nil }
+        if digits.first == "#" { digits = digits.dropFirst() }
+        guard digits.count == 6, digits.allSatisfy(\.isHexDigit), let value = UInt32(digits, radix: 16) else { return nil }
+        red = Double(value >> 16 & 0xFF) / 255
+        green = Double(value >> 8 & 0xFF) / 255
+        blue = Double(value & 0xFF) / 255
+    }
+
+    var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
+
+    /// Si el texto encima debe ser oscuro.
+    var isLight: Bool { 0.299 * red + 0.587 * green + 0.114 * blue > 0.62 }
+}

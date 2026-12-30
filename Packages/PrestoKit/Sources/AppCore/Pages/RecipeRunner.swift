@@ -1,0 +1,84 @@
+import Foundation
+import Metrics
+import MusicAPI
+import Store
+
+/// Ejecuta una receta contra la caché o contra la red.
+enum RecipeRunner {
+    struct CacheHit<Output: Sendable>: Sendable {
+        let output: Output
+        /// Antigüedad de la respuesta más vieja que se ha usado.
+        let age: TimeInterval
+        /// `false` si faltaba alguna respuesta y lo montado está incompleto.
+        let isComplete: Bool
+    }
+
+    /// Lo que se puede montar solo con lo guardado. Es síncrona y no toca la red:
+    /// se llama desde el hilo principal para pintar en el primer fotograma.
+    static func cached<Recipe: PageRecipe>(_ recipe: Recipe, context: APIContext, cache: ResponseCache) -> CacheHit<Recipe.Output>? {
+        var progress = recipe.start()
+        var oldest: TimeInterval = 0
+        var isComplete = false
+        while true {
+            let steps = recipe.pendingSteps(after: progress, context: context)
+            if steps.isEmpty {
+                isComplete = true
+                break
+            }
+            var absorbed = 0
+            for step in steps {
+                guard let hit = try? cache.response(forKey: step.request.cacheKey) else { continue }
+                guard (try? recipe.absorb(hit.body, step: step.id, into: &progress)) != nil else { continue }
+                absorbed += 1
+                oldest = max(oldest, hit.age)
+            }
+            if absorbed == 0 { break }
+        }
+        guard let output = recipe.output(from: progress) else { return nil }
+        return CacheHit(output: output, age: oldest, isComplete: isComplete)
+    }
+
+    /// Pide a la red todo lo que necesita la receta, con hasta `concurrency` peticiones a la vez,
+    /// y guarda cada respuesta en la caché. `report` recibe lo montado tras cada respuesta.
+    ///
+    /// Corre fuera del hilo principal: decodificar una respuesta grande cuesta varios milisegundos.
+    @concurrent
+    static func load<Recipe: PageRecipe>(
+        _ recipe: Recipe,
+        client: MusicAPIClient,
+        context: APIContext,
+        cache: ResponseCache,
+        concurrency: Int = 4,
+        report: @Sendable (Recipe.Output) async -> Void = { _ in }
+    ) async throws -> Recipe.Output? {
+        var progress = recipe.start()
+        while true {
+            let steps = recipe.pendingSteps(after: progress, context: context)
+            if steps.isEmpty { break }
+            try await withThrowingTaskGroup(of: (id: Int, key: String, body: Data).self) { group in
+                var remaining = steps.makeIterator()
+                func launch(_ step: RecipeStep) {
+                    group.addTask {
+                        let interval = Metrics.begin("api.request", step.request.cacheKey)
+                        let body = try await step.request.fetch(client)
+                        interval.end("\(body.count / 1024) KB")
+                        return (step.id, step.request.cacheKey, body)
+                    }
+                }
+                for _ in 0..<max(concurrency, 1) {
+                    guard let step = remaining.next() else { break }
+                    launch(step)
+                }
+                while let done = try await group.next() {
+                    try recipe.absorb(done.body, step: done.id, into: &progress)
+                    // En una tarea aparte: si el usuario sale de la página y se cancela la carga,
+                    // lo que ya se ha descargado se guarda igualmente.
+                    Task.detached(priority: .utility) { try? await cache.store(done.body, forKey: done.key) }
+                    if let output = recipe.output(from: progress) { await report(output) }
+                    if let step = remaining.next() { launch(step) }
+                }
+            }
+        }
+        return recipe.output(from: progress)
+    }
+}

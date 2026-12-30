@@ -1,0 +1,64 @@
+import Foundation
+
+/// Textos de la interfaz. Las traducciones están en `Resources/<idioma>.lproj`.
+enum L10n: String, CaseIterable {
+    case search = "section.search"
+    case home = "section.home"
+    case browse = "section.browse"
+    case radio = "section.radio"
+    case library = "section.library"
+    case recentlyAdded = "section.recentlyAdded"
+    case artists = "section.artists"
+    case albums = "section.albums"
+    case songs = "section.songs"
+    case playlists = "section.playlists"
+
+    case back = "navigation.back"
+    case forward = "navigation.forward"
+    case navigationMenu = "navigation.menu"
+
+    case play = "action.play"
+    case pause = "action.pause"
+    case shuffle = "action.shuffle"
+    case repeatMode = "action.repeat"
+    case previous = "action.previous"
+    case next = "action.next"
+    case more = "action.more"
+    case lyrics = "action.lyrics"
+    case queue = "action.queue"
+    case output = "action.output"
+    case volume = "action.volume"
+    case retry = "action.retry"
+    case scrollLeft = "action.scrollLeft"
+    case scrollRight = "action.scrollRight"
+
+    case columnTitle = "column.title"
+    case columnArtist = "column.artist"
+    case columnAlbum = "column.album"
+    case columnTime = "column.time"
+
+    case loading = "status.loading"
+    case loadFailed = "status.loadFailed"
+    case showingSaved = "status.showingSaved"
+    case explicit = "status.explicit"
+    case playbackPosition = "status.playbackPosition"
+
+    case debugPanel = "debug.panel"
+    case debugApp = "debug.app"
+    case debugAudio = "debug.audio"
+    case debugTotal = "debug.total"
+    case debugNoSamples = "debug.noSamples"
+
+    /// Paquete con las traducciones de todos los idiomas.
+    static var bundle: Bundle { .module }
+
+    /// Traducción del idioma preferido del usuario. Se elige aquí y no se deja al sistema
+    /// porque este solo ofrece los idiomas que declare la app, y un ejecutable suelto
+    /// como UIPreview no declara ninguno.
+    private static let localized: Bundle = {
+        let language = Bundle.preferredLocalizations(from: bundle.localizations, forPreferences: Locale.preferredLanguages).first
+        return language.flatMap { bundle.path(forResource: $0, ofType: "lproj") }.flatMap(Bundle.init(path:)) ?? bundle
+    }()
+
+    var text: String { Self.localized.localizedString(forKey: rawValue, value: nil, table: nil) }
+}

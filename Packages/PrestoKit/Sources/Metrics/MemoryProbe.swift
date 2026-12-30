@@ -29,7 +29,7 @@ public enum MemoryProbe {
         var buffer = [CChar](repeating: 0, count: 256)
         return all.prefix(Int(filled)).filter { pid in
             guard pid > 0, proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
-            return String(cString: buffer) == name
+            return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) == name
         }
     }
 

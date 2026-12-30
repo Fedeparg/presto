@@ -1,0 +1,353 @@
+import Foundation
+import MusicAPI
+import PrestoUI
+import Store
+import Synchronization
+import Testing
+@testable import AppCore
+
+/// Servidor con Inicio, una lista de álbumes de dos páginas y un álbum, y un interruptor para dejarlo sin red.
+final class FakeAppleMusic: Sendable {
+    let offline = Shared(false)
+    let homeTitle = Shared("Top Picks")
+    let delay: TimeInterval
+    let server: StubServer
+
+    init(delay: TimeInterval = 0) {
+        self.delay = delay
+        let offline = offline, homeTitle = homeTitle
+        server = StubServer { url, _ in
+            if offline.withLock({ $0 }) { return .offline }
+            var reply: StubServer.Reply
+            switch url.path {
+            case "/v1/me/storefront":
+                reply = .json(Sample.storefront)
+            case "/v1/me/recommendations":
+                reply = .json(Sample.page([Sample.recommendation("rec-1", title: homeTitle.withLock { $0 }, contents: [Sample.album("100", library: false)])]))
+            case "/v1/me/library/albums":
+                let offset = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "offset" }?.value.flatMap(Int.init) ?? 0
+                reply = .json(Sample.page([Sample.album("l.\(offset)")], next: offset < 2 ? "/v1/me/library/albums?offset=\(offset + 1)" : nil, total: 3))
+            case "/v1/me/library/albums/l.1":
+                reply = .json(Sample.page([Sample.album("l.1", name: "Disco", relationships: ["tracks": ["data": [Sample.song("i.1"), Sample.song("i.2")]]])]))
+            case "/v1/me/library/playlist-folders/p.playlistsroot/children":
+                reply = .json(Sample.page([Sample.playlist("p.1", name: "Favoritas")]))
+            default:
+                reply = StubServer.Reply(status: 404, body: Data(#"{"errors":[{"status":"404","code":"40400","title":"Resource Not Found"}]}"#.utf8))
+            }
+            reply.delay = delay
+            return reply
+        }
+    }
+}
+
+@MainActor
+@Suite struct APIAccessTests {
+    @Test func firstLaunchAsksAppleForTheStorefrontOnce() async throws {
+        let music = FakeAppleMusic()
+        let store = LocalStore.inMemory()
+        let access = makeAccess(music.server, store: store)
+        #expect(access.context == nil)
+
+        async let first = access.ready()
+        async let second = access.ready()
+        let (a, b) = try await (first, second)
+        #expect(a.context == APIContext(storefront: "es", language: "en-GB"))
+        #expect(b.context == a.context)
+        #expect(music.server.count(path: "/v1/me/storefront") == 1)
+        #expect(access.context == a.context)
+        #expect(store.state.value(for: .apiContext) == a.context)
+    }
+
+    @Test func laterLaunchesNeedNoNetwork() async throws {
+        let music = FakeAppleMusic()
+        let store = LocalStore.inMemory()
+        try store.state.set(APIContext(storefront: "es", language: "es-ES"), for: .apiContext)
+        let access = makeAccess(music.server, store: store)
+        #expect(access.context == APIContext(storefront: "es", language: "es-ES"))
+        let ready = try await access.ready()
+        #expect(ready.context.language == "es-ES")
+        #expect(music.server.received.isEmpty)
+    }
+
+    @Test func aFailedDiscoveryIsRetriedNextTime() async throws {
+        let music = FakeAppleMusic()
+        music.offline.withLock { $0 = true }
+        let access = makeAccess(music.server, store: LocalStore.inMemory())
+        await #expect(throws: MusicAPIError.self) { _ = try await access.ready() }
+        #expect(access.context == nil)
+        music.offline.withLock { $0 = false }
+        #expect(try await access.ready().context.storefront == "es")
+    }
+
+    @Test func languageFollowsTheSystemWhenTheStorefrontSupportsIt() async throws {
+        let music = FakeAppleMusic()
+        #expect(try await makeAccess(music.server, store: LocalStore.inMemory(), preferredLanguages: ["ca-ES", "es-ES"]).ready().context.language == "ca")
+        #expect(try await makeAccess(music.server, store: LocalStore.inMemory(), preferredLanguages: ["ja-JP"]).ready().context.language == "es-ES")
+    }
+
+    @Test func detectsThatTheAccountMovedToAnotherStorefront() async throws {
+        let music = FakeAppleMusic()
+        let store = LocalStore.inMemory()
+        try store.state.set(APIContext(storefront: "us", language: "en-US"), for: .apiContext)
+        let access = makeAccess(music.server, store: store)
+        var notified = 0
+        access.onContextChange = { notified += 1 }
+
+        // Sin cliente creado todavía no hay nada que comprobar.
+        #expect(await access.verifyStorefront() == false)
+        _ = try await access.ready()
+        #expect(await access.verifyStorefront())
+        #expect(access.context == APIContext(storefront: "es", language: "en-GB"))
+        #expect(store.state.value(for: .apiContext)?.storefront == "es")
+        #expect(notified == 1)
+        #expect(try await access.ready().context.storefront == "es")
+        // Solo una vez por arranque.
+        #expect(await access.verifyStorefront() == false)
+        #expect(music.server.count(path: "/v1/me/storefront") == 1)
+    }
+
+    @Test func unchangedStorefrontChangesNothing() async throws {
+        let music = FakeAppleMusic()
+        let store = LocalStore.inMemory()
+        try store.state.set(APIContext(storefront: "es", language: "en-GB"), for: .apiContext)
+        let access = makeAccess(music.server, store: store)
+        _ = try await access.ready()
+        #expect(await access.verifyStorefront() == false)
+        #expect(music.server.count(path: "/v1/me/storefront") == 1)
+    }
+}
+
+@MainActor
+@Suite struct LivePageSourceTests {
+    /// Fuente sobre un servidor de mentira. `freshness` cero obliga a revalidar siempre.
+    func makeSource(_ music: FakeAppleMusic, store: LocalStore, freshness: Duration? = nil, capacity: Int = 24) -> LivePageSource {
+        LivePageSource(access: makeAccess(music.server, store: store), cache: store.responses, capacity: capacity) { route in
+            guard let freshness else { return Recipes.recipe(for: route) }
+            switch route {
+            case .home: return ListRecipe(first: .recommendations(), freshness: freshness) { DisplayMapper.home($0, title: "Home") }
+            case .libraryAlbums: return ListRecipe(first: .libraryAlbums(limit: 1), freshness: freshness) { DisplayMapper.grid($0.map(Resource.album), title: "Albums") }
+            default: return Recipes.recipe(for: route)
+            }
+        }
+    }
+
+    func waitForCache(_ store: LocalStore, entries: Int) async -> Bool {
+        await eventually { (try? await store.responses.statistics().entryCount) ?? 0 >= entries }
+    }
+
+    @Test func firstVisitShowsNothingCachedThenTheNetworkAnswer() async throws {
+        let music = FakeAppleMusic()
+        let store = LocalStore.inMemory()
+        let source = makeSource(music, store: store)
+
+        #expect(source.cachedState(for: .home) == nil)
+        let states = await collect(source.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        let last = try #require(states.last)
+        #expect(last.content?.cardTitles == ["Álbum 100"])
+        #expect(last.errorMessage == nil)
+        #expect(music.server.count(path: "/v1/me/storefront") == 1)
+        #expect(music.server.count(path: "/v1/me/recommendations") == 1)
+        // Ya en memoria: la siguiente consulta es inmediata y sin red.
+        #expect(source.cachedState(for: .home)?.content == last.content)
+        #expect(source.cachedState(for: .home)?.isRefreshing == false)
+    }
+
+    @Test func nextLaunchPaintsFromDiskWithoutTouchingTheNetwork() async throws {
+        let music = FakeAppleMusic()
+        let store = try LocalStore.temporary()
+        let first = makeSource(music, store: store)
+        _ = await collect(first.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        #expect(await waitForCache(store, entries: 1))
+        try await store.flush()
+        let requestsSoFar = music.server.received.count
+
+        // «Segundo arranque»: fuente nueva sobre la misma base de datos, y sin red.
+        music.offline.withLock { $0 = true }
+        let second = makeSource(music, store: store)
+        let cached = try #require(second.cachedState(for: .home))
+        #expect(cached.content?.cardTitles == ["Álbum 100"])
+
+        // Lo guardado es reciente: no se vuelve a pedir y no hay error aunque no haya red.
+        let states = await collect(second.states(for: .home), timeout: .milliseconds(300)) { _ in false }
+        #expect(states.count == 1)
+        #expect(states.first?.isRefreshing == false)
+        #expect(states.first?.errorMessage == nil)
+        #expect(music.server.received.count == requestsSoFar)
+    }
+
+    @Test func staleCacheIsShownAtOnceAndReplacedWhenTheNetworkAnswers() async throws {
+        let music = FakeAppleMusic()
+        let store = try LocalStore.temporary()
+        // La fuente tiene que seguir viva mientras carga: en la app la retiene el entorno.
+        let earlier = makeSource(music, store: store, freshness: .zero)
+        _ = await collect(earlier.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        #expect(await waitForCache(store, entries: 1))
+
+        music.homeTitle.withLock { $0 = "Nuevo título" }
+        let source = makeSource(music, store: store, freshness: .zero)
+        let states = await collect(source.states(for: .home)) { !$0.isRefreshing }
+        #expect(states.count == 2)
+        #expect(states.first?.isRefreshing == true)
+        guard case .shelves(_, let old) = states.first?.content, case .shelves(_, let new) = states.last?.content else {
+            Issue.record("Inicio no es una página de filas")
+            return
+        }
+        #expect(old.map(\.title) == ["Top Picks"])
+        #expect(new.map(\.title) == ["Nuevo título"])
+    }
+
+    @Test func networkFailureKeepsTheCachedPageAndExplainsWhy() async throws {
+        let music = FakeAppleMusic()
+        let store = try LocalStore.temporary()
+        // La fuente tiene que seguir viva mientras carga: en la app la retiene el entorno.
+        let earlier = makeSource(music, store: store, freshness: .zero)
+        _ = await collect(earlier.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        #expect(await waitForCache(store, entries: 1))
+
+        music.offline.withLock { $0 = true }
+        let source = makeSource(music, store: store, freshness: .zero)
+        let states = await collect(source.states(for: .home)) { !$0.isRefreshing }
+        let last = try #require(states.last)
+        #expect(last.content?.cardTitles == ["Álbum 100"])
+        #expect(last.errorMessage == Strings.text("error.offline"))
+    }
+
+    @Test func failureWithoutCacheReportsTheErrorAndCanBeRetried() async throws {
+        let music = FakeAppleMusic()
+        music.offline.withLock { $0 = true }
+        let source = makeSource(music, store: LocalStore.inMemory())
+
+        let failed = await collect(source.states(for: .home)) { $0.errorMessage != nil }
+        #expect(failed.last?.content == nil)
+        #expect(failed.last?.errorMessage == Strings.text("error.offline"))
+        #expect(failed.last?.isRefreshing == false)
+
+        music.offline.withLock { $0 = false }
+        let retried = await collect(source.states(for: .home)) { $0.content != nil && !$0.isRefreshing }
+        #expect(retried.last?.content?.cardTitles == ["Álbum 100"])
+        #expect(retried.last?.errorMessage == nil)
+        // El error anterior no se vuelve a enseñar mientras se reintenta.
+        #expect(retried.allSatisfy { $0.errorMessage == nil })
+    }
+
+    @Test func aMissingResourceSaysSo() async throws {
+        let source = makeSource(FakeAppleMusic(), store: LocalStore.inMemory())
+        let states = await collect(source.states(for: .album(id: "l.404", library: true))) { $0.errorMessage != nil }
+        #expect(states.last?.errorMessage == Strings.text("error.notFound"))
+    }
+
+    @Test func longListsAppearPageByPageOnlyWhenNothingWasShown() async throws {
+        let music = FakeAppleMusic(delay: 0.02)
+        let store = try LocalStore.temporary()
+        let source = makeSource(music, store: store, freshness: .zero)
+
+        // Sin nada guardado: los elementos van apareciendo.
+        let first = await collect(source.states(for: .libraryAlbums)) { !$0.isRefreshing && $0.content != nil }
+        #expect(first.last?.content?.cardTitles == ["Álbum l.0", "Álbum l.1", "Álbum l.2"])
+        #expect(first.contains { $0.isRefreshing && $0.content?.cardTitles.count == 1 })
+        #expect(await waitForCache(store, entries: 3))
+
+        // Con la lista ya pintada: la recarga no la encoge; se cambia de una vez al final.
+        let again = makeSource(music, store: store, freshness: .zero)
+        let second = await collect(again.states(for: .libraryAlbums)) { !$0.isRefreshing }
+        #expect(second.allSatisfy { $0.content?.cardTitles.count == 3 })
+    }
+
+    @Test func severalSubscribersShareOneDownload() async throws {
+        let music = FakeAppleMusic(delay: 0.05)
+        let source = makeSource(music, store: LocalStore.inMemory())
+        let a = source.states(for: .home)
+        let b = source.states(for: .home)
+        source.prefetch(.home)
+        async let first = collect(a) { !$0.isRefreshing && $0.content != nil }
+        async let second = collect(b) { !$0.isRefreshing && $0.content != nil }
+        let (x, y) = await (first, second)
+        #expect(x.last?.content == y.last?.content)
+        #expect(x.last?.content != nil)
+        #expect(music.server.count(path: "/v1/me/recommendations") == 1)
+    }
+
+    @Test func prefetchLoadsInTheBackgroundSoTheVisitIsInstant() async throws {
+        let music = FakeAppleMusic()
+        let source = makeSource(music, store: LocalStore.inMemory())
+        source.prefetch(.album(id: "l.1", library: true))
+        #expect(await eventually { await source.cachedState(for: .album(id: "l.1", library: true))?.content != nil })
+        let state = try #require(source.cachedState(for: .album(id: "l.1", library: true)))
+        #expect(state.content?.trackTitles == ["Canción i.1", "Canción i.2"])
+        // Repetir el aviso no repite la petición.
+        source.prefetch(.album(id: "l.1", library: true))
+        source.prefetch(.album(id: "l.1", library: true))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(music.server.count(path: "/v1/me/library/albums/l.1") == 1)
+    }
+
+    @Test func sectionsWithoutBackendShowAPlaceholderWithoutNetwork() async throws {
+        let music = FakeAppleMusic()
+        let store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let source = makeSource(music, store: store)
+        for route in [Route.search, .browse, .radio, .artist(id: "1", library: false), .station(id: "ra.1"), .shelf(id: "x", title: "Fila")] {
+            guard case .placeholder(let title, let message) = source.cachedState(for: route)?.content else {
+                Issue.record("\(route.name) debería ser un aviso de sección pendiente")
+                continue
+            }
+            #expect(!title.isEmpty && !message.isEmpty)
+        }
+        #expect(music.server.received.isEmpty)
+    }
+
+    @Test func keepsOnlyTheMostRecentPagesInMemory() async throws {
+        let music = FakeAppleMusic()
+        let store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let source = makeSource(music, store: store, capacity: 3)
+        for index in 0..<10 { _ = source.cachedState(for: .shelf(id: "s\(index)", title: "Fila \(index)")) }
+        #expect(source.loadedRouteCount == 3)
+    }
+
+    @Test func pagesInUseAreNotEvicted() async throws {
+        let music = FakeAppleMusic()
+        let store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let source = makeSource(music, store: store, capacity: 2)
+        let stream = source.states(for: .home)
+        var iterator = stream.makeAsyncIterator()
+        _ = await iterator.next()
+        for index in 0..<6 { _ = source.cachedState(for: .shelf(id: "s\(index)", title: "Fila")) }
+        // Inicio sigue montada porque alguien la está mirando: no se vuelve a pedir.
+        _ = source.cachedState(for: .home)
+        #expect(music.server.count(path: "/v1/me/recommendations") == 1)
+    }
+
+    @Test func sidebarShowsCachedPlaylistsFirstThenFreshOnes() async throws {
+        let music = FakeAppleMusic()
+        let store = try LocalStore.temporary()
+        let source = makeSource(music, store: store)
+        let first = await collect(source.sidebarPlaylists()) { _ in false }
+        #expect(first.map { $0.map(\.name) } == [["Favoritas"]])
+        #expect(await waitForCache(store, entries: 1))
+
+        let relaunched = makeSource(music, store: store)
+        let second = await collect(relaunched.sidebarPlaylists()) { _ in false }
+        #expect(second.count == 2)
+        #expect(second.allSatisfy { $0.map(\.name) == ["Favoritas"] })
+
+        // Sin red: se queda con lo guardado.
+        music.offline.withLock { $0 = true }
+        let disconnected = makeSource(music, store: store)
+        let offline = await collect(disconnected.sidebarPlaylists()) { _ in false }
+        #expect(offline.map { $0.map(\.name) } == [["Favoritas"]])
+    }
+
+    @Test func changingStorefrontDropsEverythingInMemory() async throws {
+        let music = FakeAppleMusic()
+        let store = LocalStore.inMemory()
+        try store.state.set(APIContext(storefront: "us", language: "en-US"), for: .apiContext)
+        let access = makeAccess(music.server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses)
+        _ = await collect(source.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        #expect(source.loadedRouteCount == 1)
+        #expect(await access.verifyStorefront())
+        #expect(source.loadedRouteCount == 0)
+    }
+}

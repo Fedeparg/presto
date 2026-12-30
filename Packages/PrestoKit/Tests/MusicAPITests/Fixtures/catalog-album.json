@@ -1,0 +1,267 @@
+{
+ "data": [
+  {
+   "id": "1848167516",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/1848167516",
+   "attributes": {
+    "artistName": "ROSALÍA",
+    "artwork": {
+     "bgColor": "788ea3",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "000508",
+     "textColor2": "15191a",
+     "textColor3": "182027",
+     "textColor4": "293035",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "audioTraits": [
+     "hi-res-lossless",
+     "lossless",
+     "lossy-stereo"
+    ],
+    "availableTrackCount": 15,
+    "contentRating": "explicit",
+    "copyright": "℗ 2025 Columbia Records, a Division of Sony Music Entertainment",
+    "editorialNotes": {
+     "short": "La estrella se inspira en obras teológicas: “Lux es puro maximalismo”.",
+     "standard": "<i>LUX</i>, el cuarto álbum de larga duración de ROSALÍA, solo tiene “algunos fragmentos” de ella en las letras de sus canciones; y la artista prefiere que así sea. “Creo que en las mejores obras de ficción se desdibujan las líneas entre lo personal y lo universal, lo concreto y lo abstracto, lo implícito y lo explícito”, explica la estrella española a Apple Music. “El disco es una mezcla: al haberlo escrito yo, muestra una parte de mi verdad; pero lo cierto es que va mucho más sobre otras que sobre mí”.\n\nCon “otras”, ROSALÍA se refiere a varias santas, como Anandamayi Ma, Santa Rosa de Lima, Hildegard von Bingen, la mística sufí Rabia al Adawiyya y otras mártires de diferentes culturas, siglos y continentes, a quienes estudió con ahínco tras su tercer álbum. En lugar de escribir sobre la situación emocional que atravesaba después del lanzamiento de <i>MOTOMAMI </i>(2022), incluida la ruptura con su antiguo colaborador y prometido, Rauw Alejandro, la artista encontró la inspiración para su siguiente proyecto en los libros de teología. Tras un arduo estudio, ROSALÍA mezcló las experiencias y lenguas de estas mujeres religiosas con las suyas propias. “¿De dónde venían? ¿Qué idiomas hablaban?”, se preguntó. “Había muchas mujeres, que eran monjas, que eran poetas, y me resultaban interesantísimas. Y me propuse leer lo que escribieron e intentar contar sus historias”.\n\nROSALÍA invoca a estas santas en <i>LUX</i> en varios idiomas: además de en sus lenguas maternas (español y catalán), también canta en árabe, japonés, francés, portugués, italiano, ucraniano, alemán, etcétera, a través de las cuales cuenta historias de funerales con infinidad de flores, romances imposibles, amores no correspondidos y diversas crisis de fe. La artista presentó al mundo entero su singular fusión de flamenco y pop con <i>EL MAL QUERER </i>(2018) e introdujo el reggaetón en su discografía con <i>MOTOMAMI</i>; y ahora <i>LUX</i> continúa la estela de sus predecesores a partir de una base operística de gran dramatismo, que combina la intensidad lírica con destreza vocal y florituras orquestales. En muchos temas, el cajón flamenco y las palmas casan a la perfección con una base urbana, el autotune y una música de cuerda sombría, como ocurre en “De Madrugá”. Su voz se eleva sobre cada melisma flamenco con total facilidad (“La Rumba Del Perdón”), se entreteje con un violonchelo siniestro (“Porcelana”), viaja sin aliento a través de un suave rasgueo de vals (“La Perla”) o alcanza notas operísticas tanto en la exquisita “Reliquia” como en “Mio Cristo Piange Diamanti” (su versión de un aria) y la cruda y surrealista “Berghain” (en colaboración con Björk e Yves Tumor).\n\nLa colaboración con la Orquesta Sinfónica de Londres sirvió a ROSALÍA para dar a <i>LUX</i> la profundidad sinfónica que merecía y, en ocasiones, la envergadura del proyecto le resultaba infranqueable. “Se me puso la piel de gallina muchas veces mientras grababa las partes vocales”, dice. “No creo que nunca antes haya llorado tanto haciendo un álbum; ni creo que haya llorado tanto grabando las partes vocales. Quizás no quería pasar por esto antes. Pensaba que no estaba lista. Sabía que tenía que hacer un álbum como este, pero aún no me sentía preparada”.\n\nDa igual si se dio cuenta o no en ese momento, pero sin duda estaba preparada para <i>LUX</i> y todo su halo de gloria. Ha ido trazando su rumbo hacia este álbum a través de la escritura, sin cortarse con la instrumentación, la devastación ni el lenguaje. “<i>MOTOMAMI</i> era minimalista”, dice. “<i>LUX</i> es puro maximalismo”.",
+     "tagline": "Nuevo álbum"
+    },
+    "genreNames": [
+     "Alternativa y rock en español",
+     "Música",
+     "Música latina",
+     "Músicas del mundo"
+    ],
+    "isCompilation": false,
+    "isComplete": true,
+    "isMasteredForItunes": false,
+    "isPrerelease": false,
+    "isReleaseCountdownEnabled": false,
+    "isSingle": false,
+    "name": "LUX",
+    "playParams": {
+     "id": "1848167516",
+     "kind": "album"
+    },
+    "recordLabel": "Columbia",
+    "releaseDate": "2025-11-07",
+    "trackCount": 15,
+    "upc": "196873722672",
+    "url": "https://music.apple.com/es/album/lux/1848167516"
+   },
+   "relationships": {
+    "artists": {
+     "href": "/v1/catalog/es/albums/1848167516/artists",
+     "data": [
+      {
+       "id": "313845115",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/313845115",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e3e3e3",
+         "defaultCropCode": "bb",
+         "hasP3": false,
+         "height": 2400,
+         "textColor1": "0e0e0e",
+         "textColor2": "322a23",
+         "textColor3": "393839",
+         "textColor4": "564f4a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 2400
+        },
+        "genreNames": [
+         "Pop"
+        ],
+        "name": "ROSALÍA",
+        "url": "https://music.apple.com/es/artist/rosal%C3%ADa/313845115"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/313845115/albums",
+         "next": "/v1/catalog/es/artists/313845115/albums?offset=25",
+         "data": [
+          {
+           "id": "1848167516",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1848167516"
+          },
+          {
+           "id": "1457085973",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1457085973"
+          },
+          {
+           "id": "1436309944",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1436309944"
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    "tracks": {
+     "href": "/v1/catalog/es/albums/1848167516/tracks",
+     "data": [
+      {
+       "id": "1848167520",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167520",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez & Elliott Kozel",
+        "discNumber": 1,
+        "durationInMillis": 140760,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": false,
+        "isrc": "USSM12504029",
+        "name": "Sexo, Violencia y Llantas",
+        "playParams": {
+         "id": "1848167520",
+         "kind": "song"
+        },
+        "releaseDate": "2025-11-06",
+        "trackNumber": 1,
+        "url": "https://music.apple.com/es/album/sexo-violencia-y-llantas/1848167516?i=1848167520"
+       }
+      },
+      {
+       "id": "1848167522",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167522",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez, Ryan Tedder, Caroline Shaw & Guy-Manuel de Homem-Christo",
+        "discNumber": 1,
+        "durationInMillis": 230240,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": false,
+        "isrc": "USSM12504030",
+        "name": "Reliquia",
+        "playParams": {
+         "id": "1848167522",
+         "kind": "song"
+        },
+        "releaseDate": "2025-11-03",
+        "trackNumber": 2,
+        "url": "https://music.apple.com/es/album/reliquia/1848167516?i=1848167522"
+       }
+      },
+      {
+       "id": "1848167523",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167523",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "ca",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dua Saleh, Dylan Wiggins, David Rodriguez & Jake Miller",
+        "discNumber": 1,
+        "durationInMillis": 243240,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": true,
+        "isrc": "USSM12504031",
+        "name": "Divinize",
+        "playParams": {
+         "id": "1848167523",
+         "kind": "song"
+        },
+        "releaseDate": "2025-11-06",
+        "trackNumber": 3,
+        "url": "https://music.apple.com/es/album/divinize/1848167516?i=1848167523"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

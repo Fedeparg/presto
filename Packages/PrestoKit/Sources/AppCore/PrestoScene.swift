@@ -1,0 +1,87 @@
+import AppKit
+import Metrics
+import PrestoUI
+import SwiftUI
+
+/// La ventana de Presto. La app solo tiene que devolverla desde su `body`.
+public struct PrestoScene: Scene {
+    public init() {}
+
+    public var body: some Scene {
+        Window("Presto", id: "main") {
+            RootView(
+                source: AppEnvironment.shared.pages,
+                initialRoute: LaunchOptions.current.route ?? .home,
+                showsDebugPanel: LaunchOptions.current.showsDebugPanel
+            )
+            .onAppear { AppBootstrap.markWindowVisible() }
+        }
+        .defaultSize(width: 1326, height: 826)
+        // Sin esto, si la última vez se cerró la ventana antes de salir, la app arranca sin ventana.
+        .defaultLaunchBehavior(.presented)
+        .commands { PrestoCommands() }
+    }
+}
+
+/// Lo que se le pide a la app desde fuera al abrirla, por variables de entorno.
+@MainActor
+struct LaunchOptions {
+    static let current = LaunchOptions(environment: ProcessInfo.processInfo.environment)
+
+    /// `PRESTO_SNAPSHOT=/ruta.png`: abrir, guardar una captura de la ventana y salir.
+    let snapshot: SnapshotRequest?
+    /// `PRESTO_ROUTE=library-albums`: sección con la que se abre.
+    let route: Route?
+    /// `PRESTO_DEBUG_PANEL=1`: abrir con el panel de rendimiento.
+    let showsDebugPanel: Bool
+    /// `PRESTO_MEASURE=/ruta.json`: recorrer el guion de medición, guardar las cifras y salir.
+    let measureOutput: URL?
+
+    init(environment: [String: String]) {
+        snapshot = SnapshotRequest(environment: environment)
+        route = snapshot?.route ?? environment["PRESTO_ROUTE"].flatMap(Route.init(name:))
+        showsDebugPanel = snapshot?.showsDebugPanel ?? (environment["PRESTO_DEBUG_PANEL"] == "1")
+        measureOutput = environment["PRESTO_MEASURE"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    }
+}
+
+/// Ciclo de vida de la app.
+@MainActor
+public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
+    public func applicationDidFinishLaunching(_ notification: Notification) {
+        AppBootstrap.watchFirstContent()
+        let options = LaunchOptions.current
+        guard options.snapshot != nil || options.measureOutput != nil else { return }
+        // Con la pantalla bloqueada el sistema lanza la app sin ventana. Pedirle que «se reabra»
+        // es lo mismo que hace un clic en su icono del Dock.
+        if Self.isScreenLocked { Self.reopen() }
+        if let snapshot = options.snapshot {
+            Task { await WindowSnapshot.run(snapshot) }
+        } else if let output = options.measureOutput {
+            Task { await MeasureRun.run(output: output) }
+        }
+    }
+
+    /// La sesión está bloqueada (nadie delante): las ventanas no se componen en pantalla.
+    static var isScreenLocked: Bool {
+        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+    }
+
+    private static func reopen() {
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication),
+            targetDescriptor: .currentProcess(), returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID)
+        )
+        _ = try? event.sendEvent(options: .noReply, timeout: 1)
+    }
+
+    public func applicationWillTerminate(_ notification: Notification) {
+        // Lo último que se cambió (ancho de la barra lateral, tienda) aún puede estar solo en memoria.
+        try? AppEnvironment.shared.store.flushBlocking()
+    }
+
+    /// Como en Música: cerrar la ventana no cierra la app.
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { true }
+}

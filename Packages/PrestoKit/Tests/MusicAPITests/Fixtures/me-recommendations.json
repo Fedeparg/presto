@@ -1,0 +1,173 @@
+{
+ "data": [
+  {
+   "id": "9-FAKE1",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/9-FAKE1",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicCoverShelf"
+    },
+    "hasSeeAll": true,
+    "isGroupRecommendation": false,
+    "kind": "recently-played",
+    "nextUpdateDate": "2026-01-01T00:00:00Z",
+    "resourceTypes": [
+     "albums",
+     "stations"
+    ],
+    "title": {
+     "stringForDisplay": "Escuchado hace poco"
+    },
+    "version": 1
+   },
+   "meta": {},
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/9-FAKE1/contents",
+     "data": [
+      {
+       "id": "8000001",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/8000001",
+       "attributes": {
+        "name": "Disco de catálogo 1",
+        "artistName": "Artista Inventado",
+        "artwork": {
+         "width": 1200,
+         "height": 1200,
+         "url": "https://example.com/image/c/{w}x{h}bb.jpg",
+         "hasP3": false,
+         "bgColor": "102030",
+         "textColor1": "ffffff",
+         "textColor2": "eeeeee",
+         "textColor3": "dddddd",
+         "textColor4": "cccccc"
+        },
+        "contentRating": "explicit",
+        "genreNames": [
+         "Pop"
+        ],
+        "isSingle": false,
+        "isCompilation": false,
+        "isPrerelease": false,
+        "editorialNotes": {
+         "short": "Nota breve."
+        },
+        "playParams": {
+         "id": "8000001",
+         "kind": "album"
+        },
+        "releaseDate": "2020",
+        "trackCount": 10,
+        "url": "https://music.apple.com/es/album/8000001"
+       }
+      },
+      {
+       "id": "ra.9001",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.9001",
+       "attributes": {
+        "name": "Emisora inventada 1",
+        "artwork": {
+         "width": 1200,
+         "height": 1200,
+         "url": "https://example.com/image/r/{w}x{h}bb.jpg",
+         "hasP3": false,
+         "bgColor": "102030",
+         "textColor1": "ffffff",
+         "textColor2": "eeeeee",
+         "textColor3": "dddddd",
+         "textColor4": "cccccc"
+        },
+        "isLive": false,
+        "kind": "songSeeded",
+        "mediaKind": "audio",
+        "requiresSubscription": true,
+        "radioUrl": "itsradio://example.com",
+        "playParams": {
+         "format": "tracks",
+         "hasDrm": false,
+         "id": "ra.9001",
+         "kind": "radioStation",
+         "mediaType": 0,
+         "stationHash": "FAKEHASH"
+        },
+        "url": "https://music.apple.com/es/station/x"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "9-FAKE2",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/9-FAKE2",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicNotesHeroShelf"
+    },
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2026-01-01T00:00:00Z",
+    "resourceTypes": [
+     "albums"
+    ],
+    "title": {
+     "stringForDisplay": "Para ti"
+    },
+    "version": 1
+   },
+   "meta": {},
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/9-FAKE2/contents",
+     "data": [
+      {
+       "id": "8000002",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/8000002",
+       "attributes": {
+        "name": "Disco de catálogo 2",
+        "artistName": "Artista Inventado",
+        "artwork": {
+         "width": 1200,
+         "height": 1200,
+         "url": "https://example.com/image/c/{w}x{h}bb.jpg",
+         "hasP3": false,
+         "bgColor": "102030",
+         "textColor1": "ffffff",
+         "textColor2": "eeeeee",
+         "textColor3": "dddddd",
+         "textColor4": "cccccc"
+        },
+        "contentRating": "explicit",
+        "genreNames": [
+         "Pop"
+        ],
+        "isSingle": false,
+        "isCompilation": false,
+        "isPrerelease": false,
+        "editorialNotes": {
+         "short": "Nota breve."
+        },
+        "playParams": {
+         "id": "8000002",
+         "kind": "album"
+        },
+        "releaseDate": "2020",
+        "trackCount": 10,
+        "url": "https://music.apple.com/es/album/8000002"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "meta": {}
+}

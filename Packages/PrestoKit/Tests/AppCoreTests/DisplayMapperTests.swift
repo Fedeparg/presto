@@ -1,0 +1,182 @@
+import Foundation
+import MusicAPI
+import PrestoUI
+import Testing
+@testable import AppCore
+
+@Suite struct DisplayMapperTests {
+    @Test func homeBuildsOneShelfPerRecommendationWithContents() throws {
+        let page = try Sample.decode(Page<Recommendation>.self, Sample.home)
+        guard case .shelves(let title, let shelves) = DisplayMapper.home(page.data, title: "Home") else {
+            Issue.record("Inicio no es una página de filas")
+            return
+        }
+        #expect(title == "Home")
+        // La recomendación vacía no se pinta.
+        #expect(shelves.map(\.id) == ["rec-1", "rec-2"])
+        #expect(shelves.map(\.title) == ["Top Picks", "Recently Played"])
+        #expect(shelves[0].style == .largeCards)
+        #expect(shelves[1].style == .cards)
+        #expect(shelves[0].seeAll == nil)
+        #expect(shelves[1].seeAll == .shelf(id: "rec-2", title: "Recently Played"))
+        #expect(shelves[0].items.map(\.route) == [.album(id: "100", library: false), .album(id: "101", library: false)])
+        #expect(shelves[1].items.map(\.route) == [.album(id: "102", library: false), .station(id: "ra.1")])
+    }
+
+    @Test func albumCardCarriesArtworkAndExplicitFlag() throws {
+        let album = try Sample.decode(Resource.self, Sample.album("l.1", name: "Disco", extra: ["contentRating": "explicit"]))
+        let card = try #require(DisplayMapper.card(album))
+        #expect(card.title == "Disco")
+        #expect(card.subtitle == "Artista Inventado")
+        #expect(card.isExplicit)
+        #expect(card.shape == .square)
+        #expect(card.route == .album(id: "l.1", library: true))
+        #expect(card.artwork == ArtworkSpec(urlTemplate: "https://example.com/l.1/{w}x{h}bb.jpg", width: 1200, height: 1200, backgroundHex: "102030"))
+    }
+
+    @Test func artistCardIsRoundAndTakesThePhotoFromTheCatalog() throws {
+        let artist = try Sample.decode(Resource.self, [
+            "id": "r.1", "type": "library-artists", "attributes": ["name": "Alguien"],
+            "relationships": ["catalog": ["data": [["id": "55", "type": "artists", "attributes": ["name": "Alguien", "artwork": Sample.artwork("foto")]]]]],
+        ] as [String: Any])
+        let card = try #require(DisplayMapper.card(artist))
+        #expect(card.shape == .circle)
+        #expect(card.route == .artist(id: "r.1", library: true))
+        #expect(card.artwork?.urlTemplate == "https://example.com/foto/{w}x{h}bb.jpg")
+        #expect(card.subtitle == nil)
+    }
+
+    @Test func resourcesThatCannotBeDrawnAreSkipped() throws {
+        let folder = try Sample.decode(Resource.self, Sample.folder("p.f", name: "Carpeta"))
+        let unknown = try Sample.decode(Resource.self, ["id": "x", "type": "social-profiles"])
+        let reference = try Sample.decode(Resource.self, ["id": "9", "type": "albums"])
+        #expect(DisplayMapper.card(folder) == nil)
+        #expect(DisplayMapper.card(unknown) == nil)
+        // Un recurso que llega solo con su identificador no tiene nada que enseñar.
+        #expect(DisplayMapper.card(reference) == nil)
+        #expect(DisplayMapper.grid([folder, unknown, reference], title: "T") == .grid(title: "T", []))
+    }
+
+    @Test func trackRowReflectsPlayabilityAndOptions() throws {
+        let song = try Sample.decode(Resource.self, Sample.song("i.1", name: "Tema", number: 7, explicit: true))
+        let unplayable = try Sample.decode(Resource.self, Sample.song("i.2", playable: false))
+
+        let inAlbum = try #require(DisplayMapper.track(song, showsArtwork: false, showsNumber: true))
+        #expect(inAlbum.number == 7)
+        #expect(inAlbum.artwork == nil)
+        #expect(inAlbum.isExplicit)
+        #expect(inAlbum.isPlayable)
+        #expect(inAlbum.durationMs == 180_000)
+
+        let inPlaylist = try #require(DisplayMapper.track(song, showsArtwork: true, showsNumber: false))
+        #expect(inPlaylist.number == nil)
+        #expect(inPlaylist.artwork != nil)
+        #expect(inPlaylist.album == "Álbum Inventado")
+
+        #expect(DisplayMapper.track(unplayable, showsArtwork: true, showsNumber: false)?.isPlayable == false)
+        #expect(DisplayMapper.track(try Sample.decode(Resource.self, Sample.album("l.1")), showsArtwork: true, showsNumber: false) == nil)
+    }
+
+    @Test func albumDetailHasCaptionFootnoteAndNumberedTracks() throws {
+        let album = try Sample.decode(Album.self, Sample.album("l.1", name: "Disco"))
+        let tracks = try [Sample.song("i.1", number: 1, duration: 200_000), Sample.song("i.2", number: 2, duration: 220_000)].map { try Sample.decode(Resource.self, $0) }
+        guard case .detail(let header, let rows, let more) = DisplayMapper.album(album, tracks: tracks) else {
+            Issue.record("El álbum no es una página de detalle")
+            return
+        }
+        #expect(header.title == "Disco")
+        #expect(header.subtitle == "Artista Inventado")
+        // «Music» es el género comodín de Apple: se prefiere el específico.
+        #expect(header.caption == "Pop · 2020")
+        #expect(header.footnote == Strings.footnote(songs: 2, milliseconds: 420_000))
+        #expect(rows.map(\.number) == [1, 2])
+        #expect(rows.allSatisfy { $0.artwork == nil })
+        #expect(more.isEmpty)
+    }
+
+    @Test func libraryAlbumBorrowsNotesFromItsCatalogVersion() throws {
+        let catalog = Sample.album("77", library: false, extra: ["editorialNotes": ["short": "Un <i>gran</i> disco &amp; más."]])
+        let album = try Sample.decode(Album.self, Sample.album("l.1", extra: ["artwork": NSNull(), "releaseDate": NSNull()], relationships: ["catalog": ["data": [catalog]]]))
+        guard case .detail(let header, _, _) = DisplayMapper.album(album, tracks: []) else {
+            Issue.record("El álbum no es una página de detalle")
+            return
+        }
+        #expect(header.description == "Un gran disco & más.")
+        #expect(header.artwork?.urlTemplate == "https://example.com/77/{w}x{h}bb.jpg")
+        #expect(header.caption == "Pop · 2020")
+        #expect(header.footnote == nil)
+    }
+
+    @Test func playlistDetailShowsArtworkPerTrack() throws {
+        let playlist = try Sample.decode(Playlist.self, [
+            "id": "p.1", "type": "library-playlists",
+            "attributes": ["name": "Mi lista", "description": ["standard": "Para correr"], "curatorName": "Yo"],
+        ] as [String: Any])
+        let tracks = try [Sample.song("i.1"), Sample.song("i.2")].map { try Sample.decode(Resource.self, $0) }
+        guard case .detail(let header, let rows, _) = DisplayMapper.playlist(playlist, tracks: tracks) else {
+            Issue.record("La playlist no es una página de detalle")
+            return
+        }
+        #expect(header.title == "Mi lista")
+        #expect(header.subtitle == "Yo")
+        #expect(header.description == "Para correr")
+        #expect(rows.count == 2)
+        #expect(rows.allSatisfy { $0.artwork != nil && $0.number == nil })
+    }
+
+    @Test func plainTextRemovesMarkup() {
+        #expect(DisplayMapper.plainText("Uno<br>Dos<br/>Tres") == "Uno\nDos\nTres")
+        #expect(DisplayMapper.plainText("<b>Negrita</b> y <a href=\"x\">enlace</a>") == "Negrita y enlace")
+        #expect(DisplayMapper.plainText("  \n ") == nil)
+        #expect(DisplayMapper.plainText("") == nil)
+        #expect(DisplayMapper.plainText(nil) == nil)
+        #expect(DisplayMapper.plainText("5 &lt; 6 &gt; 4 &quot;sí&quot;") == "5 < 6 > 4 \"sí\"")
+    }
+}
+
+@Suite struct StringsTests {
+    @Test func footnoteChoosesSingularAndPlural() {
+        #expect(Strings.footnote(songs: 1, milliseconds: 60_000) == Strings.count("count.songs", 1) + ", " + Strings.count("count.minutes", 1))
+        #expect(Strings.footnote(songs: 12, milliseconds: 43 * 60_000) == Strings.count("count.songs", 12) + ", " + Strings.count("count.minutes", 43))
+        #expect(Strings.count("count.songs", 1) != Strings.count("count.songs", 2))
+    }
+
+    @Test func footnoteSplitsHoursAndMinutes() {
+        #expect(Strings.footnote(songs: 30, milliseconds: 72 * 60_000) == [Strings.count("count.songs", 30), Strings.count("count.hours", 1), Strings.count("count.minutes", 12)].joined(separator: ", "))
+        // Horas exactas: sin «0 minutos».
+        #expect(Strings.footnote(songs: 30, milliseconds: 120 * 60_000) == [Strings.count("count.songs", 30), Strings.count("count.hours", 2)].joined(separator: ", "))
+        // Menos de medio minuto: «0 minutos», no una cadena vacía.
+        #expect(Strings.footnote(songs: 1, milliseconds: 10_000) == Strings.count("count.songs", 1) + ", " + Strings.count("count.minutes", 0))
+    }
+
+    @Test func everyKeyIsTranslatedInBothLanguages() throws {
+        let keys = ["page.search", "page.home", "page.browse", "page.radio", "page.recentlyAdded", "page.artists", "page.albums", "page.songs", "page.artist", "page.station", "placeholder.later", "count.songs.one", "count.songs.other", "count.minutes.one", "count.minutes.other", "count.hours.one", "count.hours.other", "error.offline", "error.access", "error.subscription", "error.notFound", "error.generic"]
+        for language in ["en", "es"] {
+            let path = try #require(Bundle.module.path(forResource: language, ofType: "lproj"), "Falta \(language).lproj")
+            let bundle = try #require(Bundle(path: path))
+            for key in keys {
+                let value = bundle.localizedString(forKey: key, value: "¿?", table: nil)
+                #expect(value != "¿?" && value != key, "Falta «\(key)» en \(language)")
+            }
+        }
+    }
+}
+
+@Suite struct ErrorTextTests {
+    @Test func mapsFailuresToMessages() {
+        #expect(ErrorText.key(for: MusicAPIError.transport(URLError(.notConnectedToInternet))) == "error.offline")
+        #expect(ErrorText.key(for: URLError(.timedOut)) == "error.offline")
+        #expect(ErrorText.key(for: MusicAccessDenied()) == "error.access")
+        #expect(ErrorText.key(for: MusicAPIError.userTokenUnavailable(MusicAccessDenied())) == "error.access")
+        #expect(ErrorText.key(for: MusicAPIError.userTokenUnavailable(nil)) == "error.generic")
+        #expect(ErrorText.key(for: MusicAPIError.unauthorized(.userToken, nil)) == "error.access")
+        #expect(ErrorText.key(for: MusicAPIError.unauthorized(.subscription, nil)) == "error.subscription")
+        #expect(ErrorText.key(for: MusicAPIError.http(status: 404, detail: nil)) == "error.notFound")
+        #expect(ErrorText.key(for: MusicAPIError.http(status: 500, detail: nil)) == "error.generic")
+        #expect(ErrorText.key(for: RecipeError.notFound) == "error.notFound")
+        #expect(ErrorText.key(for: MusicAPIError.decoding("x")) == "error.generic")
+        #expect(ErrorText.key(for: MusicAPIError.developerTokenUnavailable(URLError(.notConnectedToInternet))) == "error.offline")
+        #expect(ErrorText.key(for: CocoaError(.fileNoSuchFile)) == "error.generic")
+        #expect(!ErrorText.describe(RecipeError.notFound).isEmpty)
+    }
+}

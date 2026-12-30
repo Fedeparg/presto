@@ -1,0 +1,51 @@
+import Foundation
+import MusicAPI
+
+/// Tienda e idioma con los que se piden los datos. Forman parte de la clave de caché,
+/// así que hay que conocerlos para leer la caché sin tocar la red.
+struct APIContext: Sendable, Hashable, Codable {
+    var storefront: String
+    var language: String?
+}
+
+/// Petición sin el tipo de su respuesta: su clave de caché y la forma de pedir los bytes.
+struct RawRequest: Sendable {
+    let cacheKey: String
+    let fetch: @Sendable (MusicAPIClient) async throws -> Data
+
+    init<Response>(_ request: APIRequest<Response>, context: APIContext) {
+        let resolved = request.resolved(storefront: context.storefront, language: context.language)
+        cacheKey = resolved.cacheKey
+        fetch = { try await $0.data(for: resolved) }
+    }
+}
+
+/// Elige el idioma de los textos que manda Apple (títulos de las filas de Inicio, géneros…).
+enum LanguageChooser {
+    /// El primer idioma del usuario que la tienda admita; si ninguno, el de la tienda.
+    ///
+    /// - Parameters:
+    ///   - preferred: idiomas del sistema por orden de preferencia, p. ej. `["en-GB", "es-ES"]`.
+    ///   - supported: los que admite la tienda, p. ej. `["es-ES", "en-GB", "ca"]`.
+    static func choose(preferred: [String], supported: [String], fallback: String?) -> String? {
+        for wanted in preferred {
+            if let exact = supported.first(where: { $0.caseInsensitiveCompare(wanted) == .orderedSame }) { return exact }
+            let wantedParts = parts(wanted)
+            // Mismo idioma con otra región. Si los dos llevan escritura (zh-Hans, zh-Hant), tiene que coincidir.
+            let partial = supported.first { candidate in
+                let candidateParts = parts(candidate)
+                guard candidateParts.language == wantedParts.language else { return false }
+                if let a = candidateParts.script, let b = wantedParts.script { return a == b }
+                return true
+            }
+            if let partial { return partial }
+        }
+        return fallback
+    }
+
+    private static func parts(_ tag: String) -> (language: String, script: String?) {
+        let pieces = tag.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" })
+        let script = pieces.dropFirst().first { $0.count == 4 }.map(String.init)
+        return (pieces.first.map(String.init) ?? tag.lowercased(), script)
+    }
+}

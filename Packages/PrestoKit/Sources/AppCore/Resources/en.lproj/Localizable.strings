@@ -1,0 +1,25 @@
+"page.search" = "Search";
+"page.home" = "Home";
+"page.browse" = "New";
+"page.radio" = "Radio";
+"page.recentlyAdded" = "Recently Added";
+"page.artists" = "Artists";
+"page.albums" = "Albums";
+"page.songs" = "Songs";
+"page.artist" = "Artist";
+"page.station" = "Station";
+
+"placeholder.later" = "This section arrives in a later phase.";
+
+"count.songs.one" = "%d song";
+"count.songs.other" = "%d songs";
+"count.minutes.one" = "%d minute";
+"count.minutes.other" = "%d minutes";
+"count.hours.one" = "%d hour";
+"count.hours.other" = "%d hours";
+
+"error.offline" = "Couldn’t connect to Apple Music.";
+"error.access" = "Presto needs permission to use Apple Music. Allow it in System Settings › Privacy & Security › Media & Apple Music.";
+"error.subscription" = "This needs an Apple Music subscription.";
+"error.notFound" = "This item is no longer available.";
+"error.generic" = "Apple Music didn’t respond as expected.";

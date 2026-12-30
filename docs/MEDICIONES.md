@@ -1,0 +1,45 @@
+# Mediciones
+
+Velocidad y memoria tras cada cambio relevante. Máquina: MacBook Pro M1 Pro, macOS 27.3, 17 ms de ping a Apple. Cada fila es una ejecución real; la columna «commit» dice sobre qué código.
+
+## Presupuestos
+
+| Métrica | Objetivo |
+| --- | --- |
+| Arranque en frío hasta ventana con contenido | < 400 ms |
+| Cambiar de sección ya visitada | < 50 ms |
+| Abrir página no visitada | Esqueleto inmediato, contenido < 300 ms |
+| Pulsar reproducir con la canción preparada | < 250 ms |
+| Memoria total (app + proceso de audio del sistema) | < 150 MB, tope duro |
+
+## Referencias previas a la app
+
+| Qué | Cifra | Origen |
+| --- | --- | --- |
+| Music.app reproduciendo | 514–606 MB | Fase 0 |
+| App vacía con MusicKit cargado y token de usuario | 13 MB | Prototipo `spikes/fixtures` |
+| Lo mismo tras 21 peticiones a la API con `URLSession` | 18 MB | Prototipo `spikes/fixtures` |
+| Proceso de audio del sistema reproduciendo | 70–82 MB | Fase 0 |
+| Token de usuario del sistema | 20 ms la primera vez, < 1 ms después | Prototipo `spikes/fixtures` |
+| API de catálogo, por petición | 200–300 ms | Prototipo `spikes/fixtures` |
+| API de biblioteca, por página de 25 | 0,8–1,2 s | Prototipo `spikes/fixtures` |
+| Recomendaciones de Inicio (245 KB) | 1,3 s | Prototipo `spikes/fixtures` |
+
+## Registro
+
+Cada fila la añade `Scripts/measure.sh "qué ha cambiado"`. Compila en Release, abre la app tres veces con una carpeta de datos de prueba (una sin nada guardado y dos con caché) y recorre siempre el mismo guion: Inicio, primera visita a Añadido recientemente, Álbumes, Canciones y Artistas, vuelta por todas, y abrir un álbum, volver y abrirlo otra vez. El detalle de cada medición queda en `docs/mediciones/`.
+
+Cómo leer las columnas:
+
+- **Sin caché: contenido.** Primer arranque de la app, sin nada guardado: desde que nace el proceso hasta que Inicio está pintado con datos de la red. Depende sobre todo de Apple (token de la web, tienda y recomendaciones).
+- **Ventana** y **Contenido.** Arranque con caché: desde que nace el proceso hasta que la ventana es visible y hasta que Inicio está pintado con lo guardado. El objetivo es menos de 400 ms.
+- **Primera visita.** Abrir por primera vez en esa sesión una sección que está en la caché en disco: leer, descomprimir, decodificar y pintar.
+- **Ya visitada.** Volver a una sección abierta antes en esa sesión. El objetivo es menos de 50 ms.
+- **Álbum.** Abrir un álbum de la biblioteca que está en la caché.
+- **App** y **Total.** Memoria de Presto y memoria de Presto más el proceso de audio del sistema, tras todo el recorrido. Sin reproducir nada el proceso de audio no existe y el total coincide con la app.
+
+Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descripción indica que la medición se hizo con la pantalla bloqueada (de noche, sin nadie delante): el sistema no compone las ventanas y los tiempos de pintado pueden salir distintos de los reales; sirven para comparar entre sí.
+
+| Fecha | Commit | Cambio | Sin caché: contenido | Ventana | Contenido | Primera visita | Ya visitada | Álbum | App | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 30-12 01:16 | `1b16958+cambios` | Fase 1: app integrada, sin optimizar 🔒 | 1381 ms | 233 ms | 402 ms | 157 ms (máx. 212 ms) | 78 ms (máx. 296 ms) | 131 ms (máx. 192 ms) | 79 MB | 162 MB |

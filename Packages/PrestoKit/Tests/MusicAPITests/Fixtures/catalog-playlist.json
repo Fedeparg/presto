@@ -1,0 +1,208 @@
+{
+ "data": [
+  {
+   "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+   "type": "playlists",
+   "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+   "attributes": {
+    "artwork": {
+     "bgColor": "e3e3e3",
+     "hasP3": false,
+     "height": 1080,
+     "textColor1": "0e0e0e",
+     "textColor2": "322a23",
+     "textColor3": "393839",
+     "textColor4": "564f4a",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.FPESS05.jpg?l=es-ES",
+     "width": 1080
+    },
+    "audioTraits": [],
+    "curatorName": "Apple Music",
+    "description": {
+     "short": "Una voz destinada a romper moldes en el flamenco y el pop urbano.",
+     "standard": "Su voz cautiva en cantos flamencos tradicionales y también cuando se inspira en ellos para crear canciones de R&B electrónico, como su hit “Malamente”. Esta artista catalana conquista el mercado con sencillos que muestran su inspiración latina y fascinación por el pop sin fronteras. Con su álbum debut <I>Los Ángeles</I> (2017) sorprende por la facilidad con la que presenta el flamenco a las nuevas generaciones, acompañada tan sólo por la guitarra de Raül Refree. Rosalía también derrocha su pasión interpretativa de sabor gitano en colaboraciones con J Balvin y Fernando Vacas."
+    },
+    "editorialNotes": {
+     "name": "ROSALÍA: imprescindibles",
+     "short": "Una voz destinada a romper moldes en el flamenco y el pop urbano.",
+     "standard": "Su voz cautiva en cantos flamencos tradicionales y también cuando se inspira en ellos para crear canciones de R&B electrónico, como su hit “Malamente”. Esta artista catalana conquista el mercado con sencillos que muestran su inspiración latina y fascinación por el pop sin fronteras. Con su álbum debut <i>Los Ángeles</i> (2017) sorprende por la facilidad con la que presenta el flamenco a las nuevas generaciones, acompañada tan sólo por la guitarra de Raül Refree. Rosalía también derrocha su pasión interpretativa de sabor gitano en colaboraciones con J Balvin y Fernando Vacas."
+    },
+    "editorialPlaylistKind": "artist-franchise",
+    "hasCollaboration": false,
+    "isChart": false,
+    "lastModifiedDate": "2026-04-17T12:28:20Z",
+    "name": "ROSALÍA: imprescindibles",
+    "playParams": {
+     "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+     "kind": "playlist",
+     "versionHash": "60a165c8fd21337229125d52d24b331dfb199045d2234baba1f9264f90f96cb5"
+    },
+    "playlistType": "editorial",
+    "supportsSing": false,
+    "url": "https://music.apple.com/es/playlist/rosal%C3%ADa-imprescindibles/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35"
+   },
+   "relationships": {
+    "curator": {
+     "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35/curator",
+     "data": []
+    },
+    "tracks": {
+     "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35/tracks",
+     "data": [
+      {
+       "id": "1848167528",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167528",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA, Björk & Yves Tumor",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, Björk Guðmundsdóttir & Jake Miller",
+        "contentRating": "explicit",
+        "discNumber": 1,
+        "durationInMillis": 178853,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": false,
+        "isrc": "USSM12504034",
+        "name": "Berghain",
+        "playParams": {
+         "id": "1848167528",
+         "kind": "song"
+        },
+        "releaseDate": "2025-10-27",
+        "trackNumber": 6,
+        "url": "https://music.apple.com/es/album/berghain/1848167516?i=1848167528"
+       }
+      },
+      {
+       "id": "1769670539",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1769670539",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "Omega (feat. Ralphie Choo) - Single",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "e9e8f9",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "1d1b0b",
+         "textColor2": "202816",
+         "textColor3": "45443b",
+         "textColor4": "484f43",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/bf/f2/78/bff2785f-6094-ab4a-67d4-d782ea0e54cc/196872469882.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Juan Casado Fisac, Terius Gesteelde-Diamant, Andrew Wyatt, Noah Goldstein, Dylan Wiggins, David Rodriguez, Sam Gold & Martin Moreno",
+        "discNumber": 1,
+        "durationInMillis": 169500,
+        "genreNames": [
+         "Pop en español",
+         "Música",
+         "Música latina",
+         "Alternativa y rock en español"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": false,
+        "isrc": "USSM12406753",
+        "name": "Omega (feat. Ralphie Choo)",
+        "playParams": {
+         "id": "1769670539",
+         "kind": "song"
+        },
+        "releaseDate": "2024-09-24",
+        "trackNumber": 1,
+        "url": "https://music.apple.com/es/album/omega-feat-ralphie-choo/1769670538?i=1769670539"
+       }
+      },
+      {
+       "id": "1848167530",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167530",
+       "attributes": {
+        "albumArtistName": "ROSALÍA",
+        "albumName": "LUX",
+        "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioLocale": "es-ES",
+        "audioTraits": [
+         "hi-res-lossless",
+         "lossless",
+         "lossy-stereo"
+        ],
+        "composerName": "ROSALÍA, Noah Goldstein, Dylan Wiggins, David Rodriguez & Ryan Tedder",
+        "contentRating": "explicit",
+        "discNumber": 1,
+        "durationInMillis": 195547,
+        "genreNames": [
+         "Alternativa y rock en español",
+         "Música",
+         "Música latina",
+         "Músicas del mundo"
+        ],
+        "hasLyrics": true,
+        "hasTimeSyncedLyrics": true,
+        "isAppleDigitalMaster": false,
+        "isMasteredForItunes": false,
+        "isVocalAttenuationAllowed": false,
+        "isrc": "USSM12504035",
+        "name": "La Perla",
+        "playParams": {
+         "id": "1848167530",
+         "kind": "song"
+        },
+        "releaseDate": "2025-11-06",
+        "trackNumber": 7,
+        "url": "https://music.apple.com/es/album/la-perla/1848167516?i=1848167530"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

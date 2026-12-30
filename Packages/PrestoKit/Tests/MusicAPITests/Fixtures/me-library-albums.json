@@ -1,0 +1,62 @@
+{
+ "next": "/v1/me/library/albums?offset=2",
+ "data": [
+  {
+   "id": "l.FAKE1",
+   "type": "library-albums",
+   "href": "/v1/me/library/albums/l.FAKE1",
+   "attributes": {
+    "name": "Álbum Inventado 1",
+    "artistName": "Artista Inventado",
+    "artwork": {
+     "width": 1200,
+     "height": 1200,
+     "url": "https://example.com/image/a/{w}x{h}bb.jpg",
+     "hasP3": false
+    },
+    "dateAdded": "2024-05-01T10:20:30Z",
+    "genreNames": [
+     "Pop"
+    ],
+    "isReleaseCountdownEnabled": false,
+    "playParams": {
+     "id": "l.FAKE1",
+     "isLibrary": true,
+     "kind": "album"
+    },
+    "releaseDate": "2020-01-01",
+    "trackCount": 2
+   }
+  },
+  {
+   "id": "l.FAKE2",
+   "type": "library-albums",
+   "href": "/v1/me/library/albums/l.FAKE2",
+   "attributes": {
+    "name": "Álbum Inventado 2",
+    "artistName": "Artista Inventado",
+    "artwork": {
+     "width": 1200,
+     "height": 1200,
+     "url": "https://example.com/image/a/{w}x{h}bb.jpg",
+     "hasP3": false
+    },
+    "dateAdded": "2024-05-01T10:20:30Z",
+    "genreNames": [
+     "Pop"
+    ],
+    "isReleaseCountdownEnabled": false,
+    "playParams": {
+     "id": "l.FAKE2",
+     "isLibrary": true,
+     "kind": "album"
+    },
+    "releaseDate": "2020-01-01",
+    "trackCount": 2
+   }
+  }
+ ],
+ "meta": {
+  "total": 5
+ }
+}
