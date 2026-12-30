@@ -9,6 +9,8 @@ import PrestoUI
 @MainActor
 enum MotionSelfTest {
     private static var settings: MotionSettings { .shared }
+    /// El de la cabecera, en una página que solo tiene ese.
+    private static var video: MotionSettings.Video? { settings.videos.first }
     private static var decoders: Set<pid_t> = []
 
     static func run() async {
@@ -16,6 +18,8 @@ enum MotionSelfTest {
         settings.treatsAppAsActive = true
         UIAutomation.isWindowVisible = true
         defer { settings.treatsAppAsActive = false }
+        let systemPower = settings.readLowPower
+        defer { settings.readLowPower = systemPower }
         // Se genera antes, para no medirlo. Generarlo usa el codificador del sistema.
         _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.id))
         _ = await PreviewMotion.video(for: MotionSource(kind: .artist, id: PreviewMotion.id))
@@ -25,39 +29,38 @@ enum MotionSelfTest {
         await SelfTest.pause(2500)
         let before = MemoryProbe.footprintMB()
         let idle = await cpu(seconds: 4)
-        SelfTest.check("un álbum sin vídeo no arranca nada", settings.activeVideo == nil)
+        SelfTest.check("un álbum sin vídeo no arranca nada", video == nil)
 
         UIAutomation.open(.album(id: PreviewMotion.id, library: false))
         await wait(5000) { SelfTest.last("page.paint")?.detail.hasPrefix("album:\(PreviewMotion.id)") == true }
-        SelfTest.check("la página se pinta sin esperar al vídeo", settings.activeVideo == nil)
+        SelfTest.check("la página se pinta sin esperar al vídeo", video == nil)
         // Lo que hace VoiceOver al conectarse: sin ello SwiftUI no construye su árbol.
-        let voiceOver = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-        NSApp.accessibilitySetValue(true, forAttribute: voiceOver)
+        voiceOver(isOn: true)
         await SelfTest.pause(300)
         let still = accessibilityElements()
         guard settings.isEnabled else {
             await SelfTest.pause(3000)
-            SelfTest.check("apagadas, no hay vídeo", settings.activeVideo == nil)
+            SelfTest.check("apagadas, no hay vídeo", video == nil)
             return
         }
-        await wait(5000) { (settings.activeVideo?.seconds ?? 0) > 0.1 }
-        SelfTest.check("el vídeo arranca", settings.activeVideo?.isPlaying == true)
+        await wait(5000) { (video?.seconds ?? 0) > 0.1 }
+        SelfTest.check("el vídeo arranca", video?.isPlaying == true)
         await SelfTest.pause(700)
-        let first = settings.activeVideo?.seconds ?? 0
+        let first = video?.seconds ?? 0
         SelfTest.shot("motion-1")
         await SelfTest.pause(500)
-        let second = settings.activeVideo?.seconds ?? 0
+        let second = video?.seconds ?? 0
         SelfTest.shot("motion-2")
         SelfTest.check("avanza (\(text(first)) → \(text(second)) s)", second != first)
         // Algo más de una vuelta: el tiempo tiene que haber retrocedido y seguir corriendo.
         var last = second, wraps = 0
         for _ in 0..<40 {
             await SelfTest.pause(100)
-            let now = settings.activeVideo?.seconds ?? 0
+            let now = video?.seconds ?? 0
             if now < last { wraps += 1 }
             last = now
         }
-        SelfTest.check("vuelve a empezar sola (\(wraps) vez en 4 s; dura \(text(PreviewMotion.seconds)) s)", wraps >= 1 && settings.activeVideo?.isPlaying == true)
+        SelfTest.check("vuelve a empezar sola (\(wraps) vez en 4 s; dura \(text(PreviewMotion.seconds)) s)", wraps >= 1 && video?.isPlaying == true)
         let moving = accessibilityElements()
         if still.isEmpty || moving.isEmpty {
             print("  sin comprobar VoiceOver: la ventana está en otro escritorio y el sistema no la enseña")
@@ -66,80 +69,141 @@ enum MotionSelfTest {
             SelfTest.check("VoiceOver encuentra una sola carátula, con su nombre (\(moving.count) elementos)", artworks.count == 1)
             SelfTest.check("el vídeo no añade elementos (\(still.count) sin él, \(moving.count) con él)", still.count == moving.count)
         }
-        NSApp.accessibilitySetValue(false, forAttribute: voiceOver)
+        voiceOver(isOn: false)
         let playing = await cpu(seconds: 4)
         print("  memoria: \(text(before)) MB sin vídeo, \(text(MemoryProbe.footprintMB())) MB con él, y \(text(decoderMB)) MB del decodificador")
         print("  procesador: \(text(idle)) ms por segundo sin vídeo, \(text(playing)) con él")
 
         SelfTest.scrollPage(to: 1200)
         await SelfTest.pause(500)
-        SelfTest.check("al salir de pantalla se para", settings.activeVideo?.isPlaying != true)
+        SelfTest.check("al salir de pantalla se para", video?.isPlaying != true)
         await SelfTest.pause(2500)
-        SelfTest.check("y a los dos segundos se suelta", settings.activeVideo == nil)
+        SelfTest.check("y a los dos segundos se suelta", video == nil)
         print("  memoria tras soltarlo: \(text(MemoryProbe.footprintMB())) MB y \(text(decoderMB)) MB del decodificador")
         SelfTest.scrollPage(to: 0)
-        await wait(4000) { settings.activeVideo?.isPlaying == true }
-        SelfTest.check("al volver arriba se mueve otra vez", settings.activeVideo?.isPlaying == true)
+        await wait(4000) { video?.isPlaying == true }
+        SelfTest.check("al volver arriba se mueve otra vez", video?.isPlaying == true)
 
         UIAutomation.isWindowVisible = false
         await SelfTest.pause(500)
-        SelfTest.check("con la ventana oculta se para", settings.activeVideo?.isPlaying != true)
+        SelfTest.check("con la ventana oculta se para", video?.isPlaying != true)
         await SelfTest.pause(2500)
-        SelfTest.check("y se suelta", settings.activeVideo == nil)
+        SelfTest.check("y se suelta", video == nil)
         UIAutomation.isWindowVisible = true
-        await wait(4000) { settings.activeVideo?.isPlaying == true }
-        SelfTest.check("al volver a verse se mueve", settings.activeVideo?.isPlaying == true)
+        await wait(4000) { video?.isPlaying == true }
+        SelfTest.check("al volver a verse se mueve", video?.isPlaying == true)
 
         UIAutomation.open(.artist(id: PreviewMotion.id, library: false))
-        await wait(5000) { settings.activeVideo?.size.width == 1024 }
-        SelfTest.check("la cabecera del artista sustituye a la del álbum", settings.activeVideo?.size.width == 1024)
+        await wait(5000) { video?.size.width == 1024 }
+        SelfTest.check("la cabecera del artista sustituye a la del álbum", settings.videos.map(\.size.width) == [1024])
         await SelfTest.pause(3000)
         SelfTest.shot("motion-artista")
         print("  memoria con la del artista: \(text(MemoryProbe.footprintMB())) MB y \(text(decoderMB)) MB del decodificador")
         UIAutomation.open(.album(id: "93", library: false))
         await SelfTest.pause(1500)
-        SelfTest.check("en una página sin vídeo no queda ninguno", settings.activeVideo == nil)
+        SelfTest.check("en una página sin vídeo no queda ninguno", video == nil)
 
         UIAutomation.goBack()
-        await wait(5000) { settings.activeVideo?.isPlaying == true }
-        SelfTest.check("volver atrás la pone en marcha", settings.activeVideo?.isPlaying == true)
+        await wait(5000) { video?.isPlaying == true }
+        SelfTest.check("volver atrás la pone en marcha", video?.isPlaying == true)
+
+        await brakes()
 
         UIAutomation.select(section: .home)
-        await SelfTest.pause(2000)
-        SelfTest.check("en Inicio ninguna tarjeta se mueve sola", settings.activeVideo == nil)
-        UIAutomation.simulatesHover = true
-        // Lo simulado solo afecta a lo que se pinte a partir de ahora.
+        await wait(6000) { settings.videos.count >= 3 && settings.videos.allSatisfy(\.isPlaying) }
+        SelfTest.check("en Inicio se mueven a la vez todas las mezclas a la vista (\(settings.videos.count))", settings.videos.count >= 3 && settings.videos.allSatisfy(\.isPlaying))
+        await SelfTest.pause(1500)
+        SelfTest.shot("motion-inicio")
+        print("  memoria con las de Inicio: \(text(MemoryProbe.footprintMB())) MB y \(text(decoderMB)) MB del decodificador")
+        SelfTest.scrollPage(to: 1200)
+        await SelfTest.pause(3000)
+        SelfTest.check("al bajar en Inicio se sueltan todas", settings.videos.isEmpty)
+        SelfTest.scrollPage(to: 0)
+        await wait(4000) { settings.videos.count >= 3 }
+
+        power(isLow: true)
+        await wait(3000) { settings.videos.isEmpty }
+        SelfTest.check("en bajo consumo se funden y se sueltan", settings.videos.isEmpty)
+        power(isLow: false)
+
+        // El aviso llega en una página sin ninguna carátula animada: tiene que valer igual.
         UIAutomation.select(section: .search)
         await SelfTest.pause(800)
-        UIAutomation.select(section: .home)
-        await wait(5000) { settings.activeVideo?.isPlaying == true }
-        SelfTest.check("la mezcla con el ratón encima se mueve", settings.activeVideo?.isPlaying == true)
-        await SelfTest.pause(1000)
-        SelfTest.shot("motion-mezcla")
-        UIAutomation.simulatesHover = false
-        // Como al activar «Reducir movimiento» o el bajo consumo: se funde y se suelta.
-        settings.powerStateChanged(isLowPower: true)
-        await wait(3000) { settings.activeVideo == nil }
-        SelfTest.check("en bajo consumo se funde y se suelta", settings.activeVideo == nil)
-        settings.powerStateChanged(isLowPower: false)
-
+        power(isLow: true)
         UIAutomation.open(.album(id: PreviewMotion.id, library: false))
-        await wait(5000) { settings.activeVideo?.isPlaying == true }
-        SelfTest.check("y al terminar el bajo consumo vuelve", settings.activeVideo?.isPlaying == true)
+        await SelfTest.pause(2500)
+        SelfTest.check("el bajo consumo activado en Buscar vale en el álbum que se abre después", settings.videos.isEmpty)
+        UIAutomation.select(section: .search)
+        await SelfTest.pause(800)
+        power(isLow: false)
+        UIAutomation.open(.album(id: PreviewMotion.id, library: false))
+        await wait(5000) { video?.isPlaying == true }
+        SelfTest.check("y al quitarlo en Buscar, vuelve a moverse", video?.isPlaying == true)
+
         // Un fundido interrumpido a medias: el vídeo sigue, sin empezar de nuevo ni soltarse después.
         await SelfTest.pause(1200)
-        let interrupted = settings.activeVideo?.seconds ?? 0
-        settings.powerStateChanged(isLowPower: true)
+        let interrupted = video?.seconds ?? 0
+        power(isLow: true)
         await SelfTest.pause(100)
-        settings.powerStateChanged(isLowPower: false)
+        power(isLow: false)
         await SelfTest.pause(900)
-        let resumed = settings.activeVideo?.seconds ?? 0
-        SelfTest.check("un fundido interrumpido sigue donde estaba (\(text(interrupted)) → \(text(resumed)) s)", resumed > interrupted && settings.activeVideo?.isPlaying == true)
+        let resumed = video?.seconds ?? 0
+        SelfTest.check("un fundido interrumpido sigue donde estaba (\(text(interrupted)) → \(text(resumed)) s)", resumed > interrupted && video?.isPlaying == true)
         settings.relieveMemory()
         await SelfTest.pause(1000)
-        SelfTest.check("un aviso de memoria la suelta y no vuelve", settings.activeVideo == nil)
+        SelfTest.check("un aviso de memoria la suelta y no vuelve", video == nil)
         let after = await cpu(seconds: 4)
         print("  procesador tras soltarla: \(text(after)) ms por segundo")
+    }
+
+    /// Con otra app delante: frena en un segundo, se suelta a los cinco y al volver sigue donde estaba.
+    private static func brakes() async {
+        await wait(3000) { video?.rate == 1 }
+        settings.treatsAppAsActive = false
+        var speeds: [Double] = []
+        for _ in 0..<14 {
+            speeds.append(video?.rate ?? -1)
+            await SelfTest.pause(100)
+        }
+        print("  velocidad al irse:", speeds.map { $0.formatted(.number.precision(.fractionLength(2))) }.joined(separator: " "))
+        let isGradual = zip(speeds, speeds.dropFirst()).allSatisfy { $0 >= $1 } && speeds.count { $0 > 0 && $0 < 1 } >= 5
+        SelfTest.check("con otra app delante frena poco a poco hasta pararse", isGradual && speeds.last == 0)
+        let stopped = video?.seconds ?? -1
+
+        settings.treatsAppAsActive = true
+        speeds = []
+        for _ in 0..<14 {
+            speeds.append(video?.rate ?? -1)
+            await SelfTest.pause(100)
+        }
+        print("  velocidad al volver:", speeds.map { $0.formatted(.number.precision(.fractionLength(2))) }.joined(separator: " "))
+        let isGradualUp = zip(speeds, speeds.dropFirst()).allSatisfy { $0 <= $1 } && speeds.count { $0 > 0 && $0 < 1 } >= 5
+        SelfTest.check("y al volver arranca igual", isGradualUp && speeds.last == 1)
+
+        settings.treatsAppAsActive = false
+        await SelfTest.pause(1500)
+        let left = video?.seconds ?? -1
+        await SelfTest.pause(1500)
+        SelfTest.check("parado de verdad (de \(text(stopped)) a \(text(left)) s), y sigue a la vista", video?.seconds == left && left >= 0)
+        await SelfTest.pause(4500)
+        SelfTest.check("si se sigue en la otra app, se suelta", settings.videos.isEmpty)
+        settings.treatsAppAsActive = true
+        await wait(4000) { (video?.rate ?? 0) > 0 }
+        let back = video?.seconds ?? -1
+        SelfTest.check("y al volver retoma el mismo punto (\(text(left)) → \(text(back)) s)", abs(back - left) < 0.3)
+        await wait(3000) { video?.rate == 1 }
+        SelfTest.check("hasta la velocidad normal", video?.rate == 1)
+    }
+
+    /// La orden que manda VoiceOver es de una API antigua sin sustituto: por nombre, para no dejar un aviso al compilar.
+    private static func voiceOver(isOn: Bool) {
+        NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(value: isOn), with: "AXEnhancedUserInterface")
+    }
+
+    /// Como el aviso del sistema al activar o quitar el modo de bajo consumo.
+    private static func power(isLow: Bool) {
+        settings.readLowPower = { isLow }
+        NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
     }
 
     /// Papel y descripción de lo que la app ofrece a VoiceOver, leído con la misma API que usa él.
