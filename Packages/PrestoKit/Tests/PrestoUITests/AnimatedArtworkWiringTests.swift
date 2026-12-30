@@ -137,8 +137,21 @@ struct AnimatedArtworkWiringTests {
         #expect(await asked(settings: settings, video: URL(filePath: "/nada.mp4"), after: { settings.leave(others[0]) }) == 1)
     }
 
+    /// Que no dependa de si el Mac que hace la prueba está en bajo consumo. Devuelve cómo dejarlo como estaba.
+    private func ignoreLowPower() -> () -> Void {
+        let settings = MotionSettings.shared, readLowPower = settings.readLowPower
+        settings.readLowPower = { false }
+        NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        return {
+            settings.readLowPower = readLowPower
+            NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        }
+    }
+
     /// Qué vídeos piden unas tarjetas. `count`: cuántos se esperan.
     private func asked(by cards: some View, count: Int = 1) async -> [MotionSource] {
+        let restore = ignoreLowPower()
+        defer { restore() }
         let source = Source()
         let content = ScrollView { cards }
             .contentMargins(.bottom, PageLayout.playerClearance, for: .scrollContent)
@@ -211,14 +224,11 @@ struct AnimatedArtworkWiringTests {
     func occlusionStopsTheVideo() async throws {
         let file = try await MotionPlayerTests.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
-        let settings = MotionSettings.shared, readLowPower = settings.readLowPower
+        let settings = MotionSettings.shared, restore = ignoreLowPower()
         settings.treatsAppAsActive = true
-        settings.readLowPower = { false }
-        NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
         defer {
             settings.treatsAppAsActive = false
-            settings.readLowPower = readLowPower
-            NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+            restore()
         }
         let source = Source()
         source.video = file
