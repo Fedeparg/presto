@@ -116,8 +116,9 @@ struct ArtworkRequest: Hashable {
         let store = ArtworkPipeline.reduced
         let resource = ReducedArtworkStore.resourceID(of: url)
         let side = ReducedArtworkStore.side(covering: max(decodeSize.width, decodeSize.height))
+        let data = ReducedArtworkStore.publisher { [url] in try await store.data(for: resource, side: side, from: url) }
         return ImageRequest(
-            id: "\(side)|\(resource)", data: { [url] in try await store.data(for: resource, side: side, from: url) },
+            id: "\(side)|\(resource)", dataPublisher: data,
             priority: priority, options: [.disableDiskCacheReads, .disableDiskCacheWrites], userInfo: userInfo
         )
     }

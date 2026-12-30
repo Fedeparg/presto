@@ -31,6 +31,36 @@ private final class FakeUploads: Sendable {
     }
 }
 
+/// No contesta a las imágenes «lenta…» ni «en-cola» hasta que se llama a `release()`.
+private final class HeldUploads: Sendable {
+    private struct State {
+        var started = 0
+        var cancelled = 0
+        var isReleased = false
+    }
+    private let state = Mutex(State())
+    let image: Data
+
+    init(image: Data) { self.image = image }
+
+    var started: Int { state.withLock { $0.started } }
+    var cancelled: Int { state.withLock { $0.cancelled } }
+    func release() { state.withLock { $0.isReleased = true } }
+
+    var download: ArtworkDownload {
+        { [self] url in
+            state.withLock { $0.started += 1 }
+            while url.path().contains("guardada") == false, !state.withLock({ $0.isReleased }) {
+                do { try await Task.sleep(for: .milliseconds(5)) } catch {
+                    state.withLock { $0.cancelled += 1 }
+                    throw error
+                }
+            }
+            return (image, 200)
+        }
+    }
+}
+
 private func signed(_ signature: String, object: String = "abc") -> String {
     "https://store-1.blobstore.example.com/u/\(object)/image?X-Amz-Date=\(signature)&X-Amz-Expires=86400&X-Amz-Signature=\(signature)"
 }
@@ -236,6 +266,40 @@ extension ArtworkPipelineTests {
         resume.yield()
         await #expect(throws: (any Error).self) { try await load.value }
         #expect(stored(in: directory).isEmpty && pending.cachedImage == nil)
+    }
+
+    /// Un servidor que no contesta hasta que se le deja: apunta lo empezado y lo cancelado.
+    private func configureHeld(directory: URL) -> HeldUploads {
+        let server = HeldUploads(image: noise(300, 300))
+        var configuration = ArtworkPipeline.Configuration(directory: directory)
+        configuration.download = server.download
+        ArtworkPipeline.configure(configuration)
+        return server
+    }
+
+    private func held(_ objects: Range<Int>) throws -> [ArtworkRequest] {
+        try objects.map { try request(signed("a", object: "lenta\($0)"), side: 40) }
+    }
+
+    @Test("Si ya nadie la espera, la descarga se cancela")
+    func cancelsTheDownloadNobodyWaitsFor() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = configureHeld(directory: directory)
+        defer { server.release() }
+        let requests = try held(0..<10)
+        let loads = requests.map { pending in Task { try await pending.load() } }
+        #expect(await eventually { server.started == 6 }, "seis a la vez como mucho")
+        loads.forEach { $0.cancel() }
+        #expect(await eventually { server.cancelled == server.started }, "\(server.cancelled) canceladas de \(server.started)")
+
+        // Traerlas por adelantado y dejarlo, igual.
+        let before = server.started
+        let prefetcher = ArtworkPrefetcher()
+        prefetcher.start(try held(20..<23))
+        #expect(await eventually { server.started == before + 3 })
+        prefetcher.stop()
+        #expect(await eventually { server.cancelled == server.started }, "\(server.cancelled) canceladas de \(server.started)")
     }
 }
 

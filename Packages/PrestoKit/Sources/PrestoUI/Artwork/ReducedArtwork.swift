@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import ImageIO
 import Nuke
@@ -60,6 +61,24 @@ final class ReducedArtworkStore: Sendable {
         let kept = (parts.percentEncodedQueryItems ?? []).filter { !$0.name.lowercased().hasPrefix("x-amz-") }
         parts.percentEncodedQueryItems = kept.isEmpty ? nil : kept.sorted { ($0.name, $0.value ?? "") < ($1.name, $1.value ?? "") }
         return parts.string ?? url.absoluteString
+    }
+
+    /// Lo que Nuke necesita para pedir los bytes, cancelable. Con `ImageRequest(id:data:)` ejecutaría el
+    /// cierre en una `Task` suelta: la descarga seguiría aunque ya no la esperara nadie.
+    static func publisher(_ work: @escaping @Sendable () async throws -> Data) -> AnyPublisher<Data, any Error> {
+        Deferred {
+            let task = Mutex<Task<Void, Never>?>(nil)
+            return Future<Data, any Error> { promise in
+                nonisolated(unsafe) let promise = promise
+                task.withLock {
+                    $0 = Task {
+                        do { promise(.success(try await work())) } catch { promise(.failure(error)) }
+                    }
+                }
+            }
+            .handleEvents(receiveCancel: { task.withLock { $0?.cancel() } })
+        }
+        .eraseToAnyPublisher()
     }
 
     /// La copia reducida: del disco o, si no está, bajada de `url`.
