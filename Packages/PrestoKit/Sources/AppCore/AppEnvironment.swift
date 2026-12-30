@@ -28,6 +28,7 @@ public final class AppEnvironment {
     public let paths: AppPaths
     public let store: LocalStore
     public let pages: LivePageSource
+    public let search: LiveSearchSource
     public let player: PlayerCoordinator
     let access: APIAccess
     /// No sincroniza hasta que se llama a `start()`: lo hace el arranque, con la primera página ya pintada.
@@ -47,12 +48,19 @@ public final class AppEnvironment {
         }
         library = LibraryService(store: store.library, transport: AppLibraryTransport(access: access), tokens: tokenWatch)
         pages = LivePageSource(access: access, cache: store.responses, library: library)
+        search = LiveSearchSource(access: access)
         player = PlayerCoordinator(state: store.state) {
             PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
         }
         pages.player = player
         ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
         interval.end("\(store.opening)")
+        // La primera fecha que se escribe carga los datos de idioma del sistema (unos 7 ms). Se hace
+        // cuando la app ya está en pantalla, y no al abrir el primer álbum.
+        Task.detached(priority: .background) {
+            try? await Task.sleep(for: .seconds(1))
+            _ = Strings.releaseDate("2000-01-01")
+        }
     }
 
     private static func paths(environment: [String: String]) -> AppPaths {

@@ -1,0 +1,54 @@
+{
+ "data": [
+  {
+   "id": "ra.1569763072",
+   "type": "stations",
+   "href": "/v1/catalog/es/stations/ra.1569763072?l=en-GB",
+   "attributes": {
+    "appBundleId": "com.tunein.TuneInRadio",
+    "artwork": {
+     "bgColor": "000000",
+     "hasP3": false,
+     "height": 600,
+     "textColor1": "fed900",
+     "textColor2": "e58e00",
+     "textColor3": "cbae00",
+     "textColor4": "b77100",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/06/5b/4e/065b4ed0-fa68-2886-2f24-07e741e9355f/WorldDetails17095245960392762189.png/{w}x{h}bb.jpg",
+     "width": 600
+    },
+    "band": "FM",
+    "editorialArtwork": {},
+    "frequency": "93.9",
+    "isLive": true,
+    "kind": "streaming",
+    "mediaKind": "audio",
+    "name": "LOS40",
+    "playParams": {
+     "format": "stream",
+     "hasDrm": false,
+     "id": "ra.1569763072",
+     "kind": "radioStation",
+     "mediaType": 0,
+     "stationHash": "CgkIBRoFgN7C7AUQBA",
+     "streamingKind": 2
+    },
+    "radioUrl": "itsradio://music.apple.com/es/station/ra.1569763072?l=en-GB",
+    "requiresSubscription": false,
+    "stationProviderName": "TuneIn",
+    "streamingRadioSubType": "Shoutcast",
+    "url": "https://music.apple.com/es/station/los40/ra.1569763072?l=en-GB"
+   },
+   "relationships": {
+    "events": {
+     "href": "/v1/catalog/es/stations/ra.1569763072/events?l=en-GB",
+     "data": []
+    },
+    "radio-show": {
+     "href": "/v1/catalog/es/stations/ra.1569763072/radio-show?l=en-GB",
+     "data": []
+    }
+   }
+  }
+ ]
+}

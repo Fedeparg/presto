@@ -1,0 +1,470 @@
+{
+ "data": [
+  {
+   "id": "1848167516",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/1848167516?l=en-GB",
+   "attributes": {
+    "artistName": "ROSALÍA",
+    "artwork": {
+     "bgColor": "788ea3",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "000508",
+     "textColor2": "15191a",
+     "textColor3": "182027",
+     "textColor4": "293035",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "audioTraits": [
+     "hi-res-lossless",
+     "lossless",
+     "lossy-stereo"
+    ],
+    "availableTrackCount": 15,
+    "contentRating": "explicit",
+    "copyright": "℗ 2025 Columbia Records, a Division of Sony Music Entertainment",
+    "editorialNotes": {
+     "short": "The Spanish star finds her muse in theology books: “This is maximalism.”",
+     "standard": "For ROSALÍA, her fourth full-length album <i>LUX</i> only has “little pieces” of her in the lyrics of its songs—and she prefers it that way. “I think the best…",
+     "tagline": "New Album"
+    },
+    "genreNames": [
+     "Alternative and Latin Rock",
+     "Music",
+     "Latin",
+     "Worldwide"
+    ],
+    "isCompilation": false,
+    "isComplete": true,
+    "isMasteredForItunes": false,
+    "isPrerelease": false,
+    "isReleaseCountdownEnabled": false,
+    "isSingle": false,
+    "name": "LUX",
+    "playParams": {
+     "id": "1848167516",
+     "kind": "album"
+    },
+    "recordLabel": "Columbia",
+    "releaseDate": "2025-11-07",
+    "trackCount": 15,
+    "upc": "196873722672",
+    "url": "https://music.apple.com/es/album/lux/1848167516?l=en-GB"
+   },
+   "relationships": {
+    "artists": {
+     "href": "/v1/catalog/es/albums/1848167516/artists?l=en-GB",
+     "data": [
+      {
+       "id": "313845115",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/313845115?l=en-GB",
+       "attributes": {
+        "name": "ROSALÍA",
+        "url": "https://music.apple.com/es/artist/rosal%C3%ADa/313845115?l=en-GB"
+       }
+      }
+     ]
+    },
+    "tracks": {
+     "href": "/v1/catalog/es/albums/1848167516/tracks?l=en-GB",
+     "data": [
+      {
+       "id": "1848167520",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167520?l=en-GB",
+       "attributes": {
+        "albumName": "LUX",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "discNumber": 1,
+        "durationInMillis": 140760,
+        "hasLyrics": true,
+        "name": "Sexo, Violencia y Llantas",
+        "playParams": {
+         "id": "1848167520",
+         "kind": "song"
+        },
+        "trackNumber": 1,
+        "url": "https://music.apple.com/es/album/sexo-violencia-y-llantas/1848167516?i=1848167520&l=en-GB"
+       }
+      },
+      {
+       "id": "1848167522",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167522?l=en-GB",
+       "attributes": {
+        "albumName": "LUX",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "discNumber": 1,
+        "durationInMillis": 230240,
+        "hasLyrics": true,
+        "name": "Reliquia",
+        "playParams": {
+         "id": "1848167522",
+         "kind": "song"
+        },
+        "trackNumber": 2,
+        "url": "https://music.apple.com/es/album/reliquia/1848167516?i=1848167522&l=en-GB"
+       }
+      }
+     ]
+    }
+   },
+   "views": {
+    "appears-on": {
+     "href": "/v1/catalog/es/albums/1848167516/view/appears-on?l=en-GB",
+     "next": "/v1/catalog/es/albums/1848167516/view/appears-on?l=en-GB&offset=10",
+     "attributes": {
+      "title": "Featured On"
+     },
+     "data": [
+      {
+       "id": "pl.f4d106fed2bd41149aaacabb233eb5eb",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.f4d106fed2bd41149aaacabb233eb5eb?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "f6f6f6",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "000000",
+         "textColor2": "000000",
+         "textColor3": "393535",
+         "textColor4": "535353",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/76/eb/eb/76ebeb45-36c5-af98-f46e-7f915fc73b40/af1e557f-85cb-45f2-9c60-e646ef0b2807.png/{w}x{h}SC.DN02.jpg?l=en-GB",
+         "width": 1080
+        },
+        "curatorName": "Apple Music Hits",
+        "lastModifiedDate": "2026-12-24T23:00:09Z",
+        "name": "Today’s Hits",
+        "playParams": {
+         "id": "pl.f4d106fed2bd41149aaacabb233eb5eb",
+         "kind": "playlist",
+         "versionHash": "68f2a48f4a1b4ffd6bceabc71b0e77a59dafda2927599d881b0b5c73b228cedc"
+        },
+        "url": "https://music.apple.com/es/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb?l=en-GB"
+       }
+      },
+      {
+       "id": "pl.f820ed7063f9447f8751abf885525698",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.f820ed7063f9447f8751abf885525698?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "d27cbe",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "000000",
+         "textColor2": "0d0b0e",
+         "textColor3": "251c27",
+         "textColor4": "2a1d29",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features112/v4/38/d1/ab/38d1ab2b-9939-54cc-faa5-109ac3956ff2/41fbfe79-2af6-43e4-b42a-bbea964b9670.png/{w}x{h}SC.DN02.jpg?l=en-GB",
+         "width": 1080
+        },
+        "curatorName": "Apple Music Pop",
+        "lastModifiedDate": "2026-10-09T09:15:21Z",
+        "name": "Office DJ",
+        "playParams": {
+         "id": "pl.f820ed7063f9447f8751abf885525698",
+         "kind": "playlist",
+         "versionHash": "e89f14b5bd90d9b422b9aa8c1127ebb67ea742b22d85f839442d8a872e65466b"
+        },
+        "url": "https://music.apple.com/es/playlist/office-dj/pl.f820ed7063f9447f8751abf885525698?l=en-GB"
+       }
+      }
+     ]
+    },
+    "more-by-artist": {
+     "href": "/v1/catalog/es/albums/1848167516/view/more-by-artist?l=en-GB",
+     "next": "/v1/catalog/es/albums/1848167516/view/more-by-artist?l=en-GB&offset=15",
+     "attributes": {
+      "title": "More by ROSALÍA"
+     },
+     "data": [
+      {
+       "id": "1457085973",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1457085973?l=en-GB",
+       "attributes": {
+        "artistName": "ROSALÍA & J Balvin",
+        "artwork": {
+         "bgColor": "ebb3d2",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "131113",
+         "textColor2": "2c2022",
+         "textColor3": "3e3139",
+         "textColor4": "523d45",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/82/72/d5/8272d5ad-49b7-f80a-59ec-0160215d2b86/886447616925.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 1,
+        "copyright": "℗ 2019 Columbia Records, a Division of Sony Music Entertainment",
+        "genreNames": [
+         "Pop",
+         "Music"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": true,
+        "name": "Con Altura (feat. El Guincho) - Single",
+        "playParams": {
+         "id": "1457085973",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2019-03-28",
+        "trackCount": 1,
+        "upc": "886447616925",
+        "url": "https://music.apple.com/es/album/con-altura-feat-el-guincho-single/1457085973?l=en-GB"
+       }
+      },
+      {
+       "id": "1436309944",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1436309944?l=en-GB",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "d9d3c8",
+         "hasP3": false,
+         "height": 1500,
+         "textColor1": "0b0908",
+         "textColor2": "090b0e",
+         "textColor3": "34322f",
+         "textColor4": "333333",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/2c/55/e1/2c55e13f-15d8-1c7c-1826-c5fa55deaa8f/886447217139.jpg/{w}x{h}bb.jpg",
+         "width": 1500
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 11,
+        "copyright": "℗ 2018 Columbia Records, a Division of Sony Music Entertainment",
+        "editorialNotes": {
+         "short": "The Spanish star mixes traditional and modern on a concept album.",
+         "standard": "It's not enough that rising Spanish star ROSALÍA ingeniously blends traditional flamenco with contemporary pop on her second album—she also gets a narrative…"
+        },
+        "genreNames": [
+         "Pop",
+         "Music",
+         "Latin",
+         "Pop in Spanish"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "EL MAL QUERER",
+        "playParams": {
+         "id": "1436309944",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2018-11-02",
+        "trackCount": 11,
+        "upc": "886447217139",
+        "url": "https://music.apple.com/es/album/el-mal-querer/1436309944?l=en-GB"
+       }
+      }
+     ]
+    },
+    "other-versions": {
+     "href": "/v1/catalog/es/albums/1848167516/view/other-versions?l=en-GB",
+     "attributes": {
+      "title": "Other Versions"
+     },
+     "data": []
+    },
+    "related-videos": {
+     "href": "/v1/catalog/es/albums/1848167516/view/related-videos?l=en-GB",
+     "attributes": {
+      "title": "Music Videos"
+     },
+     "data": [
+      {
+       "id": "1861632598",
+       "type": "music-videos",
+       "href": "/v1/catalog/es/music-videos/1861632598?l=en-GB",
+       "attributes": {
+        "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+        "artwork": {
+         "bgColor": "94a5a5",
+         "hasP3": false,
+         "height": 2160,
+         "textColor1": "080709",
+         "textColor2": "221c16",
+         "textColor3": "242628",
+         "textColor4": "383832",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Video211/v4/e9/2b/af/e92baf50-224f-e014-d358-e7ff6dd7cd4c/1968739154490101.jpg/{w}x{h}mv.jpg",
+         "width": 3840
+        },
+        "contentRating": "explicit",
+        "durationInMillis": 210560,
+        "name": "La Perla",
+        "playParams": {
+         "id": "1861632598",
+         "kind": "musicVideo"
+        },
+        "url": "https://music.apple.com/es/music-video/la-perla/1861632598?l=en-GB"
+       }
+      }
+     ]
+    },
+    "you-might-also-like": {
+     "href": "/v1/catalog/es/albums/1848167516/view/you-might-also-like?l=en-GB",
+     "next": "/v1/catalog/es/albums/1848167516/view/you-might-also-like?l=en-GB&offset=11",
+     "attributes": {
+      "title": "You Might Also Like"
+     },
+     "data": [
+      {
+       "id": "1858409270",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1858409270?l=en-GB",
+       "attributes": {
+        "artistName": "Judeline",
+        "artwork": {
+         "bgColor": "575056",
+         "hasP3": false,
+         "height": 1400,
+         "textColor1": "f5f0c2",
+         "textColor2": "ead3c3",
+         "textColor3": "d5d0ad",
+         "textColor4": "cdb9ad",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b8/18/7c/b8187c60-749c-070f-bdcd-9d964d0f3cef/198704893353_Cover.jpg/{w}x{h}bb.jpg",
+         "width": 1400
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 5,
+        "copyright": "℗ 2025 Interscope Records",
+        "genreNames": [
+         "Alternative and Latin Rock",
+         "Music",
+         "Latin"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "VERANO SAUDADE - EP",
+        "playParams": {
+         "id": "1858409270",
+         "kind": "album"
+        },
+        "recordLabel": "Interscope Records",
+        "releaseDate": "2025-12-12",
+        "trackCount": 5,
+        "upc": "198704893353",
+        "url": "https://music.apple.com/es/album/verano-saudade-ep/1858409270?l=en-GB"
+       }
+      },
+      {
+       "id": "1852333140",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1852333140?l=en-GB",
+       "attributes": {
+        "artistName": "FKA twigs",
+        "artwork": {
+         "bgColor": "cfcdce",
+         "hasP3": false,
+         "height": 4000,
+         "textColor1": "1d1410",
+         "textColor2": "2c1f1b",
+         "textColor3": "413936",
+         "textColor4": "4d423f",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/bf/1a/bd/bf1abd99-d6fc-9bdf-bd20-751ef00ae096/075679593252.jpg/{w}x{h}bb.jpg",
+         "width": 4000
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 11,
+        "contentRating": "explicit",
+        "copyright": "℗ 2025 Young Recordings Limited under exclusive license to Atlantic Recording Corporation for the world excluding UK and Eire",
+        "genreNames": [
+         "Electronic",
+         "Music",
+         "Dance"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "EUSEXUA",
+        "playParams": {
+         "id": "1852333140",
+         "kind": "album"
+        },
+        "recordLabel": "Atlantic Records",
+        "releaseDate": "2025-11-12",
+        "trackCount": 11,
+        "upc": "075679593252",
+        "url": "https://music.apple.com/es/album/eusexua/1852333140?l=en-GB"
+       }
+      }
+     ],
+     "meta": {
+      "count": 20,
+      "types": [
+       "albums"
+      ]
+     }
+    }
+   },
+   "meta": {
+    "views": {
+     "order": [
+      "other-versions",
+      "related-videos",
+      "more-by-artist",
+      "appears-on",
+      "you-might-also-like"
+     ]
+    }
+   }
+  }
+ ]
+}

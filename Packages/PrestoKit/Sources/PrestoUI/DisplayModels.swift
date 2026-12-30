@@ -38,6 +38,13 @@ public enum Route: Hashable, Sendable, Codable {
     case shelf(id: String, title: String)
 }
 
+/// Lo que suena al pulsar algo que no abre página.
+public indirect enum Playable: Hashable, Sendable {
+    case track(TrackRow)
+    /// `isLive`: emisión en directo, sin cola ni posición.
+    case station(id: String, isLive: Bool)
+}
+
 /// Tarjeta con carátula: álbum, playlist, artista, emisora…
 public struct MediaCard: Identifiable, Hashable, Sendable {
     public enum Shape: Hashable, Sendable { case square, circle }
@@ -50,8 +57,12 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     public var isExplicit: Bool
     /// Adónde lleva el clic. `nil` si la tarjeta no navega.
     public var route: Route?
+    /// Lo que suena si es una canción o una emisora.
+    public var playable: Playable?
+    /// Antetítulo de una tarjeta destacada, p. ej. «PLAYLIST ACTUALIZADA».
+    public var badge: String?
 
-    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil) {
+    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -59,6 +70,8 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
         self.shape = shape
         self.isExplicit = isExplicit
         self.route = route
+        self.playable = playable
+        self.badge = badge
     }
 }
 
@@ -193,8 +206,9 @@ public protocol PageSource: AnyObject {
     /// Reproduce todas las canciones de una página de álbum o playlist: en orden, desde la
     /// primera, o barajadas.
     func playAll(in route: Route, shuffled: Bool)
-    /// Reproduce lo que representa una tarjeta (álbum, playlist o emisora) sin entrar en
-    /// ella. Solo se llama con tarjetas cuya `route` es de esos tipos.
+    /// Reproduce lo que representa una tarjeta sin entrar en ella. Solo se llama con tarjetas
+    /// que llevan `playable` (canción o emisora) o cuya `route` es un álbum, una playlist o
+    /// una emisora.
     func play(_ card: MediaCard)
     /// Pone la canción en la cola justo después de la que suena.
     func playNext(_ track: TrackRow, in route: Route)
@@ -213,9 +227,16 @@ extension PageSource {
 extension MediaCard {
     /// Se puede reproducir sin entrar en ella.
     var isPlayable: Bool {
+        if playable != nil { return true }
         switch route {
-        case .album, .playlist, .station: true
-        default: false
+        case .album, .playlist, .station: return true
+        default: return false
         }
+    }
+
+    /// No tiene página propia: pulsarla la reproduce.
+    var playsOnClick: Bool {
+        if case .station = route { return true }
+        return route == nil && playable != nil
     }
 }

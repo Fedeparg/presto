@@ -22,6 +22,14 @@ public struct RetryPolicy: Sendable, Hashable {
     func delay(attempt: Int) -> TimeInterval { min(baseDelay * pow(2, Double(attempt)), maximumDelay) }
 }
 
+/// Resultado de pedir algo que ya se tenía, enviando el `ETag` de la respuesta anterior.
+public enum ConditionalResponse: Sendable, Hashable {
+    /// Lo guardado sigue valiendo (HTTP 304). No trae cuerpo.
+    case notModified
+    /// Respuesta nueva, con el `ETag` para la próxima vez si el servidor lo manda.
+    case modified(Data, etag: String?)
+}
+
 /// Cliente de la API de Apple Music. No guarda respuestas: de eso se ocupa otra capa, que puede
 /// pedir los bytes con `data(for:)` y decodificarlos aparte con `APIRequest.decode(_:)`.
 ///
@@ -98,6 +106,23 @@ public final class MusicAPIClient: Sendable {
     /// Bytes de la respuesta, sin tocar.
     @concurrent
     public func data<Response>(for request: APIRequest<Response>) async throws -> Data {
+        try await load(request, etag: nil).0
+    }
+
+    /// Bytes de la respuesta solo si han cambiado desde la que trajo `etag`. Con `nil` descarga
+    /// siempre: es la forma de obtener el primer `ETag`.
+    ///
+    /// El `ETag` vale solo para la misma petición ya resuelta, con su tienda y su idioma: guárdalo
+    /// junto a los bytes, con la misma `cacheKey`.
+    @concurrent
+    public func data<Response>(for request: APIRequest<Response>, ifNoneMatch etag: String?) async throws -> ConditionalResponse {
+        let (data, response) = try await load(request, etag: etag)
+        if response.statusCode == 304 { return .notModified }
+        return .modified(data, etag: response.value(forHTTPHeaderField: "ETag"))
+    }
+
+    /// Envía la petición y se ocupa de tokens y reintentos. Solo devuelve un 304 si se envió `etag`.
+    private func load<Response>(_ request: APIRequest<Response>, etag: String?) async throws -> (Data, HTTPURLResponse) {
         let request = try await resolve(request)
         guard let url = URL(string: baseURL + request.cacheKey) else { throw MusicAPIError.invalidRequest(request.path) }
 
@@ -116,6 +141,7 @@ public final class MusicAPIClient: Sendable {
             var urlRequest = URLRequest(url: url)
             urlRequest.setValue("Bearer \(developerToken)", forHTTPHeaderField: "Authorization")
             urlRequest.setValue("https://music.apple.com", forHTTPHeaderField: "Origin")
+            if let etag { urlRequest.setValue(etag, forHTTPHeaderField: "If-None-Match") }
             if request.requiresUserToken {
                 let token = try await userToken(developerToken: developerToken, forceRefresh: mustRenewUserToken)
                 mustRenewUserToken = false
@@ -133,7 +159,9 @@ public final class MusicAPIClient: Sendable {
 
             switch response.statusCode {
             case 200..<300:
-                return data
+                return (data, response)
+            case 304 where etag != nil:
+                return (data, response)
             case 401:
                 guard !didRenewDeveloperToken else { throw MusicAPIError.unauthorized(.developerToken, APIErrorDetail(body: data)) }
                 didRenewDeveloperToken = true

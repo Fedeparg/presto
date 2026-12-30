@@ -1,0 +1,598 @@
+{
+ "data": [
+  {
+   "id": "1488408555",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/1488408555?l=en-GB",
+   "attributes": {
+    "artistName": "The Weeknd",
+    "artwork": {
+     "bgColor": "e08e27",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "0f0802",
+     "textColor2": "1d1003",
+     "textColor3": "392309",
+     "textColor4": "44290a",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/a6/6e/bf/a66ebf79-5008-8948-b352-a790fc87446b/19UM1IM04638.rgb.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "audioTraits": [
+     "atmos",
+     "lossless",
+     "lossy-stereo",
+     "spatial"
+    ],
+    "availableTrackCount": 1,
+    "copyright": "℗ 2019 The Weeknd XO, Inc., manufactured and marketed by Republic Records, a division of UMG Recordings, Inc.",
+    "genreNames": [
+     "R&B/Soul",
+     "Music"
+    ],
+    "isCompilation": false,
+    "isComplete": false,
+    "isMasteredForItunes": true,
+    "isPrerelease": false,
+    "isReleaseCountdownEnabled": false,
+    "isSingle": true,
+    "name": "Blinding Lights - Single",
+    "playParams": {
+     "id": "1488408555",
+     "kind": "album"
+    },
+    "recordLabel": "Republic Records",
+    "releaseDate": "2019-11-29",
+    "trackCount": 1,
+    "upc": "00602508574665",
+    "url": "https://music.apple.com/es/album/blinding-lights-single/1488408555?l=en-GB"
+   },
+   "relationships": {
+    "artists": {
+     "href": "/v1/catalog/es/albums/1488408555/artists?l=en-GB",
+     "data": [
+      {
+       "id": "479756766",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/479756766?l=en-GB",
+       "attributes": {
+        "name": "The Weeknd",
+        "url": "https://music.apple.com/es/artist/the-weeknd/479756766?l=en-GB"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/479756766/albums?l=en-GB",
+         "next": "/v1/catalog/es/artists/479756766/albums?l=en-GB&offset=25",
+         "data": [
+          {
+           "id": "1488408555",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1488408555?l=en-GB"
+          },
+          {
+           "id": "1499378108",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1499378108?l=en-GB"
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    "record-labels": {
+     "href": "/v1/catalog/es/albums/1488408555/record-labels?l=en-GB",
+     "data": []
+    },
+    "tracks": {
+     "href": "/v1/catalog/es/albums/1488408555/tracks?l=en-GB",
+     "data": [
+      {
+       "id": "1488408568",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1488408568?l=en-GB",
+       "attributes": {
+        "albumName": "Blinding Lights - Single",
+        "artistName": "The Weeknd",
+        "artwork": {
+         "bgColor": "e08e27",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "0f0802",
+         "textColor2": "1d1003",
+         "textColor3": "392309",
+         "textColor4": "44290a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/a6/6e/bf/a66ebf79-5008-8948-b352-a790fc87446b/19UM1IM04638.rgb.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "discNumber": 1,
+        "durationInMillis": 201570,
+        "hasLyrics": true,
+        "name": "Blinding Lights",
+        "playParams": {
+         "id": "1488408568",
+         "kind": "song"
+        },
+        "trackNumber": 1,
+        "url": "https://music.apple.com/es/album/blinding-lights/1488408555?i=1488408568&l=en-GB"
+       },
+       "meta": {
+        "popularity": 1
+       }
+      }
+     ]
+    }
+   },
+   "views": {
+    "appears-on": {
+     "href": "/v1/catalog/es/albums/1488408555/view/appears-on?l=en-GB",
+     "next": "/v1/catalog/es/albums/1488408555/view/appears-on?l=en-GB&offset=10",
+     "attributes": {
+      "title": "Featured On"
+     },
+     "data": [
+      {
+       "id": "pl.659f6a1cac0f4232ad19d1a2cfdc9fb8",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.659f6a1cac0f4232ad19d1a2cfdc9fb8?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "efebf2",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "070504",
+         "textColor2": "1a140f",
+         "textColor3": "353334",
+         "textColor4": "443f3d",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/5a/56/a4/5a56a4df-e9bf-8388-3bd3-72fdb1570d18/ami-identity-777ad796f94973f081f3e54e4b81fcb1-2026-04-16T21-49-06.937Z_cropped.png/{w}x{h}SC.FPESS05.jpg?l=en-GB",
+         "width": 1080
+        },
+        "curatorName": "Apple Music R&B",
+        "lastModifiedDate": "2025-07-10T22:02:10Z",
+        "name": "The Weeknd Essentials",
+        "playParams": {
+         "id": "pl.659f6a1cac0f4232ad19d1a2cfdc9fb8",
+         "kind": "playlist",
+         "versionHash": "ca61c6286ff148b51ed9ea9625a79af9901efe36e67f45f5df653033c3971e2b"
+        },
+        "url": "https://music.apple.com/es/playlist/the-weeknd-essentials/pl.659f6a1cac0f4232ad19d1a2cfdc9fb8?l=en-GB"
+       }
+      },
+      {
+       "id": "pl.b477839538364c8db8f3950e13731ecc",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.b477839538364c8db8f3950e13731ecc?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "f946ac",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "ffffff",
+         "textColor2": "111211",
+         "textColor3": "351a2a",
+         "textColor4": "341b29",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/18/f1/49/18f14963-04bc-575b-58cd-5691a8b88b9a/U0MtTVMtV1ctUGFydHlfU3RhcnRlcnMtQURBTV9JRD0xMjA5ODMxMDA3LnBuZw.png/{w}x{h}SC.DN02.jpg?l=en-GB",
+         "width": 1080
+        },
+        "curatorName": "Apple Music Pop",
+        "lastModifiedDate": "2026-12-28T13:00:05Z",
+        "name": "Party Starters",
+        "playParams": {
+         "id": "pl.b477839538364c8db8f3950e13731ecc",
+         "kind": "playlist",
+         "versionHash": "2381cee94324b56414d0baaac939b8f9f5a83d0c192501f2463a21a7c49af1db"
+        },
+        "url": "https://music.apple.com/es/playlist/party-starters/pl.b477839538364c8db8f3950e13731ecc?l=en-GB"
+       }
+      }
+     ]
+    },
+    "audio-extras": {
+     "href": "/v1/catalog/es/albums/1488408555/view/audio-extras?l=en-GB",
+     "attributes": {
+      "title": "More to Hear"
+     },
+     "data": []
+    },
+    "more-by-artist": {
+     "href": "/v1/catalog/es/albums/1488408555/view/more-by-artist?l=en-GB",
+     "next": "/v1/catalog/es/albums/1488408555/view/more-by-artist?l=en-GB&offset=15",
+     "attributes": {
+      "title": "More by The Weeknd"
+     },
+     "data": [
+      {
+       "id": "1499378108",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1499378108?l=en-GB",
+       "attributes": {
+        "artistName": "The Weeknd",
+        "artwork": {
+         "bgColor": "161211",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "b9dabe",
+         "textColor2": "b3c397",
+         "textColor3": "99b29c",
+         "textColor4": "939f7c",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/6f/bc/e6/6fbce6c4-c38c-72d8-4fd0-66cfff32f679/20UMGIM12176.rgb.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "atmos",
+         "lossless",
+         "lossy-stereo",
+         "spatial"
+        ],
+        "availableTrackCount": 14,
+        "contentRating": "explicit",
+        "copyright": "℗ 2020 The Weeknd XO, Inc., marketed by Republic Records, a division of UMG Recordings, Inc.",
+        "editorialNotes": {
+         "short": "Clever production illuminates the singer’s dark and absorbing fourth LP.",
+         "standard": "<i>“You can find love, fear, friends, enemies, violence, dancing, sex, demons, angels, loneliness and togetherness all in the After Hours of the night.” —The…"
+        },
+        "genreNames": [
+         "R&B/Soul",
+         "Music",
+         "Contemporary R&B"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "After Hours",
+        "playParams": {
+         "id": "1499378108",
+         "kind": "album"
+        },
+        "recordLabel": "Republic Records",
+        "releaseDate": "2020-03-20",
+        "trackCount": 14,
+        "upc": "00602508831041",
+        "url": "https://music.apple.com/es/album/after-hours/1499378108?l=en-GB"
+       }
+      },
+      {
+       "id": "1563812774",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1563812774?l=en-GB",
+       "attributes": {
+        "artistName": "The Weeknd & Ariana Grande",
+        "artwork": {
+         "bgColor": "000000",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "f15133",
+         "textColor2": "f13a1d",
+         "textColor3": "c14129",
+         "textColor4": "c12f17",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/bb/35/39/bb353980-b0c7-eac5-9509-267feb48d1b3/21UMGIM33221.rgb.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "atmos",
+         "lossless",
+         "lossy-stereo",
+         "spatial"
+        ],
+        "availableTrackCount": 1,
+        "copyright": "℗ 2021 The Weeknd XO, Inc., marketed by Republic Records, a division of UMG Recordings, Inc.",
+        "genreNames": [
+         "R&B/Soul",
+         "Music"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": true,
+        "name": "Save Your Tears (Remix) - Single",
+        "playParams": {
+         "id": "1563812774",
+         "kind": "album"
+        },
+        "recordLabel": "Republic Records",
+        "releaseDate": "2021-04-23",
+        "trackCount": 1,
+        "upc": "00602438219988",
+        "url": "https://music.apple.com/es/album/save-your-tears-remix-single/1563812774?l=en-GB"
+       }
+      }
+     ]
+    },
+    "other-versions": {
+     "href": "/v1/catalog/es/albums/1488408555/view/other-versions?l=en-GB",
+     "attributes": {
+      "title": "Other Versions"
+     },
+     "data": [
+      {
+       "id": "1531552242",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1531552242?l=en-GB",
+       "attributes": {
+        "artistName": "The Weeknd",
+        "artwork": {
+         "bgColor": "e08e27",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "0f0802",
+         "textColor2": "1d1003",
+         "textColor3": "392309",
+         "textColor4": "44290a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/0c/45/77/0c4577bb-a3a0-5030-a618-695e79f46f9e/19UM1IM04638.rgb.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 5,
+        "copyright": "℗ 2020 The Weeknd XO, Inc., marketed by Republic Records, a division of UMG Recordings, Inc.",
+        "genreNames": [
+         "R&B/Soul",
+         "Music"
+        ],
+        "isCompilation": false,
+        "isComplete": false,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": false,
+        "name": "Blinding Lights - EP",
+        "playParams": {
+         "id": "1531552242",
+         "kind": "album"
+        },
+        "recordLabel": "The Weeknd/Lyric",
+        "releaseDate": "2020-09-11",
+        "trackCount": 5,
+        "upc": "00602435249094",
+        "url": "https://music.apple.com/es/album/blinding-lights-ep/1531552242?l=en-GB"
+       }
+      },
+      {
+       "id": "1508046217",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1508046217?l=en-GB",
+       "attributes": {
+        "artistName": "The Weeknd",
+        "artwork": {
+         "bgColor": "d77520",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "070005",
+         "textColor2": "080005",
+         "textColor3": "31170a",
+         "textColor4": "31180a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/c7/fe/ec/c7feec6a-36df-9c30-f5f5-200e1015e0ad/20UMGIM28108.rgb.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 1,
+        "copyright": "℗ 2020 The Weeknd XO, Inc., marketed by Republic Records, a division of UMG Recordings, Inc.",
+        "genreNames": [
+         "Pop",
+         "Music"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": true,
+        "name": "Blinding Lights (Major Lazer Remix) [feat. Major Lazer] - Single",
+        "playParams": {
+         "id": "1508046217",
+         "kind": "album"
+        },
+        "recordLabel": "Republic Records",
+        "releaseDate": "2020-03-31",
+        "trackCount": 1,
+        "upc": "00602507122355",
+        "url": "https://music.apple.com/es/album/blinding-lights-major-lazer-remix-feat-major-lazer-single/1508046217?l=en-GB"
+       }
+      }
+     ]
+    },
+    "related-videos": {
+     "href": "/v1/catalog/es/albums/1488408555/view/related-videos?l=en-GB",
+     "attributes": {
+      "title": "Music Videos"
+     },
+     "data": [
+      {
+       "id": "1495409676",
+       "type": "music-videos",
+       "href": "/v1/catalog/es/music-videos/1495409676?l=en-GB",
+       "attributes": {
+        "artistName": "The Weeknd",
+        "artwork": {
+         "bgColor": "010a05",
+         "hasP3": false,
+         "height": 918,
+         "textColor1": "f2ded7",
+         "textColor2": "cfb289",
+         "textColor3": "c2b4ad",
+         "textColor4": "a6906f",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Video113/v4/d3/57/56/d35756ff-663a-909b-7dfc-05f0025bb19c/19UM1IM06103.crop.jpg/{w}x{h}mv.jpg",
+         "width": 1776
+        },
+        "durationInMillis": 262527,
+        "genreNames": [
+         "R&B/Soul"
+        ],
+        "has4K": false,
+        "hasHDR": false,
+        "isrc": "USUMV1902060",
+        "name": "Blinding Lights",
+        "playParams": {
+         "id": "1495409676",
+         "kind": "musicVideo"
+        },
+        "previews": [
+         {
+          "artwork": {
+           "bgColor": "000000",
+           "hasP3": false,
+           "height": 1072,
+           "textColor1": "f8ddad",
+           "textColor2": "d0bc6c",
+           "textColor3": "c6b18a",
+           "textColor4": "a69656",
+           "url": "https://is1-ssl.mzstatic.com/image/thumb/Video123/v4/61/74/66/6174667e-86b7-79f0-44a9-8d59c59b839a/Job1b80b26c-0200-4f7b-b8f8-1772c1559e81-105121454-PreviewImage_preview_image_45000_video_sdr-Time1579575218133.png/{w}x{h}bb.jpg",
+           "width": 1912
+          },
+          "hlsUrl": "https://play-edge.itunes.apple.com/WebObjects/MZPlayLocal.woa/hls/playlist.m3u8?cc=ES&a=1495409676&id=63833648&aec=HD&l=es",
+          "url": "https://video-ssl.itunes.apple.com/itunes-assets/Video123/v4/58/fa/e2/58fae264-54fa-15c6-0d5d-ac9b12979500/mzvf_3494816496174353878.720w.h264lc.U.p.m4v"
+         }
+        ],
+        "releaseDate": "2020-01-21",
+        "url": "https://music.apple.com/es/music-video/blinding-lights/1495409676?l=en-GB",
+        "videoTraits": []
+       }
+      }
+     ]
+    },
+    "video-extras": {
+     "href": "/v1/catalog/es/albums/1488408555/view/video-extras?l=en-GB",
+     "attributes": {
+      "title": "More to See"
+     },
+     "data": []
+    },
+    "you-might-also-like": {
+     "href": "/v1/catalog/es/albums/1488408555/view/you-might-also-like?l=en-GB",
+     "next": "/v1/catalog/es/albums/1488408555/view/you-might-also-like?l=en-GB&offset=11",
+     "attributes": {
+      "title": "You Might Also Like"
+     },
+     "data": [
+      {
+       "id": "1505943426",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1505943426?l=en-GB",
+       "attributes": {
+        "artistName": "Drake",
+        "artwork": {
+         "bgColor": "73a3c4",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "15151d",
+         "textColor2": "15213e",
+         "textColor3": "27313e",
+         "textColor4": "273b59",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/77/12/f8/7712f8c6-4fb9-e8ef-fd3c-f46877bfbfa4/20UMGIM25453.rgb.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "lossless",
+         "lossy-stereo"
+        ],
+        "availableTrackCount": 1,
+        "contentRating": "explicit",
+        "copyright": "℗ 2020 OVO, under exclusive license to Republic Records, a division of UMG Recordings, Inc.",
+        "genreNames": [
+         "Hip-Hop/Rap",
+         "Music"
+        ],
+        "isCompilation": false,
+        "isComplete": false,
+        "isMasteredForItunes": true,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": true,
+        "name": "Toosie Slide - Single",
+        "playParams": {
+         "id": "1505943426",
+         "kind": "album"
+        },
+        "recordLabel": "OVO",
+        "releaseDate": "2020-04-03",
+        "trackCount": 1,
+        "upc": "00602508991462",
+        "url": "https://music.apple.com/es/album/toosie-slide-single/1505943426?l=en-GB"
+       }
+      },
+      {
+       "id": "1574378620",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1574378620?l=en-GB",
+       "attributes": {
+        "artistName": "The Kid LAROI & Justin Bieber",
+        "artwork": {
+         "bgColor": "1b1b21",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "71d7eb",
+         "textColor2": "71bdca",
+         "textColor3": "60b1c3",
+         "textColor4": "609da8",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/e8/eb/cc/e8ebcc8d-6293-6e7f-7cc5-defa2bdbd4bd/886449399895.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "audioTraits": [
+         "atmos",
+         "lossless",
+         "lossy-stereo",
+         "spatial"
+        ],
+        "availableTrackCount": 1,
+        "contentRating": "explicit",
+        "copyright": "℗ 2021 Columbia Records, a Division of Sony Music Entertainment",
+        "editorialNotes": {
+         "short": "Two pop stars collide again over driving synth-pop beats.",
+         "standard": "Two pop stars collide again over driving synth-pop beats."
+        },
+        "genreNames": [
+         "Pop",
+         "Music"
+        ],
+        "isCompilation": false,
+        "isComplete": true,
+        "isMasteredForItunes": false,
+        "isPrerelease": false,
+        "isReleaseCountdownEnabled": false,
+        "isSingle": true,
+        "name": "STAY - Single",
+        "playParams": {
+         "id": "1574378620",
+         "kind": "album"
+        },
+        "recordLabel": "Columbia",
+        "releaseDate": "2021-07-09",
+        "trackCount": 1,
+        "upc": "886449399895",
+        "url": "https://music.apple.com/es/album/stay-single/1574378620?l=en-GB"
+       }
+      }
+     ],
+     "meta": {
+      "count": 20,
+      "types": [
+       "albums"
+      ]
+     }
+    }
+   },
+   "meta": {
+    "views": {
+     "order": [
+      "other-versions",
+      "related-videos",
+      "video-extras",
+      "audio-extras",
+      "more-by-artist",
+      "appears-on",
+      "you-might-also-like"
+     ]
+    }
+   }
+  }
+ ]
+}

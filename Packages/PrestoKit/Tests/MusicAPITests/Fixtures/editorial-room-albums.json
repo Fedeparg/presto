@@ -1,0 +1,137 @@
+{
+ "data": [
+  {
+   "id": "6851889799",
+   "type": "rooms",
+   "href": "/v1/editorial/es/rooms/6851889799?l=en-GB",
+   "attributes": {
+    "defaultSort": "featured",
+    "doNotFilter": false,
+    "editorialElementKind": "326",
+    "lastModifiedDate": "2026-12-30T00:05:25Z",
+    "resourceTypes": [
+     "albums"
+    ],
+    "sorts": [
+     "alphabet",
+     "releaseDate",
+     "featured"
+    ],
+    "title": "New This Week"
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/editorial/es/rooms/6851889799/contents?l=en-GB",
+     "next": "/v1/editorial/es/rooms/6851889799/contents?l=en-GB&offset=100",
+     "data": [
+      {
+       "id": "6850388816",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/6850388816?l=en-GB",
+       "attributes": {
+        "artistName": "STILLZ",
+        "artwork": {
+         "bgColor": "000907",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "e9e9e9",
+         "textColor2": "d2d5d3",
+         "textColor3": "bbbcbc",
+         "textColor4": "a8acab",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/30/d3/cd/30d3cdfe-b9f4-7d98-7d7b-f5f32fccb88f/711641597322.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "contentRating": "explicit",
+        "name": "HOMELESS",
+        "playParams": {
+         "id": "6850388816",
+         "kind": "album"
+        },
+        "releaseDate": "2026-12-25",
+        "url": "https://music.apple.com/es/album/homeless/6850388816?l=en-GB"
+       }
+      },
+      {
+       "id": "6849312350",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/6849312350?l=en-GB",
+       "attributes": {
+        "artistName": "Heitor Pereira",
+        "artwork": {
+         "bgColor": "9e3316",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "f6d7be",
+         "textColor2": "cdcee3",
+         "textColor3": "e3b59a",
+         "textColor4": "c2adb7",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/38/31/2c383187-2535-2e68-72b4-bb66dd2cd620/780163705423.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "name": "The Angry Birds Movie 3 (Original Motion Picture Soundtrack)",
+        "playParams": {
+         "id": "6849312350",
+         "kind": "album"
+        },
+        "releaseDate": "2026-12-23",
+        "url": "https://music.apple.com/es/album/the-angry-birds-movie-3-original-motion-picture-soundtrack/6849312350?l=en-GB"
+       }
+      },
+      {
+       "id": "6838418584",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/6838418584?l=en-GB",
+       "attributes": {
+        "artistName": "Nicolas Garcia",
+        "artwork": {
+         "bgColor": "000000",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "c4bf7c",
+         "textColor2": "daac28",
+         "textColor3": "9d9963",
+         "textColor4": "ae8920",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/cb/f1/c3/cbf1c370-c223-918a-42da-5aef44f83093/3663729479082_cover.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "name": "Pelverata (Original Motion Picture Soundtrack)",
+        "playParams": {
+         "id": "6838418584",
+         "kind": "album"
+        },
+        "releaseDate": "2026-12-23",
+        "url": "https://music.apple.com/es/album/pelverata-original-motion-picture-soundtrack/6838418584?l=en-GB"
+       }
+      },
+      {
+       "id": "6845754748",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/6845754748?l=en-GB",
+       "attributes": {
+        "artistName": "Various Artists",
+        "artwork": {
+         "bgColor": "413b54",
+         "hasP3": false,
+         "height": 4000,
+         "textColor1": "f5bdaa",
+         "textColor2": "e0acab",
+         "textColor3": "d1a399",
+         "textColor4": "c09599",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e0/e6/ef/e0e6ef28-6f59-3e3e-6785-fd0aae5611c8/196875020066.jpg/{w}x{h}bb.jpg",
+         "width": 4000
+        },
+        "name": "Emily in Paris The Final Season (Soundtrack from the Netflix Series)",
+        "playParams": {
+         "id": "6845754748",
+         "kind": "album"
+        },
+        "releaseDate": "2026-12-24",
+        "url": "https://music.apple.com/es/album/emily-in-paris-the-final-season-soundtrack-from/6845754748?l=en-GB"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

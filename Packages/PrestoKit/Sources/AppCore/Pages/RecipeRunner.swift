@@ -55,14 +55,19 @@ enum RecipeRunner {
         while true {
             let steps = recipe.pendingSteps(after: progress, context: context)
             if steps.isEmpty { break }
-            try await withThrowingTaskGroup(of: (id: Int, key: String, body: Data).self) { group in
+            try await withThrowingTaskGroup(of: (step: RecipeStep, result: Result<Data, any Error>).self) { group in
                 var remaining = steps.makeIterator()
                 func launch(_ step: RecipeStep) {
                     group.addTask {
                         let interval = Metrics.begin("api.request", step.request.cacheKey)
-                        let body = try await step.request.fetch(client)
-                        interval.end("\(body.count / 1024) KB")
-                        return (step.id, step.request.cacheKey, body)
+                        do {
+                            let body = try await step.request.fetch(client)
+                            interval.end("\(body.count / 1024) KB")
+                            return (step, .success(body))
+                        } catch where step.isOptional && !(error is CancellationError) {
+                            interval.end("optional failed")
+                            return (step, .failure(error))
+                        }
                     }
                 }
                 for _ in 0..<max(concurrency, 1) {
@@ -70,15 +75,28 @@ enum RecipeRunner {
                     launch(step)
                 }
                 while let done = try await group.next() {
-                    try recipe.absorb(done.body, step: done.id, into: &progress)
-                    // En una tarea aparte: si el usuario sale de la página y se cancela la carga,
-                    // lo que ya se ha descargado se guarda igualmente.
-                    Task.detached(priority: .utility) { try? await cache.store(done.body, forKey: done.key) }
+                    do {
+                        let body = try done.result.get()
+                        try recipe.absorb(body, step: done.step.id, into: &progress)
+                        save(body, forKey: done.step.request.cacheKey, in: cache)
+                    } catch where done.step.isOptional {
+                        // Mejor lo de la última vez que nada.
+                        let saved = try? cache.response(forKey: done.step.request.cacheKey)
+                        if saved.flatMap({ try? recipe.absorb($0.body, step: done.step.id, into: &progress) }) == nil {
+                            recipe.skip(done.step.id, in: &progress)
+                        }
+                    }
                     if let output = recipe.output(from: progress) { await report(output) }
                     if let step = remaining.next() { launch(step) }
                 }
             }
         }
         return recipe.output(from: progress)
+    }
+
+    /// Guarda en una tarea aparte: si el usuario sale de la página y se cancela la carga, lo que
+    /// ya se ha descargado se guarda igualmente.
+    private static func save(_ body: Data, forKey key: String, in cache: ResponseCache) {
+        Task.detached(priority: .utility) { try? await cache.store(body, forKey: key) }
     }
 }

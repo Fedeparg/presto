@@ -1,0 +1,111 @@
+{
+ "next": "/v1/editorial/es/rooms/6851889799/contents?l=en-GB&offset=40",
+ "data": [
+  {
+   "id": "6830265942",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/6830265942?l=en-GB",
+   "attributes": {
+    "artistName": "Two Feet",
+    "artwork": {
+     "bgColor": "bcbcbc",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "151515",
+     "textColor2": "292929",
+     "textColor3": "363636",
+     "textColor4": "474747",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/d3/4b/34/d34b34a6-62b0-0817-55ae-47ef9c23bba4/711641177838.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "contentRating": "explicit",
+    "name": "2026. July-November",
+    "playParams": {
+     "id": "6830265942",
+     "kind": "album"
+    },
+    "releaseDate": "2026-12-25",
+    "url": "https://music.apple.com/es/album/2026-july-november/6830265942?l=en-GB"
+   }
+  },
+  {
+   "id": "6832519088",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/6832519088?l=en-GB",
+   "attributes": {
+    "artistName": "Gazo & Freeze Corleone",
+    "artwork": {
+     "bgColor": "0f0e0f",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "a8b6cb",
+     "textColor2": "9bb1ce",
+     "textColor3": "8995a6",
+     "textColor4": "7f90a8",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/3c/35/33/3c3533a7-7700-001c-a5cb-c82d145ab7d5/711641154471.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "contentRating": "explicit",
+    "name": "CODE NOIR",
+    "playParams": {
+     "id": "6832519088",
+     "kind": "album"
+    },
+    "releaseDate": "2026-12-25",
+    "url": "https://music.apple.com/es/album/code-noir/6832519088?l=en-GB"
+   }
+  },
+  {
+   "id": "6833828196",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/6833828196?l=en-GB",
+   "attributes": {
+    "artistName": "Hana Amano",
+    "artwork": {
+     "bgColor": "f2f2f2",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "16181f",
+     "textColor2": "312118",
+     "textColor3": "424449",
+     "textColor4": "574b44",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/11/59/ae/1159ae60-76ca-7b48-573a-8df53dfa8dfb/29835.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "name": "Garden of Light",
+    "playParams": {
+     "id": "6833828196",
+     "kind": "album"
+    },
+    "releaseDate": "2026-12-23",
+    "url": "https://music.apple.com/es/album/%E5%85%89%E3%81%AE%E5%BA%AD/6833828196?l=en-GB"
+   }
+  },
+  {
+   "id": "6835422355",
+   "type": "albums",
+   "href": "/v1/catalog/es/albums/6835422355?l=en-GB",
+   "attributes": {
+    "artistName": "Rikati Bar",
+    "artwork": {
+     "bgColor": "632b2f",
+     "hasP3": false,
+     "height": 3000,
+     "textColor1": "f5c4cc",
+     "textColor2": "f5c4cc",
+     "textColor3": "d8a6ad",
+     "textColor4": "d8a6ad",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/fd/25/83/fd258338-273d-59d8-b444-020ef1e761bb/0.jpg/{w}x{h}bb.jpg",
+     "width": 3000
+    },
+    "name": "A Little Closer",
+    "playParams": {
+     "id": "6835422355",
+     "kind": "album"
+    },
+    "releaseDate": "2026-12-25",
+    "url": "https://music.apple.com/es/album/a-little-closer/6835422355?l=en-GB"
+   }
+  }
+ ]
+}

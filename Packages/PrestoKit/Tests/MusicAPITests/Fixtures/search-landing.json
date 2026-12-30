@@ -1,0 +1,289 @@
+{
+ "data": [
+  {
+   "id": "15-5EEUkYjc3G7JZMBVsK2JwO",
+   "type": "personal-recommendation",
+   "href": "/v1/recommendations/es/personal-recommendation/15-5EEUkYjc3G7JZMBVsK2JwO?l=en-GB&name=search-landing",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicNamedBrickShelf",
+     "size": "standard"
+    },
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2026-12-30T00:47:35Z",
+    "resourceTypes": [
+     "apple-curators"
+    ],
+    "title": {
+     "stringForDisplay": "Browse Categories"
+    },
+    "version": 2
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/recommendations/es/personal-recommendation/15-5EEUkYjc3G7JZMBVsK2JwO/contents?l=en-GB&name=search-landing",
+     "data": [
+      {
+       "id": "1441811365",
+       "type": "apple-curators",
+       "href": "/v1/catalog/es/apple-curators/1441811365?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "0b2217",
+         "hasP3": true,
+         "height": 1080,
+         "textColor1": "48e097",
+         "textColor2": "40ca88",
+         "textColor3": "3bba7d",
+         "textColor4": "35a871",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/b1/ef/6a/b1ef6a90-be1c-0047-9828-c4deead8014c/42aa03e1-c523-43b5-b09f-4532e566fc9b.png/{w}x{h}bb.jpg",
+         "width": 1080
+        },
+        "kind": "Genre",
+        "name": "Apple Music DJ Mixes",
+        "shortName": "DJ Mixes",
+        "url": "https://music.apple.com/es/curator/apple-music-dj-mixes/1441811365?l=en-GB"
+       }
+      }
+     ]
+    }
+   },
+   "meta": {
+    "cachePolicy": {
+     "updateDate": "2026-12-30T00:47:35Z"
+    }
+   }
+  },
+  {
+   "id": "15-4ooBQmaC0tPUk00FcAOXnd",
+   "type": "personal-recommendation",
+   "href": "/v1/recommendations/es/personal-recommendation/15-4ooBQmaC0tPUk00FcAOXnd?l=en-GB&name=search-landing",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicNamedBrickShelf",
+     "size": "standard"
+    },
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2026-12-30T00:47:35Z",
+    "resourceTypes": [
+     "apple-curators"
+    ],
+    "version": 2
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/recommendations/es/personal-recommendation/15-4ooBQmaC0tPUk00FcAOXnd/contents?l=en-GB&name=search-landing",
+     "data": [
+      {
+       "id": "989074778",
+       "type": "apple-curators",
+       "href": "/v1/catalog/es/apple-curators/989074778?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "081b11",
+         "hasP3": true,
+         "height": 1080,
+         "textColor1": "48e097",
+         "textColor2": "45d690",
+         "textColor3": "3bb87c",
+         "textColor4": "38b077",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/2b/39/d4/2b39d4ee-bcf6-03af-ef4e-05ea572ef596/7a7881fb-55d6-4549-ba87-8369fea6b7df.png/{w}x{h}bb.jpg",
+         "width": 1080
+        },
+        "kind": "Genre",
+        "name": "Apple Music Dance",
+        "shortName": "Dance",
+        "url": "https://music.apple.com/es/curator/apple-music-dance/989074778?l=en-GB"
+       }
+      }
+     ]
+    }
+   },
+   "meta": {
+    "cachePolicy": {
+     "updateDate": "2026-12-30T00:47:35Z"
+    }
+   }
+  },
+  {
+   "id": "15-7gRv8v92H90qX2ptpEL5RH",
+   "type": "personal-recommendation",
+   "href": "/v1/recommendations/es/personal-recommendation/15-7gRv8v92H90qX2ptpEL5RH?l=en-GB&name=search-landing",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicNamedBrickShelf",
+     "size": "standard"
+    },
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2026-12-30T00:47:35Z",
+    "resourceTypes": [
+     "apple-curators",
+     "editorial-items"
+    ],
+    "version": 2
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/recommendations/es/personal-recommendation/15-7gRv8v92H90qX2ptpEL5RH/contents?l=en-GB&name=search-landing",
+     "data": [
+      {
+       "id": "1564180390",
+       "type": "apple-curators",
+       "href": "/v1/catalog/es/apple-curators/1564180390?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "cc0033",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "fcf2f4",
+         "textColor2": "f9e5ea",
+         "textColor3": "f2c1ce",
+         "textColor4": "f0b7c5",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/8e/2d/bd/8e2dbdf4-fd1f-417f-3f04-7ec5d2ea00c3/79b7f50d-a834-4d70-8dd6-f5e7d37a09e1.png/{w}x{h}bb.jpg",
+         "width": 1080
+        },
+        "kind": "Genre",
+        "name": "Apple Music Spatial Audio",
+        "shortName": "Spatial Audio",
+        "url": "https://music.apple.com/es/curator/apple-music-spatial-audio/1564180390?l=en-GB"
+       }
+      },
+      {
+       "id": "988984973",
+       "type": "apple-curators",
+       "href": "/v1/catalog/es/apple-curators/988984973?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e46689",
+         "hasP3": true,
+         "height": 1080,
+         "textColor1": "060204",
+         "textColor2": "160a0d",
+         "textColor3": "33161e",
+         "textColor4": "3f1c26",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/32/03/64/3203643b-e686-efb6-1e14-8c197187389c/5e9d3bb3-1768-4a37-81c6-b1a8cdf2a0fc.png/{w}x{h}bb.jpg",
+         "width": 1080
+        },
+        "kind": "Genre",
+        "name": "Apple Music Spanish Pop",
+        "shortName": "Spanish Pop",
+        "url": "https://music.apple.com/es/curator/apple-music-spanish-pop/988984973?l=en-GB"
+       }
+      },
+      {
+       "id": "982308685",
+       "type": "apple-curators",
+       "href": "/v1/catalog/es/apple-curators/982308685?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "b07e7e",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "000d10",
+         "textColor2": "111d1e",
+         "textColor3": "232426",
+         "textColor4": "313031",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/84/d1/0b/84d10b0d-6940-5761-e48c-e35cf93457fd/41f88df8-7e6b-4173-98b1-d723dc96ff2a.png/{w}x{h}bb.jpg",
+         "width": 1080
+        },
+        "kind": "Genre",
+        "name": "Apple Music Flamenco",
+        "shortName": "Flamenco",
+        "url": "https://music.apple.com/es/curator/apple-music-flamenco/982308685?l=en-GB"
+       }
+      },
+      {
+       "id": "1514706977",
+       "type": "editorial-items",
+       "href": "/v1/editorial/es/editorial-items/1514706977?l=en-GB",
+       "attributes": {
+        "editorialArtwork": {
+         "brandLogo": {
+          "bgColor": "5f5e22",
+          "hasP3": true,
+          "height": 1080,
+          "textColor1": "f2f055",
+          "textColor2": "ecec53",
+          "textColor3": "d5d34b",
+          "textColor4": "d0d049",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/58/5d/8f/585d8fdc-1bfd-c6a5-ba5a-3df6f7c5e4b9/81882ac0-e995-40ac-a792-ddba5a0a8842.png/{w}x{h}bb.jpg",
+          "width": 1080
+         },
+         "subscriptionCover": {
+          "alt": "Charts",
+          "bgColor": "474818",
+          "hasP3": true,
+          "height": 1080,
+          "textColor1": "000000",
+          "textColor2": "e7eb44",
+          "textColor3": "c5c93b",
+          "textColor4": "c4c73a",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/55/c5/4f/55c54f87-32ae-82f6-0cc8-80ae35ed5448/1f600eb6-9789-4a9c-927c-79d1425511fe.png/{w}x{h}sr.jpg",
+          "width": 4320
+         },
+         "subscriptionHero": {
+          "bgColor": "595920",
+          "hasP3": true,
+          "height": 1080,
+          "textColor1": "eded55",
+          "textColor2": "ebeb54",
+          "textColor3": "cfcf4a",
+          "textColor4": "cece4a",
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/62/61/c4/6261c465-fe72-eb32-5687-b7c015064b39/77b7bb43-5e28-4c40-afbc-97904ab8636a.png/{w}x{h}sr.jpg",
+          "width": 4320
+         }
+        },
+        "editorialNotes": {
+         "name": "Charts"
+        },
+        "link": {
+         "feature": "top-charts",
+         "target": "internal",
+         "url": "https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop?genreId=34"
+        },
+        "url": "https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop?genreId=34"
+       }
+      },
+      {
+       "id": "988966543",
+       "type": "apple-curators",
+       "href": "/v1/catalog/es/apple-curators/988966543?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "db6646",
+         "hasP3": true,
+         "height": 1080,
+         "textColor1": "050201",
+         "textColor2": "0e0604",
+         "textColor3": "30160f",
+         "textColor4": "371911",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/b3/4e/35/b34e3502-9d42-2d39-0dac-741a26cbfbb9/0351dafa-5651-4534-8ffe-67b87c3b00b8.png/{w}x{h}bb.jpg",
+         "width": 1080
+        },
+        "kind": "Genre",
+        "name": "Apple Music Spanish Rock",
+        "shortName": "Spanish Rock",
+        "url": "https://music.apple.com/es/curator/apple-music-spanish-rock/988966543?l=en-GB"
+       }
+      }
+     ]
+    }
+   },
+   "meta": {
+    "cachePolicy": {
+     "updateDate": "2026-12-30T00:47:35Z"
+    }
+   }
+  }
+ ],
+ "meta": {}
+}

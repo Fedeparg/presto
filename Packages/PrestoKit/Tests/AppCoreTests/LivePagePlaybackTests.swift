@@ -109,6 +109,24 @@ struct LivePagePlaybackTests {
         #expect(bar.queue.upcoming.count == 1)
     }
 
+    @Test("Una tarjeta de canción suena ella sola, sin pedir ninguna página")
+    func songCard() {
+        let row = TrackRow(id: "1440857781", title: "Canción", artist: "Artista", durationMs: 200_000)
+        source.play(MediaCard(id: row.id, title: row.title, subtitle: row.artist, playable: .track(row)))
+        #expect(bar.nowPlaying?.title == "Canción")
+        #expect(bar.nowPlaying?.isLoading == true)
+        #expect(bar.queue.upcoming.isEmpty)
+        #expect(music.server.received.isEmpty)
+    }
+
+    @Test("Una emisora del catálogo se reproduce por lo que dice la tarjeta, tenga o no destino")
+    func catalogStationCard() {
+        source.play(MediaCard(id: "ra.7", title: "En directo", playable: .station(id: "ra.7", isLive: true)))
+        #expect(bar.nowPlaying?.title == "En directo")
+        #expect(bar.nowPlaying?.isLive == true)
+        #expect(music.server.received.isEmpty)
+    }
+
     @Test("Una tarjeta sin destino no hace nada")
     func cardWithoutRoute() {
         source.play(MediaCard(id: "x", title: "Suelta"))

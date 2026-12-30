@@ -1,0 +1,139 @@
+{
+ "data": [
+  {
+   "id": "6845254117",
+   "type": "multirooms",
+   "href": "/v1/editorial/es/multirooms/6845254117?l=en-GB",
+   "attributes": {
+    "lastModifiedDate": "2026-12-15T18:40:02Z",
+    "title": "New Year’s Eve 2027: Soulection"
+   },
+   "relationships": {
+    "children": {
+     "href": "/v1/editorial/es/multirooms/6845254117/children?l=en-GB",
+     "data": [
+      {
+       "id": "6845254106",
+       "type": "editorial-elements",
+       "attributes": {
+        "description": "Ring in the new year with an exclusive broadcast of DJ sets curated by the artist collective Soulection, live from Apple Music Studios in Los Angeles. Stream…",
+        "displayStyle": "large",
+        "editorialElementKind": "404",
+        "lastModifiedDate": "2026-12-15T16:11:01Z"
+       }
+      },
+      {
+       "id": "6845254107",
+       "type": "editorial-elements",
+       "attributes": {
+        "editorialElementKind": "345",
+        "lastModifiedDate": "2026-12-15T18:42:27Z",
+        "title": "Trailer"
+       },
+       "relationships": {
+        "contents": {
+         "data": [
+          {
+           "id": "6846832610",
+           "type": "music-videos",
+           "href": "/v1/catalog/es/music-videos/6846832610?l=en-GB",
+           "attributes": {
+            "artistName": "Joe Kay, Anastazja & Annabelle Kline",
+            "artwork": {
+             "bgColor": "120a41",
+             "hasP3": true,
+             "height": 2160,
+             "textColor1": "6ed6ef",
+             "textColor2": "5c88ef",
+             "textColor3": "5cadcc",
+             "textColor4": "4d6fcc",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Video221/v4/39/3c/ee/393cee27-09ec-27ee-041b-e2f38dede821/Trailer-Thumbnail-2027_NYE_x_Soulection-UHD-3840x2160.png/{w}x{h}mv.jpg",
+             "width": 3840
+            },
+            "durationInMillis": 35307,
+            "name": "New Year’s Eve 2027: Soulection (Trailer)",
+            "playParams": {
+             "id": "6846832610",
+             "kind": "musicVideo"
+            },
+            "url": "https://music.apple.com/es/music-video/new-years-eve-2027-soulection-trailer/6846832610?l=en-GB"
+           }
+          }
+         ]
+        },
+        "room": {
+         "data": [
+          {
+           "id": "6845254107",
+           "type": "rooms",
+           "href": "/v1/editorial/es/rooms/6845254107?l=en-GB"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "id": "6845254108",
+       "type": "editorial-elements",
+       "attributes": {
+        "editorialElementKind": "345",
+        "lastModifiedDate": "2026-12-15T16:11:01Z",
+        "title": "Tune In on New Year’s Eve"
+       },
+       "relationships": {
+        "contents": {
+         "data": [
+          {
+           "id": "ra.6845252766",
+           "type": "stations",
+           "href": "/v1/catalog/es/stations/ra.6845252766?l=en-GB",
+           "attributes": {
+            "artwork": {
+             "bgColor": "0e0e0e",
+             "hasP3": false,
+             "height": 1080,
+             "textColor1": "ffffff",
+             "textColor2": "da7070",
+             "textColor3": "5179a9",
+             "textColor4": "a95959",
+             "url": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/21/34/8d/21348dd6-fb79-cf4c-55cc-21783517e477/d9b62842-5873-45b8-abfb-ec8e24fcb9b8.png/{w}x{h}sr.jpg",
+             "width": 4320
+            },
+            "editorialNotes": {
+             "name": "NYE 2027: Soulection",
+             "short": "Ring in the new year with DJ sets, live from our LA studio.",
+             "tagline": "Watch Now"
+            },
+            "isLive": true,
+            "mediaKind": "video",
+            "name": "NYE 2027: Soulection",
+            "playParams": {
+             "format": "stream",
+             "hasDrm": true,
+             "id": "ra.6845252766",
+             "kind": "radioStation",
+             "mediaType": 1,
+             "stationHash": "CgkIBRoFnomJwBkQBA"
+            },
+            "url": "https://music.apple.com/es/station/nye-2027-soulection/ra.6845252766?l=en-GB"
+           }
+          }
+         ]
+        },
+        "room": {
+         "data": [
+          {
+           "id": "6845254108",
+           "type": "rooms",
+           "href": "/v1/editorial/es/rooms/6845254108?l=en-GB"
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

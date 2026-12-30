@@ -159,6 +159,60 @@ import Testing
         #expect(offline.received.count == 1)
     }
 
+    @Test func revalidatesWithETag() async throws {
+        let body = try fixture("catalog-station")
+        let server = StubServer { request, _ in
+            request.value(forHTTPHeaderField: "If-None-Match") == #"W/"uno""#
+                ? .init(status: 304, headers: ["ETag": #"W/"uno""#], body: Data())
+                : .init(headers: ["Etag": #"W/"uno""#], body: body)
+        }
+        let client = client(server)
+        let request = APIRequest.catalogStation(id: "1")
+        #expect(try await client.data(for: request, ifNoneMatch: nil) == .modified(body, etag: #"W/"uno""#))
+        #expect(try await client.data(for: request, ifNoneMatch: #"W/"uno""#) == .notModified)
+        #expect(try await client.data(for: request, ifNoneMatch: #"W/"viejo""#) == .modified(body, etag: #"W/"uno""#))
+        // Sin `ETag` anterior no se manda la cabecera, y `data(for:)` sigue igual.
+        #expect(try await client.data(for: request) == body)
+        #expect(server.received.map { $0.value(forHTTPHeaderField: "If-None-Match") } == [nil, #"W/"uno""#, #"W/"viejo""#, nil])
+    }
+
+    @Test func revalidationKeepsTheETagWhenRetrying() async throws {
+        let server = StubServer { request, previous in
+            switch previous {
+            case 0: .init(status: 503)
+            case 1: .init(status: 401, body: Data())
+            default: .init(status: 304, body: Data())
+            }
+        }
+        #expect(try await client(server).data(for: .catalogStation(id: "1"), ifNoneMatch: "e") == .notModified)
+        #expect(server.received.map { $0.value(forHTTPHeaderField: "If-None-Match") } == ["e", "e", "e"])
+        #expect(await app.renewals == 1)
+    }
+
+    @Test func revalidationWithoutETagInTheResponse() async throws {
+        let server = StubServer { _, _ in .init() }
+        #expect(try await client(server).data(for: .catalogStation(id: "1"), ifNoneMatch: "e") == .modified(Data(#"{"data":[]}"#.utf8), etag: nil))
+    }
+
+    @Test func unexpected304IsAnError() async throws {
+        let server = StubServer { _, _ in .init(status: 304, body: Data()) }
+        for attempt in 0..<2 {
+            await #expect {
+                if attempt == 0 { _ = try await client(server).data(for: .catalogStation(id: "1")) }
+                else { _ = try await client(server).data(for: .catalogStation(id: "1"), ifNoneMatch: nil) }
+            } throws: { error in
+                if case MusicAPIError.http(status: 304, _) = error { true } else { false }
+            }
+        }
+    }
+
+    @Test func personalStationSendsTheUserToken() async throws {
+        let server = StubServer { _, _ in .init() }
+        _ = try await client(server).fetch(.personalStation)
+        #expect(server.received.first?.url?.path == "/v1/catalog/es/stations")
+        #expect(server.received.first?.value(forHTTPHeaderField: "Music-User-Token") == "user-0")
+    }
+
     @Test func libraryWithoutUserTokenProvider() async throws {
         let server = StubServer { _, _ in .init() }
         let client = MusicAPIClient(developerTokens: app, userTokens: nil, session: server.session)

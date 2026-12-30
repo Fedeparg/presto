@@ -1,0 +1,145 @@
+{
+ "data": [
+  {
+   "id": "6851889945",
+   "type": "rooms",
+   "href": "/v1/editorial/es/rooms/6851889945?l=en-GB",
+   "attributes": {
+    "defaultSort": "featured",
+    "doNotFilter": false,
+    "editorialElementKind": "327",
+    "lastModifiedDate": "2026-12-30T00:05:25Z",
+    "resourceTypes": [
+     "songs"
+    ],
+    "sorts": [
+     "alphabet",
+     "releaseDate",
+     "featured"
+    ],
+    "title": "Best New Songs"
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/editorial/es/rooms/6851889945/contents?l=en-GB",
+     "next": "/v1/editorial/es/rooms/6851889945/contents?l=en-GB&offset=100",
+     "data": [
+      {
+       "id": "6841688907",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/6841688907?l=en-GB",
+       "attributes": {
+        "albumName": "Sinfønico",
+        "artistName": "Pablo Alborán",
+        "artwork": {
+         "bgColor": "ffffff",
+         "hasP3": false,
+         "height": 2000,
+         "textColor1": "0c0c0c",
+         "textColor2": "191919",
+         "textColor3": "3d3d3d",
+         "textColor4": "474747",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/cf/de/af/cfdeaffc-3c35-21ef-0c00-a040820547dc/1200220518371.jpg/{w}x{h}bb.jpg",
+         "width": 2000
+        },
+        "durationInMillis": 211015,
+        "hasLyrics": true,
+        "name": "Solamente Tú (Sinfønico)",
+        "playParams": {
+         "id": "6841688907",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/solamente-t%C3%BA-sinf%C3%B8nico/6841688323?i=6841688907&l=en-GB"
+       }
+      },
+      {
+       "id": "6842451309",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/6842451309?l=en-GB",
+       "attributes": {
+        "albumName": "Fuimos Felices Aquí - Single",
+        "artistName": "Viva Suecia & Repion",
+        "artwork": {
+         "bgColor": "1f1c18",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "ecc5a0",
+         "textColor2": "cac1b4",
+         "textColor3": "c3a385",
+         "textColor4": "a8a095",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/c5/21/6b/c5216b8a-4d0a-24ce-9618-675d4235d251/26UM1IM53128.rgb.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "durationInMillis": 194841,
+        "hasLyrics": true,
+        "name": "Fuimos Felices Aquí",
+        "playParams": {
+         "id": "6842451309",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/fuimos-felices-aqu%C3%AD/6842451306?i=6842451309&l=en-GB"
+       }
+      },
+      {
+       "id": "6845224237",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/6845224237?l=en-GB",
+       "attributes": {
+        "albumName": "LA GALERÍA - EP",
+        "artistName": "Juseph",
+        "artwork": {
+         "bgColor": "a09e9a",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "070708",
+         "textColor2": "111011",
+         "textColor3": "252525",
+         "textColor4": "2d2c2d",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a2/fa/19/a2fa19c1-95ec-2aa6-df3d-43440b1edc39/711641537038.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "contentRating": "explicit",
+        "durationInMillis": 152400,
+        "hasLyrics": true,
+        "name": "FUERA DEL MARCO \"B\"",
+        "playParams": {
+         "id": "6845224237",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/fuera-del-marco-b/6845223735?i=6845224237&l=en-GB"
+       }
+      },
+      {
+       "id": "6841565486",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/6841565486?l=en-GB",
+       "attributes": {
+        "albumName": "TIC TAC - Single",
+        "artistName": "dani dicostas",
+        "artwork": {
+         "bgColor": "ff6a75",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "240c08",
+         "textColor2": "1c1b1a",
+         "textColor3": "501f1d",
+         "textColor4": "4a2b2c",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/92/16/92/921692bd-4102-37b7-5452-fe076318c11f/711641404491.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "durationInMillis": 156277,
+        "hasLyrics": true,
+        "name": "TIC TAC",
+        "playParams": {
+         "id": "6841565486",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/tic-tac/6841565242?i=6841565486&l=en-GB"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

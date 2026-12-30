@@ -1,0 +1,131 @@
+{
+ "data": [
+  {
+   "id": "1-inventada",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/1-inventada?l=en-GB",
+   "attributes": {
+    "hasSeeAll": false,
+    "isGroupRecommendation": true,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2030-01-01T00:00:00Z",
+    "resourceTypes": [
+     "personal-recommendation"
+    ],
+    "title": {
+     "stringForDisplay": "Para ti"
+    },
+    "version": 2
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/1-inventada/contents?l=en-GB",
+     "data": [
+      {
+       "id": "1-a",
+       "type": "personal-recommendation",
+       "href": "/v1/me/recommendations/1-a?l=en-GB",
+       "attributes": {
+        "hasSeeAll": false,
+        "isGroupRecommendation": false,
+        "kind": "music-recommendations",
+        "nextUpdateDate": "2030-01-01T00:00:00Z",
+        "resourceTypes": [
+         "albums"
+        ],
+        "title": {
+         "stringForDisplay": "Sección inventada A"
+        },
+        "version": 2
+       },
+       "relationships": {
+        "contents": {
+         "href": "/v1/me/recommendations/1-a/contents?l=en-GB",
+         "data": [
+          {
+           "id": "9100003",
+           "type": "albums",
+           "attributes": {
+            "name": "Álbum inventado 3",
+            "artistName": "Artista inventado 3",
+            "artwork": {
+             "url": "https://example.com/3/{w}x{h}bb.jpg",
+             "width": 1000,
+             "height": 1000
+            },
+            "playParams": {
+             "id": "9100003",
+             "kind": "album"
+            }
+           }
+          },
+          {
+           "id": "9100004",
+           "type": "albums",
+           "attributes": {
+            "name": "Álbum inventado 4",
+            "artistName": "Artista inventado 4",
+            "artwork": {
+             "url": "https://example.com/4/{w}x{h}bb.jpg",
+             "width": 1000,
+             "height": 1000
+            },
+            "playParams": {
+             "id": "9100004",
+             "kind": "album"
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      {
+       "id": "1-b",
+       "type": "personal-recommendation",
+       "href": "/v1/me/recommendations/1-b?l=en-GB",
+       "attributes": {
+        "hasSeeAll": false,
+        "isGroupRecommendation": false,
+        "kind": "music-recommendations",
+        "nextUpdateDate": "2030-01-01T00:00:00Z",
+        "resourceTypes": [
+         "albums"
+        ],
+        "title": {
+         "stringForDisplay": "Sección inventada B"
+        },
+        "version": 2
+       },
+       "relationships": {
+        "contents": {
+         "href": "/v1/me/recommendations/1-b/contents?l=en-GB",
+         "data": [
+          {
+           "id": "9100005",
+           "type": "albums",
+           "attributes": {
+            "name": "Álbum inventado 5",
+            "artistName": "Artista inventado 5",
+            "artwork": {
+             "url": "https://example.com/5/{w}x{h}bb.jpg",
+             "width": 1000,
+             "height": 1000
+            },
+            "playParams": {
+             "id": "9100005",
+             "kind": "album"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "meta": {}
+}

@@ -23,20 +23,30 @@ enum DisplayMapper {
             return MediaCard(id: playlist.id, title: playlist.name, subtitle: playlist.curatorName?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary))
         case .station(let station):
             guard !station.isReference else { return nil }
-            return MediaCard(id: station.id, title: station.name, subtitle: station.stationProviderName?.nilIfEmpty, artwork: artwork(station.artwork), isExplicit: station.contentRating == .explicit, route: .station(id: station.id))
+            return MediaCard(id: station.id, title: station.name, subtitle: subtitle(of: station), artwork: artwork(station.artwork), isExplicit: station.contentRating == .explicit, route: .station(id: station.id), playable: .station(id: station.id, isLive: station.playback == .live))
         case .artist(let artist):
             guard !artist.isReference else { return nil }
             return MediaCard(id: artist.id, title: artist.name, artwork: artwork(artist.artwork ?? artist.catalog?.data.first?.artwork), shape: .circle, route: .artist(id: artist.id, library: artist.type.isLibrary))
         case .song(let song):
             guard !song.isReference else { return nil }
-            return MediaCard(id: song.id, title: song.name, subtitle: song.artistName.nilIfEmpty, artwork: artwork(song.artwork), isExplicit: song.contentRating == .explicit)
+            return MediaCard(id: song.id, title: song.name, subtitle: song.artistName.nilIfEmpty, artwork: artwork(song.artwork), isExplicit: song.contentRating == .explicit, playable: track(resource, showsArtwork: true, showsNumber: false).map(Playable.track))
         case .musicVideo(let video):
             return MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.artwork), isExplicit: video.contentRating == .explicit)
         case .curator(let curator):
-            return MediaCard(id: curator.id, title: curator.name, artwork: artwork(curator.artwork))
+            guard !curator.isReference else { return nil }
+            // Las categorías se llaman «Apple Music Dance»; su nombre corto es «Dance».
+            let title = curator.kind == "Genre" ? curator.shortName ?? curator.name : curator.name
+            // Solo los de Apple tienen página propia.
+            let route = curator.type == .appleCurators ? ShelfSource.curator(id: curator.id).route(title: title) : nil
+            return MediaCard(id: curator.id, title: title, artwork: artwork(curator.artwork), route: route)
         case .playlistFolder, .recommendation, .unknown:
             return nil
         }
+    }
+
+    /// Quién emite o, si no lo dice, de qué va.
+    private static func subtitle(of station: Station) -> String? {
+        station.stationProviderName ?? plainText(station.editorialNotes.flatMap { $0.tagline ?? $0.short })
     }
 
     /// Fila de canción. `showsArtwork` es `false` dentro de un álbum, donde todas comparten carátula.
@@ -65,7 +75,7 @@ enum DisplayMapper {
                 title: shelfTitle,
                 style: recommendation.displayKind == "MusicNotesHeroShelf" ? .largeCards : .cards,
                 items: items,
-                seeAll: recommendation.hasSeeAll ? .shelf(id: recommendation.id, title: shelfTitle) : nil
+                seeAll: recommendation.hasSeeAll ? ShelfSource.recommendation(id: recommendation.id).route(title: shelfTitle) : nil
             )
         }
         return .shelves(title: title, shelves)
@@ -92,9 +102,9 @@ enum DisplayMapper {
             caption: caption.nilIfEmpty,
             artwork: artwork(album.artwork ?? catalog?.artwork),
             description: plainText((album.editorialNotes ?? catalog?.editorialNotes).flatMap { $0.short ?? $0.standard }),
-            footnote: footnote(rows)
+            footnote: albumFootnote(album, rows: rows)
         )
-        return .detail(header, tracks: rows, more: [])
+        return .detail(header, tracks: rows, more: shelves(album.views, order: album.viewOrder) { .albumView(id: album.id, view: $0) })
     }
 
     static func playlist(_ playlist: Playlist, tracks: [Resource]) -> PageContent {
@@ -108,7 +118,7 @@ enum DisplayMapper {
             description: plainText(notes.flatMap { $0.short ?? $0.standard }),
             footnote: footnote(rows)
         )
-        return .detail(header, tracks: rows, more: [])
+        return .detail(header, tracks: rows, more: shelves(playlist.views, order: playlist.viewOrder) { .playlistView(id: playlist.id, view: $0) })
     }
 
     /// Contenido de una carpeta de playlists, con sus subcarpetas dentro.
@@ -128,6 +138,18 @@ enum DisplayMapper {
 
     // MARK: Textos
 
+    /// Pie de un álbum, una línea por dato: fecha, canciones y duración, copyright y sello.
+    private static func albumFootnote(_ album: Album, rows: [TrackRow]) -> String? {
+        guard let tracks = footnote(rows) else { return nil }
+        let catalog = album.catalog?.data.first
+        let copyright = album.copyright ?? catalog?.copyright
+        // El copyright casi siempre nombra ya al sello.
+        let label = (album.recordLabel ?? catalog?.recordLabel).flatMap { copyright?.localizedCaseInsensitiveContains($0) == true ? nil : $0 }
+        return [(album.releaseDate ?? catalog?.releaseDate).flatMap(Strings.releaseDate), tracks, copyright, label]
+            .compactMap(\.self)
+            .joined(separator: "\n")
+    }
+
     static func footnote(_ rows: [TrackRow]) -> String? {
         guard !rows.isEmpty else { return nil }
         return Strings.footnote(songs: rows.count, milliseconds: rows.reduce(0) { $0 + ($1.durationMs ?? 0) })
@@ -136,9 +158,14 @@ enum DisplayMapper {
     /// Las reseñas de Apple traen etiquetas (`<i>`, `<b>`) y entidades HTML.
     static func plainText(_ html: String?) -> String? {
         guard var text = html, !text.isEmpty else { return nil }
-        text = text.replacing(/<br\s*\/?>/, with: "\n").replacing(/<[^>]+>/, with: "")
-        for (entity, character) in [("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " ")] {
-            text = text.replacingOccurrences(of: entity, with: character)
+        // Casi ningún texto los trae, y Radio tiene cientos: buscarlos primero ahorra varios milisegundos.
+        if text.utf8.contains(UInt8(ascii: "<")) {
+            text = text.replacing(/<br\s*\/?>/, with: "\n").replacing(/<[^>]+>/, with: "")
+        }
+        if text.utf8.contains(UInt8(ascii: "&")) {
+            for (entity, character) in [("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " ")] {
+                text = text.replacingOccurrences(of: entity, with: character)
+            }
         }
         return text.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     }

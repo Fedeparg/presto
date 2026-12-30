@@ -37,7 +37,14 @@ enum PlayableMapper {
 
     /// Emisora a partir de su tarjeta. `nil` si la tarjeta no es de una emisora.
     static func station(_ card: MediaCard) -> PlayableTrack? {
-        guard case .station(let id) = card.route else { return nil }
+        let id: String
+        if case .station(let playableID, _) = card.playable {
+            id = playableID
+        } else if case .station(let routeID) = card.route {
+            id = routeID
+        } else {
+            return nil
+        }
         return PlayableTrack(
             id: id,
             kind: .station,

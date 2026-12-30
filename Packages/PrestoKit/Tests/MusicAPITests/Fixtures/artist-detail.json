@@ -1,0 +1,535 @@
+{
+ "data": [
+  {
+   "id": "313845115",
+   "type": "artists",
+   "href": "/v1/catalog/es/artists/313845115?l=en-GB",
+   "attributes": {
+    "artwork": {
+     "bgColor": "e3e3e3",
+     "defaultCropCode": "bb",
+     "hasP3": false,
+     "height": 2400,
+     "textColor1": "0e0e0e",
+     "textColor2": "322a23",
+     "textColor3": "393839",
+     "textColor4": "564f4a",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}bb.jpg",
+     "width": 2400
+    },
+    "editorialArtwork": {
+     "musicContentColorLogoTrimmed": {
+      "bgColor": "ffffff",
+      "hasP3": false,
+      "height": 594,
+      "textColor1": "0c0c0c",
+      "textColor2": "191919",
+      "textColor3": "3d3d3d",
+      "textColor4": "474747",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/32/47/ea/3247ea84-58c4-c287-a9b6-279aba02e019/ec9594f1-1fc6-43a1-8225-afb475bee68a.png/{w}x{h}bb.jpg",
+      "width": 2880
+     },
+     "subscriptionHero": {
+      "bgColor": "000000",
+      "hasP3": false,
+      "height": 1080,
+      "textColor1": "d6d7df",
+      "textColor2": "c0c1d2",
+      "textColor3": "abacb2",
+      "textColor4": "999aa8",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Features124/v4/5a/be/d6/5abed679-0952-2509-e754-6e21ad062c8a/mza_3704394213736183122.png/{w}x{h}sr.jpg",
+      "width": 4320
+     }
+    },
+    "genreNames": [
+     "Pop"
+    ],
+    "name": "ROSALÍA",
+    "url": "https://music.apple.com/es/artist/rosal%C3%ADa/313845115?l=en-GB"
+   },
+   "views": {
+    "appears-on-albums": {
+     "href": "/v1/catalog/es/artists/313845115/view/appears-on-albums?l=en-GB",
+     "attributes": {
+      "title": "Appears On"
+     },
+     "data": [
+      {
+       "id": "1762679515",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1762679515?l=en-GB",
+       "attributes": {
+        "artistName": "LISA",
+        "artwork": {
+         "bgColor": "655b4d",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "f5f6f9",
+         "textColor2": "fbece6",
+         "textColor3": "d8d7d7",
+         "textColor4": "ddcfc8",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/7e/df/6a/7edf6a88-5c9d-a230-65f5-48ba91704c7b/196872303827.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "contentRating": "explicit",
+        "name": "New Woman (feat. ROSALÍA) - Single",
+        "playParams": {
+         "id": "1762679515",
+         "kind": "album"
+        },
+        "releaseDate": "2024-08-15",
+        "url": "https://music.apple.com/es/album/new-woman-feat-rosal%C3%ADa-single/1762679515?l=en-GB"
+       }
+      },
+      {
+       "id": "1802056654",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1802056654?l=en-GB",
+       "attributes": {
+        "artistName": "Björk",
+        "artwork": {
+         "bgColor": "07090c",
+         "hasP3": false,
+         "height": 1440,
+         "textColor1": "ddd6e6",
+         "textColor2": "b7b3d5",
+         "textColor3": "b2adba",
+         "textColor4": "9491ad",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/3b/69/24/3b69241b-fb87-174c-6053-d2491d2bd6e3/5016958105853.png/{w}x{h}bb.jpg",
+         "width": 1440
+        },
+        "name": "Oral (feat. ROSALÍA) [Olof Dreijer Remix] - Single",
+        "playParams": {
+         "id": "1802056654",
+         "kind": "album"
+        },
+        "releaseDate": "2024-04-10",
+        "url": "https://music.apple.com/es/album/oral-feat-rosal%C3%ADa-olof-dreijer-remix-single/1802056654?l=en-GB"
+       }
+      }
+     ]
+    },
+    "full-albums": {
+     "href": "/v1/catalog/es/artists/313845115/view/full-albums?l=en-GB",
+     "attributes": {
+      "title": "Albums"
+     },
+     "data": [
+      {
+       "id": "1893474283",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1893474283?l=en-GB",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "cabd8f",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "0a0709",
+         "textColor2": "1b1f22",
+         "textColor3": "312b24",
+         "textColor4": "3e3e38",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/c3/89/2cc38990-47fc-11c1-d29a-e4c56e9f5fbc/196874306376.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "contentRating": "explicit",
+        "name": "LUX (Complete Works)",
+        "playParams": {
+         "id": "1893474283",
+         "kind": "album"
+        },
+        "releaseDate": "2026-04-16",
+        "url": "https://music.apple.com/es/album/lux-complete-works/1893474283?l=en-GB"
+       }
+      },
+      {
+       "id": "1848167516",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1848167516?l=en-GB",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "contentRating": "explicit",
+        "name": "LUX",
+        "playParams": {
+         "id": "1848167516",
+         "kind": "album"
+        },
+        "releaseDate": "2025-11-07",
+        "url": "https://music.apple.com/es/album/lux/1848167516?l=en-GB"
+       }
+      }
+     ]
+    },
+    "latest-release": {
+     "href": "/v1/catalog/es/artists/313845115/view/latest-release?l=en-GB",
+     "attributes": {
+      "title": "Latest Release"
+     },
+     "data": [
+      {
+       "id": "6815391781",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/6815391781?l=en-GB",
+       "attributes": {
+        "artistName": "Fontaines D.C. & ROSALÍA",
+        "artwork": {
+         "bgColor": "271c1b",
+         "hasP3": false,
+         "height": 4000,
+         "textColor1": "ceca75",
+         "textColor2": "c9b3ab",
+         "textColor3": "aca762",
+         "textColor4": "a9958e",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e4/48/48/e44848c3-dd72-8ec0-b0ce-cb0298624edf/191404170939.png/{w}x{h}bb.jpg",
+         "width": 4000
+        },
+        "name": "Where Is Gone? - Single",
+        "playParams": {
+         "id": "6815391781",
+         "kind": "album"
+        },
+        "releaseDate": "2026-10-12",
+        "url": "https://music.apple.com/es/album/where-is-gone-single/6815391781?l=en-GB"
+       }
+      }
+     ]
+    },
+    "playlists": {
+     "href": "/v1/catalog/es/artists/313845115/view/playlists?l=en-GB",
+     "attributes": {
+      "title": "Artist Playlists"
+     },
+     "data": [
+      {
+       "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e3e3e3",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "0e0e0e",
+         "textColor2": "322a23",
+         "textColor3": "393839",
+         "textColor4": "564f4a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.FPESS05.jpg?l=en-GB",
+         "width": 1080
+        },
+        "curatorName": "Apple Music",
+        "lastModifiedDate": "2026-04-17T12:28:20Z",
+        "name": "ROSALÍA Essentials",
+        "playParams": {
+         "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+         "kind": "playlist",
+         "versionHash": "60a165c8fd21337229125d52d24b331dfb199045d2234baba1f9264f90f96cb5"
+        },
+        "url": "https://music.apple.com/es/playlist/rosal%C3%ADa-essentials/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35?l=en-GB"
+       }
+      },
+      {
+       "id": "pl.48b009738a7c42af826339c6e746bd0d",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.48b009738a7c42af826339c6e746bd0d?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e3e3e3",
+         "hasP3": false,
+         "height": 1080,
+         "textColor1": "0e0e0e",
+         "textColor2": "322a23",
+         "textColor3": "393839",
+         "textColor4": "564f4a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.MVESS05.jpg?l=en-GB",
+         "width": 1080
+        },
+        "curatorName": "Apple Urbano Latino",
+        "lastModifiedDate": "2025-10-28T14:11:43Z",
+        "name": "ROSALÍA Video Essentials",
+        "playParams": {
+         "id": "pl.48b009738a7c42af826339c6e746bd0d",
+         "kind": "playlist",
+         "versionHash": "8b6300f31367349f17d51eb9f904d06593c78687787ff04d0e7b6ecacc725904"
+        },
+        "url": "https://music.apple.com/es/playlist/rosal%C3%ADa-video-essentials/pl.48b009738a7c42af826339c6e746bd0d?l=en-GB"
+       }
+      }
+     ]
+    },
+    "similar-artists": {
+     "href": "/v1/catalog/es/artists/313845115/view/similar-artists?l=en-GB",
+     "next": "/v1/catalog/es/artists/313845115/view/similar-artists?l=en-GB&offset=10",
+     "attributes": {
+      "title": "Similar Artists"
+     },
+     "data": [
+      {
+       "id": "1336405189",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/1336405189?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "271511",
+         "defaultCropCode": "bb",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "b4e0df",
+         "textColor2": "dc8d7b",
+         "textColor3": "98b8b6",
+         "textColor4": "b87566",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/07/d8/a6/07d8a6ec-bce0-3389-00b4-b5b4b79b2f7f/ami-identity-0488acb9d58bc3d612d86c841fba995c-2025-10-06T09-53-47.294Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "editorialArtwork": {},
+        "genreNames": [
+         "Latin Urban"
+        ],
+        "name": "Nathy Peluso",
+        "url": "https://music.apple.com/es/artist/nathy-peluso/1336405189?l=en-GB"
+       }
+      },
+      {
+       "id": "1174817313",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/1174817313?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e7e9ec",
+         "defaultCropCode": "bb",
+         "hasP3": true,
+         "height": 3543,
+         "textColor1": "37201c",
+         "textColor2": "41231a",
+         "textColor3": "5a4845",
+         "textColor4": "624b44",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/7e/b3/8f/7eb38f8e-5b56-8080-da11-110c09ddfb11/ami-identity-8b83c0d8900ec920d189105611cb2b91-2026-03-04T22-45-24.402Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 3543
+        },
+        "editorialArtwork": {},
+        "genreNames": [
+         "Latin Urban"
+        ],
+        "name": "Bad Gyal",
+        "url": "https://music.apple.com/es/artist/bad-gyal/1174817313?l=en-GB"
+       }
+      }
+     ]
+    },
+    "singles": {
+     "href": "/v1/catalog/es/artists/313845115/view/singles?l=en-GB",
+     "next": "/v1/catalog/es/artists/313845115/view/singles?l=en-GB&offset=10",
+     "attributes": {
+      "title": "Singles & EPs"
+     },
+     "data": [
+      {
+       "id": "6815391781",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/6815391781?l=en-GB",
+       "attributes": {
+        "artistName": "Fontaines D.C. & ROSALÍA",
+        "artwork": {
+         "bgColor": "271c1b",
+         "hasP3": false,
+         "height": 4000,
+         "textColor1": "ceca75",
+         "textColor2": "c9b3ab",
+         "textColor3": "aca762",
+         "textColor4": "a9958e",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e4/48/48/e44848c3-dd72-8ec0-b0ce-cb0298624edf/191404170939.png/{w}x{h}bb.jpg",
+         "width": 4000
+        },
+        "name": "Where Is Gone? - Single",
+        "playParams": {
+         "id": "6815391781",
+         "kind": "album"
+        },
+        "releaseDate": "2026-10-12",
+        "url": "https://music.apple.com/es/album/where-is-gone-single/6815391781?l=en-GB"
+       }
+      },
+      {
+       "id": "1883156562",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/1883156562?l=en-GB",
+       "attributes": {
+        "artistName": "ROSALÍA, Björk & Yves Tumor",
+        "artwork": {
+         "bgColor": "fe00a3",
+         "hasP3": false,
+         "height": 4500,
+         "textColor1": "140004",
+         "textColor2": "140004",
+         "textColor3": "430024",
+         "textColor4": "430024",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/09/de/5d/09de5dbf-51bb-fc12-f80b-08e40e353f3e/ticket.bbbxngku.jpg/{w}x{h}bb.jpg",
+         "width": 4500
+        },
+        "contentRating": "explicit",
+        "name": "Berghain (Remix) - Single",
+        "playParams": {
+         "id": "1883156562",
+         "kind": "album"
+        },
+        "releaseDate": "2026-03-06",
+        "url": "https://music.apple.com/es/album/berghain-remix-single/1883156562?l=en-GB"
+       }
+      }
+     ]
+    },
+    "top-music-videos": {
+     "href": "/v1/catalog/es/artists/313845115/view/top-music-videos?l=en-GB",
+     "next": "/v1/catalog/es/artists/313845115/view/top-music-videos?l=en-GB&offset=10",
+     "attributes": {
+      "title": "Top Videos"
+     },
+     "data": [
+      {
+       "id": "1457855065",
+       "type": "music-videos",
+       "href": "/v1/catalog/es/music-videos/1457855065?l=en-GB",
+       "attributes": {
+        "artistName": "ROSALÍA & J Balvin",
+        "artwork": {
+         "bgColor": "000000",
+         "hasP3": false,
+         "height": 1072,
+         "textColor1": "d7c6db",
+         "textColor2": "d6bcbf",
+         "textColor3": "ac9eaf",
+         "textColor4": "ab9698",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Video123/v4/f4/93/e9/f493e9f2-bedd-af4c-dc2f-65b09f941167/8864476080360101VIC.jpg/{w}x{h}mv.jpg",
+         "width": 1920
+        },
+        "durationInMillis": 164455,
+        "name": "Con Altura (feat. El Guincho)",
+        "playParams": {
+         "id": "1457855065",
+         "kind": "musicVideo"
+        },
+        "url": "https://music.apple.com/es/music-video/con-altura-feat-el-guincho/1457855065?l=en-GB"
+       }
+      },
+      {
+       "id": "1594743724",
+       "type": "music-videos",
+       "href": "/v1/catalog/es/music-videos/1594743724?l=en-GB",
+       "attributes": {
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "001837",
+         "hasP3": false,
+         "height": 2160,
+         "textColor1": "a7cae5",
+         "textColor2": "8bbcdc",
+         "textColor3": "85a6c2",
+         "textColor4": "6f9bbb",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Video126/v4/a4/f1/9b/a4f19b4c-9098-e3e9-458b-16f0c5143886/8864496664780101.jpg/{w}x{h}mv.jpg",
+         "width": 3840
+        },
+        "durationInMillis": 251347,
+        "name": "LA FAMA (feat. The Weeknd)",
+        "playParams": {
+         "id": "1594743724",
+         "kind": "musicVideo"
+        },
+        "url": "https://music.apple.com/es/music-video/la-fama-feat-the-weeknd/1594743724?l=en-GB"
+       }
+      }
+     ]
+    },
+    "top-songs": {
+     "href": "/v1/catalog/es/artists/313845115/view/top-songs?l=en-GB",
+     "next": "/v1/catalog/es/artists/313845115/view/top-songs?l=en-GB&offset=10",
+     "attributes": {
+      "title": "Top Songs"
+     },
+     "data": [
+      {
+       "id": "1542103215",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1542103215?l=en-GB",
+       "attributes": {
+        "albumName": "EL ÚLTIMO TOUR DEL MUNDO",
+        "artistName": "Bad Bunny & ROSALÍA",
+        "artwork": {
+         "bgColor": "0f0f18",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "de907c",
+         "textColor2": "f1492f",
+         "textColor3": "b47668",
+         "textColor4": "c43e2a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/64/70/1c/64701cff-71ed-912f-ce62-71d409f5e6ad/195497640560.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "durationInMillis": 203201,
+        "hasLyrics": true,
+        "name": "LA NOCHE DE ANOCHE",
+        "playParams": {
+         "id": "1542103215",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/la-noche-de-anoche/1542102907?i=1542103215&l=en-GB"
+       }
+      },
+      {
+       "id": "1848167530",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167530?l=en-GB",
+       "attributes": {
+        "albumName": "LUX",
+        "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "contentRating": "explicit",
+        "durationInMillis": 195547,
+        "hasLyrics": true,
+        "name": "La Perla",
+        "playParams": {
+         "id": "1848167530",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/la-perla/1848167516?i=1848167530&l=en-GB"
+       }
+      }
+     ]
+    }
+   },
+   "meta": {
+    "views": {
+     "order": [
+      "latest-release",
+      "top-songs",
+      "full-albums",
+      "top-music-videos",
+      "playlists",
+      "singles",
+      "appears-on-albums",
+      "similar-artists"
+     ]
+    }
+   }
+  }
+ ]
+}

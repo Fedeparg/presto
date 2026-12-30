@@ -47,3 +47,4 @@ Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descri
 | 30-12 02:13 | `4f0f530` | Asignador de memoria en modo compacto 🔒 | 2485 ms | 268 ms | 432 ms | 109 ms (máx. 142 ms) | 71 ms (máx. 99 ms) | 77 ms (máx. 90 ms) | 45 MB | 45 MB |
 | 30-12 02:54 | `185a65e` | Fase 3: biblioteca desde SQLite, con la dieta de memoria 🔒 | 2999 ms | 269 ms | 446 ms | 84 ms (máx. 90 ms) | 75 ms (máx. 97 ms) | 89 ms (máx. 93 ms) | 44 MB | 44 MB |
 | 30-12 03:06 | `cb2fcb1` | Fase 2: interfaz completa del reproductor unida al motor 🔒 | 1302 ms | 256 ms | 438 ms | 117 ms (máx. 148 ms) | 77 ms (máx. 104 ms) | 86 ms (máx. 91 ms) | 46 MB | 46 MB |
+| 30-12 03:18 | `abdde41` | Fases 1 a 4 juntas: reproductor, biblioteca local y catálogo 🔒 | 1694 ms | 273 ms | 461 ms | 82 ms (máx. 86 ms) | 77 ms (máx. 99 ms) | 87 ms (máx. 91 ms) | 45 MB | 45 MB |

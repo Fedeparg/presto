@@ -59,7 +59,17 @@ struct Fields {
     }
 
     func nested(_ key: JSONKey) -> Fields {
-        Fields(container: try? container?.nestedContainer(keyedBy: JSONKey.self, forKey: key))
+        // Casi ningún recurso trae todas sus partes, y lanzar un error por cada ausencia sale caro.
+        guard let container, container.contains(key) else { return Fields(container: nil) }
+        return Fields(container: try? container.nestedContainer(keyedBy: JSONKey.self, forKey: key))
+    }
+
+    /// Primera imagen disponible de `editorialArtwork`, un diccionario cuyas claves cambian de un
+    /// recurso a otro.
+    func editorialArtwork(_ names: [JSONKey]) -> Artwork? {
+        let images = nested("editorialArtwork")
+        guard images.container != nil else { return nil }
+        return names.lazy.compactMap { images($0, as: Artwork.self) }.first
     }
 
     var keys: [JSONKey] { container?.allKeys ?? [] }
@@ -73,6 +83,8 @@ struct ResourceEnvelope {
     let attributes: Fields
     let relationships: Fields
     let views: Fields
+    /// Orden en que Apple recomienda enseñar las vistas.
+    let viewOrder: [String]
 
     init(from decoder: any Decoder, accepting types: [ResourceType]? = nil) throws {
         let container = try decoder.container(keyedBy: JSONKey.self)
@@ -85,6 +97,7 @@ struct ResourceEnvelope {
         attributes = root.nested("attributes")
         relationships = root.nested("relationships")
         views = root.nested("views")
+        viewOrder = views.container == nil ? [] : root.nested("meta").nested("views")("order") ?? []
     }
 
     /// El recurso llegó solo con su identificador, sin atributos.

@@ -1,0 +1,380 @@
+{
+ "data": [
+  {
+   "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+   "type": "playlists",
+   "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35?l=en-GB",
+   "attributes": {
+    "artwork": {
+     "bgColor": "e3e3e3",
+     "hasP3": false,
+     "height": 1080,
+     "textColor1": "0e0e0e",
+     "textColor2": "322a23",
+     "textColor3": "393839",
+     "textColor4": "564f4a",
+     "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}SC.FPESS05.jpg?l=en-GB",
+     "width": 1080
+    },
+    "curatorName": "Apple Music",
+    "description": {
+     "short": "First, the Spanish singer remade flamenco. Then she took on everything else.",
+     "standard": "No one has ever made flamenco quite like Rosalía Vila. On tracks like “Catalina,” from her 2017 debut, the Spanish singer shows herself a master of the genre's…"
+    },
+    "lastModifiedDate": "2026-04-17T12:28:20Z",
+    "name": "ROSALÍA Essentials",
+    "playParams": {
+     "id": "pl.e88ddddd4fca4fa2bdc7ed276c7d9b35",
+     "kind": "playlist",
+     "versionHash": "60a165c8fd21337229125d52d24b331dfb199045d2234baba1f9264f90f96cb5"
+    },
+    "playlistType": "editorial",
+    "trackCount": 26,
+    "url": "https://music.apple.com/es/playlist/rosal%C3%ADa-essentials/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35?l=en-GB"
+   },
+   "relationships": {
+    "curator": {
+     "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35/curator?l=en-GB",
+     "data": []
+    },
+    "tracks": {
+     "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35/tracks?l=en-GB",
+     "data": [
+      {
+       "id": "1848167528",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167528?l=en-GB",
+       "attributes": {
+        "albumName": "LUX",
+        "artistName": "ROSALÍA, Björk & Yves Tumor",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "contentRating": "explicit",
+        "durationInMillis": 178853,
+        "hasLyrics": true,
+        "name": "Berghain",
+        "playParams": {
+         "id": "1848167528",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/berghain/1848167516?i=1848167528&l=en-GB"
+       }
+      },
+      {
+       "id": "1769670539",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1769670539?l=en-GB",
+       "attributes": {
+        "albumName": "Omega (feat. Ralphie Choo) - Single",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "e9e8f9",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "1d1b0b",
+         "textColor2": "202816",
+         "textColor3": "45443b",
+         "textColor4": "484f43",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/bf/f2/78/bff2785f-6094-ab4a-67d4-d782ea0e54cc/196872469882.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "durationInMillis": 169500,
+        "hasLyrics": true,
+        "name": "Omega (feat. Ralphie Choo)",
+        "playParams": {
+         "id": "1769670539",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/omega-feat-ralphie-choo/1769670538?i=1769670539&l=en-GB"
+       }
+      },
+      {
+       "id": "1848167530",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1848167530?l=en-GB",
+       "attributes": {
+        "albumName": "LUX",
+        "artistName": "ROSALÍA & Yahritza Y Su Esencia",
+        "artwork": {
+         "bgColor": "788ea3",
+         "hasP3": false,
+         "height": 3000,
+         "textColor1": "000508",
+         "textColor2": "15191a",
+         "textColor3": "182027",
+         "textColor4": "293035",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/ae/80/95ae8046-a6b9-e493-0def-5ae33d63f43a/196873722672.jpg/{w}x{h}bb.jpg",
+         "width": 3000
+        },
+        "contentRating": "explicit",
+        "durationInMillis": 195547,
+        "hasLyrics": true,
+        "name": "La Perla",
+        "playParams": {
+         "id": "1848167530",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/la-perla/1848167516?i=1848167530&l=en-GB"
+       }
+      },
+      {
+       "id": "1436310304",
+       "type": "songs",
+       "href": "/v1/catalog/es/songs/1436310304?l=en-GB",
+       "attributes": {
+        "albumName": "EL MAL QUERER",
+        "artistName": "ROSALÍA",
+        "artwork": {
+         "bgColor": "d9d3c8",
+         "hasP3": false,
+         "height": 1500,
+         "textColor1": "0b0908",
+         "textColor2": "090b0e",
+         "textColor3": "34322f",
+         "textColor4": "333333",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/2c/55/e1/2c55e13f-15d8-1c7c-1826-c5fa55deaa8f/886447217139.jpg/{w}x{h}bb.jpg",
+         "width": 1500
+        },
+        "durationInMillis": 150027,
+        "hasLyrics": true,
+        "name": "MALAMENTE (Cap.1: Augurio)",
+        "playParams": {
+         "id": "1436310304",
+         "kind": "song"
+        },
+        "url": "https://music.apple.com/es/album/malamente-cap-1-augurio/1436309944?i=1436310304&l=en-GB"
+       }
+      }
+     ]
+    }
+   },
+   "views": {
+    "featured-artists": {
+     "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35/view/featured-artists?l=en-GB",
+     "next": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35/view/featured-artists?l=en-GB&offset=10",
+     "attributes": {
+      "title": "Featured Artists"
+     },
+     "data": [
+      {
+       "id": "313845115",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/313845115?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "e3e3e3",
+         "defaultCropCode": "bb",
+         "hasP3": false,
+         "height": 2400,
+         "textColor1": "0e0e0e",
+         "textColor2": "322a23",
+         "textColor3": "393839",
+         "textColor4": "564f4a",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/71/bb/f0/71bbf0c3-e2eb-4bfb-9384-f25a57890254/ami-identity-bf47da8131eeb5cf8a3e7092ef244a8f-2025-10-27T15-09-02.872Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 2400
+        },
+        "name": "ROSALÍA",
+        "url": "https://music.apple.com/es/artist/rosal%C3%ADa/313845115?l=en-GB"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/313845115/albums?l=en-GB",
+         "next": "/v1/catalog/es/artists/313845115/albums?l=en-GB&offset=25",
+         "data": [
+          {
+           "id": "1848167516",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1848167516?l=en-GB"
+          },
+          {
+           "id": "1457085973",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1457085973?l=en-GB"
+          },
+          {
+           "id": "1436309944",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1436309944?l=en-GB"
+          },
+          {
+           "id": "1636782253",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1636782253?l=en-GB"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "id": "295015",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/295015?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "080708",
+         "defaultCropCode": "bb",
+         "hasP3": true,
+         "height": 3840,
+         "textColor1": "c1c7df",
+         "textColor2": "93afe3",
+         "textColor3": "9ca1b4",
+         "textColor4": "778eb7",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/13/41/0c/13410cb1-4fa4-59d6-55d3-357955cb23ba/mza_6937782144974157396.png/{w}x{h}bb.jpg",
+         "width": 3840
+        },
+        "name": "Björk",
+        "url": "https://music.apple.com/es/artist/bj%C3%B6rk/295015?l=en-GB"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/295015/albums?l=en-GB",
+         "next": "/v1/catalog/es/artists/295015/albums?l=en-GB&offset=25",
+         "data": [
+          {
+           "id": "1802054939",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1802054939?l=en-GB"
+          },
+          {
+           "id": "1802054939",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1802054939?l=en-GB"
+          },
+          {
+           "id": "1726654447",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1726654447?l=en-GB"
+          },
+          {
+           "id": "1726654492",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1726654492?l=en-GB"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "id": "1006599780",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/1006599780?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "171719",
+         "defaultCropCode": "bb",
+         "hasP3": false,
+         "height": 1716,
+         "textColor1": "ddb18a",
+         "textColor2": "d7aa9f",
+         "textColor3": "b59274",
+         "textColor4": "b18d84",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages126/v4/a8/f5/5e/a8f55ef3-c6a4-689b-97eb-de76b552441a/91201bcc-4fae-4920-ac34-67ea15abc735_ami-identity-1e308b6594f6dfdbf6086e02ce36cb96-2023-01-30T15-03-47.491Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 1716
+        },
+        "name": "Yves Tumor",
+        "url": "https://music.apple.com/es/artist/yves-tumor/1006599780?l=en-GB"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/1006599780/albums?l=en-GB",
+         "data": [
+          {
+           "id": "1883156562",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1883156562?l=en-GB"
+          },
+          {
+           "id": "1883156562",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1883156562?l=en-GB"
+          },
+          {
+           "id": "1883156562",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1883156562?l=en-GB"
+          },
+          {
+           "id": "1494929769",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1494929769?l=en-GB"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "id": "1613375172",
+       "type": "artists",
+       "href": "/v1/catalog/es/artists/1613375172?l=en-GB",
+       "attributes": {
+        "artwork": {
+         "bgColor": "0d0c09",
+         "defaultCropCode": "bb",
+         "hasP3": true,
+         "height": 2400,
+         "textColor1": "ede4de",
+         "textColor2": "e5cdb4",
+         "textColor3": "c0b9b3",
+         "textColor4": "baa692",
+         "url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/b4/8a/2f/b48a2fe1-00ca-9833-f492-f46e30c6ec71/ami-identity-6499f1e1908b7ce9c16b313fc3af5ead-2026-03-05T23-46-33.957Z_cropped.png/{w}x{h}bb.jpg",
+         "width": 2400
+        },
+        "name": "Yahritza Y Su Esencia",
+        "url": "https://music.apple.com/es/artist/yahritza-y-su-esencia/1613375172?l=en-GB"
+       },
+       "relationships": {
+        "albums": {
+         "href": "/v1/catalog/es/artists/1613375172/albums?l=en-GB",
+         "data": [
+          {
+           "id": "1680806848",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1680806848?l=en-GB"
+          },
+          {
+           "id": "1633703724",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1633703724?l=en-GB"
+          },
+          {
+           "id": "1705307250",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1705307250?l=en-GB"
+          },
+          {
+           "id": "1718289387",
+           "type": "albums",
+           "href": "/v1/catalog/es/albums/1718289387?l=en-GB"
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    "more-by-curator": {
+     "href": "/v1/catalog/es/playlists/pl.e88ddddd4fca4fa2bdc7ed276c7d9b35/view/more-by-curator?l=en-GB",
+     "attributes": {},
+     "data": []
+    }
+   },
+   "meta": {
+    "views": {
+     "order": [
+      "more-by-curator",
+      "featured-artists"
+     ]
+    }
+   }
+  }
+ ]
+}

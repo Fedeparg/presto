@@ -234,3 +234,49 @@ final class Shared<Value: Sendable>: Sendable {
     init(_ value: Value) { storage = Mutex(value) }
     func withLock<Result>(_ body: (inout Value) -> Result) -> Result { storage.withLock { body(&$0) } }
 }
+
+/// Respuesta real de catálogo, o inventada si depende de la cuenta, de las que usa `MusicAPITests`.
+func fixture(_ name: String) throws -> Data {
+    let tests = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    return try Data(contentsOf: tests.appending(path: "MusicAPITests/Fixtures/\(name).json"))
+}
+
+/// Monta una receta con respuestas dadas por orden, como si fueran llegando de la red.
+/// Devuelve lo que se vería y las peticiones que ha ido haciendo.
+func run<Recipe: PageRecipe>(_ recipe: Recipe, _ answer: (String) throws -> Data?) throws -> (output: Recipe.Output?, keys: [String]) {
+    var progress = recipe.start()
+    var keys: [String] = []
+    while true {
+        let steps = recipe.pendingSteps(after: progress, context: testContext)
+        guard !steps.isEmpty else { return (recipe.output(from: progress), keys) }
+        for step in steps {
+            keys.append(step.request.cacheKey)
+            if let body = try answer(step.request.cacheKey) {
+                try recipe.absorb(body, step: step.id, into: &progress)
+            } else {
+                #expect(step.isOptional)
+                recipe.skip(step.id, in: &progress)
+            }
+        }
+    }
+}
+
+extension PageContent {
+    var shelves: [Shelf] {
+        switch self {
+        case .shelves(_, let shelves), .detail(_, _, let shelves): shelves
+        default: []
+        }
+    }
+
+    var cards: [MediaCard] {
+        if case .grid(_, let cards) = self { cards } else { [] }
+    }
+
+    var title: String {
+        switch self {
+        case .shelves(let title, _), .grid(let title, _), .tracks(let title, _), .placeholder(let title, _): title
+        case .detail(let header, _, _): header.title
+        }
+    }
+}

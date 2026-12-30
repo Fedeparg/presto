@@ -20,4 +20,14 @@ enum Strings {
         if minutes % 60 > 0 || minutes == 0 { parts.append(count("count.minutes", minutes % 60)) }
         return parts.joined(separator: ", ")
     }
+
+    /// `2025-11-07` como «7 de noviembre de 2025», en el idioma en que está la app. `nil` si la
+    /// fecha no trae el día.
+    static func releaseDate(_ text: String) -> String? {
+        guard let date = try? Date(text, strategy: .iso8601.year().month().day()) else { return nil }
+        let language = Bundle.module.preferredLocalizations.first ?? "en"
+        let locale = Locale.current.language.languageCode?.identifier == language ? Locale.current : Locale(identifier: language)
+        // La fecha se lee en hora universal; con la del usuario podría salir el día anterior.
+        return date.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: locale, timeZone: .gmt))
+    }
 }
