@@ -33,8 +33,12 @@ final class LibraryEditor {
     nonisolated static let localPrefix = "local."
 
     /// Modos en los que la app se maneja sola (capturas, mediciones, pruebas): ahí nadie ha
-    /// pedido cambiar nada en la cuenta.
-    static let unattendedModes = ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_PROFILE"]
+    /// pedido cambiar nada en la cuenta. Una prueba busca en el código los que la app reconoce: si
+    /// se añade uno y no está aquí, falla.
+    static let unattendedModes = [
+        "PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK",
+        "PRESTO_PROFILE", "PRESTO_SELFTEST",
+    ]
 
     /// La edición viene encendida desde el 30-12-2026, tras probarla contra la cuenta real.
     /// `PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga. En los modos automáticos viene apagada y solo la

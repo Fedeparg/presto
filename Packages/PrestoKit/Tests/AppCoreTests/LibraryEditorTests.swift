@@ -466,15 +466,59 @@ struct LibraryEditorTests {
         #expect(!LibraryEditor.writesAllowed(["PRESTO_ALLOW_LIBRARY_WRITES": "0"]))
     }
 
-    @Test func enLosModosAutomaticosVieneApagadaSalvoQueSePida() {
-        for mode in LibraryEditor.unattendedModes {
+    /// Las variables que la app lee y que no la ponen a trabajar sola: ajustes, y opciones de un modo que ya
+    /// se cuenta por el suyo.
+    private static let otherVariables: Set<String> = [
+        "PRESTO_ALLOW_LIBRARY_WRITES", "PRESTO_ANIMATED_ARTWORK", "PRESTO_APPEARANCE", "PRESTO_BODY_COUNT", "PRESTO_DATA_DIR", "PRESTO_DEBUG_PANEL",
+        "PRESTO_FLAT_GLASS", "PRESTO_MOTION_BRAKE", "PRESTO_MOTION_MAXIMUM", "PRESTO_PLAYER_PANEL", "PRESTO_ROUTE",
+        "PRESTO_EDIT_CHECK_DRY", "PRESTO_EDIT_CHECK_REPAIR", "PRESTO_EDIT_CHECK_RESUME", "PRESTO_LYRICS_IDS", "PRESTO_MOTION_PLAY", "PRESTO_MOTION_SAMPLES",
+        "PRESTO_MOTION_SWITCH", "PRESTO_MOTION_WAIT", "PRESTO_PLAYBACK_LYRICS", "PRESTO_PLAYBACK_PREPARE", "PRESTO_PROFILE_METRICS",
+        "PRESTO_SNAPSHOT_PHASE", "PRESTO_SNAPSHOT_SIZE", "PRESTO_VIDEO_ID",
+    ]
+
+    /// Todas las variables `PRESTO_…` que aparecen en el código de la app, sin contar `UIPreview` ni
+    /// `EngineProbe`, que son otros programas.
+    private static func variablesInTheCode() throws -> Set<String> {
+        let package = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sources = package.appending(path: "Sources")
+        let modules = try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil).filter { !["UIPreview", "EngineProbe"].contains($0.lastPathComponent) }
+        var names: Set<String> = []
+        for folder in modules + [package.appending(path: "../../App")] {
+            for case let file as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) ?? .init() where file.pathExtension == "swift" {
+                // Entre comillas: así se leen. En los comentarios van con acentos graves.
+                for match in try String(contentsOf: file, encoding: .utf8).matches(of: /"(PRESTO_[A-Z_]+)"/) { names.insert(String(match.1)) }
+            }
+        }
+        return names
+    }
+
+    /// Lo que la app se pone a hacer sola con ese entorno: las opciones de arranque que dejan de ser `nil`.
+    @MainActor private static func tasks(_ environment: [String: String]) -> [String] {
+        Mirror(reflecting: LaunchOptions(environment: environment)).children.compactMap { child in
+            let value = Mirror(reflecting: child.value)
+            return child.label != "route" && value.displayStyle == .optional && !value.children.isEmpty ? child.label : nil
+        }
+    }
+
+    /// Los modos no se copian de `unattendedModes`: se buscan en el código. Lo que no esté apuntado arriba
+    /// como otra cosa se da por un modo automático, y tiene que apagar la edición.
+    @Test func enTodosLosModosAutomáticosVieneApagadaSalvoQueSePida() throws {
+        let variables = try Self.variablesInTheCode()
+        #expect(Self.otherVariables.isSubset(of: variables), "ya no se lee: \(Self.otherVariables.subtracting(variables))")
+        let modes = variables.subtracting(Self.otherVariables)
+        for mode in modes.sorted() {
             #expect(!LibraryEditor.writesAllowed([mode: "/tmp/salida"]), "\(mode)")
             #expect(!LibraryEditor.writesAllowed([mode: "/tmp/salida", "PRESTO_ALLOW_LIBRARY_WRITES": "0"]), "\(mode)")
             #expect(LibraryEditor.writesAllowed([mode: "/tmp/salida", "PRESTO_ALLOW_LIBRARY_WRITES": "1"]), "\(mode)")
             // Vacía no cuenta: los guiones la pasan así cuando no la usan.
             #expect(LibraryEditor.writesAllowed([mode: ""]), "\(mode)")
         }
-        #expect(LibraryEditor.unattendedModes.contains("PRESTO_SNAPSHOT") && LibraryEditor.unattendedModes.contains("PRESTO_MEASURE"))
+        // Y ninguna de las otras arranca nada por su cuenta: la lista de arriba no puede esconder un modo.
+        for name in Self.otherVariables { #expect(Self.tasks([name: "/tmp/salida"]).isEmpty, "\(name)") }
+        // La búsqueda encuentra de verdad los que arrancan algo: uno por cada opción de arranque.
+        let launching = modes.filter { !Self.tasks([$0: "/tmp/salida"]).isEmpty }
+        #expect(launching == ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK"])
+        #expect(modes.subtracting(launching) == ["PRESTO_PROFILE", "PRESTO_SELFTEST"])
     }
 
     // MARK: Cuánto tarda
