@@ -166,9 +166,11 @@ Al destruir la vista desaparecen los procesos de contenido y de red. Queda el de
 - **Número de catálogo:** MusicKit JS solo reproduce por ese número. Se usa el que venga en la respuesta; si no, se pide
   `/v1/me/library/music-videos/{id}/catalog`. Si Apple dice que en esa tienda es otro, se busca con `filter[equivalents]` una vez.
 - **Sonido:** abrir un vídeo pausa la música, y si la música empieza, se pausa el vídeo. Al cerrar, la música no se reanuda sola. El
-  volumen es el mismo de la barra del reproductor.
+  volumen es el mismo que el de la barra del reproductor y va en los dos sentidos: se mueva donde se mueva, cambian los dos.
 - **Memoria:** la vista web se crea al abrir el primer vídeo y se destruye al cerrar la ventana.
-- **Fallos:** cada uno con su frase, «Reintentar» y «Abrir en Música».
+- **Fallos:** cada uno con su frase, «Reintentar» y «Abrir en Música». «Reintentar» usa la sesión de ese momento, y vuelve a cargar la página,
+  en la misma vista y con el mismo almacén, si ha cambiado algún token, si MusicKit JS no se llegó a descargar o si se cerró su proceso.
+- **Cuenta:** al cerrar la sesión o cambiar de cuenta se para la música, se vacía la cola y se cierra la ventana de vídeo.
 - **La cola no mezcla canciones y vídeos.** Antes, un videoclip dentro de un álbum o de una lista entraba en la cola como una canción más;
   ahora «Reproducir» se lo salta y hay que pulsarlo.
 
@@ -184,15 +186,17 @@ usándolo):
 
 ### Componentes
 
-Del sistema: `Window`, `windowLevel` para «Mantener siempre encima», `ContentUnavailableView`, `Slider`, `Toggle`, menús y cristal. La
+Del sistema: `Window`, `openURL` para «Abrir en Música», `ContentUnavailableView`, `Slider`, `Toggle`, menús y cristal. La
 barra de controles es propia, porque `AVPlayerView` solo funciona con `AVPlayer` y el vídeo está en una página web.
 
-AppKit, en tres sitios:
+AppKit, en dos sitios propios:
 
 - `VideoEngine.swift`: `WKWebView`. La configuración de la `WebView` de SwiftUI no tiene en macOS cómo permitir que un vídeo empiece sin
   un clic dentro de la página (`mediaTypesRequiringUserActionForPlayback`), y aquí el clic es fuera.
 - `VideoSurface.swift`: mete esa vista en la ventana, y pide y lee la pantalla completa, que SwiftUI no ofrece en macOS.
-- `VideoCoordinator.swift`: `NSWorkspace` para «Abrir en Música».
+
+Y dos piezas que ya usaban otras ventanas: `WindowLevelSetter`, la del minirreproductor, para «Mantener siempre encima» (el `windowLevel` de
+las escenas solo se aplica al abrir la ventana), y `WindowVisibilityReader`, para saber si se ve.
 
 ### Accesibilidad
 
@@ -200,9 +204,33 @@ AppKit, en tres sitios:
 - Los controles se esconden a los tres segundos de reproducir sin mover el ratón. Con VoiceOver o Control por botón no se esconden nunca,
   y al pulsar el tabulador vuelven.
 - Teclado: Espacio, flechas (10 segundos), ⌘ y flechas arriba o abajo (volumen). Todo está también en el menú Controles.
-- Solo hay fundidos, así que «Reducir movimiento» no cambia nada. En reposo no hay trabajo por fotograma: la línea de tiempo se repinta
-  una vez por segundo.
+- Con «Reducir movimiento», los símbolos de reproducir y del altavoz cambian con un fundido en vez del efecto del sistema. Lo demás ya eran
+  fundidos.
+- Los controles y el aviso de fallo siguen el tamaño de texto de la app (⌘+ y ⌘−). Al 200 % caben en el tamaño mínimo de la ventana.
+- En reposo no hay trabajo por fotograma: la línea de tiempo se repinta una vez por segundo, y nada si la ventana no se ve.
 - No se ha escuchado con VoiceOver real: la prueba automática lee los elementos que recibiría.
+
+### Arreglos tras la verificación
+
+Una revisión independiente encontró estos fallos. Cada uno tiene su prueba, que falla sin el arreglo. Todo está comprobado con datos de
+mentira, no con la cuenta.
+
+| Qué pasaba | Ahora |
+| --- | --- |
+| Con la ventana abierta se seguían usando los tokens viejos | Se carga otra vez la página con los nuevos |
+| Sin red al abrir, «Reintentar» esperaba una biblioteca que nadie pedía, y el aviso era el genérico | La vuelve a pedir, y dice que no hay conexión |
+| El volumen solo iba del vídeo a la barra | Va en los dos sentidos |
+| Una tarjeta a medio cargar interrumpía el vídeo | Dar a reproducir al vídeo la cancela |
+| Al cerrar la sesión seguían la música, la cola y el vídeo, y quedaban las imágenes en el disco | No queda nada |
+| «Mantener siempre encima» no hacía nada con la ventana ya abierta | Se aplica en el acto |
+| La ventana no seguía el tamaño de texto y su línea de tiempo se repintaba tapada | Lo sigue, y se para |
+
+Si al volver a la app no se sabe si la cuenta es otra (las que no tienen emisora personal), no se corta lo que suena: puede ser solo un
+token renovado.
+
+En el minirreproductor y la barra: Escape cierra la cola y la letra del minirreproductor, que ya no dejan el hueco de una barra que allí no
+hay; VoiceOver dice y ajusta la posición igual en la barra, el minirreproductor y la letra a pantalla completa; el «…» de la barra se
+apaga mientras carga una tarjeta y no ofrece ir a la página que ya se ve; y la cola se abre por lo siguiente aunque quepa entera.
 
 ### Cómo quitarlo
 
@@ -215,7 +243,8 @@ nada al pulsarlos. Después se pueden borrar `VideoEngine`, `PrestoUI/Video` y `
   verdad. Se mide con `Scripts/video-check.sh --con-mi-cuenta`, sin nada más sonando con la cuenta.
 - Que el almacén compartido evita el 3062 en la app: solo se ha visto en el banco.
 - Que la escucha privada no deja rastro en el historial.
-- En la ventana de vídeo, con la app delante: Espacio desde el menú, «Mantener siempre encima» y el paso a pantalla completa.
+- En la ventana de vídeo, con la app delante: Espacio desde el menú, que «Mantener siempre encima» la deje de verdad sobre otras apps (solo se ha
+  leído su nivel) y el paso a pantalla completa.
 - Si la app Música enseña con más calidad los vídeos que aquí solo llegan a 640 × 360.
 - Un videoclip moderno completo: el único de 2023 es un tráiler, y los demás son de 2008 a 2010.
 - Vídeos en 4K y pantallas externas.

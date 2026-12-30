@@ -118,22 +118,25 @@ struct VideoTests {
         #expect(condition(), what)
     }
 
-    @Test("Los controles crecen con el tamaño de texto de la app, también con la ventana abierta")
-    func textSize() async throws {
-        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let window = mounted(model(), defaults)
-        defer { window.contentView = nil }
+    /// En dos ventanas y no cambiándolo en una: VoiceOver anuncia el cambio, y lo oirían las pruebas que escuchan.
+    /// Con la ventana abierta lo mira el autotest.
+    @Test("Los controles siguen el tamaño de texto de la app")
+    func textSize() async {
         /// El botón más pequeño y el más grande.
-        func buttons() -> (small: CGFloat, large: CGFloat) {
-            func all(_ view: NSView) -> [CGFloat] { (view is NSButton ? [view.frame.height] : []) + view.subviews.flatMap(all) }
-            let heights = all(window.contentView!)
-            return (heights.min() ?? 0, heights.max() ?? 0)
+        func buttons(at percent: Int) async -> (small: CGFloat, large: CGFloat) {
+            let defaults = UserDefaults.temporary()
+            defaults.set(percent, forKey: TextSize.key)
+            let window = mounted(model(), defaults)
+            defer { window.contentView = nil }
+            func heights() -> [CGFloat] {
+                func all(_ view: NSView) -> [CGFloat] { (view is NSButton ? [view.frame.height] : []) + view.subviews.flatMap(all) }
+                return all(window.contentView!)
+            }
+            await wait("están los botones", in: window) { (heights().min() ?? 0) > 0 }
+            return (heights().min() ?? 0, heights().max() ?? 0)
         }
-        await wait("están los botones", in: window) { buttons().small > 0 }
-        let normal = buttons()
-        defaults.set(200, forKey: TextSize.key)
-        await wait("crecen todos", in: window) { buttons().small > normal.small * 1.6 && buttons().large > normal.large * 1.6 }
+        let normal = await buttons(at: 100), double = await buttons(at: 200)
+        #expect(double.small > normal.small * 1.6 && double.large > normal.large * 1.6, "\(normal), \(double)")
     }
 
     /// Una ventana que no se ha enseñado nunca es una que no se ve.
