@@ -43,3 +43,4 @@ Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descri
 | Fecha | Commit | Cambio | Sin caché: contenido | Ventana | Contenido | Primera visita | Ya visitada | Álbum | App | Total |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 30-12 01:16 | `1b16958+cambios` | Fase 1: app integrada, sin optimizar 🔒 | 1381 ms | 233 ms | 402 ms | 157 ms (máx. 212 ms) | 78 ms (máx. 296 ms) | 131 ms (máx. 192 ms) | 79 MB | 162 MB |
+| 30-12 02:12 | `ca51eb2` | Carátulas: pedir el hueco exacto cuando el servidor recorta 🔒 | 2158 ms | 270 ms | 476 ms | 105 ms (máx. 140 ms) | 86 ms (máx. 103 ms) | 86 ms (máx. 90 ms) | 77 MB | 77 MB |
