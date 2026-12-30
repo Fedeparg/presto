@@ -8,14 +8,14 @@ tiene ruta y página. Todo es de solo lectura: solo se hacen peticiones GET.
 | Fila | Icono | Página | Origen |
 | --- | --- | --- | --- |
 | Fijados | `pin` | Rejilla; la fila se despliega | `/v1/me/library/pins`, en el orden de la respuesta |
-| Videoclips | `music.note.tv` | Rejilla apaisada, 16:9 | `/v1/me/library/music-videos`, con la carátula del catálogo |
+| Vídeos musicales | `music.note.tv` | Rejilla apaisada, 16:9 | `/v1/me/library/music-videos`, con la carátula del catálogo |
 | Hecho para ti | `person.crop.square` | Rejilla | `/v1/me/library/playlists?filter[featured]=made-for-you` |
 | Todas las playlists | `square.grid.3x3` | Rejilla | SQLite; si aún no hay biblioteca local, `/v1/me/library/playlists` |
 | Canciones favoritas | `star.square` | La de la playlist | La playlist con la etiqueta `favorited` (`extend[library-playlists]=tags`) |
 | Playlists | Miniatura, o `music.note.list` si no hay carátula | La de siempre | SQLite |
 | Cuenta, abajo | Foto, iniciales o `person.crop.circle.fill` | Abre los Ajustes de la app (`openSettings`) | `/v1/me/social/profile` |
 
-Los nombres en español son los que usa Música («Fijados», «Videoclips», «Hecho para ti»…).
+Los nombres en español son los que usa Música («Fijados», «Vídeos musicales», «Hecho para ti»…).
 
 Detalles que no se ven a simple vista:
 
@@ -41,7 +41,7 @@ es donde se nota que la sesión se ha cerrado o que el token es otro.
 
 | Qué pasa | Cuándo se nota | Qué se olvida |
 | --- | --- | --- |
-| Sesión cerrada, o permiso retirado | Con la primera petición que no consigue token porque no hay sesión | Tienda, respuestas de `/v1/me/`, nombre, fijados, favorita, biblioteca local, páginas montadas e historial |
+| Sesión cerrada, o permiso retirado | Con la primera petición que no consigue token porque no hay sesión | Tienda, respuestas de `/v1/me/`, nombre, fijados, favorita, biblioteca local, páginas montadas, historial, lo escrito y encontrado en Buscar, e imágenes guardadas |
 | Otra cuenta | Al llegar un token distinto se comprueba en el acto, y siempre al arrancar | Lo mismo. La tienda se vuelve a preguntar |
 | Cuenta sin emisora personal: no se sabe si es otra | En los mismos momentos | Todo menos la biblioteca local |
 | El sistema no da el token por otro motivo | | Nada |
@@ -50,6 +50,9 @@ es donde se nota que la sesión se ha cerrado o que el token es otro.
   final. Si la app se cierra a mitad de un cambio de cuenta, al abrirla se empieza otra vez.
 - Una respuesta de la cuenta anterior que llega tarde se cancela. Si aun así llega, no se puede guardar: cada carga coge
   un `ResponseCache.Ticket` al empezar, y deja de valer cuando se borra su clave.
+- Lo de Buscar y las imágenes faltaba, y se arregló tras la verificación independiente. Lo primero, en
+  `trabajo/fase-8-arreglos-verificacion-2`. La caché de imágenes, en memoria y en disco, arreglado en la rama
+  `trabajo/fase-8-arreglos-verificacion`.
 - La ventana empieza de cero en la misma sección, o en Inicio si la sección era una playlist, porque una página abierta
   conserva lo que se ve hasta que llega algo nuevo.
 - Al volver la sesión, la sincronización lo nota en 30 segundos como mucho, y en esa vuelta se pide todo.
@@ -85,7 +88,7 @@ jerarquía y el estado de los grupos.
 | Teclear en la lista | Salta a la fila que empieza así (del sistema) |
 | Cuenta | Botón. La etiqueta es el nombre, que es lo que se ve (Control por voz), y la pista dice que abre los Ajustes |
 | Tarjetas | Un botón con título y autor. Pulsarlo abre; «Reproducir» es una acción suya |
-| Videoclips | Un elemento con título y artista, sin papel de botón porque no se pueden pulsar |
+| Vídeos musicales | Un botón con título y artista. Pulsarlo abre el vídeo en su ventana |
 | Botón de reproducir de la tarjeta | Sale también con el foco del teclado, y se llega a él con el tabulador |
 | Tamaño de la barra lateral (Ajustes del Sistema) | La lista cambia texto, símbolos y filas. Las miniaturas la siguen: 18, 22 o 26 puntos; el avatar, 6 más |
 | Texto | Estilos del sistema (`.body`, `.callout`). La tarjeta crece si el texto crece. Las iniciales van a la medida del círculo |
@@ -99,7 +102,7 @@ texto de Ajustes del Sistema. Si el sistema los agranda, las tarjetas de las rej
 horizontales de Inicio tienen el alto fijo (`ShelfView`) y habría que cambiarlas.
 
 **Comprobado** leyendo el árbol de accesibilidad de la propia app, en segundo plano: cabeceras, un elemento por
-fila, botón de la cuenta, tarjetas con su acción, videoclips, flechas en Fijados y en una carpeta, y teclear para
+fila, botón de la cuenta, tarjetas con su acción, vídeos musicales, flechas en Fijados y en una carpeta, y teclear para
 saltar.
 
 **Sin comprobar:** VoiceOver de viva voz, Control por voz y Control por botón; el foco del teclado en las
@@ -117,8 +120,8 @@ lateral activados de verdad.
 | Tarjetas de las rejillas nuevas al pasar el ratón | Lo mismo que el resto de tarjetas: aparece el botón de reproducir, hoy sin animación | Igual |
 
 Al abrir la app no se anima nada: lo guardado ya está puesto. En reposo no hay trabajo por fotograma. Animar el
-botón de las tarjetas afecta a toda la app, así que no se ha cambiado solo aquí. Los videoclips no lo
-enseñan porque no se pueden reproducir.
+botón de las tarjetas afecta a toda la app, así que no se ha cambiado solo aquí. Los vídeos musicales no
+tienen ese botón: la tarjeta entera ya abre el vídeo.
 
 ## Comprobado
 
@@ -134,8 +137,8 @@ enseñan porque no se pueden reproducir.
   página, un clic en el triángulo despliega y pliega Fijados sin cambiar de página, y el tabulador llega a la primera
   tarjeta, que enseña el anillo de foco y su botón, y la barra espaciadora la abre. Hay que abrir UIPreview con `open`, dentro de un
   `.app`: lanzado suelto, el sistema no lo activa y estas pruebas se saltan.
-- App real, con la cuenta en modo solo lectura y después de los cambios de la verificación: Fijados (tres playlists y un álbum),
-  Videoclips (8), Hecho para ti (7) y Todas las playlists (30) enseñan sus datos, con la favorita en su sitio y la cuenta
+- App real, con la cuenta en modo solo lectura y después de los cambios de la verificación: Fijados,
+  Vídeos musicales, Hecho para ti y Todas las playlists enseñan sus datos, con la favorita en su sitio y la cuenta
   abajo. Las respuestas tienen la forma que esperan las pruebas; no ha hecho falta cambiar los datos de ejemplo.
 
 ## Cambios tras la verificación
@@ -146,9 +149,9 @@ enseñan porque no se pueden reproducir.
 | Una carpeta seguía marcada al abrir otra página o volver atrás en la misma sección | Se desmarca con cualquier cambio de página |
 | Sin nombre en el perfil no había fila, y un fallo se repetía en cada vuelta | Fila «Cuenta», y entre intentos un cuarto de hora y después una hora |
 | La cuenta abría la web de Apple | Abre los Ajustes de la app. Decisión del usuario: pantalla propia, solo con lo que Presto puede cambiar |
-| Con la sesión cerrada seguían el nombre, los fijados y la biblioteca, también al reabrir la app | Se olvida todo |
+| Con la sesión cerrada seguían el nombre, los fijados y la biblioteca, también al reabrir la app | Se olvida todo. El texto y los resultados de Buscar y las imágenes guardadas se escaparon aquí y se arreglaron después |
 | Las playlists y la página de Fijados de la cuenta anterior podían llegar después del cambio, verse y guardarse | Se cancelan, y la caché no las admite |
-| La página abierta y las del historial seguían enseñando lo de la cuenta anterior | La ventana empieza de cero |
+| La página abierta y las del historial seguían enseñando lo de la cuenta anterior | La ventana empieza de cero, también en Buscar (esto último, desde los arreglos de la verificación) |
 | Una cuenta nueva sin emisora personal heredaba el nombre y los fijados | Se vuelven a pedir |
 | Se podían quitar varias conexiones sin que fallara ninguna prueba | Cada conexión, y cada paso de «Cerrar la sesión y cambiar de cuenta», se ha roto a propósito y alguna prueba lo detecta. En la primera ronda de arreglos faltaba la cancelación de las descargas |
 
@@ -181,15 +184,14 @@ enseñan porque no se pueden reproducir.
 - **Si la sesión se cierra con la app cerrada**, al abrirla se ve lo guardado hasta que falla la primera petición. Para
   evitarlo habría que esperar a la red antes del primer fotograma.
 - **Lo que esté sonando** no se para al cerrar la sesión: es del reproductor.
-- **Videoclips no se reproducen.** El motor es solo de audio. Haría falta un reproductor de vídeo (`VideoPlayer`
-  de AVKit) con vídeo protegido con FairPlay, y el catálogo solo da la vista previa; o ver si MusicKit
-  puede reproducirlos. La tarjeta no se puede pulsar.
+- **Los vídeos musicales** se abren en su propia ventana, no en la barra ni en la cola: [fase-8-videoclips.md](fase-8-videoclips.md).
+  Cuando se escribió este documento no se podían reproducir.
 - **Las carpetas no tienen página.** En Música enseñan lo que hay dentro. Aquí marcarlas deja la página que hubiera.
 - **Fijar y desfijar** no está: es escritura.
 - Apple dice por cada fijado si pulsarlo abre, reproduce o reproduce en aleatorio. Se ignora: en la barra
   lateral siempre se abre.
-- **Carátulas subidas por el usuario.** 4 de las 30 playlists de la cuenta usada tienen una dirección firmada y fija, sin
-  tamaño que elegir. Dos de ellas dicen caducar a las 24 horas. La biblioteca guarda la dirección y solo la renueva al
+- **Carátulas subidas por el usuario.** Unas pocas de las playlists de la cuenta usada tienen una dirección firmada y fija, sin
+  tamaño que elegir. Algunas dicen caducar a las 24 horas. La biblioteca guarda la dirección y solo la renueva al
   cambiar la playlist o abrirla, así que una carátula que no se haya visto el primer día, o que ya no esté en la
   caché de disco, quedaría como un cuadro de color. No se ha visto pasar: la más antigua que había tenía 10 horas y
   funcionaba. Haría falta que la sincronización renovara esas direcciones una vez al día.

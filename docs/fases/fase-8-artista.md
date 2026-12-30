@@ -78,7 +78,7 @@ No se enseña apagado: no sale.
 | Crear emisora | Falta la petición de la emisora de una canción |
 | Sugerir menos | Es una valoración negativa: escribe en la cuenta y no está hecha |
 | Obtener información, Ver créditos | No existen esas pantallas |
-| Fijar | Es de la rama de la barra lateral |
+| Fijar y desfijar | No existe todavía en ninguna parte de Presto: la barra lateral enseña lo fijado, pero cambiarlo es escribir en la cuenta y no está hecho |
 
 Tampoco hay selección múltiple: las listas solo eligen una canción.
 
@@ -86,7 +86,7 @@ Tampoco hay selección múltiple: las listas solo eligen una canción.
 
 - **Catálogo.** El álbum está en la dirección de cada canción. Para los artistas, las páginas de álbum, playlist, artista y búsqueda piden ahora `include[songs]=artists`: entre 1,2 y 2,2 KB más, ya comprimidos, y ninguna petición más.
 - **Biblioteca.** De la base de datos local.
-- **Canciones que solo están en playlists.** Apple no da su álbum ni su artista: son 3.328 de 6.359 en la biblioteca con la que se ha mirado. Se preguntan al elegir la orden, con una petición pequeña que se recuerda hasta cerrar la app. Si contesta cuando ya se ha cambiado de página, no se mueve de ella. Si firman varios, va al primero; la vez siguiente ya sale el submenú.
+- **Canciones que solo están en playlists.** Apple no da su álbum ni su artista: son más de la mitad en la biblioteca con la que se ha mirado. Se preguntan al elegir la orden, con una petición pequeña que se recuerda hasta cerrar la app. Si contesta cuando ya se ha cambiado de página, no se mueve de ella. Si firman varios, va al primero; la vez siguiente ya sale el submenú.
 - **Sin catálogo** (subidas por el usuario): solo lo que se sepa.
 
 ### En las filas
