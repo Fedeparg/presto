@@ -238,7 +238,7 @@ Las cifras actuales están en el [README](README.es.md#rendimiento).
 **Más adelante**
 
 - Avisar de que hay una versión nueva. Hoy se descarga a mano, y macOS pide autorizar cada versión nueva otra vez.
-- No hay versión para Intel, ni se ha probado ninguna.
+- Averiguar si Presto se puede compilar y usar en un Mac con Intel. Hoy solo se admite Apple silicon.
 
 **No previsto**
 

@@ -234,7 +234,7 @@ The current figures are in the [README](README.md#performance).
 **Later**
 
 - Tell you when there is a new version. Today you download it by hand, and macOS asks you to allow each new version again.
-- There is no Intel version, and none has been tested.
+- Find out whether Presto can be built and run on an Intel Mac. Today only Apple silicon is supported.
 
 **Not planned**
 
