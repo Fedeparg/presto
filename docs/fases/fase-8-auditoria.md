@@ -582,7 +582,7 @@ El ámbito se guarda en las preferencias, no en el estado de la escena: macOS ti
 
 El selector es el del sistema: un `Picker` con `.segmented`, que trae solo el teclado, VoiceOver y el aspecto. El campo sigue siendo el que había.
 
-**Tiempo:** de la tecla a la biblioteca pintada, 9 a 13 ms de mediana y hasta 39 en la peor de cinco, con datos inventados y el Mac cargado.
+**Tiempo:** de la tecla a la biblioteca pintada, 9 a 15 ms de mediana según la pasada, y hasta 44 en la peor tecla, con datos inventados y el Mac cargado.
 
 **Letra a pantalla completa:** si el cursor estaba en Buscar al abrirla, Esc borraba lo buscado en vez de cerrarla. Ahora el campo suelta el cursor cuando la letra lo tapa.
 
