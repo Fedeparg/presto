@@ -4,12 +4,11 @@ import SwiftUI
 // suena en el menú «Canción» y la playlist nueva del menú «Archivo». Los nombres, los atajos y el
 // sitio son los de Música: están en su `MainMenu.nib`, dentro de macOS.
 
-// Órdenes de los menús que no son de una sola pieza. Los nombres, los atajos y el sitio son los de
-// Música: están en su `MainMenu.nib`, dentro de macOS.
-
 /// Los atajos con letra de las órdenes de este archivo y de «Controles».
 enum MenuShortcut {
     static let goToCurrentSong: KeyEquivalent = "l"
+    /// Con ⇧⌘.
+    static let playlistFromSelection: KeyEquivalent = "n"
 }
 
 /// La fila que hay que dejar a la vista en una página.
@@ -67,6 +66,17 @@ extension RootModel {
         }
     }
 
+    /// La canción elegida, si con ella se puede hacer una playlist nueva.
+    var targetForNewPlaylist: LibraryTarget? {
+        guard canNavigate, let target = selectedTarget else { return nil }
+        let canAdd = menuCommands(for: target).joined().contains { if case .addToPlaylist = $0 { true } else { false } }
+        return canAdd ? target : nil
+    }
+
+    func newPlaylistFromSelection() {
+        if let target = targetForNewPlaylist { editing.ask(.newPlaylist(target)) }
+    }
+
     /// La que suena, si hay algo que hacer con ella: en directo o sin nada, no.
     var playingSong: (player: PlayerBarModel, now: NowPlaying)? {
         guard let player, let now = player.nowPlaying, SongMenuItems.row(now, isExplicit: false) != nil else { return nil }
@@ -86,6 +96,20 @@ struct NowPlayingSongMenu: View {
             Menu(L10n.nowPlayingMenu.text) { SongMenuItems(player: player, now: now, root: root) }
         } else {
             Button(L10n.nowPlayingMenu.text) {}.disabled(true)
+        }
+    }
+}
+
+/// «Archivo › Nueva», como en Música. De lo que allí hay, Presto solo puede hacer una playlist a
+/// partir de una canción.
+struct NewPlaylistMenu: View {
+    let root: RootModel?
+
+    var body: some View {
+        Menu(L10n.newMenu.text) {
+            Button(L10n.playlistFromSelection.text) { root?.newPlaylistFromSelection() }
+                .keyboardShortcut(MenuShortcut.playlistFromSelection, modifiers: [.command, .shift])
+                .disabled(root?.targetForNewPlaylist == nil)
         }
     }
 }

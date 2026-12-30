@@ -51,7 +51,7 @@ import Testing
     func lettersAndDigitsNeedNoModifier(_ name: String) throws {
         let keys = try Self.keys("com.apple.keylayout." + name)
         let sections = (SectionCommand.appleMusic + SectionCommand.library).map(\.key)
-        for key in [MenuShortcut.goToCurrentSong, MiniPlayerCommand.toggle.key] + sections {
+        for key in [MenuShortcut.goToCurrentSong, MenuShortcut.playlistFromSelection, MiniPlayerCommand.toggle.key] + sections {
             #expect(keys[String(key.character)]?.needsShift == false, "\(key.character)")
         }
     }

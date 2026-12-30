@@ -191,3 +191,5 @@
 "menu.repeat.one" = "One";
 "menu.goToCurrentSong" = "Go to Current Song";
 "menu.nowPlayingSong" = "Current Song";
+"menu.new" = "New";
+"menu.playlistFromSelection" = "Playlist from Selection…";

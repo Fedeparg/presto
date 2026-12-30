@@ -150,4 +150,26 @@ struct MenuCommandsTests {
         #expect(root(.home, nil).playingSong == nil)
         #expect(root(.home, playing(isLive: true)).playingSong == nil)
     }
+    // MARK: Playlist a partir de la selección
+
+    @Test func pideElNombreDeLaPlaylistParaLaElegida() throws {
+        let root = root(.librarySongs)
+        #expect(root.targetForNewPlaylist == nil, "sin selección")
+        root.page(for: root.navigation.current).selectedTrack = 1
+        let target = try #require(root.targetForNewPlaylist)
+        root.newPlaylistFromSelection()
+        #expect(root.editing.prompt == .newPlaylist(target) && target.track?.id == "2")
+    }
+
+    @Test func sinPoderEditarOSinPlaylistsNoSeOfrece() {
+        let root = root(.librarySongs)
+        root.page(for: root.navigation.current).selectedTrack = 0
+        source.canEditLibrary = false
+        #expect(root.targetForNewPlaylist == nil)
+        source.canEditLibrary = true
+        source.state.playlists = nil
+        #expect(root.targetForNewPlaylist == nil)
+        root.newPlaylistFromSelection()
+        #expect(root.editing.prompt == nil)
+    }
 }

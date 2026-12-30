@@ -201,6 +201,7 @@ public struct PrestoCommands: Commands {
             Divider()
             NowPlayingSongMenu(root: root)
         }
+        CommandGroup(after: .newItem) { NewPlaylistMenu(root: root) }
         MiniPlayerCommands()
         // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.
         SidebarCommands()
