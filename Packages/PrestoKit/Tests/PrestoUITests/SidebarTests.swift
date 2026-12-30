@@ -106,7 +106,7 @@ struct SidebarTests {
     }
 
     /// Lo elegido se quita en otro dispositivo con su página abierta: se marca una fila que exista.
-    @Test func aRowThatDisappearsLeavesTheSectionMarked() async {
+    @Test func aRowThatDisappearsLeavesAnotherMarked() async {
         let source = FakeSidebar()
         source.contents = SidebarContents(playlists: [SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist), SidebarPlaylist(id: "f.1", name: "Carpeta")], pins: [Self.pin])
         let root = root(source)
@@ -120,6 +120,19 @@ struct SidebarTests {
         #expect(root.navigation.current.route == Self.playlist)
         #expect(root.sidebarItem == .section(Self.playlist))
 
+        // Un álbum no tiene fila propia: queda marcado «Fijados», y se puede pulsar para ir a su página.
+        let album = SidebarPin(id: "l.1", title: "Disco", route: .album(id: "l.1", library: true))
+        source.pins.continuation.yield([album])
+        for _ in 0..<400 where root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        root.select(.pin(id: "l.1"))
+        source.pins.continuation.yield([])
+        for _ in 0..<400 where !root.sidebar.pins.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.navigation.current.route == album.route)
+        #expect(root.sidebarItem == .section(.pins))
+        root.select(.section(.pins))
+        #expect(root.navigation.current.route == .pins)
+
+        root.select(.section(Self.playlist))
         root.select(.folder(id: "f.1"))
         source.playlists.continuation.yield([SidebarPlaylist(id: "p.1", name: "Una", route: Self.playlist)])
         for _ in 0..<400 where root.sidebar.playlists.count > 1 { try? await Task.sleep(for: .milliseconds(5)) }

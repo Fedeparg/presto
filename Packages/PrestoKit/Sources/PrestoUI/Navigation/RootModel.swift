@@ -78,11 +78,15 @@ final class RootModel {
         move { navigation.select(section: route) }
     }
 
-    /// Fila elegida de la barra lateral. Si el fijado o la carpeta ya no están (se han quitado en otro
-    /// dispositivo), la de la sección, que para una playlist es su propia fila.
+    /// Fila elegida de la barra lateral. Siempre es una que existe: si el fijado o la carpeta ya no
+    /// están (se han quitado en otro dispositivo), la de la sección. Un álbum, un artista o una canción
+    /// no tienen fila propia: entonces, «Fijados», que es de donde venían.
     var sidebarItem: SidebarItem {
         if let selectedFolder, sidebar.playlists.contains(where: { $0.contains(folder: selectedFolder) }) { return .folder(id: selectedFolder) }
-        if let selectedPin, sidebar.pins.contains(where: { $0.id == selectedPin.id }) { return .pin(id: selectedPin.id) }
+        if let selectedPin {
+            if sidebar.pins.contains(where: { $0.id == selectedPin.id }) { return .pin(id: selectedPin.id) }
+            if !sidebar.playlists.contains(where: { $0.contains(route: selectedPin.route) }) { return .section(.pins) }
+        }
         return .section(navigation.section)
     }
 
@@ -264,6 +268,8 @@ enum SidebarItem: Hashable {
 }
 
 private extension SidebarPlaylist {
+    /// Si abre esa página o tiene dentro una que la abre.
+    func contains(route: Route) -> Bool { self.route == route || children.contains { $0.contains(route: route) } }
     /// Si es esa carpeta o la tiene dentro.
     func contains(folder id: String) -> Bool { route == nil && (self.id == id || children.contains { $0.contains(folder: id) }) }
 }
