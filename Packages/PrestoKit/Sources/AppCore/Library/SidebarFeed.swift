@@ -33,10 +33,19 @@ final class SidebarFeed {
     /// Averigua otra vez cuál es la playlist de favoritas, si hace tiempo que no se pregunta.
     func refresh() { favorites.refresh() }
 
-    /// La cuenta es otra.
-    func reset() {
+    /// Hay que olvidar la cuenta. Lo que se esté pidiendo es de la anterior: se cancela.
+    func reset(_ change: LibraryService.AccountChange) {
+        for id in subscribers.keys {
+            subscribers[id]?.download?.cancel()
+            subscribers[id]?.download = nil
+        }
         favorites.reset()
         latest = nil
+        let playlists = read()
+        for id in Array(subscribers.keys) {
+            subscribers[id]?.continuation.yield(playlists.map(arranged) ?? [])
+            if playlists == nil, change != .closed { startDownload(for: id) }
+        }
     }
 
     func subscribe() -> AsyncStream<[SidebarPlaylist]> {
@@ -66,6 +75,7 @@ final class SidebarFeed {
         for id in Array(subscribers.keys) {
             if let playlists {
                 subscribers[id]?.download?.cancel()
+                subscribers[id]?.download = nil
                 subscribers[id]?.continuation.yield(arranged(playlists))
             } else if subscribers[id]?.download == nil {
                 startDownload(for: id)
@@ -94,7 +104,8 @@ final class SidebarFeed {
             } catch {
                 interval.end("error")
             }
-            self?.subscribers[id]?.download = nil
+            // Cancelada: puede haber ya otra en su sitio.
+            if !Task.isCancelled { self?.subscribers[id]?.download = nil }
         }
     }
 

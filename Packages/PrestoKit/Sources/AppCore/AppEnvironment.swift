@@ -8,15 +8,12 @@ import Store
 /// Token de usuario que da el sistema, pidiendo antes el permiso de Apple Music si hace falta.
 struct SystemUserTokens: UserTokenProviding {
     let session = MusicSession()
-    let watch: UserTokenWatch
 
     func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
         var access = session.access
         if access == .notDetermined { access = await session.requestAccess() }
         guard access == .authorized else { throw MusicAccessDenied() }
-        let token = try await session.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
-        watch.note(token)
-        return token
+        return try await session.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
     }
 }
 
@@ -43,7 +40,7 @@ public final class AppEnvironment {
         store = LocalStore.open(at: paths.database)
         let developerTokens = WebDeveloperTokenProvider(cacheFile: paths.developerToken)
         let tokenWatch = UserTokenWatch()
-        let userTokens = SystemUserTokens(watch: tokenWatch)
+        let userTokens = WatchedUserTokens(base: SystemUserTokens(), watch: tokenWatch)
         // Escribir en la biblioteca está apagado mientras no se pida expresamente.
         let allowsWrites = LibraryEditor.writesAllowed(environment)
         access = APIAccess(state: store.state) { context in

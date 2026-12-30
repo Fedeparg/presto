@@ -91,7 +91,11 @@ final class LibraryRouteLoader: RouteLoading {
     func invalidate() {
         fallback?.invalidate()
         playlistCheckedAt = nil
-        readAll()
+        reading?.cancel()
+        reading = nil
+        state = nil
+        isWhole = false
+        if !subscribers.isEmpty { readAll() }
     }
 
     func libraryChanged(_ changes: Set<LibraryChange>) {

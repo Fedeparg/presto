@@ -1,4 +1,5 @@
 import CryptoKit
+import Engine
 import Foundation
 import LibrarySync
 import MusicAPI
@@ -27,19 +28,70 @@ enum AccountIdentity {
 }
 
 /// Nota si el sistema ha cambiado de token de usuario, que es lo que pasa al cambiar de cuenta con la
-/// app abierta. Solo recuerda un número en memoria, calculado con la semilla de este proceso: ni
-/// guarda el token ni sirve para reconocerlo en otro arranque.
+/// app abierta, y si la sesión se ha cerrado. Solo recuerda un número en memoria, calculado con la
+/// semilla de este proceso: ni guarda el token ni sirve para reconocerlo en otro arranque.
 final class UserTokenWatch: Sendable {
-    private let state = Mutex<(fingerprint: Int?, changes: Int)>((nil, 0))
+    enum Change: Sendable {
+        /// El token es otro, o vuelve a haber uno. Puede ser la misma cuenta.
+        case another
+        /// Ya no hay sesión.
+        case closed
+    }
+
+    private struct State {
+        var fingerprint: Int?
+        var isClosed = false
+        var changes = 0
+        var onChange: (@Sendable (Change) -> Void)?
+    }
+
+    private let state = Mutex(State())
 
     /// Cuántas veces ha cambiado.
     var changes: Int { state.withLock { $0.changes } }
 
+    /// A quién avisar. El primer token del arranque no es un cambio.
+    func onChange(_ body: @escaping @Sendable (Change) -> Void) { state.withLock { $0.onChange = body } }
+
     func note(_ token: String) {
         let fingerprint = token.hashValue
-        state.withLock { state in
-            guard state.fingerprint != fingerprint else { return }
-            state = (fingerprint, state.changes + 1)
+        let notify = state.withLock { state -> (@Sendable (Change) -> Void)? in
+            guard state.fingerprint != fingerprint || state.isClosed else { return nil }
+            let isFirst = state.fingerprint == nil && !state.isClosed
+            state.fingerprint = fingerprint
+            state.isClosed = false
+            state.changes += 1
+            return isFirst ? nil : state.onChange
+        }
+        notify?(.another)
+    }
+
+    /// Avisa una sola vez, aunque fallen muchas peticiones, hasta que vuelva a haber sesión.
+    func noteClosed() {
+        let notify = state.withLock { state -> (@Sendable (Change) -> Void)? in
+            guard !state.isClosed else { return nil }
+            state.isClosed = true
+            state.changes += 1
+            return state.onChange
+        }
+        notify?(.closed)
+    }
+}
+
+/// Todas las peticiones de la cuenta piden aquí el token: es el único sitio donde hace falta mirar
+/// si la sesión se ha cerrado o es otra.
+struct WatchedUserTokens: UserTokenProviding {
+    let base: any UserTokenProviding
+    let watch: UserTokenWatch
+
+    func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
+        do {
+            let token = try await base.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
+            watch.note(token)
+            return token
+        } catch {
+            if error is MusicAccessDenied || error is MusicSessionClosed { watch.noteClosed() }
+            throw error
         }
     }
 }

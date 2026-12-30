@@ -1,3 +1,4 @@
+import Engine
 import Foundation
 import MusicAPI
 import PrestoUI
@@ -168,6 +169,7 @@ import Testing
         #expect(ErrorText.key(for: URLError(.timedOut)) == "error.offline")
         #expect(ErrorText.key(for: MusicAccessDenied()) == "error.access")
         #expect(ErrorText.key(for: MusicAPIError.userTokenUnavailable(MusicAccessDenied())) == "error.access")
+        #expect(ErrorText.key(for: MusicAPIError.userTokenUnavailable(MusicSessionClosed())) == "error.session")
         #expect(ErrorText.key(for: MusicAPIError.userTokenUnavailable(nil)) == "error.generic")
         #expect(ErrorText.key(for: MusicAPIError.unauthorized(.userToken, nil)) == "error.access")
         #expect(ErrorText.key(for: MusicAPIError.unauthorized(.subscription, nil)) == "error.subscription")
