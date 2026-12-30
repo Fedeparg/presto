@@ -190,6 +190,24 @@ import Testing
         #expect(try store.connection.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM responseBody") } == 0)
     }
 
+    /// Lo que se pidió antes de borrar no puede volver después; lo demás, sí.
+    @Test func anAnswerAskedBeforeRemovingItsKeyIsNotStored() async throws {
+        let cache = LocalStore.inMemory().responses
+        let before = cache.ticket()
+        try await cache.removeAll(withPrefix: "/v1/me/")
+        try await cache.store(Data("vieja".utf8), forKey: "/v1/me/x", ticket: before)
+        #expect(try cache.response(forKey: "/v1/me/x") == nil)
+        try await cache.store(Data("catálogo".utf8), forKey: "/v1/catalog/x", ticket: before)
+        #expect(try cache.response(forKey: "/v1/catalog/x") != nil)
+        try await cache.store(Data("nueva".utf8), forKey: "/v1/me/x", ticket: cache.ticket())
+        #expect(try cache.response(forKey: "/v1/me/x")?.body == Data("nueva".utf8))
+
+        let other = cache.ticket()
+        try await cache.removeAll()
+        try await cache.store(Data("vieja".utf8), forKey: "/v1/catalog/x", ticket: other)
+        #expect(try cache.response(forKey: "/v1/catalog/x") == nil)
+    }
+
     @Test func removeAllReturnsSpace() async throws {
         let cache = try LocalStore.temporary().responses
         // Las tablas vacías de la biblioteca también ocupan: se compara con el fichero recién creado.
