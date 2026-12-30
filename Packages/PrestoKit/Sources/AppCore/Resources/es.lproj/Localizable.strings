@@ -11,6 +11,24 @@
 
 "placeholder.later" = "Esta sección llega en una fase posterior.";
 
+"shelf.ownStations" = "Tus emisoras";
+
+"search.topResults" = "Mejores resultados";
+"search.artists" = "Artistas";
+"search.albums" = "Álbumes";
+"search.songs" = "Canciones";
+"search.playlists" = "Playlists";
+"search.stations" = "Emisoras";
+"search.music-videos" = "Vídeos musicales";
+"search.empty" = "No hay resultados.";
+
+"kind.song" = "Canción";
+"kind.album" = "Álbum";
+"kind.artist" = "Artista";
+"kind.playlist" = "Playlist";
+"kind.station" = "Emisora";
+"kind.musicVideo" = "Vídeo musical";
+
 "count.songs.one" = "%d canción";
 "count.songs.other" = "%d canciones";
 "count.minutes.one" = "%d minuto";
