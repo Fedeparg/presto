@@ -117,6 +117,13 @@ struct ArtworkAccessibilityTests {
     }
 }
 
+/// El modo de bajo consumo del Mac, sin tocar el de verdad.
+@MainActor
+final class PretendMac {
+    var isLowPower: Bool
+    init(isLowPower: Bool) { self.isLowPower = isLowPower }
+}
+
 @MainActor
 @Suite("Ajustes comunes de las carátulas animadas")
 struct MotionSettingsTests {
@@ -131,14 +138,28 @@ struct MotionSettingsTests {
     @Test("Sigue el modo de bajo consumo por el aviso del sistema, aunque no haya ninguna carátula")
     func lowPower() {
         let center = NotificationCenter()
-        let settings = MotionSettings(environment: [:], notifications: center, readLowPower: { false })
+        let mac = PretendMac(isLowPower: false)
+        let settings = MotionSettings(environment: [:], notifications: center, readLowPower: { mac.isLowPower })
         #expect(!settings.isLowPower)
-        settings.readLowPower = { true }
+        mac.isLowPower = true
         center.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
         #expect(settings.isLowPower)
-        settings.readLowPower = { false }
+        mac.isLowPower = false
         center.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
         #expect(!settings.isLowPower)
+    }
+
+    /// Lo que usan las demás pruebas para no depender del Mac.
+    @Test("Fijado por una prueba, no hace caso al Mac, y al soltarlo vuelve a mirarlo")
+    func lowPowerOverride() {
+        let center = NotificationCenter(), mac = PretendMac(isLowPower: true)
+        let settings = MotionSettings(environment: [:], notifications: center, readLowPower: { mac.isLowPower })
+        settings.lowPowerOverride = false
+        #expect(!settings.isLowPower)
+        center.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        #expect(!settings.isLowPower)
+        settings.lowPowerOverride = nil
+        #expect(settings.isLowPower)
     }
 
     /// Con todos los sitios ocupados.

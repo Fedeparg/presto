@@ -23,13 +23,9 @@ enum MotionSelfTest {
             print("  avisos de ventana tapada que se han pasado por alto: \(UIAutomation.ignoredOcclusions)")
         }
         defer { settings.treatsAppAsActive = false }
-        let systemPower = settings.readLowPower
-        defer {
-            settings.readLowPower = systemPower
-            NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
-        }
         // Con el Mac en bajo consumo de verdad no se movería ninguna.
-        power(isLow: false)
+        settings.lowPowerOverride = false
+        defer { settings.lowPowerOverride = nil }
         // La canción de mentira acaba a los 70 s de abrir, y al pasar a la siguiente la barra del
         // reproductor bloquea la app (visto el 30-12-2026, también sin carátulas animadas).
         let player = PreviewPlayer.shared.model
@@ -148,21 +144,21 @@ enum MotionSelfTest {
         SelfTest.scrollPage(to: 0)
         await wait(4000) { settings.videos.count >= 3 }
 
-        power(isLow: true)
+        settings.lowPowerOverride = true
         await wait(3000) { settings.videos.isEmpty }
         SelfTest.check("en bajo consumo se funden y se sueltan", settings.videos.isEmpty)
-        power(isLow: false)
+        settings.lowPowerOverride = false
 
         // El aviso llega en una página sin ninguna carátula animada: tiene que valer igual.
         UIAutomation.select(section: .search)
         await SelfTest.pause(800)
-        power(isLow: true)
+        settings.lowPowerOverride = true
         UIAutomation.open(.album(id: PreviewMotion.id, library: false))
         await SelfTest.pause(2500)
         SelfTest.check("el bajo consumo activado en Buscar vale en el álbum que se abre después", settings.videos.isEmpty)
         UIAutomation.select(section: .search)
         await SelfTest.pause(800)
-        power(isLow: false)
+        settings.lowPowerOverride = false
         UIAutomation.open(.album(id: PreviewMotion.id, library: false))
         await wait(5000) { video?.isPlaying == true }
         SelfTest.check("y al quitarlo en Buscar, vuelve a moverse", video?.isPlaying == true)
@@ -170,9 +166,9 @@ enum MotionSelfTest {
         // Un fundido interrumpido a medias: el vídeo sigue, sin empezar de nuevo ni soltarse después.
         await SelfTest.pause(1200)
         let interrupted = video?.seconds ?? 0
-        power(isLow: true)
+        settings.lowPowerOverride = true
         await SelfTest.pause(100)
-        power(isLow: false)
+        settings.lowPowerOverride = false
         await SelfTest.pause(900)
         let resumed = video?.seconds ?? 0
         SelfTest.check("un fundido interrumpido sigue donde estaba (\(text(interrupted)) → \(text(resumed)) s)", resumed > interrupted && video?.isPlaying == true)
@@ -306,12 +302,6 @@ enum MotionSelfTest {
     /// La orden que manda VoiceOver es de una API antigua sin sustituto: por nombre, para no dejar un aviso al compilar.
     private static func voiceOver(isOn: Bool) {
         NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(value: isOn), with: "AXEnhancedUserInterface")
-    }
-
-    /// Como el aviso del sistema al activar o quitar el modo de bajo consumo.
-    private static func power(isLow: Bool) {
-        settings.readLowPower = { isLow }
-        NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
     }
 
     /// Papel y descripción de lo que la app ofrece a VoiceOver, leído con la misma API que usa él.

@@ -113,10 +113,11 @@ struct AnimatedArtworkWiringTests {
     @Test("El bajo consumo, con el aviso del sistema, para una carátula que ya está puesta")
     func lowPower() async {
         let center = NotificationCenter()
-        let settings = MotionSettings(environment: [:], notifications: center, readLowPower: { true })
+        let mac = PretendMac(isLowPower: true)
+        let settings = MotionSettings(environment: [:], notifications: center, readLowPower: { mac.isLowPower })
         #expect(await asked(settings: settings) == 0)
         #expect(await asked(settings: settings, after: {
-            settings.readLowPower = { false }
+            mac.isLowPower = false
             center.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
         }) == 1)
     }
@@ -151,21 +152,11 @@ struct AnimatedArtworkWiringTests {
         #expect(await asked(settings: settings, video: URL(filePath: "/nada.mp4"), after: { settings.leave(others[0]) }) == 1)
     }
 
-    /// Que no dependa de si el Mac que hace la prueba está en bajo consumo. Devuelve cómo dejarlo como estaba.
-    private func ignoreLowPower() -> () -> Void {
-        let settings = MotionSettings.shared, readLowPower = settings.readLowPower
-        settings.readLowPower = { false }
-        NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
-        return {
-            settings.readLowPower = readLowPower
-            NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
-        }
-    }
-
     /// Qué vídeos piden unas tarjetas. `count`: cuántos se esperan.
     private func asked(by cards: some View, count: Int = 1) async -> [MotionSource] {
-        let restore = ignoreLowPower()
-        defer { restore() }
+        // Las tarjetas usan los ajustes de toda la app.
+        MotionSettings.shared.lowPowerOverride = false
+        defer { MotionSettings.shared.lowPowerOverride = nil }
         let source = Source()
         let content = ScrollView { cards }
             .contentMargins(.bottom, PageLayout.playerClearance, for: .scrollContent)
@@ -174,9 +165,6 @@ struct AnimatedArtworkWiringTests {
                 values.motionAccessibilityOverride = MotionAccessibility()
                 values.appearsActive = true
             }
-        // Las tarjetas usan los ajustes de toda la app: que no cuente el modo de bajo consumo del Mac.
-        MotionSettings.shared.readLowPower = { false }
-        NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: content)
@@ -241,11 +229,12 @@ struct AnimatedArtworkWiringTests {
     func occlusionStopsTheVideo() async throws {
         let file = try await MotionPlayerTests.movie(seconds: 4)
         defer { try? FileManager.default.removeItem(at: file) }
-        let settings = MotionSettings.shared, restore = ignoreLowPower()
+        let settings = MotionSettings.shared
+        settings.lowPowerOverride = false
         settings.treatsAppAsActive = true
         defer {
             settings.treatsAppAsActive = false
-            restore()
+            settings.lowPowerOverride = nil
         }
         let source = Source()
         source.video = file

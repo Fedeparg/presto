@@ -87,9 +87,7 @@ enum SettingsSelfTest {
     private static func animatedArtwork(source: PreviewSource) async {
         let settings = MotionSettings.shared
         guard settings.animated.lock == nil else { return print("  (carátulas animadas fijadas por una variable: no se prueba el interruptor)") }
-        let power = settings.readLowPower
-        settings.readLowPower = { false }
-        NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+        settings.lowPowerOverride = false
         // En la pasada entera, la parte de las carátulas acaba de simular un aviso de memoria, que las apaga
         // cinco minutos.
         settings.endMemoryPause()
@@ -97,8 +95,7 @@ enum SettingsSelfTest {
         UIAutomation.isWindowVisible = true
         defer {
             settings.treatsAppAsActive = false
-            settings.readLowPower = power
-            NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+            settings.lowPowerOverride = nil
         }
         let animated = Route.album(id: PreviewMotion.id, library: false)
         UIAutomation.open(animated)

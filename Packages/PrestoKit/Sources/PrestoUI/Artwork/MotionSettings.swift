@@ -33,8 +33,10 @@ public final class MotionSettings {
     public var treatsAppAsActive = false
     /// Para medir con la ventana detrás de otra que la tapa entera. Solo lo usa `MotionCheck`.
     public var treatsWindowAsVisible = false
-    /// Para pruebas: de dónde se lee el modo de bajo consumo al recibir el aviso del sistema.
-    @ObservationIgnored public var readLowPower: @MainActor () -> Bool
+    /// Para pruebas: como si el Mac estuviera en bajo consumo, o como si no. `nil`, lo que diga el sistema.
+    /// Es la única forma de fijarlo: sin ella, lo que se prueba depende de cómo esté el Mac.
+    @ObservationIgnored public var lowPowerOverride: Bool? { didSet { updateLowPower() } }
+    @ObservationIgnored private let readLowPower: @MainActor () -> Bool
 
     /// Tras un aviso de memoria no se vuelve a mover nada en este tiempo.
     @ObservationIgnored private let memoryPause: Duration
@@ -62,10 +64,13 @@ public final class MotionSettings {
         self.readLowPower = readLowPower
         isLowPower = readLowPower()
         powerObserver = NotificationToken(.NSProcessInfoPowerStateDidChange, in: notifications) { [weak self] in
-            guard let self else { return }
-            let isLowPower = self.readLowPower()
-            if isLowPower != self.isLowPower { self.isLowPower = isLowPower }
+            self?.updateLowPower()
         }
+    }
+
+    private func updateLowPower() {
+        let isLowPower = lowPowerOverride ?? readLowPower()
+        if isLowPower != self.isLowPower { self.isLowPower = isLowPower }
     }
 
     nonisolated static func lock(_ environment: [String: String]) -> SwitchSetting.Lock? {
