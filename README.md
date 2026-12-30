@@ -159,6 +159,40 @@ Presto is an independent project, **not affiliated with, sponsored or endorsed b
 macOS, MusicKit, Swift, SwiftUI and Xcode are trademarks of Apple Inc., registered in the U.S. and other countries and regions.
 Other names belong to their owners.
 
+## Privacy
+
+Presto has no analytics, no crash reporting and no servers of its own. It talks only to Apple: the Apple Music website and API,
+the servers that hold covers and videos, and Apple's MusicKit, including the script it loads to show music videos. Apple receives
+what any use of Apple Music sends it, such as what you play and the changes you make to your library, under
+[its own privacy policy](https://www.apple.com/legal/privacy/).
+
+What stays on your Mac, unencrypted:
+
+| Where, inside `~/Library` | What |
+| --- | --- |
+| `Application Support/Presto` | A database with the copy of your library and saved Apple Music responses (your account name and picture, recommendations, pages, search results with what you typed, lyrics), and the web player's public token |
+| `Caches/app.presto.Presto` | Covers and pictures, and the network caches macOS keeps for the app |
+| `Preferences/app.presto.Presto.plist` | Settings and window positions |
+| `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Folders macOS creates for any app that uses the network or a web view |
+
+Presto does not write your password or your account's token to its files.
+
+**Signing out** (in Settings) deletes from your Mac the copy of your library, the saved pictures and your account's data, and
+leaves the Music app and Apple Music as they are. It keeps your preferences, the public token and saved catalog responses, which
+can show what you searched for or looked at.
+
+**To delete everything**, quit Presto, move the app to the Trash and run this in Terminal:
+
+```sh
+rm -rf ~/Library/Application\ Support/Presto
+rm -rf ~/Library/Caches/app.presto.Presto
+rm -rf ~/Library/WebKit/app.presto.Presto
+rm -rf ~/Library/HTTPStorages/app.presto.Presto*
+defaults delete app.presto.Presto
+```
+
+To withdraw the permission too, open **System Settings → Privacy & Security → Media & Apple Music**.
+
 ## Suggestions and contributions
 
 **Suggestions are very welcome.** Ideas, bugs, things that Music does better, a comparison on your Mac:

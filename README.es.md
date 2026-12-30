@@ -157,6 +157,40 @@ Presto es un proyecto independiente, **sin relación con Apple, ni patrocinado n
 macOS, MusicKit, Swift, SwiftUI y Xcode son marcas de Apple Inc., registradas en Estados Unidos y en otros países y regiones.
 Los demás nombres son de sus dueños.
 
+## Privacidad
+
+Presto no tiene analítica, ni envía informes de fallos, ni tiene servidores propios. Solo se conecta con Apple: la web y la API de
+Apple Music, los servidores de las carátulas y los vídeos, y MusicKit de Apple, incluido el guion que carga para enseñar los
+videoclips. Apple recibe lo que recibe con cualquier uso de Apple Music, como lo que escuchas y los cambios que haces en tu
+biblioteca, según [su propia política de privacidad](https://www.apple.com/es/legal/privacy/).
+
+Lo que queda en tu Mac, sin cifrar:
+
+| Dónde, dentro de `~/Library` | Qué |
+| --- | --- |
+| `Application Support/Presto` | Una base de datos con la copia de tu biblioteca y respuestas de Apple Music guardadas (nombre y foto de tu cuenta, recomendaciones, páginas, resultados de búsqueda con lo que escribiste, letras), y el token público del reproductor web |
+| `Caches/app.presto.Presto` | Carátulas y fotos, y las cachés de red que macOS guarda para la app |
+| `Preferences/app.presto.Presto.plist` | Ajustes y posición de las ventanas |
+| `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Carpetas que macOS crea a cualquier app que usa la red o una vista web |
+
+Presto no escribe en sus archivos tu contraseña ni el token de tu cuenta.
+
+**Cerrar la sesión** (en Ajustes) borra de tu Mac la copia de la biblioteca, las imágenes guardadas y los datos de tu cuenta, y
+deja la app Música y Apple Music como están. Conserva tus preferencias, el token público y las respuestas del catálogo guardadas,
+que pueden dejar ver qué buscaste o miraste.
+
+**Para borrarlo todo**, cierra Presto, mueve la app a la papelera y ejecuta esto en Terminal:
+
+```sh
+rm -rf ~/Library/Application\ Support/Presto
+rm -rf ~/Library/Caches/app.presto.Presto
+rm -rf ~/Library/WebKit/app.presto.Presto
+rm -rf ~/Library/HTTPStorages/app.presto.Presto*
+defaults delete app.presto.Presto
+```
+
+Para retirar también el permiso, abre **Ajustes del Sistema → Privacidad y seguridad → Multimedia y Apple Music**.
+
 ## Sugerencias y contribuciones
 
 **Las sugerencias son muy bienvenidas.** Ideas, fallos, cosas que Música hace mejor, una comparación en tu Mac:
