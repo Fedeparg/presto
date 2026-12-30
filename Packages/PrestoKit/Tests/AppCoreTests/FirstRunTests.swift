@@ -27,6 +27,25 @@ private struct AnyUserToken: UserTokenProviding {
     func userToken(developerToken: String, forceRefresh: Bool) async throws -> String { "usuario" }
 }
 
+/// El Mac sin sesión de Apple hasta que la hay.
+private final class SwitchingUserTokens: UserTokenProviding {
+    private let hasSession = Mutex(false)
+
+    func signInOnTheMac() { hasSession.withLock { $0 = true } }
+
+    func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
+        guard hasSession.withLock({ $0 }) else { throw MusicSessionClosed() }
+        return "usuario"
+    }
+}
+
+/// Apple contesta con la tienda de la cuenta.
+private func storefrontServer() -> StubServer {
+    StubServer { _, _ in
+        .json(["data": [["id": "es", "type": "storefronts", "attributes": ["defaultLanguageTag": "es-ES", "supportedLanguageTags": ["es-ES"], "name": "España"]]]])
+    }
+}
+
 /// La primera ejecución enchufada a la biblioteca y al cliente de verdad, sin MusicKit ni red.
 @MainActor
 private final class Rig {
@@ -36,24 +55,28 @@ private final class Rig {
     let library: LibraryService
     let access: APIAccess
     let model: FirstRunModel
+    let session: AccountSession
+    let userTokens: WatchedUserTokens
 
     private let preferences = "presto.tests.firstrun.\(UUID().uuidString)"
 
     init(
         userTokens: any UserTokenProviding = AnyUserToken(), developerTokens: any DeveloperTokenProviding = FixedAppToken(),
-        api: StubServer = StubServer { _, _ in .offline }, permission: MusicAccess = .authorized, content: LibraryTestSupport.FakeAppleMusic.Content = .small()
+        api: StubServer = StubServer { _, _ in .offline }, permission: MusicAccess = .authorized, content: LibraryTestSupport.FakeAppleMusic.Content = .small(),
+        saved: APIContext? = nil
     ) {
         music = LibraryTestSupport.FakeAppleMusic(content)
         library = LibraryService(store: store.library, transport: music, tokens: tokens, window: .milliseconds(10))
+        // Como tras haber entrado otra vez: la tienda, en disco.
+        if let saved { try? store.state.set(saved, for: .apiContext) }
         access = makeAccess(api, store: store)
         var system = SystemMusic()
         system.access = { permission }
         system.requestAccess = { permission }
         system.canPlayCatalog = { true }
-        model = .live(
-            session: AccountSession(defaults: UserDefaults(suiteName: preferences)!), developerTokens: developerTokens,
-            userTokens: WatchedUserTokens(base: userTokens, watch: tokens), access: access, library: library, system: system
-        )
+        session = AccountSession(defaults: UserDefaults(suiteName: preferences)!)
+        self.userTokens = WatchedUserTokens(base: userTokens, watch: tokens)
+        model = .live(session: session, developerTokens: developerTokens, userTokens: self.userTokens, access: access, library: library, system: system)
     }
 
     deinit { UserDefaults.standard.removePersistentDomain(forName: preferences) }
@@ -179,5 +202,44 @@ struct FirstRunLiveTests {
         isCut.withLock { $0 = false }
         rig.model.retrySync()
         #expect(await eventually { rig.model.sync == nil && rig.library.lastSync?.outcome == .finished })
+    }
+
+    /// Con la tienda guardada el cliente está listo sin preguntar nada: si no se pidiera el token, no se
+    /// notaría que ya no hay sesión y se entraría en una app que no puede leer nada.
+    @Test func conLaTiendaGuardadaSeSigueMirandoSiHaySesión() async {
+        let rig = Rig(userTokens: FailingUserTokens(failure: MusicSessionClosed()), saved: testContext)
+        #expect(rig.model.step == nil)
+        rig.model.sessionClosed()
+        rig.model.refresh()
+        await rig.model.settle()
+        #expect(rig.model.step == .noSession)
+    }
+
+    @Test func cuandoVuelveAHaberSesiónLaPantallaAvanzaSola() async throws {
+        let system = SwitchingUserTokens()
+        let rig = Rig(userTokens: system, api: storefrontServer())
+        #expect(await rig.connected() == .noSession)
+
+        system.signInOnTheMac()
+        // Lo que haga cualquier otra petición, sin que nadie pulse «Reintentar».
+        _ = try await rig.userTokens.userToken(developerToken: "app", forceRefresh: false)
+        #expect(await eventually { rig.model.step == nil })
+    }
+
+    @Test func alEntrarPorPrimeraVezSeSincronizaSinEsperarALaSiguienteVuelta() async {
+        let isOnline = Mutex(false)
+        let rig = Rig(api: storefrontServer())
+        rig.music.intercept { _, _ in
+            if !isOnline.withLock({ $0 }) { throw MusicAPIError.transport(URLError(.notConnectedToInternet)) }
+            return nil
+        }
+        // La primera vuelta falla y la siguiente tarda 30 segundos en llegar.
+        rig.library.start()
+        defer { rig.library.stop() }
+        #expect(await eventually { rig.music.requestCount > 0 })
+
+        isOnline.withLock { $0 = true }
+        #expect(await rig.connected() == nil)
+        #expect(await eventually { rig.library.lastSync?.outcome == .finished })
     }
 }
