@@ -26,4 +26,13 @@ struct DetailHeaderLayoutTests {
     @Test func laDuraciónDejaSitioAlTítulo() {
         #expect(!TrackRowStyle.showsTime(width: 282, textScale: 1) && TrackRowStyle.showsTime(width: 422, textScale: 1) && !TrackRowStyle.showsTime(width: 422, textScale: 2))
     }
+
+    /// Al abrir un panel el ancho pasa por cientos de valores: la página solo se rehace en los cortes.
+    @Test func thePageIsRebuiltOnlyWhereSomethingStopsFitting() {
+        let steps = stride(from: 1100.0, through: 260, by: -1).map { PageBreakpoints(width: $0) }
+        let changes = zip(steps, steps.dropFirst()).count { $0 != $1 }
+        #expect((1...6).contains(changes), "\(changes)")
+        #expect(PageBreakpoints(width: 700).isWide && !PageBreakpoints(width: 699).isWide && !PageBreakpoints(width: 700, textScale: 2).isWide)
+        #expect(PageLayout(width: 700).isWide && !PageLayout(width: 699).isWide)
+    }
 }

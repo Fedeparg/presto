@@ -191,12 +191,12 @@ struct TracksPage: View {
     let tracks: [TrackRow]
     let page: PageModel
 
-    @Environment(\.pageLayout) private var layout
+    @Environment(\.pageBreakpoints) private var breakpoints
     @Environment(\.textScale) private var textScale
 
     var body: some View {
         let _ = BodyCount.add("TracksPage")
-        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, width: layout.width, textScale: textScale)
+        let style = TrackRowStyle.songs(tracks, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
             PageScrollView(page: page) {

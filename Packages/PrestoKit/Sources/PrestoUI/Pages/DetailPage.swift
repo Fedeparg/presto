@@ -7,12 +7,12 @@ struct DetailPage: View {
     let more: [Shelf]
     let page: PageModel
 
-    @Environment(\.pageLayout) private var layout
+    @Environment(\.pageBreakpoints) private var breakpoints
     @Environment(\.textScale) private var textScale
 
     var body: some View {
         let _ = BodyCount.add("DetailPage")
-        let style = TrackRowStyle.detail(header, tracks: tracks, isWide: layout.isWide, width: layout.width, textScale: textScale)
+        let style = TrackRowStyle.detail(header, tracks: tracks, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
             PageScrollView(page: page) {
@@ -143,7 +143,7 @@ private struct HeaderLink: View {
 
 /// Medidas de la cabecera según el ancho de la página, que con un panel abierto es mucho menor que el
 /// de la ventana.
-struct DetailHeaderLayout: Hashable {
+struct DetailHeaderLayout: Hashable, Sendable {
     static let spacing: CGFloat = 32
     /// Lo mínimo para el texto y los botones al lado de la carátula.
     private static let minimumTextWidth: CGFloat = 240
@@ -167,15 +167,14 @@ struct DetailHeaderView: View {
     let tracks: [TrackRow]
     let page: PageModel
 
-    @Environment(\.pageLayout) private var layout
+    @Environment(\.pageBreakpoints) private var breakpoints
     @Environment(RootModel.self) private var root
 
     @TextScaled private var subtitleSize = 24.0
     @TextScaled private var buttonSide = 36.0
-    @Environment(\.textScale) private var textScale
 
     var body: some View {
-        let measures = DetailHeaderLayout(width: layout.width, textScale: textScale)
+        let measures = breakpoints.detailHeader
         let side = measures.artworkSide
         let stack = measures.isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(alignment: .center, spacing: DetailHeaderLayout.spacing))
         stack {

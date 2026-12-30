@@ -92,6 +92,7 @@ private struct ContentArea: View {
             PageView(page: page)
                 .id(entry.id)
                 .environment(\.pageLayout, PageLayout(width: proxy.size.width, textScale: textScale))
+                .environment(\.pageBreakpoints, PageBreakpoints(width: proxy.size.width, textScale: textScale))
                 // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
                 // ve entera en el primer fotograma y la anterior se suelta en ese momento.
                 .transition(.identity)

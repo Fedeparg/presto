@@ -45,8 +45,10 @@ struct PageLayout: Hashable, Sendable {
         let gridWidth = max(Self.minimumWidth, width - 2 * Self.margin)
         gridSpacing = ((gridWidth - CGFloat(count) * cardSide) / CGFloat(count - 1)).rounded(.down)
         (largeCardWidth, largeCardSpacing) = Self.fit(count: max(2, regularCount - 1), in: available)
-        isWide = width >= 700 * textScale
+        isWide = Self.isWide(width, textScale: textScale)
     }
+
+    static func isWide(_ width: CGFloat, textScale: CGFloat) -> Bool { width >= 700 * textScale }
 
     private static func fit(count: Int, in available: CGFloat) -> (side: CGFloat, spacing: CGFloat) {
         let gaps = CGFloat(count - 1)
@@ -55,6 +57,24 @@ struct PageLayout: Hashable, Sendable {
     }
 }
 
+/// Lo que cabe en la página. Al abrir un panel el ancho cambia en cada fotograma, y con él
+/// `pageLayout`; esto solo cambia al pasar por un corte. Las páginas de listas, caras de rehacer, leen
+/// esto y no se enteran de lo demás.
+struct PageBreakpoints: Hashable, Sendable {
+    /// Lo mismo que `PageLayout.isWide`.
+    let isWide: Bool
+    /// Cabe la duración de las canciones.
+    let showsTime: Bool
+    let detailHeader: DetailHeaderLayout
+
+    init(width: CGFloat, textScale: CGFloat = 1) {
+        isWide = PageLayout.isWide(width, textScale: textScale)
+        showsTime = TrackRowStyle.showsTime(width: width, textScale: textScale)
+        detailHeader = DetailHeaderLayout(width: width, textScale: textScale)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var pageLayout = PageLayout(width: 1000)
+    @Entry var pageBreakpoints = PageBreakpoints(width: 1000)
 }

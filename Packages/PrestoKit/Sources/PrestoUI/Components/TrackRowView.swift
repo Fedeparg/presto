@@ -36,7 +36,7 @@ struct TrackRowStyle: Hashable {
 
     /// Álbum: número y título, y el artista solo si no es el del álbum.
     /// Playlist: carátula, artista y álbum.
-    static func detail(_ header: DetailHeader, tracks: [TrackRow], isWide: Bool, width: CGFloat = .infinity, textScale: CGFloat) -> TrackRowStyle {
+    static func detail(_ header: DetailHeader, tracks: [TrackRow], isWide: Bool, showsTime: Bool = true, textScale: CGFloat) -> TrackRowStyle {
         let hasArtwork = tracks.contains { $0.artwork != nil }
         return TrackRowStyle(
             leading: hasArtwork ? .artwork : .number,
@@ -46,15 +46,15 @@ struct TrackRowStyle: Hashable {
             albumColumn: hasArtwork && isWide,
             margin: detailMargin,
             textScale: textScale,
-            showsTime: showsTime(width: width, textScale: textScale)
+            showsTime: showsTime
         )
     }
 
-    static func songs(_ tracks: [TrackRow], isWide: Bool, width: CGFloat = .infinity, textScale: CGFloat) -> TrackRowStyle {
+    static func songs(_ tracks: [TrackRow], isWide: Bool, showsTime: Bool = true, textScale: CGFloat) -> TrackRowStyle {
         TrackRowStyle(
             leading: tracks.contains { $0.artwork != nil } ? .artwork : .nothing,
             artistBelow: !isWide, artistColumn: isWide, albumColumn: isWide,
-            margin: PageLayout.margin - TrackColumns.inset, textScale: textScale, showsTime: showsTime(width: width, textScale: textScale)
+            margin: PageLayout.margin - TrackColumns.inset, textScale: textScale, showsTime: showsTime
         )
     }
 }

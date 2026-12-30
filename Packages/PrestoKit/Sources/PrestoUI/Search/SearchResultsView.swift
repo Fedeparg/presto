@@ -103,12 +103,12 @@ private struct SongList: View {
     let page: PageModel
     let seeAll: Route?
 
-    @Environment(\.pageLayout) private var layout
+    @Environment(\.pageBreakpoints) private var breakpoints
     @Environment(RootModel.self) private var root
     @Environment(\.textScale) private var textScale
 
     var body: some View {
-        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, width: layout.width, textScale: textScale)
+        let style = TrackRowStyle.songs(tracks, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
         let items = uniqueItems(tracks)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
