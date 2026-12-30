@@ -12,6 +12,7 @@ final class PreviewSource: PageSource {
 
     private(set) var prefetched: [Route] = []
     private(set) var played: [String] = []
+    private let player = PreviewPlayer.shared
     private var cache: [Route: PageContent] = [:]
     /// Simula una red de unos 400 ms.
     var latency: Duration = .milliseconds(400)
@@ -66,16 +67,43 @@ final class PreviewSource: PageSource {
         }
     }
 
+    // MARK: Reproducción
+
     func play(_ track: TrackRow, in route: Route) {
         played.append(track.id)
-        print("reproducir «\(track.title)» en \(route.name)")
+        let (tracks, header) = playable(in: route)
+        player.start(tracks, at: tracks.firstIndex { $0.id == track.id } ?? 0, from: header)
+    }
+
+    func playAll(in route: Route, shuffled: Bool) {
+        let (tracks, header) = playable(in: route)
+        player.start(shuffled ? tracks.shuffled() : tracks, at: 0, from: header, isShuffled: shuffled)
+    }
+
+    func play(_ card: MediaCard) {
+        switch card.route {
+        case .station: player.startLive(card)
+        case let route?: playAll(in: route, shuffled: false)
+        case nil: break
+        }
+    }
+
+    func playNext(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: true) }
+    func playLast(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: false) }
+
+    private func playable(in route: Route) -> (tracks: [TrackRow], header: DetailHeader?) {
+        switch cache[route] ?? content(for: route) {
+        case .tracks(_, let tracks): (tracks.filter(\.isPlayable), nil)
+        case .detail(let header, let tracks, _): (tracks.filter(\.isPlayable), header)
+        default: ([], nil)
+        }
     }
 
     private func content(for route: Route) -> PageContent {
         switch route {
         case .home: PreviewData.home
         case .browse: .shelves(title: PreviewText.browse, (20..<30).map { PreviewData.shelf($0, title: "Selección \($0 - 19)") })
-        case .radio: .placeholder(title: PreviewText.radio, message: "La radio llega en la fase 6.")
+        case .radio: .shelves(title: PreviewText.radio, [Shelf(id: "stations", title: "Emisoras", items: (0..<12).map(PreviewData.station))])
         case .search: .placeholder(title: PreviewText.search, message: "La búsqueda llega en la fase 4.")
         case .recentlyAdded: .grid(title: PreviewText.recentlyAdded, (0..<60).map { PreviewData.album($0, library: true) })
         case .libraryArtists: .grid(title: PreviewText.artists, (0..<300).map(PreviewData.artistCard))
@@ -87,33 +115,5 @@ final class PreviewSource: PageSource {
         case .station: .placeholder(title: "Emisora", message: "Las emisoras llegan en la fase 6.")
         case .shelf(let id, let title): .grid(title: title, (0..<40).map { PreviewData.album((Int(id) ?? 0) * 31 + $0) })
         }
-    }
-}
-
-@MainActor
-enum PreviewPlayer {
-    static func make() -> PlayerBarModel {
-        let player = PlayerBarModel(nowPlaying: NowPlaying(
-            id: "now", title: "Neón de madrugada", artist: "Los Faros", album: "Cassette", artwork: PreviewData.artwork(2),
-            isPlaying: true, position: 74, duration: 246
-        ))
-        player.actions = PlayerBarActions(
-            togglePlayPause: { [weak player] in
-                guard let player, var now = player.nowPlaying else { return }
-                now.position = now.progress(at: .now) * (now.duration ?? 0)
-                now.positionDate = .now
-                now.isPlaying.toggle()
-                player.nowPlaying = now
-            },
-            next: {}, previous: {},
-            toggleShuffle: { [weak player] in player?.nowPlaying?.isShuffled.toggle() },
-            cycleRepeat: { [weak player] in player?.nowPlaying?.repeatMode = player?.nowPlaying?.repeatMode == .off ? .all : .off },
-            seek: { [weak player] part in
-                player?.nowPlaying?.position = part * (player?.nowPlaying?.duration ?? 0)
-                player?.nowPlaying?.positionDate = .now
-            },
-            showLyrics: {}, showQueue: {}, showOutput: {}, showVolume: {}, showMore: {}
-        )
-        return player
     }
 }

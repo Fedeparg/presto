@@ -40,6 +40,10 @@ enum PreviewData {
         MediaCard(id: "artist-\(index)", title: "\(artist(index)) \(index)", artwork: artwork(index), shape: .circle, route: .artist(id: "\(index)", library: true))
     }
 
+    static func station(_ index: Int) -> MediaCard {
+        MediaCard(id: "station-\(index)", title: "Emisora \(index + 1)", subtitle: genres[index % genres.count], artwork: artwork(index + 2), route: .station(id: "\(index)"))
+    }
+
     static func shelf(_ index: Int, title: String, count: Int = 20, seeAll: Bool = true) -> Shelf {
         Shelf(id: "shelf-\(index)", title: title, items: (0..<count).map { album(index * 31 + $0) }, seeAll: seeAll ? .shelf(id: "\(index)", title: title) : nil)
     }
