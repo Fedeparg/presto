@@ -42,21 +42,39 @@ public struct RootView: View {
     }
 }
 
-/// La página de la entrada actual del historial.
+/// La página de la entrada actual del historial y, ocultas debajo, las últimas visitadas.
+///
+/// Construir una página cuesta entre 40 y 100 ms aunque sus datos estén en memoria; enseñar una
+/// que ya está construida, un fotograma. Las ocultas no reciben clics ni teclado, ni se anuncian.
 private struct ContentArea: View {
     let root: RootModel
 
     var body: some View {
         // El ancho hace falta antes de pintar la primera tarjeta, y así se conoce en la primera pasada.
         GeometryReader { proxy in
-            let entry = root.navigation.current
-            let page = root.page(for: entry)
-            let _ = page.viewportWidth = proxy.size.width
-            PageView(page: page)
-                .id(entry.id)
-                .environment(\.pageLayout, PageLayout(width: proxy.size.width))
+            let current = root.page(for: root.navigation.current)
+            let _ = current.viewportWidth = proxy.size.width
+            ZStack {
+                ForEach(root.livePages) { page in
+                    let isCurrent = page === current
+                    PageView(page: page)
+                        .environment(\.isCurrentPage, isCurrent)
+                        .opacity(isCurrent ? 1 : 0)
+                        .allowsHitTesting(isCurrent)
+                        .accessibilityHidden(!isCurrent)
+                        .zIndex(isCurrent ? 1 : 0)
+                }
+            }
+            .environment(\.pageLayout, PageLayout(width: proxy.size.width))
+            // Cambiar el ancho recoloca todas las páginas creadas: las ocultas se sueltan.
+            .onChange(of: proxy.size.width) { root.dropHiddenPages() }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Si la página es la que se ve. Las demás siguen creadas, pero ocultas.
+    @Entry var isCurrentPage = true
 }
 
 /// Panel de la cola y barra del reproductor, por encima de la página.

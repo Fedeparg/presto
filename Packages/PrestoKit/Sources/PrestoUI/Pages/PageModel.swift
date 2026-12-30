@@ -13,6 +13,9 @@ final class PageModel {
     private(set) var contentVersion = 0
     /// Posición, en la lista, de la canción seleccionada.
     var selectedTrack: Int?
+    /// Sube cada vez que la página se vuelve a visitar desde el principio con su vista ya creada:
+    /// los scrolls vuelven arriba al verlo cambiar.
+    private(set) var restartCount = 0
 
     /// Posiciones de scroll. No se observan: solo se leen al volver a crear la vista.
     @ObservationIgnored var scrollOffset: CGFloat = 0
@@ -25,8 +28,12 @@ final class PageModel {
     @ObservationIgnored private var paint: Metrics.Interval?
     /// De dónde ha salido el contenido, para distinguirlo en las medidas.
     @ObservationIgnored private var origin: PaintOrigin
+    /// La vista del contenido está creada, se vea o no.
+    @ObservationIgnored private(set) var isContentMounted = false
 
     enum PaintOrigin: String {
+        /// La vista seguía creada, oculta: solo ha habido que enseñarla.
+        case live
         /// La página seguía en memoria (volver atrás).
         case retained
         /// La fuente la tenía en caché.
@@ -54,7 +61,23 @@ final class PageModel {
             contentVersion += 1
             origin = .cache
         }
+        // La vista ya existe: no va a «aparecer», así que la medida acaba con el próximo pintado.
+        if isContentMounted, state.content != nil {
+            AfterCommit.run { [self] in
+                paint?.end(PaintOrigin.live.rawValue)
+                paint = nil
+                PaintMonitor.shared.painted(.content)
+            }
+        }
         subscribe()
+    }
+
+    /// Nueva visita a una sección cuya vista sigue creada: como recién abierta.
+    func restart() {
+        scrollOffset = 0
+        shelfOffsets = [:]
+        selectedTrack = nil
+        restartCount += 1
     }
 
     func deactivate() {
@@ -108,7 +131,10 @@ final class PageModel {
 
     // MARK: Medidas
 
+    func contentDisappeared() { isContentMounted = false }
+
     func contentAppeared() {
+        isContentMounted = true
         AfterCommit.run { [self] in
             paint?.end(origin.rawValue)
             paint = nil
@@ -163,3 +189,5 @@ extension PageContent {
         }
     }
 }
+
+extension PageModel: Identifiable {}

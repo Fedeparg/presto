@@ -30,6 +30,7 @@ struct PageScrollView<Content: View>: View {
         .onAppear {
             if !isTracking { AfterCommit.run { isTracking = true } }
         }
+        .onChange(of: page.restartCount) { position.scrollTo(edge: .top) }
     }
 }
 

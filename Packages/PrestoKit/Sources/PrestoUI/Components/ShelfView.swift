@@ -105,6 +105,7 @@ private struct ShelfScroller<Content: View>: View {
         .overlay(alignment: .leading) { arrow(.scrollLeft, symbol: "chevron.compact.left", direction: -1, isVisible: edges.canGoLeft) }
         .overlay(alignment: .trailing) { arrow(.scrollRight, symbol: "chevron.compact.right", direction: 1, isVisible: edges.canGoRight) }
         .onHover { isHovering = $0 }
+        .onChange(of: page.restartCount) { if edges.canGoLeft { position.scrollTo(x: 0) } }
     }
 
     @ViewBuilder private func arrow(_ label: L10n, symbol: String, direction: CGFloat, isVisible: Bool) -> some View {

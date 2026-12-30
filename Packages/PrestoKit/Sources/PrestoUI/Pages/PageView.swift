@@ -10,6 +10,7 @@ struct PageView: View {
             if let content = page.state.content {
                 PageContentView(content: content, page: page)
                     .onAppear { page.contentAppeared() }
+                    .onDisappear { page.contentDisappeared() }
                     .overlay(alignment: .top) {
                         if page.state.errorMessage != nil { StaleNotice() }
                     }

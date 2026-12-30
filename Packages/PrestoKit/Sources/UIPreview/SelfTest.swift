@@ -69,7 +69,7 @@ enum SelfTest {
         shot("album-seleccion")
         if isActive { shortcut("[") } else { click(x: 234, y: 26) }
         await pause(600)
-        check("\(isActive ? "⌘[" : "el botón de volver") vuelve a Inicio (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · retained")
+        check("\(isActive ? "⌘[" : "el botón de volver") vuelve a Inicio (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · live")
         shot("inicio-restaurado")
         check("Inicio conserva el scroll (\(pageOffset))", abs(pageOffset - 700) < 2)
         if isActive {
@@ -88,7 +88,7 @@ enum SelfTest {
             openSection(row: 1)
         }
         await pause(600)
-        check("pulsar Inicio en la barra lateral reinicia (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · cache")
+        check("pulsar Inicio en la barra lateral reinicia (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · live")
         check("y empieza arriba (\(pageOffset))", pageOffset < 1)
         isActive ? click(x: 80, y: 292) : openSection(row: 7)
         await pause(1200)
@@ -150,12 +150,12 @@ enum SelfTest {
         for _ in 0..<15 {
             for row in rows { await visit(row) }
         }
-        // El peor caso: la sección se dejó con el scroll movido.
+        // El peor caso: la sección a la que se vuelve se dejó con el scroll lejos del principio.
         for _ in 0..<8 {
             for row in rows {
-                scrollPage(to: 2400)
+                scrollPage(to: 9000)
                 await pause(250)
-                await visit(row == rows.last ? rows[0] : rows[rows.firstIndex(of: row)! + 1], label: " (la anterior, con scroll)")
+                await visit(row == rows.last ? rows[0] : rows[rows.firstIndex(of: row)! + 1], label: " (se dejó con scroll)")
             }
         }
         print("\nNavegación entre secciones (ms hasta estar pintada):")
@@ -230,7 +230,16 @@ enum SelfTest {
     /// El scroll vertical de la página: el más ancho de los que ocupan toda la altura.
     private static var pageScrollView: NSScrollView? {
         func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        return all(window.contentView!).filter { $0.frame.height > 700 }.max { $0.frame.width < $1.frame.width }
+        // Las páginas ocultas siguen creadas, con su scroll: cuenta solo la que se ve.
+        func opacity(_ view: NSView) -> Float {
+            var layer = view.layer, result: Float = 1
+            while let current = layer {
+                result *= current.opacity
+                layer = current.superlayer
+            }
+            return result
+        }
+        return all(window.contentView!).filter { $0.frame.height > 700 && opacity($0) > 0.5 }.max { $0.frame.width < $1.frame.width }
     }
 
     private static var pageOffset: CGFloat {

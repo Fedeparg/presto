@@ -248,18 +248,20 @@ struct TrackKeyboard: ViewModifier {
     let scrollTo: (Int) -> Void
 
     @Environment(RootModel.self) private var root
+    @Environment(\.isCurrentPage) private var isCurrentPage
     @FocusState private var isFocused: Bool
 
     func body(content: Content) -> some View {
         content
-            .focusable()
+            // Una página oculta no se queda con el teclado.
+            .focusable(isCurrentPage)
             .focused($isFocused)
             .focusEffectDisabled()
             .onKeyPress(.downArrow) { move(1) }
             .onKeyPress(.upArrow) { move(-1) }
             .onKeyPress(.return) {
                 let tracks = page.state.content?.tracks ?? []
-                guard let index = page.selectedTrack, tracks.indices.contains(index) else { return .ignored }
+                guard isCurrentPage, let index = page.selectedTrack, tracks.indices.contains(index) else { return .ignored }
                 root.play(tracks[index], in: page.route)
                 return .handled
             }
@@ -268,7 +270,7 @@ struct TrackKeyboard: ViewModifier {
 
     private func move(_ step: Int) -> KeyPress.Result {
         let count = page.state.content?.tracks.count ?? 0
-        guard count > 0 else { return .ignored }
+        guard isCurrentPage, count > 0 else { return .ignored }
         let next = page.selectedTrack.map { min(max($0 + step, 0), count - 1) } ?? 0
         page.selectedTrack = next
         scrollTo(next)
