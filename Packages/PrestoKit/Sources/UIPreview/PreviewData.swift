@@ -79,7 +79,7 @@ enum PreviewData {
         let index = Int(id) ?? 0
         let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), hasArtwork: false) }
         return .detail(
-            DetailHeader(title: title(index), subtitle: artist(index), caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados"),
+            DetailHeader(title: title(index), subtitle: artist(index), caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados", motion: MotionSource(kind: .album, id: id)),
             tracks: tracks,
             more: [shelf(40 + index % 7, title: "Más de \(artist(index))"), shelf(50 + index % 7, title: "También te puede gustar", seeAll: false)]
         )
@@ -88,7 +88,7 @@ enum PreviewData {
     static func playlistPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
         return .detail(
-            DetailHeader(title: "Lista \(id)", subtitle: "Apple Music", caption: "Actualizada el martes", artwork: artwork(index * 3 + 1), description: "Una selección inventada con canciones que no existen, en un orden pensado para comprobar que la descripción ocupa varias líneas y se corta cuando ya no cabe en la cabecera de la página.", footnote: "100 canciones, 6 horas 12 minutos"),
+            DetailHeader(title: "Lista \(id)", subtitle: "Apple Music", caption: "Actualizada el martes", artwork: artwork(index * 3 + 1), description: "Una selección inventada con canciones que no existen, en un orden pensado para comprobar que la descripción ocupa varias líneas y se corta cuando ya no cabe en la cabecera de la página.", footnote: "100 canciones, 6 horas 12 minutos", motion: MotionSource(kind: .playlist, id: id)),
             // La canción 5 está repetida: en una playlist es legal.
             tracks: (0..<100).map { track($0 == 8 ? 5 : $0 * 9) }, more: []
         )
@@ -126,7 +126,7 @@ enum PreviewData {
         let index = Int(id) ?? 0
         let (path, hex) = covers[(index * 7 + 3) % covers.count]
         let photo = ArtworkSpec(urlTemplate: "https://is1-ssl.mzstatic.com/image/thumb/\(path)/{w}x{h}sr.{f}", width: 3000, height: 3000, backgroundHex: hex)
-        return .artist(ArtistHeader(name: artist(index), artwork: photo), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
+        return .artist(ArtistHeader(name: artist(index), artwork: photo, motion: MotionSource(kind: .artist, id: id)), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
     }
 
     // MARK: Barra lateral

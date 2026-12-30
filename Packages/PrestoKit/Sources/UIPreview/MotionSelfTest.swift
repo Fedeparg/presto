@@ -1,0 +1,114 @@
+import Foundation
+import Metrics
+import PrestoUI
+
+/// Prueba de las carátulas animadas con un vídeo generado en local: que se mueven, que vuelven a
+/// empezar, que se sueltan cuando no se ven y lo que cuestan. Con `PRESTO_ANIMATED_ARTWORK=0`
+/// comprueba lo contrario: que no hay ninguna. `PRESTO_SELFTEST_ONLY=motion`.
+@MainActor
+enum MotionSelfTest {
+    private static var settings: MotionSettings { .shared }
+    private static var decoders: Set<pid_t> = []
+
+    static func run() async {
+        print("\nCarátulas animadas:")
+        settings.treatsAppAsActive = true
+        UIAutomation.isWindowVisible = true
+        defer { settings.treatsAppAsActive = false }
+        // Se genera antes, para no medirlo. Generarlo usa el codificador del sistema.
+        _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.id))
+        _ = await PreviewMotion.video(for: MotionSource(kind: .artist, id: PreviewMotion.id))
+        decoders = Set(MemoryProbe.pids(named: "VTDecoderXPCService"))
+
+        UIAutomation.open(.album(id: "93", library: false))
+        await SelfTest.pause(2500)
+        let before = MemoryProbe.footprintMB()
+        let idle = await cpu(seconds: 4)
+        SelfTest.check("un álbum sin vídeo no arranca nada", settings.activeVideo == nil)
+
+        UIAutomation.open(.album(id: PreviewMotion.id, library: false))
+        await wait(5000) { SelfTest.last("page.paint")?.detail.hasPrefix("album:\(PreviewMotion.id)") == true }
+        SelfTest.check("la página se pinta sin esperar al vídeo", settings.activeVideo == nil)
+        guard settings.isEnabled else {
+            await SelfTest.pause(3000)
+            SelfTest.check("apagadas, no hay vídeo", settings.activeVideo == nil)
+            return
+        }
+        await wait(5000) { (settings.activeVideo?.seconds ?? 0) > 0.1 }
+        SelfTest.check("el vídeo arranca", settings.activeVideo?.isPlaying == true)
+        await SelfTest.pause(700)
+        let first = settings.activeVideo?.seconds ?? 0
+        SelfTest.shot("motion-1")
+        await SelfTest.pause(500)
+        let second = settings.activeVideo?.seconds ?? 0
+        SelfTest.shot("motion-2")
+        SelfTest.check("avanza (\(text(first)) → \(text(second)) s)", second != first)
+        // Algo más de una vuelta: el tiempo tiene que haber retrocedido y seguir corriendo.
+        var last = second, wraps = 0
+        for _ in 0..<40 {
+            await SelfTest.pause(100)
+            let now = settings.activeVideo?.seconds ?? 0
+            if now < last { wraps += 1 }
+            last = now
+        }
+        SelfTest.check("vuelve a empezar sola (\(wraps) vez en 4 s; dura \(text(PreviewMotion.seconds)) s)", wraps >= 1 && settings.activeVideo?.isPlaying == true)
+        let playing = await cpu(seconds: 4)
+        print("  memoria: \(text(before)) MB sin vídeo, \(text(MemoryProbe.footprintMB())) MB con él, y \(text(decoderMB)) MB del decodificador")
+        print("  procesador: \(text(idle)) ms por segundo sin vídeo, \(text(playing)) con él")
+
+        SelfTest.scrollPage(to: 1200)
+        await SelfTest.pause(500)
+        SelfTest.check("al salir de pantalla se para", settings.activeVideo?.isPlaying != true)
+        await SelfTest.pause(2500)
+        SelfTest.check("y a los dos segundos se suelta", settings.activeVideo == nil)
+        print("  memoria tras soltarlo: \(text(MemoryProbe.footprintMB())) MB y \(text(decoderMB)) MB del decodificador")
+        SelfTest.scrollPage(to: 0)
+        await wait(4000) { settings.activeVideo?.isPlaying == true }
+        SelfTest.check("al volver arriba se mueve otra vez", settings.activeVideo?.isPlaying == true)
+
+        UIAutomation.isWindowVisible = false
+        await SelfTest.pause(500)
+        SelfTest.check("con la ventana oculta se para", settings.activeVideo?.isPlaying != true)
+        await SelfTest.pause(2500)
+        SelfTest.check("y se suelta", settings.activeVideo == nil)
+        UIAutomation.isWindowVisible = true
+        await wait(4000) { settings.activeVideo?.isPlaying == true }
+        SelfTest.check("al volver a verse se mueve", settings.activeVideo?.isPlaying == true)
+
+        UIAutomation.open(.artist(id: PreviewMotion.id, library: false))
+        await wait(5000) { settings.activeVideo?.size.width == 1024 }
+        SelfTest.check("la cabecera del artista sustituye a la del álbum", settings.activeVideo?.size.width == 1024)
+        await SelfTest.pause(3000)
+        SelfTest.shot("motion-artista")
+        print("  memoria con la del artista: \(text(MemoryProbe.footprintMB())) MB y \(text(decoderMB)) MB del decodificador")
+        UIAutomation.open(.album(id: "93", library: false))
+        await SelfTest.pause(1500)
+        SelfTest.check("en una página sin vídeo no queda ninguno", settings.activeVideo == nil)
+
+        UIAutomation.goBack()
+        await wait(5000) { settings.activeVideo?.isPlaying == true }
+        SelfTest.check("volver atrás la pone en marcha", settings.activeVideo?.isPlaying == true)
+        settings.relieveMemory()
+        await SelfTest.pause(1000)
+        SelfTest.check("un aviso de memoria la suelta y no vuelve", settings.activeVideo == nil)
+        let after = await cpu(seconds: 4)
+        print("  procesador tras soltarla: \(text(after)) ms por segundo")
+    }
+
+    /// Lo que ocupan los decodificadores que han aparecido durante la prueba.
+    private static var decoderMB: Double {
+        MemoryProbe.pids(named: "VTDecoderXPCService").filter { !decoders.contains($0) }.reduce(0) { $0 + MemoryProbe.footprintMB(pid: $1) }
+    }
+
+    private static func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) }
+
+    private static func cpu(seconds: Int) async -> Double {
+        let start = MemoryProbe.cpuMilliseconds()
+        await SelfTest.pause(seconds * 1000)
+        return (MemoryProbe.cpuMilliseconds() - start) / Double(seconds)
+    }
+
+    private static func wait(_ milliseconds: Int, until condition: () -> Bool) async {
+        for _ in 0..<(milliseconds / 20) where !condition() { await SelfTest.pause(20) }
+    }
+}

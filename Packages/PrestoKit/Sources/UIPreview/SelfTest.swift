@@ -5,7 +5,8 @@ import PrestoUI
 /// Prueba la interfaz de verdad con clics y teclas simulados dentro del propio proceso:
 /// no mueve el ratón del usuario ni necesita permisos. Imprime el resultado de cada paso
 /// y los tiempos medidos, y termina con código 1 si algo falla. Con
-/// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra.
+/// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra;
+/// con `motion`, las carátulas animadas.
 @MainActor
 enum SelfTest {
     private static var failures = 0
@@ -37,6 +38,10 @@ enum SelfTest {
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics" {
             await LyricsSelfTest.run()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "motion" {
+            await MotionSelfTest.run()
             finish()
         }
         // Se deja un momento a las carátulas antes de medir.
@@ -124,6 +129,7 @@ enum SelfTest {
         await PlayerSelfTest.run()
         await SearchSelfTest.run(source: source)
         await LyricsSelfTest.run()
+        await MotionSelfTest.run()
 
         // Navegar mucho no debe hacer crecer la memoria: si crece, alguna página no se libera.
         let before = MemoryProbe.footprintMB()
@@ -266,7 +272,7 @@ enum SelfTest {
         return scroll.contentView.bounds.minY + scroll.contentInsets.top
     }
 
-    private static func scrollPage(to offset: CGFloat) {
+    static func scrollPage(to offset: CGFloat) {
         guard let scroll = pageScrollView else { return }
         scroll.contentView.scroll(to: CGPoint(x: scroll.contentView.bounds.minX, y: offset - scroll.contentInsets.top))
         scroll.reflectScrolledClipView(scroll.contentView)

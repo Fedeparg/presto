@@ -69,6 +69,11 @@ final class PreviewSource: PageSource {
         }
     }
 
+    func motionVideo(for source: MotionSource) async -> URL? {
+        try? await Task.sleep(for: latency)
+        return await PreviewMotion.video(for: source)
+    }
+
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> {
         AsyncStream { continuation in
             continuation.yield(PreviewData.playlists)
