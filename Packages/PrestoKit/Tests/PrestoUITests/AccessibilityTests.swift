@@ -12,7 +12,11 @@ struct ReduceMotionTests {
 
     @Test func noticesOnlyFade() {
         #expect(Motion.noticeEdge(reduceMotion: true) == nil)
-        #expect(Motion.noticeEdge(reduceMotion: false) == .top)
+        #expect(Motion.noticeEdge(reduceMotion: false) == .top && Motion.noticeEdge(.bottom, reduceMotion: false) == .bottom)
+    }
+
+    @Test func whatChangesPlaceJumps() {
+        #expect(Motion.shift(reduceMotion: true) == nil && Motion.shift(reduceMotion: false) != nil)
     }
 }
 
@@ -43,6 +47,19 @@ struct MenuCommandTests {
     @Test func seekingGoesWhereTheArrowPoints() {
         #expect(SeekCommand.forward.seconds == 10 && SeekCommand.forward.key == .rightArrow && SeekCommand.forward.title == .seekForward)
         #expect(SeekCommand.backward.seconds == -10 && SeekCommand.backward.key == .leftArrow && SeekCommand.backward.title == .seekBackward)
+    }
+
+    /// Lo que hace la orden, no solo los segundos que dice.
+    @Test func seekingMovesThePlayer() {
+        let player = PlayerBarModel()
+        var target: Double?
+        player.actions.seek = { target = $0 }
+        player.nowPlaying = NowPlaying(id: "1", title: "A", artist: "B", isPlaying: false, position: 50, duration: 100)
+        SeekCommand.forward.perform(on: player)
+        #expect(target == 0.6)
+        player.nowPlaying = NowPlaying(id: "2", title: "A", artist: "B", isPlaying: false, position: 50, duration: 100)
+        SeekCommand.backward.perform(on: player)
+        #expect(target == 0.4)
     }
 
     @Test func volumeExtremes() {

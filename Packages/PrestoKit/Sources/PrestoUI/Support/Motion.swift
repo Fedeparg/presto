@@ -15,8 +15,11 @@ enum Motion {
     /// Desplazamiento que no ha hecho el usuario. Con «Reducir movimiento» se salta al sitio.
     static func scroll(reduceMotion: Bool) -> Animation? { reduceMotion ? nil : animation(.smooth) }
 
+    /// Algo que se mueve de sitio porque ha cambiado lo de alrededor. Con «Reducir movimiento» se salta.
+    static func shift(reduceMotion: Bool) -> Animation? { reduceMotion ? nil : replace }
+
     /// Por dónde entra un aviso. Con «Reducir movimiento», por ninguna parte.
-    nonisolated static func noticeEdge(reduceMotion: Bool) -> Edge? { reduceMotion ? nil : .top }
+    nonisolated static func noticeEdge(_ edge: Edge = .top, reduceMotion: Bool) -> Edge? { reduceMotion ? nil : edge }
 
     private static func animation(_ animation: Animation) -> Animation? {
         UIAutomation.disablesAnimations ? nil : animation
@@ -24,9 +27,9 @@ enum Motion {
 }
 
 extension AnyTransition {
-    /// Entra desde arriba. Con «Reducir movimiento», solo un fundido.
-    static func notice(reduceMotion: Bool) -> AnyTransition {
-        guard let edge = Motion.noticeEdge(reduceMotion: reduceMotion) else { return .opacity }
+    /// Entra desde un borde. Con «Reducir movimiento», solo un fundido.
+    static func notice(from edge: Edge = .top, reduceMotion: Bool) -> AnyTransition {
+        guard let edge = Motion.noticeEdge(edge, reduceMotion: reduceMotion) else { return .opacity }
         return .move(edge: edge).combined(with: .opacity)
     }
 }

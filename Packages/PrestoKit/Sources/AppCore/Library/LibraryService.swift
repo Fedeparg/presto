@@ -119,6 +119,12 @@ final class LibraryService {
         try await synchronizer.refreshPlaylist(id: id)
     }
 
+    /// Comprueba los cambios porque lo ha pedido el usuario: si no se puede, lanza el error.
+    func sync() async throws {
+        try await verifyAccount()
+        try await synchronizer.sync()
+    }
+
     /// Comprueba los cambios sin esperar a la próxima vuelta, por ejemplo tras añadir algo, para
     /// traer sus identificadores de verdad. Sin la sincronización en marcha, no hace nada.
     func syncSoon() {

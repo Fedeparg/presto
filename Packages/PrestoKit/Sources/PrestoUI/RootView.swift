@@ -67,6 +67,7 @@ public struct RootView: View {
         .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)
+        .background { TextSizeAlternateKey() }
         .background { WindowVisibilityReader { [root] in UIAutomation.windowVisibilityChanged($0, in: root) } onFullScreen: { [root] in root.isWindowFullScreen = $0 } }
         .onAppear {
             root.start()
@@ -118,12 +119,14 @@ private struct PlayerOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         // Ancho cero: no hay que apartarse de ningún panel.
         PlayerBarOverlay(player: player, root: root, width: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.leading, root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth)
-            .animation(Motion.replace, value: root.sidebarVisibility)
+            .animation(Motion.shift(reduceMotion: reduceMotion), value: root.sidebarVisibility)
     }
 }
 

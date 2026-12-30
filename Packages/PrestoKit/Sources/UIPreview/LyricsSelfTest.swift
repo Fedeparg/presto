@@ -45,6 +45,7 @@ enum LyricsSelfTest {
         await SelfTest.pause(600)
         SelfTest.check("el botón abre la letra", UIAutomation.isLyricsVisible && lines != nil)
         SelfTest.check("abrirla no vuelve a cargar la página", count("page.paint") == paints)
+        SelfTest.checkFewBodies("DetailPage", atMost: 4, "abrir la letra casi no repinta la página")
         report("abrir la letra (sin caché)")
         print("  abrir la letra sin caché (150 ms de «red» incluidos): \(format(times("lyrics.paint").last ?? -1)) ms")
         SelfTest.shot("letra")
@@ -230,6 +231,9 @@ enum LyricsSelfTest {
             print("  procesador \(name): \(format((cpuSeconds() - start) / 10 * 1000)) ms por segundo")
             if !isPlaying, BodyCount.isEnabled { SelfTest.check("en pausa no se repinta nada \(BodyCount.counts)", BodyCount.counts.isEmpty) }
         }
+        // Lo que oye alguien con VoiceOver en la línea de progreso: el tiempo, no un tanto por uno.
+        let spoken = SelfTest.accessibleElements().filter { $0.role == kAXSliderRole && $0.frame.minY > 600 }.map(\.value)
+        SelfTest.check("la línea de progreso dice por dónde va (\(spoken))", spoken.contains { $0.wholeMatch(of: /\d+:\d\d/) != nil })
         model.actions.togglePlayPause?()
         await SelfTest.pause(300)
 

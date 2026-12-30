@@ -16,6 +16,8 @@ struct PageLayout: Hashable, Sendable {
     private static let targetSide: CGFloat = 190
     private static let minimumSpacing: CGFloat = 18
     private static let step: CGFloat = 4
+    /// Dos tarjetas pequeñas. Con más, en la ventana mínima y el panel abierto se salían de la página.
+    private static let minimumWidth: CGFloat = 194
 
     /// Ancho de la página.
     let width: CGFloat
@@ -33,14 +35,14 @@ struct PageLayout: Hashable, Sendable {
     /// Con el texto ampliado hay menos tarjetas y más anchas, y las columnas de texto se juntan antes.
     init(width: CGFloat, textScale: CGFloat = 1) {
         self.width = width
-        let available = max(300, width - Self.margin - Self.peek)
+        let available = max(Self.minimumWidth, width - Self.margin - Self.peek)
         func cards(_ side: CGFloat) -> Int { max(2, Int(((available + 20) / (side + 20)).rounded())) }
         // Las grandes llevan el texto encima y ya les sobra sitio.
         let regularCount = cards(Self.targetSide)
         let count = cards(Self.targetSide * (1 + (textScale - 1) / 4))
         (cardSide, cardSpacing) = Self.fit(count: count, in: available)
         columns = count
-        let gridWidth = max(300, width - 2 * Self.margin)
+        let gridWidth = max(Self.minimumWidth, width - 2 * Self.margin)
         gridSpacing = ((gridWidth - CGFloat(count) * cardSide) / CGFloat(count - 1)).rounded(.down)
         (largeCardWidth, largeCardSpacing) = Self.fit(count: max(2, regularCount - 1), in: available)
         isWide = width >= 700 * textScale

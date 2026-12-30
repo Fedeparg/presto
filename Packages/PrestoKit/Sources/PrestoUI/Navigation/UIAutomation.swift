@@ -33,6 +33,17 @@ public enum UIAutomation {
     public static func goBack() { root?.goBack() }
     /// Como ⌘].
     public static func goForward() { root?.goForward() }
+    /// Como ⌘R.
+    public static func reload() { root?.reloadPage() }
+    /// La página que se ve está esperando a que la actualicen porque lo ha pedido el usuario.
+    public static var isReloading: Bool { root.map { $0.page(for: $0.navigation.current).isReloading } ?? false }
+    /// Lo que se ve es lo guardado porque no se ha podido actualizar.
+    public static var showsSavedContent: Bool {
+        root.map { root in
+            let state = root.page(for: root.navigation.current).state
+            return state.content != nil && state.errorMessage != nil
+        } ?? false
+    }
     /// Como ⌘F.
     public static func showSearch() { root?.showSearch() }
     /// Escribe en el buscador y, si se pide, abre los resultados.

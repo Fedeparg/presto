@@ -8,6 +8,8 @@ enum SeekCommand: CaseIterable {
     var key: KeyEquivalent { self == .forward ? .rightArrow : .leftArrow }
     /// Segundos que se mueve; negativos, hacia atrás.
     var seconds: TimeInterval { self == .forward ? 10 : -10 }
+
+    @MainActor func perform(on player: PlayerBarModel?) { player?.skip(by: seconds) }
 }
 
 /// Los extremos del volumen, con los atajos de Música.
@@ -41,7 +43,7 @@ struct PlaybackMenu: View {
         let now = player?.nowPlaying
         let isFixed = now == nil || now?.isLive == true
         ForEach(SeekCommand.allCases, id: \.self) { command in
-            Button(command.title.text) { player?.skip(by: command.seconds) }
+            Button(command.title.text) { command.perform(on: player) }
                 .keyboardShortcut(command.key, modifiers: [.command, .option])
                 .disabled(player?.canSkip != true)
         }

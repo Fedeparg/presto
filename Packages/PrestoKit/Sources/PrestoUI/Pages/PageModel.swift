@@ -11,6 +11,8 @@ final class PageModel {
     private(set) var state: PageState
     /// Cambia cada vez que cambia el contenido; más barato de comparar que el contenido.
     private(set) var contentVersion = 0
+    /// El usuario ha pedido actualizarla y aún no hay respuesta.
+    private(set) var isReloading = false
     /// Posición, en la lista, de la canción seleccionada.
     var selectedTrack: Int?
 
@@ -60,6 +62,7 @@ final class PageModel {
     func deactivate() {
         subscription?.cancel()
         subscription = nil
+        isReloading = false
         paint?.end("abandoned")
         paint = nil
         if state.content != nil { origin = .retained }
@@ -68,6 +71,7 @@ final class PageModel {
     /// Vuelve a pedirla, por reciente que sea lo que hay. Lo que se ve sigue ahí hasta que llegue lo nuevo.
     func reload() {
         state.errorMessage = nil
+        isReloading = true
         subscribe()
         source.reload(route)
     }
@@ -91,6 +95,7 @@ final class PageModel {
     }
 
     func apply(_ incoming: PageState) {
+        if !incoming.isRefreshing { isReloading = false }
         let merged = state.merged(with: incoming)
         guard merged != state else { return }
         let contentChanged = merged.content != state.content
@@ -162,6 +167,8 @@ extension PageContent {
     var tracks: [TrackRow] {
         switch self {
         case .tracks(_, let tracks), .detail(_, let tracks, _): tracks
+        // En los resultados de una búsqueda, las canciones van en lista.
+        case .shelves(_, let shelves): shelves.first { $0.id == SearchModel.songsShelfID }.map(SearchModel.tracks) ?? []
         default: []
         }
     }

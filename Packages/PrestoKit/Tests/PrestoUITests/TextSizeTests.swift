@@ -50,9 +50,32 @@ struct TextSizeTests {
         #expect(TextSizeCommand.increase.key == "+" && TextSizeCommand.decrease.key == "-" && TextSizeCommand.increase.modifiers == .command)
         // ⌘0 es la ventana principal.
         #expect(TextSizeCommand.actual.key == "0" && TextSizeCommand.actual.modifiers == [.command, .shift])
-        #expect(TextSizeKey.matches("=", .command) && TextSizeKey.matches("=", [.command, .capsLock]))
-        // En el teclado español, ⇧⌘0 también escribe «=».
-        #expect(!TextSizeKey.matches("=", [.command, .shift]) && !TextSizeKey.matches("=", []) && !TextSizeKey.matches("+", .command))
+        #expect(TextSizeAlternateKey.key == "=")
+    }
+
+    /// El tamaño guardado llega a las vistas de dentro.
+    @MainActor @Test func theChosenSizeReachesTheViews() async throws {
+        let name = "presto.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(150, forKey: TextSize.key)
+        let seen = Seen()
+        let host = NSHostingView(rootView: Probe(seen: seen).modifier(TextSizing(store: defaults)))
+        host.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        host.layoutSubtreeIfNeeded()
+        #expect(seen.scale == 1.5)
+    }
+
+    private final class Seen { var scale: CGFloat? }
+
+    private struct Probe: View {
+        let seen: Seen
+        @Environment(\.textScale) private var scale
+
+        var body: some View {
+            let _ = seen.scale = scale
+            Text(verbatim: "a").prestoFont(.body)
+        }
     }
 
     @Test func layoutMakesRoomForLargerText() {

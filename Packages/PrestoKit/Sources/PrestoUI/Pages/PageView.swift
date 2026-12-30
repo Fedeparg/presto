@@ -20,19 +20,13 @@ struct PageView: View {
 struct PageStateView: View {
     let page: PageModel
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         ZStack {
             if let content = page.state.content {
                 PageContentView(content: content, page: page)
                     .onAppear { page.contentAppeared() }
-                    .overlay(alignment: .top) {
-                        ZStack {
-                            if page.state.errorMessage != nil { StaleNotice().transition(.notice(reduceMotion: reduceMotion)) }
-                        }
-                        .animation(Motion.appear, value: page.state.errorMessage != nil)
-                    }
+                    // Abajo, encima de la cápsula: arriba taparía el título y la carátula.
+                    .overlay(alignment: .bottom) { PageNotice(page: page) }
                     // Entero desde el primer fotograma: lo que se funde es el esqueleto, por encima.
                     .transition(.identity)
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {
@@ -246,19 +240,71 @@ struct PageErrorView: View {
             // La letra va en el texto: a la de un botón del sistema no le llega la de fuera.
             Button(action: retry) { Text(verbatim: L10n.retry.text).prestoFont(.body) }
         }
+        .centeredAbovePlayer()
     }
 }
 
-/// Aviso discreto: la actualización ha fallado y se ve lo guardado.
-private struct StaleNotice: View {
+extension View {
+    /// Un aviso que ocupa la página: centrado en lo que deja libre la cápsula del reproductor y, si
+    /// con el texto ampliado no cabe, desplazable.
+    func centeredAbovePlayer() -> some View {
+        GeometryReader { proxy in
+            ScrollView(.vertical) {
+                frame(maxWidth: .infinity, minHeight: max(0, proxy.size.height - PageLayout.playerClearance))
+            }
+            .contentMargins(.bottom, PageLayout.playerClearance, for: .scrollContent)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+}
+
+/// Avisos discretos sobre lo que se ve: se está actualizando porque lo ha pedido el usuario, o no se
+/// ha podido y es lo guardado.
+private struct PageNotice: View {
+    let page: PageModel
+
+    /// Lo que tarda la recarga en merecer un aviso: casi todas acaban antes.
+    private static let patience = Duration.milliseconds(400)
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isSlow = false
+
     var body: some View {
-        Label { Text(verbatim: L10n.showingSaved.text) } icon: { Image(systemName: "wifi.exclamationmark") }
+        let isUpdating = page.isReloading && isSlow, isStale = page.state.errorMessage != nil
+        ZStack {
+            if isStale {
+                NoticeLabel(text: L10n.showingSaved.text) { Image(systemName: "wifi.exclamationmark") }
+                    .transition(.notice(from: .bottom, reduceMotion: reduceMotion))
+            } else if isUpdating {
+                NoticeLabel(text: L10n.updating.text) { ProgressView().controlSize(.small) }
+                    .transition(.notice(from: .bottom, reduceMotion: reduceMotion))
+            }
+        }
+        .animation(Motion.appear, value: isStale)
+        .animation(Motion.appear, value: isUpdating)
+        .padding(.bottom, PageLayout.playerClearance)
+        .task(id: page.isReloading) {
+            isSlow = false
+            guard page.isReloading else { return }
+            try? await Task.sleep(for: Self.patience)
+            isSlow = !Task.isCancelled
+        }
+    }
+}
+
+private struct NoticeLabel<Icon: View>: View {
+    let text: String
+    @ViewBuilder let icon: Icon
+
+    var body: some View {
+        Label { Text(verbatim: text) } icon: { icon }
             .prestoFont(.subheadline)
             .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.regularMaterial, in: .capsule)
-            .padding(.top, 4)
-            .onAppear { Announcer.post(L10n.showingSaved.text) }
+            .accessibilityElement(children: .combine)
+            .onAppear { Announcer.post(text) }
     }
 }

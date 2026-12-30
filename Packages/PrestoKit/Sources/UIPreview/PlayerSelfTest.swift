@@ -40,6 +40,7 @@ enum PlayerSelfTest {
         await scrubbingAcrossSongs()
         await songsEnd()
         await queue()
+        await panelFlips()
         await volume()
         await animations()
         await equalizer()
@@ -48,7 +49,6 @@ enum PlayerSelfTest {
         await hoverButtons()
         await timings()
         await idleCost()
-        await accessibility()
         UIAutomation.isWindowVisible = false
         UIAutomation.isAppActive = nil
     }
@@ -294,8 +294,15 @@ enum PlayerSelfTest {
     }
 
     /// Lo que recibe VoiceOver. La app se pregunta a sí misma por el mismo camino que usa él: ni hace
-    /// falta permiso ni se enciende. Va al final porque la app hace más trabajo mientras se la consulta.
-    private static func accessibility() async {
+    /// falta permiso ni se enciende. Va aparte y al final de todo: desde que alguien pide el árbol,
+    /// SwiftUI lo mantiene al día, y las medidas y los repintados de lo que venga después son otros.
+    static func accessibility() async {
+        UIAutomation.isWindowVisible = true
+        UIAutomation.isAppActive = true
+        defer {
+            UIAutomation.isWindowVisible = false
+            UIAutomation.isAppActive = nil
+        }
         if now?.isPlaying == true { model.actions.togglePlayPause?() }
         model.nowPlaying?.position = 60
         let app = AXUIElementCreateApplication(getpid())
@@ -339,6 +346,7 @@ enum PlayerSelfTest {
         SelfTest.check("el botón abre la cola", UIAutomation.isQueueVisible)
         reportBodies("abrir la cola")
         SelfTest.check("abrirla no vuelve a cargar la página", Metrics.recent.filter { $0.name == "page.paint" }.count == paints)
+        SelfTest.checkFewBodies("DetailPage", atMost: 4, "abrir la cola casi no repinta la página")
         await SelfTest.pause(1200)
         print("  memoria: \(format(memory)) MB antes de abrir la cola de 2.000, \(format(MemoryProbe.footprintMB())) MB con ella abierta")
         SelfTest.shot("cola")
@@ -676,7 +684,9 @@ enum PlayerSelfTest {
             print("  (el sistema no ha dado el menú contextual: sin probar)")
         }
         let controls = NSApp.mainMenu?.items.first { ["Controls", "Controles"].contains($0.title) }?.submenu
-        controls?.update()
+        // Es lo que hace el sistema antes de abrir un menú o de buscar en él un atajo: con `update()`,
+        // SwiftUI no pone al día sus órdenes y salen todas desactivadas.
+        if let controls { controls.delegate?.menuNeedsUpdate?(controls) }
         let items = controls?.items.filter { !$0.isSeparatorItem } ?? []
         print("  menú Controles: \(items.map { "\($0.title) [\($0.keyEquivalentModifierMask.contains(.command) ? "⌘" : "")\($0.keyEquivalent.unicodeScalars.map { String($0.value, radix: 16) }.joined())] \($0.isEnabled ? "activa" : "inactiva")" })")
         SelfTest.check("el menú Controles tiene sus doce órdenes, la última la de favorito", items.count == 12 && ["Favorite", "Favorito", "Remove from Favorites", "Quitar de favoritos"].contains(items.last?.title))
@@ -688,7 +698,9 @@ enum PlayerSelfTest {
         /// Elige la orden que tenga ese atajo, como si se pulsara.
         func choose(_ key: Int, _ modifiers: NSEvent.ModifierFlags) async -> [String] {
             let before = player.log.count
-            guard let controls, let index = controls.items.firstIndex(where: {
+            guard let controls else { return ["sin menú"] }
+            controls.delegate?.menuNeedsUpdate?(controls)
+            guard let index = controls.items.firstIndex(where: {
                 $0.keyEquivalent == String(UnicodeScalar(key)!) && $0.keyEquivalentModifierMask.intersection([.command, .option, .shift, .control]) == modifiers
             }) else { return ["sin orden"] }
             controls.performActionForItem(at: index)
@@ -709,7 +721,7 @@ enum PlayerSelfTest {
         model.volume = 0.6
 
         let sections = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.items.contains { $0.keyEquivalent == "3" && $0.keyEquivalentModifierMask.contains(.option) } }
-        sections?.update()
+        if let sections { sections.delegate?.menuNeedsUpdate?(sections) }
         for (key, modifiers, route) in [("3", NSEvent.ModifierFlags.option, Route.radio), ("4", .control, .librarySongs), ("1", .option, .home)] {
             if let sections, let index = sections.items.firstIndex(where: { $0.keyEquivalent == key && $0.keyEquivalentModifierMask.contains(modifiers) }) { sections.performActionForItem(at: index) }
             await SelfTest.pause(300)
@@ -804,6 +816,27 @@ enum PlayerSelfTest {
         let own = (element, attribute("AXRole") as? String ?? "", text ?? "")
         guard depth < 40, let children = attribute("AXChildren") as? [AXUIElement] else { return [own] }
         return [own] + children.flatMap { elements(in: $0, depth: depth + 1) }
+    }
+
+    /// Abrir y cerrar deprisa: el sistema avisa tarde de que ha cerrado la columna, y ese aviso no
+    /// puede cerrar la que se acaba de abrir.
+    static func panelFlips() async {
+        for interval in [60, 100] {
+            var results: [String] = []
+            for _ in 0..<6 {
+                for _ in 0..<11 {
+                    UIAutomation.toggleQueue()
+                    await SelfTest.pause(interval)
+                }
+                await SelfTest.pause(1300)
+                results.append("\(UIAutomation.isQueueVisible) \(Int(SelfTest.panelWidth))")
+                UIAutomation.toggleQueue()
+                await SelfTest.pause(1300)
+                results.append("\(UIAutomation.isQueueVisible) \(Int(SelfTest.panelWidth))")
+            }
+            let expected = (0..<12).map { $0.isMultiple(of: 2) ? "true 270" : "false 0" }
+            SelfTest.check("11 cambios seguidos de la cola cada \(interval) ms la dejan abierta, y otro la cierra \(results == expected ? "" : "\(results)")", results == expected)
+        }
     }
 
     private static func reportBodies(_ action: String) {

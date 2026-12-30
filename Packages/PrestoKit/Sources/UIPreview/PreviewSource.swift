@@ -11,6 +11,8 @@ final class PreviewSource: PageSource {
     static let shared = PreviewSource()
 
     private(set) var prefetched: [Route] = []
+    /// Páginas que se han vuelto a pedir con ⌘R.
+    private(set) var reloaded: [Route] = []
     private(set) var played: [String] = []
     private let player = PreviewPlayer.shared
     /// Biblioteca de mentira para los menús de edición.
@@ -59,6 +61,9 @@ final class PreviewSource: PageSource {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
+
+    /// Quien recarga se acaba de suscribir, y con eso ya se pide otra vez: aquí solo se apunta.
+    func reload(_ route: Route) { reloaded.append(route) }
 
     func prefetch(_ route: Route) {
         prefetched.append(route)
