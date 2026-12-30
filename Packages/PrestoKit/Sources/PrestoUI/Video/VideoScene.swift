@@ -166,6 +166,8 @@ private struct VideoFailure: View {
     let video: VideoPlayerModel
     let message: String
 
+    @Environment(\.openURL) private var openURL
+
     var body: some View {
         ContentUnavailableView {
             Label(L10n.videoFailed.text, systemImage: "music.note.tv")
@@ -173,7 +175,7 @@ private struct VideoFailure: View {
             Text(verbatim: message)
         } actions: {
             Button(L10n.retry.text) { video.actions.retry() }.keyboardShortcut(.defaultAction)
-            Button(L10n.openInMusic.text) { video.actions.openInMusic() }
+            Button(L10n.openInMusic.text) { video.openInMusic(with: openURL) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)

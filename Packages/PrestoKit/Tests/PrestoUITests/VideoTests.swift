@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import PrestoUI
 
@@ -75,6 +75,18 @@ struct VideoTests {
         model.changeVolume(steps: 1)
         #expect(model.volume == 1)
         #expect(orders.all == ["volume 1.0"])
+    }
+
+    @Test("«Abrir en Música» abre la dirección que da la app, si la hay")
+    func opensInMusic() {
+        let model = model()
+        var opened: [URL] = []
+        let open = OpenURLAction { opened.append($0); return .handled }
+        model.openInMusic(with: open)
+        #expect(opened.isEmpty)
+        model.actions.openInMusic = { URL(string: "music://music.apple.com/es/music-video/1") }
+        model.openInMusic(with: open)
+        #expect(opened.map(\.absoluteString) == ["music://music.apple.com/es/music-video/1"])
     }
 
     @Test("Cada vídeo pedido abre la ventana, aunque sea el mismo")

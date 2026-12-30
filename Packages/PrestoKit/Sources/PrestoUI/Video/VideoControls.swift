@@ -116,6 +116,7 @@ private struct VideoVolume: View {
 /// El menú «Controles» cuando la ventana activa es la del vídeo.
 struct VideoMenu: View {
     let video: VideoPlayerModel
+    @Environment(\.openURL) private var openURL
     @AppStorage(VideoScene.staysOnTopKey) private var staysOnTop = false
 
     var body: some View {
@@ -133,6 +134,6 @@ struct VideoMenu: View {
         Button(L10n.volumeDown.text) { video.changeVolume(steps: -1) }.keyboardShortcut(.downArrow, modifiers: .command)
         Divider()
         Toggle(L10n.videoStaysOnTop.text, isOn: $staysOnTop)
-        Button(L10n.openInMusic.text) { video.actions.openInMusic() }.disabled(video.item == nil)
+        Button(L10n.openInMusic.text) { video.openInMusic(with: openURL) }.disabled(video.item == nil)
     }
 }

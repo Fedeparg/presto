@@ -1,5 +1,5 @@
-import AppKit
 import Observation
+import SwiftUI
 
 /// Un videoclip que se puede abrir.
 public struct VideoItem: Hashable, Sendable, Identifiable {
@@ -35,7 +35,8 @@ public struct VideoActions {
     public var seek: @MainActor (Double) -> Void = { _ in }
     public var setVolume: @MainActor (Double) -> Void = { _ in }
     public var retry: @MainActor () -> Void = {}
-    public var openInMusic: @MainActor () -> Void = {}
+    /// Se va a abrir en la app Música: hay que pausarlo aquí. Devuelve adónde ir, y lo abre la ventana.
+    public var openInMusic: @MainActor () -> URL? = { nil }
     /// La ventana se ha cerrado: hay que soltar el motor de vídeo.
     public var close: @MainActor () -> Void = {}
 
@@ -144,6 +145,11 @@ public final class VideoPlayerModel {
     }
 
     func changeVolume(steps: Double) { setVolume(volume + steps * Self.volumeStep) }
+
+    /// - Parameter open: el `openURL` del entorno.
+    func openInMusic(with open: OpenURLAction) {
+        if let address = actions.openInMusic() { open(address) }
+    }
 
     private func show(_ phase: VideoPhase) {
         let now = Date.now

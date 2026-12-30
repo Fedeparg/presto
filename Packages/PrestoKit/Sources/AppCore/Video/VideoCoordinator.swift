@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Metrics
 import MusicAPI
 import Observation
@@ -23,7 +23,6 @@ public final class VideoCoordinator {
     private let state: StateStore?
     private let session: SessionProvider
     private let makeEngine: @MainActor () -> any VideoPlaying
-    private let openURL: @MainActor (URL) -> Void
 
     private var engine: (any VideoPlaying)?
     private var loading: Task<Void, Never>?
@@ -40,22 +39,20 @@ public final class VideoCoordinator {
 
     init(
         player: PlayerCoordinator, access: APIAccess, state: StateStore? = nil, session: @escaping SessionProvider,
-        makeEngine: @escaping @MainActor () -> any VideoPlaying = { VideoEngine() },
-        openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+        makeEngine: @escaping @MainActor () -> any VideoPlaying = { VideoEngine() }
     ) {
         self.player = player
         resolver = VideoResolver(access: access)
         self.state = state
         self.session = session
         self.makeEngine = makeEngine
-        self.openURL = openURL
         var actions = VideoActions()
         actions.play = { [weak self] in self?.play() }
         actions.pause = { [weak self] in self?.pause() }
         actions.seek = { [weak self] in self?.engine?.seek(to: $0) }
         actions.setVolume = { [weak self] in self?.setVolume($0) }
         actions.retry = { [weak self] in if let self, let item = self.video.item { self.start(item) } }
-        actions.openInMusic = { [weak self] in self?.openInMusic() }
+        actions.openInMusic = { [weak self] in self?.addressInMusic() }
         actions.close = { [weak self] in self?.close() }
         video.actions = actions
     }
@@ -203,11 +200,11 @@ public final class VideoCoordinator {
         }
     }
 
-    private func openInMusic() {
+    private func addressInMusic() -> URL? {
         if wantsPlayback { video.togglePlayPause() }
         let storefront = resolver.access.context?.storefront
         let address = if let storefront, let catalogID { "music://music.apple.com/\(storefront)/music-video/\(catalogID)" } else { "music://" }
-        if let url = URL(string: address) { openURL(url) }
+        return URL(string: address)
     }
 
     /// La ventana se ha cerrado, o se tiene que cerrar porque la cuenta es otra: fuera la vista web y sus

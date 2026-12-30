@@ -110,7 +110,6 @@ struct VideoCoordinatorEngineTests {
 struct VideoCoordinatorTests {
     private final class Box {
         var engines: [FakeVideo] = []
-        var urls: [URL] = []
         var refreshes: [Bool] = []
         var sessionError: (any Error)?
     }
@@ -144,8 +143,7 @@ struct VideoCoordinatorTests {
             makeEngine: {
                 box.engines.append(FakeVideo())
                 return box.engines.last!
-            },
-            openURL: { box.urls.append($0) }
+            }
         )
     }
 
@@ -382,8 +380,7 @@ struct VideoCoordinatorTests {
     func openInMusic() async {
         let engine = await open(VideoItem(id: "i.1", title: "Vídeo"))
         engine.say(.playing)
-        model.actions.openInMusic()
-        #expect(box.urls.map(\.absoluteString) == ["music://music.apple.com/es/music-video/100"])
+        #expect(model.actions.openInMusic()?.absoluteString == "music://music.apple.com/es/music-video/100")
         #expect(model.phase == .paused)
     }
 
