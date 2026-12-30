@@ -41,6 +41,7 @@ private struct VideoOpener: ViewModifier {
 struct VideoWindow: View {
     let video: VideoPlayerModel
 
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
     @State private var areControlsVisible = true
@@ -75,6 +76,7 @@ struct VideoWindow: View {
         .onContinuousHover { if case .active = $0 { noteActivity() } }
         .task(id: Countdown(activity: activity, canHide: canHide)) { await hideLater() }
         .focusedSceneValue(video)
+        .onChange(of: video.item == nil) { _, isEmpty in if isEmpty { dismissWindow(id: VideoScene.windowID) } }
         .onDisappear { video.actions.close() }
     }
 

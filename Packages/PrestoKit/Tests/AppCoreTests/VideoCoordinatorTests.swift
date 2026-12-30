@@ -265,6 +265,52 @@ struct VideoCoordinatorTests {
         #expect(player.bar.nowPlaying == nil && model.phase == .loading && model.item?.id == "43")
     }
 
+    @Test("Al cerrar la sesión o cambiar de cuenta no queda nada de la anterior: ni música, ni cola, ni vídeo", arguments: [LibraryService.AccountChange.closed, .another])
+    func forgettingTheAccount(change: LibraryService.AccountChange) async throws {
+        let access = makeAccess(server, store: store), library = makeLibrary(store, access: access)
+        let source = LivePageSource(access: access, cache: store.responses, library: library)
+        source.player = player
+        source.videos = videos
+        for id in ["77", "78"] { player.play(TrackRow(id: id, title: "Canción", artist: "Alguien", durationMs: 180_000), in: nil, routeName: "test") }
+        player.enqueue(song, in: nil, next: true)
+        await wait("suena la canción") { player.engineStatus == .playing }
+        player.bar.actions.next?()
+        #expect(!player.bar.queue.history.isEmpty)
+        let engine = await open()
+        engine.say(.playing, at: 10)
+        #expect(videos.isOpen)
+        await library.didForgetAccount?(change)
+        #expect(!videos.isOpen && engine.log.last == "close" && model.item == nil)
+        #expect(player.engineStatus == .stopped && player.bar.nowPlaying == nil)
+        #expect(player.bar.queue.upcoming.isEmpty && player.bar.queue.history.isEmpty && player.bar.queue.sourceTitle == nil)
+    }
+
+    @Test("Ni empieza a sonar después la tarjeta que se estaba cargando")
+    func forgettingTheAccountDropsThePendingCard() async {
+        let music = FakeAppleMusic(), access = makeAccess(music.server, store: store), library = makeLibrary(store, access: access)
+        let source = LivePageSource(access: access, cache: store.responses, library: library), album = Route.album(id: "l.1", library: true)
+        source.player = player
+        source.play(MediaCard(id: "c", title: "Lenta", route: album))
+        await library.didForgetAccount?(.closed)
+        #expect(player.bar.nowPlaying == nil)
+        await albumArrives(source, album)
+        #expect(player.bar.nowPlaying == nil)
+    }
+
+    /// Al arrancar es lo normal en una cuenta sin emisora; con la app abierta, puede ser solo un token renovado:
+    /// el que se pide al caducar el del propio vídeo.
+    @Test("Si no se sabe si la cuenta es otra, no se corta nada", arguments: [true, false])
+    func unknownAccount(isNewToken: Bool) async {
+        let access = makeAccess(server, store: store), library = makeLibrary(store, access: access)
+        let source = LivePageSource(access: access, cache: store.responses, library: library)
+        source.player = player
+        source.videos = videos
+        player.play(song, in: nil, routeName: "test")
+        _ = await open()
+        await library.didForgetAccount?(.unknown(isNewToken: isNewToken))
+        #expect(videos.isOpen && player.bar.nowPlaying != nil)
+    }
+
     @Test("Pausar un vídeo que aún se carga lo deja parado cuando empieza")
     func pausedWhileLoading() async {
         let engine = await open()

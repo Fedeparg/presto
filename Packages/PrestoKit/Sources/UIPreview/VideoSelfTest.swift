@@ -63,6 +63,14 @@ enum VideoSelfTest {
         await SelfTest.pause(800)
         SelfTest.check("cerrar la ventana suelta el vídeo", video.orders.last == "close" && video.model.surface == nil && !window.isVisible)
 
+        // Sin vídeo no hay ventana: es lo que pasa al cerrar la sesión.
+        source.play(cards[1])
+        await SelfTest.pause(1000)
+        let orphan = VideoSelfTest.window
+        video.model.actions.close()
+        await SelfTest.pause(800)
+        SelfTest.check("al quedarse sin vídeo, la ventana se cierra sola", orphan != nil && orphan?.isVisible == false)
+
         // Se puede volver a abrir.
         source.play(cards[1])
         await SelfTest.pause(1000)

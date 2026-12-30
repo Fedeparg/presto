@@ -210,8 +210,9 @@ public final class VideoCoordinator {
         if let url = URL(string: address) { openURL(url) }
     }
 
-    /// La ventana se ha cerrado: fuera la vista web y sus procesos. La música no se reanuda sola.
-    private func close() {
+    /// La ventana se ha cerrado, o se tiene que cerrar porque la cuenta es otra: fuera la vista web y sus
+    /// procesos. La música no se reanuda sola.
+    func close() {
         loading?.cancel()
         loading = nil
         musicWatch?.cancel()

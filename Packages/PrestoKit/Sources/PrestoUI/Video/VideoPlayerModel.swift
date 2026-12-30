@@ -79,7 +79,7 @@ public final class VideoPlayerModel {
         presentation += 1
     }
 
-    /// La ventana ya no está.
+    /// Ya no hay vídeo. Si la ventana sigue abierta, se cierra.
     public func dismiss() {
         surface = nil
         item = nil

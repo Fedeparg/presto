@@ -431,7 +431,13 @@ public final class LivePageSource: PageSource {
     /// Lo montado en memoria se suelta antes de esperar a la red.
     private func didForgetAccount(_ change: LibraryService.AccountChange) async {
         wasClosed = change == .closed
-        player?.cardTask?.cancel()
+        switch change {
+        case .closed, .another:
+            player?.forgetAccount()
+            videos?.close()
+        // Puede ser la de siempre con el token renovado, por ejemplo al caducar el del vídeo que se está viendo.
+        case .unknown: player?.cancelLoading()
+        }
         sidebar.reset(change)
         // Después de vaciar la biblioteca: antes volvería a leer de ella las estrellas de la anterior.
         favoriteFeed.reset()

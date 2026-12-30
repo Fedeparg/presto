@@ -170,6 +170,17 @@ public final class PlayerCoordinator {
         if let engine { sync(with: engine, afterOrder: true) }
     }
 
+    /// La cuenta ya no es la que era: deja de sonar y no queda nada de ella, tampoco en el historial.
+    func forgetAccount() {
+        cancelLoading()
+        (sourceTitle, sourceMark, explicit, hovered) = (nil, nil, [], nil)
+        guard engine != nil else { return }
+        run { engine in
+            engine.stop()
+            engine.clearHistory()
+        }
+    }
+
     private func start(title: String?, rows: [TrackRow], from card: MediaCard? = nil, _ order: (PlayerEngine) -> Void) {
         isShowingCard = false
         sourceTitle = title
