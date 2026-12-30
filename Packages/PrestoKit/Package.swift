@@ -26,11 +26,14 @@ let package = Package(
         .target(name: "AppCore", dependencies: ["Metrics", "MusicAPI", "Store", "Engine", "PrestoUI"]),
         // Interfaz con datos de mentira, para desarrollarla sin red ni cuenta.
         .executableTarget(name: "UIPreview", dependencies: ["PrestoUI"]),
+        // Pruebas del reproductor contra el Apple Music real. Mide y escribe un registro.
+        .executableTarget(name: "EngineProbe", dependencies: ["Engine", "Metrics"]),
 
         .testTarget(name: "MetricsTests", dependencies: ["Metrics"]),
         .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StoreTests", dependencies: ["Store"]),
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI"]),
+        .testTarget(name: "EngineTests", dependencies: ["Engine"]),
     ],
     swiftLanguageModes: [.v6]
 )
