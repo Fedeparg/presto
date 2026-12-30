@@ -16,6 +16,8 @@ final class MotionPlayer {
     private(set) var player: AVPlayer?
     /// Ya hay un fotograma en pantalla: puede tapar la carátula fija.
     private(set) var isShowing = false
+    /// Cambia cuando le toca un sitio que estaba esperando: hay que volver a arrancarlo.
+    private(set) var turn = 0
     /// La capa ha pintado algo, aunque ahora esté fundiéndose.
     @ObservationIgnored private var hasFrame = false
 
@@ -24,18 +26,24 @@ final class MotionPlayer {
     @ObservationIgnored private var generation = 0
     /// Cambia con cada fundido: al acabar uno que se interrumpió no hay que soltar nada.
     @ObservationIgnored private var fades = 0
+    @ObservationIgnored private var isFading = false
+    /// Al acabar el fundido de salida se queda parado, en vez de soltarse.
+    @ObservationIgnored private var keepsAfterFade = false
     /// Cambia con cada cambio de velocidad: el que estuviera a medias lo deja.
     @ObservationIgnored private var ramps = 0
     /// Se ha parado porque no se miraba: al volver, sigue por donde iba y arranca poco a poco.
     @ObservationIgnored private var isResting = false
     /// Por dónde iba al soltarlo mientras descansaba.
     @ObservationIgnored private var resumePosition: CMTime?
+    /// Fotogramas por segundo del vídeo.
+    @ObservationIgnored private var frameRate = MotionRamp.assumedFrameRate
     @ObservationIgnored private weak var settings: MotionSettings?
     @ObservationIgnored private var isWaiting = false
     @ObservationIgnored private var interval: Metrics.Interval?
 
     /// Si en este tiempo no ha dado ni un fotograma (sin red, vídeo retirado), se suelta.
     private let patience: Duration
+    static let ramp = MotionRamp()
     /// Si el vídeo admite velocidades intermedias. Los de Apple, sí (comprobado con uno de álbum,
     /// uno de artista y uno de playlist); si alguno no, se funde con la carátula fija.
     private let canChangeSpeed: @MainActor (AVPlayerItem) -> Bool
@@ -56,7 +64,7 @@ final class MotionPlayer {
                 fadeIn()
                 speedUp()
             } else {
-                player?.play()
+                if resumePosition == nil { player?.play() }
                 // La espera anterior se canceló al interrumpirlo: hay que volver a contar.
                 await giveUpIfBlank()
             }
@@ -66,10 +74,10 @@ final class MotionPlayer {
         let current = generation
         beginWaiting()
         interval = Metrics.begin("motion.start")
-        guard let list = await source(), current == generation, !Task.isCancelled else { return stopWaiting("sin vídeo", ifStill: current) }
-        guard settings.claim(self) else { return stopWaiting("no hay sitio", ifStill: current) }
+        guard let list = await source(), current == generation, !Task.isCancelled else { return abandon("sin vídeo", ifStill: current) }
         self.settings = settings
-        guard let item = await Self.item(for: list, target: target) else { return abandon("ninguna variante sirve", ifStill: current) }
+        guard settings.claim(self) else { return stopWaiting("no hay sitio", ifStill: current) }
+        guard let (item, frameRate) = await Self.item(for: list, target: target) else { return abandon("ninguna variante sirve", ifStill: current) }
         guard current == generation, !Task.isCancelled else { return abandon("cancelado", ifStill: current) }
 
         let player = AVPlayer(playerItem: item)
@@ -82,6 +90,7 @@ final class MotionPlayer {
             player?.seek(to: .zero)
         }
         self.player = player
+        self.frameRate = frameRate
         if let resumePosition {
             // Aparece quieto donde estaba; se pone en marcha cuando ya se ve.
             let tolerance = CMTime(value: 1, timescale: 10)
@@ -92,8 +101,12 @@ final class MotionPlayer {
         await giveUpIfBlank()
     }
 
-    /// El vídeo con la resolución que toca. `nil` si es una lista en la que ninguna sirve.
-    static func item(for list: URL, target: CGSize) async -> AVPlayerItem? {
+    /// Ya tiene sitio de los ocho.
+    func gotPlace() { turn += 1 }
+
+    /// El vídeo con la resolución que toca y sus fotogramas por segundo. `nil` si es una lista en la
+    /// que ninguna sirve.
+    static func item(for list: URL, target: CGSize) async -> (AVPlayerItem, frameRate: Double)? {
         // Con «Modo de datos reducidos» no se descarga un adorno.
         let options: [String: Any] = [AVURLAssetAllowsConstrainedNetworkAccessKey: false]
         let asset = AVURLAsset(url: list, options: options)
@@ -103,14 +116,15 @@ final class MotionPlayer {
         guard choice != nil || list.pathExtension.lowercased() != "m3u8" else { return nil }
         let item = AVPlayerItem(asset: choice.map { AVURLAsset(url: $0.url, options: options) } ?? asset)
         item.preferredForwardBufferDuration = 2
-        return item
+        return (item, choice?.frameRate ?? MotionRamp.assumedFrameRate)
     }
 
     /// La capa ya tiene un fotograma que enseñar.
     func becameReady() {
         guard let player, !hasFrame else { return }
         hasFrame = true
-        fadeIn()
+        // Con fundidos, parado es con la carátula fija.
+        if !isResting || brakeStyle != .fade { fadeIn() }
         if resumePosition != nil {
             resumePosition = nil
             if !isResting { speedUp() }
@@ -126,50 +140,61 @@ final class MotionPlayer {
 
     // MARK: Velocidad
 
-    /// Lo que tarda en frenar del todo, o en alcanzar la velocidad normal.
-    static let rampDuration = 1.0
-    static let rampSteps = 20
-
-    /// Velocidad en cada paso, con las curvas del sistema: al frenar pierde primero casi toda, y al
-    /// arrancar la gana al final.
-    static func ramp(from: Double, to: Double) -> [Double] {
-        let curve: UnitCurve = to < from ? .easeOut : .easeIn
-        return (1..<rampSteps).map { from + (to - from) * curve.value(at: Double($0) / Double(rampSteps)) } + [to]
+    /// Deja sin efecto el cambio de velocidad que hubiera, aunque aún no haya empezado.
+    @discardableResult
+    private func newRamp() -> Int {
+        ramps += 1
+        return ramps
     }
 
-    /// `false` si por el camino ha empezado otro cambio de velocidad.
+    /// `false` si por el camino, o antes de empezar, se ha pedido otro cambio de velocidad.
     @discardableResult
-    private func changeSpeed(to target: Double) async -> Bool {
-        guard let player else { return false }
-        ramps += 1
-        let current = ramps
-        for speed in Self.ramp(from: Double(player.rate), to: target) {
-            player.rate = Float(speed)
+    private func follow(_ steps: [MotionRamp.Step], upTo speed: Double, ramp current: Int) async -> Bool {
+        guard let player, current == ramps else { return false }
+        let clock = ContinuousClock()
+        var next = clock.now
+        for step in steps {
+            player.rate = Float(step.speed)
+            next += .seconds(step.seconds)
             // Sin `try`: si se cancela la tarea, quien la sustituye decide qué hacer.
-            try? await Task.sleep(for: .seconds(Self.rampDuration / Double(Self.rampSteps)))
+            try? await clock.sleep(until: next, tolerance: .milliseconds(2))
             guard current == ramps, !Task.isCancelled else { return false }
         }
+        player.rate = Float(speed)
         return true
+    }
+
+    /// Cómo se para este vídeo: si no admite otras velocidades, con un fundido.
+    private var brakeStyle: MotionBrake {
+        let style = settings?.brake ?? .rate
+        guard style == .rate, let item = player?.currentItem else { return style }
+        return canChangeSpeed(item) ? .rate : .fade
     }
 
     private func speedUp() {
         guard let player, player.rate < 1 else { return }
-        guard let item = player.currentItem, canChangeSpeed(item) else { return player.play() }
-        Task { await changeSpeed(to: 1) }
+        guard brakeStyle == .rate else { return player.play() }
+        // El número se pide ya: si antes de que empiece la tarea se frena o se para, no acelera.
+        let ramp = newRamp(), steps = Self.ramp.starting(from: Double(player.rate), frameRate: frameRate)
+        Task { await follow(steps, upTo: 1, ramp: ramp) }
     }
 
-    /// Frena en un segundo y, si después de `delay` sigue sin hacer falta, se funde con la carátula
-    /// fija y se suelta. Termina antes si se cancela la tarea.
+    /// Lo para como diga `MotionSettings.brake` y, si después de `delay` sigue sin hacer falta, se
+    /// funde con la carátula fija y se suelta. Termina antes si se cancela la tarea.
     func brake(releaseAfter delay: Duration) async {
-        guard let player, let item = player.currentItem else { return cancelLoading() }
+        guard let player else { return cancelLoading() }
         isResting = true
+        let ramp = newRamp()
         if !hasFrame {
-            ramps += 1
             player.pause()
-        } else if !canChangeSpeed(item) {
-            return fadeOut()
-        } else if player.rate > 0 {
-            guard await changeSpeed(to: 0) else { return }
+        } else {
+            switch brakeStyle {
+            case .rate:
+                let steps = Self.ramp.braking(from: Double(player.rate), position: player.currentTime().seconds, frameRate: frameRate)
+                guard await follow(steps, upTo: 0, ramp: ramp) else { return }
+            case .fade: fadeOut(keeping: true)
+            case .cut: player.pause()
+            }
         }
         try? await Task.sleep(for: delay)
         if !Task.isCancelled { fadeOut() }
@@ -178,7 +203,7 @@ final class MotionPlayer {
     /// No se ve: se para sin más y, si después de `delay` sigue igual, se suelta.
     func pause(releaseAfter delay: Duration) async {
         guard let player else { return cancelLoading() }
-        ramps += 1
+        newRamp()
         isResting = true
         player.pause()
         try? await Task.sleep(for: delay)
@@ -190,22 +215,30 @@ final class MotionPlayer {
     private func fadeIn() {
         guard !isShowing else { return }
         fades += 1
+        isFading = false
         withAnimation(.smooth) { isShowing = true }
     }
 
-    /// Se funde con la carátula fija y, cuando el sistema avisa de que ha terminado, se suelta.
-    /// Se puede interrumpir: `start` lo recupera donde estaba.
-    func fadeOut() {
+    /// Se funde con la carátula fija y, cuando el sistema avisa de que ha terminado, se suelta; con
+    /// `keeping`, solo se para. Se puede interrumpir: `start` lo recupera donde estaba.
+    func fadeOut(keeping: Bool = false) {
         guard isShowing else {
             // Si ya se está yendo, lo suelta el fundido en marcha.
-            if !hasFrame { release() }
+            if !keeping {
+                keepsAfterFade = false
+                if !hasFrame || !isFading { release() }
+            }
             return
         }
         fades += 1
+        isFading = true
+        keepsAfterFade = keeping
         let current = fades
         withAnimation(.smooth) { isShowing = false } completion: { [weak self] in
             guard let self, fades == current else { return }
-            release()
+            isFading = false
+            // Se para cuando ya no se ve: la parada tampoco.
+            if keepsAfterFade { player?.pause() } else { release() }
         }
     }
 
@@ -215,18 +248,20 @@ final class MotionPlayer {
     func release() {
         generation += 1
         fades += 1
-        ramps += 1
+        newRamp()
         stopWaiting("soltado")
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         settings?.leave(self)
         guard let player else { return }
-        resumePosition = isResting && hasFrame ? player.currentTime() : nil
+        // Sin fotograma sigue valiendo el punto de la vez anterior: aún no se había retomado.
+        if hasFrame { resumePosition = isResting ? player.currentTime() : nil }
         isResting = false
         player.pause()
         player.replaceCurrentItem(with: nil)
         self.player = nil
         isShowing = false
+        isFading = false
         hasFrame = false
     }
 
@@ -236,9 +271,11 @@ final class MotionPlayer {
         resumePosition = nil
     }
 
-    /// Todavía no hay reproductor: lo que se estuviera buscando ya no interesa.
-    private func cancelLoading() { if isWaiting { release() } }
+    /// Todavía no hay reproductor: ni lo que se estuviera buscando ni el puesto en la cola interesan ya.
+    private func cancelLoading() { release() }
 
+    /// Este arranque no llega a nada. Devuelve el sitio aunque lo pidiera otro anterior, al que
+    /// interrumpió este: solo puede devolverlo el último.
     private func abandon(_ detail: String, ifStill current: Int) {
         guard current == generation else { return }
         settings?.leave(self)

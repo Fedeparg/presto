@@ -20,7 +20,7 @@ enum DisplayMapper {
             return MediaCard(id: album.id, title: album.name, subtitle: album.artistName.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.contentRating == .explicit, route: .album(id: album.id, library: album.type.isLibrary))
         case .playlist(let playlist):
             guard !playlist.isReference else { return nil }
-            return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary))
+            return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary), motion: MotionSource(mix: playlist.type.isLibrary ? playlist.playParams?.globalId : playlist.id))
         case .station(let station):
             guard !station.isReference else { return nil }
             return MediaCard(id: station.id, title: station.name, subtitle: subtitle(of: station), artwork: artwork(station.artwork), isExplicit: station.contentRating == .explicit, route: .station(id: station.id), playable: .station(id: station.id, isLive: station.playback == .live))

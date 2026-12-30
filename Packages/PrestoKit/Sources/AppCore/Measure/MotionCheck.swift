@@ -7,19 +7,22 @@ import PrestoUI
 /// página, la mira medio minuto, deja las cifras y dos capturas separadas un segundo, y sale.
 ///
 /// Para saber lo que cuesta hay que compararla con la misma medición y `PRESTO_ANIMATED_ARTWORK=0`.
-/// Solo hace peticiones de lectura y no reproduce música. Para medirla con una canción sonando,
-/// `PRESTO_MOTION_WAIT=60` espera esos segundos antes de empezar, para ponerla a mano.
+/// Solo hace peticiones de lectura. Para medirla con música, `PRESTO_MOTION_PLAY=1` reproduce mientras
+/// mide la canción más reciente del historial (con el Mac silenciado: ver `Scripts/playback-check.sh`),
+/// y `PRESTO_MOTION_WAIT=60` espera esos segundos antes de empezar, para poner otra a mano.
+///
+/// Con `PRESTO_MOTION_SWITCH=1` hace otra cosa: ver `MotionSwitchCheck`.
 @MainActor
 enum MotionCheck {
     struct Report: Codable {
         struct Sample: Codable {
             var at: Double
             var appMB: Double
-            /// Decodificadores de vídeo que han aparecido desde que empezó la medición.
+            /// Los decodificadores de vídeo que el sistema ha abierto para esta app.
             var decoderMB: Double
             /// Proceso del sistema que reproduce la música. Cero si no ha sonado nada.
             var audioMB: Double
-            /// Lo que se compara con el tope de 150 MB.
+            /// Todo junto. El audio varía por su cuenta: para saber lo que cuestan los vídeos, sin él.
             var totalMB: Double
             /// Tiempo de procesador por segundo desde la muestra anterior, de la app y del decodificador.
             var appCPU: Double
@@ -32,28 +35,32 @@ enum MotionCheck {
         var isEnabled = false
         var kind = ""
         var samples: [Sample] = []
+        /// Unos segundos después de irse a una página sin vídeos.
+        var left: Sample?
         /// Tras soltar el vídeo como si el sistema hubiera avisado de poca memoria.
         var released: Sample?
         var screenLocked = false
+        var isPlayingMusic = false
     }
 
     static func run(output: URL) async -> Never {
+        if ProcessInfo.processInfo.environment["PRESTO_MOTION_SWITCH"] == "1" { await MotionSwitchCheck.run(output: output) }
         // Como si la app estuviera delante: puede que alguien esté usando el Mac.
         MotionSettings.shared.treatsAppAsActive = true
         if let wait = ProcessInfo.processInfo.environment["PRESTO_MOTION_WAIT"].flatMap(Double.init) {
             try? await Task.sleep(for: .seconds(wait))
         }
-        let known = Set(MemoryProbe.pids(named: "VTDecoderXPCService"))
         var report = Report()
         report.isEnabled = MotionSettings.shared.isEnabled
         report.screenLocked = PrestoAppDelegate.isScreenLocked
         report.kind = UIAutomation.currentRoute?.name.split(separator: ":").first.map(String.init) ?? ""
+        if ProcessInfo.processInfo.environment["PRESTO_MOTION_PLAY"] == "1" { report.isPlayingMusic = await play() }
         let start = ContinuousClock.now
         var previous: (at: Double, app: Double, decoder: Double) = (0, MemoryProbe.cpuMilliseconds(), 0)
 
         func sample() -> Report.Sample {
             let at = start.duration(to: .now) / .seconds(1)
-            let decoders = MemoryProbe.pids(named: "VTDecoderXPCService").filter { !known.contains($0) }
+            let decoders = MemoryProbe.pids(named: "VTDecoderXPCService").filter(isOurs)
             let app = MemoryProbe.cpuMilliseconds(), decoder = decoders.reduce(0) { $0 + MemoryProbe.cpuMilliseconds(pid: $1) }
             defer { previous = (at, app, decoder) }
             let memory = MemoryProbe.read()
@@ -78,6 +85,9 @@ enum MotionCheck {
                 if number == 1 { try? await Task.sleep(for: .seconds(1)) }
             }
         }
+        UIAutomation.select(section: .search)
+        try? await Task.sleep(for: .seconds(8))
+        report.left = sample()
         MotionSettings.shared.relieveMemory()
         try? await Task.sleep(for: .seconds(4))
         report.released = sample()
@@ -87,5 +97,23 @@ enum MotionCheck {
         try? encoder.encode(report).write(to: output)
         try? AppEnvironment.shared.store.flushBlocking()
         exit(0)
+    }
+
+    /// Si el sistema tiene ese proceso por parte de esta app, como lo agrupa Monitor de Actividad. La
+    /// función no está en el SDK; sin ella se cuentan los de todas las apps.
+    private static func isOurs(_ pid: pid_t) -> Bool {
+        typealias Responsible = @convention(c) (pid_t) -> pid_t
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid") else { return true }
+        return unsafeBitCast(symbol, to: Responsible.self)(pid) == getpid()
+    }
+
+    /// Reproduce la canción más reciente del historial: volver a oírla no le añade nada nuevo.
+    private static func play() async -> Bool {
+        let environment = AppEnvironment.shared
+        guard let ready = try? await environment.access.ready(), let recent = try? await ready.client.fetch(.recentlyPlayedTracks(limit: 5)),
+              let row = recent.data.lazy.compactMap({ DisplayMapper.track($0, showsArtwork: true, showsNumber: false) }).first(where: \.isPlayable) else { return false }
+        environment.player.play(row, in: .tracks(title: "", [row]), routeName: "motion-check")
+        for _ in 0..<200 where environment.player.engineStatus != .playing { try? await Task.sleep(for: .milliseconds(100)) }
+        return environment.player.engineStatus == .playing
     }
 }

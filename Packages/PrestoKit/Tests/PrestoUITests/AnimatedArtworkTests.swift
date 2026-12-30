@@ -120,11 +120,8 @@ struct ArtworkAccessibilityTests {
 struct MotionCardTests {
     @Test("Solo las mezclas personales")
     func mixes() {
-        #expect(MotionSource(mix: .playlist(id: "pl.pm-1", library: false)) == MotionSource(kind: .playlist, id: "pl.pm-1"))
-        #expect(MotionSource(mix: .playlist(id: "pl.123", library: false)) == nil)
-        #expect(MotionSource(mix: .playlist(id: "p.1", library: true)) == nil)
-        #expect(MotionSource(mix: .album(id: "1", library: false)) == nil)
-        #expect(MotionSource(mix: nil) == nil)
+        #expect(MotionSource(mix: "pl.pm-1") == MotionSource(kind: .playlist, id: "pl.pm-1"))
+        #expect(MotionSource(mix: "pl.123") == nil && MotionSource(mix: "p.1") == nil && MotionSource(mix: nil) == nil)
     }
 }
 
@@ -152,18 +149,56 @@ struct MotionSettingsTests {
         #expect(!settings.isLowPower)
     }
 
-    @Test("Caben ocho a la vez, y al que se queda fuera se le avisa cuando hay sitio")
-    func maximum() {
-        let settings = MotionSettings(environment: [:])
-        let players = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }, extra = MotionPlayer()
+    /// Con los ocho sitios ocupados.
+    private func full() -> (MotionSettings, [MotionPlayer]) {
+        let settings = MotionSettings(environment: [:]), players = (0..<MotionSettings.maximumVideos).map { _ in MotionPlayer() }
         #expect(players.allSatisfy { settings.claim($0) } && settings.claim(players[0]))
-        settings.leave(extra)
-        #expect(settings.turn == 0)
-        #expect(!settings.claim(extra))
+        return (settings, players)
+    }
+
+    @Test("Caben ocho a la vez, y el hueco es para quien más tiempo lleva esperando")
+    func queue() {
+        let (settings, players) = full()
+        let first = MotionPlayer(), second = MotionPlayer(), third = MotionPlayer()
+        #expect([first, second, third].allSatisfy { !settings.claim($0) })
+        // Volver a pedirlo no lo manda al final.
+        #expect(!settings.claim(first))
         settings.leave(players[3])
-        #expect(settings.turn == 1 && settings.claim(extra))
+        #expect([first, second, third].map(\.turn) == [1, 0, 0])
+        // El sitio ya es suyo aunque otro lo pida antes de que arranque.
+        #expect(!settings.claim(third) && settings.claim(first))
+        // Quien deja de verse sale de la cola.
+        settings.leave(second)
         settings.leave(players[1])
-        #expect(settings.turn == 1, "nadie esperaba")
+        #expect([first, second, third].map(\.turn) == [1, 0, 1])
+        settings.leave(players[0])
+        #expect(settings.places == MotionSettings.maximumVideos - 1, "nadie esperaba")
+    }
+
+    @Test("Quien desaparece o se para mientras espera no se queda con el sitio")
+    func leavesTheQueue() async {
+        let (settings, players) = full()
+        var gone: MotionPlayer? = MotionPlayer()
+        #expect(!settings.claim(gone!))
+        gone = nil
+        let hidden = MotionPlayer(), inactive = MotionPlayer(), off = MotionPlayer(), last = MotionPlayer()
+        for player in [hidden, inactive, off, last] {
+            await player.start(target: .zero, settings: settings) { URL(filePath: "/nada.mp4") }
+        }
+        await hidden.pause(releaseAfter: .zero)
+        await inactive.brake(releaseAfter: .zero)
+        off.fadeOut()
+        settings.leave(players[0])
+        #expect([hidden, inactive, off, last].map(\.turn) == [0, 0, 0, 1])
+    }
+
+    @Test("Con falta de memoria nadie ocupa los huecos")
+    func memoryEmptiesTheQueue() {
+        let (settings, _) = full()
+        let waiting = MotionPlayer()
+        #expect(!settings.claim(waiting))
+        settings.relieveMemory()
+        #expect(waiting.turn == 0)
     }
 
     @Test("Un aviso de memoria la apaga un tiempo")
@@ -176,11 +211,71 @@ struct MotionSettingsTests {
     }
 }
 
+@Suite("Velocidad al frenar y al arrancar")
+struct MotionRampTests {
+    /// Los que usan los vídeos de Apple.
+    static let frameRates = [23.976, 24, 25, 29.97, 30]
+    let ramp = MotionRamp()
+
+    @Test("Al frenar nunca se ve a saltos, caiga donde caiga", arguments: frameRates)
+    func braking(frameRate: Double) {
+        for phase in stride(from: 0.0, to: 1, by: 0.05) {
+            let position = 2 + phase / frameRate
+            let steps = ramp.braking(from: 1, position: position, frameRate: frameRate)
+            #expect(zip(steps, steps.dropFirst()).allSatisfy { $0.speed > $1.speed })
+            let times = MotionRamp.frameTimes(steps, position: position, frameRate: frameRate)
+            #expect(zip(times, times.dropFirst()).allSatisfy { $1 - $0 <= 1 / ramp.minimumFrameRate + 0.001 })
+            // Se para con el último fotograma: después no queda un rato en el que ya no se mueve nada.
+            let length = steps.reduce(0) { $0 + $1.seconds }
+            #expect(abs(length - (times.last ?? 0)) < 0.001)
+            #expect((0.3...0.5).contains(length) && times.count >= 6, "\(length) s, \(times.count) fotogramas")
+        }
+    }
+
+    @Test("Cae despacio al principio y rápido al final")
+    func shape() {
+        let speeds = ramp.braking(from: 1, position: 0, frameRate: 30).map(\.speed)
+        #expect(speeds[speeds.count / 2] > 0.7)
+        #expect(speeds[0] - speeds[1] < speeds[speeds.count - 2] - speeds[speeds.count - 1])
+    }
+
+    @Test("Arranca ya con fotogramas suficientes y sube siempre", arguments: frameRates)
+    func starting(frameRate: Double) throws {
+        let speeds = ramp.starting(from: 0, frameRate: frameRate).map(\.speed)
+        #expect(try #require(speeds.first) * frameRate >= ramp.minimumFrameRate)
+        #expect(zip(speeds, speeds.dropFirst()).allSatisfy { $0 < $1 } && speeds.last! < 1 && speeds.count >= 8)
+    }
+
+    @Test("A medias sigue desde la velocidad que lleve")
+    func interrupted() {
+        #expect(ramp.braking(from: 0.7, position: 0, frameRate: 30).allSatisfy { $0.speed < 0.7 })
+        #expect(ramp.starting(from: 0.7, frameRate: 30).allSatisfy { $0.speed > 0.7 })
+        #expect(ramp.braking(from: 0, position: 0, frameRate: 30).isEmpty && ramp.starting(from: 1, frameRate: 30).isEmpty)
+        // Tan despacio que el siguiente fotograma ya no llega a tiempo: se para sin más.
+        #expect(ramp.braking(from: 0.2, position: 0, frameRate: 24).isEmpty)
+    }
+
+    @Test("Cuándo aparece cada fotograma")
+    func frames() {
+        let steps = [MotionRamp.Step(speed: 1, seconds: 0.1), .init(speed: 0.5, seconds: 0.2)]
+        for (position, expected) in [(0, [0.1, 0.3]), (0.05, [0.05, 0.2])] {
+            let times = MotionRamp.frameTimes(steps, position: position, frameRate: 10)
+            #expect(times.count == expected.count && zip(times, expected).allSatisfy { abs($0 - $1) < 0.001 })
+        }
+    }
+
+    @Test("El modo de parar, y qué pasa si no se entiende")
+    func mode() {
+        #expect(MotionBrake([:]) == .rate && MotionBrake(["PRESTO_MOTION_BRAKE": "nada"]) == .rate)
+        #expect(MotionBrake(["PRESTO_MOTION_BRAKE": "fade"]) == .fade && MotionBrake(["PRESTO_MOTION_BRAKE": "cut"]) == .cut)
+    }
+}
+
 /// Con un vídeo de verdad, diminuto y generado en el momento.
 @MainActor
 @Suite("Reproductor de carátulas", .serialized)
 struct MotionPlayerTests {
-    private static func movie(seconds: Double = 0.5) async throws -> URL {
+    static func movie(seconds: Double = 0.5) async throws -> URL {
         let file = FileManager.default.temporaryDirectory.appending(path: "presto-test-\(UUID().uuidString).mp4")
         let writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
@@ -319,21 +414,70 @@ struct MotionPlayerTests {
         let start = Task { await motion.start(target: CGSize(width: 64, height: 64), settings: settings) { file } }
         try await wait { motion.status?.isPlaying == true }
         motion.becameReady()
-        await motion.brake(releaseAfter: .seconds(30))
-        #expect(!motion.isShowing)
-        try await wait { motion.player == nil }
+        let brake = Task { await motion.brake(releaseAfter: .milliseconds(200)) }
+        try await wait { motion.status?.rate == 0 }
+        #expect(!motion.isShowing && motion.player != nil)
+        await brake.value
         #expect(motion.player == nil)
         start.cancel()
     }
 
-    @Test("La velocidad baja siempre, sube siempre y acaba justa")
-    func ramps() {
-        let down = MotionPlayer.ramp(from: 1, to: 0), up = MotionPlayer.ramp(from: 0, to: 1)
-        #expect(down.count == MotionPlayer.rampSteps && down.last == 0 && up.last == 1)
-        #expect(zip(down, down.dropFirst()).allSatisfy { $0 > $1 } && zip(up, up.dropFirst()).allSatisfy { $0 < $1 })
-        // Con curva: a la mitad ya ha perdido más de la mitad, o aún no la ha ganado.
-        #expect(down[9] < 0.5 && up[9] < 0.5)
-        #expect(MotionPlayer.ramp(from: 0.4, to: 1).first! > 0.4)
+    /// Un vídeo en marcha y a la vista.
+    private func moving(_ file: URL, _ settings: MotionSettings) async throws -> MotionPlayer {
+        let motion = MotionPlayer(canChangeSpeed: { _ in true })
+        let start = Task { await motion.start(target: Self.size, settings: settings) { file } }
+        try await wait { (motion.status?.seconds ?? 0) > 0.1 }
+        motion.becameReady()
+        start.cancel()
+        return motion
+    }
+
+    @Test("Con fundido: se para cuando ya no se ve, sin soltarse, y al volver sigue donde estaba")
+    func fadeMode() async throws {
+        let file = try await Self.movie(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: ["PRESTO_MOTION_BRAKE": "fade"]), motion = try await moving(file, settings)
+        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        try await wait { motion.status?.rate == 0 }
+        let point = try #require(motion.status?.seconds)
+        #expect(!motion.isShowing && settings.videos.count == 1)
+        brake.cancel()
+        await brake.value
+        let back = Task { await motion.start(target: Self.size, settings: settings) { nil } }
+        await back.value
+        #expect(motion.isShowing && motion.status?.rate == 1)
+        #expect(abs((motion.status?.seconds ?? 0) - point) < 0.2)
+        // Y si no se vuelve, se suelta.
+        await motion.brake(releaseAfter: .milliseconds(100))
+        #expect(motion.player == nil && settings.places == 0)
+    }
+
+    @Test("Apagarla cuando ya está parada con un fundido la suelta")
+    func offAfterFading() async throws {
+        let file = try await Self.movie(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: ["PRESTO_MOTION_BRAKE": "fade"]), motion = try await moving(file, settings)
+        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        try await wait { motion.status?.rate == 0 }
+        brake.cancel()
+        motion.fadeOut()
+        #expect(motion.player == nil && settings.places == 0)
+    }
+
+    @Test("En seco: se para al momento con su fotograma a la vista, y al volver sigue a velocidad normal")
+    func cutMode() async throws {
+        let file = try await Self.movie(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: ["PRESTO_MOTION_BRAKE": "cut"]), motion = try await moving(file, settings)
+        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        await Task.yield()
+        #expect(motion.status?.rate == 0 && motion.isShowing)
+        brake.cancel()
+        await motion.start(target: Self.size, settings: settings) { nil }
+        #expect(motion.status?.rate == 1)
+        await motion.brake(releaseAfter: .zero)
+        try await wait { motion.player == nil }
+        #expect(motion.player == nil && settings.places == 0)
     }
 
     @Test("Si se suelta mientras se busca el vídeo, no aparece después")
@@ -346,6 +490,71 @@ struct MotionPlayerTests {
             return file
         }
         #expect(motion.player == nil)
+    }
+
+    // MARK: Idas y venidas
+
+    private static let size = CGSize(width: 64, height: 64)
+
+    /// Uno que ya se ha visto y ha frenado del todo, como tras un rato con otra app delante.
+    private func stopped(_ file: URL, _ settings: MotionSettings) async throws -> MotionPlayer {
+        let motion = try await moving(file, settings)
+        let brake = Task { await motion.brake(releaseAfter: .seconds(30)) }
+        try await wait { motion.status?.rate == 0 }
+        brake.cancel()
+        await brake.value
+        return motion
+    }
+
+    /// Las dos órdenes llegan seguidas, sin que dé tiempo a empezar a acelerar entre medias.
+    @Test("Volver e irse al momento no lo deja en marcha", arguments: MotionBrake.allCases, [false, true])
+    func leavesBeforeSpeedingUp(mode: MotionBrake, isHidden: Bool) async throws {
+        let file = try await Self.movie(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: ["PRESTO_MOTION_BRAKE": mode.rawValue]), motion = try await stopped(file, settings)
+        let back = Task { await motion.start(target: Self.size, settings: settings) { nil } }
+        let away = Task { isHidden ? await motion.pause(releaseAfter: .seconds(30)) : await motion.brake(releaseAfter: .seconds(30)) }
+        await back.value
+        try await Task.sleep(for: .seconds(MotionPlayer.ramp.duration * 1.5))
+        #expect(motion.status?.rate == 0)
+        away.cancel()
+        motion.reset()
+    }
+
+    @Test("Irse mientras se vuelve a cargar no pierde por dónde iba")
+    func keepsThePointWhileReloading() async throws {
+        let file = try await Self.movie(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: [:]), motion = try await stopped(file, settings)
+        let point = try #require(motion.status?.seconds)
+        await motion.brake(releaseAfter: .zero)
+        try await wait { motion.player == nil }
+        // Vuelve, pero se va otra vez antes del primer fotograma.
+        let back = Task { await motion.start(target: Self.size, settings: settings) { file } }
+        try await wait { motion.player != nil }
+        back.cancel()
+        await motion.brake(releaseAfter: .zero)
+        try await wait { motion.player == nil }
+
+        let again = Task { await motion.start(target: Self.size, settings: settings) { file } }
+        try await wait { abs((motion.status?.seconds ?? 0) - point) < 0.15 }
+        #expect(abs((motion.status?.seconds ?? 0) - point) < 0.15 && motion.status?.rate == 0, "quieto donde estaba hasta que se vea")
+        again.cancel()
+        motion.reset()
+    }
+
+    /// El primero ya tenía sitio y estaba leyendo el fichero.
+    @Test("El sitio se devuelve aunque otro arranque interrumpa al primero y no encuentre vídeo")
+    func returnsItsPlace() async throws {
+        let file = try await Self.movie()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = MotionSettings(environment: [:]), motion = MotionPlayer()
+        let first = Task { await motion.start(target: Self.size, settings: settings) { file } }
+        for _ in 0..<1000 where settings.places == 0 { await Task.yield() }
+        try #require(settings.places == 1 && motion.player == nil)
+        await motion.start(target: Self.size, settings: settings) { nil }
+        await first.value
+        #expect(motion.player == nil && settings.places == 0)
     }
 }
 
@@ -394,7 +603,7 @@ struct MotionPlaylistTests {
     a.m3u8
     #EXT-X-STREAM-INF:BANDWIDTH=900000,AVERAGE-BANDWIDTH=666000,CODECS="avc1.64001f",RESOLUTION=486x486,FRAME-RATE=30.000,VIDEO-RANGE=SDR
     b.m3u8
-    #EXT-X-STREAM-INF:BANDWIDTH=400000,AVERAGE-BANDWIDTH=248000,CODECS="hvc1.2.4.L90.B0",RESOLUTION=486x486,FRAME-RATE=30.000,VIDEO-RANGE=SDR
+    #EXT-X-STREAM-INF:BANDWIDTH=400000,AVERAGE-BANDWIDTH=248000,CODECS="hvc1.2.4.L90.B0",RESOLUTION=486x486,FRAME-RATE=25.000,VIDEO-RANGE=SDR
     c.m3u8
     #EXT-X-STREAM-INF:BANDWIDTH=9000000,AVERAGE-BANDWIDTH=4088000,CODECS="hvc1.2.4.L150.B0",RESOLUTION=2160x2160,FRAME-RATE=30.000,VIDEO-RANGE=SDR
     d.m3u8
@@ -409,8 +618,9 @@ struct MotionPlaylistTests {
         #expect(variants.filter(\.isHEVC).count == 2 && !variants.contains(where: \.isHDR))
         let best = try #require(MotionVariant.best(for: CGSize(width: 540, height: 540), among: variants))
         #expect(best.url.lastPathComponent == "c.m3u8" && best.bitRate == 248_000)
-        let item = await MotionPlayer.item(for: server.url, target: CGSize(width: 540, height: 540))
-        #expect((item?.asset as? AVURLAsset)?.url.lastPathComponent == "c.m3u8")
+        let (item, frameRate) = try #require(await MotionPlayer.item(for: server.url, target: CGSize(width: 540, height: 540)))
+        #expect(frameRate == 25)
+        #expect((item.asset as? AVURLAsset)?.url.lastPathComponent == "c.m3u8")
     }
 
     @Test("Si solo las hay enormes, no se pone ninguna")

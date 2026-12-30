@@ -55,7 +55,7 @@ private struct AnimatedArtwork: ViewModifier {
             }
             .onScrollVisibilityChange(threshold: 0.1) { isOnScreen = $0 }
             .onChange(of: source) { motion.reset() }
-            .task(id: Trigger(source: source, plan: plan, turn: settings.turn)) { await follow(plan) }
+            .task(id: Trigger(source: source, plan: plan, turn: motion.turn)) { await follow(plan) }
             .onDisappear { motion.reset() }
     }
 
@@ -75,7 +75,7 @@ private struct AnimatedArtwork: ViewModifier {
 /// La única pieza de AppKit de las carátulas animadas. SwiftUI solo tiene `VideoPlayer`, que en
 /// macOS siempre lleva controles; sin ellos hay que usar la capa de AVFoundation, y SwiftUI no
 /// tiene dónde ponerla. Solo pinta: cuándo, con qué fundido y durante cuánto lo decide lo de arriba.
-private struct PlayerLayer: NSViewRepresentable {
+struct PlayerLayer: NSViewRepresentable {
     let player: AVPlayer
     let onReady: @MainActor () -> Void
 

@@ -12,14 +12,27 @@ struct MotionAccessibility: Hashable, Sendable {
     var allowsMotion: Bool { !reducesMotion && autoplaysAnimatedImages && !dimsFlashingLights }
 }
 
+extension MotionAccessibility {
+    /// De dónde sale cada ajuste. En una sola lista, y sustituible en pruebas: SwiftUI no deja
+    /// cambiar dos de los tres.
+    struct Keys {
+        var reducesMotion: KeyPath<EnvironmentValues, Bool> = \.accessibilityReduceMotion
+        var autoplaysAnimatedImages: KeyPath<EnvironmentValues, Bool> = \.accessibilityPlayAnimatedImages
+        var dimsFlashingLights: KeyPath<EnvironmentValues, Bool> = \.accessibilityDimFlashingLights
+    }
+
+    init(_ values: EnvironmentValues, keys: Keys = Keys()) {
+        self.init(
+            reducesMotion: values[keyPath: keys.reducesMotion], autoplaysAnimatedImages: values[keyPath: keys.autoplaysAnimatedImages],
+            dimsFlashingLights: values[keyPath: keys.dimsFlashingLights]
+        )
+    }
+}
+
 extension EnvironmentValues {
-    /// Para pruebas: SwiftUI no deja cambiar dos de los tres ajustes.
+    /// Para pruebas de una vista ya montada.
     @Entry var motionAccessibilityOverride: MotionAccessibility?
 
     /// El único sitio en el que se leen del sistema.
-    var motionAccessibility: MotionAccessibility {
-        motionAccessibilityOverride ?? MotionAccessibility(
-            reducesMotion: accessibilityReduceMotion, autoplaysAnimatedImages: accessibilityPlayAnimatedImages, dimsFlashingLights: accessibilityDimFlashingLights
-        )
-    }
+    var motionAccessibility: MotionAccessibility { motionAccessibilityOverride ?? MotionAccessibility(self) }
 }

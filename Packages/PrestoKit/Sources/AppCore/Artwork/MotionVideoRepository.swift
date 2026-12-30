@@ -14,6 +14,10 @@ extension MotionSource {
     }
 }
 
+extension EditorialVideos {
+    fileprivate func video(for source: MotionSource) -> URL? { source.isTall ? tallCard : header }
+}
+
 /// Averigua si una carátula tiene versión en movimiento y dónde está. Son 1–2 KB por recurso, que
 /// se guardan en la caché de respuestas; que no la tenga se recuerda igual.
 @MainActor
@@ -40,17 +44,17 @@ final class MotionVideoRepository {
         let request = RawRequest(typed, context: ready.context)
         let stored = try? await cache.loadResponse(forKey: request.cacheKey)
         if let stored, let page = try? typed.decode(stored.body) {
-            let video = page.data.first?.header
+            let video = page.data.first?.video(for: source)
             if stored.age < (video == nil ? Self.absentLifetime : Self.lifetime) { return video }
         }
         do {
             let body = try await Self.body(request, client: ready.client)
-            let video = try typed.decode(body).data.first?.header
+            let video = try typed.decode(body).data.first?.video(for: source)
             try? await cache.store(body, forKey: request.cacheKey)
             return video
         } catch {
             // Con una copia caducada basta: lo peor que puede pasar es que el vídeo ya no esté.
-            return stored.flatMap { try? typed.decode($0.body).data.first?.header }
+            return stored.flatMap { try? typed.decode($0.body).data.first?.video(for: source) }
         }
     }
 

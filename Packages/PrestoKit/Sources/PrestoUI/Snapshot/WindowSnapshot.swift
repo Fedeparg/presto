@@ -179,14 +179,22 @@ public enum WindowSnapshot {
     /// `CGWindowListCreateImage` sigue en el sistema, pero el SDK ya no la declara: su
     /// sustituta, ScreenCaptureKit, exige el permiso de grabación hasta para lo propio.
     private static func composedImage(of window: NSWindow) -> CGImage? {
+        guard let image = composedImage(number: window.windowNumber, options: [.boundsIgnoreFraming, .bestResolution]), image.width > 1, !isEmpty(image) else { return nil }
+        return image
+    }
+
+    /// Una ventana propia a un píxel por punto. Vale desde cualquier hilo: para ráfagas.
+    public nonisolated static func quickImage(windowNumber: Int) -> CGImage? {
+        composedImage(number: windowNumber, options: [.boundsIgnoreFraming, .nominalResolution])
+    }
+
+    private nonisolated static func composedImage(number: Int, options quality: CGWindowImageOption) -> CGImage? {
         typealias CreateImage = @convention(c) (CGRect, UInt32, CGWindowID, UInt32) -> Unmanaged<CGImage>?
         let anyLibrary = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
-        guard window.windowNumber > 0, let symbol = dlsym(anyLibrary, "CGWindowListCreateImage") else { return nil }
+        guard number > 0, let symbol = dlsym(anyLibrary, "CGWindowListCreateImage") else { return nil }
         let createImage = unsafeBitCast(symbol, to: CreateImage.self)
         let options = CGWindowListOption.optionIncludingWindow.rawValue
-        let quality = CGWindowImageOption([.boundsIgnoreFraming, .bestResolution]).rawValue
-        guard let image = createImage(.null, options, CGWindowID(window.windowNumber), quality)?.takeRetainedValue(), image.width > 1, !isEmpty(image) else { return nil }
-        return image
+        return createImage(.null, options, CGWindowID(number), quality.rawValue)?.takeRetainedValue()
     }
 
     /// Con la pantalla bloqueada o dormida el compositor devuelve una imagen transparente.

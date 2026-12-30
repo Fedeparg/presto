@@ -1,10 +1,8 @@
 # Fase 8: carátulas animadas
 
-> **SIN MEDIR: la memoria con carátulas animadas a la vista y música sonando, contra el tope de 150 MB.**
-> Vienen **encendidas y todas a la vez** por decisión del usuario («que se anime todo y luego vemos»), no
-> porque se haya comprobado que caben. Las cifras de este documento se tomaron con el Mac cargado y son solo
-> orientativas; con ellas, **Inicio con música es el caso con más riesgo de pasarse**. Cómo medirlo está en
-> [Pendiente de medir](#pendiente-de-medir). Se apagan con `PRESTO_ANIMATED_ARTWORK=0`.
+> Encendidas y todas a la vez por decisión del usuario («que se anime todo y luego vemos»). En Inicio, con música y
+> cinco mezclas moviéndose, cuestan unos **51 MB más** que apagadas (30-12-2026, app real). El tope de 150 MB lo ha
+> retirado el usuario ese mismo día: se mide y se ajusta, pero no bloquea. Se apagan con `PRESTO_ANIMATED_ARTWORK=0`.
 
 ## Qué hay
 
@@ -12,13 +10,14 @@
 |---|---|
 | Cabecera de álbum y de playlist | La carátula, si Apple tiene su vídeo. Incluye las mezclas personales y lo de la biblioteca que esté en el catálogo |
 | Cabecera de artista | La foto apaisada |
-| Mezclas personales en Inicio | Todas las que estén a la vista, a la vez |
+| Tarjetas de mezclas personales (`pl.pm-…`) | Todas las que estén a la vista, a la vez, en cualquier fila, con imagen cuadrada o vertical, y también si están guardadas en la biblioteca |
 | Las demás tarjetas y cuadrículas | Nada: ver «Qué no se mueve» |
 
 - La carátula fija se pinta como siempre, sin esperar. El vídeo aparece encima cuando ya tiene un fotograma.
 - Sin sonido y en bucle.
 - Máximo **ocho vídeos a la vez** (`MotionSettings.maximumVideos`), como salvaguarda contra una página con
-  decenas. En Inicio se ven cuatro o cinco. Los que no quepan se quedan con la carátula fija hasta que haya sitio.
+  decenas. En Inicio se ven cuatro o cinco. Los que no quepan se quedan con la carátula fija y
+  hacen cola: el hueco es para el que más tiempo lleva esperando sin dejar de verse. Pasar a otra app vacía la cola.
 - **Solo en primer plano.**
 
 ## Qué ofrece Apple
@@ -34,7 +33,7 @@ Comprobado con peticiones de lectura y con el código de la web de Apple Music.
 |---|---|---|
 | Álbum y playlist | `motionDetailSquare`, `motionDetailTall` | `motionDetailSquare`; si falta, `motionSquareVideo1x1` |
 | Artista | `motionArtistFullscreen16x9`, `motionArtistWide16x9` | Las mismas, en ese orden |
-| Tarjetas | `motionSquareVideo1x1`, `motionTallVideo3x4`, `motionMediumVideo16x9` | El cuadrado, en las mezclas personales |
+| Tarjetas | `motionSquareVideo1x1`, `motionTallVideo3x4`, `motionMediumVideo16x9` | En las mezclas personales, el cuadrado, o `motionTallVideo3x4` si la imagen de la tarjeta es vertical |
 
 No se ha comprobado qué variante pide la app Música del Mac; en las capturas de referencia la cabecera de
 artista sí es un vídeo.
@@ -56,8 +55,8 @@ y con el interruptor apagado no hay ni una petición de más. Se guarda siete d�
 | Situación | Qué hace |
 |---|---|
 | Sale de pantalla, o la ventana se oculta o se minimiza | Se para al momento y se suelta a los 2 s |
-| Otra app delante | Frena en 1 s hasta pararse. Si a los 5 s sigue así, se funde con la carátula fija y se suelta |
-| Se vuelve a Presto | Sigue por donde iba, aunque se hubiera soltado, y arranca en 1 s, igual de suave |
+| Otra app delante | Frena en unos 0,4 s hasta pararse. Si a los 5 s sigue así, se funde con la carátula fija y se suelta |
+| Se vuelve a Presto | Sigue por donde iba, aunque se hubiera soltado, y arranca igual de suave. Si se va otra vez antes de que se vea el primer fotograma, el punto se conserva |
 | La carátula vuelve a verse tras desplazarse | Igual si solo se había apartado un poco; si la página ya la había desmontado, empieza de nuevo |
 | «Reducir movimiento», «Atenuar luces intermitentes» o imágenes animadas desactivadas en Accesibilidad | No se reproduce: solo la carátula fija |
 | Modo de bajo consumo | Igual |
@@ -66,14 +65,67 @@ y con el interruptor apagado no hay ni una petición de más. Se guarda siete d�
 
 ## Animación
 
-**Frenado y arranque por velocidad**, como en la app Tiempo. Al irse a otra app, la velocidad del vídeo baja de 1
-a 0 en un segundo; al volver, sube de 0 a 1. Son 20 cambios de `AVPlayer.rate` con las curvas del sistema
-(`UnitCurve.easeOut` y `.easeIn`), y nada más: no queda ningún temporizador. Si se vuelve a media frenada, acelera
-desde la velocidad que llevara.
+`PRESTO_MOTION_BRAKE` elige cómo se para una carátula al pasar a otra app, para compararlo a ojo:
 
-Los vídeos de Apple lo admiten: con uno de álbum, uno de artista y uno de playlist, `canPlaySlowForward` es
-verdadero y a velocidad 0,75, 0,5, 0,25 y 0,1 avanzan justo eso en un segundo. Si algún día uno no lo admite, se
-funde con la carátula fija en vez de frenar.
+| Modo | Al irse | Al volver |
+|---|---|---|
+| `rate` (por defecto) | El vídeo pierde velocidad hasta pararse, en unos 0,4 s | Gana velocidad hasta la normal |
+| `fade` | Se funde con la carátula fija y, cuando ya no se ve, se para | Se funde con el vídeo donde se quedó |
+| `cut` | Se para en seco en el fotograma que haya | Sigue a velocidad normal |
+
+Los tres paran solo con otra app delante, sueltan el vídeo a los 5 s y no dejan nada en marcha en reposo.
+
+### Frenar un vídeo no es frenar un gráfico
+
+La app Tiempo dibuja sus animaciones: a cualquier velocidad tiene un fotograma para cada instante. Un vídeo solo tiene los
+que trae, y `AVPlayer` no inventa otros: a un décimo de velocidad, uno de 30 por segundo enseña 3 y se ve a saltos.
+Lo señaló el usuario, y las medidas le dan la razón.
+
+Fotogramas por segundo de 105 vídeos de Apple (`FRAME-RATE` de su lista HLS): los 60 de playlist, a 30 (55) o 25 (5); los 38
+de álbum, a 30 (15), 29,97 (15), 24 (4) o 23,976 (4); los 7 de artista, entre 23,976 y 30. En una mezcla no se ha leído la
+lista: en pantalla cambia unas 3 veces cada 100 ms, lo propio de 30.
+
+La rampa está entera en `MotionRamp`: duración, curva, mínimo de fotogramas por segundo y tamaño del paso.
+
+- **Curva**: `UnitCurve.easeIn`, que cae despacio al principio y rápido al final. La de antes (`.easeOut`) hacía lo contrario
+  y pasaba la mayor parte del tiempo donde faltan fotogramas.
+- **Corte**: se para en cuanto el siguiente fotograma tardaría más de 1/12 de segundo. Seguir bajando no se vería, o se
+  vería como un salto.
+- **Arranque**: el camino contrario, empezando ya en una velocidad que dé al menos 12 fotogramas por segundo (0,4 a 30; 0,5 a 24).
+- **Duración**: 0,6 s hasta cero, de los que el corte deja unos 0,4. Con 1 s, a 24 fotogramas por segundo, quedan
+  dos por debajo del mínimo; con 0,4 s solo hay cinco en total, pocos para notar que frena.
+
+Fotogramas nuevos en cada tramo de 100 ms, medidos con `AVPlayerItemVideoOutput` y vídeos de Apple (una pasada de tres; las
+otras dos son parecidas):
+
+| | Rampa anterior, 1 s | Rampa nueva |
+|---|---|---|
+| Frenar, álbum a 30 | 3 2 2 1 2 0 1 0 0 0 | 4 2 3 1 1 |
+| Frenar, artista a 23,976 | 2 2 1 1 1 1 0 0 0 0 | 4 2 1 2 |
+| Arrancar, álbum | 0 0 1 0 1 1 2 2 2 3 | 1 2 2 3 3 3 3 3 3 3 |
+| Arrancar, artista | 1 0 0 0 1 1 1 2 1 2 | 1 2 2 2 3 2 3 2 2 3 |
+| Mayor hueco al frenar (9 pasadas) | de 127 a 268 ms | de 59 a 79 ms |
+| Mayor hueco al arrancar (9 pasadas) | de 123 a 374 ms | de 55 a 59 ms |
+
+Con la app real, cinco mezclas en Inicio y pasando de verdad al Finder y de vuelta, unas 150 capturas por segundo de la
+ventana dan lo mismo: 64 ms de hueco máximo al frenar y 72 al arrancar.
+
+**Por defecto, `rate`.** Es lo que pidió el usuario, frena de forma apreciable y en las capturas no salta. `fade` tarda unos 0,7 s
+y cambia el dibujo de todas las tarjetas cada vez que se cambia de app: a medio fundido se ve doble, porque el vídeo y la
+carátula fija no coinciden. `cut` es correcto, pero no frena. Juzgado con capturas y tiempos: **falta que
+alguien lo mire en movimiento**.
+
+Si algún vídeo no admite velocidades intermedias (`canPlaySlowForward`), usa el fundido. Los tres de Apple probados sí.
+
+### Por qué no se interpolan fotogramas
+
+Mezclar cada par de fotogramas permitiría frenar más despacio. Se descarta:
+
+- `AVVideoComposition` no actúa sobre estos vídeos: con la lista HLS de un álbum, el compositor no se llama ni una vez.
+- Con un fichero local sí, y pasar cada fotograma por la app sube su procesador de 17 a 71 ms por segundo y su memoria de 15 a
+  25 MB, por vídeo. Es una mezcla mínima, en un programa aparte y con el Mac cargado.
+- Hacerlo a mano exigiría sacar los fotogramas del reproductor y pintarlos la app, siempre, para medio segundo al cambiar
+  de app. Y mezclar no es interpolar: se vería doble, como el fundido.
 
 El fundido con la carátula fija, a la ida y a la vuelta, es `withAnimation(.smooth)`, sin duración propia. El vídeo
 se suelta cuando el sistema avisa de que ha terminado (`completion`). Solo cambia la opacidad.
@@ -103,9 +155,41 @@ se suelta cuando el sistema avisa de que ha terminado (`completion`). Solo cambi
 
 ### Qué no se mueve
 
-Las tarjetas normales de álbumes y playlists, en Inicio, Novedades y la biblioteca. Apple tiene vídeo para algunas,
-pero la respuesta de la página no dice para cuáles: habría que hacer una petición por tarjeta a la vista, y
-con ocho vídeos de tope no se moverían todas. Queda para cuando se sepa lo que cuestan las mezclas.
+Las tarjetas normales de álbumes y playlists, en Inicio, Novedades, la biblioteca y la búsqueda. Está por decidir: ver el apartado siguiente.
+
+## Animar también las tarjetas normales
+
+Sin implementar. Datos del 30-12-2026, con peticiones de solo lectura; los tamaños «comprimidos» son con `zlib`.
+
+**Cuántas tienen vídeo**
+
+| Dónde | Playlists | Álbumes |
+|---|---|---|
+| Inicio (sin contar mezclas) | 35 de 38 | 12 de 115 |
+| Novedades | 123 de 126 | 24 de 100 |
+| Biblioteca | 16 de 20 de Apple | 75 de 737 |
+
+Casi todas las playlists de Apple y uno de cada diez álbumes, más en Novedades.
+
+**Cómo saberlo**
+
+| Forma | Qué cuesta |
+|---|---|
+| `extend=editorialVideo` en la página | Novedades, de 228 a 591 KB (50 → 124 comprimidos), y hay que añadirlo también a `fields`, o no llega. Artista, de 92 a 115 KB (20 → 25). Búsqueda, de 140 a 168 KB (31 → 37). Inicio, unos 100 KB más sobre 257: es una estimación, no se ha pedido. Lo paga el primer pintado, y no sirve para la biblioteca, que sale de SQLite |
+| Una petición aparte con `ids=` | La API la admite para álbumes y playlists de catálogo, hasta **100 por petición** (con 101 responde 400, «Too Many Ids»). Solo devuelve los que tienen vídeo: el que falta, no lo tiene. 100 álbumes, 23 KB (3,5 comprimidos) en 325 ms; 25 playlists, 48 KB (11) en 405 ms; 12 playlists, 22 KB (5) en 271 ms |
+
+**Recomendación: la petición aparte**, una para los álbumes y otra para las playlists a la vista, después del primer pintado y
+guardando la respuesta de cada una como ya se hace. El primer pintado no cambia; el vídeo aparecería unos 300-400 ms
+después, más lo que tarde en cargar. En red son unos 10 KB comprimidos por pantalla la primera vez y nada durante una semana.
+
+**Lo que hay que saber antes de decidir:** con el tope de ocho no se moverían todas. En Inicio cinco sitios son de las mezclas y
+quedan tres; en Novedades las playlists a la vista los llenan. Se vería una fila con unas moviéndose y otras no. Cada vídeo
+más son unos 10 MB: Inicio subiría unos 30. La alternativa barata es mover las normales solo con el ratón encima: un vídeo
+más como mucho, y no parece arbitrario.
+
+**Qué habría que tocar** (unas 200 líneas con pruebas): la petición por `ids` en `EditorialVideo.swift`; en
+`MotionVideoRepository`, juntar las que se piden a la vez y apuntar las que no vuelven como «sin vídeo»; y rellenar
+`MediaCard.motion`, que ya existe, en los mapeadores. La tarjeta no cambia, salvo que se elija «solo con el ratón».
 
 ## AppKit que queda en mi pieza
 
@@ -119,64 +203,55 @@ El fundido, los estados, la visibilidad y el ciclo de vida son SwiftUI. Las car�
 de AppKit. **Nuke** es de terceros: el equivalente de Apple es `AsyncImage`, y no se ha sustituido ni comparado.
 Recomendación: decidirlo con una medición de memoria y desplazamiento, no antes.
 
-## Cifras orientativas
+## Memoria
 
-Tomadas con otras compilaciones en marcha. **No valen como validación.** El decodificador es un proceso del sistema
-(`VTDecoderXPCService`): mirar solo la app engaña.
+App real el 30-12-2026, con la canción más reciente del historial sonando. Una pasada por caso y con otras compilaciones en
+marcha. El decodificador es un proceso del sistema (`VTDecoderXPCService`): mirar solo la app engaña.
 
-| App real, sin música | App | Decodificador | Suma |
-|---|---|---|---|
-| Álbum, apagadas | 36 MB | — | 36 MB |
-| Álbum, 486×486 | 39 MB | 11 MB | 50 MB |
-| Artista, apagadas | 38 MB | — | 38 MB |
-| Artista, 1024×576 | 42 MB | 19 MB | 61 MB |
-| Página de una mezcla, 486×486 | 69 MB | 10 MB | 79 MB |
-| Inicio con **una** mezcla moviéndose, 456×456 | 79 MB | 10 MB | 89 MB |
+| MB | App | Decodificador | App + decodificador | Audio |
+|---|---|---|---|---|
+| Inicio, 5 mezclas (456×456) | 57 | 39 | **96** | 69 |
+| Inicio, apagadas | 45 | 0 | 45 | 64 |
+| Álbum (486×486) | 41 | 11 | **52** | 68 |
+| Álbum, apagadas | 38 | 0 | 38 | 76 |
+| Artista (1024×576) | 45 | 20 | **65** | 144 |
+| Artista, apagadas | 40 | 0 | 40 | 57 |
 
-- Las dos últimas son las menos favorables y faltaban en la primera versión de este documento. No tienen su pareja
-  «apagadas», así que no se sabe cuánto es del vídeo y cuánto de la página.
-- La de Inicio es de antes de moverlas todas. **Con todas será mayor.** En la interfaz de prueba, con cuatro vídeos,
-  el decodificador ocupaba 30 MB, frente a unos 10 con uno.
+- Cada vídeo cuesta unos 10 MB en Inicio, 14 en un álbum y 25 en un artista.
+- **Se suelta:** 8 s después de salir de la página el decodificador queda en 3-4 MB, y la app entre 46 y 53, frente a 44-49 con
+  las carátulas apagadas.
+- **Lo de la biblioteca también se anima**, sin música: un álbum guardado, 38 MB la app y 10 el decodificador; una playlist
+  guardada, 41 y 10.
+- El proceso de audio va por su cuenta (de 57 a 144 MB, también con las carátulas apagadas hasta 88): no sirve para comparar.
+- **Peor caso, sin medir:** ocho vídeos a 14 MB serían unos 112 MB, y a los 10 de Inicio, unos 80. En Inicio se ven cinco.
 
-Lo que cuesta **cada vídeo**, según cómo se mire:
-
-| | 486×486 | 1024×576 |
-|---|---|---|
-| App real, encendidas menos apagadas | 14 MB | 23 MB |
-| Programa de prueba con un solo reproductor | 18 MB | 30 MB |
-
-De ahí el «entre 14 y 30 MB» de los comentarios del código. Con una canción sonando la app ocupaba unos 111 MB:
-quedan unos 39 para llegar a 150.
+En la interfaz de prueba, con cuatro vídeos en Inicio (orientativo): 92 MB la app y 32 el decodificador si solo se prueba esto;
+137 y 34 al final del autotest entero.
+Un programa con un solo reproductor gastaba 18 MB a 486×486 y 30 a 1024×576.
 
 ## Pendiente de medir
 
-Con el Mac tranquilo, sin compilaciones ni otras copias de Presto:
+La medición se lanza desde la carpeta del proyecto, con `Scripts/build.sh Release` ya hecho y el Mac silenciado, y se cierra sola:
 
-1. [ ] **Inicio con música sonando y todas las mezclas animadas, contra 150 MB.** Es la que decide si se quedan así.
-       Desde la carpeta del proyecto, y con `Scripts/build.sh Release` ya hecho:
-       ```
-       open -n -W build/Build/Products/Release/Presto.app --env PRESTO_ROUTE=home --env PRESTO_MOTION_WAIT=60 --env PRESTO_MOTION_CHECK=/tmp/inicio.json
-       ```
-       Hay un minuto para poner una canción **y volver a Inicio, arriba del todo**. Después mide medio minuto y se cierra sola.
-       La cifra es `totalMB` (app, audio y decodificador); `videos` dice cuántas se movían y `audioMB` no puede ser 0.
-2. [ ] Lo mismo añadiendo `--env PRESTO_ANIMATED_ARTWORK=0`, para saber cuánto es de los vídeos.
-3. [ ] Las dos anteriores con `PRESTO_ROUTE=album:123` y `PRESTO_ROUTE=artist:123`.
-4. [ ] Lo que queda ocupado tras soltar los vídeos, después de muchas páginas seguidas.
-5. [ ] Procesador en reposo y desplazamiento en Inicio, antes y después: `PRESTO_SELFTEST=1 swift run -c release UIPreview`.
-6. [ ] `NSImage` y Nuke frente a `AsyncImage`.
+```
+open -n -W build/Build/Products/Release/Presto.app --env PRESTO_ROUTE=home --env PRESTO_MOTION_PLAY=1 --env PRESTO_MOTION_CHECK=/tmp/inicio.json
+```
+
+1. [ ] Repetir la tabla con el Mac tranquilo y varias pasadas. Con música, **una sola copia de Presto a la vez**: el 30-12-2026 Apple
+   rechazó reproducciones por exceso de dispositivos simultáneos mientras se hacían varias pruebas con la misma cuenta.
+2. [ ] Lo que queda ocupado después de muchas páginas seguidas.
+3. [ ] Procesador en reposo y desplazamiento en Inicio, antes y después.
+4. [ ] `NSImage` y Nuke frente a `AsyncImage`.
 
 ## Sin comprobar
 
-- El frenado, el fundido y varias mezclas a la vez **en la app real**: están probados en la interfaz de prueba, y los
-  vídeos de Apple aguantan esas velocidades en un programa aparte. Nadie los ha visto en movimiento.
-- El cambio de verdad a otra app: en las pruebas se simula. Con otra ventana de Presto delante, la principal
-  también deja de estar activa y debería frenar igual.
+- **El acabado del frenado en movimiento.** Se han visto capturas muy seguidas y tiempos, no la animación. Decide el usuario.
+- Con otra ventana de Presto delante, la principal también deja de estar activa y debería frenar igual.
+- Una mezcla en una fila normal o con imagen vertical, en la app real: en la cuenta probada no hay ninguna.
 - «Reducir movimiento», bajo consumo, «Aumentar contraste» y los demás ajustes activados de verdad en el sistema.
-- «Atenuar luces intermitentes»: hay prueba de que, activado, no hay vídeo, pero no de que se lea bien del sistema. SwiftUI
-  no deja cambiarlo y en este Mac está apagado.
+- «Atenuar luces intermitentes» encendido en el sistema: las pruebas comprueban que se lee ese ajuste y no otro, y que
+  si vale verdadero no hay vídeo.
 - VoiceOver de viva voz: se ha leído lo que la app le ofrece, no se ha escuchado.
-- Un álbum o una playlist de la biblioteca animándose en la app real: hay pruebas de que se usa su identificador
-  de catálogo, no una captura.
 - «Modo de datos reducidos»: se le pide al sistema que no descargue, sin prueba automática.
 
 ## Cómo se prueba
@@ -186,7 +261,10 @@ Con el Mac tranquilo, sin compilaciones ni otras copias de Presto:
   encuentra VoiceOver (esto último se salta, avisando, si se está en otro escritorio).
 - `swift test`: elección de resolución, cuándo se para, interruptor, caché y de dónde sale cada vídeo,
   lectura de una lista HLS inventada, frenado, y que los ajustes del sistema lleguen a una carátula montada en una
-  ventana que nunca se enseña. 8 de las pruebas del paquete se saltan siempre: son las que preguntan a Apple de verdad.
+  ventana que nunca se enseña. 8 de las pruebas del paquete se saltan siempre: 7 que
+  preguntan a Apple de verdad y `fullCache`, de SQLite.
+- `PRESTO_MOTION_SWITCH=1` con `PRESTO_MOTION_CHECK=/ruta.json`: en la app real, pasa al Finder y vuelve con cada modo, minimiza
+  y oculta, y deja las capturas en una carpeta al lado. **Pone ventanas delante.**
 
 ## Cómo deshacerlo
 
@@ -195,6 +273,21 @@ Con el Mac tranquilo, sin compilaciones ni otras copias de Presto:
 - Todo: `git revert` de los commits de `trabajo/fase-8-caratulas`.
 
 ## Cambios tras la verificación
+
+Tercera ronda, tras una segunda verificación independiente:
+
+- **Un vídeo podía acelerar con la app detrás**, si se volvía y se iba tan seguido que la tarea de acelerar aún no había empezado.
+- **Se perdía por dónde iba** al irse otra vez antes del primer fotograma.
+- **Se podía perder un sitio de los ocho** si un arranque interrumpía a otro y no encontraba vídeo.
+- Los huecos se dan por orden de llegada.
+- Las mezclas se mueven en cualquier fila. Las verticales no se movían porque su rama de la tarjeta no llevaba el modificador; el
+  vídeo no llega con la página, se pide igual que el de las demás.
+- Rampa rediseñada y tres modos de frenado.
+- Pruebas de la capa que cambia de reproductor, de la ventana tapada (del aviso del sistema al vídeo parado) y de la lectura de
+  «Atenuar luces intermitentes».
+- Decía que saber qué tarjetas tienen vídeo exigía una petición por cada una: no es así.
+
+Primera ronda.
 
 Pedidos por el usuario:
 

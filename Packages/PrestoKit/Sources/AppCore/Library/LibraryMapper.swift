@@ -39,7 +39,7 @@ enum LibraryMapper {
     }
 
     static func card(_ playlist: LibraryPlaylist) -> MediaCard {
-        MediaCard(id: playlist.id, title: playlist.name, subtitle: playlist.curator?.nilIfEmpty, artwork: artwork(playlist.artwork), route: playlistRoute(playlist.id, catalogID: playlist.catalogID))
+        MediaCard(id: playlist.id, title: playlist.name, subtitle: playlist.curator?.nilIfEmpty, artwork: artwork(playlist.artwork), route: playlistRoute(playlist.id, catalogID: playlist.catalogID), motion: MotionSource(mix: playlist.catalogID))
     }
 
     /// `showsArtwork` es `false` dentro de un álbum, donde todas comparten carátula.

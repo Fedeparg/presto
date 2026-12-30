@@ -66,6 +66,21 @@ struct MotionVideoRepositoryTests {
         #expect(server.received.count == 1)
     }
 
+    @Test("Una tarjeta vertical usa el vídeo vertical y, si no lo hay, el de la cabecera, con la misma respuesta")
+    func tall() async throws {
+        for (names, expected) in [(["motionDetailSquare", "motionTallVideo3x4"], "motionTallVideo3x4"), (["motionDetailSquare"], "motionDetailSquare")] {
+            let slots = Dictionary(uniqueKeysWithValues: names.map { ($0, ["video": "https://example.com/\($0).m3u8"]) })
+            let answer = StubServer.Reply.json(["data": [["id": "pl.pm-1", "type": "playlists", "attributes": ["editorialVideo": slots]]]])
+            let server = StubServer { _, _ in answer }
+            let store = LocalStore.inMemory()
+            try store.state.set(testContext, for: .apiContext)
+            let videos = MotionVideoRepository(access: APIAccess(state: store.state) { makeClient(server, context: $0) }, cache: store.responses)
+            #expect(await videos.video(for: MotionSource(kind: .playlist, id: "pl.pm-1", isTall: true))?.lastPathComponent == expected + ".m3u8")
+            #expect(await videos.video(for: MotionSource(kind: .playlist, id: "pl.pm-1"))?.lastPathComponent == "motionDetailSquare.m3u8")
+            #expect(server.received.count == 1)
+        }
+    }
+
     @Test("Sin red vale la copia caducada, y un fallo no se guarda")
     func offline() async throws {
         let videos = try repository(StubServer { _, _ in .offline })
@@ -106,6 +121,27 @@ struct MotionSourceMappingTests {
     @Test func aPlaylistCreatedByTheUserHasNone() throws {
         let playlist = try Sample.decode(Playlist.self, Sample.playlist("p.1"))
         #expect(try header(DisplayMapper.playlist(playlist, tracks: [])).motion == nil)
+    }
+
+    /// En cualquier fila, también si está guardada en la biblioteca.
+    @Test func onlyMixesAnimateTheirCards() throws {
+        func motion(_ id: String, globalID: String? = nil) throws -> MotionSource? {
+            var resource = Sample.playlist(id)
+            if let globalID { resource["attributes"] = ["name": "x", "canEdit": false, "playParams": ["id": id, "kind": "playlist", "isLibrary": true, "globalId": globalID]] }
+            if !id.hasPrefix("p.") { resource["type"] = "playlists" }
+            return DisplayMapper.card(.playlist(try Sample.decode(Playlist.self, resource)))?.motion
+        }
+        let mix = MotionSource(kind: .playlist, id: "pl.pm-1")
+        #expect(try motion("pl.pm-1") == mix)
+        #expect(try motion("p.1", globalID: "pl.pm-1") == mix)
+        #expect(try motion("pl.1") == nil && motion("p.1") == nil && motion("p.1", globalID: "pl.u-1") == nil)
+    }
+
+    @Test func aSavedMixAnimatesInTheLibraryToo() async throws {
+        let store = LocalStore.inMemory()
+        try await store.library.write { _ = try $0.save([LibraryPlaylistRecord(id: "p.1", name: "Mezcla", catalogID: "pl.pm-1"), LibraryPlaylistRecord(id: "p.2", name: "Otra", catalogID: "pl.2")]) }
+        #expect(LibraryMapper.card(try #require(try store.library.playlist(id: "p.1"))).motion == MotionSource(kind: .playlist, id: "pl.pm-1"))
+        #expect(LibraryMapper.card(try #require(try store.library.playlist(id: "p.2"))).motion == nil)
     }
 
     @Test func anArtistUsesItsIdentifier() throws {
