@@ -16,8 +16,10 @@ busca por la dirección **más el tamaño**, así que nunca lo encontraba. El or
 | Una sola descarga | La imagen se identifica por su dirección sin los parámetros `X-Amz-`, no por la firma del día |
 | Disco | Una copia con el lado corto a 1200 px como mucho (JPEG al 85 %, PNG si tiene transparencia). Lo que ya es pequeño se guarda tal cual |
 | Memoria | De esa copia se decodifica cada tamaño que se pinta, como antes. El original se baja a un archivo y se proyecta; se reduce de una en una |
-| Dirección caducada | Ante un 400, 401, 403, 404 o 410 se pone al día la playlist (lo mismo que al abrirla) y se usa la nueva. Una vez: si tampoco vale, no se insiste. Si no se pudo preguntar (sin red), se vuelve a intentar la próxima vez |
-| Cerrar sesión | Memoria y disco se borran como antes, y lo que se estuviera bajando ya no se guarda |
+| Dirección caducada | Ante un 400, 401, 403, 404 o 410 se pone al día la playlist (lo mismo que al abrirla) y se usa la nueva. Una vez: si la nueva contesta uno de esos estados, no se insiste. Un error pasajero (500, 503, 429) o no haber podido preguntar (sin red) no la dan por perdida |
+| Descarga que ya nadie espera | Se cancela. Sigue habiendo seis a la vez como mucho, las de la cola de Nuke |
+| Copia ya en disco | Se lee sin esperar turno en esa cola |
+| Cerrar sesión | Memoria y disco se borran como antes. Lo que se estuviera bajando ya no se guarda, lo que esperaba turno ni se baja, y pedir después la misma imagen empieza de cero |
 
 Las carátulas que admiten tamaño (casi todas) no cambian. El aspecto tampoco.
 
@@ -44,11 +46,27 @@ medida antes y después. Se purga la memoria entre peticiones.
 
 Los 1,2 MB son de ruido puro; una foto ocupará bastante menos (no medido).
 
-`swift test`: 1291 pruebas, todas pasan. Las nuevas están en `ReducedArtworkTests` y `ArtworkRenewalTests`.
+Las pruebas están en `ReducedArtworkTests` y `ArtworkRenewalTests`. `swift test`: 1300 pruebas; con el Mac muy
+cargado falló una de tiempos, ajena (`LibraryPerformanceTests`), que a solas pasa. El autotest de navegación
+(`PRESTO_SELFTEST_ONLY=nav`, Release) acaba sin fallos.
+
+## Arreglos tras la revisión
+
+Un revisor independiente encontró esto en la primera versión; cada punto se reprodujo con una prueba antes de
+tocar nada.
+
+- `ImageRequest(id:data:)` de Nuke ejecuta el cierre en una `Task` suelta: cancelar la petición no cancelaba la
+  descarga. Ahora se le da un publicador de Combine, que sí se cancela.
+- Un 503 con la dirección recién renovada la daba por perdida hasta reiniciar.
+- Leer la copia de disco pasaba por la cola de descargas. Ahora, si el archivo existe, se salta.
+- Tras cerrar la sesión, pedir la misma imagen se unía a la descarga anterior y fallaba con ella. Al probarlo salió
+  además que lo que esperaba turno se bajaba **y se guardaba** ya con la sesión cerrada.
+- El enganche de la renovación en `AppEnvironment` y el estado HTTP de la descarga real no tenían prueba.
+- La búsqueda de la playlist de una carátula caducada leía todas en el hilo principal.
 
 ## Componentes
 
-ImageIO para reducir y `URLSession.download` para bajar; la memoria y la coalescencia siguen siendo de Nuke. El disco
+ImageIO para reducir y `URLSession.download` para bajar; la memoria, la coalescencia y la cola siguen siendo de Nuke. El disco
 de estas imágenes lo lleva `ReducedArtworkStore` sobre el mismo `DataCache`, porque Nuke no sabe guardar una vez y
 decodificar a varios tamaños.
 
@@ -66,6 +84,8 @@ Nada cambia: las carátulas son decorativas y siguen ocultas a VoiceOver.
 
 ## Lo que queda
 
+- Una carátula que falla se queda en hueco hasta que se vuelva a crear su vista (`ArtworkView` no reintenta).
+- Las carátulas con tamaño que se estuvieran bajando al cerrar la sesión las lleva Nuke, como antes de este cambio.
 - Si Apple reutilizara la ruta para una imagen nueva del usuario, se seguiría viendo la anterior hasta que saliera de
   la caché. No se ha visto que lo haga.
 - Solo se renueva la carátula de playlists que estén en la biblioteca.
@@ -75,4 +95,5 @@ Nada cambia: las carátulas son decorativas y siguen ocultas a VoiceOver.
 
 ## Cómo deshacerlo
 
-`git revert` de los dos commits de código (el de la renovación y después el de la copia reducida).
+`git revert` de los commits de código, del más nuevo al más viejo: los de los arreglos, el de la renovación y el de
+la copia reducida.
