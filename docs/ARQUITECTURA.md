@@ -4,7 +4,7 @@ Presto es un cliente de Apple Music para macOS 26, en Swift 6 y SwiftUI, sin rel
 
 El código usa nombres en inglés; comentarios, pruebas, registros y demás documentos están en español.
 
-Rutas relativas a `Packages/PrestoKit/Sources/`, salvo `App/`, `Packages/`, `Scripts/`, `docs/` y `spikes/`.
+Rutas relativas a `Packages/PrestoKit/Sources/`, salvo `App/`, `Packages/`, `Scripts/`, y `docs/`.
 
 ## Compilar
 
@@ -159,7 +159,7 @@ Las lecturas de caché y biblioteca del primer fotograma, y la búsqueda en la b
 
 **Las pruebas unitarias** (Swift Testing) están en `Packages/PrestoKit/Tests/`, un target por módulo de biblioteca. Dos targets compartidos tienen los dobles: `EngineTestSupport` (`FakeBackend`, un reproductor de mentira) y `LibraryTestSupport` (`FakeAppleMusic`, una biblioteca de mentira). `Packages/PrestoKit/Tests/PrestoUITests/Mounted.swift` monta vistas reales en una ventana oculta y lee lo que leería VoiceOver.
 
-Las que llaman a Apple están apagadas (`PRESTO_LIVE_TESTS=1`; catálogo público, solo lectura). Unas pocas necesitan respuestas grabadas por ti en `spikes/fixtures/` o `spikes/api-recon/`; no las subas nunca.
+Las que llaman a Apple están apagadas (`PRESTO_LIVE_TESTS=1`; catálogo público, solo lectura). Unas pocas pueden leer además respuestas grabadas por ti en una carpeta `spikes/fixtures/me` o `spikes/api-recon/raw` **junto al repositorio, no dentro** (así no se pueden subir); sin ellas se saltan o usan datos sintéticos.
 
 **Para añadir una prueba,** pon un archivo en el target de pruebas del módulo. No hay que registrarlo:
 
