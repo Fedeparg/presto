@@ -31,12 +31,13 @@ struct LibraryPage: Sendable {
         switch route {
         case .recentlyAdded:
             let title = Strings.text("page.recentlyAdded"), limit = Self.recentlyAddedLimit
-            self.init(requires: [.albums, .playlists], dependsOn: [.albums, .playlists]) { library, _ in
+            self.init(requires: [.albums, .playlists], dependsOn: [.albums, .songs, .playlists]) { library, _ in
                 .grid(title: title, LibraryMapper.recentlyAdded(albums: try library.recentlyAddedAlbums(limit: limit), playlists: try library.recentlyAddedPlaylists(limit: limit), limit: limit))
             }
         case .libraryAlbums:
             let title = Strings.text("page.albums")
-            self.init(requires: [.albums], dependsOn: [.albums], firstLimit: 100) { library, limit in
+            // Un álbum sin canciones no sale: también depende de ellas.
+            self.init(requires: [.albums], dependsOn: [.albums, .songs], firstLimit: 100) { library, limit in
                 .grid(title: title, try library.albums(limit: limit).map(LibraryMapper.card))
             }
         case .libraryArtists:

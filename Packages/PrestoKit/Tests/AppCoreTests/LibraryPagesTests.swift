@@ -329,6 +329,8 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
 
         var other = content(station: stationID("dos"))
         other.albums = [.init(id: "l.otro", title: "De la otra cuenta", artist: "Nadie")]
+        other.songs = [LibraryTestSupport.FakeAppleMusic.Content.song(9_000, album: 0, artist: 0, prefix: "otra")]
+        other.songs[0].albumID = "l.otro"
         let after = try Fixture(other, store: store)
         #expect(after.pages.cachedState(for: .libraryAlbums)?.content?.cardTitles.count == 10, "hasta preguntar se enseña lo guardado")
         let states = after.pages.states(for: .libraryAlbums)
