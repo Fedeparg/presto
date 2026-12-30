@@ -67,6 +67,7 @@ private final class Rig {
             let who = owner.withLock { $0 }
             var reply: StubServer.Reply = switch url.path {
             case "/v1/me/storefront": .json(Sample.storefront)
+            case "/v1/editorial/es/groupings": .json(Sample.page([["id": "1", "type": "groupings"]]))
             case "/v1/me/social/profile": .json(Sample.page([["id": "sp", "type": "personal-social-profiles", "attributes": ["name": who]]]))
             case "/v1/me/library/pins": .json(Sample.page([Sample.playlist("p.\(who)", name: "Fijado \(who)")]))
             case let path where path.contains("playlist"): .json(Sample.page([Sample.playlist("p.\(who)", name: "Lista \(who)")], total: 1))
@@ -196,6 +197,27 @@ enum OpenPanel: CaseIterable {
         #expect(await rig.until { $0.sidebar.account == nil && $0.source.favorites?.isFavorite(artist: "7") == false })
         #expect(try rig.store.library.favorites(.artist).isEmpty)
         rig.stop()
+    }
+
+    /// La emisora personal y la letra están en rutas del catálogo, pero son de quien las pide.
+    @Test(arguments: [LibraryService.AccountChange.closed, .another])
+    func theAccountDataOutsideMeIsForgottenToo(change: LibraryService.AccountChange) async throws {
+        let rig = try Rig(route: .radio)
+        defer { rig.stop() }
+        let station = RawRequest(APIRequest.personalStation, context: testContext).cacheKey
+        let lyrics = RawRequest(APIRequest<Page<LyricsResource>>.syllableLyrics(songID: "11"), context: testContext).cacheKey
+        // Como la guardaban las versiones anteriores.
+        let oldStation = APIRequest.personalStation.resolved(storefront: testContext.storefront, language: testContext.language).cacheKey
+        let catalog = RawRequest(APIRequest.editorialBrowse, context: testContext).cacheKey
+        // Leer la página es lo que hace la ventana: sin eso no se pide.
+        #expect(await rig.until { _ = $0.page; return $0.saved(station) != "nada" }, "la página de Radio guarda la emisora con esa clave")
+        for key in [lyrics, oldStation, catalog] { try await rig.store.responses.store(Data("{}".utf8), forKey: key) }
+
+        await rig.service.willForgetAccount?(change)
+        #expect(rig.saved(station) == "nada")
+        #expect(rig.saved(lyrics) == "nada")
+        #expect(rig.saved(oldStation) == "nada")
+        #expect(rig.saved(catalog) == "{}", "lo que es igual para todos se queda")
     }
 
     /// La foto de la cuenta y las carátulas que ha subido su dueño están en la caché de imágenes.
