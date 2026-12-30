@@ -33,6 +33,7 @@ public struct RootView: View {
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+        .overlay { if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root) } }
         .frame(minWidth: 760, minHeight: 480)
         .environment(root)
         .focusedSceneValue(root)
@@ -80,7 +81,13 @@ private struct HistoryToolbar: ToolbarContent {
     let root: RootModel
 
     var body: some ToolbarContent {
-        if root.navigation.canGoBack {
+        if root.isLyricsFullScreen {
+            ToolbarItem(placement: .navigation) {
+                Button { root.toggleLyricsFullScreen() } label: { Label(L10n.closeFullScreen.text, systemImage: "xmark") }
+                    .help(L10n.closeFullScreen.text)
+                    .keyboardShortcut(.cancelAction)
+            }
+        } else if root.navigation.canGoBack {
             ToolbarItem(placement: .navigation) {
                 Button { root.goBack() } label: { Label(L10n.back.text, systemImage: "chevron.left") }
                     .help(L10n.back.text)
@@ -89,7 +96,7 @@ private struct HistoryToolbar: ToolbarContent {
         ToolbarSpacer(.flexible)
         // Además de abrir el panel, mantiene la altura de la barra: sin ningún elemento encoge
         // y todo el contenido saltaría 20 puntos al aparecer el botón de volver.
-        ToolbarItem(placement: .primaryAction) { DebugPanelButton(root: root) }
+        ToolbarItem(placement: .primaryAction) { DebugPanelButton(root: root).opacity(root.isLyricsFullScreen ? 0 : 1) }
             .sharedBackgroundVisibility(.hidden)
     }
 }

@@ -33,6 +33,7 @@ enum LyricsSelfTest {
         await songs()
         await cost()
         await memory()
+        await fullScreen()
         UIAutomation.isWindowVisible = false
     }
 
@@ -191,6 +192,55 @@ enum LyricsSelfTest {
             readings.append("\(format(closed)) → \(format(open)) → \(format(MemoryProbe.footprintMB()))")
         }
         print("  memoria, cerrada → abierta y recorrida → cerrada (MB): \(readings.joined(separator: "; "))")
+    }
+
+    private static func fullScreen() async {
+        if !UIAutomation.isLyricsVisible { UIAutomation.toggleLyrics() }
+        await SelfTest.pause(600)
+        let closed = MemoryProbe.footprintMB()
+        let paints = count("page.paint")
+        BodyCount.reset()
+        // El botón de la esquina del panel.
+        SelfTest.click(x: 1301, y: 801)
+        await SelfTest.pause(1500)
+        SelfTest.check("el botón del panel abre la pantalla completa", UIAutomation.isLyricsFullScreen && lines != nil)
+        SelfTest.check("sin repintar la página", count("page.paint") == paints && pageViews.allSatisfy { BodyCount.counts[$0] == nil })
+        report("abrir la pantalla completa")
+        print("  abrir la pantalla completa, hasta la letra pintada: \(format(times("lyrics.paint").last ?? -1)) ms")
+        print("  memoria a pantalla completa: \(format(closed)) → \(format(MemoryProbe.footprintMB())) MB")
+        SelfTest.shot("pantalla-completa")
+
+        // La barra lateral queda debajo: ahí no se puede pulsar nada.
+        let content = SelfTest.window.contentView!
+        let hit = content.hitTest(CGPoint(x: 80, y: content.bounds.height - 101))
+        var view = hit
+        while let current = view, !(current is NSTableView) { view = current.superview }
+        SelfTest.check("tapa la barra lateral (\(hit.map { String(describing: type(of: $0)) } ?? "-"))", view == nil)
+
+        for (name, isPlaying) in [("a pantalla completa", true), ("a pantalla completa en pausa", false)] {
+            if now?.isPlaying != isPlaying { model.actions.togglePlayPause?() }
+            await SelfTest.pause(800)
+            BodyCount.reset()
+            let start = cpuSeconds()
+            await SelfTest.pause(10_000)
+            print("  procesador \(name): \(format((cpuSeconds() - start) / 10 * 1000)) ms por segundo")
+            if !isPlaying, BodyCount.isEnabled { SelfTest.check("en pausa no se repinta nada", BodyCount.counts.isEmpty) }
+        }
+        model.actions.togglePlayPause?()
+        await SelfTest.pause(300)
+
+        // Esc.
+        SelfTest.key("\u{1B}", code: 53)
+        await SelfTest.pause(600)
+        if UIAutomation.isLyricsFullScreen {
+            print("  (Esc no ha llegado, con la app sin activar; se cierra con el botón)")
+            SelfTest.click(x: 234, y: 26)
+            await SelfTest.pause(600)
+        }
+        SelfTest.check("se cierra y vuelve el panel", !UIAutomation.isLyricsFullScreen && UIAutomation.isLyricsVisible && lines != nil)
+        UIAutomation.toggleLyrics()
+        await SelfTest.pause(1500)
+        print("  memoria con todo cerrado: \(format(MemoryProbe.footprintMB())) MB")
     }
 
     // MARK: Ayudas

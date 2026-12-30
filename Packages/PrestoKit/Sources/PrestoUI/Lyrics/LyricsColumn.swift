@@ -211,8 +211,8 @@ private struct LyricRow: View {
             .accessibilityRemoveTraits(canSeek ? [] : .isButton)
             .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
         }
-        // Las estrofas se separan algo más que las líneas. El resaltado cambia sin fundido: animarlo
-        // costaba más que todo lo demás junto (unos 40 ms de procesador por segundo frente a 15).
+        // Las estrofas se separan algo más que las líneas. El resaltado cambia sin fundido, para que
+        // la lista solo se repinte en los instantes en que cambia la letra.
         .padding(.top, startsSection ? style.spacing * 0.6 : 0)
     }
 
