@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 CONFIG=${1:-Debug}
 
 xcodegen generate --quiet
+# En una copia recién creada la carpeta aún no existe y el registro no tendría dónde escribirse.
+mkdir -p build
 xcodebuild -project Presto.xcodeproj -scheme Presto -configuration "$CONFIG" \
   -derivedDataPath build -skipPackagePluginValidation build \
   | tee build/last-build.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
