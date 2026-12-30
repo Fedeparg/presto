@@ -116,7 +116,7 @@ Measured on Presto itself, on a MacBook Pro with M1 Pro and macOS 27.3, with the
 | | |
 | --- | --- |
 | Window on screen after launch | 267 ms |
-| Home page content, from the local cache | 446 ms |
+| Home page with its content after launch, from the local cache | 446 ms |
 | Going back to a page already visited | 73 ms (worst case 106 ms) |
 | App memory, before playing anything | 45 MB |
 | Memory while playing (app 43 MB + system audio service 68 MB) | 111 MB |
@@ -141,12 +141,13 @@ Every request to Apple Music needs a *developer token*. The official way to get 
 Presto does not have one: **when it runs, it reads the public token that the music.apple.com web player uses**, and calls
 the same API as that web page, part of which is undocumented.
 
-- **It can stop working at any time**, if Apple changes its website.
+- **It can stop working at any time**, if Apple changes its website or another undocumented piece Presto relies on, such as the
+  one behind its volume control.
 - **Apple has not approved this use**, and it may not comply with its terms. Using Presto is your decision and at your own risk.
 - **There is no token in this repository or in the download.** Each copy gets its own and stores it on your Mac.
 - **Your password never goes through Presto.** macOS asks for your permission and gives the app a token for your account, which
   Presto sends only to Apple.
-- **No analytics, and no servers of its own.** Presto talks to Apple and to nobody else.
+- **No analytics, and no servers of its own.** Presto's own requests go only to Apple.
 
 Presto is an independent project, **not affiliated with, sponsored or endorsed by Apple**. Apple Music, Mac, macOS and MusicKit are
 trademarks of Apple Inc.
