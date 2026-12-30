@@ -136,6 +136,10 @@ enum PreviewData {
 
     static let sidebarPins = pins.compactMap { card in card.route.map { SidebarPin(id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: $0) } }
 
+    static func video(_ index: Int) -> MediaCard {
+        MediaCard(id: "video-\(index)", title: title(index), subtitle: artist(index), artwork: index == 3 ? nil : artwork(index + 7), shape: .wide, isExplicit: index % 5 == 2)
+    }
+
     static func playlistCard(_ index: Int) -> MediaCard {
         MediaCard(id: "p-\(index)", title: String(titles[index % titles.count].prefix(18)), subtitle: artist(index), artwork: artwork(index), route: .playlist(id: "\(index)", library: true))
     }
@@ -207,5 +211,6 @@ enum PreviewText {
     static let albums = isSpanish ? "Álbumes" : "Albums"
     static let songs = isSpanish ? "Canciones" : "Songs"
     static let pins = isSpanish ? "Fijados" : "Pins"
+    static let musicVideos = isSpanish ? "Videoclips" : "Music Videos"
     static let allPlaylists = isSpanish ? "Todas las playlists" : "All Playlists"
 }

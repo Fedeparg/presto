@@ -137,6 +137,7 @@ final class PreviewSource: PageSource {
         case .librarySongs: PreviewData.songs(3000)
         case .libraryPlaylists: .grid(title: PreviewText.allPlaylists, (0..<30).map { PreviewData.playlistCard(20 + $0) })
         case .pins: .grid(title: PreviewText.pins, PreviewData.pins)
+        case .libraryMusicVideos: .grid(title: PreviewText.musicVideos, (0..<9).map(PreviewData.video))
         case .album(let id, _): PreviewData.albumPage(id)
         case .playlist(let id, _): PreviewData.playlistPage(id)
         case .artist(let id, library: false): PreviewData.artistPage(id)

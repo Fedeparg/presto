@@ -5,7 +5,7 @@ import Testing
 
 struct RouteNameTests {
     @Test(arguments: [
-        Route.search, .home, .browse, .radio, .recentlyAdded, .libraryArtists, .libraryAlbums, .librarySongs, .libraryPlaylists, .pins,
+        Route.search, .home, .browse, .radio, .recentlyAdded, .libraryArtists, .libraryAlbums, .librarySongs, .libraryPlaylists, .pins, .libraryMusicVideos,
         .album(id: "123", library: false), .album(id: "l.a:b", library: true), .playlist(id: "pl.x", library: false),
         .playlist(id: "p.y", library: true), .artist(id: "9", library: false), .artist(id: "r.1", library: true), .station(id: "ra.1"),
     ])

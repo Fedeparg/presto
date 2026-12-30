@@ -17,6 +17,7 @@ struct SidebarView: View {
                 row(.libraryArtists, .artists, "music.microphone")
                 row(.libraryAlbums, .albums, "square.stack")
                 row(.librarySongs, .songs, "music.note")
+                row(.libraryMusicVideos, .musicVideos, "music.note.tv")
             }
 
             Section(L10n.playlists.text) {
@@ -107,7 +108,7 @@ private struct SidebarPins: View {
         // Siempre desplegable, aunque no haya nada: la fila no cambia de forma al llegar los fijados.
         DisclosureGroup(isExpanded: $isExpanded) {
             ForEach(root.sidebar.pins) { pin in
-                SidebarLabel(title: pin.title, symbol: pin.shape == .circle ? "music.microphone" : "music.note", artwork: pin.artwork, isCircle: pin.shape == .circle)
+                SidebarLabel(title: pin.title, symbol: pin.shape.placeholder, artwork: pin.artwork, isCircle: pin.shape == .circle)
                     .modifier(SidebarItemRow(item: .pin(id: pin.id), route: pin.route, root: root))
             }
         } label: {

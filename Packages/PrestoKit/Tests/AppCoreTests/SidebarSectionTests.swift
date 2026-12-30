@@ -183,3 +183,34 @@ final class SidebarServer: Sendable {
         Task { await collect(stream, timeout: .milliseconds(200)) { _ in false } }
     }
 }
+
+@Suite struct LibraryMusicVideosTests {
+    private func video(_ id: String, name: String, catalogArtwork: Bool) -> [String: Any] {
+        var resource: [String: Any] = ["id": id, "type": "library-music-videos", "attributes": ["name": name, "artistName": "Artista Inventado", "artwork": Sample.artwork("cuadrada"), "playParams": ["id": id, "kind": "musicVideo"]]]
+        if catalogArtwork {
+            let artwork: [String: Any] = ["width": 640, "height": 360, "url": "https://example.com/apaisada/{w}x{h}mv.jpg", "bgColor": "102030"]
+            resource["relationships"] = ["catalog": ["data": [["id": "9", "type": "music-videos", "attributes": ["artwork": artwork]]]]]
+        }
+        return resource
+    }
+
+    @Test func usesTheWideArtworkOfTheCatalog() throws {
+        let recipe = try #require(Recipes.recipe(for: .libraryMusicVideos) as? ListRecipe<MusicVideo, PageContent>)
+        let (content, keys) = try run(recipe) { _ in
+            Sample.data(Sample.page([video("i.1", name: "Uno", catalogArtwork: true), video("i.2", name: "Dos", catalogArtwork: false)], total: 2))
+        }
+        #expect(keys.count == 1 && keys[0].hasPrefix("/v1/me/library/music-videos?"))
+        let cards = try #require(content?.cards)
+        #expect(cards.map(\.title) == ["Uno", "Dos"])
+        #expect(cards.allSatisfy { $0.shape == .wide && $0.subtitle == "Artista Inventado" })
+        #expect(cards.map { $0.artwork?.urlTemplate.contains("apaisada") } == [true, false])
+        // Aún no se pueden reproducir: que no lo parezca.
+        #expect(cards.allSatisfy { $0.route == nil && $0.playable == nil })
+    }
+
+    @Test func anEmptyLibraryIsAnEmptyGrid() throws {
+        let recipe = try #require(Recipes.recipe(for: .libraryMusicVideos) as? ListRecipe<MusicVideo, PageContent>)
+        let (content, _) = try run(recipe) { _ in Sample.data(Sample.page([], total: 0)) }
+        #expect(content == .grid(title: Strings.text("page.musicVideos"), []))
+    }
+}

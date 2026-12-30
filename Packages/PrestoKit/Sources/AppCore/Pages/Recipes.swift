@@ -51,6 +51,9 @@ enum Recipes {
         case .pins:
             let title = Strings.text("page.pins")
             return ListRecipe(first: .libraryPins, freshness: libraryFreshness) { DisplayMapper.grid($0, title: title) }
+        case .libraryMusicVideos:
+            let title = Strings.text("page.musicVideos")
+            return ListRecipe(first: .libraryMusicVideos(limit: 100), freshness: libraryFreshness) { DisplayMapper.musicVideos($0, title: title) }
         case .album(let id, let library):
             return CollectionRecipe(
                 head: library ? .libraryAlbum(id: id) : .catalogAlbumPage(id: id),

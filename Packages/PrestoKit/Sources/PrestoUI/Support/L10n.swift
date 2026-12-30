@@ -14,6 +14,7 @@ enum L10n: String, CaseIterable {
     case playlists = "section.playlists"
     case allPlaylists = "section.allPlaylists"
     case pins = "section.pins"
+    case musicVideos = "section.musicVideos"
 
     case back = "navigation.back"
     case forward = "navigation.forward"

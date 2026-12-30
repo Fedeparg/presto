@@ -85,6 +85,14 @@ enum DisplayMapper {
         .grid(title: title, resources.compactMap(card))
     }
 
+    /// Vídeos de la biblioteca, con el fotograma apaisado. Reproducirlos necesita un reproductor de
+    /// vídeo, que Presto no tiene: de momento la tarjeta no hace nada al pulsarla.
+    static func musicVideos(_ videos: [MusicVideo], title: String) -> PageContent {
+        .grid(title: title, videos.filter { !$0.isReference }.map { video in
+            MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.catalog?.data.first?.artwork ?? video.artwork), shape: .wide, isExplicit: video.contentRating == .explicit)
+        })
+    }
+
     static func songs(_ songs: [Song], title: String) -> PageContent {
         .tracks(title: title, songs.compactMap { track(.song($0), showsArtwork: true, showsNumber: false) })
     }

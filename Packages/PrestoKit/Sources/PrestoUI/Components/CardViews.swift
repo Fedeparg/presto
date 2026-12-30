@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Tarjeta con carátula cuadrada o redonda y dos líneas de texto debajo.
-/// Su altura depende solo del lado, para que filas y rejillas no tengan que medir nada.
+/// Su altura depende solo del lado, para que filas y rejillas no tengan que medir nada. La de un
+/// vídeo es apaisada y ocupa el mismo ancho.
 struct MediaCardView: View {
     let card: MediaCard
     let side: CGFloat
@@ -13,9 +14,10 @@ struct MediaCardView: View {
 
     var body: some View {
         let _ = BodyCount.add("MediaCardView")
+        let artworkSize = card.shape.size(width: side)
         CardLink(card: card) {
             VStack(alignment: card.shape == .circle ? .center : .leading, spacing: Self.textGap) {
-                ArtworkView(card.artwork, side: side, isCircle: card.shape == .circle, placeholder: card.shape == .circle ? "music.microphone" : "music.note")
+                ArtworkView(card.artwork, size: artworkSize, isCircle: card.shape == .circle, placeholder: card.shape.placeholder)
                 VStack(alignment: card.shape == .circle ? .center : .leading, spacing: 0) {
                     HStack(spacing: 5) {
                         Text(verbatim: card.title).foregroundStyle(.primary)
@@ -31,7 +33,7 @@ struct MediaCardView: View {
             }
             .contentShape(Rectangle())
         }
-        .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: side, height: side)))
+        .modifier(CardPlayButton(card: card, artworkSize: artworkSize))
         .modifier(LibraryCardMenu(card: card))
     }
 }

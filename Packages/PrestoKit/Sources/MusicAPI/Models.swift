@@ -596,6 +596,8 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
     public let url: String?
     public let albums: Page<Album>?
     public let artists: Page<Artist>?
+    /// El mismo vídeo en el catálogo, con su carátula apaisada.
+    public let catalog: Page<MusicVideo>?
 
     public init(from decoder: any Decoder) throws {
         let resource = try ResourceEnvelope(from: decoder, accepting: [.musicVideos, .libraryMusicVideos, .uploadedVideos])
@@ -618,6 +620,7 @@ public struct MusicVideo: Decodable, Sendable, Hashable, Identifiable {
         url = attributes.text("url")
         albums = resource.relationships("albums")
         artists = resource.relationships("artists")
+        catalog = resource.relationships("catalog")
     }
 }
 

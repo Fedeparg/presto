@@ -323,6 +323,17 @@ extension APIRequest where Response == Page<Artist> {
     }
 }
 
+// MARK: - Vídeos musicales
+
+extension APIRequest where Response == Page<MusicVideo> {
+    /// Vídeos de la biblioteca, por título. La carátula de la biblioteca es cuadrada; la del vídeo
+    /// está en el catálogo.
+    public static func libraryMusicVideos(limit: Int? = nil, offset: Int? = nil) -> Self {
+        let own = ["include": "catalog", "fields[music-videos]": "artwork"]
+        return Self(path: APIPath.library("music-videos"), parameters: merge(page(limit: limit, offset: offset), own))
+    }
+}
+
 // MARK: - Playlists
 
 extension APIRequest where Response == Page<Playlist> {

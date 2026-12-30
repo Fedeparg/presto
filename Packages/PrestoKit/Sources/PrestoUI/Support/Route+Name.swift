@@ -22,6 +22,7 @@ extension Route {
         case .shelf(let id, _): "shelf:" + id
         case .libraryPlaylists: "library-playlists"
         case .pins: "pins"
+        case .libraryMusicVideos: "library-music-videos"
         }
     }
 
@@ -29,7 +30,7 @@ extension Route {
     public init?(name: String) {
         let sections: [Route] = [
             .search, .home, .browse, .radio, .recentlyAdded, .libraryArtists, .libraryAlbums, .librarySongs,
-            .libraryPlaylists, .pins,
+            .libraryPlaylists, .pins, .libraryMusicVideos,
         ]
         if let section = sections.first(where: { $0.name == name }) {
             self = section

@@ -40,6 +40,7 @@ public enum Route: Hashable, Sendable, Codable {
     case libraryPlaylists
     /// Lo que el usuario tiene fijado.
     case pins
+    case libraryMusicVideos
 }
 
 /// Lo que suena al pulsar algo que no abre página.
@@ -51,7 +52,12 @@ public indirect enum Playable: Hashable, Sendable {
 
 /// Tarjeta con carátula: álbum, playlist, artista, emisora…
 public struct MediaCard: Identifiable, Hashable, Sendable {
-    public enum Shape: Hashable, Sendable { case square, circle }
+    public enum Shape: Hashable, Sendable {
+        case square, circle
+        /// Apaisada, 16:9: un vídeo.
+        case wide
+    }
+
 
     public var id: String
     public var title: String
@@ -303,6 +309,22 @@ extension PageSource {
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}
     public func libraryNotices() -> AsyncStream<LibraryNotice> { AsyncStream { $0.finish() } }
+}
+
+extension MediaCard.Shape {
+    /// Tamaño de la carátula en una columna de este ancho.
+    func size(width: CGFloat) -> CGSize {
+        CGSize(width: width, height: self == .wide ? (width * 9 / 16).rounded() : width)
+    }
+
+    /// Símbolo cuando no hay carátula.
+    var placeholder: String {
+        switch self {
+        case .square: "music.note"
+        case .circle: "music.microphone"
+        case .wide: "music.note.tv"
+        }
+    }
 }
 
 extension MediaCard {
