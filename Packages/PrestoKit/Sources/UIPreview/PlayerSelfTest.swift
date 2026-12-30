@@ -14,10 +14,10 @@ enum PlayerSelfTest {
     private enum Bar {
         static let y: CGFloat = 780
         static let lineY: CGFloat = 799
-        static let shuffle: CGFloat = 444, previous: CGFloat = 478, play: CGFloat = 512, next: CGFloat = 546, repeatMode: CGFloat = 580
-        static let artwork: CGFloat = 624, lyrics: CGFloat = 1018
-        static let queue: CGFloat = 1054, volume: CGFloat = 1090
-        static let line: ClosedRange<CGFloat> = 607...991
+        static let shuffle: CGFloat = 459, previous: CGFloat = 493, play: CGFloat = 527, next: CGFloat = 561, repeatMode: CGFloat = 595
+        static let artwork: CGFloat = 639, lyrics: CGFloat = 1033
+        static let queue: CGFloat = 1069, volume: CGFloat = 1105
+        static let line: ClosedRange<CGFloat> = 622...1006
     }
 
     private static func rowY(_ number: Int) -> CGFloat { 372 + CGFloat(number - 1) * 46 }
@@ -133,7 +133,7 @@ enum PlayerSelfTest {
         SelfTest.click(x: Bar.volume, y: Bar.y)
         await SelfTest.pause(100)
         SelfTest.shot("reproductor-vacio-volumen")
-        SelfTest.click(x: 1000, y: Bar.y)
+        SelfTest.click(x: 1015, y: Bar.y)
         await SelfTest.pause(100)
         SelfTest.check("vacío: el volumen sí se puede cambiar (\(format(model.volume ?? -1)))", (model.volume ?? 1) < 0.4 && player.log.last?.hasPrefix("volume") == true)
         model.volume = 0.6
@@ -176,15 +176,15 @@ enum PlayerSelfTest {
         await checkOnlyMarked(2)
         SelfTest.check("después suena", now?.isLoading == false && now?.isPlaying == true)
 
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(60)
         SelfTest.check("el botón Play del álbum empieza por la primera", now?.trackIDs == ["track-42"] && markedRows.contains(1))
         SelfTest.check("y deja el resto en la cola", model.queue.upcoming.count == 12)
         await checkOnlyMarked(1)
-        SelfTest.click(x: 568, y: 304)
+        SelfTest.click(x: 598, y: 304)
         await SelfTest.pause(60)
         SelfTest.check("el botón aleatorio del álbum reproduce barajado", now?.isShuffled == true && model.queue.upcoming.count == 12)
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(600)
     }
 
@@ -262,7 +262,7 @@ enum PlayerSelfTest {
             print("  procesador tras acabarse la música: \(format((cpuSeconds() - start) / 2 * 1000)) ms por segundo")
             SelfTest.check("y la app se queda en reposo", BodyCount.counts.values.reduce(0, +) == 0)
         }
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(600)
     }
 
@@ -468,7 +468,7 @@ enum PlayerSelfTest {
         await SelfTest.pause(200)
         SelfTest.shot("volumen")
         // El deslizador ocupa los 92 puntos a la izquierda del altavoz.
-        SelfTest.click(x: 1000, y: Bar.y)
+        SelfTest.click(x: 1015, y: Bar.y)
         await SelfTest.pause(200)
         SelfTest.check("el deslizador cambia el volumen (\(format(model.volume ?? -1)))", (model.volume ?? 1) < 0.4 && player.log.last?.hasPrefix("volume") == true)
         SelfTest.click(x: Bar.volume, y: Bar.y)
@@ -570,7 +570,7 @@ enum PlayerSelfTest {
         await SelfTest.pause(600)
         player.clear()
         await SelfTest.pause(700)
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(100)
         SelfTest.shot("animacion-primera-cancion")
         await SelfTest.pause(700)
@@ -749,7 +749,7 @@ enum PlayerSelfTest {
         SelfTest.openSection(row: 3)
         await SelfTest.pause(900)
         SelfTest.shot("tarjeta-con-raton")
-        SelfTest.click(x: 268, y: 304)
+        SelfTest.click(x: 298, y: 304)
         await SelfTest.pause(600)
         SelfTest.check("el botón de una emisora la reproduce sin entrar en ella", now?.id == "station-0" && now?.isLive == true && SelfTest.last("page.paint")?.detail.hasPrefix("radio") == true)
         SelfTest.shot("emisora")
@@ -759,11 +759,11 @@ enum PlayerSelfTest {
 
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(600)
-        SelfTest.click(x: 270, y: rowY(3))
+        SelfTest.click(x: 300, y: rowY(3))
         await SelfTest.pause(600)
         SelfTest.check("el botón de una fila la reproduce", now?.trackIDs == ["track-44"] && now?.isPlaying == true)
         let entry = now?.id
-        SelfTest.click(x: 270, y: rowY(3))
+        SelfTest.click(x: 300, y: rowY(3))
         await SelfTest.pause(100)
         SelfTest.check("y en la que suena, la pausa al momento sin volver a empezar", now?.id == entry && now?.isPlaying == false)
         UIAutomation.toggleQueue()
@@ -783,7 +783,7 @@ enum PlayerSelfTest {
         UIAutomation.select(section: .home)
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(600)
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(600)
     }
 
@@ -802,7 +802,7 @@ enum PlayerSelfTest {
 
     /// Lo que gasta la app sin que nadie la toque.
     private static func idleCost() async {
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(1500)
         for (name, isVisible, isPlaying) in [("sonando y a la vista", true, true), ("sonando y oculta", false, true), ("en pausa", true, false)] {
             UIAutomation.isWindowVisible = isVisible

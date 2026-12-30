@@ -89,7 +89,7 @@ enum PagesSelfTest {
             await SelfTest.pause(1200)
             SelfTest.shot("artista-\(id)")
             let cells = topSongs(), seen = Set(cells.map(\.frame.minX)).count
-            SelfTest.check("\(name) (\(cells.count) canciones, \(seen) columnas)", columns == 1 ? cells.count == 2 && seen == 1 : seen >= columns && (cells.first?.frame.minX ?? 0) - SelfTest.window.frame.minX < 230)
+            SelfTest.check("\(name) (\(cells.count) canciones, \(seen) columnas)", columns == 1 ? cells.count == 2 && seen == 1 : seen >= columns && (cells.first?.frame.minX ?? 0) - SelfTest.window.frame.minX < 260)
         }
         UIAutomation.open(.artist(id: "con-playlist", library: false))
         await SelfTest.pause(1200)
@@ -259,7 +259,7 @@ enum PagesSelfTest {
     }
 
     /// Centro de la estrella de una fila del álbum.
-    private static let rowStarX: CGFloat = 249
+    private static let rowStarX: CGFloat = 279
 
     private static func favoriteAction(_ row: AccessibleElement) -> NSAccessibilityCustomAction? { row.actions.first { $0.name.localizedCaseInsensitiveContains("favorit") } }
 
@@ -302,7 +302,7 @@ enum PagesSelfTest {
     }
 
     /// Centro del botón de reproducir de un artista con foto.
-    private static let artistPlay = CGPoint(x: 767, y: 352)
+    private static let artistPlay = CGPoint(x: 782, y: 352)
 
     /// Devuelve los milisegundos que han pasado de verdad entre los dos clics.
     @discardableResult

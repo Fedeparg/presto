@@ -12,7 +12,7 @@ enum LyricsSelfTest {
     private static var now: NowPlaying? { model.nowPlaying }
 
     /// El botón de la letra. Con el panel abierto está en el mismo sitio.
-    private static let button = CGPoint(x: 1018, y: 780)
+    private static let button = CGPoint(x: 1033, y: 780)
     private static let pageViews = ["PageView", "DetailPage", "TrackRowView", "TrackLeadingCell"]
 
     /// Las letras que ya se habían pedido al empezar.
@@ -38,7 +38,7 @@ enum LyricsSelfTest {
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(900)
         // Play del álbum: empieza por la primera, con letra por sílabas.
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(900)
         SelfTest.check("con la letra cerrada no se pide ninguna", player.lyrics.requests.count == asked && model.lyrics.entryID == nil)
         await panel()
@@ -79,7 +79,7 @@ enum LyricsSelfTest {
 
         SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(400)
-        SelfTest.click(x: 1054, y: 780)
+        SelfTest.click(x: 1069, y: 780)
         await SelfTest.pause(400)
         SelfTest.check("abrir la cola cierra la letra", UIAutomation.isQueueVisible && !UIAutomation.isLyricsVisible)
         SelfTest.click(x: button.x, y: button.y)
@@ -398,7 +398,7 @@ enum LyricsSelfTest {
     /// Lo que gasta con la letra a la vista, oculta y en pausa. La barra va incluida.
     private static func cost() async {
         UIAutomation.open(.album(id: "3", library: false))
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(900)
         seek(to: 15)
         for (name, isVisible, isPlaying) in [("con la letra a la vista", true, true), ("con la ventana oculta", false, true), ("en pausa", true, false)] {
@@ -498,7 +498,7 @@ enum LyricsSelfTest {
         await SelfTest.pause(600)
         if UIAutomation.isLyricsFullScreen {
             print("  (Esc no ha llegado, con la app sin activar; se cierra con el botón)")
-            SelfTest.click(x: 234, y: 26)
+            SelfTest.click(x: 264, y: 26)
             await SelfTest.pause(600)
         }
         SelfTest.check("se cierra y vuelve el panel", !UIAutomation.isLyricsFullScreen && UIAutomation.isLyricsVisible && lines != nil)

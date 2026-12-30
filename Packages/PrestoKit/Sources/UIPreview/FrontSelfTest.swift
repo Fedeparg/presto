@@ -27,7 +27,7 @@ enum FrontSelfTest {
         }
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(900)
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(600)
         for step in [shortcuts, queueRows, escapeOutsideFullScreen, songMenu, systemFullScreen, background] {
             // Si otra app se ha puesto delante, lo que sigue no probaría nada.
@@ -151,7 +151,7 @@ enum FrontSelfTest {
     private static func songMenu() async {
         UIAutomation.toggleQueue()
         await SelfTest.pause(700)
-        SelfTest.click(x: 973 - 135, y: 780)
+        SelfTest.click(x: 988 - 135, y: 780)
         await SelfTest.pause(900)
         let items = openMenu?.items ?? []
         print("  menú «…» de la cápsula: \(items.map { $0.isSeparatorItem ? "—" : "\($0.title)\($0.isEnabled ? "" : " (inactiva)")" })")
@@ -161,7 +161,7 @@ enum FrontSelfTest {
         SelfTest.check("con el menú abierto, Escape cierra solo el menú", openMenu == nil && UIAutomation.isQueueVisible)
         await escape()
         SelfTest.check("y otra vez, la cola", !UIAutomation.isQueueVisible)
-        SelfTest.click(x: 973, y: 780)
+        SelfTest.click(x: 988, y: 780)
         await SelfTest.pause(900)
         if let menu = openMenu, let index = menu.items.firstIndex(where: { ["Go to Artist", "Ir al artista"].contains($0.title) }) {
             menu.performActionForItem(at: index)
@@ -201,7 +201,7 @@ enum FrontSelfTest {
     private static func background() async {
         UIAutomation.isAppActive = nil
         // Una canción del álbum que se ve: sus barras están en la fila.
-        SelfTest.click(x: 663, y: 304)
+        SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(900)
         if model.nowPlaying?.isPlaying != true { model.actions.togglePlayPause?() }
         await SelfTest.pause(1500)

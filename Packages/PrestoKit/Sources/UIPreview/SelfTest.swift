@@ -161,7 +161,7 @@ enum SelfTest {
         // Bajar en Inicio, abrir un álbum y volver.
         scrollPage(to: 700)
         await pause(300)
-        click(x: 336, y: 400)
+        click(x: 366, y: 400)
         await pause(900)
         check("clic en una tarjeta abre su página (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail.hasPrefix("album:") == true)
         check("la página nueva empieza arriba", pageOffset < 1)
@@ -186,7 +186,7 @@ enum SelfTest {
         check("flecha abajo e Intro reproducen la siguiente (\(source.played))", source.played.count == 3 && source.played.last != source.played.first)
 
         shot("album-seleccion")
-        if isActive { shortcut("[") } else { click(x: 234, y: 26) }
+        if isActive { shortcut("[") } else { click(x: 264, y: 26) }
         await pause(600)
         check("\(isActive ? "⌘[" : "el botón de volver") vuelve a Inicio (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · retained")
         shot("inicio-restaurado")
