@@ -30,6 +30,8 @@ cd Packages/PrestoKit && PRESTO_SELFTEST=1 swift run -c release UIPreview
 
 Sin `PRESTO_SELFTEST` abre la misma interfaz para mirarla a mano, sin tocar la cuenta.
 
+El autotest se ejecuta **en segundo plano**: su ventana se queda detrás y no te quita el foco. Así no prueba los atajos de teclado ni los clics reales en la barra lateral (usa un camino alternativo); con `PRESTO_SELFTEST_FRONT=1` se pone delante y los prueba.
+
 ## Medir
 
 | Qué | Cómo |
@@ -45,7 +47,7 @@ Sin `PRESTO_SELFTEST` abre la misma interfaz para mirarla a mano, sin tocar la c
 
 ## Variables de entorno de la app
 
-Se pasan con `open -n Presto.app --env NOMBRE=valor`.
+Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app detrás de lo que estés usando, sin quitarte el foco; quítala si quieres verla delante.
 
 | Variable | Para qué |
 | --- | --- |
