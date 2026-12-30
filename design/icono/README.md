@@ -27,10 +27,11 @@ Ningún icono está conectado a la app: falta elegir.
 
 **Favorita: 2, Cursiva, en amarillo.** Se reconoce como nota al instante, las dos barras se ven bien desde
 32 px y la inclinación basta para decir «rápido». El amarillo es la familia que mejor encaja con «rápido y
-ligero»: es luminoso, permite un contraste alto (entre 11:1 y 13:1, frente a unos 3:1 a la altura de las barras del blanco sobre
-naranja o turquesa) y se aleja del rojo y el rosa.
+ligero»: es luminoso, se aleja del rojo y el rosa, y da un contraste alto con el glifo negro
+(entre 11:1 y 13:1; el blanco sobre naranja o turquesa ronda 3:1 en la parte de arriba, donde van las barras).
 
-**Segunda: 4, Dieciséis.** Es la única que mantiene separadas las barras a 16 px sin una versión aparte.
+**Segunda: 4, Dieciséis.** De las siete fieles a la idea, es la única que mantiene separadas las barras a
+16 px sin una versión aparte.
 Si importa más la nitidez en listas y pantallas sin Retina que la sensación de velocidad, es esta. El
 celeste es la segunda familia que recomendaría.
 
