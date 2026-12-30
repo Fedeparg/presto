@@ -93,7 +93,7 @@ private struct MiniPlayerSymbol: View {
     var body: some View {
         Image(systemName: name)
             .prestoFont(font)
-            .contentTransition(.symbolEffect(.replace))
+            .symbolReplaceTransition()
             .foregroundStyle(isOn ? AnyShapeStyle(.tint) : isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
             .frame(width: side, height: side)
             .background { if isOn { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary) } }

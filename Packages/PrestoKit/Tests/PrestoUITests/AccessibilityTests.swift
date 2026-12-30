@@ -15,6 +15,16 @@ struct ReduceMotionTests {
         #expect(Motion.noticeEdge(reduceMotion: false) == .top && Motion.noticeEdge(.bottom, reduceMotion: false) == .bottom)
     }
 
+    /// No hay forma de preguntarle a una vista ya montada qué transición lleva, así que se mira el código: el
+    /// efecto del sistema no puede ponerse sin mirar antes «Reducir movimiento».
+    @Test func symbolsAreNeverReplacedUnconditionally() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/PrestoUI").standardizedFileURL
+        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        #expect(files.count > 50)
+        let unconditional = try files.filter { try String(contentsOf: $0, encoding: .utf8).contains(".contentTransition(.symbolEffect") }
+        #expect(unconditional.map(\.lastPathComponent).isEmpty)
+    }
+
     @Test func whatChangesPlaceJumps() {
         #expect(Motion.shift(reduceMotion: true) == nil && Motion.shift(reduceMotion: false) != nil)
     }

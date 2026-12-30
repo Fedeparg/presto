@@ -29,7 +29,7 @@ struct VideoControls: View {
                     .disabled(!video.canSeek)
                 button(video.phase.isRunning ? .pause : .play, video.phase.isRunning ? "pause.fill" : "play.fill") { video.togglePlayPause() }
                     .prestoFont(.title)
-                    .contentTransition(.symbolEffect(.replace))
+                    .symbolReplaceTransition()
                     .frame(minWidth: playWidth)
                 button(.videoForward, "10.arrow.trianglehead.clockwise") { video.skip(VideoPlayerModel.skipSeconds) }
                     .disabled(!video.canSeek)
@@ -105,7 +105,7 @@ private struct VideoVolume: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: VolumeControl.symbol(for: video.volume))
-                .contentTransition(.symbolEffect(.replace))
+                .symbolReplaceTransition()
                 .frame(minWidth: symbolWidth, alignment: .leading)
                 .accessibilityHidden(true)
             Slider(value: Binding { video.volume } set: { video.setVolume($0) }, in: 0...1)
