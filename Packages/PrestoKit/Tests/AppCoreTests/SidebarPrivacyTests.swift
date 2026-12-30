@@ -264,6 +264,42 @@ private final class Rig {
         #expect(await rig.until { $0.sidebar.pins.map(\.title) == ["Fijado Nueva"] })
     }
 
+    /// Aunque nadie cancele la carga, lo que se pidió antes de olvidar la cuenta no llega al disco.
+    @Test func aLoadStartedBeforeForgettingIsNotSaved() async throws {
+        let rig = try Rig(route: .home)
+        defer { rig.stop() }
+        let ready = try await rig.access.ready(), cache = rig.store.responses
+        rig.delays.withLock { $0 = ["/v1/me/library/pins": 0.2] }
+        async let old = RecipeRunner.load(Recipes.pins, client: ready.client, context: ready.context, cache: cache)
+        #expect(await eventually { rig.server.count(path: "/v1/me/library/pins") == 1 })
+        try await cache.removeAll(withPrefix: "/v1/me/")
+        #expect(try await old?.count == 1)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(rig.saved(Rig.pinsKey) == "nada")
+
+        _ = try await RecipeRunner.load(Recipes.pins, client: ready.client, context: ready.context, cache: cache)
+        #expect(await rig.until { $0.saved(Rig.pinsKey) != "nada" })
+    }
+
+    /// La sesión vuelve mientras aún se está borrando: primero se acaba de borrar y luego se comprueba la
+    /// cuenta. Al revés, la biblioteca se quedaría sin dueño.
+    @Test func signingInWhileForgettingWaits() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        try await rig.service.verifyAccount()
+        let forget = rig.service.willForgetAccount
+        rig.service.willForgetAccount = { change in
+            await forget?(change)
+            if change == .closed { try? await Task.sleep(for: .milliseconds(200)) }
+        }
+        rig.tokens.noteClosed()
+        #expect(await rig.until { $0.access.context == nil })
+        rig.tokens.note("uno")
+        try await rig.service.verifyAccount()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try rig.store.library.accountID() != nil)
+    }
+
     /// Antes de terminar la primera sincronización, las playlists salen de la API.
     @Test func theLatePlaylistsOfThePreviousAccountAreNotShown() async throws {
         let rig = try Rig(route: .home)

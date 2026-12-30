@@ -115,8 +115,9 @@ final class SidebarServer: Sendable {
         let found = await collect(stream) { $0.first?.isFavorites == true }
         #expect(found.last?.map(\.name) == ["Favoritas", "Una"])
 
-        // En el siguiente arranque ya se sabe, sin red, desde el primer valor.
-        #expect(await eventually { await (try? store.responses.response(forKey: Self.key)) != nil })
+        // En el siguiente arranque ya se sabe, sin red, desde el primer valor. Se guardan dos respuestas: las
+        // playlists y cuál es la de favoritas.
+        #expect(await eventually { await server.source(store).cachedSidebar().playlists.first?.isFavorites == true })
         server.isOffline.withLock { $0 = true }
         let relaunched = await collect(server.source(store).sidebarPlaylists()) { _ in true }
         #expect(relaunched.first?.map(\.isFavorites) == [true, false])
