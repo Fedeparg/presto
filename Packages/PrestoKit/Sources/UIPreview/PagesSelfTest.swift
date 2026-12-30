@@ -374,7 +374,7 @@ enum PagesSelfTest {
     }
 
     /// El menú de un clic derecho, sin enseñarlo.
-    private static func contextMenu(at point: CGPoint) -> NSMenu? {
+    static func contextMenu(at point: CGPoint) -> NSMenu? {
         guard let content = SelfTest.window.contentView, let event = NSEvent.mouseEvent(
             with: .rightMouseDown, location: CGPoint(x: point.x, y: content.bounds.height - point.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: SelfTest.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
@@ -391,7 +391,7 @@ enum PagesSelfTest {
     }
 
     /// Lo que ofrece un menú, con sus submenús y lo que está desactivado o marcado.
-    fileprivate static func outline(_ menu: NSMenu) -> [String] {
+    static func outline(_ menu: NSMenu) -> [String] {
         menu.items.flatMap { item in
             [item.isSeparatorItem ? "—" : "\(item.image == nil ? "(sin símbolo) " : "")\(item.title)\(item.isEnabled ? "" : " (no)")\(item.state == .on ? " ✓" : "")"] + (item.submenu.map { outline($0).map { "  " + $0 } } ?? [])
         }

@@ -130,6 +130,10 @@ enum SelfTest {
             await MiniPlayerSelfTest.run()
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "settings" {
+            await SettingsSelfTest.run(source: source)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
             await TextSizeSelfTest.run()
             finish()
@@ -259,6 +263,7 @@ enum SelfTest {
         await reload(source: source)
         await TextSizeSelfTest.run()
         await SidebarSelfTest.accessibility(source: source)
+        await SettingsSelfTest.run(source: source)
         await MiniPlayerSelfTest.run()
         finish()
     }

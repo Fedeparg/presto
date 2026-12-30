@@ -29,10 +29,13 @@ public final class AppEnvironment {
     public let search: LiveSearchSource
     public let player: PlayerCoordinator
     public let videos: VideoCoordinator
+    /// Lo que enseña la ventana de Ajustes.
+    public let settings: SettingsModel
     let access: APIAccess
     /// No sincroniza hasta que se llama a `start()`: lo hace el arranque, con la primera página ya pintada.
     let library: LibraryService
     private let memoryPressure: MemoryPressureWatcher
+    private let editing: LibraryEditingSwitch
 
     /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
     ///   para medir un arranque sin caché sin tocar los datos de verdad.
@@ -42,8 +45,8 @@ public final class AppEnvironment {
         store = LocalStore.open(at: paths.database)
         let developerTokens = WebDeveloperTokenProvider(cacheFile: paths.developerToken)
         let tokenWatch = UserTokenWatch()
-        let userTokens = WatchedUserTokens(base: SystemUserTokens(), watch: tokenWatch)
-        // Escribir en la biblioteca viene encendido, menos cuando la app se maneja sola.
+        let userTokens = WatchedUserTokens(base: SessionUserTokens(base: SystemUserTokens()), watch: tokenWatch)
+        // Lo que permite esta ejecución. Lo que haya elegido el usuario en Ajustes lo aplica `LibraryEditingSwitch`.
         let allowsWrites = LibraryEditor.writesAllowed(environment)
         access = APIAccess(state: store.state) { context in
             MusicAPIClient(developerTokens: developerTokens, userTokens: userTokens, storefront: context?.storefront, language: context?.language, allowsWrites: allowsWrites)
@@ -62,7 +65,12 @@ public final class AppEnvironment {
             return VideoSession(developerToken: app, userToken: user, storefront: storefront, recordsHistory: LaunchOptions.current.videoCheck == nil)
         }
         pages.videos = videos
-        pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), isEnabled: allowsWrites)
+        editing = LibraryEditingSwitch(environment: environment, pages: pages) { [library, access] isEnabled in
+            LibraryEditor(library: library, transport: AppLibraryTransport(access: access), isEnabled: isEnabled)
+        }
+        let session = AccountSession()
+        session.connect(tokens: userTokens, library: library)
+        settings = SettingsModel(source: pages, libraryEditing: editing.setting, session: session)
         let libraryStore = library.store
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {
             (try? libraryStore.song(id: $0))?.catalogID

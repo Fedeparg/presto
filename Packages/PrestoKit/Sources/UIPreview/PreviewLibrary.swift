@@ -9,8 +9,12 @@ final class PreviewLibrary {
     var favorites: Set<String> = []
     let marks = FavoriteMarks()
     let revision = LibraryRevision()
-    /// `PRESTO_LIBRARY_READONLY=1`: como con la edición apagada.
-    let canEdit = ProcessInfo.processInfo.environment["PRESTO_LIBRARY_READONLY"] != "1"
+    /// El interruptor de Ajustes. `PRESTO_LIBRARY_READONLY=1` lo deja apagado y sin poder cambiarse.
+    let editing = SwitchSetting(
+        key: SwitchSetting.libraryEditingKey,
+        lock: ProcessInfo.processInfo.environment["PRESTO_LIBRARY_READONLY"] == "1" ? .variable("PRESTO_LIBRARY_READONLY", isOn: false) : nil
+    )
+    var canEdit: Bool { editing.isOn }
     var playlists = [LibraryPlaylistChoice(id: "p.1", name: "Para correr"), LibraryPlaylistChoice(id: "p.2", name: "Domingo")]
     private(set) var commands: [LibraryCommand] = []
     let fails = ProcessInfo.processInfo.environment["PRESTO_LIBRARY_FAIL"] == "1"

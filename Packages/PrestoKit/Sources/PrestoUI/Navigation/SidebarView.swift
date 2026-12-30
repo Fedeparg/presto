@@ -188,7 +188,6 @@ private struct SidebarAccountRow: View {
 
     @Environment(\.openSettings) private var openSettings
     @Environment(\.sidebarRowSize) private var rowSize
-    @Environment(\.colorSchemeContrast) private var contrast
 
     private var side: CGFloat { rowSize.thumbnailSide + 6 }
 
@@ -197,7 +196,7 @@ private struct SidebarAccountRow: View {
             if let account = root.sidebar.account {
                 Button(action: open) {
                     HStack(spacing: 6) {
-                        avatar(account)
+                        AccountAvatar(account: account, side: side)
                         Text(verbatim: account.name.isEmpty ? L10n.account.text : account.name).prestoFont(.body.weight(.semibold)).prestoLineLimit(2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -219,26 +218,6 @@ private struct SidebarAccountRow: View {
 
     private func open() {
         if let instead = UIAutomation.openSettings { instead() } else { openSettings() }
-    }
-
-    @ViewBuilder private func avatar(_ account: SidebarAccount) -> some View {
-        if let artwork = account.artwork {
-            ArtworkView(artwork, side: side, isCircle: true, placeholder: "person.crop.circle")
-        } else if account.initials.isEmpty {
-            Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary).frame(width: side, height: side).accessibilityHidden(true)
-        } else {
-            Text(verbatim: account.initials)
-                // Va dentro de un círculo de tamaño fijo: crece con él, no con el texto.
-                .font(.system(size: side * 0.43, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
-                .frame(width: side, height: side)
-                .background(avatarColor.gradient, in: .circle)
-                .accessibilityHidden(true)
-        }
-    }
-
-    private var avatarColor: Color {
-        contrast == .increased ? Color.indigo.mix(with: .black, by: 0.4) : Color.indigo.mix(with: .gray, by: 0.5)
     }
 }
 

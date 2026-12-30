@@ -176,6 +176,30 @@ enum L10n: String, CaseIterable {
     case videoFailed = "video.failed"
     case openInMusic = "video.openInMusic"
 
+    // Ajustes.
+    case settingsTextSize = "settings.textSize"
+    case settingsTextShortcuts = "settings.textSize.shortcuts"
+    case settingsArtwork = "settings.artwork"
+    case animatedArtwork = "settings.artwork.animated"
+    case animatedArtworkFooter = "settings.artwork.footer"
+    case libraryEditing = "settings.library.editing"
+    case libraryEditingFooter = "settings.library.footer"
+    case settingsWindows = "settings.windows"
+    case videoOnTop = "settings.windows.videoOnTop"
+    /// Lleva el nombre de la variable.
+    case lockedByVariable = "settings.lock.variable"
+    case lockedUnattended = "settings.lock.unattended"
+    case accountFooter = "settings.account.footer"
+    case noAccount = "settings.account.none"
+    case noAccountFooter = "settings.account.none.footer"
+    case signedOut = "settings.account.signedOut"
+    case signedOutFooter = "settings.account.signedOut.footer"
+    case signIn = "settings.account.signIn"
+    case signOut = "settings.account.signOut"
+    case confirmSignOut = "settings.account.signOut.confirm"
+    case signOutTitle = "settings.account.signOut.title"
+    case signOutMessage = "settings.account.signOut.message"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

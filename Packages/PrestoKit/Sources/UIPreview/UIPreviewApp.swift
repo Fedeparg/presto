@@ -11,7 +11,8 @@ import SwiftUI
 ///
 /// `PRESTO_PLAYER` elige con qué se abre el reproductor: `playing` (lo normal), `paused`,
 /// `loading` (no termina nunca de cargar), `live` o `idle` (nada). `PRESTO_QUEUE_COUNT`, cuántas
-/// canciones hay a continuación. Las capturas del minirreproductor, en `MiniPlayerSnapshot`.
+/// canciones hay a continuación. Las capturas del minirreproductor, en `MiniPlayerSnapshot`, y las de
+/// Ajustes, en `SettingsSnapshot`.
 @main
 struct UIPreviewApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -43,6 +44,7 @@ struct UIPreviewApp: App {
         MiniPlayerScene(player: player, opensAtLaunch: AppDelegate.showsOnlyMiniPlayer)
         DebugPanelScene()
         VideoScene(video: PreviewVideo.shared.model)
+        PrestoSettingsScene(model: PreviewSettings.shared.model)
     }
 }
 
@@ -62,7 +64,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ArtworkPipeline.configure()
         UIAutomation.acceptsGesturesWhileInactive = Self.isSelfTest
         PreviewPlayer.shared.prepare(environment: ProcessInfo.processInfo.environment)
-        if Self.isSelfTest { SidebarSelfTest.prepare() }
+        if Self.isSelfTest {
+            SidebarSelfTest.prepare()
+            SettingsSelfTest.prepare()
+        }
         if Self.showsOnlyMiniPlayer { MiniPlayerSnapshot.prepare() }
         let isAutomated = Self.snapshot != nil || Self.isSelfTest
         for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.hasPrefix("NSWindow Frame ") || key.hasPrefix("NSSplitView Subview Frames ") {
@@ -94,6 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainThreadProfiler.startIfRequested()
         if let snapshot = Self.snapshot, Self.showsOnlyMiniPlayer {
             Task { await MiniPlayerSnapshot.run(snapshot) }
+        } else if let snapshot = Self.snapshot, SettingsSnapshot.isRequested {
+            Task { await SettingsSnapshot.run(snapshot) }
         } else if let snapshot = Self.snapshot {
             Task { await WindowSnapshot.run(snapshot) }
         } else if Self.isSelfTest {

@@ -129,6 +129,20 @@ struct AnimatedArtworkWiringTests {
         #expect(await asked(settings: short) == 0)
     }
 
+    @Test("El interruptor de Ajustes vale para una carátula que ya está puesta, y se recuerda")
+    func settingsSwitch() async throws {
+        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        func opened(_ environment: [String: String] = [:]) -> MotionSettings { MotionSettings(environment: environment, defaults: defaults, readLowPower: { false }) }
+        let settings = opened()
+        settings.animated.isOn = false
+        #expect(await asked(settings: settings) == 0)
+        #expect(!opened().isEnabled)
+        #expect(opened(["PRESTO_ANIMATED_ARTWORK": "1"]).isEnabled)
+        #expect(await asked(settings: settings, after: { settings.animated.isOn = true }) == 1)
+        #expect(opened().isEnabled)
+    }
+
     @Test("Cuando le toca el sitio que esperaba, lo vuelve a intentar")
     func gotPlace() async {
         let settings = MotionSettings(environment: [:], readLowPower: { false })
@@ -160,6 +174,9 @@ struct AnimatedArtworkWiringTests {
                 values.motionAccessibilityOverride = MotionAccessibility()
                 values.appearsActive = true
             }
+        // Las tarjetas usan los ajustes de toda la app: que no cuente el modo de bajo consumo del Mac.
+        MotionSettings.shared.readLowPower = { false }
+        NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: content)

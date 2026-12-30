@@ -161,3 +161,26 @@
 "miniPlayer.showArtwork" = "Show Large Artwork";
 "miniPlayer.hideArtwork" = "Hide Large Artwork";
 "miniPlayer.notPlaying" = "Not Playing";
+
+/* Settings */
+"settings.textSize" = "Text Size";
+"settings.textSize.shortcuts" = "You can also press ⌘+ and ⌘−. Press ⇧⌘0 to return to actual size.";
+"settings.artwork" = "Artwork";
+"settings.artwork.animated" = "Animated Artwork";
+"settings.artwork.footer" = "Some albums, artists, and mixes have moving artwork. It also stays still when Reduce Motion or Low Power Mode is on.";
+"settings.library.editing" = "Allow Library Changes";
+"settings.library.footer" = "Add, remove, favorite, and edit playlists. Changes are made in your Apple Music account and appear on all your devices. When off, Presto only reads your library.";
+"settings.windows" = "Windows";
+"settings.windows.videoOnTop" = "Keep Video Window on Top of All Other Windows";
+"settings.lock.variable" = "This can’t be changed now: Presto was opened with the environment variable %@.";
+"settings.lock.unattended" = "This can’t be changed now: Presto was opened in an automatic mode, which never changes your library.";
+"settings.account.footer" = "Presto uses the Apple Music account you’re signed in to on this Mac.";
+"settings.account.none" = "No Account";
+"settings.account.none.footer" = "Presto uses this Mac’s Apple Music account. If there isn’t one, sign in using the Music app.";
+"settings.account.signedOut" = "Signed Out of Presto";
+"settings.account.signedOut.footer" = "When you sign in, Presto uses this Mac’s Apple Music account again and downloads your library.";
+"settings.account.signIn" = "Sign In";
+"settings.account.signOut" = "Sign Out…";
+"settings.account.signOut.confirm" = "Sign Out";
+"settings.account.signOut.title" = "Sign Out of Presto?";
+"settings.account.signOut.message" = "The local copy of your library and your account’s saved data will be deleted from this Mac. Nothing is deleted from Apple Music, and the Music app stays signed in.";
