@@ -520,7 +520,7 @@ let coloresFinales = [
     paleta("Naranja", como: 3, estela: (0xFFDD94, 0xE58335)),
 ]
 /// EL COLOR DEL ICONO. Para cambiarlo, poner aquí otro nombre de la lista (o añadir una paleta) y regenerar.
-let colorElegido = coloresFinales.first { $0.nombre == "Amarillo" }!
+let colorElegido = coloresFinales.first { $0.nombre == "Naranja" }!
 
 func iconoFinal(_ color: Paleta) -> Propuesta {
     // Barra más hueco mide una unidad, que en el lienzo son dos píxeles de la rejilla de 16: así, a 16 y a 32
@@ -1218,7 +1218,7 @@ func hojaFinal(_ p: Propuesta) {
         h.texto(l, 100, t + 690 + CGFloat(i) * 60, 42, .regular, tinta)
     }
 
-    t = bloque("Colores", 760, "el elegido es el amarillo; los otros, solo para comparar")
+    t = bloque("Colores", 760, "el elegido es el \(colorElegido.nombre.lowercased()); los otros, solo para comparar")
     for (i, c) in coloresFinales.enumerated() {
         let q = iconoFinal(c), r = ruta + c.nombre.lowercased(), x = 100 + CGFloat(i) * 750
         documento(q, q.capas, r + ".icon")
