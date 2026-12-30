@@ -4,16 +4,23 @@ import MusicAPI
 import PrestoUI
 import Store
 
-/// Qué canciones y artistas de los que se ven son favoritos.
+/// Qué canciones, álbumes, playlists y artistas de los que se ven son favoritos.
 ///
 /// La sincronización no lo trae, así que se pregunta a Apple por lo que aparece en pantalla: una
-/// petición por cada 300 canciones de la página, no una por fila. La respuesta se guarda en
+/// petición por cada 300 de la página y de cada tipo, no una por fila ni por tarjeta. La respuesta se guarda en
 /// `LibraryStore`, que es donde lo miran también el menú y el editor; así lo conocido se pinta
 /// enseguida, también sin red, y se puede desmarcar algo que se marcó en otro dispositivo.
 @MainActor
 final class FavoriteFeed {
     /// Un favorito posible, con el identificador con el que se guarda: el de catálogo si se sabe.
     private struct Item: Hashable, Sendable {
+        var kind: LibraryFavoriteKind
+        var id: String
+    }
+
+    /// Lo que se ve, con el identificador que lleva en pantalla. Varias pueden ser el mismo favorito: un
+    /// álbum es uno en la biblioteca y otro en el catálogo.
+    private struct Row: Hashable, Sendable {
         var kind: LibraryFavoriteKind
         var id: String
     }
@@ -27,16 +34,15 @@ final class FavoriteFeed {
     /// Cuánto se espera para volver a preguntar si ha fallado.
     private let retryDelay: Duration
 
-    /// Filas de las que ya se sabe qué canción son, y al revés.
-    private var items: [String: Item] = [:]
-    private var rows: [Item: Set<String>] = [:]
+    /// Lo que ya se sabe qué es, y al revés.
+    private var items: [Row: Item] = [:]
+    private var rows: [Item: Set<Row>] = [:]
     /// Hasta cuándo no hay que preguntar por cada uno.
     private var fresh: [Item: ContinuousClock.Instant] = [:]
     /// Cuándo cambió por última vez desde Presto: lo que Apple contestara antes ya no vale.
     private var edited: [Item: ContinuousClock.Instant] = [:]
 
-    private var pendingRows: Set<String> = []
-    private var pendingArtists: Set<String> = []
+    private var pending: Set<Row> = []
     private var worker: Task<Void, Never>?
     /// Cambia al cambiar de cuenta o de tienda: lo que estuviera en marcha se descarta.
     private var generation = 0
@@ -54,32 +60,55 @@ final class FavoriteFeed {
     ///
     /// - Parameter page: las filas de su página. Solo se piden si hace falta.
     func show(_ row: TrackRow, at index: Int, page: () -> [TrackRow]) {
-        guard !pendingRows.contains(row.id), isStale(row.id) else { return }
+        show(row, at: index, page: page) { Row(kind: .song, id: $0.id) }
+    }
+
+    /// Lo mismo con una tarjeta y las que van con ella en su fila o en su rejilla.
+    func show(_ card: MediaCard, at index: Int, among cards: [MediaCard]) {
+        show(card, at: index, page: { cards }, row: Self.row)
+    }
+
+    func show(artist id: String) {
+        let row = Row(kind: .artist, id: id)
+        show(row, at: 0, page: { [row] }) { $0 }
+    }
+
+    private func show<Element>(_ element: Element, at index: Int, page: () -> [Element], row: (Element) -> Row?) {
+        guard let shown = row(element), !pending.contains(shown), isStale(shown) else { return }
         let all = page()
-        if all.indices.contains(index), all[index].id == row.id {
+        if all.indices.contains(index), row(all[index]) == shown {
             let size = APIRequest<Page<Rating>>.maximumRatings, start = index / size * size
-            for neighbour in all[start..<min(start + size, all.count)] where isStale(neighbour.id) { pendingRows.insert(neighbour.id) }
+            for neighbour in all[start..<min(start + size, all.count)].lazy.compactMap(row) where isStale(neighbour) { pending.insert(neighbour) }
         } else {
             // Una lista que no es la de la página, como los resultados de una búsqueda.
-            pendingRows.insert(row.id)
+            pending.insert(shown)
         }
         work()
     }
 
-    func show(artist id: String) {
-        guard !pendingArtists.contains(id), isStale(Item(kind: .artist, id: id)) else { return }
-        pendingArtists.insert(id)
-        work()
+    /// `nil` si no puede ser favorita: una emisora, un vídeo, una lista entera.
+    private static func row(_ card: MediaCard) -> Row? {
+        switch card.route {
+        case .album(let id, _): return Row(kind: .album, id: id)
+        case .playlist(let id, _): return Row(kind: .playlist, id: id)
+        case .artist(let id, _): return Row(kind: .artist, id: id)
+        case nil: if case .track(let track) = card.playable { return Row(kind: .song, id: track.id) } else { return nil }
+        default: return nil
+        }
     }
 
     /// El editor ha cambiado esto en el almacén, o Apple lo ha aceptado o rechazado.
     func edited(_ kind: LibraryFavoriteKind, _ key: LibraryItemKey) {
-        guard kind == .song || kind == .artist else { return }
         let item = Item(kind: kind, id: key.catalogID ?? key.id)
         edited[item] = .now
         // Sus lecturas pueden tardar en enterarse: un rato no se pregunta.
         fresh[item] = .now + retryDelay
-        if kind == .song { register(key.id, item) }
+        register(Row(kind: kind, id: key.id), item)
+        register(Row(kind: kind, id: item.id), item)
+        // Una playlist recién creada sigue abierta con el nombre que tenía antes de que Apple le diera el suyo.
+        if kind == .playlist {
+            for row in items.keys.filter({ $0.kind == .playlist && store.canonicalPlaylistID($0.id) == key.id }) { register(row, item) }
+        }
         paint(item, (try? store.isFavorite(kind, key)) ?? false)
     }
 
@@ -92,8 +121,7 @@ final class FavoriteFeed {
         rows = [:]
         fresh = [:]
         edited = [:]
-        pendingRows = []
-        pendingArtists = []
+        pending = []
         marks.removeAll()
     }
 
@@ -104,7 +132,7 @@ final class FavoriteFeed {
 
     // MARK: Trabajo
 
-    private func isStale(_ row: String) -> Bool { items[row].map(isStale) ?? true }
+    private func isStale(_ row: Row) -> Bool { items[row].map(isStale) ?? true }
     private func isStale(_ item: Item) -> Bool { fresh[item].map { $0 < .now } ?? true }
 
     private func work() {
@@ -112,7 +140,7 @@ final class FavoriteFeed {
         let current = generation
         // Las filas que aparecen en el mismo fotograma llegan juntas a esta tarea.
         worker = Task { [weak self] in
-            while let self, self.generation == current, !Task.isCancelled, !(self.pendingRows.isEmpty && self.pendingArtists.isEmpty) {
+            while let self, self.generation == current, !Task.isCancelled, !self.pending.isEmpty {
                 await self.answerPending(current)
             }
             if let self, self.generation == current { self.worker = nil }
@@ -120,37 +148,31 @@ final class FavoriteFeed {
     }
 
     private func answerPending(_ current: Int) async {
-        let asked = pendingRows, artists = pendingArtists
+        let asked = pending
         let resolved = await Self.resolve(asked, in: store)
         guard generation == current else { return }
-        for (row, id) in resolved { register(row, Item(kind: .song, id: id)) }
+        for (row, item) in resolved { register(row, item) }
         // Lo guardado se enseña ya; lo que diga Apple viene después.
         let saved = await Self.saved(in: store)
         guard generation == current else { return }
-        let songs = Set(resolved.values).map { Item(kind: .song, id: $0) }
-        let all = songs + artists.map { Item(kind: .artist, id: $0) }
+        let all = Set(resolved.values)
         for item in all { paint(item, saved[item.kind]?.contains(item.id) == true) }
 
         let stale = all.filter(isStale)
         // El orden no importa a Apple; ordenado, la petición es siempre la misma.
-        let groups = [
-            (LibraryItemType.songs, false, stale.filter { $0.kind == .song && !$0.id.hasPrefix("i.") }),
-            (.songs, true, stale.filter { $0.kind == .song && $0.id.hasPrefix("i.") }),
-            (.artists, false, stale.filter { $0.kind == .artist }),
-        ]
-        for (type, isLibrary, items) in groups where !items.isEmpty {
-            let sorted = items.sorted { $0.id < $1.id }
+        let kinds: [LibraryFavoriteKind] = [.song, .album, .playlist, .artist]
+        for (kind, isLibrary) in kinds.flatMap({ [($0, false), ($0, true)] }) {
+            let sorted = stale.filter { $0.kind == kind && Self.isLibraryID($0) == isLibrary }.sorted { $0.id < $1.id }
             for start in stride(from: 0, to: sorted.count, by: APIRequest<Page<Rating>>.maximumRatings) {
                 let batch = Array(sorted[start..<min(start + APIRequest<Page<Rating>>.maximumRatings, sorted.count)])
-                await ask(batch, type: type, isLibraryIDs: isLibrary, current)
+                await ask(batch, type: kind.itemType, isLibraryIDs: isLibrary, current)
                 guard generation == current else { return }
             }
         }
-        pendingRows.subtract(asked)
-        pendingArtists.subtract(artists)
-        // Lo que no es una canción que Apple conozca no se vuelve a mirar en cada aparición.
+        pending.subtract(asked)
+        // Lo que no es nada que Apple conozca no se vuelve a mirar en cada aparición.
         for row in asked where items[row] == nil {
-            let item = Item(kind: .song, id: row)
+            let item = Item(kind: row.kind, id: row.id)
             items[row] = item
             fresh[item] = .now + lifetime
         }
@@ -192,34 +214,75 @@ final class FavoriteFeed {
         }
     }
 
-    private func register(_ row: String, _ item: Item) {
+    private func register(_ row: Row, _ item: Item) {
         items[row] = item
         rows[item, default: []].insert(row)
     }
 
     private func paint(_ item: Item, _ isFavorite: Bool) {
-        if item.kind == .artist { return marks.set(artist: item.id, isFavorite) }
-        for row in rows[item] ?? [] { marks.set(track: row, isFavorite) }
-    }
-
-    // MARK: Lecturas fuera del hilo principal
-
-    /// Identificador con el que se pregunta por cada fila: el del catálogo o, si no lo tiene (música
-    /// subida por el usuario), el de la biblioteca.
-    @concurrent private nonisolated static func resolve(_ rows: Set<String>, in store: LibraryStore) async -> [String: String] {
-        let saved = (try? store.catalogIDs(ofSongs: rows.filter { $0.hasPrefix("i.") })) ?? [:]
-        return rows.reduce(into: [:]) { result, row in
-            if row.hasPrefix("i.") {
-                result[row] = saved[row] ?? row
-            } else if let id = PlayableMapper.catalogID(fromPlaylistID: row) {
-                result[row] = id
-            } else if !row.isEmpty, row.allSatisfy({ $0.isASCII && $0.isNumber }) {
-                result[row] = row
+        for row in rows[item] ?? [] {
+            switch row.kind {
+            case .song: marks.set(track: row.id, isFavorite)
+            case .album: marks.set(album: row.id, isFavorite)
+            case .playlist: marks.set(playlist: row.id, isFavorite)
+            case .artist: marks.set(artist: row.id, isFavorite)
             }
         }
     }
 
-    @concurrent private nonisolated static func saved(in store: LibraryStore) async -> [LibraryFavoriteKind: Set<String>] {
-        [.song: (try? store.favorites(.song)) ?? [], .artist: (try? store.favorites(.artist)) ?? []]
+    // MARK: Lecturas fuera del hilo principal
+
+    /// Si Apple lo conoce solo por su identificador de la biblioteca.
+    private nonisolated static func isLibraryID(_ item: Item) -> Bool {
+        switch item.kind {
+        case .song: item.id.hasPrefix("i.")
+        case .album: item.id.hasPrefix("l.")
+        case .playlist: item.id.hasPrefix("p.")
+        case .artist: false
+        }
     }
+
+    /// Con qué se pregunta por cada cosa: el identificador del catálogo o, si no lo tiene (música subida
+    /// por el usuario, una playlist propia), el de la biblioteca. Un artista solo puede ser del catálogo.
+    /// Lo que no sale en la respuesta no se puede preguntar.
+    @concurrent private nonisolated static func resolve(_ rows: Set<Row>, in store: LibraryStore) async -> [Row: Item] {
+        let songs = Set(rows.lazy.filter { $0.kind == .song && $0.id.hasPrefix("i.") }.map(\.id))
+        let saved = songs.isEmpty ? [:] : (try? store.catalogIDs(ofSongs: songs)) ?? [:]
+        return rows.reduce(into: [:]) { result, row in
+            let isNumber = !row.id.isEmpty && row.id.allSatisfy { $0.isASCII && $0.isNumber }
+            let id: String?
+            switch row.kind {
+            case .song:
+                id = row.id.hasPrefix("i.") ? saved[row.id] ?? row.id : PlayableMapper.catalogID(fromPlaylistID: row.id) ?? (isNumber ? row.id : nil)
+            case .album:
+                id = isNumber ? row.id : (try? store.membership(ofAlbum: .init(id: row.id)))?.catalogID ?? (row.id.hasPrefix("l.") ? row.id : nil)
+            case .playlist:
+                let own = store.canonicalPlaylistID(row.id)
+                id = own.hasPrefix("pl.") ? own : (try? store.membership(ofPlaylist: .init(id: own)))?.catalogID ?? (own.hasPrefix("p.") ? own : nil)
+            case .artist:
+                id = isNumber ? row.id : (try? store.artist(id: row.id))?.catalogID
+            }
+            if let id { result[row] = Item(kind: row.kind, id: id) }
+        }
+    }
+
+    @concurrent private nonisolated static func saved(in store: LibraryStore) async -> [LibraryFavoriteKind: Set<String>] {
+        [LibraryFavoriteKind.song, .album, .playlist, .artist].reduce(into: [:]) { $0[$1] = (try? store.favorites($1)) ?? [] }
+    }
+}
+
+extension LibraryFavoriteKind {
+    /// Cómo lo llama la API.
+    var itemType: LibraryItemType {
+        switch self {
+        case .song: .songs
+        case .album: .albums
+        case .playlist: .playlists
+        case .artist: .artists
+        }
+    }
+}
+
+extension LivePageSource {
+    public func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) { favoriteFeed.show(card, at: index, among: cards) }
 }

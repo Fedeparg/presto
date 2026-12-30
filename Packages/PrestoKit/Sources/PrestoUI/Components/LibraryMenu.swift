@@ -95,6 +95,23 @@ struct LibraryCardMenu: ViewModifier {
     }
 }
 
+/// Pregunta si lo de una tarjeta es favorito, que es lo que ofrece su menú: marcarlo o desmarcarlo. Con la
+/// edición apagada no sale en ningún sitio de la tarjeta y no se pregunta.
+struct CardFavoriteLoad: ViewModifier {
+    let card: MediaCard
+    var index = 0
+    /// Las que van con ella: se preguntan juntas.
+    var cards: [MediaCard]?
+
+    @Environment(RootModel.self) private var root
+
+    func body(content: Content) -> some View {
+        content.onAppear {
+            if root.source.canEditLibrary { root.source.loadFavorite(of: card, at: index, among: cards ?? [card]) }
+        }
+    }
+}
+
 /// Diálogos y avisos de la edición, para la ventana entera.
 struct LibraryDialogs: ViewModifier {
     let root: RootModel

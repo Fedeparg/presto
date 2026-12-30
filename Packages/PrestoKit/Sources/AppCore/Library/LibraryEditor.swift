@@ -201,12 +201,7 @@ final class LibraryEditor {
 
     func setFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, _ isFavorite: Bool) {
         guard isEnabled, (try? store.isFavorite(kind, item)) != isFavorite else { return }
-        let type: LibraryItemType = switch kind {
-        case .song: .songs
-        case .album: .albums
-        case .playlist: .playlists
-        case .artist: .artists
-        }
+        let type = kind.itemType
         enqueue([.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite", favorite: Favorite(kind: kind, item: item)) { editor in
             let id = item.catalogID ?? editor.store.canonicalPlaylistID(item.id)
             guard !id.hasPrefix(Self.localPrefix) else { throw NotYetInLibrary() }

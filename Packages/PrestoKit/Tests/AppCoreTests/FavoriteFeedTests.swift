@@ -31,6 +31,8 @@ private final class FakeRatings: Sendable {
 
     func reply(_ url: URL) -> StubServer.Reply {
         state.withLock { state in
+            // Una playlist recién creada: Apple contesta con el identificador que le da.
+            if url.path == "/v1/me/library/playlists" { return .json(["data": [["id": "p.nueva", "type": "library-playlists"]]]) }
             guard url.path.hasPrefix("/v1/me/ratings/") else {
                 return .init(status: state.nextWrites.isEmpty ? state.writeStatus : state.nextWrites.removeFirst(), body: Data(), delay: state.writeDelay)
             }
@@ -60,6 +62,7 @@ private struct App {
     let stub: StubServer
     let editor: LibraryEditor
     let pages: LivePageSource
+    let service: LibraryService
 
     init(_ ratings: FakeRatings, songs: Int = 6, isEnabled: Bool = true) async throws {
         self.ratings = ratings
@@ -73,7 +76,7 @@ private struct App {
             )
         }
         let fake = LibraryTestSupport.FakeAppleMusic(.small(songs: songs, albums: 2, artists: 2))
-        let service = LibraryService(store: store.library, transport: fake)
+        service = LibraryService(store: store.library, transport: fake)
         try await LibrarySynchronizer(library: store.library, transport: fake).sync()
         editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), isEnabled: isEnabled)
         pages = LivePageSource(access: access, cache: store.responses, library: service)
@@ -89,6 +92,9 @@ private struct App {
             return "\(method) \(url.path) \(ids?.name ?? "")=\(ids?.value ?? "")"
         }
     }
+
+    /// La biblioteca ya es de esta cuenta. Si no, la primera orden la apunta y se olvida lo que se sabía.
+    func claim() async throws { try await service.verifyAccount() }
 
     /// La biblioteca entera, como la tiene la página de Canciones.
     func rows() async -> [TrackRow] {
@@ -111,6 +117,8 @@ private struct App {
 
 private func row(_ id: String) -> TrackRow { TrackRow(id: id, title: "x", artist: "y") }
 private func song(_ id: String) -> LibraryTarget { .track(row(id), route: .search) }
+private func album(_ id: String) -> MediaCard { MediaCard(id: id, title: "Disco", route: .album(id: id, library: id.hasPrefix("l."))) }
+private func playlist(_ id: String) -> MediaCard { MediaCard(id: id, title: "Lista", route: .playlist(id: id, library: !id.hasPrefix("pl."))) }
 private func artist(_ id: String) -> LibraryTarget { .card(MediaCard(id: id, title: "Ana", shape: .circle, route: .artist(id: id, library: false))) }
 
 @MainActor
@@ -290,6 +298,83 @@ struct FavoriteFeedTests {
         #expect(app.writes == ["DELETE /v1/me/favorites ids[artists]=7", "POST /v1/me/favorites ids[artists]=8"])
         // En la rejilla no se sabe si lo es: no hay menú que pueda mentir.
         #expect(app.pages.libraryMenu(for: artist("7")) == nil)
+    }
+
+    // MARK: Álbumes y playlists
+
+    @Test func losÁlbumesYLasPlaylistsSePreguntanJuntosYPorSuCatálogo() async throws {
+        let app = try await App(FakeRatings())
+        app.ratings.state.withLock {
+            $0.favorites["albums"] = ["90", "500"]
+            $0.favorites["playlists"] = ["pl.1"]
+            $0.favorites["library-playlists"] = ["p.suya"]
+        }
+        // El primero de la biblioteca es el 90 del catálogo. Una playlist propia puede no estar en él.
+        #expect(try app.store.library.membership(ofAlbum: .init(id: "l.a0"))?.catalogID == "90")
+        #expect(try app.store.library.membership(ofPlaylist: .init(id: "p.1"))?.catalogID == "pl.u-p.1")
+        let cards = [album("l.a0"), album("90"), album("500"), album("501"), playlist("pl.1"), playlist("p.suya"), playlist("p.1"), MediaCard(id: "ra.1", title: "Emisora", playable: .station(id: "ra.1", isLive: false))]
+        for index in cards.indices { app.pages.loadFavorite(of: cards[index], at: index, among: cards) }
+        #expect(!app.marks.isFavorite(cards[0]), "no retiene el pintado")
+        await app.feed.idle()
+        #expect(app.asked.map(\.path) == ["/v1/me/ratings/albums", "/v1/me/ratings/playlists", "/v1/me/ratings/library-playlists"])
+        #expect(app.asked.map(ids) == [["500", "501", "90"], ["pl.1", "pl.u-p.1"], ["p.suya"]])
+        #expect(cards.map { app.marks.isFavorite($0) } == [true, true, true, false, true, true, false, false])
+        // El menú dice lo mismo, y se guarda para la próxima vez.
+        #expect(app.pages.libraryMenu(for: .card(cards[0]))?.isFavorite == true && app.pages.libraryMenu(for: .card(cards[5]))?.isFavorite == true)
+        #expect(app.pages.libraryMenu(for: .card(cards[3]))?.isFavorite == false)
+        #expect(try app.store.library.favorites(.album) == ["90", "500"])
+        for index in cards.indices { app.pages.loadFavorite(of: cards[index], at: index, among: cards) }
+        await app.feed.idle()
+        #expect(app.asked.count == 3, "ya se sabe")
+    }
+
+    @Test func unaRejillaDeÁlbumesSePreguntaDe300En300() async throws {
+        let app = try await App(FakeRatings())
+        let cards = (0..<700).map { album("\(1000 + $0)") }
+        for index in 0..<20 { app.pages.loadFavorite(of: cards[index], at: index, among: cards) }
+        await app.feed.idle()
+        #expect(app.asked.map { ids($0).count } == [300])
+        for index in 280..<310 { app.pages.loadFavorite(of: cards[index], at: index, among: cards) }
+        await app.feed.idle()
+        #expect(app.asked.map { ids($0).count } == [300, 300])
+    }
+
+    /// Lo marcado en otro dispositivo se puede desmarcar, y lo que Apple rechaza vuelve a como estaba.
+    @Test(arguments: [202, 403]) func marcarUnÁlbumYUnaPlaylistSeVeEnTodasSusTarjetas(_ status: Int) async throws {
+        let app = try await App(FakeRatings())
+        app.ratings.state.withLock {
+            $0.favorites["albums"] = ["90"]
+            $0.writeStatus = status
+        }
+        try await app.claim()
+        let cards = [album("l.a0"), album("90"), playlist("p.1")]
+        for card in cards { app.pages.loadFavorite(of: card) }
+        await app.feed.idle()
+        #expect(cards.map { app.marks.isFavorite($0) } == [true, true, false])
+        app.pages.editLibrary(.setFavorite(false), on: .card(cards[1]))
+        app.pages.editLibrary(.setFavorite(true), on: .card(cards[2]))
+        #expect(cards.map { app.marks.isFavorite($0) } == [false, false, true], "se ve al volver")
+        await app.editor.idle()
+        #expect(cards.map { app.marks.isFavorite($0) } == (status == 202 ? [false, false, true] : [true, true, false]))
+        // Un rechazo se vuelve a intentar una vez con otro token.
+        #expect(Set(app.writes) == ["DELETE /v1/me/favorites ids[albums]=90", "POST /v1/me/favorites ids[playlists]=pl.u-p.1"])
+    }
+
+    /// Su página sigue abierta con el identificador que tenía antes de que Apple le diera el suyo.
+    @Test func unaPlaylistReciénCreadaSeMarcaConElNombreConElQueSeAbrió() async throws {
+        let app = try await App(FakeRatings())
+        try await app.claim()
+        app.editor.createPlaylist(name: "Nueva")
+        let id = try #require(try app.store.library.editablePlaylists().map(\.id).first { $0.hasPrefix(LibraryEditor.localPrefix) })
+        app.pages.loadFavorite(of: playlist(id))
+        await app.feed.idle()
+        #expect(app.asked.isEmpty, "Apple aún no la conoce")
+        await app.editor.idle()
+        #expect(app.store.library.canonicalPlaylistID(id) == "p.nueva")
+        app.pages.editLibrary(.setFavorite(true), on: .card(playlist(id)))
+        #expect(app.marks.isFavorite(playlist(id)) && app.marks.isFavorite(playlist("p.nueva")))
+        await app.editor.idle()
+        #expect(app.writes.last == "POST /v1/me/favorites ids[library-playlists]=p.nueva")
     }
 
     @Test func conLaEdiciónApagadaSeVePeroNoSeCambia() async throws {

@@ -27,6 +27,7 @@ struct ShelfView: View {
                             }
                         }
                         .focused($focusedItem, equals: item.id)
+                        .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: shelf.items))
                     }
                 }
                 .padding(.horizontal, margin)

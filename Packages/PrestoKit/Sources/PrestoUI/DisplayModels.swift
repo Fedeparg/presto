@@ -459,6 +459,9 @@ public protocol PageSource: AnyObject {
     func loadFavorite(of track: TrackRow, at index: Int, in route: Route)
     /// Lo mismo para el artista de una página, por su identificador de catálogo.
     func loadFavorite(ofArtist id: String)
+    /// Lo mismo para lo que representa una tarjeta.
+    /// - Parameter cards: las que van con ella en su fila o en su rejilla: se preguntan juntas.
+    func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard])
 }
 
 // Una fuente sin reproductor solo tiene que implementar lo demás.
@@ -489,6 +492,9 @@ extension PageSource {
     public var favorites: FavoriteMarks? { nil }
     public func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {}
     public func loadFavorite(ofArtist id: String) {}
+    public func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) {}
+    /// Una tarjeta suelta.
+    public func loadFavorite(of card: MediaCard) { loadFavorite(of: card, at: 0, among: [card]) }
 }
 
 extension MediaCard.Shape {

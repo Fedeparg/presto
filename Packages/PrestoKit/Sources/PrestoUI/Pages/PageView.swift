@@ -160,7 +160,9 @@ struct GridPage: View {
                     PageTitle(title: title)
                     LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
                         ForEach(items) { item in
-                            MediaCardView(card: item.value, side: layout.cardSide).focused($focusedItem, equals: item.id)
+                            MediaCardView(card: item.value, side: layout.cardSide)
+                                .focused($focusedItem, equals: item.id)
+                                .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: cards))
                         }
                     }
                     .padding(.horizontal, PageLayout.margin)
