@@ -48,12 +48,11 @@ struct SearchPage: View {
 
     private func focusField() {
         search.handledFocusRequest = search.focusRequest
-        if isFieldFocused {
-            NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
-        } else {
-            // En la misma pasada en que aparece, el campo aún no puede recibir el foco.
-            Task { isFieldFocused = true }
-        }
+        // Al recibir el foco, el campo selecciona lo que ya tiene escrito. Si estaba en él, se
+        // suelta antes para que ⌘F lo seleccione otra vez.
+        if isFieldFocused { isFieldFocused = false }
+        // En la misma pasada en que aparece, el campo aún no puede recibir el foco.
+        Task { isFieldFocused = true }
     }
 }
 
