@@ -147,6 +147,9 @@ struct AnimatedArtworkWiringTests {
                 values.motionAccessibilityOverride = MotionAccessibility()
                 values.appearsActive = true
             }
+        // Las tarjetas usan los ajustes de toda la app: que no cuente el modo de bajo consumo del Mac.
+        MotionSettings.shared.readLowPower = { false }
+        NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: content)
