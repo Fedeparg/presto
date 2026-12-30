@@ -219,13 +219,12 @@ The current figures are in the [README](README.md#performance).
 **In progress**
 
 - Leaving the automated test modes out of the app that gets published.
+- Hardening the published app (hardened runtime, and stricter handling of the account token and of the video web view).
+- Making signing out also remove your personal station and saved lyrics.
+- A private way to report security problems.
 
 **Next**
 
-- Harden the published app, for example with the hardened runtime, and be stricter with the account token and with the web view
-  that plays videos.
-- Make signing out remove every trace of the account, including what was saved about your personal station.
-- A private way to report security problems.
 - Build and test automatically on GitHub.
 - Check macOS 26. It is the minimum version, but Presto has only run on macOS 27.3. Reports are very welcome.
 

@@ -222,13 +222,12 @@ Las cifras actuales están en el [README](README.es.md#rendimiento).
 **En curso**
 
 - Dejar los modos de prueba automáticos fuera de la app que se publica.
+- Endurecer la app que se publica (runtime reforzado, y más cuidado con el token de la cuenta y con la vista web de los vídeos).
+- Que cerrar la sesión borre también tu emisora personal y las letras guardadas.
+- Una vía privada para avisar de fallos de seguridad.
 
 **Siguiente**
 
-- Endurecer la app que se publica, por ejemplo con el runtime reforzado, y ser más estrictos con el token de la cuenta y con la
-  vista web que reproduce los vídeos.
-- Que cerrar la sesión borre todo rastro de la cuenta, también lo guardado de tu emisora personal.
-- Una vía privada para avisar de fallos de seguridad.
 - Compilar y pasar las pruebas automáticamente en GitHub.
 - Comprobar macOS 26. Es la versión mínima, pero Presto solo se ha ejecutado en macOS 27.3. Los avisos son muy bienvenidos.
 
