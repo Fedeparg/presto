@@ -18,16 +18,31 @@ final class LibraryEditingModel {
     /// Cómo se le dice a VoiceOver. Las pruebas que no lo miran lo callan.
     @ObservationIgnored var say: (String) -> Void = { Announcer.post($0) }
 
+    /// Lo último que se ha preguntado y sigue valiendo. No basta con `prompt`: el sistema lo quita antes de
+    /// hacer lo del botón.
+    @ObservationIgnored private var asked: LibraryPrompt?
     @ObservationIgnored private var dismissal: Task<Void, Never>?
     private static let noticeDuration = Duration.seconds(6)
 
     func ask(_ prompt: LibraryPrompt) {
         draft = if case .rename(_, let current) = prompt { current } else { "" }
         self.prompt = prompt
+        asked = prompt
+    }
+
+    /// Otra cuenta: lo que estuviera a medias era para la de antes. El botón de un diálogo que aún se está
+    /// yendo ya no hace nada.
+    func reset() {
+        prompt = nil
+        asked = nil
+        draft = ""
+        dismissNotice()
     }
 
     /// Da la orden que se estaba preguntando.
     func confirm(_ prompt: LibraryPrompt, in root: RootModel) {
+        guard asked == prompt else { return }
+        asked = nil
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         self.prompt = nil
         switch prompt {

@@ -271,6 +271,7 @@ final class RootModel {
             selectedFolder = nil
             pages = [:]
             search.reset()
+            editing.reset()
             navigation.restart(section: section)
             // Sin página activa aún no se ha enseñado nada, o ya se ha cerrado la ventana.
             if active != nil { activateCurrentPage() }

@@ -20,6 +20,8 @@ private final class FakeSidebar: PageSource {
     func sidebarAccount() -> AsyncStream<SidebarAccount?> { account.stream }
     func pageResets() -> AsyncStream<Void> { resets.stream }
     func play(_ track: TrackRow, in route: Route) {}
+    private(set) var orders: [LibraryCommand] = []
+    func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { orders.append(command) }
 }
 
 @MainActor
@@ -120,6 +122,34 @@ struct SidebarTests {
             for _ in 0..<400 where root.navigation.current == entry { try? await Task.sleep(for: .milliseconds(5)) }
             #expect(root.navigation.current.route == expected && !root.navigation.canGoBack)
             #expect(root.navigation.current.id != entry.id && root.page(for: root.navigation.current) !== page)
+        }
+    }
+
+    /// Una edición empezada con una cuenta no se puede confirmar con otra.
+    @Test func anotherAccountClosesTheEditingDialog() async {
+        let target = LibraryTarget.card(MediaCard(id: "p.1", title: "Una", route: Self.playlist))
+        for prompt in [LibraryPrompt.newPlaylist(target), .rename(target, current: "Una"), .remove(target, name: "Una", isOwnPlaylist: true)] {
+            let source = FakeSidebar(), root = root(source)
+            root.editing.say = { _ in }
+            let following = Task { await root.followSidebar() }
+            defer { following.cancel() }
+            root.editing.ask(prompt)
+            root.editing.draft = "A medias"
+            root.editing.show(LibraryNotice(message: "De la otra cuenta"))
+            let entry = root.navigation.current
+            source.resets.continuation.yield()
+            for _ in 0..<400 where root.navigation.current == entry { try? await Task.sleep(for: .milliseconds(5)) }
+            #expect(root.editing.prompt == nil && root.editing.draft.isEmpty && root.editing.notice == nil)
+            // El diálogo tarda un momento en irse: su botón aún se puede pulsar.
+            root.editing.draft = "A medias"
+            root.editing.confirm(prompt, in: root)
+            #expect(source.orders.isEmpty)
+            // Y con la cuenta nueva se puede volver a empezar.
+            root.editing.ask(prompt)
+            root.editing.draft = "Otra"
+            root.editing.prompt = nil
+            root.editing.confirm(prompt, in: root)
+            #expect(source.orders.count == 1, "el sistema quita el diálogo antes de hacer lo de su botón")
         }
     }
 
