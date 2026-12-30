@@ -4,6 +4,7 @@ import Metrics
 import MusicAPI
 import PrestoUI
 import Store
+import VideoEngine
 
 /// Token de usuario que da el sistema, pidiendo antes el permiso de Apple Music si hace falta.
 struct SystemUserTokens: UserTokenProviding {
@@ -30,6 +31,7 @@ public final class AppEnvironment {
     public let pages: LivePageSource
     public let search: LiveSearchSource
     public let player: PlayerCoordinator
+    public let videos: VideoCoordinator
     let access: APIAccess
     /// No sincroniza hasta que se llama a `start()`: lo hace el arranque, con la primera página ya pintada.
     let library: LibraryService
@@ -56,6 +58,13 @@ public final class AppEnvironment {
             PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
         }
         pages.player = player
+        videos = VideoCoordinator(player: player, access: access, state: store.state) { [access] forceRefresh in
+            let storefront = try await access.ready().context.storefront
+            let app = try await developerTokens.developerToken(replacing: nil)
+            let user = try await userTokens.userToken(developerToken: app, forceRefresh: forceRefresh)
+            return VideoSession(developerToken: app, userToken: user, storefront: storefront, recordsHistory: LaunchOptions.current.videoCheck == nil)
+        }
+        pages.videos = videos
         pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), isEnabled: allowsWrites)
         let libraryStore = library.store
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {

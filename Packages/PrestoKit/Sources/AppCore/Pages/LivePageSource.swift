@@ -23,6 +23,8 @@ public final class LivePageSource: PageSource {
     private let capacity: Int
     /// Quien reproduce. Sin él, pulsar una canción no hace nada.
     var player: PlayerCoordinator?
+    /// Quien enseña los vídeos. Sin él, pulsar uno no hace nada.
+    var videos: VideoCoordinator?
     /// Quien edita la biblioteca. Sin él, o desactivado, no se ofrece ninguna orden.
     var editor: LibraryEditor? {
         didSet {
@@ -96,6 +98,10 @@ public final class LivePageSource: PageSource {
 
     public func play(_ track: TrackRow, in route: Route) {
         cardTask?.cancel()
+        if track.isVideo {
+            if track.isPlayable { videos?.open(VideoItem(id: track.id, title: track.title, artist: track.artist)) }
+            return
+        }
         // La página pulsada está montada: su contenido sale de memoria, sin leer el disco.
         player?.play(track, in: cachedState(for: route)?.content, routeName: route.name)
     }
@@ -119,6 +125,11 @@ public final class LivePageSource: PageSource {
 
     /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.
     public func play(_ card: MediaCard) {
+        if case .video(let item) = card.playable {
+            cardTask?.cancel()
+            videos?.open(item)
+            return
+        }
         guard let player else { return }
         cardTask?.cancel()
         // Una canción suelta (resultados de búsqueda, listas de éxitos) suena ella sola.

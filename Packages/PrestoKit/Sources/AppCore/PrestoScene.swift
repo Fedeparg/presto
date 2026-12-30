@@ -17,11 +17,13 @@ public struct PrestoScene: Scene {
                 showsDebugPanel: LaunchOptions.current.showsDebugPanel
             )
             .onAppear { AppBootstrap.markWindowVisible() }
+            .opensVideos(of: AppEnvironment.shared.videos.video)
         }
         .defaultSize(width: 1326, height: 826)
         // Sin esto, si la última vez se cerró la ventana antes de salir, la app arranca sin ventana.
         .defaultLaunchBehavior(.presented)
         .commands { PrestoCommands() }
+        VideoScene(video: AppEnvironment.shared.videos.video)
     }
 }
 
@@ -43,6 +45,8 @@ struct LaunchOptions {
     /// Con `PRESTO_EDIT_CHECK=/ruta.json` y la edición activada, prueba la edición contra la
     /// cuenta con cosas de prueba, lo deshace todo y sale.
     let editCheckOutput: URL?
+    /// Con `PRESTO_VIDEO_CHECK=/ruta.json`, abre un videoclip sin sonido, mide y sale.
+    let videoCheck: VideoCheck.Options?
 
     init(environment: [String: String]) {
         snapshot = SnapshotRequest(environment: environment)
@@ -51,6 +55,7 @@ struct LaunchOptions {
         measureOutput = environment["PRESTO_MEASURE"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         playbackCheckOutput = environment["PRESTO_PLAYBACK_CHECK"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         editCheckOutput = environment["PRESTO_EDIT_CHECK"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+        videoCheck = VideoCheck.Options(environment: environment)
     }
 }
 
@@ -60,7 +65,7 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         AppBootstrap.watchFirstContent()
         let options = LaunchOptions.current
-        guard options.snapshot != nil || options.measureOutput != nil || options.playbackCheckOutput != nil || options.editCheckOutput != nil else { return }
+        guard options.snapshot != nil || options.measureOutput != nil || options.playbackCheckOutput != nil || options.editCheckOutput != nil || options.videoCheck != nil else { return }
         // Con la pantalla bloqueada el sistema lanza la app sin ventana. Pedirle que «se reabra»
         // es lo mismo que hace un clic en su icono del Dock.
         if Self.isScreenLocked { Self.reopen() }
@@ -73,6 +78,8 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
             Task { await PlaybackCheck.run(output: output) }
         } else if let output = options.editCheckOutput {
             Task { await EditCheck.run(output: output) }
+        } else if let check = options.videoCheck {
+            Task { await VideoCheck.run(check) }
         }
     }
 

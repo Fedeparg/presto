@@ -11,7 +11,8 @@ enum PlayableMapper {
     ///
     /// - Parameter fallbackArtwork: carátula de la página, para las filas de un álbum (no llevan la suya).
     static func track(_ row: TrackRow, fallbackArtwork: ArtworkSpec? = nil) -> PlayableTrack? {
-        guard row.isPlayable else { return nil }
+        // Los vídeos van en su ventana: la cola aún no los mezcla con las canciones.
+        guard row.isPlayable, !row.isVideo else { return nil }
         let isLibrary = row.id.hasPrefix("i.")
         // Una canción de una playlist que no está en la biblioteca llega como `a.` más su número
         // de catálogo (3.319 de las 6.173 canciones de playlists de la cuenta de prueba). Se pide

@@ -31,7 +31,7 @@ enum DisplayMapper {
             guard !song.isReference else { return nil }
             return MediaCard(id: song.id, title: song.name, subtitle: song.artistName.nilIfEmpty, artwork: artwork(song.artwork), isExplicit: song.contentRating == .explicit, playable: track(resource, showsArtwork: true, showsNumber: false).map(Playable.track))
         case .musicVideo(let video):
-            return MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.artwork), isExplicit: video.contentRating == .explicit)
+            return MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.artwork), isExplicit: video.contentRating == .explicit, playable: playable(video))
         case .curator(let curator):
             guard !curator.isReference else { return nil }
             // Las categorías se llaman «Apple Music Dance»; su nombre corto es «Dance».
@@ -56,7 +56,7 @@ enum DisplayMapper {
             guard !song.isReference else { return nil }
             return TrackRow(id: song.id, number: showsNumber ? song.trackNumber : nil, title: song.name, artist: song.artistName, album: song.albumName, durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.contentRating == .explicit, isPlayable: song.playParams != nil)
         case .musicVideo(let video):
-            return TrackRow(id: video.id, number: showsNumber ? video.trackNumber : nil, title: video.name, artist: video.artistName, album: video.albumName, durationMs: video.durationInMillis, artwork: showsArtwork ? artwork(video.artwork) : nil, isExplicit: video.contentRating == .explicit, isPlayable: video.playParams != nil)
+            return TrackRow(id: video.id, number: showsNumber ? video.trackNumber : nil, title: video.name, artist: video.artistName, album: video.albumName, durationMs: video.durationInMillis, artwork: showsArtwork ? artwork(video.artwork) : nil, isExplicit: video.contentRating == .explicit, isPlayable: playable(video) != nil, isVideo: true)
         default:
             return nil
         }
@@ -85,11 +85,18 @@ enum DisplayMapper {
         .grid(title: title, resources.compactMap(card))
     }
 
-    /// Vídeos de la biblioteca, con el fotograma apaisado. Reproducirlos necesita un reproductor de
-    /// vídeo, que Presto no tiene: de momento la tarjeta no hace nada al pulsarla.
+    /// Lo que abre la ventana de vídeo. `nil` si no se puede ver: sin parámetros de reproducción, o subido por
+    /// el artista y no un videoclip del catálogo.
+    static func playable(_ video: MusicVideo) -> Playable? {
+        guard video.playParams != nil, video.type == .musicVideos || video.type == .libraryMusicVideos else { return nil }
+        let catalogID = video.type == .musicVideos ? video.id : video.catalog?.data.first?.id ?? video.playParams?.catalogId
+        return .video(VideoItem(id: video.id, catalogID: catalogID, title: video.name, artist: video.artistName))
+    }
+
+    /// Vídeos de la biblioteca, con el fotograma apaisado.
     static func musicVideos(_ videos: [MusicVideo], title: String) -> PageContent {
         .grid(title: title, videos.filter { !$0.isReference }.map { video in
-            MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.catalog?.data.first?.artwork ?? video.artwork), shape: .wide, isExplicit: video.contentRating == .explicit)
+            MediaCard(id: video.id, title: video.name, subtitle: video.artistName.nilIfEmpty, artwork: artwork(video.catalog?.data.first?.artwork ?? video.artwork), shape: .wide, isExplicit: video.contentRating == .explicit, playable: playable(video))
         })
     }
 
