@@ -64,6 +64,7 @@ Se pasan con `open -n Presto.app --env NOMBRE=valor`.
 | `PRESTO_MOTION_PLAY=1` | Con la anterior: reproduce mientras mide la canción más reciente del historial. Solo con el Mac silenciado |
 | `PRESTO_MOTION_SWITCH=1` | Con `PRESTO_MOTION_CHECK`: en vez de medir, pasa al Finder y vuelve con cada modo de frenado, minimiza y oculta, y guarda las capturas. Pone ventanas delante |
 | `PRESTO_MOTION_WAIT=60` | Con `PRESTO_MOTION_CHECK`: espera esos segundos antes de medir, para poner una canción a mano |
+| `PRESTO_MOTION_SAMPLES=60` | Con `PRESTO_MOTION_CHECK`: cuántas muestras toma, una cada cinco segundos (seis si no se dice) |
 | `PRESTO_ALLOW_LIBRARY_WRITES=1` | **Activa la edición de la biblioteca.** Apagada por defecto. Probada contra la cuenta el 30-12-2026 |
 | `PRESTO_EDIT_CHECK=/ruta.json` | Prueba de la edición contra la cuenta; mejor con `Scripts/edit-check.sh` |
 

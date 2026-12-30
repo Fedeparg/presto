@@ -10,6 +10,8 @@ import PrestoUI
 /// Solo hace peticiones de lectura. Para medirla con música, `PRESTO_MOTION_PLAY=1` reproduce mientras
 /// mide la canción más reciente del historial (con el Mac silenciado: ver `Scripts/playback-check.sh`),
 /// y `PRESTO_MOTION_WAIT=60` espera esos segundos antes de empezar, para poner otra a mano.
+/// `PRESTO_MOTION_SAMPLES=60` toma esas muestras, una cada cinco segundos, en vez de seis: para ver si con el
+/// tiempo se sigue bajando algo.
 ///
 /// Con `PRESTO_MOTION_SWITCH=1` hace otra cosa: ver `MotionSwitchCheck`.
 @MainActor
@@ -77,7 +79,8 @@ enum MotionCheck {
             )
         }
 
-        for step in 1...6 {
+        let samples = ProcessInfo.processInfo.environment["PRESTO_MOTION_SAMPLES"].flatMap(Int.init) ?? 6
+        for step in 1...max(1, samples) {
             try? await Task.sleep(for: .seconds(5))
             report.samples.append(sample())
             guard step == 3 else { continue }
