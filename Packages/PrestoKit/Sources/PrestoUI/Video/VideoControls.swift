@@ -67,7 +67,8 @@ private struct VideoTimeline: View {
 
     var body: some View {
         let clock = video.clock
-        TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: dragged == nil)) { context in
+        TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: video.isWindowVisible && dragged == nil)) { context in
+            let _ = BodyCount.add("VideoTimeline")
             let now = max(context.date, clock.date)
             let labels = clock.labels(at: now, fraction: dragged)
             HStack(spacing: 10) {

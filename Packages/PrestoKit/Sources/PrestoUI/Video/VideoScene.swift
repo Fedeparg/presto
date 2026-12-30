@@ -71,6 +71,7 @@ struct VideoWindow: View {
         .frame(minWidth: 480, minHeight: 270)
         .environment(\.colorScheme, .dark)
         .background { WindowLevelSetter(staysOnTop: staysOnTop) }
+        .background { WindowVisibilityReader { [video] in if !UIAutomation.ignoresOcclusion { video.isWindowVisible = $0 } } }
         .navigationTitle(video.item?.title ?? L10n.video.text)
         .pointerVisibility(areControlsVisible ? .automatic : .hidden)
         .onContinuousHover { if case .active = $0 { noteActivity() } }

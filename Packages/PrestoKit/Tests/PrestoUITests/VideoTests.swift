@@ -3,7 +3,7 @@ import Testing
 @testable import PrestoUI
 
 @MainActor
-@Suite("Ventana de vídeo")
+@Suite("Ventana de vídeo", .serialized)
 struct VideoTests {
     private final class Orders { var all: [String] = [] }
     private let orders = Orders()
@@ -116,6 +116,22 @@ struct VideoTests {
             try? await Task.sleep(for: .milliseconds(10))
         }
         #expect(condition(), what)
+    }
+
+    /// Una ventana que no se ha enseñado nunca es una que no se ve.
+    @Test("La línea de tiempo solo avanza si la ventana se ve")
+    func hiddenTimeline() async {
+        let model = model()
+        #expect(model.isWindowVisible)
+        let window = mounted(model, .temporary())
+        defer { window.contentView = nil }
+        await wait("la ventana dice que no se ve", in: window) { !model.isWindowVisible }
+        BodyCount.reset()
+        try? await Task.sleep(for: .milliseconds(1300))
+        let hidden = BodyCount.counts["VideoTimeline"] ?? 0
+        #expect(hidden == 0, "tapada no se repinta")
+        model.isWindowVisible = true
+        await wait("a la vista, una vez por segundo", in: window) { BodyCount.counts["VideoTimeline"] ?? 0 >= 2 }
     }
 
     @Test("«Mantener siempre encima» vale en el acto, con la ventana ya abierta")

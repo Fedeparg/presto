@@ -56,6 +56,8 @@ public final class VideoPlayerModel {
     private(set) var presentation = 0
     private(set) var clock = PlaybackClock(position: 0, date: .now, duration: nil, isRunning: false)
     public internal(set) var isFullScreen = false
+    /// Tapada del todo o minimizada, la línea de tiempo se para.
+    var isWindowVisible = true
     @ObservationIgnored public var actions = VideoActions()
 
     /// Lo que puede separarse el reloj de lo que dice el reproductor sin corregirlo. Así la ventana no se
