@@ -53,8 +53,11 @@ public final class AppEnvironment {
         library = LibraryService(store: store.library, transport: AppLibraryTransport(access: access), tokens: tokenWatch)
         pages = LivePageSource(access: access, cache: store.responses, library: library)
         search = LiveSearchSource(access: access) { [pages] in pages.searchLibrary($0, limitPerKind: $1) }
+        let crossfade = CrossfadeSetting.live()
         player = PlayerCoordinator(state: store.state) {
-            PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
+            let engine = PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
+            crossfade.drive(engine)
+            return engine
         }
         pages.player = player
         pages.forgetArtwork = { await ArtworkPipeline.removeAll() }
@@ -69,7 +72,7 @@ public final class AppEnvironment {
         pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), editing: editing)
         let session = AccountSession()
         session.connect(tokens: userTokens, library: library)
-        settings = SettingsModel(source: pages, libraryEditing: editing, session: session)
+        settings = SettingsModel(source: pages, crossfade: crossfade, libraryEditing: editing, session: session)
         let libraryStore = library.store
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {
             (try? libraryStore.song(id: $0))?.catalogID
