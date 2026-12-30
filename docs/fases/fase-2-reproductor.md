@@ -86,9 +86,38 @@ Memoria: el proceso de prueba ocupa 11–13 MB y el servicio de audio del sistem
 
 Hilo principal: cargar una cola nueva lo ocupa unos 47 ms dentro de MusicKit. Leer y cambiar la posición (30–70 ms) ya va en segundo plano.
 
+### Dentro de la app real
+
+`Scripts/playback-check.sh` abre la app en Release, reproduce unos cuatro segundos la canción más reciente del historial (así no cambia nada en él), pausa, reanuda y salta a la mitad. Por defecto solo se ejecuta con el Mac silenciado.
+
+| Medida (30-12-2026, pantalla bloqueada) | Resultado |
+| --- | --- |
+| Clic → la barra enseña la canción | 4 ms (antes de la corrección de abajo, 168 ms) |
+| Clic → suena, primera canción tras abrir la app | 1,4–1,5 s |
+| Pausa reflejada en la barra | 42–56 ms |
+| Reanudar | 28–42 ms |
+| Barra medio segundo después de saltar a la mitad | 50,2 % |
+| Memoria antes de reproducir | app 78 MB |
+| Memoria sonando | app 81 MB + audio 67–69 MB = 148–150 MB |
+
+Dos correcciones que salieron de medir:
+
+- **La barra no espera al motor.** La primera orden ocupa el hilo principal mientras arranca el reproductor del sistema, y la barra tardaba 168 ms en enterarse. Ahora `PlayerCoordinator` pinta la canción pulsada antes de dar la orden.
+- **Al pausar no se pregunta la posición al sistema.** Esa lectura ocupaba el hilo principal 35–49 ms. La barra ya sabe por dónde iba.
+
+Lo que queda mal: la primera canción tras abrir la app tarda 1,4 s porque hay que arrancar el servicio de audio del sistema. Se podría arrancar por adelantado, a cambio de memoria; queda para la fase de rendimiento. Y la memoria total está justo en el tope de 150 MB: depende de la dieta de memoria de la app.
+
+### Cómo se une con la interfaz
+
+- `PlayableMapper` convierte una fila de la interfaz en una pista reproducible sin guardar nada más: en las 399 canciones de las respuestas reales revisadas, el identificador de reproducción coincide con el de la canción. La cola es la página entera, empezando por la fila pulsada.
+- `PlayerCoordinator` crea el motor con la primera reproducción (no al arrancar: mirar la biblioteca no debe pagar el arranque del audio) y observa su estado para repintar la barra.
+- **Cómo deshacerlo:** si alguna canción necesita datos de reproducción que la fila no lleva, el sitio es `PlayableMapper.track`.
+
 ## Pruebas
 
 - 75 pruebas del motor con el reproductor de mentira: pista reproducible, cola (aleatorio, repetir, historial, mover, quitar), ventana, detector de inicio y motor completo (órdenes, preparación, errores, edición de la cola mientras suena).
+- 10 pruebas del paso de filas a pistas y de la cola de una página (`PlayableMapperTests`).
+- `Scripts/playback-check.sh`: la app real reproduciendo, con sus tiempos.
 - `EngineProbe`: escenarios contra Apple Music real (`formatos`, `principal`, `anticipo`, `cola`, `volumen`, `biblioteca`, `emisora`), que dejan un registro con los tiempos.
 
 ## Incidencias durante las pruebas reales
@@ -107,4 +136,7 @@ Hilo principal: cargar una cola nueva lo ocupa unos 47 ms dentro de MusicKit. Le
 
 ## Pendiente
 
-Pendiente: unir el motor con la interfaz y la app, y medir dentro de la app.
+- Interfaz completa del reproductor (cola, volumen, teclado, fila que suena marcada): en curso.
+- Preparar la canción con el ratón encima desde las listas: el motor lo sabe hacer, falta el aviso desde la interfaz.
+- Recordar el volumen entre arranques.
+- Pruebas del coordinador con un motor de mentira.
