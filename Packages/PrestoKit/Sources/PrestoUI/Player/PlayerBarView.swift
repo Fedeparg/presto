@@ -12,6 +12,8 @@ struct PlayerBarOverlay: View {
     static let minimumWidth: CGFloat = 480
     static let bottomMargin: CGFloat = 20
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let hasPanel = root.isQueueVisible || root.isLyricsVisible
         PlayerBarView(player: player, root: root)
@@ -19,7 +21,7 @@ struct PlayerBarOverlay: View {
             .padding(.horizontal, 24)
             .padding(.bottom, Self.bottomMargin)
             .padding(.trailing, Self.trailingInset(width: width, isQueueVisible: hasPanel))
-            .animation(PlayerMotion.panel, value: hasPanel)
+            .animation(reduceMotion ? nil : PlayerMotion.panel, value: hasPanel)
     }
 
     /// Con el panel abierto la cápsula se centra en lo que queda de página.
@@ -42,6 +44,7 @@ struct PlayerBarView: View {
     static let height: CGFloat = 52
 
     @ScaledMetric(relativeTo: .callout) private var height = Self.height
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let _ = BodyCount.add("PlayerBarView")
@@ -51,7 +54,8 @@ struct PlayerBarView: View {
             PlayingSong(player: player, root: root, song: now.map(PlayingSong.Song.init))
             PanelControls(player: player, root: root, canOpenLyrics: now != nil && player.actions.showLyrics != nil, canOpenQueue: now != nil || player.summary.hasQueue)
         }
-        .animation(PlayerMotion.control, value: root.isVolumeExpanded)
+        // Abrir el volumen aparta los botones de al lado.
+        .animation(reduceMotion ? nil : PlayerMotion.control, value: root.isVolumeExpanded)
         .padding(.horizontal, 12)
         .frame(height: height)
         .modifier(CapsuleSurface())

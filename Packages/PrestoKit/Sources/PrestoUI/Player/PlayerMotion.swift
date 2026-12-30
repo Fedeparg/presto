@@ -15,10 +15,8 @@ enum PlayerMotion {
 
     private static func system(_ animation: Animation) -> Animation? { UIAutomation.disablesAnimations ? nil : animation }
 
-    /// El deslizador de volumen: sale del altavoz.
-    static func volumeTransition(reduceMotion: Bool) -> AnyTransition {
-        reduceMotion ? .opacity : .scale(scale: 0, anchor: .trailing).combined(with: .opacity)
-    }
+    /// El deslizador de volumen: sale del altavoz. Con «Reducir movimiento» se abre sin animar.
+    static var volumeTransition: AnyTransition { .scale(scale: 0, anchor: .trailing).combined(with: .opacity) }
 
     /// Título y artista.
     static func songTransition(reduceMotion: Bool) -> AnyTransition { reduceMotion ? .opacity : AnyTransition(.blurReplace) }

@@ -7,8 +7,6 @@ struct VolumeControl: View {
     let player: PlayerBarModel
     let root: RootModel
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         let _ = BodyCount.add("VolumeControl")
         let volume = player.canChangeVolume ? player.volume : nil
@@ -20,7 +18,7 @@ struct VolumeControl: View {
                     .frame(width: 92)
                     .accessibilityLabel(L10n.volume.text)
                     .accessibilityValue(PlayerSpeech.volume(player.volume ?? volume))
-                    .transition(PlayerMotion.volumeTransition(reduceMotion: reduceMotion))
+                    .transition(PlayerMotion.volumeTransition)
             }
             PlayerButton(label: .volume, symbol: Self.symbol(for: volume ?? 1), size: 14, isToggle: true, value: PlayerSpeech.toggle(root.isVolumeExpanded), action: volume == nil ? nil : toggle)
         }
