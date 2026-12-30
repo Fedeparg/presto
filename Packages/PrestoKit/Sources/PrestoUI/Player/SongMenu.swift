@@ -51,10 +51,7 @@ struct SongMenuItems: View {
     let finder: SongLinksFinder
 
     var body: some View {
-        Button(L10n.songGoToAlbum.text, systemImage: "square.stack") { go(\.album, orSay: .songAlbumNotFound) }
-        Button(L10n.songGoToArtist.text, systemImage: "music.microphone") { go(\.artist, orSay: .songArtistNotFound) }
-        if root.source.canEditLibrary, let row = Self.row(now, isExplicit: player.queue.current?.isExplicit == true) {
-            Divider()
+        if let row = Self.row(now, isExplicit: player.queue.current?.isExplicit == true) {
             // La fila ya lleva su carátula y su álbum: da igual desde qué página se pida.
             LibraryMenuItems(target: .track(row, route: .home), root: root)
         }

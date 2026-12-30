@@ -125,7 +125,10 @@ enum ArtworkForecast {
             for track in tracks.prefix(limit / 2) { add(track.artwork, TrackColumns.artwork) }
             add(more)
         // La foto se ve desde el primer momento: solo hace falta adelantar las filas.
-        case .artist(_, let shelves): add(shelves)
+        case .artist(let header, let shelves):
+            add(header.highlights?.release?.card.artwork, ArtistHighlightsLayout.releaseSide)
+            for track in header.highlights?.songs ?? [] { add(track.artwork, ArtistHighlightsLayout.songSide) }
+            add(shelves)
         case .placeholder: break
         }
         return requests
@@ -195,11 +198,11 @@ struct TracksPage: View {
     let page: PageModel
 
     @Environment(\.pageLayout) private var layout
-    @ScaledMetric(relativeTo: .body) private var textScale = 1.0
+    @Environment(\.textScale) private var textScale
 
     var body: some View {
         let _ = BodyCount.add("TracksPage")
-        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, textScale: textScale)
+        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, width: layout.width, textScale: textScale)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
             PageScrollView(page: page) {

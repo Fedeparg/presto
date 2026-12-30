@@ -8,6 +8,8 @@ struct AccessibleElement {
 
     var role: String { string("accessibilityRole") }
     var label: String { string("accessibilityLabel") }
+    /// Con el estilo que tenga el texto fuera.
+    var title: String { (read("accessibilityTitle") as? NSAttributedString)?.string ?? string("accessibilityTitle") }
     var value: String { string("accessibilityValue") }
     var actions: [NSAccessibilityCustomAction] { read("accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? [] }
     var children: [AccessibleElement] { (read("accessibilityChildren") as? [NSObject] ?? []).map(AccessibleElement.init) }

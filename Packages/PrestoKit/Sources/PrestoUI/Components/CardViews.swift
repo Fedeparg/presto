@@ -119,7 +119,7 @@ struct LargeCardView: View {
 
 /// Clic para navegar, con precarga al pasar el ratón. Las tarjetas que no tienen página
 /// (una canción, una emisora) se reproducen al pulsarlas.
-private struct CardLink<Label: View>: View {
+struct CardLink<Label: View>: View {
     let card: MediaCard
     @ViewBuilder let label: Label
 
@@ -156,7 +156,7 @@ private struct CardButtonStyle: ButtonStyle {
 /// Botón de reproducir sobre la carátula, con el ratón encima o con el foco del teclado en la tarjeta: el
 /// tabulador pasa de la tarjeta al botón. VoiceOver lo tiene como una acción de la tarjeta. Va por fuera del
 /// enlace de la tarjeta para que pulsarlo no la abra.
-private struct CardPlayButton: ViewModifier {
+struct CardPlayButton: ViewModifier {
     let card: MediaCard
     /// Zona de la tarjeta, desde arriba, en cuya esquina inferior izquierda va el botón.
     let artworkSize: CGSize

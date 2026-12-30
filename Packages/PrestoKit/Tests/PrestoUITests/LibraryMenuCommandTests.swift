@@ -1,0 +1,142 @@
+import AppKit
+import Testing
+@testable import PrestoUI
+
+@MainActor
+private final class Source: PageSource {
+    var known = MusicLinks()
+    var answer: MusicLinks?
+    var canEditLibrary = true
+    var state = LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: [])
+    private(set) var log: [String] = []
+
+    func cachedState(for route: Route) -> PageState? { nil }
+    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+    func prefetch(_ route: Route) {}
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+    func play(_ track: TrackRow, in route: Route) { log.append("reproducir \(track.id)") }
+    func play(_ card: MediaCard) { log.append("reproducir tarjeta \(card.id)") }
+    func playNext(_ track: TrackRow, in route: Route) { log.append("a continuación \(track.id)") }
+    func playLast(_ track: TrackRow, in route: Route) { log.append("al final \(track.id)") }
+    func enqueue(_ card: MediaCard, next: Bool) { log.append("\(next ? "a continuación" : "al final") tarjeta \(card.id)") }
+    func links(of target: LibraryTarget) -> MusicLinks { known }
+    func findLinks(of target: LibraryTarget) async -> MusicLinks? { answer }
+    func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { state }
+    func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { log.append("\(command)") }
+}
+
+private let ana = ArtistLink(name: "Ana", route: .artist(id: "1", library: false)), eva = ArtistLink(name: "Eva", route: .artist(id: "2", library: false))
+private let album = Route.album(id: "70", library: false), playlist = Route.playlist(id: "p.1", library: true)
+private let address = URL(string: "https://music.apple.com/es/song/500")!
+private let row = TrackRow(id: "500", title: "Faro", artist: "Ana y Eva")
+private let whole = MusicLinks(album: album, artists: [ana], address: address)
+
+@MainActor
+@Suite("El menú de una canción, un álbum o una playlist")
+struct LibraryMenuCommandTests {
+    private let source = Source()
+
+    private func groups(_ target: LibraryTarget, on page: Route, _ links: MusicLinks = whole, _ library: LibraryMenuState? = nil) -> [[MenuCommand]] {
+        MenuCommand.groups(for: target, on: page, links: links, library: library)
+    }
+
+    @Test func enUnaPlaylistPropiaEstánTodasYEnSuOrden() {
+        let state = LibraryMenuState(membership: .canRemove, isFavorite: true, playlists: [], canRemoveFromPlaylist: true)
+        #expect(groups(.track(row, route: playlist), on: playlist, whole, state) == [
+            [.play, .playNext, .addToQueue], [.addToPlaylist([]), .favorite(false)], [.goToAlbum(album), .goToArtist([ana])], [.share(address)],
+            [.removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false)],
+        ])
+    }
+
+    @Test func noOfreceIrADondeYaSeEstá() {
+        func go(_ page: Route, _ links: MusicLinks) -> [MenuCommand] {
+            groups(.track(row, route: page), on: page, links).joined().filter { [L10n.goToAlbum, .goToItsArtist].contains($0.title) }
+        }
+        #expect(go(.librarySongs, whole) == [.goToAlbum(album), .goToArtist([ana])])
+        #expect(go(album, whole) == [.goToArtist([ana])])
+        #expect(go(ana.route, whole) == [.goToAlbum(album)])
+        #expect(go(.librarySongs, MusicLinks(album: album, artists: [ana, eva])) == [.goToAlbum(album), .goToArtist([ana, eva])])
+        #expect(go(ana.route, MusicLinks(album: album, artists: [ana, eva])) == [.goToAlbum(album), .goToArtist([eva])], "del que firma con ella, sí")
+        // Lo que aún no se sabe se ofrece igual, menos donde podría ser esa misma página.
+        #expect(go(playlist, MusicLinks(canFindMore: true)) == [.goToAlbum(nil), .goToArtist([])])
+        #expect(go(album, MusicLinks(canFindMore: true)) == [.goToArtist([])])
+        #expect(go(ana.route, MusicLinks(canFindMore: true)) == [.goToAlbum(nil)])
+        #expect(go(playlist, MusicLinks()).isEmpty, "ni en la biblioteca ni en el catálogo")
+    }
+
+    @Test func noDisponibleYSinEdición() {
+        let missing = TrackRow(id: "5", title: "Faro", artist: "Ana", isPlayable: false)
+        #expect(groups(.track(missing, route: playlist), on: playlist) == [[.goToAlbum(album), .goToArtist([ana])], [.share(address)]])
+        source.canEditLibrary = false
+        source.known = whole
+        let root = RootModel(source: source, initialRoute: playlist, isDebugPanelVisible: false)
+        #expect(root.menuCommands(for: .track(row, route: playlist)) == [[.play, .playNext, .addToQueue], [.goToAlbum(album), .goToArtist([ana])], [.share(address)]])
+    }
+
+    @Test func lasTarjetas() {
+        let state = LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: [])
+        let links = MusicLinks(artists: [ana], address: address)
+        #expect(groups(.card(MediaCard(id: "70", title: "Disco", route: album)), on: .home, links, state) == [
+            [.play, .playNext, .addToQueue], [.addToLibrary, .addToPlaylist([]), .favorite(true)], [.goToArtist([ana])], [.share(address)],
+        ])
+        let own = LibraryMenuState(membership: .canRemove, canRename: true, isOwnPlaylist: true)
+        #expect(groups(.card(MediaCard(id: "p.1", title: "Mía", route: playlist)), on: .home, MusicLinks(), own) == [
+            [.play, .playNext, .addToQueue], [.rename], [.removeFromLibrary(isOwnPlaylist: true)],
+        ])
+        // Una canción suelta, como en los mejores resultados, tiene el menú de una canción.
+        #expect(groups(.card(MediaCard(id: "500", title: "Faro", playable: .track(row))), on: .search).joined().contains(.goToAlbum(album)))
+    }
+
+    @Test func cadaOrdenLlamaALoSuyo() {
+        let root = RootModel(source: source, initialRoute: playlist, isDebugPanelVisible: false)
+        let song = LibraryTarget.track(row, route: playlist), disc = LibraryTarget.card(MediaCard(id: "70", title: "Disco", route: album))
+        let single = LibraryTarget.card(MediaCard(id: "s", title: "Faro", playable: .track(row)))
+        for target in [song, disc, single] {
+            for command in [MenuCommand.play, .playNext, .addToQueue] { root.perform(command, on: target) }
+        }
+        #expect(source.log == [
+            "reproducir 500", "a continuación 500", "al final 500", "reproducir tarjeta 70", "a continuación tarjeta 70", "al final tarjeta 70",
+            "reproducir tarjeta s", "a continuación 500", "al final 500",
+        ])
+        root.perform(.removeFromLibrary(isOwnPlaylist: false), on: song)
+        #expect(root.editing.prompt == .remove(song, name: "Faro", isOwnPlaylist: false), "borrar siempre pregunta")
+        #expect(source.log.count == 9)
+        root.perform(.favorite(true), on: song)
+        #expect(source.log.last == "\(LibraryCommand.setFavorite(true))")
+    }
+
+    @Test func irAAbreLaPágina() async throws {
+        let root = RootModel(source: source, initialRoute: playlist, isDebugPanelVisible: false), song = LibraryTarget.track(row, route: playlist)
+        root.perform(.goToAlbum(album), on: song)
+        #expect(root.navigation.current.route == album)
+        root.perform(.goToArtist([eva]), on: song)
+        #expect(root.navigation.current.route == eva.route)
+        // Preguntándole a Apple.
+        source.answer = whole
+        root.perform(.goToAlbum(nil), on: song)
+        #expect(root.navigation.current.route == eva.route)
+        for _ in 0..<200 where root.navigation.current.route != album { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.navigation.current.route == album)
+        // Si contesta cuando ya se está en otra página, no se mueve de ella.
+        root.perform(.goToArtist([]), on: song)
+        root.open(.home)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(root.navigation.current.route == .home)
+    }
+
+    @Test func losSímbolosExisten() {
+        let all: [MenuCommand] = [
+            .play, .playNext, .addToQueue, .addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false), .rename, .goToAlbum(nil), .goToArtist([]),
+            .share(address), .removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false),
+        ]
+        for symbol in all.map(\.symbol) + ["link", "music.note.list", "ellipsis"] {
+            #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(symbol)")
+        }
+        #expect(Set(all.map(\.title.text)).count == all.count, "ningún nombre repetido")
+    }
+
+    @Test func laFirmaDeUnaFilaSeParteComoLaDeUnÁlbum() {
+        let parts = DetailHeader.SubtitlePart.split("Ana y Eva", artists: [ana, eva])
+        #expect(parts.map(\.text) == ["Ana", " y ", "Eva"] && parts.map(\.artist) == [ana, nil, eva])
+    }
+}

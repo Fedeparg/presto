@@ -4,7 +4,7 @@ enum ListFocus {
     /// medias (el segundo de un doble clic) se puede perder.
     ///
     /// - Parameter request: pone a `true` el `@FocusState` de la lista. Aparte, para poder contarlo.
-    static func follow(selection: Int?, isFocused: Bool, request: () -> Void) {
+    static func follow<Selection>(selection: Selection?, isFocused: Bool, request: () -> Void) {
         if selection != nil, !isFocused { request() }
     }
 }

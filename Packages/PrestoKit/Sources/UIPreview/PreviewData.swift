@@ -69,11 +69,14 @@ enum PreviewData {
 
     // MARK: Canciones
 
-    static func track(_ index: Int, number: Int? = nil, artist: String? = nil, hasArtwork: Bool = true) -> TrackRow {
+    static func track(_ index: Int, number: Int? = nil, artist: String? = nil, artists: [Int]? = nil, album: String? = nil, hasArtwork: Bool = true) -> TrackRow {
         TrackRow(
             id: "track-\(index)", number: number, title: title(index + 3), artist: artist ?? self.artist(index), album: title(index / 9),
             durationMs: index % 97 == 50 ? 4_329_000 : 121_000 + (index * 37_123) % 240_000,
-            artwork: hasArtwork ? artwork(index / 9) : nil, isExplicit: index % 6 == 1, isPlayable: index % 17 != 11
+            artwork: hasArtwork ? artwork(index / 9) : nil, isExplicit: index % 6 == 1, isPlayable: index % 17 != 11,
+            // De una de cada siete no se sabe hasta que se pregunta (ver `PreviewSource.findLinks`).
+            albumRoute: index % 7 == 3 && album == nil ? nil : .album(id: album ?? "\(index / 9)", library: false),
+            artists: index % 7 == 3 && album == nil ? [] : (artists ?? [index]).map { ArtistLink(name: self.artist($0), route: .artist(id: "\($0)", library: false)) }
         )
     }
 
@@ -84,7 +87,7 @@ enum PreviewData {
         let index = Int(id) ?? 0
         let artists = index % 10 == 9 ? [index, index + 1] : [index]
         let signature = artists.map(artist).joined(separator: " y ")
-        let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), hasArtwork: false) }
+        let tracks = (0..<14).map { track(index * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(artist(index)) y \(artist(index + 1))" : artist(index), artists: $0 == 4 ? [index, index + 1] : [index], album: id, hasArtwork: false) }
         return .detail(
             DetailHeader(title: title(index), subtitle: signature, artists: artists.map { ArtistLink(name: artist($0), route: .artist(id: "\($0)", library: false)) }, caption: "\(genres[index % genres.count]) · \(1998 + index % 28)", artwork: artwork(index), footnote: "14 canciones, 53 minutos\n℗ \(1998 + index % 28) Discos Inventados", motion: MotionSource(kind: .album, id: id)),
             tracks: tracks,
@@ -128,7 +131,6 @@ enum PreviewData {
 
     // MARK: Artista
 
-    /// Artista del catálogo, con foto apaisada: una carátula que el servidor recorta.
     /// Con qué se llena el botón de un artista: su emisora, un álbum (`con-album`) o, sin ninguna de
     /// las dos cosas, sus canciones (`sin-emisora`).
     private static func artistPlayable(_ id: String, _ index: Int) -> MediaCard {
@@ -139,11 +141,30 @@ enum PreviewData {
         }
     }
 
+    /// Un lanzamiento y 24 canciones. `sin-lanzamiento`: solo canciones; `con-playlist`: lo destacado es
+    /// una playlist; `con-2`: dos canciones; `sin-foto`: ni una cosa ni la otra.
+    private static func highlights(_ id: String, _ index: Int) -> ArtistHighlights? {
+        guard id != "sin-foto" else { return nil }
+        let songs = (0..<(id == "con-2" ? 2 : 24)).map { track(700 + index * 30 + $0 * 9, artist: artist(index)) }
+        let release: ArtistHighlights.Release? = switch id {
+        case "sin-lanzamiento": nil
+        case "con-playlist":
+            .init(heading: "Playlist destacada", card: MediaCard(id: "pl.3", title: "\(artist(index)): imprescindibles", artwork: artwork(44), route: .playlist(id: "3", library: false)), detail: "Una selección inventada con lo mejor de una carrera que nunca existió.")
+        default:
+            .init(heading: "Último lanzamiento", card: album(90 + index), date: "24 sept 2026", detail: "16 canciones")
+        }
+        return ArtistHighlights(
+            release: release, title: "Canciones más populares", songs: songs, details: songs.enumerated().map { "\($1.album ?? "") · \(2026 - $0)" },
+            seeAll: songs.count < 24 ? nil : .shelf(id: "top-songs", title: "Canciones más populares")
+        )
+    }
+
+    /// Artista del catálogo, con foto apaisada: una carátula que el servidor recorta.
     static func artistPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
         let (path, hex) = covers[(index * 7 + 3) % covers.count]
         let photo = ArtworkSpec(urlTemplate: "https://is1-ssl.mzstatic.com/image/thumb/\(path)/{w}x{h}sr.{f}", width: 3000, height: 3000, backgroundHex: hex)
-        return .artist(ArtistHeader(id: id, name: artist(index), artwork: id == "sin-foto" ? nil : photo, playable: artistPlayable(id, index), motion: MotionSource(kind: .artist, id: id)), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
+        return .artist(ArtistHeader(id: id, name: artist(index), artwork: id == "sin-foto" ? nil : photo, playables: [artistPlayable(id, index)], motion: MotionSource(kind: .artist, id: id), highlights: highlights(id, index)), (60..<64).map { shelf($0, title: ["Álbumes", "Sencillos", "Apariciones", "Artistas similares"][$0 % 4]) })
     }
 
     // MARK: Barra lateral

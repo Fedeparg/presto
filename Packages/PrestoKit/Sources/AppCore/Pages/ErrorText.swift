@@ -34,6 +34,12 @@ enum ErrorText {
             case .developerTokenUnavailable(let underlying): return underlying is URLError ? "error.offline" : "error.generic"
             default: return "error.generic"
             }
+        case let error as PlayerError:
+            switch error {
+            case .notAuthorized: return "error.access"
+            case .noSubscription: return "error.subscription"
+            case .notPlayable, .timedOut, .serviceInterrupted, .framework: return "error.playback"
+            }
         case is URLError:
             return "error.offline"
         default:

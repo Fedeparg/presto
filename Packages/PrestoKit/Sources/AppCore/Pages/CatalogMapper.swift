@@ -98,20 +98,68 @@ extension DisplayMapper {
     // MARK: Vistas
 
     static func artist(_ artist: Artist) -> PageContent {
-        let shelves = shelves(artist.views, order: artist.viewOrder) { .artistView(id: artist.id, view: $0) }
-        let header = ArtistHeader(id: artist.type.isLibrary ? nil : artist.id, name: artist.name, artwork: heroArtwork(artist.wideArtwork ?? artist.artwork), playable: playable(artist), motion: MotionSource(.artist, catalogID: artist.id))
+        let shelves = shelves(artist.views.filter { !highlightViews.contains($0.key) }, order: artist.viewOrder) { .artistView(id: artist.id, view: $0) }
+        let header = ArtistHeader(
+            id: artist.type.isLibrary ? nil : artist.id, name: artist.name, artwork: heroArtwork(artist.wideArtwork ?? artist.artwork),
+            playables: playables(artist), motion: MotionSource(.artist, catalogID: artist.id), highlights: highlights(artist)
+        )
         return .artist(header, shelves)
     }
 
-    /// Lo que suena con el botón de reproducir de un artista.
+    /// Vistas que van en el primer bloque de la página y no en una fila.
+    private static let highlightViews: Set<String> = [ViewName.featuredRelease, ViewName.latestRelease, ViewName.topSongs]
+
+    /// Lo destacado y las canciones populares, como en la web de Apple: si Apple ha elegido algo
+    /// (`featured-release`) va eso, y si no el último lanzamiento. Sin ninguno, solo las canciones.
+    static func highlights(_ artist: Artist, now: Date = .now) -> ArtistHighlights? {
+        let release = [ViewName.featuredRelease, ViewName.latestRelease].lazy.compactMap { artist.views[$0].flatMap { release($0, now: now) } }.first
+        let songs = artist.views[ViewName.topSongs]
+        let rows = (songs?.page.data ?? []).compactMap { resource in track(resource, showsArtwork: true, showsNumber: false).map { ($0, resource) } }
+        guard release != nil || !rows.isEmpty else { return nil }
+        let title = songs?.title ?? Strings.text("artist.topSongs")
+        return ArtistHighlights(
+            release: release, title: title, songs: rows.map(\.0), details: rows.map { songDetail($0.1) },
+            seeAll: songs?.page.next == nil ? nil : ShelfSource.artistView(id: artist.id, view: ViewName.topSongs).route(title: title)
+        )
+    }
+
+    private static func release(_ view: ResourceView, now: Date) -> ArtistHighlights.Release? {
+        guard let resource = view.page.data.first, let card = card(resource) else { return nil }
+        switch resource {
+        case .album(let album):
+            // Un álbum anunciado llega en la misma vista, con el mismo título, antes de salir.
+            let isUpcoming = album.releaseDate.flatMap(Strings.day).map { $0 > now } == true
+            return .init(
+                heading: isUpcoming ? Strings.text("artist.upcomingRelease") : view.title ?? "", card: card,
+                date: album.releaseDate.flatMap { Strings.releaseDate($0, style: .abbreviated) }, detail: album.trackCount.map { Strings.count("count.songs", $0) }
+            )
+        case .playlist(let playlist):
+            return .init(heading: view.title ?? "", card: card, detail: plainText(playlist.description?.short) ?? playlist.curatorName)
+        default:
+            return nil
+        }
+    }
+
+    /// El artista ya se sabe: se dice de qué álbum es y de cuándo.
+    private static func songDetail(_ resource: Resource) -> String {
+        guard case .song(let song) = resource else { return "" }
+        return [song.albumName, song.releaseDate.flatMap(APIDate.year).map(String.init)].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// Lo que suena con el botón de reproducir de un artista: lo primero que llegue a sonar.
     ///
     /// Primero lo mismo que en la web de Apple, que es una emisora o un álbum. Esa relación no está
-    /// documentada: si un día no llega, su emisora, que sí lo está, y si no sus canciones más
-    /// escuchadas, que ya vienen en la página.
-    private static func playable(_ artist: Artist) -> MediaCard? {
-        if let card = (artist.playableContent?.data.first).flatMap(playable) ?? (artist.station?.data.first).flatMap(playable) { return card }
+    /// documentada: detrás van su emisora, que sí lo está, y sus canciones más escuchadas, que ya
+    /// vienen en la página.
+    private static func playables(_ artist: Artist) -> [MediaCard] {
+        var cards: [MediaCard] = []
+        for content in [artist.playableContent?.data.first, artist.station?.data.first] {
+            // Suelen ser la misma emisora: probarla dos veces no sirve de nada.
+            if let card = content.flatMap(playable), !cards.contains(where: { $0.id == card.id }) { cards.append(card) }
+        }
         let songs = (artist.views[ViewName.topSongs]?.page.data ?? []).compactMap { track($0, showsArtwork: true, showsNumber: false) }.filter(\.isPlayable)
-        return songs.isEmpty ? nil : MediaCard(id: "top-songs:" + artist.id, title: artist.name, artwork: artwork(artist.artwork), playable: .tracks(songs))
+        if !songs.isEmpty { cards.append(MediaCard(id: "top-songs:" + artist.id, title: artist.name, artwork: artwork(artist.artwork), playable: .tracks(songs))) }
+        return cards
     }
 
     private static func playable(_ content: Resource) -> MediaCard? {

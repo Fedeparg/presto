@@ -149,10 +149,10 @@ private struct SongList: View {
 
     @Environment(\.pageLayout) private var layout
     @Environment(RootModel.self) private var root
-    @ScaledMetric(relativeTo: .body) private var textScale = 1.0
+    @Environment(\.textScale) private var textScale
 
     var body: some View {
-        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, textScale: textScale)
+        let style = TrackRowStyle.songs(tracks, isWide: layout.isWide, width: layout.width, textScale: textScale)
         let items = uniqueItems(tracks)
         VStack(alignment: .leading, spacing: 0) {
             HStack {

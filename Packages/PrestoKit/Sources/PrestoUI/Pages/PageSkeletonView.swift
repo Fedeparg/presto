@@ -8,7 +8,7 @@ struct PageSkeletonView: View {
     @Environment(\.pageLayout) private var layout
     @TextScaled private var titleHeight = 41
     @TextScaled private var shelfTitleHeight = 19
-    @ScaledMetric(relativeTo: .body) private var textScale = 1.0
+    @Environment(\.textScale) private var textScale
 
     enum Shape { case shelves, grid(MediaCard.Shape), tracks, detail, artist }
 
@@ -56,8 +56,52 @@ struct PageSkeletonView: View {
         VStack(alignment: .leading, spacing: 26) {
             Rectangle().fill(.quaternary)
                 .frame(height: ArtistHero.height(width: layout.width) - ArtistHero.toolbarHeight)
+            highlights
             ForEach(0..<2, id: \.self) { _ in shelf(isLarge: false) }
         }
+    }
+
+    /// El último lanzamiento y las canciones populares, colocados como en `ArtistHighlightsView`.
+    private var highlights: some View {
+        let sizes = ArtistHighlightsLayout(width: layout.width, textScale: textScale)
+        let release = VStack(alignment: .leading, spacing: ArtistHighlightsLayout.titleGap) {
+            SkeletonBar(width: 130, height: 13).frame(height: sizes.titleHeight)
+            HStack(spacing: 16) {
+                SkeletonBlock(width: ArtistHighlightsLayout.releaseSide, height: ArtistHighlightsLayout.releaseSide, cornerRadius: 8)
+                VStack(alignment: .leading, spacing: 8) {
+                    SkeletonBar(width: 70, height: 10)
+                    SkeletonBar(width: 120, height: 13)
+                    SkeletonBar(width: 80, height: 11)
+                }
+            }
+        }
+        let songs = VStack(alignment: .leading, spacing: ArtistHighlightsLayout.titleGap) {
+            SkeletonBar(width: 170, height: 13).frame(height: sizes.titleHeight)
+            HStack(spacing: ArtistHighlightsLayout.gap) {
+                ForEach(0..<max(1, sizes.columns - 1), id: \.self) { _ in
+                    VStack(spacing: 0) {
+                        ForEach(0..<ArtistHighlightsLayout.rows, id: \.self) { row in
+                            HStack(spacing: 12) {
+                                SkeletonBlock(width: ArtistHighlightsLayout.songSide, height: ArtistHighlightsLayout.songSide, cornerRadius: 4)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    SkeletonBar(width: [150, 110, 170][row % 3], height: 11)
+                                    SkeletonBar(width: [90, 130, 100][row % 3], height: 10)
+                                }
+                            }
+                            .frame(width: sizes.columnWidth, height: sizes.rowHeight, alignment: .leading)
+                        }
+                    }
+                }
+            }
+        }
+        return Group {
+            if sizes.isStacked {
+                VStack(alignment: .leading, spacing: 22) { release; songs }
+            } else {
+                HStack(alignment: .top, spacing: ArtistHighlightsLayout.gap) { release.frame(width: sizes.columnWidth, alignment: .leading); songs }
+            }
+        }
+        .padding(.horizontal, PageLayout.margin)
     }
 
     private var shelves: some View {
@@ -97,7 +141,7 @@ struct PageSkeletonView: View {
     }
 
     private var tracks: some View {
-        let style = TrackRowStyle(leading: .artwork, artistBelow: !layout.isWide, artistColumn: layout.isWide, albumColumn: layout.isWide, margin: PageLayout.margin - TrackColumns.inset, textScale: textScale)
+        let style = TrackRowStyle(leading: .artwork, artistBelow: !layout.isWide, artistColumn: layout.isWide, albumColumn: layout.isWide, margin: PageLayout.margin - TrackColumns.inset, textScale: textScale, showsTime: TrackRowStyle.showsTime(width: layout.width, textScale: textScale))
         return VStack(alignment: .leading, spacing: 0) {
             title.padding(.bottom, 14)
             TrackColumnHeader(style: style)
@@ -106,10 +150,11 @@ struct PageSkeletonView: View {
     }
 
     private var detail: some View {
-        let side = DetailHeaderView.artworkSide(isWide: layout.isWide)
-        let style = TrackRowStyle(leading: .number, artistBelow: false, artistColumn: false, albumColumn: false, margin: TrackRowStyle.detailMargin, textScale: textScale)
+        let header = DetailHeaderLayout(width: layout.width, textScale: textScale), side = header.artworkSide
+        let stack = header.isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(alignment: .center, spacing: DetailHeaderLayout.spacing))
+        let style = TrackRowStyle(leading: .number, artistBelow: false, artistColumn: false, albumColumn: false, margin: TrackRowStyle.detailMargin, textScale: textScale, showsTime: TrackRowStyle.showsTime(width: layout.width, textScale: textScale))
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 32) {
+            stack {
                 SkeletonBlock(width: side, height: side, cornerRadius: 6)
                 VStack(alignment: .leading, spacing: 12) {
                     SkeletonBar(width: 240, height: 22)
@@ -134,7 +179,7 @@ struct PageSkeletonView: View {
                 SkeletonBar(width: [180, 130, 220, 160][index % 4], height: 11).frame(maxWidth: .infinity, alignment: .leading)
                 if style.artistColumn { SkeletonBar(width: [90, 120, 70][index % 3], height: 11).frame(maxWidth: .infinity, alignment: .leading) }
                 if style.albumColumn { SkeletonBar(width: [120, 80, 140][index % 3], height: 11).frame(maxWidth: .infinity, alignment: .leading) }
-                SkeletonBar(width: 28, height: 11).frame(width: style.timeWidth, alignment: .trailing)
+                if style.showsTime { SkeletonBar(width: 28, height: 11).frame(width: style.timeWidth, alignment: .trailing) }
             }
             .padding(.horizontal, TrackColumns.inset)
             .frame(height: style.height)

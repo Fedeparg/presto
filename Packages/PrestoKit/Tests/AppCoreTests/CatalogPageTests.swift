@@ -135,16 +135,19 @@ import Testing
         let content = try #require(output)
         #expect(content.title == "ROSALÍA")
         #expect(content.shelves.map(\.id) == [
-            ViewName.latestRelease, ViewName.topSongs, ViewName.fullAlbums, ViewName.topMusicVideos,
+            ViewName.fullAlbums, ViewName.topMusicVideos,
             ViewName.playlists, ViewName.singles, ViewName.appearsOnAlbums, ViewName.similarArtists,
         ])
-        let release = try #require(content.shelves.first?.items.first)
+        guard case .artist(let header, _) = content else { throw CocoaError(.coderInvalidValue) }
+        let highlights = try #require(header.highlights), release = try #require(highlights.release)
+        #expect(release.card.title == "Where Is Gone? - Single" && release.date != nil)
+        #expect(highlights.songs.count == 2 && highlights.details.count == 2)
+        #expect(highlights.seeAll == .shelf(id: "artist:top-songs:313845115", title: "Top Songs"))
         // El nombre del artista ya está arriba: aquí va el año.
-        #expect(release.title == "Where Is Gone? - Single" && release.subtitle == "2026")
-        #expect(content.shelves[1].seeAll == .shelf(id: "artist:top-songs:313845115", title: "Top Songs"))
+        #expect(content.shelves[0].items.first?.subtitle.flatMap(Int.init) != nil)
         // Sin más páginas no hay «Ver todo».
-        #expect(content.shelves[2].seeAll == nil)
-        #expect(content.shelves[7].items.allSatisfy { $0.shape == .circle })
+        #expect(content.shelves[0].seeAll == nil)
+        #expect(content.shelves[5].items.allSatisfy { $0.shape == .circle })
     }
 
     @Test func libraryArtistIsResolvedToTheCatalogFirst() throws {

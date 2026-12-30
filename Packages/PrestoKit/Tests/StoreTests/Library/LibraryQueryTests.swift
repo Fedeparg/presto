@@ -20,9 +20,10 @@ import Testing
     @Test func unÁlbumSinCancionesNoSaleNiCuenta() async throws {
         try await save(
             songs: [song("i.1", "Una", albumID: "l.1"), song("i.2", "Dos", albumID: "l.2", inLibrary: false)],
-            albums: [album("l.1", "Lleno", added: 1), album("l.2", "Solo en playlist", added: 2), album("l.3", "Vacío", added: 3), album("local.4", "Vaya, recién añadido", added: 4)],
+            albums: [album("l.1", "Lleno", added: 1), album("l.2", "Solo en playlist", added: 2), album("l.3", "Vacío", added: 3)],
             artists: [LibraryArtistRecord(id: "r.1", name: "Artista")]
         )
+        _ = try library.applyEdit(.addAlbum(album("local.4", "Vaya, recién añadido", added: 4), songs: []))
         func shown() throws -> [[String]] {
             let albums = LibraryAlbumOrder.allCases.flatMap { order in [false, true].map { (order, $0) } }
             return try albums.map { try library.albums(by: $0.0, reversed: $0.1).map(\.id).sorted() }
@@ -37,13 +38,57 @@ import Testing
         #expect(try library.count(of: .albums(.title)) == 2)
         #expect(try library.sections(of: .albums(.title)).map(\.letter) == ["L", "V"] && library.sections(of: .albums(.title)).allSatisfy { $0.count == 1 })
         #expect(try library.search("va").albums.map(\.id) == ["local.4"])
-        // Lo que compara la sincronización con el total de Apple sigue siendo todo lo guardado.
+        // Lo que compara la sincronización con el total de Apple sigue siendo todo lo que ha traído.
         let stored = try await library.write { try $0.syncState(.albums).storedCount }
-        #expect(stored == 4)
+        #expect(stored == 3)
 
         // En cuanto Apple dice que una canción suya está en la biblioteca, sale.
         try await library.write { try $0.save([song("i.2", "Dos", albumID: "l.2")]) }
         #expect(try library.albums().map(\.id).contains("l.2"))
+    }
+
+    /// La espera acaba al llegar sus canciones, o si una lectura completa dice que sigue vacío cuando
+    /// a Apple ya le ha dado tiempo a enterarse.
+    @Test func unÁlbumAñadidoDejaDeEsperarSusCanciones() async throws {
+        try await save(songs: [song("i.1", "Una", albumID: "l.1")], albums: [album("l.1", "Lleno")])
+        func add(_ id: String, ago seconds: TimeInterval) throws {
+            var record = album(id, id)
+            record.dateAdded = Date().addingTimeInterval(-seconds)
+            let token = try library.applyEdit(.addAlbum(record, songs: []))
+            // Confirmado hace tanto que ya no está en el diario.
+            try library.confirmEdit(token, at: .distantPast)
+        }
+        func settle(songs: Int) async throws {
+            try await library.write {
+                try $0.updateSyncState(.songs) {
+                    $0.isComplete = true
+                    $0.total = songs
+                }
+            }
+        }
+        func shown() throws -> [String] { try library.albums().map(\.id).sorted() }
+        try add("l.8", ago: 60)
+        try add("l.9", ago: 3600)
+        try await library.write { try $0.save([album("l.8", "l.8"), album("l.9", "l.9")]) }
+
+        // No cuadra con el total de Apple: faltan canciones por llegar.
+        try await settle(songs: 2)
+        #expect(try shown() == ["l.1", "l.8", "l.9"])
+        // Cuadra: el antiguo está vacío de verdad; el reciente puede no haberse enterado Apple aún.
+        try await settle(songs: 1)
+        #expect(try shown() == ["l.1", "l.8"])
+        // Llega su canción, y al quitarla después ya no vuelve a esperar.
+        try await library.write { try $0.save([song("i.8", "Suya", albumID: "l.8")]) }
+        try await settle(songs: 2)
+        #expect(try shown() == ["l.1", "l.8"])
+        try await library.write { try $0.remove(.songs, ids: ["i.8"]) }
+        #expect(try shown() == ["l.1"])
+        // Vaciar la biblioteca olvida también las esperas.
+        try add("l.7", ago: 0)
+        try await library.removeAll()
+        try await save(songs: [song("i.1", "Una", albumID: "l.1")], albums: [album("l.1", "Lleno"), album("l.7", "l.7")])
+        try await settle(songs: 1)
+        #expect(try shown() == ["l.1"])
     }
 
     // MARK: Canciones

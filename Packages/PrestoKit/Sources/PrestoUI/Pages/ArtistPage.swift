@@ -22,6 +22,7 @@ struct ArtistPage: View {
                             ArtistActions(header: header).padding(.horizontal, PageLayout.margin)
                         }
                     }
+                    if let highlights = header.highlights { ArtistHighlightsView(highlights: highlights, page: page) }
                     ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
                 }
                 // La foto empieza en el borde de la ventana, por debajo de la barra de herramientas.
@@ -37,6 +38,8 @@ struct ArtistHero: View {
 
     /// Para que el esqueleto mida lo mismo antes de conocer el margen de la ventana.
     static let toolbarHeight: CGFloat = 52
+    /// Con un panel abierto, la página se queda en esto y el nombre no cabe a su tamaño.
+    private static let narrowWidth: CGFloat = 540
     /// Tope de píxeles de ancho de la foto: a 2× serían más de 7 MB decodificados.
     private static let maximumPixelWidth: CGFloat = 1600
     /// La foto se pide en escalones de este ancho, para no pedir una distinta por cada punto.
@@ -47,7 +50,7 @@ struct ArtistHero: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
-    @ScaledMetric(relativeTo: .largeTitle) private var nameSize = 44.0
+    @TextScaled private var nameSize = 44.0
 
     var body: some View {
         let height = Self.height(width: width)
@@ -72,18 +75,20 @@ struct ArtistHero: View {
             .overlay(alignment: .bottom) {
                 VStack(spacing: 12) {
                     Text(verbatim: header.name)
-                        .font(.system(size: nameSize, weight: .bold))
+                        .font(.system(size: width < Self.narrowWidth ? (nameSize * 0.7).rounded() : nameSize, weight: .bold))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.6)
+                        .minimumScaleFactor(0.5)
                         .accessibilityAddTraits(.isHeader)
                     // Sobre la foto oscurecida, los colores del modo oscuro.
                     ArtistActions(header: header, isCentered: true).environment(\.colorScheme, .dark)
                 }
                 .padding(.horizontal, PageLayout.margin)
                 .padding(.bottom, 22)
+                // Con el texto grande, el nombre encoge antes que salirse por arriba de la foto.
+                .frame(maxHeight: height - Self.toolbarHeight, alignment: .bottom)
                 .heroTextScrim(bottom: 22)
             }
     }

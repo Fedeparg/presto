@@ -6,14 +6,23 @@ struct ArtistActions: View {
     /// El de reproducir queda en el centro aunque lleve la estrella al lado.
     var isCentered = false
 
-    @ScaledMetric(relativeTo: .title2) private var starSide = 36.0
+    @TextScaled private var starSide = 36.0
 
     var body: some View {
-        HStack(spacing: 16) {
-            if isCentered, header.id != nil, header.playable != nil { Color.clear.frame(width: starSide, height: 1) }
-            if let playable = header.playable { ArtistPlayButton(card: playable, name: header.name) }
-            if let id = header.id { ArtistFavoriteStar(id: id, name: header.name).frame(width: starSide, height: starSide) }
+        ViewThatFits(in: .horizontal) {
+            if isCentered, header.id != nil, !header.playables.isEmpty {
+                HStack(spacing: 16) {
+                    Color.clear.frame(width: starSide, height: 1)
+                    buttons
+                }
+            }
+            HStack(spacing: 16) { buttons }
         }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if !header.playables.isEmpty { ArtistPlayButton(cards: header.playables, name: header.name) }
+        if let id = header.id { ArtistFavoriteStar(id: id, name: header.name).frame(width: starSide, height: starSide) }
     }
 }
 
@@ -33,7 +42,7 @@ private struct ArtistFavoriteStar: View {
                 FavoriteStar(isFavorite: isFavorite, canEdit: canEdit) {
                     source.editLibrary(.setFavorite($0), on: .card(MediaCard(id: id, title: name, shape: .circle, route: .artist(id: id, library: false))))
                 }
-                .font(.title3.weight(.semibold))
+                .prestoFont(.title3.weight(.semibold))
                 .floatingGlass(.circle, isInteractive: canEdit)
                 .transition(.opacity)
             }
@@ -46,21 +55,22 @@ private struct ArtistFavoriteStar: View {
 /// Reproduce lo que Apple dice que suena al pulsarlo: una emisora con canciones del artista o un
 /// álbum suyo. Con ello ya puesto, pausa y reanuda.
 private struct ArtistPlayButton: View {
-    let card: MediaCard
+    /// Lo que se prueba, por orden.
+    let cards: [MediaCard]
     let name: String
 
     @Environment(RootModel.self) private var root
-    @ScaledMetric(relativeTo: .title) private var side = 52.0
-    @ScaledMetric(relativeTo: .title) private var symbol = 24.0
+    @TextScaled private var side = 52.0
+    @TextScaled private var symbol = 24.0
 
     var body: some View {
         // La marca es la misma con la que se señala en una lista la canción que suena. Una emisora
         // puesta desde otro sitio lleva su propio identificador.
         let marks = root.player?.marks
-        let mark = marks?.mark(for: card.markID) ?? marks?.mark(for: card.id)
+        let mark = cards.lazy.compactMap { marks?.mark(for: $0.markID) ?? marks?.mark(for: $0.id) }.first
         let isPlaying = mark != nil && mark != .paused
         Button {
-            if mark != nil, let player = root.player, player.canTogglePlayPause { player.togglePlayPause() } else { root.source.play(card) }
+            if mark != nil, let player = root.player, player.canTogglePlayPause { player.togglePlayPause() } else { root.source.play(cards[0], orElse: Array(cards.dropFirst())) }
         } label: {
             Label((isPlaying ? L10n.pause : .play).text, systemImage: isPlaying ? "pause.fill" : "play.fill")
                 .labelStyle(.iconOnly)

@@ -8,7 +8,7 @@ struct LibraryEditTests {
     /// Todas las filas de todas las tablas de la biblioteca.
     private func dump(_ library: LibraryStore) throws -> [String] {
         try library.connection.read { db in
-            try ["libraryAlbum", "librarySong", "librarySongExtraArtist", "libraryArtist", "libraryPlaylist", "libraryPlaylistTrack", "libraryArtwork", "libraryFavorite"].flatMap { table in
+            try ["libraryAlbum", "librarySong", "librarySongExtraArtist", "libraryArtist", "libraryPlaylist", "libraryPlaylistTrack", "libraryArtwork", "libraryFavorite", "libraryAwaitedAlbum"].flatMap { table in
                 try Row.fetchAll(db, sql: "SELECT * FROM \(table) ORDER BY 1, 2").map { "\(table) \($0.description)" }
             }
         }

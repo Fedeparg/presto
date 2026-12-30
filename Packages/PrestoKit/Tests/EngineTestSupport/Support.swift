@@ -27,6 +27,8 @@ struct SeededRNG: RandomNumberGenerator {
     }
 }
 
+struct Refused: Error {}
+
 /// Reproductor de mentira que imita lo observado en el de verdad: avisa de los cambios, tarda
 /// en cargar y, al acabarse la cola, vuelve a la primera entrada y se queda en pausa.
 @MainActor
@@ -37,6 +39,8 @@ final class FakeBackend: PlayerBackend {
     var repeatsCurrent = false
     var loadDelay = Duration.milliseconds(20)
     var playError: (any Error)?
+    /// Pistas que fallan al ponerlas a sonar.
+    var refused: Set<String> = []
     var problem: PlayerError?
     /// Simula un salto que el servicio ignora.
     var ignoresJumps = false
@@ -117,11 +121,13 @@ final class FakeBackend: PlayerBackend {
         log.append("preparar")
         try await Task.sleep(for: loadDelay)
         if let playError { throw playError }
+        if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
     }
 
     func play() async throws {
         log.append("play")
         if let playError { throw playError }
+        if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
         guard startedAt == nil else { return }
         try await Task.sleep(for: loadDelay)
         startedAt = Date()

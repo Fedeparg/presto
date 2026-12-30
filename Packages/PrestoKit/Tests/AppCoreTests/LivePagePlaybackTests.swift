@@ -110,6 +110,69 @@ struct LivePagePlaybackTests {
         #expect(bar.nowPlaying?.trackIDs == [card.id, card.markID])
     }
 
+    // MARK: Cuando no llega a sonar
+
+    private static let station = MediaCard(id: "ra.a-1", title: "Emisora", playable: .station(id: "ra.a-1", isLive: false))
+    private static let songs = MediaCard(id: "top-songs:1", title: "Ana", playable: .tracks([TrackRow(id: "11", title: "Una", artist: "Ana"), TrackRow(id: "12", title: "Dos", artist: "Ana")]))
+
+    @MainActor final class Messages { var all: [String] = [] }
+
+    private func messages() -> Messages {
+        let messages = Messages(), stream = source.libraryNotices()
+        Task { for await notice in stream { messages.all.append(notice.message) } }
+        return messages
+    }
+
+    @Test("Si la emisora de un artista falla, suenan sus canciones y no se avisa")
+    func artistFallsBackToTheSongs() async {
+        let messages = messages()
+        backend.refused = ["ra.a-1"]
+        source.play(Self.station, orElse: [Self.songs])
+        #expect(bar.nowPlaying?.trackIDs.first == "ra.a-1")
+        await wait("suena la canción") { bar.nowPlaying?.trackIDs.first == "11" && bar.nowPlaying?.isLoading == false }
+        #expect(bar.nowPlaying?.isPlaying == true && bar.nowPlaying?.trackIDs.last == Self.songs.markID)
+        #expect(bar.queue.upcoming.map(\.title) == ["Dos"])
+        // Ya suena: un fallo posterior no vuelve a probar nada.
+        #expect(player.fallback == nil && messages.all.isEmpty)
+    }
+
+    @Test("Si no arranca ninguna, se avisa una vez y queda en pausa")
+    func artistWithNothingThatPlays() async {
+        let messages = messages()
+        backend.refused = ["ra.a-1", "11"]
+        source.play(Self.station, orElse: [Self.songs])
+        await wait("avisa") { !messages.all.isEmpty }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(messages.all == [Strings.text("error.playback")])
+        #expect(bar.nowPlaying?.isPlaying == false && bar.nowPlaying?.trackIDs.first == "11")
+    }
+
+    @Test("Sin suscripción no se prueba lo demás: se dice por qué")
+    func artistWithoutSubscription() async {
+        let messages = messages()
+        backend.playError = PlayerError.noSubscription
+        source.play(Self.station, orElse: [Self.songs])
+        await wait("avisa") { !messages.all.isEmpty }
+        #expect(messages.all == [Strings.text("error.subscription")] && bar.nowPlaying?.trackIDs.first == "ra.a-1")
+    }
+
+    @Test("Si el usuario pone otra cosa entretanto, la reserva se olvida")
+    func anotherOrderForgetsTheFallback() async {
+        let rows = await loadAlbum()
+        source.play(Self.station, orElse: [Self.songs])
+        backend.refused = ["i.2"]
+        source.play(rows[1], in: album)
+        await wait("falla") { bar.nowPlaying?.isPlaying == false }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(bar.nowPlaying?.trackIDs == ["i.2"])
+    }
+
+    @Test("Un álbum del que no llega nada también cae a la reserva")
+    func missingAlbumFallsBack() async {
+        source.play(MediaCard(id: "c", title: "No existe", route: .album(id: "l.404", library: true)), orElse: [Self.songs])
+        await wait("suenan las canciones") { bar.nowPlaying?.trackIDs.first == "11" }
+    }
+
     @Test("La tarjeta de una emisora suena sin pedir ninguna página")
     func stationCard() {
         source.play(MediaCard(id: "s", title: "Radio", route: .station(id: "ra.9")))

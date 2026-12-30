@@ -33,6 +33,7 @@ struct ShelfView: View {
                     }
                     .focused($focusedItem, equals: item.id)
                 }
+                .padding(.horizontal, margin)
             }
         }
         .accessibilityElement(children: .contain)
@@ -55,34 +56,16 @@ struct ShelfView: View {
         }
     }
 
-    @ViewBuilder private var header: some View {
+    /// Tarjetas enteras que caben en `PageLayout`.
+    private var visibleItems: Int { max(1, Int((layout.width - margin - PageLayout.peek + spacing) / (itemSize.width + spacing))) }
+
+    private var header: some View {
         VStack(alignment: .leading, spacing: 1) {
-            if let route = shelf.seeAll {
-                Button { root.open(route) } label: {
-                    HStack(spacing: 5) {
-                        title
-                        Image(systemName: "chevron.right").prestoFont(.subheadline.bold()).foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { root.prefetcher.hover(route, isInside: $0) }
-                // Cabecera y no botón, para poder saltar de sección en sección: en macOS solo se anuncia
-                // un papel, y el de botón ganaba. La acción y la pista se conservan.
-                .accessibilityRemoveTraits(.isButton)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHint(L10n.searchSeeAll.text)
-            } else {
-                title
-            }
+            SectionTitle(title: shelf.title, seeAll: shelf.seeAll)
             if let subtitle = shelf.subtitle {
                 Text(verbatim: subtitle).prestoFont(.callout).foregroundStyle(.secondary).prestoLineLimit(1)
             }
         }
-    }
-
-    private var title: some View {
-        Text(verbatim: shelf.title).prestoFont(.title3.weight(.semibold)).prestoLineLimit(1).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -168,5 +151,38 @@ private struct ShelfScroller<Content: View>: View {
         let visible = max(1, ((page.viewportWidth - margin - PageLayout.peek + spacing) / step).rounded(.down))
         let target = max(0, ((current / step).rounded() + direction * visible) * step)
         withAnimation(Motion.scroll(reduceMotion: reduceMotion)) { position.scrollTo(x: target) }
+    }
+}
+
+/// Título de una fila. Si hay más de lo que se ve, pulsarlo lleva a la lista entera.
+struct SectionTitle: View {
+    let title: String
+    var seeAll: Route?
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
+        if let seeAll {
+            Button { root.open(seeAll) } label: {
+                HStack(spacing: 5) {
+                    label
+                    Image(systemName: "chevron.right").prestoFont(.subheadline.bold()).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { root.prefetcher.hover(seeAll, isInside: $0) }
+            // Cabecera y no botón, para poder saltar de sección en sección: en macOS solo se anuncia
+            // un papel, y el de botón ganaba. La acción y la pista se conservan.
+            .accessibilityRemoveTraits(.isButton)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHint(L10n.searchSeeAll.text)
+        } else {
+            label
+        }
+    }
+
+    private var label: some View {
+        Text(verbatim: title).prestoFont(.title3.weight(.semibold)).minimumScaleFactor(0.7).prestoLineLimit(1).accessibilityAddTraits(.isHeader)
     }
 }

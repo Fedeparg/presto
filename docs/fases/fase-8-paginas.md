@@ -101,6 +101,7 @@ El autotest lee el árbol de accesibilidad de la propia app, que es lo que recib
 | Dónde | Qué | Por qué |
 | --- | --- | --- |
 | `Support/DoubleTap.swift` | `NSEvent.doubleClickInterval`, una lectura | SwiftUI no da el plazo del doble clic del usuario, y su `TapGesture(count: 2)` caduca a 300–330 ms |
+| `Support/DoubleTap.swift` | `NSApp.currentEvent` y su `timestamp`, una lectura por clic | `TapGesture` no dice cuándo se dio el clic, solo avisa al atenderlo. Si el evento en curso no es un clic, se usa la hora actual |
 | `Components/TrackRowView.swift` | Un `NSColor` para `EqualizerIcon` | Lo pide esa vista, que es de `Player/` |
 | `Pages/DetailPage.swift`, `Pages/ArtistPage.swift` | `Color(nsColor: .windowBackgroundColor)`, dos usos | SwiftUI tiene ese fondo como estilo, pero no como `Color`, y aquí se mezcla con otro |
 
@@ -112,7 +113,7 @@ Segunda ronda, con lo que encontró un verificador independiente y dos decisione
 
 | Commit | Qué |
 | --- | --- |
-| `7bc23ea` | El buscador pedía el foco en cada selección. La guarda es ahora una sola (`ListFocus`), con prueba |
+| `7bc23ea` | El buscador pedía el foco en cada selección. La guarda de las listas de canciones y del buscador es ahora una sola (`ListFocus`), con prueba. La cola tiene la suya: ver «Foco en la cola» |
 | `2293e27` | Orden de favorita para el menú: `RootModel.favoriteCommand` y `FavoriteMenuItem` |
 | `29d7aec` | El autotest exige otra vez que solo quede una fila marcada |
 | `051946b` | Lo marcado entre dos peticiones de favoritos no se pregunta en la segunda |
@@ -124,7 +125,7 @@ Segunda ronda, con lo que encontró un verificador independiente y dos decisione
 
 **Favorita con el teclado.** `FavoriteMenuItem(root: root)` es el elemento de menú: «Favorito» o «Quitar de favoritos» para la canción seleccionada en una lista o en el buscador, desactivado sin selección. `PrestoCommands` ya tiene ese `root` por `@FocusedValue`. No lleva atajo: [la guía de Música](https://support.apple.com/guide/music/keyboard-shortcuts-mus1019/mac) no tiene ninguno para esto. Hasta que se ponga en la barra de menús no hay acceso por teclado sin VoiceOver.
 
-**Guarda del foco.** La pérdida de clics no se puede provocar en segundo plano, así que la prueba es de la regla: falla si `ListFocus` pide el foco teniéndolo. No comprueba que cada lista la use.
+**Guarda del foco.** La pérdida de clics no se puede provocar en segundo plano, así que la prueba es de la regla: falla si `ListFocus` pide el foco teniéndolo. No comprueba que cada lista la use, y la cola no la usa.
 
 **Leer favoritos: `inFavorites`.** Es el atributo documentado de artistas, canciones, `library-songs` y `library-albums`: «si el identificador de catálogo está en los favoritos de la persona».
 
@@ -141,7 +142,7 @@ Se deja `ratings`, que funciona con canciones en la cuenta real. Cambiarlo a cie
 
 **Carrera en `FavoriteFeed`.** Lo que hay que pedir se calculaba una vez para varias peticiones seguidas. Marcando algo mientras se esperaba a la primera, la segunda lo preguntaba igual y una respuesta atrasada lo desmarcaba. La prueba nueva fallaba antes del arreglo. También hay pruebas de dos y tres pulsaciones antes de que Apple conteste (202/202, 500/202, 202/500, 500/500 y 500/202/202); esas ya pasaban.
 
-**Botón del artista.** `station` llegó en 124 de 124 artistas del catálogo público, así que la reserva casi siempre será una emisora. La marca de lo que suena va por canción y el botón la buscaba por el álbum; ahora lo que se pone desde una tarjeta lleva también la marca de la tarjeta (`MediaCard.markID`) mientras dure su cola. Con un álbum que aún no se ha descargado, el botón cambia a pausa cuando llegan sus canciones; la barra sí responde en el acto.
+**Botón del artista.** `station` llegó en 124 de 124 artistas del catálogo público, así que la reserva casi siempre será una emisora. La reserva actúa cuando el dato no llega en la página y, desde la tercera ronda, también cuando llega pero no suena. La marca de lo que suena va por canción y el botón la buscaba por el álbum; ahora lo que se pone desde una tarjeta lleva también la marca de la tarjeta (`MediaCard.markID`) mientras dure su cola. Con un álbum que aún no se ha descargado, el botón cambia a pausa cuando llegan sus canciones; la barra sí responde en el acto.
 
 **Varios artistas.** El catálogo los da por separado: de 96 álbumes, 20 tenían varios, y en los 20 estaban todos los nombres en la firma. En la biblioteca, «A y B» es un artista más con el número de catálogo de uno de ellos: 159 de 780 álbumes. Se separa solo si ese artista está también suelto con el mismo número, que pasa en 99. En los otros 60 no se sabe si es un grupo: el enlace anuncia la firma entera.
 
@@ -149,12 +150,13 @@ Se deja `ratings`, que funciona con canciones en la cuenta real. Cambiarlo a cie
 
 **Doble clic perdido.** Reproducido: si la app se atasca entre los dos clics, atiende el segundo tarde y parecían dos clics lentos. Ahora se usa la hora del propio clic. Es la explicación más probable del 1 de 180, que salió con la máquina cargada; no se puede demostrar que fuera ese. Con el arreglo, una ráfaga de 480 (60, 150, 300 y 420 ms; sobre el título, el hueco y la duración) no pierde ninguno. Se repite con `PRESTO_DOUBLE_CLICKS=480 PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=pages`.
 
-**Doble clic en la cola.** Un solo gesto en lugar de los dos `SpatialTapGesture` de `QueueRows`, con `@State private var detector = DoubleTapDetector()`:
+**Doble clic en la cola.** Un solo gesto en lugar de los dos `SpatialTapGesture` de `QueueRows`, con el detector compartido por todas las listas:
 
 ```swift
 .simultaneousGesture(SpatialTapGesture(coordinateSpace: .queueViewport).onEnded { tap in
     let entry = panel.entry(at: tap.location)
-    if detector.tap(at: DoubleTapDetector.clickTime, within: DoubleTapDetector.systemInterval) {
+    let target = entry.map { AnyHashable($0.id) } ?? AnyHashable("cola vacía")
+    if DoubleTapDetector.shared.tap(on: target, at: DoubleTapDetector.clickTime, within: DoubleTapDetector.systemInterval) {
         if let entry { player.playEntry(entry.id) }
     } else {
         panel.selection = entry?.id
@@ -164,7 +166,27 @@ Se deja `ratings`, que funciona con canciones en la cuenta real. Cambiarlo a cie
 
 `onTap(select:doubleTap:)` no sirve ahí porque no dice dónde se ha pulsado, y la cola deduce la fila por la altura.
 
+**Foco en la cola.** `QueueKeyboard` (`Queue/QueuePanel.swift`, línea 206) hace `isFocused = new != nil` en cada cambio de selección, así que vuelve a pedir el foco teniéndolo. No es de esta pieza; al fusionar basta con:
+
+```swift
+.onChange(of: panel.selection) { _, new in
+    if new == nil { isFocused = false }
+    ListFocus.follow(selection: new, isFocused: isFocused) { isFocused = true }
+}
+```
+
 **Álbumes sin canciones.** Al añadir a una playlist una canción de fuera, Apple apunta también su álbum, vacío: 2 de 780, los dos con el título del álbum de una canción que solo está en una playlist. No salen en la lista, «Añadido recientemente», el artista, el total, el índice ni el buscador, y se ofrecen para añadir. El filtro está en las consultas de `LibraryStore`, no en la sincronización, que tiene que seguir contando lo que cuenta Apple. Mientras falten canciones por leer salen todos. Cuesta unos 0,3 ms en la lista entera (de 7,8 a 8,2, en depuración). Una canción añadida a una playlist ya no contaba como de la biblioteca hasta que Apple lo dice; ahora hay una prueba.
+
+## Tercera ronda
+
+Arreglos de la segunda verificación, en la rama `trabajo/fase-8-artista`.
+
+- **Álbum recién añadido que desaparecía.** Añadido desde su tarjeta, sin sus canciones, se veía mientras era `local.…` y se escondía al confirmarlo Apple. Ahora, al añadirlo queda apuntado en `libraryAwaitedAlbum` (migración `v4-library-awaited-albums`) y no se da por vacío. La espera acaba cuando llegan sus canciones, o cuando las canciones guardadas cuadran con el total de Apple, sigue vacío y han pasado 10 minutos desde que se añadió, que es lo que ya se dejaba a las listas de Apple para enterarse. Va en la base de datos: cerrar la app no lo esconde.
+- **Varios artistas que no caben en una línea.** Fluyen palabra a palabra (`WordFlow`, un `Layout`), con las comas pegadas al nombre. Se descartó un `Text` con enlaces: pierde el subrayado con el ratón encima y la carga anticipada. Las palabras de un nombre son un solo enlace para VoiceOver y el tabulador, que ocupa solo la primera.
+- **Clic en A, en B y en A.** Reproducía A porque cada fila tenía su detector. Hay uno para todas las listas, que apunta también en qué fila fue el clic. Un clic en un botón de dentro de la fila no pasa por él y no corta el doble clic.
+- **Botón del artista cuando algo falla.** Prueba por orden lo que dice Apple, su emisora y sus canciones populares. Sin permiso o sin suscripción no sigue probando. Si no suena nada, avisa. Hasta ahora ningún fallo de reproducción se enseñaba, solo se apuntaba en las medidas: el aviso nuevo, con el mismo cartel que los de la biblioteca, vale para cualquiera. También sale si se pulsa una tarjeta de la que no llega nada.
+- **Nombre contenido en otro anterior.** En «Anabel y Ana» se enlaza a las dos.
+- **Autotest.** Las comprobaciones sueltas de doble clic dicen el intervalo real, y si el banco entrega el segundo clic fuera de plazo, se repite en vez de fallar. Con cinco entregas tardías seguidas sí falla. Nueva: clic en A, en B y en A.
 
 ## Pruebas
 
@@ -183,7 +205,7 @@ Nuevas: `DoubleTapTests`, `FavoriteMarksTests`, `TrackAccessibilityTests`, `Favo
 De la segunda:
 
 - `swift test --no-parallel`: 817 pruebas, todas pasan.
-- Autotest entero, dos pasadas en segundo plano con carga entre 7 y 15: 139 comprobaciones en cada una y ningún fallo. Los atajos y la barra lateral no se prueban con la app detrás.
+- Autotest entero, dos pasadas en segundo plano con carga entre 7 y 15: 139 comprobaciones en cada una (en depuración; en Release son 129, porque las que cuentan repintados solo están en depuración) y ningún fallo. Los atajos y la barra lateral no se prueban con la app detrás.
 - Una pasada suelta del reproductor, con la máquina a carga 48, falló en dos comprobaciones de la cola («cerca del borde la lista avanza sola» y «Añadir al final»). No se han repetido en las dos pasadas enteras. No se ha buscado la causa.
 - Desplazamiento de la lista de 3.000, en depuración: medianas de 6,0 y 5,7 ms. No se ha medido la base a la vez, así que no dice si ha cambiado algo.
 - Catálogo público, sin cuenta: la página de artista con `station` y los álbumes con varios artistas.
@@ -206,7 +228,7 @@ Con el Mac tranquilo, comparando `376d412` con esta rama.
 
 - `inFavorites` con el token de usuario (arriba, con las dos peticiones que hay que hacer).
 - El elemento de menú de favorita en la barra de menús: aquí no está puesto.
-- El botón del artista sin `default-playable-content` contra Apple: llega siempre, así que la reserva solo se ha visto con datos de mentira.
+- El botón del artista sin `default-playable-content` contra Apple: llega siempre, así que la reserva solo se ha visto con datos de mentira. Tampoco se ha visto fallar una emisora de verdad.
 - Marcar o desmarcar contra Apple desde esta rama. Un artista no se ha marcado nunca contra Apple: la petición es la misma que para las canciones con otro tipo, probada con un servidor de mentira.
 - VoiceOver de verdad: se sabe qué recibe, no cómo suena ni en qué orden ofrece las acciones.
 - Con la app delante: clics y teclado reales, foco, tabulador hasta la estrella, y el cristal y los colores con la ventana activa.
