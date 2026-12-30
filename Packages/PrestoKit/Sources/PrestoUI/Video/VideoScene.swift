@@ -76,6 +76,8 @@ struct VideoWindow: View {
         .pointerVisibility(areControlsVisible ? .automatic : .hidden)
         .onContinuousHover { if case .active = $0 { noteActivity() } }
         .task(id: Countdown(activity: activity, canHide: canHide)) { await hideLater() }
+        .background { TextSizeAlternateKey() }
+        .modifier(TextSizing())
         .focusedSceneValue(video)
         .onChange(of: video.item == nil) { _, isEmpty in if isEmpty { dismissWindow(id: VideoScene.windowID) } }
         .onDisappear { video.actions.close() }
@@ -171,12 +173,13 @@ private struct VideoFailure: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(L10n.videoFailed.text, systemImage: "music.note.tv")
+            Label { Text(verbatim: L10n.videoFailed.text).prestoFont(.unavailable) } icon: { Image(systemName: "music.note.tv") }
         } description: {
-            Text(verbatim: message)
+            Text(verbatim: message).prestoFont(.unavailable)
         } actions: {
-            Button(L10n.retry.text) { video.actions.retry() }.keyboardShortcut(.defaultAction)
-            Button(L10n.openInMusic.text) { video.openInMusic(with: openURL) }
+            // La letra va en el texto: a la de un botón del sistema no le llega la de fuera.
+            Button { video.actions.retry() } label: { Text(verbatim: L10n.retry.text).prestoFont(.body) }.keyboardShortcut(.defaultAction)
+            Button { video.openInMusic(with: openURL) } label: { Text(verbatim: L10n.openInMusic.text).prestoFont(.body) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)

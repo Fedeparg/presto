@@ -16,6 +16,8 @@ struct VideoControls: View {
     let video: VideoPlayerModel
     @Binding var isScrubbing: Bool
     @AppStorage(VideoScene.staysOnTopKey) private var staysOnTop = false
+    @TextScaled private var playWidth = 32
+    @TextScaled private var maximumWidth = 560
 
     var body: some View {
         VStack(spacing: 6) {
@@ -26,9 +28,9 @@ struct VideoControls: View {
                 button(.videoBack, "10.arrow.trianglehead.counterclockwise") { video.skip(-VideoPlayerModel.skipSeconds) }
                     .disabled(!video.canSeek)
                 button(video.phase.isRunning ? .pause : .play, video.phase.isRunning ? "pause.fill" : "play.fill") { video.togglePlayPause() }
-                    .font(.title)
+                    .prestoFont(.title)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(minWidth: 32)
+                    .frame(minWidth: playWidth)
                 button(.videoForward, "10.arrow.trianglehead.clockwise") { video.skip(VideoPlayerModel.skipSeconds) }
                     .disabled(!video.canSeek)
                 HStack(spacing: 14) {
@@ -41,14 +43,14 @@ struct VideoControls: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .font(.title3)
+            .prestoFont(.title3)
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .foregroundStyle(.primary)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .frame(maxWidth: 560)
+        .frame(maxWidth: maximumWidth)
         .floatingGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .contain)
     }
@@ -90,7 +92,7 @@ private struct VideoTimeline: View {
                 .accessibilityAdjustableAction { video.skip($0 == .increment ? VideoPlayerModel.skipSeconds : -VideoPlayerModel.skipSeconds) }
                 Text(verbatim: labels?.remaining ?? "").accessibilityHidden(true)
             }
-            .font(.callout.monospacedDigit())
+            .prestoFont(.callout.monospacedDigit())
             .foregroundStyle(.secondary)
         }
     }
@@ -98,12 +100,13 @@ private struct VideoTimeline: View {
 
 private struct VideoVolume: View {
     let video: VideoPlayerModel
+    @TextScaled private var symbolWidth = 22
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: VolumeControl.symbol(for: video.volume))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(minWidth: 22, alignment: .leading)
+                .frame(minWidth: symbolWidth, alignment: .leading)
                 .accessibilityHidden(true)
             Slider(value: Binding { video.volume } set: { video.setVolume($0) }, in: 0...1)
                 .controlSize(.mini)

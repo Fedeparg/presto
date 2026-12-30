@@ -118,6 +118,24 @@ struct VideoTests {
         #expect(condition(), what)
     }
 
+    @Test("Los controles crecen con el tamaño de texto de la app, también con la ventana abierta")
+    func textSize() async throws {
+        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let window = mounted(model(), defaults)
+        defer { window.contentView = nil }
+        /// El botón más pequeño y el más grande.
+        func buttons() -> (small: CGFloat, large: CGFloat) {
+            func all(_ view: NSView) -> [CGFloat] { (view is NSButton ? [view.frame.height] : []) + view.subviews.flatMap(all) }
+            let heights = all(window.contentView!)
+            return (heights.min() ?? 0, heights.max() ?? 0)
+        }
+        await wait("están los botones", in: window) { buttons().small > 0 }
+        let normal = buttons()
+        defaults.set(200, forKey: TextSize.key)
+        await wait("crecen todos", in: window) { buttons().small > normal.small * 1.6 && buttons().large > normal.large * 1.6 }
+    }
+
     /// Una ventana que no se ha enseñado nunca es una que no se ve.
     @Test("La línea de tiempo solo avanza si la ventana se ve")
     func hiddenTimeline() async {

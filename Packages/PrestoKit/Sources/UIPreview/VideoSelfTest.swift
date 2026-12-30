@@ -44,6 +44,8 @@ enum VideoSelfTest {
         SelfTest.check("los controles tienen nombre (\(names.count))", names.count >= 7)
         SelfTest.check("el vídeo se lee con su título y su artista", elements.contains { $0.name == [cards[0].title, cards[0].subtitle ?? ""].joined(separator: ", ") })
 
+        await textSizes(window)
+
         await SelfTest.pause(3800)
         let hidden = await accessible(in: window).filter { $0.role == "AXSlider" }.count
         SelfTest.check("los controles se esconden a los tres segundos (\(hidden) a la vista)", hidden == 0)
@@ -79,6 +81,29 @@ enum VideoSelfTest {
         VideoSelfTest.window?.performClose(nil)
         await SelfTest.pause(500)
         SelfTest.check("la ventana principal sigue abierta", main.isVisible)
+    }
+
+    /// Con el texto al doble y la ventana en su tamaño mínimo tiene que caber todo.
+    private static func textSizes(_ window: NSWindow) async {
+        let size = window.contentView!.bounds.size
+        defer { UIAutomation.textSize = 100 }
+        window.setContentSize(CGSize(width: 480, height: 270))
+        var heights: [CGFloat] = []
+        for percent in [100, 150, 200] {
+            UIAutomation.textSize = percent
+            // Un movimiento del ratón los vuelve a sacar.
+            SelfTest.key(String(UnicodeScalar(NSLeftArrowFunctionKey)!), code: 123)
+            await SelfTest.pause(500)
+            let controls = SelfTest.accessibleElements().filter { [kAXButtonRole, kAXSliderRole, kAXCheckBoxRole].contains($0.role) && !$0.label.isEmpty }
+            let bounds = CGRect(origin: .zero, size: window.frame.size).insetBy(dx: -1, dy: -1)
+            SelfTest.check("al \(percent) % los controles caben en la ventana mínima (\(controls.count))", controls.count >= 7 && controls.allSatisfy { bounds.contains($0.frame) })
+            heights.append(controls.filter { $0.role == kAXButtonRole && $0.frame.width < 100 }.map(\.frame.height).max() ?? 0)
+            SelfTest.shot("video-\(percent)")
+        }
+        SelfTest.check("y crecen con el texto (\(heights))", heights == heights.sorted() && heights[2] > heights[0] * 1.5)
+        window.setContentSize(size)
+        UIAutomation.textSize = 100
+        await SelfTest.pause(300)
     }
 
     /// Solo se mira el nivel de la ventana: sigue aparcada y no se activa.
