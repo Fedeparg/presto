@@ -151,7 +151,7 @@ enum SidebarSelfTest {
         SelfTest.check("cada fila es un solo elemento con su nombre", texts.count + headings.count == SelfTest.sidebarTable?.numberOfRows && texts.allSatisfy { !$0.name.isEmpty })
         let account = videos.first { $0.role == "AXButton" && $0.name == "Laura Ejemplo" }
         SelfTest.check("la cuenta es un botón con su nombre y lo que hace", account?.help.isEmpty == false)
-        // La escena de Ajustes es de la app: aquí solo se comprueba que se pide abrirla.
+        // Aquí solo se comprueba que se pide abrirla: la ventana la prueba `SettingsSelfTest`.
         var opened = 0
         UIAutomation.openSettings = { opened += 1 }
         account?.press()

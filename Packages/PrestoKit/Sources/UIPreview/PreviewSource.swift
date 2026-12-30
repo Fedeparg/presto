@@ -77,7 +77,11 @@ final class PreviewSource: PageSource {
         }
     }
 
+    /// Vídeos de carátulas que se han pedido.
+    private(set) var motionRequests = 0
+
     func motionVideo(for source: MotionSource) async -> URL? {
+        motionRequests += 1
         try? await Task.sleep(for: latency)
         return await PreviewMotion.video(for: source)
     }
@@ -86,13 +90,23 @@ final class PreviewSource: PageSource {
 
     private let playlistUpdates = AsyncStream<[SidebarPlaylist]>.makeStream()
     private let pinUpdates = AsyncStream<[SidebarPin]>.makeStream()
-    private let accountUpdates = AsyncStream<SidebarAccount?>.makeStream()
+    /// La escuchan la barra lateral y la ventana de Ajustes.
+    private var accountListeners: [UUID: AsyncStream<SidebarAccount?>.Continuation] = [:]
+    private var account: SidebarAccount? = AccountSession(defaults: .standard).isSignedOut ? nil : PreviewData.account
 
-    func cachedSidebar() -> SidebarContents { SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins, account: SidebarAccount(name: "Laura Ejemplo")) }
+    func cachedSidebar() -> SidebarContents { SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins, account: account) }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlistUpdates.stream }
     func sidebarPins() -> AsyncStream<[SidebarPin]> { pinUpdates.stream }
-    func sidebarAccount() -> AsyncStream<SidebarAccount?> { accountUpdates.stream }
-    func changeAccount(_ account: SidebarAccount?) { accountUpdates.continuation.yield(account) }
+    func sidebarAccount() -> AsyncStream<SidebarAccount?> {
+        let id = UUID(), (stream, continuation) = AsyncStream<SidebarAccount?>.makeStream()
+        accountListeners[id] = continuation
+        continuation.onTermination = { [weak self] _ in Task { @MainActor in self?.accountListeners[id] = nil } }
+        return stream
+    }
+    func changeAccount(_ account: SidebarAccount?) {
+        self.account = account
+        accountListeners.values.forEach { $0.yield(account) }
+    }
 
     /// Como si la sincronización trajera cambios.
     func changeSidebar(playlists: [SidebarPlaylist], pins: [SidebarPin]) {

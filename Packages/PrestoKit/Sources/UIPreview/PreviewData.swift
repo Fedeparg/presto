@@ -190,6 +190,7 @@ enum PreviewData {
         MediaCard(id: "p-\(index)", title: String(titles[index % titles.count].prefix(18)), subtitle: artist(index), artwork: artwork(index), route: .playlist(id: "\(index)", library: true))
     }
 
+    static let account = SidebarAccount(name: "Laura Ejemplo")
     static let playlists: [SidebarPlaylist] = [
         SidebarPlaylist(id: "p0", name: "Canciones favoritas", route: .playlist(id: "20", library: true), artwork: artwork(20), isFavorites: true),
         SidebarPlaylist(id: "f1", name: "Trabajo", children: [
