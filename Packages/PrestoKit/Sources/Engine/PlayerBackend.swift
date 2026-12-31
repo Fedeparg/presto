@@ -145,10 +145,11 @@ final class MusicKitBackend: PositionedPlayer {
         // `player` ya existe: es el valor inicial de su propiedad.
         let saved = SavedPosition()
         position = PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime })
-        stateObserver = player.state.objectWillChange.sink { [weak self] in self?.notify() }
+        stateObserver = player.state.objectWillChange.sink { @Sendable [weak self] in self?.notify() }
     }
 
-    /// Los avisos llegan antes del cambio y sin hilo garantizado.
+    /// Los avisos llegan antes del cambio y sin hilo garantizado. Por eso quien se suscribe lleva `@Sendable`: sin él, el
+    /// cierre es del actor principal, y un aviso por otro hilo cerraría la app antes de llegar aquí.
     private nonisolated func notify() {
         Task { @MainActor [weak self] in self?.onChange?() }
     }
@@ -184,7 +185,7 @@ final class MusicKitBackend: PositionedPlayer {
         let entries = try tracks.map { try entry(for: $0) }
         player.queue = ApplicationMusicPlayer.Queue(entries, startingAt: entries[index])
         // `queue` es un objeto nuevo en cada cambio: hay que volver a suscribirse.
-        queueObserver = player.queue.objectWillChange.sink { [weak self] in self?.notify() }
+        queueObserver = player.queue.objectWillChange.sink { @Sendable [weak self] in self?.notify() }
     }
 
     func apply(_ edits: [QueueWindow.Edit]) throws {

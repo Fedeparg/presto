@@ -24,8 +24,12 @@ final class FakeService: PositionedPlayer {
     var pushTime = Duration.milliseconds(10)
     /// Lo que tarda al cambiar de canción.
     var changeTime = Duration.milliseconds(88)
+    /// Lo que tarda en volver la orden de pasar a la siguiente.
+    var nextTime = Duration.zero
     /// Averías, para comprobar que las pruebas las ven.
     var ignoresSeeks = false, ignoresPauses = false
+    /// Con la cola sin cargar no hay dónde mover la posición: no hace caso, y no lo dice.
+    var ignoresSeeksWhileLoading = false
     /// Al ponerle una cola, arranca con la siguiente a la pedida (con la de antes, si es la última).
     var startsAtNext = false
 
@@ -35,6 +39,7 @@ final class FakeService: PositionedPlayer {
     private var offset: TimeInterval = 0
     private var startedAt: ContinuousClock.Instant?
     private var isLoaded = false
+    private var queueCount = 0
     private var changesUntil: ContinuousClock.Instant?
     /// Cambia cuando llega la posición, como `playbackStatus`.
     private(set) var isPlaying = false
@@ -60,9 +65,14 @@ final class FakeService: PositionedPlayer {
     var currentTitle: (title: String, subtitle: String?)? { currentIndex.map { (entries[$0].title, nil) } }
     var entryCount: Int { entries.count }
     var entryNames: [(id: String?, title: String)] { entries.map { ($0.id, $0.title) } }
-    func clearLog() { log = [] }
+    /// Las canciones que han llegado a sonar, por orden.
+    private(set) var heard: [String] = []
+    func clearLog() { (log, heard) = ([], []) }
 
-    private func set(_ seconds: TimeInterval, playing: Bool) { (offset, startedAt) = (seconds, playing ? clock.now : nil) }
+    private func set(_ seconds: TimeInterval, playing: Bool) {
+        (offset, startedAt) = (seconds, playing ? clock.now : nil)
+        if playing, let title = currentTitle?.title, heard.last != title { heard.append(title) }
+    }
 
     private func push(after delay: Duration) {
         // Al cambiar de canción no la manda hasta que la tiene, aunque entretanto le llegue otra orden.
@@ -78,9 +88,10 @@ final class FakeService: PositionedPlayer {
 
     /// Lo empezado acaba aunque se cancele la orden.
     private func load() async throws {
+        let queue = queueCount
         await Task { try? await clock.sleep(for: isSilent ? .seconds(9) : loadTime) }.value
         if isSilent { throw NSError(domain: PlayerError.playerDomain, code: 6) }
-        isLoaded = true
+        if queue == queueCount { isLoaded = true }
     }
 
     private func go(to index: Int) {
@@ -98,6 +109,7 @@ final class FakeService: PositionedPlayer {
         log.append("cola " + tracks.map(\.id).joined())
         let index = startsAtNext ? (index + 1 < tracks.count ? index + 1 : index - 1) : index
         (entries, currentIndex, isLoaded, hasLostQueue) = (tracks, index, false, false)
+        queueCount += 1
         set(0, playing: false)
         onChange?()
     }
@@ -132,6 +144,7 @@ final class FakeService: PositionedPlayer {
     func sendNext() async throws {
         log.append("siguiente")
         snapshot = nil
+        if nextTime > .zero { await Task { try? await clock.sleep(for: nextTime) }.value }
         go(to: currentIndex! + 1)
     }
     func sendPrevious() async throws {
@@ -148,17 +161,19 @@ final class FakeService: PositionedPlayer {
         log.append("mover \(currentTitle?.title ?? "-") \(Int(seconds))")
         if isSilent { hangs.append("mover") }
         snapshot = nil
-        if !ignoresSeeks { set(seconds, playing: isSounding) }
+        if !ignoresSeeks, isLoaded || !ignoresSeeksWhileLoading { set(seconds, playing: isSounding) }
         push(after: .milliseconds(2))
     }
 
     // MARK: Desde fuera
 
-    /// La canción se acaba y el sistema pasa solo a la siguiente.
-    func endSong() {
-        currentIndex! += 1
-        set(0, playing: isSounding)
-        snapshot = (0, clock.now, isSounding)
+    /// La canción se acaba y el sistema pasa solo a la siguiente. Con fundido, cuando lo dice ya va por el segundo 3.
+    func endSong(nextAt seconds: TimeInterval = 0) { changeOutside(by: 1, at: seconds) }
+    /// «Siguiente» o «anterior» del Centro de Control, ya hechos.
+    func changeOutside(by step: Int, at seconds: TimeInterval = 0) {
+        currentIndex! += step
+        set(seconds, playing: isSounding)
+        snapshot = (seconds, clock.now, isSounding)
         onChange?()
     }
     /// Si ha llegado al final, pasa a la siguiente.

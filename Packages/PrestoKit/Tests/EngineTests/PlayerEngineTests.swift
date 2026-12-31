@@ -839,6 +839,37 @@ struct PlayerEngineTests {
         #expect(engine.position > 60 && engine.position < 65)
     }
 
+    /// El sistema ha dado la cola por cargada, pero todavía no se sabe si suena.
+    @Test func moverLaBarraRecienArrancadaYSinHacerCasoSeRepite() async {
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 100)
+        #expect(backend.isPlaying && engine.hasPendingOrder)
+        backend.ignoredSeeks = 1
+        engine.seek(to: 60)
+        await settle()
+        #expect(engine.lastError == nil && engine.status == .playing && engine.position > 60 && engine.position < 65)
+        #expect(backend.log.count { $0 == "posición 60" } == 2)
+    }
+
+    /// Aquí la orden cancelada no llega a cargar, así que solo que suene dice que la cola ya vale.
+    @Test(arguments: [true, false]) func trasSonarMoverLaBarraEnPausaNoPideOtraCola(isExternal: Bool) async {
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 10)
+        engine.pause()
+        await clock.advance(milliseconds: 100)
+        #expect(!backend.isPlaying)
+        if isExternal { backend.externalPlay() } else { engine.resume() }
+        await settle()
+        #expect(engine.status == .playing)
+        engine.pause()
+        await settle()
+        backend.clearLog()
+        engine.seek(to: 60)
+        engine.resume()
+        await settle()
+        #expect(engine.position > 60 && backend.log.contains("posición 60") && !backend.log.contains { $0.hasPrefix("cola") })
+    }
+
     // MARK: Órdenes de fuera a mitad de una carga
 
     /// Tecla multimedia o auriculares antes de que la orden se dé por buena.

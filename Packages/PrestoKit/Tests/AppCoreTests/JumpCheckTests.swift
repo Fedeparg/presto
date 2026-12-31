@@ -28,8 +28,10 @@ struct JumpCheckTests {
     @discardableResult
     private func run(breaking: ((FakeService) -> Void)? = nil, atCase index: Int = 0) async -> [JumpCheck.Result] {
         let (clock, service, player, rows) = (clock, service, player, rows)
+        var breakIfDue: () -> Void = {}
         let check = JumpCheck(player: player, world: .init(
-            play: { player.play(rows[$0], in: .tracks(title: "", rows), routeName: "prueba") },
+            // Aquí también, que la cola sale al milisegundo.
+            play: { breakIfDue(); player.play(rows[$0], in: .tracks(title: "", rows), routeName: "prueba") },
             song: { title in rows.firstIndex { $0.title == title } },
             system: {
                 .init(isPlaying: service.isPlaying, song: rows.firstIndex { $0.title == service.currentTitle?.title }, position: service.isPositionKnown ? service.elapsed : nil)
@@ -38,16 +40,21 @@ struct JumpCheckTests {
             now: { clock.now }, date: { clock.date }, sleep: { try? await clock.sleep(for: $0) }
         ))
         var isDone = false, isBroken = false
+        breakIfDue = {
+            guard !isBroken, check.results.count >= index else { return }
+            breaking?(service)
+            isBroken = true
+        }
         Task {
             await check.run()
             isDone = true
         }
         while !isDone {
-            if !isBroken, check.results.count >= index { breaking?(service); isBroken = true }
+            breakIfDue()
             service.endSongIfDue()
             await clock.advance(milliseconds: 10)
         }
-        #expect(check.results.count == 11 && service.hangs.isEmpty)
+        #expect(check.results.count == 13 && service.hangs.isEmpty)
         return check.results.filter { !$0.problems.isEmpty }
     }
 
@@ -74,12 +81,12 @@ struct JumpCheckTests {
 
     @Test("Ve que suena otra canción")
     func anotherSong() async {
-        #expect(await run(breaking: { $0.startsAtNext = true }, atCase: 10).contains { $0.problems.contains { $0.contains("sistema: canción") } })
+        #expect(await run(breaking: { $0.startsAtNext = true }, atCase: 12).contains { $0.problems.contains { $0.contains("sistema: canción") } })
     }
 
     @Test("Ve que un salto en pausa se queda esperando a un servicio callado")
     func silence() async {
-        #expect(await run(breaking: { $0.isSilent = true }, atCase: 7).contains { $0.name.hasPrefix("Pausar dos veces") })
+        #expect(await run(breaking: { $0.isSilent = true }, atCase: 9).contains { $0.name.hasPrefix("Pausar dos veces") })
     }
 
     @Test("Lo que no puede salir en toda la pasada")
