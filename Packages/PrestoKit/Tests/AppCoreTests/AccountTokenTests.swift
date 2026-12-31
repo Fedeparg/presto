@@ -115,6 +115,25 @@ struct RefusedAccountTests {
         #expect(rig.asked == 1)
     }
 
+    /// La sesión se cierra y vuelve mientras se pregunta: el fallo de esa pregunta no vale para la siguiente.
+    @Test func aCheckThatFailedBeforeTheChangeIsRepeated() async throws {
+        let rig = try AccountRig(), gate = Gate(), service = rig.service
+        rig.gate.withLock { $0 = gate }
+        rig.refusal.withLock { $0 = "This account has no active subscription" }
+        let old = Task { try await service.verifyAccount() }
+        #expect(await eventually { await rig.asked == 1 })
+        rig.base.current.withLock { $0 = "nuevo" }
+        rig.watch.note("nuevo")
+        let new = Task { try await service.verifyAccount() }
+        for _ in 0..<20 { await Task.yield() }
+        rig.gate.withLock { $0 = nil }
+        rig.refusal.withLock { $0 = nil }
+        gate.open()
+        await #expect(throws: MusicAPIError.self) { try await old.value }
+        try await new.value
+        #expect(rig.asked == 2)
+    }
+
     private func known(_ rig: AccountRig) async throws {
         try await rig.service.verifyAccount()
         #expect(try rig.store.library.accountID() != nil)

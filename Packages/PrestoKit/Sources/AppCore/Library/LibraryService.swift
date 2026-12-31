@@ -50,6 +50,8 @@ final class LibraryService {
     private var refusedTokens: Int?
     /// La comprobación en marcha, para que quien llegue mientras tanto no haga otra.
     private var verifying: Task<Void, any Error>?
+    /// Valor de `tokens.changes` al empezarla.
+    private var verifyingTokens = 0
     /// La sincronización pedida fuera de su vuelta: una como mucho, y si hace falta otra se repite al acabar.
     private var syncingSoon: Task<Void, Never>?
     private var mustSyncAgain = false
@@ -162,9 +164,14 @@ final class LibraryService {
     /// error y esa vuelta no sincroniza: lo guardado se sigue viendo y no se toca. Si lo que pasa es que Apple
     /// no acepta la cuenta, mira `accountRefused`.
     func verifyAccount() async throws {
-        // La que ya está en marcha puede haber empezado antes del último cambio: después se vuelve a mirar.
-        while let verifying { try await verifying.value }
+        // La que ya está en marcha puede haber empezado antes del último cambio: después se vuelve a mirar, y
+        // si ha fallado (por ejemplo, porque la sesión se cerró y ya ha vuelto) no dice nada de ahora.
+        while let verifying {
+            let started = verifyingTokens
+            do { try await verifying.value } catch where tokens.changes != started {}
+        }
         guard closing != nil || verifiedTokens == nil || verifiedTokens != tokens.changes else { return }
+        verifyingTokens = tokens.changes
         let task = Task {
             defer { verifying = nil }
             try await checkAccount()
