@@ -67,7 +67,7 @@ Sin usar no cuesta nada: la hoja se crea al abrirla, y hasta entonces solo hay u
 
 ## Pruebas
 
-- `PrestoUITests/InfoTests.swift`: qué campos salen con qué datos, el panel de verdad, el menú y el atajo.
+- `PrestoUITests/InfoTests.swift`: qué campos salen con qué datos, el panel de verdad, la orden en los menús, su ⌘I en el menú Canción y que la ventana lleva la hoja (en una ventana de prueba que se la queda sin enseñarla).
 - `AppCoreTests/InfoTests.swift`: qué añaden la biblioteca y las páginas guardadas, sin red.
 - `MusicAPITests/PageDecodingTests.swift`: el UPC, con sus ceros de delante, y la calidad de audio.
 - Autotest: `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=info swift run -c release UIPreview`.

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -518,4 +519,72 @@ struct InfoPanelTests {
         let artist = await menu(of: MediaCard(id: "9", title: "Ana", shape: .circle, route: .artist(id: "9", library: false)))
         #expect(!artist.contains(L10n.getInfo.text), "\(artist)")
     }
+
+    // MARK: Puesto en la ventana
+
+    /// La ventana lleva la hoja: al abrir el panel se pone, y al cerrarlo se quita.
+    @Test func laVentanaLoEnseñaComoHoja() async throws {
+        let root = makeRoot(at: .home)
+        let window = SheetCatcher(contentRect: CGRect(x: 0, y: 0, width: 800, height: 700), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Color.clear.modifier(LibraryDialogs(root: root)))
+        defer { window.contentView = nil }
+        func until(_ condition: () -> Bool) async -> Bool {
+            let limit = ContinuousClock.now + .seconds(5)
+            while !condition(), ContinuousClock.now < limit {
+                window.contentView?.layoutSubtreeIfNeeded()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            return condition()
+        }
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(window.caught.isEmpty, "no se abre sola")
+        root.info.show(full) { $0 }
+        #expect(await until { !window.caught.isEmpty })
+        let sheet = try #require(window.caught.first)
+        #expect(sheet.frame.width == InfoPanel.width(textScale: 1) && sheet.frame.height < 800, "cabe en la pantalla más baja: \(sheet.frame.size)")
+        root.info.close()
+        #expect(await until { window.caught.isEmpty })
+    }
+
+    /// En la barra de menús lleva ⌘I, con una canción elegida y sin ella. Sin nada de lo que informar, sale apagada.
+    @Test func laBarraDeMenúsLaLlevaConSuAtajo() throws {
+        func item(_ root: RootModel?) throws -> NSMenuItem {
+            let menu = NSHostingMenu(rootView: SongMenu(root: root))
+            menu.update()
+            return try #require(menu.items.first { $0.title == L10n.getInfo.text }, "\(menu.items.map(\.title))")
+        }
+        source.page = .detail(header, tracks: tracks, more: [])
+        let root = makeRoot()
+        let ofPage = try item(root)
+        root.page(for: root.navigation.current).selectedTrack = 1
+        let ofTrack = try item(root), ofNothing = try item(nil)
+        for item in [ofPage, ofTrack, ofNothing] { #expect(item.keyEquivalent == "i" && item.keyEquivalentModifierMask == .command) }
+        #expect(ofPage.isEnabled && ofTrack.isEnabled && !ofNothing.isEnabled)
+        root.info.close()
+    }
+}
+
+/// Una ventana que se da por visible sin estarlo y se queda las hojas que le ponen, sin enseñarlas: una hoja de
+/// verdad saldría en la pantalla de quien está usando el Mac.
+private final class SheetCatcher: NSWindow {
+    private(set) var caught: [NSWindow] = []
+    private var handlers: [(NSApplication.ModalResponse) -> Void] = []
+
+    override var isVisible: Bool { true }
+    override var sheets: [NSWindow] { caught }
+    override var attachedSheet: NSWindow? { caught.first }
+
+    override func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        caught.append(sheet)
+        handlers.append(handler ?? { _ in })
+    }
+
+    override func endSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse) {
+        guard let index = caught.firstIndex(of: sheet) else { return }
+        caught.remove(at: index)
+        handlers.remove(at: index)(returnCode)
+    }
+
+    override func endSheet(_ sheet: NSWindow) { endSheet(sheet, returnCode: .stop) }
 }
