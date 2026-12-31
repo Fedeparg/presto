@@ -114,3 +114,48 @@ extension MountedTests {
         }
     }
 }
+
+@Suite("Línea de progreso de la cápsula")
+struct ThinProgressLineTests {
+    @Test("Mide lo reproducido, y al empezar es un punto", arguments: [(0, 2), (0.001, 2), (0.5, 100), (1, 200), (1.2, 200)] as [(Double, CGFloat)])
+    func fills(progress: Double, width: CGFloat) {
+        let drawn = ThinProgressLine.Filled(progress: progress).path(in: CGRect(x: 0, y: 0, width: 200, height: ThinProgressLine.height)).boundingRect
+        #expect(abs(drawn.width - width) < 0.01 && drawn.minX == 0 && drawn.height == 2, "\(drawn)")
+    }
+}
+
+extension MountedTests {
+    @MainActor struct CapsuleContentsTests {
+        private func mount(_ player: PlayerBarModel) -> Mounted {
+            let root = RootModel(source: RecordingSource(), initialRoute: .home, player: player, isDebugPanelVisible: false, defaults: .temporary())
+            return Mounted(PlayerBarView(player: player, root: root).environment(root), size: CGSize(width: 700, height: 60), isAccessible: true)
+        }
+
+        /// Un cuadrado gris y un «…» apagado parecían algo que no se había cargado.
+        @Test func withNothingPlayingItOnlySaysSo() async {
+            let player = PlayerBarModel()
+            let mounted = mount(player)
+            defer { mounted.close() }
+            func isThere(_ label: L10n) -> Bool { mounted.element(label.text) != nil }
+            #expect(await mounted.until { isThere(.nothingPlaying) })
+            #expect(!isThere(.miniPlayer) && !isThere(.more), "ni la carátula ni el «…»")
+            #expect(isThere(.play) && isThere(.queue), "el transporte y los paneles, sí")
+            player.nowPlaying = NowPlaying(id: "1", trackIDs: ["1"], title: "Uno", artist: "Alguien", isPlaying: true, duration: 200)
+            #expect(await mounted.until { isThere(.miniPlayer) && isThere(.more) && !isThere(.nothingPlaying) })
+        }
+
+        /// Lo que se ve es una línea, pero lo que se usa es el deslizador del sistema, que está debajo.
+        @Test func theLineIsStillASlider() async throws {
+            var seeks: [Double] = []
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", trackIDs: ["1"], title: "Uno", artist: "Alguien", isPlaying: false, position: 50, duration: 200))
+            player.actions.seek = { seeks.append($0) }
+            let mounted = mount(player)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.element(L10n.playbackPosition.text) != nil })
+            let line = try #require(mounted.element(L10n.playbackPosition.text))
+            #expect(line.role == "AXSlider" && line.isEnabled)
+            line.increment()
+            #expect(await mounted.until { seeks == [0.275] }, "\(seeks)")
+        }
+    }
+}

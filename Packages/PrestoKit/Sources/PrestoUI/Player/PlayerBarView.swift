@@ -211,12 +211,14 @@ private struct PlayingSong: View {
     @State private var scrub = PlaybackScrub()
     @State private var isHoveringLine = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let _ = BodyCount.add("PlayingSong")
         HStack(spacing: 8) {
-            // Lo que cambia se pone encima de lo que había y se funden, sin mover nada.
+            // Lo que cambia se pone encima de lo que había y se funden, sin mover nada. Sin canción, la carátula y
+            // el «…» conservan su sitio sin verse: así la primera no mueve nada al llegar.
             // Como en Música: la carátula lleva al minirreproductor.
             Button { openWindow(id: MiniPlayerScene.id) } label: {
                 ZStack {
@@ -231,6 +233,7 @@ private struct PlayingSong: View {
             .disabled(song == nil)
             .help(L10n.miniPlayer.text)
             .accessibilityLabel(L10n.miniPlayer.text)
+            .opacity(song == nil ? 0 : 1)
             ZStack(alignment: .leading) {
                 // Sin canción también ocupa su sitio, para que VoiceOver diga que no suena nada.
                 Color.clear
@@ -248,9 +251,17 @@ private struct PlayingSong: View {
             .accessibilityValue(song?.status ?? "")
             if song?.isLive == true { LiveBadge() }
             SongMenuButton(player: player, root: root, song: song?.hasMenu == true ? song?.id : nil)
+                .opacity(song == nil ? 0 : 1)
         }
         .padding(.bottom, 2)
         .frame(maxHeight: .infinity)
+        .overlay {
+            if song == nil {
+                // VoiceOver ya lo dice en el sitio del título.
+                Text(verbatim: L10n.nothingPlaying.text).prestoFont(.callout).foregroundStyle(Self.quiet(contrast)).lineLimit(1).accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+        }
         .animation(PlayerMotion.song, value: song?.id)
         .animation(PlayerMotion.song, value: song?.isLoading)
         .overlay(alignment: .bottom) {
@@ -266,6 +277,10 @@ private struct PlayingSong: View {
         }
     }
 
+    /// Algo más apagado que el título, como en Música. Con `.secondary` quedaría por debajo del contraste mínimo
+    /// sobre el cristal claro.
+    static func quiet(_ contrast: ColorSchemeContrast) -> Color { .primary.opacity(contrast == .increased ? 1 : 0.8) }
+
     private func titles(of song: Song) -> some View {
         let dragged = scrub.dragged(in: song.id)
         let showsTimes = song.clock.duration != nil && (dragged != nil || isHoveringLine)
@@ -275,7 +290,7 @@ private struct PlayingSong: View {
                 if showsTimes {
                     PlaybackTimes(clock: song.clock, dragged: dragged, isVisible: root.isWindowVisible, rollsDigits: true)
                 } else {
-                    Text(verbatim: song.subtitle).prestoFont(.callout)
+                    Text(verbatim: song.subtitle).prestoFont(.callout).foregroundStyle(Self.quiet(contrast))
                 }
             }
             .animation(PlayerMotion.control, value: showsTimes)
@@ -349,9 +364,9 @@ struct PlaybackTimes: View {
     }
 }
 
-/// Progreso de la canción: el deslizador del sistema, sin tirador hasta que el ratón pasa por
-/// encima. El salto se envía al soltar. Es lo único de la barra que se repinta mientras suena,
-/// dos veces por segundo.
+/// Progreso de la canción: una línea fina, como en Música, y el deslizador del sistema en su sitio cuando el
+/// ratón pasa por encima, se arrastra o llega el teclado. El salto se envía al soltar. Es lo único de la barra que
+/// se repinta mientras suena, dos veces por segundo.
 struct PlaybackSlider: View {
     let player: PlayerBarModel
     /// Identificador de lo que suena: un arrastre solo vale para la canción en la que empezó.
@@ -367,6 +382,7 @@ struct PlaybackSlider: View {
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
         let dragged = scrub.dragged(in: song)
+        let isInUse = canSeek && (isHovering || isFocused || dragged != nil)
         TimelineView(PlaybackSchedule(clock: clock, step: 0.5, isVisible: isVisible && dragged == nil)) { context in
             let _ = BodyCount.add("PlaybackLine")
             let progress = dragged ?? clock.progress(at: max(context.date, clock.date))
@@ -377,17 +393,51 @@ struct PlaybackSlider: View {
                 seek(scrub.editingChanged($0, in: player.nowPlaying?.id))
             }
             .playbackPositionAccessibility(clock: clock, at: max(context.date, clock.date), dragged: dragged, step: player.step)
+            // Transparente del todo no recibiría el ratón ni existiría para VoiceOver.
+            .opacity(isInUse ? 1 : 0.02)
+            .background { ThinProgressLine(progress: progress).opacity(isInUse ? 0 : 1) }
         }
         .focused($isFocused)
         .labelsHidden()
         .controlSize(.mini)
         .tint(.primary)
-        .sliderThumbVisibility(canSeek && (isHovering || isFocused || dragged != nil) ? .visible : .hidden)
+        .sliderThumbVisibility(isInUse ? .visible : .hidden)
         .allowsHitTesting(canSeek)
+        .animation(PlayerMotion.control, value: isInUse)
     }
 
     private func seek(_ target: Double?) {
         if let target { player.seek(to: target) }
+    }
+}
+
+/// Lo que se ve del progreso mientras no se usa. El deslizador del sistema más pequeño tiene la línea del doble de
+/// gruesa, y no se puede cambiar.
+struct ThinProgressLine: View {
+    let progress: Double
+
+    static let height: CGFloat = 2
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        // Blanco o negro, y no `.primary`: sobre el cristal sale a la mitad, y lo reproducido no destacaría del resto.
+        let color: Color = colorScheme == .dark ? .white : .black
+        Capsule().fill(color.opacity(contrast == .increased ? 0.45 : 0.25))
+            .overlay { Filled(progress: progress).fill(color) }
+            .frame(height: Self.height)
+            .accessibilityHidden(true)
+    }
+
+    struct Filled: Shape {
+        let progress: Double
+
+        /// Al empezar es un punto y no un trozo de línea a medio redondear.
+        func path(in rect: CGRect) -> Path {
+            let width = min(max(rect.width * progress, rect.height), rect.width)
+            return Path(roundedRect: CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height), cornerRadius: rect.height / 2)
+        }
     }
 }
 
