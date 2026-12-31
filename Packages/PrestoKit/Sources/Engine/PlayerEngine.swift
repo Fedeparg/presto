@@ -578,8 +578,9 @@ public final class PlayerEngine {
             } else {
                 try await backend.skipToPrevious()
             }
-            // Sin esto, el salto puede dejar el reproductor en pausa.
-            if playing { try await backend.play() }
+            // Sin esto, el salto puede dejar el reproductor en pausa. Si lo han pausado mientras saltaba, no se lanza un
+            // error: al volver, `begin` se asegura de que esté callado.
+            if playing, !Task.isCancelled { try await backend.play() }
         }
     }
 

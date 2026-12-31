@@ -180,6 +180,22 @@ struct AudioServiceTests {
         expect(song, place...place + 4, playing: true)
     }
 
+    @Test("Pausar mientras el sistema va a la siguiente: no se le manda sonar después")
+    func pauseWhileGoingToTheNext() async {
+        await start()
+        service.nextTime = .milliseconds(200)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 50)
+        #expect(service.log == ["siguiente"])
+        engine.pause()
+        await clock.advance(by: .seconds(3))
+        #expect(!service.log.contains("sonar") && service.heard.isEmpty)
+        expect("B", 0...0, playing: false)
+        engine.resume()
+        await settle()
+        expect("B", 0...4, playing: true)
+    }
+
     // MARK: La canción se acaba sola
 
     @Test("Un salto justo cuando la canción se acaba vuelve a ella", arguments: [0, 15])

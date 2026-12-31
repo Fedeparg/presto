@@ -24,6 +24,8 @@ final class FakeService: PositionedPlayer {
     var pushTime = Duration.milliseconds(10)
     /// Lo que tarda al cambiar de canción.
     var changeTime = Duration.milliseconds(88)
+    /// Lo que tarda en volver la orden de pasar a la siguiente.
+    var nextTime = Duration.zero
     /// Averías, para comprobar que las pruebas las ven.
     var ignoresSeeks = false, ignoresPauses = false
     /// Al ponerle una cola, arranca con la siguiente a la pedida (con la de antes, si es la última).
@@ -137,6 +139,7 @@ final class FakeService: PositionedPlayer {
     func sendNext() async throws {
         log.append("siguiente")
         snapshot = nil
+        if nextTime > .zero { await Task { try? await clock.sleep(for: nextTime) }.value }
         go(to: currentIndex! + 1)
     }
     func sendPrevious() async throws {
