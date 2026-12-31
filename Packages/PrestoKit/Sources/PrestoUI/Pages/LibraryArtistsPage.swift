@@ -267,7 +267,7 @@ private struct ArtistRowFace: View, Equatable {
         .frame(height: height)
         .background {
             // Como las listas del sistema: del color de énfasis con el teclado en ella y gris si no.
-            if isSelected { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isProminent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))) }
+            if isSelected { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isProminent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary)) }
         }
         .overlay(alignment: .bottom) {
             if !isSelected, !isLast {

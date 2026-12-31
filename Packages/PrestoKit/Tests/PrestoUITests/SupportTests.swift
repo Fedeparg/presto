@@ -210,3 +210,14 @@ struct AccessibilityTests {
         #expect(LyricsStyle.dimmed(.increased, colorScheme: .dark) > LyricsStyle.dimmed(.standard, colorScheme: .dark))
     }
 }
+
+struct SystemColorTests {
+    /// SwiftUI tiene los suyos para todo lo que pinta la interfaz; lo que siga siendo de AppKit va en la tabla de
+    /// excepciones de `docs/fases/fase-8-integracion.md`.
+    @Test func theInterfaceUsesTheColorsOfSwiftUI() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/PrestoUI")
+        let files = (FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "swift" }
+        #expect(files.count > 50)
+        for file in files { #expect(try !String(contentsOf: file, encoding: .utf8).contains("Color(nsColor:"), "\(file.lastPathComponent)") }
+    }
+}
