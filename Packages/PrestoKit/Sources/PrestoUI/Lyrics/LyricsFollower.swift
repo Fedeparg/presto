@@ -235,13 +235,16 @@ final class LyricsFollower {
             }
         }
         let isNewLine = lines != highlighted
+        // De los puntos se pasa a la línea que ya estaba en su sitio. Para volver a seguir cuenta como
+        // cualquier otro cambio; si ya se sigue, no hay nada que mover.
+        let isPauseOver = interlude != nil && !lines.isEmpty
         if isNewLine { highlighted = lines }
         if syllables != sung { sung = syllables }
         if pause != interlude { interlude = pause }
-        if target != focus {
+        let resumes = !isFollowing && isReadyToResume
+        if target != focus || isPauseOver && resumes {
             let previous = focus
             focus = target
-            let resumes = !isFollowing && isReadyToResume
             if resumes {
                 quietSince = nil
                 isFollowing = true
