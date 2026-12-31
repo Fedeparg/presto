@@ -1,17 +1,15 @@
 import SwiftUI
 
 extension View {
-    /// Cristal del sistema para una superficie que no es un botón; los botones usan
-    /// `.buttonStyle(.glass)`. `isInteractive`, para el que ya trae su propio estilo (la estrella).
-    /// Con `PRESTO_FLAT_GLASS=1` pinta un color liso: con la pantalla bloqueada las capturas no
-    /// pueden incluir el cristal y su contenido sale con colores falsos.
-    @ViewBuilder func floatingGlass(_ shape: some InsettableShape, isInteractive: Bool = false) -> some View {
-        if FlatGlass.isEnabled {
-            background(.background.secondary, in: shape)
-                .overlay { shape.strokeBorder(.primary.opacity(0.15), lineWidth: 0.5) }
-        } else {
-            glassEffect(isInteractive ? .regular.interactive() : .regular, in: shape)
-        }
+    /// El cristal del sistema (`Glass.regular`) para una superficie de la app que flota y no es un botón; los botones
+    /// usan `.buttonStyle(.glass)`. `isInteractive`, para el que ya trae su propio estilo (la estrella).
+    ///
+    /// Lo transparente que se ve lo decide quien usa el Mac, en Ajustes del Sistema > Aspecto: el sistema se lo aplica
+    /// solo a este material y no hay API para leerlo. Por eso todo lo que flota pasa por aquí y nada lleva detrás un
+    /// desenfoque ni un tinte propios: taparían lo que se ha elegido.
+    /// https://developer.apple.com/design/human-interface-guidelines/materials
+    func floatingGlass(_ shape: some InsettableShape, isInteractive: Bool = false) -> some View {
+        modifier(FloatingGlass(shape: shape, isInteractive: isInteractive))
     }
 
     /// Fondo de un panel lateral. Lo pone la columna del sistema (`inspector`): esto solo sirve
@@ -31,4 +29,24 @@ private enum FlatGlass {
 #else
     static let isEnabled = ProcessInfo.processInfo.environment["PRESTO_FLAT_GLASS"] == "1"
 #endif
+}
+
+/// Con «Reducir transparencia», opaco: el sistema solo promete adaptar los componentes estándar, y estas superficies
+/// son de la app. Con `PRESTO_FLAT_GLASS=1`, un color liso: con la pantalla bloqueada las capturas no pueden incluir
+/// el cristal y su contenido sale con colores falsos.
+private struct FloatingGlass<Surface: InsettableShape>: ViewModifier {
+    let shape: Surface
+    let isInteractive: Bool
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency || FlatGlass.isEnabled {
+            content
+                .background(.background.secondary, in: shape)
+                .overlay { shape.strokeBorder(.separator, lineWidth: 1) }
+        } else {
+            content.glassEffect(isInteractive ? .regular.interactive() : .regular, in: shape)
+        }
+    }
 }

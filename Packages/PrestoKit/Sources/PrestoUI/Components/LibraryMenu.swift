@@ -243,8 +243,7 @@ struct LibraryNoticeView: View {
                         .prestoFont(.callout)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
-                        .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
+                        .floatingGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
