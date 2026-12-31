@@ -39,6 +39,15 @@ struct TrackAccessibilityTests {
         }
     }
 
+    /// Lo que se ve en la fila y no va en su nombre: el álbum en una lista y el número en un álbum.
+    @Test func loDemásQueSeVeEnLaFila() {
+        let track = TrackRow(id: "1", number: 3, title: "Faro", artist: "Ana", album: "Costa")
+        #expect(TrackSpeech.details(track, in: .librarySongs) == ("Costa", nil))
+        #expect(TrackSpeech.details(track, in: .album(id: "7", library: false)) == (nil, "3"))
+        #expect(TrackSpeech.details(track, in: .artist(id: "1", library: false), detail: "Costa · 2025") == ("Costa · 2025", nil))
+        #expect(TrackSpeech.details(row(), in: .librarySongs, detail: "") == (nil, nil))
+    }
+
     // MARK: Alto de las filas
 
     @Test func laFilaCreceConElTextoYNuncaEncoge() {
@@ -46,6 +55,12 @@ struct TrackAccessibilityTests {
         #expect(style.height == 46 && style.timeWidth == TrackColumns.time)
         style.textScale = 1.5
         #expect(style.height == 69 && style.timeWidth > TrackColumns.time)
+        // Con el artista debajo de un título de dos líneas, son tres: 16 puntos cada una del título y 15 la otra.
+        style.artistBelow = true
+        #expect(style.lines == 2 && style.height >= (16 + 16 + 15) * 1.5)
+        style.textScale = 1.1
+        #expect(style.lines == 1 && style.height == 51)
+        style.artistBelow = false
         style.leading = .number
         #expect(style.leadingWidth > TrackColumns.number)
         style.textScale = 0.8

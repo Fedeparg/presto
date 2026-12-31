@@ -83,6 +83,10 @@ struct ListSortMemory {
         return abilities.normalized(sort)
     }
 
+    static func forgetAll(in defaults: UserDefaults) {
+        for route in [Route.librarySongs, .libraryAlbums, .libraryArtists] { ListAbilities(route).memory.map { defaults.removeObject(forKey: key($0)) } }
+    }
+
     func remember(_ sort: ListSort?, for abilities: ListAbilities) {
         guard let memory = abilities.memory else { return }
         defaults.set(sort?.code, forKey: Self.key(memory))
@@ -233,6 +237,12 @@ enum ListText {
         let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).lowercased()
         guard folded.contains(where: { special[$0] != nil }) else { return folded }
         return folded.reduce(into: "") { $0 += special[$1] ?? String($1) }
+    }
+
+    /// Un nombre ya en minúsculas, sin el artículo del principio.
+    static func withoutArticle(_ name: String) -> Substring {
+        guard let space = name.firstIndex(of: " "), articles.contains(name[..<space]) else { return name[...] }
+        return name[name.index(after: space)...]
     }
 
     /// Para ordenar: sin signos ni el artículo del principio, la ñ detrás de la n, los números por su valor, lo

@@ -247,7 +247,7 @@ struct PageSelectionTests {
         page.selectAll(count: 6)
         page.clearSelection()
         #expect(page.selection.isEmpty)
-        #expect(said() == [L10n.selectionMany.text("3"), L10n.selectionMany.text("4"), L10n.selectionOne.text, L10n.selectionMany.text("2"), L10n.selectionMany.text("6"), L10n.selectionNone.text])
+        #expect(said() == [L10n.selectionMany.text("3"), L10n.selectionMany.text("4"), "e, Ana. " + L10n.selectionOne.text, "f, Ana. " + L10n.selectionMany.text("2"), L10n.selectionMany.text("6"), L10n.selectionNone.text])
     }
 
     @Test func mayúsculasFlechaSinNadaElegidoEligeUna() {

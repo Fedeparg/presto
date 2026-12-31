@@ -138,9 +138,11 @@ private final class Heard { var texts: [String] = [] }
 /// Monta la vista en una ventana que no se enseña y deja que se actualice tras cada paso.
 @MainActor
 private func listen(to view: some View, alongside others: [NSView] = [], _ steps: [() -> Void]) async -> [String] {
-    let heard = Heard(), original = Announcer.post
+    let heard = Heard(), original = Announcer.post, originalPage = Announcer.postPage
     Announcer.post = { heard.texts.append($0) }
-    defer { Announcer.post = original }
+    // Las páginas de las demás pruebas, que van a la vez.
+    Announcer.postPage = { _ in }
+    defer { (Announcer.post, Announcer.postPage) = (original, originalPage) }
     _ = NSApplication.shared
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
     window.isReleasedWhenClosed = false

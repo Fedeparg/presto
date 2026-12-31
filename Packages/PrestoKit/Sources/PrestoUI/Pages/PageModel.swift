@@ -33,8 +33,8 @@ final class PageModel {
     private(set) var hasSelection = false
     /// Lo elegido al soltar el contenido, con la lista de entonces: al volver puede haber cambiado.
     @ObservationIgnored private var released: (selection: TrackSelection, tracks: [TrackRow.ID])?
-    /// Cómo se le dice a VoiceOver cuántas hay elegidas. Las pruebas que no lo miran lo callan.
-    @ObservationIgnored var say: (String) -> Void = { Announcer.post($0) }
+    /// Cómo se le dice a VoiceOver qué página ha llegado y qué se elige en ella. Las pruebas que no lo miran lo callan.
+    @ObservationIgnored var say: (String) -> Void = { Announcer.postPage($0) }
 
     /// Posiciones de scroll. No se observan: solo se leen al volver a crear la vista.
     @ObservationIgnored var scrollOffset: CGFloat = 0
@@ -201,7 +201,10 @@ final class PageModel {
         }
         shown = new
         if new != nil { contentVersion += 1 }
-        if isNewRequest { arrangements += 1 }
+        guard isNewRequest else { return }
+        arrangements += 1
+        // El teclado sigue en el campo: sin esto no se sabría si hay algo debajo.
+        if request.isFiltering, let new { say(L10n.findResults.text(String(new.foundCount))) }
     }
 
     // MARK: Selección
@@ -210,9 +213,16 @@ final class PageModel {
     /// primera de las elegidas.
     var selectedTrack: Int? { selection.focused }
 
+    /// Los gestos sobre una fila, también los que dejan lo elegido como estaba: con cada uno, la lista recupera el
+    /// teclado, que puede estar en el campo de buscar.
+    private(set) var touches = 0
+
     /// Un clic en una fila: solo, con ⌘ o con ⇧.
-    func click(_ row: Int, _ kind: TrackClick = .plain) {
-        change {
+    func click(_ row: Int, _ kind: TrackClick = .plain) { click(row, kind, naming: nil) }
+
+    private func click(_ row: Int, _ kind: TrackClick, naming track: TrackRow?) {
+        touches += 1
+        change(naming: track) {
             switch kind {
             case .plain: $0.select(row)
             case .toggle: $0.toggle(row)
@@ -223,7 +233,14 @@ final class PageModel {
 
     /// Una flecha: la selección pasa a esa fila o, con ⇧, se extiende hasta ella. Sin nada elegido no hay
     /// qué extender: ⇧↑ elige la última y no la lista entera.
-    func moveSelection(to row: Int, extending: Bool) { click(row, extending && !selection.isEmpty ? .extend : .plain) }
+    ///
+    /// El cursor de VoiceOver no va detrás, que el teclado lo tiene la lista entera: se dice adónde se ha llegado.
+    ///
+    /// - Parameter tracks: la lista, si no es la que enseña la página.
+    func moveSelection(to row: Int, extending: Bool, in tracks: [TrackRow]? = nil) {
+        let tracks = tracks ?? shown?.tracks ?? []
+        click(row, extending && !selection.isEmpty ? .extend : .plain, naming: tracks.indices.contains(row) ? tracks[row] : nil)
+    }
 
     /// ⌘A. La página no siempre sabe cuántas filas tiene su lista: lo dice quien la pinta.
     func selectAll(count: Int) { change { $0.selectAll(count: count) } }
@@ -249,19 +266,23 @@ final class PageModel {
 
     /// Cambia la selección por un gesto del usuario. Si queda igual no avisa a nadie: el segundo clic
     /// de un doble clic no repinta las filas.
-    private func change(_ edit: (inout TrackSelection) -> Void) {
+    private func change(naming track: TrackRow? = nil, _ edit: (inout TrackSelection) -> Void) {
         var new = selection
         edit(&new)
         guard new != selection else { return }
         released = nil
         let old = selection.count
         selection = new
-        if let text = SelectionSpeech.announcement(from: old, to: new.count) { say(text) }
+        let said = [track.map(TrackSpeech.label), SelectionSpeech.announcement(from: old, to: new.count)].compactMap(\.self)
+        if !said.isEmpty { say(said.joined(separator: ". ")) }
     }
 
     // MARK: Medidas
 
+    /// Lo que se veía ya no está, y con ello lo que tenía el cursor de VoiceOver: se dice dónde se está. Buscar no
+    /// lo necesita, que lleva el teclado a su campo.
     func contentAppeared() {
+        if route != .search, let title = shown?.title, !title.isEmpty { say(title) }
         AfterCommit.run { [self] in
             paint?.end(origin.rawValue)
             paint = nil
@@ -271,6 +292,7 @@ final class PageModel {
 
     /// Un error también es una página terminada, aunque no cuenta como contenido pintado.
     func errorAppeared() {
+        say([L10n.loadFailed.text, state.errorMessage].compactMap(\.self).joined(separator: ". "))
         paint?.end("failed")
         paint = nil
         AfterCommit.run { PaintMonitor.shared.painted(.content) }
@@ -300,6 +322,9 @@ extension PageState {
 }
 
 extension PageContent {
+    /// Lo que queda de la lista al buscar en ella; las estanterías de debajo no cuentan.
+    var foundCount: Int { if case .detail(_, let tracks, _) = self { tracks.count } else { elementCount } }
+
     var elementCount: Int {
         switch self {
         case .shelves(_, let shelves): shelves.reduce(0) { $0 + $1.items.count }

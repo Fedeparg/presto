@@ -86,13 +86,14 @@ struct TrackFavoriteStar: View {
 private struct RowStarColor: ViewModifier {
     let isFavorite: Bool
     @Environment(\.isRowSelected) private var isSelected
+    @Environment(\.isSelectionEmphasized) private var isEmphasized
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(isSelected ? AnyShapeStyle(.white) : isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
+        content.foregroundStyle(isSelected && isEmphasized ? AnyShapeStyle(SelectionInk.main) : isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
     }
 }
 
 extension EnvironmentValues {
-    /// La fila de canción en la que está la vista está elegida: su fondo es el color de énfasis.
+    /// La fila de canción en la que está la vista está elegida: su fondo es el de `SelectionInk`.
     @Entry var isRowSelected = false
 }

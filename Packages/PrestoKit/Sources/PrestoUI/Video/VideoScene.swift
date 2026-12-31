@@ -56,7 +56,8 @@ struct VideoWindow: View {
             Color.black
             VideoSurface(video: video).accessibilityHidden(true)
             stage
-            if case .failed(let message) = video.phase { VideoFailure(video: video, message: message) }
+            // Con VoiceOver, un vídeo que no empieza es solo silencio.
+            if case .failed(let message) = video.phase { VideoFailure(video: video, message: message).onAppear { Announcer.post(message) } }
         }
         .overlay(alignment: .bottom) {
             if areControlsVisible, video.canControl {

@@ -32,9 +32,11 @@ struct SearchResultsView: View {
                     }
                 }
             }
+            .emphasizesSelection(isListFocused)
             .focusable()
             .focused($isListFocused)
-            .focusEffectDisabled()
+            // Con alguna canción elegida, el foco se ve en ella; sin ninguna, en el marco del sistema.
+            .focusEffectDisabled(page.hasSelection)
             .onKeyPress(keys: [.downArrow, .upArrow]) { press in
                 // Con ⌘ son del menú Controles; con ⇧ extienden lo elegido en la lista de canciones.
                 press.modifiers.contains(.command) ? .ignored : move(press.key == .downArrow ? 1 : -1, extending: press.modifiers.contains(.shift), reader)

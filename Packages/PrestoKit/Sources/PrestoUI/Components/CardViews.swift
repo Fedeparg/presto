@@ -25,7 +25,7 @@ struct MediaCardView: View {
                         if card.isExplicit { ExplicitBadge() }
                     }
                     if let subtitle = card.subtitle {
-                        Text(verbatim: subtitle).foregroundStyle(.secondary)
+                        Text(verbatim: subtitle).foregroundStyle(PageInk.secondary)
                     }
                 }
                 .prestoFont(.callout)

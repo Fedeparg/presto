@@ -203,7 +203,7 @@ struct TracksPage: View {
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 0) {
                     PageTitle(title: title).padding(.bottom, 14)
-                    if tracks.isEmpty { EmptyPageNotice() } else { TrackColumnHeader(style: style) }
+                    if tracks.isEmpty { EmptyPageNotice() } else { TrackColumnHeader(style: style, page: page) }
                     LazyVStack(spacing: 0) {
                         ForEach(items) { item in
                             TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1)

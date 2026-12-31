@@ -20,8 +20,13 @@ struct TrackRowStyle: Hashable {
 
     static func showsTime(width: CGFloat, textScale: CGFloat) -> Bool { width >= 360 * textScale }
 
-    /// Todas las filas miden lo mismo: la lista perezosa puede calcular su alto sin montarlas.
-    var height: CGFloat { max(46, (46 * textScale).rounded()) }
+    /// Ampliado, en una línea caben pocas letras: el título puede ocupar dos antes de cortarse.
+    var lines: Int { textScale >= 1.25 ? 2 : 1 }
+    /// Todas las filas miden lo mismo: la lista perezosa puede calcular su alto sin montarlas. En el de siempre
+    /// caben dos líneas; con el artista debajo de un título de dos, son tres.
+    var height: CGFloat { max(46, ((lines > 1 && artistBelow ? 62 : 46) * textScale).rounded()) }
+    /// Dónde empieza el texto, y con él la raya que separa las filas.
+    var textInset: CGFloat { TrackColumns.inset + (leading == .nothing ? 0 : leadingWidth + 12) }
     var timeWidth: CGFloat { max(TrackColumns.time, (TrackColumns.time * textScale).rounded()) }
     var leadingWidth: CGFloat {
         switch leading {
@@ -40,7 +45,7 @@ struct TrackRowStyle: Hashable {
         let hasArtwork = tracks.contains { $0.artwork != nil }
         return TrackRowStyle(
             leading: hasArtwork ? .artwork : .number,
-            artistBelow: !(hasArtwork && isWide),
+            artistBelow: !(hasArtwork && isWide) && tracks.contains { $0.artist != header.subtitle },
             impliedArtist: header.subtitle,
             artistColumn: hasArtwork && isWide,
             albumColumn: hasArtwork && isWide,
@@ -117,27 +122,12 @@ private struct TrackRowLook: ViewModifier {
             .overlay(alignment: .bottom) {
                 if !isSelected && !isLast {
                     Rectangle().fill(.separator).frame(height: 0.5)
-                        .padding(.leading, TrackColumns.inset + (style.leading == .nothing ? 0 : style.leadingWidth + 12))
+                        .padding(.leading, style.textInset)
                         .padding(.trailing, TrackColumns.inset)
                         .allowsHitTesting(false)
                 }
             }
             .padding(.horizontal, style.margin)
-    }
-}
-
-/// El color de lo que hay en una fila, según esté elegida o no.
-private enum RowInk: ShapeStyle {
-    /// El título y los botones.
-    case main
-    /// El artista, el álbum, el número y la duración.
-    case detail
-
-    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
-        switch self {
-        case .main: environment.isRowSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)
-        case .detail: environment.isRowSelected ? AnyShapeStyle(.white.opacity(environment.colorSchemeContrast == .increased ? 1 : 0.85)) : AnyShapeStyle(.secondary)
-        }
     }
 }
 
@@ -164,7 +154,7 @@ private struct TrackRowContent: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    Text(verbatim: track.title)
+                    Text(verbatim: track.title).lineLimit(style.lines)
                     if track.isExplicit { ExplicitBadge() }
                 }
                 .allowsHitTesting(false)
@@ -175,8 +165,6 @@ private struct TrackRowContent: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if style.artistColumn { column(TrackArtistName(track: track, route: page.route, isActive: isActive)) }
             if style.albumColumn { column(TrackAlbumName(track: track, route: page.route, isActive: isActive)) }
-            // El hueco de «…», que va encima: la duración no se mueve al aparecer.
-            Color.clear.frame(width: TrackColumns.more, height: 1)
             if style.showsTime {
                 Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
                     .monospacedDigit()
@@ -184,6 +172,13 @@ private struct TrackRowContent: View {
                     .frame(width: style.timeWidth, alignment: .trailing)
                     .allowsHitTesting(false)
             }
+            // «…» está siempre a la vista, para que se sepa que hay un menú. Es solo el dibujo: el menú de verdad,
+            // que cuesta lo que media fila, se pone encima en la fila señalada, y al ratón le basta con acercarse.
+            Image(systemName: "ellipsis")
+                .foregroundStyle(RowInk.detail)
+                .opacity(isActive ? 0 : 1)
+                .frame(width: TrackColumns.more)
+                .allowsHitTesting(false)
         }
         .prestoFont(.body)
         .lineLimit(1)
@@ -205,7 +200,7 @@ private struct TrackRowContent: View {
             if isActive {
                 TrackMoreButton(track: track, index: index, page: page)
                     .foregroundStyle(RowInk.detail)
-                    .padding(.trailing, TrackColumns.inset + (style.showsTime ? style.timeWidth + 12 : 0))
+                    .padding(.trailing, TrackColumns.inset)
             }
         }
         .onHover { inside in
@@ -217,7 +212,7 @@ private struct TrackRowContent: View {
     }
 
     private func column(_ text: some View) -> some View {
-        text.foregroundStyle(RowInk.detail).frame(maxWidth: .infinity, alignment: .leading)
+        text.lineLimit(style.lines).foregroundStyle(RowInk.detail).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -296,7 +291,9 @@ private struct NumberEqualizer: View {
     let mark: TrackMark
     @Environment(\.isRowSelected) private var isSelected
 
-    var body: some View { EqualizerIcon(mark: mark, color: isSelected ? .white : .accentColor) }
+    @Environment(\.isSelectionEmphasized) private var isEmphasized
+
+    var body: some View { EqualizerIcon(mark: mark, color: isSelected && isEmphasized ? .white : .accentColor) }
 }
 
 /// Dónde se pulsa. Con la canción: si la lista cambia entre los dos clics, el segundo es en otra.
@@ -316,7 +313,7 @@ struct SelectionBackground: View {
     static let radius: CGFloat = 6
 
     var body: some View {
-        UnevenRoundedRectangle(cornerRadii: Self.radii(joinsAbove: joinsAbove, joinsBelow: joinsBelow), style: .continuous).fill(Color.accentColor)
+        UnevenRoundedRectangle(cornerRadii: Self.radii(joinsAbove: joinsAbove, joinsBelow: joinsBelow), style: .continuous).fill(SelectionInk.fill)
     }
 
     static func radii(joinsAbove: Bool, joinsBelow: Bool) -> RectangleCornerRadii {
@@ -384,31 +381,58 @@ enum TrackColumns {
     static let more: CGFloat = 24
 }
 
+/// Los títulos de las columnas. Pulsar uno ordena por él; otra vez, al revés; y en una playlist, otra más
+/// devuelve su orden.
 struct TrackColumnHeader: View {
     let style: TrackRowStyle
+    /// La página que se ordena. Sin ella (el esqueleto), solo son los títulos.
+    var page: PageModel?
 
     var body: some View {
         HStack(spacing: 12) {
             if style.leading != .nothing { Color.clear.frame(width: style.leadingWidth, height: 1) }
-            title(.columnTitle)
-            if style.artistColumn { title(.columnArtist) }
-            if style.albumColumn { title(.columnAlbum) }
+            title(.title)
+            if style.artistColumn { title(.artist) }
+            if style.albumColumn { title(.album) }
+            if style.showsTime { title(.time).frame(width: style.timeWidth) }
             Color.clear.frame(width: TrackColumns.more, height: 1)
-            if style.showsTime { Text(verbatim: L10n.columnTime.text).frame(width: style.timeWidth, alignment: .trailing) }
         }
         .prestoFont(.subheadline.weight(.medium))
-        .foregroundStyle(.secondary)
         .lineLimit(1)
         .padding(.horizontal, TrackColumns.inset)
         .frame(height: (24 * style.textScale).rounded())
-        .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5).padding(.horizontal, TrackColumns.inset - 10) }
+        // Como las rayas de las filas, para que las columnas sean una sola cosa.
+        .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5).padding(.leading, style.textInset).padding(.trailing, TrackColumns.inset) }
         .padding(.horizontal, style.margin)
-        .accessibilityHidden(true)
+        .accessibilityHidden(page == nil)
     }
 
-    private func title(_ key: L10n) -> some View {
-        Text(verbatim: key.text).frame(maxWidth: .infinity, alignment: .leading)
+    private func title(_ field: ListSort.Field) -> some View {
+        let sort = page?.shownSort.flatMap { $0.field == field ? $0 : nil }, isTime = field == .time
+        return Button { page?.press(field) } label: {
+            HStack(spacing: 4) {
+                Text(verbatim: field.title.text)
+                // La duración llena su columna: la flecha asoma por el hueco que la separa de la siguiente.
+                if !isTime, let sort { SortArrow(isReversed: sort.isReversed) }
+            }
+            .foregroundStyle(sort == nil ? AnyShapeStyle(PageInk.secondary) : AnyShapeStyle(.primary))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTime ? .trailing : .leading)
+            .overlay(alignment: .trailing) { if isTime, let sort { SortArrow(isReversed: sort.isReversed).offset(x: 12) } }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(page?.abilities.fields.contains(field) == true)
+        .accessibilityLabel("\(L10n.sortBy.text) \(field.title.text)")
+        .accessibilityInputLabels([Text(verbatim: field.title.text)])
+        .accessibilityValue(sort?.direction.text ?? "")
     }
+}
+
+/// Hacia dónde va el orden, como en las tablas del sistema: hacia arriba, de la A a la Z.
+private struct SortArrow: View {
+    let isReversed: Bool
+
+    var body: some View { Image(systemName: isReversed ? "chevron.down" : "chevron.up").imageScale(.small).fontWeight(.semibold) }
 }
 
 /// Adónde lleva cada flecha.
@@ -446,8 +470,8 @@ enum TrackStep {
     }
 }
 
-/// Teclado en una lista de canciones: flechas para moverse (con ⇧ extienden lo elegido), ⌘A para
-/// elegirlas todas e Intro para reproducir.
+/// Teclado en una lista de canciones: flechas, Inicio y Fin para moverse (con ⇧ extienden lo elegido), letras
+/// para saltar a la que empieza así, ⌘A para elegirlas todas e Intro para reproducir.
 struct TrackKeyboard: ViewModifier {
     let page: PageModel
     /// Canciones de cada columna, si están en columnas: entonces también valen las flechas laterales.
@@ -456,14 +480,21 @@ struct TrackKeyboard: ViewModifier {
 
     @Environment(RootModel.self) private var root
     @FocusState private var isFocused: Bool
+    @State private var typed = TypeSelect()
 
     func body(content: Content) -> some View {
         content
+            .emphasizesSelection(isFocused)
             .focusable()
             .focused($isFocused)
             // Con alguna fila seleccionada, el foco se ve en ella; sin ninguna, en el marco del sistema.
             .focusEffectDisabled(page.hasSelection)
-            .onKeyPress(keys: [.downArrow, .upArrow, .leftArrow, .rightArrow]) { move($0) }
+            .onKeyPress(keys: [.downArrow, .upArrow, .leftArrow, .rightArrow, .home, .end]) { move($0) }
+            .onKeyPress(characters: .alphanumerics) { press in
+                guard TypeSelect.isTyping(press.modifiers), !tracks.isEmpty else { return .ignored }
+                if let row = TypeSelect.row(startingWith: typed.type(press.characters), in: tracks, sortedBy: page.request.sort?.field) { go(to: row) }
+                return .handled
+            }
             .onKeyPress(.return) {
                 // Con varias elegidas, la primera que se pueda reproducir; la cola sigue siendo la lista.
                 guard let track = TrackKeys.played(page.selection, in: tracks) else { return .ignored }
@@ -481,9 +512,13 @@ struct TrackKeyboard: ViewModifier {
 
     private func move(_ press: KeyPress) -> KeyPress.Result {
         guard let step = TrackKeys.step(press.key, press.modifiers, from: page.selection, count: tracks.count, rows: rows) else { return .ignored }
-        page.moveSelection(to: step.row, extending: step.extends)
-        scrollTo(step.row)
+        go(to: step.row, extending: step.extends)
         return .handled
+    }
+
+    private func go(to row: Int, extending: Bool = false) {
+        page.moveSelection(to: row, extending: extending)
+        scrollTo(row)
     }
 }
 
@@ -508,11 +543,13 @@ struct TrackReveal: ViewModifier {
 
 /// Lo que hace cada tecla en una lista de canciones. Aparte de la vista, para poder probarlo.
 enum TrackKeys {
-    /// Adónde lleva una flecha y si extiende lo elegido (⇧). `nil` si la tecla no es para la lista:
+    /// Adónde lleva una flecha, Inicio o Fin, y si extiende lo elegido (⇧). `nil` si la tecla no es para la lista:
     /// no hay canciones, la flecha es lateral y la lista no va en columnas, o lleva ⌘, que es del menú
     /// Controles (canción siguiente, volumen).
     static func step(_ key: KeyEquivalent, _ modifiers: EventModifiers, from selection: TrackSelection, count: Int, rows: Int?) -> (row: Int, extends: Bool)? {
-        guard !modifiers.contains(.command), let direction = TrackStep.direction(key) else { return nil }
+        guard !modifiers.contains(.command) else { return nil }
+        if key == .home || key == .end { return count > 0 ? (key == .home ? 0 : count - 1, modifiers.contains(.shift)) : nil }
+        guard let direction = TrackStep.direction(key) else { return nil }
         if rows == nil, direction == .left || direction == .right { return nil }
         // La lista puede haber encogido desde el último toque.
         guard let row = TrackStep.next(from: selection.cursor.map { min($0, count - 1) }, direction, count: count, rows: rows) else { return nil }
