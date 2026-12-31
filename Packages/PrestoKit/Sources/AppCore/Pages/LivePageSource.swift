@@ -229,9 +229,12 @@ public final class LivePageSource: PageSource {
         }
     }
 
-    public func play(_ tracks: [TrackRow], in route: Route) {
-        player?.playAll(in: chosen(tracks, from: route), shuffled: false, routeName: route.name)
+    public func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route) {
+        let list = chosen(tracks, from: route)
+        if let track { player?.play(track, in: list, routeName: route.name) } else { player?.playAll(in: list, shuffled: shuffled, routeName: route.name) }
     }
+
+    public func play(_ tracks: [TrackRow], in route: Route) { play(tracks, from: nil, shuffled: false, in: route) }
 
     public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {
         player?.enqueueAll(in: chosen(tracks, from: route), next: next)

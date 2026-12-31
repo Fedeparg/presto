@@ -164,8 +164,10 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     public var occurrence = 0
     /// Si tiene letra. `nil` si no se sabe.
     public var hasLyrics: Bool?
+    /// Su sitio en su álbum, si se sabe: para ordenar por artista o por álbum y para separar los discos.
+    public var place: AlbumPlace?
 
-    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil) {
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil, place: AlbumPlace? = nil) {
         self.id = id
         self.number = number
         self.title = title
@@ -179,7 +181,27 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.artists = artists
         self.isVideo = isVideo
         self.hasLyrics = hasLyrics
+        self.place = place
     }
+}
+
+/// El disco y el número de una canción en su álbum.
+public struct AlbumPlace: Hashable, Comparable, Sendable {
+    public var disc: Int
+    public var track: Int
+
+    public init(disc: Int, track: Int) {
+        self.disc = disc
+        self.track = track
+    }
+
+    /// `nil` si no se sabe el número. Sin disco, es el primero.
+    public init?(disc: Int?, track: Int?) {
+        guard let track else { return nil }
+        self.init(disc: disc ?? 1, track: track)
+    }
+
+    public static func < (a: AlbumPlace, b: AlbumPlace) -> Bool { (a.disc, a.track) < (b.disc, b.track) }
 }
 
 extension [TrackRow] {

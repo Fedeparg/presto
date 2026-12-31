@@ -241,7 +241,7 @@ struct DetailHeaderView: View {
     }
 
     private var shuffle: some View {
-        Button { root.source.playAll(in: page.route, shuffled: true) } label: {
+        Button { root.playAll(in: page.route, shuffled: true) } label: {
             Image(systemName: "shuffle").prestoFont(.body.weight(.semibold)).frame(width: buttonSide, height: buttonSide).contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -252,7 +252,7 @@ struct DetailHeaderView: View {
     }
 
     private func play(isIconOnly: Bool) -> some View {
-        Button { root.source.playAll(in: page.route, shuffled: false) } label: {
+        Button { root.playAll(in: page.route, shuffled: false) } label: {
             Group {
                 if isIconOnly {
                     Image(systemName: "play.fill").frame(width: buttonSide, height: buttonSide)

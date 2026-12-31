@@ -477,7 +477,7 @@ struct TrackKeyboard: ViewModifier {
             .background(SelectionFocus(page: page, isFocused: $isFocused))
     }
 
-    private var tracks: [TrackRow] { page.state.content?.tracks ?? [] }
+    private var tracks: [TrackRow] { page.shown?.tracks ?? [] }
 
     private func move(_ press: KeyPress) -> KeyPress.Result {
         guard let step = TrackKeys.step(press.key, press.modifiers, from: page.selection, count: tracks.count, rows: rows) else { return .ignored }

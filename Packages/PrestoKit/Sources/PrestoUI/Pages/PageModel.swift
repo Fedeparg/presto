@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Metrics
 import Observation
 
@@ -9,8 +10,19 @@ import Observation
 final class PageModel {
     let route: Route
     private(set) var state: PageState
-    /// Cambia cada vez que cambia el contenido; más barato de comparar que el contenido.
+    /// Lo que se pinta: el contenido de `state`, con su lista en el orden y con el filtro que haya pedido el
+    /// usuario. Sin pedir nada es el mismo. De aquí salen también lo que se elige, lo que suena y a qué fila se va.
+    private(set) var shown: PageContent?
+    /// Cambia cada vez que cambia lo que se pinta; más barato de comparar que el contenido.
     private(set) var contentVersion = 0
+    /// El orden y lo escrito en el campo de la página.
+    private(set) var request = ListRequest()
+    let abilities: ListAbilities
+    /// Cuántas veces se ha vuelto a colocar la lista porque lo ha pedido el usuario: entonces la página enseña lo
+    /// elegido o, si no hay nada, el principio.
+    private(set) var arrangements = 0
+    /// El cursor está en ese campo.
+    var isFilterFocused = false
     /// El usuario ha pedido actualizarla y aún no hay respuesta.
     private(set) var isReloading = false
     /// Las filas elegidas de la lista de canciones. Se cambia con los gestos de más abajo.
@@ -29,6 +41,11 @@ final class PageModel {
     @ObservationIgnored var shelfOffsets: [String: CGFloat] = [:]
 
     @ObservationIgnored private let source: any PageSource
+    @ObservationIgnored private let memory: ListSortMemory
+    /// La lista de `state`, con lo que ya se ha calculado para ordenarla.
+    @ObservationIgnored private var index: ListIndex?
+    /// Ordenando o filtrando fuera del hilo principal. Mientras tanto se ve lo de antes.
+    @ObservationIgnored private(set) var listing: Task<Void, Never>?
     @ObservationIgnored private var subscription: Task<Void, Never>?
     @ObservationIgnored private var paint: Metrics.Interval?
     /// De dónde ha salido el contenido, para distinguirlo en las medidas.
@@ -43,12 +60,16 @@ final class PageModel {
         case waited
     }
 
-    init(route: Route, source: any PageSource) {
+    init(route: Route, source: any PageSource, defaults: UserDefaults = .standard) {
         self.route = route
         self.source = source
+        memory = ListSortMemory(defaults: defaults)
+        abilities = ListAbilities(route)
         let cached = source.cachedState(for: route)
         state = cached ?? PageState(isRefreshing: true)
         origin = cached?.content == nil ? .waited : .cache
+        request.sort = memory.sort(for: abilities)
+        relist()
     }
 
     // MARK: Ciclo de vida
@@ -59,9 +80,8 @@ final class PageModel {
         paint?.end("abandoned")
         paint = interval
         if state.content == nil, let cached = source.cachedState(for: route), cached.content != nil {
-            recover(in: cached)
             state = cached
-            contentVersion += 1
+            relist()
             origin = .cache
         }
         if subscribes { subscribe() }
@@ -86,10 +106,11 @@ final class PageModel {
 
     /// Suelta el contenido de una página lejana del historial para no gastar memoria.
     func releaseContent() {
-        guard let content = state.content, subscription == nil else { return }
+        guard state.content != nil, subscription == nil else { return }
         // Las posiciones no dicen nada sin su lista.
-        if released == nil, !selection.isEmpty { released = (selection, content.tracks.map(\.id)) }
+        if released == nil, !selection.isEmpty, let shown { released = (selection, shown.tracks.map(\.id)) }
         state = PageState(isRefreshing: true)
+        relist()
         origin = .waited
     }
 
@@ -109,10 +130,78 @@ final class PageModel {
         let merged = state.merged(with: incoming)
         guard merged != state else { return }
         let contentChanged = merged.content != state.content
-        // Si la lista cambia, la selección sigue a las canciones, no a las filas.
-        if released != nil { recover(in: merged) } else if contentChanged, !selection.isEmpty { adopt(selection, from: state.content?.tracks ?? [], to: merged.content?.tracks ?? []) }
         state = merged
-        if contentChanged { contentVersion += 1 }
+        if contentChanged { relist() } else if released != nil, let shown { recover(in: shown) }
+    }
+
+    // MARK: Ordenar y filtrar
+
+    /// Pulsar la cabecera de una columna, o un criterio del menú.
+    func press(_ field: ListSort.Field) { sort(by: abilities.sort(afterPressing: field, from: request.sort)) }
+
+    /// `nil`: el orden de la página.
+    func sort(by sort: ListSort?) {
+        let sort = abilities.normalized(sort)
+        guard sort != request.sort else { return }
+        request.sort = sort
+        memory.remember(sort, for: abilities)
+        relist(isNewRequest: true)
+    }
+
+    func filter(_ text: String) {
+        guard text != request.filter else { return }
+        let old = request
+        request.filter = text
+        // Un espacio al final no cambia nada.
+        if old.isFiltering || request.isFiltering { relist(isNewRequest: true) }
+    }
+
+    /// Vuelve a hacer lo que se pinta. Lo que cabe de sobra en un fotograma, en el acto; una lista larga, fuera
+    /// del hilo principal, y hasta que llega se sigue viendo la de antes. Sin ninguna antes, el esqueleto: no se
+    /// enseña en un orden que no es el pedido.
+    private func relist(isNewRequest: Bool = false) {
+        listing?.cancel()
+        listing = nil
+        guard let content = state.content else {
+            index = nil
+            return show(nil)
+        }
+        guard !request.isPlain else { return show(content, isNewRequest: isNewRequest) }
+        var index = index?.content == content ? index! : ListIndex(content, natural: abilities.natural)
+        if content.elementCount <= ListIndex.inlineLimit {
+            let result = index.list(request)
+            self.index = index
+            return show(result, isNewRequest: isNewRequest)
+        }
+        listing = Task { [request, index] in
+            let (list, index) = await Self.list(index, request)
+            guard !Task.isCancelled else { return }
+            self.index = index
+            listing = nil
+            show(list, isNewRequest: isNewRequest)
+        }
+    }
+
+    @concurrent
+    private static func list(_ index: ListIndex, _ request: ListRequest) async -> (PageContent, ListIndex) {
+        let interval = Metrics.begin("page.list", "\(index.content.elementCount)")
+        defer { interval.end() }
+        var index = index
+        let list = index.list(request)
+        return (list, index)
+    }
+
+    /// Si la lista cambia, la selección sigue a las canciones, no a las filas.
+    private func show(_ new: PageContent?, isNewRequest: Bool = false) {
+        guard new != shown else { return }
+        if released != nil {
+            if let new { recover(in: new) }
+        } else if !selection.isEmpty, let new {
+            adopt(selection, from: shown?.tracks ?? [], to: new.tracks)
+        }
+        shown = new
+        if new != nil { contentVersion += 1 }
+        if isNewRequest { arrangements += 1 }
     }
 
     // MARK: Selección
@@ -151,11 +240,11 @@ final class PageModel {
 
     /// Al volver a una página soltada, lo elegido entonces, puesto sobre la lista de ahora. Mientras siga
     /// llegando se vuelve a buscar: las primeras filas pueden venir antes que las elegidas.
-    private func recover(in new: PageState) {
-        guard let released, let content = new.content else { return }
+    private func recover(in content: PageContent) {
+        guard let released else { return }
         let relocated = released.selection.relocated(from: released.tracks, to: content.tracks.map(\.id))
         if relocated != selection { selection = relocated }
-        if !new.isRefreshing { self.released = nil }
+        if !state.isRefreshing { self.released = nil }
     }
 
     /// Cambia la selección por un gesto del usuario. Si queda igual no avisa a nadie: el segundo clic

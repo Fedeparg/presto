@@ -22,7 +22,7 @@ struct PageStateView: View {
 
     var body: some View {
         ZStack {
-            if let content = page.state.content {
+            if let content = page.shown {
                 PageContentView(content: content, page: page)
                     .onAppear { page.contentAppeared() }
                     // Abajo, encima de la cápsula: arriba taparía el título y la carátula.

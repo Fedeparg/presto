@@ -46,6 +46,7 @@ final class RootModel {
     var removedPieces: Set<UIAutomation.WindowPiece> = []
 
     @ObservationIgnored let source: any PageSource
+    @ObservationIgnored private let defaults: UserDefaults
     /// Preguntas y avisos de la edición de la biblioteca.
     @ObservationIgnored let editing = LibraryEditingModel()
     /// El panel de «Obtener información».
@@ -80,6 +81,7 @@ final class RootModel {
         self.sidebar = sidebar
         newSidebar = sidebar
         generation = source.pageGeneration
+        self.defaults = defaults
         self.player = player
         self.isDebugPanelVisible = isDebugPanelVisible
         navigation = NavigationModel(section: initialRoute)
@@ -96,7 +98,7 @@ final class RootModel {
     /// Página de una entrada del historial. Se crea la primera vez que se pide.
     func page(for entry: NavigationModel.Entry) -> PageModel {
         if let page = pages[entry.id] { return page }
-        let page = PageModel(route: entry.route, source: source)
+        let page = PageModel(route: entry.route, source: source, defaults: defaults)
         pages[entry.id] = page
         return page
     }
@@ -150,7 +152,28 @@ final class RootModel {
 
     func play(_ track: TrackRow, in route: Route) {
         guard track.isPlayable else { return }
-        source.play(track, in: route)
+        if let tracks = arrangedTracks(of: route), !track.isVideo {
+            source.play(tracks, from: track, shuffled: false, in: route)
+        } else {
+            source.play(track, in: route)
+        }
+    }
+
+    /// Los botones de la cabecera de un álbum o de una playlist.
+    func playAll(in route: Route, shuffled: Bool) {
+        if let tracks = arrangedTracks(of: route) {
+            source.play(tracks, from: nil, shuffled: shuffled, in: route)
+        } else {
+            source.playAll(in: route, shuffled: shuffled)
+        }
+    }
+
+    /// La lista que se ve, si el usuario la ha ordenado o está buscando en ella: entonces suena esa. `nil` si es
+    /// la de la página, que la fuente ya conoce, también lo que aún no ha llegado de ella.
+    private func arrangedTracks(of route: Route) -> [TrackRow]? {
+        let page = page(for: navigation.current)
+        guard page.route == route, !page.request.isPlain, let tracks = page.shown?.tracks, !tracks.isEmpty else { return nil }
+        return tracks
     }
 
     /// Botón de una fila: si es la que suena, pausa o reanuda; si no, la reproduce.

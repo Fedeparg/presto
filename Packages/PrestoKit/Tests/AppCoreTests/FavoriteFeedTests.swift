@@ -142,6 +142,16 @@ struct FavoriteFeedTests {
         #expect(app.asked.count == 3)
     }
 
+    /// Con la lista ordenada por el usuario, la fila que se ve no es la que tiene ese puesto en la página: se
+    /// pregunta igual por las vecinas, y no de una en una.
+    @Test func ordenadaPorElUsuarioTambiénSePreguntaPorLasVecinas() async throws {
+        let app = try await App(FakeRatings(), songs: 700)
+        let rows = await app.rows()
+        app.pages.loadFavorite(of: rows[690], at: 0, in: .librarySongs)
+        await app.feed.idle()
+        #expect(app.asked.map { ids($0).count } == [100])
+    }
+
     @Test func laEstrellaSaleEnTodasLasFormasDeLaMismaCanción() async throws {
         let app = try await App(FakeRatings(songs: ["91000000"]))
         for id in ["i.s1000000", "a.91000000", "91000000", "i.s1000001"] { app.pages.loadFavorite(of: row(id), at: 0, in: .search) }

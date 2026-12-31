@@ -7,12 +7,12 @@ extension RootModel {
         let entry = navigation.current
         if entry.route == .search { return search.resultsPage.map { ($0, search.songRows) } }
         let page = page(for: entry)
-        return (page, page.state.content?.tracks ?? [])
+        return (page, page.shown?.tracks ?? [])
     }
 
-    /// Las canciones de la lista de una página, en su orden.
+    /// Las canciones de la lista de una página, en el orden en que se ven.
     func tracks(listedIn page: PageModel) -> [TrackRow] {
-        page === search.resultsPage ? search.songRows : page.state.content?.tracks ?? []
+        page === search.resultsPage ? search.songRows : page.shown?.tracks ?? []
     }
 
     /// Las canciones elegidas en la página que se ve, o en los resultados del buscador, en el orden

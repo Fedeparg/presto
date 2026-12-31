@@ -86,6 +86,19 @@ struct LivePagePlaybackTests {
         #expect(bar.queue.current?.artwork == artwork)
     }
 
+    /// Ordenada o filtrada por el usuario, la cola es lo que se ve y no la página.
+    @Test("Una lista ordenada suena en el orden en que se ve, desde la que se pulsa")
+    func arrangedList() async {
+        let rows = await loadAlbum(), last = TrackRow(id: "99", title: "Última", artist: "Ana")
+        source.play([last, rows[1], rows[0]], from: rows[1], shuffled: false, in: album)
+        #expect(bar.nowPlaying?.trackIDs == ["i.2"] && bar.queue.history.map(\.title) == ["Última"] && bar.queue.sourceTitle == "Disco")
+        #expect(bar.queue.upcoming.map(\.title) == [rows[0].title])
+        source.play([last, rows[1]], from: nil, shuffled: false, in: album)
+        #expect(bar.nowPlaying?.title == "Última" && bar.queue.upcoming.count == 1)
+        source.play([last, rows[1], rows[0]], from: nil, shuffled: true, in: album)
+        #expect(bar.nowPlaying?.isShuffled == true && bar.queue.upcoming.count == 2)
+    }
+
     @Test("Varias a la cola: juntas detrás de la que suena, o al final; sin cola, suenan ellas")
     func enqueueingSeveralRows() {
         func rows(_ ids: String...) -> [TrackRow] { ids.map { TrackRow(id: $0, title: $0, artist: "Ana") } }

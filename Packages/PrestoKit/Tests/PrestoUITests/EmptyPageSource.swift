@@ -23,6 +23,7 @@ extension PlaybackOrders {
     func playNext(_ track: TrackRow, in route: Route) {}
     func playLast(_ track: TrackRow, in route: Route) {}
     func enqueue(_ card: MediaCard, next: Bool) {}
+    func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route) {}
     func play(_ tracks: [TrackRow], in route: Route) {}
     func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {}
 }

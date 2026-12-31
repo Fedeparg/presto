@@ -39,7 +39,7 @@ enum LibraryMapper {
         TrackRow(
             id: song.id, number: showsNumber ? song.trackNumber : nil, title: song.title, artist: song.artist, album: song.album,
             durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.isExplicit, isPlayable: song.isPlayable,
-            isVideo: song.playParameters?.kind == "musicVideo"
+            isVideo: song.playParameters?.kind == "musicVideo", place: AlbumPlace(disc: song.discNumber, track: song.trackNumber)
         )
     }
 

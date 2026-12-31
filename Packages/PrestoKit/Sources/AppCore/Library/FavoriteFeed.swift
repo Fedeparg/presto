@@ -76,7 +76,9 @@ final class FavoriteFeed {
     private func show<Element>(_ element: Element, at index: Int, page: () -> [Element], row: (Element) -> Row?) {
         guard let shown = row(element), !pending.contains(shown), isStale(shown) else { return }
         let all = page()
-        if all.indices.contains(index), row(all[index]) == shown {
+        // Ordenada por el usuario, la fila no está donde se ve: se busca. Solo pasa con las que faltan por preguntar.
+        let index = all.indices.contains(index) && row(all[index]) == shown ? index : all.firstIndex { row($0) == shown }
+        if let index {
             let size = APIRequest<Page<Rating>>.maximumRatings, start = index / size * size
             for neighbour in all[start..<min(start + size, all.count)].lazy.compactMap(row) where isStale(neighbour) { pending.insert(neighbour) }
         } else {
