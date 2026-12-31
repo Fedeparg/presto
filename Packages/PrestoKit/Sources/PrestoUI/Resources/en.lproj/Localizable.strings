@@ -298,3 +298,16 @@
 "info.credits.writers" = "Composition & Lyrics";
 "info.credits.production" = "Production & Engineering";
 "info.credits.empty" = "Apple Music doesn’t have credits for this song.";
+"status.addedToLibrary" = "Added to library";
+"status.removedFromLibrary" = "Removed from library";
+"status.addedToPlaylist" = "Added to “%@”";
+"status.removedFromPlaylist" = "Removed from “%@”";
+"status.playlistCreated" = "Playlist “%@” created";
+"status.playlistRenamed" = "Playlist renamed to “%@”";
+"status.queuedNext" = "Playing next";
+"status.queuedLast" = "Added to the end of the queue";
+"status.queuedSeveralNext" = "%@ songs playing next";
+"status.queuedSeveralLast" = "%@ songs added to the end of the queue";
+"status.queuePosition" = "Position %1$@ of %2$@";
+"status.removedFromQueue" = "Removed from the queue";
+"status.queueCleared" = "Queue cleared";

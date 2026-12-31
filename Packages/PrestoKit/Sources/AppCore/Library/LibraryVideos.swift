@@ -143,7 +143,7 @@ extension LibraryEditor {
             playable: .video(VideoItem(id: catalogID, catalogID: catalogID, title: row.title, artist: row.artist))
         )
         let edit = videos.add(card, key)
-        enqueueVideo(edit, "video:\(catalogID)", creates: true, failure: "edit.add") { editor in
+        enqueueVideo(edit, "video:\(catalogID)", creates: true, failure: "edit.add", spoken: .libraryChanged(added: true)) { editor in
             editor.videos.confirm(edit, libraryID: try await editor.addToLibrary(.musicVideos, catalogID: catalogID))
         }
     }
@@ -152,7 +152,7 @@ extension LibraryEditor {
         let key = videos.completed(VideoKey(row))
         guard isEnabled, videos.isMember(key), let anyID = key.catalogID ?? key.libraryID else { return }
         let edit = videos.remove(key)
-        enqueueVideo(edit, "video:\(anyID)", failure: "edit.remove") { editor in
+        enqueueVideo(edit, "video:\(anyID)", failure: "edit.remove", spoken: .libraryChanged(added: false)) { editor in
             let id = try await editor.libraryID(.musicVideos, id: key.libraryID, catalogID: key.catalogID, prefix: MusicID.song)
             do {
                 try await editor.write(.removeFromLibrary(.musicVideos, id: id))
@@ -165,8 +165,8 @@ extension LibraryEditor {
         }
     }
 
-    private func enqueueVideo(_ edit: UUID, _ subject: String, creates: Bool = false, failure: String, send: @escaping @MainActor (LibraryEditor) async throws -> Void) {
-        enqueue([], subject: subject, creates: creates, changes: [], failure: failure, undone: { [videos] in videos.revert(edit) }) { editor in
+    private func enqueueVideo(_ edit: UUID, _ subject: String, creates: Bool = false, failure: String, spoken: LibraryNotice, send: @escaping @MainActor (LibraryEditor) async throws -> Void) {
+        enqueue([], subject: subject, creates: creates, changes: [], failure: failure, spoken: spoken, undone: { [videos] in videos.revert(edit) }) { editor in
             try await send(editor)
             return nil
         }

@@ -241,11 +241,13 @@ struct LivePagePlaybackTests {
         source.enqueue(card(.album(id: "l.404", library: true)), next: false)
         source.enqueue(card(Self.late), next: false)
         await wait("está lo que sí ha llegado") { order.count == 4 }
-        #expect(order == ["i.21", "i.22", "i.1", "i.2"] && messages.all.count == 1)
+        #expect(order == ["i.21", "i.22", "i.1", "i.2"])
+        #expect(messages.all.count == 2 && messages.all.last == LibraryNotice.queued(2, next: false).message, "el fallo, y lo que sí ha entrado")
     }
 
     @Test("Con la cola vacía suena al llegar; si entretanto se ha abierto un vídeo, queda lista sin sonar", arguments: [true, false])
     func lateAdditionOnAnEmptyQueue(opensVideo: Bool) async {
+        let messages = messages()
         source.enqueue(card(Self.late), next: true)
         // Lo que hace un vídeo al abrirse.
         if opensVideo { player.cancelLoading() }
@@ -259,6 +261,8 @@ struct LivePagePlaybackTests {
         bar.actions.togglePlayPause?()
         await wait("suena al pulsar reproducir") { backend.isPlaying }
         #expect(bar.nowPlaying?.trackIDs.first == "i.1")
+        await wait("se dice") { !opensVideo || !messages.all.isEmpty }
+        #expect(messages.all == (opensVideo ? [LibraryNotice.queued(2, next: true).message] : []), "si suena, ya se oye")
     }
 
     @Test("Lo que se añade con una tarjeta cargando va detrás de sus canciones")

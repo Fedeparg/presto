@@ -104,11 +104,27 @@ struct QueueEntryMenu: View {
         if player.actions.removeEntry != nil, player.queue.upcoming.contains(where: { $0.id == id }) {
             Button(L10n.removeFromQueue.text, systemImage: "minus.circle") {
                 withAnimation(PlayerMotion.control) { player.removeEntry(id) }
+                QueueSpeech.removed()
             }
         }
     }
 
     private func move(by step: Int) {
         withAnimation(PlayerMotion.control) { player.moveEntry(id, by: step) }
+        QueueSpeech.moved(id, in: player.queue)
+    }
+}
+
+/// Lo que se le dice a VoiceOver al cambiar la cola con sus órdenes: el cursor se queda donde estaba, o se va
+/// con lo que se ha quitado, y nada más lo cuenta.
+@MainActor
+enum QueueSpeech {
+    static func removed() { Announcer.post(L10n.removedFromQueue.text) }
+    static func cleared() { Announcer.post(L10n.queueCleared.text) }
+
+    static func moved(_ id: QueueEntry.ID, in queue: PlaybackQueue) {
+        guard let index = queue.upcoming.firstIndex(where: { $0.id == id }) else { return }
+        let position = [index + 1, queue.upcoming.count].map { $0.formatted(.number.locale(L10n.locale)) }
+        Announcer.post(L10n.queuePosition.text(position[0], position[1]))
     }
 }

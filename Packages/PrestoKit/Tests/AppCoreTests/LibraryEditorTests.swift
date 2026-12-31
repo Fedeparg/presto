@@ -166,6 +166,25 @@ struct LibraryEditorTests {
         #expect(fixture.writes.sent == ["DELETE /v1/me/library/songs/\(firstSong)", "DELETE /v1/me/library/albums/l.a1"])
     }
 
+    /// A quien usa VoiceOver se le dice cuando Apple lo ha aceptado, no al pulsar. Nada de esto se enseña: ya se ve.
+    @Test func loQueSeHaceSeDiceAlConfirmarse() async throws {
+        let fixture = try await Fixture()
+        let notices = fixture.editor.notices(), name = try #require(try fixture.library.playlist(id: "p.1")?.name)
+        fixture.editor.add(catalogSong("500"))
+        fixture.editor.removeSong(.init(id: firstSong))
+        fixture.editor.addTracks([track("501")], toPlaylist: "p.1")
+        fixture.editor.removeTrack(track("501"), fromPlaylist: "p.1")
+        fixture.editor.renamePlaylist(id: "p.1", to: "Otra")
+        fixture.editor.hub.send("aún nada")
+        await fixture.editor.idle()
+        fixture.editor.hub.send("fin")
+        let heard = await collect(notices) { $0.message == "fin" }
+        #expect(heard.map(\.message) == ["aún nada"] + [
+            LibraryNotice.libraryChanged(added: true), .libraryChanged(added: false), .playlistChanged(name, added: true), .playlistChanged(name, added: false), .playlistRenamed("Otra"),
+        ].map(\.message) + ["fin"])
+        #expect(heard.count { !$0.isSpokenOnly } == 2, "solo los dos de la prueba")
+    }
+
     @Test func favoritas() async throws {
         let fixture = try await Fixture()
         let item = LibraryItemKey(id: firstSong, catalogID: "91000000")
@@ -494,7 +513,7 @@ struct LibraryEditorTests {
         fixture.writes.release()
         await fixture.editor.idle()
         #expect(try fixture.library.songs().map(\.catalogID) == ["500"])
-        #expect(await collect(notices, turns: 10) { _ in false }.isEmpty)
+        #expect(await collect(notices, turns: 10) { _ in false }.map(\.message) == [LibraryNotice.libraryChanged(added: true).message], "de la anterior, nada")
     }
 
     // MARK: Sin saber si Apple lo ha hecho

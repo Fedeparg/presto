@@ -319,6 +319,21 @@ enum L10n: String, CaseIterable {
     case creditsProduction = "info.credits.production"
     case creditsEmpty = "info.credits.empty"
 
+    // Lo que se le dice a VoiceOver al cumplirse una orden.
+    case addedToLibrary = "status.addedToLibrary"
+    case removedFromLibrary = "status.removedFromLibrary"
+    case addedToPlaylist = "status.addedToPlaylist"
+    case removedFromPlaylist = "status.removedFromPlaylist"
+    case playlistCreated = "status.playlistCreated"
+    case playlistRenamed = "status.playlistRenamed"
+    case queuedNext = "status.queuedNext"
+    case queuedLast = "status.queuedLast"
+    case queuedSeveralNext = "status.queuedSeveralNext"
+    case queuedSeveralLast = "status.queuedSeveralLast"
+    case queuePosition = "status.queuePosition"
+    case removedFromQueue = "status.removedFromQueue"
+    case queueCleared = "status.queueCleared"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

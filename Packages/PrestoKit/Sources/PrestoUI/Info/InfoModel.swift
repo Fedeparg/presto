@@ -69,9 +69,14 @@ final class InfoModel {
     /// Copia su dirección en Apple Music. Devuelve si había algo que copiar.
     @discardableResult func copyLink() -> Bool {
         guard let link = item?.link else { return false }
+        copy(link)
+        return true
+    }
+
+    /// También el «Copiar enlace» de los menús: se copia y se dice igual.
+    func copy(_ link: URL) {
         copy(link.absoluteString)
         say(L10n.infoLinkCopied.text)
-        return true
     }
 }
 

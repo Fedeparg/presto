@@ -177,23 +177,21 @@ struct ReleaseAddButton: View {
         let _ = root.source.libraryRevision?.value
         let membership = root.source.libraryMenu(for: .card(card))?.membership
         ZStack {
-            switch membership {
-            case .canAdd:
+            if let membership {
+                let canAdd = membership == .canAdd, title = (canAdd ? L10n.addToLibrary : .inLibrary).text
+                // El mismo botón antes y después: si al pulsarlo lo cambiara otra vista, VoiceOver perdería el cursor.
                 Button {
                     root.source.editLibrary(.addToLibrary, on: .card(card))
                 } label: {
-                    Label(L10n.addToLibrary.text, systemImage: "plus").labelStyle(.iconOnly).frame(width: side, height: side).contentShape(.circle)
+                    Label(title, systemImage: canAdd ? "plus" : "checkmark").labelStyle(.iconOnly).symbolReplaceTransition()
+                        .foregroundStyle(canAdd ? .primary : .secondary)
+                        .frame(width: side, height: side).contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                .background(.quaternary, in: .circle)
-                .help(L10n.addToLibrary.text)
+                .background(.quaternary.opacity(canAdd ? 1 : 0), in: .circle)
+                .disabled(!canAdd)
+                .help(title)
                 .transition(.opacity)
-            case .canRemove:
-                Image(systemName: "checkmark").foregroundStyle(.secondary).frame(width: side, height: side)
-                    .accessibilityLabel(L10n.inLibrary.text)
-                    .transition(.opacity)
-            case nil:
-                EmptyView()
             }
         }
         .prestoFont(.callout.weight(.semibold))

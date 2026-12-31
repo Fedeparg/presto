@@ -24,7 +24,10 @@ public final class LivePageSource: PageSource {
     private let capacity: Int
     /// Quien reproduce. Sin él, pulsar una canción no hace nada.
     var player: PlayerCoordinator? {
-        didSet { player?.onError = { [weak self] in self?.notices.send(ErrorText.describe($0)) } }
+        didSet {
+            player?.onError = { [weak self] in self?.notices.send(ErrorText.describe($0)) }
+            player?.onEnqueue = { [weak self] in self?.notices.send(.queued($0, next: $1)) }
+        }
     }
     /// Avisos que no son de la edición de la biblioteca: lo que no se ha podido reproducir.
     private let ownNotices = NoticeHub()

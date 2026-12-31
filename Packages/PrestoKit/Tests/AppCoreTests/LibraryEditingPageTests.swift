@@ -151,7 +151,7 @@ struct LibraryEditingPageTests {
         #expect(unconfirmed == ([.serverError, .unavailable].contains(failure) ? commands.count : 0))
     }
 
-    /// Lo han quitado en otro dispositivo y aquí aún salía: queda quitado, sin avisar de nada.
+    /// Lo han quitado en otro dispositivo y aquí aún salía: queda quitado, sin enseñar ningún aviso.
     @Test func quitarLoQueYaNoEstáNoEsUnFallo() async throws {
         for (command, target) in everyCommand where [.removeFromLibrary, .removeFromPlaylist].contains(command) {
             let app = try await App { _ in Failure.notFound.reply }
@@ -161,7 +161,8 @@ struct LibraryEditingPageTests {
             await app.editor.idle()
             #expect(try app.snapshot() != before, "\(command)")
             #expect(app.writes == ["DELETE"] && app.store.library.pendingEditCount == 0)
-            #expect(await collect(notices, turns: 10) { _ in false }.isEmpty)
+            let said = await collect(notices, turns: 10) { _ in false }
+            #expect(said.count == 1 && said.allSatisfy(\.isSpokenOnly), "\(command)")
         }
     }
 
@@ -723,7 +724,9 @@ struct SeveralSongsEditingTests {
         await app.editor.idle()
         #expect(app.writes == ["DELETE", "DELETE"])
         app.editor.hub.send("fin")
-        #expect(await collect(notices) { $0.message == "fin" }.count == 2, "se dice una vez, no una por copia")
+        guard case .playlist(let id, _) = own else { return }
+        let name = try #require(try app.store.library.playlist(id: id)?.name)
+        #expect(await collect(notices) { $0.message == "fin" }.map(\.message) == [Strings.text("edit.repeated"), LibraryNotice.playlistChanged(name, added: false).message, "fin"], "cada cosa se dice una vez, no una por copia")
     }
 
     // MARK: Lo que se sabe de varias

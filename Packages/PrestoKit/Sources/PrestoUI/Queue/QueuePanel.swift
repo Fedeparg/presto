@@ -155,7 +155,10 @@ private struct QueueList: View {
             }
             .onDeleteCommand {
                 guard let entry = selection.entry else { return }
+                let count = player.queue.upcoming.count
                 withAnimation(PlayerMotion.control) { selection.entry = player.removeEntryAndSelectNext(entry) }
+                // Lo que ya ha sonado no se quita.
+                if player.queue.upcoming.count < count { QueueSpeech.removed() }
             }
             .onScrollGeometryChange(for: Position.self) { [rowHeight] in
                 Position(
@@ -303,7 +306,10 @@ private struct QueueHeader: View {
 
     @ViewBuilder private var clear: some View {
         if player.actions.clearUpcoming != nil {
-            Button { withAnimation(PlayerMotion.control) { player.clearUpcoming() } } label: { Text(verbatim: L10n.clearQueue.text).prestoFont(.body) }
+            Button {
+                withAnimation(PlayerMotion.control) { player.clearUpcoming() }
+                QueueSpeech.cleared()
+            } label: { Text(verbatim: L10n.clearQueue.text).prestoFont(.body) }
                 .buttonStyle(.link)
                 .disabled(player.queue.upcoming.isEmpty)
         }

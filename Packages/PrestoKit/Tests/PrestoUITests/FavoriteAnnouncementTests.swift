@@ -35,6 +35,30 @@ extension AnnouncementTests {
         #expect(texts == [L10n.addedToFavorites.text, L10n.removedFromFavorites.text, "No se ha podido", "No se ha podido"])
     }
 
+    /// La cola se cambia con el cursor quieto: sin decirlo, no se sabe si ha servido de algo.
+    @Test func loQueSeHaceConLaColaSeDice() async throws {
+        let entries = (1...3).map { QueueEntry(id: "\($0)", title: "Canción \($0)", artist: "Ana") }
+        let player = PlayerBarModel()
+        player.actions = PlayerBarActions(playEntry: { _ in }, removeEntry: { _ in }, moveEntry: { _, _ in }, clearUpcoming: {})
+        player.queue = PlaybackQueue(upcoming: entries)
+        // Las filas, sueltas: dentro de la lista del sistema no existen hasta que alguien las lee.
+        func row(_ index: Int) -> Mounted { Mounted(QueueRow(entry: entries[index], isPast: false, player: player, selection: QueueSelection()), size: CGSize(width: 300, height: 60), isAccessible: true) }
+        let panel = Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 300, height: 500), isAccessible: true)
+        let first = row(0), third = row(2)
+        defer { for mounted in [panel, first, third] { mounted.close() } }
+        for mounted in [panel, first, third] { await mounted.settle(20) }
+        let texts = await listening {
+            #expect(first.elements.first { $0.label.contains("Canción 1") }?.perform(L10n.moveDown.text) == true)
+            await panel.settle(20)
+            #expect(third.elements.first { $0.label.contains("Canción 3") }?.perform(L10n.removeFromQueue.text) == true)
+            await panel.settle(20)
+            panel.element(L10n.clearQueue.text)?.press()
+            await panel.settle(20)
+        }
+        #expect(texts == [L10n.queuePosition.text("2", "3"), L10n.removedFromQueue.text, L10n.queueCleared.text])
+        #expect(player.queue.upcoming.isEmpty)
+    }
+
     /// Lo que no pase por `Announcer` no lo oye ninguna prueba.
     @Test func todoSeAnunciaPorElMismoSitio() throws {
         let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/PrestoUI")

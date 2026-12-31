@@ -113,5 +113,20 @@ public struct LibraryNotice: Identifiable, Hashable, Sendable {
     /// Se ha puesto la emisora de una canción o de un artista.
     public static func stationPlaying(_ name: String) -> LibraryNotice { spoken(L10n.stationPlaying.text(name)) }
 
+    /// Apple ha aceptado añadir algo a la biblioteca, o quitarlo.
+    public static func libraryChanged(added: Bool) -> LibraryNotice { spoken((added ? L10n.addedToLibrary : .removedFromLibrary).text) }
+
+    /// Lo mismo con las canciones de una playlist.
+    public static func playlistChanged(_ name: String, added: Bool) -> LibraryNotice { spoken((added ? L10n.addedToPlaylist : .removedFromPlaylist).text(name)) }
+
+    public static func playlistCreated(_ name: String) -> LibraryNotice { spoken(L10n.playlistCreated.text(name)) }
+    public static func playlistRenamed(_ name: String) -> LibraryNotice { spoken(L10n.playlistRenamed.text(name)) }
+
+    /// Se han puesto canciones en la cola: detrás de la que suena o al final.
+    public static func queued(_ count: Int, next: Bool) -> LibraryNotice {
+        guard count != 1 else { return spoken((next ? L10n.queuedNext : .queuedLast).text) }
+        return spoken((next ? L10n.queuedSeveralNext : .queuedSeveralLast).text(count.formatted(.number.locale(L10n.locale))))
+    }
+
     static func spoken(_ message: String) -> LibraryNotice { LibraryNotice(message: message, isSpokenOnly: true) }
 }

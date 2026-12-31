@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Una orden del menú de una canción, un álbum o una playlist.
@@ -261,10 +260,7 @@ struct LibraryMenuItems: View {
             } label: { label }
         case .share(let address):
             Menu {
-                Button(L10n.copyLink.text, systemImage: "link") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(address.absoluteString, forType: .string)
-                }
+                Button(L10n.copyLink.text, systemImage: "link") { root.info.copy(address) }
                 ShareLink(item: address) { Label(L10n.shareWith.text, systemImage: command.symbol) }
             } label: { label }
         case .removeFromLibrary:

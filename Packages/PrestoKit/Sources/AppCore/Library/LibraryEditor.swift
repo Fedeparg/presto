@@ -238,7 +238,7 @@ final class LibraryEditor {
     func add(_ song: LibrarySongRecord) {
         guard isEnabled, let catalogID = song.catalogID else { return }
         guard (try? store.membership(ofSong: .init(id: song.id, catalogID: catalogID))) == nil else { return }
-        enqueue([.addSong(song)], subject: "song:\(catalogID)", creates: true, changes: [.songs], failure: "edit.add") { editor in
+        enqueue([.addSong(song)], subject: "song:\(catalogID)", creates: true, changes: [.songs], failure: "edit.add", spoken: .libraryChanged(added: true)) { editor in
             guard let id = try await editor.addToLibrary(.songs, catalogID: catalogID) else { return nil }
             var real = song
             real.id = id
@@ -250,7 +250,7 @@ final class LibraryEditor {
     func add(_ album: LibraryAlbumRecord, songs: [LibrarySongRecord]) {
         guard isEnabled, let catalogID = album.catalogID else { return }
         guard (try? store.membership(ofAlbum: .init(id: album.id, catalogID: catalogID))) == nil else { return }
-        enqueue([.addAlbum(album, songs: songs)], subject: "album:\(catalogID)", creates: true, changes: [.albums, .songs], failure: "edit.add") { editor in
+        enqueue([.addAlbum(album, songs: songs)], subject: "album:\(catalogID)", creates: true, changes: [.albums, .songs], failure: "edit.add", spoken: .libraryChanged(added: true)) { editor in
             guard let id = try await editor.addToLibrary(.albums, catalogID: catalogID) else { return nil }
             var real = album
             real.id = id
@@ -263,7 +263,7 @@ final class LibraryEditor {
     func add(_ playlist: LibraryPlaylistRecord) {
         guard isEnabled, let catalogID = playlist.catalogID else { return }
         guard (try? store.membership(ofPlaylist: .init(id: playlist.id, catalogID: catalogID))) == nil else { return }
-        enqueue([.addPlaylist(playlist, isNew: false)], subject: "playlist:\(catalogID)", creates: true, changes: [.playlists], failure: "edit.add") { editor in
+        enqueue([.addPlaylist(playlist, isNew: false)], subject: "playlist:\(catalogID)", creates: true, changes: [.playlists], failure: "edit.add", spoken: .libraryChanged(added: true)) { editor in
             guard let id = try await editor.addToLibrary(.playlists, catalogID: catalogID) else { return nil }
             var real = playlist
             real.id = id
@@ -291,7 +291,7 @@ final class LibraryEditor {
     /// - Parameter prefix: por dónde empiezan los identificadores de biblioteca de este tipo.
     private func remove(_ type: LibraryItemType, _ member: LibraryMembership, prefix: String, subject: String, change: LibraryLocalChange, changes: Set<LibraryChange>) {
         let key = member.catalogID ?? member.id
-        enqueue([change], subject: "\(subject):\(key)", changes: changes, failure: "edit.remove") { editor in
+        enqueue([change], subject: "\(subject):\(key)", changes: changes, failure: "edit.remove", spoken: .libraryChanged(added: false)) { editor in
             let id = try await editor.libraryID(type, id: member.id, catalogID: member.catalogID, prefix: prefix)
             try await editor.write(.removeFromLibrary(type, id: id))
             editor.forgetAdded(type, key)
@@ -379,7 +379,7 @@ final class LibraryEditor {
         )
         var changes: [LibraryLocalChange] = [.addPlaylist(record, isNew: true)]
         if !tracks.isEmpty { changes.append(.addTracks(playlist: id, Self.additions(tracks) { _ in 0 })) }
-        enqueue(changes, subject: "playlist:\(id)", creates: true, changes: [.playlists, .playlist(id: id)], failure: "edit.createPlaylist") { editor in
+        enqueue(changes, subject: "playlist:\(id)", creates: true, changes: [.playlists, .playlist(id: id)], failure: "edit.createPlaylist", spoken: .playlistCreated(name)) { editor in
             let request = APIWriteRequest.createPlaylist(name: name, tracks: tracks.map(\.reference))
             let data = try await editor.write(request)
             guard let real = (try? request.decode(data))?.data.first?.id else {
@@ -400,7 +400,7 @@ final class LibraryEditor {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let id = store.canonicalPlaylistID(id)
         guard isEnabled, !name.isEmpty, let playlist = try? store.playlist(id: id), playlist.canEdit, playlist.name != name else { return }
-        enqueue([.renamePlaylist(id: id, name: name)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.rename") { editor in
+        enqueue([.renamePlaylist(id: id, name: name)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.rename", spoken: .playlistRenamed(name)) { editor in
             try await editor.write(.renamePlaylist(id: try editor.existingPlaylist(id), name: name))
             return nil
         }
@@ -408,9 +408,9 @@ final class LibraryEditor {
 
     func addTracks(_ tracks: [Track], toPlaylist id: String) {
         let id = store.canonicalPlaylistID(id)
-        guard isEnabled, !tracks.isEmpty, (try? store.playlist(id: id))?.canEdit == true else { return }
+        guard isEnabled, !tracks.isEmpty, let playlist = try? store.playlist(id: id), playlist.canEdit else { return }
         let additions = Self.additions(tracks) { (try? store.copies(of: .init(id: $0.id, catalogID: $0.catalogID), inPlaylist: id)) ?? 0 }
-        enqueue([.addTracks(playlist: id, additions)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.addTracks") { editor in
+        enqueue([.addTracks(playlist: id, additions)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.addTracks", spoken: .playlistChanged(playlist.name, added: true)) { editor in
             let real = try editor.existingPlaylist(id)
             try await editor.write(.addTracks(toPlaylist: real, tracks.map(\.reference)))
             // Trae las pistas tal como las ha guardado Apple, con sus identificadores.
@@ -432,11 +432,11 @@ final class LibraryEditor {
     /// Quita una canción. Si está repetida no se quita ninguna: la petición se las llevaría todas.
     func removeTrack(_ track: Track, fromPlaylist id: String) {
         let id = store.canonicalPlaylistID(id)
-        guard isEnabled, (try? store.playlist(id: id))?.canEdit == true else { return }
+        guard isEnabled, let playlist = try? store.playlist(id: id), playlist.canEdit else { return }
         let item = LibraryItemKey(id: track.song.id, catalogID: track.song.catalogID)
         guard let copies = try? store.copies(of: item, inPlaylist: id), copies > 0 else { return }
         guard copies == 1 else { return notify(Strings.text("edit.repeated")) }
-        enqueue([.removeTrack(playlist: id, item)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.removeTrack") { editor in
+        enqueue([.removeTrack(playlist: id, item)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.removeTrack", spoken: .playlistChanged(playlist.name, added: false)) { editor in
             try await editor.write(.removeTrack(fromPlaylist: try editor.existingPlaylist(id), track.reference))
             return nil
         }
