@@ -121,7 +121,7 @@ private struct LibraryAlbumHeader: View {
                 // Lo mismo que el título: un solo elemento basta, para VoiceOver y para el tabulador.
                 .focusable(false)
                 .accessibilityHidden(true)
-                .modifier(CardPlayButton(card: album.card, artworkSize: CGSize(width: cover, height: cover)))
+                .modifier(CardButtons(card: album.card, artworkSize: CGSize(width: cover, height: cover)))
                 .modifier(LibraryCardMenu(card: album.card))
             HStack(spacing: 12) {
                 CardLink(card: album.card) { text }

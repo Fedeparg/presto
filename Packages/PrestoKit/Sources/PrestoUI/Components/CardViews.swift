@@ -43,7 +43,7 @@ struct MediaCardView: View {
             }
             .contentShape(Rectangle())
         }
-        .modifier(CardPlayButton(card: card, artworkSize: artworkSize))
+        .modifier(CardButtons(card: card, artworkSize: artworkSize))
         .modifier(LibraryCardMenu(card: card))
         .modifier(CardHelp(card: card))
     }
@@ -100,7 +100,7 @@ struct LargeCardView: View {
                 .contentShape(Rectangle())
         }
         // Arriba: abajo está el texto.
-        .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: size.width, height: CardPlayButton.side + 2 * CardPlayButton.margin)))
+        .modifier(CardButtons(card: card, artworkSize: CGSize(width: size.width, height: CardButtonMetrics.side + 2 * CardButtonMetrics.margin)))
         .modifier(LibraryCardMenu(card: card))
         .modifier(CardHelp(card: card))
     }
@@ -235,6 +235,10 @@ struct TileCardView: View {
                 .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .contentShape(Rectangle())
         }
+        .modifier(CardButtons(card: card) {
+            // Arriba: abajo está el nombre.
+            CardButtonRow(card: card).frame(width: size.width, height: size.height, alignment: .top)
+        })
         .modifier(LibraryCardMenu(card: card))
         .modifier(CardHelp(card: card))
     }
@@ -280,7 +284,15 @@ struct CompactCardView: View {
             .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
-        .modifier(CardPlayButton(card: card, center: CGPoint(x: Self.inset + Self.artworkSide / 2, y: size.height / 2)))
+        .modifier(CardButtons(card: card) {
+            // Es baja: el de reproducir tapa la imagen, y «…» va al final, donde acaba el texto.
+            HStack {
+                CardPlayButton(card: card).padding(.leading, Self.inset + (Self.artworkSide - CardButtonMetrics.side) / 2)
+                Spacer(minLength: 0)
+                CardMoreButton(card: card).padding(.trailing, Self.inset)
+            }
+            .frame(width: size.width, height: size.height)
+        })
         .modifier(LibraryCardMenu(card: card))
         .modifier(CardHelp(card: card))
     }
@@ -319,55 +331,5 @@ struct CardLink<Label: View>: View {
 private struct CardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.brightness(configuration.isPressed ? -0.12 : 0)
-    }
-}
-
-/// Botón de reproducir sobre la carátula, con el ratón encima o con el foco del teclado en la tarjeta: el
-/// tabulador pasa de la tarjeta al botón. VoiceOver lo tiene como una acción de la tarjeta. Va por fuera del
-/// enlace de la tarjeta para que pulsarlo no la abra.
-struct CardPlayButton: ViewModifier {
-    let card: MediaCard
-    /// Dónde va el centro del botón, desde la esquina de arriba a la izquierda de la tarjeta.
-    let center: CGPoint
-
-    static let side: CGFloat = 32
-    static let margin: CGFloat = 10
-
-    init(card: MediaCard, center: CGPoint) { (self.card, self.center) = (card, center) }
-
-    /// - Parameter artworkSize: zona de la tarjeta, desde arriba, en cuya esquina inferior izquierda va el botón.
-    init(card: MediaCard, artworkSize: CGSize) {
-        self.init(card: card, center: CGPoint(x: Self.margin + Self.side / 2, y: artworkSize.height - Self.margin - Self.side / 2))
-    }
-
-    @Environment(RootModel.self) private var root
-    @State private var isHovering = false
-    @FocusState private var isFocused: Bool
-
-    func body(content: Content) -> some View {
-        if card.isPlayable {
-            content
-                .overlay(alignment: .topLeading) {
-                    if isHovering || isFocused || UIAutomation.simulatesHover {
-                        Button { root.source.play(card) } label: {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.white)
-                                .frame(width: Self.side, height: Self.side)
-                                .background(.black.opacity(0.55), in: .circle)
-                                .contentShape(.circle)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHidden(true)
-                        .padding(.leading, center.x - Self.side / 2)
-                        .padding(.top, center.y - Self.side / 2)
-                    }
-                }
-                .focused($isFocused)
-                .onHover { isHovering = $0 }
-                .accessibilityAction(named: Text(verbatim: L10n.play.text)) { root.source.play(card) }
-        } else {
-            content
-        }
     }
 }
