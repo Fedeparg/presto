@@ -377,6 +377,48 @@ struct LibraryEditorTests {
         #expect(await collect(notices, turns: 10) { _ in false }.isEmpty)
     }
 
+    /// Lo mismo con órdenes detrás: no se pueden mandar, porque no se sabe a qué playlist, y se dice.
+    @Test func siAppleNoDiceQuéPlaylistHaCreadoLoQueVeníaDetrásNoSeEnvía() async throws {
+        let fixture = try await Fixture()
+        let notices = fixture.editor.notices()
+        let before = try fixture.playlistIDs()
+        fixture.writes.hold()
+        fixture.editor.createPlaylist(name: "Nueva")
+        let local = try #require(try fixture.playlistIDs().first { $0.hasPrefix("local.") })
+        fixture.editor.renamePlaylist(id: local, to: "Otra")
+        fixture.editor.addTracks([track("500")], toPlaylist: local)
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent.count == 1 && fixture.writes.sent.first?.hasPrefix("POST /v1/me/library/playlists ") == true)
+        #expect(try fixture.playlistIDs() == before && fixture.library.pendingEditCount == 0)
+        #expect(await collect(notices, turns: 10) { _ in false }.map(\.message) == [Strings.text("edit.notYet")])
+    }
+
+    /// Una playlist recién creada no tiene aún identificador con el que marcarla: no se manda el provisional.
+    @Test(arguments: [true, false])
+    func laFavoritaDeUnaPlaylistSinConfirmarEsperaASuIdentificador(isAnswered: Bool) async throws {
+        let fixture = try await Fixture()
+        let notices = fixture.editor.notices()
+        if isAnswered { fixture.writes.reply("POST /v1/me/library/playlists", #"{"data":[{"id":"p.real","type":"library-playlists"}]}"#) }
+        fixture.writes.hold()
+        fixture.editor.createPlaylist(name: "Nueva")
+        let local = try #require(try fixture.playlistIDs().first { $0.hasPrefix("local.") })
+        fixture.editor.setFavorite(.playlist, .init(id: local), true)
+        #expect(try fixture.library.isFavorite(.playlist, .init(id: local)))
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(!fixture.writes.sent.contains { $0.contains("local.") })
+        #expect(fixture.library.pendingEditCount == 0)
+        if isAnswered {
+            #expect(fixture.writes.sent.last == "POST /v1/me/favorites?ids[library-playlists]=p.real")
+            #expect(try fixture.library.isFavorite(.playlist, .init(id: "p.real")))
+        } else {
+            #expect(fixture.writes.sent.count == 1)
+            #expect(try !fixture.library.isFavorite(.playlist, .init(id: local)))
+            #expect(await collect(notices, turns: 10) { _ in false }.count == 1)
+        }
+    }
+
     @Test func loQueQuitaElUsuarioNoProvocaReleerLaBiblioteca() async throws {
         let fixture = try await Fixture(.small(songs: 250))
         // La comprobación de cuenta que se hace antes de escribir es una petición aparte.

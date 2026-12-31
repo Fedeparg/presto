@@ -244,6 +244,34 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         await #expect { try await fixture.sync.refreshPlaylist(id: "p.no") } throws: { if case MusicAPIError.http(status: 404, _) = $0 { true } else { false } }
     }
 
+    /// Apple dice que hay más playlists de las que manda: las que faltan pueden ser las que no han llegado.
+    @Test func unaListaDePlaylistsCortadaNoBorraNinguna() async throws {
+        let fixture = try await synced(.small())
+        fixture.server.change {
+            $0.playlists.removeAll { $0.id == "p.2" }
+            $0.playlistTotalError = 1
+        }
+        try await fixture.sync.sync()
+        #expect(try Set(["p.1", "p.2", "p.3"]).isSubset(of: fixture.library.playlistTree().map(\.id)))
+        #expect(try fixture.library.tracks(ofPlaylist: "p.2").count == 230)
+        // Entera, sí.
+        fixture.server.change { $0.playlistTotalError = 0 }
+        #expect(try await update(fixture).changes.contains(.playlists))
+        #expect(try fixture.library.playlist(id: "p.2") == nil)
+    }
+
+    /// Sin el total no se sabe cuántas páginas pedir: se siguen de una en una.
+    @Test func unaPlaylistLargaSinTotalSeLeeEntera() async throws {
+        var content = FakeAppleMusic.Content.small()
+        content.omitsTrackTotals = true
+        let fixture = try await synced(content)
+        #expect(try fixture.library.tracks(ofPlaylist: "p.2").count == 230)
+        try fixture.checkMatchesServer()
+        fixture.server.change { $0.edit(playlist: "p.2", modified: "2") { $0.tracks = Array($0.tracks.prefix(150)) } }
+        _ = try await update(fixture)
+        #expect(try fixture.library.tracks(ofPlaylist: "p.2").count == 150)
+    }
+
     /// La lista resumida no las trae, y eso no quiere decir que no estén; la cabecera entera, sí.
     @Test func descripcionYCaratulaBorradasEnOtroDispositivo() async throws {
         let fixture = try await synced(.small())

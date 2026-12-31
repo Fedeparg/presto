@@ -51,6 +51,10 @@ package final class FakeAppleMusic: LibraryTransport {
         package var folders: [String: [Node]] = [:]
         /// Se suma al total de canciones que dice el servidor.
         package var songTotalError = 0
+        /// Lo mismo con el de playlists: la lista llega cortada.
+        package var playlistTotalError = 0
+        /// Las pistas de una playlist llegan sin decir cuántas son: solo dónde están las siguientes.
+        package var omitsTrackTotals = false
         /// Emisora personal, distinta en cada cuenta. `nil`: la cuenta no tiene.
         package var stationID: String?
 
@@ -120,6 +124,7 @@ package final class FakeAppleMusic: LibraryTransport {
         func page(_ items: [some Any], total: Int? = nil, _ json: (Int) -> [String: Any]) throws -> Data {
             let range = min(offset, items.count)..<min(offset + limit, items.count)
             var page: [String: Any] = ["data": range.map(json), "meta": ["total": total ?? items.count]]
+            if content.omitsTrackTotals, path.hasSuffix("/tracks") { page["meta"] = nil }
             if range.upperBound < items.count { page["next"] = "\(path)?offset=\(range.upperBound)" }
             return try JSONSerialization.data(withJSONObject: page)
         }
@@ -144,13 +149,14 @@ package final class FakeAppleMusic: LibraryTransport {
             return try page(content.artists) { Self.json(content.artists[$0], includeCatalog: include.contains("catalog")) }
         case ("playlists", 1):
             let isLight = parameter("fields[library-playlists]") != nil
-            return try page(content.playlists) { Self.json(content.playlists[$0], isLight: isLight) }
+            return try page(content.playlists, total: content.playlists.count + content.playlistTotalError) { Self.json(content.playlists[$0], isLight: isLight) }
         case ("playlists", 2):
             guard let playlist = content.playlists.first(where: { $0.id == parts[1] }) else { throw MusicAPIError.http(status: 404, detail: nil) }
             var json = Self.json(playlist, isLight: false)
             if include.contains("tracks") {
                 var tracks: [String: Any] = ["data": playlist.tracks.prefix(100).map { Self.json($0, include: []) }, "meta": ["total": playlist.tracks.count]]
                 if playlist.tracks.count > 100 { tracks["next"] = "\(path)/tracks?offset=100" }
+                if content.omitsTrackTotals { tracks["meta"] = nil }
                 var relationships: [String: Any] = ["tracks": tracks]
                 if include.contains("catalog") {
                     let attributes = ["name": playlist.name].merging(playlist.hasDetails ? ["curatorName": "Quien la firma"] : [:]) { $1 }
