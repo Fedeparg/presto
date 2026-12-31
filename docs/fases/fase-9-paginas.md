@@ -44,6 +44,27 @@ Arreglos de la revisión del 30 de diciembre de 2026 antes de la 0.1. Rama `trab
 **Por qué no se enseña la calidad.** Presto reproduce AAC a unos 256 kbps, como la web, y el sonido sin pérdida está fuera del
 plan (`PLAN.md`, «Fuera por limitación de Apple»). Apple dice que un álbum es «Lossless», pero no es lo que se oye aquí.
 
+## Arreglos tras la segunda revisión
+
+Una revisión independiente encontró siete cosas, y las siete eran ciertas.
+
+| | Qué pasaba | Ahora | Commit |
+| --- | --- | --- | --- |
+| 1 | Una lista ordenada o filtrada que no había llegado entera dejaba la cola a medias, sin decirlo | Una fila suena en el acto y lo que falta entra en su sitio. «Reproducir» en una lista ordenada y «Aleatorio» esperan a tenerla entera. Si no llega, se dice | `745b963` |
+| 2 | Con un orden recordado, Canciones enseñaba primero las cien primeras, mal ordenadas, y el esqueleto en cada visita | Se espera a tenerla entera, y al volver sale ya ordenada | `284b9c7` |
+| 3 | En oscuro, con una carátula clara, la cápsula y la barra de herramientas salían blancas sobre un color claro | Van en claro sobre esa página, y los avisos también | `1708c8f` |
+| 4 | La estrella y las barritas no se veían sobre algunos colores | Si no llegan a 3:1, van del color del texto | `cf91dad` |
+| 5 | En una página que no se ordena, las cabeceras eran botones para VoiceOver, y ordenaban | Son solo títulos | `b849411` |
+| 6 | Intro en el campo antes de acabar de buscar elegía la primera de la lista anterior | Espera a lo buscado | `7e6c711` |
+| 7 | El color del texto sobre la carátula y la llamada que pone al día la barra no tenían prueba | La tienen | `93c7edd` |
+
+La 3 estaba a la vista en las capturas de la primera entrega, y no se vio.
+
+- **La primera sincronización.** Con un orden recordado, Canciones enseña el esqueleto hasta que llega entera, en vez de las cien
+  primeras. Si falla, enseña lo que haya.
+- **Memoria.** `ListShelf` guarda una lista ya ordenada por sección con orden recordado (tres como mucho). Se vacía al olvidar las
+  páginas.
+
 ## Ordenar y buscar
 
 - **Quién manda.** `PageModel` guarda dos cosas: `state`, lo que ha llegado, y `shown`, lo que se pinta. Reproducir, elegir,
@@ -53,7 +74,7 @@ plan (`PLAN.md`, «Fuera por limitación de Apple»). Apple dice que un álbum e
 - **Cómo compara.** Igual que la base de datos: sin artículos, tildes ni signos, con los números por su valor y la ñ detrás de la n.
 - **Dónde se hace.** Hasta 300 elementos, en el acto. Más, fuera del hilo principal, y mientras tanto se ve la lista anterior.
 - **Escape** suelta lo elegido y, si no hay nada, lo buscado. Con el cursor en el campo, es del campo.
-- **Intro en el campo** pasa a la lista con la primera elegida.
+- **Intro en el campo** pasa a la lista con la primera elegida, cuando ha acabado de buscar.
 
 ## Accesibilidad
 
@@ -74,6 +95,8 @@ Lo propio, y por qué:
 - **Las cabeceras ordenables.** Las del sistema solo existen en `Table`, y las listas de Presto no lo son
   ([fase-8-paginas.md](fase-8-paginas.md)).
 - **Los colores de selección se piden a AppKit** porque SwiftUI solo los da dentro de `List`.
+- **El modo de la barra de título se cambia con AppKit** (`TitlebarAppearance`). `toolbarColorScheme` solo llega a los iconos: el
+  cristal y el campo de buscar seguían en oscuro.
 - **La barra cambia después que la página** (`RootModel.updateToolbar`). El sistema tarda unos 20 ms en poner o quitar cada
   elemento, y hecho a la vez doblaba lo que tarda Álbumes en verse.
 
@@ -150,8 +173,29 @@ La pasada entera se ha hecho dos veces, las dos con otros trabajos en marcha:
 Parte nueva del autotest: `PRESTO_SELFTEST_ONLY=lists`. Capturas de una lista ordenada, filtrada o elegida: `PRESTO_PAGE_SORT`,
 `PRESTO_PAGE_FIND`, `PRESTO_PAGE_SELECT` y `PRESTO_ACTIVE`, con `PRESTO_SNAPSHOT`. Nada de eso va en la app publicada.
 
+### Tras la segunda revisión
+
+`swift test`: 1.948 pruebas, todas bien. Con `PRESTO_PUBLICA` compila; las pruebas no se han repetido así.
+
+Se han estropeado, uno a uno, 15 de los cambios, al menos uno de cada punto, y cada uno lo ha notado su prueba.
+`conUnOrdenRecordadoNoSeVenLasCienPrimeras` no nota el suyo si la lista entera llega antes de acabar de ordenar las cien; sí lo
+hace siempre `conUnOrdenRecordadoSeEsperaATenerlaEntera`.
+
+Autotest en Release, cada parte a solas y con otros trabajos en marcha: `lists` (27), `pages` (79), `selection` (30), `search` (30),
+`menubar` (21) y `text` (36), todo bien. Dos partes fallan a ratos:
+
+- **`lyrics`:** dos pasadas limpias de cinco. Tres comprobaciones de una pasada no se han repetido. Las otras dos veces fueron cinco
+  fallos con un solo origen: el clic simulado en el botón de ampliar la letra no hacía nada. **Ya pasaba antes:** repitiendo solo ese
+  clic, falla 37 veces de 120 en `556b929` y 32 de 120 aquí. No se sabe por qué.
+- **`player`:** una pasada limpia (111) de tres. En las otras, un fallo cada vez y distinto: «segundo plano: las barras frenan hasta su
+  reposo», ya conocido, y «al volver a abrirla empieza por lo siguiente», que no se ha comparado con la base.
+
 ## Sin comprobar
 
+- **La tinta de la cápsula, con una prueba.** El cristal la recolorea al componerse y no sale en ningún mapa de bits. Las pruebas
+  miran que la ventana le ponga el modo de la página y cuál es; que se lee se ha visto en capturas.
+- **La barra y la cápsula en claro con la ventana activa.** Las capturas son con la ventana en segundo plano, donde el sistema
+  apaga los iconos de la barra.
 - **Con la cuenta real:** nada. En particular, que los colores, los números de disco y la dirección de un artista lleguen como se
   supone.
 - **Con VoiceOver encendido:** se ha leído el árbol de accesibilidad y lo que se le manda decir, no se ha oído.
@@ -167,6 +211,10 @@ Parte nueva del autotest: `PRESTO_SELFTEST_ONLY=lists`. Capturas de una lista or
 5. **Los artistas** ofrecen «Compartir» también en su tarjeta.
 6. **Con un panel abierto,** el campo de buscar queda en la esquina, sobre el borde entre la página y el panel. Es donde lo pone el
    sistema. Se probó a separarlo con un hueco en la barra del panel y no se movió.
+
+7. **La barra y la cápsula se ponen en claro** en modo oscuro sobre una carátula clara. Con un panel abierto, que sigue oscuro, el
+   cristal claro cae a medias sobre él. La otra opción es oscurecer el color de la página en modo oscuro.
+8. **Lo encendido en la cápsula** lleva un fondo gris, en vez del color de énfasis, sobre las páginas con color.
 
 ## Cómo deshacerlo
 
