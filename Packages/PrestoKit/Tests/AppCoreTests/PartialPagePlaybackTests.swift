@@ -90,6 +90,34 @@ struct PartialPagePlaybackTests {
         #expect(titles == saved)
     }
 
+    @Test("Con el aleatorio de la barra puesto, lo que llega después se mezcla con lo pendiente", arguments: Order.allCases, [true, false])
+    func shuffleIsOn(order: Order, before: Bool) async throws {
+        // El aleatorio se conserva de lo que sonaba antes, o se pone mientras llega el resto.
+        if before {
+            source.play(TrackRow(id: "77", title: "Suelta", artist: "Ana"), in: .home)
+            bar.actions.toggleShuffle?()
+        }
+        switch order {
+        case .card: source.play(MediaCard(id: "p.2", title: "Larga", route: Self.long))
+        case .header: source.playAll(in: Self.long, shuffled: false)
+        case .row:
+            guard case .detail(_, let rows, _) = source.cachedState(for: Self.long)?.content else { Issue.record("Falta la playlist"); return }
+            source.play(rows[0], in: Self.long)
+        }
+        #expect(queued == 100, "suena en el acto")
+        if !before { bar.actions.toggleShuffle?() }
+        #expect(bar.nowPlaying?.isShuffled == true)
+        await wait("llegan las demás") { queued == 230 }
+
+        let saved = try store.library.tracks(ofPlaylist: "p.2").map(\.song.title)
+        #expect(titles.first == saved.first && titles.sorted() == saved.sorted())
+        // De las 130 que llegan después, entre las 100 primeras de la cola tocan unas 56.
+        let late = Set(saved.dropFirst(100))
+        #expect((20...90).contains(titles.prefix(100).count { late.contains($0) }))
+        bar.actions.toggleShuffle?()
+        #expect(titles == saved, "al quitarlo vuelve el orden de la playlist")
+    }
+
     @Test("Una playlist larga del catálogo, sin abrir, también")
     func catalogCard() async {
         source.play(MediaCard(id: "pl.1", title: "Del catálogo", route: Self.catalog))

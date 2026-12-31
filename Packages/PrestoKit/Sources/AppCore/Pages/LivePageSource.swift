@@ -192,8 +192,8 @@ public final class LivePageSource: PageSource {
         return last
     }
 
-    /// Lo que se acaba de poner puede no haber llegado entero: suena ya, y lo que falta va al final de
-    /// la cola en cuanto llegue.
+    /// Lo que se acaba de poner puede no haber llegado entero: suena ya, y lo que falta entra en
+    /// la cola en cuanto llegue: al final o, con el aleatorio de la barra puesto, mezclado con lo pendiente.
     private func addRest(of route: Route, after shown: PageState?) {
         guard let player, let shown, shown.isPartial else { return }
         player.restTask = Task { [weak self] in

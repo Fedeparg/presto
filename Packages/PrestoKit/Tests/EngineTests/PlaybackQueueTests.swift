@@ -170,6 +170,38 @@ struct PlaybackQueueTests {
         #expect(q.text == "MNOP|Q|RST")
     }
 
+    @Test mutating func loQueFaltabaDeLaListaVaAlFinal() {
+        var q = queue("ABC")
+        q.appendRest(tracks("DE"), using: &rng)
+        #expect(q.text == "|A|BCDE")
+    }
+
+    @Test mutating func loQueFaltabaDeLaListaSeMezclaEnAleatorio() {
+        var q = queue("ABCDEFGHIJ")
+        q.setShuffled(true, using: &rng)
+        q.playNext(tracks("XY"))
+        let before = q.upcoming.ids
+        q.appendRest(tracks("KLMNOPQRST"), using: &rng)
+        #expect(q.upcoming.ids.hasPrefix("XY"), "lo puesto a continuación sigue delante")
+        #expect(String(q.upcoming.ids.dropFirst(2).sorted()) == "BCDEFGHIJKLMNOPQRST")
+        #expect(q.upcoming.ids.filter { before.contains($0) } == before, "lo que ya estaba no cambia de orden")
+        #expect(!q.upcoming.ids.contains("KLMNOPQRST") && q.upcoming.ids.dropFirst(2).prefix(9).contains { $0 >= "K" && $0 <= "T" })
+        q.setShuffled(false, using: &rng)
+        #expect(q.text == "|A|XYBCDEFGHIJKLMNOPQRST")
+    }
+
+    /// Cada orden tiene que ser igual de probable: con una pendiente y una nueva, mitad y mitad.
+    @Test mutating func laMezclaEsPareja() {
+        var firstIsNew = 0
+        for _ in 0..<1_000 {
+            var q = queue("AB")
+            q.setShuffled(true, using: &rng)
+            q.appendRest(tracks("C"), using: &rng)
+            if q.upcoming.ids == "CB" { firstIsNew += 1 }
+        }
+        #expect((400...600).contains(firstIsNew))
+    }
+
     @Test mutating func vaciarEnAleatorioNoResucita() {
         var q = queue("ABCD")
         q.setShuffled(true, using: &rng)

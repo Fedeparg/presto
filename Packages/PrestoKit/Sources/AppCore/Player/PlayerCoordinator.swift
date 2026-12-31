@@ -168,7 +168,7 @@ public final class PlayerCoordinator {
         let tracks = rest.compactMap { PlayableMapper.track($0, fallbackArtwork: page.artwork) }
         guard !tracks.isEmpty else { return }
         explicit.formUnion(rest.lazy.filter(\.isExplicit).map(\.id))
-        engine.append(tracks)
+        engine.appendRest(tracks)
         sync(with: engine, afterOrder: true)
     }
 
