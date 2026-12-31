@@ -52,25 +52,9 @@ struct PlayerBarView: View {
         .animation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion), value: root.isVolumeExpanded)
         .padding(.horizontal, 12)
         .frame(height: Self.height(textScale: textScale))
-        .modifier(CapsuleSurface())
+        .floatingGlass(.capsule)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.controlsMenu.text)
-    }
-}
-
-/// Fondo de la cápsula: cristal del sistema. Con «Reducir transparencia», opaco: el sistema solo
-/// promete adaptar los componentes estándar, y esta superficie es de la app.
-struct CapsuleSurface: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    func body(content: Content) -> some View {
-        if reduceTransparency {
-            content
-                .background(.background.secondary, in: .capsule)
-                .overlay { Capsule().strokeBorder(.separator, lineWidth: 1) }
-        } else {
-            content.floatingGlass(.capsule)
-        }
     }
 }
 

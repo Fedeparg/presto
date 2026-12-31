@@ -233,7 +233,7 @@ struct FullScreenGroup<Content: View>: View {
         HStack(spacing: 2) { content }
             .padding(.horizontal, margin)
             .frame(height: 36)
-            .modifier(CapsuleSurface())
+            .floatingGlass(.capsule)
     }
 }
 

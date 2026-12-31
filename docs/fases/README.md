@@ -52,6 +52,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 9. Cápsula, cola, minirreproductor y vídeo | `trabajo/fase-9-reproductor` | [fase-9-reproductor.md](fase-9-reproductor.md) |
 | 9. Integración de las cinco ramas de acabado | `trabajo/fase-9-integracion` | [fase-9-integracion-2.md](fase-9-integracion-2.md) |
 | 9. Integración final | `trabajo/fase-9-integracion-final` | [fase-9-integracion-final.md](fase-9-integracion-final.md) |
+| 9. El cristal sigue el ajuste del sistema | `trabajo/fase-9-cristal` | [fase-9-cristal.md](fase-9-cristal.md) |
 | 9. Documentación y guiones de la 0.1, sobre el código final | `trabajo/fase-9-publicacion` | [../ESTADO.md](../ESTADO.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
