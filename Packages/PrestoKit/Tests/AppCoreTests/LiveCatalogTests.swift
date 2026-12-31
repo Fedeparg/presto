@@ -48,7 +48,7 @@ struct LiveCatalogTests {
         routes += [header.highlights?.seeAll, artist.shelves.first { $0.id == ViewName.similarArtists }?.seeAll]
         routes += [album, playlist].map { $0.shelves.last { $0.seeAll != nil }?.seeAll }
         routes += ["songs", "albums"].map { id in results.shelves.first { $0.id == id }?.seeAll }
-        routes += [landing.cards.first?.route, landing.cards.first { $0.title == "Charts" }?.route]
+        routes += [landing.shelves.first?.items.first?.route, landing.shelves.flatMap(\.items).first { $0.title == "Charts" }?.route]
         for route in routes { _ = try await load(try #require(route)) }
     }
 }

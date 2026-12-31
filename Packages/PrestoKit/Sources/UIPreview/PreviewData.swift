@@ -54,6 +54,7 @@ enum PreviewData {
                 id: "pick-\(index)", title: ["Hecho para ti", "Energía", "Marta Quiroga y artistas similares", "Lo mejor de 2026"][index % 4],
                 subtitle: ["Los Faros, Hotel Norte, DJ Persiana, Óscar Lindes, Violeta & The Fuses y más", "No bajes el ritmo.", nil, "Las canciones del año."][index % 4],
                 artwork: artwork(index * 3 + 1), route: .playlist(id: PreviewMotion.mixPrefix + "\(index)", library: false),
+                badge: ["Mix personal", "Para tu estado de ánimo", "Emisora", nil][index % 4],
                 motion: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix + "\(index)")
             )
         }
@@ -112,9 +113,9 @@ enum PreviewData {
 
     /// Las categorías que se ven antes de escribir.
     static var searchLanding: PageContent {
-        .grid(title: PreviewText.search, genres.enumerated().map { index, genre in
-            MediaCard(id: "genre-\(index)", title: genre, artwork: artwork(index * 4 + 2), route: .shelf(id: "\(index)", title: genre))
-        })
+        .shelves(title: PreviewText.search, [Shelf(id: "categories", title: PreviewText.browseCategories, style: .tiles, items: (0..<22).map { index in
+            MediaCard(id: "genre-\(index)", title: genres[index % genres.count], artwork: artwork(index * 4 + 2), route: .shelf(id: "\(index)", title: genres[index % genres.count]))
+        })])
     }
 
     static func searchResults(_ term: String) -> PageContent {
@@ -124,11 +125,21 @@ enum PreviewData {
             return MediaCard(id: "catalog-\(row.id)", title: row.title, subtitle: row.artist, artwork: row.artwork, playable: .track(row))
         }
         return .shelves(title: term, [
-            Shelf(id: "topResults", title: "Mejores resultados", items: [artistCard(3), album(70), album(71)]),
+            Shelf(id: "topResults", title: "Mejores resultados", style: .compact, items: [
+                topResult(artistCard(3), PreviewText.artist), topResult(album(70), PreviewText.album),
+                topResult(MediaCard(id: "top-song", title: songs[0].title, subtitle: songs[0].subtitle, artwork: songs[0].artwork, isExplicit: true, playable: songs[0].playable), PreviewText.song),
+                topResult(album(71), PreviewText.album),
+            ]),
             Shelf(id: "songs", title: songsTitle, items: songs, seeAll: .shelf(id: "search-songs:\(term)", title: songsTitle)),
             shelf(71, title: PreviewText.albums),
             Shelf(id: "artists", title: PreviewText.artists, items: (10..<22).map(artistCard)),
         ])
+    }
+
+    private static func topResult(_ card: MediaCard, _ kind: String) -> MediaCard {
+        var card = card
+        card.subtitle = [kind, card.subtitle].compactMap(\.self).joined(separator: " · ")
+        return card
     }
 
     private static var songsTitle: String { PreviewText.songs }
@@ -260,5 +271,9 @@ enum PreviewText {
     static let pins = isSpanish ? "Fijados" : "Pins"
     static let musicVideos = isSpanish ? "Vídeos musicales" : "Music Videos"
     static let madeForYou = isSpanish ? "Hecho para ti" : "Made for You"
+    static let browseCategories = isSpanish ? "Explorar categorías" : "Browse Categories"
+    static let artist = isSpanish ? "Artista" : "Artist"
+    static let album = isSpanish ? "Álbum" : "Album"
+    static let song = isSpanish ? "Canción" : "Song"
     static let allPlaylists = isSpanish ? "Todas las playlists" : "All Playlists"
 }

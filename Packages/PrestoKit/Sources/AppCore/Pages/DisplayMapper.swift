@@ -89,18 +89,34 @@ enum DisplayMapper {
     /// Inicio: una fila por recomendación. Las que llegan vacías no se pintan.
     static func home(_ recommendations: [Recommendation], title: String) -> PageContent {
         let shelves = recommendations.compactMap { recommendation -> Shelf? in
-            let items = (recommendation.contents?.data ?? []).compactMap(card)
+            let isLarge = recommendation.displayKind == "MusicNotesHeroShelf"
+            let items = (recommendation.contents?.data ?? []).compactMap(isLarge ? largeCard : card)
             guard !items.isEmpty else { return nil }
             let shelfTitle = recommendation.title ?? ""
             return Shelf(
                 id: recommendation.id,
                 title: shelfTitle,
-                style: recommendation.displayKind == "MusicNotesHeroShelf" ? .largeCards : .cards,
+                style: isLarge ? .largeCards : .cards,
                 items: items,
                 seeAll: recommendation.hasSeeAll ? ShelfSource.recommendation(id: recommendation.id).route(title: shelfTitle) : nil
             )
         }
         return .shelves(title: title, shelves)
+    }
+
+    /// Tarjeta destacada de Inicio, con su antetítulo, como en Música.
+    ///
+    /// Apple no manda ese texto en lo que se le pide: se pone el que se sabe por lo que es. Un mix o una emisora
+    /// hechos para el usuario lo dicen, y las demás emisoras dicen que lo son. De lo demás (un álbum, una
+    /// playlist de Apple) no se sabe por qué está ahí, y no se inventa.
+    private static func largeCard(_ resource: Resource) -> MediaCard? {
+        guard var card = card(resource) else { return nil }
+        card.badge = switch resource {
+        case .playlist(let playlist) where playlist.playlistType == "personal-mix": Strings.text("page.madeForYou")
+        case .station(let station): Strings.text(station.isPersonal ? "page.madeForYou" : "kind.station")
+        default: nil
+        }
+        return card
     }
 
     static func grid(_ resources: [Resource], title: String) -> PageContent {

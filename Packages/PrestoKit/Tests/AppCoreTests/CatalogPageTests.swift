@@ -334,14 +334,20 @@ import Testing
 }
 
 @Suite struct SearchPageTests {
-    @Test func landingIsAGridOfCategories() throws {
+    @Test func landingIsOneGroupOfTilesWithItsHeading() throws {
         let recipe = try #require(Recipes.recipe(for: .search) as? SingleRecipe<SearchLanding>)
         let (output, keys) = try run(recipe) { _ in try fixture("search-landing") }
         #expect(keys.count == 1 && keys[0].hasPrefix("/v1/recommendations/es?"))
-        let cards = try #require(output?.cards)
+        // Apple manda una sección por categoría y solo la primera trae título.
+        let shelves = try #require(output?.shelves)
+        try #require(shelves.count == 1)
+        #expect(shelves[0].style == .tiles && shelves[0].title == "Browse Categories")
+        let cards = shelves[0].items
         try #require(cards.map(\.title) == ["DJ Mixes", "Dance", "Spatial Audio", "Spanish Pop", "Flamenco", "Charts", "Spanish Rock"])
         #expect(cards[5].route == .shelf(id: "charts:34", title: "Charts"))
         #expect(cards.allSatisfy { $0.artwork != nil && $0.route != nil })
+        // La imagen es cuadrada y la ficha apaisada: la recorta el servidor.
+        #expect(cards.allSatisfy { $0.artwork?.urlTemplate.contains("{w}x{h}sr") == true })
     }
 
     @Test func resultsKeepAppleOrderAndLinkToEachType() throws {
@@ -352,6 +358,7 @@ import Testing
         let shelves = try #require(output?.shelves)
         #expect(shelves.map(\.id) == ["topResults", "artists", "songs", "albums", "playlists", "music-videos"])
         try #require(shelves.map(\.title) == ["topResults", "artists", "songs", "albums", "playlists", "music-videos"].map { Strings.text("search." + $0) })
+        #expect(shelves[0].style == .compact && shelves[1...].allSatisfy { $0.style == .cards })
         #expect(shelves[0].seeAll == nil && shelves[1].seeAll == nil)
         #expect(shelves[2].seeAll == .shelf(id: "search-songs:rosalia", title: Strings.text("search.songs")))
         #expect(shelves[0].items.map(\.subtitle).first == Strings.text("kind.artist"))
