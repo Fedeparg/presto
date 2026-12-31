@@ -33,6 +33,11 @@ public final class VideoCoordinator {
     /// Lo último que se ha pedido es que suene. Un vídeo que se está cargando no se puede pausar todavía:
     /// si se pidió, se pausa en cuanto empieza.
     private var wantsPlayback = false
+    /// El motor ha dicho que está parado después de la última pausa. Si vuelve a sonar desde ahí es que lo han
+    /// reanudado desde fuera; antes, es un aviso que llega tarde o el vídeo que acaba de cargar.
+    private var isPauseConfirmed = false
+    /// El motor está parado, según lo último que ha dicho.
+    private var isEngineStopped = false
     /// Cada recuperación se intenta una vez por vídeo.
     private var triedEquivalent = false
     private var triedFreshTokens = false
@@ -72,6 +77,8 @@ public final class VideoCoordinator {
     private func start(_ item: VideoItem) {
         triedEquivalent = false
         triedFreshTokens = false
+        isPauseConfirmed = false
+        isEngineStopped = false
         catalogID = VideoResolver.knownCatalogID(of: item)
         wantsPlayback = true
         silenceMusic()
@@ -116,10 +123,20 @@ public final class VideoCoordinator {
     private func changed(_ status: VideoStatus) {
         // Lo que diga del vídeo anterior mientras se prepara el siguiente no cuenta.
         guard loading == nil else { return }
+        isEngineStopped = status.phase == .paused || status.phase == .ended
+        if isEngineStopped { isPauseConfirmed = true }
         switch status.phase {
         case .failed(let error): recover(from: error)
         case .loading, .playing:
-            if !wantsPlayback, status.phase == .playing { engine?.pause() }
+            if !wantsPlayback, status.phase == .playing {
+                if isPauseConfirmed {
+                    // La tecla de reproducir, o los auriculares: vale lo mismo que el botón de la ventana.
+                    wantsPlayback = true
+                    silenceMusic()
+                } else {
+                    engine?.pause()
+                }
+            }
             video.update(phase: !wantsPlayback ? .paused : status.phase == .playing ? .playing : .loading, position: status.position, duration: status.duration)
         case .paused: video.update(phase: .paused, position: status.position, duration: status.duration)
         case .ended:
@@ -169,6 +186,8 @@ public final class VideoCoordinator {
 
     private func pause() {
         wantsPlayback = false
+        // Si ya estaba parado, no habrá otro aviso de que se ha parado.
+        isPauseConfirmed = isEngineStopped
         engine?.pause()
     }
 
@@ -201,7 +220,8 @@ public final class VideoCoordinator {
     }
 
     private func addressInMusic() -> URL? {
-        if wantsPlayback { video.togglePlayPause() }
+        // Sin alternar: pausado desde fuera, arrancaría justo antes de que suene en la otra app.
+        video.pause()
         let storefront = resolver.access.context?.storefront
         let address = if let storefront, let catalogID { "music://music.apple.com/\(storefront)/music-video/\(catalogID)" } else { "music://" }
         return URL(string: address)
@@ -241,7 +261,7 @@ public final class VideoCoordinator {
             for await isPlaying in Observations({ bar.nowPlaying?.isPlaying == true }) {
                 guard !Task.isCancelled, let self else { return }
                 // El aviso puede llegar tarde: manda lo que esté pasando ahora.
-                if isPlaying, self.isMusicPlaying, self.wantsPlayback { self.video.togglePlayPause() }
+                if isPlaying, self.isMusicPlaying, self.wantsPlayback { self.video.pause() }
             }
         }
     }

@@ -319,6 +319,58 @@ struct VideoCoordinatorTests {
         #expect(model.phase == .paused && engine.log.last == "pause")
     }
 
+    @Test("Un vídeo pausado desde fuera no arranca al poner música ni al abrirlo en Música", arguments: [true, false])
+    func pausedFromOutside(opensInMusic: Bool) async throws {
+        let engine = try await open()
+        engine.say(.playing, at: 10)
+        // Tecla multimedia o auriculares: Presto no lo ha pedido.
+        engine.say(.paused, at: 11)
+        #expect(model.phase == .paused)
+        if opensInMusic {
+            #expect(model.actions.openInMusic() != nil)
+        } else {
+            player.play(song, in: nil, routeName: "test")
+            await wait("se le dice que pare") { engine.log.last == "pause" }
+            #expect(player.bar.nowPlaying?.isPlaying == true, "la música recién pedida sigue")
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(!engine.log.contains("play"))
+        #expect(model.phase == .paused)
+    }
+
+    @Test("Pausado con el botón, reanudarlo desde fuera vale y calla la música")
+    func resumedFromOutside() async throws {
+        let engine = try await open()
+        engine.say(.playing, at: 10)
+        model.togglePlayPause()
+        // Un aviso de antes de la pausa que llega tarde no la deshace.
+        engine.say(.playing, at: 10)
+        #expect(model.phase == .paused && engine.log.last == "pause")
+        engine.say(.paused, at: 10)
+        // Pausar otra vez algo que ya está parado no cambia nada.
+        model.pause()
+        player.play(song, in: nil, routeName: "test")
+        #expect(player.bar.nowPlaying?.isPlaying == true)
+        let pauses = engine.log.count { $0 == "pause" }
+        engine.say(.playing, at: 10)
+        #expect(model.phase == .playing)
+        #expect(engine.log.count { $0 == "pause" } == pauses, "no se vuelve a pausar")
+        #expect(player.bar.nowPlaying?.isPlaying == false)
+        // Y desde ahí el botón lo pausa.
+        model.togglePlayPause()
+        #expect(model.phase == .paused && engine.log.last == "pause")
+    }
+
+    @Test("Volver a verlo desde fuera cuando ya había acabado")
+    func replayedFromOutside() async throws {
+        let engine = try await open()
+        engine.say(.playing, at: 199)
+        engine.say(.ended, at: 200)
+        #expect(model.phase == .ended)
+        engine.say(.playing, at: 0)
+        #expect(model.phase == .playing && engine.log.last != "pause")
+    }
+
     @Test("El número de catálogo: el que ya se sabe, el de las playlists o el que diga Apple", arguments: [
         (VideoItem(id: "i.9", catalogID: "5", title: ""), "5"), (VideoItem(id: "a.6", title: ""), "6"), (VideoItem(id: "7", title: ""), "7"), (VideoItem(id: "i.1", title: ""), "100"),
     ])
