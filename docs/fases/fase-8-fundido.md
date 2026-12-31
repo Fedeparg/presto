@@ -36,7 +36,10 @@ Pedirlo en `MPMusicPlayerController.applicationQueuePlayer`, el objeto de `Relat
 
 | Lo que pasa después de cambiarlo con música sonando | ¿Se aplica? |
 | --- | --- |
-| Elegir una canción, «siguiente», «anterior» o una fila de la cola, en Presto | Sí. Esa orden lleva cola nueva en vez de saltar dentro de la que hay |
+| Elegir una canción, «siguiente» o una fila de la cola, en Presto | Sí. Esa orden lleva cola nueva en vez de saltar dentro de la que hay |
+| «Anterior», si pasa a la canción de antes | Sí, por lo mismo |
+| «Anterior», si vuelve al principio de la que suena (lleva más de 3 segundos, o no hay otra antes) | No. Es la misma canción en la misma cola |
+| Pausar y reanudar, o arrastrar la barra | No, por lo mismo |
 | Volver a pulsar la canción que suena | Sí, por lo mismo |
 | La lista avanza sola | No. Sigue como estaba |
 | Teclas multimedia o Centro de Control | No. El sistema se mueve por la cola que ya tiene |
@@ -99,15 +102,16 @@ Captura de la pantalla sin la función: `PRESTO_CROSSFADE_MISSING=1 PRESTO_SETTI
 
 Con la app real y sonido. Encender el fundido en Ajustes, poner una lista y arrastrar la barra a unos 20 segundos del final:
 
-1. Que suena bien a 6 segundos, y también a 1 y a 12.
-2. Encenderlo con música sonando: no se corta. Al pulsar «siguiente», la que entra ya funde con la que va detrás.
-3. Si «siguiente» a mano también funde o corta en seco. No se sabe.
-4. Dos canciones seguidas de un mismo disco sin silencio entre ellas.
-5. Repetir una canción, y la última de la lista.
-6. Arrastrar la barra a los últimos segundos, dentro del solape.
-7. Editar la cola durante el solape, por ejemplo quitar la canción que está entrando.
-8. La letra durante el solape: cambia a mitad, con la canción.
-9. Apagarlo y elegir otra canción: vuelve a pasar sin fundido.
+1. **Lo primero: una lista de cuatro canciones o más, dejándola avanzar sola.** Tras cada cambio de canción, mientras quede alguna por cargar, Presto añade la siguiente a la cola del sistema, alrededor de una décima de segundo después (medido con el reproductor de mentira). Como la canción actual cambia a mitad del solape, eso cae dentro: a 6 segundos, con unos 3 por delante. Hay que oír que no corta ni salta. El experimento no dice nada de esto, y el reproductor de mentira no puede saberlo.
+2. Que suena bien a 6 segundos, y también a 1 y a 12.
+3. Encenderlo con música sonando: no se corta. Al pulsar «siguiente», la que entra ya funde con la que va detrás.
+4. Si «siguiente» a mano también funde o corta en seco. No se sabe.
+5. Dos canciones seguidas de un mismo disco sin silencio entre ellas.
+6. Repetir una canción, y la última de la lista.
+7. Arrastrar la barra a los últimos segundos, dentro del solape.
+8. Editar la cola a mano durante el solape, por ejemplo quitar la canción que está entrando.
+9. La letra durante el solape: cambia a mitad, con la canción.
+10. Apagarlo y elegir otra canción: vuelve a pasar sin fundido.
 
 VoiceOver tampoco se ha oído; se ha leído lo que recibe.
 

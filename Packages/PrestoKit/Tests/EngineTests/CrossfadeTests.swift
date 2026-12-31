@@ -197,6 +197,37 @@ struct CrossfadeEngineTests {
         #expect(beforeEachQueue == ["fundido 6"], "\(backend.log)")
     }
 
+    @Test("«Anterior» aplica el cambio pendiente solo si cambia de canción: si vuelve al principio, no; pausar y reanudar, tampoco")
+    func ordersThatStayInTheSong() async {
+        engine.play(tracks("ABCDE"), startingAt: 1)
+        await playing("B", window: "A[B]CD")
+        engine.crossfade = 6
+
+        // Lleva más de tres segundos: es la misma canción, desde el principio.
+        backend.setTime(30)
+        backend.clearLog()
+        engine.skipToPrevious()
+        await playing("B", window: "A[B]CD")
+        #expect(backend.log.contains("posición 0") && queues.isEmpty && requests.isEmpty, "\(backend.log)")
+
+        engine.pause()
+        #expect(await until { engine.status == .paused && !backend.isPlaying })
+        backend.clearLog()
+        engine.resume()
+        await playing("B", window: "A[B]CD")
+        #expect(queues.isEmpty && requests.isEmpty, "\(backend.log)")
+
+        // Al principio de la canción, «anterior» sí va a la de antes, con cola nueva. En pausa la posición
+        // de mentira no avanza: no depende de lo que tarde el Mac.
+        engine.pause()
+        #expect(await until { engine.status == .paused && !backend.isPlaying })
+        backend.setTime(1)
+        backend.clearLog()
+        engine.skipToPrevious()
+        #expect(await until { engine.currentTrack?.id == "A" && backend.text == "[A]BC" }, "\(backend.text) \(backend.log)")
+        #expect(Array(backend.log.prefix(2)) == ["fundido 6", "cola ABC"], "\(backend.log)")
+    }
+
     @Test("Cambiar la duración con música sonando: igual, en la siguiente orden que cambia de canción")
     func changingTheLengthWhilePlaying() async {
         engine.crossfade = 12
