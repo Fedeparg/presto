@@ -627,6 +627,7 @@ public final class LivePageSource: PageSource {
     }
 
     private func libraryChanged(_ changes: Set<LibraryChange>) {
+        let changes = withProvisionalIDs(changes)
         loaders.values.forEach { $0.libraryChanged(changes) }
         sidebar.libraryChanged(changes)
         // Lo fijado puede haber dejado de estar en la biblioteca.
@@ -641,7 +642,17 @@ public final class LivePageSource: PageSource {
         if let page = loaders[.pins], page.isBusy { page.reload() }
     }
 
+    /// Los avisos llevan el identificador de Apple, y la página de una playlist recién creada sigue abierta con el
+    /// provisional: sin esto no se repinta, y mover en ella da por cambiado lo que no se ve.
+    private func withProvisionalIDs(_ changes: Set<LibraryChange>) -> Set<LibraryChange> {
+        changes.reduce(into: changes) { all, change in
+            guard case .playlist(let id) = change else { return }
+            all.formUnion(library.store.provisionalPlaylistIDs(of: id).map { .playlist(id: $0) })
+        }
+    }
+
     private func libraryEdited(_ changes: Set<LibraryChange>) {
+        let changes = withProvisionalIDs(changes)
         loaders.values.forEach { $0.libraryEdited(changes) }
         sidebar.libraryChanged(changes)
         pins.presentAgain()

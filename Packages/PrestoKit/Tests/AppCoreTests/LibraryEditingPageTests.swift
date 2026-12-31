@@ -20,6 +20,8 @@ private extension PageContent {
     }
 }
 
+private func provisionalID(_ route: Route) -> String { if case .playlist(let id, true) = route { id } else { "" } }
+
 private let firstSong = "i.s1000000"
 private let secondSong = "i.s1000001"
 
@@ -948,6 +950,59 @@ struct SidebarEditingTests {
         #expect(await collect(notices) { $0.message == "fin" }.map(\.message) == [Strings.text("edit.playlistChanged"), "fin"])
         await app.editor.idle()
         #expect(app.writes.isEmpty)
+        page.deactivate()
+    }
+
+    /// Quien la acaba de crear tiene abierta la página con el identificador provisional, y los avisos llegan con el de Apple.
+    @Test func moverEnUnaPlaylistReciénCreadaSeVeEnSuPágina() async throws {
+        let app = try await App { url in
+            url.path == "/v1/me/library/playlists" ? .json(["data": [["id": "p.nueva", "type": "library-playlists"]]]) : .init(status: 204, body: Data())
+        }
+        app.pages.editLibrary(.createPlaylist(name: "Mía"), on: Array(app.rows(.librarySongs).prefix(4)), in: .librarySongs)
+        let created = try #require(app.pages.cachedSidebar().playlists.first { $0.name == "Mía" }?.route)
+        #expect(created != .playlist(id: "p.nueva", library: true), "aún con el provisional")
+        let page = PageModel(route: created, source: app.pages)
+        page.activate(paint: nil)
+        func shown() -> [TrackRow] { page.state.content?.rowList ?? [] }
+        #expect(await eventuallyOnMain { shown().count == 4 })
+        await app.editor.idle()
+        #expect(app.store.library.canonicalPlaylistID(provisionalID(created)) == "p.nueva")
+        let before = shown().map(\.id), notices = app.pages.libraryNotices()
+        // Dos veces seguidas, sin esperar a Apple: la segunda parte de lo que se ve tras la primera.
+        #expect(app.pages.moveTracks(at: [0], to: 4, of: shown(), in: created))
+        #expect(await eventuallyOnMain { shown().map(\.id) == [before[1], before[2], before[3], before[0]] })
+        #expect(app.pages.moveTracks(at: [0], to: 4, of: shown(), in: created))
+        app.editor.hub.send("fin")
+        #expect(await !collect(notices) { $0.message == "fin" }.map(\.message).contains(Strings.text("edit.playlistChanged")))
+        await app.editor.idle()
+        page.deactivate()
+    }
+
+    /// Lo mismo cuando lo que cambia llega de Apple.
+    @Test func loQueCambiaEnOtroDispositivoSeVeEnUnaReciénCreada() async throws {
+        let app = try await App { url in
+            url.path == "/v1/me/library/playlists" ? .json(["data": [["id": "p.nueva", "type": "library-playlists"]]]) : .init(status: 204, body: Data())
+        }
+        let rows = Array(app.rows(.librarySongs).prefix(4))
+        app.pages.editLibrary(.createPlaylist(name: "Mía"), on: rows, in: .librarySongs)
+        let created = try #require(app.pages.cachedSidebar().playlists.first { $0.name == "Mía" }?.route)
+        await app.editor.idle()
+        app.fake.change { content in
+            let songs = content.songs
+            content.playlists.append(.init(id: "p.nueva", name: "Mía", modified: "2026-01-01T00:00:00Z", tracks: rows.compactMap { row in songs.first { $0.id == row.id } }))
+        }
+        try await LibrarySynchronizer(library: app.store.library, transport: app.fake).sync()
+        let page = PageModel(route: created, source: app.pages)
+        page.activate(paint: nil)
+        func shown() -> [String] { page.state.content?.rowList.map(\.id) ?? [] }
+        #expect(await eventuallyOnMain { shown().count == 4 })
+        // La página pide sus canciones al abrirse: que lo de después no lo traiga eso.
+        try await app.service.refreshPlaylist(id: "p.nueva")
+        await drain()
+        let before = shown()
+        app.fake.change { $0.edit(playlist: "p.nueva") { $0.tracks.swapAt(0, 1) } }
+        try await app.service.refreshPlaylist(id: "p.nueva")
+        #expect(await eventuallyOnMain { shown() == [before[1], before[0], before[2], before[3]] })
         page.deactivate()
     }
 
