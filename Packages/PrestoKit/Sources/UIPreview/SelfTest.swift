@@ -27,9 +27,61 @@ enum SelfTest {
     private static var timesHidden = 0
     private static var wasHidden = false
 
+    /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
+    private enum Part: String, CaseIterable {
+        case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo
+        case sidebar, video, player, panel, keys, mini, settings, text, pages, front, menubar, menu, firstrun, selection, search, info
+
+        /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
+        var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo].contains(self) }
+    }
+
+    private static func run(_ part: Part, source: PreviewSource, isActive: Bool) async {
+        switch part {
+        case .shift: await TextSizeSelfTest.actualSize()
+        case .nav: await navigationBenchmark()
+        case .memory: await memoryRounds()
+        case .lyrics: await LyricsSelfTest.run()
+        case .lyricsFull: await LyricsSelfTest.runFullScreen()
+        case .motion: await MotionSelfTest.run()
+        case .motionCount: await MotionSelfTest.count()
+        case .reposo: await IdleCostSelfTest.run()
+        case .sidebar:
+            await SidebarSelfTest.run(source: source, isActive: isActive)
+            await SidebarSelfTest.accessibility(source: source)
+            if isActive { await SidebarSelfTest.front(source: source) }
+        case .video: await VideoSelfTest.run(source: source, isActive: isActive)
+        case .player:
+            await PlayerSelfTest.run()
+            await PlayerSelfTest.narrowWindows()
+            await PlayerSelfTest.accessibility()
+        case .panel: await PlayerSelfTest.panelFlips()
+        case .keys: await TextSizeSelfTest.menu()
+        case .mini: await MiniPlayerSelfTest.run()
+        case .settings: await SettingsSelfTest.run(source: source)
+        case .text: await TextSizeSelfTest.run()
+        case .pages:
+            await PagesSelfTest.run(source: source)
+            await reload(source: source)
+        case .front: await FrontSelfTest.run()
+        case .menubar: await MenuBarSelfTest.run(source: source)
+        case .menu: await PagesSelfTest.menu(source: source)
+        case .firstrun: await FirstRunSelfTest.run(source: source)
+        case .selection: await SelectionSelfTest.run(source: source)
+        case .search: await SearchSelfTest.run(source: source)
+        case .info: await InfoSelfTest.run(source: source)
+        }
+    }
+
     static func run(source: PreviewSource) async {
         // Al redirigir la salida, que se vea según avanza.
         setvbuf(stdout, nil, _IOLBF, 0)
+        let only = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] ?? ""
+        let part = Part(rawValue: only)
+        if part == nil, !only.isEmpty {
+            print("✗ FALLO: PRESTO_SELFTEST_ONLY=\(only) no es ninguna parte. Valen: \(Part.allCases.map(\.rawValue).joined(separator: ", ")). No se ha probado nada.")
+            exit(1)
+        }
         IdleCostSelfTest.noteOtherDecoders()
         SystemLog.start()
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Prueba automática")
@@ -64,9 +116,9 @@ enum SelfTest {
                 exit(2)
             }
         }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "shift" {
+        if part == .shift {
             await pause(500)
-            await TextSizeSelfTest.actualSize()
+            await run(.shift, source: source, isActive: false)
             finish()
         }
         await pause(1500)
@@ -80,105 +132,16 @@ enum SelfTest {
         }
         check("inicio pintado tras el esqueleto", last("page.paint")?.detail == "home · waited")
 
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "nav" {
-            await navigationBenchmark()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "memory" {
-            await memoryRounds()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics" {
-            await LyricsSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics-full" {
-            await LyricsSelfTest.runFullScreen()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "motion" {
-            await MotionSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "motion-count" {
-            await MotionSelfTest.count()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "reposo" {
-            await IdleCostSelfTest.run()
+        if let part, !part.waitsForArtwork {
+            await run(part, source: source, isActive: isActive)
             finish()
         }
         // Se deja un momento a las carátulas antes de medir.
         await pause(2500)
         print("Memoria de la app en reposo, en Inicio: \(Int(MemoryProbe.footprintMB())) MB")
 
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "sidebar" {
-            await SidebarSelfTest.run(source: source, isActive: isActive)
-            await SidebarSelfTest.accessibility(source: source)
-            if isActive { await SidebarSelfTest.front(source: source) }
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "video" {
-            await VideoSelfTest.run(source: source, isActive: isActive)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
-            await PlayerSelfTest.run()
-            await PlayerSelfTest.narrowWindows()
-            await PlayerSelfTest.accessibility()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "panel" {
-            await PlayerSelfTest.panelFlips()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "keys" {
-            await TextSizeSelfTest.menu()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "mini" {
-            await MiniPlayerSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "settings" {
-            await SettingsSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
-            await TextSizeSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "pages" {
-            await PagesSelfTest.run(source: source)
-            await reload(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "front" {
-            await FrontSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "menubar" {
-            await MenuBarSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "menu" {
-            await PagesSelfTest.menu(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "firstrun" {
-            await FirstRunSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "selection" {
-            await SelectionSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
-            await SearchSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "info" {
-            await InfoSelfTest.run(source: source)
+        if let part {
+            await run(part, source: source, isActive: isActive)
             finish()
         }
 
