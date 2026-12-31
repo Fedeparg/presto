@@ -85,8 +85,9 @@ La API de Apple no tiene «mueve esta canción»: hay que enviar la lista entera
 con una cuenta real ([fase-5-letras.md](fase-5-letras.md), 30 de diciembre), pero **solo con listas de 2 y 3 canciones que ya
 estaban en la biblioteca** (`i.…`). Una canción que faltara en el envío, o que Apple no aceptara, se perdería, así que:
 
-1. Se pide la lista a Apple y se envían **esas mismas pistas**, todas, en otro orden. Si no coinciden con las de aquí, no se
-   envía nada, se avisa y se actualiza la playlist.
+1. Se pide la lista a Apple y se envían **esas mismas pistas**, todas, en otro orden. Si no coinciden con las de aquí, o no
+   están en el orden del que se partía, no se envía nada, se avisa y se actualiza la playlist
+   ([cómo se decide](#cuándo-el-orden-de-apple-es-de-otro-dispositivo)).
 2. Después se vuelve a mirar. Si falta alguna, se mira otra vez y se añade de nuevo; si no se puede, se dice cuáles faltan.
 3. Solo hasta 100 canciones, y con todas ya leídas. Con más, la orden no sale.
 4. **Solo si todas están en la biblioteca y ninguna es un vídeo.** Las que solo están en la playlist las llama Apple
@@ -95,6 +96,37 @@ estaban en la biblioteca** (`i.…`). Una canción que faltara en el envío, o q
 
 **Esto deja fuera muchas playlists:** en la cuenta medida, más de la mitad de las canciones distintas de las playlists son
 `a.<número>` ([fase-3-biblioteca.md](fase-3-biblioteca.md)).
+
+#### Cuándo el orden de Apple es de otro dispositivo
+
+Apple tarda en enseñar lo que acaba de guardar: de 2 a 17 segundos en las carpetas. En el orden de las canciones solo hay una
+medida, 0,4 segundos ([fase-5-letras.md](fase-5-letras.md)). Al mover dos veces seguidas puede contestar con un orden de antes, y
+eso no es un cambio de nadie. Por eso se dan por buenos:
+
+- el orden que se veía al pedir el cambio;
+- el que se pide;
+- cualquiera que esa playlist haya tenido por una orden de Presto en los últimos 10 minutos, saliera bien o mal. Es lo mismo que
+  el diario protege un cambio ya aceptado.
+
+Con otro, no se envía. Se enseña el de Apple, y el de aquí, aunque estuviera recién aceptado, deja de imponerse.
+
+**Devolver una canción a su sitio se envía siempre**, aunque Apple ya enseñe la lista así: puede que aún no se haya enterado de que
+se movió. Antes se daba por hecho, y la canción se quedaba movida.
+
+Lo que esto no distingue:
+
+- **Que alguien vuelva a poner en otro dispositivo justo un orden que Presto tuvo hace menos de 10 minutos.** Parece un retraso, y
+  se pisa, como antes.
+- **Un retraso que esconde un cambio ajeno.** Si Apple aún enseña un orden conocido, el otro cambio no se ve.
+- **Cerrar la app nada más mover y abrirla enseguida.** Los órdenes recientes viven en memoria: si Apple sigue atrasado, sale el aviso
+  sin haber conflicto. No se pierde nada y al repetirlo funciona.
+
+#### Lo que se ve y lo que hay guardado
+
+La sincronización puede guardar el orden de otro dispositivo un instante antes de que se pinte. La orden lleva la lista que se
+veía y se compara con la guardada, canción por canción. No basta con mirar la que se mueve y la de destino: con repetidas pueden
+cuadrar las dos y no el resto. Si no cuadra, no se mueve nada, sale el mismo aviso y la página se vuelve a leer. Que haya más
+canciones detrás no estorba.
 
 **Queda un riesgo pequeño:** una canción añadida desde otro dispositivo en el instante entre la lectura y el envío se perdería,
 y Presto no lo sabría.
@@ -126,6 +158,19 @@ Una canción que no está en la biblioteca se quita de una playlist por su núme
 
 Al repetir las pruebas salió otro: si la página de Fijados se estaba cargando al fijar algo, se quedaba con la respuesta de antes
 (`2bef5e5`).
+
+## Lo que encontró la revisión antes de publicar
+
+Rama `trabajo/fase-9-mover-seguro`, desde `b9a4a69`. Los hallazgos eran ciertos.
+
+| Qué pasaba | Commit |
+| --- | --- |
+| Mover por número de fila sobre un orden recién sincronizado movía otra canción | `c562f2f` |
+| Cambiar el orden pisaba sin avisar el que habían puesto en otro dispositivo | `99f1f4a` |
+| Mover una canción y devolverla enseguida podía dejarla movida en Apple (salió al arreglar lo anterior) | `99f1f4a` |
+| En la página de un álbum recién quitado, varias canciones elegidas ofrecían «Eliminar de la biblioteca» y no «Añadir» | `dfd931e` |
+
+El último venía de decidir por la ruta de la página. Ahora lo dice cada canción.
 
 ## Lo que encontró el autotest
 
@@ -160,6 +205,9 @@ desplazamiento ni la memoria por separado.
 
 ## Pruebas
 
+**Tras la revisión antes de publicar:** `swift test` entero, una pasada: 2.258 pruebas, todas bien, 12 de ellas nuevas. Cada arreglo se
+ha quitado por separado y alguna prueba falla sin él. No se ha pasado el autotest.
+
 **Tras los arreglos de la verificación:** `swift test` entero, una pasada con una carga de 10 a 30: 1.928 pruebas, todas bien. Autotest
 en Release, en segundo plano: `drag` (16 comprobaciones), `sidebar` (33), `selection` (30), `menu` (27) y `pages` (79), todo correcto.
 No se ha repetido el recorrido completo.
@@ -183,6 +231,8 @@ pantalla no llegó a cambiar a tiempo. Esa parte a solas, dos veces, todo correc
 
 - **Con la cuenta real:** nada de esta rama. En particular:
   - fijar canciones, álbumes y artistas (solo se ha fijado una playlist) y el rechazo con 6;
+  - mover dos veces seguidas, o mover y devolver, y cuánto tarda Apple en enseñar el orden nuevo;
+  - cambiar el orden en el teléfono y después aquí, antes de que sincronice: tiene que salir el aviso y verse el del teléfono;
   - ordenar una playlist de más de 3 canciones, o con alguna de fuera de la biblioteca (por eso esto último no se ofrece);
   - quitar de una playlist una canción que Apple tenga como `a.<número>`: se pide por su número de catálogo; si Apple no lo
     admite, se deshace y se avisa;
@@ -202,4 +252,4 @@ pantalla no llegó a cambiar a tiempo. Esa parte a solas, dos veces, todo correc
   una playlist de prueba que lleve una `a.<número>` y un vídeo, y quitar la condición de `reorderable` y la de `sendOrder`.
 - **Álbumes del catálogo a una playlist.** Habría que pedir antes sus canciones a Apple y ofrecerlo también en su menú.
 - **Un orden recién cambiado manda 10 minutos** sobre lo que llegue de Apple. Si en ese rato se cambia también en otro
-  dispositivo, aquí tarda en verse.
+  dispositivo, aquí tarda en verse, o se ve al ir a mover otra canción.
