@@ -190,12 +190,8 @@ el botón y la tarjeta entera hacen lo mismo: abrir el vídeo.
 - Apple dice por cada fijado si pulsarlo abre, reproduce o reproduce en aleatorio. Se ignora: en la barra
   lateral siempre se abre.
 - **Carátulas subidas por el usuario.** Unas pocas de las playlists de la cuenta usada tienen una dirección firmada y fija, sin
-  tamaño que elegir. Algunas dicen caducar a las 24 horas. La biblioteca guarda la dirección y solo la renueva al
-  cambiar la playlist o abrirla, así que una carátula que no se haya visto el primer día, o que ya no esté en la
-  caché de disco, quedaría como un cuadro de color. No se ha visto pasar: la más antigua que había tenía 10 horas y
-  funcionaba. Haría falta que la sincronización renovara esas direcciones una vez al día.
-- Esas mismas carátulas se descargan enteras aunque sea para una miniatura: una pesa 16 MB. Como se guardan por su
-  dirección, se vuelven a descargar cuando Apple la firma de nuevo. Habría que guardarlas por la dirección sin la firma, en `Artwork/`.
+  tamaño que elegir, y algunas dicen caducar a las 24 horas. Resuelto después: se bajan una vez, se guardan reducidas
+  sin contar la firma y se renuevan si han caducado. [fase-8-caratulas-playlists.md](fase-8-caratulas-playlists.md).
 - Si los fijados cambian con el grupo desplegado, AppKit puede escribir en el registro «reentrant operation in
   its NSTableView delegate». No se ha visto ningún efecto en pantalla.
 

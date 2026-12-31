@@ -28,7 +28,11 @@ public final class AppEnvironment {
 
     /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
     ///   para medir un arranque sin caché sin tocar los datos de verdad.
-    init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+    /// - Parameter configureArtwork: solo para las pruebas, que comparten la canalización de carátulas.
+    init(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        configureArtwork: (ArtworkPipeline.Configuration) -> Void = { ArtworkPipeline.configure($0) }
+    ) {
         let interval = Metrics.begin("launch.environment")
         paths = Self.paths(environment: environment)
         store = LocalStore.open(at: paths.database)
@@ -65,7 +69,9 @@ public final class AppEnvironment {
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {
             (try? libraryStore.song(id: $0))?.catalogID
         })
-        ArtworkPipeline.configure(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)))
+        configureArtwork(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)) { [library] in
+            try await library.freshArtworkAddress(replacing: $0)
+        })
         memoryPressure = MemoryPressureWatcher(relief: MemoryRelief(
             releaseAnimatedArtwork: { MotionSettings.shared.relieveMemory() },
             purgeArtwork: { ArtworkPipeline.purgeMemoryCache() },
