@@ -124,11 +124,18 @@ enum ListSelfTest {
         UIAutomation.select(section: .librarySongs)
         await SelfTest.pause(700)
         check("al volver a entrar, el orden es el que se dejó (\(UIAutomation.pageSort))", UIAutomation.pageSort == "-artist")
+        // Las partes de después cuentan con el orden de siempre.
+        UIAutomation.sortPage("")
+        UIAutomation.forgetSorts()
+        await SelfTest.pause(300)
     }
 
     // MARK: Lo que suena
 
     private static func playing(source: PreviewSource) async {
+        UIAutomation.select(section: .librarySongs)
+        await SelfTest.pause(700)
+        UIAutomation.sortPage("-artist")
         UIAutomation.findInPage("marea")
         while UIAutomation.isListingPage { await SelfTest.pause(10) }
         await SelfTest.pause(500)
