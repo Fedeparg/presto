@@ -19,6 +19,9 @@ enum LyricsTuning {
     /// Radio que se añade por cada línea de distancia, y su tope. En partes del tamaño de la letra.
     static let blurPerLine: CGFloat = 0.03
     static let blurLimit: CGFloat = 0.13
+    /// Parte de ese desenfoque que se queda en el panel lateral y en el minirreproductor: con la letra más
+    /// pequeña y en una columna estrecha, entero no dejaba leer lo que viene.
+    static let panelBlur: CGFloat = 0.4
     /// Líneas de distancia a partir de las cuales el desenfoque ya no crece.
     static let farthest = Int((blurLimit / blurPerLine).rounded(.up))
     /// Lo que tarda en quitarse al desplazar a mano.
@@ -67,8 +70,8 @@ struct LyricsEffects: Equatable {
     }
 
     /// Radio del desenfoque a `distance` líneas de la actual.
-    func blur(distance: Int, fontSize: CGFloat) -> CGFloat {
-        isBlurred ? min(CGFloat(distance) * LyricsTuning.blurPerLine, LyricsTuning.blurLimit) * fontSize : 0
+    func blur(distance: Int, style: LyricsStyle) -> CGFloat {
+        isBlurred ? min(CGFloat(distance) * LyricsTuning.blurPerLine, LyricsTuning.blurLimit) * style.fontSize * style.blur : 0
     }
 }
 
@@ -164,10 +167,10 @@ struct Glides: ViewModifier {
 struct DistanceBlur: ViewModifier {
     let look: LyricLineState.Look
     let effects: LyricsEffects
-    let fontSize: CGFloat
+    let style: LyricsStyle
 
     func body(content: Content) -> some View {
-        content.animation(animation) { $0.blur(radius: effects.blur(distance: look.distance, fontSize: fontSize)) }
+        content.animation(animation) { $0.blur(radius: effects.blur(distance: look.distance, style: style)) }
     }
 
     private var animation: Animation? {

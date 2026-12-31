@@ -8,8 +8,10 @@ struct LyricsStyle: Equatable {
     var margin: CGFloat
     /// Altura, de 0 a 1, a la que queda la línea que suena.
     var anchor: CGFloat
+    /// Parte del desenfoque de las líneas lejanas que le toca, de 0 a 1.
+    var blur: CGFloat = 1
 
-    static let panel = LyricsStyle(fontSize: 22, spacing: 22, margin: 18, anchor: 0.22)
+    static let panel = LyricsStyle(fontSize: 22, spacing: 22, margin: 18, anchor: 0.22, blur: LyricsTuning.panelBlur)
     static let fullScreen = LyricsStyle(fontSize: 32, spacing: 34, margin: 24, anchor: 0.3)
 
     func scaled(by scale: CGFloat) -> LyricsStyle {
@@ -335,7 +337,7 @@ private struct LyricRow: View {
         // Las estrofas se separan algo más que las líneas. Lo que se funde al cambiar de línea es
         // solo la opacidad: la lista no se vuelve a montar.
         .padding(.top, startsSection ? style.spacing * 0.6 : 0)
-        .modifier(DistanceBlur(look: look, effects: effects, fontSize: style.fontSize))
+        .modifier(DistanceBlur(look: look, effects: effects, style: style))
         .modifier(Glides(glide: follower.glides[line.index]))
     }
 

@@ -20,23 +20,11 @@ struct LyricsPanel: View {
 
     static let width = QueuePanel.width
 
-    @PlayerClearance private var playerClearance
-
     var body: some View {
         LyricsContent(player: player, root: root, style: .panel)
             .frame(maxWidth: .infinity)
-            .overlay(alignment: .bottomTrailing) {
-                Button { root.toggleLyricsFullScreen() } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .help(L10n.fullScreenLyrics.text)
-                .accessibilityLabel(L10n.fullScreenLyrics.text)
-                .padding(.trailing, 10)
-                // En una ventana estrecha la barra del reproductor pasa por encima del panel.
-                .padding(.bottom, playerClearance - 10)
-            }
+            .modifier(ExpandButton { root.toggleLyricsFullScreen() })
+            .background { ArtworkTint(artwork: player.nowPlaying?.artwork) }
             .panelMaterial()
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L10n.lyrics.text)

@@ -264,7 +264,7 @@ struct LyricsFollowerTests {
         #expect(follower.highlighted == [20])
         #expect(distances(follower) == (0..<60).map { min(abs($0 - 20), LyricsTuning.farthest) })
         let effects = LyricsEffects(reduceMotion: false, reduceTransparency: false, contrast: .standard, colorScheme: .dark)
-        #expect(effects.blur(distance: LyricsTuning.farthest, fontSize: 20) == LyricsTuning.blurLimit * 20, "de la última en adelante ya no crece")
+        #expect(effects.blur(distance: LyricsTuning.farthest, style: .fullScreen) == LyricsTuning.blurLimit * LyricsStyle.fullScreen.fontSize, "de la última en adelante ya no crece")
         let before = follower.states.map(\.look)
         move(follower, to: 22.5)
         let changed = follower.states.indices.filter { follower.states[$0].look != before[$0] }
@@ -466,10 +466,17 @@ struct LyricsEffectsTests {
 
     @Test("El desenfoque crece con la distancia hasta un tope y con el tamaño de la letra")
     func blur() {
-        let radii = (0...20).map { effects().blur(distance: $0, fontSize: 20) }
+        let style = LyricsStyle(fontSize: 20, spacing: 0, margin: 0, anchor: 0)
+        let radii = (0...20).map { effects().blur(distance: $0, style: style) }
         #expect(radii[0] == 0 && radii[1] == LyricsTuning.blurPerLine * 20)
         #expect(zip(radii, radii.dropFirst()).allSatisfy { $0 <= $1 } && radii[20] == LyricsTuning.blurLimit * 20)
-        #expect(effects().blur(distance: 3, fontSize: 40) == 2 * radii[3])
+        #expect(effects().blur(distance: 3, style: style.scaled(by: 2)) == 2 * radii[3])
+        // En el panel y en el minirreproductor, más suave, pero sigue estando.
+        for narrow in [LyricsStyle.panel, .mini] {
+            let radius = effects().blur(distance: 20, style: narrow)
+            #expect(radius > 0.5 && radius < 1.2, "\(radius)")
+        }
+        #expect(effects().blur(distance: 20, style: .fullScreen) > 4)
     }
 
     @Test("Cada ajuste de accesibilidad quita lo suyo")
@@ -478,7 +485,7 @@ struct LyricsEffectsTests {
         let still = effects(reduceMotion: true)
         #expect(still.scroll == nil && still.cascade(3) == nil && still.isBlurred)
         for plain in [effects(reduceTransparency: true), effects(contrast: .increased)] {
-            #expect(!plain.isBlurred && !plain.isGlowing && plain.blur(distance: 5, fontSize: 20) == 0 && plain.isAnimated)
+            #expect(!plain.isBlurred && !plain.isGlowing && plain.blur(distance: 5, style: .fullScreen) == 0 && plain.isAnimated)
         }
         #expect(!effects(scheme: .light).isGlowing && effects(scheme: .light).isBlurred)
         for scheme in [ColorScheme.light, .dark] {
