@@ -1,0 +1,19 @@
+{
+ "data": [
+  {
+   "id": "p.FAKEPIN1",
+   "type": "library-playlists",
+   "href": "/v1/me/library/playlists/p.FAKEPIN1",
+   "attributes": { "name": "Playlist inventada" },
+   "meta": { "libraryPin": { "action": "drillIn", "positionUUID": "00000000-0000-4000-8000-000000000001" } }
+  },
+  {
+   "id": "l.FAKEPIN2",
+   "type": "library-albums",
+   "href": "/v1/me/library/albums/l.FAKEPIN2",
+   "attributes": { "name": "Álbum inventado" },
+   "meta": { "libraryPin": { "action": "drillIn", "positionUUID": "00000000-0000-4000-8000-000000000002" } }
+  },
+  { "id": "l.SINSITIO", "type": "library-albums", "attributes": { "name": "Sin sitio" } }
+ ]
+}

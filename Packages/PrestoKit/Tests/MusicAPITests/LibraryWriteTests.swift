@@ -102,6 +102,36 @@ struct LibraryWriteTests {
         #expect(answer.data.first?.isSuggestedLess == true)
     }
 
+    @Test func fijados() async throws {
+        let positions = try APIRequest.libraryPinPositions.decode(try fixture("me-library-pin-positions"))
+        #expect(positions.data.map(\.id) == ["p.FAKEPIN1", "l.FAKEPIN2"])
+        // Lo que llega sin sitio no sirve para mover nada.
+        #expect(positions.droppedCount == 1)
+        try await expectSent(.pin(id: "l.b"), "POST", "/v1/me/library/pins/l.b")
+        try await expectSent(.unpin(id: "l.b"), "DELETE", "/v1/me/library/pins/l.b")
+        try await expectSent(.movePin(id: "l.b", after: nil), "POST", "/v1/me/library/pins/l.b", ["after": "top"])
+        // Detrás de otro se dice con su sitio, no con su identificador.
+        try await expectSent(.movePin(id: "l.b", after: positions.data[0]), "POST", "/v1/me/library/pins/l.b", ["after": "00000000-0000-4000-8000-000000000001"])
+        #expect(APIRequest.libraryPinPositions.cacheKey == "/v1/me/library/pins?limit=25&meta=libraryPin")
+    }
+
+    @Test(arguments: [#"{"errors":[{"status":"400","code":"40000"}]}"#, #"{"errors":[{"status":"40000"}]}"#, #"{"errors":[{"status":40000}]}"#])
+    func siNoCabenMasFijadosLoDiceUnErrorPropio(body: String) async throws {
+        let server = StubServer { _, _ in .init(status: 400, body: Data(body.utf8)) }
+        let client = client(server)
+        await #expect(throws: PinLimitReached.self) { try await client.send(.pin(id: "l.b")) }
+        // El mismo código en otra petición es solo una petición mal hecha.
+        await #expect(throws: MusicAPIError.self) { try await client.send(.movePin(id: "l.b", after: nil)) }
+        await #expect(throws: MusicAPIError.self) { try await client.send(.unpin(id: "l.b")) }
+        await #expect(throws: MusicAPIError.self) { try await client.send(.createPlaylist(name: "x")) }
+        #expect(server.received.count == 4)
+    }
+
+    @Test func otroFalloAlFijarNoEsElTope() async throws {
+        let server = StubServer { _, _ in .init(status: 500, body: Data(#"{"errors":[{"status":"500","code":"50001"}]}"#.utf8)) }
+        await #expect(throws: MusicAPIError.self) { try await client(server).send(.pin(id: "l.b")) }
+    }
+
     @Test func playlists() async throws {
         try await expectSent(
             .createPlaylist(name: "Para correr", tracks: [.init(id: "11", type: .songs), .init(id: "i.a", type: .librarySongs)]),
@@ -150,6 +180,8 @@ struct LibraryWriteTests {
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.createPlaylist(name: "x")) }
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.suggestLess(.songs, id: "1")) }
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.removeRating(.songs, id: "1")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.pin(id: "l.b")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.unpin(id: "l.b")) }
         #expect(server.received.isEmpty)
     }
 

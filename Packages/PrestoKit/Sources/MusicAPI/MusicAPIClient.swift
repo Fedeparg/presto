@@ -136,7 +136,11 @@ public final class MusicAPIClient: Sendable {
     @discardableResult
     public func send<Response>(_ request: APIWriteRequest<Response>) async throws -> Data {
         guard allowsWrites else { throw LibraryWritesDisabled() }
-        return try await load(request.target.resolved(storefront: nil, language: language), write: request, etag: nil).0
+        do {
+            return try await load(request.target.resolved(storefront: nil, language: language), write: request, etag: nil).0
+        } catch let error as MusicAPIError {
+            throw request.meaning(of: error)
+        }
     }
 
     /// Envía la petición y se ocupa de tokens y reintentos. Solo devuelve un 304 si se envió `etag`.
