@@ -78,8 +78,9 @@ struct ListAbilities: Equatable, Sendable {
     }
 
     /// Lo que se pide al pulsar la cabecera de una columna: esa, de la A a la Z; otra vez, al revés; y otra más,
-    /// el orden de la página si es suyo.
+    /// el orden de la página si es suyo. Por lo que no se puede, nada cambia.
     func sort(afterPressing field: ListSort.Field, from current: ListSort?) -> ListSort? {
+        guard fields.contains(field) else { return current }
         guard let shown = current ?? natural, shown.field == field else { return normalized(ListSort(field)) }
         if !shown.isReversed { return ListSort(field, reversed: true) }
         return natural == nil ? nil : normalized(ListSort(field))

@@ -123,6 +123,7 @@ struct ListAbilitiesTests {
 
     @Test func soloSePuedeDondeTieneSentido() {
         #expect(ListAbilities(.album(id: "1", library: false)).fields.isEmpty && ListAbilities(.album(id: "1", library: false)).canFilter)
+        #expect(ListAbilities(.album(id: "1", library: false)).sort(afterPressing: .title, from: nil) == nil)
         #expect(!ListAbilities(.home).canFilter && !ListAbilities(.search).canFilter && !ListAbilities(.artist(id: "1", library: false)).canFilter)
     }
 

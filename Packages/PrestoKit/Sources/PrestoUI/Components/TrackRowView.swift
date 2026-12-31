@@ -382,7 +382,7 @@ enum TrackColumns {
 }
 
 /// Los títulos de las columnas. Pulsar uno ordena por él; otra vez, al revés; y en una playlist, otra más
-/// devuelve su orden.
+/// devuelve su orden. En una página que no se ordena, solo dicen qué hay debajo.
 struct TrackColumnHeader: View {
     let style: TrackRowStyle
     /// La página que se ordena. Sin ella (el esqueleto), solo son los títulos.
@@ -407,24 +407,30 @@ struct TrackColumnHeader: View {
         .accessibilityHidden(page == nil)
     }
 
-    private func title(_ field: ListSort.Field) -> some View {
-        let sort = page?.shownSort.flatMap { $0.field == field ? $0 : nil }, isTime = field == .time
-        return Button { page?.press(field) } label: {
-            HStack(spacing: 4) {
-                Text(verbatim: field.title.text)
-                // La duración llena su columna: la flecha asoma por el hueco que la separa de la siguiente.
-                if !isTime, let sort { SortArrow(isReversed: sort.isReversed) }
-            }
-            .foregroundStyle(sort == nil ? AnyShapeStyle(PageInk.secondary) : AnyShapeStyle(.primary))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTime ? .trailing : .leading)
-            .overlay(alignment: .trailing) { if isTime, let sort { SortArrow(isReversed: sort.isReversed).offset(x: 12) } }
-            .contentShape(.rect)
+    @ViewBuilder private func title(_ field: ListSort.Field) -> some View {
+        if let page, page.abilities.fields.contains(field) {
+            let sort = page.shownSort.flatMap { $0.field == field ? $0 : nil }
+            Button { page.press(field) } label: { label(field, sort: sort) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(L10n.sortBy.text) \(field.title.text)")
+                .accessibilityInputLabels([Text(verbatim: field.title.text)])
+                .accessibilityValue(sort?.direction.text ?? "")
+        } else {
+            label(field, sort: nil)
         }
-        .buttonStyle(.plain)
-        .allowsHitTesting(page?.abilities.fields.contains(field) == true)
-        .accessibilityLabel("\(L10n.sortBy.text) \(field.title.text)")
-        .accessibilityInputLabels([Text(verbatim: field.title.text)])
-        .accessibilityValue(sort?.direction.text ?? "")
+    }
+
+    private func label(_ field: ListSort.Field, sort: ListSort?) -> some View {
+        let isTime = field == .time
+        return HStack(spacing: 4) {
+            Text(verbatim: field.title.text)
+            // La duración llena su columna: la flecha asoma por el hueco que la separa de la siguiente.
+            if !isTime, let sort { SortArrow(isReversed: sort.isReversed) }
+        }
+        .foregroundStyle(sort == nil ? AnyShapeStyle(PageInk.secondary) : AnyShapeStyle(.primary))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTime ? .trailing : .leading)
+        .overlay(alignment: .trailing) { if isTime, let sort { SortArrow(isReversed: sort.isReversed).offset(x: 12) } }
+        .contentShape(.rect)
     }
 }
 

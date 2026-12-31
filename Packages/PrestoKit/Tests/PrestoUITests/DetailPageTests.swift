@@ -80,6 +80,12 @@ struct DetailPageMountedTests {
         window.element(name)?.press()
         #expect(page.shown?.tracks.map(\.id) == ["b", "c", "a"], "otra vez, el de la playlist")
 
+        // En los resultados de una búsqueda («Ver todo») no se ordena: son títulos, también para VoiceOver.
+        let found = await mount(.tracks(title: "mar", rows), .shelf(id: "library-search:mar", title: "mar"))
+        defer { found.window.close() }
+        #expect(await found.window.until { found.window.elements.contains { $0.label == L10n.columnArtist.text || $0.value == L10n.columnArtist.text } })
+        #expect(found.window.element(name) == nil)
+
         let narrow = await mount(content, .playlist(id: "p.1", library: true), size: CGSize(width: 480, height: 900))
         defer { narrow.window.close() }
         #expect(narrow.window.element(name) == nil)
