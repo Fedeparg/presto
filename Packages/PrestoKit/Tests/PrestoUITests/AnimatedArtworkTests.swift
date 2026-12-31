@@ -196,7 +196,7 @@ struct MotionSettingsTests {
     @Test("El tope da para una ventana grande y se puede cambiar para medir")
     func maximum() {
         let layout = PageLayout(width: 2560 - 208)
-        let rows = (CGFloat(1440 - 111) / (MediaCardView.height(side: layout.cardSide) + 22)).rounded(.up)
+        let rows = (CGFloat(1440 - 111) / (MediaCardView.height(side: layout.cardSide, textScale: 1) + 22)).rounded(.up)
         #expect(layout.columns * Int(rows) == 66)
         #expect(MotionSettings(environment: [:]).maximumVideos >= 66)
 #if !PRESTO_PUBLICA

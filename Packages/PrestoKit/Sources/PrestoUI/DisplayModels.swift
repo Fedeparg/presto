@@ -122,9 +122,18 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     public var markID: String { "card:" + id }
 }
 
-/// Fila horizontal de tarjetas con título, como las de Inicio.
+/// Tarjetas con título: en una fila que se desplaza, como las de Inicio, o todas a la vista en una rejilla.
 public struct Shelf: Identifiable, Hashable, Sendable {
-    public enum Style: Hashable, Sendable { case cards, largeCards }
+    public enum Style: Hashable, Sendable {
+        case cards, largeCards
+        /// Fichas apaisadas con el nombre dentro, en rejilla: las categorías de Buscar.
+        case tiles
+        /// Fichas bajas, con la imagen a un lado y el texto al otro, en rejilla: los mejores resultados.
+        case compact
+
+        /// Todas a la vista, sin desplazarse hacia los lados.
+        var isGrid: Bool { self == .tiles || self == .compact }
+    }
 
     public var id: String
     public var title: String

@@ -10,13 +10,14 @@ struct PageSkeletonView: View {
     @TextScaled private var shelfTitleHeight = 19
     @Environment(\.textScale) private var textScale
 
-    enum Shape { case shelves, grid(MediaCard.Shape), tracks, detail, artist }
+    enum Shape { case shelves, grid(MediaCard.Shape), tiles, tracks, detail, artist }
 
     static func shape(for route: Route) -> Shape {
         switch route {
         case .home, .browse, .radio, .artist(_, library: true), .station: .shelves
         case .artist(_, library: false): .artist
-        case .search, .recentlyAdded, .libraryAlbums, .shelf, .libraryPlaylists, .pins, .madeForYou: .grid(.square)
+        case .search: .tiles
+        case .recentlyAdded, .libraryAlbums, .shelf, .libraryPlaylists, .pins, .madeForYou: .grid(.square)
         case .libraryArtists: .grid(.circle)
         case .libraryMusicVideos: .grid(.wide)
         case .librarySongs: .tracks
@@ -38,6 +39,7 @@ struct PageSkeletonView: View {
                 switch Self.shape(for: route) {
                 case .shelves: shelves
                 case .grid(let shape): grid(shape)
+                case .tiles: tiles
                 case .tracks: tracks
                 case .detail: detail
                 case .artist: artist(pageHeight: pageHeight)
@@ -145,6 +147,21 @@ struct PageSkeletonView: View {
         }
     }
 
+    /// Las categorías de Buscar, como en `ShelfView`.
+    private var tiles: some View {
+        let grid = layout.categoryGrid(textScale: textScale)
+        return VStack(alignment: .leading, spacing: 26) {
+            title.padding(.bottom, -6)
+            VStack(alignment: .leading, spacing: 10) {
+                SkeletonBar(width: 150, height: 13).frame(height: shelfTitleHeight)
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(grid.side), spacing: grid.spacing), count: grid.columns), alignment: .leading, spacing: PageLayout.minimumSpacing) {
+                    ForEach(0..<grid.columns * 4, id: \.self) { _ in SkeletonBlock(width: grid.side, height: TileCardView.height(width: grid.side), cornerRadius: 9) }
+                }
+            }
+            .padding(.horizontal, PageLayout.margin)
+        }
+    }
+
     private var tracks: some View {
         let style = TrackRowStyle(leading: .artwork, artistBelow: !layout.isWide, artistColumn: layout.isWide, albumColumn: layout.isWide, margin: PageLayout.margin - TrackColumns.inset, textScale: textScale, showsTime: TrackRowStyle.showsTime(width: layout.width, textScale: textScale))
         return VStack(alignment: .leading, spacing: 0) {
@@ -197,10 +214,10 @@ private struct SkeletonCard: View {
     let side: CGFloat
     let shape: MediaCard.Shape
 
-    @TextScaled private var textHeight = MediaCardView.height(side: 0)
+    @Environment(\.textScale) private var textScale
 
     var body: some View {
-        let isCircle = shape == .circle, size = shape.size(width: side)
+        let isCircle = shape == .circle, size = shape.size(width: side), textHeight = MediaCardView.height(side: 0, textScale: textScale)
         VStack(alignment: isCircle ? .center : .leading, spacing: 0) {
             SkeletonBlock(width: size.width, height: size.height, cornerRadius: isCircle ? side / 2 : 8)
             SkeletonBar(width: side * 0.7, height: 10).padding(.top, 11)
