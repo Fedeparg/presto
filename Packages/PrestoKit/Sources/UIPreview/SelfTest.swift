@@ -232,14 +232,14 @@ enum SelfTest {
         await SidebarSelfTest.run(source: source, isActive: isActive)
         await PlayerSelfTest.run()
         // Antes que las páginas, que ya leen el árbol de accesibilidad: aquí se mide. Con él puesto, cada tecla de
-        // Buscar pasa de 11 a 20 ms.
+        // Buscar pasa de 11 a 20 ms, y ordenar 3.000 canciones se ve en 120 ms en vez de en 40.
         await SelectionSelfTest.lists(source: source)
         await DragSelfTest.run(source: source)
         await SearchSelfTest.run(source: source)
+        await ListSelfTest.run(source: source)
         await PagesSelfTest.run(source: source)
         await ArtistsSelfTest.run(source: source)
         await SelectionSelfTest.search()
-        await ListSelfTest.run(source: source)
         await InfoSelfTest.run(source: source)
         await LyricsSelfTest.run()
         await VideoSelfTest.run(source: source, isActive: isActive)
