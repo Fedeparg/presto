@@ -158,6 +158,13 @@ Sin aplicar; decide el dueño. **Ninguna de las tres se ha probado como se aplic
 
 No cambia nada de la interfaz. Con «Reducir movimiento», «Atenuar luces intermitentes», las imágenes animadas desactivadas en el sistema o el modo de bajo consumo, las carátulas no se mueven (`MotionPlan`), y ese gasto no existe. La propuesta A tendría que respetar lo mismo.
 
+## Comprobado
+
+El 31-12-2026, con la pantalla encendida y la app en segundo plano:
+
+- **Pruebas:** 1280 con `swift test`, todas bien. Fusionada con `trabajo/fase-8-cierre`, sin conflictos, las 460 de la interfaz también.
+- **Autotest, en Release:** la parte `reposo` y la prueba entera, con esta parte dentro, sin ningún fallo.
+
 ## Sin comprobar
 
 - **La app real** con los vídeos de Apple, y lo que gasta `WindowServer` componiendo vídeo bajo cristal.
