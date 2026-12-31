@@ -39,6 +39,14 @@ struct LocalizationTests {
         }
     }
 
+    /// Una cosa, un nombre: Música dice «ilustración», y así estaba ya en el minirreproductor.
+    @Test func lasIlustracionesTienenUnSoloNombre() throws {
+        for module in ["AppCore", "PrestoUI"] {
+            for (key, text) in try texts(module, "es") { #expect(!text.localizedCaseInsensitiveContains("carátula"), "\(key)") }
+            for (key, text) in try texts(module, "en") { #expect(!text.localizedCaseInsensitiveContains("animated"), "\(key)") }
+        }
+    }
+
     @Test func noSobraNiFaltaNingunaClave() throws {
         for module in ["AppCore", "PrestoUI"] { #expect(try Set(texts(module, "es").keys) == Set(texts(module, "en").keys)) }
         #expect(try Set(texts("PrestoUI", "es").keys) == Set(L10n.allCases.map(\.rawValue)))

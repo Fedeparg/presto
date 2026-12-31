@@ -166,8 +166,8 @@
 "settings.textSize" = "Text Size";
 "settings.textSize.shortcuts" = "You can also press ⌘+ and ⌘−. Press ⇧⌘0 to return to actual size.";
 "settings.artwork" = "Artwork";
-"settings.artwork.animated" = "Animated Artwork";
-"settings.artwork.footer" = "Some albums, artists, and mixes have moving artwork. It also stays still when Reduce Motion or Low Power Mode is on.";
+"settings.artwork.animated" = "Moving Artwork";
+"settings.artwork.footer" = "Some albums, artists, and mixes have moving artwork. It stays still when Reduce Motion or Low Power Mode is on.";
 "settings.library.editing" = "Allow Library Changes";
 "settings.library.footer" = "Add, remove, favorite, and edit playlists. Changes are made in your Apple Music account and appear on all your devices. When off, Presto only reads your library.";
 "settings.windows" = "Windows";

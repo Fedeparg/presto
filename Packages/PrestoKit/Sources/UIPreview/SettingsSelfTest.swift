@@ -110,7 +110,7 @@ enum SettingsSelfTest {
         await wait { settings.videos.first?.isPlaying == true }
         check("encendidas, la carátula del álbum se mueve", settings.videos.count == 1)
 
-        await flip(["Animated Artwork", "Carátulas animadas"])
+        await flip(["Moving Artwork", "Ilustraciones dinámicas"])
         await wait { settings.videos.isEmpty }
         check("apagarlas en Ajustes suelta el vídeo que había y se guarda", settings.videos.isEmpty && !settings.isEnabled && saved(SwitchSetting.animatedArtworkKey) == false)
         let requests = source.motionRequests
@@ -120,7 +120,7 @@ enum SettingsSelfTest {
         await SelfTest.pause(1500)
         check("apagadas, no se pide ningún vídeo más (\(source.motionRequests - requests))", source.motionRequests == requests && settings.videos.isEmpty)
 
-        await flip(["Animated Artwork", "Carátulas animadas"])
+        await flip(["Moving Artwork", "Ilustraciones dinámicas"])
         await wait { settings.videos.first?.isPlaying == true }
         check("encenderlas las vuelve a pedir en la página que se ve", source.motionRequests > requests && settings.videos.count == 1 && saved(SwitchSetting.animatedArtworkKey) == true)
         UIAutomation.goBack()

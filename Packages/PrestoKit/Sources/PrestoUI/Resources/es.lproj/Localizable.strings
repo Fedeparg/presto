@@ -143,7 +143,7 @@
 "accessibility.goToLine" = "Reproduce desde esta línea";
 "accessibility.currentLine" = "Línea actual";
 
-"artwork.of" = "Carátula de %@";
+"artwork.of" = "Ilustración de %@";
 
 "video.window" = "Vídeo";
 "video.back" = "Retroceder 10 segundos";
@@ -165,9 +165,9 @@
 /* Ajustes */
 "settings.textSize" = "Tamaño del texto";
 "settings.textSize.shortcuts" = "También con ⌘+ y ⌘−. Con ⇧⌘0 vuelve al tamaño real.";
-"settings.artwork" = "Carátulas";
-"settings.artwork.animated" = "Carátulas animadas";
-"settings.artwork.footer" = "Algunos álbumes, artistas y mezclas tienen una carátula en movimiento. Tampoco se mueven con «Reducir movimiento» o el modo de bajo consumo del sistema.";
+"settings.artwork" = "Ilustración";
+"settings.artwork.animated" = "Ilustraciones dinámicas";
+"settings.artwork.footer" = "Algunos álbumes, artistas y mezclas tienen una ilustración dinámica. Se queda quieta si está activado «Reducir movimiento» o el modo de bajo consumo.";
 "settings.library.editing" = "Permitir cambios en la biblioteca";
 "settings.library.footer" = "Añadir, quitar, marcar como favorito y editar playlists. Los cambios se hacen en tu cuenta de Apple Music y se ven en todos tus dispositivos. Apagado, Presto solo lee la biblioteca.";
 "settings.windows" = "Ventanas";
