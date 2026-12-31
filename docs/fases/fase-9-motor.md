@@ -84,6 +84,17 @@ Hace falta reproducir de verdad para saber:
 
 Cómo probarlo a mano: encender el infinito, poner la última canción de un disco, arrastrar la barra casi hasta el final y esperar.
 
+## Al fusionar
+
+Mirado con `git merge-tree`, sin fusionar nada. En los `Localizable.strings` chocan los bloques del final: valen los dos.
+
+| Rama | Dónde | Qué dejar |
+| --- | --- | --- |
+| `trabajo/fase-8-fundido` | `PlayerEngine.swift`, dos sitios | Las propiedades de las dos. En `startFresh`, la llamada a `begin` de aquí (con `base` e `isFresh`) y, dentro, `self?.sendCrossfade()` antes de `setQueue` |
+| `trabajo/fase-9-datos` | `LivePageSource.enqueue(_:next:)` | La condición de allí (`!state.isPartial`) y la llamada de aquí, con `await settled(route)` dentro |
+| | `PlayerCoordinator.swift`, cuatro sitios | Las dos cosas en todos. Además, `whatFollows` tiene que devolver `nil` si `restTask` no lo es: la lista no se ha acabado, le falta llegar el resto |
+| `trabajo/fase-8-atajos-menus` | `PlayerCoordinator.showLoading` | Las dos cosas |
+
 ## Cómo deshacer
 
 Cada cosa va en su commit; `git log --oneline 3db0822..trabajo/fase-9-motor` los enseña. La reproducción automática se puede quitar sola: sin `player.connectAutoplay(…)` en `AppEnvironment` no hay botón ni peticiones.
