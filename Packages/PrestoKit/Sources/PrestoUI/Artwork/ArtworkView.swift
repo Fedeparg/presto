@@ -10,6 +10,10 @@ struct ArtworkView: View {
     var hasBorder = true
     /// Símbolo cuando no hay carátula.
     var placeholder = "music.note"
+    /// La imagen que se pide, si no es justo la del tamaño al que se pinta. En las tarjetas, un escalón: ver `ArtworkStep`.
+    var loadSize: CGSize?
+    /// Algo que hay que hacer con la imagen recién llegada antes de enseñarla.
+    var prepare: (@MainActor (NSImage) async -> Void)?
 
     @Environment(\.displayScale) private var displayScale
     @State private var holder = Holder()
@@ -23,26 +27,28 @@ struct ArtworkView: View {
         var image: NSImage?
     }
 
-    init(_ artwork: ArtworkSpec?, side: CGFloat, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note") {
-        self.init(artwork, size: CGSize(width: side, height: side), cornerRadius: cornerRadius, isCircle: isCircle, hasBorder: hasBorder, placeholder: placeholder)
+    init(_ artwork: ArtworkSpec?, side: CGFloat, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
+        self.init(artwork, size: CGSize(width: side, height: side), cornerRadius: cornerRadius, isCircle: isCircle, hasBorder: hasBorder, placeholder: placeholder, loadSize: loadSize, prepare: prepare)
     }
 
-    init(_ artwork: ArtworkSpec?, size: CGSize, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note") {
+    init(_ artwork: ArtworkSpec?, size: CGSize, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
         self.artwork = artwork
         self.size = size
         self.cornerRadius = cornerRadius
         self.isCircle = isCircle
         self.hasBorder = hasBorder
         self.placeholder = placeholder
+        self.loadSize = loadSize
+        self.prepare = prepare
     }
 
     var body: some View {
         let _ = revision
-        let request = ArtworkRequest(artwork, size: size, scale: displayScale)
+        let request = ArtworkRequest(artwork, size: loadSize ?? size, scale: displayScale)
         let shape = RoundedRectangle(cornerRadius: isCircle ? min(size.width, size.height) / 2 : cornerRadius, style: isCircle ? .circular : .continuous)
         ZStack {
             if let image = image(for: request) {
-                // Llega ya a su tamaño en píxeles: no hace falta remuestrear con calidad alta.
+                // Llega a su tamaño en píxeles, o poco mayor: no hace falta remuestrear con calidad alta.
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
                 background
@@ -94,10 +100,22 @@ struct ArtworkView: View {
             guard !Task.isCancelled else { return }
         }
         guard let image = try? await request.load(), !Task.isCancelled else { return }
+        if let prepare {
+            await prepare(image)
+            guard !Task.isCancelled else { return }
+        }
         holder.request = request
         holder.image = image
         revision += 1
     }
+}
+
+/// De qué tamaño se piden las carátulas de las tarjetas, que cambian de lado con cada punto de la ventana: el
+/// siguiente múltiplo de 20. Así, al redimensionar, casi siempre vale la que ya hay, y nunca se amplía.
+enum ArtworkStep {
+    static let points: CGFloat = 20
+
+    static func size(_ side: CGFloat) -> CGFloat { (side / points).rounded(.up) * points }
 }
 
 /// El filo que separa una carátula de un fondo de su mismo color.

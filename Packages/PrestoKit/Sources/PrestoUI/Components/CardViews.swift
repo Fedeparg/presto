@@ -49,7 +49,7 @@ struct MediaCardView: View {
     }
 
     @ViewBuilder private func artwork(size: CGSize) -> some View {
-        let still = ArtworkView(card.artwork, size: size, isCircle: card.shape == .circle, placeholder: card.shape.placeholder)
+        let still = ArtworkView(card.artwork, size: size, isCircle: card.shape == .circle, placeholder: card.shape.placeholder, loadSize: card.shape.size(width: ArtworkStep.size(side)))
         // Artistas, emisoras y canciones no cargan ni con el modificador.
         if let motion = card.motion {
             still.animatedArtwork(motion, size: size, cornerRadius: still.cornerRadius, hasBorder: true)

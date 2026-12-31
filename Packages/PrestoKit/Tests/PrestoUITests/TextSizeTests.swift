@@ -85,7 +85,7 @@ struct TextSizeTests {
         let large = PageLayout(width: 1118, textScale: 2)
         #expect(large.columns == 4 && large.cardSide > PageLayout(width: 1118).cardSide && !large.isWide)
         #expect(large.largeCardWidth == PageLayout(width: 1118).largeCardWidth)
-        #expect(PageLayout(width: 552, textScale: 2).columns == 2)
+        #expect(PageLayout(width: 552).columns == 3 && PageLayout(width: 552, textScale: 2).columns == 2)
     }
 }
 

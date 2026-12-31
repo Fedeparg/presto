@@ -191,14 +191,16 @@ struct MotionSettingsTests {
         #expect(settings.places == settings.maximumVideos - 1, "nadie esperaba")
     }
 
-    /// Las que se ven de sobra en una ventana de 2560×1440 llena de carátulas con vídeo: once columnas
-    /// y seis filas. Ver el documento de la fase.
+    /// Las que se ven de sobra en una ventana de 1440 de alto llena de carátulas con vídeo, sea como sea de ancha.
     @Test("El tope da para una ventana grande y se puede cambiar para medir")
     func maximum() {
-        let layout = PageLayout(width: 2560 - 208)
-        let rows = (CGFloat(1440 - 111) / (MediaCardView.height(side: layout.cardSide, textScale: 1) + 22)).rounded(.up)
-        #expect(layout.columns * Int(rows) == 66)
-        #expect(MotionSettings(environment: [:]).maximumVideos >= 66)
+        let most = stride(from: CGFloat(700), through: 2560, by: 10).map { width in
+            let layout = PageLayout(width: width)
+            let rows = (CGFloat(1440 - 111) / (MediaCardView.height(side: layout.cardSide, textScale: 1) + 22)).rounded(.up)
+            return layout.columns * Int(rows)
+        }.max() ?? 0
+        #expect((30...40).contains(most), "\(most)")
+        #expect(MotionSettings(environment: [:]).maximumVideos >= most)
 #if !PRESTO_PUBLICA
         #expect(MotionSettings(environment: ["PRESTO_MOTION_MAXIMUM": "2"]).maximumVideos == 2)
 #endif

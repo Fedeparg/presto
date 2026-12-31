@@ -233,8 +233,8 @@ private final class Library: PageSource {
         func ahead(_ route: Route) -> [ArtworkRequest] { ArtworkForecast.requests(for: content, of: route, layout: layout, textScale: textScale, scale: 2) }
         func shown(_ side: CGFloat) -> [ArtworkRequest] { cards.prefix(ArtworkForecast.limit).compactMap { ArtworkRequest($0.artwork, size: CGSize(width: side, height: side), scale: 2) } }
         let isList = LibraryArtistsLayout.listWidth(in: width, textScale: textScale) != nil
-        #expect(ahead(.libraryArtists) == shown(isList ? LibraryArtistsLayout.avatar : layout.cardSide) && ahead(.libraryArtists).count == ArtworkForecast.limit)
-        #expect(ahead(.libraryAlbums) == shown(layout.cardSide), "las demás rejillas, como siempre")
+        #expect(ahead(.libraryArtists) == shown(isList ? LibraryArtistsLayout.avatar : ArtworkStep.size(layout.cardSide)) && ahead(.libraryArtists).count == ArtworkForecast.limit)
+        #expect(ahead(.libraryAlbums) == shown(ArtworkStep.size(layout.cardSide)), "las demás rejillas, como siempre")
     }
 
     @Test func arrowsStopAtTheEnds() {

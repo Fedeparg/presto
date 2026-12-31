@@ -47,16 +47,15 @@ struct HexColorTests {
 
 struct PageLayoutTests {
     /// Desde la ventana mínima con el panel abierto (252 puntos de página) hasta que caben de sobra: ninguna se
-    /// sale ni queda tan estrecha que no se lea, y la tarjeta grande deja debajo de la carátula sitio para el texto.
+    /// sale ni queda tan estrecha que no se lea.
     @Test(arguments: Array(stride(from: CGFloat(252), through: 900, by: 9)), [1, 1.25, 1.5, 2] as [CGFloat])
     func narrowPagesDropColumnsInsteadOfSquashingCards(_ width: CGFloat, textScale: CGFloat) {
         let layout = PageLayout(width: width, textScale: textScale), inside = width - 2 * PageLayout.margin
         #expect(layout.cardSide >= 120 && layout.cardSide <= inside)
-        #expect(layout.largeCardWidth >= min(200, inside.rounded(.down) - 4) && layout.largeCardWidth <= inside)
+        #expect(layout.largeCardWidth >= min(200, inside.rounded(.down)) && layout.largeCardWidth <= inside)
         #expect(CGFloat(layout.columns) * layout.cardSide + CGFloat(layout.columns - 1) * layout.gridSpacing <= inside)
         // Las filas de tarjetas grandes y las de pequeñas llevan el mismo ritmo, el de Música.
-        #expect(layout.cardSpacing >= 20 && layout.gridSpacing >= 20 && layout.largeCardSpacing >= 20)
-        #expect(layout.largeCardHeight - layout.largeCardWidth >= 80 * textScale - 1)
+        #expect(layout.cardSpacing >= 16 && layout.gridSpacing >= 16 && layout.largeCardSpacing == layout.cardSpacing)
         for grid in [layout.categoryGrid(textScale: textScale), layout.grid(minimum: 220, most: 3, textScale: textScale)] {
             #expect(grid.columns >= 1 && grid.side.truncatingRemainder(dividingBy: 4) == 0 && grid.spacing >= 20)
             #expect(CGFloat(grid.columns) * grid.side + CGFloat(grid.columns - 1) * grid.spacing <= inside)
@@ -70,26 +69,46 @@ struct PageLayoutTests {
 
     @Test func theNarrowestPageHasOneColumn() {
         #expect(PageLayout(width: 252).columns == 1 && PageLayout(width: 252, textScale: 2).columns == 1)
-        #expect(PageLayout(width: 552).columns == 2)
+        #expect(PageLayout(width: 552).columns == 3)
     }
 
-    @Test func matchesMusicAtItsReferenceWidth() {
-        // Ancho del contenido en las capturas de Music.app: cinco tarjetas de unos 189 puntos y cuatro grandes de 242.
-        let layout = PageLayout(width: 1117)
-        #expect(layout.columns == 5)
-        #expect(abs(layout.cardSide - 189) <= 4)
-        #expect(abs(layout.largeCardWidth - 242) <= 4)
-    }
-
-    @Test(arguments: Array(stride(from: CGFloat(500), through: 2600, by: 37)))
-    func cardsFitAndSizesAreQuantized(width: CGFloat) {
+    /// Medidas en capturas de Música: el ancho de la página, las pequeñas, su lado, el ancho de las grandes y la separación.
+    @Test(arguments: [(772, 4, 159.5, 218, 16), (858, 4, 181, 246.8, 16), (1117, 5, 189.5, 241.7, 20), (1303, 6, 185.6, 254, 20)] as [(CGFloat, Int, CGFloat, CGFloat, CGFloat)])
+    func matchesMusic(width: CGFloat, columns: Int, side: CGFloat, large: CGFloat, spacing: CGFloat) {
         let layout = PageLayout(width: width)
-        let gaps = CGFloat(layout.columns - 1)
-        #expect(layout.cardSide.truncatingRemainder(dividingBy: 4) == 0)
-        #expect(layout.cardSpacing >= 20)
-        #expect(CGFloat(layout.columns) * layout.cardSide + gaps * layout.cardSpacing <= width - PageLayout.margin - PageLayout.peek)
-        #expect(CGFloat(layout.columns) * layout.cardSide + gaps * layout.gridSpacing <= width - 2 * PageLayout.margin)
-        #expect((150...260).contains(layout.cardSide))
+        #expect(layout.columns == columns && layout.cardSpacing == spacing && layout.largeCardSpacing == spacing)
+        #expect(abs(layout.cardSide - side) <= 1 && abs(layout.largeCardWidth - large) <= 1)
+        #expect(abs(layout.largeCardHeight - layout.largeCardWidth * 4 / 3) <= 0.5)
+    }
+
+    @Test(arguments: Array(stride(from: CGFloat(500), through: 3000, by: 37)))
+    func cardsFitAndTheNextOnePeeks(width: CGFloat) {
+        let layout = PageLayout(width: width), pitch = layout.cardSide + layout.cardSpacing
+        let peek = width - PageLayout.margin - CGFloat(layout.columns) * pitch
+        #expect(peek >= PageLayout.peek && peek < PageLayout.peek + CGFloat(layout.columns), "asoma siempre lo mismo: \(peek)")
+        #expect(layout.cardSide.rounded() == layout.cardSide && layout.largeCardWidth.rounded() == layout.largeCardWidth && layout.largeCardHeight.rounded() == layout.largeCardHeight, "sin medios puntos")
+        #expect(CGFloat(layout.columns) * layout.cardSide + CGFloat(layout.columns - 1) * layout.gridSpacing <= width - 2 * PageLayout.margin)
+        #expect(layout.columns <= 6 && layout.largeColumns <= 5, "en una ventana más ancha crecen, no hay más")
+        #expect(layout.cardSide >= 120)
+    }
+
+    /// Al arrastrar el borde de la ventana: entre dos saltos, un punto más de ancho es como mucho uno más de tarjeta.
+    @Test func resizingIsSmooth() {
+        let layouts = stride(from: CGFloat(500), through: 3000, by: 1).map { PageLayout(width: $0) }
+        var jumps = 0, largeJumps = 0
+        for (old, new) in zip(layouts, layouts.dropFirst()) {
+            if new.columns == old.columns, new.cardSpacing == old.cardSpacing { #expect((0...1).contains(new.cardSide - old.cardSide)) } else { jumps += 1 }
+            if !(0...1).contains(new.largeCardWidth - old.largeCardWidth) { largeJumps += 1 }
+        }
+        #expect(jumps == 3 && largeJumps <= 4, "saltan \(jumps) y \(largeJumps) veces")
+    }
+
+    /// Cada escalón es otra dirección y otra descarga.
+    @Test func resizingAsksForFewImages() {
+        #expect(ArtworkStep.size(185) == 200 && ArtworkStep.size(200) == 200 && ArtworkStep.size(200.5) == 220)
+        let widths = stride(from: CGFloat(1200), through: 1512, by: 1).map { PageLayout(width: $0).cardSide }
+        #expect(widths.allSatisfy { ArtworkStep.size($0) >= $0 && ArtworkStep.size($0) < $0 + ArtworkStep.points }, "nunca se amplía")
+        #expect(Set(widths).count > 40 && Set(widths.map(ArtworkStep.size)).count <= 4)
     }
 }
 

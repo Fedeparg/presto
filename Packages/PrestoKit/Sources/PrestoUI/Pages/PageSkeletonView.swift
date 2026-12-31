@@ -126,7 +126,7 @@ struct PageSkeletonView: View {
         VStack(alignment: .leading, spacing: 10) {
             SkeletonBar(width: 150, height: 13).frame(height: shelfTitleHeight)
             HStack(alignment: .top, spacing: isLarge ? layout.largeCardSpacing : layout.cardSpacing) {
-                ForEach(0..<(isLarge ? layout.columns : layout.columns + 1), id: \.self) { _ in
+                ForEach(0..<(isLarge ? layout.largeColumns : layout.columns + 1), id: \.self) { _ in
                     if isLarge {
                         SkeletonBlock(width: layout.largeCardWidth, height: layout.largeCardHeight, cornerRadius: 9)
                     } else {
