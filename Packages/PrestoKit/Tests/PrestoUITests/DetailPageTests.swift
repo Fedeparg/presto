@@ -63,6 +63,31 @@ struct DetailPageMountedTests {
         #expect(window.elements.filter { $0.label == text || $0.value == text }.count == 1, "la copia con la que se mide no se lee")
     }
 
+    /// El texto va con el color de la carátula y no con el modo de la ventana: al revés no se leería. Y lo que lleva
+    /// color propio, la estrella y las barritas, también se tiene que ver.
+    @Test(arguments: [("f16e70", true, true), ("2f0d16", false, false)])
+    func elTextoSeLeeSobreElColor(cover: String, isWindowDark: Bool, isTextBlack: Bool) async throws {
+        let source = RecordingSource(), route = Route.album(id: "7", library: false), size = CGSize(width: 700, height: 600)
+        source.page = .detail(DetailHeader(title: "Costa", subtitle: "Ana", artwork: ArtworkSpec(urlTemplate: "", backgroundHex: cover)), tracks: [track(1), track(2)], more: [])
+        source.favorites?.set(track: "2", true)
+        let player = PlayerBarModel(nowPlaying: NowPlaying(id: "e", trackIDs: ["1"], title: "Canción 1", artist: "Ana", isPlaying: true, position: 1, duration: 200))
+        let root = RootModel(source: source, initialRoute: route, player: player, isDebugPanelVisible: false, defaults: .temporary()), page = root.page(for: root.navigation.current)
+        page.say = { _ in }
+        let window = Mounted(PageView(page: page).environment(root).environment(\.pageLayout, PageLayout(width: size.width)).environment(\.pageBreakpoints, PageBreakpoints(width: size.width)), size: size)
+        defer { window.close() }
+        window.window.appearance = NSAppearance(named: isWindowDark ? .darkAqua : .aqua)
+        #expect(await window.until { !window.views(EqualizerView.self).isEmpty })
+        await window.settle(10)
+        let pixels = try window.pixels()
+        let black = pixels.count { max($0.red, $0.green, $0.blue) < 0.2 }, white = pixels.count { min($0.red, $0.green, $0.blue) > 0.8 }
+        #expect(isTextBlack ? black > 100 && black > 20 * white : white > 100, "\(black) puntos negros y \(white) blancos")
+        // El amarillo se ve en el oscuro, y sobre el coral no hay ninguno.
+        #expect(pixels.contains { $0.red > 0.85 && $0.green > 0.7 && $0.blue < 0.35 } == !isTextBlack)
+        let bar = try #require(window.views(EqualizerView.self).first?.layer?.sublayers?.first?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
+        let shown = HexColor(red: bar.redComponent, green: bar.greenComponent, blue: bar.blueComponent)
+        #expect(shown.contrast(with: try #require(CoverPalette(HexColor(cover))).background) >= 3, "\(shown)")
+    }
+
     /// Las cabeceras ordenan, dicen cómo está y solo salen donde hay columnas.
     @Test func lasCabecerasDeUnaPlaylistOrdenan() async throws {
         let rows = [("b", "Eva"), ("c", "Ana"), ("a", "Zoe")].map { TrackRow(id: $0.0, title: "Tema \($0.0)", artist: $0.1, album: "Costa", artwork: ArtworkSpec(urlTemplate: "")) }

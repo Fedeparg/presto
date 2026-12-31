@@ -24,6 +24,16 @@ struct WindowOverPageTests {
 
     private func field(_ mounted: Mounted) -> NSSearchToolbarItem? { mounted.window.toolbar?.items.lazy.compactMap { $0 as? NSSearchToolbarItem }.first }
 
+    @Test func laBarraYSuCampoSonDeLaPáginaQueSeVe() async throws {
+        let (mounted, model) = await mount(.librarySongs, .tracks(title: "Canciones", [TrackRow(id: "1", title: "Faro", artist: "Ana")]))
+        defer { mounted.close() }
+        let root = try #require(model)
+        #expect(await mounted.until { root.toolbarPage === root.page(for: root.navigation.current) && field(mounted) != nil }, "sale solo, sin que nadie lo pida")
+        source.page = .shelves(title: "Inicio", [])
+        root.select(section: .home)
+        #expect(await mounted.until { root.toolbarPage?.route == .home && field(mounted) == nil })
+    }
+
     /// En modo oscuro, una página clara lleva la barra y la cápsula en claro; al salir de ella, vuelven.
     @Test func laBarraYLaCápsulaSeLeenSobreUnaPáginaClara() async throws {
         let (mounted, model) = await mount(.album(id: "7", library: false), album("f16e70"))
