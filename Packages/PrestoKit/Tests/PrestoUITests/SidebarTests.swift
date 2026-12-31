@@ -167,6 +167,27 @@ struct SidebarTests {
         #expect(root.navigation.current != entry && !root.info.isPresented)
     }
 
+    /// En Artistas, el elegido y las páginas que se guardan para volver a ellas también son de la otra cuenta.
+    @Test func anotherAccountForgetsTheChosenArtist() async {
+        let source = FakeSidebar(), root = root(source), artist = Route.artist(id: "r.1", library: true)
+        let following = Task { await root.followSidebar() }
+        defer { following.cancel() }
+        root.select(.section(.libraryArtists))
+        root.artists.appeared(in: root.page(for: root.navigation.current))
+        root.artists.choose(artist)
+        root.artists.listOffset = 400
+        let entry = root.navigation.current, old = root.artists.detail
+        #expect(old?.route == artist)
+        source.resets.continuation.yield()
+        for _ in 0..<400 where root.navigation.current == entry { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.navigation.current != entry)
+        #expect(root.artists.choice == LibraryArtistsModel.everyone && root.artists.detail == nil && root.artists.listOffset == 0)
+        // Y si la cuenta nueva tiene uno con el mismo identificador, su página es otra.
+        root.artists.appeared(in: root.page(for: root.navigation.current))
+        root.artists.choose(artist)
+        #expect(root.artists.detail?.route == artist && root.artists.detail !== old)
+    }
+
     /// Lo elegido se quita en otro dispositivo con su página abierta: se marca una fila que exista.
     @Test func aRowThatDisappearsLeavesAnotherMarked() async {
         let source = FakeSidebar()
