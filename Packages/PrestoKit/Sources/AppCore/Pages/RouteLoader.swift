@@ -66,10 +66,11 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     func subscribe() -> AsyncStream<PageState> {
         readCacheIfNeeded()
         let needsRefresh = isStale
-        let stream = subscribers.stream(startingWith: state.map {
-            // Al reintentar tras un fallo, el aviso de error desaparece mientras se vuelve a pedir.
-            PageState(content: $0.content, isRefreshing: needsRefresh || task != nil, errorMessage: needsRefresh ? nil : $0.errorMessage)
-        })
+        var first = state
+        first?.isRefreshing = needsRefresh || task != nil
+        // Al reintentar tras un fallo, el aviso de error desaparece mientras se vuelve a pedir.
+        if needsRefresh { first?.errorMessage = nil }
+        let stream = subscribers.stream(startingWith: first)
         if needsRefresh { refresh() }
         return stream
     }
@@ -82,7 +83,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     func reload() {
         readCacheIfNeeded()
         freshUntil = nil
-        if let state { publish(PageState(content: state.content, isRefreshing: true)) }
+        if let state { publish(PageState(content: state.content, isRefreshing: true, isPartial: state.isPartial)) }
         refresh()
     }
 
@@ -119,7 +120,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             return
         }
         interval.end(hit.isComplete ? "hit" : "partial")
-        state = PageState(content: hit.output)
+        state = PageState(content: hit.output, isPartial: !hit.isComplete)
         let remaining = recipe.freshness - .seconds(hit.age)
         if hit.isComplete, remaining > .zero { freshUntil = clock.now + remaining }
     }
@@ -139,7 +140,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             let ready = try await access.ready()
             let content = try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache) { @MainActor [weak self] partial in
                 guard !hadContent, !Task.isCancelled else { return }
-                self?.publish(PageState(content: partial, isRefreshing: true))
+                self?.publish(PageState(content: partial, isRefreshing: true, isPartial: true))
             }
             guard let content else { throw RecipeError.notFound }
             guard !Task.isCancelled else { return }
@@ -151,7 +152,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             return
         } catch {
             interval.end("error")
-            publish(PageState(content: state?.content, errorMessage: ErrorText.describe(error)))
+            publish(PageState(content: state?.content, errorMessage: ErrorText.describe(error), isPartial: state?.isPartial == true))
         }
         task = nil
     }

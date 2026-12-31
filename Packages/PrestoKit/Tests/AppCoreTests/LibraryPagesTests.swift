@@ -522,6 +522,26 @@ struct EditedPagesTests {
         #expect(await reload(route, in: fixture).last?.errorMessage == nil)
     }
 
+    /// Se quita algo mientras Apple contesta: no hay que esperar a que acabe para verlo.
+    @Test func whatIsRemovedMeanwhileDisappearsAtOnce() async throws {
+        let fixture = try await Fixture().synced(), gate = Gate()
+        let page = PageModel(route: .libraryAlbums, source: fixture.pages)
+        page.activate(paint: nil)
+        #expect(await eventually { await page.state.content?.cardTitles.count == 120 })
+        fixture.music.intercept { _, _ in
+            await gate.wait()
+            return nil
+        }
+        page.reload()
+        #expect(page.isReloading)
+        _ = try fixture.store.library.applyEdit(.removeAlbum(.init(id: "l.a7")))
+        fixture.service.onChange?([.albums, .songs])
+        #expect(await eventually { await page.state.content?.cardTitles.contains("Álbum 7") == false })
+        #expect(page.isReloading, "aún está preguntando")
+        gate.open()
+        page.deactivate()
+    }
+
     @Test func reloadingTwiceInARowAsksOnce() async throws {
         let fixture = try await Fixture().synced()
         _ = await reload(.libraryAlbums, in: fixture)
