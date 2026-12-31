@@ -19,6 +19,8 @@ final class PageModel {
     }
     /// Hay alguna elegida. Aparte para que la página lo mire sin rehacerse en cada clic.
     private(set) var hasSelection = false
+    /// Lo elegido al soltar el contenido, con la lista de entonces: al volver puede haber cambiado.
+    @ObservationIgnored private var released: (selection: TrackSelection, tracks: [TrackRow.ID])?
     /// Cómo se le dice a VoiceOver cuántas hay elegidas. Las pruebas que no lo miran lo callan.
     @ObservationIgnored var say: (String) -> Void = { Announcer.post($0) }
 
@@ -57,6 +59,7 @@ final class PageModel {
         paint?.end("abandoned")
         paint = interval
         if state.content == nil, let cached = source.cachedState(for: route), cached.content != nil {
+            recover(in: cached)
             state = cached
             contentVersion += 1
             origin = .cache
@@ -83,7 +86,9 @@ final class PageModel {
 
     /// Suelta el contenido de una página lejana del historial para no gastar memoria.
     func releaseContent() {
-        guard state.content != nil, subscription == nil else { return }
+        guard let content = state.content, subscription == nil else { return }
+        // Las posiciones no dicen nada sin su lista.
+        if released == nil, !selection.isEmpty { released = (selection, content.tracks.map(\.id)) }
         state = PageState(isRefreshing: true)
         origin = .waited
     }
@@ -105,7 +110,7 @@ final class PageModel {
         guard merged != state else { return }
         let contentChanged = merged.content != state.content
         // Si la lista cambia, la selección sigue a las canciones, no a las filas.
-        if contentChanged, !selection.isEmpty { adopt(selection, from: state.content?.tracks ?? [], to: merged.content?.tracks ?? []) }
+        if released != nil { recover(in: merged) } else if contentChanged, !selection.isEmpty { adopt(selection, from: state.content?.tracks ?? [], to: merged.content?.tracks ?? []) }
         state = merged
         if contentChanged { contentVersion += 1 }
     }
@@ -144,12 +149,22 @@ final class PageModel {
         if relocated != self.selection { self.selection = relocated }
     }
 
+    /// Al volver a una página soltada, lo elegido entonces, puesto sobre la lista de ahora. Mientras siga
+    /// llegando se vuelve a buscar: las primeras filas pueden venir antes que las elegidas.
+    private func recover(in new: PageState) {
+        guard let released, let content = new.content else { return }
+        let relocated = released.selection.relocated(from: released.tracks, to: content.tracks.map(\.id))
+        if relocated != selection { selection = relocated }
+        if !new.isRefreshing { self.released = nil }
+    }
+
     /// Cambia la selección por un gesto del usuario. Si queda igual no avisa a nadie: el segundo clic
     /// de un doble clic no repinta las filas.
     private func change(_ edit: (inout TrackSelection) -> Void) {
         var new = selection
         edit(&new)
         guard new != selection else { return }
+        released = nil
         let old = selection.count
         selection = new
         if let text = SelectionSpeech.announcement(from: old, to: new.count) { say(text) }
