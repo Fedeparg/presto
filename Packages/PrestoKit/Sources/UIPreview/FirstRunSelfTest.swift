@@ -149,13 +149,14 @@ enum FirstRunSelfTest {
     private static func emptyLibrary(source: PreviewSource) async {
         source.isLibraryEmpty = true
         defer { source.isLibraryEmpty = false }
-        for (name, route) in [("canciones", Route.librarySongs), ("inicio", .home)] {
+        for (name, route, empty) in [
+            ("canciones", Route.librarySongs, ["No songs in your library yet", "Aún no hay canciones en tu biblioteca"]), ("inicio", .home, ["Nothing here yet.", "Aquí todavía no hay nada."]),
+        ] {
             // Una ventana nueva: sin lo que la anterior tuviera cargado.
             await show(.welcome)
             await show(nil)
             UIAutomation.select(section: route)
             await SelfTest.pause(1500)
-            let empty = ["Nothing here yet.", "Aquí todavía no hay nada."]
             let found = AccessibleElement.find(in: SelfTest.window) { empty.contains($0.label) || empty.contains($0.value) }
             check("\(name) sin nada lo dice", !found.isEmpty)
             SelfTest.shot("primera-\(name)-vacio")
