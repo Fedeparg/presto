@@ -44,6 +44,7 @@ enum VideoSelfTest {
         SelfTest.check("los controles tienen nombre (\(names.count))", names.count >= 7)
         SelfTest.check("el vídeo se lee con su título y su artista", elements.contains { $0.name == [cards[0].title, cards[0].subtitle ?? ""].joined(separator: ", ") })
 
+        await scrubbing(from: cards[0], to: cards[1], source)
         await textSizes(window)
 
         await SelfTest.pause(3800)
@@ -81,6 +82,35 @@ enum VideoSelfTest {
         VideoSelfTest.window?.performClose(nil)
         await SelfTest.pause(500)
         SelfTest.check("la ventana principal sigue abierta", main.isVisible)
+    }
+
+    /// Arrastrar la línea de tiempo salta una vez, al soltar; si entretanto se abre otro vídeo, el nuevo no salta.
+    private static func scrubbing(from card: MediaCard, to other: MediaCard, _ source: PreviewSource) async {
+        for changes in [false, true] {
+            SelfTest.key(String(UnicodeScalar(NSLeftArrowFunctionKey)!), code: 123)
+            await SelfTest.pause(300)
+            let line = SelfTest.accessibleElements().filter { $0.role == kAXSliderRole }.max { $0.frame.width < $1.frame.width }
+            guard let line = line?.frame else { return SelfTest.check("se encuentra la línea de tiempo", false) }
+            let seeks = { video.orders.filter { $0.hasPrefix("seek") }.count }, before = seeks()
+            SelfTest.mouse(.leftMouseDown, line.minX + line.width * 0.25, line.midY)
+            for step in 1...10 {
+                await SelfTest.pause(15)
+                SelfTest.mouse(.leftMouseDragged, line.minX + line.width * (0.25 + 0.05 * CGFloat(step)), line.midY)
+            }
+            if changes {
+                source.play(other)
+                await SelfTest.pause(900)
+            }
+            SelfTest.mouse(.leftMouseUp, line.minX + line.width * 0.75, line.midY)
+            await SelfTest.pause(300)
+            if changes {
+                SelfTest.check("si se abre otro vídeo mientras se arrastra, al soltar no salta (\(seeks() - before), \(Int(video.model.position)) s)", seeks() == before && video.model.position < 5)
+            } else {
+                SelfTest.check("arrastrar la línea de tiempo salta una vez, al soltar (\(seeks() - before), \(Int(video.model.position)) s)", seeks() == before + 1 && abs(video.model.position / (video.model.duration ?? 1) - 0.75) < 0.05)
+            }
+        }
+        source.play(card)
+        await SelfTest.pause(900)
     }
 
     /// Con el texto al doble y la ventana en su tamaño mínimo tiene que caber todo.
