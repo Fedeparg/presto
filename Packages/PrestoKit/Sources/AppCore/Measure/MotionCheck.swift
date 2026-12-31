@@ -59,7 +59,7 @@ enum MotionCheck {
         }
         var report = Report()
         report.isEnabled = MotionSettings.shared.isEnabled
-        report.screenLocked = PrestoAppDelegate.isScreenLocked
+        report.screenLocked = ScreenLock.isLocked
         report.kind = UIAutomation.currentRoute?.name.split(separator: ":").first.map(String.init) ?? ""
         if ProcessInfo.processInfo.environment["PRESTO_MOTION_PLAY"] == "1" { report.isPlayingMusic = await play() }
         let start = ContinuousClock.now

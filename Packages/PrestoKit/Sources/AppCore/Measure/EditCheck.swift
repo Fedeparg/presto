@@ -115,7 +115,7 @@ enum EditCheck {
 
     static func run(output: URL) async -> Never {
         self.output = output
-        report.screenLocked = PrestoAppDelegate.isScreenLocked
+        report.screenLocked = ScreenLock.isLocked
         // Por si algo se queda colgado. La limpieza se puede repetir aparte con el `.state.json`.
         Task.detached {
             try? await Task.sleep(for: .seconds(900))
@@ -623,14 +623,14 @@ enum EditCheck {
         do {
             try await act()
             await pages.editor?.idle()
-            step.sendMs = ms(clock.now - start)
+            step.sendMs = (clock.now - start).milliseconds
             let settling = clock.now
             while true {
                 (step.ok, step.detail) = try await verify()
                 if step.ok || clock.now - settling > .seconds(15) { break }
                 try? await Task.sleep(for: .milliseconds(700))
             }
-            step.settleMs = ms(clock.now - settling)
+            step.settleMs = (clock.now - settling).milliseconds
         } catch {
             step.detail = "error: \(describe(error))"
         }
@@ -829,10 +829,6 @@ enum EditCheck {
             try? await Task.sleep(for: .milliseconds(100))
         }
         return false
-    }
-
-    private static func ms(_ duration: Duration) -> Double {
-        Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
     }
 
     private static func save() {

@@ -31,7 +31,7 @@ public enum Metrics {
             signposter.endInterval(name, state)
             if let profiled { MainThreadProfiler.intervalEnded("\(name)", detail: extra.isEmpty ? detail : (detail.isEmpty ? extra : detail + " · " + extra), start: profiled) }
             let elapsed = start.duration(to: .now)
-            let ms = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+            let ms = elapsed.milliseconds
             let text = extra.isEmpty ? detail : (detail.isEmpty ? extra : detail + " · " + extra)
             let cpu = cpuStart.flatMap { start in ThreadCPUTime.now()?.milliseconds(since: start) }
             Metrics.record(name: "\(name)", detail: text, milliseconds: ms, cpuMilliseconds: cpu)

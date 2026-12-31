@@ -2,6 +2,7 @@
 #if !PRESTO_PUBLICA
 import AppKit
 import Foundation
+import Metrics
 import MusicAPI
 
 /// Sonda de la API de Apple Music: averigua con la cuenta de verdad qué llamadas funcionan antes de
@@ -108,7 +109,7 @@ enum APIProbe {
     static func run(output: URL) async -> Never {
         self.output = output
         let variables = ProcessInfo.processInfo.environment
-        report.screenLocked = PrestoAppDelegate.isScreenLocked
+        report.screenLocked = ScreenLock.isLocked
         // Por si algo se queda colgado. La limpieza se puede repetir aparte con el `.state.json`.
         Task.detached {
             try? await Task.sleep(for: .seconds(1800))
@@ -438,7 +439,7 @@ enum APIProbe {
         guard await settle(reply, { try await !tree().values.contains { $0.contains(id) } }) else { throw Stop("la carpeta sigue en la lista") }
         // Sale de la lista antes de que Apple deje de contestar a su identificador con lo que tenía.
         let isGone = await wait(180) { items(try await json(folderPath(id))).allSatisfy(isTombstone) }
-        finding("La carpeta borrada deja de contestar con su nombre: \(isGone ? "a los \(Int(ms(.now - start))) ms" : "no, en 3 minutos")")
+        finding("La carpeta borrada deja de contestar con su nombre: \(isGone ? "a los \(Int(start.duration(to: .now).milliseconds.rounded())) ms" : "no, en 3 minutos")")
         try await read("La carpeta borrada, por su id", folderPath(id))
     }
 
@@ -655,7 +656,7 @@ enum APIProbe {
         do {
             var reply = try await exchange(method, path, query, body: data, user: user)
             call.status = reply.status
-            call.milliseconds = ms(.now - start)
+            call.milliseconds = start.duration(to: .now).milliseconds.rounded()
             if let error = (reply.json["errors"] as? [[String: Any]])?.first {
                 let text = JSONShape.anonymous([error["title"], error["detail"]].compactMap { $0 as? String }.joined(separator: " · "))
                 call.error = "\(error["code"] ?? "sin código") · \(text)"
@@ -718,7 +719,7 @@ enum APIProbe {
         let start = ContinuousClock.now
         let isSettled = await wait(seconds, check)
         if report.calls.indices.contains(reply.call) {
-            if isSettled { report.calls[reply.call].settleMs = ms(.now - start) } else { report.calls[reply.call].neverSettled = true }
+            if isSettled { report.calls[reply.call].settleMs = start.duration(to: .now).milliseconds.rounded() } else { report.calls[reply.call].neverSettled = true }
         }
         save()
         return isSettled
@@ -855,7 +856,6 @@ enum APIProbe {
         while environment.library.lastSync == nil, ContinuousClock.now - start < timeout { try? await Task.sleep(for: .milliseconds(200)) }
     }
 
-    private static func ms(_ duration: Duration) -> Double { (duration / .milliseconds(1)).rounded() }
 
     private static func save() {
         let encoder = JSONEncoder()

@@ -109,7 +109,7 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
         guard options.snapshot != nil || options.measureOutput != nil || options.playbackCheckOutput != nil || options.editCheckOutput != nil || options.apiProbeOutput != nil || options.motionCheckOutput != nil || options.videoCheck != nil else { return }
         // Con la pantalla bloqueada el sistema lanza la app sin ventana. Pedirle que «se reabra»
         // es lo mismo que hace un clic en su icono del Dock.
-        if Self.isScreenLocked { Self.reopen() }
+        if ScreenLock.isLocked { Self.reopen() }
         if let snapshot = options.snapshot {
             Task { await WindowSnapshot.run(snapshot) }
         } else if let output = options.measureOutput {
@@ -126,11 +126,6 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
         } else if let check = options.videoCheck {
             Task { await VideoCheck.run(check) }
         }
-    }
-
-    /// La sesión está bloqueada (nadie delante): las ventanas no se componen en pantalla.
-    static var isScreenLocked: Bool {
-        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
     private static func reopen() {

@@ -87,13 +87,13 @@ enum VideoCheck {
         // Sin sonido desde antes de empezar. Este volumen no se guarda.
         let click = clock.now
         environment.videos.open(item, volume: 0)
-        if await wait(.seconds(5), until: { video.surface?.window?.isVisible == true }) { report.clickToWindowMs = ms(clock.now - click) }
-        guard await wait(.seconds(30), until: { video.phase == .playing && video.position > 0.5 }) else {
+        if await waitUntil(.seconds(5), every: .milliseconds(20), { video.surface?.window?.isVisible == true }) { report.clickToWindowMs = (clock.now - click).milliseconds }
+        guard await waitUntil(.seconds(30), every: .milliseconds(20), { video.phase == .playing && video.position > 0.5 }) else {
             if case .failed(let message) = video.phase { report.notes.append("Ha fallado: \(message)") } else { report.notes.append("No empezó en 30 s.") }
             await close(video, into: &report, waits: false)
             finish(report, options, code: 1)
         }
-        report.clickToPlayingMs = ms(clock.now - click)
+        report.clickToPlayingMs = (clock.now - click).milliseconds
 
         try? await Task.sleep(for: .seconds(8))
         let start = await environment.videos.picture()
@@ -123,7 +123,7 @@ enum VideoCheck {
     /// Cierra la ventana como el botón rojo: tiene que bastar para soltar el motor.
     private static func close(_ video: VideoPlayerModel, into report: inout Report, waits: Bool) async {
         video.surface?.window?.performClose(nil)
-        report.isReleased = await wait(.seconds(3), until: { !AppEnvironment.shared.videos.isOpen })
+        report.isReleased = await waitUntil(.seconds(3), every: .milliseconds(20), { !AppEnvironment.shared.videos.isOpen })
         guard waits else { return }
         try? await Task.sleep(for: .seconds(10))
         report.closed10s = memory()
@@ -138,19 +138,6 @@ enum VideoCheck {
     private static func memory() -> Memory {
         let web = webProcesses().filter { !knownProcesses.contains($0) }.reduce(0) { $0 + MemoryProbe.footprintMB(pid: $1) }
         return Memory(appMB: MemoryProbe.footprintMB(), webMB: web)
-    }
-
-    private static func wait(_ timeout: Duration, until condition: () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        return condition()
-    }
-
-    private static func ms(_ duration: Duration) -> Double {
-        Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
     }
 
     private static func finish(_ report: Report, _ options: Options, code: Int32) -> Never {

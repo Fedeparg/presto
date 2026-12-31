@@ -84,7 +84,7 @@ enum MeasureRun {
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Medición")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         var report = Report()
-        report.screenLocked = PrestoAppDelegate.isScreenLocked
+        report.screenLocked = ScreenLock.isLocked
         // Por si algo se queda colgado: el guion de medición no debe dejar la app abierta.
         Task.detached {
             try? await Task.sleep(for: .seconds(240))

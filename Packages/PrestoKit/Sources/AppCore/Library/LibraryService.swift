@@ -325,7 +325,7 @@ final class LibraryService {
         self.running = nil
         let elapsed = running.start.duration(to: .now)
         lastSync = LastSync(
-            isInitial: running.isInitial, outcome: outcome, milliseconds: Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15,
+            isInitial: running.isInitial, outcome: outcome, milliseconds: elapsed.milliseconds,
             finishedAt: AppBootstrap.millisecondsSinceProcessStart(), requests: transport.count - requestsBeforeSync, changedParts: changedParts
         )
         settleIfIdle()
