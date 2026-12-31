@@ -13,13 +13,13 @@ English · [Español](README.es.md)
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-555555)
 [![MIT License](https://img.shields.io/badge/License-MIT-555555)](LICENSE)
-[![Version 0.1.0](https://img.shields.io/badge/Version-0.1.0-555555)](CHANGELOG.md)
+[![Version 0.1.0 beta](https://img.shields.io/badge/Version-0.1.0_beta-555555)](CHANGELOG.md)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/en/home-dark.png"><img src="docs/assets/capturas/en/home-light.png" alt="The Home page in Presto"></picture>
 
 </div>
 
-> **Presto 0.1 is the first public version, in early development.** Expect rough edges.
+> **Presto 0.1 is a beta: the first public version, in early development.** Expect rough edges.
 > The project is open to suggestions: [open an issue](../../issues) with ideas, bugs or comparisons with Music.
 
 ## What it is
@@ -77,7 +77,7 @@ one that shows music videos, because MusicKit has no video on the Mac.
 Presto has been tried on **one Mac, with one account, on macOS 27.3**. There are automated tests for all of the above, but most of them use made-up data.
 
 - **With a real account:** playback, the queue, crossfade, lyrics with translation, one music video, adding and removing an album, and creating, editing
-  and deleting playlists. Favorites and adding single songs worked with an earlier build. The sound was checked by what the system's player reports, **not by ear**.
+  and deleting playlists. Favorites and adding single songs worked with an earlier build and were not repeated. The sound was checked by what the system's player reports, **not by ear**.
 - **From the app, only with made-up data or not at all:** autoplay, created stations, credits, Suggest Less, pins, folders, drag and drop, reordering playlists,
   signing out and switching accounts, and VoiceOver by ear.
 - **Known problem:** the window can freeze for up to 1.7 seconds when one song gives way to the next, mostly if you have opened the queue. The music does not stop.
@@ -97,7 +97,7 @@ The full list of limits is in [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 You need a Mac with **Apple silicon**, **macOS 26 or later** and an Apple Music subscription, signed in to the Music app on that Mac.
 It has only been tested on macOS 27.3.
 
-1. Download `Presto-0.1.0.zip` from [Releases](../../releases) and open it to unzip it.
+1. Download `Presto-0.1.0.zip` from [Releases](../../releases), where it is marked as a pre-release, and open it to unzip it.
 2. Move `Presto.app` to your Applications folder.
 3. Open it. macOS will block it, because the app is **not notarized by Apple**: that requires a paid developer account,
    which this project does not have. Close the warning without moving the app to the Trash.
@@ -134,21 +134,28 @@ A free local certificate avoids it: see [docs/COMPILAR.md](docs/COMPILAR.md) (in
 
 ## Performance
 
-<!-- CIFRAS-0.1: rellenar con la medida de la versión publicada / fill in with the released version's figures -->
+Measured on December 31, 2026, against the Music app, on one Mac: a MacBook Pro with M1 Pro and 32 GB, on macOS 27.3.1. Both apps
+opened on Home, with windows of the same size, the same account and nothing playing. Medians; less is better in every row.
 
-**Figures for 0.1: pending.** They will be measured on the released version. This is what will be here:
+| | Music | Presto 0.1 |
+| --- | --- | --- |
+| Window on screen after launch, app closed for a while | 1,084 ms | **630 ms** |
+| Until launch work settles, app closed for a while | 4,635 ms | **772 ms** |
+| Window on screen, just after closing the app | 1,073 ms | **620 ms** |
+| Memory after a minute, app and its own processes | 312 MB | **66 MB** |
+| Memory after a while in front on Home, same count | 295 MB | **108 MB** |
+| Processor, idle behind another app (% of one core) | 0.17 | **0.02** |
+| Processor, idle in front on Home (% of one core) | **12.2** | 22.3 |
+| Size on disk | 62.8 MB | **28.6 MB** |
 
-| | |
-| --- | --- |
-| Window on screen after launch | *pending* |
-| Home page with its content after launch, from the local cache | *pending* |
-| Going back to a page already visited | *pending* |
-| App memory, before playing anything | *pending* |
-| Memory while playing (app + system audio service) | *pending* |
+- **Presto loses in one row.** With Home in front and nobody touching it, it uses almost twice the processor time of Music, and macOS also works
+  more to draw it. The likely cause is that it plays more moving artwork at once. You can turn it off in Settings.
+- Launch rows come from 9 or 10 runs of each app; memory and idle rows, from only 4. "A window" is not the same as "content".
+- Music does things that Presto does not, such as local files, devices and purchases, and part of its code ships inside macOS.
+- **Not measured:** opening an album, searching or going back to a page compared with Music, and memory while playing.
 
-**Comparison with Music: pending** too. Until it is measured, this page does not claim that Presto is faster.
-The method is in [docs/COMPARATIVA.md](docs/COMPARATIVA.md), and the measurements made during development, all older than the current
-interface, in [docs/MEDICIONES.md](docs/MEDICIONES.md) (both in Spanish).
+The method and the full tables are in [docs/COMPARATIVA.md](docs/COMPARATIVA.md), and the measurements made during development, in
+[docs/MEDICIONES.md](docs/MEDICIONES.md) (both in Spanish).
 
 ## How it works
 
