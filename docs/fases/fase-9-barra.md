@@ -14,8 +14,8 @@ llamadas son las de [../API-SIN-DOCUMENTAR.md](../API-SIN-DOCUMENTAR.md); lo que
 | Quitar de la biblioteca algo fijado dejaba su fila | La fila desaparece en el acto |
 | El menú de una canción fijada actuaba sobre su álbum entero, también «Eliminar de la biblioteca» | Actúa sobre la canción |
 | Las carpetas solo se veían | Se crean, se renombran, se meten unas en otras y se borran si están vacías |
-| No se podía arrastrar nada | Canciones, álbumes y playlists se arrastran a una playlist propia, a una carpeta o a «Fijados» |
-| El orden de una playlist propia no se podía cambiar | Se cambia arrastrando o con «Mover arriba» y «Mover abajo», hasta 100 canciones |
+| No se podía arrastrar nada | Canciones, álbumes de la biblioteca y playlists se arrastran a una playlist propia, a una carpeta o a «Fijados» |
+| El orden de una playlist propia no se podía cambiar | Se cambia arrastrando o con «Mover arriba» y «Mover abajo», hasta 100 canciones y si todas están en la biblioteca |
 | Borrar algo que ya se había borrado en otro dispositivo lo devolvía a la pantalla con un aviso de fallo | Desaparece, sin aviso |
 
 ## Punto por punto
@@ -47,6 +47,8 @@ lo rechaza, vuelve a su sitio con un aviso.
 - **Solo se borran vacías.** Apple borraría también lo de dentro. Con algo dentro, «Eliminar carpeta» sale desactivada y
   debajo pone por qué. Antes de borrar se pregunta además a Apple. Si acaba de vaciarse desde aquí, se espera hasta 20 segundos
   a que se entere. Si lo que hay lo ha puesto otro dispositivo, no se borra y se avisa.
+- **Esa espera no para lo demás:** la carpeta se aparta y las otras órdenes se siguen enviando. Si se cierra la app en ese rato,
+  la carpeta no se borra y vuelve a salir, vacía: las órdenes sin enviar no se guardan.
 - **`/children` con 404 es «vacía».**
 - **La sincronización no puede deshacer un cambio.** Apple tarda de 2 a 17 segundos en enseñarlo. El diario manda sobre lo que
   llegue durante 10 minutos.
@@ -57,7 +59,7 @@ lo rechaza, vuelve a su sitio con un aviso.
 
 | Se arrastra | Se suelta en | Qué pasa |
 | --- | --- | --- |
-| Canción, varias elegidas, álbum | Una playlist propia, también si está fijada | Se añade |
+| Canción, varias elegidas, álbum de la biblioteca | Una playlist propia, también si está fijada | Se añade |
 | Canción, álbum, playlist, artista | «Fijados» o una de sus filas | Se fija, al final |
 | Un fijado | Otro fijado | Ocupa su puesto |
 | Un fijado | La página | Se desfija |
@@ -66,6 +68,12 @@ lo rechaza, vuelve a su sitio con un aviso.
 | Canciones de una playlist propia | Entre otras de la misma | Cambian de sitio |
 
 - **Se admite lo mismo que ofrecería el menú**, y lo decide el mismo código.
+- **Un álbum que no está en la biblioteca no se puede meter en una playlist**, ni arrastrando ni con su menú: Presto solo tiene
+  a mano las canciones de los álbumes guardados. En Inicio, Novedades, Buscar o un artista se puede empezar a arrastrar, pero
+  ninguna playlist lo admite y nada explica por qué. Sus canciones sueltas sí se añaden, y el álbum también, una vez en la
+  biblioteca.
+- **Si la lista cambia mientras se arrastra,** se mueven las canciones que se cogieron, estén donde estén. Si alguna ya no está,
+  no se mueve nada.
 - **Con otras apps no se cruza nada.** En el portapapeles va un identificador que solo entiende Presto. Fuera de Presto no se
   ofrece ninguna operación.
 - **Con la edición apagada** se puede empezar a arrastrar, pero no hay dónde soltarlo. Quitar el arrastre entonces obligaba a
@@ -74,13 +82,19 @@ lo rechaza, vuelve a su sitio con un aviso.
 ### 4. El orden de las canciones
 
 La API de Apple no tiene «mueve esta canción»: hay que enviar la lista entera con `PUT …/playlists/{id}/tracks`. Está comprobada
-con una cuenta real ([fase-5-letras.md](fase-5-letras.md), 30 de diciembre), con listas de 2 y 3 canciones. Una canción que
-faltara en el envío se perdería, así que:
+con una cuenta real ([fase-5-letras.md](fase-5-letras.md), 30 de diciembre), pero **solo con listas de 2 y 3 canciones que ya
+estaban en la biblioteca** (`i.…`). Una canción que faltara en el envío, o que Apple no aceptara, se perdería, así que:
 
 1. Se pide la lista a Apple y se envían **esas mismas pistas**, todas, en otro orden. Si no coinciden con las de aquí, no se
    envía nada, se avisa y se actualiza la playlist.
 2. Después se vuelve a mirar. Si falta alguna, se mira otra vez y se añade de nuevo; si no se puede, se dice cuáles faltan.
 3. Solo hasta 100 canciones, y con todas ya leídas. Con más, la orden no sale.
+4. **Solo si todas están en la biblioteca y ninguna es un vídeo.** Las que solo están en la playlist las llama Apple
+   `a.<número>`, y nadie ha visto qué hace con ellas al recibir la lista entera. Con una sola, no se puede ordenar: ni sale en el
+   menú ni se admite al arrastrar. Si aquí parecen todas de la biblioteca y en Apple no, tampoco se envía.
+
+**Esto deja fuera muchas playlists:** en la cuenta medida, más de la mitad de las canciones distintas de las playlists son
+`a.<número>` ([fase-3-biblioteca.md](fase-3-biblioteca.md)).
 
 **Queda un riesgo pequeño:** una canción añadida desde otro dispositivo en el instante entre la lectura y el envío se perdería,
 y Presto no lo sabría.
@@ -94,6 +108,24 @@ porque no está comprobado que Apple lo respete.
 Apple contesta 500 (`50001`) y no 404, lo mismo que cuando falla de verdad. Antes de deshacer se mira si sigue ahí: en la
 biblioteca, en la playlist, en los fijados o en las carpetas. Lo borrado contesta 200 sin nombre. Si no está, la orden se da
 por buena. Si no hubo respuesta no se mira, y se avisa como antes.
+
+Una canción que no está en la biblioteca se quita de una playlist por su número de catálogo, y Apple la enseña como
+`a.<número>`: se busca de las dos formas.
+
+## Lo que encontró la verificación independiente
+
+| Qué pasaba | Commit |
+| --- | --- |
+| Al quitar de una playlist una canción `a.<número>`, un fallo de Apple se daba por bueno: la fila se iba sin aviso y volvía sola | `7048656` |
+| Se ofrecía ordenar playlists con canciones `a.<número>` o vídeos, sin haberlo probado nunca con Apple | `dfb87a8` |
+| Si la lista cambiaba durante un arrastre, se movía otra canción | `7077ec6` |
+| Ninguna prueba vigilaba los 5 segundos que aguanta en pantalla lo recién fijado | `1561951` |
+| Borrar una carpeta recién vaciada paraba todas las órdenes hasta 20 segundos | `9e9d2a7` |
+| El recuadro de «Fijados» y de las carpetas tocaba su flecha | `d49ce9a` |
+| No se decía que un álbum del catálogo no se puede soltar en una playlist | Este documento |
+
+Al repetir las pruebas salió otro: si la página de Fijados se estaba cargando al fijar algo, se quedaba con la respuesta de antes
+(`2bef5e5`).
 
 ## Lo que encontró el autotest
 
@@ -128,8 +160,12 @@ desplazamiento ni la memoria por separado.
 
 ## Pruebas
 
-`swift test` entero, dos pasadas con el Mac muy cargado (de 25 a 40 de carga): 1.919 pruebas y un fallo en cada una, distinto y de
-reloj. Ninguna pasada entera ha salido limpia:
+**Tras los arreglos de la verificación:** `swift test` entero, una pasada con una carga de 10 a 30: 1.928 pruebas, todas bien. Autotest
+en Release, en segundo plano: `drag` (16 comprobaciones), `sidebar` (33), `selection` (30), `menu` (27) y `pages` (79), todo correcto.
+No se ha repetido el recorrido completo.
+
+**Antes de ellos:** `swift test` entero, dos pasadas con el Mac muy cargado (de 25 a 40 de carga): 1.919 pruebas y un fallo en cada una, distinto y de
+reloj:
 
 | Prueba | Qué pasó |
 | --- | --- |
@@ -147,7 +183,9 @@ pantalla no llegó a cambiar a tiempo. Esa parte a solas, dos veces, todo correc
 
 - **Con la cuenta real:** nada de esta rama. En particular:
   - fijar canciones, álbumes y artistas (solo se ha fijado una playlist) y el rechazo con 6;
-  - ordenar una playlist de más de 3 canciones;
+  - ordenar una playlist de más de 3 canciones, o con alguna de fuera de la biblioteca (por eso esto último no se ofrece);
+  - quitar de una playlist una canción que Apple tenga como `a.<número>`: se pide por su número de catálogo; si Apple no lo
+    admite, se deshace y se avisa;
   - quitar de la biblioteca algo que está fijado.
 - **Un arrastre de verdad, con el puntero del sistema.** Está probado que empieza y qué pasa al soltarlo. No se ha visto la
   imagen que acompaña al ratón, el símbolo del cursor ni si la lista se desplaza sola al acercarse al borde.
@@ -160,5 +198,8 @@ pantalla no llegó a cambiar a tiempo. Esa parte a solas, dos veces, todo correc
   suelte sin querer.
 - **Algo nuevo soltado entre los fijados entra el último**, que es donde lo pone Apple, aunque se suelte sobre otro.
 - **El límite de 100 canciones** para cambiar el orden. Subirlo exige probar antes el envío de listas largas.
+- **Ordenar playlists con canciones de fuera de la biblioteca.** Es lo que más limita. Para abrirlo hay que probar el envío con
+  una playlist de prueba que lleve una `a.<número>` y un vídeo, y quitar la condición de `reorderable` y la de `sendOrder`.
+- **Álbumes del catálogo a una playlist.** Habría que pedir antes sus canciones a Apple y ofrecerlo también en su menú.
 - **Un orden recién cambiado manda 10 minutos** sobre lo que llegue de Apple. Si en ese rato se cambia también en otro
   dispositivo, aquí tarda en verse.
