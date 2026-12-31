@@ -317,6 +317,38 @@ struct VideoEngineTests {
         engine.close()
     }
 
+    @Test("Si el proceso de la página se cae, se dice, y el siguiente intento la carga otra vez")
+    func processCrash() async throws {
+        let engine = engine()
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena") { engine.status.phase == .playing }
+        engine.webViewWebContentProcessDidTerminate(try #require(engine.view as? WKWebView))
+        #expect(engine.status.phase == .failed(.crashed))
+        #expect(await engine.picture() == nil, "la página ya no está lista")
+        engine.load(id: "2", session: session, volume: 1)
+        await wait("suena el segundo") { engine.status.phase == .playing }
+        #expect(await calls(engine).prefix(4) == ["configure app es", "token user", "me", "queue 2"], "en una página nueva")
+        engine.close()
+    }
+
+    /// MusicKit JS solo abre ventanas para iniciar sesión, y aquí nunca se escribe una contraseña.
+    @Test("Un enlace pulsado no lleva a ningún sitio, y una ventana nueva no se abre: se dice que no hay sesión")
+    func noWindows() async throws {
+        let engine = appleOriginEngine()
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena") { engine.status.phase == .playing }
+        let web = try #require(engine.view as? WKWebView)
+        _ = try await web.callAsyncJavaScript(
+            "const a = document.createElement('a'); a.href = 'about:blank'; a.target = '_blank'; document.body.appendChild(a); a.click()", contentWorld: .page)
+        // Unas idas y vueltas a la página: la decisión sobre el enlace ya se habrá tomado.
+        for _ in 0..<10 { _ = await calls(engine) }
+        #expect(engine.status.phase == .playing, "el enlace se corta antes de llegar a ser una ventana")
+        let opened = try await web.callAsyncJavaScript("return window.open('about:blank') !== null", contentWorld: .page) as? Bool
+        #expect(opened == false)
+        await wait("se dice") { engine.status.phase == .failed(.unauthorized) }
+        engine.close()
+    }
+
     @Test("Solo se escucha al origen con el que se carga la página")
     func origins() {
         let apple = VideoPage.apple

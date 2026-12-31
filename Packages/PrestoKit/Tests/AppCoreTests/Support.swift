@@ -1,4 +1,5 @@
 import Foundation
+import HTTPTestSupport
 import MusicAPI
 import PrestoUI
 import Store
@@ -13,120 +14,23 @@ extension SwitchSetting {
 
 // MARK: Servidor de mentira
 
-/// Responde a las peticiones del cliente sin red. Cada uno tiene su sesión, así que los tests van en paralelo.
-final class StubServer: Sendable {
-    struct Reply: Sendable {
-        var status = 200
-        var body = Data(#"{"data":[]}"#.utf8)
-        var failure: URLError.Code?
-        var delay: TimeInterval = 0
-        /// No llega hasta que se abre: para lo que tiene que pasar después de otra cosa, tarde lo que tarde.
-        var gate: Gate?
+typealias Gate = HTTPTestSupport.Gate
 
-        static func json(_ object: Any) -> Reply { Reply(body: try! JSONSerialization.data(withJSONObject: object)) }
-        static let offline = Reply(failure: .notConnectedToInternet)
-    }
-
-    let session: URLSession
-    private let id = UUID().uuidString
-    private let requests = Mutex<[URL]>([])
-    private let handler: @Sendable (URL, Int) -> Reply
+/// El servidor de mentira común, mirando lo recibido por sus URL.
+final class StubServer: StubHTTPServer, @unchecked Sendable {
+    typealias Reply = StubReply
 
     /// El manejador recibe la URL y cuántas peticiones a la misma ruta hubo antes.
     init(_ handler: @escaping @Sendable (URL, Int) -> Reply) {
-        self.handler = handler
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubProtocol.self]
-        configuration.httpAdditionalHeaders = [StubProtocol.header: id]
-        session = URLSession(configuration: configuration)
-        StubProtocol.servers.withLock { $0[id] = self }
+        super.init(answering: { request, previous in handler(request.url!, previous) })
     }
 
-    var received: [URL] { requests.withLock { $0 } }
+    var received: [URL] { requestsReceived.compactMap(\.url) }
     /// Método de cada petición recibida.
-    var methods: [String] { verbs.withLock { $0 } }
-    fileprivate let verbs = Mutex<[String]>([])
-    /// Lo que se ha enviado en las peticiones que llevan algo.
-    var bodies: [String] { sent.withLock { $0 } }
-    fileprivate let sent = Mutex<[String]>([])
+    var methods: [String] { requestsReceived.map { $0.httpMethod ?? "GET" } }
     func count(path: String) -> Int { received.count { $0.path == path } }
-
-    fileprivate func reply(to url: URL) -> Reply {
-        let previous = requests.withLock { all in
-            defer { all.append(url) }
-            return all.count { $0.path == url.path }
-        }
-        return handler(url, previous)
-    }
-}
-
-/// Retiene respuestas hasta que la prueba las suelta.
-final class Gate: Sendable {
-    private let state = Mutex<(isOpen: Bool, waiting: [@Sendable () -> Void])>((false, []))
-
-    fileprivate func whenOpen(_ action: @escaping @Sendable () -> Void) {
-        let isOpen = state.withLock { state in
-            if !state.isOpen { state.waiting.append(action) }
-            return state.isOpen
-        }
-        if isOpen { action() }
-    }
-
-    func open() {
-        let waiting = state.withLock { state in
-            defer { state = (true, []) }
-            return state.waiting
-        }
-        waiting.forEach { $0() }
-    }
-
-    func wait() async { await withCheckedContinuation { waiting in whenOpen { waiting.resume() } } }
-}
-
-final class StubProtocol: URLProtocol, @unchecked Sendable {
-    static let header = "X-Stub-Server"
-    static let servers = Mutex<[String: StubServer]>([:])
-    private let stopped = Mutex(false)
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() { stopped.withLock { $0 = true } }
-
-    override func startLoading() {
-        let id = request.value(forHTTPHeaderField: Self.header) ?? ""
-        guard let server = Self.servers.withLock({ $0[id] }), let url = request.url else {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
-            return
-        }
-        server.verbs.withLock { $0.append(request.httpMethod ?? "GET") }
-        if let stream = request.httpBodyStream {
-            stream.open()
-            var body = Data(), buffer = [UInt8](repeating: 0, count: 4096)
-            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { body.append(contentsOf: buffer[..<count]) }
-            stream.close()
-            server.sent.withLock { $0.append(String(decoding: body, as: UTF8.self)) }
-        }
-        let reply = server.reply(to: url)
-        if let gate = reply.gate {
-            gate.whenOpen { [self] in finish(reply) }
-        } else if reply.delay > 0 {
-            DispatchQueue.global().asyncAfter(deadline: .now() + reply.delay) { [self] in finish(reply) }
-        } else {
-            finish(reply)
-        }
-    }
-
-    private func finish(_ reply: StubServer.Reply) {
-        guard !stopped.withLock({ $0 }) else { return }
-        if let failure = reply.failure {
-            client?.urlProtocol(self, didFailWithError: URLError(failure))
-            return
-        }
-        let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: nil, headerFields: nil)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: reply.body)
-        client?.urlProtocolDidFinishLoading(self)
-    }
+    /// Todas las de esa ruta han terminado, contestadas o descartadas.
+    func hasSettled(_ path: String) -> Bool { settledCount(path: path) == count(path: path) }
 }
 
 struct FakeTokens: DeveloperTokenProviding, UserTokenProviding {
@@ -246,6 +150,22 @@ func eventually(turns: Int = 500, _ condition: @Sendable () async -> Bool) async
         await turn()
     }
     return await condition()
+}
+
+/// Como `eventually`, para lo que solo se puede mirar desde el hilo principal.
+@MainActor
+func eventuallyOnMain(turns: Int = 500, _ condition: () -> Bool) async -> Bool {
+    for _ in 0..<turns {
+        if condition() { return true }
+        await turn()
+    }
+    return condition()
+}
+
+/// Deja correr lo que ya está en marcha, para cuando lo que se comprueba es que no pasa nada. Antes hay que haber
+/// visto el hecho que podría provocarlo (una petición, una respuesta entregada): un plazo a secas no prueba nada.
+func drain() async {
+    for _ in 0..<20 { await turn() }
 }
 
 func turn() async {

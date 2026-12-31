@@ -37,12 +37,9 @@ final class Mounted {
 
     /// Deja que se actualice hasta que se cumpla. Devuelve si se ha cumplido.
     func until(_ condition: () -> Bool) async -> Bool {
-        let limit = ContinuousClock.now + .seconds(5)
-        while true {
+        await eventually {
             window.contentView?.layoutSubtreeIfNeeded()
-            if condition() { return true }
-            guard ContinuousClock.now < limit else { return false }
-            try? await Task.sleep(for: .milliseconds(10))
+            return condition()
         }
     }
 

@@ -182,6 +182,9 @@ final class LibraryService {
                 mustSyncAgain = false
                 // Sin saber de quién es la cuenta no se sincroniza.
                 guard (try? await prepareSync()) != nil else { continue }
+                await synchronizer.currentFinished()
+                // Esperar puede llevar minutos, y la cuenta puede ser ya otra. Si no lo es, no cuesta nada.
+                guard (try? await verifyAccount()) != nil else { continue }
                 _ = try? await synchronizer.sync()
             }
             syncingSoon = nil
@@ -280,6 +283,9 @@ final class LibraryService {
     private func tokenChanged(_ change: UserTokenWatch.Change) {
         switch change {
         case .another:
+            // Con otra ya pedida, `syncSoon()` solo la apunta, y puede estar esperando a que acabe la que está en
+            // marcha, que seguiría leyendo con el token nuevo. Si la cuenta es otra, comprobarlo la cancela.
+            if syncingSoon != nil { Task { try? await verifyAccount() } }
             syncSoon()
             onSession?(.another)
         case .closed:
@@ -325,7 +331,7 @@ final class LibraryService {
         self.running = nil
         let elapsed = running.start.duration(to: .now)
         lastSync = LastSync(
-            isInitial: running.isInitial, outcome: outcome, milliseconds: Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15,
+            isInitial: running.isInitial, outcome: outcome, milliseconds: elapsed.milliseconds,
             finishedAt: AppBootstrap.millisecondsSinceProcessStart(), requests: transport.count - requestsBeforeSync, changedParts: changedParts
         )
         settleIfIdle()

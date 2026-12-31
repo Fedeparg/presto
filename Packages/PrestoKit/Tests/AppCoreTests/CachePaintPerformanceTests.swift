@@ -10,9 +10,9 @@ import Testing
 ///
 ///     swift test -c release -Xswiftc -enable-testing --filter CachePaintPerformanceTests
 @Suite(.serialized) struct CachePaintPerformanceTests {
-    /// Carpeta con las respuestas públicas enteras, junto al repositorio. Puede no estar.
-    private static let recordings = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../../../spikes/api-recon/raw").standardizedFileURL
+    /// Carpeta con las respuestas públicas enteras: `api-recon/raw` dentro de `PRESTO_FIXTURES_DIR`. Sin ella, se salta.
+    private static let recordings = URL(filePath: ProcessInfo.processInfo.environment["PRESTO_FIXTURES_DIR"] ?? "/var/empty")
+        .appending(path: "api-recon/raw")
 
     @Test(.enabled(if: FileManager.default.fileExists(atPath: recordings.path)))
     func recordedPages() async throws {

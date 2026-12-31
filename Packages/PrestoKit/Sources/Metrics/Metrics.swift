@@ -31,7 +31,7 @@ public enum Metrics {
             signposter.endInterval(name, state)
             if let profiled { MainThreadProfiler.intervalEnded("\(name)", detail: extra.isEmpty ? detail : (detail.isEmpty ? extra : detail + " · " + extra), start: profiled) }
             let elapsed = start.duration(to: .now)
-            let ms = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+            let ms = elapsed.milliseconds
             let text = extra.isEmpty ? detail : (detail.isEmpty ? extra : detail + " · " + extra)
             let cpu = cpuStart.flatMap { start in ThreadCPUTime.now()?.milliseconds(since: start) }
             Metrics.record(name: "\(name)", detail: text, milliseconds: ms, cpuMilliseconds: cpu)
@@ -39,9 +39,25 @@ public enum Metrics {
         }
     }
 
+    /// Las últimas medidas, hasta un tope. Aparte para probar el tope sin tocar las de la app.
+    struct Buffer: Sendable {
+        let capacity: Int
+        private(set) var samples: [Sample] = []
+        private var next: UInt64 = 0
+
+        init(capacity: Int) { self.capacity = capacity }
+
+        mutating func append(name: String, detail: String, milliseconds: Double, cpuMilliseconds: Double?) {
+            next += 1
+            samples.append(Sample(id: next, name: name, detail: detail, milliseconds: milliseconds, date: Date(), cpuMilliseconds: cpuMilliseconds))
+            if samples.count > capacity { samples.removeFirst(samples.count - capacity) }
+        }
+
+        mutating func removeAll() { samples.removeAll() }
+    }
+
     static let signposter = OSSignposter(subsystem: "app.presto.Presto", category: .pointsOfInterest)
-    private static let capacity = 300
-    private static let buffer = OSAllocatedUnfairLock(initialState: (samples: [Sample](), next: UInt64(0)))
+    private static let buffer = OSAllocatedUnfairLock(initialState: Buffer(capacity: 300))
 
     public static func begin(_ name: StaticString, _ detail: String = "") -> Interval {
         let state = signposter.beginInterval(name, id: signposter.makeSignpostID())
@@ -63,11 +79,7 @@ public enum Metrics {
 
     /// Apunta una medida ya tomada (por ejemplo, el tiempo de arranque).
     public static func record(name: String, detail: String = "", milliseconds: Double, cpuMilliseconds: Double? = nil) {
-        buffer.withLock { state in
-            state.next += 1
-            state.samples.append(Sample(id: state.next, name: name, detail: detail, milliseconds: milliseconds, date: Date(), cpuMilliseconds: cpuMilliseconds))
-            if state.samples.count > capacity { state.samples.removeFirst(state.samples.count - capacity) }
-        }
+        buffer.withLock { $0.append(name: name, detail: detail, milliseconds: milliseconds, cpuMilliseconds: cpuMilliseconds) }
     }
 
     public static func event(_ name: StaticString, _ detail: String = "") {
@@ -78,5 +90,5 @@ public enum Metrics {
     /// Últimas medidas, de la más antigua a la más reciente.
     public static var recent: [Sample] { buffer.withLock { $0.samples } }
 
-    public static func reset() { buffer.withLock { $0.samples.removeAll() } }
+    public static func reset() { buffer.withLock { $0.removeAll() } }
 }

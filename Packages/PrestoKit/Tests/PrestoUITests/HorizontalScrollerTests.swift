@@ -3,14 +3,7 @@ import SwiftUI
 import Testing
 @testable import PrestoUI
 
-@MainActor
-private final class Source: PageSource {
-    func cachedState(for route: Route) -> PageState? { nil }
-    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-    func prefetch(_ route: Route) {}
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-    func play(_ track: TrackRow, in route: Route) {}
-}
+private typealias Source = EmptySource
 
 /// Una estantería de veinte tarjetas en una página que empieza debajo de una barra lateral.
 @MainActor

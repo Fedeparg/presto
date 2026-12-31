@@ -127,7 +127,7 @@ enum TextSizeSelfTest {
         case "com.apple.keylayout.US", "com.apple.keylayout.ABC":
             steps = [("⌘=", 24, .maskCommand, 110), ("⇧⌘=", 24, [.maskCommand, .maskShift], 125), ("⌘−", 27, .maskCommand, 110), ("⇧⌘0", 29, [.maskCommand, .maskShift], 100)]
         default:
-            return print("  (teclado \(name): sin tabla de teclas, no se prueban por su código)")
+            return SelfTest.skip("los atajos por su código con el teclado \(name)", "sin tabla de teclas")
         }
         // Sin nada enfocado y con el cursor en un campo de texto: las teclas no hacen el mismo camino.
         for isTyping in [false, true] {

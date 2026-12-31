@@ -83,7 +83,7 @@ enum PlaybackCheck {
             } catch {
                 report = LyricsReport(kind: "failed")
             }
-            report.loadMs = ms(clock.now - start)
+            report.loadMs = (clock.now - start).milliseconds
             let requests = Metrics.recent.filter { $0.id > lastID && $0.name == "api.request" }
             report.requests = requests.count
             report.responses = requests.map { $0.detail.replacing(/\d{5,}/, with: "{id}") }
@@ -100,7 +100,7 @@ enum PlaybackCheck {
         let start = clock.now
         UIAutomation.toggleLyrics()
         func loaded() -> Bool { if case .loading = bar.lyrics.state { false } else { true } }
-        guard await wait(.seconds(10), until: loaded) else { return LyricsReport(kind: "timeout") }
+        guard await waitUntil(.seconds(10), every: .milliseconds(4), loaded) else { return LyricsReport(kind: "timeout") }
         var report: LyricsReport
         switch bar.lyrics.state {
         case .ready(let lyrics):
@@ -110,7 +110,7 @@ enum PlaybackCheck {
         case .failed: report = LyricsReport(kind: "failed")
         case .loading: report = LyricsReport(kind: "timeout")
         }
-        report.loadMs = ms(clock.now - start)
+        report.loadMs = (clock.now - start).milliseconds
         try? await Task.sleep(for: .milliseconds(1500))
         let recent = Metrics.recent.filter { $0.id > lastID }
         report.paintMs = recent.last { $0.name == "lyrics.paint" }?.milliseconds
@@ -124,7 +124,7 @@ enum PlaybackCheck {
 
     static func run(output: URL) async -> Never {
         var report = Report()
-        report.screenLocked = PrestoAppDelegate.isScreenLocked
+        report.screenLocked = ScreenLock.isLocked
         Task.detached {
             try? await Task.sleep(for: .seconds(90))
             exit(2)
@@ -155,7 +155,7 @@ enum PlaybackCheck {
                     } catch {
                         control.responses = ["\(error)".replacing(/\d{5,}/, with: "{id}")]
                     }
-                    control.loadMs = ms(clock.now - start)
+                    control.loadMs = (clock.now - start).milliseconds
                     report.lyricsSample?.append(control)
                 }
                 finish(report, output: output, code: 0)
@@ -180,7 +180,7 @@ enum PlaybackCheck {
                 stall = max(stall, clock.now - last)
                 last = clock.now
             }
-            report.prepareStallMs = ms(stall)
+            report.prepareStallMs = stall.milliseconds
             report.prepareMs = Metrics.recent.last { $0.name == "player.prepare" }?.milliseconds
             if report.prepareMs == nil { report.notes.append("Se pulsó a los \(hoverMs) ms, antes de que la canción estuviera preparada.") }
         }
@@ -188,15 +188,15 @@ enum PlaybackCheck {
         // Una sola canción en la cola: al terminar la prueba no puede sonar otra.
         let click = clock.now
         environment.player.play(row, in: .tracks(title: "", [row]), routeName: "playback-check")
-        if await wait(.seconds(2), until: { bar.nowPlaying != nil }) { report.clickToBarMs = ms(clock.now - click) }
+        if await waitUntil(.seconds(2), every: .milliseconds(4), { bar.nowPlaying != nil }) { report.clickToBarMs = (clock.now - click).milliseconds }
         let player = environment.player
         // La barra dice «reproduciendo» desde el clic: cuándo suena de verdad lo sabe el motor.
-        guard await wait(.seconds(20), until: { player.engineStatus == .playing && bar.nowPlaying?.isLoading == false }) else {
+        guard await waitUntil(.seconds(20), every: .milliseconds(4), { player.engineStatus == .playing && bar.nowPlaying?.isLoading == false }) else {
             report.notes.append("No llegó a sonar en 20 s.")
             collect(into: &report)
             finish(report, output: output, code: 1)
         }
-        report.clickToPlayingMs = ms(clock.now - click)
+        report.clickToPlayingMs = (clock.now - click).milliseconds
 
         try? await Task.sleep(for: .seconds(2))
         report.memoryPlaying = memory()
@@ -208,14 +208,14 @@ enum PlaybackCheck {
 
         var start = clock.now
         bar.actions.togglePlayPause?()
-        report.pauseMs = ms(clock.now - start)
+        report.pauseMs = (clock.now - start).milliseconds
         if bar.nowPlaying?.isPlaying != false || player.engineStatus != .paused { report.notes.append("La pausa no se reflejó en la barra o en el motor.") }
         try? await Task.sleep(for: .milliseconds(600))
 
         start = clock.now
         bar.actions.togglePlayPause?()
         if bar.nowPlaying?.isPlaying != true { report.notes.append("La reanudación no se reflejó en la barra.") }
-        if await wait(.seconds(5), until: { player.engineStatus == .playing }) { report.resumeMs = ms(clock.now - start) } else { report.notes.append("El motor no volvió a sonar tras reanudar.") }
+        if await waitUntil(.seconds(5), every: .milliseconds(4), { player.engineStatus == .playing }) { report.resumeMs = (clock.now - start).milliseconds } else { report.notes.append("El motor no volvió a sonar tras reanudar.") }
 
         bar.actions.seek?(0.5)
         try? await Task.sleep(for: .milliseconds(500))
@@ -223,7 +223,7 @@ enum PlaybackCheck {
         try? await Task.sleep(for: .milliseconds(700))
 
         bar.actions.togglePlayPause?()
-        _ = await wait(.seconds(5), until: { player.engineStatus == .paused })
+        _ = await waitUntil(.seconds(5), every: .milliseconds(4), { player.engineStatus == .paused })
         collect(into: &report)
         finish(report, output: output, code: 0)
     }
@@ -231,19 +231,6 @@ enum PlaybackCheck {
     private static func collect(into report: inout Report) {
         // El detalle de las medidas del motor es el título de la canción: no se guarda.
         report.engine = Metrics.recent.filter { $0.name.hasPrefix("player.") }.map { .init(name: $0.name, detail: $0.name == "player.barUpdate" || $0.name == "player.error" ? $0.detail : "", ms: $0.milliseconds) }
-    }
-
-    private static func wait(_ timeout: Duration, until condition: () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(4))
-        }
-        return condition()
-    }
-
-    private static func ms(_ duration: Duration) -> Double {
-        Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
     }
 
     private static func memory() -> MeasureRun.Report.Memory {

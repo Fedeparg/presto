@@ -12,7 +12,7 @@ public enum BodyCount {
     /// En Release cuenta con `PRESTO_BODY_COUNT=1` y en el autotest (`PRESTO_SELFTEST`), que es como
     /// lo pasa todo el mundo: sin esto, las comprobaciones de «no se repinta de más» no se
     /// ejecutaban nunca con la orden de la guía. `PRESTO_BODY_COUNT=0` lo apaga.
-    nonisolated(unsafe) public static var countsInRelease = countsInRelease(ProcessInfo.processInfo.environment)
+    nonisolated public static let countsInRelease = countsInRelease(ProcessInfo.processInfo.environment)
 
     nonisolated static func countsInRelease(_ environment: [String: String]) -> Bool {
 #if PRESTO_PUBLICA

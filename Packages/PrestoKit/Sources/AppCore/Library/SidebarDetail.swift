@@ -20,6 +20,8 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     private var savedAt: Date?
     private var isCacheRead = false
     private var download: Task<Void, Never>?
+    /// Algo ha cambiado en Apple con la descarga en marcha: esa salió antes, y puede volver sin saberlo.
+    private var isAskedAgain = false
     /// Fallos seguidos y cuándo se puede volver a pedir.
     private var failures = 0
     private var retryAt: Date?
@@ -27,9 +29,9 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     private let subscribers = Broadcast<Recipe.Output>()
     /// Lo último que se ha enseñado.
     private var shown: Recipe.Output?
-    /// Se ha pedido otra vez mientras contestaba: puede ser la respuesta de antes.
-    private var mustRepeat = false
 
+    /// Sabiendo esto no hace falta volver a preguntar, aunque algo haya cambiado mientras llegaba.
+    var isFinal: (Recipe.Output) -> Bool = { _ in false }
     /// Avisa de cada valor nuevo que llega de la red.
     var onChange: (() -> Void)?
     /// Avisa de cada respuesta de Apple, aunque diga lo mismo, con el momento en que se pidió.
@@ -80,14 +82,11 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
 
     /// Lo pide a Apple si lo que hay ha caducado. Si falla, se sigue viendo lo guardado y no se insiste
     /// en cada vuelta: se espera cada vez más.
+    /// - Parameter force: aunque lo que hay no haya caducado, porque Apple puede tener ya algo nuevo.
     func refresh(force: Bool = false) {
         _ = current()
-        guard download == nil else {
-            if force { mustRepeat = true }
-            return
-        }
-        guard force || (isStale && retryAt.map { now() >= $0 } != false) else { return }
-        mustRepeat = false
+        if force { askAgainIfDownloading() }
+        guard download == nil, force || (isStale && retryAt.map { now() >= $0 } != false) else { return }
         let requestedAt = now()
         download = Task { [weak self, name, recipe, access, cache] in
             let interval = Metrics.begin("sidebar.detail", name)
@@ -107,8 +106,15 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
             guard let self, !Task.isCancelled else { return }
             download = nil
             if let output { receive(output, requestedAt: requestedAt) } else { failed(failure, wasAsked: wasAsked) }
-            if mustRepeat { refresh(force: true) }
+            let isAskedAgain = isAskedAgain
+            self.isAskedAgain = false
+            if isAskedAgain, value.map(isFinal) != true { refresh(force: true) }
         }
+    }
+
+    /// Si hay una descarga en marcha, se pide otra vez al acabar. Sin ella no hace nada.
+    func askAgainIfDownloading() {
+        if download != nil { isAskedAgain = true }
     }
 
     /// Olvida lo que se sabía: la cuenta es otra, o no hay sesión. Cancela también lo que se esté pidiendo,
@@ -116,11 +122,11 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     func reset() {
         download?.cancel()
         download = nil
+        isAskedAgain = false
         value = nil
         savedAt = nil
         (failures, retryAt) = (0, nil)
         isCacheRead = false
-        mustRepeat = false
         send(empty)
     }
 

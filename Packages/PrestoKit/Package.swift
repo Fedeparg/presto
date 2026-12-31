@@ -37,7 +37,9 @@ let package = Package(
         .executableTarget(name: "EngineProbe", dependencies: ["Engine", "Metrics"]),
 
         .testTarget(name: "MetricsTests", dependencies: ["Metrics"]),
-        .testTarget(name: "MusicAPITests", dependencies: ["MusicAPI"], resources: [.copy("Fixtures")]),
+        // El servidor HTTP de mentira lo comparten las pruebas del cliente y las de la app.
+        .target(name: "HTTPTestSupport", path: "Tests/HTTPTestSupport"),
+        .testTarget(name: "MusicAPITests", dependencies: ["HTTPTestSupport", "MusicAPI"], resources: [.copy("Fixtures")]),
         .testTarget(name: "LyricsTests", dependencies: ["Lyrics"], resources: [.copy("Fixtures")]),
         .testTarget(name: "StoreTests", dependencies: ["Store"]),
         // Biblioteca de Apple Music de mentira, compartida por los tests de LibrarySync y AppCore.
@@ -46,7 +48,7 @@ let package = Package(
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI", "Lyrics"]),
         // El reproductor de mentira lo comparten las pruebas del motor y las del coordinador.
         .target(name: "EngineTestSupport", dependencies: ["Engine"], path: "Tests/EngineTestSupport"),
-        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "VideoEngine", "Lyrics"]),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "HTTPTestSupport", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "VideoEngine", "Lyrics", .product(name: "GRDB", package: "GRDB.swift")]),
         .testTarget(name: "VideoEngineTests", dependencies: ["VideoEngine"]),
         .testTarget(name: "EngineTests", dependencies: ["Engine", "EngineTestSupport"]),
     ],

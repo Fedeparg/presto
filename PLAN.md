@@ -6,7 +6,7 @@ Estado: **fases 0 a 6 hechas y fusionadas en `main` el 30-12-2026, sin revisar t
 
 ## 1. Qué se ha comprobado ya en este Mac
 
-Prototipo en `../spikes/webkit-probe/main.swift`: una app mínima con un `WKWebView` oculto que carga el motor web de Apple.
+Prototipo en `spikes/webkit-probe/main.swift`: una app mínima con un `WKWebView` oculto que carga el motor web de Apple.
 
 | Comprobación | Resultado |
 | --- | --- |
@@ -18,7 +18,7 @@ Prototipo en `../spikes/webkit-probe/main.swift`: una app mínima con un `WKWebV
 | Listas de éxitos | 154 ms |
 | Funciona con firma local (sin cuenta de desarrollador) | Sí |
 
-Segundo prototipo en `../spikes/phase0/main.swift`: el motor ligero, una página propia que solo carga MusicKit JS, sin la web de Apple.
+Segundo prototipo en `spikes/phase0/main.swift`: el motor ligero, una página propia que solo carga MusicKit JS, sin la web de Apple.
 
 | Comprobación | Web completa de Apple | Motor ligero |
 | --- | --- | --- |
@@ -31,8 +31,6 @@ El token público se obtiene en 0,3 s y caduca a los 45 días, así que se guard
 Tu Mac: M1 Pro, 32 GB, macOS 27.3, Xcode 27.3, Swift 6.4. Sin identidades de firma ni cuenta de desarrollador configurada.
 
 ### Resultados de la fase 0 (29-12-2026, con sesión iniciada)
-
-Registro completo en `../spikes/phase0/result.log`.
 
 **Confirmado**
 
@@ -68,7 +66,7 @@ Lo que implican:
 
 ### Fase 0, segunda ronda: latencia y radio (29-12-2026)
 
-Banco de pruebas en `../spikes/runner/` (`run.sh <experimento>`; registros en `logs/`). Mide hasta que el audio avanza de verdad, no hasta que la llamada responde.
+Banco de pruebas en `spikes/runner/` (`run.sh <experimento>`). Mide hasta que el audio avanza de verdad, no hasta que la llamada responde.
 
 **En qué se va el tiempo al arrancar una canción.** Son cuatro peticiones encadenadas a Apple:
 

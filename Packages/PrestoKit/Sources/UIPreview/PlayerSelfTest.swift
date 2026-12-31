@@ -72,8 +72,7 @@ enum PlayerSelfTest {
 
     /// La columna lateral, abierta del todo.
     private static var isPanelOpen: Bool {
-        func splits(_ view: NSView) -> [NSSplitView] { ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(splits) }
-        return splits(SelfTest.window.contentView!).contains { split in
+        return SelfTest.window.contentView!.descendants(of: NSSplitView.self).contains { split in
             guard let panel = split.arrangedSubviews.last, panel !== split.arrangedSubviews.first else { return false }
             return !panel.isHidden && abs(panel.frame.width - 270) < 1
         }
@@ -356,12 +355,13 @@ enum PlayerSelfTest {
         SelfTest.shot("cola")
 
         // Saltar a la tercera.
-        var target = model.queue.upcoming[2]
+        guard var target = model.queue.upcoming.dropFirst(2).first else { return SelfTest.check("hay una tercera en la cola (\(model.queue.upcoming.count) pendientes)", false) }
         SelfTest.click(x: 1150, y: queueY(3))
         SelfTest.click(x: 1150, y: queueY(3), count: 2)
         await SelfTest.pause(300)
         SelfTest.check("doble clic salta a la entrada", now?.id == target.id && model.queue.upcoming.count == 1997)
-        target = model.queue.upcoming[0]
+        guard let next = model.queue.upcoming.first else { return SelfTest.check("quedan entradas tras saltar (\(model.queue.upcoming.count) pendientes)", false) }
+        target = next
         SelfTest.shot("cola-tras-saltar")
 
         // La lista sigue empezando por lo siguiente: el primer puesto es el nuevo primero.
@@ -372,11 +372,11 @@ enum PlayerSelfTest {
         SelfTest.key("\u{7F}", code: 51)
         await SelfTest.pause(200)
         SelfTest.check("clic y Suprimir quitan la primera", player.log.last == "remove \(target.id)" && model.queue.upcoming.count == 1996)
-        let following = model.queue.upcoming[0]
+        guard let following = model.queue.upcoming.first else { return SelfTest.check("queda otra que quitar (\(model.queue.upcoming.count) pendientes)", false) }
         SelfTest.key("\u{7F}", code: 51)
         await SelfTest.pause(200)
         SelfTest.check("y otra vez Suprimir, la siguiente", player.log.last == "remove \(following.id)" && model.queue.upcoming.count == 1995)
-        let chosen = model.queue.upcoming[0]
+        guard let chosen = model.queue.upcoming.first else { return SelfTest.check("queda una que reproducir (\(model.queue.upcoming.count) pendientes)", false) }
         SelfTest.key("\r", code: 36)
         await SelfTest.pause(300)
         SelfTest.check("Intro la reproduce", now?.id == chosen.id)
@@ -451,10 +451,10 @@ enum PlayerSelfTest {
     /// Al avanzar la canción el historial crece por arriba: la lista tiene que moverse para seguir
     /// enseñando lo mismo.
     private static func followingTheSong() async {
-        guard let table = SelfTest.tables.last else { return SelfTest.check("se encuentra la lista de la cola", false) }
+        guard let table = SelfTest.tables.last, let list = table.enclosingScrollView else { return SelfTest.check("se encuentra la lista de la cola", false) }
         /// Primera entrada pendiente a la vista: 0 es la siguiente. Negativo si es el historial o su título.
         func top() -> Int {
-            let clip = table.enclosingScrollView!.contentView
+            let clip = list.contentView
             return table.row(at: CGPoint(x: 100, y: clip.bounds.minY + clip.contentInsets.top + 25)) - model.queue.history.count - 1
         }
         model.actions.next?()
@@ -464,14 +464,14 @@ enum PlayerSelfTest {
         await SelfTest.pause(300)
         SelfTest.check("al avanzar, la cola sigue empezando por lo siguiente (\(first), \(top()))", first == 0 && top() == 0)
         // Mirando más abajo se queda lo que se estaba mirando, que ahora está un puesto más cerca.
-        let clip = table.enclosingScrollView!.contentView
+        let clip = list.contentView
         clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + 500))
-        table.enclosingScrollView!.reflectScrolledClipView(clip)
+        list.reflectScrolledClipView(clip)
         await SelfTest.pause(200)
-        let reading = model.queue.upcoming[max(0, top())].id
+        guard let reading = model.queue.upcoming.dropFirst(max(0, top())).first?.id else { return SelfTest.check("hay algo que mirar más abajo (\(model.queue.upcoming.count) pendientes)", false) }
         model.actions.next?()
         await SelfTest.pause(300)
-        SelfTest.check("y si se mira más abajo, no se mueve de lo que se estaba mirando (puesto \(top()))", top() == 9 && model.queue.upcoming[max(0, top())].id == reading)
+        SelfTest.check("y si se mira más abajo, no se mueve de lo que se estaba mirando (puesto \(top()))", top() == 9 && model.queue.upcoming.dropFirst(9).first?.id == reading)
         UIAutomation.toggleQueue()
         await SelfTest.pause(150)
         // Cerrada, la lista se conserva: cambiarla entera entonces también cuenta para el aviso de reentrada.
@@ -551,7 +551,7 @@ enum PlayerSelfTest {
             await SelfTest.pause(150)
             SelfTest.check("y ya fuera, cierra la cola", !UIAutomation.isQueueVisible)
         } else {
-            print("  (el campo de Buscar no ha tomado el foco: sin probar Escape en él)")
+            SelfTest.skip("Escape en el campo de Buscar", "no ha tomado el foco")
             UIAutomation.toggleQueue()
         }
         if let route, route != .search { UIAutomation.goBack() }
@@ -723,7 +723,7 @@ enum PlayerSelfTest {
             await SelfTest.pause(100)
             SelfTest.check("«Añadir a la cola»", model.queue.upcoming.count == upcoming + 2 && model.queue.upcoming.last?.title == "Cassette")
         } else {
-            print("  (el sistema no ha dado el menú contextual: sin probar)")
+            SelfTest.skip("el menú contextual de la canción", "el sistema no lo ha dado")
         }
         let controls = controlsSubmenu
         let items = controlsMenu
@@ -732,7 +732,7 @@ enum PlayerSelfTest {
 
         // Actúan sobre la ventana activa: con la app detrás, el sistema las tiene desactivadas.
         guard NSApp.isActive, SelfTest.window.isKeyWindow else {
-            return print("  (app en segundo plano: sin elegir las órdenes del menú; su contenido lo cubren las pruebas de PrestoUI)")
+            return SelfTest.skip("elegir las órdenes del menú (su contenido lo cubren las pruebas de PrestoUI)", "app en segundo plano")
         }
         /// Elige la orden que tenga ese atajo, como si se pulsara.
         func choose(_ key: Int, _ modifiers: NSEvent.ModifierFlags) async -> [String] {
@@ -806,14 +806,14 @@ enum PlayerSelfTest {
         UIAutomation.toggleQueue()
         await SelfTest.pause(300)
         SelfTest.shot("cola-con-raton")
-        let removed = model.queue.upcoming[1].id
+        guard let removed = model.queue.upcoming.dropFirst().first?.id else { return SelfTest.check("hay una segunda en la cola (\(model.queue.upcoming.count) pendientes)", false) }
         if let menu = contextMenu(x: 1150, y: queueY(2)), let index = menu.items.lastIndex(where: { !$0.isSeparatorItem }) {
             print("  menú de una entrada de la cola: \(menu.items.map(\.title))")
             menu.performActionForItem(at: index)
             await SelfTest.pause(100)
             SelfTest.check("el menú de una entrada de la cola la quita al momento, sin reproducir nada", player.log.last == "remove \(removed)" && now?.id == entry)
         } else {
-            print("  (el sistema no ha dado el menú de la cola: sin probar)")
+            SelfTest.skip("el menú de la cola", "el sistema no lo ha dado")
         }
         UIAutomation.toggleQueue()
         UIAutomation.simulatesHover = false
@@ -858,20 +858,25 @@ enum PlayerSelfTest {
 
     // MARK: Ayudas
 
-    private static func elements(in element: AXUIElement, depth: Int = 0) -> [(element: AXUIElement, role: String, label: String)] {
-        func attribute(_ name: String) -> CFTypeRef? {
-            var value: CFTypeRef?
-            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    private static func elements(in root: AXUIElement) -> [(element: AXUIElement, role: String, label: String)] {
+        var found: [(element: AXUIElement, role: String, label: String)] = []
+        root.walk { element in
+            let text = [element.value("AXDescription"), element.value("AXValue"), element.value("AXTitle")].compactMap { $0 as? String }.first { !$0.isEmpty }
+            found.append((element, element.value("AXRole") as? String ?? "", text ?? ""))
+            return true
         }
-        let text = [attribute("AXDescription"), attribute("AXValue"), attribute("AXTitle")].compactMap { $0 as? String }.first { !$0.isEmpty }
-        let own = (element, attribute("AXRole") as? String ?? "", text ?? "")
-        guard depth < 40, let children = attribute("AXChildren") as? [AXUIElement] else { return [own] }
-        return [own] + children.flatMap { elements(in: $0, depth: depth + 1) }
+        return found
     }
 
     /// Abrir y cerrar deprisa: el sistema avisa tarde de que ha cerrado la columna, y ese aviso no
     /// puede cerrar la que se acaba de abrir.
     static func panelFlips() async {
+        /// Si la columna no se ve cuando toca, la app la vuelve a abrir al rato: se le da tiempo.
+        func settled() async -> String {
+            await SelfTest.pause(1300)
+            for _ in 0..<20 where UIAutomation.isQueueVisible != (SelfTest.panelWidth > 0) { await SelfTest.pause(100) }
+            return "\(UIAutomation.isQueueVisible) \(Int(SelfTest.panelWidth))"
+        }
         for interval in [60, 100] {
             var results: [String] = []
             for _ in 0..<6 {
@@ -879,11 +884,9 @@ enum PlayerSelfTest {
                     UIAutomation.toggleQueue()
                     await SelfTest.pause(interval)
                 }
-                await SelfTest.pause(1300)
-                results.append("\(UIAutomation.isQueueVisible) \(Int(SelfTest.panelWidth))")
+                results.append(await settled())
                 UIAutomation.toggleQueue()
-                await SelfTest.pause(1300)
-                results.append("\(UIAutomation.isQueueVisible) \(Int(SelfTest.panelWidth))")
+                results.append(await settled())
             }
             let expected = (0..<12).map { $0.isMultiple(of: 2) ? "true 270" : "false 0" }
             SelfTest.check("11 cambios seguidos de la cola cada \(interval) ms la dejan abierta, y otro la cierra \(results == expected ? "" : "\(results)")", results == expected)
@@ -908,8 +911,7 @@ enum PlayerSelfTest {
     static var equalizerBars: [CALayer] { views(named: "EqualizerView").first?.layer?.sublayers ?? [] }
 
     private static func views(named name: String) -> [NSView] {
-        func all(_ view: NSView) -> [NSView] { (String(describing: type(of: view)) == name ? [view] : []) + view.subviews.flatMap(all) }
-        return all(SelfTest.window.contentView!)
+        SelfTest.window.contentView!.descendants(of: NSView.self).filter { String(describing: type(of: $0)) == name }
     }
 
     /// Filas del álbum en las que se ven las barritas de «sonando».
@@ -958,8 +960,7 @@ enum PlayerSelfTest {
     }
 
     private static func scrollQueue() async {
-        func scrolls(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
-        guard let scroll = scrolls(SelfTest.window.contentView!).first(where: { abs($0.frame.width - 270) < 2 }) else { return SelfTest.check("se encuentra la lista de la cola", false) }
+        guard let scroll = SelfTest.window.contentView!.descendants(of: NSScrollView.self).first(where: { abs($0.frame.width - 270) < 2 }) else { return SelfTest.check("se encuentra la lista de la cola", false) }
         let height = scroll.documentView?.frame.height ?? 0
         var times: [Double] = []
         for y in stride(from: 0, to: height - scroll.frame.height, by: 200) {

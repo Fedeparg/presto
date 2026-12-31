@@ -65,6 +65,12 @@ import Testing
         watching.cancel()
     }
 
+    @Test func theSystemEventBecomesALevel() {
+        #expect(MemoryRelief.Level(.warning) == .warning)
+        #expect(MemoryRelief.Level(.critical) == .critical)
+        #expect(MemoryRelief.Level([.warning, .critical]) == .critical)
+    }
+
     @Test func theWatcherCanBeCreatedAndReleased() {
         let log = Log()
         var watcher: MemoryPressureWatcher? = MemoryPressureWatcher(relief: relief(log))

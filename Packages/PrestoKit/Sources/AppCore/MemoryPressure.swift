@@ -13,6 +13,9 @@ struct MemoryRelief {
     enum Level: String, Sendable {
         case warning
         case critical
+
+        /// Lo que dice el sistema. Si vienen los dos avisos a la vez, manda el grave.
+        init(_ event: DispatchSource.MemoryPressureEvent) { self = event.contains(.critical) ? .critical : .warning }
     }
 
     var releaseAnimatedArtwork: @MainActor () -> Void
@@ -38,7 +41,7 @@ final class MemoryPressureWatcher {
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         self.source = source
         source.setEventHandler { [unowned source] in
-            let level: MemoryRelief.Level = source.data.contains(.critical) ? .critical : .warning
+            let level = MemoryRelief.Level(source.data)
             MainActor.assumeIsolated { relief.relieve(level) }
         }
         source.activate()

@@ -94,7 +94,7 @@ enum SettingsSelfTest {
 
     private static func animatedArtwork(source: PreviewSource) async {
         let settings = MotionSettings.shared
-        guard settings.animated.lock == nil else { return print("  (carátulas animadas fijadas por una variable: no se prueba el interruptor)") }
+        guard settings.animated.lock == nil else { return SelfTest.skip("el interruptor de las carátulas animadas", "fijadas por una variable") }
         settings.lowPowerOverride = false
         // En la pasada entera, la parte de las carátulas acaba de simular un aviso de memoria, que las apaga
         // cinco minutos.
@@ -128,7 +128,7 @@ enum SettingsSelfTest {
     }
 
     private static func editing(source: PreviewSource) async {
-        guard source.library.editing.lock == nil else { return print("  (edición fijada por una variable: no se prueba el interruptor)") }
+        guard source.library.editing.lock == nil else { return SelfTest.skip("el interruptor de la edición", "fijada por una variable") }
         UIAutomation.open(.album(id: "3", library: false))
         await SelfTest.pause(1200)
         let title = SelfTest.window.title, before = rowMenu(), actions = rowActions()
@@ -246,15 +246,12 @@ enum SettingsSelfTest {
 
     /// La confirmación es una alerta del sistema, con botones de AppKit.
     private static func pressInDialog(_ names: [String]) {
-        func buttons(_ view: NSView) -> [NSButton] { ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons) }
-        let all = window?.attachedSheet?.contentView.map(buttons) ?? []
+        let all = window?.attachedSheet?.contentView?.descendants(of: NSButton.self) ?? []
         guard let button = all.first(where: { names.contains($0.title) }) else { return check("la pregunta tiene «\(names[1])» (\(all.map(\.title)))", false) }
         button.performClick(nil)
     }
 
-    private static func dialogTexts(_ view: NSView) -> [String] {
-        ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(dialogTexts)
-    }
+    private static func dialogTexts(_ view: NSView) -> [String] { view.descendants(of: NSTextField.self).map(\.stringValue) }
 
     private static var accountInSidebar: Bool {
         SidebarElement.all(in: SelfTest.window as Any).contains { $0.role == "AXButton" && $0.name == PreviewData.account.name }

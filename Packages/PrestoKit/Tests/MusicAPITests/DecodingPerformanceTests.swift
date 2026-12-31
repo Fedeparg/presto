@@ -6,9 +6,9 @@ import Testing
 ///
 ///     swift test -c release -Xswiftc -enable-testing --filter MusicAPITests.DecodingPerformanceTests
 @Suite(.serialized) struct DecodingPerformanceTests {
-    /// Carpeta con las respuestas públicas enteras, junto al repositorio. Puede no estar.
-    private static let recordings = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../../../spikes/api-recon/raw").standardizedFileURL
+    /// Carpeta con las respuestas públicas enteras: `api-recon/raw` dentro de `PRESTO_FIXTURES_DIR`. Sin ella, se salta.
+    private static let recordings = URL(filePath: ProcessInfo.processInfo.environment["PRESTO_FIXTURES_DIR"] ?? "/var/empty")
+        .appending(path: "api-recon/raw")
 
     private func report<T: Decodable & Sendable>(_ name: String, _ data: Data, as type: T.Type) throws {
         let clock = ContinuousClock()

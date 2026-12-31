@@ -154,7 +154,7 @@ enum LyricsSelfTest {
     /// Cómo se mueve la letra al cambiar de línea, leyendo su posición a cada rato: arranca deprisa,
     /// frena despacio y no retrocede ni salta.
     private static func movement(_ place: String) async {
-        guard !isScreenLocked, let scroll, let lines, lines.count > 12 else { return print("  (sin probar el movimiento \(place))") }
+        guard !ScreenLock.isLocked, let scroll, let lines, lines.count > 12 else { return SelfTest.skip("el movimiento de la letra \(place)", "pantalla bloqueada o sin líneas suficientes") }
         UIAutomation.disablesAnimations = false
         defer { UIAutomation.disablesAnimations = true }
         // Sin contar las que van tras una pausa instrumental: ahí se cambia antes.
@@ -278,7 +278,7 @@ enum LyricsSelfTest {
     /// El color de «ya cantado» avanza por dentro de las palabras, se para en pausa y salta con la
     /// canción. Con la pantalla bloqueada las animaciones no avanzan: no se puede probar.
     private static func sweep() async {
-        guard !isScreenLocked else { return print("  (pantalla bloqueada: el relleno de la letra no se prueba, las animaciones no avanzan)") }
+        guard !ScreenLock.isLocked else { return SelfTest.skip("el relleno de la letra", "pantalla bloqueada: las animaciones no avanzan") }
         player.lyrics.forced = .cases
         model.actions.next?()
         await SelfTest.pause(900)
@@ -344,7 +344,7 @@ enum LyricsSelfTest {
 
     /// El mismo relleno con la letra grande, y lo que lee VoiceOver mientras tanto.
     private static func fullScreenSweep() async {
-        guard !isScreenLocked else { return }
+        guard !ScreenLock.isLocked else { return SelfTest.skip("el relleno de la letra a pantalla completa", "pantalla bloqueada: las animaciones no avanzan") }
         player.lyrics.forced = .cases
         model.actions.next?()
         await SelfTest.pause(900)
@@ -445,10 +445,6 @@ enum LyricsSelfTest {
     }
 
     private static func percent(_ value: Double?) -> String { value.map { "\(Int($0 * 100)) %" } ?? "-" }
-
-    private static var isScreenLocked: Bool {
-        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
-    }
 
     /// Lo que gasta con la letra a la vista, oculta y en pausa. La barra va incluida.
     private static func cost() async {

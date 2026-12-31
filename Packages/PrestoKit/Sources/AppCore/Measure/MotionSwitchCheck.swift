@@ -49,7 +49,7 @@ enum MotionSwitchCheck {
         let folder = output.deletingPathExtension()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         await come()
-        await wait(20) { !settings.videos.isEmpty && settings.videos.allSatisfy { $0.isPlaying && $0.rate == 1 } }
+        await waitUntil(.seconds(20), every: .milliseconds(50)) { !settings.videos.isEmpty && settings.videos.allSatisfy { $0.isPlaying && $0.rate == 1 } }
         report.notes.append("vídeos: \(settings.videos.map { "\(Int($0.size.width))x\(Int($0.size.height))" }.joined(separator: ", ")); app delante: \(NSApp.isActive)")
         try? await Task.sleep(for: .seconds(2))
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { finish(report, output) }
@@ -72,7 +72,7 @@ enum MotionSwitchCheck {
             report.notes.append("\(name): a los 2 s parados: \(isStopped); a los 5 s quedan \(settings.videos.count) vídeos")
             show()
             await come()
-            await wait(8) { !settings.videos.isEmpty && settings.videos.allSatisfy { $0.rate == 1 } }
+            await waitUntil(.seconds(8), every: .milliseconds(50)) { !settings.videos.isEmpty && settings.videos.allSatisfy { $0.rate == 1 } }
             report.notes.append("al volver de \(name): \(settings.videos.count { $0.rate == 1 }) en marcha; app delante: \(NSApp.isActive)")
             try? await Task.sleep(for: .seconds(1))
         }
@@ -139,10 +139,6 @@ enum MotionSwitchCheck {
                 .draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
         return pixels
-    }
-
-    private static func wait(_ seconds: Int, until condition: () -> Bool) async {
-        for _ in 0..<(seconds * 20) where !condition() { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     private static func finish(_ report: Report, _ output: URL) -> Never {

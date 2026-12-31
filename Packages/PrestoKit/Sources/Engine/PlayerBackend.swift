@@ -53,6 +53,9 @@ protocol PlayerBackend: AnyObject {
 
 /// Token de app para MusicKit. Sin cuenta de desarrollador el framework no puede pedir el
 /// suyo, así que se le da el mismo que usa nuestro cliente de la API.
+///
+/// `@unchecked`: solo guarda un cierre `@Sendable` que no cambia, y el compilador no lo da por bueno porque
+/// hereda de una clase de Apple que no está marcada como `Sendable`.
 private final class ExternalTokenProvider: MusicUserTokenProvider, MusicDeveloperTokenProvider, @unchecked Sendable {
     private let token: @Sendable () async throws -> String
 

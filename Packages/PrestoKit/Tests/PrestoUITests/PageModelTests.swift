@@ -30,16 +30,6 @@ private func tracks(_ ids: [String]) -> PageContent {
     .tracks(title: "Songs", ids.map { TrackRow(id: $0, title: $0, artist: "A") })
 }
 
-/// Espera a que se cumpla una condición que depende de otras tareas.
-@MainActor
-private func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<200 {
-        if condition() { return true }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-    return condition()
-}
-
 @MainActor
 struct PageModelTests {
     @Test func paintsTheCacheImmediately() {

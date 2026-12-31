@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import Metrics
+import Synchronization
 
 /// Arranque de la app: apunta cuándo nació el proceso para medir el tiempo hasta el
 /// primer contenido en pantalla.
@@ -20,7 +21,6 @@ public enum AppBootstrap {
         #if PRESTO_PUBLICA
         discardArgumentDefaults()
         #endif
-        state.set(\.started, to: Date())
         // Con PRESTO_PROFILE, el muestreador cubre también el arranque.
         MainThreadProfiler.startIfRequested()
         launchInterval = Metrics.begin("launch.profile")
@@ -78,26 +78,20 @@ public enum AppBootstrap {
 }
 
 /// Estado mínimo del arranque, protegido para poder tocarlo desde cualquier hilo.
-final class BootstrapState: @unchecked Sendable {
+private final class BootstrapState: Sendable {
     struct Flags {
-        var started: Date?
         var firstContent = false
         var windowVisible = false
     }
 
-    private var flags = Flags()
-    private let lock = NSLock()
-
-    func set<T>(_ keyPath: WritableKeyPath<Flags, T>, to value: T) {
-        lock.lock(); defer { lock.unlock() }
-        flags[keyPath: keyPath] = value
-    }
+    private let flags = Mutex(Flags())
 
     /// Pone la marca a `true` y dice si esta llamada fue la primera.
-    func setOnce(_ keyPath: WritableKeyPath<Flags, Bool>) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        if flags[keyPath: keyPath] { return false }
-        flags[keyPath: keyPath] = true
-        return true
+    func setOnce(_ keyPath: WritableKeyPath<Flags, Bool> & Sendable) -> Bool {
+        flags.withLock { flags in
+            if flags[keyPath: keyPath] { return false }
+            flags[keyPath: keyPath] = true
+            return true
+        }
     }
 }

@@ -12,12 +12,11 @@ import Testing
 /// La memoria hay que medirla en un proceso limpio, con `--filter StoreTests.PerformanceTests/memory`.
 /// La prueba con la caché llena (200 MB) solo se ejecuta con `PRESTO_STORE_HEAVY=1`.
 @Suite(.serialized) struct PerformanceTests {
-    /// Respuestas reales si están en `spikes/fixtures/me`, junto al repositorio (son privadas: se
+    /// Respuestas reales si están en `fixtures/me` dentro de `PRESTO_FIXTURES_DIR` (son privadas: se
     /// leen, no se copian), o sintéticas.
     private static let bodies: [(name: String, data: Data)] = {
-        var folder = URL(fileURLWithPath: #filePath)
-        for _ in 0..<6 { folder.deleteLastPathComponent() }
-        folder.append(path: "spikes/fixtures/me")
+        let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["PRESTO_FIXTURES_DIR"] ?? "/var/empty")
+            .appendingPathComponent("fixtures/me")
         let files = [
             ("library-playlists", 20_000), ("library-playlist-tracks", 70_000),
             ("recommendations", 245_000), ("library-songs-include", 910_000),

@@ -27,9 +27,63 @@ enum SelfTest {
     private static var timesHidden = 0
     private static var wasHidden = false
 
+    /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
+    private enum Part: String, CaseIterable {
+        case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo
+        case sidebar, drag, video, player, panel, keys, mini, settings, text, pages, artists, front, menubar, menu, firstrun, selection, search, info
+
+        /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
+        var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo].contains(self) }
+    }
+
+    private static func run(_ part: Part, source: PreviewSource, isActive: Bool) async {
+        switch part {
+        case .shift: await TextSizeSelfTest.actualSize()
+        case .nav: await navigationBenchmark()
+        case .memory: await memoryRounds()
+        case .lyrics: await LyricsSelfTest.run()
+        case .lyricsFull: await LyricsSelfTest.runFullScreen()
+        case .motion: await MotionSelfTest.run()
+        case .motionCount: await MotionSelfTest.count()
+        case .reposo: await IdleCostSelfTest.run()
+        case .sidebar:
+            await SidebarSelfTest.run(source: source, isActive: isActive)
+            await SidebarSelfTest.accessibility(source: source)
+            if isActive { await SidebarSelfTest.front(source: source) }
+        case .drag: await DragSelfTest.run(source: source)
+        case .video: await VideoSelfTest.run(source: source, isActive: isActive)
+        case .player:
+            await PlayerSelfTest.run()
+            await PlayerSelfTest.narrowWindows()
+            await PlayerSelfTest.accessibility()
+        case .panel: await PlayerSelfTest.panelFlips()
+        case .keys: await TextSizeSelfTest.menu()
+        case .mini: await MiniPlayerSelfTest.run()
+        case .settings: await SettingsSelfTest.run(source: source)
+        case .text: await TextSizeSelfTest.run()
+        case .pages:
+            await PagesSelfTest.run(source: source)
+            await reload(source: source)
+        case .artists: await ArtistsSelfTest.run(source: source)
+        case .front: await FrontSelfTest.run()
+        case .menubar: await MenuBarSelfTest.run(source: source)
+        case .menu: await PagesSelfTest.menu(source: source)
+        case .firstrun: await FirstRunSelfTest.run(source: source)
+        case .selection: await SelectionSelfTest.run(source: source)
+        case .search: await SearchSelfTest.run(source: source)
+        case .info: await InfoSelfTest.run(source: source)
+        }
+    }
+
     static func run(source: PreviewSource) async {
         // Al redirigir la salida, que se vea según avanza.
         setvbuf(stdout, nil, _IOLBF, 0)
+        let only = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] ?? ""
+        let part = Part(rawValue: only)
+        if part == nil, !only.isEmpty {
+            print("✗ FALLO: PRESTO_SELFTEST_ONLY=\(only) no es ninguna parte. Valen: \(Part.allCases.map(\.rawValue).joined(separator: ", ")). No se ha probado nada.")
+            exit(1)
+        }
         IdleCostSelfTest.noteOtherDecoders()
         SystemLog.start()
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Prueba automática")
@@ -59,19 +113,19 @@ enum SelfTest {
             window.orderBack(nil)
             print("Ventana aparcada en \(Int(window.frame.minX)),\(Int(window.frame.minY)) (\(Int(window.frame.width))×\(Int(window.frame.height)); pantalla \(Int(window.screen?.frame.width ?? 0))×\(Int(window.screen?.frame.height ?? 0))), en pantalla: \(window.screen != nil), visible para el sistema: \(window.occlusionState.contains(.visible))")
             for _ in 0..<40 where !window.isOnActiveSpace { try? await Task.sleep(for: .milliseconds(50)) }
-            guard window.isOnActiveSpace || isScreenLocked else {
+            guard window.isOnActiveSpace || ScreenLock.isLocked else {
                 print("✗ FALLO: la ventana de la prueba está en otro espacio (¿una app a pantalla completa?): el sistema no la pinta ni la da a la accesibilidad, y casi todo fallaría sin motivo. No se ha probado nada.")
                 exit(2)
             }
         }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "shift" {
+        if part == .shift {
             await pause(500)
-            await TextSizeSelfTest.actualSize()
+            await run(.shift, source: source, isActive: false)
             finish()
         }
         await pause(1500)
         let isActive = NSApp.isActive && window.isKeyWindow
-        if !isActive { print("La app está en segundo plano (o la pantalla, bloqueada): sin probar los atajos ni los clics en la barra lateral. Con PRESTO_SELFTEST_FRONT=1 se pone delante y los prueba.") }
+        if !isActive { skip("los atajos y los clics en la barra lateral", "la app está en segundo plano (o la pantalla, bloqueada); con PRESTO_SELFTEST_FRONT=1 se pone delante") }
         if wantsFront {
             // Un ejecutable suelto no siempre consigue ponerse delante: hay que abrirlo con `open`, en un .app.
             check("la app está delante, como se ha pedido", isActive)
@@ -80,113 +134,16 @@ enum SelfTest {
         }
         check("inicio pintado tras el esqueleto", last("page.paint")?.detail == "home · waited")
 
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "nav" {
-            await navigationBenchmark()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "memory" {
-            await memoryRounds()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics" {
-            await LyricsSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics-full" {
-            await LyricsSelfTest.runFullScreen()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "motion" {
-            await MotionSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "motion-count" {
-            await MotionSelfTest.count()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "reposo" {
-            await IdleCostSelfTest.run()
+        if let part, !part.waitsForArtwork {
+            await run(part, source: source, isActive: isActive)
             finish()
         }
         // Se deja un momento a las carátulas antes de medir.
         await pause(2500)
         print("Memoria de la app en reposo, en Inicio: \(Int(MemoryProbe.footprintMB())) MB")
 
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "sidebar" {
-            await SidebarSelfTest.run(source: source, isActive: isActive)
-            await SidebarSelfTest.accessibility(source: source)
-            if isActive { await SidebarSelfTest.front(source: source) }
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "drag" {
-            await DragSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "video" {
-            await VideoSelfTest.run(source: source, isActive: isActive)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
-            await PlayerSelfTest.run()
-            await PlayerSelfTest.narrowWindows()
-            await PlayerSelfTest.accessibility()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "panel" {
-            await PlayerSelfTest.panelFlips()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "keys" {
-            await TextSizeSelfTest.menu()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "mini" {
-            await MiniPlayerSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "settings" {
-            await SettingsSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "text" {
-            await TextSizeSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "pages" {
-            await PagesSelfTest.run(source: source)
-            await reload(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "artists" {
-            await ArtistsSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "front" {
-            await FrontSelfTest.run()
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "menubar" {
-            await MenuBarSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "menu" {
-            await PagesSelfTest.menu(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "firstrun" {
-            await FirstRunSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "selection" {
-            await SelectionSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
-            await SearchSelfTest.run(source: source)
-            finish()
-        }
-        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "info" {
-            await InfoSelfTest.run(source: source)
+        if let part {
+            await run(part, source: source, isActive: isActive)
             finish()
         }
 
@@ -418,8 +375,7 @@ enum SelfTest {
                 value ^= value << 17
             }
             if value == 0 { print("") }
-            let elapsed = start.duration(to: .now)
-            return Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+            return start.duration(to: .now).milliseconds
         }
         func onThread(_ quality: QualityOfService) async -> Double {
             await withCheckedContinuation { continuation in
@@ -443,8 +399,8 @@ enum SelfTest {
         check("el sistema no ha avisado de cambios en una lista a mitad de otro (\(reentrant) avisos)", reentrant == 0)
         MainThreadProfiler.writeReport()
         if wantsFront { check("ha seguido delante toda la prueba (\(timesLooked - timesBehind) de \(timesLooked) veces)", timesBehind == 0 && timesLooked > 0) }
-        print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
-        if skipped > 0 { print("Sin comprobar: \(skipped). Hay que repetir la pasada con el Mac tranquilo.") }
+        print(failures > 0 ? "\nFallos: \(failures)" : skipped > 0 ? "\nSin fallos, pero no está todo probado" : "\nTodo correcto")
+        if skipped > 0 { print("Sin comprobar: \(skipped). Cada una está arriba, con su motivo.") }
         if timesHidden > 0 { print("La ventana no se veía en \(timesHidden) de \(timesLooked) miradas.\(failures == 0 ? "" : " Los fallos de esta pasada pueden venir de ahí: hay que repetirla.")") }
         exit(failures == 0 ? 0 : 1)
     }
@@ -479,8 +435,7 @@ enum SelfTest {
 
     /// El panel lateral, medido en la columna del sistema: puede decir una cosa el modelo y verse otra.
     static var panelWidth: CGFloat {
-        func all(_ view: NSView) -> [NSSplitView] { ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        let columns = all(window.contentView!).flatMap(\.arrangedSubviews).filter { !$0.isHiddenOrHasHiddenAncestor && $0.frame.height > 300 }
+        let columns = window.contentView!.descendants(of: NSSplitView.self).flatMap(\.arrangedSubviews).filter { !$0.isHiddenOrHasHiddenAncestor && $0.frame.height > 300 }
         let edge = window.contentView!.bounds.maxX
         return columns.map { $0.convert($0.bounds, to: nil) }
             .filter { abs($0.maxX - edge) < 2 && $0.width < 500 && $0.width > 1 }.map(\.width).max() ?? 0
@@ -569,12 +524,8 @@ enum SelfTest {
 
     static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
 
-    private static var isScreenLocked: Bool {
-        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
-    }
-
     private static func watchVisibility() {
-        guard let window, window.isVisible, !isScreenLocked else { return }
+        guard let window, window.isVisible, !ScreenLock.isLocked else { return }
         timesLooked += 1
         let isAway = !window.isOnActiveSpace, isHidden = isAway || !window.occlusionState.contains(.visible)
         if isHidden { timesHidden += 1 }
@@ -621,31 +572,15 @@ enum SelfTest {
     /// se pide por primera vez, SwiftUI mantiene ese árbol al día y todo cuesta más: hay que hacerlo
     /// después de medir.
     static func accessibleElements() -> [Element] {
-        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-            var value: CFTypeRef?
-            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
-        }
         func point(_ element: AXUIElement) -> CGPoint {
             var point = CGPoint.zero
-            if let value = attribute(element, kAXPositionAttribute) { AXValueGetValue(value as! AXValue, .cgPoint, &point) }
+            if let value = element.value(kAXPositionAttribute) { AXValueGetValue(value as! AXValue, .cgPoint, &point) }
             return point
         }
         func size(_ element: AXUIElement) -> CGSize {
             var size = CGSize.zero
-            if let value = attribute(element, kAXSizeAttribute) { AXValueGetValue(value as! AXValue, .cgSize, &size) }
+            if let value = element.value(kAXSizeAttribute) { AXValueGetValue(value as! AXValue, .cgSize, &size) }
             return size
-        }
-        var found: [Element] = []
-        func walk(_ element: AXUIElement, in origin: CGPoint, depth: Int) {
-            guard depth < 60 else { return }
-            let position = point(element), extent = size(element)
-            found.append(Element(
-                role: attribute(element, kAXRoleAttribute) as? String ?? "",
-                label: [attribute(element, kAXDescriptionAttribute), attribute(element, kAXTitleAttribute)].compactMap { $0 as? String }.first { !$0.isEmpty } ?? "",
-                value: (attribute(element, kAXValueDescriptionAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 } ?? attribute(element, kAXValueAttribute).map { "\($0)" } ?? "",
-                frame: CGRect(x: (position.x - origin.x).rounded(), y: (position.y - origin.y).rounded(), width: extent.width.rounded(), height: extent.height.rounded())
-            ))
-            for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child, in: origin, depth: depth + 1) }
         }
         var list: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute as CFString, &list)
@@ -654,7 +589,20 @@ enum SelfTest {
             // Sin esto, cero elementos parecen un fallo de la interfaz.
             print("  (accesibilidad: la ventana de la prueba, de \(Int(self.window.frame.width)) puntos, no está entre las \(windows.count) que da el sistema (error \(error.rawValue)): \(windows.map { Int(size($0).width) }))")
         }
-        for window in windows where size(window).width == self.window.frame.width { walk(window, in: point(window), depth: 0) }
+        var found: [Element] = []
+        for window in windows where size(window).width == self.window.frame.width {
+            let origin = point(window)
+            window.walk { element in
+                let position = point(element), extent = size(element)
+                found.append(Element(
+                    role: element.value(kAXRoleAttribute) as? String ?? "",
+                    label: [element.value(kAXDescriptionAttribute), element.value(kAXTitleAttribute)].compactMap { $0 as? String }.first { !$0.isEmpty } ?? "",
+                    value: (element.value(kAXValueDescriptionAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 } ?? element.value(kAXValueAttribute).map { "\($0)" } ?? "",
+                    frame: CGRect(x: (position.x - origin.x).rounded(), y: (position.y - origin.y).rounded(), width: extent.width.rounded(), height: extent.height.rounded())
+                ))
+                return true
+            }
+        }
         return found
     }
 
@@ -697,8 +645,7 @@ enum SelfTest {
     private static var pageScrollViews: [NSScrollView] { pageScrollViews(minimumWidth: 400) }
 
     static func pageScrollViews(minimumWidth: CGFloat) -> [NSScrollView] {
-        func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        return all(window.contentView!).filter { $0.frame.height > window.frame.height - 130 && $0.frame.width > minimumWidth }
+        window.contentView!.descendants(of: NSScrollView.self).filter { $0.frame.height > window.frame.height - 130 && $0.frame.width > minimumWidth }
     }
 
     static var pageOffset: CGFloat {

@@ -138,7 +138,7 @@ enum SidebarSelfTest {
         }
 
         // Con «Navegación con teclado» activada en el sistema, el tabulador recorre también los botones.
-        guard NSApp.isFullKeyboardAccessEnabled else { return print("  (sin «Navegación con teclado» en el sistema: no se prueba el tabulador)") }
+        guard NSApp.isFullKeyboardAccessEnabled else { return SelfTest.skip("el tabulador en la barra lateral", "sin «Navegación con teclado» en el sistema") }
         var path: [String] = []
         while path.count < 14, path.last?.contains(", ") != true {
             SelfTest.key("\t", code: 48)

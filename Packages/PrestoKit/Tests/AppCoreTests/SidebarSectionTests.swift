@@ -61,11 +61,13 @@ final class SidebarServer: Sendable {
     let hasSession = Shared(true)
     /// Cuántos fijados hay.
     let pinned = Shared(6)
+    /// Respuestas que esperan a que la prueba las suelte. Lo que dicen es lo de cuando se pidieron.
+    let gates = Shared<[String: Gate]>([:])
     let stub: StubServer
 
     init() {
-        let isOffline = isOffline, tags = tags, name = name, hasProfile = hasProfile, hasSession = hasSession, pinned = pinned
-        stub = StubServer { url, _ in
+        let isOffline = isOffline, tags = tags, name = name, hasProfile = hasProfile, hasSession = hasSession, pinned = pinned, gates = gates
+        let answer: @Sendable (URL) -> StubServer.Reply = { url in
             if isOffline.withLock({ $0 }) { return .offline }
             switch url.path {
             case "/v1/me/storefront" where hasSession.withLock({ $0 }): return .json(Sample.storefront)
@@ -79,6 +81,11 @@ final class SidebarServer: Sendable {
                 return .json(Sample.page([Sample.playlist("p.1", name: "Una"), Sample.playlist("p.2", name: "Favoritas")]))
             default: return StubServer.Reply(status: 404, body: Data(#"{"errors":[]}"#.utf8))
             }
+        }
+        stub = StubServer { url, _ in
+            var reply = answer(url)
+            reply.gate = gates.withLock { $0[url.path] }
+            return reply
         }
     }
 

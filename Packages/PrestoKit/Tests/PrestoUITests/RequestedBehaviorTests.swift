@@ -4,19 +4,7 @@ import SwiftUI
 import Testing
 @testable import PrestoUI
 
-@MainActor
-private final class Source: PageSource {
-    let content: PageContent
-    private(set) var played: [(id: String, route: Route)] = []
-
-    init(_ content: PageContent) { self.content = content }
-
-    func cachedState(for route: Route) -> PageState? { PageState(content: content) }
-    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-    func prefetch(_ route: Route) {}
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-    func play(_ track: TrackRow, in route: Route) { played.append((track.id, route)) }
-}
+private typealias Source = EmptySource
 
 extension Mounted {
     /// Los gestos solo llegan a una ventana puesta en pantalla. Así lo está sin que se note: transparente, detrás

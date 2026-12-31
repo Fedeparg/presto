@@ -67,9 +67,7 @@ struct VideoCoordinatorEngineTests {
     }
 
     private func wait(_ what: Comment, until condition: () -> Bool) async {
-        let limit = ContinuousClock.now + .seconds(12)
-        while !condition(), ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(10)) }
-        #expect(condition(), what)
+        #expect(await eventuallyOnMain(turns: 1200, condition), what)
     }
 
     @Test("El token caduca con la ventana abierta: se pide otro y el vídeo suena, con el mismo motor")

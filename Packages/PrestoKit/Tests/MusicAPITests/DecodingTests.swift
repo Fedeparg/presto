@@ -144,8 +144,8 @@ import Testing
     }
 }
 
-/// `spikes/fixtures/me`, junto a la carpeta del repositorio.
-private let privateFixtures = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../../spikes/fixtures/me").standardizedFileURL
+/// `fixtures/me` dentro de `PRESTO_FIXTURES_DIR`.
+private let privateFixtures = URL(filePath: ProcessInfo.processInfo.environment["PRESTO_FIXTURES_DIR"] ?? "/var/empty").appending(path: "fixtures/me")
 
 /// Respuestas reales de la cuenta de quien desarrolla. No están en el repositorio: si la carpeta
 /// no existe, estos tests se saltan. Los fallos nunca muestran el contenido.

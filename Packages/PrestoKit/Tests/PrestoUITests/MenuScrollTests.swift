@@ -90,7 +90,7 @@ struct MenuScrollTests {
             Shelf(id: "\(shelf)", title: "Fila \(shelf)", items: (0..<4).map { MediaCard(id: "\(shelf)-\($0)", title: "Disco", route: .album(id: "\($0)", library: false)) })
         }
         let now = NowPlaying(id: "entry", trackIDs: ["1"], title: "Faro", artist: "Ana", isPlaying: true, duration: 200)
-        let root = RootModel(source: ArtistSource(content: .artist(header, shelves)), initialRoute: artist, player: PlayerBarModel(nowPlaying: now), isDebugPanelVisible: false, defaults: .temporary())
+        let root = RootModel(source: EmptySource(.artist(header, shelves)), initialRoute: artist, player: PlayerBarModel(nowPlaying: now), isDebugPanelVisible: false, defaults: .temporary())
         let page = root.page(for: root.navigation.current)
         let mounted = await mount(ArtistPage(header: header, shelves: shelves, page: page), root, width: size.width, height: size.height)
         defer { mounted.close() }
@@ -116,15 +116,4 @@ struct MenuScrollTests {
         #expect(await mounted.until { shown().map { $0.lowerBound > -1 && $0.upperBound < limit + 1 } == true }, "\(before) → \(offset(scroll)), canciones en \(shown().map { "\($0)" } ?? "ningún sitio") de \(limit)")
         #expect(root.revealRequest == nil, "atendida: no salta después, al subir a mano")
     }
-}
-
-@MainActor
-private final class ArtistSource: PageSource {
-    let content: PageContent
-    init(content: PageContent) { self.content = content }
-    func cachedState(for route: Route) -> PageState? { PageState(content: content) }
-    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-    func prefetch(_ route: Route) {}
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-    func play(_ track: TrackRow, in route: Route) {}
 }

@@ -248,7 +248,7 @@ struct AnimatedArtworkWiringTests {
         window.contentView = NSHostingView(rootView: RootView(source: source, initialRoute: .album(id: "1", library: false)).environment(\.motionAccessibilityOverride, MotionAccessibility()))
         defer { window.contentView = nil }
         window.layoutIfNeeded()
-        func wait(_ condition: () -> Bool) async { for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(10)) } }
+        func wait(_ condition: () -> Bool) async { await eventually(condition) }
         await wait { settings.videos.first?.rate == 1 }
         #expect(settings.videos.map(\.rate) == [1])
         window.isCovered = true

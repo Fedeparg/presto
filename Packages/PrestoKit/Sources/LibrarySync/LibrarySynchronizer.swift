@@ -72,6 +72,10 @@ public actor LibrarySynchronizer {
         return try await task.value()
     }
 
+    /// Espera a que acabe la que esté en marcha, si la hay. Para quien no puede darse por satisfecho con ella,
+    /// que puede haber leído antes del cambio por el que pide otra.
+    public func currentFinished() async { await current?.task.finished() }
+
     private func run(_ mode: Mode) async throws -> LibrarySyncSummary {
         defer { current = nil }
         let interval = Metrics.begin("library.sync", "\(mode)")
