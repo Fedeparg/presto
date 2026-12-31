@@ -55,12 +55,12 @@ enum ErrorText {
 
 extension PageState {
     /// Una página que no se ha podido cargar: qué decir y, si reintentar no basta, dónde se arregla.
-    init(content: PageContent?, failure: any Error) {
+    init(content: PageContent?, failure: any Error, isPartial: Bool = false) {
         let fix: PageErrorFix? = switch ErrorText.key(for: failure) {
         case "error.session": .prestoSettings
         case "error.access": .musicPrivacy
         default: nil
         }
-        self.init(content: content, errorMessage: ErrorText.describe(failure), errorFix: fix)
+        self.init(content: content, errorMessage: ErrorText.describe(failure), errorFix: fix, isPartial: isPartial)
     }
 }

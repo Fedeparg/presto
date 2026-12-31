@@ -191,7 +191,7 @@ final class LibraryRouteLoader: RouteLoading {
     }
 
     private func newState(_ content: PageContent) -> PageState {
-        PageState(content: content, isRefreshing: !isWhole || reloading != nil, errorMessage: reloading == nil ? reloadError : nil)
+        PageState(content: content, isRefreshing: !isWhole || reloading != nil, errorMessage: reloading == nil ? reloadError : nil, isPartial: !isWhole)
     }
 
     /// Ha empezado o ha acabado una recarga: el contenido es el mismo.

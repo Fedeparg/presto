@@ -301,12 +301,16 @@ public struct PageState: Sendable, Hashable {
     public var errorMessage: String?
     /// Dónde se arregla, si no basta con reintentar.
     public var errorFix: PageErrorFix?
+    /// `content` solo trae los primeros elementos: el resto aún no ha llegado. No es lo mismo que
+    /// `isRefreshing`: al recargar con ⌘R, lo que se ve está entero.
+    public var isPartial: Bool
 
-    public init(content: PageContent? = nil, isRefreshing: Bool = false, errorMessage: String? = nil, errorFix: PageErrorFix? = nil) {
+    public init(content: PageContent? = nil, isRefreshing: Bool = false, errorMessage: String? = nil, errorFix: PageErrorFix? = nil, isPartial: Bool = false) {
         self.content = content
         self.isRefreshing = isRefreshing
         self.errorMessage = errorMessage
         self.errorFix = errorFix
+        self.isPartial = isPartial
     }
 }
 

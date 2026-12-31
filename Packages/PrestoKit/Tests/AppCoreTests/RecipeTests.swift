@@ -398,12 +398,12 @@ final class Gauge: Sendable {
         let head = Sample.data(Sample.page([Sample.album("a")], next: "/v1/me/library/albums?offset=1", total: 2))
         try await store.responses.store(head, forKey: RawRequest(recipe.first, context: testContext).cacheKey)
         let partial = loader()
-        #expect(partial.cachedState()?.content?.cardTitles.count == 1 && partial.cachedState()?.isRefreshing == true)
+        #expect(partial.cachedState()?.content?.cardTitles.count == 1 && partial.cachedState()?.isPartial == true)
 
         let whole = await collect(partial.subscribe()) { !$0.isRefreshing }.last
-        #expect(whole?.content?.cardTitles.count == 2)
+        #expect(whole?.content?.cardTitles.count == 2 && whole?.isPartial == false)
         #expect(await eventually { (try? await store.responses.statistics().entryCount) == 2 })
-        #expect(loader().cachedState()?.isRefreshing == false)
+        #expect(loader().cachedState()?.isPartial == false)
     }
 
     /// Falla la primera vez, y solo cuando la prueba quiere.

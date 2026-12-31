@@ -169,7 +169,13 @@ struct PageStateMergeTests {
 
     @Test func partialReloadsDoNotShrinkTheList() {
         let full = PageState(content: tracks(["a", "b", "c"]))
-        #expect(full.merged(with: PageState(content: tracks(["a"]), isRefreshing: true)).content == full.content)
+        #expect(full.merged(with: PageState(content: tracks(["a"]), isRefreshing: true, isPartial: true)) == PageState(content: full.content, isRefreshing: true))
+    }
+
+    /// Se quita una canción mientras se recarga con ⌘R: la lista está entera, y se ve en el acto.
+    @Test func removingSomethingDuringAReloadIsShown() {
+        let shorter = PageState(content: tracks(["a", "c"]), isRefreshing: true)
+        #expect(PageState(content: tracks(["a", "b", "c"]), isRefreshing: true).merged(with: shorter) == shorter)
     }
 
     @Test func aFinishedReloadCanShrinkTheList() {
@@ -179,7 +185,7 @@ struct PageStateMergeTests {
     }
 
     @Test func growingPartialReloadsAreShown() {
-        let partial = PageState(content: tracks(["a", "b"]), isRefreshing: true)
+        let partial = PageState(content: tracks(["a", "b"]), isRefreshing: true, isPartial: true)
         #expect(PageState(content: tracks(["a"]), isRefreshing: true).merged(with: partial) == partial)
     }
 }
