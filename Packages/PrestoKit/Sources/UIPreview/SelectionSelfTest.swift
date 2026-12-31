@@ -15,10 +15,16 @@ enum SelectionSelfTest {
     private static func rowY(_ index: Int) -> CGFloat { 371 + CGFloat(index) * 46 }
 
     static func run(source: PreviewSource) async {
+        await lists(source: source)
+        await search()
+    }
+
+    /// Todo menos el buscador, que en la pasada entera va después de las páginas: sus resultados cambian
+    /// qué artistas de mentira son favoritos.
+    static func lists(source: PreviewSource) async {
         print("\nSelección múltiple:")
         await album(source: source)
         await thousands()
-        await search()
     }
 
     private static func click(_ row: Int, _ modifiers: NSEvent.ModifierFlags = []) async {
@@ -165,7 +171,8 @@ enum SelectionSelfTest {
 
     // MARK: Buscador
 
-    private static func search() async {
+    static func search() async {
+        print("\nSelección múltiple en el buscador:")
         UIAutomation.showSearch()
         await SelfTest.pause(400)
         UIAutomation.search("marea", showsResults: true)

@@ -241,9 +241,10 @@ enum SelfTest {
         await SidebarSelfTest.run(source: source, isActive: isActive)
         await PlayerSelfTest.run()
         // Antes que las páginas, que ya leen el árbol de accesibilidad: aquí se mide.
-        await SelectionSelfTest.run(source: source)
+        await SelectionSelfTest.lists(source: source)
         await PagesSelfTest.run(source: source)
         await SearchSelfTest.run(source: source)
+        await SelectionSelfTest.search()
         await LyricsSelfTest.run()
         await VideoSelfTest.run(source: source, isActive: isActive)
         await MotionSelfTest.run()
