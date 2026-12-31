@@ -169,6 +169,18 @@ private final class Library: PageSource {
         #expect(LibraryArtistsLayout.rowHeight(textScale: 0.8) == 54, "la foto no encoge")
     }
 
+    /// Con otra medida es otra dirección: se bajarían fotos que no se enseñan y las de la lista no se adelantarían.
+    @Test(arguments: [(1088, 1), (521, 1), (251, 1), (1088, 2), (521, 2)] as [(CGFloat, CGFloat)])
+    func thePhotosFetchedAheadAreTheOnesShown(_ width: CGFloat, _ textScale: CGFloat) {
+        let cards = (0..<300).map { MediaCard(id: "\($0)", title: "", artwork: ArtworkSpec(urlTemplate: "https://example.invalid/\($0)/{w}x{h}bb.jpg", width: 1000, height: 1000), shape: .circle) }
+        let layout = PageLayout(width: width, textScale: textScale), content = PageContent.grid(title: "", cards)
+        func ahead(_ route: Route) -> [ArtworkRequest] { ArtworkForecast.requests(for: content, of: route, layout: layout, textScale: textScale, scale: 2) }
+        func shown(_ side: CGFloat) -> [ArtworkRequest] { cards.prefix(ArtworkForecast.limit).compactMap { ArtworkRequest($0.artwork, size: CGSize(width: side, height: side), scale: 2) } }
+        let isList = LibraryArtistsLayout.listWidth(in: width, textScale: textScale) != nil
+        #expect(ahead(.libraryArtists) == shown(isList ? LibraryArtistsLayout.avatar : layout.cardSide) && ahead(.libraryArtists).count == ArtworkForecast.limit)
+        #expect(ahead(.libraryAlbums) == shown(layout.cardSide), "las demás rejillas, como siempre")
+    }
+
     @Test func arrowsStopAtTheEnds() {
         #expect(ArtistStep.next(.downArrow, from: 3, count: 10) == 4)
         #expect(ArtistStep.next(.upArrow, from: 3, count: 10) == 2)

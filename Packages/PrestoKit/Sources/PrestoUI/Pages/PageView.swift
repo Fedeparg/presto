@@ -63,6 +63,7 @@ private struct PageContentView: View {
     let page: PageModel
 
     @Environment(\.pageLayout) private var layout
+    @Environment(\.textScale) private var textScale
     @Environment(\.displayScale) private var displayScale
 
     private struct PrefetchKey: Hashable { let version: Int; let side: CGFloat }
@@ -80,14 +81,14 @@ private struct PageContentView: View {
             case .placeholder(let title, let message, let symbol): PlaceholderPage(title: title, message: message, symbol: symbol)
             }
         }
-        .task(id: PrefetchKey(version: page.contentVersion, side: layout.cardSide)) { await prefetchArtwork() }
+        .task(id: PrefetchKey(version: page.contentVersion, side: ArtworkForecast.gridSide(of: page.route, layout: layout, textScale: textScale))) { await prefetchArtwork() }
     }
 
     /// Cuando la página ya está quieta, baja al disco lo que aparecerá con el primer scroll.
     private func prefetchArtwork() async {
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
-        let requests = ArtworkForecast.requests(for: content, layout: layout, scale: displayScale)
+        let requests = ArtworkForecast.requests(for: content, of: page.route, layout: layout, textScale: textScale, scale: displayScale)
         guard !requests.isEmpty else { return }
         let prefetcher = ArtworkPrefetcher()
         prefetcher.start(requests)
@@ -101,7 +102,14 @@ private struct PageContentView: View {
 enum ArtworkForecast {
     static let limit = 120
 
-    static func requests(for content: PageContent, layout: PageLayout, scale: CGFloat) -> [ArtworkRequest] {
+    /// Lo que mide la imagen de cada elemento de una rejilla. Con otra medida es otra dirección: se bajaría una que
+    /// no se enseña. Los artistas de la biblioteca van en una lista, con la foto pequeña, si caben las dos columnas.
+    static func gridSide(of route: Route, layout: PageLayout, textScale: CGFloat) -> CGFloat {
+        let isList = route == .libraryArtists && LibraryArtistsLayout.listWidth(in: layout.width, textScale: textScale) != nil
+        return isList ? LibraryArtistsLayout.avatar : layout.cardSide
+    }
+
+    static func requests(for content: PageContent, of route: Route, layout: PageLayout, textScale: CGFloat, scale: CGFloat) -> [ArtworkRequest] {
         var requests: [ArtworkRequest] = []
         func add(_ artwork: ArtworkSpec?, _ size: CGSize) {
             guard requests.count < limit, let request = ArtworkRequest(artwork, size: size, scale: scale) else { return }
@@ -116,7 +124,9 @@ enum ArtworkForecast {
         }
         switch content {
         case .shelves(_, let shelves): add(shelves)
-        case .grid(_, let cards): for card in cards.prefix(limit) { add(card.artwork, card.shape.size(width: layout.cardSide)) }
+        case .grid(_, let cards):
+            let side = gridSide(of: route, layout: layout, textScale: textScale)
+            for card in cards.prefix(limit) { add(card.artwork, card.shape.size(width: side)) }
         case .tracks(_, let tracks): for track in tracks.prefix(limit) { add(track.artwork, TrackColumns.artwork) }
         case .detail(_, let tracks, let more):
             for track in tracks.prefix(limit / 2) { add(track.artwork, TrackColumns.artwork) }
