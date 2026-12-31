@@ -880,10 +880,13 @@ public final class PlayerEngine {
         status = .stopped
     }
 
-    /// Sigue con esta pista, si la lista se había acabado y no ha pasado nada más.
-    public func continueAfterEnd(with track: PlayableTrack) {
-        guard status == .stopped, queue.current == nil, !queue.isEmpty, track.isPlayable else { return }
+    /// Sigue con esta pista, si la lista se había acabado y no ha pasado nada más. Con algo pendiente, lo
+    /// siguiente es eso: devuelve `false` y no hace nada.
+    @discardableResult
+    public func continueAfterEnd(with track: PlayableTrack) -> Bool {
+        guard status == .stopped, queue.current == nil, !queue.isEmpty, queue.upcoming.isEmpty, track.isPlayable else { return false }
         follow(with: track)
+        return true
     }
 
     private func follow(with track: PlayableTrack) {

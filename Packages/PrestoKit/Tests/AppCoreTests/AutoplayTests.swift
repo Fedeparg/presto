@@ -139,7 +139,7 @@ struct AutoplayTests {
         #expect(bar.nowPlaying?.title == "A" && stations.asked.isEmpty)
     }
 
-    enum Meanwhile: CaseIterable { case nothing, plays, turnsOff, opensVideo, resumes }
+    enum Meanwhile: CaseIterable { case nothing, plays, turnsOff, opensVideo, resumes, addsASong }
 
     @Test("Si la emisora tarda, entra al llegar; salvo que entretanto se haya elegido otra cosa", arguments: Meanwhile.allCases)
     func lateStation(meanwhile: Meanwhile) async {
@@ -155,6 +155,7 @@ struct AutoplayTests {
         // Lo que hace un vídeo al abrirse.
         case .opensVideo: coordinator.cancelLoading()
         case .resumes: bar.actions.togglePlayPause?()
+        case .addsASong: coordinator.enqueue(TrackRow(id: "X", title: "X", artist: "Ana"), in: nil, next: false)
         }
         stations.answer()
         await settle()
@@ -163,6 +164,11 @@ struct AutoplayTests {
         case .plays: #expect(bar.nowPlaying?.title == "X" && backend.isPlaying)
         case .turnsOff, .opensVideo: #expect(isStopped)
         case .resumes: #expect(bar.nowPlaying?.title == "A" && backend.isPlaying)
+        case .addsASong:
+            #expect(isStopped && bar.nowPlaying?.title == "X", "lo siguiente es lo que se ha añadido")
+            bar.actions.togglePlayPause?()
+            await settle()
+            #expect(backend.currentTitle?.title == "X" && backend.isPlaying)
         }
     }
 

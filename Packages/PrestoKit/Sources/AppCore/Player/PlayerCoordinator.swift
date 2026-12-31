@@ -503,9 +503,9 @@ public final class PlayerCoordinator {
         guard bar.isAutoplayOn, !isShowingCard, let autoplay else { return nil }
         let station = autoplay.station(after: last) { [weak self, choices] station in
             // Ha tardado: solo si desde entonces no se ha elegido otra cosa, ni se ha quitado.
-            guard let self, choices == self.choices, bar.isAutoplayOn else { return }
-            sourceMark = nil
-            run { $0.continueAfterEnd(with: station) }
+            guard let self, choices == self.choices, bar.isAutoplayOn, let engine, engine.continueAfterEnd(with: station) else { return }
+            (sourceMark, fallback) = (nil, nil)
+            sync(with: engine)
         }
         // Ya no es lo que se puso con esa tarjeta.
         if station != nil { sourceMark = nil }
