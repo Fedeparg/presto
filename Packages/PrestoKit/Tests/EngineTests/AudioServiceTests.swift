@@ -226,6 +226,44 @@ struct AudioServiceTests {
         expect("A", 60...66, playing: true)
     }
 
+    /// Con la tecla multimedia o el Centro de Control. El motor recordaba el sitio, y el sistema no sabe nada de él.
+    @Test("Pausar mientras carga, mover la barra y reproducir desde fuera: suena desde el sitio elegido", arguments: [true, false])
+    func externalPlayAfterMovingWhileLoading(seeksFirst: Bool) async {
+        service.ignoresSeeksWhileLoading = true
+        engine.play(tracks("ABCDE"))
+        await clock.advance(milliseconds: 500)
+        if seeksFirst {
+            engine.seek(to: 60)
+            await clock.advance(milliseconds: 400)
+            engine.pause()
+        } else {
+            engine.pause()
+            await clock.advance(milliseconds: 300)
+            engine.seek(to: 60)
+        }
+        await clock.advance(by: .seconds(3))
+        #expect(engine.status == .paused && engine.position == 60 && !service.isSounding)
+        try? await service.sendPlay()
+        await clock.advance(by: .seconds(4))
+        expect("A", 60...64.1, playing: true)
+        #expect(moves.last == "mover A 60")
+    }
+
+    @Test("Si desde fuera se pasa antes a otra canción, el sitio elegido no se le aplica")
+    func externalPlayOfAnotherSong() async {
+        engine.play(tracks("ABCDE"))
+        await clock.advance(milliseconds: 500)
+        engine.pause()
+        await clock.advance(milliseconds: 300)
+        engine.seek(to: 60)
+        await clock.advance(by: .seconds(3))
+        service.changeOutside(by: 1)
+        try? await service.sendPlay()
+        await clock.advance(by: .seconds(4))
+        expect("B", 3...4.1, playing: true)
+        #expect(moves.isEmpty)
+    }
+
     /// Lo que cuesta recordar el sitio es otra cola al reanudar: solo si de verdad estaba cargando.
     @Test("En pausa, con la canción ya cargada, mover la barra no pide otra cola")
     func seekInPauseOnceLoaded() async {

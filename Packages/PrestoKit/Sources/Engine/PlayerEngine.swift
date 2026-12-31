@@ -1036,10 +1036,15 @@ public final class PlayerEngine {
         }
         Metrics.event("player.externalPlay")
         if queue.current != nil, isWindowSent, backend.entryCount == window.slots.count {
-            // La orden falló, pero la canción sigue cargada y ha arrancado.
+            // La orden falló, o se movió la barra en pausa antes de que cargara, pero la canción sigue cargada y ha arrancado.
+            // El sitio elegido no lo sabe el sistema: hay que llevarla. Si desde fuera han pasado a otra, no es para ella; y
+            // tras un error se sigue por donde vaya, que ese salto puede ser lo que ha fallado.
+            let chosen = lastError == nil ? heldPosition : nil, item = queue.current?.id
             lastError = nil
             heldPosition = nil
-            return sync(reading: reading)
+            sync(reading: reading)
+            if let chosen, chosen > 0, queue.current?.id == item { seek(to: chosen, after: .zero) }
+            return
         }
         // Sin nada en la cola, lo que ha arrancado es la preparada con el ratón encima.
         if queue.isEmpty { silence() } else { resume() }

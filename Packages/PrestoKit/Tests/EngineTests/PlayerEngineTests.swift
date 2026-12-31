@@ -851,6 +851,20 @@ struct PlayerEngineTests {
         #expect(backend.log.count { $0 == "posición 60" } == 2)
     }
 
+    @Test func trasUnErrorReproducirDesdeFueraSigueDondeEsteElSistema() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.ignoredSeeks = 100
+        engine.seek(to: 100)
+        await settle()
+        #expect(engine.lastError != nil && engine.status == .paused && engine.position == 100)
+        await clock.advance(by: .seconds(2))
+        backend.clearLog()
+        backend.externalPlay()
+        await settle()
+        #expect(engine.lastError == nil && engine.status == .playing && engine.position < 50 && backend.log.isEmpty)
+    }
+
     /// Aquí la orden cancelada no llega a cargar, así que solo que suene dice que la cola ya vale.
     @Test(arguments: [true, false]) func trasSonarMoverLaBarraEnPausaNoPideOtraCola(isExternal: Bool) async {
         engine.play(tracks("AB"))
