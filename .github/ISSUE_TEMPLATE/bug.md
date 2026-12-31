@@ -4,7 +4,8 @@ about: Something does not work / Algo no funciona
 labels: bug
 ---
 
-<!-- English or Spanish. Never paste tokens. / En inglés o en español. No pegues nunca tokens. -->
+<!-- English or Spanish. Never paste tokens, or attach developer-token.json or Presto.sqlite.
+     En inglés o en español. No pegues nunca tokens, ni adjuntes developer-token.json ni Presto.sqlite. -->
 
 **What happens, and what you expected / Qué pasa y qué esperabas**
 

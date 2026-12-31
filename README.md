@@ -76,8 +76,8 @@ one that shows music videos, because MusicKit has no video on the Mac.
 
 Presto has been tried on **one Mac, with one account, on macOS 27.3**. There are automated tests for all of the above, but most of them use made-up data.
 
-- **With a real account:** playback, the queue, crossfade, lyrics with translation, one music video, and adding, removing and editing songs, albums
-  and playlists. The sound was checked by what the system's player reports, **not by ear**.
+- **With a real account:** playback, the queue, crossfade, lyrics with translation, one music video, adding and removing an album, and creating, editing
+  and deleting playlists. Favorites and adding single songs worked with an earlier build. The sound was checked by what the system's player reports, **not by ear**.
 - **From the app, only with made-up data or not at all:** autoplay, created stations, credits, Suggest Less, pins, folders, drag and drop, reordering playlists,
   signing out and switching accounts, and VoiceOver by ear.
 - **Known problem:** the window can freeze for up to 1.7 seconds when one song gives way to the next, mostly if you have opened the queue. The music does not stop.
@@ -221,7 +221,7 @@ To withdraw the permission too, open **System Settings â†’ Privacy & Security â†
 
 **Suggestions are very welcome.** Ideas, bugs, things that Music does better, a comparison on your Mac:
 [open an issue](../../issues/new/choose), in English or Spanish. You do not need to know how to code.
-The [roadmap](ROADMAP.md) shows what is in progress, what could come next and what is not planned.
+The [roadmap](ROADMAP.md) shows what could come next and what is not planned.
 If you want to change something yourself, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License

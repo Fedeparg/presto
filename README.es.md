@@ -77,8 +77,8 @@ que enseña los videoclips, porque MusicKit no tiene vídeo en el Mac.
 
 Presto se ha probado en **un solo Mac, con una sola cuenta, en macOS 27.3**. Hay pruebas automáticas de todo lo anterior, pero casi todas usan datos inventados.
 
-- **Con una cuenta real:** la reproducción, la cola, el fundido, la letra con traducción, un videoclip, y añadir, quitar y editar canciones, álbumes
-  y playlists. El sonido se ha comprobado por lo que dice el reproductor del sistema, **no de oído**.
+- **Con una cuenta real:** la reproducción, la cola, el fundido, la letra con traducción, un videoclip, añadir y quitar un álbum, y crear, editar
+  y borrar playlists. Los favoritos y añadir canciones sueltas funcionaron con una compilación anterior. El sonido se ha comprobado por lo que dice el reproductor del sistema, **no de oído**.
 - **Desde la app, solo con datos inventados o nada:** la reproducción automática, las emisoras creadas, los créditos, Sugerir menos, los fijados, las carpetas,
   arrastrar y soltar, reordenar playlists, cerrar la sesión y cambiar de cuenta, y VoiceOver de oído.
 - **Problema conocido:** la ventana puede quedarse parada hasta 1,7 segundos cuando una canción da paso a la siguiente, sobre todo si has abierto la cola. La música no se corta.
@@ -221,7 +221,7 @@ Para retirar también el permiso, abre **Ajustes del Sistema → Privacidad y se
 
 **Las sugerencias son muy bienvenidas.** Ideas, fallos, cosas que Música hace mejor, una comparación en tu Mac:
 [abre una incidencia](../../issues/new/choose), en español o en inglés. No hace falta saber programar.
-La [hoja de ruta](ROADMAP.es.md) enseña qué está en curso, qué podría venir y qué no está previsto.
+La [hoja de ruta](ROADMAP.es.md) enseña qué podría venir y qué no está previsto.
 Si quieres cambiar algo tú, empieza por [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia

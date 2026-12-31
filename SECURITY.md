@@ -35,8 +35,8 @@ Only the latest release and the `main` branch get fixes. There are no fixes for 
   those projects. Do tell us if Presto needs to update or is affected in a particular way.
 - Attacks that need someone who already controls your Mac or your user account.
 
-Known limits, so that nobody has to report them: Presto does not run in the App Sandbox, is not signed with the hardened runtime,
-and does not encrypt the files it keeps on your Mac. Proposals to improve this are welcome as ordinary issues.
+Known limits, so that nobody has to report them: Presto does not run in the App Sandbox and does not encrypt the files it keeps on
+your Mac. The app that is published is signed with the hardened runtime, but without a developer certificate. Proposals to improve this are welcome as ordinary issues.
 
 ## En español
 
@@ -65,5 +65,5 @@ en español.
   proyectos. Avisa aquí si Presto tiene que actualizarse o le afectan de una forma particular.
 - Los ataques que necesitan que alguien ya controle tu Mac o tu cuenta de usuario.
 
-**Límites conocidos**, para que nadie tenga que avisar de ellos: Presto no usa App Sandbox, no se firma con el *hardened
-runtime* y no cifra los archivos que guarda en tu Mac. Las propuestas para mejorarlo son bienvenidas como incidencias normales.
+**Límites conocidos**, para que nadie tenga que avisar de ellos: Presto no usa App Sandbox y no cifra los archivos que
+guarda en tu Mac. La app que se publica se firma con el *hardened runtime*, pero sin certificado de desarrollador. Las propuestas para mejorarlo son bienvenidas como incidencias normales.

@@ -15,7 +15,8 @@ If Music does it better, a description of how it behaves there helps a lot.
 
 **Security problems are reported privately**, not in an issue: see [SECURITY.md](SECURITY.md).
 
-**Never paste tokens.** `developer-token.json`, request headers and network logs can contain one. Check that screenshots do not show
+**Never paste tokens.** `developer-token.json`, request headers and network logs can contain one. Do not attach `Presto.sqlite` either: it holds
+a copy of your library. Check that screenshots do not show
 anything about your account that you would rather keep private.
 
 ## Comparisons with Music
@@ -33,11 +34,12 @@ For anything bigger than a small fix, open an issue first so that nobody works i
 
 Good to know:
 
-- `PrestoUI` knows nothing about the network or MusicKit. `AppCore` joins the pieces.
+- `PrestoUI` knows nothing about the network or MusicKit. `AppCore` joins the pieces. The map is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Interface text goes in both languages, English and Spanish.
 - The repository contains no tokens, no account data, and no artwork or lyrics from Apple Music in screenshots. Please keep it that way.
 - If you claim something is faster, include the measurement. [docs/GUIA-RAPIDA.md](docs/GUIA-RAPIDA.md) explains the tools.
-- Scripts with `--con-mi-cuenta` use your real Apple Music account. Read them before running them.
+- These scripts use your real Apple Music account; read them before running them: `measure.sh`, `playback-check.sh`, `video-check.sh`, `queue-check.sh`,
+  `edit-check.sh` and `api-probe.sh`. The last two can **change your library**.
 
 ### Commits
 
