@@ -87,6 +87,23 @@ import Testing
         #expect(shelves[0].items.allSatisfy { $0.badge == nil && $0.showsTitle && !$0.title.isEmpty })
     }
 
+    /// Una tarjeta que no hace nada al pulsarla no sale. Lo de la biblioteca sí: es del usuario.
+    @Test func whatLeadsNowhereIsNotPainted() throws {
+        func card(_ type: String, _ attributes: [String: Any]) throws -> MediaCard? {
+            DisplayMapper.card(try Sample.decode(Resource.self, ["id": "1", "type": type, "attributes": attributes] as [String: Any]))
+        }
+        let video: [String: Any] = ["id": "1", "kind": "musicVideo"], station: [String: Any] = ["id": "1", "kind": "radioStation"]
+        let room: [String: Any] = ["url": "https://music.apple.com/WebObjects/MZStore.woa/wa/viewMultiRoom?fcId=68"]
+        #expect(try card("music-videos", ["name": "Faro", "playParams": video]) != nil)
+        #expect(try card("music-videos", ["name": "Faro"]) == nil)
+        #expect(try card("uploaded-videos", ["name": "Faro", "playParams": video]) == nil)
+        #expect(try card("library-music-videos", ["name": "Faro"]) != nil)
+        #expect(try card("stations", ["name": "Faro", "playParams": station]) != nil)
+        #expect(try card("stations", ["name": "Faro"]) == nil)
+        #expect(try card("editorial-items", ["plainEditorialNotes": ["name": "Fiesta"], "link": room]) != nil)
+        #expect(try card("editorial-items", ["link": room]) == nil)
+    }
+
     /// Apple manda el motivo también donde no quiere que se enseñe: lo dice la fila.
     @Test func theReasonIsShownOnlyWhereAppleAsksForIt() throws {
         func badges(_ decorations: [String]) throws -> [String?] {

@@ -22,8 +22,15 @@ enum DisplayMapper {
         MotionSource(.playlist, catalogID: playlist.type.isLibrary ? playlist.catalog?.data.first?.id ?? playlist.playParams?.globalId : playlist.id)
     }
 
-    /// Tarjeta de un recurso. `nil` para lo que no se sabe pintar.
+    /// Tarjeta de un recurso. `nil` para lo que no se sabe pintar y para lo del catálogo que no llevaría a ningún
+    /// sitio: un videoclip que no se puede ver, una emisora sin permiso para sonar… Lo de la biblioteca es del
+    /// usuario y sale siempre.
     static func card(_ resource: Resource) -> MediaCard? {
+        guard let card = anyCard(resource) else { return nil }
+        return card.route != nil || card.playable != nil || resource.type.isLibrary ? card : nil
+    }
+
+    private static func anyCard(_ resource: Resource) -> MediaCard? {
         switch resource {
         case .album(let album):
             guard !album.isReference else { return nil }
@@ -32,7 +39,7 @@ enum DisplayMapper {
             guard !playlist.isReference else { return nil }
             return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary), motion: motion(playlist))
         case .station(let station):
-            guard !station.isReference else { return nil }
+            guard !station.isReference, station.playParams != nil else { return nil }
             return MediaCard(id: station.id, title: station.name, subtitle: subtitle(of: station), artwork: artwork(station.artwork), isExplicit: station.contentRating == .explicit, route: .station(id: station.id), playable: .station(id: station.id, isLive: station.playback == .live), airing: station.airing)
         case .artist(let artist):
             guard !artist.isReference else { return nil }
@@ -51,6 +58,8 @@ enum DisplayMapper {
             return MediaCard(id: curator.id, title: title, artwork: artwork(curator.artwork), route: route)
         case .editorialItem(let item):
             // Los que solo se abren en el navegador, como la web de Replay, no salen.
+            // Sin nombre no se sabe adónde lleva, ni hay qué leer con VoiceOver.
+            guard !item.name.isEmpty else { return nil }
             return item.link.flatMap { ShelfSource($0.destination) }.map {
                 MediaCard(id: item.id, title: item.name, artwork: artwork(item.artwork), route: $0.route(title: item.name))
             }
@@ -217,7 +226,7 @@ enum DisplayMapper {
     /// Un fijado en la barra lateral. Como en la web de Apple Music, una canción o un vídeo llevan a su
     /// álbum; sin álbum no hay adónde ir y no salen.
     static func pin(_ resource: Resource) -> SidebarPin? {
-        guard let card = card(resource) else { return nil }
+        guard let card = anyCard(resource) else { return nil }
         let album: Album? = switch resource {
         case .song(let song): song.albums?.data.first
         case .musicVideo(let video): video.albums?.data.first

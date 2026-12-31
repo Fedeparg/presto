@@ -528,7 +528,7 @@ struct VideoCoordinatorTests {
             return DisplayMapper.card(try Sample.decode(Resource.self, ["id": "8", "type": type, "attributes": attributes] as [String: Any]))
         }
         #expect(try card("music-videos")?.playable == .video(VideoItem(id: "8", catalogID: "8", title: "Vídeo", artist: "Alguien")))
-        #expect(try card("music-videos", playParams: false)?.playable == nil)
-        #expect(try card("uploaded-videos")?.playable == nil)
+        #expect(try card("music-videos", playParams: false) == nil)
+        #expect(try card("uploaded-videos") == nil)
     }
 }
