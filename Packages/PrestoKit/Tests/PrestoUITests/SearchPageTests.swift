@@ -78,6 +78,28 @@ extension MountedTests {
             #expect(await mounted.until { page.isReloading && page.state.errorMessage == nil })
         }
 
+        /// Lo encontrado se renueva solo: con la página a la vista, en cuanto cambia la biblioteca; y si ha cambiado
+        /// mientras se miraba otra, al volver.
+        @Test func whatWasFoundFollowsTheLibrary() async throws {
+            func found(_ title: String) { source.foundInLibrary = LibrarySearchContent(songs: [TrackRow(id: title, title: title, artist: "Ana")]) }
+            found("Azotea")
+            let (mounted, root) = await mount()
+            root.search.setScope(.library)
+            root.search.setText("la")
+            #expect(await mounted.until { mounted.elements.contains { $0.label.contains("Azotea") } })
+            found("Balcón")
+            source.libraryRevision?.bump()
+            #expect(await mounted.until { mounted.elements.contains { $0.label.contains("Balcón") } }, "con la página a la vista")
+            mounted.close()
+            found("Cornisa")
+            source.libraryRevision?.bump()
+            await mounted.settle()
+            #expect(root.search.library.songs.map(\.title) == ["Balcón"], "sin nadie mirando no se busca")
+            let again = Mounted(PageView(page: root.page(for: root.navigation.current)).environment(root).environment(\.pageLayout, PageLayout(width: 1088)), size: CGSize(width: 1088, height: 700))
+            defer { again.close() }
+            #expect(await again.until { root.search.library.songs.map(\.title) == ["Cornisa"] }, "al volver")
+        }
+
         /// Tras Intro no se oía nada hasta ir a buscarlo.
         @Test func theAnswerOfTheCatalogIsAnnounced() async throws {
             var heard: [String] = []
