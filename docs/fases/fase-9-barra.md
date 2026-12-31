@@ -123,10 +123,17 @@ Lo que esto no distingue:
 
 #### Lo que se ve y lo que hay guardado
 
-La sincronización puede guardar el orden de otro dispositivo un instante antes de que se pinte. La orden lleva la lista que se
-veía y se compara con la guardada, canción por canción. No basta con mirar la que se mueve y la de destino: con repetidas pueden
+La sincronización puede guardar el orden de otro dispositivo un instante antes de que se pinte. Al arrastrar, la orden lleva la
+lista que se veía y se compara con la guardada, canción por canción. No basta con mirar la que se mueve y la de destino: con repetidas pueden
 cuadrar las dos y no el resto. Si no cuadra, no se mueve nada, sale el mismo aviso y la página se vuelve a leer. Que haya más
 canciones detrás no estorba.
+
+**Mover una sola canción desde el menú no se compara:** busca la canción en el orden guardado y la sube o la baja un puesto ahí,
+no en el que se ve. Si en ese instante son distintos, puede quedar en otro sitio del esperado, pero se mueve la canción elegida (de una repetida, quizá otra copia).
+
+**Puede salir el aviso sin haber conflicto** al mover justo después de añadir varias canciones con alguna repetida: aquí las copias
+se guardan juntas (A, A, B) y Apple las guarda como se enviaron (A, B, A). No se envía nada, y al leerse la playlist de Apple
+ya se puede mover.
 
 **Queda un riesgo pequeño:** una canción añadida desde otro dispositivo en el instante entre la lectura y el envío se perdería,
 y Presto no lo sabría.
@@ -168,6 +175,7 @@ Rama `trabajo/fase-9-mover-seguro`, desde `b9a4a69`. Los hallazgos eran ciertos.
 | Mover por número de fila sobre un orden recién sincronizado movía otra canción | `c562f2f` |
 | Cambiar el orden pisaba sin avisar el que habían puesto en otro dispositivo | `99f1f4a` |
 | Mover una canción y devolverla enseguida podía dejarla movida en Apple (salió al arreglar lo anterior) | `99f1f4a` |
+| En una playlist recién creada con su página abierta, mover no se veía y al repetirlo salía siempre el aviso | `7a475e6` |
 | En la página de un álbum recién quitado, varias canciones elegidas ofrecían «Eliminar de la biblioteca» y no «Añadir» | `dfd931e` |
 
 El último venía de decidir por la ruta de la página. Ahora lo dice cada canción.

@@ -222,6 +222,10 @@ Lo del hilo se ha mirado en el código compilado de los nueve módulos de la app
 
 - Entre que se mira por dónde va el sistema y que este obedece pasa un momento. Si la canción acaba justo ahí, «siguiente» todavía se salta una, y a los 1,5 s se corrige.
 - Pausar mientras carga y mover la barra cuesta una cola nueva al reanudar: algo más de un segundo en vez de unas décimas.
+- «Siguiente», pausar y «anterior» en lo que tarda un salto (200 ms en el reproductor de mentira de las pruebas; el real no se ha medido) no vuelve al segundo en que estaba la canción: va a su principio, y si el salto acaba después, queda en pausa al principio de la siguiente.
+- Mover la barra casi hasta el final mientras la canción carga: si el sistema lo ignora, no se repite y suena desde el principio.
+
+Una segunda revisión encontró tres casos más, ya arreglados y con su prueba en `AudioServiceTests`: «siguiente», pausar y reanudar muy rápido podía quedarse 12 s cargando y dar error; reproducir con la tecla multimedia o el Centro de Control olvidaba el sitio elegido en la barra mientras cargaba; y una orden vieja, al acabar en pausa, podía tener a la siguiente hasta 4 s esperando.
 
 ### La pasada con música que falta
 
