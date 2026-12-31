@@ -398,7 +398,7 @@ extension View {
     /// se oiría repetido.
     /// - Parameter step: avanza, o retrocede si es negativo, tantos pasos de `PlaybackClock.stepLength`.
     func playbackPositionAccessibility(clock: PlaybackClock, at date: Date, dragged: Double?, step: @escaping (Double) -> Void) -> some View {
-        accessibilityValue(clock.spokenPosition(at: date, fraction: dragged))
+        accessibilityValue(Text(clock.spokenPosition(at: date, fraction: dragged), format: PlayerPositionFormat()))
             // El paso del sistema es una décima parte de la canción.
             .accessibilityAdjustableAction { direction in
                 switch direction {

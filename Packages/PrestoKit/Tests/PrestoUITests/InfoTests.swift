@@ -138,6 +138,8 @@ struct InfoFieldsTests {
         #expect(value(.track, of: song) == L10n.infoPositionOf.text("3", "12"))
         #expect(value(.disc, of: song) == "1")
         #expect(value(.duration, of: song) == "4:07")
+        let duration = InfoFields.sections(for: song, locale: english).flatMap(\.fields).first { $0.key == .duration }
+        #expect(duration?.spoken == TrackSpeech.spoken(milliseconds: 247_000), "VoiceOver no la lee como una hora")
         #expect(value(.released, of: song) == "November 7, 2025")
         #expect(value(.rating, of: song) == L10n.explicit.text)
         #expect(value(.inLibrary, of: song) == L10n.infoYes.text && value(.favorite, of: song) == L10n.infoNo.text)

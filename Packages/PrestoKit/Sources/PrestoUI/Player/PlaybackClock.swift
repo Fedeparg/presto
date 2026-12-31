@@ -36,19 +36,22 @@ struct PlaybackClock: Hashable, Sendable {
         duration.map { duration in [5, 10, 15, 30].first { $0 * 60 >= duration } ?? 60 }
     }
 
-    /// Posición y duración para VoiceOver.
-    func spokenPosition(at now: Date, fraction: Double? = nil) -> String {
-        guard let duration, let labels = labels(at: now, fraction: fraction) else { return "" }
-        return PlayerSpeech.position(elapsed: labels.elapsed, duration: DurationText.format(seconds: Int(duration)))
+    /// Posición y duración para VoiceOver, en segundos enteros: los mismos que se ven. `PlayerPositionFormat` las
+    /// pone en palabras.
+    func spokenPosition(at now: Date, fraction: Double? = nil) -> PlayerPositionFormat.Input {
+        seconds(at: now, fraction: fraction).map { PlayerPositionFormat.Input(elapsed: $0.elapsed, duration: $0.total) } ?? .init()
     }
 
     /// Textos de tiempo transcurrido y restante. Los dos cambian a la vez y siempre suman
     /// la duración. `fraction` sustituye a la posición real mientras se arrastra.
     func labels(at now: Date, fraction: Double? = nil) -> (elapsed: String, remaining: String)? {
+        seconds(at: now, fraction: fraction).map { (DurationText.format(seconds: $0.elapsed), "\u{2212}" + DurationText.format(seconds: $0.total - $0.elapsed)) }
+    }
+
+    private func seconds(at now: Date, fraction: Double?) -> (elapsed: Int, total: Int)? {
         guard let duration else { return nil }
         let total = Int(duration)
-        let seconds = min(Int(fraction.map { $0 * duration } ?? elapsed(at: now)), total)
-        return (DurationText.format(seconds: seconds), "\u{2212}" + DurationText.format(seconds: total - seconds))
+        return (min(Int(fraction.map { $0 * duration } ?? elapsed(at: now)), total), total)
     }
 }
 

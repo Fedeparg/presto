@@ -674,9 +674,12 @@ struct PlayerAccessibilityTests {
 
     @Test func thePositionHasTimeAndDuration() {
         let clock = PlaybackClock(position: 83, date: .now, duration: 225, isRunning: false)
-        #expect(clock.spokenPosition(at: .now) == L10n.positionOf.text("1:23", "3:45"))
-        #expect(clock.spokenPosition(at: .now, fraction: 0) == L10n.positionOf.text("0:00", "3:45"))
-        #expect(PlaybackClock(position: 83, date: .now, duration: nil, isRunning: true).spokenPosition(at: .now).isEmpty)
+        func spoken(_ clock: PlaybackClock, _ fraction: Double? = nil) -> String { PlayerPositionFormat().format(clock.spokenPosition(at: clock.date, fraction: fraction)) }
+        // En palabras: «1:23» se leería como una hora.
+        #expect(spoken(clock) == L10n.positionOf.text(TrackSpeech.spoken(milliseconds: 83_000), TrackSpeech.spoken(milliseconds: 225_000)))
+        #expect(spoken(clock, 0) == L10n.positionOf.text(TrackSpeech.spoken(milliseconds: 0), TrackSpeech.spoken(milliseconds: 225_000)))
+        #expect(!spoken(clock).contains(":") && spoken(clock, 0).contains("0"))
+        #expect(spoken(PlaybackClock(position: 83, date: .now, duration: nil, isRunning: true)).isEmpty)
     }
 
     /// Segundos y no una parte de la canción, y menos pasos cuanto más larga.
@@ -700,7 +703,7 @@ struct PlayerAccessibilityTests {
         let track = QueueEntry(id: "1", track: TrackRow(id: "t", title: "T", artist: "A", isExplicit: true), artwork: nil)
         #expect(PlayerSpeech.entry(track) == "T, \(L10n.explicit.text), A")
         #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A")) == "T, A")
-        #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A", durationMs: 225_000)) == "T, A, 3:45")
+        #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A", durationMs: 225_000)) == "T, A, " + TrackSpeech.spoken(milliseconds: 225_000))
     }
 
     @Test func entriesMoveWithoutDragging() {
