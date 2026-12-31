@@ -73,6 +73,8 @@ En `AppCoreTests/LocalizationTests.swift`, sobre los archivos de los dos idiomas
 | `lasIlustracionesTienenUnSoloNombre`, `losVideoclipsSeLlamanComoEnMúsica` | «Carátula» y «Vídeo musical» |
 | `ningúnTextoVaEnMayúsculas` | Mayúsculas escritas en el texto |
 
+`swift test`: 1.871 pruebas, todas pasan. Autotest, partes `settings`, `menubar`, `info`, `mini`, `search`, `text`, `sidebar`, `video` y `firstrun` en español y en inglés, y `lyrics`, `motion`, `player` y `pages` en español: sin fallos (`search`, `motion` y `player`, a la segunda: fallaba una comprobación de tiempo, de ventana tapada o de repintados).
+
 Quien añada un texto y falle una de ellas, que mire primero cómo lo llama Música.
 
 ## Sin comprobar

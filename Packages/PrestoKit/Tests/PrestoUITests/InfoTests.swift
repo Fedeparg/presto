@@ -434,7 +434,7 @@ struct InfoPanelTests {
         let fields = InfoFields.sections(for: full).flatMap(\.fields)
         #expect(fields.count == 11)
         // Como texto: sin decir qué son, VoiceOver los da por algo desconocido.
-        func isRead(_ field: InfoField) -> Bool { mounted.elements.contains { $0.label == field.label && $0.value == field.value && $0.role == "AXStaticText" } }
+        func isRead(_ field: InfoField) -> Bool { mounted.elements.contains { $0.label == field.label && $0.value == field.spoken ?? field.value && $0.role == "AXStaticText" } }
         _ = await mounted.until { fields.allSatisfy(isRead) }
         let missing = fields.filter { !isRead($0) }.map(\.label)
         #expect(missing.isEmpty, "\(missing)")
