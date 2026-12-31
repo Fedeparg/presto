@@ -53,6 +53,9 @@ final class PreviewLyrics {
         pending?.cancel()
     }
 
+    /// Lo que diría el catálogo de esa canción.
+    func hasLyrics(_ track: String) -> Bool { (forced ?? Self.kind(of: track)) != .none }
+
     static func kind(of track: String) -> Kind {
         let number = Int(track.split(separator: "-").last ?? "") ?? 0
         return [.none, .word, .word, .line, .static][number % 5]

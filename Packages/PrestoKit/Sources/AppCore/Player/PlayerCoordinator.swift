@@ -417,6 +417,8 @@ public final class PlayerCoordinator {
         // Al final: quien busca la canción por su identificador mira primero los suyos.
         if let sourceMark { now.trackIDs.append(sourceMark) }
         let shown = bar.nowPlaying.flatMap { $0.id == now.id ? $0 : nil }
+        // De una canción de la biblioteca solo se sabe al buscar su letra (`LyricsService`).
+        now.hasLyrics = now.hasLyrics ?? shown?.hasLyrics
         let date = Date.now
         // La posición solo se escribe al empezar a sonar, al pausar, al saltar y al cambiar de
         // canción. Entre medias la interfaz la calcula sola con el reloj.

@@ -297,7 +297,8 @@ public struct Song: Decodable, Sendable, Hashable, Identifiable {
     public let releaseDate: String?
     public let dateAdded: String?
     public let genreNames: [String]
-    public let hasLyrics: Bool
+    /// `nil` si la respuesta no lo dice, que no es lo mismo que no tenerla.
+    public let hasLyrics: Bool?
     public let isrc: String?
     public let url: String?
     public let albums: Page<Album>?
@@ -324,7 +325,7 @@ public struct Song: Decodable, Sendable, Hashable, Identifiable {
         releaseDate = attributes.text("releaseDate")
         dateAdded = attributes.text("dateAdded")
         genreNames = attributes("genreNames") ?? []
-        hasLyrics = attributes.flag("hasLyrics")
+        hasLyrics = attributes("hasLyrics")
         isrc = attributes.text("isrc")
         url = attributes.text("url")
         albums = resource.relationships("albums")

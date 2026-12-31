@@ -827,6 +827,26 @@ struct RootPlayerTests {
         #expect(root.canToggleLyricsFullScreen && !root.canToggleLyrics, "a pantalla completa solo se sale de ella")
     }
 
+    /// Lo que no se sabe se ofrece: se averigua al abrirla.
+    @Test func lyricsAreOnlyOfferedWhenTheSongMayHaveThem() {
+        let root = window(), player = root.player!
+        player.actions.showLyrics = {}
+        for (known, isOffered) in [(nil, true), (true, true), (false, false)] as [(Bool?, Bool)] {
+            player.nowPlaying?.hasLyrics = known
+            #expect(player.canOpenLyrics == isOffered && root.canToggleLyrics == isOffered && root.canToggleLyricsFullScreen == isOffered)
+            #expect(MiniPlayerModel(player: player).canShowLyrics == isOffered)
+        }
+        // Si la siguiente no tiene, la que está abierta se puede cerrar.
+        player.nowPlaying?.hasLyrics = nil
+        root.toggleLyrics()
+        player.nowPlaying?.hasLyrics = false
+        #expect(root.canToggleLyrics)
+        root.toggleLyrics()
+        #expect(!root.canToggleLyrics)
+        player.nowPlaying = NowPlaying(id: "ra", title: "Emisora", artist: "", isPlaying: true, isLive: true)
+        #expect(!root.canToggleLyrics, "una emisora en directo no tiene letra")
+    }
+
     @Test func escapeClosesTheNewestFirst() {
         let root = window()
         root.toggleQueue()

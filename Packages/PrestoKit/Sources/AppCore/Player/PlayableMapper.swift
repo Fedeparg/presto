@@ -26,7 +26,8 @@ enum PlayableMapper {
             artist: row.artist,
             album: row.album ?? "",
             duration: row.durationMs.map { Double($0) / 1000 },
-            artworkTemplate: (row.artwork ?? fallbackArtwork)?.urlTemplate
+            artworkTemplate: (row.artwork ?? fallbackArtwork)?.urlTemplate,
+            hasLyrics: row.hasLyrics
         )
     }
 
@@ -182,6 +183,7 @@ enum PlayableMapper {
             isPlaying: false,
             duration: isStation ? nil : track.duration,
             isLive: isStation,
+            hasLyrics: track.hasLyrics,
             isShuffled: isShuffled,
             repeatMode: Self.repeatMode(repeatMode)
         )

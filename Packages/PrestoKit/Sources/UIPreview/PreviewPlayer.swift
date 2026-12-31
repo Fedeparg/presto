@@ -149,6 +149,7 @@ final class PreviewPlayer {
         model.nowPlaying = NowPlaying(
             id: entry.id, trackIDs: [trackIDs[entry.id], sourceMark].compactMap(\.self), title: entry.title, artist: entry.artist, album: entry.album, artwork: entry.artwork,
             isPlaying: true, isLoading: true, duration: entry.durationMs.map { Double($0) / 1000 },
+            hasLyrics: trackIDs[entry.id].map { lyrics.hasLyrics($0) },
             isShuffled: model.nowPlaying?.isShuffled ?? false, repeatMode: model.nowPlaying?.repeatMode ?? .off
         )
         finishLoadingLater()

@@ -658,4 +658,16 @@ extension PlayerCoordinatorTests {
         #expect(connected.bar.actions.showLyrics != nil && connected.bar.actions.hideLyrics != nil)
         #expect(server.received.isEmpty)
     }
+
+    @Test("Lo que dice el catálogo de la letra llega a la barra, y lo que se averigua después no se olvida al pausar")
+    func hasLyrics() {
+        for known in [true, false, nil] as [Bool?] {
+            let connected = Self.makeCoordinator(backend: FakeBackend(), store: store, box: Box())
+            connected.play(TrackRow(id: "A", title: "A", artist: "a", hasLyrics: known), in: nil, routeName: "album")
+            #expect(connected.bar.nowPlaying?.hasLyrics == known)
+            connected.bar.nowPlaying?.hasLyrics = false
+            connected.bar.actions.togglePlayPause?()
+            #expect(connected.bar.nowPlaying?.hasLyrics == (known ?? false))
+        }
+    }
 }

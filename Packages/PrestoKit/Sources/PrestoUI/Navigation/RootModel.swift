@@ -196,8 +196,9 @@ final class RootModel {
     /// Lo que ya está abierto siempre se puede cerrar, aunque la música se haya acabado. A pantalla completa
     /// los paneles están debajo.
     var canToggleQueue: Bool { !isLyricsFullScreen && (isQueueVisible || hasContent || player?.summary.hasQueue == true) }
-    var canToggleLyrics: Bool { !isLyricsFullScreen && (isLyricsVisible || hasContent) }
-    var canToggleLyricsFullScreen: Bool { isLyricsFullScreen || hasContent }
+    var canToggleLyrics: Bool { !isLyricsFullScreen && (isLyricsVisible || mayHaveLyrics) }
+    var canToggleLyricsFullScreen: Bool { isLyricsFullScreen || mayHaveLyrics }
+    private var mayHaveLyrics: Bool { player?.summary.mayHaveLyrics == true }
     private var hasContent: Bool { player?.summary.hasContent == true }
 
     /// La cola y la letra se quedan sin nada que enseñar cuando se olvida la cuenta. Si la música sigue, no.

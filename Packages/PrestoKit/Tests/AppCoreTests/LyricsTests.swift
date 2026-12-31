@@ -292,6 +292,22 @@ struct LyricsServiceTests {
         #expect(shown == "uno dos")
     }
 
+    @Test("Si se busca y no hay, el botón se apaga para esa canción; si falla la red, no")
+    func learnsThereAreNone() async {
+        let server = StubServer { url, _ in url.path.contains("/11/") ? notFound : .offline }
+        _ = connect(server)
+        bar.nowPlaying = song("1", ["11"])
+        open()
+        await settle { shown == "sin letra" }
+        #expect(bar.nowPlaying?.hasLyrics == false)
+        // La misma canción, otra vez en la cola.
+        bar.nowPlaying = song("2", ["11"])
+        #expect(bar.nowPlaying?.hasLyrics == false)
+        bar.nowPlaying = song("3", ["12"])
+        await settle { shown == "error" }
+        #expect(shown == "error" && bar.nowPlaying?.hasLyrics == nil)
+    }
+
     @Test("Emisoras y silencio no tienen letra; una tarjeta cargando espera a su canción")
     func withoutSong() async {
         let server = StubServer { _, _ in lyricsBody() }

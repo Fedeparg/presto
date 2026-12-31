@@ -46,7 +46,7 @@ struct PlayerBarView: View {
         HStack(spacing: 12) {
             TransportControls(player: player, isPlaying: now?.isPlaying == true, isLive: now?.isLive == true, isShuffled: now?.isShuffled == true, repeatMode: now?.repeatMode ?? .off)
             PlayingSong(player: player, root: root, song: now.map(PlayingSong.Song.init))
-            PanelControls(player: player, root: root, canOpenLyrics: now != nil && player.actions.showLyrics != nil, canOpenQueue: now != nil || player.summary.hasQueue)
+            PanelControls(player: player, root: root, canOpenLyrics: player.canOpenLyrics, canOpenQueue: now != nil || player.summary.hasQueue)
         }
         // Abrir el volumen aparta los botones de al lado.
         .animation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion), value: root.isVolumeExpanded)

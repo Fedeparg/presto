@@ -159,8 +159,10 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     public var artists: [ArtistLink]
     /// Es un videoclip: reproducirlo abre la ventana de vídeo, y no entra en la cola.
     public var isVideo: Bool
+    /// Si tiene letra. `nil` si no se sabe.
+    public var hasLyrics: Bool?
 
-    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false) {
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil) {
         self.id = id
         self.number = number
         self.title = title
@@ -173,6 +175,7 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.albumRoute = albumRoute
         self.artists = artists
         self.isVideo = isVideo
+        self.hasLyrics = hasLyrics
     }
 }
 

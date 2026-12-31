@@ -63,7 +63,7 @@ enum DisplayMapper {
         switch resource {
         case .song(let song):
             guard !song.isReference else { return nil }
-            return TrackRow(id: song.id, number: showsNumber ? song.trackNumber : nil, title: song.name, artist: song.artistName, album: song.albumName, durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.contentRating == .explicit, isPlayable: song.playParams != nil, albumRoute: albumRoute(of: song), artists: links(song.artists))
+            return TrackRow(id: song.id, number: showsNumber ? song.trackNumber : nil, title: song.name, artist: song.artistName, album: song.albumName, durationMs: song.durationInMillis, artwork: showsArtwork ? artwork(song.artwork) : nil, isExplicit: song.contentRating == .explicit, isPlayable: song.playParams != nil, albumRoute: albumRoute(of: song), artists: links(song.artists), hasLyrics: song.hasLyrics)
         case .musicVideo(let video):
             return TrackRow(id: video.id, number: showsNumber ? video.trackNumber : nil, title: video.name, artist: video.artistName, album: video.albumName, durationMs: video.durationInMillis, artwork: showsArtwork ? artwork(video.artwork) : nil, isExplicit: video.contentRating == .explicit, isPlayable: playable(video) != nil, artists: links(video.artists), isVideo: true)
         default:
