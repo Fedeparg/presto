@@ -83,8 +83,12 @@ final class LibraryEditor {
         var epoch: Int
         var changes: Set<LibraryChange>
         var failure: String
+        /// Lo que se dice si no se sabe qué ha hecho Apple con ella.
+        var unconfirmed: String
         /// De qué cambia la valoración, si es una de esas órdenes.
         var favorite: Favorite?
+        /// La que va delante y hay que deshacer si esta no sale.
+        var first: FirstHalf?
         /// Lo que se le dice a VoiceOver cuando Apple la acepta.
         var spoken: LibraryNotice?
         /// Lo que hay que deshacer fuera de la biblioteca local.
@@ -346,7 +350,7 @@ final class LibraryEditor {
         let first = kind == .song && isFavorite ? clearSuggestLess(item, batch: batch, failure: "edit.favorite") : nil
         enqueue(
             [.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite",
-            favorite: Favorite(kind: kind, item: item), spoken: .favoriteChanged(isFavorite), batch: batch
+            favorite: Favorite(kind: kind, item: item), after: first, spoken: .favoriteChanged(isFavorite), batch: batch
         ) { editor in
             try first?.check()
             let id = item.catalogID ?? editor.store.canonicalPlaylistID(item.id)
@@ -463,19 +467,24 @@ final class LibraryEditor {
     var revision: LibraryRevision { library.revision }
 
     /// - Parameters:
+    ///   - unconfirmed: lo que se dice si no contesta y puede haberla hecho.
+    ///   - first: la orden que va delante y que hay que deshacer si esta no sale.
     ///   - spoken: lo que se dice al aceptarla Apple.
     ///   - undone: qué deshacer, además de `local`, si no la acepta.
     ///   - batch: de qué orden es parte. Sin decirlo, de la que se está atendiendo.
     func enqueue(
-        _ local: [LibraryLocalChange], subject: String, creates: Bool = false, changes: Set<LibraryChange>, failure: String, favorite: Favorite? = nil,
-        spoken: LibraryNotice? = nil, undone: (@MainActor () -> Void)? = nil, batch: UUID? = nil, send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
+        _ local: [LibraryLocalChange], subject: String, creates: Bool = false, changes: Set<LibraryChange>, failure: String,
+        unconfirmed: String = "edit.unconfirmed", favorite: Favorite? = nil, after first: FirstHalf? = nil, spoken: LibraryNotice? = nil, undone: (@MainActor () -> Void)? = nil, batch: UUID? = nil, send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
     ) {
         let interval = Metrics.begin("library.edit", subject.prefix { $0 != ":" }.description)
         var tokens: [LibraryEditToken] = []
         do {
             let epoch = try store.epoch()
             for change in local { tokens.append(try store.applyEdit(change)) }
-            queue.append(Order(tokens: tokens, subject: subject, creates: creates, epoch: epoch, changes: changes, failure: failure, favorite: favorite, spoken: spoken, undone: undone, batch: batch ?? current?.batch) { [unowned self] in
+            queue.append(Order(
+                tokens: tokens, subject: subject, creates: creates, epoch: epoch, changes: changes, failure: failure, unconfirmed: unconfirmed, favorite: favorite, first: first,
+                spoken: spoken, undone: undone, batch: batch ?? current?.batch
+            ) { [unowned self] in
                 try await send(self)
             })
         } catch {
@@ -595,14 +604,24 @@ final class LibraryEditor {
             // Se deshace, y si Apple lo hizo lo traerá la sincronización. Decir solo que ha fallado
             // invita a repetirlo, y entonces quedan dos playlists o las canciones dos veces.
             undo(order)
-            notify(Strings.text("edit.unconfirmed"), batch: order.batch)
+            if !putBackFirst(of: order, isInDoubt: true, saying: Strings.text(order.failure)) { notify(Strings.text(order.unconfirmed), batch: order.batch) }
             return .inDoubt
         } catch {
             undo(order)
             let reason = error is NotYetInLibrary ? Strings.text("edit.notYet") : ErrorText.describe(error)
-            notify("\(Strings.text(order.failure)) \(reason)", batch: order.batch)
+            let message = "\(Strings.text(order.failure)) \(reason)"
+            if !putBackFirst(of: order, isInDoubt: false, saying: message) { notify(message, batch: order.batch) }
             return .refused
         }
+    }
+
+    /// De dos órdenes seguidas ha salido la primera y no la segunda: pide que se deshaga. Devuelve si lo ha pedido;
+    /// entonces lo que haya que decir va con ello.
+    private func putBackFirst(of order: Order, isInDoubt: Bool, saying message: String) -> Bool {
+        // Con otra orden detrás sobre la misma canción, el usuario ya ha decidido otra cosa.
+        guard let first = order.first, first.isAccepted, !queue.contains(where: { $0.subject == order.subject }) else { return false }
+        first.putBack(in: self, isInDoubt: isInDoubt, saying: LibraryNotice(message: message), batch: order.batch)
+        return true
     }
 
     /// Apunta que hay que deshacer una orden y, si era la que creaba algo, las que venían detrás sobre ello.

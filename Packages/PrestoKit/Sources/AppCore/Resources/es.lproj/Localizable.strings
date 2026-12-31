@@ -76,5 +76,7 @@
 
 /* Fase 9: acciones de los menús */
 "edit.suggestLess" = "No se ha podido cambiar “Sugerir menos”.";
+"edit.favoriteLost" = "No se ha podido cambiar “Sugerir menos”, y puede que la canción ya no sea favorita.";
+"edit.suggestLessLost" = "No se ha podido cambiar la favorita, y puede que la canción ya no tenga “Sugerir menos”.";
 "error.station" = "No se ha podido crear la emisora.";
 "error.noStation" = "Apple Music no tiene ninguna emisora para esto.";

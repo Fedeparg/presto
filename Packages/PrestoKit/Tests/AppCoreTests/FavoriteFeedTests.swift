@@ -211,21 +211,58 @@ struct FavoriteFeedTests {
         #expect(marks() == [true, false])
     }
 
-    /// Si Apple acepta quitar la estrella pero no lo otro, queda lo que Apple tiene; si no acepta nada, lo de antes.
-    @Test(arguments: [([202, 403, 403], [false, false]), ([403, 403], [true, false])])
-    func sugerirMenosRechazado(_ codes: [Int], _ expected: [Bool]) async throws {
+    /// Si Apple no acepta la segunda de las dos órdenes, se repone lo que quitó la primera, y se dice una sola cosa.
+    ///
+    /// Los códigos son lo que contesta a cada petición. A un 500 no se sabe si la hizo: antes de reponer se deshace.
+    @Test(arguments: [
+        ([400], ["DELETE favorites"], [true, false], "edit.suggestLess"),
+        ([202, 400], ["DELETE favorites", "PUT ratings", "POST favorites"], [true, false], "edit.suggestLess"),
+        ([202, 500], ["DELETE favorites", "PUT ratings", "DELETE ratings", "POST favorites"], [true, false], "edit.suggestLess"),
+        ([202, 400, 400], ["DELETE favorites", "PUT ratings", "POST favorites"], [false, false], "edit.favoriteLost"),
+        ([202, 400, 500], ["DELETE favorites", "PUT ratings", "POST favorites"], [false, false], "edit.favoriteLost"),
+    ]) func sugerirMenosRechazado(_ codes: [Int], _ orders: [String], _ expected: [Bool], _ message: String) async throws {
+        try await expectRejection(.suggestLess(true), FakeRatings(songs: ["500"]), codes, orders, expected, message)
+    }
+
+    /// Lo mismo al revés: marcar como favorita una que tenía «Sugerir menos».
+    @Test(arguments: [
+        ([400], ["DELETE ratings"], [false, true], "edit.favorite"),
+        ([202, 400], ["DELETE ratings", "POST favorites", "PUT ratings"], [false, true], "edit.favorite"),
+        ([202, 500], ["DELETE ratings", "POST favorites", "DELETE favorites", "PUT ratings"], [false, true], "edit.favorite"),
+        ([202, 400, 400], ["DELETE ratings", "POST favorites", "PUT ratings"], [false, false], "edit.suggestLessLost"),
+    ]) func favoritaRechazadaConSugerirMenos(_ codes: [Int], _ orders: [String], _ expected: [Bool], _ message: String) async throws {
+        let ratings = FakeRatings()
+        ratings.state.withLock { $0.disliked = ["500"] }
+        try await expectRejection(.setFavorite(true), ratings, codes, orders, expected, message)
+    }
+
+    private func expectRejection(_ command: LibraryCommand, _ ratings: FakeRatings, _ codes: [Int], _ orders: [String], _ expected: [Bool], _ message: String) async throws {
+        let app = try await App(ratings)
+        try await app.claim()
+        await app.show("500")
+        ratings.state.withLock { $0.nextWrites = codes }
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(command, on: song("500"))
+        await app.editor.idle()
+        #expect(app.writes.map { $0.split(separator: " ")[0] + ($0.contains("/ratings/") ? " ratings" : " favorites") } == orders)
+        #expect([app.marks.isFavorite(track: "500"), app.marks.isSuggestedLess(track: "500")] == expected)
+        #expect(try [app.store.library.isFavorite(.song, .init(id: "500")), app.store.library.isSuggestedLess(.init(id: "500"))] == expected)
+        let heard = await collect(notices, turns: 30) { _ in false }
+        #expect(heard.count == 1 && heard.first?.isSpokenOnly == false, "un aviso, no dos")
+        #expect(heard.first?.message.hasPrefix(Strings.text(message)) == true)
+    }
+
+    /// Lo que se pide después manda: si ya se ha deshecho a mano, la estrella no vuelve sola.
+    @Test func loQueSePideDespuésNoSePisaAlReponer() async throws {
         let app = try await App(FakeRatings(songs: ["500"]))
         try await app.claim()
         await app.show("500")
-        app.ratings.state.withLock { $0.nextWrites = codes }
-        let notices = app.pages.libraryNotices()
+        app.ratings.state.withLock { $0.nextWrites = [202, 400] }
         app.pages.editLibrary(.suggestLess(true), on: song("500"))
+        app.pages.editLibrary(.suggestLess(false), on: song("500"))
         await app.editor.idle()
-        #expect([app.marks.isFavorite(track: "500"), app.marks.isSuggestedLess(track: "500")] == expected)
-        let heard = await collect(notices, turns: 30) { _ in false }
-        #expect(heard.count == 1 && heard.first?.isSpokenOnly == false, "un aviso, no dos")
-        // Si no se ha podido quitar la estrella, lo otro ni se pide.
-        #expect(app.writes.contains { $0.hasPrefix("PUT") } == !expected[0])
+        #expect(!app.writes.contains { $0.hasPrefix("POST") })
+        #expect(!app.marks.isFavorite(track: "500") && !app.marks.isSuggestedLess(track: "500"))
     }
 
     @Test func deshacerSugerirMenos() async throws {
