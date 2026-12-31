@@ -47,6 +47,19 @@ struct LocalizationTests {
         }
     }
 
+    /// La orden, la pregunta, el aviso y el error de una misma acción usan el mismo verbo. «Quitar» queda para
+    /// la cola, como en Música, y para lo elegido, que no se borra de ningún sitio.
+    @Test func eliminarSeDiceIgualDePrincipioAFin() throws {
+        let spanish = try texts("PrestoUI", "es").merging(texts("AppCore", "es")) { $1 }
+        for (key, text) in spanish where !["queue.remove", "selection.remove"].contains(key) {
+            #expect(text.firstMatch(of: /(?i)\b(quit(ar|ado|ada|arla)|quítala)\b/) == nil, "\(key)")
+        }
+        let english = try texts("PrestoUI", "en").merging(texts("AppCore", "en")) { $1 }
+        for key in ["menu.removeFromLibrary", "dialog.confirmRemove", "selection.confirmRemove", "edit.remove"] {
+            #expect(english[key]?.localizedCaseInsensitiveContains("delete") == true && english[key]?.localizedCaseInsensitiveContains("remove") == false, "\(key)")
+        }
+    }
+
     @Test func noSobraNiFaltaNingunaClave() throws {
         for module in ["AppCore", "PrestoUI"] { #expect(try Set(texts(module, "es").keys) == Set(texts(module, "en").keys)) }
         #expect(try Set(texts("PrestoUI", "es").keys) == Set(L10n.allCases.map(\.rawValue)))

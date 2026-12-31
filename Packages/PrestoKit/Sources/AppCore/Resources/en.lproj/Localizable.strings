@@ -55,13 +55,13 @@
 "error.deviceLimit" = "Apple Music is already playing on other devices with this account. Stop it there, wait a moment, and try again.";
 
 "edit.add" = "Couldn’t add to your library.";
-"edit.remove" = "Couldn’t remove from your library.";
-"edit.favorite" = "Couldn’t update the favorite.";
+"edit.remove" = "Couldn’t delete from your library.";
+"edit.favorite" = "Couldn’t update your favorites.";
 "edit.createPlaylist" = "Couldn’t create the playlist.";
 "edit.rename" = "Couldn’t rename the playlist.";
 "edit.addTracks" = "Couldn’t add the songs to the playlist.";
 "edit.removeTrack" = "Couldn’t remove the song from the playlist.";
-"edit.repeated" = "This song appears more than once in the playlist, and removing it from Presto would delete every copy. Remove it in Music.";
+"edit.repeated" = "This song appears more than once in the playlist, and removing it from Presto would delete every copy. Remove it in the Music app.";
 "edit.notYet" = "Apple Music doesn’t show it in your library yet. Try again in a moment.";
 
 /* Changes whose result is unknown */

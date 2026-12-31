@@ -77,7 +77,7 @@
 "status.paused" = "En pausa";
 "status.favorite" = "Favorito";
 "status.addedToFavorites" = "Añadido a favoritos";
-"status.removedFromFavorites" = "Quitado de favoritos";
+"status.removedFromFavorites" = "Eliminado de favoritos";
 "status.unavailable" = "No disponible";
 "status.inLibrary" = "En tu biblioteca";
 "status.live" = "EN DIRECTO";
@@ -169,7 +169,7 @@
 "settings.artwork.animated" = "Ilustraciones dinámicas";
 "settings.artwork.footer" = "Algunos álbumes, artistas y mezclas tienen una ilustración dinámica. Se queda quieta si está activado «Reducir movimiento» o el modo de bajo consumo.";
 "settings.library.editing" = "Permitir cambios en la biblioteca";
-"settings.library.footer" = "Añadir, quitar, marcar como favorito y editar playlists. Los cambios se hacen en tu cuenta de Apple Music y se ven en todos tus dispositivos. Apagado, Presto solo lee la biblioteca.";
+"settings.library.footer" = "Añadir, eliminar, marcar como favorito y editar playlists. Los cambios se hacen en tu cuenta de Apple Music y se ven en todos tus dispositivos. Si lo desactivas, Presto solo lee la biblioteca.";
 "settings.windows" = "Ventanas";
 "settings.windows.videoOnTop" = "Mantener la ventana de vídeo delante del resto de las ventanas";
 "settings.lock.variable" = "No se puede cambiar ahora: Presto se ha abierto con la variable de entorno %@.";

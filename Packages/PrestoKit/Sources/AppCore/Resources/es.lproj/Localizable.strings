@@ -56,12 +56,12 @@
 
 "edit.add" = "No se ha podido añadir a la biblioteca.";
 "edit.remove" = "No se ha podido eliminar de la biblioteca.";
-"edit.favorite" = "No se ha podido cambiar la favorita.";
+"edit.favorite" = "No se han podido actualizar los favoritos.";
 "edit.createPlaylist" = "No se ha podido crear la playlist.";
 "edit.rename" = "No se ha podido cambiar el nombre de la playlist.";
 "edit.addTracks" = "No se han podido añadir las canciones a la playlist.";
-"edit.removeTrack" = "No se ha podido quitar la canción de la playlist.";
-"edit.repeated" = "Esta canción está repetida en la playlist y quitarla desde Presto eliminaría todas las copias. Quítala desde Música.";
+"edit.removeTrack" = "No se ha podido eliminar la canción de la playlist.";
+"edit.repeated" = "Esta canción está repetida en la playlist y eliminarla desde Presto borraría todas las copias. Elimínala desde la app Música.";
 "edit.notYet" = "Apple Music aún no lo muestra en tu biblioteca. Inténtalo dentro de un momento.";
 
 /* Cambios cuyo resultado no se sabe */

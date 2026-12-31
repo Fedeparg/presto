@@ -111,7 +111,7 @@
 "dialog.rename" = "Rename";
 "dialog.delete" = "Delete";
 "dialog.cancel" = "Cancel";
-"dialog.confirmRemove" = "Remove “%@” from your library?";
+"dialog.confirmRemove" = "Delete “%@” from your library?";
 "dialog.confirmDeletePlaylist" = "Delete the playlist “%@”? This can’t be undone.";
 "search.prompt" = "Artists, albums, songs and playlists";
 "search.clear" = "Clear Search";
@@ -234,7 +234,7 @@
 "selection.none" = "No songs selected";
 "selection.add" = "Add to Selection";
 "selection.remove" = "Remove from Selection";
-"selection.confirmRemove" = "Remove %@ songs from your library?";
+"selection.confirmRemove" = "Delete %@ songs from your library?";
 
 /* Obtener información */
 "info.get" = "Get Info";
