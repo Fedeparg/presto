@@ -38,6 +38,7 @@ struct DistributionScriptTests {
         """)
         if withXcodeGen { try stub("bin/xcodegen", "") }
         try stub("bin/codesign", "")
+        try stub("bin/strip", "")
         try stub("Scripts/comprueba-publicacion.sh", "")
 
         let process = Process(), pipe = Pipe()
@@ -61,6 +62,9 @@ struct DistributionScriptTests {
         #expect(build.contains("PRESTO_PUBLICA") && build.contains("-derivedDataPath build/publica") && build.contains("ENABLE_HARDENED_RUNTIME=YES"))
         #expect(run.calls.contains { $0.hasPrefix("codesign ") && $0.contains("--options runtime") })
         #expect(run.calls.contains("comprueba-publicacion.sh build/publica/Build/Products/Release/Presto.app"))
+        // La tabla de depuración lleva la carpeta personal de quien compila. Quitarla después de firmar rompería la firma.
+        let strip = try #require(run.calls.firstIndex(of: "strip -S build/publica/Build/Products/Release/Presto.app/Contents/MacOS/Presto"), "\(run.calls)")
+        #expect(try strip < #require(run.calls.firstIndex { $0.hasPrefix("codesign ") }))
         #expect(run.output.hasSuffix("build/publica/Build/Products/Release/Presto.app\n"))
     }
 
@@ -69,6 +73,7 @@ struct DistributionScriptTests {
         let run = try Self.build(["Release"])
         #expect(run.status == 0, "\(run.output)")
         #expect(run.build?.contains("PRESTO_PUBLICA") == false)
+        #expect(!run.calls.contains { $0.hasPrefix("strip ") }, "los nombres hacen falta para medir")
         #expect(run.output.hasSuffix("build/Build/Products/Release/Presto.app\n"))
     }
 
@@ -115,5 +120,101 @@ struct DistributionScriptTests {
         guard FileManager.default.fileExists(atPath: file.path) else { return }
         let found = Self.unfitToHandOut(in: try String(contentsOf: file, encoding: .utf8))
         #expect(found.isEmpty, "\(path): \(found). Ver docs/fases/fase-7-seguridad-binario.md, «Al fusionar».")
+    }
+}
+
+/// `Scripts/comprueba-publicacion.sh` de verdad, sobre apps mínimas compiladas y firmadas aquí (ad hoc: no toca el
+/// llavero). Cada una tiene un solo defecto, y la razón que da el guion tiene que ser esa.
+@Suite("Comprobación de la app que se publica")
+struct PublicationCheckTests {
+    enum Defect: String, CaseIterable, CustomTestStringConvertible {
+        case longName, shortName, personalPath, pathInAResource, noRuntime, debuggable, foreignCode, brokenSignature
+
+        var testDescription: String { rawValue }
+        /// Lo que tiene que decir el guion.
+        var reason: String {
+            switch self {
+            case .longName: "todavía nombra: PRESTO_EDIT_CHECK"
+            case .shortName: "un nombre corto PRESTO_"
+            case .personalPath: "carpeta personal en: "
+            case .pathInAResource: "nota.txt"
+            case .noRuntime: "no tiene el runtime reforzado"
+            case .debuggable: "com.apple.security.get-task-allow"
+            case .foreignCode: "com.apple.security.cs.allow-dyld-environment-variables com.apple.security.cs.disable-library-validation"
+            case .brokenSignature: "la firma no vale"
+            }
+        }
+        var code: String {
+            switch self {
+            case .longName: #"const char *name = "PRESTO_EDIT_CHECK";"#
+            // «PRESTO_R», como lo monta Swift: en registros, sin que quede ningún texto.
+            case .shortName: "unsigned long long name(void) { return 0x525F4F5453455250ULL; }"
+            case .personalPath: #"const char *path = "/Users/alguien/presto/App.swift";"#
+            default: ""
+            }
+        }
+        var entitlements: [String] {
+            switch self {
+            case .debuggable: ["com.apple.security.get-task-allow"]
+            case .foreignCode: ["com.apple.security.cs.allow-dyld-environment-variables", "com.apple.security.cs.disable-library-validation"]
+            default: []
+            }
+        }
+    }
+
+    private static func run(_ tool: String, _ arguments: [String]) throws -> (status: Int32, output: String) {
+        let process = Process(), pipe = Pipe()
+        process.executableURL = URL(filePath: tool)
+        process.arguments = arguments
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return (process.terminationStatus, output)
+    }
+
+    private static func check(_ defect: Defect?) throws -> (status: Int32, output: String) {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: "presto-check-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? files.removeItem(at: root) }
+        let app = root.appending(path: "Presto.app"), binary = app.appending(path: "Contents/MacOS/Presto"), resources = app.appending(path: "Contents/Resources")
+        for folder in [binary.deletingLastPathComponent(), resources] { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let info: [String: Any] = ["CFBundleIdentifier": "app.presto.tests", "CFBundleExecutable": "Presto", "CFBundlePackageType": "APPL"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: app.appending(path: "Contents/Info.plist"))
+        let note = resources.appending(path: "nota.txt")
+        try Data((defect == .pathInAResource ? "/Users/alguien/presto" : "nada").utf8).write(to: note)
+
+        let source = root.appending(path: "main.c")
+        try Data("\(defect?.code ?? "")\nint main(void) { return 0; }\n".utf8).write(to: source)
+        let compiled = try run("/usr/bin/xcrun", ["clang", "-O1", source.path, "-o", binary.path])
+        try #require(compiled.status == 0, "\(compiled.output)")
+
+        var options = ["--force", "--sign", "-"]
+        if defect != .noRuntime { options += ["--options", "runtime"] }
+        if let entitlements = defect?.entitlements, !entitlements.isEmpty {
+            let file = root.appending(path: "permisos.plist")
+            try PropertyListSerialization.data(fromPropertyList: Dictionary(uniqueKeysWithValues: entitlements.map { ($0, true) }), format: .xml, options: 0).write(to: file)
+            options += ["--entitlements", file.path]
+        }
+        let signed = try run("/usr/bin/codesign", options + [app.path])
+        try #require(signed.status == 0, "\(signed.output)")
+        if defect == .brokenSignature { try Data("otra cosa".utf8).write(to: note) }
+
+        let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
+        return try run("/bin/zsh", ["-f", repository.appending(path: "Scripts/comprueba-publicacion.sh").path, app.path])
+    }
+
+    @Test func aCleanAppPasses() throws {
+        let result = try Self.check(nil)
+        #expect(result.status == 0, "\(result.output)")
+        // Todavía le faltan las licencias y la firma con la que se reparte.
+        #expect(result.output.contains("Scripts/release.sh"), "\(result.output)")
+    }
+
+    @Test(arguments: Defect.allCases) func eachDefectIsRejectedByItsName(defect: Defect) throws {
+        let result = try Self.check(defect)
+        #expect(result.status == 1, "\(result.output)")
+        #expect(result.output.contains("No se puede repartir: ") && result.output.contains(defect.reason), "\(result.output)")
     }
 }

@@ -1,6 +1,7 @@
 #!/bin/zsh
-# Comprueba que una app se puede repartir: sin modos de prueba, con runtime reforzado y sin
-# get-task-allow. Lo llama Scripts/build.sh --publica.
+# Comprueba que una app no lleva nada que impida repartirla: ni modos de prueba, ni rutas de quien la
+# compiló, ni permisos especiales, y con runtime reforzado. Lo llama Scripts/build.sh --publica.
+# Lo que se reparte es el zip de Scripts/release.sh, que añade las licencias y la firma ad hoc.
 #
 # Uso: Scripts/comprueba-publicacion.sh /ruta/Presto.app
 set -euo pipefail
@@ -25,9 +26,16 @@ short=$(otool -arch all -tv "$BIN" | awk '
   END { print found + 0 }')
 (( short == 0 )) || fail "el ejecutable monta $short veces un nombre corto PRESTO_…"
 
+# La carpeta personal de quien compila lleva su nombre de usuario. En toda la app, no solo en el ejecutable.
+paths=$(LC_ALL=C grep -rlaE '/Users/[^/]+/' "$APP" || true)
+[[ -z "$paths" ]] || fail "lleva rutas de una carpeta personal en: ${paths//$'\n'/ }"
+
+# Antes que lo demás: de una firma rota no vale nada de lo que diga.
+codesign --verify --deep --strict "$APP" || fail "la firma no vale"
 info=$(codesign -dv "$APP" 2>&1)
 [[ "$info" == *"flags="*"runtime"* ]] || fail "no tiene el runtime reforzado"
-entitlements=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null || true)
-[[ "$entitlements" != *get-task-allow* ]] || fail "lleva get-task-allow: cualquier proceso podría depurarla"
-codesign --verify --deep --strict "$APP" || fail "la firma no vale"
-echo "Lista para repartir: sin variables PRESTO_, con runtime reforzado y sin get-task-allow."
+# Presto no necesita ninguno, y los hay que deshacen el runtime reforzado: get-task-allow deja que cualquier
+# proceso la depure, y otros, que se le cargue código ajeno.
+entitlements=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null) || fail "no se pueden leer sus permisos (entitlements)"
+[[ "$entitlements" != *"<key>"* ]] || fail "lleva permisos especiales: $(print -r -- "$entitlements" | grep -o '<key>[^<]*' | sed 's/<key>//' | tr '\n' ' ')"
+echo "Comprobada: sin variables PRESTO_, sin rutas personales, sin permisos especiales y con runtime reforzado. Para repartir, el zip de Scripts/release.sh."

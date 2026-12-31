@@ -5,9 +5,10 @@
 # Uso: Scripts/build.sh [Debug|Release] [--publica]
 #
 # Sin --publica es la de desarrollo: lleva los modos de prueba y de medida (variables PRESTO_*).
-# Con --publica es la que se puede repartir: sin esos modos, con runtime reforzado y sin
-# get-task-allow. Siempre Release y en build/publica, para no confundirla con la otra. Al
-# terminar se comprueba que es así.
+# Con --publica es la que se puede repartir: sin esos modos, con runtime reforzado, sin
+# permisos especiales ni rutas de este Mac. Siempre Release y en build/publica, para no confundirla
+# con la otra. Al terminar se comprueba que es así. Lo que se reparte es el zip de Scripts/release.sh,
+# que parte de ella.
 #
 # No hace falta certificado ni cuenta de desarrollador: sin firma local, la app sale firmada ad hoc.
 # Requisitos y firma local, en docs/COMPILAR.md.
@@ -70,6 +71,13 @@ grep -q "BUILD SUCCEEDED" "$DERIVED/last-build.log" || { echo "La compilación h
 
 APP="$DERIVED/Build/Products/$CONFIG/Presto.app"
 [[ -d "$APP" ]] || { echo "No se ha generado $APP" >&2; exit 1; }
+
+# La tabla de depuración guarda la ruta de cada archivo compilado, con el nombre de usuario dentro. Antes
+# de firmar: después rompería la firma. El .dSYM, que va aparte, sigue valiendo para leer un informe de fallo.
+# Su aviso de que la firma deja de valer sobra: se firma justo debajo.
+if (( PUBLICA )); then
+  strip -S "$APP/Contents/MacOS/Presto" 2> /dev/null || fail "No se ha podido quitar la tabla de depuración. / Could not strip the debug map."
+fi
 
 # Con firma ad hoc, macOS vuelve a pedir el permiso de Apple Music en cada compilación.
 # Un certificado local estable lo evita. Ver Scripts/local-signing.env.example.
