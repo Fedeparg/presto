@@ -270,11 +270,12 @@ extension RootModel {
     }
 
     /// Le pregunta a Apple adónde hay que ir, y si no lo sabe lo dice; de los fallos avisa `findLinks`.
-    /// Si mientras tanto se ha cambiado de página, ya no va.
+    /// Si mientras tanto se ha cambiado de página o, en Artistas, de artista, ya no va. Vale el elegido y no la página
+    /// que se ve (`shownRoute`): esa cambia también al abrir un panel, si ya no caben las dos columnas.
     private func openWhenFound(_ target: LibraryTarget, orSay message: L10n, _ route: @escaping (MusicLinks) -> Route?) {
-        let origin = navigation.current.id
+        let origin = navigation.current.id, artist = artists.choice
         Task { [weak self, source] in
-            guard let links = await source.findLinks(of: target.linked), let self, navigation.current.id == origin else { return }
+            guard let links = await source.findLinks(of: target.linked), let self, navigation.current.id == origin, artists.choice == artist else { return }
             if let found = route(links) { open(found) } else { editing.show(LibraryNotice(message: message.text)) }
         }
     }
