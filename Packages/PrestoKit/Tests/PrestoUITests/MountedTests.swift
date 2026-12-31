@@ -327,7 +327,7 @@ import Testing
             player.nowPlaying = NowPlaying(id: "e1", trackIDs: ["500"], title: "Uno", artist: "Alguien", isPlaying: true, duration: 200)
             #expect(await mounted.until { isEnabled() == true }, "ya se sabe qué canción es")
             player.nowPlaying = nil
-            #expect(await mounted.until { isEnabled() == false })
+            #expect(await mounted.until { isEnabled() == nil }, "sin canción no está")
         }
     }
 
