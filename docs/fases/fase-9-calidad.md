@@ -43,7 +43,13 @@ Quedan para después de la fusión, como decía el encargo: 22, 23 y 27.
 | pruebas 14 | Las pruebas de medidas ya no vacían el búfer de todo el proceso; el tope se prueba en uno aparte (`Metrics.Buffer`) |
 | cierres 3 | El autotest ya no indexa a ciegas la cola: si se queda corta, anota un FALLO y sigue |
 
-## 4. Por validar
+## 4. Comprobado
+
+`swift test` entero y la batería entera del autotest en Release y en segundo plano: ningún fallo. Quedan sin comprobar los atajos y los clics en la barra lateral, y elegir las órdenes del menú, que piden la app delante. `AppCore` compila también con `PRESTO_PUBLICA`.
+
+Una prueba de `SidebarPrivacyTests` fallaba con el Mac cargado porque no esperaba a que se soltara lo de la cuenta anterior, y ahora espera.
+
+## 5. Por validar
 
 1. **`PRESTO_FIXTURES_DIR`.** Quien tenga las respuestas privadas junto al repositorio tiene que decirlo ahora con la variable; sin ella esas pruebas se saltan.
 2. **Una comprobación de cambios de más** cuando se pide una con otra en marcha (por ejemplo al terminar el primer arranque). Son unas pocas peticiones.
