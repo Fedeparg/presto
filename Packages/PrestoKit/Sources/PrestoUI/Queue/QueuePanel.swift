@@ -10,7 +10,7 @@ struct QueuePanelOverlay: View {
         let isVisible = root.isQueueVisible
         ZStack {
             if root.queueMount.isLoaded {
-                QueuePanel(player: player, isVisible: isVisible, mount: root.queueMount)
+                QueuePanel(player: player, isVisible: isVisible, mount: root.queueMount, root: root)
                     // Entra entero: lo que cambie dentro mientras tanto va con el panel.
                     .geometryGroup()
                     // Cerrado sigue creado un rato, transparente.
@@ -31,6 +31,8 @@ struct QueuePanel: View {
     let isVisible: Bool
     /// Quien la quita. Antes, la lista se queda sin filas.
     var mount: QueueMount?
+    /// La ventana de la que sale lo que se suelta en ella. `nil` en el minirreproductor, que no tiene páginas.
+    var root: RootModel?
 
     @State private var isShowingHistory = false
 
@@ -41,7 +43,7 @@ struct QueuePanel: View {
             if let toggle = player.actions.toggleAutoplay { AutoplayButton(isOn: player.isAutoplayOn, toggle: toggle) }
             QueueHeader(player: player, isShowingHistory: isShowingHistory)
             Divider()
-            QueueList(player: player, isVisible: isVisible, isEmptied: mount?.isEmptied == true, isShowingHistory: $isShowingHistory)
+            QueueList(player: player, isVisible: isVisible, isEmptied: mount?.isEmptied == true, root: root, isShowingHistory: $isShowingHistory)
                 .onChange(of: mount?.isEmptied) { mount?.emptied() }
         }
         .frame(maxWidth: .infinity)
@@ -59,6 +61,7 @@ private struct QueueList: View {
     let player: PlayerBarModel
     let isVisible: Bool
     let isEmptied: Bool
+    let root: RootModel?
     @Binding var isShowingHistory: Bool
 
     @State private var selection = QueueSelection()
@@ -99,10 +102,11 @@ private struct QueueList: View {
         return max(playerClearance, height - CGFloat(queue.upcoming.count) * rowHeight)
     }
 
-    init(player: PlayerBarModel, isVisible: Bool, isEmptied: Bool, isShowingHistory: Binding<Bool>) {
+    init(player: PlayerBarModel, isVisible: Bool, isEmptied: Bool, root: RootModel?, isShowingHistory: Binding<Bool>) {
         self.player = player
         self.isVisible = isVisible
         self.isEmptied = isEmptied
+        self.root = root
         _isShowingHistory = isShowingHistory
         _arrangement = State(initialValue: player.queueArrangement)
     }
@@ -119,10 +123,13 @@ private struct QueueList: View {
         // Poner el número de `queueArrangement` como `id` de la lista o del `ForEach` no vale: con
         // 2.000 entradas da el aviso igual, o deja la app parada.
         let upcoming = arrangement == player.queueArrangement && !isEmptied ? [player.queueArrangement] : []
+        let dropAnimation = PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)
         ScrollViewReader { reader in
             List(selection: $selection.entry) {
                 if !queue.history.isEmpty, !isEmptied {
                     ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player) }
+                        // Lo ya oído no se cambia: lo que se suelta encima es lo siguiente.
+                        .queueDropDestination(in: root, animation: dropAnimation) { _ in .next }
                     Text(verbatim: L10n.queue.text)
                         .prestoFont(.headline)
                         .accessibilityAddTraits(.isHeader)
@@ -131,21 +138,29 @@ private struct QueueList: View {
                         .listRowSeparator(.hidden)
                         .selectionDisabled()
                         .id("titulo-\(queue.history.count)-\(player.queueArrangement)")
-                    if queue.upcoming.isEmpty {
-                        // Sin esto el historial parecería la cola que queda por sonar.
+                }
+                if queue.upcoming.isEmpty, !isEmptied {
+                    // Sin esto el historial parecería la cola que queda por sonar. Vacía del todo, el aviso va en el
+                    // centro, pero la fila sigue: el sistema no deja soltar nada en una lista sin filas.
+                    ForEach([Self.nothingNext], id: \.self) { _ in
                         Text(verbatim: L10n.queueEmpty.text)
                             .prestoFont(.body)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: rowHeight)
+                            .opacity(queue.history.isEmpty ? 0 : 1)
+                            .accessibilityHidden(queue.history.isEmpty)
                             .listRowSeparator(.hidden)
                             .selectionDisabled()
-                            .id(Self.nothingNext)
                     }
+                    .queueDropDestination(in: root, animation: dropAnimation) { _ in .last }
                 }
                 ForEach(upcoming, id: \.self) { _ in
                     ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player) }
                         .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: $0, to: $1) })
                         .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: $0) })
+                        .queueDropDestination(in: root, animation: dropAnimation) { index in
+                            queue.upcoming.indices.contains(index) ? .before(queue.upcoming[index].id) : .last
+                        }
                 }
             }
             .environment(\.defaultMinListRowHeight, rowHeight)

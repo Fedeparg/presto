@@ -7,7 +7,7 @@ import Synchronization
 /// no mueve el ratón del usuario ni necesita permisos. Imprime el resultado de cada paso
 /// y los tiempos medidos, y termina con código 1 si algo falla. Con
 /// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra (`lyrics-full`, solo a pantalla completa);
-/// con `motion`, las carátulas animadas.
+/// con `motion`, las carátulas animadas, y con `queue-drag`, arrastrar a la cola.
 @MainActor
 enum SelfTest {
     private static var failures = 0
@@ -120,6 +120,10 @@ enum SelfTest {
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "video" {
             await VideoSelfTest.run(source: source, isActive: isActive)
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "queue-drag" {
+            await QueueDragSelfTest.run()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "player" {
@@ -296,6 +300,7 @@ enum SelfTest {
         await TextSizeSelfTest.run()
         await SidebarSelfTest.accessibility(source: source)
         await SettingsSelfTest.run(source: source)
+        await QueueDragSelfTest.run()
         await MiniPlayerSelfTest.run()
         await FirstRunSelfTest.run(source: source)
         // Al final: cambia de canción y de página, y así no se lo cambia a las partes de arriba.

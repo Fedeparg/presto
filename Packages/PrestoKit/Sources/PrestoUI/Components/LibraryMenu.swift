@@ -123,6 +123,7 @@ struct LibraryCardMenu: ViewModifier {
             content
                 .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
                 .modifier(MenuAccessibility(target: .card(card), root: root))
+                .modifier(DragSource(root: root) { .card(card) })
         } else {
             content
         }
