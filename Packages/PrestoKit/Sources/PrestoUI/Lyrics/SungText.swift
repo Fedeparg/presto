@@ -303,11 +303,13 @@ public enum LyricsDrawing {
 
     public static func reset() { record.withLock { $0 = Record() } }
 
-    /// `cut`: por dónde va el corte de la palabra que se ha movido.
-    static func add(_ cut: Double) {
+    /// `cut`: por dónde va el corte de la palabra que se ha movido. Se calcula solo si se apunta: esto pasa
+    /// por palabra y fotograma.
+    static func add(_ cut: @autoclosure () -> Double) {
         #if !DEBUG
         guard BodyCount.countsInRelease else { return }
         #endif
+        let cut = cut()
         record.withLock {
             $0.count += 1
             if cut > 0.001, cut < 0.999 { $0.cuts.append(cut) }
