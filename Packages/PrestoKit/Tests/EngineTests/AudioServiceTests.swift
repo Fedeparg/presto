@@ -148,6 +148,48 @@ struct AudioServiceTests {
 
     // MARK: La canción se acaba sola
 
+    @Test("Un salto justo cuando la canción se acaba vuelve a ella", arguments: [0, 15])
+    func seekAsTheSongEnds(_ milliseconds: Int) async {
+        await start()
+        service.endSong()
+        await clock.advance(milliseconds: milliseconds)
+        engine.seek(to: 100)
+        await settle()
+        expect("A", 100...104, playing: true)
+    }
+
+    @Test("Con una flecha pulsada, la canción se acaba y se pausa: no queda la siguiente en el segundo de esta")
+    func pauseAfterTheSongEndedHoldingAKey() async {
+        await start()
+        engine.seek(to: 30)
+        await clock.advance(milliseconds: 100)
+        engine.seek(to: 195)
+        service.endSong()
+        await clock.advance(milliseconds: 50)
+        engine.pause()
+        #expect(engine.position == 195)
+        await clock.advance(by: .seconds(3))
+        expect("A", 195...195, playing: false)
+        engine.resume()
+        await clock.advance(milliseconds: 500)
+        #expect(service.currentTitle?.title == "A" && service.isSounding && service.elapsed > 195)
+    }
+
+    @Test("Reanudar mientras la cola nueva todavía va hacia el sitio pedido")
+    func resumeWhileTheNewQueueIsOnItsWay() async {
+        await start()
+        engine.seek(to: 30)
+        await clock.advance(milliseconds: 100)
+        engine.seek(to: 100)
+        service.endSong()
+        engine.pause()
+        await clock.advance(milliseconds: 300)
+        #expect(service.log.contains { $0.hasPrefix("cola") } && !moves.contains("mover A 100"))
+        engine.resume()
+        await settle()
+        expect("A", 100...104, playing: true)
+    }
+
     @Test("Pulsar otra canción mientras se carga una que empezaba a mitad: la nueva empieza por el principio")
     func clickWhileLoadingFromTheMiddle() async {
         await start()

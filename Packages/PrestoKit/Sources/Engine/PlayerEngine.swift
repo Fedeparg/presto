@@ -287,8 +287,9 @@ public final class PlayerEngine {
             if let order, order.isSeek { return move(to: order.base, "salto", playing: true) }
             // Tampoco ha salido el salto a otra canción: el sistema sigue en la de antes.
             if hasUnsentJump { isWindowSent = false }
-            // Tras un error, o con la cola nueva sin enviar, no hay nada que reanudar en el sistema.
-            guard isWindowSent, lastError == nil, heldPosition == nil else { return startFresh("reanudar", from: heldPosition ?? 0) }
+            // Tras un error, con la cola nueva sin enviar o aún sin mover, no hay nada que reanudar en el sistema.
+            let start = heldPosition ?? order?.base ?? 0
+            guard isWindowSent, lastError == nil, heldPosition == nil, start == 0 else { return startFresh("reanudar", from: start) }
             // Preguntada ahora: si la hubieran movido desde fuera, no se reconocería que suena.
             begin("reanudar", at: window.index, base: max(backend.time, 0)) { try await $0.play() }
         case .stopped:
@@ -387,8 +388,8 @@ public final class PlayerEngine {
     private func move(to target: TimeInterval, _ name: String, metric: String = "player.seek", playing: Bool, after wait: Duration = .zero) {
         let index = window.index
         begin(name, metric: metric, at: index, base: target, after: wait, isSeek: true, waitsForService: true, playing: playing) { [weak self] backend in
-            // Esperando a que no haya más saltos, la canción ha podido acabar: el sistema ya está en la siguiente.
-            if let self, wait > .zero, backend.entryCount == window.slots.count, let now = backend.currentIndex, now != index {
+            // La canción ha podido acabar entretanto: el sistema ya está en la siguiente.
+            if let self, backend.entryCount == window.slots.count, let now = backend.currentIndex, now != index {
                 return startFresh(name, playing: playing, from: target)
             }
             backend.seek(to: target)
