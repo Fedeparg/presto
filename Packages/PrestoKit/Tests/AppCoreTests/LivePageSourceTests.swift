@@ -243,6 +243,23 @@ final class FakeAppleMusic: Sendable {
         #expect(states.last?.content?.cardTitles == ["Álbum 100"])
     }
 
+    /// Los parámetros de Inicio no están documentados: si Apple los rechaza, se pide como en la 0.1. Un problema de
+    /// sesión o de red no se arregla así, y se dice.
+    @Test(arguments: [(400, true), (404, true), (401, false), (429, false), (500, false)])
+    func aRejectedHomeIsAskedForAsBefore(status: Int, isAskedAgain: Bool) async throws {
+        let store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in
+            if url.path == "/v1/me/storefront" { return .json(Sample.storefront) }
+            return url.query?.contains("name=listen-now") == true ? .init(status: status) : .json(Sample.home)
+        }
+        let access = makeAccess(server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        let last = await collect(source.states(for: .home)) { !$0.isRefreshing }.last
+        #expect((last?.content != nil) == isAskedAgain && (last?.errorMessage == nil) == isAskedAgain)
+        #expect(server.received.contains { $0.path == "/v1/me/recommendations" && $0.query?.contains("name=") != true } == isAskedAgain)
+    }
+
     /// En un viaje o con el cambio de hora la petición es otra, pero lo guardado sigue valiendo.
     @Test func theTimeZoneIsNotPartOfTheCacheKey() throws {
         let context = APIContext(storefront: "es", language: "es-ES")

@@ -1,6 +1,7 @@
 import Foundation
 import LibrarySync
 import Metrics
+import MusicAPI
 import PrestoUI
 import Store
 
@@ -242,9 +243,21 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         let hadContent = state?.content != nil
         do {
             let ready = try await access.ready()
-            let content = try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache) { @MainActor [weak self] partial in
-                guard !hadContent, !Task.isCancelled else { return }
-                self?.publish(PageState(content: partial, isRefreshing: true, isPartial: true))
+            let cache = cache
+            let fetch = { (recipe: Recipe) in
+                try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache) { @MainActor [weak self] partial in
+                    guard !hadContent, !Task.isCancelled else { return }
+                    self?.publish(PageState(content: partial, isRefreshing: true, isPartial: true))
+                }
+            }
+            let content: PageContent?
+            do {
+                content = try await fetch(recipe)
+            } catch let error as MusicAPIError where error.isRejectedRequest {
+                // Son parámetros que Apple no documenta y puede cambiar: mejor la página de antes que un error.
+                guard let former = recipe.former else { throw error }
+                Metrics.event("page.formerRequest", name)
+                content = try await fetch(former)
             }
             guard let content else { throw RecipeError.notFound }
             guard !Task.isCancelled else { return }

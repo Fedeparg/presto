@@ -25,7 +25,7 @@ protocol PageRecipe<Output>: Sendable {
     /// Cuánto tiempo se da por buena la última respuesta sin volver a pedirla.
     var freshness: Duration { get }
     /// La misma página como se pedía antes. Lo que dejó guardado una versión anterior sirve para el primer
-    /// fotograma, mientras llega lo de ahora.
+    /// fotograma, mientras llega lo de ahora, y si Apple deja de admitir la petición de ahora se hace esta.
     var former: Self? { get }
     func start() -> Progress
     /// Peticiones que se pueden hacer ya, a la vez. Vacío cuando no falta nada.
