@@ -122,11 +122,6 @@ extension APIRequest where Response == Page<Recommendation> {
 // MARK: - Listas de recursos variados
 
 extension APIRequest where Response == Page<Resource> {
-    /// Álbumes, playlists y emisoras escuchados recientemente.
-    public static func recentlyPlayed(limit: Int? = nil, offset: Int? = nil) -> Self {
-        Self(path: "/v1/me/recent/played", parameters: page(limit: limit, offset: offset))
-    }
-
     /// Canciones escuchadas recientemente.
     public static func recentlyPlayedTracks(limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: "/v1/me/recent/played/tracks", parameters: page(limit: limit, offset: offset))
@@ -151,16 +146,8 @@ extension APIRequest where Response == Page<Resource> {
         Self(path: APIPath.library("playlist-folders", id, "children"), parameters: page(limit: limit, offset: offset))
     }
 
-    public static func libraryAlbumTracks(id: String, limit: Int? = nil, offset: Int? = nil, include: [String] = []) -> Self {
-        Self(path: APIPath.library("albums", id, "tracks"), parameters: page(limit: limit, offset: offset, include: include))
-    }
-
     public static func libraryPlaylistTracks(id: String, limit: Int? = nil, offset: Int? = nil, include: [String] = []) -> Self {
         Self(path: APIPath.library("playlists", id, "tracks"), parameters: page(limit: limit, offset: offset, include: include))
-    }
-
-    public static func catalogPlaylistTracks(id: String, limit: Int? = nil, offset: Int? = nil) -> Self {
-        Self(path: APIPath.catalog("playlists", id, "tracks"), parameters: page(limit: limit, offset: offset))
     }
 
     /// Una vista de la página de un artista, para «Ver todo». `view` es una clave de `ViewName`.
