@@ -198,9 +198,30 @@ Preparar una cola y cambiarla son asíncronas de verdad, y MediaPlayer se rinde 
 
 1. Que se calle justo entre su último aviso y un salto en la barra, «anterior» o el clic en una fila lejana de la cola. Con una canción sonando tranquila el último aviso puede ser de hace minutos, así que un servicio que se hubiera colgado entretanto no se detecta. **Con una cola recién puesta pasa lo mismo**: ponerla no borra la posición guardada, y la de la canción anterior cuenta como noticia. Desde que se pulsa una canción hasta que se le manda sonar (o hasta que acaba de prepararse, si empieza a mitad o en pausa), mover la barra o elegir otra fila no espera a nada. No se distingue a propósito: el servicio no siempre manda otra al recibir la cola, y se esperarían 4 s en balde.
 2. **MusicKit pregunta por su cuenta**, en el hilo principal y con cada cambio de estado, el modo de repetir y el aleatorio (medido el primero: hasta 38 ms). Es justo después de un aviso, y Presto no lo puede evitar.
-3. La primera orden que abre la conexión, al arrancar el motor o tras una caída, también espera (medido: 149–207 ms al poner el volumen). Que ahí no haya rescate está leído en el código de MediaPlayer, no probado.
+3. **En la primera canción de la sesión, mover la barra mientras carga** da la orden que espera respuesta a los 300 ms, sin saber si el servicio contesta. Hasta entonces nunca se ha visto llegar una posición, y que falte no dice nada: puede que el servicio esté callado o que Apple haya dejado de usar esa propiedad. En las demás canciones se esperan los 4 s y no se da. En pausa mientras carga, tampoco se da: solo se recuerda el sitio.
+4. La primera orden que abre la conexión, al arrancar el motor o tras una caída, también espera (medido: 149–207 ms al poner el volumen). Que ahí no haya rescate está leído en el código de MediaPlayer, no probado.
 
 Ninguno se ha visto pasar. Hacerlo desde otro hilo lo evitaría, y es lo que cerraba la app. La única función pública que mueve la posición sin esperar es `restartCurrentEntry()`, que solo sirve para volver al principio: quitaría los 60 ms y el riesgo de «anterior», pero hay que oírla antes, también en pausa.
+
+### Lo que encontró la última revisión del motor
+
+Rama `trabajo/fase-9-motor-final`, sobre `b9a4a69`. Los encontró un revisor leyendo el código. Los cinco eran ciertos, y cada arreglo tiene una prueba que falla sin él, **con reproductores de mentira: ninguno se ha visto ni comprobado con MusicKit**.
+
+| Qué pasaba | Ahora |
+| --- | --- |
+| Pulsar una canción, pausar mientras carga y mover la barra o pulsar «siguiente»: arrancaba sola. La orden de sonar no se para al cancelarla, y al acabar no se callaba si detrás esperaba otra orden | Se calla siempre que esté en pausa |
+| «Siguiente» justo cuando la canción acaba sola: se saltaba una, y al segundo y medio se corregía | Se mira por dónde va el sistema al ir a mandar. Si ya está en la pedida, se sigue con ella; si está en otra, se nombra la entrada |
+| «Anterior» en ese mismo momento retrocedía una de más, porque leía el segundo de la canción nueva | Vuelve al principio de la que se oía |
+| En la primera canción de la sesión, mover la barra antes de que cargue: si el sistema no hacía caso, sonaba desde el principio y a los 12 s salía un error; en pausa se perdía el sitio. En las demás no pasa, porque se espera a que el servicio conteste | Sonando, se repite el salto si ha empezado desde cero. En pausa se recuerda el sitio y, al reanudar, va con cola nueva |
+| Un aviso de MusicKit que llegara por otro hilo cerraría la app: el cierre que lo recibe era del actor principal, y Swift 6 lo comprueba al entrar | Los dos llevan `@Sendable`. Que se cierra sin él está visto en un programa aparte; que MusicKit avise por otro hilo no se ha visto |
+| Pausar mientras se va a la siguiente: se mandaba sonar después igualmente, y luego se callaba | No se manda |
+
+Lo del hilo se ha mirado en el código compilado de los nueve módulos de la app, no solo en el texto. De los cierres que llevan esa comprobación, los demás los llama quien los crea o llegan siempre por el hilo principal.
+
+**Lo que queda:**
+
+- Entre que se mira por dónde va el sistema y que este obedece pasa un momento. Si la canción acaba justo ahí, «siguiente» todavía se salta una, y a los 1,5 s se corrige.
+- Pausar mientras carga y mover la barra cuesta una cola nueva al reanudar: algo más de un segundo en vez de unas décimas.
 
 ### La pasada con música que falta
 
@@ -208,22 +229,26 @@ Ninguno se ha visto pasar. Hacerlo desde otro hilo lo evitaría, y es lo que cer
 Scripts/queue-check.sh --con-mi-cuenta saltos
 ```
 
-Con el Mac silenciado y Presto cerrado. **Recorre once casos y dice BIEN o MAL en cada uno**, y acaba con error si hay alguno mal. En cada caso, el motor, la barra y el reproductor del sistema tienen que decir la misma canción, el mismo estado y el mismo segundo:
+Con el Mac silenciado y Presto cerrado. **Recorre trece casos y dice BIEN o MAL en cada uno**, y acaba con error si hay alguno mal. En cada caso, el motor, la barra y el reproductor del sistema tienen que decir la misma canción, el mismo estado y el mismo segundo:
 
 1. pulsar la primera canción y mover la barra antes de que suene;
 2. pausar y mover la barra enseguida (en menos de 1,5 s);
 3. pausar, «siguiente», mover y sonar;
 4. «anterior» pasados los tres segundos, y 5. en los tres primeros;
-6. «siguiente» dos veces muy rápido y pausar, y luego sonar;
-7. «siguiente» y una fila lejana;
-8. pausar dos veces, una desde fuera, otra más desde fuera, y mover (en menos de 1,5 s);
-9. una flecha pulsada tres segundos: al sistema le llegan dos saltos y la barra no retrocede;
-10. una flecha pulsada mientras se acaba la canción, pausar y sonar;
-11. pulsar una canción sin cargar y mover la barra antes de que suene.
+6. «siguiente» justo cuando la canción se acaba sola: el sistema no pisa la de después;
+7. pulsar una canción sin cargar, pausar a los 0,5 s y mover la barra: no arranca sola, y al reanudar suena desde ahí;
+8. «siguiente» dos veces muy rápido y pausar, y luego sonar;
+9. «siguiente» y una fila lejana;
+10. pausar dos veces, una desde fuera, otra más desde fuera, y mover (en menos de 1,5 s);
+11. una flecha pulsada tres segundos: al sistema le llegan dos saltos y la barra no retrocede;
+12. una flecha pulsada mientras se acaba la canción, pausar y sonar;
+13. pulsar una canción sin cargar y mover la barra antes de que suene.
 
 Y cuatro de toda la pasada: que se vea cuándo llega la posición (`player.positionBlind`), que nadie se la pregunte al servicio, que nada toque el reproductor en OTRO HILO y que las llamadas se hayan apuntado de verdad.
 
-Con el reproductor de mentira dura 28 s; con el de verdad se calcula algo menos de un minuto, más lo que tarde en compilar. **Pone siete canciones, las últimas del historial**, de la más antigua a la más nueva, todas a volumen cero: cinco, varios segundos, y dos (la cuarta y la sexta), un instante. El orden del historial puede cambiar en una o dos, porque hay casos que vuelven a la anterior. No pone emisoras. Al primer error de reproducción se para y lo que falte sale MAL.
+Con el reproductor de mentira dura 37 s; con el de verdad se calcula alrededor de un minuto, más lo que tarde en compilar. **Pone siete canciones, las últimas del historial**, de la más antigua a la más nueva, todas a volumen cero: cinco, varios segundos, y dos (la cuarta y la sexta), un instante. El orden del historial puede cambiar en una o dos, porque hay casos que vuelven a la anterior. No pone emisoras. Al primer error de reproducción se para y lo que falte sale MAL.
+
+El caso 6 tiene que pulsar en las centésimas que tarda el motor en enterarse. Si no llega a tiempo sale MAL con «no se ha pulsado a tiempo: no se ha podido probar»: no es un fallo del motor, y hay que repetir la pasada.
 
 Está en `JumpCheck.swift`, y `JumpCheckTests` la recorre con un reproductor de mentira: sale bien con el motor como está, y MAL si el sistema no hace caso a los saltos o a las pausas, si suena otra canción o si el servicio se calla.
 
