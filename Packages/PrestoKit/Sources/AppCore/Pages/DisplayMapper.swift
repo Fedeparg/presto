@@ -140,7 +140,8 @@ enum DisplayMapper {
             artwork: artwork(album.artwork ?? catalog?.artwork),
             description: plainText((album.editorialNotes ?? catalog?.editorialNotes).flatMap { $0.short ?? $0.standard }),
             footnote: albumFootnote(album, rows: rows),
-            motion: motion(album)
+            motion: motion(album),
+            hasAllTracks: rows.count == tracks.count
         )
         return .detail(header, tracks: rows, more: shelves(album.views, order: album.viewOrder) { .albumView(id: album.id, view: $0) })
     }
@@ -164,7 +165,8 @@ enum DisplayMapper {
             artwork: artwork(playlist.artwork ?? catalog?.artwork),
             description: plainText(notes.flatMap { $0.short ?? $0.standard }),
             footnote: footnote(rows),
-            motion: motion(playlist)
+            motion: motion(playlist),
+            hasAllTracks: rows.count == tracks.count
         )
         return .detail(header, tracks: rows, more: shelves(playlist.views, order: playlist.viewOrder) { .playlistView(id: playlist.id, view: $0) })
     }

@@ -133,7 +133,8 @@ extension ItemInfo {
         case .card(let card) where card.route == route:
             info.artwork = info.artwork ?? header.artwork
             info.artist = info.artist ?? header.subtitle?.nonEmpty
-            if !tracks.isEmpty {
+            // A medio cargar, las que hay no son las que son: el total lo dirá la fuente, si lo tiene guardado.
+            if header.hasAllTracks, !tracks.isEmpty {
                 info.trackCount = info.trackCount ?? tracks.count
                 let known = tracks.compactMap(\.durationMs)
                 // Con alguna sin duración, la suma se quedaría corta.

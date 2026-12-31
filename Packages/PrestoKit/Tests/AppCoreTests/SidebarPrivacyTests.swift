@@ -29,7 +29,7 @@ private struct FakeSession: UserTokenProviding {
 }
 
 /// Unas preferencias que no guardan nada: el ámbito del buscador no pasa de una prueba a otra.
-private final class ForgetfulDefaults: UserDefaults {
+final class ForgetfulDefaults: UserDefaults {
     override func string(forKey key: String) -> String? { nil }
     override func set(_ value: Any?, forKey key: String) {}
 }

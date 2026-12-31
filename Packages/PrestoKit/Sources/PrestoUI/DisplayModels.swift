@@ -203,8 +203,11 @@ public struct DetailHeader: Hashable, Sendable {
     public var footnote: String?
     /// De dónde sacar la carátula en movimiento. `nil` si no puede tenerla.
     public var motion: MotionSource?
+    /// `false` si a la lista le faltan canciones, porque aún no han llegado o porque sin red solo hay una parte
+    /// guardada: contarlas o sumar lo que duran daría un total falso.
+    public var hasAllTracks: Bool
 
-    public init(title: String, subtitle: String? = nil, artists: [ArtistLink] = [], caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil, motion: MotionSource? = nil) {
+    public init(title: String, subtitle: String? = nil, artists: [ArtistLink] = [], caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil, motion: MotionSource? = nil, hasAllTracks: Bool = true) {
         self.title = title
         self.subtitle = subtitle
         self.artists = artists
@@ -213,6 +216,7 @@ public struct DetailHeader: Hashable, Sendable {
         self.description = description
         self.footnote = footnote
         self.motion = motion
+        self.hasAllTracks = hasAllTracks
     }
 }
 

@@ -96,7 +96,8 @@ enum LibraryMapper {
             artwork: artwork(album.artwork),
             description: DisplayMapper.plainText(notes),
             footnote: DisplayMapper.footnote(rows),
-            motion: MotionSource(.album, catalogID: album.catalogID)
+            motion: MotionSource(.album, catalogID: album.catalogID),
+            hasAllTracks: rows.count >= album.trackCount ?? 0
         )
         return .detail(header, tracks: rows, more: [])
     }
@@ -110,7 +111,8 @@ enum LibraryMapper {
             description: DisplayMapper.plainText(playlist.description),
             // Con solo las primeras pistas, el total y la duración serían falsos.
             footnote: rows.count == playlist.trackCount ? DisplayMapper.footnote(rows) : nil,
-            motion: MotionSource(.playlist, catalogID: playlist.catalogID)
+            motion: MotionSource(.playlist, catalogID: playlist.catalogID),
+            hasAllTracks: rows.count == playlist.trackCount
         )
         return .detail(header, tracks: rows, more: [])
     }

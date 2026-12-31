@@ -1,6 +1,6 @@
 import Foundation
 import MusicAPI
-import PrestoUI
+@testable import PrestoUI
 import Store
 import Testing
 @testable import AppCore
@@ -42,13 +42,13 @@ struct InfoTests {
         ["id": id, "type": "songs", "attributes": ["name": "Pista \(id)", "artistName": "Ana", "trackNumber": number, "discNumber": disc, "durationInMillis": 100_000]]
     }
 
-    private func album(_ id: String = "70", extra: [String: Any] = [:], next: String? = nil) -> [String: Any] {
+    private func album(_ id: String = "70", extra: [String: Any] = [:], missing: Int = 0, next: String? = nil) -> [String: Any] {
         var attributes: [String: Any] = [
             "name": "Costa", "artistName": "Ana", "genreNames": ["Música", "Rock"], "releaseDate": "2025-11-07", "trackCount": 4, "recordLabel": "Discos Inventados",
             "copyright": "℗ 2025 Discos Inventados", "upc": "0123456789012", "audioTraits": ["lossless", "lossy-stereo"],
         ]
         attributes.merge(extra) { $1 }
-        let tracks = [track("900", 1, disc: 1), track("902", 2, disc: 1), track("903", 3, disc: 1), track("901", 1, disc: 2)]
+        let tracks = [track("900", 1, disc: 1), track("902", 2, disc: 1), track("903", 3, disc: 1), track("901", 1, disc: 2)] + (0..<missing).map { ["id": "99\($0)", "type": "songs"] }
         return Sample.page([["id": id, "type": "albums", "attributes": attributes, "relationships": ["tracks": Sample.page(tracks, next: next)]]])
     }
 
@@ -167,6 +167,63 @@ struct InfoTests {
         try await save(page, as: APIRequest<Page<Playlist>>.catalogPlaylistPage(id: "pl.1"))
         let catalog = try await info(card(.playlist(id: "pl.1", library: false)))
         #expect(catalog.artist == "Apple Music" && catalog.trackCount == 26 && catalog.lastModified == own.lastModified && catalog.dateAdded == added)
+    }
+
+    // MARK: Con su página delante
+
+    /// Lo que enseña el panel de la página que se ve, con ella pintada desde lo guardado.
+    private func infoOfPage(at route: Route) async throws -> ItemInfo {
+        let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: ForgetfulDefaults())
+        let target = try #require(root.pageTarget)
+        root.showInfo(of: target)
+        await root.info.completion?.value
+        #expect(stub.received.isEmpty)
+        return try #require(root.info.item)
+    }
+
+    private func playlist(_ id: String, trackCount: Int, next: String?) -> [String: Any] {
+        let tracks = [track("900", 1, disc: 1), track("902", 2, disc: 1)]
+        return Sample.page([["id": id, "type": "playlists", "attributes": ["name": "Larga", "curatorName": "Apple Music", "trackCount": trackCount], "relationships": ["tracks": Sample.page(tracks, next: next)]]])
+    }
+
+    /// Una playlist larga llega página a página. Con solo la primera, el total es el que dice Apple y no el de
+    /// las que han llegado, y lo que dura no se sabe.
+    @Test func laPáginaDeUnaPlaylistAMedioCargar() async throws {
+        let request = APIRequest<Page<Playlist>>.catalogPlaylistPage(id: "pl.9")
+        try await save(playlist("pl.9", trackCount: 500, next: "/v1/catalog/es/playlists/pl.9/tracks?offset=2"), as: request)
+        let info = try await infoOfPage(at: .playlist(id: "pl.9", library: false))
+        #expect(info.trackCount == 500 && info.durationMs == nil)
+    }
+
+    @Test func laPáginaDeUnaPlaylistEntera() async throws {
+        try await save(playlist("pl.9", trackCount: 2, next: nil), as: APIRequest<Page<Playlist>>.catalogPlaylistPage(id: "pl.9"))
+        let info = try await infoOfPage(at: .playlist(id: "pl.9", library: false))
+        #expect(info.trackCount == 2 && info.durationMs == 200_000, "lo que dura solo lo sabe su página")
+    }
+
+    @Test(arguments: [true, false]) func laPáginaDeUnÁlbum(_ isWhole: Bool) async throws {
+        try await save(album("71", extra: ["trackCount": isWhole ? 4 : 500], next: isWhole ? nil : "/v1/catalog/es/albums/71/tracks?offset=4"), as: APIRequest<Page<Album>>.catalogAlbumPage(id: "71"))
+        let info = try await infoOfPage(at: .album(id: "71", library: false))
+        #expect(info.trackCount == (isWhole ? 4 : 500) && info.durationMs == (isWhole ? 400_000 : nil))
+    }
+
+    /// De una canción que ya no está, Apple solo da el identificador: no tiene fila, pero cuenta en el álbum.
+    @Test func laPáginaDeUnÁlbumConUnaCanciónQueNoSeVe() async throws {
+        try await save(album("71", extra: ["trackCount": 5], missing: 1), as: APIRequest<Page<Album>>.catalogAlbumPage(id: "71"))
+        let info = try await infoOfPage(at: .album(id: "71", library: false))
+        #expect(info.trackCount == 5 && info.durationMs == nil)
+    }
+
+    /// A un álbum de la biblioteca pueden faltarle canciones por leer. El primer fotograma de una playlist larga,
+    /// en `LibraryPagesTests`.
+    @Test func unÁlbumDeLaBibliotecaAMedias() throws {
+        func isWhole(_ id: String) throws -> Bool? {
+            let album = try #require(try store.library.album(id: id))
+            let content = LibraryMapper.album(album, notes: nil, tracks: try store.library.tracks(ofAlbum: id))
+            return if case .detail(let header, _, _) = content { header.hasAllTracks } else { nil }
+        }
+        #expect(try isWhole("l.1") == true)
+        #expect(try isWhole("l.2") == false, "una de cinco")
     }
 
     /// Sin sesión no se sabe con qué tienda se guardó: queda lo de la biblioteca, sin fallar.

@@ -40,6 +40,7 @@ El UPC y la calidad de audio ya llegaban con la página de cada álbum, pero no 
 - **La fecha del álbum como si fuera la de la canción.** Pudo salir antes como sencillo. Va en el grupo «Edición», y solo si de la canción no se sabe la suya.
 - **El género de una recopilación** no se le pone a sus canciones.
 - **Una duración total a la que le faltan canciones:** no se da.
+- **Los totales de una página a medio cargar.** Una playlist larga llega página a página, y sin red se queda en lo guardado. `DetailHeader.hasAllTracks` dice si la lista está entera; si no lo está, ni se cuenta ni se suma, y el número de canciones sale de la página guardada, que trae el de Apple. El panel no se rehace si el resto llega con él abierto: al volver a abrirlo ya sale la duración.
 - **«Apta»:** sin la marca de explícito no se sabe si lo es o si nadie la ha clasificado. Solo se dice «Explícito».
 - **La calidad del álbum como si fuera la de la canción:** en la canción no sale.
 

@@ -288,6 +288,18 @@ struct InfoPanelTests {
         #expect(partial.trackCount == 3 && partial.durationMs == nil)
     }
 
+    /// A medio cargar, las canciones que hay no son las que son: ni se cuentan ni se suman.
+    @Test func elÁlbumAMedioCargarNoDaTotales() throws {
+        var half = header
+        half.hasAllTracks = false
+        source.page = .detail(half, tracks: tracks, more: [])
+        let root = makeRoot()
+        let target = try #require(root.pageTarget)
+        let info = try #require(root.knownInfo(of: target))
+        #expect(info.title == "Costa" && info.artist == "Ana" && info.artwork == cover, "lo demás sí se sabe")
+        #expect(info.trackCount == nil && info.durationMs == nil)
+    }
+
     /// La tarjeta de otro álbum, vista desde una página que no es la suya, solo dice lo que lleva.
     @Test func unaTarjetaEnOtraPáginaNoTomaNadaDeElla() throws {
         source.page = .detail(header, tracks: tracks, more: [])
