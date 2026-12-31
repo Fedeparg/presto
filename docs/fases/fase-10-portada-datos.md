@@ -87,3 +87,16 @@ Con cinco lecturas, la diferencia de tiempo de red no significa nada: vale como 
 ## 6. Pruebas
 
 El ejemplo `me-home.json` es inventado, con la forma de la respuesta real. Se prueba la petición exacta, la lectura, qué filas y tarjetas salen, el motivo, el título oculto, el directo antes, durante y después, la imagen vertical, que lo guardado por una versión anterior se pinta y se sustituye, y que la zona horaria no cambia la clave.
+
+`swift test` entero: 2.293 pruebas en verde **con los dos archivos de prueba de `c8e303e`** puestos encima. Ese commit está en `main` y no en esta rama. Sin él fallan aquí dos pruebas que ya fallaban en la base: la del informe de la cola, siempre, y la de la línea de tiempo del vídeo, a veces. En la primera pasada falló además una de carátulas animadas («Avanza, vuelve a empezar…»), con el Mac muy cargado; no ha vuelto a fallar en las dos siguientes.
+
+En la app real, con la cuenta y una carpeta de datos vacía, Inicio abre con «Top Picks for You», «Recently Played» y «New Releases for You», con sus motivos y sus imágenes verticales.
+
+## 7. Sin comprobar
+
+- **Que suene** algo de lo nuevo: las emisoras de estado de ánimo, el directo y el mix exclusivo. No se ha reproducido nada. El directo podría ser de vídeo.
+- **De la cuarta fila de Música hacia abajo**: no hay capturas para comparar.
+- En la app real, de la cuarta fila hacia abajo: se ha comprobado con la respuesta real pasada por el mismo código, no en pantalla.
+- **La actualización desde la 0.1 con su caché de verdad**: solo en una prueba con datos inventados.
+- **El tiempo hasta el primer pintado** no se ha medido con la app abierta. Lo medido es la red, la lectura y la conversión.
+- Otra cuenta, otra tienda u otro idioma.
