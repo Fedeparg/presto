@@ -54,7 +54,7 @@ enum DragSelfTest {
         guard let drag = DragCatcher.last else { return nil }
         await outside { drag.begin() }
         let operation = drag.move(to: end)
-        await SelfTest.pause(150)
+        await SelfTest.pause(shot == nil ? 150 : 600)
         if let shot { SelfTest.shot(shot) }
         await outside { drag.drop() }
         await SelfTest.pause(200)
