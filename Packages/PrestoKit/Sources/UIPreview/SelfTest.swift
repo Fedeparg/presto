@@ -148,7 +148,7 @@ enum SelfTest {
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "menubar" {
-            await MenuBarSelfTest.run()
+            await MenuBarSelfTest.run(source: source)
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "menu" {

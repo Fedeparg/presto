@@ -45,7 +45,7 @@ enum MenuBarSelfTest {
         var shortcut: String { item.keyEquivalent.isEmpty ? "" : MenuBarSelfTest.shortcut(item) }
     }
 
-    static func run() async {
+    static func run(source: PreviewSource) async {
         let lines = outline(NSApp.mainMenu, depth: 0)
         print("Barra de menús:")
         for line in lines {
@@ -56,6 +56,8 @@ enum MenuBarSelfTest {
         checkDuplicates(lines)
         await dock()
         await currentSong()
+        await currentSongOfArtist(source)
+        SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
     }
 
     private static func checkOrders(_ lines: [Line]) {
@@ -131,15 +133,44 @@ enum MenuBarSelfTest {
         await SelfTest.pause(600)
         SelfTest.check("en su propia lista la vuelve a seleccionar", UIAutomation.selectedTrackID.map(ids.contains) == true)
         SelfTest.check("y no abre otra página", UIAutomation.currentEntry == entry)
-        SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
+    }
+
+    /// En la página de un artista, con la ventana ancha y con la estrecha, donde el lanzamiento va encima de las canciones.
+    private static func currentSongOfArtist(_ source: PreviewSource) async {
+        let route = Route.artist(id: "4", library: false)
+        for size in [CGSize(width: 1326, height: 826), CGSize(width: 900, height: 700), CGSize(width: 760, height: 480)] {
+            let name = "\(Int(size.width))×\(Int(size.height))"
+            SelfTest.window.setContentSize(size)
+            UIAutomation.open(route)
+            await SelfTest.pause(1200)
+            guard case .artist(let header, _)? = source.cachedState(for: route)?.content, let song = header.highlights?.songs.first, let scroll = pageScroll else { return SelfTest.check("el artista tiene canciones populares", false) }
+            source.play(song, in: route)
+            await SelfTest.pause(300)
+            UIAutomation.deselectTrack()
+            scroll.contentView.scroll(to: CGPoint(x: scroll.contentView.bounds.minX, y: 1000 - scroll.contentInsets.top))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            await SelfTest.pause(400)
+            let before = pageOffset
+            UIAutomation.goToCurrentSong()
+            await SelfTest.pause(800)
+            let after = pageOffset
+            SelfTest.check("en un artista, a \(name), sube hasta la canción (\(Int(before)) → \(Int(after)) pt)", before > 700 && after < before - 200 && UIAutomation.selectedTrackID == song.id)
+            SelfTest.shot("cancion-actual-artista-\(Int(size.width))")
+            UIAutomation.goBack()
+            await SelfTest.pause(400)
+        }
     }
 
     /// Cuánto se ha bajado en la página. La de `SelfTest` busca una vista alta, y esta ventana no lo es.
     private static var pageOffset: CGFloat {
+        guard let scroll = pageScroll else { return -1 }
+        return scroll.contentView.bounds.minY + scroll.contentInsets.top
+    }
+
+    private static var pageScroll: NSScrollView? {
         func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
         let scrolls = all(SelfTest.window.contentView!).filter { $0.frame.height > 300 && $0.frame.width > 400 }
-        guard let scroll = scrolls.max(by: { $0.frame.width < $1.frame.width }) else { return -1 }
-        return scroll.contentView.bounds.minY + scroll.contentInsets.top
+        return scrolls.max { $0.frame.width < $1.frame.width }
     }
 
     private static func outline(_ menu: NSMenu?, depth: Int) -> [Line] {
