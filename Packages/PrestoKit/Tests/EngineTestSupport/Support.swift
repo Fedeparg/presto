@@ -39,6 +39,10 @@ final class FakeBackend: PlayerBackend {
     var repeatsCurrent = false
     var loadDelay = Duration.milliseconds(20)
     var playError: (any Error)?
+    /// Cuántas colas más no reconocerá el sistema al prepararlas, como el de verdad: contesta con un error, pero se queda con la
+    /// canción cargada.
+    var mismatches = 0
+    static let mismatch = NSError(domain: "MPMusicPlayerControllerErrorDomain", code: 6, userInfo: [NSDebugDescriptionErrorKey: "Prepare queue failed with unexpected start item"])
     /// Pistas que fallan al ponerlas a sonar.
     var refused: Set<String> = []
     var problem: PlayerError?
@@ -144,12 +148,20 @@ final class FakeBackend: PlayerBackend {
     func prepare() async throws {
         log.append("preparar")
         try await clock.sleep(for: loadDelay)
+        try failIfMismatched()
         if let playError { throw playError }
         if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
     }
 
+    private func failIfMismatched() throws {
+        guard mismatches > 0 else { return }
+        mismatches -= 1
+        throw Self.mismatch
+    }
+
     func play() async throws {
         log.append("play")
+        try failIfMismatched()
         if let playError { throw playError }
         if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
         guard startedAt == nil, !neverSounds else { return }

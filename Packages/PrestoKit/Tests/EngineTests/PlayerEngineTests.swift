@@ -484,6 +484,37 @@ struct PlayerEngineTests {
         #expect(engine.status == .playing)
     }
 
+    /// Lo que le salía al dueño: el sistema contesta con un error a una canción que sí está cargando. Pedida otra vez, suena.
+    @Test(arguments: [0.0, 60]) func siElSistemaNoReconoceLaPedidaSePideOtraVez(start: Double) async {
+        engine.play(tracks("AB"))
+        await settle()
+        if start > 0 {
+            engine.pause()
+            backend.crash()
+            await settle()
+            engine.seek(to: start)
+        }
+        backend.clearLog()
+        backend.mismatches = 1
+        if start > 0 { engine.resume() } else { engine.play(tracks("CD")) }
+        await clock.advance(milliseconds: 200)
+        #expect(engine.status == .loading && engine.failureCount == 0, "mientras tanto sigue cargando")
+        await settle()
+        #expect(engine.status == .playing && engine.lastError == nil && engine.failureCount == 0)
+        #expect(backend.log.count { $0.hasPrefix("cola") } == 2)
+        #expect(engine.position >= start && engine.position < start + 3)
+    }
+
+    /// Nunca un bucle: si tampoco va a la segunda, se dice.
+    @Test func soloSePideOtraVezUna() async {
+        backend.mismatches = .max
+        engine.play(tracks("AB"))
+        await settle(5000)
+        #expect(engine.lastError == .notPrepared(title: "A") && engine.failureCount == 1 && engine.status == .paused)
+        #expect(backend.log.count { $0.hasPrefix("cola") } == 2)
+        #expect(clock.pendingSleeps == 0)
+    }
+
     /// El que puede ser la cuenta sonando en otro dispositivo no se repite ni una vez.
     @Test func elLimiteDeDispositivosNoSeRepite() async {
         for error in [NSError(domain: "ICStoreServerError", code: 3062), NSError(domain: PlayerError.playerDomain, code: 6, userInfo: [NSDebugDescriptionErrorKey: "Failed to prepare to play"])] {
@@ -494,6 +525,31 @@ struct PlayerEngineTests {
             #expect(engine.lastError == (error.code == 3062 ? .deviceLimit : .notLoaded(title: "A")))
             #expect(backend.log.count { $0.hasPrefix("cola") } == 1)
         }
+    }
+
+    /// La repetición es de la orden: si entretanto se pide otra cosa, o se pausa, no vuelve.
+    @Test(arguments: [true, false]) func loQueSePidaMientrasSeRepiteManda(pauses: Bool) async {
+        backend.mismatches = 1
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 200)
+        if pauses { engine.pause() } else { engine.play(tracks("CD")) }
+        await settle(3000)
+        #expect(engine.failureCount == 0)
+        #expect(engine.currentTrack?.id == (pauses ? "A" : "C") && backend.isPlaying == !pauses && engine.status == (pauses ? .paused : .playing))
+        #expect(!pauses || backend.log.count { $0.hasPrefix("cola") } == 1)
+    }
+
+    /// El servicio recién abierto es justo cuando más falla: cada motivo tiene su intento.
+    @Test func trasCerrarseElServicioTambienSePideOtraVez() async {
+        backend.loadDelay = .milliseconds(200)
+        backend.ignoresCancellation = true
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 100)
+        backend.crash()
+        backend.mismatches = 1
+        await settle(3000)
+        #expect(engine.status == .playing && engine.failureCount == 0)
+        #expect(backend.log.count { $0.hasPrefix("cola") } == 3)
     }
 
     @Test func lasQueElSistemaRechazaSalenDeLaCola() async {
@@ -537,6 +593,18 @@ struct PlayerEngineTests {
         #expect(engine.lastError == .notPlayable(title: "B"))
         #expect(engine.status == .paused)
         #expect(!backend.isPlaying)
+    }
+
+    /// El sistema se queja de la canción que ya está sonando: se deja sonar.
+    @Test func siSeQuejaPeroSuenaNoSeCorta() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        backend.clearLog()
+        backend.mismatches = 1
+        engine.skipToNext()
+        await settle()
+        #expect(engine.lastError == nil && engine.status == .playing && engine.currentTrack?.id == "B")
+        #expect(!backend.log.contains { $0.hasPrefix("cola") || $0 == "pausa" })
     }
 
     /// La orden se acepta pero la canción no llega a sonar: no se queda «cargando» para siempre.

@@ -103,12 +103,20 @@ public final class PlayerEngine {
         let isJump: Bool
         /// Lleva una cola nueva, o mueve la posición de una que no se sabe si ha acabado de cargar.
         let isFresh: Bool
-        /// Si no sale bien, se intenta otra vez con una cola nueva.
-        let canRetry: Bool
+        /// Lo que se puede volver a intentar si no sale bien.
+        let retries: Retries
         /// Mueve la posición dentro de la canción cargada.
         let isSeek: Bool
         /// Ya se le ha dicho al sistema.
         var isSent = false
+    }
+
+    /// Qué se puede intentar otra vez con una cola nueva: una vez por cada motivo, así que como mucho son tres colas.
+    private struct Retries {
+        /// El servicio de audio se ha cerrado o no contesta.
+        var service = true
+        /// El sistema no ha reconocido la canción que acababa de poner (`PlayerError.isTransient`).
+        var preparation = true
     }
 
     /// La posición, leída cuando el sistema ya la sabía.
@@ -137,6 +145,9 @@ public final class PlayerEngine {
     static let rejectionTime = Duration.seconds(1)
     static let preparationDelay = Duration.milliseconds(120)
     static let preparationLifetime = Duration.seconds(12)
+    /// Lo que se espera para volver a pedir una canción que el sistema no ha reconocido. Lo más pronto que se ha visto
+    /// funcionar son 0,42 s; para entonces ya la tiene cargada.
+    static let retryDelay = Duration.milliseconds(500)
     static let orderTimeout = 12.0
     /// Pasado este tiempo sin que el salto surta efecto, se carga la pista con una cola nueva.
     static let jumpTimeout = 1.5
@@ -624,7 +635,7 @@ public final class PlayerEngine {
 
     /// Cola nueva en el sistema: la anterior, la actual y las dos siguientes.
     /// - Parameter seconds: por dónde empieza la actual.
-    private func startFresh(_ name: String, playing: Bool = true, canRetry: Bool = true, from seconds: TimeInterval = 0) {
+    private func startFresh(_ name: String, playing: Bool = true, retries: Retries = Retries(), from seconds: TimeInterval = 0, after wait: Duration = .zero) {
         guard let item = queue.current else { return }
         forgetPreparation()
         isStation = item.track.kind == .station
@@ -637,7 +648,7 @@ public final class PlayerEngine {
         isWindowSent = false
         let tracks = window.slots.map(\.track)
         let seconds = isStation ? 0 : seconds
-        begin(name, at: index, base: seconds, canRetry: canRetry, isFresh: true, playing: playing) { [weak self] backend in
+        begin(name, at: index, base: seconds, after: wait, retries: retries, isFresh: true, playing: playing) { [weak self] backend in
             self?.sendCrossfade()
             try backend.setQueue(tracks, startingAt: index)
             self?.lastEdit = self?.clock.now
@@ -690,12 +701,12 @@ public final class PlayerEngine {
     private func begin(
         _ name: String, metric: String = "player.timeToSound", at index: Int, base: Double = 0, after wait: Duration = .zero,
         isJump: Bool = false, isSeek: Bool = false, waitsForService: @escaping @MainActor () -> Bool = { false },
-        canRetry: Bool = true, isFresh: Bool = false, playing: Bool = true, _ action: @escaping @MainActor (any PlayerBackend) async throws -> Void
+        retries: Retries = Retries(), isFresh: Bool = false, playing: Bool = true, _ action: @escaping @MainActor (any PlayerBackend) async throws -> Void
     ) {
         cancelOrder()
         reconcileTask?.cancel()
         orderCount += 1
-        let order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, canRetry: canRetry, isSeek: isSeek)
+        let order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, retries: retries, isSeek: isSeek)
         self.order = order
         orderPosition = base
         reading = nil
@@ -737,8 +748,13 @@ public final class PlayerEngine {
                 }
                 let problem = await backend.accountProblem()
                 guard self.order?.id == order.id else { return }
-                self.fail(problem ?? PlayerError(error, title: title))
-                return
+                let failure = problem ?? PlayerError(error, title: title)
+                // Puede haberse quejado y estar sonando: entonces, como cualquier otra.
+                let isSounding = failure.isTransient && playing && !order.isSeek && backend.isPlaying && self.systemIndex == order.index
+                if !isSounding {
+                    if failure.isTransient, order.retries.preparation { return self.prepareAgain(order, playing: playing) }
+                    return self.fail(failure)
+                }
             }
             guard let self, self.order?.id == order.id else {
                 guard let self else { return }
@@ -818,7 +834,7 @@ public final class PlayerEngine {
             if order.isJump, !hasSounded, !detector.hasAdvanced, elapsed > Self.jumpTimeout,
                backend.currentIndex != order.index || !backend.isPlaying {
                 Metrics.event("player.jumpFailed", order.name)
-                return startFresh(order.name + " (rehecha)", canRetry: false, from: order.base)
+                return startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
             }
             if elapsed > Self.orderTimeout { return fail(.timedOut(title: title)) }
             try? await clock.sleep(for: .milliseconds(15))
@@ -829,7 +845,16 @@ public final class PlayerEngine {
     private func rebuild(_ order: Order) {
         Metrics.event("player.serviceLost", order.name)
         isWindowSent = false
-        if order.canRetry { startFresh(order.name + " (rehecha)", canRetry: false, from: order.base) } else { fail(.serviceInterrupted) }
+        guard order.retries.service else { return fail(.serviceInterrupted) }
+        startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
+    }
+
+    /// El sistema no ha reconocido la canción que acababa de poner, pero la está cargando: se le pide otra vez, una sola, y
+    /// mientras tanto se sigue viendo que carga.
+    private func prepareAgain(_ order: Order, playing: Bool) {
+        Metrics.event("player.preparedAgain", order.name)
+        isWindowSent = false
+        startFresh(order.name + " (repetida)", playing: playing, retries: Retries(service: order.retries.service, preparation: false), from: order.base, after: Self.retryDelay)
     }
 
     /// Lo pedido ya no suena, o el sistema está en otra pista de la misma ventana.
