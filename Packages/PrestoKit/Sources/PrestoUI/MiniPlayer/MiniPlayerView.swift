@@ -50,7 +50,7 @@ private struct UnderTitleBar: ViewModifier {
 
 /// SwiftUI se queda con el último cierre de `onHover` después de cerrar la ventana. Aquí solo lleva
 /// consigo este booleano; escrito en la vista, retendría el modelo entero.
-private struct HoverReader: ViewModifier {
+struct HoverReader: ViewModifier {
     @Binding var isHovering: Bool
 
     func body(content: Content) -> some View { content.onHover { [$isHovering] in $isHovering.wrappedValue = $0 } }
@@ -201,7 +201,7 @@ private struct MiniPlayerPanelView: View {
             case .lyrics:
                 if model.player.summary.hasContent {
                     LyricsContent(player: model.player, root: model.host, style: .mini)
-                        .overlay(alignment: .topTrailing) { LyricsExtrasButton(player: model.player).padding(10) }
+                        .modifier(LyricsCorner(player: model.player))
                 } else {
                     Text(verbatim: L10n.lyricsUnavailable.text).prestoFont(.body).foregroundStyle(.secondary)
                 }

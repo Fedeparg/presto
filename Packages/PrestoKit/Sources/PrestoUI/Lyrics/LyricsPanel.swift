@@ -23,7 +23,7 @@ struct LyricsPanel: View {
     var body: some View {
         LyricsContent(player: player, root: root, style: .panel)
             .frame(maxWidth: .infinity)
-            .modifier(PanelButtons(player: player) { root.toggleLyricsFullScreen() })
+            .modifier(LyricsCorner(player: player) { root.toggleLyricsFullScreen() })
             .background { ArtworkTint(artwork: player.nowPlaying?.artwork) }
             .panelMaterial()
             .accessibilityElement(children: .contain)
@@ -31,35 +31,45 @@ struct LyricsPanel: View {
     }
 }
 
-/// Los botones de la esquina: pasar a la pantalla completa y, si la letra los trae, traducción y pronunciación.
+/// Los botones de la esquina, en el panel y en el minirreproductor: pasar a la pantalla completa, donde la haya, y
+/// traducción y pronunciación, si la letra las trae.
 ///
-/// El primero tapa la letra, así que solo se ve con el ratón sobre el panel o con el foco del teclado; para
-/// VoiceOver está siempre, y la orden sigue en el menú. El otro se ve siempre: dice que hay algo más que leer.
-private struct PanelButtons: ViewModifier {
+/// Tapan el final de los versos, así que solo se ven con el ratón encima o con el foco del teclado. Con VoiceOver o
+/// Control por botón están siempre, y las órdenes siguen en el menú Visualización.
+struct LyricsCorner: ViewModifier {
     let player: PlayerBarModel
-    let action: () -> Void
+    var expand: (() -> Void)?
+
+    private enum Item { case expand, extras }
 
     @State private var isHovering = false
-    @FocusState private var isFocused: Bool
-    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
+    @FocusState private var focus: Item?
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
+
+    /// Con 0 dejarían de existir para el tabulador y para VoiceOver.
+    static func opacity(isHovering: Bool, hasFocus: Bool, usesAssistiveControl: Bool) -> Double {
+        isHovering || hasFocus || usesAssistiveControl ? 1 : 0.001
+    }
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 6) {
-                    Button(action: action) { Image(systemName: "arrow.up.left.and.arrow.down.right") }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .focused($isFocused)
-                        .help(L10n.fullScreenLyrics.text)
-                        .accessibilityLabel(L10n.fullScreenLyrics.text)
-                        // Con 0 dejaría de existir para el tabulador y para VoiceOver.
-                        .opacity(isHovering || isFocused || isVoiceOverEnabled ? 1 : 0.001)
-                        .animation(Motion.replace, value: isHovering || isFocused)
-                    LyricsExtrasButton(player: player)
+                    if let expand {
+                        Button(action: expand) { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            .focused($focus, equals: .expand)
+                            .help(L10n.fullScreenLyrics.text)
+                            .accessibilityLabel(L10n.fullScreenLyrics.text)
+                    }
+                    LyricsExtrasButton(player: player).focused($focus, equals: .extras)
                 }
+                .opacity(Self.opacity(isHovering: isHovering, hasFocus: focus != nil, usesAssistiveControl: usesVoiceOver || usesSwitchControl))
+                .animation(Motion.replace, value: isHovering || focus != nil)
                 .padding(10)
             }
-            .onHover { isHovering = $0 }
+            .modifier(HoverReader(isHovering: $isHovering))
     }
 }

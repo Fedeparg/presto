@@ -80,6 +80,36 @@ extension MountedTests {
             }
         }
 
+        @Test("Sin el ratón encima no tapa la letra, ni en el panel ni en el minirreproductor, y sigue existiendo")
+        func hiddenAtRest() async throws {
+            let player = player(try sample()), root = RootModel(source: NoSource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+            let mini = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            mini.toggle(.lyrics)
+            let places = [AnyView(LyricsPanel(player: player, root: root)), AnyView(MiniPlayerView(model: mini).defaultAppStorage(.temporary()))]
+            for (index, view) in places.enumerated() {
+                let mounted = Mounted(view, size: CGSize(width: 300, height: 700), isAccessible: true)
+                defer { mounted.close() }
+                let content = try #require(mounted.window.contentView)
+                /// Lo que se ve de lo que hay pintado en el sitio del botón.
+                func opacity() -> Float? {
+                    guard let button = mounted.element(L10n.lyricsExtras.text), let root = content.layer else { return nil }
+                    let frame = content.convert(mounted.window.convertFromScreen(button.frame), from: nil), center = CGPoint(x: frame.midX, y: frame.midY)
+                    func drawn(_ layer: CALayer, _ opacity: Float) -> [Float] {
+                        let opacity = opacity * layer.opacity, place = layer.convert(layer.bounds, to: root)
+                        return (place.contains(center) && place.width < 40 ? [opacity] : []) + (layer.sublayers ?? []).flatMap { drawn($0, opacity) }
+                    }
+                    return drawn(root, 1).max()
+                }
+                #expect(await mounted.until { opacity().map { $0 < 0.01 } == true }, "sitio \(index): \(opacity() ?? -1)")
+            }
+        }
+
+        @Test("Sale con el ratón, con el foco del teclado o con las ayudas que no usan ratón")
+        func corner() {
+            func isSeen(_ hover: Bool, _ focus: Bool, _ assistive: Bool) -> Bool { LyricsCorner.opacity(isHovering: hover, hasFocus: focus, usesAssistiveControl: assistive) == 1 }
+            #expect(!isSeen(false, false, false) && isSeen(true, false, false) && isSeen(false, true, false) && isSeen(false, false, true))
+        }
+
         @Test("Al encenderla sale debajo de su línea, que crece")
         func rows() async throws {
             let name = "LyricsExtras-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))

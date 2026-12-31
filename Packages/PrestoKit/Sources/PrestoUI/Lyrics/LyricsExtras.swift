@@ -83,7 +83,8 @@ struct LyricsExtrasCommands: View {
     }
 }
 
-/// El botón que ofrece la traducción y la pronunciación. Solo existe si la letra trae alguna.
+/// El botón que ofrece la traducción y la pronunciación. Solo existe si la letra trae alguna; en el panel y en el
+/// minirreproductor, cuándo se ve lo decide `LyricsCorner`.
 struct LyricsExtrasButton: View {
     let player: PlayerBarModel
     /// A pantalla completa va en una cápsula como la del selector que tiene al lado; en el panel y en el
