@@ -210,8 +210,47 @@ struct LibraryVideosTests {
     @Test func alCambiarDeCuentaNoQuedaNada() {
         let videos = LibraryVideos()
         _ = videos.remove(VideoKey(libraryID: "i.ana"))
-        #expect(!videos.isMember(VideoKey(libraryID: "i.ana")))
+        #expect(!videos.status(of: VideoKey(libraryID: "i.ana"), isKnown: true).isMember)
         videos.reset()
-        #expect(videos.isMember(VideoKey(libraryID: "i.ana")))
+        #expect(videos.status(of: VideoKey(libraryID: "i.ana"), isKnown: true).isMember)
+    }
+
+    /// La tarjeta trae sus dos identificadores: no hace falta haber abierto «Vídeos musicales».
+    @Test func unoFijadoEsDeLaBibliotecaSinHaberCargadoSuPágina() async throws {
+        let app = try await App()
+        let ana = LibraryTarget.card(try #require(await app.load(.pins).first { $0.title == "Ana" }))
+        #expect(app.pages.libraryMenu(for: ana)?.membership == .canRemove)
+        app.pages.editLibrary(.addToLibrary, on: ana)
+        app.pages.editLibrary(.removeFromLibrary, on: ana)
+        #expect(app.pages.libraryMenu(for: ana)?.membership == .canAdd)
+        await app.editor.idle()
+        #expect(app.writes == ["DELETE /v1/me/library/music-videos/i.ana"], "añadir lo que ya está no envía nada")
+    }
+
+    /// Las pistas de una playlist llevan un `i.…` aunque no estén en la biblioteca.
+    @Test func elDeUnaPlaylistSoloEstáEnLaBibliotecaSiLoDiceSuPágina() async throws {
+        let app = try await App()
+        try await app.store.library.write { change in
+            _ = try change.save([LibraryPlaylistRecord(id: "p.1", name: "Lista", canEdit: true)])
+            _ = try change.replaceTracks(ofPlaylist: "p.1", with: [("i.solo", "12"), ("i.otro", "11")].map { id, catalogID in
+                LibrarySongRecord(
+                    id: id, isInLibrary: false, title: id, artist: "Artista", catalogID: catalogID,
+                    playParameters: LibraryPlayParameters(id: id, kind: "musicVideo", isLibrary: true, catalogID: catalogID)
+                )
+            })
+        }
+        await app.load()
+        let route = Route.playlist(id: "p.1", library: true)
+        let rows = ["i.solo", "i.otro"].map { TrackRow(id: $0, title: $0, artist: "Artista", isVideo: true) }
+        func menus() -> [LibraryMenuState.Membership?] { rows.map { app.pages.libraryMenu(for: .track($0, route: route))?.membership } }
+        #expect(menus() == [.canAdd, .canRemove])
+        #expect(app.pages.librarySelection(of: rows, in: route) == LibrarySelection(removable: [rows[1]], canAdd: true))
+        app.pages.editLibrary(.removeFromLibrary, on: rows, in: route)
+        await app.editor.idle()
+        #expect(app.writes == ["DELETE /v1/me/library/music-videos/i.ana"], "con su nombre en la biblioteca, no el de la playlist")
+        app.pages.editLibrary(.addToLibrary, on: .track(rows[0], route: route))
+        #expect(menus() == [.canRemove, .canAdd])
+        await app.editor.idle()
+        #expect(app.writes.last == "POST /v1/me/library ids[music-videos]=12")
     }
 }

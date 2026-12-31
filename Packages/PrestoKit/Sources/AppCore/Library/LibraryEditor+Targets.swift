@@ -76,7 +76,7 @@ extension LibraryEditor {
             if case .playlist(let id, true) = route, (try? store.playlist(id: id))?.canEdit == true { menu.canRemoveFromPlaylist = true }
             return menu
         case .card(let card):
-            if let row = Self.row(card) { return trackMenu(row) }
+            if let row = Self.row(card) { return trackMenu(row, card) }
             switch collection(card) {
             case .album(let key):
                 let isMember = (try? store.membership(ofAlbum: key)) != nil
@@ -115,11 +115,11 @@ extension LibraryEditor {
     }
 
     /// Los videoclips no se marcan: ni como favoritos ni con «Sugerir menos».
-    private func trackMenu(_ row: TrackRow) -> LibraryMenuState {
+    private func trackMenu(_ row: TrackRow, _ card: MediaCard? = nil) -> LibraryMenuState {
         let song = song(row, content: nil)
         if song.isVideo {
-            let key = videos.completed(VideoKey(row))
-            return LibraryMenuState(membership: videos.isMember(key) ? .canRemove : key.catalogID != nil ? .canAdd : nil, playlists: song.reference != nil ? choices : nil)
+            let (key, isMember) = video(row, card)
+            return LibraryMenuState(membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil, playlists: song.reference != nil ? choices : nil)
         }
         let isMember = (try? store.membership(ofSong: song.key)) != nil
         return LibraryMenuState(
@@ -137,10 +137,11 @@ extension LibraryEditor {
     func selection(of rows: [TrackRow], in route: Route) -> LibrarySelection {
         var selection = LibrarySelection(), seen: Set<String> = []
         guard isEnabled else { return selection }
+        lazy var page = LibraryVideos.Listed(videos.listed())
         if route.listsLibrarySongs {
             guard let favorites = try? store.favoriteSongIDs(), let less = try? store.suggestedLessSongIDs() else { return selection }
             let songs = rows.filter { !$0.isVideo }
-            selection.removable = songs.count == rows.count ? rows : rows.filter { !$0.isVideo || videos.isMember(VideoKey($0)) }
+            selection.removable = songs.count == rows.count ? rows : rows.filter { !$0.isVideo || videos.status(of: VideoKey($0), isKnown: true, page: page).isMember }
             selection.hasFavorite = songs.contains { favorites.contains($0.id) }
             selection.canFavorite = songs.contains { !favorites.contains($0.id) }
             selection.hasSuggestedLess = songs.contains { less.contains($0.id) }
@@ -151,8 +152,11 @@ extension LibraryEditor {
         guard let songs = try? store.savedSongs(items), let favorites = try? store.favorites(.song), let less = try? store.suggestedLess() else { return selection }
         for (row, song) in zip(rows, songs) {
             if row.isVideo || song.isVideo {
-                let key = videos.completed(VideoKey(row))
-                if videos.isMember(key) {
+                var key = VideoKey(row)
+                key.catalogID = song.catalogID
+                let isMember: Bool
+                (key, isMember) = videos.status(of: key, isKnown: song.memberID != nil, page: page)
+                if isMember {
                     if seen.insert(key.libraryID ?? row.id).inserted { selection.removable.append(row) }
                 } else if key.catalogID != nil {
                     selection.canAdd = true
@@ -182,7 +186,7 @@ extension LibraryEditor {
             perform(command, onTrack: row, route: route, content: content)
         case .card(let card):
             if let row = Self.row(card) {
-                perform(command, onTrack: row, route: .search, content: nil)
+                perform(command, onTrack: row, card, route: .search, content: nil)
             } else {
                 perform(command, onCard: card, content: content)
             }
@@ -216,12 +220,12 @@ extension LibraryEditor {
         }
     }
 
-    private func perform(_ command: LibraryCommand, onTrack row: TrackRow, route: Route, content: PageContent?) {
+    private func perform(_ command: LibraryCommand, onTrack row: TrackRow, _ card: MediaCard? = nil, route: Route, content: PageContent?) {
         let song = song(row, content: content)
         let track = song.reference.map { Track(song: song.record, reference: $0) }
         switch command {
-        case .addToLibrary where song.isVideo: addVideo(row, artwork: row.artwork)
-        case .removeFromLibrary where song.isVideo: removeVideo(row)
+        case .addToLibrary where song.isVideo: addVideo(row, card)
+        case .removeFromLibrary where song.isVideo: removeVideo(row, card)
         case .setFavorite where song.isVideo, .suggestLess where song.isVideo: break
         case .addToLibrary: add(song.record)
         case .removeFromLibrary: removeSong(song.key)

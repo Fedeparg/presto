@@ -49,6 +49,19 @@ final class LibraryVideos {
         var confirmedAt: Date?
     }
 
+    /// Los de una página, para encontrarlos sin recorrerla.
+    struct Listed {
+        private var known: [String: VideoKey] = [:]
+
+        init(_ cards: [MediaCard]) {
+            for key in cards.lazy.compactMap(VideoKey.init) {
+                for id in [key.libraryID, key.catalogID].compactMap(\.self) { known[id] = key }
+            }
+        }
+
+        func find(_ key: VideoKey) -> VideoKey? { key.libraryID.flatMap { known[$0] } ?? key.catalogID.flatMap { known[$0] } }
+    }
+
     /// Por orden: de lo que se haya hecho con un vídeo, vale lo último.
     private(set) var edits: [Edit] = []
     private let now: () -> Date
@@ -61,20 +74,24 @@ final class LibraryVideos {
 
     // MARK: Qué hay
 
-    func isMember(_ key: VideoKey) -> Bool {
-        let key = completed(key)
-        if let last = current.last(where: { $0.key.matches(key) }) { return last.card != nil }
-        // Un `i.…` es de la biblioteca.
-        return key.libraryID != nil
-    }
-
-    /// Con los dos identificadores, si la página de los vídeos o lo añadido hace poco los dice.
-    func completed(_ key: VideoKey) -> VideoKey {
+    /// El vídeo, con lo que se sabe de él, y si está en la biblioteca.
+    ///
+    /// Tener un `i.…` no basta: también lo llevan las pistas de una playlist, que pueden no estar en ella.
+    ///
+    /// - Parameters:
+    ///   - isKnown: lo dice el sitio del que sale. Vale mientras no se haya cambiado desde Presto.
+    ///   - page: los de su página. Quien pregunta por varios los lee una sola vez.
+    func status(of key: VideoKey, isKnown: Bool, page: Listed? = nil) -> (key: VideoKey, isMember: Bool) {
         var key = key
-        guard key.libraryID == nil || key.catalogID == nil else { return key }
         if let known = current.last(where: { $0.key.matches(key) })?.key { key.complete(with: known) }
-        if key.libraryID == nil || key.catalogID == nil, let known = listed().lazy.compactMap(VideoKey.init).first(where: { $0.matches(key) }) { key.complete(with: known) }
-        return key
+        let listed = (page ?? Listed(listed())).find(key)
+        if let listed {
+            key.complete(with: listed)
+            // Para quitarlo vale el de su página, y no el que tenga en una playlist.
+            key.libraryID = listed.libraryID ?? key.libraryID
+        }
+        if let last = current.last(where: { $0.key.matches(key) }) { return (key, last.card != nil) }
+        return (key, isKnown || listed != nil)
     }
 
     /// Lo que ha contestado Apple con lo hecho en Presto encima.
@@ -135,22 +152,32 @@ final class LibraryVideos {
 
 /// Añadir y quitar videoclips. Marcarlos como favoritos no se ofrece: no se ha comprobado que Apple lo admita.
 extension LibraryEditor {
-    func addVideo(_ row: TrackRow, artwork: ArtworkSpec?) {
-        let key = videos.completed(VideoKey(row))
-        guard isEnabled, let catalogID = key.catalogID, !videos.isMember(key) else { return }
-        let card = MediaCard(
-            id: catalogID, title: row.title, subtitle: row.artist.isEmpty ? nil : row.artist, artwork: artwork, shape: .wide, isExplicit: row.isExplicit,
+    /// Un vídeo de una fila o de una tarjeta, y si está en la biblioteca.
+    ///
+    /// - Parameter card: la tarjeta, si sale de una: con un `i.…`, es de la biblioteca.
+    func video(_ row: TrackRow, _ card: MediaCard?) -> (key: VideoKey, isMember: Bool) {
+        if let key = card.flatMap(VideoKey.init) { return videos.status(of: key, isKnown: key.libraryID != nil) }
+        var key = VideoKey(row)
+        if key.catalogID == nil { key.catalogID = try? store.catalogID(ofSong: row.id) }
+        return videos.status(of: key, isKnown: (try? store.membership(ofSong: .init(id: row.id, catalogID: key.catalogID))) != nil)
+    }
+
+    func addVideo(_ row: TrackRow, _ card: MediaCard?) {
+        let (key, isMember) = video(row, card)
+        guard isEnabled, let catalogID = key.catalogID, !isMember else { return }
+        let new = MediaCard(
+            id: catalogID, title: row.title, subtitle: row.artist.isEmpty ? nil : row.artist, artwork: row.artwork, shape: .wide, isExplicit: row.isExplicit,
             playable: .video(VideoItem(id: catalogID, catalogID: catalogID, title: row.title, artist: row.artist))
         )
-        let edit = videos.add(card, key)
+        let edit = videos.add(new, key)
         enqueueVideo(edit, "video:\(catalogID)", creates: true, failure: "edit.add", spoken: .libraryChanged(added: true)) { editor in
             editor.videos.confirm(edit, libraryID: try await editor.addToLibrary(.musicVideos, catalogID: catalogID))
         }
     }
 
-    func removeVideo(_ row: TrackRow) {
-        let key = videos.completed(VideoKey(row))
-        guard isEnabled, videos.isMember(key), let anyID = key.catalogID ?? key.libraryID else { return }
+    func removeVideo(_ row: TrackRow, _ card: MediaCard?) {
+        let (key, isMember) = video(row, card)
+        guard isEnabled, isMember, let anyID = key.catalogID ?? key.libraryID else { return }
         let edit = videos.remove(key)
         enqueueVideo(edit, "video:\(anyID)", failure: "edit.remove", spoken: .libraryChanged(added: false)) { editor in
             let id = try await editor.libraryID(.musicVideos, id: key.libraryID, catalogID: key.catalogID, prefix: MusicID.song)
