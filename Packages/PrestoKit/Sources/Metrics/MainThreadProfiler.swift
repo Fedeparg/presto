@@ -202,7 +202,7 @@ public enum MainThreadProfiler {
 }
 
 /// De una dirección de código al nombre de su función.
-private enum Symbolicator {
+enum Symbolicator {
     static func name(of address: UInt) -> String {
         var info = Dl_info()
         guard dladdr(UnsafeRawPointer(bitPattern: address), &info) != 0 else { return "?" }

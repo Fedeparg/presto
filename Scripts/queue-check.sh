@@ -8,7 +8,8 @@
 # Mac silenciado y el volumen de Presto a cero: no suena nada, pero CUENTA COMO UN DISPOSITIVO SONANDO.
 # Para una prueba con fundido desde el principio: PRESTO_CROSSFADE=6 (no se guarda en las preferencias).
 # Con PRESTO_QUEUE_OUT=/ruta.json el informe se deja ahí; con PRESTO_PROFILE=/ruta.txt, el muestreador apunta en
-# qué se va el tiempo en los pasos «watch». No apunta nada en docs/.
+# qué se va el tiempo en los pasos «watch»; con PRESTO_QUEUE_THREADS=/ruta.txt, qué hacía cada hilo de la app en
+# cada parón de la ventana. No apunta nada en docs/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,6 +25,7 @@ ARGS=()
 open -g -n -W "$APP" --env PRESTO_QUEUE_CHECK="$OUT" --env PRESTO_QUEUE_STEPS="$2" --env PRESTO_QUEUE_SONGS="${3:-5}" \
   --env PRESTO_QUEUE_LIBRARY="${PRESTO_QUEUE_LIBRARY:-0}" --env PRESTO_QUEUE_PERIOD="${PRESTO_QUEUE_PERIOD:-50}" \
   --env PRESTO_DATA_DIR="$DATA" --env PRESTO_ALLOW_LIBRARY_WRITES=0 \
+  --env PRESTO_QUEUE_THREADS="${PRESTO_QUEUE_THREADS:-}" \
   --env PRESTO_PROFILE="${PRESTO_PROFILE:-}" --env PRESTO_PROFILE_METRICS=queue.watch "${ARGS[@]}"
 [[ -f "$OUT" ]] || { echo "La prueba no ha dejado resultado" >&2; exit 1; }
 echo "Informe: $OUT"

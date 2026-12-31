@@ -28,6 +28,8 @@ enum QueueCheck {
         let usesLibrary: Bool
         /// Cada cuánto se mira (`PRESTO_QUEUE_PERIOD`, en milisegundos; 50 si no se dice).
         let period: Duration
+        /// `PRESTO_QUEUE_THREADS=/ruta.txt`: qué hacía cada hilo de la app a mitad de cada parón. Los detiene un momento.
+        let threads: URL?
 
         init?(environment: [String: String]) {
             guard let path = environment["PRESTO_QUEUE_CHECK"], !path.isEmpty else { return nil }
@@ -36,6 +38,7 @@ enum QueueCheck {
             songs = environment["PRESTO_QUEUE_SONGS"].flatMap(Int.init) ?? 5
             usesLibrary = environment["PRESTO_QUEUE_LIBRARY"] == "1"
             period = .milliseconds(environment["PRESTO_QUEUE_PERIOD"].flatMap(Int.init) ?? 50)
+            threads = environment["PRESTO_QUEUE_THREADS"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         }
     }
 
@@ -116,7 +119,9 @@ enum QueueCheck {
 
         start = .now
         let sampler = Task { await sample() }
-        watchForStalls()
+        // Las lecturas de `sample` no sirven para esto: esperan al servicio de audio sin ocupar el hilo principal.
+        let watcher = StallWatcher(snapshotsAfter: options.threads == nil ? nil : 250)
+        let offset = elapsed
         for step in options.steps {
             heartbeat.withLock { $0.step = "\(step.name):\(step.value)" }
             let began = elapsed
@@ -125,6 +130,11 @@ enum QueueCheck {
             if !report.failures.isEmpty { break }
         }
         sampler.cancel()
+        watcher.stop()
+        report.stalls = watcher.stalls.map { [$0.at + offset, $0.milliseconds].map { ($0 * 1000).rounded() / 1000 } }
+        if let file = options.threads {
+            try? watcher.stalls.map { "== \(Int($0.milliseconds)) ms ==\n" + $0.threads.joined(separator: "\n") }.joined(separator: "\n\n").write(to: file, atomically: true, encoding: .utf8)
+        }
         if player.engineStatus == .playing || player.engineStatus == .loading { bar.actions.togglePlayPause?() }
         try? await Task.sleep(for: .milliseconds(500))
         collectMetrics()
@@ -344,21 +354,6 @@ enum QueueCheck {
                 guard ContinuousClock.now - last.at > .seconds(15) else { continue }
                 try? Data(#"{"hung": true, "step": "\#(last.step)"}"#.utf8).write(to: output)
                 exit(4)
-            }
-        }
-    }
-
-    /// Le pide algo al hilo principal cada 20 ms desde fuera y mide lo que tarda en contestar. Las lecturas de
-    /// `sample` no sirven para esto: esperan al servicio de audio sin ocuparlo.
-    private static func watchForStalls() {
-        Task.detached(priority: .high) {
-            while true {
-                try? await Task.sleep(for: .milliseconds(20))
-                let asked = ContinuousClock.now
-                await MainActor.run {
-                    let late = ms(ContinuousClock.now - asked)
-                    if late > 100 { report.stalls.append([elapsed - late / 1000, late].map { ($0 * 1000).rounded() / 1000 }) }
-                }
             }
         }
     }
