@@ -395,6 +395,35 @@ enum L10n: String, CaseIterable {
     case volumeHint = "player.volume.hint"
     case alreadyPlayed = "queue.alreadyPlayed"
 
+    // Conciertos: Ajustes y la página de cada uno.
+    case settingsConcerts = "settings.concerts"
+    case concertsUseLocation = "settings.concerts.useLocation"
+    case concertsCity = "settings.concerts.city"
+    case concertsCityPrompt = "settings.concerts.city.prompt"
+    case concertsCityHint = "settings.concerts.city.hint"
+    case concertsChooseCity = "settings.concerts.city.choose"
+    case concertsForgetCity = "settings.concerts.city.forget"
+    case concertsCityNotFound = "settings.concerts.city.notFound"
+    case concertsCityFailed = "settings.concerts.city.failed"
+    case concertsFooter = "settings.concerts.footer"
+    case locationInUse = "settings.concerts.inUse"
+    case locationOverCity = "settings.concerts.overCity"
+    case locationLooking = "settings.concerts.looking"
+    case locationFailed = "settings.concerts.failed"
+    case locationFailedCity = "settings.concerts.failed.city"
+    case locationUndecided = "settings.concerts.undecided"
+    case locationUndecidedCity = "settings.concerts.undecided.city"
+    case locationDenied = "settings.concerts.denied"
+    case locationDeniedCity = "settings.concerts.denied.city"
+    case allowLocation = "settings.concerts.allow"
+    case concertDate = "concert.date"
+    case concertPlace = "concert.place"
+    case concertTickets = "concert.tickets"
+    case concertTicketsHint = "concert.tickets.hint"
+    case opensInBrowser = "concert.browser"
+    case concertWebPage = "concert.webPage"
+    case concertSource = "concert.source"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

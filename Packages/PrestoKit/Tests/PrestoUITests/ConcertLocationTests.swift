@@ -1,0 +1,343 @@
+import Foundation
+import PreferencesTestSupport
+import Testing
+@testable import PrestoUI
+
+/// macOS de mentira: contesta lo que se le dice y cuándo se le dice.
+@MainActor
+private final class FakeLocation: LocationReading {
+    var permission: LocationPermission
+    var onPermissionChange: ((LocationPermission) -> Void)?
+    private(set) var asked = 0
+    private(set) var reads = 0
+    private var waiting: [CheckedContinuation<ConcertZone, any Error>] = []
+
+    init(_ permission: LocationPermission) { self.permission = permission }
+
+    func ask() { asked += 1 }
+    func read() async throws -> ConcertZone {
+        reads += 1
+        return try await withCheckedThrowingContinuation { waiting.append($0) }
+    }
+
+    /// Lo que hace el usuario en el diálogo o en Ajustes del Sistema, también con la app abierta.
+    func set(_ new: LocationPermission) {
+        permission = new
+        onPermissionChange?(new)
+    }
+
+    func answer(_ zone: ConcertZone?) {
+        let waiting = waiting
+        self.waiting = []
+        for reader in waiting { if let zone { reader.resume(returning: zone) } else { reader.resume(throwing: CocoaError(.featureUnsupported)) } }
+    }
+}
+
+@MainActor
+private final class FakeCities: CitySearching {
+    var known: [(name: String, detail: String, zone: ConcertZone)] = [("Puerto Claro", "Costa Inventada", .city), ("Puerto Viejo", "Costa Inventada", .other)]
+    var fails = false
+    private(set) var asked: [String] = []
+
+    func suggestions(for text: String) async throws -> [CitySuggestion] {
+        asked.append(text)
+        if fails { throw CocoaError(.featureUnsupported) }
+        return known.enumerated().filter { $1.name.localizedStandardContains(text) }.map { CitySuggestion(id: $0, title: $1.name, detail: $1.detail) }
+    }
+
+    func city(for suggestion: CitySuggestion) async throws -> ConcertCity? {
+        if fails { throw CocoaError(.featureUnsupported) }
+        return ConcertCity(name: suggestion.name, zone: known[suggestion.id].zone)
+    }
+}
+
+private extension ConcertZone {
+    static let here = ConcertZone(code: "gcpv")!
+    static let there = ConcertZone(code: "u33d")!
+    static let city = ConcertZone(code: "eycs")!
+    static let other = ConcertZone(code: "u09t")!
+}
+
+private let puertoClaro = ConcertCity(name: "Puerto Claro", zone: .city)
+
+@MainActor
+private final class Rig {
+    private let name = ScratchPreferences.name()
+    let defaults: UserDefaults
+    let system: FakeLocation
+    let cities = FakeCities()
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+    private(set) var created = 0
+    private(set) var changes: [ConcertSearch?] = []
+    private(set) var location: ConcertLocation!
+
+    init(_ permission: LocationPermission = .undecided) {
+        defaults = UserDefaults(suiteName: name)!
+        system = FakeLocation(permission)
+        open()
+    }
+
+    /// Cerrar Presto y abrirlo.
+    func open() {
+        changes = []
+        location = ConcertLocation(defaults: defaults, cities: cities, now: { [unowned self] in now }) { [unowned self] in
+            created += 1
+            return system
+        }
+        location.onChange = { [unowned self] in changes.append($0) }
+    }
+
+    func settle() async { for _ in 0..<20 { await Task.yield() } }
+
+    func answer(_ zone: ConcertZone?) async {
+        await settle()
+        system.answer(zone)
+        await settle()
+    }
+
+    func close() { defaults.removePersistentDomain(forName: name) }
+}
+
+@MainActor
+@Suite("Conciertos: la ubicación y la ciudad")
+struct ConcertLocationTests {
+    /// La regla del dueño, entera: las veinticuatro combinaciones.
+    @Test(arguments: [false, true], [LocationPermission.undecided, .granted, .denied])
+    func laReglaEnteraConYSinCiudadYConYSinPosición(usesLocation: Bool, permission: LocationPermission) {
+        for lastKnown in [nil, ConcertZone.here] {
+            for city in [nil, puertoClaro] {
+                let choice = ConcertLocation.choose(usesLocation: usesLocation, permission: permission, lastKnown: lastKnown, city: city)
+                let expected: ConcertLocation.Choice = if usesLocation, permission == .granted, let lastKnown { .location(lastKnown) } else if let city { .city(city) } else { .nowhere }
+                #expect(choice == expected, "posición \(lastKnown != nil), ciudad \(city != nil)")
+            }
+        }
+        // Dicho sin repetir la cuenta: solo con las dos cosas manda la ubicación, y entonces siempre.
+        let both = ConcertLocation.choose(usesLocation: usesLocation, permission: permission, lastKnown: .here, city: puertoClaro)
+        #expect(both.zone == (usesLocation && permission == .granted ? .here : .city))
+    }
+
+    @Test func alAbrirNoSePideNadaNiSeCreaNadaDelSistema() async {
+        let rig = Rig()
+        defer { rig.close() }
+        rig.location.refresh()
+        await rig.settle()
+        #expect(rig.created == 0 && rig.system.asked == 0 && rig.system.reads == 0)
+        #expect(!rig.location.usesLocation && rig.location.search == nil && rig.location.status == .off)
+        #expect(rig.changes.isEmpty)
+    }
+
+    @Test func elPermisoSePideAlEncenderYLaUbicaciónMandaSobreLaCiudad() async {
+        let rig = Rig()
+        defer { rig.close() }
+        rig.location.setCity(puertoClaro)
+        #expect(rig.location.search?.zone == .city && rig.system.asked == 0)
+        rig.location.usesLocation = true
+        #expect(rig.system.asked == 1 && rig.system.reads == 0)
+        #expect(rig.location.status == .undecided && rig.location.search?.zone == .city, "mientras no contesta, la ciudad")
+        rig.system.set(.granted)
+        await rig.settle()
+        #expect(rig.system.reads == 1 && rig.location.status == .looking && rig.location.search?.zone == .city)
+        await rig.answer(.here)
+        #expect(rig.location.search?.zone == .here && rig.location.status == .inUse)
+        #expect(rig.location.city == puertoClaro, "la ciudad no se borra")
+        // Escribir otra no cambia lo que se busca.
+        let count = rig.changes.count
+        rig.location.setCity(ConcertCity(name: "Puerto Viejo", zone: .other))
+        #expect(rig.location.search?.zone == .here && rig.changes.count == count)
+        rig.location.usesLocation = false
+        #expect(rig.location.search?.zone == .other && rig.location.status == .off)
+    }
+
+    @Test func retirarElPermisoConLaAppAbiertaVuelveALaCiudadYDevolverloALaUbicación() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.location.setCity(puertoClaro)
+        rig.location.usesLocation = true
+        await rig.answer(.here)
+        #expect(rig.system.asked == 0, "ya estaba dado")
+        rig.system.set(.denied)
+        #expect(rig.location.search?.zone == .city && rig.location.status == .denied)
+        #expect(rig.location.usesLocation, "el interruptor es del usuario: se queda como estaba")
+        rig.system.set(.granted)
+        #expect(rig.location.search?.zone == .city, "no se recuerda dónde estaba")
+        await rig.answer(.there)
+        #expect(rig.location.search?.zone == .there)
+        #expect(rig.changes.map { $0?.zone } == [.city, .here, .city, .there])
+    }
+
+    @Test func sinCiudadRetirarElPermisoDejaInicioSinConciertos() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.location.usesLocation = true
+        await rig.answer(.here)
+        rig.system.set(.denied)
+        #expect(rig.location.search == nil && rig.changes.last == .some(nil))
+        rig.open()
+        #expect(rig.location.search == nil, "tampoco la próxima vez")
+    }
+
+    @Test func retiradoConLaAppCerradaNoSeUsaNiUnaVez() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.location.setCity(puertoClaro)
+        rig.location.usesLocation = true
+        await rig.answer(.here)
+        rig.system.permission = .denied
+        rig.open()
+        #expect(rig.location.search?.zone == .city)
+    }
+
+    @Test func loQueLlegaDespuésDeApagarNoVale() async {
+        for turnsOff in [true, false] {
+            let rig = Rig(.granted)
+            defer { rig.close() }
+            rig.location.setCity(puertoClaro)
+            rig.location.usesLocation = true
+            await rig.settle()
+            if turnsOff { rig.location.usesLocation = false } else { rig.system.set(.denied) }
+            await rig.answer(.here)
+            #expect(rig.location.search?.zone == .city)
+        }
+    }
+
+    @Test func siFallaValeLaÚltimaYSiNuncaHuboLaCiudad() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.location.setCity(puertoClaro)
+        rig.location.usesLocation = true
+        await rig.answer(nil)
+        #expect(rig.location.search?.zone == .city && rig.location.status == .failed)
+        // Volver a la app enseguida no insiste; más tarde, sí.
+        rig.location.refresh()
+        await rig.settle()
+        #expect(rig.system.reads == 1)
+        rig.now += ConcertLocation.retryInterval
+        rig.location.refresh()
+        await rig.answer(.here)
+        #expect(rig.system.reads == 2 && rig.location.search?.zone == .here)
+        rig.now += ConcertLocation.readingInterval
+        rig.location.refresh()
+        await rig.answer(nil)
+        #expect(rig.system.reads == 3 && rig.location.search?.zone == .here && rig.location.status == .inUse)
+    }
+
+    @Test func seMiraDeVezEnCuandoYNoCadaVez() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.location.usesLocation = true
+        await rig.answer(.here)
+        rig.open()
+        #expect(rig.location.search?.zone == .here, "al abrir, la última, sin esperar")
+        rig.location.refresh()
+        await rig.settle()
+        #expect(rig.system.reads == 1)
+        rig.now += ConcertLocation.readingInterval
+        rig.location.refresh()
+        await rig.answer(.there)
+        #expect(rig.system.reads == 2 && rig.location.search?.zone == .there)
+    }
+
+    @Test func elIdentificadorCambiaConLaZonaYSeConservaEntreArranques() async throws {
+        let rig = Rig()
+        defer { rig.close() }
+        rig.location.setCity(puertoClaro)
+        let first = try #require(rig.location.search)
+        rig.open()
+        #expect(rig.location.search == first && rig.changes.isEmpty)
+        rig.location.setCity(ConcertCity(name: "Puerto Viejo", zone: .other))
+        rig.location.setCity(puertoClaro)
+        let again = try #require(rig.location.search)
+        #expect(again.zone == first.zone && again.id != first.id, "volver a la de antes tampoco lo repite")
+        #expect(!again.id.contains(again.zone.code))
+        rig.location.setCity(nil)
+        rig.open()
+        #expect(rig.location.search == nil && rig.location.city == nil)
+    }
+
+    @Test func enUnRegistroUnaZonaNoDiceDóndeEs() {
+        let search = ConcertSearch(zone: .here)
+        for text in ["\(ConcertZone.here)", String(reflecting: ConcertZone.here), "\(search)", String(reflecting: search), "\(ConcertCity(name: "", zone: .here))"] {
+            #expect(!text.contains(ConcertZone.here.code), "\(text)")
+        }
+        var dumped = ""
+        dump(search, to: &dumped)
+        #expect(!dumped.contains(ConcertZone.here.code))
+    }
+
+    /// Con puntos conocidos: los que usa la web de Apple para esas ciudades.
+    @Test(arguments: [(51.5074, -0.1278, "gcpv"), (40.7128, -74.006, "dr5r"), (48.8566, 2.3522, "u09t"), (35.6762, 139.6503, "xn76"), (52.52, 13.405, "u33d"), (38.7078, -9.1389, "eycs")])
+    func lasCoordenadasSeQuedanEnCuatroCaracteres(latitude: Double, longitude: Double, code: String) {
+        #expect(ConcertZone(latitude: latitude, longitude: longitude)?.code == code)
+    }
+
+    @Test func loQueNoEsUnSitioNoEsUnaZona() {
+        for code in ["", "gcp", "gcpvj", "GCPV", "aaaa", "gc v"] { #expect(ConcertZone(code: code) == nil, "\(code)") }
+        #expect(ConcertZone(latitude: 91, longitude: 0) == nil && ConcertZone(latitude: .nan, longitude: 0) == nil)
+        #expect(ConcertZone(latitude: 90, longitude: 180)?.code == "zzzz" && ConcertZone(latitude: -90, longitude: -180)?.code == "0000")
+    }
+
+    // MARK: El campo de la ciudad
+
+    @Test func escribirProponeYSoloElegirCambiaLaCiudad() async throws {
+        let rig = Rig()
+        defer { rig.close() }
+        let finder = rig.location.finder
+        finder.text = "puerto"
+        await finder.textChanged {}
+        #expect(finder.suggestions.map(\.title) == ["Puerto Claro", "Puerto Viejo"] && rig.location.city == nil)
+        let city = try #require(await finder.place(finder.suggestions[1]))
+        rig.location.setCity(city)
+        #expect(rig.location.search?.zone == .other && finder.text == "Puerto Viejo, Costa Inventada" && finder.suggestions.isEmpty)
+        // El nombre que se queda escrito no se busca otra vez.
+        await finder.textChanged {}
+        #expect(rig.cities.asked == ["puerto"] && finder.suggestions.isEmpty)
+        rig.open()
+        #expect(rig.location.finder.text == "Puerto Viejo, Costa Inventada")
+    }
+
+    @Test func conLaLetraSiguienteNoSePreguntaPorLaAnterior() async {
+        let rig = Rig()
+        defer { rig.close() }
+        rig.location.finder.text = "puerto"
+        await rig.location.finder.textChanged { throw CancellationError() }
+        rig.location.finder.text = "p"
+        await rig.location.finder.textChanged {}
+        #expect(rig.cities.asked.isEmpty)
+    }
+
+    @Test func loQueNoSeEncuentraOFallaSeDice() async {
+        let rig = Rig()
+        defer { rig.close() }
+        let finder = rig.location.finder
+        finder.text = "xqz"
+        await finder.textChanged {}
+        #expect(finder.problem == .nothingFound)
+        rig.cities.fails = true
+        await finder.textChanged {}
+        #expect(finder.problem == .failed && finder.suggestions.isEmpty)
+        #expect(await finder.place(CitySuggestion(id: 0, title: "Puerto Claro", detail: "")) == nil)
+        #expect(!finder.isPlacing && rig.location.city == nil)
+    }
+
+    // MARK: Lo que dice Ajustes
+
+    @Test func ajustesDiceQuéMandaYCómoSeArregla() async {
+        let rig = Rig()
+        defer { rig.close() }
+        #expect(ConcertsSection.notice(rig.location) == nil)
+        rig.location.setCity(puertoClaro)
+        rig.location.usesLocation = true
+        #expect(ConcertsSection.notice(rig.location)?.action == .allowLocation)
+        rig.system.set(.denied)
+        #expect(ConcertsSection.notice(rig.location) == .init(text: L10n.locationDeniedCity.text("Puerto Claro"), action: .openSystemSettings))
+        rig.system.set(.granted)
+        await rig.settle()
+        #expect(ConcertsSection.notice(rig.location) == .init(text: L10n.locationLooking.text))
+        await rig.answer(.here)
+        #expect(ConcertsSection.notice(rig.location) == .init(text: L10n.locationOverCity.text))
+        rig.location.setCity(nil)
+        #expect(ConcertsSection.notice(rig.location) == .init(text: L10n.locationInUse.text))
+        rig.system.set(.denied)
+        #expect(ConcertsSection.notice(rig.location)?.text == L10n.locationDenied.text)
+    }
+}
