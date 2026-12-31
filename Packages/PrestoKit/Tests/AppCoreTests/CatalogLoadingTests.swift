@@ -166,6 +166,15 @@ private func catalogServer(account: Bool = true, fails: @escaping @Sendable (URL
         #expect(server.received.count == 1)
     }
 
+    /// ⌘R con las sugerencias a la vista: si salieran de memoria, no haría nada.
+    @Test func askingAgainGoesToTheNetwork() async throws {
+        let server = server()
+        let source = try source(server)
+        _ = try await source.suggestions(for: "ros")
+        #expect(try await source.suggestions(for: "ros", isRepeat: true).count == 8)
+        #expect(server.received.count == 2)
+    }
+
     @Test func failuresAreReported() async throws {
         let source = try source(StubServer { _, _ in .offline })
         await #expect(throws: MusicAPIError.self) { try await source.suggestions(for: "ros") }
