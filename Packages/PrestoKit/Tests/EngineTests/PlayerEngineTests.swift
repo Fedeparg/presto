@@ -648,6 +648,8 @@ struct PlayerEngineTests {
         await settle()
         #expect(backend.text == "[A]XBC")
         engine.seek(to: 200)
+        // Antes de mover nada: saltar puede tardar más de lo que le queda a la canción.
+        #expect(backend.text == "[A]BC")
         await clock.advance(milliseconds: 100)
         #expect(backend.text == "[A]BC")
         backend.reachEnd()
@@ -680,6 +682,19 @@ struct PlayerEngineTests {
         #expect(engine.lastError == nil)
         #expect(engine.status == .playing)
         #expect(backend.currentTitle?.title == "X")
+    }
+
+    /// Lo mismo con «siguiente»: la canción de antes está en la misma lista, y se volvería a ella.
+    @Test func pausarUnSiguienteQueNoHaSalidoNoLoDeshace() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.skipToNext()
+        engine.pause()
+        await settle()
+        #expect(engine.queue.text == "A|B|C" && engine.status == .paused && engine.position == 0)
+        engine.resume()
+        await settle()
+        #expect(backend.currentTitle?.title == "B" && engine.status == .playing)
     }
 
     /// Lo mismo moviendo la posición en vez de pausar.
