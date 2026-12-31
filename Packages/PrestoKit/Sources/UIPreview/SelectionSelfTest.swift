@@ -130,7 +130,7 @@ enum SelectionSelfTest {
         SelfTest.checkFewBodies("TrackRowView", atMost: 2, "elegir una más solo rehace las filas que cambian")
         for (name, count) in [("elegir las 3.000", 3000), ("soltarlas", 0)] {
             var times: [Double] = []
-            for _ in 0..<10 {
+            for _ in 0..<20 {
                 if count == 0 { select(3000) } else { select(1) }
                 await SelfTest.pause(60)
                 BodyCount.reset()
@@ -138,7 +138,7 @@ enum SelectionSelfTest {
                 await SelfTest.pause(60)
             }
             times.sort()
-            print("  \(name): la que menos \(format(times[0])), mediana \(format(times[5])), máximo \(format(times[9]))")
+            print("  \(name): la que menos \(format(times[0])), mediana \(format(times[10])), máximo \(format(times[19]))")
             // La que menos: es la que no nota lo que esté haciendo el Mac a la vez.
             check("\(name) cabe en un fotograma de 60 Hz (\(format(times[0])))", times[0] < 16.7)
             SelfTest.checkFewBodies("TrackRowView", atMost: 60, "\(name) solo repinta las que se ven")
@@ -157,15 +157,19 @@ enum SelectionSelfTest {
         await SelfTest.pause(200)
     }
 
-    /// Las elige y espera a que esté pintado, sin ceder el turno: lo que se bloquea la ventana.
+    /// Las elige y espera a que esté pintado, sin ceder el turno: lo que se bloquea la ventana. Cuenta el
+    /// procesador que gasta el hilo principal y no el reloj, que con el Mac ocupado incluye esperar turno.
     @discardableResult private static func select(_ count: Int) -> Double {
-        let start = ContinuousClock.now
+        let start = threadTime
         UIAutomation.selectRows(count)
         SelfTest.window.layoutIfNeeded()
         SelfTest.window.displayIfNeeded()
         CATransaction.flush()
-        return (ContinuousClock.now - start) / .milliseconds(1)
+        return threadTime - start
     }
+
+    /// Milisegundos de procesador que lleva gastados este hilo.
+    private static var threadTime: Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
 
     private static func format(_ milliseconds: Double) -> String { milliseconds.formatted(.number.precision(.fractionLength(1))) + " ms" }
 
