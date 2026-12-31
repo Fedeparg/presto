@@ -46,7 +46,8 @@ struct TrackSpeechFormat: FormatStyle {
 }
 
 /// La fila es un solo elemento, con las órdenes que con el ratón salen al pasar por encima, con el
-/// doble clic o en el menú.
+/// doble clic o en el menú. Con VoiceOver encendido, todas las del menú; si no, las que se saben sin preguntar
+/// nada (Control por voz también las usa).
 ///
 /// Es un modificador aparte porque lee el reproductor y las favoritas: así un cambio de canción no
 /// repinta la fila. Si está elegida lo dice `isRowSelected`, y solo lo miran las dos piezas que dependen de
@@ -59,6 +60,8 @@ struct TrackAccessibility: ViewModifier {
     var toggleSelection: (() -> Void)?
 
     @Environment(RootModel.self) private var root
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.offersEveryMenuAction) private var offersAll
 
     func body(content: Content) -> some View {
         let source = root.source
@@ -72,23 +75,27 @@ struct TrackAccessibility: ViewModifier {
             .modifier(SelectedTrait())
             .accessibilityAction { if track.isPlayable { root.play(track, in: route) } }
             .accessibilityActions {
-                if source.canEditLibrary, source.favorites != nil, !track.isVideo {
-                    Button((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text) {
-                        source.editLibrary(.setFavorite(!isFavorite), on: .track(track, route: route))
+                if usesVoiceOver || offersAll {
+                    MenuActions(target: .track(track, route: route), root: root, skipsPlay: true)
+                } else {
+                    if source.canEditLibrary, source.favorites != nil, !track.isVideo {
+                        Button((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text) {
+                            source.editLibrary(.setFavorite(!isFavorite), on: .track(track, route: route))
+                        }
                     }
-                }
-                if LibraryTarget.track(track, route: route).isQueueable {
-                    Button(L10n.playNext.text) { source.playNext(track, in: route) }
-                    Button(L10n.playLast.text) { source.playLast(track, in: route) }
-                }
-                // Sin preguntar aquí adónde llevan, que sería una consulta por cada fila que aparece.
-                if track.album != nil, !route.isAlbum { Button(L10n.goToAlbum.text) { go { if case .goToAlbum = $0 { true } else { false } } } }
-                if route.isArtist {
-                    // Es la suya.
-                } else if track.artists.count > 1 {
-                    ForEach(track.artists, id: \.self) { artist in Button(L10n.goToArtist.text(artist.name)) { root.open(artist.route) } }
-                } else if !track.artist.isEmpty {
-                    Button(L10n.goToArtist.text(track.artist)) { go { if case .goToArtist = $0 { true } else { false } } }
+                    if LibraryTarget.track(track, route: route).isQueueable {
+                        Button(L10n.playNext.text) { source.playNext(track, in: route) }
+                        Button(L10n.playLast.text) { source.playLast(track, in: route) }
+                    }
+                    // Sin preguntar aquí adónde llevan, que sería una consulta por cada fila que aparece.
+                    if track.album != nil, !route.isAlbum { Button(L10n.goToAlbum.text) { go { if case .goToAlbum = $0 { true } else { false } } } }
+                    if route.isArtist {
+                        // Es la suya.
+                    } else if track.artists.count > 1 {
+                        ForEach(track.artists, id: \.self) { artist in Button(L10n.goToArtist.text(artist.name)) { root.open(artist.route) } }
+                    } else if !track.artist.isEmpty {
+                        Button(L10n.goToArtist.text(track.artist)) { go { if case .goToArtist = $0 { true } else { false } } }
+                    }
                 }
                 if let toggleSelection { ToggleSelectionAction(action: toggleSelection) }
             }

@@ -17,6 +17,10 @@ enum LibraryPrompt: Hashable {
 final class LibraryEditingModel {
     var prompt: LibraryPrompt?
     var draft = ""
+    /// Lo que se va a añadir a una playlist, mientras se elige cuál.
+    var choice: PlaylistChoice?
+    /// Lo que hay que preguntar en cuanto se vaya la hoja de elegirla.
+    @ObservationIgnored var pending: LibraryPrompt?
     private(set) var notice: LibraryNotice?
     /// Cómo se le dice a VoiceOver. Las pruebas que no lo miran lo callan.
     @ObservationIgnored var say: (String) -> Void = { Announcer.post($0) }
@@ -26,6 +30,11 @@ final class LibraryEditingModel {
     @ObservationIgnored private var asked: LibraryPrompt?
     @ObservationIgnored private var dismissal: Task<Void, Never>?
     private static let noticeDuration = Duration.seconds(6)
+
+    func askPending() {
+        if let pending { ask(pending) }
+        pending = nil
+    }
 
     func ask(_ prompt: LibraryPrompt) {
         draft = if case .rename(_, let current) = prompt { current } else { "" }
@@ -38,6 +47,8 @@ final class LibraryEditingModel {
     func reset() {
         prompt = nil
         asked = nil
+        choice = nil
+        pending = nil
         draft = ""
         dismissNotice()
     }
@@ -129,21 +140,27 @@ struct LibraryCardMenu: ViewModifier {
     }
 }
 
-/// Las órdenes del menú como acciones de VoiceOver, para quien no sabe que hay un menú. Solo las que se
-/// saben sin preguntar nada: leer la biblioteca por cada tarjeta que aparece sería trabajo tirado. Las
-/// demás están en el menú, que VoiceOver también abre.
+/// Las órdenes del menú como acciones de VoiceOver, para quien no sabe que hay un menú. Con él apagado, solo
+/// las que se saben sin preguntar nada: leer la biblioteca por cada tarjeta que aparece sería trabajo tirado.
 struct MenuAccessibility: ViewModifier {
     /// `nil`: nada.
     let target: LibraryTarget?
     let root: RootModel
 
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.offersEveryMenuAction) private var offersAll
+
     func body(content: Content) -> some View {
-        let isFavorite = favorite
+        let offersAll = usesVoiceOver || offersAll, isFavorite = offersAll ? nil : favorite
         content.accessibilityActions {
-            if let isFavorite { button(.favorite(!isFavorite)) }
-            if target?.isQueueable == true {
-                button(.playNext)
-                button(.addToQueue)
+            if offersAll, let target {
+                MenuActions(target: target, root: root)
+            } else {
+                if let isFavorite { button(.favorite(!isFavorite)) }
+                if target?.isQueueable == true {
+                    button(.playNext)
+                    button(.addToQueue)
+                }
             }
         }
     }
@@ -229,6 +246,7 @@ struct LibraryDialogs: ViewModifier {
             .task { await editing.follow(root.source.libraryNotices()) }
             // El panel de «Obtener información»: ver `Info/InfoMenu.swift`.
             .modifier(InfoSheet(root: root))
+            .modifier(PlaylistChooser(root: root))
     }
 
     private func isRename(_ prompt: LibraryPrompt) -> Bool {
