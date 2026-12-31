@@ -1,4 +1,3 @@
-import AppKit
 import Metrics
 import Observation
 import SwiftUI
@@ -37,6 +36,8 @@ final class RootModel {
     var windowWidth: CGFloat = 0 {
         didSet { if windowWidth != oldValue { makeRoomForPanel() } }
     }
+    /// «Reducir movimiento» del sistema. Lo dice la ventana.
+    @ObservationIgnored var reducesMotion = false
     private(set) var sidebarVisibility = NavigationSplitViewVisibility.automatic
     @ObservationIgnored private var panelRoom = PanelRoom()
     @ObservationIgnored private var lyricsPaint: Metrics.Interval?
@@ -206,8 +207,7 @@ final class RootModel {
     private func makeRoomForPanel(isPanelGone: Bool = false) {
         let panel = isPanelVisible ? panelWidth(textScale: TextSize.scale(TextSize.percent())) : nil
         guard windowWidth > 0, let isShown = panelRoom.showsSidebar(isShown: isSidebarShown, window: windowWidth, sidebar: sidebarWidth, panel: panel, isPanelGone: isPanelGone) else { return }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        withAnimation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion)) { sidebarVisibility = isShown ? .automatic : .detailOnly }
+        withAnimation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reducesMotion)) { sidebarVisibility = isShown ? .automatic : .detailOnly }
     }
 
     /// La columna del panel ha acabado de irse.

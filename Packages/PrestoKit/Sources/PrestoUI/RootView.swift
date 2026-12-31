@@ -8,6 +8,7 @@ public struct RootView: View {
     @State private var root: RootModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.sidebarRowSize) private var rowSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(TextSize.key) private var textSize = TextSize.standard
     private let player: PlayerBarModel?
 
@@ -53,6 +54,7 @@ public struct RootView: View {
         // de ella un momento.
         .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [root] in root.windowWidth = $0 }
+        .onChange(of: reduceMotion, initial: true) { root.reducesMotion = reduceMotion }
         // En la ventana y no en la columna de contenido: así su sitio sale de lo que se ha pedido, y no del
         // ancho que el sistema le da a la columna en cada paso de la animación.
         .overlay {

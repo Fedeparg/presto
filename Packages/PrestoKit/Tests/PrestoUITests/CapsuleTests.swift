@@ -100,6 +100,37 @@ struct PanelRoomTests {
 }
 
 extension MountedTests {
+    /// «Reducir movimiento» no se puede poner en una vista de prueba: se le dice al modelo, como hace la ventana.
+    @MainActor struct SidebarFoldMotionTests {
+        private final class Log { var animated: [Bool] = [] }
+
+        private struct Probe: View {
+            let root: RootModel
+            let log: Log
+
+            var body: some View {
+                Text(verbatim: "\(root.isSidebarShown)").transaction(value: root.isSidebarShown) { log.animated.append($0.animation != nil) }
+            }
+        }
+
+        @Test("Con «Reducir movimiento» la barra lateral se pliega sin animar", arguments: [false, true])
+        func folds(reducesMotion: Bool) async {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, duration: 200))
+            let root = RootModel(source: RecordingSource(), initialRoute: .home, player: player, isDebugPanelVisible: false, defaults: .temporary())
+            (root.sidebarWidth, root.windowWidth, root.reducesMotion) = (237, 800, reducesMotion)
+            let log = Log(), mounted = Mounted(Probe(root: root, log: log))
+            defer { mounted.close() }
+            await mounted.settle()
+            log.animated = []
+            root.toggleQueue()
+            #expect(!root.isSidebarShown)
+            #expect(await mounted.until { !log.animated.isEmpty })
+            #expect(log.animated.allSatisfy { $0 == !reducesMotion }, "\(log.animated)")
+        }
+    }
+}
+
+extension MountedTests {
     /// La cápsula se centra en la página y no pasa por encima del panel.
     @MainActor struct CapsulePlaceTests {
         private func mount(width: CGFloat, height: CGFloat) async throws -> (Mounted, RootModel) {
