@@ -395,22 +395,30 @@ struct PlaybackSlider: View {
                 seek(scrub.editingChanged($0, in: player.nowPlaying?.id))
             }
             .playbackPositionAccessibility(clock: clock, at: max(context.date, clock.date), dragged: dragged, step: player.step)
-            // Transparente del todo no recibiría el ratón ni existiría para VoiceOver.
-            .opacity(isInUse ? 1 : 0.02)
-            // Aunque vaya detrás, se quedaría con los clics.
-            .background { ThinProgressLine(progress: progress).opacity(isInUse ? 0 : 1).allowsHitTesting(false) }
+            .thinLineWhenIdle(progress: progress, isInUse: isInUse)
         }
         .focused($isFocused)
         .labelsHidden()
         .controlSize(.mini)
         .tint(.primary)
-        .sliderThumbVisibility(isInUse ? .visible : .hidden)
         .allowsHitTesting(canSeek)
-        .animation(PlayerMotion.control, value: isInUse)
     }
 
     private func seek(_ target: Double?) {
         if let target { player.seek(to: target) }
+    }
+}
+
+extension View {
+    /// Un deslizador del sistema que mientras no se usa se ve como una línea fina, con el tirador escondido. Sigue
+    /// siendo él quien recibe los clics y lo que lee VoiceOver.
+    func thinLineWhenIdle(progress: Double, isInUse: Bool) -> some View {
+        sliderThumbVisibility(isInUse ? .visible : .hidden)
+            // Transparente del todo no recibiría el ratón ni existiría para VoiceOver.
+            .opacity(isInUse ? 1 : 0.02)
+            // Aunque vaya detrás, la línea se quedaría con los clics.
+            .background { ThinProgressLine(progress: progress).opacity(isInUse ? 0 : 1).allowsHitTesting(false) }
+            .animation(PlayerMotion.control, value: isInUse)
     }
 }
 

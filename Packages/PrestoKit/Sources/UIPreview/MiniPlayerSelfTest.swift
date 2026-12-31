@@ -125,7 +125,7 @@ enum MiniPlayerSelfTest {
         let buttons = elements().filter { [kAXButtonRole, kAXMenuButtonRole, kAXPopUpButtonRole].contains($0.role) }
             // Los de cerrar y minimizar son del sistema, que los nombra por su cuenta.
             .filter { !($0.label.isEmpty && $0.frame.maxX < 80 && $0.frame.maxY < 40) }
-        check("todos los botones tienen etiqueta (\(buttons.count))", buttons.count == 7 && buttons.allSatisfy { !$0.label.isEmpty })
+        check("todos los botones tienen etiqueta (\(buttons.count))", buttons.count == 9 && buttons.allSatisfy { !$0.label.isEmpty })
         check("y miden al menos 20 puntos", buttons.allSatisfy { $0.frame.width >= 20 && $0.frame.height >= 20 })
 
         let entry = now?.id

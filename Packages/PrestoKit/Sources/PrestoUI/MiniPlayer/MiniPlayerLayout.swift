@@ -15,7 +15,7 @@ enum MiniPlayerPanel: String, CaseIterable, Sendable {
 }
 
 enum MiniPlayerControl: Hashable, CaseIterable {
-    case volume, lyrics, queue, more, progress, previous, playPause, next
+    case volume, lyrics, queue, more, progress, shuffle, previous, playPause, next, repeatMode
 }
 
 /// Lo que se guarda entre sesiones.
@@ -51,6 +51,7 @@ struct MiniPlayerContents: Equatable {
         if layout == .artwork {
             controls.formUnion([.lyrics, .queue])
             if hasVolume { controls.insert(.volume) }
+            if !isLive { controls.formUnion([.shuffle, .repeatMode]) }
         }
         return controls
     }
@@ -58,7 +59,9 @@ struct MiniPlayerContents: Equatable {
     /// Los que van dentro del menú Más, que siempre lleva además los ajustes de la ventana.
     var menuControls: Set<MiniPlayerControl> {
         guard layout == .compact else { return [] }
-        return hasVolume ? [.volume, .lyrics, .queue] : [.lyrics, .queue]
+        var controls: Set<MiniPlayerControl> = [.lyrics, .queue, .shuffle, .repeatMode]
+        if hasVolume { controls.insert(.volume) }
+        return controls
     }
 }
 
