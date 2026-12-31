@@ -283,7 +283,7 @@ public final class LivePageSource: PageSource {
             switch card.route {
             case .artist(let id, let isLibrary):
                 let catalogID = isLibrary ? ((try? store.artist(id: id)) ?? nil)?.catalogID : id
-                return MusicLinks(station: catalogID.map { .artist($0) })
+                return MusicLinks(address: address("artist", catalogID), station: catalogID.map { .artist($0) })
             case .album(let id, false):
                 return MusicLinks(artists: found[id]?.artists ?? [], address: address("album", id), canFindMore: found[id] == nil)
             case .album(let id, true):

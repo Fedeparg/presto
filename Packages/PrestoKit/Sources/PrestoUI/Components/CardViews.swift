@@ -7,11 +7,16 @@ struct MediaCardView: View {
     let card: MediaCard
     let side: CGFloat
 
-    private static let textHeight: CGFloat = 32
-    @TextScaled private var textHeight = Self.textHeight
+    @Environment(\.textScale) private var textScale
+
+    private static let lineHeight: CGFloat = 16
     private static let textGap: CGFloat = 8
 
-    static func height(side: CGFloat) -> CGFloat { side + textGap + textHeight }
+    /// Líneas que caben a cada texto. Ampliado se parte antes de cortarse, y el hueco de debajo de la
+    /// carátula crece con él.
+    static func lines(textScale: CGFloat) -> Int { textScale > 1 ? 2 : 1 }
+    private static func textHeight(textScale: CGFloat) -> CGFloat { (2 * lineHeight * CGFloat(lines(textScale: textScale)) * textScale).rounded() }
+    static func height(side: CGFloat, textScale: CGFloat) -> CGFloat { side + textGap + textHeight(textScale: textScale) }
 
     var body: some View {
         let _ = BodyCount.add("MediaCardView")
@@ -24,21 +29,23 @@ struct MediaCardView: View {
                         Text(verbatim: card.title).foregroundStyle(.primary)
                         if card.isExplicit { ExplicitBadge() }
                     }
+                    // Si no cabe todo, lo que se acorta es el subtítulo.
+                    .layoutPriority(1)
                     if let subtitle = card.subtitle {
                         Text(verbatim: subtitle).foregroundStyle(.secondary)
                     }
                 }
                 .prestoFont(.callout)
-                // Una línea también ampliado: el hueco de debajo de la carátula es fijo.
-                .lineLimit(1)
+                .lineLimit(Self.lines(textScale: textScale))
+                .multilineTextAlignment(card.shape == .circle ? .center : .leading)
                 .frame(width: side, alignment: card.shape == .circle ? .top : .topLeading)
-                // Si el sistema agranda el texto, la tarjeta crece en vez de cortarlo.
-                .frame(minHeight: textHeight, alignment: .top)
+                .frame(minHeight: Self.textHeight(textScale: textScale), alignment: .top)
             }
             .contentShape(Rectangle())
         }
         .modifier(CardPlayButton(card: card, artworkSize: artworkSize))
         .modifier(LibraryCardMenu(card: card))
+        .modifier(CardHelp(card: card))
     }
 
     @ViewBuilder private func artwork(size: CGSize) -> some View {
@@ -52,42 +59,81 @@ struct MediaCardView: View {
     }
 }
 
+/// El título y el subtítulo enteros al parar el ratón encima: en la tarjeta pueden ir cortados.
+struct CardHelp: ViewModifier {
+    let card: MediaCard
+
+    static func text(_ card: MediaCard) -> String { [card.title, card.subtitle].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — ") }
+
+    func body(content: Content) -> some View {
+        content
+            .help(Self.text(card))
+            // `help` es también la pista de VoiceOver, que ya ha leído las dos cosas: la pista es para decir que
+            // pulsarla no abre nada, sino que suena.
+            .accessibilityHint(card.playsOnClick ? L10n.play.text : "")
+    }
+}
+
 /// Tarjeta grande vertical, como «Recomendaciones» en Inicio. El texto va debajo de la carátula, en lo que le
 /// deja `PageLayout.largeCardHeight`; solo las imágenes verticales, hechas para eso, lo llevan encima.
 struct LargeCardView: View {
     let card: MediaCard
     let size: CGSize
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
     private static let margin: CGFloat = 16
+    /// Dónde empieza la carátula a fundirse con el color de debajo, en partes de su lado: abajo del todo, para
+    /// no comerse los rótulos que muchas llevan ahí.
+    private static let fadeStart: CGFloat = 0.82
+    /// Lo que se ve del blanco en el antetítulo y el subtítulo. Con menos, el velo de una imagen blanca no basta.
+    static let secondaryOpacity = 0.85
 
     var body: some View {
         let _ = BodyCount.add("LargeCardView")
         CardLink(card: card) {
-            ZStack(alignment: .bottomLeading) {
-                artwork
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Text(verbatim: card.title).prestoFont(.headline).lineLimit(2)
-                        if card.isExplicit { ExplicitBadge() }
-                    }
-                    // Lo que se acorta si no cabe todo es el subtítulo.
-                    .layoutPriority(1)
-                    if let subtitle = card.subtitle {
-                        Text(verbatim: subtitle).prestoFont(.subheadline).lineLimit(3).opacity(0.85)
-                    }
-                }
-                .foregroundStyle(usesDarkText ? .black : .white)
-                .frame(maxHeight: max(0, size.height - size.width - Self.margin), alignment: .bottom)
-                .padding([.horizontal, .bottom], Self.margin)
-            }
-            .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
-            .contentShape(Rectangle())
+            artwork
+                .frame(width: size.width, height: size.height)
+                .overlay(alignment: .bottomLeading) { text }
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                .contentShape(Rectangle())
         }
         // Arriba: abajo está el texto.
         .modifier(CardPlayButton(card: card, artworkSize: CGSize(width: size.width, height: CardPlayButton.side + 2 * CardPlayButton.margin)))
         .modifier(LibraryCardMenu(card: card))
+        .modifier(CardHelp(card: card))
+    }
+
+    private var text: some View {
+        // Con «Aumentar contraste», nada de letra translúcida.
+        let isFaded = contrast != .increased
+        return VStack(alignment: .leading, spacing: 2) {
+            if let badge = card.badge, !badge.isEmpty {
+                Text(verbatim: badge).prestoFont(.subheadline).prestoLineLimit(1).opacity(isFaded ? Self.secondaryOpacity : 1).layoutPriority(1)
+            }
+            HStack(spacing: 5) {
+                Text(verbatim: card.title).prestoFont(.headline).prestoLineLimit(2)
+                if card.isExplicit { ExplicitBadge() }
+            }
+            // Lo que se acorta si no cabe todo es el subtítulo.
+            .layoutPriority(1)
+            if let subtitle = card.subtitle {
+                Text(verbatim: subtitle).prestoFont(.subheadline).prestoLineLimit(size.width < PageLayout.minimumLargeSide ? 2 : 3).opacity(isFaded ? Self.secondaryOpacity : 1)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .foregroundStyle(usesDarkText ? .black : .white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding([.horizontal, .bottom], Self.margin)
+        // Antes del marco, que ocupa siempre lo mismo: el velo mide lo que mida el texto.
+        .background { if isPortrait { CardTextScrim() } }
+        .frame(maxHeight: max(0, size.height - size.width), alignment: .bottom)
+    }
+
+    /// El color que da Apple, oscurecido lo justo para que se lea todo el texto blanco, también el translúcido.
+    static func backdrop(_ color: HexColor, _ contrast: ColorSchemeContrast) -> HexColor {
+        contrast == .increased ? color.darkened(contrast: 7) : color.darkened(contrast: 5.5).darkened(contrast: 4.5, opacity: secondaryOpacity)
     }
 
     private var background: HexColor? { HexColor(card.artwork?.backgroundHex) }
@@ -102,27 +148,149 @@ struct LargeCardView: View {
     private var usesDarkText: Bool { !isPortrait && background?.isLight == true }
 
     @ViewBuilder private var artwork: some View {
+        let color = background.map { usesDarkText ? $0.color : Self.backdrop($0, contrast).color } ?? Color(white: 0.25)
         if isPortrait {
             ArtworkView(card.artwork, size: size, cornerRadius: 0, hasBorder: false)
                 .animatedArtwork(card.motion.map { MotionSource(kind: $0.kind, id: $0.id, isTall: true) }, size: size)
-            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
         } else if card.artwork?.urlTemplate.isEmpty != false {
-            (background?.color ?? Color(white: 0.25)).overlay {
+            color.overlay {
                 Image(systemName: "music.note").font(.system(size: 80, weight: .light)).foregroundStyle(usesDarkText ? .black.opacity(0.25) : .white.opacity(0.25))
             }
         } else {
-            let color = background?.color ?? Color(white: 0.25)
+            let edge = size.width / size.height
             ZStack(alignment: .top) {
                 color
                 ArtworkView(card.artwork, side: size.width, cornerRadius: 0, hasBorder: false)
                     .animatedArtwork(card.motion, size: CGSize(width: size.width, height: size.width))
-                // Se funde con el color en el último tercio de la carátula, que es cuadrada.
                 LinearGradient(
-                    stops: [.init(color: color.opacity(0), location: 0.6 * size.width / size.height), .init(color: color, location: size.width / size.height)],
+                    stops: [.init(color: color.opacity(0), location: Self.fadeStart * edge), .init(color: color, location: edge)],
                     startPoint: .top, endPoint: .bottom
                 )
             }
         }
+    }
+}
+
+/// Oscurece la imagen detrás del texto de una tarjeta, y mide lo que mida el texto: con la letra ampliada o con
+/// dos líneas de título tapa más. Es más oscuro que el de una cabecera (`HeroTextScrim`) porque la letra es pequeña.
+struct CardTextScrim: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private static let fade: CGFloat = 44
+
+    /// Negro que hace falta para que un texto pequeño y blanco se lea sobre una imagen **blanca**: 4,5:1, el
+    /// mínimo para letra pequeña, también en la que va al 85 %; y más de 7:1 con «Aumentar contraste».
+    nonisolated static func opacity(_ contrast: ColorSchemeContrast) -> Double { contrast == .increased ? 0.72 : 0.6 }
+
+    var body: some View {
+        let color = Color.black.opacity(Self.opacity(contrast))
+        VStack(spacing: 0) {
+            LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+            color
+        }
+        .padding(.top, -Self.fade)
+    }
+}
+
+extension HexColor {
+    /// Luminancia relativa de las WCAG.
+    var luminance: Double {
+        func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+
+    /// Contraste con este color de un texto encima. `opacity`: lo que se ve de él; lo demás es el fondo.
+    func contrast(white: Bool = true, opacity: Double = 1) -> Double {
+        func mixed(_ value: Double) -> Double { value + ((white ? 1 : 0) - value) * opacity }
+        let text = HexColor(red: mixed(red), green: mixed(green), blue: mixed(blue)).luminance
+        return (max(text, luminance) + 0.05) / (min(text, luminance) + 0.05)
+    }
+
+    private func scaled(_ amount: Double) -> HexColor { HexColor(red: red * amount, green: green * amount, blue: blue * amount) }
+
+    /// El mismo color, con el negro justo para que un texto blanco de esa opacidad llegue a ese contraste.
+    func darkened(contrast: Double, opacity: Double = 1) -> HexColor {
+        var amount = 1.0
+        while amount > 0, scaled(amount).contrast(opacity: opacity) < contrast { amount -= 0.04 }
+        return scaled(max(0, amount))
+    }
+}
+
+/// Categoría de Buscar: una ficha apaisada con su imagen y el nombre dentro.
+struct TileCardView: View {
+    let card: MediaCard
+    let size: CGSize
+
+    static func height(width: CGFloat) -> CGFloat { (width * 9 / 16).rounded() }
+    private static let margin: CGFloat = 12
+
+    var body: some View {
+        let _ = BodyCount.add("TileCardView")
+        CardLink(card: card) {
+            image
+                .frame(width: size.width, height: size.height)
+                .overlay(alignment: .bottomLeading) {
+                    Text(verbatim: card.title)
+                        .prestoFont(.headline)
+                        .prestoLineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding([.horizontal, .bottom], Self.margin)
+                        .background { if hasImage { CardTextScrim() } }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                .contentShape(Rectangle())
+        }
+        .modifier(LibraryCardMenu(card: card))
+        .modifier(CardHelp(card: card))
+    }
+
+    private var hasImage: Bool { card.artwork?.urlTemplate.isEmpty == false }
+
+    @ViewBuilder private var image: some View {
+        if hasImage {
+            ArtworkView(card.artwork, size: size, cornerRadius: 0, hasBorder: false)
+        } else {
+            // Un enlace sin imagen: su color, o uno neutro.
+            HexColor(card.artwork?.backgroundHex)?.darkened(contrast: 4.5).color ?? Color(white: 0.35)
+        }
+    }
+}
+
+/// Lo que más se parece a lo buscado: una ficha baja, con la imagen a la izquierda y, al lado, qué es y de quién.
+struct CompactCardView: View {
+    let card: MediaCard
+    let size: CGSize
+
+    static let height: CGFloat = 64
+    private static let artworkSide: CGFloat = 48
+    private static let inset: CGFloat = 8
+
+    var body: some View {
+        let _ = BodyCount.add("CompactCardView")
+        CardLink(card: card) {
+            HStack(spacing: 10) {
+                ArtworkView(card.artwork, side: Self.artworkSide, cornerRadius: 5, isCircle: card.shape == .circle, placeholder: card.shape.placeholder)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(verbatim: card.title).prestoFont(.body.weight(.medium))
+                        if card.isExplicit { ExplicitBadge() }
+                    }
+                    if let subtitle = card.subtitle { Text(verbatim: subtitle).prestoFont(.callout).foregroundStyle(.secondary) }
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, Self.inset)
+            .frame(width: size.width, height: size.height)
+            .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .modifier(CardPlayButton(card: card, center: CGPoint(x: Self.inset + Self.artworkSide / 2, y: size.height / 2)))
+        .modifier(LibraryCardMenu(card: card))
+        .modifier(CardHelp(card: card))
     }
 }
 
@@ -167,11 +335,18 @@ private struct CardButtonStyle: ButtonStyle {
 /// enlace de la tarjeta para que pulsarlo no la abra.
 struct CardPlayButton: ViewModifier {
     let card: MediaCard
-    /// Zona de la tarjeta, desde arriba, en cuya esquina inferior izquierda va el botón.
-    let artworkSize: CGSize
+    /// Dónde va el centro del botón, desde la esquina de arriba a la izquierda de la tarjeta.
+    let center: CGPoint
 
     static let side: CGFloat = 32
     static let margin: CGFloat = 10
+
+    init(card: MediaCard, center: CGPoint) { (self.card, self.center) = (card, center) }
+
+    /// - Parameter artworkSize: zona de la tarjeta, desde arriba, en cuya esquina inferior izquierda va el botón.
+    init(card: MediaCard, artworkSize: CGSize) {
+        self.init(card: card, center: CGPoint(x: Self.margin + Self.side / 2, y: artworkSize.height - Self.margin - Self.side / 2))
+    }
 
     @Environment(RootModel.self) private var root
     @State private var isHovering = false
@@ -192,8 +367,8 @@ struct CardPlayButton: ViewModifier {
                         }
                         .buttonStyle(.plain)
                         .accessibilityHidden(true)
-                        .padding(.leading, Self.margin)
-                        .padding(.top, artworkSize.height - Self.side - Self.margin)
+                        .padding(.leading, center.x - Self.side / 2)
+                        .padding(.top, center.y - Self.side / 2)
                     }
                 }
                 .focused($isFocused)

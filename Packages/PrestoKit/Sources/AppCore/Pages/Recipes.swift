@@ -84,8 +84,9 @@ enum Recipes {
             // Un artista de la biblioteca enseña lo que hay suyo en la biblioteca, que es lo que
             // sale de SQLite en cuanto está sincronizada. Esta receta solo se usa antes de eso.
             // `ArtistRecipe` sabe llevarlo a su página del catálogo; falta decidir desde dónde.
-            return ListRecipe(first: .libraryArtist(id: id), freshness: libraryFreshness) { artists in
-                DisplayMapper.grid(artists.first?.albums?.data.map(Resource.album) ?? [], title: artists.first?.name ?? "")
+            return SingleRecipe(request: .libraryArtist(id: id), freshness: libraryFreshness) {
+                guard let page = $0.data.first.flatMap(DisplayMapper.libraryArtist) else { throw RecipeError.notFound }
+                return page
             }
         case .artist(let id, library: false):
             return ArtistRecipe(id: id, isLibrary: false, freshness: catalogFreshness)

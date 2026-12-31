@@ -201,6 +201,8 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         case "/v1/me/library/artists/r.0": .json(Sample.page([["id": "r.0", "type": "library-artists", "attributes": ["name": "Artista API"], "relationships": ["albums": ["data": [Sample.album("l.api")]]]]]))
         case "/v1/me/library/playlist-folders/p.playlistsroot/children": .json(Sample.page([Sample.playlist("p.api", name: "De la API")]))
         case "/v1/me/library/playlists/p.1": .json(Sample.page([Sample.playlist("p.1", name: "Corta", relationships: ["tracks": ["data": [Sample.song("i.api")]]])]))
+        case "/v1/me/library/artists/r.vacio": .json(Sample.page([]))
+        case "/v1/me/library/artists/r.sinnombre": .json(Sample.page([["id": "r.sinnombre", "type": "library-artists"]]))
         default: .offline
         }
     }
@@ -326,20 +328,72 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
 
     // MARK: Artista
 
-    @Test func libraryArtistShowsTheirLibraryAlbums() async throws {
+    @Test func libraryArtistShowsTheirAlbumsWithTheirSongs() async throws {
         let fixture = try await Fixture().synced()
-        guard case .grid(let title, let cards) = fixture.pages.cachedState(for: .artist(id: "r.3", library: true))?.content else { Issue.record("Falta el artista"); return }
-        #expect(title == "Artista 3")
-        #expect(Set(cards.map(\.id)) == ["l.a3", "l.a33", "l.a63", "l.a93"])
-        #expect(cards.allSatisfy { $0.route == .album(id: $0.id, library: true) })
+        guard case .libraryArtist(let artist) = fixture.pages.cachedState(for: .artist(id: "r.3", library: true))?.content else { Issue.record("Falta el artista"); return }
+        #expect(artist.card.title == "Artista 3" && artist.card.shape == .circle)
+        #expect(artist.card.route == .artist(id: "93", library: false), "el del catálogo: a él llevan el menú y la estrella")
+        #expect(Set(artist.albums.map(\.card.id)) == ["l.a3", "l.a33", "l.a63", "l.a93"])
+        #expect(artist.albums.allSatisfy { $0.card.route == .album(id: $0.card.id, library: true) && $0.caption != nil && !$0.tracks.isEmpty })
+        for album in artist.albums {
+            #expect(try album.tracks.map(\.id) == fixture.store.library.tracks(ofAlbum: album.card.id).map(\.id))
+            #expect(album.tracks.allSatisfy { $0.number != nil && $0.artwork != nil && $0.isPlayable }, "la carátula, para la cola")
+        }
+        #expect(artist.summary == LibraryMapper.summary(artist.albums))
+        #expect(artist.tracks.count == artist.albums.reduce(0) { $0 + $1.tracks.count })
+    }
+
+    /// De un disco suyo salen todas las canciones, también en las que solo toca otro; de un recopilatorio, las suyas.
+    /// Y lo que Apple da sin álbum, al final y junto.
+    @Test func libraryArtistLeavesOutWhatIsNotTheirs() async throws {
+        let store = LocalStore.inMemory()
+        try await store.library.write { transaction in
+            try transaction.save([LibraryArtistRecord(id: "r.1", name: "Maqueta Propia"), LibraryArtistRecord(id: "r.2", name: "Otro")])
+            try transaction.save([
+                LibraryAlbumRecord(id: "l.1", title: "Suyo", artist: "Maqueta Propia", releaseDate: "2020-01-01"),
+                LibraryAlbumRecord(id: "l.2", title: "Recopilación", artist: "Varios", releaseDate: "2010-01-01"),
+            ])
+            try transaction.save([
+                LibrarySongRecord(id: "i.1", title: "Una", artist: "Maqueta Propia", albumID: "l.1", artistIDs: ["r.1"]),
+                LibrarySongRecord(id: "i.2", title: "Interludio", artist: "Otro", albumID: "l.1", artistIDs: ["r.2"]),
+                LibrarySongRecord(id: "i.3", title: "Tres", artist: "Maqueta Propia", albumID: "l.2", artistIDs: ["r.1"]),
+                LibrarySongRecord(id: "i.4", title: "Cuatro", artist: "Otro", albumID: "l.2", artistIDs: ["r.2"]),
+                LibrarySongRecord(id: "i.5", title: "Suelta", artist: "Maqueta Propia", artistIDs: ["r.1"]),
+            ])
+            for kind in LibraryKind.allCases { try transaction.updateSyncState(kind) { $0.isComplete = true } }
+        }
+        let pages = try Fixture(store: store).pages
+        guard case .libraryArtist(let artist) = pages.cachedState(for: .artist(id: "r.1", library: true))?.content else { Issue.record("Falta el artista"); return }
+        #expect(artist.albums.map(\.card.title) == ["Suyo", "Recopilación", Strings.text("artist.otherSongs")])
+        #expect(artist.albums.map { Set($0.tracks.map(\.id)) } == [["i.1", "i.2"], ["i.3"], ["i.5"]])
+        #expect(artist.albums.last?.card.route == nil && artist.albums.last?.card.hasMenu == false, "no es un álbum que se pueda abrir")
+        #expect(artist.summary == [Strings.count("count.albums", 2), Strings.count("count.songs", 4)].joined(separator: ", "), "ni se cuenta como uno")
+    }
+
+    @Test func theArtistSummaryCountsAlbumsAndSongs() {
+        func album(_ songs: Int, isLoose: Bool = false) -> SavedArtist.Album {
+            .init(card: MediaCard(id: "l.\(songs)", title: "", route: isLoose ? nil : .album(id: "l.\(songs)", library: true)), tracks: (0..<songs).map { TrackRow(id: "\($0)", title: "", artist: "") })
+        }
+        #expect(LibraryMapper.summary([album(3), album(4)]) == [Strings.count("count.albums", 2), Strings.count("count.songs", 7)].joined(separator: ", "))
+        #expect(LibraryMapper.summary([album(1)]) == [Strings.count("count.albums", 1), Strings.count("count.songs", 1)].joined(separator: ", "))
+        #expect(LibraryMapper.summary([album(0)]) == Strings.count("count.albums", 1), "sin saber las canciones no se dice «0 canciones»")
+        #expect(LibraryMapper.summary([album(3, isLoose: true)]) == Strings.count("count.songs", 3), "solo canciones sueltas: ningún álbum")
     }
 
     @Test func libraryArtistComesFromTheAPIBeforeTheFirstRead() async throws {
         let fixture = try Fixture(api: Self.api)
         let states = await collect(fixture.pages.states(for: .artist(id: "r.0", library: true))) { $0.content != nil && !$0.isRefreshing }
-        guard case .grid(let title, let cards) = states.last?.content else { Issue.record("Falta el artista"); return }
-        #expect(title == "Artista API")
-        #expect(cards.map(\.id) == ["l.api"])
+        guard case .libraryArtist(let artist) = states.last?.content else { Issue.record("Falta el artista"); return }
+        #expect(artist.card.title == "Artista API")
+        #expect(artist.albums.map(\.card.id) == ["l.api"] && artist.tracks.isEmpty)
+        #expect(artist.summary == Strings.count("count.albums", 1))
+    }
+
+    /// Si Apple contesta sin el artista se dice, en vez de enseñar una página sin nombre con «0 álbumes».
+    @Test(arguments: ["r.vacio", "r.sinnombre"]) func aLibraryArtistMissingFromTheAnswerSaysSo(_ id: String) async throws {
+        let fixture = try Fixture(api: Self.api)
+        let states = await collect(fixture.pages.states(for: .artist(id: id, library: true))) { ($0.content != nil || $0.errorMessage != nil) && !$0.isRefreshing }
+        #expect(states.last?.content == nil && states.last?.errorMessage == Strings.text("error.notFound"))
     }
 
     // MARK: Búsqueda

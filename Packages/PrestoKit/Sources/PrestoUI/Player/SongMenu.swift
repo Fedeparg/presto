@@ -42,7 +42,7 @@ struct SongMenuItems: View {
     /// adonde ya se está. Las demás no son de donde ha salido: en una playlist propia se ofrecería quitarla de
     /// ella, y en otro álbum no se ofrecería ir al suyo. La fila ya lleva su carátula y su álbum.
     static func target(_ row: TrackRow, in root: RootModel) -> LibraryTarget {
-        let page = root.navigation.current.route, links = root.source.links(of: .track(row, route: .home))
+        let page = root.shownRoute, links = root.source.links(of: .track(row, route: .home))
         let isItsPage = links.album == page || links.artists.contains { $0.route == page }
         return .track(row, route: isItsPage ? page : .home)
     }

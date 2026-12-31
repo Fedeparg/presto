@@ -1,38 +1,58 @@
 import SwiftUI
 
-/// Botones bajo el nombre de un artista: reproducir, grande, la estrella y «…», como en Música.
+/// Botones bajo el nombre de un artista: «…», reproducir, grande, y la estrella, como el trío de Música.
 struct ArtistActions: View {
     let header: ArtistHeader
-    /// El de reproducir queda en el centro aunque lleve los otros al lado.
+    /// El de reproducir queda en el centro, con uno a cada lado. Si no, va el primero.
     var isCentered = false
 
-    @TextScaled private var starSide = 36.0
+    static let playSide: CGFloat = 72
+    static let side: CGFloat = 44
+    private static let spacing: CGFloat = 24, tightSpacing: CGFloat = 10
+
+    @Environment(\.textScale) private var textScale
 
     var body: some View {
+        // Con el texto ampliado crecen; si así no caben, se juntan, y si ni así, se quedan a su tamaño.
         ViewThatFits(in: .horizontal) {
-            if isCentered, header.id != nil, !header.playables.isEmpty {
-                HStack(spacing: 16) {
-                    Color.clear.frame(width: starSide * 2 + 16, height: 1)
-                    buttons
-                }
-            }
-            HStack(spacing: 16) { buttons }
+            row(spacing: Self.spacing, scale: textScale)
+            row(spacing: Self.tightSpacing, scale: textScale)
+            row(spacing: Self.tightSpacing, scale: 1)
         }
     }
 
-    @ViewBuilder private var buttons: some View {
-        if !header.playables.isEmpty { ArtistPlayButton(cards: header.playables, name: header.name) }
-        if let id = header.id {
-            ArtistFavoriteStar(id: id, name: header.name).frame(width: starSide, height: starSide)
-            ArtistMoreButton(card: MediaCard(id: id, title: header.name, artwork: header.artwork, shape: .circle, route: .artist(id: id, library: false)), side: starSide)
+    @ViewBuilder private func row(spacing: CGFloat, scale: CGFloat) -> some View {
+        let side = Self.side * scale, hasPlay = !header.playables.isEmpty
+        HStack(spacing: spacing) {
+            if isCentered, hasPlay {
+                // Cada lado ocupa lo mismo aunque no haya nada que poner: el de reproducir no se mueve del centro.
+                ZStack { more(side) }.frame(width: side, height: side)
+                play(scale)
+                ZStack { star(side) }.frame(width: side, height: side)
+            } else {
+                if hasPlay { play(scale) }
+                star(side)
+                more(side)
+            }
         }
     }
+
+    private func play(_ scale: CGFloat) -> some View { ArtistPlayButton(cards: header.playables, name: header.name, scale: scale) }
+    @ViewBuilder private func star(_ side: CGFloat) -> some View { if let id = header.id { ArtistFavoriteStar(id: id, name: header.name, side: side) } }
+    @ViewBuilder private func more(_ side: CGFloat) -> some View { if let card = header.card { ArtistMoreButton(card: card, side: side) } }
 }
 
-/// «…»: lo mismo que el clic derecho en su tarjeta.
-private struct ArtistMoreButton: View {
+extension ArtistHeader {
+    /// El artista como en una tarjeta suya: lo mismo que se le puede hacer a ella se le puede hacer aquí.
+    var card: MediaCard? { id.map { MediaCard(id: $0, title: name, artwork: artwork, shape: .circle, route: .artist(id: $0, library: false)) } }
+}
+
+/// «…»: el menú de la tarjeta, con un clic normal.
+struct ArtistMoreButton: View {
     let card: MediaCard
     let side: CGFloat
+    /// Sobre una foto. Si no, el fondo de los botones de un álbum.
+    var isFloating = true
 
     @Environment(RootModel.self) private var root
 
@@ -40,7 +60,7 @@ private struct ArtistMoreButton: View {
         Menu { LibraryMenuItems(target: .card(card), root: root) } label: {
             Label(L10n.more.text, systemImage: "ellipsis")
                 .labelStyle(.iconOnly)
-                .prestoFont(.title3.weight(.semibold))
+                .prestoFont((isFloating ? Font.title3 : .body).weight(.semibold))
                 .frame(width: side, height: side)
                 .contentShape(.circle)
         }
@@ -48,15 +68,20 @@ private struct ArtistMoreButton: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .floatingGlass(.circle, isInteractive: true)
+        .modifier(ArtistButtonBackground(isFloating: isFloating, isInteractive: true))
         .help(L10n.more.text)
         .accessibilityLabel(L10n.more.text)
     }
 }
 
-private struct ArtistFavoriteStar: View {
+/// La estrella del artista. Es una vista aparte para que un cambio no repinte la cabecera.
+struct ArtistFavoriteStar: View {
     let id: String
+    /// El identificador es el de la biblioteca, porque no se sabe cuál es en el catálogo.
+    var isLibrary = false
     let name: String
+    let side: CGFloat
+    var isFloating = true
 
     @Environment(RootModel.self) private var root
 
@@ -68,15 +93,26 @@ private struct ArtistFavoriteStar: View {
             // Con la edición apagada solo se enseña si lo es.
             if source.favorites != nil, canEdit || isFavorite {
                 FavoriteStar(isFavorite: isFavorite, canEdit: canEdit) {
-                    source.editLibrary(.setFavorite($0), on: .card(MediaCard(id: id, title: name, shape: .circle, route: .artist(id: id, library: false))))
+                    source.editLibrary(.setFavorite($0), on: .card(MediaCard(id: id, title: name, shape: .circle, route: .artist(id: id, library: isLibrary))))
                 }
-                .prestoFont(.title3.weight(.semibold))
-                .floatingGlass(.circle, isInteractive: canEdit)
+                .prestoFont((isFloating ? Font.title3 : .body).weight(.semibold))
+                .frame(width: side, height: side)
+                .modifier(ArtistButtonBackground(isFloating: isFloating, isInteractive: canEdit))
                 .transition(.opacity)
             }
         }
         .animation(.snappy, value: isFavorite)
         .onAppear { source.loadFavorite(ofArtist: id) }
+    }
+}
+
+/// Cristal sobre una foto; en una página, el mismo gris que los botones de un álbum.
+struct ArtistButtonBackground: ViewModifier {
+    let isFloating: Bool
+    let isInteractive: Bool
+
+    func body(content: Content) -> some View {
+        if isFloating { content.floatingGlass(.circle, isInteractive: isInteractive) } else { content.background(.quaternary, in: .circle) }
     }
 }
 
@@ -87,11 +123,15 @@ private struct ArtistPlayButton: View {
     let cards: [MediaCard]
     let name: String
 
+    /// Lo que crece con el texto.
+    let scale: CGFloat
+
+    private static let symbol: CGFloat = 32
+
     @Environment(RootModel.self) private var root
-    @TextScaled private var side = 52.0
-    @TextScaled private var symbol = 24.0
 
     var body: some View {
+        let side = ArtistActions.playSide * scale
         // La marca es la misma con la que se señala en una lista la canción que suena. Una emisora
         // puesta desde otro sitio lleva su propio identificador.
         let marks = root.player?.marks
@@ -102,7 +142,7 @@ private struct ArtistPlayButton: View {
         } label: {
             Label((isPlaying ? L10n.pause : .play).text, systemImage: isPlaying ? "pause.fill" : "play.fill")
                 .labelStyle(.iconOnly)
-                .font(.system(size: symbol))
+                .font(.system(size: Self.symbol * scale))
                 .foregroundStyle(.background)
                 .symbolReplaceTransition()
                 .frame(width: side, height: side)

@@ -62,6 +62,7 @@ private final class FakePages: PageSource {
     private(set) var played: [(id: String, route: Route)] = []
     private(set) var playedCards: [String] = []
     private(set) var reloads: [Route] = []
+    let libraryRevision: LibraryRevision? = LibraryRevision()
     /// Las páginas a las que se ha suscrito alguien y las precargadas: lo que saldría a la red.
     private(set) var requested: [Route] = []
 
@@ -613,6 +614,54 @@ private func terms(_ model: SearchModel) -> [String] {
         }
         model.reload()
         #expect(model.songRows.count == 3 && model.resultsPage?.selectedTrack == 2)
+    }
+
+    /// Lo encontrado es una foto de cuando se buscó: se repite si la biblioteca ha cambiado, y solo entonces.
+    @Test(arguments: [false, true]) func theLibraryIsSearchedAgainWhenItChanges(_ showsResults: Bool) {
+        let fixture = Fixture(.library), model = fixture.model
+        model.setText("la")
+        if showsResults { model.submit() }
+        model.move(1); model.move(1)
+        model.refreshLibrary()
+        #expect(fixture.search.librarySearches == ["la"], "nada ha cambiado")
+        fixture.search.library = { term in
+            var content = FakeSearch.content(term, songs: 3)
+            content.songs.swapAt(1, 2)
+            return content
+        }
+        fixture.pages.libraryRevision?.bump()
+        model.refreshLibrary()
+        #expect(fixture.search.librarySearches == ["la", "la"] && model.library.songs.count == 3)
+        #expect((showsResults ? model.resultsPage?.selectedTrack : model.selection) == 2, "la elegida sigue elegida")
+        model.refreshLibrary()
+        #expect(fixture.search.librarySearches.count == 2)
+    }
+
+    @Test func aChangeInTheLibraryDoesNotTouchTheCatalogNorTheLanding() {
+        let catalog = Fixture(), landing = Fixture(.library)
+        catalog.model.setText("la")
+        for fixture in [catalog, landing] {
+            fixture.pages.libraryRevision?.bump()
+            fixture.model.refreshLibrary()
+            #expect(fixture.search.librarySearches.isEmpty)
+        }
+        #expect(catalog.search.repeated.isEmpty)
+    }
+
+    /// Tras Intro, el catálogo tarda lo que tarde la red: hay que decir cuándo contesta, y qué.
+    @Test func theCatalogsAnswerIsKnownOnce() throws {
+        let fixture = Fixture(), model = fixture.model
+        model.setText("la")
+        model.submit()
+        #expect(model.catalogAnswer == nil && model.resultSummary == nil, "aún no ha contestado")
+        let page = try #require(model.resultsPage), shelf = Shelf(id: "albums", title: "Álbumes", items: [MediaCard(id: "1", title: "Uno")])
+        page.apply(PageState(errorMessage: "Sin conexión"))
+        #expect(model.catalogAnswer == .init(route: page.route, hasFailed: true) && model.resultSummary == L10n.searchFailed.text)
+        page.apply(PageState(content: .shelves(title: "la", [shelf]), isRefreshing: true))
+        let answer = model.catalogAnswer
+        #expect(answer == .init(route: page.route, hasFailed: false) && model.resultSummary == L10n.searchCount.text("1"))
+        page.apply(PageState(content: .shelves(title: "la", [shelf, shelf])))
+        #expect(model.catalogAnswer == answer, "que lleguen más no se vuelve a decir")
     }
 
     @Test func theAnnouncementSaysWhereAndHowMany() async {

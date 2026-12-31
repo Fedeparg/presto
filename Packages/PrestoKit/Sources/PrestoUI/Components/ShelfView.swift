@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Fila horizontal de tarjetas con título. Su altura se calcula de antemano.
+/// Tarjetas con título, en una fila horizontal o en rejilla. Su altura se calcula de antemano.
 struct ShelfView: View {
     let shelf: Shelf
     let page: PageModel
@@ -17,52 +17,64 @@ struct ShelfView: View {
         let items = uniqueItems(shelf.items)
         VStack(alignment: .leading, spacing: 10) {
             header.padding(.horizontal, margin)
-            HorizontalScroller(id: shelf.id, page: page, step: itemSize.width + spacing, visible: visibleItems, height: rowHeight, revealed: target) {
-                LazyHStack(alignment: .top, spacing: spacing) {
-                    ForEach(items) { item in
-                        Group {
-                            switch shelf.style {
-                            case .cards: MediaCardView(card: item.value, side: layout.cardSide)
-                            case .largeCards: LargeCardView(card: item.value, size: itemSize)
-                            }
-                        }
-                        .focused($focusedItem, equals: item.id)
-                        .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: shelf.items))
-                    }
-                }
-                .padding(.horizontal, margin)
-            }
-            // Con el teclado en una tarjeta, las flechas pasan a la de al lado.
-            .onMoveCommand { direction in
-                guard let index = target ?? items.firstIndex(where: { $0.id == focusedItem }) else { return }
-                target = KeyboardStep.target(from: index, direction, columns: items.count, count: items.count)
-            }
-            .onChange(of: target) { _, index in
-                guard let index, items.indices.contains(index) else { return }
-                // Un momento después: si estaba fuera de la vista, aún no existe.
-                Task {
-                    focusedItem = items[index].id
-                    target = nil
-                }
-            }
+            if shelf.style.isGrid { grid(items) } else { row(items) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(shelf.title)
     }
 
+    private func row(_ items: [UniqueItem<MediaCard>]) -> some View {
+        HorizontalScroller(id: shelf.id, page: page, step: itemSize.width + spacing, visible: visibleItems, height: itemSize.height, revealed: target) {
+            LazyHStack(alignment: .top, spacing: spacing) {
+                ForEach(items) { cell($0) }
+            }
+            .padding(.horizontal, margin)
+        }
+        // Con el teclado en una tarjeta, las flechas pasan a la de al lado.
+        .modifier(CardArrows(items: items, columns: items.count, focused: $focusedItem, target: $target))
+    }
+
+    private func grid(_ items: [UniqueItem<MediaCard>]) -> some View {
+        let columns = gridLayout.columns
+        return LazyVGrid(columns: Array(repeating: GridItem(.fixed(itemSize.width), spacing: spacing, alignment: .topLeading), count: columns), alignment: .leading, spacing: PageLayout.minimumSpacing) {
+            ForEach(items) { cell($0) }
+        }
+        .padding(.horizontal, margin)
+        .modifier(CardArrows(items: items, columns: columns, focused: $focusedItem, target: $target))
+    }
+
+    private func cell(_ item: UniqueItem<MediaCard>) -> some View {
+        Group {
+            switch shelf.style {
+            case .cards: MediaCardView(card: item.value, side: layout.cardSide)
+            case .largeCards: LargeCardView(card: item.value, size: itemSize)
+            case .tiles: TileCardView(card: item.value, size: itemSize)
+            case .compact: CompactCardView(card: item.value, size: itemSize)
+            }
+        }
+        .focused($focusedItem, equals: item.id)
+        .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: shelf.items))
+    }
+
+    /// Se sabe sin medir ninguna tarjeta: la carátula más el texto, que es lo que crece al ampliarlo.
     private var itemSize: CGSize {
         switch shelf.style {
-        case .cards: CGSize(width: layout.cardSide, height: layout.cardSide)
+        case .cards: CGSize(width: layout.cardSide, height: MediaCardView.height(side: layout.cardSide, textScale: textScale))
         case .largeCards: CGSize(width: layout.largeCardWidth, height: layout.largeCardHeight)
+        case .tiles: CGSize(width: gridLayout.side, height: TileCardView.height(width: gridLayout.side))
+        case .compact: CGSize(width: gridLayout.side, height: (CompactCardView.height * (1 + (textScale - 1) / 2)).rounded())
         }
     }
 
-    private var spacing: CGFloat { shelf.style == .cards ? layout.cardSpacing : layout.largeCardSpacing }
-    /// Se sabe sin medir ninguna tarjeta: la carátula más el texto, que es lo que crece al ampliarlo.
-    private var rowHeight: CGFloat {
+    private var gridLayout: PageLayout.Grid {
+        shelf.style == .compact ? layout.grid(minimum: 220, most: 3, margin: margin, textScale: textScale) : layout.categoryGrid(margin: margin, textScale: textScale)
+    }
+
+    private var spacing: CGFloat {
         switch shelf.style {
-        case .cards: layout.cardSide + (MediaCardView.height(side: 0) * textScale).rounded()
-        case .largeCards: layout.largeCardHeight
+        case .cards: layout.cardSpacing
+        case .largeCards: layout.largeCardSpacing
+        case .tiles, .compact: gridLayout.spacing
         }
     }
 
@@ -79,16 +91,45 @@ struct ShelfView: View {
     }
 }
 
+/// Las flechas entre las tarjetas de una fila o de una rejilla. Con el teclado en una, pasan a la de al lado; si
+/// allí no hay ninguna, no hacen nada y la página se desplaza.
+private struct CardArrows: ViewModifier {
+    let items: [UniqueItem<MediaCard>]
+    let columns: Int
+    let focused: FocusState<String?>.Binding
+    /// A cuál se va, hasta que recibe el foco.
+    @Binding var target: Int?
+
+    func body(content: Content) -> some View {
+        content
+            .onMoveCommand { direction in
+                guard let index = target ?? items.firstIndex(where: { $0.id == focused.wrappedValue }) else { return }
+                target = KeyboardStep.target(from: index, direction, columns: columns, count: items.count)
+            }
+            .onChange(of: target) { _, index in
+                guard let index, items.indices.contains(index) else { return }
+                // Un momento después: si estaba fuera de la vista, aún no existe.
+                Task {
+                    focused.wrappedValue = items[index].id
+                    target = nil
+                }
+            }
+    }
+}
+
 /// Título de una fila. Si hay más de lo que se ve, pulsarlo lleva a la lista entera.
 struct SectionTitle: View {
     let title: String
     var seeAll: Route?
+    var font = Font.title3.weight(.semibold)
+    /// Cómo se abre. `nil`: como cualquier página.
+    var open: ((Route) -> Void)?
 
     @Environment(RootModel.self) private var root
 
     var body: some View {
         if let seeAll {
-            Button { root.open(seeAll) } label: {
+            Button { if let open { open(seeAll) } else { root.open(seeAll) } } label: {
                 HStack(spacing: 5) {
                     label
                     Image(systemName: "chevron.right").prestoFont(.subheadline.bold()).foregroundStyle(.secondary)
@@ -108,6 +149,6 @@ struct SectionTitle: View {
     }
 
     private var label: some View {
-        Text(verbatim: title).prestoFont(.title3.weight(.semibold)).minimumScaleFactor(0.7).prestoLineLimit(1).accessibilityAddTraits(.isHeader)
+        Text(verbatim: title).prestoFont(font).minimumScaleFactor(0.7).prestoLineLimit(1).accessibilityAddTraits(.isHeader)
     }
 }

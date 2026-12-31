@@ -36,7 +36,7 @@ extension RootModel: EscapeHandling {
         if isVolumeShown, isVolumeNewest || panel == nil { return .volume }
         if let panel { return panel }
         // Lo último: los paneles se siguen cerrando como siempre, haya o no una fila elegida.
-        return page(for: navigation.current).selection.isEmpty ? .nothing : .selection
+        return (shownArtist ?? page(for: navigation.current)).selection.isEmpty ? .nothing : .selection
     }
 
     /// Si la tecla es para Presto. Con nada que cerrar también se la queda, para que el sistema no
@@ -57,7 +57,7 @@ extension RootModel: EscapeHandling {
         case .volume: isVolumeExpanded = false
         case .queue: toggleQueue()
         case .lyrics: toggleLyrics()
-        case .selection: page(for: navigation.current).clearSelection()
+        case .selection: (shownArtist ?? page(for: navigation.current)).clearSelection()
         }
     }
 }

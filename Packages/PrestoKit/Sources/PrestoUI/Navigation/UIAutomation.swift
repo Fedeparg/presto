@@ -93,8 +93,12 @@ public enum UIAutomation {
     /// Elige las primeras de esa lista, o ninguna, sin pasar por el ratón ni el teclado: para medir lo que tarda.
     public static func selectRows(_ count: Int) { songList?.selectAll(count: count) }
     private static var songList: PageModel? {
-        root.flatMap { $0.navigation.current.route == .search ? $0.search.resultsPage : $0.page(for: $0.navigation.current) }
+        root.flatMap { $0.navigation.current.route == .search ? $0.search.resultsPage : $0.shownArtist ?? $0.page(for: $0.navigation.current) }
     }
+    /// Lo elegido en Artistas.
+    public static var chosenArtist: Route? { root?.artists.choice }
+    /// La página de la derecha, en Artistas a dos columnas.
+    public static var shownArtist: Route? { root?.shownArtist?.route }
     /// La ruta que se ve.
     public static var currentRoute: Route? { root?.navigation.current.route }
     /// La ventana principal escucha los cambios de la barra lateral y de la cuenta. Cerrada, no.

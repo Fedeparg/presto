@@ -222,7 +222,7 @@ extension Route {
 
 extension RootModel {
     func menuCommands(for target: LibraryTarget, isPinRow: Bool = false) -> [[MenuCommand]] {
-        let page = if case .track(_, let route) = target { route } else { navigation.current.route }
+        let page = if case .track(_, let route) = target { route } else { shownRoute }
         let library = source.canEditLibrary ? source.libraryMenu(for: target) : nil
         return MenuCommand.groups(for: target, on: page, links: source.links(of: target.linked), library: library, folder: folderMove(of: target), isPinRow: isPinRow)
     }

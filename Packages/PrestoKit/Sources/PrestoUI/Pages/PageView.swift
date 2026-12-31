@@ -53,6 +53,7 @@ extension PageContent {
         case .shelves(let title, _), .grid(let title, _), .tracks(let title, _), .placeholder(let title, _, _): title
         case .detail(let header, _, _): header.title
         case .artist(let header, _): header.name
+        case .libraryArtist(let artist): artist.card.title
         }
     }
 }
@@ -62,6 +63,7 @@ private struct PageContentView: View {
     let page: PageModel
 
     @Environment(\.pageLayout) private var layout
+    @Environment(\.textScale) private var textScale
     @Environment(\.displayScale) private var displayScale
 
     private struct PrefetchKey: Hashable { let version: Int; let side: CGFloat }
@@ -70,21 +72,23 @@ private struct PageContentView: View {
         Group {
             switch content {
             case .shelves(let title, let shelves): ShelvesPage(title: title, shelves: shelves, page: page)
+            case .grid(let title, let cards) where page.route == .libraryArtists: LibraryArtistsPage(title: title, cards: cards, page: page)
             case .grid(let title, let cards): GridPage(title: title, cards: cards, page: page)
             case .tracks(let title, let tracks): TracksPage(title: title, tracks: tracks, page: page)
             case .detail(let header, let tracks, let more): DetailPage(header: header, tracks: tracks, more: more, page: page)
             case .artist(let header, let shelves): ArtistPage(header: header, shelves: shelves, page: page)
+            case .libraryArtist(let artist): LibraryArtistPage(artist: artist, page: page)
             case .placeholder(let title, let message, let symbol): PlaceholderPage(title: title, message: message, symbol: symbol)
             }
         }
-        .task(id: PrefetchKey(version: page.contentVersion, side: layout.cardSide)) { await prefetchArtwork() }
+        .task(id: PrefetchKey(version: page.contentVersion, side: ArtworkForecast.gridSide(of: page.route, layout: layout, textScale: textScale))) { await prefetchArtwork() }
     }
 
     /// Cuando la página ya está quieta, baja al disco lo que aparecerá con el primer scroll.
     private func prefetchArtwork() async {
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
-        let requests = ArtworkForecast.requests(for: content, layout: layout, scale: displayScale)
+        let requests = ArtworkForecast.requests(for: content, of: page.route, layout: layout, textScale: textScale, scale: displayScale)
         guard !requests.isEmpty else { return }
         let prefetcher = ArtworkPrefetcher()
         prefetcher.start(requests)
@@ -98,7 +102,14 @@ private struct PageContentView: View {
 enum ArtworkForecast {
     static let limit = 120
 
-    static func requests(for content: PageContent, layout: PageLayout, scale: CGFloat) -> [ArtworkRequest] {
+    /// Lo que mide la imagen de cada elemento de una rejilla. Con otra medida es otra dirección: se bajaría una que
+    /// no se enseña. Los artistas de la biblioteca van en una lista, con la foto pequeña, si caben las dos columnas.
+    static func gridSide(of route: Route, layout: PageLayout, textScale: CGFloat) -> CGFloat {
+        let isList = route == .libraryArtists && LibraryArtistsLayout.listWidth(in: layout.width, textScale: textScale) != nil
+        return isList ? LibraryArtistsLayout.avatar : layout.cardSide
+    }
+
+    static func requests(for content: PageContent, of route: Route, layout: PageLayout, textScale: CGFloat, scale: CGFloat) -> [ArtworkRequest] {
         var requests: [ArtworkRequest] = []
         func add(_ artwork: ArtworkSpec?, _ size: CGSize) {
             guard requests.count < limit, let request = ArtworkRequest(artwork, size: size, scale: scale) else { return }
@@ -113,7 +124,9 @@ enum ArtworkForecast {
         }
         switch content {
         case .shelves(_, let shelves): add(shelves)
-        case .grid(_, let cards): for card in cards.prefix(limit) { add(card.artwork, card.shape.size(width: layout.cardSide)) }
+        case .grid(_, let cards):
+            let side = gridSide(of: route, layout: layout, textScale: textScale)
+            for card in cards.prefix(limit) { add(card.artwork, card.shape.size(width: side)) }
         case .tracks(_, let tracks): for track in tracks.prefix(limit) { add(track.artwork, TrackColumns.artwork) }
         case .detail(_, let tracks, let more):
             for track in tracks.prefix(limit / 2) { add(track.artwork, TrackColumns.artwork) }
@@ -123,6 +136,7 @@ enum ArtworkForecast {
             add(header.highlights?.release?.card.artwork, ArtistHighlightsLayout.releaseSide)
             for track in header.highlights?.songs ?? [] { add(track.artwork, ArtistHighlightsLayout.songSide) }
             add(shelves)
+        case .libraryArtist(let artist): for album in artist.albums.prefix(limit) { add(album.card.artwork, LibraryArtistPage.coverSide) }
         case .placeholder: break
         }
         return requests
@@ -292,7 +306,7 @@ private struct CenteredAbovePlayer: ViewModifier {
 
 /// Avisos discretos sobre lo que se ve: se está actualizando porque lo ha pedido el usuario, o no se
 /// ha podido y es lo guardado.
-private struct PageNotice: View {
+struct PageNotice: View {
     let page: PageModel
 
     /// Lo que tarda la recarga en merecer un aviso: casi todas acaban antes.
@@ -307,7 +321,7 @@ private struct PageNotice: View {
         let isUpdating = page.isReloading && isSlow, isStale = page.state.errorMessage != nil
         ZStack {
             if isStale {
-                NoticeLabel(text: L10n.showingSaved.text) { Image(systemName: "wifi.exclamationmark") }
+                NoticeLabel(text: L10n.showingSaved.text, retry: page.reload) { Image(systemName: "wifi.exclamationmark") }
                     .transition(.notice(from: .bottom, reduceMotion: reduceMotion))
             } else if isUpdating {
                 NoticeLabel(text: L10n.updating.text) { ProgressView().controlSize(.small) }
@@ -328,17 +342,21 @@ private struct PageNotice: View {
 
 private struct NoticeLabel<Icon: View>: View {
     let text: String
+    /// Vuelve a intentarlo. `nil`: solo informa.
+    var retry: (() -> Void)?
     @ViewBuilder let icon: Icon
 
     var body: some View {
-        Label { Text(verbatim: text) } icon: { icon }
+        HStack(spacing: 10) {
+            Label { Text(verbatim: text) } icon: { icon }.foregroundStyle(.secondary).accessibilityElement(children: .combine)
+            if let retry { Button(L10n.retry.text, action: retry).buttonStyle(.plain).foregroundStyle(Color.accentColor) }
+        }
             .prestoFont(.subheadline)
-            .foregroundStyle(.secondary)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
             .padding(.horizontal, 12)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
             .onAppear { Announcer.post(text) }
     }
 }

@@ -16,14 +16,16 @@ struct PageLayout: Hashable, Sendable {
     static func playerClearance(textScale: CGFloat) -> CGFloat { playerClearance + PlayerBarView.height(textScale: textScale) - PlayerBarView.height }
 
     private static let targetSide: CGFloat = 190
-    private static let minimumSpacing: CGFloat = 18
+    /// La de Música entre sus tarjetas, en las grandes y en las pequeñas: las dos filas llevan el mismo ritmo.
+    static let minimumSpacing: CGFloat = 20
     private static let step: CGFloat = 4
     /// Más estrechas no se lee lo que dicen: antes que encoger, hay una columna menos.
     private static let minimumSide: CGFloat = 120
-    /// Las grandes llevan dentro un título de dos líneas.
-    private static let minimumLargeSide: CGFloat = 160
-    /// Lo que ocupa el texto de una tarjeta grande: dos líneas de título, dos de subtítulo y el margen de abajo.
-    private static let largeTextHeight: CGFloat = 78
+    /// Las grandes llevan dentro un título de dos líneas: antes que encoger más, la siguiente asoma menos.
+    static let minimumLargeSide: CGFloat = 200
+    /// Lo que ocupa el texto de una tarjeta grande: antetítulo, dos líneas de título, una de subtítulo y el
+    /// margen de abajo. Es también lo que deja la proporción de Música, 4:3, a su tamaño de referencia.
+    private static let largeTextHeight: CGFloat = 80
 
     /// Ancho de la página.
     let width: CGFloat
@@ -54,11 +56,30 @@ struct PageLayout: Hashable, Sendable {
         (cardSide, cardSpacing, columns) = small
         gridSpacing = small.count > 1 ? ((full - CGFloat(small.count) * small.side) / CGFloat(small.count - 1)).rounded(.down) : Self.minimumSpacing
         // Las grandes son las mismas ampliadas: son más anchas y ya les sobra sitio.
-        let large = Self.fit(count: max(2, regularCount - 1), in: available, full: full, minimum: Self.minimumLargeSide * growth, single: Self.targetSide * growth)
+        let large = Self.fit(count: max(2, regularCount - 1), in: available, full: full, minimum: Self.minimumLargeSide, single: Self.minimumLargeSide * growth)
         (largeCardWidth, largeCardSpacing) = (large.side, large.spacing)
         largeCardHeight = max(large.side * 4 / 3, large.side + Self.largeTextHeight * textScale).rounded()
         isWide = Self.isWide(width, textScale: textScale)
     }
+
+    /// Columnas iguales que llenan la página de margen a margen.
+    struct Grid: Hashable, Sendable {
+        let columns: Int
+        let side: CGFloat
+        let spacing: CGFloat
+    }
+
+    /// Tantas columnas como quepan sin bajar de `minimum`, y nunca más de `most`. El lado va también de 4 en 4.
+    func grid(minimum: CGFloat, most: Int = .max, margin: CGFloat = Self.margin, textScale: CGFloat = 1) -> Grid {
+        let full = max(Self.minimumSide, width - 2 * margin), least = minimum * (1 + (textScale - 1) / 2)
+        let columns = min(most, max(1, Int((full + Self.minimumSpacing) / (least + Self.minimumSpacing))))
+        let gaps = CGFloat(columns - 1)
+        let side = ((full - Self.minimumSpacing * gaps) / CGFloat(columns) / Self.step).rounded(.down) * Self.step
+        return Grid(columns: columns, side: side, spacing: columns > 1 ? ((full - CGFloat(columns) * side) / gaps).rounded(.down) : Self.minimumSpacing)
+    }
+
+    /// Las categorías de Buscar.
+    func categoryGrid(margin: CGFloat = Self.margin, textScale: CGFloat) -> Grid { grid(minimum: 212, margin: margin, textScale: textScale) }
 
     static func isWide(_ width: CGFloat, textScale: CGFloat) -> Bool { width >= 700 * textScale }
 

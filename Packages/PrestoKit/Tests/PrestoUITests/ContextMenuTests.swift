@@ -124,8 +124,8 @@ struct ContextMenuTests {
         await mounted.settle(20)
         let first = [L10n.addToLibrary.text, L10n.addToFavorites.text]
         let songMenu = [L10n.play, .playNext, .playLast, .addToLibrary, .addToFavorites, .getInfo].map(\.text)
-        // El primero es el del campo de texto.
-        #expect(mounted.menus(x: 200).dropFirst() == [first + [L10n.goToItsArtist.text], songMenu], "un término solo se puede buscar, y de un artista no hay información")
+        // Antes va el del campo de texto, que es del sistema.
+        #expect(mounted.menus(x: 200).drop { !$0.contains(L10n.addToLibrary.text) } == [first + [L10n.goToItsArtist.text], songMenu], "un término solo se puede buscar, y de un artista no hay información")
         #expect(mounted.elements.first { $0.label.contains("Una") }?.perform(L10n.addToFavorites.text) == true)
         #expect(source.orders.map(\.command) == [.setFavorite(true)])
     }
@@ -140,7 +140,7 @@ struct ContextMenuTests {
         root.search.setText("una")
         await mounted.settle(20)
         let titles = [L10n.play, .playNext, .playLast, .removeFromFavorites, .removeFromLibrary, .getInfo].map(\.text)
-        #expect(mounted.menus(x: 200).dropFirst() == [titles])
+        #expect(mounted.menus(x: 200).drop { !$0.contains(L10n.getInfo.text) } == [titles])
     }
 
     /// Lo fijado y las playlists de la barra lateral. Con la edición apagada queda lo que no edita.

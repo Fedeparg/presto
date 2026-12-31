@@ -131,7 +131,8 @@ private struct ArtistReleaseView: View {
                 CardLink(card: release.card) {
                     ArtworkView(release.card.artwork, side: side).contentShape(Rectangle())
                 }
-                // Lo mismo que el texto: un solo elemento basta.
+                // Lo mismo que el texto: un solo elemento basta, para VoiceOver y para el tabulador.
+                .focusable(false)
                 .accessibilityHidden(true)
                 .modifier(CardPlayButton(card: release.card, artworkSize: CGSize(width: side, height: side)))
                 .modifier(LibraryCardMenu(card: release.card))

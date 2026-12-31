@@ -343,3 +343,6 @@
 "status.queuePosition" = "Puesto %1$@ de %2$@";
 "status.removedFromQueue" = "Eliminada de la cola";
 "status.queueCleared" = "Cola vacía";
+
+/* Fase 9: artistas */
+"artists.all" = "Todos los artistas";

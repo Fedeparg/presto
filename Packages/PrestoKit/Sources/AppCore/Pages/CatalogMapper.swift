@@ -223,17 +223,34 @@ extension DisplayMapper {
 
     // MARK: Búsqueda
 
-    /// Categorías que se ven antes de escribir nada.
+    /// Categorías que se ven antes de escribir nada, en fichas. Apple las manda en varias secciones, una por
+    /// categoría, y solo pone título a la primera: las que no lo traen van con la anterior.
     static func landing(_ landing: SearchLanding, title: String) -> PageContent {
-        .grid(title: title, landing.sections.flatMap(\.contents.data).compactMap { item in
-            switch item {
-            case .curator(let curator): card(.curator(curator))
-            case .link(let link):
-                link.link.flatMap { ShelfSource($0.destination) }.map {
-                    MediaCard(id: link.id, title: link.name, artwork: artwork(link.artwork), route: $0.route(title: link.name))
-                }
+        var shelves: [Shelf] = []
+        for section in landing.sections {
+            let tiles = section.contents.data.compactMap(tile)
+            guard !tiles.isEmpty else { continue }
+            if shelves.isEmpty || section.title?.nilIfEmpty != nil {
+                shelves.append(Shelf(id: section.id, title: section.title?.nilIfEmpty ?? Strings.text("search.browseCategories"), style: .tiles, items: tiles))
+            } else {
+                shelves[shelves.count - 1].items += tiles
             }
-        })
+        }
+        return .shelves(title: title, shelves)
+    }
+
+    /// Una categoría. Su imagen es cuadrada y la ficha apaisada: la recorta el servidor.
+    private static func tile(_ item: SearchLanding.Item) -> MediaCard? {
+        switch item {
+        case .curator(let curator):
+            guard var card = card(.curator(curator)) else { return nil }
+            card.artwork = heroArtwork(curator.artwork)
+            return card
+        case .link(let link):
+            return link.link.flatMap { ShelfSource($0.destination) }.map {
+                MediaCard(id: link.id, title: link.name, artwork: heroArtwork(link.artwork), route: $0.route(title: link.name))
+            }
+        }
     }
 
     /// Una fila por tipo de resultado, en el orden que recomienda Apple.
@@ -244,7 +261,7 @@ extension DisplayMapper {
             guard !items.isEmpty else { return nil }
             let title = Strings.text("search." + section.id)
             let seeAll = section.page.next == nil || isMixed ? nil : ShelfSource.searchType(ResourceType(rawValue: section.id), term: term).route(title: title)
-            return Shelf(id: section.id, title: title, items: items, seeAll: seeAll)
+            return Shelf(id: section.id, title: title, style: isMixed ? .compact : .cards, items: items, seeAll: seeAll)
         }
         guard !shelves.isEmpty else { return .placeholder(title: term, message: Strings.text("search.empty")) }
         return .shelves(title: term, shelves)

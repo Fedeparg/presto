@@ -233,6 +233,7 @@ extension PageContent {
         case .tracks(_, let tracks): tracks.count
         case .detail(_, let tracks, let more): tracks.count + more.reduce(0) { $0 + $1.items.count }
         case .artist(let header, let shelves): shelves.reduce(header.highlights?.songs.count ?? 0) { $0 + $1.items.count }
+        case .libraryArtist(let artist): artist.albums.reduce(0) { $0 + 1 + $1.tracks.count }
         case .placeholder: 0
         }
     }
@@ -243,6 +244,7 @@ extension PageContent {
         // En los resultados de una búsqueda, las canciones van en lista.
         case .shelves(_, let shelves): shelves.first { $0.id == SearchModel.songsShelfID }.map(SearchModel.tracks) ?? []
         case .artist(let header, _): header.highlights?.songs ?? []
+        case .libraryArtist(let artist): artist.tracks
         default: []
         }
     }

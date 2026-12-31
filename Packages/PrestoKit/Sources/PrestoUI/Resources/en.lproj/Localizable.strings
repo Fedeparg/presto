@@ -343,3 +343,6 @@
 "status.queuePosition" = "Position %1$@ of %2$@";
 "status.removedFromQueue" = "Removed from the queue";
 "status.queueCleared" = "Queue cleared";
+
+/* Phase 9: artists */
+"artists.all" = "All Artists";

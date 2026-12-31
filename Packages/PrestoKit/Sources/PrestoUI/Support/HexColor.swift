@@ -6,6 +6,8 @@ struct HexColor: Hashable, Sendable {
     let green: Double
     let blue: Double
 
+    init(red: Double, green: Double, blue: Double) { (self.red, self.green, self.blue) = (red, green, blue) }
+
     init?(_ hex: String?) {
         guard var digits = hex?[...] else { return nil }
         if digits.first == "#" { digits = digits.dropFirst() }

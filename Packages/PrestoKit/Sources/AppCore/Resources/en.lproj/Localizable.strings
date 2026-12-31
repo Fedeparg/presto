@@ -98,3 +98,9 @@
 "edit.suggestLessLost" = "Couldn’t change the favorite, and Suggest Less may no longer be on for the song.";
 "error.station" = "Could not create station.";
 "error.noStation" = "Apple Music has no station for this.";
+
+/* Phase 9: Search and library artists */
+"search.browseCategories" = "Browse Categories";
+"count.albums.one" = "%d album";
+"count.albums.other" = "%d albums";
+"artist.otherSongs" = "Other Songs";

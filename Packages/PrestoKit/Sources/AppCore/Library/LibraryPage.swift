@@ -107,8 +107,8 @@ struct LibraryPage: Sendable {
             self.init(requires: [.artists, .albums, .songs], dependsOn: [.artists, .albums, .songs], item: .artist(id)) { library, _ in
                 guard let artist = try library.artist(id: id) else { return nil }
                 // Al quitar lo último suyo, Apple deja de darlo; aquí sigue guardado hasta que se relean los artistas.
-                let albums = try library.albums(ofArtist: id)
-                return albums.isEmpty ? nil : .grid(title: artist.name, albums.map(LibraryMapper.card))
+                let content = try LibraryMapper.artist(artist, in: library)
+                return content.albums.isEmpty ? nil : .libraryArtist(content)
             }
         case .shelf(let id, let title) where id.hasPrefix(Self.searchPrefix):
             let term = String(id.dropFirst(Self.searchPrefix.count))

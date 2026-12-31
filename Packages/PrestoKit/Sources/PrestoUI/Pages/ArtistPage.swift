@@ -16,7 +16,7 @@ struct ArtistPage: View {
                 PageScrollView(page: page) {
                     LazyVStack(alignment: .leading, spacing: Self.spacing) {
                         if header.artwork != nil {
-                            ArtistHero(header: header, width: layout.width)
+                            ArtistHero(header: header, width: layout.width, pageHeight: proxy.size.height + proxy.safeAreaInsets.top)
                         } else {
                             VStack(alignment: .leading, spacing: 12) {
                                 PageTitle(title: header.name)
@@ -44,6 +44,8 @@ struct ArtistPage: View {
 struct ArtistHero: View {
     let header: ArtistHeader
     let width: CGFloat
+    /// Lo que hay de alto en la ventana.
+    var pageHeight = CGFloat.infinity
 
     /// Para que el esqueleto mida lo mismo antes de conocer el margen de la ventana.
     static let toolbarHeight: CGFloat = 52
@@ -51,10 +53,15 @@ struct ArtistHero: View {
     private static let narrowWidth: CGFloat = 540
     /// Tope de píxeles de ancho de la foto: a 2× serían más de 7 MB decodificados.
     private static let maximumPixelWidth: CGFloat = 1600
-    /// La foto se pide en escalones de este ancho, para no pedir una distinta por cada punto.
-    private static let widthStep: CGFloat = 64
+    /// La foto se pide en escalones de este tamaño, para no pedir una distinta por cada punto.
+    private static let step: CGFloat = 64
+    /// Parte de la ventana que ocupa como mucho, la de Música: siempre asoma lo que hay debajo.
+    private static let share: CGFloat = 0.63
 
-    static func height(width: CGFloat) -> CGFloat { min(440, max(280, (width * 0.36).rounded())) }
+    static func height(width: CGFloat, pageHeight: CGFloat = .infinity) -> CGFloat {
+        let photo = min(560, max(320, width * 0.48))
+        return min(photo, max(280, pageHeight * share)).rounded()
+    }
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
@@ -62,13 +69,15 @@ struct ArtistHero: View {
     @TextScaled private var nameSize = 44.0
 
     var body: some View {
-        let height = Self.height(width: width)
-        let requested = (width / Self.widthStep).rounded(.up) * Self.widthStep
-        ArtworkView(header.artwork, size: CGSize(width: requested, height: height), cornerRadius: 0, hasBorder: false, placeholder: "music.microphone")
-            .environment(\.displayScale, min(displayScale, Self.maximumPixelWidth / requested))
+        let height = Self.height(width: width, pageHeight: pageHeight)
+        let requested = CGSize(width: (width / Self.step).rounded(.up) * Self.step, height: (height / Self.step).rounded(.up) * Self.step)
+        ArtworkView(header.artwork, size: requested, cornerRadius: 0, hasBorder: false, placeholder: "music.microphone")
+            .environment(\.displayScale, min(displayScale, Self.maximumPixelWidth / requested.width))
             .frame(width: width, height: height)
             .animatedArtwork(header.motion, size: CGSize(width: width, height: height))
             .clipped()
+            // La prolonga, reflejada y desenfocada, por debajo de la barra lateral, como en Música.
+            .backgroundExtensionEffect()
             .overlay {
                 // Oscurece la parte del nombre, para que se lea sobre cualquier foto.
                 let shade = contrast == .increased ? 0.8 : 0.55

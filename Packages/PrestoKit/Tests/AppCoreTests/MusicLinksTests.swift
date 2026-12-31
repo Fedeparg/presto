@@ -48,6 +48,14 @@ struct MusicLinksTests {
         #expect(stub.received.isEmpty)
     }
 
+    /// Sin dirección, el menú de un artista no ofrecía compartirlo.
+    @Test func unArtistaTieneDirección() {
+        func address(_ id: String, _ isLibrary: Bool) -> String? { source.links(of: .card(MediaCard(id: id, title: "Ana", route: .artist(id: id, library: isLibrary)))).address?.absoluteString }
+        #expect(address("1", false) == "https://music.apple.com/es/artist/1" && address("r.1", true) == "https://music.apple.com/es/artist/1")
+        #expect(address("r.9", true) == nil)
+        #expect(source.links(of: .card(MediaCard(id: "r.1", title: "Ana", route: .artist(id: "r.1", library: true)))).station == .artist("1"), "y se le puede crear una emisora")
+    }
+
     @Test func loQueFaltaSePreguntaUnaVez() async throws {
         let song = target("a.900")
         #expect(source.links(of: song) == MusicLinks(address: URL(string: "https://music.apple.com/es/song/900"), canFindMore: true, station: .song("900")))

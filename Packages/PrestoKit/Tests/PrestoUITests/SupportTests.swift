@@ -52,10 +52,20 @@ struct PageLayoutTests {
     func narrowPagesDropColumnsInsteadOfSquashingCards(_ width: CGFloat, textScale: CGFloat) {
         let layout = PageLayout(width: width, textScale: textScale), inside = width - 2 * PageLayout.margin
         #expect(layout.cardSide >= 120 && layout.cardSide <= inside)
-        #expect(layout.largeCardWidth >= 160 && layout.largeCardWidth <= inside)
+        #expect(layout.largeCardWidth >= min(200, inside.rounded(.down) - 4) && layout.largeCardWidth <= inside)
         #expect(CGFloat(layout.columns) * layout.cardSide + CGFloat(layout.columns - 1) * layout.gridSpacing <= inside)
-        #expect(layout.cardSpacing >= 18 && layout.gridSpacing >= 18 && layout.largeCardSpacing >= 18)
-        #expect(layout.largeCardHeight - layout.largeCardWidth >= 78 * textScale - 1)
+        // Las filas de tarjetas grandes y las de pequeñas llevan el mismo ritmo, el de Música.
+        #expect(layout.cardSpacing >= 20 && layout.gridSpacing >= 20 && layout.largeCardSpacing >= 20)
+        #expect(layout.largeCardHeight - layout.largeCardWidth >= 80 * textScale - 1)
+        for grid in [layout.categoryGrid(textScale: textScale), layout.grid(minimum: 220, most: 3, textScale: textScale)] {
+            #expect(grid.columns >= 1 && grid.side.truncatingRemainder(dividingBy: 4) == 0 && grid.spacing >= 20)
+            #expect(CGFloat(grid.columns) * grid.side + CGFloat(grid.columns - 1) * grid.spacing <= inside)
+        }
+    }
+
+    @Test func categoriesFillThePage() {
+        #expect(PageLayout(width: 1117).categoryGrid(textScale: 1).columns == 4 && PageLayout(width: 552).categoryGrid(textScale: 1).columns == 2)
+        #expect(PageLayout(width: 1117).grid(minimum: 220, most: 3).columns == 3 && PageLayout(width: 252).grid(minimum: 220, most: 3).columns == 1)
     }
 
     @Test func theNarrowestPageHasOneColumn() {
@@ -76,7 +86,7 @@ struct PageLayoutTests {
         let layout = PageLayout(width: width)
         let gaps = CGFloat(layout.columns - 1)
         #expect(layout.cardSide.truncatingRemainder(dividingBy: 4) == 0)
-        #expect(layout.cardSpacing >= 18)
+        #expect(layout.cardSpacing >= 20)
         #expect(CGFloat(layout.columns) * layout.cardSide + gaps * layout.cardSpacing <= width - PageLayout.margin - PageLayout.peek)
         #expect(CGFloat(layout.columns) * layout.cardSide + gaps * layout.gridSpacing <= width - 2 * PageLayout.margin)
         #expect((150...260).contains(layout.cardSide))
@@ -198,5 +208,16 @@ struct KeyboardStepTests {
 struct AccessibilityTests {
     @Test func increasedContrastBrightensTheOtherLines() {
         #expect(LyricsStyle.dimmed(.increased, colorScheme: .dark) > LyricsStyle.dimmed(.standard, colorScheme: .dark))
+    }
+}
+
+struct SystemColorTests {
+    /// SwiftUI tiene los suyos para todo lo que pinta la interfaz; lo que siga siendo de AppKit va en la tabla de
+    /// excepciones de `docs/fases/fase-8-integracion.md`.
+    @Test func theInterfaceUsesTheColorsOfSwiftUI() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/PrestoUI")
+        let files = (FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "swift" }
+        #expect(files.count > 50)
+        for file in files { #expect(try !String(contentsOf: file, encoding: .utf8).contains("Color(nsColor:"), "\(file.lastPathComponent)") }
     }
 }

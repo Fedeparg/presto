@@ -92,7 +92,7 @@ enum LibraryMapper {
             title: album.title,
             subtitle: album.artist.nilIfEmpty,
             artists: artists,
-            caption: [album.genre, album.releaseYear.map(String.init)].compactMap(\.self).joined(separator: " · ").nilIfEmpty,
+            caption: caption(album),
             artwork: artwork(album.artwork),
             description: DisplayMapper.plainText(notes),
             footnote: DisplayMapper.footnote(rows),
@@ -100,6 +100,40 @@ enum LibraryMapper {
             hasAllTracks: rows.count >= album.trackCount ?? 0
         )
         return .detail(header, tracks: rows, more: [])
+    }
+
+    /// Sus álbumes, lo último primero, con sus canciones. De un álbum suyo salen todas, también en las que solo
+    /// toca otro; de uno ajeno, como un recopilatorio, las suyas.
+    static func artist(_ artist: LibraryArtist, in library: LibraryStore) throws -> SavedArtist {
+        let songs = try library.songs(ofArtist: artist.id), byAlbum = Dictionary(grouping: songs) { $0.albumID ?? "" }
+        let saved = try library.albums(ofArtist: artist.id)
+        var albums = try saved.map { album in
+            let tracks = isSame(album.artist, artist.name) ? try library.tracks(ofAlbum: album.id) : byAlbum[album.id] ?? []
+            return SavedArtist.Album(card: card(album), caption: caption(album), tracks: rows(tracks))
+        }
+        // Las que Apple da sin decir de qué álbum son: contarlas y no enseñarlas sería peor.
+        let known = Set(saved.map(\.id)), loose = songs.filter { !known.contains($0.albumID ?? "") }
+        for title in loose.map({ $0.album ?? "" }).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } } {
+            let tracks = loose.filter { ($0.album ?? "") == title }
+            let card = MediaCard(id: "sin-album:" + title, title: title.nilIfEmpty ?? Strings.text("artist.otherSongs"), artwork: artwork(tracks.first?.artwork))
+            albums.append(.init(card: card, tracks: rows(tracks)))
+        }
+        // Con la página del catálogo, el menú sabe ir a ella, compartirla y marcarlo como favorito.
+        let shown = MediaCard(id: artist.catalogID ?? artist.id, title: artist.name, artwork: artwork(artist.artwork), shape: .circle, route: route(artist))
+        return SavedArtist(card: shown, summary: summary(albums), albums: albums)
+    }
+
+    private static func rows(_ songs: [LibrarySong]) -> [TrackRow] { songs.map { track($0, showsArtwork: true, showsNumber: true) } }
+
+    /// «19 álbumes, 207 canciones». Sin las canciones, que pueden no haber llegado, solo los álbumes. Las canciones
+    /// sueltas van en un grupo sin página: cuentan como canciones, pero el grupo no es un álbum.
+    static func summary(_ groups: [SavedArtist.Album]) -> String {
+        let songs = groups.reduce(0) { $0 + $1.tracks.count }, albums = groups.count { $0.card.route != nil }
+        return [albums == 0 && songs > 0 ? nil : Strings.count("count.albums", albums), songs == 0 ? nil : Strings.count("count.songs", songs)].compactMap(\.self).joined(separator: ", ")
+    }
+
+    private static func caption(_ album: LibraryAlbum) -> String? {
+        [album.genre, album.releaseYear.map(String.init)].compactMap(\.self).joined(separator: " · ").nilIfEmpty
     }
 
     static func playlist(_ playlist: LibraryPlaylist, tracks: [LibraryPlaylistTrack]) -> PageContent {

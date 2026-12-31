@@ -98,3 +98,9 @@
 "edit.suggestLessLost" = "No se ha podido cambiar la favorita, y puede que la canción ya no tenga “Sugerir menos”.";
 "error.station" = "No se ha podido crear la emisora.";
 "error.noStation" = "Apple Music no tiene ninguna emisora para esto.";
+
+/* Fase 9: Buscar y los artistas de la biblioteca */
+"search.browseCategories" = "Explorar categorías";
+"count.albums.one" = "%d álbum";
+"count.albums.other" = "%d álbumes";
+"artist.otherSongs" = "Otras canciones";
