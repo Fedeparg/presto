@@ -44,8 +44,8 @@ public final class PlayerEngine {
 
     public var isVolumeControlAvailable: Bool { backend.isVolumeControlAvailable }
 
-    /// Se acaba la lista sola, con la última canción. Si da una pista, se sigue con ella; si no, se para
-    /// ahí, y todavía se puede seguir más tarde con `continueAfterEnd(with:)`.
+    /// Se acaba la lista con la última canción, sola o con «siguiente». Si da una pista, se sigue con ella; si no, se
+    /// queda ahí, y todavía se puede seguir más tarde con `continueAfterEnd(with:)`.
     @ObservationIgnored public var onQueueEnd: (@MainActor (PlayableTrack) -> PlayableTrack?)?
 
     /// Sube cada vez que se ha leído la posición de verdad: al darse por buena una orden, al dar la
@@ -146,6 +146,8 @@ public final class PlayerEngine {
     @ObservationIgnored private var wantsToPlay = false
     /// Se ha mandado sonar con la pista a punto de acabar: que se pare es que ha acabado.
     @ObservationIgnored private var isEnding = false
+    /// La última canción, si se ha pedido pasar de ella y no había llegado con qué seguir.
+    @ObservationIgnored private var skippedLast: QueueItem.ID?
     /// Cuándo se ha pausado el sistema desde aquí por última vez.
     @ObservationIgnored private var silencedAt: ContinuousClock.Instant?
     @ObservationIgnored private var rng = SystemRandomNumberGenerator()
@@ -292,9 +294,17 @@ public final class PlayerEngine {
             guard next.advance(), next.advance() else { return }
             queue = next
         } else {
-            guard queue.advance() else { return }
+            guard queue.advance() else { return skipPastEnd() }
         }
         goToCurrent("siguiente")
+    }
+
+    /// «Siguiente» en la última: se pasa a lo que siga a la lista, ahora o en cuanto llegue. Si no hay nada, la
+    /// canción sigue.
+    private func skipPastEnd() {
+        guard let last = queue.current, last.track.kind != .station, repeatMode == .off else { return }
+        skippedLast = last.id
+        if let next = onQueueEnd?(last.track), next.isPlayable { follow(with: next, playing: wantsToPlay) }
     }
 
     /// Vuelve al principio de la pista si lleva más de 3 segundos; si no, va a la anterior.
@@ -542,6 +552,7 @@ public final class PlayerEngine {
         lastError = nil
         wantsToPlay = playing
         isEnding = false
+        skippedLast = nil
         status = playing ? .loading : .paused
         let start = clock.now
         let title = currentTrack?.title ?? ""
@@ -880,18 +891,20 @@ public final class PlayerEngine {
         status = .stopped
     }
 
-    /// Sigue con esta pista, si la lista se había acabado y no ha pasado nada más. Con algo pendiente, lo
-    /// siguiente es eso: devuelve `false` y no hace nada.
+    /// Sigue con esta pista, si la lista se había acabado, o se ha pedido pasar de la última, y no ha pasado
+    /// nada más. Con algo pendiente, lo siguiente es eso: devuelve `false` y no hace nada.
     @discardableResult
     public func continueAfterEnd(with track: PlayableTrack) -> Bool {
-        guard status == .stopped, queue.current == nil, !queue.isEmpty, queue.upcoming.isEmpty, track.isPlayable else { return false }
-        follow(with: track)
+        guard !queue.isEmpty, queue.upcoming.isEmpty, repeatMode == .off, track.isPlayable else { return false }
+        let hasEnded = status == .stopped && queue.current == nil
+        guard hasEnded || queue.current.map({ $0.id == skippedLast }) == true else { return false }
+        follow(with: track, playing: hasEnded || wantsToPlay)
         return true
     }
 
-    private func follow(with track: PlayableTrack) {
+    private func follow(with track: PlayableTrack, playing: Bool = true) {
         queue.follow(with: track)
-        startFresh("al acabar la cola")
+        startFresh("al acabar la cola", playing: playing)
     }
 
     /// Espera a que la orden en curso acabe, bien o mal. Para pruebas y mediciones.

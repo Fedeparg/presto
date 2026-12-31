@@ -172,6 +172,63 @@ struct AutoplayTests {
         }
     }
 
+    @Test("«Siguiente» en la última canción pasa a la emisora, y en pausa sigue en pausa", arguments: [true, false])
+    func skipsToTheStation(isPaused: Bool) async {
+        bar.actions.toggleAutoplay?()
+        await play("AB")
+        bar.actions.next?()
+        await settle()
+        #expect(bar.nowPlaying?.title == "B" && stations.asked == ["B"])
+        if isPaused { bar.actions.togglePlayPause?() }
+        bar.actions.next?()
+        #expect(bar.nowPlaying?.title == "Emisora de B" && bar.nowPlaying?.isPlaying == !isPaused, "en la misma llamada")
+        await settle()
+        #expect(backend.text == "[ra.B]" && backend.isPlaying == !isPaused)
+        #expect(bar.queue.history.map(\.title) == ["A", "B"])
+    }
+
+    enum AfterSkipping: CaseIterable { case nothing, endsFirst, seeks, pauses, adds, repeats }
+
+    @Test("Si la emisora no ha llegado al pulsar «siguiente», la canción sigue y se pasa a ella al llegar; salvo que se haga otra cosa", arguments: AfterSkipping.allCases)
+    func skipsToALateStation(then: AfterSkipping) async {
+        stations.holds = true
+        bar.actions.toggleAutoplay?()
+        await play("A")
+        bar.actions.next?()
+        await settle()
+        #expect(bar.nowPlaying?.title == "A" && backend.isPlaying)
+        switch then {
+        case .nothing: break
+        case .endsFirst: await reachEnd()
+        case .seeks: bar.actions.seek?(0.1)
+        case .pauses: bar.actions.togglePlayPause?()
+        case .adds: coordinator.enqueue(TrackRow(id: "X", title: "X", artist: "Ana"), in: nil, next: false)
+        case .repeats: bar.actions.cycleRepeat?()
+        }
+        await settle()
+        stations.answer()
+        await settle()
+        let enters = then == .nothing || then == .endsFirst
+        #expect(bar.nowPlaying?.title == (enters ? "Emisora de A" : "A"))
+        #expect(backend.isPlaying == (then != .pauses))
+    }
+
+    @Test("Apagada, sin emisora o repitiendo la canción, «siguiente» en la última no hace nada", arguments: [true, false])
+    func skipWithNothingToFollow(isOn: Bool) async {
+        if isOn { bar.actions.toggleAutoplay?() }
+        stations.isMissing = true
+        await play("A")
+        bar.actions.next?()
+        await settle()
+        #expect(bar.nowPlaying?.title == "A" && backend.isPlaying)
+        stations.isMissing = false
+        await play("B")
+        for _ in 0..<2 { bar.actions.cycleRepeat?() }
+        bar.actions.next?()
+        await settle()
+        #expect(bar.nowPlaying?.title == "B" && backend.isPlaying)
+    }
+
     @Test("Sin red al pedirla, se vuelve a intentar una vez al acabar; y si no hay emisora, la cola se acaba como siempre")
     func failures() async {
         var errors: [PlayerError] = []
