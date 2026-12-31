@@ -670,6 +670,36 @@ struct PlayerEngineTests {
         #expect(engine.status == .playing)
     }
 
+    /// macOS cierra el servicio cuando no se usa: en pausa no se ha cortado nada, y decirlo sería un aviso sin venir a cuento.
+    @Test func siElServicioSeCierraEnPausaNoSeAvisa() async {
+        engine.play(tracks("ABC"))
+        await clock.advance(by: .seconds(30))
+        engine.pause()
+        await clock.advance(by: .seconds(60))
+        let position = engine.position
+        backend.crash()
+        await settle(100)
+        #expect(engine.failureCount == 0 && engine.lastError == nil && engine.status == .paused)
+        #expect(position > 25 && engine.position == position)
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing && engine.position >= position && engine.position < position + 3)
+    }
+
+    /// El sistema puede decir primero que se ha parado y después que el servicio se ha cerrado: sonaba, así que se avisa.
+    @Test func siSeParaYLuegoSeCierraSeAvisa() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        backend.pause()
+        await clock.advance(milliseconds: 50)
+        backend.onChange?()
+        await clock.advance(milliseconds: 50)
+        #expect(engine.status == .paused)
+        backend.crash()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.failureCount == 1 && engine.lastError == .serviceInterrupted)
+    }
+
     @Test func siElServicioSeCierraSeAvisaYSePuedeSeguir() async {
         engine.volume = 0.3
         engine.play(tracks("ABC"))

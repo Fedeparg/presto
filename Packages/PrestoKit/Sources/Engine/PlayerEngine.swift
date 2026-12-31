@@ -192,6 +192,8 @@ public final class PlayerEngine {
     @ObservationIgnored private var skippedLast: QueueItem.ID?
     /// El último salto dentro de una canción pedido con `seek(to:)`: en cuál y cuándo.
     @ObservationIgnored private var lastSeek: (item: QueueItem.ID, at: ContinuousClock.Instant)?
+    /// Cuándo se ha parado lo que sonaba sin que se haya pedido desde aquí.
+    @ObservationIgnored private var stoppedAt: ContinuousClock.Instant?
     /// Cuándo se ha pausado el sistema desde aquí por última vez.
     @ObservationIgnored private var silencedAt: ContinuousClock.Instant?
     @ObservationIgnored private var rng = SystemRandomNumberGenerator()
@@ -1034,6 +1036,10 @@ public final class PlayerEngine {
             isWindowSent = false
             heldPosition = min(self.reading?.position(at: clock.now) ?? 0, duration ?? .infinity)
             Metrics.event("player.serviceLost")
+            // En pausa no se ha cortado nada: macOS cierra el servicio cuando no se usa, y al reanudar va con cola nueva. El
+            // sistema puede decir primero que se ha parado, y luego que se ha cerrado.
+            let hasJustStopped = stoppedAt.map { clock.now - $0 < Self.silenceTime } ?? false
+            guard status == .playing || hasJustStopped else { return }
             lastError = .serviceInterrupted
             failureCount += 1
             status = .paused
@@ -1067,6 +1073,7 @@ public final class PlayerEngine {
             Metrics.event("player.trackChange")
             scheduleReconcile()
         }
+        if isPlaying { stoppedAt = nil } else if status == .playing { stoppedAt = clock.now }
         status = isPlaying ? .playing : .paused
         if isPlaying { loadingOrder = nil }
         wantsToPlay = isPlaying
