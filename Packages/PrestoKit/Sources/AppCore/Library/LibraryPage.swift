@@ -108,7 +108,7 @@ struct LibraryPage: Sendable {
         }
     }
 
-    private init(
+    init(
         requires: Set<LibraryKind>, dependsOn: Set<LibraryChange>, firstLimit: Int? = nil, playlistID: String? = nil,
         read: @escaping @Sendable (LibraryStore, Int?) throws -> PageContent?
     ) {

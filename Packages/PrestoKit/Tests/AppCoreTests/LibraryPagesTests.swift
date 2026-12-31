@@ -440,6 +440,45 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
     }
 }
 
+/// Tras cada orden del usuario se avisa a todas las páginas montadas, que pueden ser dos docenas.
+@MainActor
+@Suite("Páginas montadas al editar la biblioteca")
+struct EditedPagesTests {
+    private let reads = Shared(0)
+
+    private func loader(_ service: LibraryService) -> LibraryRouteLoader {
+        let reads = reads
+        let page = LibraryPage(requires: [], dependsOn: [.songs]) { _, _ in
+            let count = reads.withLock { $0 += 1; return $0 }
+            return .grid(title: "Lectura \(count)", [])
+        }
+        return LibraryRouteLoader(name: "prueba", page: page, library: service) { fatalError("no hay que pedir nada") }
+    }
+
+    private var count: Int { reads.withLock { $0 } }
+
+    @Test func laQueNadieMiraNoSeLeeHastaQueSePide() async throws {
+        let loader = loader(try Fixture().service)
+        #expect(loader.cachedState()?.content?.title == "Lectura 1")
+        for _ in 0..<3 { loader.libraryEdited([.songs]) }
+        loader.libraryEdited([.playlists])
+        #expect(count == 1, "nadie la mira: no cuesta nada")
+        #expect(loader.cachedState()?.content?.title == "Lectura 2", "al pedirla está al día")
+        #expect(loader.cachedState()?.content?.title == "Lectura 2")
+        loader.libraryEdited([.songs])
+        let states = loader.subscribe()
+        #expect(await collect(states) { _ in true }.first?.content?.title == "Lectura 3", "y al volver a ella también")
+    }
+
+    @Test func laQueSeEstáViendoSeLeeEnElActo() async throws {
+        let loader = loader(try Fixture().service)
+        let states = loader.subscribe()
+        loader.libraryEdited([.songs])
+        #expect(count == 2)
+        #expect(await collect(states) { _ in true }.first?.content?.title == "Lectura 2")
+    }
+}
+
 /// ⌘R en las páginas de la biblioteca.
 @MainActor
 @Suite struct LibraryReloadTests {

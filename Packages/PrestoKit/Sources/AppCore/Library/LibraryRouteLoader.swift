@@ -35,6 +35,8 @@ final class LibraryRouteLoader: RouteLoading {
     private var state: PageState?
     /// `false` si `state` solo trae los primeros elementos.
     private var isWhole = false
+    /// El usuario ha cambiado algo después de leer `state` y nadie está mirando la página: se lee al pedirla.
+    private var isOutdated = false
     private var reading: Task<Void, Never>?
     private var mustReadAgain = false
     private var playlistCheckedAt: ContinuousClock.Instant?
@@ -129,6 +131,7 @@ final class LibraryRouteLoader: RouteLoading {
         reading = nil
         state = nil
         isWhole = false
+        isOutdated = false
         if !subscribers.isEmpty { readAll() }
     }
 
@@ -138,19 +141,27 @@ final class LibraryRouteLoader: RouteLoading {
         if state != nil || !subscribers.isEmpty { readAll() }
     }
 
-    /// Lee en el acto, en el hilo principal: con unas 3.000 canciones son unos 10 ms.
+    /// Si alguien la está mirando, se lee en el acto, en el hilo principal: con unas 3.000 canciones son unos
+    /// 10 ms. Las demás esperan a que se pidan: pueden ser dos docenas.
     func libraryEdited(_ changes: Set<LibraryChange>) {
         guard !page.dependsOn.isDisjoint(with: changes), state != nil || !subscribers.isEmpty else { return }
         // Una lectura en marcha puede ser de antes del cambio.
         reading?.cancel()
         reading = nil
-        publish(Self.read(page, from: library.store, limit: isWhole ? nil : page.firstLimit, name: name), isWhole: isWhole || page.firstLimit == nil)
-        if state != nil, !isWhole, !subscribers.isEmpty { readAll() }
+        guard !subscribers.isEmpty else { return isOutdated = true }
+        readNow()
+        if state != nil, !isWhole { readAll() }
     }
 
     // MARK: Leer la biblioteca
 
+    /// Vuelve a leer lo mismo que ya había, sin salir del hilo principal.
+    private func readNow() {
+        publish(Self.read(page, from: library.store, limit: isWhole ? nil : page.firstLimit, name: name), isWhole: isWhole || page.firstLimit == nil)
+    }
+
     private func readFirstIfNeeded() {
+        if isOutdated { readNow() }
         guard state == nil else { return }
         guard let content = Self.read(page, from: library.store, limit: page.firstLimit, name: name) else { return }
         isWhole = page.firstLimit == nil
@@ -178,6 +189,7 @@ final class LibraryRouteLoader: RouteLoading {
     }
 
     private func publish(_ content: PageContent?, isWhole whole: Bool = true) {
+        isOutdated = false
         guard let content else {
             // Ya no está en la biblioteca, o se ha vaciado al cambiar de cuenta: lo que diga la API.
             state = nil
