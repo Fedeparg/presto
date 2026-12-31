@@ -760,6 +760,69 @@ struct PlayerEngineTests {
         #expect(engine.position > 70 && engine.position < 75)
     }
 
+    // MARK: Saltos seguidos
+
+    private var seeks: [String] { backend.log.filter { $0.hasPrefix("posición") } }
+
+    /// Una flecha pulsada en la barra de progreso. Cada salto que llega al sistema para la ventana 54–73 ms.
+    @Test("Con la tecla pulsada, la posición cambia en el acto y al sistema solo le llegan el primer salto y el último", arguments: [30, 80, 180])
+    func holdingAKey(interval: Int) async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.clearLog()
+        for step in 1...10 {
+            engine.seek(to: Double(step * 10))
+            #expect(engine.position == Double(step * 10))
+            await clock.advance(milliseconds: interval)
+        }
+        #expect(seeks == ["posición 10"], "mientras se repite no sale ninguno más")
+        await settle()
+        #expect(seeks == ["posición 10", "posición 100"] && engine.status == .playing)
+        #expect(engine.position > 100 && engine.position < 103)
+        // Un salto suelto no espera.
+        engine.seek(to: 20)
+        await clock.advance(milliseconds: 5)
+        #expect(seeks.last == "posición 20")
+    }
+
+    @Test("Pausar antes de que salga el último salto: se queda donde se ha pedido, sin rehacer la cola")
+    func pausingWhileHoldingAKey() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.clearLog()
+        for second in [30.0, 40, 50] { engine.seek(to: second) }
+        engine.pause()
+        #expect(engine.position == 50 && engine.status == .paused)
+        await settle()
+        #expect(seeks == ["posición 50"] && engine.status == .paused && !backend.isPlaying && engine.position == 50)
+        #expect(!backend.log.contains { $0.hasPrefix("cola") || $0 == "play" })
+    }
+
+    @Test("Reanudar antes de que salga el último salto en pausa: suena desde ahí")
+    func resumingWhileHoldingAKey() async {
+        engine.play(tracks("AB"))
+        await settle()
+        engine.pause()
+        await settle()
+        for second in [30.0, 40, 50] { engine.seek(to: second) }
+        engine.resume()
+        await settle()
+        #expect(engine.lastError == nil && engine.status == .playing && engine.position > 50 && engine.position < 55)
+    }
+
+    @Test("Si la canción se acaba mientras se espera al último salto, no se mueve la siguiente")
+    func theSongEndsWhileHoldingAKey() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.seek(to: 30)
+        await clock.advance(milliseconds: 100)
+        engine.seek(to: 40)
+        backend.reachEnd()
+        await settle()
+        #expect(engine.currentTrack?.id == "A" && backend.currentTitle?.title == "A")
+        #expect(engine.lastError == nil && engine.position > 40 && engine.position < 45)
+    }
+
     /// No está comprobado que el sistema haga caso a la posición de una cola recién puesta.
     @Test func siLaColaNuevaEmpiezaDesdeElPrincipioSeSaltaDespues() async {
         engine.play(tracks("AB"))

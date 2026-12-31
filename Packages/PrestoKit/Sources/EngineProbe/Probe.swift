@@ -12,7 +12,7 @@ final class Probe {
     private var measures: [(name: String, start: Date, engineMS: Double?, isSeek: Bool)] = []
     private let watch = MainThreadWatch()
     private var played: [String] = []
-    private nonisolated(unsafe) let system = ApplicationMusicPlayer.shared
+    private let system = ApplicationMusicPlayer.shared
 
     init(log: ProbeLog, tokenFile: String) {
         self.log = log
@@ -240,7 +240,7 @@ final class Probe {
                     ? .init(try JSONDecoder().decode(Station.self, from: data)) : .init(try JSONDecoder().decode(Song.self, from: data))
                 system.queue = ApplicationMusicPlayer.Queue([entry])
                 let start = Date()
-                try await system.prepareToPlay()
+                try await system.onMainThread { try await $0.prepareToPlay() }
                 let item = system.queue.currentEntry?.item?.id.rawValue ?? "sin elemento"
                 log("SÍ \(name) (\(Int(Date().timeIntervalSince(start) * 1000)) ms) → «\(system.queue.currentEntry?.title ?? "?")» \(item)")
             } catch { log("NO \(name): \(String("\(error)".prefix(140)))") }

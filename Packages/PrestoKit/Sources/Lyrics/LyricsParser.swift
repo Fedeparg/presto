@@ -365,6 +365,11 @@ private final class LyricsBuilder: NSObject, XMLParserDelegate {
 
     // MARK: Resultado
 
+    /// Está vacía o dice lo mismo que el original.
+    private func repeats(_ localized: PartRecord, _ original: PartRecord) -> Bool {
+        localized.isEmpty || text[Int(localized.textStart)..<Int(localized.textEnd)] == text[Int(original.textStart)..<Int(original.textEnd)]
+    }
+
     func finish() -> Lyrics {
         var droppedLineCount = 0
         let isSynced = declaredTiming != "None" && lines.contains { $0.isTimed }
@@ -391,7 +396,11 @@ private final class LyricsBuilder: NSObject, XMLParserDelegate {
             var record = localization.record
             let empty: LocalizationRecord.Line = (PartRecord(), PartRecord())
             record.lines = lines.map { line in line.key.flatMap { localization.lines[$0] } ?? empty }
-            return record
+            // Apple manda algunas que son la misma letra, línea por línea: no hay nada que ofrecer.
+            let addsSomething = zip(lines, record.lines).contains { line, localized in
+                !repeats(localized.main, line.record.main) || !repeats(localized.background, line.record.background)
+            }
+            return addsSomething ? record : nil
         }
 
         return Lyrics(storage: Storage(

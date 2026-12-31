@@ -476,7 +476,14 @@ public final class PlayerCoordinator {
 
     /// La interfaz ya ha movido la posición: solo hay que decírselo al motor.
     private func seek(toFraction fraction: Double) {
-        guard let engine, let duration = engine.duration, duration > 0 else { return }
+        guard let engine else { return }
+        guard let duration = engine.duration, duration > 0 else {
+            // Con la lista acabada se enseña la primera, pero el motor no tiene dónde saltar y al reproducir
+            // empieza por el principio: la barra no puede quedarse prometiendo otro segundo.
+            bar.nowPlaying?.position = engine.position
+            bar.nowPlaying?.positionDate = now()
+            return
+        }
         engine.seek(to: min(max(fraction, 0), 1) * duration)
         sync(with: engine)
     }

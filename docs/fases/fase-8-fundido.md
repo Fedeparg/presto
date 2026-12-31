@@ -102,6 +102,8 @@ Captura de la pantalla sin la función: `PRESTO_CROSSFADE_MISSING=1 PRESTO_SETTI
 
 ## 8. Lo que falta por oír
 
+**31-12-2026:** los puntos 1, 3, 6, 7, 8 y 10 se han visto en la app real, sin sonido: posiciones y estados, en [fase-9-prueba-real.md](fase-9-prueba-real.md). Oírlo sigue pendiente.
+
 Con la app real y sonido. Encender el fundido en Ajustes, poner una lista y arrastrar la barra a unos 20 segundos del final:
 
 1. **Lo primero: una lista de cuatro canciones o más, dejándola avanzar sola.** Tras cada cambio de canción, mientras quede alguna por cargar, Presto añade la siguiente a la cola del sistema, alrededor de una décima de segundo después (medido con el reproductor de mentira). Como la canción actual cambia a mitad del solape, eso cae dentro: a 6 segundos, con unos 3 por delante. Hay que oír que no corta ni salta. El experimento no dice nada de esto, y el reproductor de mentira no puede saberlo.

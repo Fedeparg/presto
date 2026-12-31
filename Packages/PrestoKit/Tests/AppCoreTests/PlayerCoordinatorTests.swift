@@ -35,7 +35,7 @@ struct PlayerCoordinatorTests {
     }
 
     /// Motor, reproductor de mentira y coordinador con el mismo reloj, que solo avanza en `settle`.
-    static func makeCoordinator(backend: FakeBackend, store: LocalStore, box: Box, clock: ManualClock, presence: Presence = Presence()) -> PlayerCoordinator {
+    static func makeCoordinator(backend: any PlayerBackend, store: LocalStore, box: Box, clock: ManualClock, presence: Presence = Presence()) -> PlayerCoordinator {
         PlayerCoordinator(state: store.state, now: { clock.date }, sleep: { try await clock.sleep(for: $0) }, presence: presence.app) {
             let engine = PlayerEngine(backend: backend, clock: clock.engineClock)
             box.engine = engine
@@ -277,6 +277,22 @@ struct PlayerCoordinatorTests {
         let shown = try #require(bar.nowPlaying)
         #expect(shown.isPlaying)
         #expect(abs(shown.elapsed(at: clock.date) - backend.time) < 0.02)
+    }
+
+    @Test("Mover la barra con la lista acabada: vuelve al principio, que es por donde se empezará")
+    func seekingAFinishedList() async {
+        play("B", in: "AB")
+        await settle()
+        backend.reachEnd()
+        await settle()
+        // Lo que hace la interfaz al soltar la barra de progreso.
+        bar.nowPlaying?.position = 100
+        bar.nowPlaying?.positionDate = clock.date
+        bar.actions.seek?(0.5)
+        #expect(bar.nowPlaying?.position == 0)
+
+        bar.actions.togglePlayPause?()
+        #expect(bar.nowPlaying?.elapsed(at: clock.date) == 0)
     }
 
     // MARK: Volumen

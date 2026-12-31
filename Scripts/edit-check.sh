@@ -2,14 +2,17 @@
 # Prueba la edición de la biblioteca contra la cuenta de verdad, dentro de la app real.
 #
 # Uso: Scripts/edit-check.sh --contra-mi-cuenta
+#      Scripts/edit-check.sh --contra-mi-cuenta --con-huella
 #      Scripts/edit-check.sh --ensayo                (solo lee: no escribe nada)
 #      Scripts/edit-check.sh --limpiar /ruta/edit.state.json
 #
-# ESCRIBE EN LA CUENTA: crea dos playlists «Prueba Presto …», les añade y quita canciones, y añade
-# y quita de la biblioteca una canción, un álbum y una playlist de la lista de éxitos que no
-# estuvieran. Antes apunta todo lo que hay en la cuenta; al final lo compara y borra lo que sobre
-# y sea de la prueba. Nunca quita nada que ya estuviera. Trabaja con una carpeta de datos temporal:
-# la base de datos de la app no se toca. No apunta nada en docs/.
+# ESCRIBE EN LA CUENTA: crea tres playlists «Prueba Presto …», les añade y quita canciones (en una, más de
+# cien a la vez), y añade y quita de la biblioteca un álbum y una playlist de la lista de éxitos que no
+# estuvieran. Con --con-huella, también lo que no se puede dejar exactamente igual: marcar una favorita
+# (cambia la fecha de la playlist de favoritas) y añadir canciones sueltas (puede quedar un álbum vacío).
+# Antes apunta todo lo que hay en la cuenta; al final lo compara y borra lo que sobre y sea de la prueba.
+# Nunca quita nada que ya estuviera. Trabaja con una carpeta de datos temporal: la base de datos de la app
+# no se toca. No apunta nada en docs/.
 #
 # Si la app se cierra a medias, --limpiar repite solo la limpieza y la comparación.
 set -euo pipefail
@@ -17,17 +20,18 @@ cd "$(dirname "$0")/.."
 
 RESUME=""
 DRY=0
+LASTING=0
 case "${1:-}" in
-  --contra-mi-cuenta) ;;
+  --contra-mi-cuenta) [[ "${2:-}" == "--con-huella" ]] && LASTING=1 ;;
   --ensayo) DRY=1 ;;
   --limpiar) RESUME=${2:?falta la ruta del .state.json} ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
 
 APP=$(Scripts/build.sh Release | tail -1)
 DIR=$(mktemp -d)
 OUT=$DIR/edit.json
-open -g -n -W "$APP" --env PRESTO_EDIT_CHECK="$OUT" --env PRESTO_ALLOW_LIBRARY_WRITES=1 --env PRESTO_DATA_DIR="$DIR/data" --env PRESTO_EDIT_CHECK_RESUME="$RESUME" --env PRESTO_EDIT_CHECK_DRY="$DRY" --env PRESTO_EDIT_CHECK_REPAIR="${PRESTO_EDIT_CHECK_REPAIR:-0}"
+open -g -n -W "$APP" --env PRESTO_EDIT_CHECK="$OUT" --env PRESTO_ALLOW_LIBRARY_WRITES=1 --env PRESTO_DATA_DIR="$DIR/data" --env PRESTO_EDIT_CHECK_RESUME="$RESUME" --env PRESTO_EDIT_CHECK_DRY="$DRY" --env PRESTO_EDIT_CHECK_LASTING="$LASTING" --env PRESTO_EDIT_CHECK_REPAIR="${PRESTO_EDIT_CHECK_REPAIR:-0}"
 rm -rf "$DIR/data"
 [[ -f "$OUT" ]] || { echo "La prueba no ha dejado resultado" >&2; exit 1; }
 echo "Informe: $OUT"

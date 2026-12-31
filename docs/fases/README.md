@@ -38,6 +38,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 9. Los textos en los dos idiomas, y Ajustes | `trabajo/fase-9-textos` | [fase-9-textos.md](fase-9-textos.md) |
 | 9. Integración de las doce ramas | `trabajo/fase-9-integracion` | [fase-9-integracion.md](fase-9-integracion.md) |
 | 9. Limpieza de pruebas, autotest y restos | `trabajo/fase-9-calidad` | [fase-9-calidad.md](fase-9-calidad.md) |
+| 9. La app real, con una cuenta de verdad | `trabajo/fase-9-prueba-real` | [fase-9-prueba-real.md](fase-9-prueba-real.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).

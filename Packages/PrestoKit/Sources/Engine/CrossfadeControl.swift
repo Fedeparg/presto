@@ -36,10 +36,9 @@ final class CrossfadeControl {
     static func isAvailable(className: String = playerClassName) -> Bool { playerType(className) != nil }
 
     private static func playerType(_ name: String) -> NSObject.Type? {
-        guard let type = NSClassFromString(name) as? NSObject.Type, class_getClassMethod(type, shared) != nil,
-              let method = class_getInstanceMethod(type, setter), let encoding = method_getTypeEncoding(method),
+        guard let type = NSClassFromString(name) as? NSObject.Type, SystemFunction.has(class_getClassMethod(type, shared), SystemFunction.getter),
               // Con otros parámetros, llamarla sería leer lo que no es.
-              String(cString: encoding).filter({ !$0.isNumber }) == signature
+              SystemFunction.has(class_getInstanceMethod(type, setter), signature)
         else { return nil }
         return type
     }
@@ -65,7 +64,7 @@ final class CrossfadeControl {
 
     private func player() -> NSObject? {
         if let target { return target }
-        guard let type, let player = type.perform(Self.shared)?.takeUnretainedValue() as? NSObject, player.responds(to: Self.setter) else { return nil }
+        guard let type, let player = SystemFunction.object(from: type, Self.shared), SystemFunction.has(player, Self.setter, Self.signature) else { return nil }
         target = player
         return player
     }

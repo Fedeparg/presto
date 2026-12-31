@@ -1,0 +1,73 @@
+import Foundation
+import Testing
+@testable import Engine
+
+/// Leer la posición o dar una orden al reproductor fuera del hilo principal cerró la app: ver `MusicKitBackend.player`.
+/// El fallo solo ocurre con el reproductor de verdad; aquí se protege lo que lo evita.
+@MainActor
+@Suite("El reproductor, solo en el hilo principal")
+struct PlayerThreadTests {
+    /// Como las de MusicKit: asíncrona y sin actor. Dice en qué hilo está antes y después de esperar.
+    @concurrent
+    fileprivate nonisolated static func order() async -> [Bool] {
+        let before = isMain()
+        try? await Task.sleep(for: .milliseconds(1))
+        return [before, isMain()]
+    }
+
+    private nonisolated static func isMain() -> Bool { pthread_main_np() == 1 }
+
+    @Test("Una función asíncrona sin actor se queda en el hilo principal con el ejecutor, y sin él no")
+    func asyncOrdersStayOnTheMainThread() async {
+        #expect(await Self.order() == [false, false])
+        #expect(await withTaskExecutorPreference(MainThreadExecutor.shared) { await Self.order() } == [true, true])
+    }
+
+    /// Hace de `ApplicationMusicPlayer`: no se puede mandar a otro hilo, y sus funciones asíncronas no son de ningún actor.
+    private final class FakePlayer {
+        nonisolated(unsafe) var threads: [Bool] = []
+        @concurrent nonisolated func play() async { threads += await PlayerThreadTests.order() }
+    }
+
+    @Test("Las órdenes al reproductor pasan por el ejecutor")
+    func playerOrdersStayOnTheMainThread() async throws {
+        let player = FakePlayer()
+        try await MainThreadExecutor.run(player) { await $0.play() }
+        #expect(player.threads == [true, true])
+    }
+
+    /// El compilador ya impide sacar el reproductor del hilo principal, pero solo mientras se importe MusicKit sin
+    /// `@preconcurrency`, y no ve a quien vaya a por `ApplicationMusicPlayer.shared` desde otro sitio.
+    @Test("Nadie se salta la comprobación del compilador")
+    func theCompilerCheckStaysOn() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources").standardizedFileURL
+        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        // `EngineProbe` es una herramienta de desarrollo que no va en la app.
+        let users = try files.filter { try !$0.path.contains("/EngineProbe/") && String(contentsOf: $0, encoding: .utf8).contains("ApplicationMusicPlayer.shared") }
+        #expect(Set(users.map(\.lastPathComponent)) == ["PlayerBackend.swift", "PlayerProbe.swift", "SavedPosition.swift"])
+        for file in users {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            #expect(!text.contains("@preconcurrency import MusicKit") && !text.contains("nonisolated(unsafe)") && !text.contains("Task.detached"), "\(file.lastPathComponent)")
+        }
+    }
+
+    /// `MusicKitBackend` no se puede crear en una prueba, porque arranca el servicio de audio: se mira que use lo probado.
+    /// Lo que rodea a cada orden está en `PositionedPlayer`, que sí se prueba (`FakeService`).
+    @Test("La posición del sistema solo se lee por PositionReader, y las órdenes solo se dan por PositionedPlayer")
+    func theBackendNeverAsks() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/Engine").standardizedFileURL
+        func lines(_ file: String) throws -> [String] {
+            try String(contentsOf: sources.appending(path: file), encoding: .utf8).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.hasPrefix("//") }
+        }
+        let backend = try lines("PlayerBackend.swift"), engine = try lines("PlayerEngine.swift")
+        let position = backend.filter { $0.contains("player.playbackTime") }
+        #expect(position.count == 2 && position[1] == "func sendPosition(_ seconds: TimeInterval) { player.playbackTime = seconds }")
+        #expect(position[0].contains("PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime })"))
+        #expect(!engine.contains { $0.contains("backend.send") || $0.contains("position.") && $0.contains("backend") })
+        // Una propia taparía la de `PositionedPlayer`.
+        let own = try #require(backend.firstIndex { $0.hasPrefix("final class MusicKitBackend") })
+        for order in ["setQueue", "prepare", "play", "pause", "stop", "skipToNext", "skipToPrevious", "select", "seek", "sampleTime", "waitForService"] {
+            #expect(!backend[own...].contains { $0.hasPrefix("func \(order)(") }, "\(order)")
+        }
+    }
+}

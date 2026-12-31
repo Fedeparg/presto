@@ -81,6 +81,26 @@ import Lyrics
         #expect(lyrics.lines.map(\.agent?.id) == ["v2", "v1", "v1000", "v3", "v2000", nil])
     }
 
+    /// Apple manda a veces una traducción o una pronunciación que es la misma letra, línea por línea (visto en 2 de 17
+    /// canciones reales): ofrecerla sería un botón que no hace nada.
+    @Test func aLocalizationThatOnlyRepeatsTheLyricsIsNotOne() throws {
+        let lyrics = try LyricsParser.parse(ttml: Data("""
+            <tt xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" itunes:timing="Line" xml:lang="en"><head><metadata><iTunesMetadata>
+            <translations>
+              <translation type="subtitle" xml:lang="es-MX"><text for="L1">uno  dos <span ttm:role="x-bg">(tres)</span></text><text for="L2">cuatro</text></translation>
+              <translation type="subtitle" xml:lang="fr"><text for="L1">uno dos <span ttm:role="x-bg">(trois)</span></text><text for="L2">cuatro</text></translation>
+            </translations>
+            <transliterations><transliteration xml:lang="ko-Latn"><text for="L2">cuatro</text></transliteration></transliterations>
+            </iTunesMetadata></metadata></head><body><div>
+            <p begin="1" end="2" itunes:key="L1">uno dos <span ttm:role="x-bg">(tres)</span></p><p begin="2" end="3" itunes:key="L2">cuatro</p>
+            </div></body></tt>
+            """.utf8))
+        #expect(lyrics.lines.count == 2)
+        // Basta con que cambie una voz de fondo.
+        #expect(lyrics.translations.map(\.language) == ["fr"])
+        #expect(lyrics.pronunciations.isEmpty)
+    }
+
     @Test func severalLocalizations() throws {
         let head = """
         <iTunesMetadata><translations><translation xml:lang="en" automaticallyCreated="true"><text for="L2">two</text>\

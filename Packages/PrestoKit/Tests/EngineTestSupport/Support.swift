@@ -79,7 +79,9 @@ final class FakeBackend: PlayerBackend {
     private(set) var blockingReads = 0
     private var elapsed: TimeInterval { offset + (startedAt.map { (clock.now - $0).seconds } ?? 0) }
     func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (elapsed, clock.now) }
-    func seek(to seconds: TimeInterval) async {
+    /// Este contesta siempre: para lo demás está `FakeService`.
+    func waitForService() async throws {}
+    func seek(to seconds: TimeInterval) {
         log.append("posición \(Int(seconds))")
         if ignoredSeeks > 0 { return ignoredSeeks -= 1 }
         setTime(seconds)

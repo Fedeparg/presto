@@ -1,6 +1,7 @@
 // No existe en la compilación de publicación: ver docs/fases/fase-7-seguridad-binario.md.
 #if !PRESTO_PUBLICA
 import AppKit
+import Lyrics
 import Metrics
 import MusicAPI
 import PrestoUI
@@ -61,10 +62,28 @@ enum PlaybackCheck {
         var responses: [String] = []
         /// Lo que dice el catálogo de esa canción (`hasLyrics`).
         var songHasLyrics: Bool?
+        var language: String?
+        /// Las que trae: idioma y líneas con texto; en la pronunciación, también cuántas con tiempos por sílaba.
+        var translations: [String] = []
+        var pronunciations: [String] = []
+
+        init(kind: String, lines: Int = 0) { (self.kind, self.lines) = (kind, lines) }
+
+        init(_ lyrics: Lyrics) {
+            let kind = switch lyrics.timing { case .word: "word"; case .line: "line"; case .unsynced: "unsynced" }
+            self.init(kind: kind, lines: lyrics.lines.count)
+            language = lyrics.language
+            func describe(_ text: Lyrics.Localization) -> String {
+                let found = lyrics.lines.indices.compactMap { text[line: $0] }
+                return "\(text.language ?? "?") \(text.type ?? "")\(text.isAutomatic ? " automática" : ""): \(found.count) líneas, \(found.count { !$0.main.syllables.isEmpty }) con sílabas"
+            }
+            translations = lyrics.translations.map(describe)
+            pronunciations = lyrics.pronunciations.map(describe)
+        }
     }
 
     /// Pide la letra de varias canciones como lo hace el panel, sin reproducirlas. Solo lee.
-    private static func sampleLyrics(_ songs: [Song], environment: AppEnvironment) async -> [LyricsReport] {
+    private static func sampleLyrics(_ songs: [(id: String, hasLyrics: Bool?)], environment: AppEnvironment) async -> [LyricsReport] {
         let repository = LyricsRepository(access: environment.access, cache: environment.store.responses)
         let clock = ContinuousClock()
         var reports: [LyricsReport] = []
@@ -75,9 +94,7 @@ enum PlaybackCheck {
             var report: LyricsReport
             do {
                 switch try await repository.load(id) {
-                case .lyrics(let lyrics):
-                    let kind = switch lyrics.timing { case .word: "word"; case .line: "line"; case .unsynced: "unsynced" }
-                    report = LyricsReport(kind: kind, lines: lyrics.lines.count)
+                case .lyrics(let lyrics): report = LyricsReport(lyrics)
                 case .none: report = LyricsReport(kind: "unavailable")
                 }
             } catch {
@@ -103,9 +120,7 @@ enum PlaybackCheck {
         guard await waitUntil(.seconds(10), every: .milliseconds(4), loaded) else { return LyricsReport(kind: "timeout") }
         var report: LyricsReport
         switch bar.lyrics.state {
-        case .ready(let lyrics):
-            let kind = switch lyrics.timing { case .word: "word"; case .line: "line"; case .unsynced: "unsynced" }
-            report = LyricsReport(kind: kind, lines: lyrics.lines.count)
+        case .ready(let lyrics): report = LyricsReport(lyrics)
         case .unavailable: report = LyricsReport(kind: "unavailable")
         case .failed: report = LyricsReport(kind: "failed")
         case .loading: report = LyricsReport(kind: "timeout")
@@ -142,22 +157,10 @@ enum PlaybackCheck {
                 finish(report, output: output, code: 1)
             }
             if ProcessInfo.processInfo.environment["PRESTO_PLAYBACK_LYRICS"] == "only" {
-                let songs = recent.data.compactMap { if case .song(let song) = $0 { song } else { nil } }
-                report.lyricsSample = await sampleLyrics(songs, environment: environment)
-                // Canciones de control (`PRESTO_LYRICS_IDS=1,2`): números de catálogo que se sabe que tienen letra.
-                for id in (ProcessInfo.processInfo.environment["PRESTO_LYRICS_IDS"] ?? "").split(separator: ",") {
-                    let clock = ContinuousClock(), start = clock.now
-                    var control = LyricsReport(kind: "control")
-                    do {
-                        let body = try await RawRequest(.syllableLyrics(songID: String(id)), context: ready.context).fetch(ready.client)
-                        control.responses = ["HTTP 200, \(body.count) B"]
-                        if case .lyrics(let lyrics)? = LyricsRepository.decode(body) { control.lines = lyrics.lines.count }
-                    } catch {
-                        control.responses = ["\(error)".replacing(/\d{5,}/, with: "{id}")]
-                    }
-                    control.loadMs = (clock.now - start).milliseconds
-                    report.lyricsSample?.append(control)
-                }
+                let songs = recent.data.compactMap { if case .song(let song) = $0 { (id: song.id, hasLyrics: song.hasLyrics) } else { nil } }
+                // Canciones de control (`PRESTO_LYRICS_IDS=1,2`): números de catálogo, por ejemplo de otros idiomas.
+                let controls = (ProcessInfo.processInfo.environment["PRESTO_LYRICS_IDS"] ?? "").split(separator: ",").map { (id: String($0), hasLyrics: Bool?.none) }
+                report.lyricsSample = await sampleLyrics(songs + controls, environment: environment)
                 finish(report, output: output, code: 0)
             }
             row = first
