@@ -258,15 +258,15 @@ private struct MiniPlayerPanelView: View {
     let panel: MiniPlayerPanel
     let layout: MiniPlayerLayout
 
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// Lo que cambia con el tamaño va detrás y delante. En dos ramas, al cambiarlo se desmontaría la lista de la cola
+    /// con todas sus filas, que es lo que evita `QueueMount`, y se perderían la posición y lo elegido.
     var body: some View {
-        switch layout {
-        case .artwork:
-            contents
-                .background { ArtworkBackdrop(artwork: model.player.nowPlaying?.artwork) }
-                .environment(\.colorScheme, .dark)
-        case .compact:
-            contents.overlay(alignment: .top) { Divider() }
-        }
+        contents
+            .background { if layout == .artwork { ArtworkBackdrop(artwork: model.player.nowPlaying?.artwork) } }
+            .overlay(alignment: .top) { if layout == .compact { Divider() } }
+            .environment(\.colorScheme, layout == .artwork ? .dark : colorScheme)
     }
 
     private var contents: some View {

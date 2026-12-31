@@ -25,6 +25,25 @@ struct QueueSpeechTests {
     }
 }
 
+/// El tamaño del minirreproductor. Las preferencias de mentira no avisan al cambiar: se cambian unas por otras.
+@MainActor @Observable
+private final class MiniSettings {
+    var hidesArtwork = false
+
+    var defaults: UserDefaults {
+        let defaults = UserDefaults.temporary()
+        defaults.set(hidesArtwork, forKey: MiniPlayerSettings.hidesArtworkKey)
+        return defaults
+    }
+}
+
+private struct MiniWithSettings: View {
+    let model: MiniPlayerModel
+    let settings: MiniSettings
+
+    var body: some View { MiniPlayerView(model: model).defaultAppStorage(settings.defaults) }
+}
+
 extension MountedTests {
     @MainActor struct QueuePanelTests {
         private func player(history: Int = 0, upcoming: Int = 6) -> PlayerBarModel {
@@ -107,6 +126,27 @@ extension MountedTests {
             #expect(model.panel == nil && model.shownPanel == .queue)
             #expect(await mounted.until { model.shownPanel == nil && table.window == nil })
             #expect(table.numberOfRows == 0)
+        }
+
+        /// Cambiar de tamaño con la cola abierta no la rehace: la tabla vieja se iba con todas sus filas, y con ella la
+        /// posición y lo elegido.
+        @Test func hidingTheArtworkKeepsTheList() async throws {
+            let settings = MiniSettings()
+            let model = MiniPlayerModel(player: player(history: 5, upcoming: 30), isLyricsShownElsewhere: { false })
+            let mounted = Mounted(MiniWithSettings(model: model, settings: settings), size: CGSize(width: 300, height: 620))
+            defer { mounted.close() }
+            model.toggle(.queue)
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 36 })
+            let table = try #require(mounted.views(NSTableView.self).first)
+            table.selectRowIndexes([8], byExtendingSelection: false)
+            await mounted.settle()
+            for hides in [true, false] {
+                let height = table.enclosingScrollView?.frame.height
+                settings.hidesArtwork = hides
+                #expect(await mounted.until { table.enclosingScrollView?.frame.height != height }, "no ha cambiado de tamaño")
+                await mounted.settle()
+                #expect(mounted.views(NSTableView.self).first === table && table.window != nil && table.numberOfRows == 36 && table.selectedRow == 8)
+            }
         }
 
         // MARK: Teclado
