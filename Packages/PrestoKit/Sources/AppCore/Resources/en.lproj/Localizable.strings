@@ -10,7 +10,6 @@
 "page.musicVideos" = "Music Videos";
 "page.madeForYou" = "Made for You";
 "page.pins" = "Pins";
-"page.station" = "Station";
 
 "placeholder.later" = "Presto can’t show this page yet.";
 
@@ -20,12 +19,8 @@
 "shelf.ownStations" = "Your Stations";
 
 "search.topResults" = "Top Results";
-"search.artists" = "Artists";
-"search.albums" = "Albums";
-"search.songs" = "Songs";
 "search.playlists" = "Playlists";
 "search.stations" = "Stations";
-"search.music-videos" = "Music Videos";
 "search.empty" = "No results.";
 
 "kind.song" = "Song";

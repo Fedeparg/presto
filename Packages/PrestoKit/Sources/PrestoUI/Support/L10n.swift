@@ -89,7 +89,7 @@ enum L10n: String, CaseIterable {
     case off = "accessibility.off"
     case repeatAll = "accessibility.repeatAll"
     case repeatOne = "accessibility.repeatOne"
-    /// Lleva el tiempo transcurrido y la duración.
+    /// «3 de 12». Lleva dónde se está y el total: el puesto de una canción, o el tiempo transcurrido.
     case positionOf = "accessibility.positionOf"
 
     case loading = "status.loading"
@@ -174,8 +174,6 @@ enum L10n: String, CaseIterable {
 
     /// Nombre de la ventana de vídeo.
     case video = "video.window"
-    case videoBack = "video.back"
-    case videoForward = "video.forward"
     case videoStaysOnTop = "video.staysOnTop"
     case videoFullScreen = "video.fullScreen"
     case videoExitFullScreen = "video.exitFullScreen"
@@ -216,7 +214,6 @@ enum L10n: String, CaseIterable {
     case firstRunDeniedMessage = "firstRun.denied.message"
     case firstRunRestrictedTitle = "firstRun.restricted.title"
     case firstRunRestrictedMessage = "firstRun.restricted.message"
-    case firstRunSignedOutTitle = "firstRun.signedOut.title"
     case firstRunSignedOutMessage = "firstRun.signedOut.message"
     case firstRunNoSessionTitle = "firstRun.noSession.title"
     case firstRunNoSessionMessage = "firstRun.noSession.message"
@@ -275,8 +272,6 @@ enum L10n: String, CaseIterable {
     case infoCurator = "info.curator"
     case infoTrack = "info.track"
     case infoDisc = "info.disc"
-    /// Lleva el puesto y cuántas hay.
-    case infoPositionOf = "info.positionOf"
     case infoDuration = "info.duration"
     case infoGenre = "info.genre"
     case infoReleased = "info.released"

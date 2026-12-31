@@ -145,8 +145,6 @@
 "artwork.of" = "Artwork for %@";
 
 "video.window" = "Video";
-"video.back" = "Go Back 10 Seconds";
-"video.forward" = "Skip Ahead 10 Seconds";
 "video.staysOnTop" = "Keep on Top";
 "video.fullScreen" = "Full Screen";
 "video.exitFullScreen" = "Exit Full Screen";
@@ -194,7 +192,6 @@
 "firstRun.denied.message" = "Turn on Presto in System Settings › Privacy & Security › Media & Apple Music. If nothing changes, quit Presto and open it again.";
 "firstRun.restricted.title" = "Apple Music Is Restricted on This Mac";
 "firstRun.restricted.message" = "A restriction, such as Screen Time or a management profile, doesn’t let apps use Apple Music. Whoever manages this Mac can change it.";
-"firstRun.signedOut.title" = "Signed Out of Presto";
 "firstRun.signedOut.message" = "Presto isn’t using your Apple Music account. The account on this Mac hasn’t changed.";
 "firstRun.noSession.title" = "No Apple Music Account";
 "firstRun.noSession.message" = "Sign in with your Apple Account in System Settings or in the Music app, then try again. Presto never asks for your password.";
@@ -249,7 +246,6 @@
 "info.curator" = "Created By";
 "info.track" = "Track";
 "info.disc" = "Disc";
-"info.positionOf" = "%1$@ of %2$@";
 "info.duration" = "Duration";
 "info.genre" = "Genre";
 "info.released" = "Release Date";

@@ -135,7 +135,7 @@ struct InfoFieldsTests {
             [.link],
         ])
         #expect(value(.kind, of: song) == L10n.infoSong.text)
-        #expect(value(.track, of: song) == L10n.infoPositionOf.text("3", "12"))
+        #expect(value(.track, of: song) == L10n.positionOf.text("3", "12"))
         #expect(value(.disc, of: song) == "1")
         #expect(value(.duration, of: song) == "4:07")
         let duration = InfoFields.sections(for: song, locale: english).flatMap(\.fields).first { $0.key == .duration }
@@ -193,7 +193,7 @@ struct InfoFieldsTests {
         #expect(InfoFields.position(3, of: nil, locale: english) == "3")
         #expect(InfoFields.position(3, of: 2, locale: english) == "3", "un total menor que el puesto no se cree")
         #expect(InfoFields.position(nil, of: 12, locale: english) == nil)
-        #expect(InfoFields.position(1200, of: 1500, locale: english) == L10n.infoPositionOf.text("1200", "1500"), "sin separador de millares")
+        #expect(InfoFields.position(1200, of: 1500, locale: english) == L10n.positionOf.text("1200", "1500"), "sin separador de millares")
     }
 
     @Test func laFechaDePublicación() {

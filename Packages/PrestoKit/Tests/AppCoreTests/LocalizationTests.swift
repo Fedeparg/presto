@@ -28,7 +28,6 @@ struct LocalizationTests {
         ] {
             #expect(sidebar[section.rawValue] == pages[page] && pages[page] != nil, "\(page)")
         }
-        #expect(pages["page.musicVideos"] == pages["search.music-videos"])
     }
 
     /// Como los llama Música en español, también en singular: «Videoclip», nunca «Vídeo musical».
@@ -84,14 +83,25 @@ struct LocalizationTests {
         #expect(pages["artist.topSongs"] == "Top canciones" && pages["search.topResults"] == "Resultados principales")
     }
 
+    /// Lo que en inglés se llama igual, en español también. Salvo dos palabras que en español son dos.
+    @Test func loMismoNoSeTraduceDeDosManeras() throws {
+        var spanish: [String: Set<String>] = [:]
+        for module in ["AppCore", "PrestoUI"] {
+            let english = try texts(module, "en"), translated = try texts(module, "es")
+            // El menú «Nueva» crea una playlist; la sección «New» es «Novedades».
+            for (key, text) in english where !["menu.new", "status.favorite"].contains(key) { spanish[text, default: []].insert(translated[key] ?? "") }
+        }
+        for (text, translations) in spanish { #expect(translations.count == 1, "\(text): \(translations.sorted())") }
+    }
+
     @Test func noSobraNiFaltaNingunaClave() throws {
         for module in ["AppCore", "PrestoUI"] { #expect(try Set(texts(module, "es").keys) == Set(texts(module, "en").keys)) }
         #expect(try Set(texts("PrestoUI", "es").keys) == Set(L10n.allCases.map(\.rawValue)))
         let code = try code(of: "AppCore")
         for key in try texts("AppCore", "es").keys {
-            // Las que llevan número terminan en `.one` y `.other`; las de los resultados se forman con el tipo.
+            // Las que llevan número terminan en `.one` y `.other`.
             let name = key.replacing(/\.(one|other)$/, with: "")
-            #expect(code.contains("\"\(name)\"") || (key.hasPrefix("search.") && code.contains("\"search.\" + ")), "\(key) no se usa")
+            #expect(code.contains("\"\(name)\""), "\(key) no se usa")
         }
     }
 }

@@ -351,9 +351,10 @@ import Testing
         #expect(key.contains("term=rosalia") && key.contains("with=topResults"))
         let shelves = try #require(output?.shelves)
         #expect(shelves.map(\.id) == ["topResults", "artists", "songs", "albums", "playlists", "music-videos"])
-        try #require(shelves.map(\.title) == ["topResults", "artists", "songs", "albums", "playlists", "music-videos"].map { Strings.text("search." + $0) })
+        try #require(shelves.map(\.title) == ["topResults", "artists", "songs", "albums", "playlists", "music-videos"].map(Strings.searchSection))
+        #expect(shelves.map(\.title) == ["search.topResults", "page.artists", "page.songs", "page.albums", "search.playlists", "page.musicVideos"].map(Strings.text), "con el nombre de su sección")
         #expect(shelves[0].seeAll == nil && shelves[1].seeAll == nil)
-        #expect(shelves[2].seeAll == .shelf(id: "search-songs:rosalia", title: Strings.text("search.songs")))
+        #expect(shelves[2].seeAll == .shelf(id: "search-songs:rosalia", title: Strings.text("page.songs")))
         #expect(shelves[0].items.map(\.subtitle).first == Strings.text("kind.artist"))
         #expect(shelves[0].items.last?.subtitle?.hasPrefix(Strings.text("kind.song") + " · ") == true)
     }

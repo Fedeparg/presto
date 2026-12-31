@@ -93,7 +93,7 @@ enum InfoFields {
     static func position(_ number: Int?, of count: Int?, locale: Locale) -> String? {
         guard let number, number > 0 else { return nil }
         guard let count, count >= number else { return self.number(number, locale) }
-        return L10n.infoPositionOf.text(self.number(number, locale), self.number(count, locale))
+        return L10n.positionOf.text(self.number(number, locale), self.number(count, locale))
     }
 
     /// `2025-11-07` como «7 de noviembre de 2025»; `2025`, tal cual. `nil` si no es una fecha.

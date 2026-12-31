@@ -7,6 +7,21 @@ enum Strings {
         Bundle.module.localizedString(forKey: key, value: nil, table: nil)
     }
 
+    /// Título de una fila de resultados. Las que son una sección de la app se llaman como ella.
+    static func searchSection(_ id: String) -> String {
+        switch id {
+        case "topResults": text("search.topResults")
+        case "artists": text("page.artists")
+        case "albums": text("page.albums")
+        case "songs": text("page.songs")
+        case "playlists": text("search.playlists")
+        case "stations": text("search.stations")
+        case "music-videos": text("page.musicVideos")
+        // Solo llegan los tipos que se piden.
+        default: ""
+        }
+    }
+
     /// El idioma de los textos, para que las cifras y las fechas vayan en el mismo. Con la región del usuario
     /// si es su idioma.
     static let locale: Locale = {

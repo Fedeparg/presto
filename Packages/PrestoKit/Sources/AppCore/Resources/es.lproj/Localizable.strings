@@ -10,7 +10,6 @@
 "page.musicVideos" = "Videoclips";
 "page.madeForYou" = "Hecho para ti";
 "page.pins" = "Fijados";
-"page.station" = "Emisora";
 
 "placeholder.later" = "Presto todavía no puede mostrar esta página.";
 
@@ -20,12 +19,8 @@
 "shelf.ownStations" = "Tus emisoras";
 
 "search.topResults" = "Resultados principales";
-"search.artists" = "Artistas";
-"search.albums" = "Álbumes";
-"search.songs" = "Canciones";
 "search.playlists" = "Playlists";
 "search.stations" = "Emisoras";
-"search.music-videos" = "Videoclips";
 "search.empty" = "No hay resultados.";
 
 "kind.song" = "Canción";

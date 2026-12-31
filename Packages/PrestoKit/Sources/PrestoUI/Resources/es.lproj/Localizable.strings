@@ -145,8 +145,6 @@
 "artwork.of" = "Ilustración de %@";
 
 "video.window" = "Vídeo";
-"video.back" = "Retroceder 10 segundos";
-"video.forward" = "Avanzar 10 segundos";
 "video.staysOnTop" = "Mantener siempre delante";
 "video.fullScreen" = "Pantalla completa";
 "video.exitFullScreen" = "Salir de pantalla completa";
@@ -194,7 +192,6 @@
 "firstRun.denied.message" = "Activa Presto en Ajustes del Sistema › Privacidad y seguridad › Multimedia y Apple Music. Si no cambia nada, sal de Presto y vuelve a abrirlo.";
 "firstRun.restricted.title" = "Apple Music está restringido en este Mac";
 "firstRun.restricted.message" = "Una restricción, como Tiempo de Uso o un perfil de gestión, no deja que las apps usen Apple Music. Puede cambiarlo quien administre este Mac.";
-"firstRun.signedOut.title" = "Has cerrado la sesión en Presto";
 "firstRun.signedOut.message" = "Presto no está usando tu cuenta de Apple Music. La cuenta de este Mac sigue igual.";
 "firstRun.noSession.title" = "No hay cuenta de Apple Music";
 "firstRun.noSession.message" = "Inicia sesión con tu cuenta de Apple en Ajustes del Sistema o en la app Música y vuelve a intentarlo. Presto nunca pide tu contraseña.";
@@ -249,7 +246,6 @@
 "info.curator" = "Creada por";
 "info.track" = "Pista";
 "info.disc" = "Disco";
-"info.positionOf" = "%1$@ de %2$@";
 "info.duration" = "Duración";
 "info.genre" = "Género";
 "info.released" = "Fecha de lanzamiento";
