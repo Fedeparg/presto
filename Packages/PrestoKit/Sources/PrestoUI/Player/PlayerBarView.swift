@@ -397,7 +397,8 @@ struct PlaybackSlider: View {
             .playbackPositionAccessibility(clock: clock, at: max(context.date, clock.date), dragged: dragged, step: player.step)
             // Transparente del todo no recibiría el ratón ni existiría para VoiceOver.
             .opacity(isInUse ? 1 : 0.02)
-            .background { ThinProgressLine(progress: progress).opacity(isInUse ? 0 : 1) }
+            // Aunque vaya detrás, se quedaría con los clics.
+            .background { ThinProgressLine(progress: progress).opacity(isInUse ? 0 : 1).allowsHitTesting(false) }
         }
         .focused($isFocused)
         .labelsHidden()
