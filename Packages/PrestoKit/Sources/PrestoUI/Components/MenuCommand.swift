@@ -206,6 +206,9 @@ struct LibraryMenuItems: View {
 
     var body: some View {
         let _ = BodyCount.add("LibraryMenuItems")
+        // Lo que se ofrece depende de lo que ya está en la biblioteca y de sus playlists: así se entera de que han
+        // cambiado un menú que sigue montado, como los de la barra.
+        let _ = root.source.libraryRevision?.value
         let groups = root.menuCommands(for: target)
         Group {
             ForEach(groups.indices, id: \.self) { index in

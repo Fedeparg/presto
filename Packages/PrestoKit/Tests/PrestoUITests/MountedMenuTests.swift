@@ -140,6 +140,20 @@ struct MountedMenuTests {
         #expect(enabled(NSHostingMenu(rootView: NowPlayingSongMenu(root: root(.home)))).isEmpty, "sin nada que suene")
     }
 
+    /// Los dos menús siguen montados: se tienen que enterar de lo que cambie en la biblioteca.
+    @Test(arguments: [true, false])
+    func alCambiarLaBibliotecaCambianLasÓrdenes(isPlaying: Bool) async {
+        player.nowPlaying = song()
+        let root = root()
+        root.page(for: root.navigation.current).selectedTrack = 2
+        let menu = isPlaying ? NSHostingMenu(rootView: AnyView(NowPlayingSongMenu(root: root))) : NSHostingMenu(rootView: AnyView(SongMenu(root: root)))
+        #expect(item(.addToLibrary, in: menu) != nil && item(.removeFromLibrary, in: menu) == nil)
+        source.menu = LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p", name: "Recién creada")])
+        source.libraryRevision?.bump()
+        #expect(await until { item(.removeFromLibrary, in: menu) != nil && item(.addToLibrary, in: menu) == nil })
+        #expect(items(menu).contains { $0.title == "Recién creada" })
+    }
+
     @Test func nuevaPlaylistConLaElegida() throws {
         let root = root()
         #expect(item(.playlistFromSelection, in: NSHostingMenu(rootView: NewPlaylistMenu(root: root)))?.isEnabled == false, "sin selección")
