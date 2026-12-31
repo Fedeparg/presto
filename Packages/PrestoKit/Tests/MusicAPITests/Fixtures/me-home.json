@@ -1,0 +1,704 @@
+{
+ "data": [
+  {
+   "id": "5-FAKE",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/5-FAKE",
+   "attributes": {
+    "display": {
+     "decorations": [
+      "explanation"
+     ],
+     "kind": "MusicNotesHeroShelf"
+    },
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2026-06-15T10:00:00Z",
+    "resourceTypes": [
+     "albums",
+     "playlists",
+     "stations"
+    ],
+    "version": 2,
+    "title": {
+     "stringForDisplay": "Top Picks for You"
+    }
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/5-FAKE/contents",
+     "data": [
+      {
+       "id": "ra.900",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.900",
+       "attributes": {
+        "artwork": {
+         "url": "https://example.com/ra.900/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "isLive": true,
+        "kind": "streaming",
+        "mediaKind": "audio",
+        "name": "Fin de año desde el estudio",
+        "playParams": {
+         "format": "stream",
+         "id": "ra.900",
+         "kind": "radioStation",
+         "mediaType": 0,
+         "stationHash": "FAKE"
+        },
+        "contentRating": "explicit",
+        "supportsAirTimeUpdates": true,
+        "airTime": {
+         "start": "2026-06-15T08:00:00Z",
+         "end": "2026-06-15T17:00:00Z"
+        },
+        "plainEditorialNotes": {
+         "name": "Fin de año",
+         "short": "DJ sets, live from the studio.",
+         "tagline": "Watch Now"
+        },
+        "plainEditorialCard": {
+         "emc.1": {
+          "display": {
+           "decorations": [
+            "gradient"
+           ]
+          },
+          "kind": "musicSuperHero",
+          "editorialArtwork": {
+           "superHeroTall": {
+            "url": "https://example.com/fin-tall/{w}x{h}sr.jpg",
+            "width": 1680,
+            "height": 2240,
+            "bgColor": "321517",
+            "gradient": {}
+           },
+           "superHeroWide": {
+            "url": "https://example.com/fin-tall/{w}x{h}sr.jpg",
+            "width": 4320,
+            "height": 1800,
+            "bgColor": "321517",
+            "gradient": {}
+           }
+          },
+          "plainEditorialNotes": {
+           "tagline": "Watch Now"
+          }
+         },
+         "emc.0": {
+          "display": {
+           "decorations": [
+            "gradient"
+           ]
+          },
+          "kind": "musicSuperHero",
+          "editorialArtwork": {
+           "superHeroTall": {
+            "url": "https://example.com/otra-tall/{w}x{h}sr.jpg",
+            "width": 1680,
+            "height": 2240,
+            "bgColor": "321517",
+            "gradient": {}
+           },
+           "superHeroWide": {
+            "url": "https://example.com/otra-tall/{w}x{h}sr.jpg",
+            "width": 4320,
+            "height": 1800,
+            "bgColor": "321517",
+            "gradient": {}
+           }
+          }
+         }
+        }
+       },
+       "meta": {
+        "reason": {
+         "stringForDisplay": "We Recommend"
+        },
+        "editorialCard": "emc.1",
+        "inflectionPoints": {
+         "start": "2026-06-15T08:00:00Z",
+         "end": "2026-06-15T18:00:00Z",
+         "points": [
+          {
+           "timestamp": "2026-06-15T12:00:00Z"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "id": "ra.q-FAKE",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.q-FAKE",
+       "attributes": {
+        "artwork": {
+         "url": "https://example.com/ra.q-FAKE/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "isLive": false,
+        "kind": "query",
+        "mediaKind": "audio",
+        "name": "Focus",
+        "playParams": {
+         "format": "tracks",
+         "id": "ra.q-FAKE",
+         "kind": "radioStation",
+         "mediaType": 0,
+         "stationHash": "FAKE"
+        },
+        "plainEditorialNotes": {
+         "short": "Music to stay in the zone."
+        }
+       },
+       "meta": {
+        "reason": {
+         "stringForDisplay": "Mood for You"
+        },
+        "editorialCard": "vcard"
+       }
+      },
+      {
+       "id": "pl.pm-FAKE1",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.pm-FAKE1",
+       "attributes": {
+        "artistNames": "Night Tram, Kobo Lane and more",
+        "artwork": {
+         "url": "https://example.com/pl.pm-FAKE1/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "curatorName": "Apple Music for Ana",
+        "isChart": false,
+        "name": "Heavy Rotation",
+        "playParams": {
+         "id": "pl.pm-FAKE1",
+         "kind": "playlist"
+        },
+        "playlistType": "personal-mix",
+        "plainEditorialNotes": {
+         "short": "The tracks you play most."
+        }
+       },
+       "meta": {
+        "reason": {
+         "stringForDisplay": "Made for You"
+        }
+       }
+      },
+      {
+       "id": "100",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/100",
+       "attributes": {
+        "artistName": "Ana Ruiz",
+        "artwork": {
+         "url": "https://example.com/100/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "name": "Azotea - Single",
+        "playParams": {
+         "id": "100",
+         "kind": "album"
+        }
+       },
+       "meta": {
+        "reason": {
+         "stringForDisplay": "New Release"
+        }
+       }
+      },
+      {
+       "id": "ra.901",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.901",
+       "attributes": {
+        "artwork": {
+         "url": "https://example.com/ra.901/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "isLive": false,
+        "kind": "artistSeeded",
+        "mediaKind": "audio",
+        "name": "Kobo Lane & Similar Artists",
+        "playParams": {
+         "format": "tracks",
+         "id": "ra.901",
+         "kind": "radioStation",
+         "mediaType": 0,
+         "stationHash": "FAKE"
+        }
+       },
+       "meta": {
+        "reason": {
+         "stringForDisplay": "Featuring Kobo Lane"
+        }
+       }
+      },
+      {
+       "id": "pl.FAKE2",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.FAKE2",
+       "attributes": {
+        "artistNames": "Night Tram, Kobo Lane and more",
+        "artwork": {
+         "url": "https://example.com/pl.FAKE2/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "curatorName": "Apple Music",
+        "isChart": false,
+        "name": "Best Songs",
+        "playParams": {
+         "id": "pl.FAKE2",
+         "kind": "playlist"
+        },
+        "playlistType": "editorial",
+        "plainEditorialNotes": {
+         "short": "The tracks that made <i>our</i> year."
+        }
+       },
+       "meta": {
+        "reason": {
+         "stringForDisplay": "Trending"
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "7-FAKE",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/7-FAKE",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicCoverShelf"
+    },
+    "hasSeeAll": true,
+    "isGroupRecommendation": false,
+    "kind": "recently-played",
+    "nextUpdateDate": "2026-06-15T10:00:00Z",
+    "resourceTypes": [
+     "albums",
+     "stations"
+    ],
+    "version": 2,
+    "title": {
+     "stringForDisplay": "Recently Played"
+    }
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/7-FAKE/contents",
+     "data": [
+      {
+       "id": "101",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/101",
+       "attributes": {
+        "artistName": "Night Tram",
+        "artwork": {
+         "url": "https://example.com/101/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "name": "Tranvía",
+        "playParams": {
+         "id": "101",
+         "kind": "album"
+        }
+       }
+      },
+      {
+       "id": "ra.a-902",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.a-902",
+       "attributes": {
+        "artwork": {
+         "url": "https://example.com/ra.a-902/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "isLive": false,
+        "kind": "artistOnly",
+        "mediaKind": "audio",
+        "name": "Kobo Lane",
+        "playParams": {
+         "format": "tracks",
+         "id": "ra.a-902",
+         "kind": "radioStation",
+         "mediaType": 0,
+         "stationHash": "FAKE"
+        }
+       }
+      },
+      {
+       "id": "ra.903",
+       "type": "stations",
+       "href": "/v1/catalog/es/stations/ra.903",
+       "attributes": {
+        "artwork": {
+         "url": "https://example.com/ra.903/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "isLive": true,
+        "kind": "streaming",
+        "mediaKind": "audio",
+        "name": "Radio Uno",
+        "playParams": {
+         "format": "stream",
+         "id": "ra.903",
+         "kind": "radioStation",
+         "mediaType": 0,
+         "stationHash": "FAKE"
+        },
+        "stationProviderName": "Apple Music"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "25-FAKE",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/25-FAKE",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicConcertsEmptyShelf"
+    },
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "concerts-for-you",
+    "nextUpdateDate": "2026-06-15T10:00:00Z",
+    "resourceTypes": [
+     "editorial-items"
+    ],
+    "version": 2,
+    "title": {
+     "stringForDisplay": "Concerts"
+    }
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/25-FAKE/contents",
+     "data": [
+      {
+       "id": "910",
+       "type": "editorial-items",
+       "attributes": {
+        "editorialArtwork": {
+         "brandLogo": {
+          "url": "https://example.com/910/{w}x{h}bb.jpg",
+          "width": 1080,
+          "height": 1080,
+          "bgColor": "cb6900",
+          "textColor1": "ffffff"
+         }
+        },
+        "link": {
+         "feature": "external",
+         "target": "external",
+         "url": "https://music.apple.com/concerts?route=set-location"
+        },
+        "plainEditorialNotes": {
+         "name": "Find Concerts Nearby",
+         "short": "Upcoming shows will appear here.",
+         "tagline": "Set Location"
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "6-FAKE",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/6-FAKE",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicNotesHeroShelf"
+    },
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2026-06-15T10:00:00Z",
+    "resourceTypes": [
+     "playlists"
+    ],
+    "version": 2,
+    "title": {
+     "stringForDisplay": "Playlists Made for You"
+    }
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/6-FAKE/contents",
+     "data": [
+      {
+       "id": "pl.pm-FAKE1",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.pm-FAKE1",
+       "attributes": {
+        "artistNames": "Night Tram, Kobo Lane and more",
+        "artwork": {
+         "url": "https://example.com/pl.pm-FAKE1/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "curatorName": "Apple Music for Ana",
+        "isChart": false,
+        "name": "Heavy Rotation",
+        "playParams": {
+         "id": "pl.pm-FAKE1",
+         "kind": "playlist"
+        },
+        "playlistType": "personal-mix"
+       }
+      },
+      {
+       "id": "pl.FAKE3",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.FAKE3",
+       "attributes": {
+        "artistNames": "Ana Ruiz, Night Tram and more",
+        "artwork": {
+         "url": "https://example.com/pl.FAKE3/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "curatorName": "Apple Music for Ana",
+        "isChart": true,
+        "name": "Top 100",
+        "playParams": {
+         "id": "pl.FAKE3",
+         "kind": "playlist"
+        },
+        "playlistType": "editorial"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "15-FAKE",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/15-FAKE",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicSuperHeroShelf"
+    },
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2026-06-15T10:00:00Z",
+    "resourceTypes": [
+     "albums"
+    ],
+    "version": 2
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/15-FAKE/contents",
+     "data": [
+      {
+       "id": "102",
+       "type": "albums",
+       "href": "/v1/catalog/es/albums/102",
+       "attributes": {
+        "artistName": "DJ Azul",
+        "artwork": {
+         "url": "https://example.com/102/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "name": "Año nuevo (DJ Mix)",
+        "playParams": {
+         "id": "102",
+         "kind": "album"
+        },
+        "contentRating": "explicit",
+        "plainEditorialCard": {
+         "emc.2": {
+          "display": {
+           "decorations": [
+            "gradient"
+           ]
+          },
+          "kind": "musicSuperHero",
+          "editorialArtwork": {
+           "superHeroTall": {
+            "url": "https://example.com/mix-tall/{w}x{h}sr.jpg",
+            "width": 1680,
+            "height": 2240,
+            "bgColor": "321517",
+            "gradient": {}
+           },
+           "superHeroWide": {
+            "url": "https://example.com/mix-tall/{w}x{h}sr.jpg",
+            "width": 4320,
+            "height": 1800,
+            "bgColor": "321517",
+            "gradient": {}
+           }
+          },
+          "plainEditorialNotes": {
+           "name": "Año nuevo",
+           "short": "A colossal mix.",
+           "tagline": "Exclusive DJ Mix"
+          }
+         }
+        }
+       },
+       "meta": {
+        "editorialCard": "emc.no-viene"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "23-FAKE",
+   "type": "personal-recommendation",
+   "href": "/v1/me/recommendations/23-FAKE",
+   "attributes": {
+    "display": {
+     "decorations": [],
+     "kind": "MusicNotesHeroShelf"
+    },
+    "hasSeeAll": false,
+    "isGroupRecommendation": false,
+    "kind": "music-recommendations",
+    "nextUpdateDate": "2026-06-15T10:00:00Z",
+    "resourceTypes": [
+     "editorial-items",
+     "playlists"
+    ],
+    "version": 2,
+    "title": {
+     "stringForDisplay": "Replay: Your Top Music"
+    }
+   },
+   "relationships": {
+    "contents": {
+     "href": "/v1/me/recommendations/23-FAKE/contents",
+     "data": [
+      {
+       "id": "911",
+       "type": "editorial-items",
+       "attributes": {
+        "editorialArtwork": {
+         "brandLogo": {
+          "url": "https://example.com/911/{w}x{h}bb.jpg",
+          "width": 1080,
+          "height": 1080,
+          "bgColor": "cb6900",
+          "textColor1": "ffffff"
+         }
+        },
+        "link": {
+         "feature": "external",
+         "target": "external",
+         "url": "https://replay.music.apple.com/es"
+        },
+        "plainEditorialNotes": {
+         "name": "Replay 2026",
+         "short": "Reflect on your year.",
+         "tagline": "Listen Back"
+        }
+       }
+      },
+      {
+       "id": "pl.rp-FAKE4",
+       "type": "playlists",
+       "href": "/v1/catalog/es/playlists/pl.rp-FAKE4",
+       "attributes": {
+        "artistNames": "Ana Ruiz, Kobo Lane and more",
+        "artwork": {
+         "url": "https://example.com/pl.rp-FAKE4/{w}x{h}bb.jpg",
+         "width": 1080,
+         "height": 1080,
+         "bgColor": "cb6900",
+         "textColor1": "ffffff"
+        },
+        "curatorName": "Apple Music for Ana",
+        "isChart": false,
+        "name": "Replay 2026",
+        "playParams": {
+         "id": "pl.rp-FAKE4",
+         "kind": "playlist"
+        },
+        "playlistType": "replay"
+       }
+      },
+      {
+       "id": "912",
+       "type": "editorial-items",
+       "attributes": {
+        "editorialArtwork": {
+         "brandLogo": {
+          "url": "https://example.com/912/{w}x{h}bb.jpg",
+          "width": 1080,
+          "height": 1080,
+          "bgColor": "cb6900",
+          "textColor1": "ffffff"
+         }
+        },
+        "link": {
+         "feature": "external",
+         "target": "external",
+         "url": "https://music.apple.com/WebObjects/MZStore.woa/wa/viewMultiRoom?fcId=6800001"
+        },
+        "plainEditorialNotes": {
+         "name": "Fiesta"
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

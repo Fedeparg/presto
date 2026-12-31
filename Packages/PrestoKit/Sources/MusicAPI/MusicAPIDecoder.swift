@@ -85,6 +85,10 @@ struct ResourceEnvelope {
     let views: Fields
     /// Orden en que Apple recomienda enseñar las vistas.
     let viewOrder: [String]
+    /// Lo que Apple dice del recurso en esa respuesta y no de él: por qué está ahí, cuándo se emite.
+    var meta: Fields { root.nested("meta") }
+
+    private let root: Fields
 
     init(from decoder: any Decoder, accepting types: [ResourceType]? = nil) throws {
         let container = try decoder.container(keyedBy: JSONKey.self)
@@ -94,6 +98,7 @@ struct ResourceEnvelope {
             throw DecodingError.dataCorruptedError(forKey: "type", in: container, debugDescription: "tipo no admitido")
         }
         let root = Fields(container: container)
+        self.root = root
         attributes = root.nested("attributes")
         relationships = root.nested("relationships")
         views = root.nested("views")

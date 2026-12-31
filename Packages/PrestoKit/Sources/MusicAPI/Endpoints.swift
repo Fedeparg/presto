@@ -46,6 +46,17 @@ private enum FieldSet {
         "fields[apple-curators]": curatorTile,
     ]
 
+    /// Tarjetas de Inicio. Los álbumes no piden su reseña, que es lo que más pesa: su frase va en la tarjeta editorial.
+    static let home = tiles.merging([
+        "fields[albums]": "artistName,artwork,contentRating,name,playParams,plainEditorialCard",
+        "fields[playlists]": "artistNames,artwork,curatorName,isChart,name,plainEditorialCard,plainEditorialNotes,playParams,playlistType",
+        "fields[songs]": "artistName,albumName,artwork,contentRating,durationInMillis,name,playParams,url,hasLyrics",
+        "fields[stations]": "airTime,artwork,contentRating,isLive,kind,mediaKind,name,plainEditorialCard,plainEditorialNotes,playParams,stationProviderName,supportsAirTimeUpdates",
+        "fields[music-videos]": "artistName,artwork,contentRating,durationInMillis,name,playParams",
+        "fields[artists]": artistTile,
+        "fields[editorial-items]": "editorialArtwork,link,plainEditorialNotes",
+    ]) { $1 }
+
     static let curatorTile = "artwork,name,shortName,kind,url"
     static let artistTile = "name,artwork,url"
 }
@@ -87,7 +98,26 @@ extension APIRequest where Response == Page<SocialProfile> {
 }
 
 extension APIRequest where Response == Page<Recommendation> {
-    /// Filas de Inicio.
+    /// Filas de Inicio, como las pide la app de Apple: empieza por «Recomendaciones» y trae los directos, los
+    /// mixes exclusivos, los estados de ánimo y los Replay, que sin `name` no llegan.
+    ///
+    /// - Parameter timeZone: Apple exige el desfase horario del usuario.
+    public static func home(timeZone: TimeZone = .current, date: Date = Date()) -> Self {
+        let parameters = [
+            "platform": "desktop",
+            "name": "listen-now",
+            "timezone": offsetText(timeZone.secondsFromGMT(for: date)),
+            // Solo lo que Presto sabe pintar. Con `concerts` tampoco llegan: piden además la ubicación del usuario.
+            "types": "albums,apple-curators,artists,editorial-items,music-videos,playlists,songs,stations",
+            "extend": "plainEditorialCard,plainEditorialNotes",
+            "extend[playlists]": "artistNames",
+            "extend[stations]": "airTime,supportsAirTimeUpdates",
+            "meta[stations]": "inflectionPoints",
+        ]
+        return Self(path: "/v1/me/recommendations", parameters: merge(FieldSet.home, withoutExtras, parameters))
+    }
+
+    /// Filas de Inicio sin más parámetros, como se pedían hasta la 0.1. Trae menos filas y en otro orden.
     public static func recommendations(limit: Int? = nil) -> Self {
         Self(path: "/v1/me/recommendations", parameters: page(limit: limit, offset: nil))
     }
