@@ -177,15 +177,15 @@ public final class PlayerCoordinator {
     func enqueue(_ row: TrackRow, in content: PageContent?, next: Bool) {
         let page = PlayableMapper.rows(in: content)
         guard let track = PlayableMapper.track(row, fallbackArtwork: page.artwork) else { return }
-        add(Songs(tracks: [track], rows: [row]), next: next)
+        add(Songs(tracks: [track], rows: [row]), at: QueuePlace(next: next))
     }
 
     /// Lo mismo con todas las canciones de una página. Devuelve `false` si no hay ninguna que se
     /// pueda reproducir.
     @discardableResult
-    func enqueueAll(in content: PageContent?, next: Bool) -> Bool {
+    func enqueueAll(in content: PageContent?, at place: QueuePlace) -> Bool {
         guard let songs = Songs(content) else { return false }
-        add(songs, next: next)
+        add(songs, at: place)
         return true
     }
 
@@ -225,9 +225,9 @@ public final class PlayerCoordinator {
 
     /// Lo mismo con una página que hay que pedir. Guarda su turno: lo que se añada mientras llega va detrás,
     /// que si no quedaría en el orden contrario al que se ha pulsado.
-    func enqueueAll(next: Bool, loading load: @escaping @MainActor () async -> PageContent?) {
+    func enqueueAll(at place: QueuePlace, loading load: @escaping @MainActor () async -> PageContent?) {
         let id = (additions.last?.id ?? 0) + 1
-        additions.append(Addition(id: id, next: next, choices: choices, task: Task { [weak self] in
+        additions.append(Addition(id: id, place: place, choices: choices, task: Task { [weak self] in
             let content = await load()
             guard !Task.isCancelled, let self, let index = additions.firstIndex(where: { $0.id == id }) else { return }
             if let songs = Songs(content) { additions[index].songs = songs } else { additions.remove(at: index) }
@@ -253,7 +253,7 @@ public final class PlayerCoordinator {
 
     private struct Addition {
         let id: Int
-        let next: Bool
+        let place: QueuePlace
         /// Cuántas elecciones se habían hecho al pedirla.
         let choices: Int
         /// `nil`: se están pidiendo.
@@ -261,8 +261,8 @@ public final class PlayerCoordinator {
         var task: Task<Void, Never>?
     }
 
-    private func add(_ songs: Songs, next: Bool) {
-        additions.append(Addition(id: (additions.last?.id ?? 0) + 1, next: next, choices: choices, songs: songs))
+    private func add(_ songs: Songs, at place: QueuePlace) {
+        additions.append(Addition(id: (additions.last?.id ?? 0) + 1, place: place, choices: choices, songs: songs))
         flushAdditions()
     }
 
@@ -284,10 +284,43 @@ public final class PlayerCoordinator {
             explicit.formUnion(songs.rows.lazy.filter(\.isExplicit).map(\.id))
             run(changesQueue: isFirst) { engine in
                 if isStation { engine.stop() }
-                if addition.next { engine.playNext(songs.tracks) } else { engine.append(songs.tracks) }
+                insert(songs.tracks, at: isFirst ? .last : addition.place, in: engine)
             }
-            onEnqueue?(songs.tracks.count, addition.next)
+            switch addition.place {
+            case .next: onEnqueue?(songs.tracks.count, true)
+            case .last, .bottom: onEnqueue?(songs.tracks.count, false)
+            // Soltadas en medio: ninguno de los dos avisos sería verdad.
+            case .before: break
+            }
         }
+    }
+
+    /// El motor solo añade al principio o al final: en medio, se añade al final y se lleva a su sitio. Los cambios
+    /// seguidos le llegan al sistema de una vez.
+    private func insert(_ tracks: [PlayableTrack], at place: QueuePlace, in engine: PlayerEngine) {
+        switch place {
+        case .next: engine.playNext(tracks)
+        case .last: engine.append(tracks)
+        case .before, .bottom:
+            let shown = PlayableMapper.displayed(engine.queue)
+            // Con la lista acabada lo pendiente es lo que ya ha sonado, y añadir algo antes de tocarlo lo dejaría detrás.
+            // Al pedir que se mueva la primera, que no se mueve, el motor lo deja todo otra vez pendiente.
+            if engine.queue.current == nil, let first = shown.current { engine.moveUpcoming(first.id, to: 0) }
+            let known = engine.queue.upcoming.count
+            engine.append(tracks)
+            let index = index(of: place, in: shown)
+            guard index < shown.upcoming.count else { return }
+            for (offset, item) in engine.queue.upcoming.dropFirst(known).enumerated() { engine.moveUpcoming(item.id, to: index + offset) }
+        }
+    }
+
+    /// El puesto entre lo pendiente que se ve. Si ha tardado en llegar y la entrada de delante ya suena o ha sonado,
+    /// es el primero; si se ha quitado, el final.
+    private func index(of place: QueuePlace, in shown: (previous: ArraySlice<QueueItem>, current: QueueItem?, upcoming: ArraySlice<QueueItem>)) -> Int {
+        guard case .before(let name) = place else { return shown.upcoming.count }
+        func isIt(_ item: QueueItem) -> Bool { PlayableMapper.entryID(item.id) == name }
+        if let index = shown.upcoming.enumerated().first(where: { isIt($1) })?.offset { return index }
+        return shown.current.map(isIt) == true || shown.previous.contains(where: isIt) ? 0 : shown.upcoming.count
     }
 
     /// Deja de pedir lo que se iba a añadir a la cola: era de otra cuenta.

@@ -13,7 +13,7 @@ struct MiniPlayerLayoutTests {
     @Test func theSmallSizeMovesTheRestToTheMenu() {
         let contents = MiniPlayerContents(layout: MiniPlayerLayout(hidesArtwork: true), hasContent: true)
         #expect(contents.controls == [.previous, .playPause, .next, .progress, .more])
-        #expect(contents.menuControls == [.volume, .lyrics, .queue])
+        #expect(contents.menuControls == [.volume, .lyrics, .queue, .shuffle, .repeatMode])
     }
 
     @Test(arguments: MiniPlayerLayout.allCases) func nothingIsLost(_ layout: MiniPlayerLayout) {
@@ -23,7 +23,8 @@ struct MiniPlayerLayoutTests {
     }
 
     @Test(arguments: MiniPlayerLayout.allCases) func whatDoesNotApplyIsNotShown(_ layout: MiniPlayerLayout) {
-        #expect(!MiniPlayerContents(layout: layout, hasContent: true, isLive: true).controls.contains(.progress), "en directo no hay progreso")
+        let live = MiniPlayerContents(layout: layout, hasContent: true, isLive: true).controls
+        #expect(live.isDisjoint(with: [.progress, .shuffle, .repeatMode]), "en directo no hay progreso ni orden que cambiar")
         let empty = MiniPlayerContents(layout: layout, hasContent: false, hasVolume: false)
         #expect(!empty.controls.contains(.progress) && empty.controls.isSuperset(of: [.previous, .playPause, .next, .more]))
         #expect(!empty.controls.union(empty.menuControls).contains(.volume))
@@ -218,5 +219,63 @@ struct MiniPlayerModelTests {
         #expect(MiniPlayerText.spoken(player().nowPlaying) == "Uno, Alguien, Disco")
         #expect(MiniPlayerText.spoken(nil) == L10n.notPlaying.text)
         #expect(MiniPlayerText.spoken(NowPlaying(id: "r", title: "Radio", artist: "", isPlaying: true, isLive: true)) == "Radio, \(L10n.live.text)")
+    }
+}
+
+extension MountedTests {
+    /// La ventana, montada. Los controles no existen mientras no se ven.
+    @MainActor
+    struct MiniPlayerMountedTests {
+        private let player = PlayerBarModel(
+            nowPlaying: NowPlaying(id: "1", trackIDs: ["1"], title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200), volume: 0.5
+        )
+
+        private func mounted() -> Mounted {
+            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            return Mounted(MiniPlayerView(model: model), size: CGSize(width: 300, height: 300), styleMask: [.titled], isAccessible: true)
+        }
+
+        private func press(_ characters: String, code: UInt16, in window: NSWindow) throws {
+            window.sendEvent(try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            )))
+        }
+
+        @Test("El tabulador saca los controles, y que el sistema dé el foco al abrir la ventana, no", .enabled(if: NSApplication.shared.isFullKeyboardAccessEnabled))
+        func tabRevealsTheControls() async throws {
+            player.actions.togglePlayPause = {}
+            let mounted = mounted()
+            defer { mounted.close() }
+            func hasControls() -> Bool { mounted.element(L10n.play.text) != nil }
+            await mounted.settle()
+            mounted.window.selectKeyView(following: try #require(mounted.window.contentView))
+            #expect(await mounted.until { mounted.window.firstResponder !== mounted.window })
+            await mounted.settle()
+            #expect(!hasControls())
+            try press("\t", code: 48, in: mounted.window)
+            #expect(await mounted.until { hasControls() })
+            try press("\t", code: 48, in: mounted.window)
+            await mounted.settle()
+            #expect(hasControls(), "al pasar a ellos no se esconden")
+        }
+
+        @Test("Aleatorio y repetir están a los lados del transporte, y dicen cómo están")
+        func playbackOrder() async throws {
+            var calls: [String] = []
+            player.actions.toggleShuffle = { calls.append("shuffle") }
+            player.actions.cycleRepeat = { calls.append("repeat") }
+            player.nowPlaying?.repeatMode = .one
+            UIAutomation.simulatesHover = true
+            defer { UIAutomation.simulatesHover = false }
+            let mounted = mounted()
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.element(L10n.shuffle.text) != nil })
+            let shuffle = try #require(mounted.element(L10n.shuffle.text)), repeatMode = try #require(mounted.element(L10n.repeatMode.text))
+            #expect(shuffle.value == PlayerSpeech.toggle(false) && repeatMode.value == PlayerSpeech.repeatMode(.one))
+            shuffle.press()
+            repeatMode.press()
+            #expect(calls == ["shuffle", "repeat"])
+        }
     }
 }

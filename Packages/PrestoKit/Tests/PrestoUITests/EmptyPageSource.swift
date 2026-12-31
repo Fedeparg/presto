@@ -23,10 +23,12 @@ extension PlaybackOrders {
     func playNext(_ track: TrackRow, in route: Route) {}
     func playLast(_ track: TrackRow, in route: Route) {}
     func enqueue(_ card: MediaCard, next: Bool) {}
+    func enqueue(_ card: MediaCard, at place: QueuePlace) { enqueue(card, next: place == .next) }
     func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) {}
     func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route, as arrangement: ListArrangement) {}
     func play(_ tracks: [TrackRow], in route: Route) {}
     func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {}
+    func enqueue(_ tracks: [TrackRow], in route: Route, at place: QueuePlace) { enqueue(tracks, in: route, next: place == .next) }
 }
 
 extension LibraryOrders {

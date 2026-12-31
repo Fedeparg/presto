@@ -365,3 +365,7 @@
 "status.emptyPlaylist" = "Esta playlist está vacía";
 "status.emptyPlaylistHint" = "Para añadirle una canción, haz clic con el botón derecho en ella y elige «Añadir a una playlist».";
 "status.emptyLibraryHint" = "Lo que añadas desde Apple Music aparecerá aquí.";
+
+/* Fase 9: reproductor, cola y minirreproductor */
+"player.volume.hint" = "Muestra u oculta el deslizador";
+"queue.alreadyPlayed" = "Ya ha sonado";

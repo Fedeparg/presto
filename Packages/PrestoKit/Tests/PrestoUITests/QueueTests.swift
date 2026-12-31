@@ -1,0 +1,190 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+private func entries(_ name: String, _ count: Int) -> [QueueEntry] {
+    (0..<count).map { QueueEntry(id: "\(name)\($0)", title: "Canción \(name)\($0)", artist: "Alguien", album: "Disco", durationMs: 187_000) }
+}
+
+@Suite("Lo que se dice de la cola")
+struct QueueSpeechTests {
+    /// «3:07» se lee como una hora, y lo ya oído solo se distinguía por el tono.
+    @Test func durationsAreWordsAndTheHistorySaysSo() {
+        let speech = QueueEntrySpeech()
+        #expect(speech.format(.init(durationMs: 187_000)) == TrackSpeech.spoken(milliseconds: 187_000))
+        #expect(!speech.format(.init(durationMs: 187_000)).contains(":"))
+        #expect(speech.format(.init(durationMs: 187_000, isPast: true)) == "\(TrackSpeech.spoken(milliseconds: 187_000)), \(L10n.alreadyPlayed.text)")
+        #expect(speech.format(.init()) == "" && speech.format(.init(isPast: true)) == L10n.alreadyPlayed.text)
+    }
+
+    /// Lo que ya no está en la fila, o sale cortado.
+    @Test func theHelpHasEverything() {
+        #expect(PlayerSpeech.help(entries("u", 1)[0]) == "Canción u0\nAlguien — Disco\n3:07")
+        #expect(PlayerSpeech.help(QueueEntry(id: "1", title: "T", artist: "A")) == "T\nA")
+    }
+}
+
+/// El tamaño del minirreproductor. Las preferencias de mentira no avisan al cambiar: se cambian unas por otras.
+@MainActor @Observable
+private final class MiniSettings {
+    var hidesArtwork = false
+
+    var defaults: UserDefaults {
+        let defaults = UserDefaults.temporary()
+        defaults.set(hidesArtwork, forKey: MiniPlayerSettings.hidesArtworkKey)
+        return defaults
+    }
+}
+
+private struct MiniWithSettings: View {
+    let model: MiniPlayerModel
+    let settings: MiniSettings
+
+    var body: some View { MiniPlayerView(model: model).defaultAppStorage(settings.defaults) }
+}
+
+extension MountedTests {
+    @MainActor struct QueuePanelTests {
+        private func player(history: Int = 0, upcoming: Int = 6) -> PlayerBarModel {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+            player.queue = QueueDisplay(history: entries("h", history), upcoming: entries("u", upcoming), sourceTitle: "Disco")
+            return player
+        }
+
+        private func panel(_ player: PlayerBarModel, isAccessible: Bool = false) -> Mounted {
+            Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 270, height: 500), isAccessible: isAccessible)
+        }
+
+        /// La tabla no da sus filas al recorrerla entera: se mira dentro de cada una.
+        private func rows(_ mounted: Mounted) -> [Mounted.Element] { mounted.views(NSTableRowView.self).flatMap(mounted.elements) }
+
+        @Test func whatHasPlayedSaysSo() async {
+            let mounted = panel(player(history: 2, upcoming: 2), isAccessible: true)
+            defer { mounted.close() }
+            func value(_ id: String) -> String? { rows(mounted).first { $0.label.hasPrefix("Canción \(id),") }?.value }
+            #expect(await mounted.until { value("u0") == TrackSpeech.spoken(milliseconds: 187_000) }, "\(value("u0") ?? "no está")")
+            // El historial está más arriba.
+            let list = mounted.views(NSTableView.self).first?.enclosingScrollView
+            list?.contentView.scroll(to: .zero)
+            #expect(await mounted.until { value("h1")?.hasSuffix(L10n.alreadyPlayed.text) == true }, "\(value("h1") ?? "no está")")
+        }
+
+        @Test func autoplayIsASwitchAtTheTop() async throws {
+            let player = player()
+            player.actions.toggleAutoplay = { player.isAutoplayOn.toggle() }
+            player.actions.clearUpcoming = {}
+            let mounted = panel(player, isAccessible: true)
+            defer { mounted.close() }
+            func button() -> Mounted.Element? { mounted.element(L10n.autoplay.text) }
+            #expect(await mounted.until { button() != nil && mounted.element(L10n.clearQueue.text) != nil })
+            let frame = try #require(button()?.frame), clear = try #require(mounted.element(L10n.clearQueue.text)?.frame)
+            // Coordenadas de la pantalla: hacia arriba.
+            #expect(frame.width > 230 && frame.minY > clear.maxY, "\(frame), \(clear)")
+            let off = button()?.value
+            button()?.press()
+            #expect(await mounted.until { player.isAutoplayOn && button()?.value != off })
+        }
+
+        // MARK: Quitarla
+
+        /// La lista se desmonta sin filas. Se guarda la tabla para mirar cómo estaba al quitarla.
+        @Test func theListIsEmptiedBeforeItGoes() async throws {
+            let player = player(history: 5, upcoming: 30)
+            let root = RootModel(source: RecordingSource(), initialRoute: .home, player: player, isDebugPanelVisible: false, defaults: .temporary(), queueRetention: .milliseconds(20))
+            let mounted = Mounted(QueuePanelOverlay(player: player, root: root), size: CGSize(width: 270, height: 500))
+            defer { mounted.close() }
+            root.toggleQueue()
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 36 })
+            let table = try #require(mounted.views(NSTableView.self).first)
+            root.toggleQueue()
+            #expect(await mounted.until { !root.queueMount.isLoaded && table.window == nil })
+            #expect(table.numberOfRows == 0)
+        }
+
+        @Test func openingItAgainKeepsIt() async {
+            let mount = QueueMount()
+            mount.unload()
+            #expect(mount.phase == .none, "no hay nada que quitar")
+            mount.load()
+            mount.unload()
+            #expect(mount.phase == .draining)
+            mount.load()
+            try? await Task.sleep(for: .milliseconds(50))
+            #expect(mount.phase == .loaded)
+        }
+
+        @Test func theMiniPlayerEmptiesItToo() async throws {
+            let player = player(history: 5, upcoming: 30)
+            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            let mounted = Mounted(MiniPlayerView(model: model), size: CGSize(width: 300, height: 620))
+            defer { mounted.close() }
+            model.toggle(.queue)
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 36 })
+            let table = try #require(mounted.views(NSTableView.self).first)
+            model.toggle(.queue)
+            #expect(model.panel == nil && model.shownPanel == .queue)
+            #expect(await mounted.until { model.shownPanel == nil && table.window == nil })
+            #expect(table.numberOfRows == 0)
+        }
+
+        /// Cambiar de tamaño con la cola abierta no la rehace: la tabla vieja se iba con todas sus filas, y con ella la
+        /// posición y lo elegido.
+        @Test func hidingTheArtworkKeepsTheList() async throws {
+            let settings = MiniSettings()
+            let model = MiniPlayerModel(player: player(history: 5, upcoming: 30), isLyricsShownElsewhere: { false })
+            let mounted = Mounted(MiniWithSettings(model: model, settings: settings), size: CGSize(width: 300, height: 620))
+            defer { mounted.close() }
+            model.toggle(.queue)
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 36 })
+            let table = try #require(mounted.views(NSTableView.self).first)
+            table.selectRowIndexes([8], byExtendingSelection: false)
+            await mounted.settle()
+            for hides in [true, false] {
+                let height = table.enclosingScrollView?.frame.height
+                settings.hidesArtwork = hides
+                #expect(await mounted.until { table.enclosingScrollView?.frame.height != height }, "no ha cambiado de tamaño")
+                await mounted.settle()
+                #expect(mounted.views(NSTableView.self).first === table && table.window != nil && table.numberOfRows == 36 && table.selectedRow == 8)
+            }
+        }
+
+        // MARK: Teclado
+
+        private func press(_ code: UInt16, _ character: Int, _ modifiers: NSEvent.ModifierFlags, in mounted: Mounted) {
+            let text = String(UnicodeScalar(UInt32(character))!)
+            guard let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers.union([.numericPad, .function]), timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: mounted.window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code
+            ) else { return }
+            mounted.window.sendEvent(event)
+        }
+
+        @Test func optionAndTheArrowsMoveTheChosenOne() async throws {
+            let player = player()
+            var log: [String] = []
+            player.actions.moveEntry = { log.append("\($0) \($1 ?? "-")") }
+            let mounted = panel(player)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 6 })
+            let table = try #require(mounted.views(NSTableView.self).first)
+            mounted.window.makeFirstResponder(table)
+            table.selectRowIndexes([1], byExtendingSelection: false)
+            await mounted.settle()
+            func order() -> [String] { player.queue.upcoming.map(\.id) }
+            press(125, NSDownArrowFunctionKey, .option, in: mounted)
+            #expect(await mounted.until { order() == ["u0", "u2", "u1", "u3", "u4", "u5"] }, "\(order())")
+            await mounted.settle()
+            for _ in 0..<3 {
+                press(126, NSUpArrowFunctionKey, .option, in: mounted)
+                await mounted.settle()
+            }
+            #expect(await mounted.until { order() == ["u1", "u0", "u2", "u3", "u4", "u5"] }, "\(order())")
+            #expect(log == ["u1 u3", "u1 u2", "u1 u0"], "arriba del todo ya no hay adónde")
+            #expect(await mounted.until { table.selectedRow == 0 }, "sigue elegida: \(table.selectedRow)")
+            // Sin ⌥ se elige otra.
+            press(125, NSDownArrowFunctionKey, [], in: mounted)
+            #expect(await mounted.until { table.selectedRow == 1 } && log.count == 3)
+        }
+    }
+}

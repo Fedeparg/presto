@@ -64,25 +64,21 @@ struct VideoControls: View {
 private struct VideoTimeline: View {
     let video: VideoPlayerModel
     @Binding var isScrubbing: Bool
-    /// Parte del vídeo bajo el ratón mientras se arrastra. El salto se pide al soltar.
-    @State private var dragged: Double?
+    /// El salto se pide al soltar, y solo si sigue siendo el mismo vídeo.
+    @State private var scrub = PlaybackScrub()
 
     var body: some View {
         let clock = video.clock
+        let dragged = scrub.dragged(in: video.item?.id)
         TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: video.isWindowVisible && dragged == nil)) { context in
             let _ = BodyCount.add("VideoTimeline")
             let now = max(context.date, clock.date)
             let labels = clock.labels(at: now, fraction: dragged)
             HStack(spacing: 10) {
                 Text(verbatim: labels?.elapsed ?? "0:00").accessibilityHidden(true)
-                Slider(value: Binding { dragged ?? clock.progress(at: now) } set: { value in
-                    if isScrubbing { dragged = value } else { video.seek(toFraction: value) }
-                }, in: 0...1) { editing in
+                Slider(value: Binding { dragged ?? clock.progress(at: now) } set: { seek(scrub.change(to: $0, in: video.item?.id)) }, in: 0...1) { editing in
                     isScrubbing = editing
-                    if !editing, let target = dragged {
-                        dragged = nil
-                        video.seek(toFraction: target)
-                    }
+                    seek(scrub.editingChanged(editing, in: video.item?.id))
                 }
                 .controlSize(.small)
                 .labelsHidden()
@@ -94,6 +90,10 @@ private struct VideoTimeline: View {
             .prestoFont(.callout.monospacedDigit())
             .foregroundStyle(.secondary)
         }
+    }
+
+    private func seek(_ target: Double?) {
+        if let target { video.seek(toFraction: target) }
     }
 }
 

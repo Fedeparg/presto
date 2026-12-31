@@ -42,7 +42,7 @@ extension AnnouncementTests {
         player.actions = PlayerBarActions(playEntry: { _ in }, removeEntry: { _ in }, moveEntry: { _, _ in }, clearUpcoming: {})
         player.queue = QueueDisplay(upcoming: entries)
         // Las filas, sueltas: dentro de la lista del sistema no existen hasta que alguien las lee.
-        func row(_ index: Int) -> Mounted { Mounted(QueueRow(entry: entries[index], isPast: false, player: player, selection: QueueSelection()), size: CGSize(width: 300, height: 60), isAccessible: true) }
+        func row(_ index: Int) -> Mounted { Mounted(QueueRow(entry: entries[index], isPast: false, player: player), size: CGSize(width: 300, height: 60), isAccessible: true) }
         let panel = Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 300, height: 500), isAccessible: true)
         let first = row(0), third = row(2)
         defer { for mounted in [panel, first, third] { mounted.close() } }

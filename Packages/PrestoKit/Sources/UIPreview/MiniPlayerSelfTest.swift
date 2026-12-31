@@ -35,6 +35,7 @@ enum MiniPlayerSelfTest {
         await fromTheBar()
         menuShortcuts()
         await opening()
+        await keyboard()
         await controls()
         await sizes()
         await onTop()
@@ -116,6 +117,24 @@ enum MiniPlayerSelfTest {
         SelfTest.shot("mini-ilustracion", of: mini)
     }
 
+    /// Solo con el teclado: los controles no existen hasta que se ven, así que el tabulador tiene que sacarlos.
+    private static func keyboard() async {
+        guard NSApp.isFullKeyboardAccessEnabled else { return print("  (sin «Navegación con teclado» en el sistema: no se prueba el tabulador)") }
+        check("sin tocar nada no hay controles", transportButtons().isEmpty)
+        // Lo que hace el sistema al abrirla con la app delante: darle el foco a lo primero que lo admite.
+        if let mini, let content = mini.contentView { mini.selectKeyView(following: content) }
+        await SelfTest.pause(400)
+        check("ni porque el sistema dé el foco a la ilustración", transportButtons().isEmpty)
+        var path: [Int] = []
+        for _ in 0..<4 {
+            if let mini { SelfTest.inWindow(mini) { SelfTest.key("\t", code: 48) } }
+            await SelfTest.pause(400)
+            path.append(transportButtons().count)
+        }
+        check("el tabulador saca los controles, y siguen ahí al recorrerlos (\(path))", path == [3, 3, 3, 3])
+        SelfTest.shot("mini-tabulador", of: mini)
+    }
+
     private static func controls() async {
         // Se pintan como con el ratón encima desde que se vuelve a abrir.
         await reopen(hover: true)
@@ -125,7 +144,7 @@ enum MiniPlayerSelfTest {
         let buttons = elements().filter { [kAXButtonRole, kAXMenuButtonRole, kAXPopUpButtonRole].contains($0.role) }
             // Los de cerrar y minimizar son del sistema, que los nombra por su cuenta.
             .filter { !($0.label.isEmpty && $0.frame.maxX < 80 && $0.frame.maxY < 40) }
-        check("todos los botones tienen etiqueta (\(buttons.count))", buttons.count == 7 && buttons.allSatisfy { !$0.label.isEmpty })
+        check("todos los botones tienen etiqueta (\(buttons.count))", buttons.count == 9 && buttons.allSatisfy { !$0.label.isEmpty })
         check("y miden al menos 20 puntos", buttons.allSatisfy { $0.frame.width >= 20 && $0.frame.height >= 20 })
 
         let entry = now?.id

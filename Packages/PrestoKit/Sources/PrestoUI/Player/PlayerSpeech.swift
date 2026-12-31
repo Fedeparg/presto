@@ -31,8 +31,17 @@ enum PlayerSpeech {
 
     static func volume(_ volume: Double) -> String { L10n.percent(min(max(volume, 0), 1)) }
 
+    /// Lo que identifica una entrada de la cola. Lo demás lo dice `QueueEntrySpeech`.
     static func entry(_ entry: QueueEntry) -> String {
-        list([entry.title, entry.isExplicit ? L10n.explicit.text : nil, entry.artist, entry.album, entry.durationMs.map(TrackSpeech.spoken(milliseconds:))])
+        list([entry.title, entry.isExplicit ? L10n.explicit.text : nil, entry.artist, entry.album])
+    }
+
+    /// «Artista — álbum».
+    static func byline(_ entry: QueueEntry) -> String { [entry.artist, entry.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — ") }
+
+    /// La ayuda de una fila de la cola: entero lo que en ella puede salir cortado, y lo que dura.
+    static func help(_ entry: QueueEntry) -> String {
+        [entry.title, byline(entry), entry.durationMs.map(DurationText.format(milliseconds:)) ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     private static func list(_ parts: [String?]) -> String { parts.compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ") }
@@ -48,9 +57,4 @@ struct PlayerPositionFormat: FormatStyle {
     }
 
     func format(_ input: Input) -> String { input.duration.map { PlayerSpeech.position(elapsed: input.elapsed, duration: $0) } ?? "" }
-}
-
-/// `PlayerSpeech.entry`, igual: solo si alguien la lee.
-struct QueueEntryFormat: FormatStyle {
-    func format(_ entry: QueueEntry) -> String { PlayerSpeech.entry(entry) }
 }

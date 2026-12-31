@@ -258,6 +258,7 @@ private struct TopSongCell: View {
         .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
         .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.click(index, $0) } doubleTap: { root.play(track, in: page.route) }
         .modifier(TrackAccessibility(track: track, route: page.route, detail: detail) { page.click(index, .toggle) })
+        .modifier(DragSource(root: root) { root.dragged(track, at: index, in: page) })
         .overlay(alignment: .trailing) {
             // Siempre a la vista, como en la web de Apple. Para VoiceOver, solo en la elegida.
             TrackMoreButton(track: track, index: index, page: page)

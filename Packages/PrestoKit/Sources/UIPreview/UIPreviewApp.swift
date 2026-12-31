@@ -68,6 +68,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var parked: [Int: CGPoint] = [:]
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // AppKit se traga las excepciones de Objective-C y la app sigue como si nada. Seis cierres de esta app salieron
+        // de algo que había fallado antes, y no se sabe qué: si era una excepción, así se cierra donde falla y lo dice.
+        UserDefaults.standard.register(defaults: ["NSApplicationCrashOnExceptions": true])
         // Con su propia carpeta: la de la app de verdad es de quien use este Mac.
         ArtworkPipeline.configure(.init(directory: .cachesDirectory.appending(components: "app.presto.UIPreview", "Artwork")))
         UIAutomation.acceptsGesturesWhileInactive = Self.isSelfTest

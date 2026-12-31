@@ -9,8 +9,8 @@ struct QueuePanelOverlay: View {
     var body: some View {
         let isVisible = root.isQueueVisible
         ZStack {
-            if root.isQueueLoaded {
-                QueuePanel(player: player, isVisible: isVisible)
+            if root.queueMount.isLoaded {
+                QueuePanel(player: player, isVisible: isVisible, mount: root.queueMount, root: root)
                     // Entra entero: lo que cambie dentro mientras tanto va con el panel.
                     .geometryGroup()
                     // Cerrado sigue creado un rato, transparente.
@@ -29,6 +29,10 @@ struct QueuePanelOverlay: View {
 struct QueuePanel: View {
     let player: PlayerBarModel
     let isVisible: Bool
+    /// Quien la quita. Antes, la lista se queda sin filas.
+    var mount: QueueMount?
+    /// La ventana de la que sale lo que se suelta en ella. `nil` en el minirreproductor, que no tiene páginas.
+    var root: RootModel?
 
     @State private var isShowingHistory = false
 
@@ -36,11 +40,15 @@ struct QueuePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let toggle = player.actions.toggleAutoplay { AutoplayButton(isOn: player.isAutoplayOn, toggle: toggle) }
             QueueHeader(player: player, isShowingHistory: isShowingHistory)
             Divider()
-            QueueList(player: player, isVisible: isVisible, isShowingHistory: $isShowingHistory)
+            QueueList(player: player, isVisible: isVisible, isEmptied: mount?.isEmptied == true, root: root, isShowingHistory: $isShowingHistory)
+                .onChange(of: mount?.isEmptied) { mount?.emptied() }
         }
         .frame(maxWidth: .infinity)
+        // En la ventana, hasta el borde de arriba: en la columna del panel la barra de título no tiene nada.
+        .ignoresSafeArea(edges: .top)
         .panelMaterial()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.queue.text)
@@ -52,6 +60,8 @@ struct QueuePanel: View {
 private struct QueueList: View {
     let player: PlayerBarModel
     let isVisible: Bool
+    let isEmptied: Bool
+    let root: RootModel?
     @Binding var isShowingHistory: Bool
 
     @State private var selection = QueueSelection()
@@ -71,6 +81,8 @@ private struct QueueList: View {
         /// Lo siguiente está arriba, o tiene que estarlo: se acaba de abrir y la lista aún no ha llegado. Sin
         /// nada a continuación, es el final de la lista, donde se dice.
         var isAtNext = true
+        /// Se ve algo del hueco de debajo de la última fila.
+        var showsRoom = false
         /// La comprobación de que el último salto ha llegado.
         var settling: Task<Void, Never>?
     }
@@ -79,6 +91,7 @@ private struct QueueList: View {
         let viewport: QueueViewport
         let height: CGFloat
         let isAtEnd: Bool
+        let showsRoom: Bool
     }
 
     /// La fila que dice que no hay nada a continuación.
@@ -92,14 +105,22 @@ private struct QueueList: View {
         return max(playerClearance, height - CGFloat(queue.upcoming.count) * rowHeight)
     }
 
-    init(player: PlayerBarModel, isVisible: Bool, isShowingHistory: Binding<Bool>) {
+    init(player: PlayerBarModel, isVisible: Bool, isEmptied: Bool, root: RootModel?, isShowingHistory: Binding<Bool>) {
         self.player = player
         self.isVisible = isVisible
+        self.isEmptied = isEmptied
+        self.root = root
         _isShowingHistory = isShowingHistory
         _arrangement = State(initialValue: player.queueArrangement)
     }
 
     private var rowHeight: CGFloat { QueueRow.height(textScale: textScale) }
+
+    /// Mientras se anima una fila nueva, el sistema deja la lista un momento sin el hueco de abajo. Si se estaba
+    /// viendo, no queda recorrido y la lista salta al historial: entonces lo soltado entra sin animar.
+    private func dropAnimation() -> Animation? {
+        scroll.showsRoom ? nil : PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)
+    }
 
     var body: some View {
         let _ = BodyCount.add("QueueList")
@@ -110,11 +131,13 @@ private struct QueueList: View {
         // continuación» se vacía y se llena en dos pasos, seguidos y antes de pintar.
         // Poner el número de `queueArrangement` como `id` de la lista o del `ForEach` no vale: con
         // 2.000 entradas da el aviso igual, o deja la app parada.
-        let upcoming = arrangement == player.queueArrangement ? [player.queueArrangement] : []
+        let upcoming = arrangement == player.queueArrangement && !isEmptied ? [player.queueArrangement] : []
         ScrollViewReader { reader in
             List(selection: $selection.entry) {
-                if !queue.history.isEmpty {
-                    ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player, selection: selection) }
+                if !queue.history.isEmpty, !isEmptied {
+                    ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player) }
+                        // Lo ya oído no se cambia: lo que se suelta encima es lo siguiente.
+                        .queueDropDestination(in: root, animation: dropAnimation) { _ in .next }
                     Text(verbatim: L10n.queue.text)
                         .prestoFont(.headline)
                         .accessibilityAddTraits(.isHeader)
@@ -123,21 +146,29 @@ private struct QueueList: View {
                         .listRowSeparator(.hidden)
                         .selectionDisabled()
                         .id("titulo-\(queue.history.count)-\(player.queueArrangement)")
-                    if queue.upcoming.isEmpty {
-                        // Sin esto el historial parecería la cola que queda por sonar.
+                }
+                if queue.upcoming.isEmpty, !isEmptied {
+                    // Sin esto el historial parecería la cola que queda por sonar. Vacía del todo, el aviso va en el
+                    // centro, pero la fila sigue: el sistema no deja soltar nada en una lista sin filas.
+                    ForEach([Self.nothingNext], id: \.self) { _ in
                         Text(verbatim: L10n.queueEmpty.text)
                             .prestoFont(.body)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: rowHeight)
+                            .opacity(queue.history.isEmpty ? 0 : 1)
+                            .accessibilityHidden(queue.history.isEmpty)
                             .listRowSeparator(.hidden)
                             .selectionDisabled()
-                            .id(Self.nothingNext)
                     }
+                    .queueDropDestination(in: root, animation: dropAnimation) { _ in .bottom }
                 }
                 ForEach(upcoming, id: \.self) { _ in
-                    ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player, selection: selection) }
+                    ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player) }
                         .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: $0, to: $1) })
                         .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: $0) })
+                        .queueDropDestination(in: root, animation: dropAnimation) { index in
+                            queue.upcoming.indices.contains(index) ? .before(queue.upcoming[index].id) : .bottom
+                        }
                 }
             }
             .environment(\.defaultMinListRowHeight, rowHeight)
@@ -156,17 +187,24 @@ private struct QueueList: View {
             .onDeleteCommand {
                 guard let entry = selection.entry else { return }
                 let count = player.queue.upcoming.count
-                withAnimation(PlayerMotion.control) { selection.entry = player.removeEntryAndSelectNext(entry) }
+                withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { selection.entry = player.removeEntryAndSelectNext(entry) }
                 // Lo que ya ha sonado no se quita.
                 if player.queue.upcoming.count < count { QueueSpeech.removed() }
+            }
+            // ⌥↑ y ⌥↓ mueven la elegida, como arrastrarla.
+            .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                guard press.modifiers.intersection([.command, .option, .control, .shift]) == .option, let entry = selection.entry else { return .ignored }
+                move(entry, by: press.key == .upArrow ? -1 : 1, with: reader)
+                return .handled
             }
             .onScrollGeometryChange(for: Position.self) { [rowHeight] in
                 Position(
                     viewport: QueueViewport(offset: $0.contentOffset.y + $0.contentInsets.top, rowHeight: rowHeight), height: $0.containerSize.height,
-                    isAtEnd: $0.visibleRect.maxY > $0.contentSize.height - rowHeight
+                    isAtEnd: $0.visibleRect.maxY > $0.contentSize.height - rowHeight, showsRoom: $0.visibleRect.maxY > $0.contentSize.height
                 )
             } action: { old, new in
                 scroll.viewport = new.viewport
+                scroll.showsRoom = new.showsRoom
                 // Al cambiar de tamaño no se ha ido a ningún sitio: de eso se encarga `bottomRoom`.
                 if old.viewport != new.viewport, old.height == new.height {
                     scroll.isAtNext = player.queue.upcoming.isEmpty ? new.isAtEnd : new.viewport.isAtNext(of: player.queue)
@@ -206,6 +244,16 @@ private struct QueueList: View {
                 Text(verbatim: L10n.queueEmpty.text).prestoFont(.body).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Se queda elegida y a la vista, para poder seguir moviéndola.
+    private func move(_ entry: QueueEntry.ID, by step: Int, with reader: ScrollViewProxy) {
+        guard player.canMoveEntry(entry, by: step) else { return }
+        withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) {
+            player.moveEntry(entry, by: step)
+            reader.scrollTo(entry)
+        }
+        QueueSpeech.moved(entry, in: player.queue)
     }
 
     /// La tabla recibe el margen después que las filas, y hasta entonces no hay recorrido: se espera a que
@@ -252,12 +300,35 @@ final class QueueSelection {
     var entry: QueueEntry.ID?
 }
 
+/// Seguir con música parecida al acabarse la cola: el infinito, en una cápsula arriba del todo, como en Música.
+private struct AutoplayButton: View {
+    let isOn: Bool
+    let toggle: PlayerBarActions.Action
+
+    /// Lo que mide la barra de título de la ventana: así el título del panel queda donde empieza la página.
+    private static let height: CGFloat = 52
+
+    var body: some View {
+        Toggle(isOn: Binding { isOn } set: { _ in toggle() }) {
+            Image(systemName: "infinity").prestoFont(.body.weight(.medium)).frame(maxWidth: .infinity)
+        }
+        .toggleStyle(.button)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .help(L10n.autoplay.text)
+        .accessibilityLabel(L10n.autoplay.text)
+        .padding(.horizontal, 12)
+        .frame(minHeight: Self.height)
+    }
+}
+
 /// Título fijo del panel. Mientras se mira el historial, lo dice.
 private struct QueueHeader: View {
     let player: PlayerBarModel
     let isShowingHistory: Bool
 
-    @Environment(\.textScale) private var textScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let sourceTitle = player.queue.sourceTitle
@@ -280,14 +351,10 @@ private struct QueueHeader: View {
                 titles
                 Spacer(minLength: 8)
                 clear
-                autoplay
             }
             VStack(alignment: .leading, spacing: 2) {
                 titles
-                HStack(alignment: .firstTextBaseline) {
-                    clear
-                    autoplay
-                }
+                clear
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -296,22 +363,18 @@ private struct QueueHeader: View {
         .frame(minHeight: 48)
     }
 
-    /// Seguir con música parecida al acabarse la cola: el infinito, como en Música.
-    @ViewBuilder private var autoplay: some View {
-        if let toggle = player.actions.toggleAutoplay {
-            // Crece con el texto de al lado hasta donde cabe en el botón.
-            PlayerButton(label: .autoplay, symbol: "infinity", size: min(14 * textScale, 20), isOn: player.isAutoplayOn, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(player.isAutoplayOn), action: toggle)
-        }
-    }
-
     @ViewBuilder private var clear: some View {
         if player.actions.clearUpcoming != nil {
+            let isEmpty = player.queue.upcoming.isEmpty
             Button {
-                withAnimation(PlayerMotion.control) { player.clearUpcoming() }
+                withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { player.clearUpcoming() }
                 QueueSpeech.cleared()
-            } label: { Text(verbatim: L10n.clearQueue.text).prestoFont(.body) }
-                .buttonStyle(.link)
-                .disabled(player.queue.upcoming.isEmpty)
+            } label: {
+                // En rojo, como en Música: se lleva lo que hay.
+                Text(verbatim: L10n.clearQueue.text).prestoFont(.body).foregroundStyle(isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.red))
+            }
+            .buttonStyle(.borderless)
+            .disabled(isEmpty)
         }
     }
 }

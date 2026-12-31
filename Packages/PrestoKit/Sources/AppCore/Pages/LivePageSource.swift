@@ -253,10 +253,12 @@ public final class LivePageSource: PageSource {
 
     /// Pone en la cola un álbum o una playlist. Sus canciones se esperan todas: a medias, faltarían. Si no se
     /// pueden traer no se añade ninguna y se dice por qué: al volver a pedirlo no saldrán repetidas.
-    public func enqueue(_ card: MediaCard, next: Bool) {
+    public func enqueue(_ card: MediaCard, next: Bool) { enqueue(card, at: QueuePlace(next: next)) }
+
+    public func enqueue(_ card: MediaCard, at place: QueuePlace) {
         guard let player, let route = card.route else { return }
-        if let state = cachedState(for: route), !state.isPartial, player.enqueueAll(in: state.content, next: next) { return }
-        player.enqueueAll(next: next) { [weak self] in
+        if let state = cachedState(for: route), !state.isPartial, player.enqueueAll(in: state.content, at: place) { return }
+        player.enqueueAll(at: place) { [weak self] in
             guard let self else { return nil }
             let last = await settled(route)
             if last?.isPartial != true, !PlayableMapper.tracks(in: last?.content).isEmpty { return last?.content }
@@ -277,8 +279,10 @@ public final class LivePageSource: PageSource {
         player?.playAll(in: chosen(tracks, from: route), shuffled: false, routeName: route.name)
     }
 
-    public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {
-        player?.enqueueAll(in: chosen(tracks, from: route), next: next)
+    public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) { enqueue(tracks, in: route, at: QueuePlace(next: next)) }
+
+    public func enqueue(_ tracks: [TrackRow], in route: Route, at place: QueuePlace) {
+        player?.enqueueAll(in: chosen(tracks, from: route), at: place)
     }
 
     /// La página con solo esas canciones: su nombre es el «De …» de la cola y su carátula, la de las filas

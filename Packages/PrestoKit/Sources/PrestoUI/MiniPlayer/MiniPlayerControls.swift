@@ -67,6 +67,8 @@ struct MiniPlayerButton: View {
     let symbol: String
     var font: Font = .body
     var isOn = false
+    /// Lo que VoiceOver dice de cómo está.
+    var value = ""
     let control: MiniPlayerControl
     let focus: MiniPlayerFocus
     let action: PlayerBarActions.Action?
@@ -78,6 +80,7 @@ struct MiniPlayerButton: View {
             .focused(focus, equals: control)
             .help(label.text)
             .accessibilityLabel(label.text)
+            .accessibilityValue(value)
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -96,14 +99,22 @@ private struct MiniPlayerSymbol: View {
             .symbolReplaceTransition()
             .foregroundStyle(isOn ? AnyShapeStyle(.tint) : isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
             .frame(width: side, height: side)
-            .background { if isOn { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary) } }
+            .background { if isOn { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.18)) } }
             .contentShape(.rect)
     }
 }
 
+/// Anterior, reproducir y siguiente. Con `order`, a los lados van aleatorio y repetir, como en la cápsula.
 struct MiniPlayerTransport: View {
+    /// El orden de la cola de lo que suena.
+    struct Order: Equatable {
+        var isShuffled = false
+        var repeatMode = NowPlaying.RepeatDisplay.off
+    }
+
     let player: PlayerBarModel
     let isPlaying: Bool
+    var order: Order?
     let focus: MiniPlayerFocus
 
     @TextScaled private var spacing = 12
@@ -111,9 +122,23 @@ struct MiniPlayerTransport: View {
     var body: some View {
         let _ = BodyCount.add("MiniPlayerTransport")
         HStack(spacing: spacing) {
+            if let order {
+                MiniPlayerButton(
+                    label: .shuffle, symbol: "shuffle", font: .callout, isOn: order.isShuffled, value: PlayerSpeech.toggle(order.isShuffled),
+                    control: .shuffle, focus: focus, action: player.canToggleShuffle ? player.toggleShuffle : nil
+                )
+                Spacer(minLength: 0)
+            }
             MiniPlayerButton(label: .previous, symbol: "backward.fill", font: .title3, control: .previous, focus: focus, action: player.canGoPrevious ? player.previous : nil)
             MiniPlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", font: .title, control: .playPause, focus: focus, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
             MiniPlayerButton(label: .next, symbol: "forward.fill", font: .title3, control: .next, focus: focus, action: player.canGoNext ? player.next : nil)
+            if let order {
+                Spacer(minLength: 0)
+                MiniPlayerButton(
+                    label: .repeatMode, symbol: order.repeatMode == .one ? "repeat.1" : "repeat", font: .callout, isOn: order.repeatMode != .off,
+                    value: PlayerSpeech.repeatMode(order.repeatMode), control: .repeatMode, focus: focus, action: player.canCycleRepeat ? player.cycleRepeat : nil
+                )
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -131,10 +156,13 @@ struct MiniPlayerProgress: View {
     let focus: MiniPlayerFocus
 
     @State private var scrub = PlaybackScrub()
+    @State private var isHovering = false
 
     var body: some View {
         let canSeek = player.actions.seek != nil && clock.duration != nil
         let dragged = scrub.dragged(in: player.nowPlaying?.id)
+        // Como en la cápsula: el tirador solo sale cuando se va a usar.
+        let isInUse = canSeek && (isHovering || focus.wrappedValue == .progress || dragged != nil)
         TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: isVisible && dragged == nil)) { context in
             let _ = BodyCount.add("MiniPlayerProgress")
             // Con el reloj parado la última fecha puede ser antigua.
@@ -146,6 +174,8 @@ struct MiniPlayerProgress: View {
                 }
                 .controlSize(.mini)
                 .labelsHidden()
+                .thinLineWhenIdle(progress: dragged ?? clock.progress(at: date), isInUse: isInUse)
+                .modifier(HoverReader(isHovering: $isHovering))
                 .focused(focus, equals: .progress)
                 .accessibilityLabel(L10n.playbackPosition.text)
                 .playbackPositionAccessibility(clock: clock, at: date, dragged: dragged, step: player.step)
@@ -216,7 +246,7 @@ struct MiniPlayerPanelButton: View {
     }
 }
 
-/// El botón Más: lo que no cabe en el tamaño pequeño, el orden de la cola y la propia ventana.
+/// El botón Más: lo que no cabe en el tamaño pequeño y la propia ventana.
 struct MiniPlayerMore: View {
     let model: MiniPlayerModel
     let layout: MiniPlayerLayout
@@ -249,8 +279,11 @@ struct MiniPlayerMore: View {
                 }
                 Divider()
             }
-            PlaybackOrderMenu(player: player)
-            Divider()
+            // Con la ilustración grande son botones.
+            if extra.contains(.shuffle) {
+                PlaybackOrderMenu(player: player)
+                Divider()
+            }
             Toggle(L10n.miniPlayerOnTop.text, isOn: $staysOnTop)
             Button(L10n.switchFromMiniPlayer.text) { MiniPlayerCommand.swap.perform(isOpen: true, open: openWindow, dismiss: dismissWindow) }
         } label: {

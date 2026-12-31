@@ -16,7 +16,7 @@ final class RootModel {
     private var selectedFolder: String?
     private(set) var isQueueVisible = false
     /// El panel está creado, se vea o no.
-    private(set) var isQueueLoaded = false
+    let queueMount = QueueMount()
     var isVolumeExpanded = false {
         didSet { if isVolumeExpanded, !oldValue { isVolumeNewest = true } }
     }
@@ -47,8 +47,13 @@ final class RootModel {
     /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no
     /// con la posición: al abrir un panel en una ventana estrecha, el sistema la desliza un momento.
     var sidebarWidth: CGFloat = 0
-    var windowWidth: CGFloat = 0
-    var sidebarVisibility = NavigationSplitViewVisibility.automatic
+    var windowWidth: CGFloat = 0 {
+        didSet { if windowWidth != oldValue { makeRoomForPanel() } }
+    }
+    /// «Reducir movimiento» del sistema. Lo dice la ventana.
+    @ObservationIgnored var reducesMotion = false
+    private(set) var sidebarVisibility = NavigationSplitViewVisibility.automatic
+    @ObservationIgnored private var panelRoom = PanelRoom()
     @ObservationIgnored private var lyricsPaint: Metrics.Interval?
     /// Con la ventana tapada, minimizada o la pantalla bloqueada, nada avanza solo.
     var isWindowVisible = true
@@ -76,7 +81,6 @@ final class RootModel {
     @ObservationIgnored private var active: PageModel?
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
     @ObservationIgnored private var queuePaint: Metrics.Interval?
-    @ObservationIgnored private var queueUnload: Task<Void, Never>?
     /// La de lo que hay en pantalla y en el historial (`PageSource.pageGeneration`).
     @ObservationIgnored private var generation: Int
     /// La ventana está abierta y pendiente de la barra lateral.
@@ -91,10 +95,11 @@ final class RootModel {
     private static let sidebarWindow = Duration.milliseconds(100)
     /// Crear el panel de la cola cuesta más de un fotograma; volver a enseñarlo, no. Se conserva
     /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
-    private static let queueRetention = Duration.seconds(60)
+    @ObservationIgnored private let queueRetention: Duration
 
-    init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool, defaults: UserDefaults = .standard) {
+    init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool, defaults: UserDefaults = .standard, queueRetention: Duration = .seconds(60)) {
         self.source = source
+        self.queueRetention = queueRetention
         let sidebar = source.cachedSidebar()
         self.sidebar = sidebar
         newSidebar = sidebar
@@ -221,17 +226,13 @@ final class RootModel {
         if !isQueueVisible, isLyricsVisible { toggleLyrics() }
         if !isQueueVisible { queuePaint = Metrics.begin("queue.paint", "\(player?.queue.upcoming.count ?? 0)") }
         isQueueVisible.toggle()
-        queueUnload?.cancel()
-        queueUnload = nil
         if isQueueVisible {
             isVolumeNewest = false
-            isQueueLoaded = true
+            queueMount.load()
         } else {
-            queueUnload = Task { [weak self] in
-                try? await Task.sleep(for: Self.queueRetention)
-                if !Task.isCancelled { self?.isQueueLoaded = false }
-            }
+            queueMount.unload(after: queueRetention)
         }
+        makeRoomForPanel()
     }
 
     /// Alguno de los dos paneles laterales. A pantalla completa sigue abierto debajo, vacío: cerrarlo
@@ -243,6 +244,30 @@ final class RootModel {
         let base = QueuePanel.width
         guard textScale > 1 else { return base }
         return max(base, min(base * textScale, (windowWidth - sidebarWidth) * 0.4)).rounded()
+    }
+
+    var isSidebarShown: Bool { sidebarVisibility != .detailOnly }
+
+    private func makeRoomForPanel(isPanelGone: Bool = false) {
+        let panel = isPanelVisible ? panelWidth(textScale: TextSize.scale(TextSize.percent())) : nil
+        guard windowWidth > 0, let isShown = panelRoom.showsSidebar(isShown: isSidebarShown, window: windowWidth, sidebar: sidebarWidth, panel: panel, isPanelGone: isPanelGone) else { return }
+        withAnimation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reducesMotion)) { sidebarVisibility = isShown ? .automatic : .detailOnly }
+    }
+
+    /// La columna del panel ha acabado de irse.
+    func panelColumnClosed() { makeRoomForPanel(isPanelGone: true) }
+
+    /// Lo que dice el sistema de la barra lateral: porque la han enseñado u ocultado con el menú, o al acabar una
+    /// animación que puede ser ya de otra orden.
+    func sidebarReported(_ visibility: NavigationSplitViewVisibility) {
+        guard (visibility != .detailOnly) != isSidebarShown else { return panelRoom.confirm() }
+        let wanted = sidebarVisibility
+        sidebarVisibility = visibility
+        switch panelRoom.report(isShown: isSidebarShown) {
+        case .outdated: Task { sidebarVisibility = wanted }
+        case .takesPanelPlace: closePanel()
+        case .chosen: break
+        }
     }
 
     func closePanel() {
@@ -282,6 +307,7 @@ final class RootModel {
         isLyricsVisible.toggle()
         if isLyricsVisible { isVolumeNewest = false }
         updateLyricsPresentation()
+        makeRoomForPanel()
     }
 
     func toggleLyricsFullScreen() {

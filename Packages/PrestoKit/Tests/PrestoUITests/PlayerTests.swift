@@ -69,9 +69,14 @@ struct QueueDisplayTests {
         #expect(apply(&queue) { $0.clearUpcoming() })
         #expect(!apply(&queue) { $0.clearUpcoming() })
         #expect(queue.current?.id == "3")
-        queue.insert(entries(10...10), next: false)
-        queue.insert(entries(11...12), next: true)
+        queue.insert(entries(10...10), at: .last)
+        queue.insert(entries(11...12), at: .next)
         #expect(ids(queue.upcoming) == ["11", "12", "10"])
+        queue.insert(entries(13...14), at: .before("12"))
+        #expect(ids(queue.upcoming) == ["11", "13", "14", "12", "10"])
+        queue.insert(entries(15...15), at: .before("1"))
+        queue.insert(entries(16...16), at: .before("ya no está"))
+        #expect(ids(queue.upcoming) == ["15", "11", "13", "14", "12", "10", "16"], "delante de lo ya oído, lo primero; delante de lo que se ha quitado, al final")
     }
 
     @Test func entriesTakeTheHeaderArtworkOnlyIfTheTrackHasNone() {
@@ -245,7 +250,7 @@ struct PlayerBarModelTests {
         #expect(player.summary == PlayerBarModel.Summary())
         player.queue = QueueDisplay(current: entries(1...1)[0])
         #expect(!player.summary.hasQueue)
-        player.queue.insert(entries(2...3), next: true)
+        player.queue.insert(entries(2...3), at: .next)
         #expect(player.summary.hasQueue)
         // Cambiar de canción no la olvida.
         player.nowPlaying = playing()
@@ -586,7 +591,7 @@ struct QueueEditingTests {
         #expect(!isRearranged { $0.jump(to: "4") } && !isRearranged { $0.jump(to: "8") } && !isRearranged { $0.jump(to: "1") })
         #expect(!isRearranged { $0.remove("6") } && !isRearranged { $0.clearUpcoming() })
         #expect(!isRearranged { $0.move("12", before: "4") } && !isRearranged { $0.move("4", before: nil) })
-        #expect(!isRearranged { $0.insert(entries(20...30), next: true) })
+        #expect(!isRearranged { $0.insert(entries(20...30), at: .next) })
         #expect(isRearranged { $0 = QueueDisplay(history: $0.history, upcoming: entries(20...30)) })
         #expect(isRearranged { $0 = QueueDisplay(history: $0.history, upcoming: $0.upcoming.reversed()) })
 
@@ -703,7 +708,7 @@ struct PlayerAccessibilityTests {
         let track = QueueEntry(id: "1", track: TrackRow(id: "t", title: "T", artist: "A", isExplicit: true), artwork: nil)
         #expect(PlayerSpeech.entry(track) == "T, \(L10n.explicit.text), A")
         #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A")) == "T, A")
-        #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A", durationMs: 225_000)) == "T, A, " + TrackSpeech.spoken(milliseconds: 225_000))
+        #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A", durationMs: 225_000)) == "T, A", "lo que dura va aparte")
     }
 
     @Test func entriesMoveWithoutDragging() {
@@ -773,11 +778,11 @@ struct RootPlayerTests {
 
     @Test func theQueuePanelStaysLoadedForAWhile() {
         let root = RootModel(source: Source(), initialRoute: .home, isDebugPanelVisible: false)
-        #expect(!root.isQueueLoaded)
+        #expect(!root.queueMount.isLoaded)
         root.toggleQueue()
-        #expect(root.isQueueVisible && root.isQueueLoaded)
+        #expect(root.isQueueVisible && root.queueMount.phase == .loaded)
         root.toggleQueue()
-        #expect(!root.isQueueVisible && root.isQueueLoaded)
+        #expect(!root.isQueueVisible && root.queueMount.phase == .loaded)
     }
 
     // MARK: Escape

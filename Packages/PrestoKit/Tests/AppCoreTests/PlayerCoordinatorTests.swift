@@ -751,7 +751,7 @@ extension PlayerCoordinatorTests {
     func enqueueWhileAStationPlays(next: Bool) async {
         coordinator.playStation(MediaCard(id: "s", title: "Radio", route: .station(id: "ra.1")))
         await settle()
-        if next { coordinator.enqueue(rows("X")[0], in: nil, next: true) } else { coordinator.enqueueAll(in: album("XY"), next: false) }
+        if next { coordinator.enqueue(rows("X")[0], in: nil, next: true) } else { coordinator.enqueueAll(in: album("XY"), at: .last) }
         #expect(bar.nowPlaying?.title == "X")
         #expect(bar.nowPlaying?.isLive == false)
         await settle()
@@ -796,7 +796,7 @@ extension PlayerCoordinatorTests {
     func lateAdditionOverAStation(meanwhile: Meanwhile) async {
         coordinator.playStation(radio)
         await settle()
-        coordinator.enqueueAll(next: true) {
+        coordinator.enqueueAll(at: .next) {
             try? await clock.sleep(for: .seconds(2))
             return album("XY")
         }
@@ -821,6 +821,105 @@ extension PlayerCoordinatorTests {
         if meanwhile == .pauses { bar.actions.togglePlayPause?() }
         await settle()
         #expect(backend.currentTitle?.title == "X" && backend.isPlaying)
+    }
+
+    // Lo que se arrastra a la cola.
+
+    private func entry(_ title: String) throws -> QueueEntry.ID { try #require((bar.queue.upcoming + bar.queue.history).first { $0.title == title }).id }
+
+    @Test("Lo que se suelta en medio de la cola entra ahí, en su orden, y así suena", arguments: ["B": "|A|XYZBCD", "C": "|A|BXYZCD", "D": "|A|BCXYZD"])
+    func droppedInTheMiddle(target: String, expected: String) async throws {
+        play("A", in: "ABCD")
+        await settle()
+        #expect(coordinator.enqueueAll(in: album("XYZ"), at: .before(try entry(target))))
+        #expect(queueText == expected)
+        await settle()
+        for title in expected.dropFirst(3) {
+            bar.actions.next?()
+            await settle()
+            #expect(backend.currentTitle?.title == String(title))
+        }
+    }
+
+    @Test("De lo que se suelta en medio no se dice que va a continuación ni al final")
+    func droppedInTheMiddleIsNotAnnounced() async throws {
+        var told: [String] = []
+        coordinator.onEnqueue = { told.append("\($0) \($1)") }
+        play("A", in: "ABC")
+        await settle()
+        coordinator.enqueueAll(in: album("XY"), at: .before(try entry("C")))
+        #expect(told.isEmpty)
+        for place in [QueuePlace.next, .last, .bottom] { coordinator.enqueueAll(in: album("X"), at: place) }
+        #expect(told == ["1 true", "1 false", "1 false"])
+    }
+
+    @Test("Con la lista acabada también entra donde se suelta")
+    func droppedInAFinishedList() async throws {
+        play("D", in: "ABCD")
+        await settle()
+        backend.reachEnd()
+        await settle()
+        #expect(queueText == "|A|BCD")
+        coordinator.enqueueAll(in: album("XY"), at: .before(try entry("C")))
+        #expect(queueText == "|A|BXYCD")
+    }
+
+    @Test("Con la lista acabada, lo soltado debajo de la última va detrás, y «Añadir a la cola» sigue por lo nuevo", arguments: ["ABCD": "|A|BCDXY", "A": "|A|XY"])
+    func droppedBelowAFinishedList(list: String, expected: String) async throws {
+        for (place, text) in [(QueuePlace.bottom, expected), (.last, "\(list)|X|Y")] {
+            play(list.last!, in: list)
+            await settle()
+            backend.reachEnd()
+            await settle()
+            coordinator.enqueueAll(in: album("XY"), at: place)
+            #expect(queueText == text)
+            // Suena lo que se enseña como actual.
+            bar.actions.togglePlayPause?()
+            await settle()
+            #expect(queueText == text && backend.currentTitle?.title == bar.queue.current?.title && backend.isPlaying)
+        }
+    }
+
+    /// Mientras llegan las canciones de un álbum, la lista se acaba y se vuelve a enseñar desde el principio.
+    @Test("Si la canción delante de la que iba es ahora la primera de la lista acabada, entra detrás de ella")
+    func theTargetIsFirstAgain() async throws {
+        play("A", in: "AB")
+        await settle()
+        let b = try entry("B")
+        bar.actions.next?()
+        await settle()
+        let a = try entry("A")
+        backend.reachEnd()
+        await settle()
+        #expect(queueText == "|A|B")
+        coordinator.enqueueAll(in: album("X"), at: .before(a))
+        #expect(queueText == "|A|XB")
+        coordinator.enqueueAll(in: album("Y"), at: .before(b))
+        #expect(queueText == "|A|XYB")
+    }
+
+    enum Target: CaseIterable { case plays, hasPlayed, isRemoved }
+
+    /// Las canciones de un álbum pueden tardar, y mientras tanto la cola sigue.
+    @Test("Si la canción delante de la que iba ya no está pendiente, entra en primer lugar o, si se ha quitado, al final", arguments: Target.allCases)
+    func theTargetIsGone(target: Target) async throws {
+        play("A", in: "ABCD")
+        await settle()
+        let b = try entry("B")
+        coordinator.enqueueAll(at: .before(b)) {
+            try? await clock.sleep(for: .seconds(2))
+            return album("XY")
+        }
+        await clock.advance(milliseconds: 200)
+        switch target {
+        case .plays: bar.actions.next?()
+        case .hasPlayed:
+            bar.actions.next?()
+            bar.actions.next?()
+        case .isRemoved: bar.actions.removeEntry?(b)
+        }
+        await settle(3000)
+        #expect(queueText == ["A|B|XYCD", "AB|C|XYD", "|A|CDXY"][Target.allCases.firstIndex(of: target)!])
     }
 
     @Test("Con la lista acabada, mover y vaciar hacen lo que se ve, y «siguiente» va a la segunda")
