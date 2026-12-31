@@ -1,23 +1,50 @@
 import SwiftUI
 
-/// La letra a pantalla completa, por encima de toda la ventana: carátula y controles a la
-/// izquierda, letra a la derecha. Cerrada no existe.
+/// La letra a pantalla completa, por encima de toda la ventana: carátula y controles a la izquierda; letra o
+/// cola a la derecha; y en las esquinas, como en Música, cerrar y minirreproductor, volumen, y el cambio entre
+/// letra y cola. Cerrada no existe.
 struct LyricsFullScreen: View {
     let player: PlayerBarModel
     let root: RootModel
 
     @Environment(\.textScale) private var textScale
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+    /// Al abrirla, VoiceOver empieza por la canción.
+    @AccessibilityFocusState private var isSongSpoken: Bool
 
     var body: some View {
         let _ = BodyCount.add("LyricsFullScreen")
         GeometryReader { proxy in
             let side = Self.artworkSide(in: proxy.size, textScale: textScale)
             HStack(spacing: 0) {
-                NowPlayingColumn(player: player, root: root, side: side)
+                NowPlayingColumn(player: player, root: root, side: side, isSongSpoken: $isSongSpoken)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                LyricsContent(player: player, root: root, style: .fullScreen)
-                    .frame(width: (proxy.size.width * 0.52).rounded())
-                    .padding(.trailing, 24)
+                ZStack {
+                    switch root.fullScreenPanel {
+                    case .lyrics:
+                        LyricsContent(player: player, root: root, style: .fullScreen).transition(Motion.fade)
+                    case .queue:
+                        // Con el ancho entero, la hora de cada canción quedaría lejos de su título.
+                        QueuePanel(player: player, isVisible: true)
+                            .frame(maxWidth: 460 * textScale)
+                            .transition(Motion.fade)
+                    }
+                }
+                .frame(width: (proxy.size.width * 0.52).rounded())
+                .padding(.trailing, 24)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) { PanelSwitch(root: root).padding(12) }
+        // Arriba, en la propia barra de título: lo que hay debajo de ella no recibe los clics.
+        .background {
+            TitlebarControls {
+                WindowControls(root: root) { root.toggleLyricsFullScreen() } swap: {
+                    // Esta ventana está abierta, así que la otra no la sustituye: aunque ya se vea, se pasa a ella.
+                    MiniPlayerCommand.swap.perform(isOpen: false, open: openWindow, dismiss: dismissWindow)
+                }
+            } trailing: {
+                FullScreenVolume(player: player)
             }
         }
         .background { ArtworkBackdrop(artwork: player.nowPlaying?.artwork) }
@@ -30,6 +57,8 @@ struct LyricsFullScreen: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { root.toggleLyricsFullScreen() }
+        .focusSection()
+        .onAppear { AfterCommit.run { isSongSpoken = true } }
     }
 
     /// Tamaño y separación de los botones para que no se salgan del ancho de la carátula. Primero se juntan;
@@ -40,9 +69,10 @@ struct LyricsFullScreen: View {
         return (scale, min(36, max(0, (width / scale - buttons) / 4)))
     }
 
-    /// Cabe en su mitad y deja sitio debajo para el título, el progreso y los botones.
+    /// Algo menos de un tercio del ancho, como en Música: quien manda aquí es la letra. Y deja sitio debajo para
+    /// el título, el progreso y los botones.
     static func artworkSide(in size: CGSize, textScale: CGFloat = 1) -> CGFloat {
-        let side = min(size.width * 0.48 - 96, size.height - 260 - 110 * (textScale - 1), 520)
+        let side = min(size.width * 0.29, size.height - 260 - 110 * (textScale - 1), 420)
         // De 20 en 20, para no pedir una imagen nueva por cada paso al cambiar de tamaño.
         return max(160, (side / 20).rounded(.down) * 20)
     }
@@ -52,6 +82,7 @@ private struct NowPlayingColumn: View {
     let player: PlayerBarModel
     let root: RootModel
     let side: CGFloat
+    let isSongSpoken: AccessibilityFocusState<Bool>.Binding
 
     var body: some View {
         let _ = BodyCount.add("NowPlayingColumn")
@@ -60,15 +91,28 @@ private struct NowPlayingColumn: View {
             VStack(spacing: 14) {
                 ArtworkView(now.artwork, side: side, cornerRadius: 10)
                     .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: now.title).prestoFont(.title3.weight(.semibold))
-                    Text(verbatim: [now.artist, now.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "))
-                        .prestoFont(.title3)
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    let subtitle = [now.artist, now.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — ")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: now.title).prestoFont(.title3.weight(.semibold))
+                        Text(verbatim: subtitle).prestoFont(.title3).foregroundStyle(.secondary)
+                    }
+                    // Una línea también con el texto ampliado: aquí el alto es para la carátula y los controles.
+                    // Lo que no cabe sale al dejar el ratón encima.
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help([now.title, subtitle].filter { !$0.isEmpty }.joined(separator: "\n"))
+                    // De una vez y con las mismas palabras que la barra.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isStaticText)
+                    .accessibilityLabel(PlayerSpeech.song(title: now.title, artist: now.artist, album: now.album))
+                    .accessibilityValue(PlayerSpeech.status(isPlaying: now.isPlaying, isLoading: now.isLoading, isLive: now.isLive))
+                    .accessibilityFocused(isSongSpoken)
+                    if let row = SongMenuItems.row(now, isExplicit: false) {
+                        FullScreenStar(row: row, root: root)
+                        SongMenuButton(player: player, root: root, song: now.id).background { SmallCircle() }
+                    }
                 }
-                // Una línea también con el texto ampliado: aquí el alto es para la carátula y los controles.
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 if !now.isLive { FullScreenProgress(player: player, root: root, clock: now.clock) }
                 TransportControls(player: player, isPlaying: now.isPlaying, isLive: now.isLive, isShuffled: now.isShuffled, repeatMode: now.repeatMode, spacing: transport.spacing)
                     .scaleEffect(transport.scale)
@@ -85,6 +129,9 @@ private struct FullScreenProgress: View {
     let clock: PlaybackClock
 
     @State private var scrub = PlaybackScrub()
+    @State private var isHovering = false
+    /// Con el teclado también hace falta ver dónde está el tirador.
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         // El tamaño lo pone una copia quieta. Con un `TimelineView` dentro, mientras se anima cualquier
@@ -116,11 +163,144 @@ private struct FullScreenProgress: View {
             .tint(.white)
             .labelsHidden()
             .disabled(!canSeek)
+            .focused($isFocused)
+            // Una barra sin tirador, como en Música y como la de la cápsula, hasta que se va a usar.
+            .sliderThumbVisibility(canSeek && (isHovering || isFocused || dragged != nil) ? .visible : .hidden)
+            .onHover { isHovering = $0 }
             PlaybackTimes(clock: clock, dragged: dragged, isVisible: root.isWindowVisible)
         }
     }
 
     private func seek(to fraction: Double?) {
         if let fraction { player.seek(to: fraction) }
+    }
+}
+
+/// Qué se ve a la derecha a pantalla completa.
+enum FullScreenPanel: CaseIterable, Identifiable {
+    case lyrics, queue
+
+    var id: Self { self }
+    var title: L10n { self == .lyrics ? .lyrics : .queue }
+    var symbol: String { self == .lyrics ? "quote.bubble" : "list.bullet" }
+    var selectedSymbol: String { self == .lyrics ? "quote.bubble.fill" : "list.bullet" }
+}
+
+/// El círculo tenue de los dos botones que van junto al título.
+private struct SmallCircle: View {
+    static let side: CGFloat = 28
+
+    var body: some View { Circle().fill(.quaternary).frame(width: Self.side, height: Self.side) }
+}
+
+/// Marca como favorita la canción que suena.
+private struct FullScreenStar: View {
+    let row: TrackRow
+    let root: RootModel
+
+    var body: some View {
+        let source = root.source
+        let isFavorite = source.favorites?.isFavorite(track: row.id) == true, canEdit = source.canEditLibrary
+        ZStack {
+            if source.favorites != nil, canEdit || isFavorite {
+                FavoriteStar(isFavorite: isFavorite, canEdit: canEdit) {
+                    source.editLibrary(.setFavorite($0), on: SongMenuItems.target(row, in: root))
+                }
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.primary))
+                .frame(width: SmallCircle.side, height: SmallCircle.side)
+                .background { SmallCircle() }
+            }
+        }
+        .onChange(of: row.id, initial: true) { source.loadFavorite(of: row, at: 0, in: .home) }
+    }
+}
+
+// MARK: - Esquinas
+
+/// Un grupo de controles sobre el mismo cristal que la barra del reproductor.
+struct FullScreenGroup<Content: View>: View {
+    var margin: CGFloat = 5
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 2) { content }
+            .padding(.horizontal, margin)
+            .frame(height: 36)
+            .modifier(CapsuleSurface())
+    }
+}
+
+/// Cerrar y pasar al minirreproductor.
+private struct WindowControls: View {
+    let root: RootModel
+    let close: () -> Void
+    let swap: () -> Void
+
+    var body: some View {
+        FullScreenGroup {
+            PlayerButton(label: .closeFullScreen, symbol: "xmark", size: 13, action: close)
+            PlayerButton(label: .switchToMiniPlayer, symbol: "pip.enter", size: 14, action: swap)
+        }
+        // A la derecha de los semáforos. En la pantalla completa del sistema no están.
+        .padding(.leading, root.isWindowFullScreen ? 12 : 20)
+    }
+}
+
+/// El volumen, siempre desplegado: aquí sobra sitio.
+private struct FullScreenVolume: View {
+    let player: PlayerBarModel
+
+    var body: some View {
+        let volume = player.canChangeVolume ? player.volume : nil
+        if volume != nil || player.actions.showOutput != nil {
+            FullScreenGroup {
+                if let showOutput = player.actions.showOutput { PlayerButton(label: .output, symbol: "airplay.audio", size: 14, action: showOutput) }
+                if let volume {
+                    Slider(value: Binding { player.volume ?? volume } set: { player.setVolume($0) }, in: 0...1)
+                        .controlSize(.mini)
+                        .tint(.white)
+                        .labelsHidden()
+                        .frame(width: 110)
+                        .padding(.leading, 8)
+                        .help(L10n.volume.text)
+                        .accessibilityLabel(L10n.volume.text)
+                        .accessibilityValue(PlayerSpeech.volume(volume))
+                    Image(systemName: VolumeControl.symbol(for: volume))
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 26)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.trailing, 8)
+        }
+    }
+}
+
+/// Letra o cola.
+private struct PanelSwitch: View {
+    let root: RootModel
+
+    var body: some View {
+        // El selector segmentado del sistema, sobre este fondo, apenas distinguía cuál está puesto.
+        FullScreenGroup(margin: 3) {
+            ForEach(FullScreenPanel.allCases) { panel in
+                let isOn = root.fullScreenPanel == panel
+                Button { root.fullScreenPanel = panel } label: {
+                    Image(systemName: isOn ? panel.selectedSymbol : panel.symbol)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(isOn ? .black : .white)
+                        .frame(width: 34, height: 30)
+                        .background { if isOn { Capsule().fill(.white) } }
+                        .contentShape(.capsule)
+                        .contentShape(.focusEffect, .capsule)
+                }
+                .buttonStyle(.plain)
+                .help(panel.title.text)
+                .accessibilityLabel(panel.title.text)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .animation(Motion.replace, value: root.fullScreenPanel)
     }
 }

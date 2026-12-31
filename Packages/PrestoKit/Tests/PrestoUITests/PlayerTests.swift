@@ -850,14 +850,13 @@ struct RootPlayerTests {
         #expect(root.escapeTarget == .queue)
     }
 
-    @Test func escapeIsLeftToFullScreenAndDialogs() {
+    @Test func escapeClosesFullScreenLyricsFirstAndIsLeftToDialogs() {
         let root = window()
         root.toggleQueue()
         root.toggleLyricsFullScreen()
-        #expect(root.escapeTarget == .other)
+        #expect(root.escapeTarget == .fullScreenLyrics)
         root.escape()
-        #expect(root.isQueueVisible && root.isLyricsFullScreen)
-        root.toggleLyricsFullScreen()
+        #expect(root.isQueueVisible && !root.isLyricsFullScreen)
         root.editing.ask(.newPlaylist(.track(TrackRow(id: "t", title: "", artist: ""), route: .home)))
         #expect(root.escapeTarget == .other)
         root.editing.prompt = nil
@@ -876,8 +875,12 @@ struct RootPlayerTests {
         #expect(!root.isQueueVisible && !root.takesEscape)
         root.isWindowFullScreen = false
         #expect(root.takesEscape)
+        // La letra a pantalla completa también se cierra antes de salir de la del sistema.
+        root.isWindowFullScreen = true
         root.toggleLyricsFullScreen()
-        #expect(!root.takesEscape)
+        #expect(root.takesEscape)
+        root.escape()
+        #expect(!root.isLyricsFullScreen && !root.takesEscape)
     }
 
     @Test func escapeEmptiesTheSearchBeforeClosingThePanel() {

@@ -52,7 +52,7 @@ struct ArtworkBackdropTests {
             let light = panel(0.92, cover, .light), dark = panel(0.12, cover, .dark)
             let dimmed = text(0, opacity: LyricsStyle.dimmed(.standard, colorScheme: .light), over: light)
             #expect(BackdropColor.contrast(dimmed.luminance, light.luminance) >= 3, "\(cover)")
-            #expect(dark.luminance < 0.05)
+            #expect(dark.luminance < 0.03)
         }
     }
 

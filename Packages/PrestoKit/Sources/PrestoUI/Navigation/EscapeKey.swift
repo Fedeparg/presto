@@ -2,9 +2,10 @@ import SwiftUI
 
 /// Quién se lleva Escape.
 enum EscapeTarget: Equatable {
-    /// Otro: un aviso abierto, el campo de Buscar mientras se escribe en él, o el botón que cierra
-    /// la letra a pantalla completa.
+    /// Otro: un aviso abierto, o el campo de Buscar mientras se escribe en él.
     case other
+    /// La letra a pantalla completa, que tapa todo lo demás.
+    case fullScreenLyrics
     /// Con el cursor fuera del campo, la selección o lo escrito en Buscar.
     case search
     case volume, queue, lyrics
@@ -21,7 +22,8 @@ protocol EscapeHandling: AnyObject {
 extension RootModel: EscapeHandling {
     /// Sale del estado de la ventana, no de cómo se presente cada panel ni de dónde esté el foco.
     var escapeTarget: EscapeTarget {
-        if editing.prompt != nil || isLyricsFullScreen { return .other }
+        if editing.prompt != nil { return .other }
+        if isLyricsFullScreen { return .fullScreenLyrics }
         if navigation.current.route == .search {
             if search.isFieldFocused { return .other }
             if search.hasSomethingToEscape { return .search }
@@ -39,13 +41,14 @@ extension RootModel: EscapeHandling {
         switch escapeTarget {
         case .other: false
         case .nothing: !isWindowFullScreen
-        case .search, .volume, .queue, .lyrics: true
+        case .fullScreenLyrics, .search, .volume, .queue, .lyrics: true
         }
     }
 
     func escape() {
         switch escapeTarget {
         case .other, .nothing: break
+        case .fullScreenLyrics: toggleLyricsFullScreen()
         case .search: _ = search.escape()
         case .volume: isVolumeExpanded = false
         case .queue: toggleQueue()

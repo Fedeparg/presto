@@ -60,7 +60,7 @@ struct PlayerBarView: View {
 
 /// Fondo de la cápsula: cristal del sistema. Con «Reducir transparencia», opaco: el sistema solo
 /// promete adaptar los componentes estándar, y esta superficie es de la app.
-private struct CapsuleSurface: ViewModifier {
+struct CapsuleSurface: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {

@@ -96,6 +96,7 @@ public enum UIAutomation {
 
     public static var isLyricsVisible: Bool { root?.isLyricsVisible == true }
     public static var isLyricsFullScreen: Bool { root?.isLyricsFullScreen == true }
+    public static var isFullScreenQueue: Bool { isLyricsFullScreen && root?.fullScreenPanel == .queue }
     public static var isQueueVisible: Bool { root?.isQueueVisible == true }
     /// Que cuente solo lo que se ponga en `isWindowVisible`, y no que otra ventana la tape.
     public static var ignoresOcclusion = false

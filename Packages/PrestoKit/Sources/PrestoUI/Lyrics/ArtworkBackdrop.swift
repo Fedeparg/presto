@@ -113,8 +113,9 @@ struct ArtworkBackdrop: View {
 }
 
 /// Lo que se tiñe el panel lateral de la letra con el color de la carátula, como en Música: muy poco, para que
-/// siga siendo el panel del sistema. Con «Aumentar contraste», nada; con «Reducir transparencia», sobre un
-/// fondo opaco.
+/// siga siendo el panel del sistema. Debajo va el fondo de la ventana casi opaco: la columna del sistema deja ver
+/// la página, y con carátulas detrás la letra atenuada no se leía. Con «Aumentar contraste» no hay tinte, y con
+/// «Reducir transparencia» el fondo es opaco del todo.
 struct ArtworkTint: View {
     let artwork: ArtworkSpec?
 
@@ -123,11 +124,13 @@ struct ArtworkTint: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
+    /// Lo opaco que es el fondo de debajo.
+    static let backing = 0.8
     /// Parte del panel que tapa. En claro, con una carátula negra, más oscurecería el fondo y la letra atenuada
     /// bajaría de 3:1.
     static func strength(_ colorScheme: ColorScheme) -> Double { colorScheme == .dark ? 0.55 : 0.15 }
     /// En oscuro, el color no pasa de aquí: el fondo tiene que seguir siéndolo.
-    static let brightestInDark = 0.05
+    static let brightestInDark = 0.025
 
     static func color(_ color: BackdropColor, in colorScheme: ColorScheme) -> BackdropColor {
         colorScheme == .dark ? color.limited(to: brightestInDark) : color
@@ -136,7 +139,7 @@ struct ArtworkTint: View {
     var body: some View {
         let source = colors.count == 4 ? colors : ArtworkColors.placeholder(artwork)
         ZStack {
-            if reduceTransparency { Rectangle().fill(.background) }
+            Rectangle().fill(.background).opacity(reduceTransparency || contrast == .increased ? 1 : Self.backing)
             if contrast == .standard, source.count == 4 {
                 LinearGradient(
                     colors: [(0, 1), (2, 3)].map { Self.color(.average(source[$0.0], source[$0.1]), in: colorScheme).color },

@@ -85,5 +85,68 @@ extension MountedTests {
             mounted.element(L10n.fullScreenLyrics.text)?.press()
             #expect(root.isLyricsFullScreen)
         }
+
+        @Test("A pantalla completa, lo tapado no lo alcanzan ni VoiceOver ni el teclado, y al cerrarla vuelve el foco")
+        func covered() async throws {
+            let player = player(try sample())
+            player.lyrics.show(.ready(try sample()), for: "1")
+            let previous = UIAutomation.root
+            let mounted = Mounted(RootView(source: NoSource(), player: player), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable, .fullSizeContentView], isAccessible: true)
+            defer { mounted.close() }
+            #expect(await mounted.until { UIAutomation.root?.player === player && UIAutomation.root !== previous })
+            let root = try #require(UIAutomation.root)
+            func isReachable(_ label: String) -> Bool { mounted.elements.contains { $0.label == label } }
+            /// La lista de la barra lateral.
+            func hasSidebar() -> Bool { mounted.elements.contains { $0.role == "AXOutline" } }
+            #expect(await mounted.until { hasSidebar() && isReachable(L10n.miniPlayer.text) })
+            let list = try #require(mounted.views(NSTableView.self).first)
+            #expect(mounted.window.makeFirstResponder(list))
+            root.toggleLyricsFullScreen()
+            #expect(await mounted.until { !hasSidebar() && !isReachable(L10n.miniPlayer.text) })
+            #expect(await mounted.until { isReachable(PlayerSpeech.song(title: "Uno", artist: "Alguien", album: nil)) }, "la canción sí se lee")
+            #expect(await mounted.until { mounted.window.firstResponder !== list }, "si no, las flechas seguirían moviendo la lista")
+            root.toggleLyricsFullScreen()
+            #expect(await mounted.until { hasSidebar() && mounted.window.firstResponder === list })
+        }
+
+        @Test("Arriba van cerrar, minirreproductor y volumen, en la barra de título, y se quitan al cerrarla")
+        func titlebar() async throws {
+            let player = player(try sample()), root = root(player)
+            player.volume = 0.5
+            player.actions.setVolume = { _ in }
+            struct Host: View {
+                let player: PlayerBarModel
+                let root: RootModel
+                var body: some View { ZStack { Color.clear; if root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root) } } }
+            }
+            let mounted = Mounted(Host(player: player, root: root), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable, .fullSizeContentView], isAccessible: true)
+            defer { mounted.close() }
+            #expect(mounted.window.titlebarAccessoryViewControllers.isEmpty)
+            root.toggleLyricsFullScreen()
+            #expect(await mounted.until { mounted.window.titlebarAccessoryViewControllers.count == 2 })
+            func element(_ label: L10n) -> Mounted.Element? {
+                mounted.window.titlebarAccessoryViewControllers.lazy.flatMap { mounted.elements(in: $0.view) }.first { $0.label == label.text }
+            }
+            #expect(await mounted.until { element(.closeFullScreen) != nil && element(.switchToMiniPlayer) != nil && element(.volume) != nil })
+            element(.closeFullScreen)?.press()
+            #expect(!root.isLyricsFullScreen)
+            #expect(await mounted.until { mounted.window.titlebarAccessoryViewControllers.isEmpty })
+        }
+
+        @Test("El selector cambia entre letra y cola, y al volver a abrirla sale la letra")
+        func panelSwitch() async throws {
+            let player = player(try sample()), root = root(player)
+            player.queue = PlaybackQueue(upcoming: [QueueEntry(id: "e", title: "La que viene", artist: "Alguien")])
+            root.toggleLyricsFullScreen()
+            let mounted = Mounted(LyricsFullScreen(player: player, root: root), size: CGSize(width: 1000, height: 700), isAccessible: true)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.element(L10n.queue.text)?.role == "AXButton" })
+            #expect(mounted.views(NSTableView.self).isEmpty)
+            mounted.element(L10n.queue.text)?.press()
+            #expect(await mounted.until { root.fullScreenPanel == .queue && mounted.views(NSTableView.self).first?.numberOfRows ?? 0 > 0 })
+            root.toggleLyricsFullScreen()
+            root.toggleLyricsFullScreen()
+            #expect(root.fullScreenPanel == .lyrics)
+        }
     }
 }

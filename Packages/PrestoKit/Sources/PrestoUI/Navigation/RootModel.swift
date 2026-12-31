@@ -26,6 +26,8 @@ final class RootModel {
     private(set) var isLyricsVisible = false
     /// La letra a pantalla completa, por encima de toda la ventana.
     private(set) var isLyricsFullScreen = false
+    /// Lo que acompaña a la carátula a pantalla completa. Al abrirla, siempre la letra.
+    var fullScreenPanel = FullScreenPanel.lyrics
     /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no
     /// con la posición: al abrir un panel en una ventana estrecha, el sistema la desliza un momento.
     var sidebarWidth: CGFloat = 0
@@ -225,7 +227,10 @@ final class RootModel {
     }
 
     func toggleLyricsFullScreen() {
-        if !isLyricsFullScreen { lyricsPaint = Metrics.begin("lyrics.paint", "full") }
+        if !isLyricsFullScreen {
+            lyricsPaint = Metrics.begin("lyrics.paint", "full")
+            fullScreenPanel = .lyrics
+        }
         isLyricsFullScreen.toggle()
         updateLyricsPresentation()
     }

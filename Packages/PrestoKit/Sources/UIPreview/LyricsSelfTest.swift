@@ -13,12 +13,29 @@ enum LyricsSelfTest {
 
     /// El botón de la letra. Con el panel abierto está en el mismo sitio.
     private static let button = CGPoint(x: 1033, y: 780)
+    /// El botón de ampliar, con el ratón sobre el panel.
+    private static let expand = CGPoint(x: 1304, y: 73)
     private static let pageViews = ["PageView", "DetailPage", "TrackRowView", "TrackLeadingCell"]
 
     /// Las letras que ya se habían pedido al empezar.
     private static var asked = 0
 
     static func run() async {
+        await prepared {
+            await panel()
+            await follow()
+            await songs()
+            await sweep()
+            await cost()
+            await memory()
+            await fullScreen()
+        }
+    }
+
+    /// Solo la pantalla completa.
+    static func runFullScreen() async { await prepared { await fullScreen() } }
+
+    private static func prepared(_ body: () async -> Void) async {
         print("\nLetra:")
         UIAutomation.isWindowVisible = true
         player.lyrics.forced = nil
@@ -41,13 +58,7 @@ enum LyricsSelfTest {
         SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(900)
         SelfTest.check("con la letra cerrada no se pide ninguna", player.lyrics.requests.count == asked && model.lyrics.entryID == nil)
-        await panel()
-        await follow()
-        await songs()
-        await sweep()
-        await cost()
-        await memory()
-        await fullScreen()
+        await body()
         UIAutomation.isWindowVisible = false
     }
 
@@ -454,8 +465,15 @@ enum LyricsSelfTest {
         let closed = MemoryProbe.footprintMB()
         let mark = SelfTest.metricsMark
         BodyCount.reset()
-        // El botón de la esquina del panel.
-        SelfTest.click(x: 1301, y: 725)
+        // El botón de la esquina del panel, que solo sale con el ratón encima.
+        SelfTest.click(x: expand.x, y: expand.y)
+        await SelfTest.pause(300)
+        SelfTest.check("el botón de ampliar no está si no se pasa el ratón por el panel", !UIAutomation.isLyricsFullScreen)
+        SelfTest.point(x: 1180, y: 420)
+        await SelfTest.pause(300)
+        SelfTest.shot("letra-con-raton")
+        BodyCount.reset()
+        SelfTest.click(x: expand.x, y: expand.y)
         await SelfTest.pause(1500)
         SelfTest.check("el botón del panel abre la pantalla completa", UIAutomation.isLyricsFullScreen && lines != nil)
         SelfTest.check("sin volver a cargar la página", !SelfTest.hasPainted(since: mark))
@@ -466,10 +484,24 @@ enum LyricsSelfTest {
         SelfTest.shot("pantalla-completa")
         // Pulsar la línea de progreso a un cuarto: un solo salto, al soltar.
         let seeks = player.log.filter { $0.hasPrefix("seek") }.count
-        SelfTest.click(x: 56 + 500 * 0.25, y: 690)
+        SelfTest.click(x: 116 + 380 * 0.25, y: 630)
         await SelfTest.pause(400)
         let jumps = player.log.filter { $0.hasPrefix("seek") }.dropFirst(seeks)
         SelfTest.check("la línea de progreso salta una vez (\(Array(jumps)))", jumps.count == 1 && abs((Double(jumps.first?.split(separator: " ").last ?? "") ?? 0) - 0.25) < 0.02)
+
+        // Las esquinas: la de abajo cambia entre letra y cola, la de arriba lleva el volumen.
+        SelfTest.click(x: 1293, y: 796)
+        await SelfTest.pause(700)
+        SelfTest.check("el selector de abajo enseña la cola", UIAutomation.isFullScreenQueue)
+        SelfTest.shot("pantalla-completa-cola")
+        SelfTest.click(x: 1257, y: 796)
+        await SelfTest.pause(700)
+        SelfTest.check("y vuelve a la letra", !UIAutomation.isFullScreenQueue && lines != nil)
+        let volume = model.volume ?? -1
+        SelfTest.click(x: 1190, y: 26)
+        await SelfTest.pause(300)
+        SelfTest.check("el volumen se cambia arriba, a la altura de los semáforos (\(volume) → \(model.volume ?? -1))", model.volume != volume)
+        model.actions.setVolume?(volume)
 
         // La barra lateral queda debajo: ahí no se puede pulsar nada.
         let content = SelfTest.window.contentView!
@@ -499,10 +531,16 @@ enum LyricsSelfTest {
         await SelfTest.pause(600)
         if UIAutomation.isLyricsFullScreen {
             print("  (Esc no ha llegado, con la app sin activar; se cierra con el botón)")
-            SelfTest.click(x: 1300, y: 26)
+            SelfTest.click(x: 120, y: 26)
             await SelfTest.pause(600)
         }
         SelfTest.check("se cierra y vuelve el panel", !UIAutomation.isLyricsFullScreen && UIAutomation.isLyricsVisible && lines != nil)
+        UIAutomation.toggleLyricsFullScreen()
+        await SelfTest.pause(600)
+        SelfTest.click(x: 120, y: 26)
+        await SelfTest.pause(600)
+        SelfTest.check("y también con su botón, junto a los semáforos", !UIAutomation.isLyricsFullScreen)
+        if UIAutomation.isLyricsFullScreen { UIAutomation.toggleLyricsFullScreen() }
         UIAutomation.toggleLyrics()
         await SelfTest.pause(1500)
         print("  memoria con todo cerrado: \(format(MemoryProbe.footprintMB())) MB")
