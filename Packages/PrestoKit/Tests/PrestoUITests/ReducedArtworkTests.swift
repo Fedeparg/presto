@@ -61,6 +61,12 @@ private final class HeldUploads: Sendable {
     }
 }
 
+/// Un `Mutex` que se puede compartir entre cierres.
+private final class Shared<Value>: Sendable {
+    let state: Mutex<Value>
+    init(_ value: consuming sending Value) { state = Mutex(value) }
+}
+
 private func signed(_ signature: String, object: String = "abc") -> String {
     "https://store-1.blobstore.example.com/u/\(object)/image?X-Amz-Date=\(signature)&X-Amz-Expires=86400&X-Amz-Signature=\(signature)"
 }
@@ -273,6 +279,125 @@ extension ArtworkPipelineTests {
         #expect(width(try await request(signed("vieja"), side: 700).load()) == 300)
         #expect(asked.withLock { $0 } == 1 && server.requests.count == 3)
         #expect(server.requests.last?.query()?.contains("nueva") == true)
+    }
+
+    /// Contesta 403 a las firmas «vieja» y espera a `release()` para dar la dirección nueva.
+    private func configureHeldRenewal(directory: URL, answer: String?) -> (server: FakeUploads, asked: () -> Int, release: () -> Void) {
+        let server = FakeUploads(image: noise(300, 300), expired: ["vieja"])
+        let shared = Shared((asked: 0, isReleased: false))
+        configure(server, directory: directory) { _ in
+            shared.state.withLock { $0.asked += 1 }
+            while !shared.state.withLock({ $0.isReleased }) { try await Task.sleep(for: .milliseconds(5)) }
+            return answer
+        }
+        return (server, { shared.state.withLock { $0.asked } }, { shared.state.withLock { $0.isReleased = true } })
+    }
+
+    @Test("Mientras se pregunta por las caducadas, las demás carátulas se siguen bajando")
+    func renewingDoesNotHoldTheDownloads() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let renewal = configureHeldRenewal(directory: directory, answer: nil)
+        defer { renewal.release() }
+        // Tantas como descargas a la vez.
+        let expired = try (0..<6).map { try request(signed("vieja", object: "o\($0)"), side: 40) }.map { pending in Task { try await pending.load() } }
+        defer { expired.forEach { $0.cancel() } }
+        #expect(await eventually { renewal.asked() == 6 })
+        let visible = try request(signed("buena", object: "visible"), side: 40)
+        let shown = Mutex(false)
+        let load = Task {
+            _ = try await visible.load()
+            shown.withLock { $0 = true }
+        }
+        defer { load.cancel() }
+        #expect(await eventually { shown.withLock { $0 } })
+    }
+
+    @Test("Dos tamaños de una caducada preguntan una vez")
+    func sharesTheRenewalBetweenSizes() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let renewal = configureHeldRenewal(directory: directory, answer: signed("nueva"))
+        let small = try request(signed("vieja"), side: 40), big = try request(signed("vieja"), side: 700)
+        async let first = small.load()
+        async let second = big.load()
+        #expect(await eventually { renewal.asked() == 1 && renewal.server.requests.count == 2 })
+        renewal.release()
+        let widths = try await [width(first), width(second)]
+        #expect(widths == [80, 300] && renewal.asked() == 1)
+    }
+
+    @Test("Si se cierra la sesión mientras se pregunta, la nueva no se baja")
+    func forgettingDropsRenewalsInFlight() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let renewal = configureHeldRenewal(directory: directory, answer: signed("nueva"))
+        let pending = try request(signed("vieja"), side: 40)
+        let load = Task { try await pending.load() }
+        #expect(await eventually { renewal.asked() == 1 })
+        await ArtworkPipeline.removeAll()
+        renewal.release()
+        await #expect(throws: (any Error).self) { try await load.value }
+        #expect(renewal.server.requests.count == 1 && stored(in: directory).isEmpty)
+    }
+
+    @Test("Con la sesión cerrada no se pregunta por una carátula de la cuenta anterior")
+    func forgettingAsksNoMore() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (started, start) = AsyncStream<Void>.makeStream()
+        let (finish, resume) = AsyncStream<Void>.makeStream()
+        let asked = Mutex(0)
+        var configuration = ArtworkPipeline.Configuration(directory: directory) { _ in
+            asked.withLock { $0 += 1 }
+            return signed("nueva")
+        }
+        configuration.download = { _ in
+            start.yield()
+            for await _ in finish { break }
+            return (Data(), 403)
+        }
+        ArtworkPipeline.configure(configuration)
+        let pending = try request(signed("vieja"), side: 40)
+        let load = Task { try await pending.load() }
+        for await _ in started { break }
+        await ArtworkPipeline.removeAll()
+        resume.yield()
+        await #expect(throws: (any Error).self) { try await load.value }
+        #expect(asked.withLock { $0 } == 0)
+    }
+
+    @Test("Si la nueva admite tamaño, se pide al del hueco")
+    func fillsTheSizeOfARenewedTemplate() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = FakeUploads(image: noise(300, 300), expired: ["vieja"])
+        let template = "https://is1-ssl.example.com/image/thumb/x/{w}x{h}bb.{f}"
+        configure(server, directory: directory) { _ in template }
+        // Las que admiten tamaño las baja Nuke: en su disco ya está justo la que toca, y no hace falta red.
+        let disk = try #require(ArtworkPipeline.pipeline.configuration.dataCache as? DataCache)
+        disk.storeData(noise(80, 80), for: "https://is1-ssl.example.com/image/thumb/x/80x80bb.jpg")
+        let old = try request(signed("vieja"), side: 40)
+        #expect(width(try await old.load()) == 80)
+        #expect(server.requests.count == 1, "solo la caducada")
+        // Es la misma que se pedirá cuando la pantalla reciba la dirección nueva.
+        #expect(try request(template, side: 40).cachedImage === old.cachedImage && old.cachedImage != nil)
+    }
+
+    @Test("Si la nueva es otra imagen, se guarda como la nueva y no como la vieja")
+    func storesARenewedImageAsItself() async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = FakeUploads(image: noise(300, 300), expired: ["vieja"])
+        configure(server, directory: directory) { _ in signed("nueva", object: "otra") }
+        #expect(width(try await request(signed("vieja"), side: 40).load()) == 80)
+        ArtworkPipeline.purgeMemoryCache()
+        // La pantalla recibe la dirección nueva, ya con otra firma.
+        #expect(width(try await request(signed("otra-firma", object: "otra"), side: 40).load()) == 80)
+        #expect(server.requests.count == 2)
+        // Quien siga enseñando la vieja con una firma que valga no ve la nueva.
+        _ = try await request(signed("buena"), side: 40).load()
+        #expect(server.requests.count == 3)
     }
 
     @Test("Si la nueva tampoco vale, o no la hay, no se insiste", arguments: [signed("tambien"), signed("vieja"), nil])

@@ -29,8 +29,8 @@ final class ReducedArtworkStore: Sendable {
     private struct State {
         /// Cambia al olvidarlo todo: lo que se estuviera bajando ya no se guarda.
         var generation = 0
-        /// Por qué dirección se cambió cada una que caducó.
-        var renewed: [URL: URL] = [:]
+        /// Por qué dirección se cambió cada una que caducó. Puede ser una plantilla con tamaño.
+        var renewed: [URL: String] = [:]
         /// Las que no se pudieron renovar: no se vuelve a preguntar por ellas.
         var givenUp: Set<URL> = []
     }
@@ -42,6 +42,9 @@ final class ReducedArtworkStore: Sendable {
     private let download: ArtworkDownload
     private let renew: ArtworkRenewal?
     private let state = Mutex(State())
+    /// Las preguntas por direcciones caducadas. Nuke ya sabe juntar las repetidas, cancelar la que nadie
+    /// espera y hacer seis a la vez; con una cola aparte, las descargas no esperan a que contesten.
+    private let renewals: ImagePipeline
     /// De una en una: descomprimir una imagen grande ocupa decenas de megabytes.
     private let reducer = Reducer()
 
@@ -49,6 +52,9 @@ final class ReducedArtworkStore: Sendable {
         self.disk = disk
         self.download = download
         self.renew = renew
+        var configuration = ImagePipeline.Configuration(dataLoader: DataLoader(configuration: .ephemeral))
+        configuration.imageCache = nil
+        renewals = ImagePipeline(configuration: configuration)
     }
 
     static func side(covering pixels: Int) -> Int {
@@ -105,7 +111,7 @@ final class ReducedArtworkStore: Sendable {
             // Se quedó a medio escribir: fuera, y como si no estuviera.
             disk?.removeData(for: key)
         }
-        let original = try await original(from: url, generation: generation)
+        let original = try await fetch(url)
         guard let small = await reducer.reduce(original, side: side) else { throw URLError(.cannotDecodeContentData) }
         try state.withLock { state in
             // La sesión se ha cerrado mientras se bajaba: es de la cuenta anterior.
@@ -133,29 +139,45 @@ final class ReducedArtworkStore: Sendable {
         state.withLock { $0 = State(generation: $0.generation + 1) }
     }
 
-    /// Baja el original. Si la dirección ya no vale, pide otra, una sola vez.
-    private func original(from url: URL, generation: Int) async throws -> Data {
-        let (address, isGivenUp) = state.withLock { ($0.renewed[url] ?? url, $0.givenUp.contains(url)) }
-        do {
-            return try await fetch(address)
-        } catch let failure as Failure where Self.expiredStatuses.contains(failure.status) && !isGivenUp {
-            // Con la sesión cerrada no se pregunta por las playlists de la cuenta anterior.
-            guard let renew, !Task.isCancelled, generation == self.generation else { throw failure }
-            let text: String?
-            do { text = try await renew(address) } catch { throw failure }
-            guard let text, let fresh = URL(string: text), fresh != address, ["http", "https"].contains(fresh.scheme?.lowercased()) else {
-                state.withLock { if $0.generation == generation { _ = $0.givenUp.insert(url) } }
-                throw failure
-            }
-            // Se apunta antes de probarla: si falla por algo pasajero, la próxima vez se va directo a ella.
-            state.withLock { if $0.generation == generation { $0.renewed[url] = fresh } }
-            do {
-                return try await fetch(fresh)
-            } catch let rejected as Failure where Self.expiredStatuses.contains(rejected.status) {
-                state.withLock { if $0.generation == generation { _ = $0.givenUp.insert(url) } }
-                throw rejected
-            }
+    /// Por qué dirección se cambió `url` cuando caducó. `nil` si sigue valiendo la suya.
+    func renewedAddress(of url: URL) -> String? { state.withLock { $0.renewed[url] } }
+
+    /// Si una carga ha fallado porque la dirección ya no vale.
+    static func isExpired(_ error: any Error) -> Bool {
+        guard let failure = (error as? ImagePipeline.Error)?.dataLoadingError as? Failure else { return false }
+        return expiredStatuses.contains(failure.status)
+    }
+
+    /// Cambia la dirección de `url`, que ha fallado con `rejected` (la suya o la de una renovación
+    /// anterior). Lanza un error si no hay otra que probar.
+    func renew(_ url: URL, rejected: String?, generation: Int) async throws {
+        let answer = ReducedArtworkStore.publisher { [self] in
+            Data(try await ask(for: url, rejected: rejected, generation: generation).utf8)
         }
+        _ = try await renewals.data(for: ImageRequest(id: "\(generation)|\(url.absoluteString)", dataPublisher: answer))
+    }
+
+    private func ask(for url: URL, rejected: String?, generation: Int) async throws -> String {
+        // Con la sesión cerrada no se pregunta por las playlists de la cuenta anterior.
+        guard let renew, generation == self.generation else { throw CancellationError() }
+        let (known, isGivenUp) = state.withLock { ($0.renewed[url], $0.givenUp.contains(url)) }
+        guard !isGivenUp else { throw URLError(.resourceUnavailable) }
+        // Otra carga de la misma imagen ya la ha renovado.
+        if let known, known != rejected { return known }
+        let current = known.flatMap(URL.init(string:)) ?? url
+        guard let fresh = try await renew(current), let address = ArtworkURL.url(template: fresh, size: .init(width: 1, height: 1)), address != current
+        else {
+            giveUp(url, generation: generation)
+            throw URLError(.resourceUnavailable)
+        }
+        // Se apunta antes de probarla: si falla por algo pasajero, la próxima vez se va directo a ella.
+        state.withLock { if $0.generation == generation { $0.renewed[url] = fresh } }
+        return fresh
+    }
+
+    /// La dirección renovada tampoco vale: no se vuelve a preguntar.
+    func giveUp(_ url: URL, generation: Int) {
+        state.withLock { if $0.generation == generation { _ = $0.givenUp.insert(url) } }
     }
 
     private func fetch(_ url: URL) async throws -> Data {

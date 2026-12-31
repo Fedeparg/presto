@@ -109,12 +109,20 @@ struct ArtworkRequest: Hashable {
     func imageRequest(priority: ImageRequest.Priority, lookingOnDisk: Bool = true) -> ImageRequest {
         var userInfo: [ImageRequest.UserInfoKey: Any] = [:]
         guard let decodeSize else { return ImageRequest(url: url, priority: priority) }
+        let store = ArtworkPipeline.reduced
+        var url = url
+        // Si caducó y ya se sabe la nueva, todo va con ella, también el nombre con el que se guarda:
+        // puede ser otra imagen, e incluso una que admita tamaño.
+        if let template = store.renewedAddress(of: url) {
+            let size = ArtworkURL.pixelSize(for: decodeSize, original: nil, template: template)
+            url = ArtworkURL.url(template: template, size: size) ?? url
+            if ArtworkURL.isResizable(template) { return ImageRequest(url: url, priority: priority) }
+        }
         userInfo[.thumbnailKey] = ImageRequest.ThumbnailOptions(
             size: CGSize(width: decodeSize.width, height: decodeSize.height), unit: .pixels, contentMode: .aspectFill
         )
         // La identidad no lleva la firma: la misma imagen con otra dirección sale de la caché. El disco
         // lo lleva `ReducedArtworkStore`, porque Nuke buscaría por tamaño lo que guardó sin él.
-        let store = ArtworkPipeline.reduced
         let resource = ReducedArtworkStore.resourceID(of: url)
         let side = ReducedArtworkStore.side(covering: max(decodeSize.width, decodeSize.height))
         let generation = store.generation
@@ -134,11 +142,27 @@ struct ArtworkRequest: Hashable {
         ArtworkPipeline.pipeline.cache.cachedImage(for: imageRequest(priority: .normal, lookingOnDisk: false), caches: .memory)?.image
     }
 
+    /// Si la dirección ha caducado, pregunta por otra y lo intenta una vez más. Se hace aquí, con la
+    /// descarga ya terminada, para no ocupar un hueco de su cola mientras contesta Apple.
     @MainActor
     func load() async throws -> NSImage {
         PaintMonitor.shared.artworkStarted()
         defer { PaintMonitor.shared.artworkFinished() }
-        return try await ArtworkPipeline.pipeline.image(for: imageRequest(priority: .high))
+        let pipeline = ArtworkPipeline.pipeline, store = ArtworkPipeline.reduced
+        let generation = store.generation, address = store.renewedAddress(of: url)
+        do {
+            return try await pipeline.image(for: imageRequest(priority: .high))
+        } catch where decodeSize != nil && ReducedArtworkStore.isExpired(error) {
+            // El error que cuenta es el de la imagen.
+            do { try await store.renew(url, rejected: address, generation: generation) } catch _ { throw error }
+        }
+        guard generation == store.generation else { throw CancellationError() }
+        do {
+            return try await pipeline.image(for: imageRequest(priority: .high))
+        } catch {
+            if ReducedArtworkStore.isExpired(error) { store.giveUp(url, generation: generation) }
+            throw error
+        }
     }
 }
 
