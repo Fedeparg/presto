@@ -41,6 +41,7 @@ private struct AnimatedArtwork: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let _ = BodyCount.add("AnimatedArtwork")
         content
             .overlay {
                 if let player = motion.player {

@@ -38,7 +38,7 @@ enum PreviewMotion {
 
     /// Una franja clara que cruza la imagen de lado a lado sobre un fondo que cambia de color.
     @concurrent
-    private static func write(size: CGSize, to file: URL) async throws {
+    static func write(size: CGSize, to file: URL, rate: Int = 30) async throws {
         let writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
@@ -50,7 +50,7 @@ enum PreviewMotion {
         writer.add(input)
         guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         writer.startSession(atSourceTime: .zero)
-        let rate = 30, count = Int(seconds * Double(rate))
+        let count = Int(seconds * Double(rate))
         for frame in 0..<count {
             while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
             guard let pool = adaptor.pixelBufferPool else { throw CocoaError(.fileWriteUnknown) }

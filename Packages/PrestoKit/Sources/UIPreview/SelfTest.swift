@@ -30,6 +30,7 @@ enum SelfTest {
     static func run(source: PreviewSource) async {
         // Al redirigir la salida, que se vea según avanza.
         setvbuf(stdout, nil, _IOLBF, 0)
+        IdleCostSelfTest.noteOtherDecoders()
         SystemLog.start()
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Prueba automática")
         while window == nil {
@@ -97,6 +98,10 @@ enum SelfTest {
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "motion-count" {
             await MotionSelfTest.count()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "reposo" {
+            await IdleCostSelfTest.run()
             finish()
         }
         // Se deja un momento a las carátulas antes de medir.
@@ -266,6 +271,8 @@ enum SelfTest {
         await SidebarSelfTest.accessibility(source: source)
         await SettingsSelfTest.run(source: source)
         await MiniPlayerSelfTest.run()
+        // Al final: cambia de canción y de página, y así no se lo cambia a las partes de arriba.
+        await IdleCostSelfTest.run(quick: true)
         finish()
     }
 

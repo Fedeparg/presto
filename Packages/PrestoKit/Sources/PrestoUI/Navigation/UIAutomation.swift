@@ -115,6 +115,12 @@ public enum UIAutomation {
         get { root?.simulatedActivity }
         set { root?.simulatedActivity = newValue }
     }
+    public enum WindowPiece: Sendable { case page, capsule }
+    /// Quita piezas de la ventana, para medir cuánto gasta cada una.
+    public static var removedPieces: Set<WindowPiece> {
+        get { root?.removedPieces ?? [] }
+        set { root?.removedPieces = newValue }
+    }
     /// Si la ventana se ve. Con la pantalla bloqueada el sistema dice que no; ponerlo a mano
     /// permite probar lo que solo avanza con la ventana a la vista.
     public static var isWindowVisible: Bool {
