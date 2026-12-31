@@ -100,6 +100,19 @@ import Testing
         #expect(always.received.count == 2)
     }
 
+    /// Quien da los tokens puede contestar que no hay otro: repetir con el mismo solo gastaría otra petición.
+    @Test func anUnchangedUserTokenIsNotTriedAgain() async throws {
+        struct Stubborn: UserTokenProviding {
+            func userToken(developerToken: String, forceRefresh: Bool) -> String { "siempre el mismo" }
+        }
+        let server = StubServer { _, _ in .init(status: 403, body: Self.error("40300", "Invalid authentication")) }
+        let client = MusicAPIClient(developerTokens: app, userTokens: Stubborn(), storefront: "es", session: server.session)
+        await #expect { try await client.fetch(.librarySongs()) } throws: { error in
+            if case MusicAPIError.unauthorized(.userToken, let detail) = error { detail?.code == "40300" } else { false }
+        }
+        #expect(server.received.count == 1)
+    }
+
     @Test func other403sAreNotRetried() async throws {
         let server = StubServer { request, _ in
             .init(status: 403, body: Self.error("40399", request.url!.path.hasPrefix("/v1/me") ? "An active subscription is required" : "No"))

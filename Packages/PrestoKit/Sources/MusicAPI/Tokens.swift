@@ -11,6 +11,15 @@ public protocol DeveloperTokenProviding: Sendable {
 /// Suministra el token de la cuenta del usuario. Lo implementa el motor con MusicKit.
 public protocol UserTokenProviding: Sendable {
     func userToken(developerToken: String, forceRefresh: Bool) async throws -> String
+    /// Token para repetir una petición a la que Apple ha contestado que `rejected` no vale. Si no hay otro
+    /// que probar, devuelve el mismo, y la petición no se repite.
+    func userToken(developerToken: String, replacing rejected: String) async throws -> String
+}
+
+extension UserTokenProviding {
+    public func userToken(developerToken: String, replacing rejected: String) async throws -> String {
+        try await userToken(developerToken: developerToken, forceRefresh: true)
+    }
 }
 
 public enum DeveloperTokenError: Error, Sendable, Hashable {

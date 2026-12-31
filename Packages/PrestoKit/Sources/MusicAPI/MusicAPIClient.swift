@@ -153,8 +153,9 @@ public final class MusicAPIClient: Sendable {
         // Cada token se renueva como mucho una vez por petición.
         var rejectedDeveloperToken: String?
         var didRenewDeveloperToken = false
-        var mustRenewUserToken = false
+        var rejectedUserToken: (token: String, detail: APIErrorDetail?)?
         var didRenewUserToken = false
+        var sentUserToken = ""
         var rateLimitAttempts = 0
         var transientAttempts = 0
 
@@ -174,9 +175,10 @@ public final class MusicAPIClient: Sendable {
             urlRequest.setValue("https://music.apple.com", forHTTPHeaderField: "Origin")
             if let etag { urlRequest.setValue(etag, forHTTPHeaderField: "If-None-Match") }
             if request.requiresUserToken {
-                let token = try await userToken(developerToken: developerToken, forceRefresh: mustRenewUserToken)
-                mustRenewUserToken = false
-                urlRequest.setValue(token, forHTTPHeaderField: "Music-User-Token")
+                sentUserToken = try await userToken(developerToken: developerToken, replacing: rejectedUserToken?.token)
+                if let rejectedUserToken, rejectedUserToken.token == sentUserToken { throw MusicAPIError.unauthorized(.userToken, rejectedUserToken.detail) }
+                rejectedUserToken = nil
+                urlRequest.setValue(sentUserToken, forHTTPHeaderField: "Music-User-Token")
             }
 
             // Lo que ha pedido Apple a una petición vale para todas.
@@ -209,7 +211,7 @@ public final class MusicAPIClient: Sendable {
                 let failure = Self.classifyForbidden(detail, usesUserToken: request.requiresUserToken)
                 guard failure == .userToken, !didRenewUserToken else { throw MusicAPIError.unauthorized(failure, detail) }
                 didRenewUserToken = true
-                mustRenewUserToken = true
+                rejectedUserToken = (sentUserToken, detail)
             case 429:
                 let retryAfter = Self.retryAfter(response)
                 let delay = retryAfter ?? retryPolicy.delay(attempt: rateLimitAttempts)
@@ -250,10 +252,11 @@ public final class MusicAPIClient: Sendable {
         }
     }
 
-    private func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
+    private func userToken(developerToken: String, replacing rejected: String?) async throws -> String {
         guard let userTokens else { throw MusicAPIError.userTokenUnavailable(nil) }
         do {
-            return try await userTokens.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
+            if let rejected { return try await userTokens.userToken(developerToken: developerToken, replacing: rejected) }
+            return try await userTokens.userToken(developerToken: developerToken, forceRefresh: false)
         } catch {
             try Task.checkCancellation()
             throw MusicAPIError.userTokenUnavailable(error)

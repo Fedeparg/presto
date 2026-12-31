@@ -44,6 +44,15 @@ final class LibraryService {
     private var listening: Task<Void, Never>?
     /// Valor de `tokens.changes` cuando se comprobó la cuenta. `nil`: aún no se ha comprobado.
     private var verifiedTokens: Int?
+    /// Valor de `tokens.switches` en ese momento.
+    private var verifiedSwitches = 0
+    /// Valor de `tokens.changes` cuando Apple no aceptó la cuenta y se olvidó la anterior.
+    private var refusedTokens: Int?
+    /// La comprobación en marcha, para que quien llegue mientras tanto no haga otra.
+    private var verifying: Task<Void, any Error>?
+    /// La sincronización pedida fuera de su vuelta: una como mucho, y si hace falta otra se repite al acabar.
+    private var syncingSoon: Task<Void, Never>?
+    private var mustSyncAgain = false
     /// Lo que se está olvidando por haberse cerrado la sesión.
     private var closing: Task<Void, Never>?
 
@@ -132,11 +141,17 @@ final class LibraryService {
     /// traer sus identificadores de verdad. Sin la sincronización en marcha, no hace nada.
     func syncSoon() {
         guard keepingUpdated != nil else { return }
-        Task(priority: .utility) { [weak self] in
+        mustSyncAgain = true
+        guard syncingSoon == nil else { return }
+        syncingSoon = Task(priority: .utility) { [weak self] in
             guard let self else { return }
-            // Sin saber de quién es la cuenta no se sincroniza.
-            guard (try? await prepareSync()) != nil else { return }
-            _ = try? await synchronizer.sync()
+            while mustSyncAgain, keepingUpdated != nil {
+                mustSyncAgain = false
+                // Sin saber de quién es la cuenta no se sincroniza.
+                guard (try? await prepareSync()) != nil else { continue }
+                _ = try? await synchronizer.sync()
+            }
+            syncingSoon = nil
         }
     }
 
@@ -144,8 +159,22 @@ final class LibraryService {
 
     /// Comprueba de quién es la cuenta: una petición por arranque, y otra si el sistema cambia de
     /// token. Si es distinta de la guardada, vacía la biblioteca. Si no se puede preguntar, lanza un
-    /// error y esa vuelta no sincroniza: lo guardado se sigue viendo y no se toca.
+    /// error y esa vuelta no sincroniza: lo guardado se sigue viendo y no se toca. Si lo que pasa es que Apple
+    /// no acepta la cuenta, mira `accountRefused`.
     func verifyAccount() async throws {
+        // La que ya está en marcha puede haber empezado antes del último cambio: después se vuelve a mirar.
+        while let verifying { try await verifying.value }
+        guard closing != nil || verifiedTokens == nil || verifiedTokens != tokens.changes else { return }
+        let task = Task {
+            defer { verifying = nil }
+            try await checkAccount()
+        }
+        verifying = task
+        try await task.value
+        try Task.checkCancellation()
+    }
+
+    private func checkAccount() async throws {
         while let closing {
             await closing.value
             if self.closing == closing { self.closing = nil }
@@ -157,9 +186,12 @@ final class LibraryService {
         // Si el token cambia mientras se pregunta, la respuesta puede ser de la cuenta de antes.
         repeat {
             asked = tokens.changes
-            account = try await AccountIdentity.current(from: transport)
+            do { account = try await AccountIdentity.current(from: transport) } catch {
+                if case MusicAPIError.unauthorized(let reason, _) = error { await accountRefused(reason) }
+                throw error
+            }
         } while asked != 0 && asked != tokens.changes
-        let verified = tokens.changes
+        let verified = tokens.changes, switches = tokens.switches
 
         if let account {
             if let known = try store.accountID(), known != account {
@@ -180,7 +212,26 @@ final class LibraryService {
             await willForgetAccount?(change)
             await didForgetAccount?(change)
         }
-        verifiedTokens = verified
+        (verifiedTokens, verifiedSwitches, refusedTokens) = (verified, switches, nil)
+    }
+
+    /// Apple contesta, pero no acepta la cuenta del Mac. Con una cuenta sin suscripción, o si el sistema ha
+    /// cambiado de token con la app abierta, lo guardado puede ser de otra persona: se olvida como si se
+    /// hubiera cerrado la sesión, una vez por token. En los demás casos lo más probable es un fallo pasajero
+    /// con la cuenta de siempre, y borrar la biblioteca obligaría a leerla entera otra vez: se conserva.
+    private func accountRefused(_ reason: AuthorizationFailure) async {
+        let isAnother = switch reason {
+        case .subscription: true
+        case .userToken, .forbidden: tokens.switches != verifiedSwitches
+        case .developerToken: false
+        }
+        guard isAnother, refusedTokens != tokens.changes else { return }
+        refusedTokens = tokens.changes
+        verifiedTokens = nil
+        Metrics.event("library.account", "refused")
+        await willForgetAccount?(.closed)
+        try? await synchronizer.forgetAccount()
+        await didForgetAccount?(.closed)
     }
 
     private func tokenChanged(_ change: UserTokenWatch.Change) {
