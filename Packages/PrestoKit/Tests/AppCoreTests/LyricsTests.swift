@@ -144,6 +144,23 @@ struct LyricsRepositoryTests {
         #expect(repository.cached(.catalog("11")) == nil)
     }
 
+    @Test("Si la cuenta se borra mientras llega el número de catálogo, tampoco se guarda")
+    func lateRelationForAnotherAccount() async throws {
+        let store = LocalStore.inMemory(), done = DispatchSemaphore(value: 0)
+        let server = StubServer { url, _ in
+            guard url.path == relationPath else { return lyricsBody() }
+            Task.detached { _ = try? await store.responses.removeAll(withPrefix: "/v1/me/"); done.signal() }
+            done.wait()
+            return .json(Sample.page([Sample.song("11", library: false)]))
+        }
+        let repository = makeRepository(server, store: store)
+        #expect(text(try await repository.load(.library("i.abc"))) == "uno dos")
+        let relation = RawRequest(.librarySongCatalog(id: "i.abc"), context: testContext).cacheKey
+        #expect(try store.responses.response(forKey: relation) == nil)
+        // La letra se ha pedido después de borrar: esa sí.
+        #expect(text(repository.cached(.catalog("11"))) == "uno dos")
+    }
+
     @Test("Una canción de la biblioteca: primero su número de catálogo, una sola vez")
     func libraryRelation() async throws {
         let server = StubServer { url, _ in
