@@ -59,12 +59,14 @@ struct LibraryWriteTests {
         try await expectSent(.addToLibrary(.songs, catalogIDs: ["11", "22"]), "POST", "/v1/me/library", ["ids[songs]": "11,22", "representation": "ids"])
         try await expectSent(.addToLibrary(.albums, catalogIDs: ["33"]), "POST", "/v1/me/library", ["ids[albums]": "33", "representation": "ids"])
         try await expectSent(.addToLibrary(.playlists, catalogIDs: ["pl.abc"]), "POST", "/v1/me/library", ["ids[playlists]": "pl.abc", "representation": "ids"])
+        try await expectSent(.addToLibrary(.musicVideos, catalogIDs: ["44"]), "POST", "/v1/me/library", ["ids[music-videos]": "44", "representation": "ids"])
     }
 
     @Test func quitarDeLaBiblioteca() async throws {
         try await expectSent(.removeFromLibrary(.songs, id: "i.a"), "DELETE", "/v1/me/library/songs/i.a")
         try await expectSent(.removeFromLibrary(.albums, id: "l.b"), "DELETE", "/v1/me/library/albums/l.b")
         try await expectSent(.removeFromLibrary(.playlists, id: "p.c"), "DELETE", "/v1/me/library/playlists/p.c")
+        try await expectSent(.removeFromLibrary(.musicVideos, id: "i.v"), "DELETE", "/v1/me/library/music-videos/i.v")
     }
 
     @Test func favoritas() async throws {
@@ -74,6 +76,8 @@ struct LibraryWriteTests {
         try await expectSent(.removeFavorite(.playlists, id: "p.c", isLibraryID: true), "DELETE", "/v1/me/favorites", ["ids[library-playlists]": "p.c"])
         try await expectSent(.addFavorite(.artists, id: "7", isLibraryID: false), "POST", "/v1/me/favorites", ["ids[artists]": "7"])
         try await expectSent(.removeFavorite(.artists, id: "7", isLibraryID: false), "DELETE", "/v1/me/favorites", ["ids[artists]": "7"])
+        try await expectSent(.addFavorite(.musicVideos, id: "44", isLibraryID: false), "POST", "/v1/me/favorites", ["ids[music-videos]": "44"])
+        try await expectSent(.removeFavorite(.musicVideos, id: "i.v", isLibraryID: true), "DELETE", "/v1/me/favorites", ["ids[library-music-videos]": "i.v"])
     }
 
     @Test func valoraciones() throws {
@@ -81,6 +85,7 @@ struct LibraryWriteTests {
         #expect(request.cacheKey == "/v1/me/ratings/songs?ids=11,12" && request.requiresUserToken)
         #expect(APIRequest.ratings(.songs, ids: ["i.a"], isLibraryIDs: true).path == "/v1/me/ratings/library-songs")
         #expect(APIRequest.ratings(.artists, ids: ["7"]).path == "/v1/me/ratings/artists")
+        #expect(APIRequest.ratings(.musicVideos, ids: ["i.v"], isLibraryIDs: true).path == "/v1/me/ratings/library-music-videos")
         let page = try request.decode(Data(#"{"data":[{"id":"11","type":"ratings","href":"x","attributes":{"value":1}},{"id":"12","type":"ratings","attributes":{"value":-1}}]}"#.utf8))
         #expect(page.data.map(\.isFavorite) == [true, false])
         #expect(try request.decode(Data(#"{"data":[]}"#.utf8)).data.isEmpty)
@@ -119,6 +124,11 @@ struct LibraryWriteTests {
         #expect(answer.data == [ResourceReference(id: "l.z", type: "library-albums")])
         #expect(server.received.first?.url?.path == "/v1/catalog/es/albums/33/library")
         #expect(server.received.first?.value(forHTTPHeaderField: "Music-User-Token") == "user-0")
+    }
+
+    @Test func unVideoRecienAñadidoSeBuscaPorSuIdDeCatalogo() {
+        let request = APIRequest.libraryCounterpart(.musicVideos, catalogID: "44")
+        #expect(request.path.hasSuffix("/music-videos/44/library") && request.requiresUserToken)
     }
 
     @Test func conLasEscriturasApagadasNoSaleNada() async throws {

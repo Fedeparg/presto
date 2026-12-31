@@ -2,13 +2,14 @@ import Foundation
 
 // Peticiones que cambian la biblioteca. Las formas salen de la documentación de la Apple Music API
 // y del JavaScript del cliente web de Apple Music. Se probaron contra la API real el 30-12-2026
-// (`docs/fases/fase-5-letras.md`), menos marcar como favorito algo que no sea una canción y lo que
-// toca a los vídeos: eso está **sin probar**.
+// (`docs/fases/fase-5-letras.md`), menos marcar como favorito algo que no sea una canción: eso
+// está **sin probar**. Los vídeos se añadieron y se quitaron de verdad el 31-12-2026.
 
 /// Tipos que se pueden añadir a la biblioteca, quitar de ella o marcar como favoritos. Los artistas,
 /// solo marcar: a la biblioteca llegan con su música.
 public enum LibraryItemType: String, Sendable, Hashable, CaseIterable {
     case songs, albums, playlists, artists
+    case musicVideos = "music-videos"
 }
 
 /// Una canción o un vídeo al que apunta una playlist.
