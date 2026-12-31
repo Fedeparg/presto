@@ -257,7 +257,7 @@ struct PageErrorView: View {
     }
 
     private func open(_ fix: PageErrorFix) {
-        if let pane = fix.systemPane { return openURL(pane) }
+        if let address = fix.address { return openURL(address) }
         if let instead = UIAutomation.openSettings { instead() } else { openSettings() }
     }
 }

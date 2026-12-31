@@ -21,7 +21,11 @@ public enum MusicAccess: Sendable, Hashable {
 
 /// En el Mac no hay ninguna sesión de Apple Music, o ya no vale. Pedir el token otra vez no lo arregla.
 public struct MusicSessionClosed: Error {
-    public init() {}
+    /// La ha cerrado el usuario en los ajustes de Presto, y es ahí donde se vuelve a abrir. La del Mac se inicia
+    /// en la app Música.
+    public let isInPresto: Bool
+
+    public init(isInPresto: Bool = false) { self.isInPresto = isInPresto }
 }
 
 /// Sesión de Apple Music del propio Mac. Presto no tiene inicio de sesión: usa la

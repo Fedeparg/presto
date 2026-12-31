@@ -320,19 +320,23 @@ public enum PageErrorFix: Sendable, Hashable {
     case prestoSettings
     /// Falta el permiso de Apple Music, que solo se da en los Ajustes del Sistema.
     case musicPrivacy
+    /// No hay ninguna sesión en el Mac: se inicia en la app Música.
+    case musicApp
 
     var title: L10n {
         switch self {
         case .prestoSettings: .openPrestoSettings
         case .musicPrivacy: .openSystemSettings
+        case .musicApp: .openMusic
         }
     }
 
-    /// Panel de los Ajustes del Sistema. `nil`: los de la app.
-    var systemPane: URL? {
+    /// Lo que se abre fuera de Presto. `nil`: los ajustes de Presto.
+    var address: URL? {
         switch self {
         case .prestoSettings: nil
         case .musicPrivacy: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Media")
+        case .musicApp: URL(string: "music://")
         }
     }
 }

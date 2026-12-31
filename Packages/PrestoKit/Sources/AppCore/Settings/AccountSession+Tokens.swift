@@ -10,7 +10,7 @@ struct SessionUserTokens: UserTokenProviding {
     var isSignedOut: @Sendable () -> Bool = { UserDefaults.standard.bool(forKey: AccountSession.key) }
 
     func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
-        guard !isSignedOut() else { throw MusicSessionClosed() }
+        guard !isSignedOut() else { throw MusicSessionClosed(isInPresto: true) }
         return try await base.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
     }
 }

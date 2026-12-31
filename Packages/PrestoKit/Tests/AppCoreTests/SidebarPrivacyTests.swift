@@ -293,6 +293,8 @@ enum OpenPanel: CaseIterable {
         try await Task.sleep(for: .milliseconds(200))
         #expect(rig.sidebar == SidebarContents() && rig.texts.isEmpty)
         #expect(UserDefaults(suiteName: rig.preferences)!.bool(forKey: AccountSession.key), "se recuerda al volver a abrir la app")
+        // Se cerró aquí, y no en el Mac: la página abierta lleva a los ajustes de Presto.
+        #expect(await rig.until { $0.page.state.errorFix == .prestoSettings })
     }
 
     @Test func signingInInSettingsBringsEverythingBack() async throws {

@@ -5,7 +5,7 @@ import PrestoUI
 /// siguientes salen de la caché y se revalidan.
 ///
 /// Identificadores especiales para probar estados: `album:slow` tarda 60 s, `album:error`
-/// falla, `album:error-settings` falla y ofrece ir a Ajustes, y `album:stale` tiene caché pero no se puede actualizar.
+/// falla, `album:error-settings` y `album:error-music` fallan y ofrecen ir a Ajustes o a la app Música, y `album:stale` tiene caché pero no se puede actualizar.
 @MainActor
 final class PreviewSource: PageSource {
     static let shared = PreviewSource()
@@ -45,6 +45,11 @@ final class PreviewSource: PageSource {
                 case .album("error", _), .album("stale", _):
                     try await Task.sleep(for: latency)
                     continuation.yield(PageState(errorMessage: "The Internet connection appears to be offline."))
+                    continuation.finish()
+                    return
+                case .album("error-music", _):
+                    try await Task.sleep(for: latency)
+                    continuation.yield(PageState(errorMessage: "This Mac isn’t signed in to Apple Music. Sign in using the Music app.", errorFix: .musicApp))
                     continuation.finish()
                     return
                 case .album("error-settings", _):

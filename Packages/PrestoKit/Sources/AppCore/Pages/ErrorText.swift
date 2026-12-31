@@ -16,8 +16,8 @@ enum ErrorText {
         switch error {
         case is MusicAccessDenied:
             return "error.access"
-        case is MusicSessionClosed:
-            return "error.session"
+        case let closed as MusicSessionClosed:
+            return closed.isInPresto ? "error.signedOut" : "error.session"
         case RecipeError.notFound:
             return "error.notFound"
         case let error as MusicAPIError:
@@ -27,10 +27,10 @@ enum ErrorText {
             // Hay permiso y el sistema ha dado un token: es la cuenta lo que Apple no acepta.
             case .unauthorized(.userToken, _): return "error.account"
             case .rateLimited: return "error.rateLimited"
-            case .userTokenUnavailable(let underlying): 
+            case .userTokenUnavailable(let underlying):
                 switch underlying {
-                case is MusicAccessDenied: return "error.access"
-                case is MusicSessionClosed: return "error.session"
+                case let error as MusicAccessDenied: return key(for: error)
+                case let error as MusicSessionClosed: return key(for: error)
                 default: return "error.generic"
                 }
             case .http(status: 404, _): return "error.notFound"
@@ -57,7 +57,8 @@ extension PageState {
     /// Una página que no se ha podido cargar: qué decir y, si reintentar no basta, dónde se arregla.
     init(content: PageContent?, failure: any Error, isPartial: Bool = false) {
         let fix: PageErrorFix? = switch ErrorText.key(for: failure) {
-        case "error.session": .prestoSettings
+        case "error.signedOut": .prestoSettings
+        case "error.session": .musicApp
         case "error.access": .musicPrivacy
         default: nil
         }

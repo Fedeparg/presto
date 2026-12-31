@@ -188,3 +188,4 @@
 /* Botones de una página que no se ha podido cargar. */
 "action.openPrestoSettings" = "Open Presto Settings";
 "action.openSystemSettings" = "Open System Settings";
+"action.openMusic" = "Open Music";
