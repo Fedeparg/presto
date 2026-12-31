@@ -21,7 +21,8 @@ extension MusicAPIClient: LibraryWriteTransport {}
 /// envía después. Si Apple no la acepta, se deshace y se avisa.
 ///
 /// - Las peticiones salen de una en una y en el orden en que se pidieron, así que dos órdenes
-///   seguidas sobre lo mismo no se cruzan.
+///   seguidas sobre lo mismo no se cruzan. La única que se aparta es borrar una carpeta recién vaciada,
+///   que espera a que Apple lo sepa mientras salen las demás: sobre una carpeta borrada ya no se pide nada.
 /// - Lo que aún no se ha confirmado, o se acaba de confirmar, lo protege el diario de `LibraryStore`
 ///   de una sincronización que todavía no lo sepa.
 ///
@@ -89,6 +90,8 @@ final class LibraryEditor {
         var favorite: Favorite?
         /// De qué orden para varias canciones es parte: de todas ellas se avisa una vez.
         var batch: UUID?
+        /// Cuántas veces ha esperado ya a que Apple se entere de otro cambio.
+        var waits = 0
         /// Envía la orden. Devuelve el cambio con los identificadores de Apple, si los ha dado.
         var send: @MainActor () async throws -> LibraryLocalChange?
     }
@@ -99,7 +102,7 @@ final class LibraryEditor {
         var isFavorite: Bool
     }
 
-    private enum Outcome { case accepted, refused, inDoubt }
+    private enum Outcome { case accepted, refused, inDoubt, postponed }
 
     /// Lo que Apple ya ha contestado y aún no se ha llevado a la biblioteca.
     private struct Answers {
@@ -133,6 +136,14 @@ final class LibraryEditor {
         var message: String
     }
 
+    /// Aún no se puede hacer: Apple no se ha enterado de otro cambio. Se prueba más tarde, sin parar a las demás.
+    struct TryLater: Error {
+        /// Lo que hay que decir si se acaba la espera.
+        var message: String
+        /// Lo que falta lo tiene que hacer otra orden que también espera: su tiempo no cuenta para esta.
+        var isBehindAnother = false
+    }
+
     let editing: SwitchSetting
     /// Se puede observar: quien lo lee al pintarse se entera de los cambios.
     var isEnabled: Bool { editing.isOn }
@@ -143,6 +154,8 @@ final class LibraryEditor {
 
     private var queue: [Order] = []
     private var worker: Task<Void, Never>?
+    /// Las que esperan para volver a la cola, y sobre qué actúan.
+    private var postponed: [UUID: (subject: String, wait: Task<Void, Never>)] = [:]
     /// Si la base local no se deja escribir se queda aquí, y se repite antes de la siguiente orden y en cada
     /// vuelta de la sincronización: mientras tanto se seguiría viendo un cambio que Apple ha rechazado.
     private var answers: Answers?
@@ -186,7 +199,7 @@ final class LibraryEditor {
 
     /// Espera a que no quede nada por enviar.
     func idle() async {
-        while let pending = batches.values.first ?? worker { await pending.value }
+        while let pending = batches.values.first ?? worker ?? postponed.values.first?.wait { await pending.value }
     }
 
     func notices() -> AsyncStream<LibraryNotice> { hub.notices() }
@@ -484,9 +497,32 @@ final class LibraryEditor {
         if !changes.isEmpty { changed(changes) }
         if let favorite { onFavoriteChange?(favorite.kind, favorite.item) }
         interval.end()
-        if worker == nil {
-            worker = Task { [weak self] in await self?.drain() }
-        }
+        startSending()
+    }
+
+    private func startSending() {
+        if worker == nil { worker = Task { [weak self] in await self?.drain() } }
+    }
+
+    /// Si una orden sobre esto está por enviar, sin contar la que se está enviando.
+    func isPending(_ subject: String) -> Bool {
+        queue.contains { $0.subject == subject } || postponed.values.contains { $0.subject == subject }
+    }
+
+    /// Devuelve una orden a la cola pasado un rato. `false`: ya ha esperado todo lo que podía.
+    private func postpone(_ order: Order, isBehindAnother: Bool) -> Bool {
+        guard patience.indices.contains(order.waits) else { return false }
+        let id = UUID(), wait = patience[order.waits]
+        var order = order
+        if !isBehindAnother { order.waits += 1 }
+        postponed[id] = (order.subject, Task { [weak self, sleep, order] in
+            try? await sleep(wait)
+            guard let self else { return }
+            postponed[id] = nil
+            queue.append(order)
+            startSending()
+        })
+        return true
     }
 
     /// Todas las escrituras salen por aquí, que es donde se decide qué quiere decir cada fallo.
@@ -551,7 +587,7 @@ final class LibraryEditor {
                 switch await send(queue.removeFirst()) {
                 case .accepted: succeeded = true
                 case .inDoubt: isInDoubt = true
-                case .refused: break
+                case .refused, .postponed: break
                 }
                 guard delivered.duration(to: .now) >= window else { continue }
                 await deliver()
@@ -609,6 +645,12 @@ final class LibraryEditor {
         } catch is CreatedWithoutID {
             if undo(order) { notify(Strings.text("edit.notYet"), batch: order.batch) }
             return .accepted
+        } catch let later as TryLater {
+            if postpone(order, isBehindAnother: later.isBehindAnother) { return .postponed }
+            library.syncSoon()
+            undo(order)
+            notify(later.message, batch: order.batch)
+            return .refused
         } catch let refusal as Refused {
             undo(order)
             notify(refusal.message, batch: order.batch)

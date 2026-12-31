@@ -125,28 +125,24 @@ extension LibraryEditor {
         guard (try? store.isFolderEmpty(id: folder.id)) == true else { return notify(Strings.text("edit.folderNotEmpty")) }
         enqueue([.removeFolder(id: folder.id)], subject: Self.subject(folder: folder.id), changes: [.playlists], failure: "edit.removeFolder") { editor in
             let real = try editor.existingPlaylist(folder.id)
-            try await editor.waitUntilEmpty(folder: real)
+            try await editor.checkEmpty(folder: real)
             try await editor.delete(.removeFolder(id: real)) { try await editor.isGone(.folderPresence(id: real)) }
             return nil
         }
     }
 
-    /// Lo que se acaba de sacar sigue saliendo dentro unos segundos: se espera a que Apple también la dé por vacía.
-    /// Si lo que hay no se ha movido desde aquí, lo ha puesto otro dispositivo, y no se borra.
-    private func waitUntilEmpty(folder: String) async throws {
-        for wait in patience.map(Optional.some) + [nil] {
-            let content = try await children(ofFolder: folder)
-            guard let content, !content.isEmpty else {
-                // Había algo que no se ha entendido.
-                if content == nil { break }
-                return
-            }
-            let isLeaving = content.allSatisfy { store.hasJustLeft(playlistOrFolder: $0) && (try? store.sidebarPlace(id: $0))?.folder != folder }
-            guard isLeaving, let wait else { break }
-            try await sleep(wait)
+    /// Lo que se acaba de sacar sigue saliendo dentro unos segundos: se prueba más tarde, hasta que Apple también la
+    /// dé por vacía. Si lo que hay no se ha movido desde aquí, lo ha puesto otro dispositivo, y no se borra.
+    private func checkEmpty(folder: String) async throws {
+        let content = try await children(ofFolder: folder)
+        if content?.isEmpty == true { return }
+        let message = Strings.text("edit.folderNotEmptyAtApple")
+        guard let content, content.allSatisfy({ store.hasJustLeft(playlistOrFolder: $0) && (try? store.sidebarPlace(id: $0))?.folder != folder }) else {
+            // Hay algo de otro sitio, o que no se ha entendido.
+            library.syncSoon()
+            throw Refused(message: message)
         }
-        library.syncSoon()
-        throw Refused(message: Strings.text("edit.folderNotEmptyAtApple"))
+        throw TryLater(message: message, isBehindAnother: content.contains { isPending(Self.subject(folder: $0)) })
     }
 
     /// Lo que Apple tiene dentro de una carpeta. `nil` si hay algo que no se entiende.

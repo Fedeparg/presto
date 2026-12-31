@@ -478,6 +478,49 @@ struct LibraryOrganizingTests {
         }
     }
 
+    /// Lo que se pide mientras tanto no espera a que Apple se entere.
+    @Test func laEsperaDeUnaCarpetaNoParaLasDemásÓrdenes() async throws {
+        let fixture = try await Fixture(), server = fixture.server
+        fixture.account.afterWrite { [stale = server.content.folders] line in if line.hasPrefix("PUT") { server.change { $0.folders = stale } } }
+        fixture.waited.during { count in if count == 2 { server.change { $0.put(.playlist("p.3"), in: PlaylistFolder.rootID) } } }
+        fixture.editor.organize(.move(id: "p.3", folder: nil))
+        fixture.editor.organize(.removeFolder(id: "p.viajes"))
+        fixture.editor.setFavorite(.album, .init(id: "l.a0"), true)
+        fixture.editor.renamePlaylist(id: "p.1", to: "Otra")
+        await fixture.editor.idle()
+        let writes = fixture.account.writes.map { $0.split(separator: "?")[0] }
+        #expect(writes.count == 4 && writes[0] == "PUT playlists/p.3/parent" && writes[2] == "PATCH playlists/p.1" && writes[3] == "DELETE playlist-folders/p.viajes", "\(writes)")
+        #expect(try fixture.tree() == "p.1 p.2 Vacía() p.3" && fixture.library.pendingEditCount == 0)
+    }
+
+    /// Una carpeta que llevaba dentro otra que también se borra: lo que tarde la de dentro no cuenta para la de fuera.
+    @Test func unaCarpetaDentroDeOtraSeBorraAntes() async throws {
+        let fixture = try await Fixture { content in
+            content.folders[PlaylistFolder.rootID] = [.folder("p.fuera", "Fuera"), .playlist("p.1"), .playlist("p.2")]
+            content.folders["p.fuera"] = [.folder("p.viajes", "Viajes")]
+        }
+        let notices = fixture.editor.notices(), server = fixture.server, waits = fixture.waited, deletedAt = Mutex<Int?>(nil)
+        fixture.account.afterWrite { [stale = server.content.folders] line in
+            if line.hasPrefix("PUT") { server.change { $0.folders = stale } }
+            if line == "DELETE playlist-folders/p.viajes" {
+                deletedAt.withLock { $0 = waits.durations.count }
+                server.change { $0.folders["p.fuera"] = [.folder("p.viajes", "Viajes")] }
+            }
+        }
+        // Apple se entera de lo de dentro en la última espera de la primera, y de su borrado, tres esperas después.
+        waits.during { count in
+            if waits.durations.contains(.seconds(10)), deletedAt.withLock({ $0 }) == nil { server.change { $0.put(.playlist("p.3"), in: PlaylistFolder.rootID) } }
+            if let deleted = deletedAt.withLock({ $0 }), count == deleted + 3 { server.change { $0.remove("p.viajes") } }
+        }
+        fixture.editor.organize(.move(id: "p.3", folder: nil))
+        fixture.editor.organize(.removeFolder(id: "p.viajes"))
+        fixture.editor.organize(.removeFolder(id: "p.fuera"))
+        await fixture.editor.idle()
+        #expect(fixture.account.writes == ["PUT playlists/p.3/parent", "DELETE playlist-folders/p.viajes", "DELETE playlist-folders/p.fuera"])
+        #expect(await messages(notices, fixture).isEmpty)
+        #expect(try fixture.tree() == "p.1 p.2 p.3")
+    }
+
     // MARK: 4. Orden de las canciones
 
     private func track(_ id: String, occurrence: Int = 0) -> LibraryTarget {
