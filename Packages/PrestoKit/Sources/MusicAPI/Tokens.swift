@@ -29,6 +29,8 @@ public enum DeveloperTokenError: Error, Sendable, Hashable {
     case scriptNotFound
     /// El script no contiene ningún token vigente.
     case tokenNotFound
+    /// Apple ha rechazado todos los que hay en el script.
+    case rejected
 }
 
 /// Token público de la web de Apple Music: se lee del script de music.apple.com y se guarda
@@ -48,6 +50,10 @@ public actor WebDeveloperTokenProvider: DeveloperTokenProviding {
     /// dando el mismo token, cada petición volvería a descargar la página.
     private var earliestEarlyRenewal = Date.distantPast
     private var renewal: Task<WebToken, any Error>?
+    /// Los que Apple no ha aceptado, para probar otro del script. Se olvidan al acabarse los candidatos.
+    private var rejected: Set<String> = []
+    /// Por qué no se pudo renovar la última vez, y cuándo.
+    private var lastFailure: (error: DeveloperTokenError, date: Date)?
 
     public init(
         cacheFile: URL,
@@ -70,25 +76,56 @@ public actor WebDeveloperTokenProvider: DeveloperTokenProviding {
         }
         // Si varias peticiones reciben un 401 a la vez, solo la primera renueva: las demás ven
         // que el token vigente ya no es el que les rechazaron.
-        guard let current, current.token != rejected, current.expiration > now() else { return try await refresh() }
         let date = now()
+        guard let current, current.token != rejected, current.expiration > date else {
+            if let rejected { self.rejected.insert(rejected) }
+            // Son más de 1 MB: si acaba de fallar, repetirlo en cada petición no lo arregla.
+            if let lastFailure, (0..<Self.pause(after: lastFailure.error)).contains(date.timeIntervalSince(lastFailure.date)) { throw lastFailure.error }
+            return try await refresh()
+        }
         if current.expiration.timeIntervalSince(date) >= renewalMargin || date < earliestEarlyRenewal { return current.token }
         earliestEarlyRenewal = date.addingTimeInterval(3600)
         // Aún vale: si la renovación falla, se sigue usando.
         do { return try await refresh() } catch { return current.token }
     }
 
+    /// Segundos sin volver a descargar después de un fallo. Que la web haya cambiado no se arregla en un
+    /// momento; estar sin conexión, sí.
+    private static func pause(after failure: DeveloperTokenError) -> TimeInterval {
+        switch failure {
+        case .scriptNotFound, .tokenNotFound, .rejected: 300
+        case .http: 30
+        case .transport: 0
+        }
+    }
+
     /// Descarga un token nuevo aunque el actual valga. Las llamadas simultáneas comparten descarga.
     @discardableResult
     public func refresh() async throws -> String {
         if let renewal { return try await renewal.value.token }
-        let task = Task { [session, page, now] in try await Self.download(from: page, session: session, now: now()) }
+        let task = Task { try await renew() }
         renewal = task
         defer { renewal = nil }
-        let token = try await task.value
-        current = token
-        writeDisk(token)
-        return token.token
+        return try await task.value.token
+    }
+
+    private func renew() async throws -> WebToken {
+        do {
+            let found = try await Self.download(from: page, session: session, now: now())
+            guard let token = WebToken.preferred(among: found.filter { !rejected.contains($0.token) }) else {
+                // Ninguno sirve. Se vuelve al de siempre: si el rechazo era pasajero, funcionará solo.
+                rejected = []
+                current = WebToken.preferred(among: found)
+                throw DeveloperTokenError.rejected
+            }
+            lastFailure = nil
+            current = token
+            writeDisk(token)
+            return token
+        } catch let error as DeveloperTokenError {
+            lastFailure = (error, now())
+            throw error
+        }
     }
 
     private func readDisk() -> WebToken? {
@@ -105,13 +142,15 @@ public actor WebDeveloperTokenProvider: DeveloperTokenProviding {
         try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: cacheFile.path)
     }
 
-    private static func download(from page: URL, session: URLSession, now: Date) async throws -> WebToken {
+    /// Todos los vigentes; nunca vacío.
+    private static func download(from page: URL, session: URLSession, now: Date) async throws -> [WebToken] {
         let interval = Metrics.begin("api.developerToken")
         defer { interval.end() }
         let html = try await get(page, session: session)
         guard let path = WebToken.scriptPath(in: html), let script = URL(string: path, relativeTo: page) else { throw DeveloperTokenError.scriptNotFound }
-        guard let token = WebToken.best(in: try await get(script, session: session), now: now) else { throw DeveloperTokenError.tokenNotFound }
-        return token
+        let found = WebToken.valid(in: try await get(script, session: session), now: now)
+        guard !found.isEmpty else { throw DeveloperTokenError.tokenNotFound }
+        return found
     }
 
     private static func get(_ url: URL, session: URLSession) async throws -> Data {
@@ -146,9 +185,12 @@ struct WebToken: Sendable {
 
     /// El script lleva varios tokens de servicios distintos y no todos valen para la API de
     /// música. Se prefiere el del reproductor web; si algún día cambia de nombre, el primero.
-    static func best(in script: Data, now: Date) -> WebToken? {
-        let valid = candidates(in: script).filter { $0.expiration > now }
-        return valid.first { $0.issuer == "AMPWebPlay" } ?? valid.first
+    static func preferred(among tokens: [WebToken]) -> WebToken? {
+        tokens.first { $0.issuer == "AMPWebPlay" } ?? tokens.first
+    }
+
+    static func valid(in script: Data, now: Date) -> [WebToken] {
+        candidates(in: script).filter { $0.expiration > now }
     }
 
     /// Busca sobre los bytes: el script ronda 1 MB y convertirlo a `String` duplicaría la memoria.

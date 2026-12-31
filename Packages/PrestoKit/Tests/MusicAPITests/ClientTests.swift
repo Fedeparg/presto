@@ -100,6 +100,22 @@ import Testing
         #expect(always.received.count == 2)
     }
 
+    /// Ninguno de los tokens de la web vale: es un rechazo de Apple, no que no haya token.
+    @Test func everyAppTokenRejectedIsARefusal() async throws {
+        struct Exhausted: DeveloperTokenProviding {
+            func developerToken(replacing rejected: String?) throws -> String {
+                if rejected != nil { throw DeveloperTokenError.rejected }
+                return "app"
+            }
+        }
+        let server = StubServer { _, _ in .init(status: 401) }
+        let client = MusicAPIClient(developerTokens: Exhausted(), userTokens: user, storefront: "es", session: server.session)
+        await #expect { try await client.fetch(.catalogStation(id: "1")) } throws: { error in
+            if case MusicAPIError.unauthorized(.developerToken, _) = error { true } else { false }
+        }
+        #expect(server.received.count == 1)
+    }
+
     /// Quien da los tokens puede contestar que no hay otro: repetir con el mismo solo gastaría otra petición.
     @Test func anUnchangedUserTokenIsNotTriedAgain() async throws {
         struct Stubborn: UserTokenProviding {

@@ -92,9 +92,48 @@ import Testing
 
     @Test func prefersTheWebPlayerToken() {
         let other = fakeJWT(expiresIn: 1000, issuer: "OTRO"), web = fakeJWT(expiresIn: 1000), expired = fakeJWT(expiresIn: -1)
-        #expect(WebToken.best(in: Data("a='\(expired)';b='\(other)',c='\(web)'".utf8), now: Date())?.token == web)
-        #expect(WebToken.best(in: Data("x\(other)".utf8), now: Date())?.token == other)
-        #expect(WebToken.best(in: Data(expired.utf8), now: Date()) == nil)
+        func best(_ script: String) -> String? { WebToken.preferred(among: WebToken.valid(in: Data(script.utf8), now: Date()))?.token }
+        #expect(best("a='\(expired)';b='\(other)',c='\(web)'") == web)
+        #expect(best("x\(other)") == other)
+        #expect(best(expired) == nil)
+    }
+
+    /// Si el del reproductor deja de valer, se prueba con los demás; si no vale ninguno, se dice, y no se
+    /// vuelve a bajar todo en cada petición.
+    @Test func triesTheOtherTokensAndThenRests() async throws {
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let web = fakeJWT(expiresIn: 70 * Self.day, serial: 1), other = fakeJWT(expiresIn: 70 * Self.day, issuer: "OTRO", serial: 2)
+        let server = StubServer { request, _ in
+            .init(body: Data((request.url!.path.hasSuffix(".js") ? "a='\(other)',b='\(web)'" : #"<script src="/assets/index~1.js">"#).utf8))
+        }
+        let start = Date(), time = Mutex(start)
+        let provider = provider(server) { time.withLock { $0 } }
+        #expect(try await provider.developerToken() == web)
+        #expect(try await provider.developerToken(replacing: web) == other)
+        await #expect(throws: DeveloperTokenError.rejected) { try await provider.developerToken(replacing: other) }
+        #expect(server.received.count == 6)
+
+        // El de siempre sigue a mano, por si el rechazo era pasajero, y ya no se descarga nada.
+        for _ in 0..<5 {
+            #expect(try await provider.developerToken() == web)
+            await #expect(throws: DeveloperTokenError.rejected) { try await provider.developerToken(replacing: web) }
+        }
+        #expect(server.received.count == 6)
+        time.withLock { $0 = start + 301 }
+        #expect(try await provider.developerToken(replacing: web) == other)
+        #expect(server.received.count == 8)
+    }
+
+    @Test(arguments: [(StubServer.Reply(body: Data("<html></html>".utf8)), 300.0), (.init(status: 503), 30), (.init(failure: .notConnectedToInternet), 0)])
+    func failedDownloadsAreNotRepeatedAtOnce(reply: StubServer.Reply, pause: Double) async throws {
+        let server = StubServer { _, _ in reply }, start = Date(), time = Mutex(start)
+        let provider = provider(server) { time.withLock { $0 } }
+        for _ in 0..<4 { await #expect(throws: DeveloperTokenError.self) { try await provider.developerToken() } }
+        #expect(server.received.count == (pause == 0 ? 4 : 1))
+        let before = server.received.count
+        time.withLock { $0 = start + pause + 1 }
+        await #expect(throws: DeveloperTokenError.self) { try await provider.developerToken() }
+        #expect(server.received.count == before + 1)
     }
 
     @Test func reportsWhatIsMissing() async throws {

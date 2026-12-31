@@ -246,6 +246,9 @@ public final class MusicAPIClient: Sendable {
     private func developerToken(replacing rejected: String?) async throws -> String {
         do {
             return try await developerTokens.developerToken(replacing: rejected)
+        } catch DeveloperTokenError.rejected {
+            // Aquí sí ha contestado Apple: ha dicho que no a todos.
+            throw MusicAPIError.unauthorized(.developerToken, nil)
         } catch {
             try Task.checkCancellation()
             throw MusicAPIError.developerTokenUnavailable(error)
