@@ -306,6 +306,11 @@ enum L10n: String, CaseIterable {
     case suggestLessOn = "status.suggestLessOn"
     case suggestLessOff = "status.suggestLessOff"
 
+    // Emisoras.
+    case createStation = "action.createStation"
+    /// Lleva su nombre: «Emisora de …». Solo lo dice VoiceOver.
+    case stationPlaying = "status.stationPlaying"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

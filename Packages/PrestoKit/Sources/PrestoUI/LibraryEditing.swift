@@ -110,5 +110,8 @@ public struct LibraryNotice: Identifiable, Hashable, Sendable {
         spoken((isLess ? L10n.suggestLessOn : .suggestLessOff).text)
     }
 
+    /// Se ha puesto la emisora de una canción o de un artista.
+    public static func stationPlaying(_ name: String) -> LibraryNotice { spoken(L10n.stationPlaying.text(name)) }
+
     static func spoken(_ message: String) -> LibraryNotice { LibraryNotice(message: message, isSpokenOnly: true) }
 }

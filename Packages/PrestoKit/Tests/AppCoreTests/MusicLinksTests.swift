@@ -43,14 +43,14 @@ struct MusicLinksTests {
 
     @Test func lasDeLaBibliotecaSinRed() {
         let links = source.links(of: target("i.1"))
-        #expect(links == MusicLinks(album: .album(id: "l.1", library: true), artists: [ana, eva], address: URL(string: "https://music.apple.com/es/song/11")))
+        #expect(links == MusicLinks(album: .album(id: "l.1", library: true), artists: [ana, eva], address: URL(string: "https://music.apple.com/es/song/11"), station: .song("11")))
         #expect(source.links(of: target("i.3")) == MusicLinks(), "subida por el usuario: no hay adónde ir ni qué preguntar")
         #expect(stub.received.isEmpty)
     }
 
     @Test func loQueFaltaSePreguntaUnaVez() async throws {
         let song = target("a.900")
-        #expect(source.links(of: song) == MusicLinks(address: URL(string: "https://music.apple.com/es/song/900"), canFindMore: true))
+        #expect(source.links(of: song) == MusicLinks(address: URL(string: "https://music.apple.com/es/song/900"), canFindMore: true, station: .song("900")))
         let links = try #require(await source.findLinks(of: song))
         #expect(links.album == .album(id: "70", library: false) && links.artists == [ana, eva] && !links.canFindMore)
         #expect(source.links(of: song) == links, "y ya se recuerda")

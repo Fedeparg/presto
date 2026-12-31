@@ -15,6 +15,8 @@ final class MiniPlayerModel {
     @ObservationIgnored let host: RootModel
     /// La ventana principal también enseña la letra. Al cerrarla aquí no hay que quitársela.
     @ObservationIgnored private let isLyricsShownElsewhere: @MainActor () -> Bool
+    /// La ventana principal, que es la que sabe qué se puede hacer con la canción que suena.
+    @ObservationIgnored let songs: @MainActor () -> RootModel?
     /// Distingue la vigilancia de la letra en curso de las anteriores.
     @ObservationIgnored private var lyricsWatch = 0
 
@@ -23,7 +25,8 @@ final class MiniPlayerModel {
         UIAutomation.root.map { $0.isLyricsVisible || $0.isLyricsFullScreen } ?? false
     }
 
-    init(player: PlayerBarModel, isLyricsShownElsewhere: @escaping @MainActor () -> Bool = mainWindowShowsLyrics) {
+    init(player: PlayerBarModel, isLyricsShownElsewhere: @escaping @MainActor () -> Bool = mainWindowShowsLyrics, songs: @escaping @MainActor () -> RootModel? = { UIAutomation.root }) {
+        self.songs = songs
         self.player = player
         self.isLyricsShownElsewhere = isLyricsShownElsewhere
         host = RootModel(source: NoPages(), initialRoute: .home, player: player, isDebugPanelVisible: false)

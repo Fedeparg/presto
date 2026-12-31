@@ -76,3 +76,5 @@
 
 /* Fase 9: acciones de los menús */
 "edit.suggestLess" = "Couldn’t change Suggest Less.";
+"error.station" = "Could not create station.";
+"error.noStation" = "Apple Music has no station for this.";

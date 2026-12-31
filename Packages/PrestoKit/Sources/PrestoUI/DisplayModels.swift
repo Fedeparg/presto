@@ -483,6 +483,10 @@ public protocol PageSource: AnyObject {
     func play(_ card: MediaCard)
     /// Lo mismo y, si no llega a sonar, prueba con estas, por orden. Si no suena ninguna, avisa.
     func play(_ card: MediaCard, orElse others: [MediaCard])
+    /// Le pide a Apple la emisora de una canción o de un artista y la pone. Si no la hay o no se puede, avisa.
+    ///
+    /// - Parameter target: de quién es, para enseñarlo mientras llega.
+    func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget)
     /// Pone la canción en la cola justo después de la que suena.
     func playNext(_ track: TrackRow, in route: Route)
     /// Pone la canción al final de la cola.
@@ -558,6 +562,7 @@ extension PageSource {
     public func playNext(_ track: TrackRow, in route: Route) {}
     public func playLast(_ track: TrackRow, in route: Route) {}
     public func enqueue(_ card: MediaCard, next: Bool) {}
+    public func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) {}
     public func play(_ tracks: [TrackRow], in route: Route) {}
     public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {}
     public func links(of target: LibraryTarget) -> MusicLinks {

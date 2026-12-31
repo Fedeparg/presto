@@ -13,6 +13,8 @@ enum MenuCommand: Hashable {
     case addToPlaylist([LibraryPlaylistChoice])
     /// Lo marca (`true`) o lo desmarca.
     case favorite(Bool)
+    /// Una emisora de Apple Music que parte de ella.
+    case createStation(MusicLinks.StationSeed)
     /// Lo pone (`true`) o lo deshace.
     case suggestLess(Bool)
     case rename
@@ -32,6 +34,7 @@ enum MenuCommand: Hashable {
         case .addToLibrary: .addToLibrary
         case .addToPlaylist: .addToPlaylist
         case .favorite(let value): value ? .addToFavorites : .removeFromFavorites
+        case .createStation: .createStation
         case .suggestLess(let value): value ? .suggestLess : .undoSuggestLess
         case .rename: .renamePlaylist
         case .goToAlbum: .goToAlbum
@@ -50,6 +53,7 @@ enum MenuCommand: Hashable {
         case .addToLibrary: "plus"
         case .addToPlaylist: "text.badge.plus"
         case .favorite(let value): value ? "star" : "star.slash"
+        case .createStation: "dot.radiowaves.left.and.right"
         case .suggestLess(let value): value ? "hand.thumbsdown" : "hand.thumbsdown.slash"
         case .rename: "pencil"
         case .goToAlbum: "square.stack"
@@ -57,6 +61,14 @@ enum MenuCommand: Hashable {
         case .share: "square.and.arrow.up"
         case .removeFromPlaylist: "text.badge.minus"
         case .removeFromLibrary: "trash"
+        }
+    }
+
+    /// No pregunta nada ni lleva a otra página. Sonar ya suena.
+    var isInPlace: Bool {
+        switch self {
+        case .createStation, .addToLibrary, .favorite, .suggestLess: true
+        default: false
         }
     }
 
@@ -68,6 +80,8 @@ enum MenuCommand: Hashable {
     static func groups(for target: LibraryTarget, on page: Route, links: MusicLinks, library: LibraryMenuState?) -> [[MenuCommand]] {
         var play: [MenuCommand] = [], edit: [MenuCommand] = [], go: [MenuCommand] = [], share: [MenuCommand] = [], remove: [MenuCommand] = []
         if target.isPlayable { play = target.isQueueable ? [.play, .playNext, .addToQueue] : [.play] }
+        // De una canción retirada, tampoco.
+        if let seed = links.station, target.track == nil || target.isPlayable { play.append(.createStation(seed)) }
         if let library {
             if library.membership == .canAdd { edit.append(.addToLibrary) }
             if let playlists = library.playlists { edit.append(.addToPlaylist(playlists)) }
@@ -162,6 +176,7 @@ extension RootModel {
             }
         case .playNext: enqueue(target, next: true)
         case .addToQueue: enqueue(target, next: false)
+        case .createStation(let seed): source.createStation(from: seed, of: target)
         case .addToLibrary: source.editLibrary(.addToLibrary, on: target)
         // Se elige en su submenú.
         case .addToPlaylist: break
@@ -209,20 +224,22 @@ struct LibraryMenuItems: View {
     let root: RootModel
     /// En la barra de menús, donde las órdenes llevan su atajo.
     var hasShortcuts = false
+    /// Solo lo que se hace sin preguntar nada ni abrir ninguna página: en el minirreproductor no hay dónde.
+    var isInPlace = false
 
     var body: some View {
         let _ = BodyCount.add("LibraryMenuItems")
         // Lo que se ofrece depende de lo que ya está en la biblioteca y de sus playlists: así se entera de que han
         // cambiado un menú que sigue montado, como los de la barra.
         let _ = root.source.libraryRevision?.value
-        let groups = root.menuCommands(for: target)
+        let groups = isInPlace ? root.menuCommands(for: target).map { $0.filter(\.isInPlace) }.filter { !$0.isEmpty } : root.menuCommands(for: target)
         Group {
             ForEach(groups.indices, id: \.self) { index in
                 if index > 0 { Divider() }
                 ForEach(groups[index], id: \.self) { item($0) }
             }
             // «Obtener información» va aparte, al final: ver `Info/InfoMenu.swift`.
-            InfoMenuItem(target: target, root: root, hasShortcut: hasShortcuts, isSeparated: !groups.isEmpty)
+            if !isInPlace { InfoMenuItem(target: target, root: root, hasShortcut: hasShortcuts, isSeparated: !groups.isEmpty) }
         }
         .labelStyle(.titleAndIcon)
     }

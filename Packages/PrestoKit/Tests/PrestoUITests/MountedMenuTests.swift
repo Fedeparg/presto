@@ -130,6 +130,24 @@ struct MountedMenuTests {
         #expect(player.nowPlaying?.repeatMode == choice.mode)
     }
 
+    /// Lo que se puede hacer con la canción sin salir de él: ni preguntas ni otras páginas, que son de la ventana principal.
+    @Test func elMinirreproductorTieneÓrdenesParaLaCanción() throws {
+        player.nowPlaying = song()
+        source.known = MusicLinks(album: .album(id: "7", library: false), address: URL(string: "https://music.apple.com/es/song/500"), station: .song("500"))
+        source.menu = LibraryMenuState(membership: .canRemove, isFavorite: false, isSuggestedLess: false, playlists: [])
+        let root = root(.home)
+        func menu(_ root: RootModel?) -> NSHostingMenu<MiniPlayerMenu> {
+            NSHostingMenu(rootView: MiniPlayerMenu(model: MiniPlayerModel(player: player, isLyricsShownElsewhere: { false }, songs: { root })))
+        }
+        let titles = items(menu(root)).map(\.title)
+        #expect(Set([L10n.createStation, .addToFavorites, .suggestLess].map(\.text)).isSubset(of: titles))
+        #expect(Set(titles).isDisjoint(with: [L10n.removeFromLibrary, .goToAlbum, .getInfo, .share, .addToPlaylist].map(\.text)))
+        try choose(.createStation, in: menu(root))
+        try choose(.suggestLess, in: menu(root))
+        #expect(source.stations == [.song("500")] && source.orders.map(\.command) == [.suggestLess(true)])
+        #expect(!items(menu(nil)).map(\.title).contains(L10n.addToFavorites.text), "sin ventana principal")
+    }
+
     @Test func losExtremosDelVolumen() {
         let menu = NSHostingMenu(rootView: VolumeExtremesMenu(player: player))
         expect([Order(.volumeMaximum, .upArrow, [.command, .shift]), Order(.volumeMinimum, .downArrow, [.command, .shift])], in: menu)

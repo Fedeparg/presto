@@ -290,3 +290,5 @@
 "status.suggestedLess" = "Suggested less";
 "status.suggestLessOn" = "Apple Music will suggest less like this";
 "status.suggestLessOff" = "Suggest Less undone";
+"action.createStation" = "Create Station";
+"status.stationPlaying" = "Playing %@";

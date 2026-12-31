@@ -232,6 +232,10 @@ struct MiniPlayerMore: View {
         let player = model.player
         let extra = MiniPlayerContents(layout: layout, player: player).menuControls
         Menu {
+            if let root = model.songs(), let now = player.nowPlaying, let row = SongMenuItems.row(now, isExplicit: player.queue.current?.isExplicit == true) {
+                LibraryMenuItems(target: .track(row, route: .home), root: root, isInPlace: true)
+                Divider()
+            }
             Button((hidesArtwork ? L10n.showLargeArtwork : .hideLargeArtwork).text) { hidesArtwork.toggle() }
             Divider()
             if !extra.isEmpty {

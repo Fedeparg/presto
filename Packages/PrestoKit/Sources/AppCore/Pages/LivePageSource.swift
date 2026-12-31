@@ -267,6 +267,9 @@ public final class LivePageSource: PageSource {
         case .card(let card):
             if case .track(let track) = card.playable, card.route == nil { return links(of: track) }
             switch card.route {
+            case .artist(let id, let isLibrary):
+                let catalogID = isLibrary ? ((try? store.artist(id: id)) ?? nil)?.catalogID : id
+                return MusicLinks(station: catalogID.map { .artist($0) })
             case .album(let id, false):
                 return MusicLinks(artists: found[id]?.artists ?? [], address: address("album", id), canFindMore: found[id] == nil)
             case .album(let id, true):
@@ -298,7 +301,7 @@ public final class LivePageSource: PageSource {
         let isVideo = track.isVideo || saved?.playParameters?.kind == "musicVideo" || (!track.artists.isEmpty && track.albumRoute == nil)
         return MusicLinks(
             album: album, artists: artists, address: address(isVideo ? "music-video" : "song", catalogID),
-            canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty)
+            canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty), station: isVideo ? nil : .song(catalogID)
         )
     }
 
@@ -439,6 +442,54 @@ public final class LivePageSource: PageSource {
             player.cardFailed()
             self.notices.send(message ?? Strings.text("error.playback"))
         }
+    }
+
+    // MARK: Emisoras
+
+    public func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) {
+        guard let player else { return }
+        // Mientras llega se ve ya de quién es, como al pulsar una tarjeta.
+        let shown = switch target {
+        case .track(let track, let route):
+            MediaCard(id: "station:\(track.id)", title: track.title, subtitle: track.artist, artwork: track.artwork ?? PlayableMapper.rows(in: loaders[route]?.cachedState()?.content).artwork)
+        case .card(let card): MediaCard(id: "station:\(card.id)", title: card.title, subtitle: card.subtitle, artwork: card.artwork)
+        }
+        player.showLoading(shown)
+        player.cardTask?.cancel()
+        player.cardTask = Task { [weak self] in
+            var problem = Strings.text("error.noStation")
+            do {
+                if let card = try await self?.station(from: seed) {
+                    guard !Task.isCancelled, let self else { return }
+                    player.playStation(card)
+                    return notices.send(.stationPlaying(card.title))
+                }
+            } catch {
+                problem = "\(Strings.text("error.station")) \(ErrorText.describe(error))"
+            }
+            guard !Task.isCancelled else { return }
+            player.cardFailed()
+            self?.notices.send(problem)
+        }
+    }
+
+    /// `nil`: Apple no la tiene.
+    private func station(from seed: MusicLinks.StationSeed) async throws -> MediaCard? {
+        let client = try await access.ready().client
+        let (request, id): (APIRequest<Page<Station>>, String) = switch seed {
+        case .song(let id): (.songStation(catalogID: id), id)
+        case .artist(let id): (.artistStation(catalogID: id), id)
+        }
+        func first(_ request: APIRequest<Page<Station>>) async throws -> MediaCard? {
+            do {
+                return try await client.fetch(request).data.lazy.compactMap { DisplayMapper.card(.station($0)) }.first { PlayableMapper.station($0) != nil }
+            } catch MusicAPIError.http(status: 404, _) {
+                return nil
+            }
+        }
+        if let card = try await first(request) { return card }
+        // La misma, por su nombre.
+        return try await first(.seededStation(catalogID: id))
     }
 
     /// Busca en la biblioteca local mientras se escribe. No toca la red y cuesta menos de 1 ms, así

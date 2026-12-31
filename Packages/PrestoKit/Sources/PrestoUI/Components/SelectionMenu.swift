@@ -119,7 +119,7 @@ extension RootModel {
         // Se elige en su submenú.
         case .addToPlaylist: break
         // Son de una sola: el menú de varias no las ofrece.
-        case .rename, .goToAlbum, .goToArtist, .share: break
+        case .rename, .goToAlbum, .goToArtist, .share, .createStation: break
         }
     }
 }

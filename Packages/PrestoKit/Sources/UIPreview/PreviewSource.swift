@@ -178,13 +178,24 @@ final class PreviewSource: PageSource {
         for track in next ? tracks.reversed() : tracks { player.enqueue(track, artwork: header?.artwork, next: next) }
     }
 
+    /// La de mentira es la misma para todo.
+    func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) {
+        let name = switch target {
+        case .track(let track, _): track.title
+        case .card(let card): card.title
+        }
+        player.startLive(MediaCard(id: "ra.\(seed)", title: "Emisora de \(name)", route: .station(id: "ra.\(seed)")))
+        library.listener?.yield(.stationPlaying("Emisora de \(name)"))
+    }
+
     func links(of target: LibraryTarget) -> MusicLinks {
         let address = URL(string: "https://music.apple.com/es/")
         switch target {
-        case .track(let track, _): return MusicLinks(album: track.albumRoute, artists: track.artists, address: address, canFindMore: track.albumRoute == nil)
+        case .track(let track, _): return MusicLinks(album: track.albumRoute, artists: track.artists, address: address, canFindMore: track.albumRoute == nil, station: track.isVideo ? nil : .song(track.id))
         case .card(let card):
             if case .track(let track) = card.playable { return links(of: .track(track, route: .home)) }
             if case .album = card.route { return MusicLinks(address: address, canFindMore: true) }
+            if case .artist(let id, _) = card.route { return MusicLinks(station: .artist(id)) }
             return MusicLinks(address: address)
         }
     }
