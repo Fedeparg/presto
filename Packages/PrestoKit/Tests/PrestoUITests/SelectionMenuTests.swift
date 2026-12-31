@@ -233,49 +233,53 @@ struct SelectionMountedTests {
         return (mounted, page)
     }
 
-    /// Elegirlas todas en una lista de miles solo repinta las que se ven, y no hace en cada una los botones
-    /// de la fila señalada (la estrella, los enlaces y «…»): eran la mitad de lo que tardaba.
+    /// Lo que se rehace al elegir con `act`, tras un clic en la fila 1.
+    ///
+    /// El contador es común a todas las pruebas que van a la vez. Aquí no se pone a cero, que estropearía las
+    /// de los demás: se resta lo que había. Y como otra puede sumar en medio, se repite hasta que sale `isRight`:
+    /// si de verdad se rehiciera de más, saldría mal todas las veces.
+    private func counts(_ mounted: Mounted, _ page: PageModel, until isRight: ([String: Int]) -> Bool, _ act: () -> Void) async -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for _ in 0..<10 {
+            page.clearSelection()
+            page.click(1)
+            await mounted.settle(3)
+            let before = BodyCount.counts
+            act()
+            await mounted.settle(5)
+            counts = BodyCount.counts.map { ($0, $1 - (before[$0] ?? 0)) }.reduce(into: [:]) { if $1.1 != 0 { $0[$1.0] = $1.1 } }
+            if isRight(counts) { break }
+        }
+        return counts
+    }
+
+    /// Elegirlas todas en una lista de miles solo repinta las que se ven, y no hace en cada una los botones de la
+    /// fila señalada (la estrella, los enlaces y «…»), que eran la mitad de lo que tardaba. Ni rehace la
+    /// estrella y la carátula, que no dependen de lo elegido.
     @Test func seleccionarTodoSoloRepintaLasQueSeVen() async {
         let source = Source((0..<5000).map { TrackRow(id: "\($0)", title: "Canción \($0)", artist: "Ana", album: "Disco", artists: [ArtistLink(name: "Ana", route: .artist(id: "9", library: false))]) })
         let (mounted, page) = await mount(source)
         defer { mounted.close() }
-        BodyCount.reset()
-        source.linked = []
-        page.selectAll(count: 5000)
-        #expect(await mounted.until { (BodyCount.counts["TrackRowView"] ?? 0) > 0 })
-        await mounted.settle(3)
-        let rows = BodyCount.counts["TrackRowView"] ?? 0
-        #expect(rows > 5 && rows < 60, "\(rows)")
-        #expect(BodyCount.counts["TracksPage"] == nil, "ni la página")
-        #expect((BodyCount.counts["TrackMoreButton"] ?? 0) <= 1 && (BodyCount.counts["FavoriteStar"] ?? 0) <= 1, "\(BodyCount.counts)")
+        func isRight(_ counts: [String: Int]) -> Bool {
+            func count(_ view: String) -> Int { counts[view] ?? 0 }
+            return (6..<60).contains(count("TrackRowView")) && count("TracksPage") == 0 && count("TrackMoreButton") <= 1
+                && count("FavoriteStar") <= 1 && count("TrackFavoriteStar") <= 1 && count("TrackLeadingCell") == 0
+        }
+        let counts = await counts(mounted, page, until: isRight) {
+            source.linked = []
+            page.selectAll(count: 5000)
+        }
+        #expect(isRight(counts), "\(counts)")
         #expect(Set(source.linked).count <= 1, "\(source.linked)")
     }
 
     /// Un clic rehace la fila que se elige y la que se suelta, no todas las que se ven.
     @Test func unClicSoloRehaceLasFilasQueCambian() async {
-        let source = Source((0..<5000).map { song($0) }), (mounted, page) = await mount(source)
-        defer { mounted.close() }
-        page.click(1)
-        await mounted.settle(3)
-        BodyCount.reset()
-        page.click(4)
-        #expect(await mounted.until { (BodyCount.counts["TrackRowView"] ?? 0) > 1 })
-        await mounted.settle(3)
-        #expect(BodyCount.counts["TrackRowView"] == 2, "\(BodyCount.counts)")
-        #expect(BodyCount.counts["TrackFavoriteStar"] == 2, "la señalada, y solo ella, ofrece marcarla")
-    }
-
-    /// La estrella y la carátula no dependen de lo elegido: con miles elegidas, no se rehacen en cada fila.
-    @Test func elegirlasTodasNoRehaceLaEstrellaNiLaCarátula() async {
         let (mounted, page) = await mount(Source((0..<5000).map { song($0) }))
         defer { mounted.close() }
-        page.click(1)
-        await mounted.settle(3)
-        BodyCount.reset()
-        page.selectAll(count: 5000)
-        #expect(await mounted.until { (BodyCount.counts["TrackRowView"] ?? 0) > 1 })
-        await mounted.settle(3)
-        #expect((BodyCount.counts["TrackFavoriteStar"] ?? 0) <= 1 && BodyCount.counts["TrackLeadingCell"] == nil, "\(BodyCount.counts)")
+        func isRight(_ counts: [String: Int]) -> Bool { counts["TrackRowView"] == 2 && counts["TrackFavoriteStar"] == 2 }
+        let counts = await counts(mounted, page, until: isRight) { page.click(4) }
+        #expect(isRight(counts), "\(counts)")
     }
 
     /// El clic derecho de verdad: el de una fila elegida es el de varias, y el de otra, el de siempre.
