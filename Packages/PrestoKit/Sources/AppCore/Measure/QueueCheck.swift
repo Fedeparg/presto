@@ -30,6 +30,8 @@ enum QueueCheck {
         let period: Duration
         /// `PRESTO_QUEUE_THREADS=/ruta.txt`: qué hacía cada hilo de la app a mitad de cada parón. Los detiene un momento.
         let threads: URL?
+        /// Desde cuántos milisegundos cuenta un parón (`PRESTO_QUEUE_STALL`, 100 si no se dice).
+        let stall: Double
 
         init?(environment: [String: String]) {
             guard let path = environment["PRESTO_QUEUE_CHECK"], !path.isEmpty else { return nil }
@@ -39,6 +41,7 @@ enum QueueCheck {
             usesLibrary = environment["PRESTO_QUEUE_LIBRARY"] == "1"
             period = .milliseconds(environment["PRESTO_QUEUE_PERIOD"].flatMap(Int.init) ?? 50)
             threads = environment["PRESTO_QUEUE_THREADS"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+            stall = environment["PRESTO_QUEUE_STALL"].flatMap(Double.init) ?? 100
         }
     }
 
@@ -74,8 +77,13 @@ enum QueueCheck {
         var columns = QueueCheck.columns
         /// Segundo, memoria de la app, la del servicio de audio y procesador gastado (ms), cada diez segundos.
         var memory: [[Double]] = []
-        /// Cada rato de más de 100 ms seguidos con el hilo principal ocupado: cuándo empieza y cuántos milisegundos.
+        /// Cada rato de más de 100 ms seguidos (o `PRESTO_QUEUE_STALL`) con el hilo principal ocupado: cuándo empieza y
+        /// cuántos milisegundos.
         var stalls: [[Double]] = []
+        /// Desde qué hilo se ha tocado el reproductor de MediaPlayer y cuánto ha tardado cada llamada.
+        var calls: [PlayerTrace.Entry] = []
+        /// La hora del segundo cero, para situar esas llamadas.
+        var startDate = 0.0
         var failures: [String] = []
         var notes: [String] = []
     }
@@ -101,6 +109,8 @@ enum QueueCheck {
             report.notes.append("El Mac no está silenciado: no se reproduce nada.")
             finish(code: 3)
         }
+        // Antes de que exista el reproductor.
+        PlayerTrace.start()
         do {
             rows = try await chooseSongs(options)
         } catch {
@@ -118,9 +128,10 @@ enum QueueCheck {
         try? await Task.sleep(for: .seconds(1))
 
         start = .now
+        report.startDate = Date.now.timeIntervalSince1970
         let sampler = Task { await sample() }
         // Las lecturas de `sample` no sirven para esto: esperan al servicio de audio sin ocupar el hilo principal.
-        let watcher = StallWatcher(snapshotsAfter: options.threads == nil ? nil : 250)
+        let watcher = StallWatcher(threshold: options.stall, snapshotsAfter: options.threads == nil ? nil : 250)
         let offset = elapsed
         for step in options.steps {
             heartbeat.withLock { $0.step = "\(step.name):\(step.value)" }
@@ -138,6 +149,7 @@ enum QueueCheck {
         if player.engineStatus == .playing || player.engineStatus == .loading { bar.actions.togglePlayPause?() }
         try? await Task.sleep(for: .milliseconds(500))
         collectMetrics()
+        report.calls = PlayerTrace.report
         finish(code: report.failures.isEmpty ? 0 : 1)
     }
 
