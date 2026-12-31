@@ -1,0 +1,109 @@
+{
+ "data": [
+  {
+   "id": "grupo-1",
+   "type": "role-categories",
+   "attributes": {
+    "kind": "performer",
+    "title": "ARTISTAS INTÉRPRETES"
+   },
+   "relationships": {
+    "credit-artists": {
+     "data": [
+      {
+       "id": "credito-1",
+       "type": "credit-artists",
+       "attributes": {
+        "name": "Intérprete Inventada",
+        "roleNames": [
+         "Voz"
+        ],
+        "artwork": {
+         "bgColor": "101010",
+         "hasP3": false,
+         "height": 1000,
+         "textColor1": "fafafa",
+         "textColor2": "eaeaea",
+         "textColor3": "cacaca",
+         "textColor4": "bababa",
+         "url": "https://ejemplo.invalid/1/{w}x{h}bb.jpg",
+         "width": 1000
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "grupo-2",
+   "type": "role-categories",
+   "attributes": {
+    "kind": "composer-and-lyrics",
+    "title": "COMPOSICIÓN Y LETRA"
+   },
+   "relationships": {
+    "credit-artists": {
+     "data": [
+      {
+       "id": "credito-1",
+       "type": "credit-artists",
+       "attributes": {
+        "name": "Intérprete Inventada",
+        "roleNames": [
+         "Letra"
+        ],
+        "artwork": {
+         "bgColor": "101010",
+         "hasP3": false,
+         "height": 1000,
+         "textColor1": "fafafa",
+         "textColor2": "eaeaea",
+         "textColor3": "cacaca",
+         "textColor4": "bababa",
+         "url": "https://ejemplo.invalid/1/{w}x{h}bb.jpg",
+         "width": 1000
+        }
+       }
+      },
+      {
+       "id": "credito-2",
+       "type": "credit-artists",
+       "attributes": {
+        "name": "Compositor Inventado",
+        "roleNames": [
+         "Composición"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "grupo-3",
+   "type": "role-categories",
+   "attributes": {
+    "kind": "production-and-engineering",
+    "title": "PRODUCCIÓN E INGENIERÍA"
+   },
+   "relationships": {
+    "credit-artists": {
+     "data": [
+      {
+       "id": "credito-3",
+       "type": "credit-artists",
+       "attributes": {
+        "name": "Productora Inventada",
+        "roleNames": [
+         "Producción",
+         "Mezcla"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
