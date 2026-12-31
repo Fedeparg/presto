@@ -17,6 +17,9 @@ busca por la dirección **más el tamaño**, así que nunca lo encontraba. El or
 | Disco | Una copia con el lado corto a 1200 px como mucho (JPEG al 85 %, PNG si tiene transparencia). Lo que ya es pequeño se guarda tal cual |
 | Memoria | De esa copia se decodifica cada tamaño que se pinta, como antes. El original se baja a un archivo y se proyecta; se reduce de una en una |
 | Dirección caducada | Ante un 400, 401, 403, 404 o 410 se pone al día la playlist (lo mismo que al abrirla) y se usa la nueva. Una vez: si la nueva contesta uno de esos estados, no se insiste. Un error pasajero (500, 503, 429) o no haber podido preguntar (sin red) no la dan por perdida |
+| Mientras se pregunta | La descarga ya ha terminado y no ocupa sitio: las demás carátulas siguen bajándose. Las preguntas van en su propia cola, seis a la vez |
+| La nueva es otra imagen | Se guarda con su propio nombre. Si admite tamaño, se pide al del hueco, como cualquier otra |
+| Copia dañada en disco | Cada copia lleva detrás cuántos bytes tiene. Si no cuadra, se tira y se vuelve a bajar |
 | Descarga que ya nadie espera | Se cancela. Sigue habiendo seis a la vez como mucho, las de la cola de Nuke |
 | Copia ya en disco | Se lee sin esperar turno en esa cola |
 | Cerrar sesión | Memoria y disco se borran como antes. Lo que se estuviera bajando ya no se guarda, lo que esperaba turno ni se baja, y pedir después la misma imagen empieza de cero |
@@ -46,9 +49,9 @@ medida antes y después. Se purga la memoria entre peticiones.
 
 Los 1,2 MB son de ruido puro; una foto ocupará bastante menos (no medido).
 
-Las pruebas están en `ReducedArtworkTests` y `ArtworkRenewalTests`. `swift test`: 1300 pruebas; con el Mac muy
-cargado falló una de tiempos, ajena (`LibraryPerformanceTests`), que a solas pasa. El autotest de navegación
-(`PRESTO_SELFTEST_ONLY=nav`, Release) acaba sin fallos.
+Las pruebas están en `ReducedArtworkTests` y `ArtworkRenewalTests`. `swift test`: 1310
+pruebas; con el Mac muy cargado falló una de tiempos, ajena (`theLatePlaylistsOfThePreviousAccountAreNotShown`), que a
+solas pasó cinco veces de cinco. El autotest de navegación (`PRESTO_SELFTEST_ONLY=nav`, Release) acaba sin fallos.
 
 ## Arreglos tras la revisión
 
@@ -63,6 +66,18 @@ tocar nada.
   además que lo que esperaba turno se bajaba **y se guardaba** ya con la sesión cerrada.
 - El enganche de la renovación en `AppEnvironment` y el estado HTTP de la descarga real no tenían prueba.
 - La búsqueda de la playlist de una carátula caducada leía todas en el hilo principal.
+
+## Arreglos tras la segunda revisión
+
+- Una copia vacía o cortada en disco dejaba la carátula en hueco, también al reabrir la app. `DataCache` no escribe de
+  forma atómica y se calla los errores (disco lleno). ImageIO no sirve para detectarlo: da por completa una imagen
+  cortada; de ahí el recuento de bytes.
+- La renovación se hacía dentro de la descarga: seis caducadas a la vez paraban todas las carátulas.
+- Si la dirección nueva admitía tamaño se pedía `{w}x{h}` tal cual, y si era de otra imagen se guardaba con el nombre
+  de la vieja.
+- Con dos playlists que comparten imagen se renovaba la primera, no la de la dirección caducada.
+- Faltaban pruebas de la orientación de las fotos, de la transparencia y de no preguntar con la sesión cerrada; y una
+  dependía de una espera de 100 ms.
 
 ## Componentes
 
@@ -89,6 +104,7 @@ Nada cambia: las carátulas son decorativas y siguen ocultas a VoiceOver.
 - Si Apple reutilizara la ruta para una imagen nueva del usuario, se seguiría viendo la anterior hasta que saliera de
   la caché. No se ha visto que lo haga.
 - Solo se renueva la carátula de playlists que estén en la biblioteca.
+- Traer por adelantado no renueva: una caducada falla ahí y se renueva al ir a pintarla.
 - Los originales enteros que dejó el código anterior siguen en disco hasta que el tope de 300 MB los desaloje.
 - Los recortes cuadrados de Apple (`cc`, `AM`) pedidos para un hueco que no es cuadrado siguen llegando más grandes que
   el hueco. Reducirlos obligaría a descomprimirlos por CPU y no compensa.
