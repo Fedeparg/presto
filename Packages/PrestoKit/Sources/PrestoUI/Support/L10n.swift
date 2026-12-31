@@ -240,6 +240,12 @@ enum L10n: String, CaseIterable {
     case playlistFromSelection = "menu.playlistFromSelection"
     case nowPlaying = "dock.nowPlaying"
 
+    // Ajustes: fundido entre canciones.
+    case settingsPlayback = "settings.playback"
+    case crossfade = "settings.playback.crossfade"
+    case crossfadeDuration = "settings.playback.crossfade.duration"
+    case crossfadeFooter = "settings.playback.crossfade.footer"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

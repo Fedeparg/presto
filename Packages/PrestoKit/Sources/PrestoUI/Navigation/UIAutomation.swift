@@ -24,6 +24,9 @@ public enum UIAutomation {
 
     /// En las pruebas, qué hacer en vez de abrir los Ajustes de la app.
     public static var openSettings: (() -> Void)?
+    /// Como si la pantalla tuviera ese alto libre al abrir los Ajustes. Solo cuenta la primera vez: después
+    /// el sistema conserva la ventana.
+    public static var settingsDisplayHeight: CGFloat?
     /// Como pulsar «Cerrar sesión…» en Ajustes, para capturar la pregunta. No la contesta.
     public static func askToSignOut(in settings: SettingsModel) { settings.askToSignOut() }
 

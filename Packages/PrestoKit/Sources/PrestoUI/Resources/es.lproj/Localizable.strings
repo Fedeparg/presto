@@ -223,3 +223,9 @@
 "menu.new" = "Nueva";
 "menu.playlistFromSelection" = "Playlist a partir de la selección…";
 "dock.nowPlaying" = "Ahora suena";
+
+/* Ajustes: fundido entre canciones */
+"settings.playback" = "Reproducción";
+"settings.playback.crossfade" = "Fundido entre canciones";
+"settings.playback.crossfade.duration" = "Duración";
+"settings.playback.crossfade.footer" = "Experimental: depende de una función no documentada del reproductor de Apple y puede dejar de funcionar al actualizar macOS. Los cambios valen desde la próxima canción que elijas o saltes en Presto.";

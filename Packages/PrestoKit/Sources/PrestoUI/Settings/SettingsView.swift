@@ -19,7 +19,8 @@ struct SettingsView: View {
             } footer: {
                 SettingsFooter(L10n.animatedArtworkFooter.text)
             }
-            // Aquí irá «Reproducción», con el fundido entre canciones, cuando salga de su rama de experimento.
+            // Oculta del todo si el reproductor del sistema no tiene la función.
+            if model.crossfade.isAvailable { PlaybackSection(crossfade: model.crossfade) }
             Section {
                 SwitchRow(title: .libraryEditing, setting: model.libraryEditing)
             } header: {
@@ -37,13 +38,17 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: Self.width(textScale: textScale))
-        .frame(minHeight: 320, idealHeight: Self.idealHeight, maxHeight: .infinity)
+        .frame(minHeight: 320, idealHeight: Self.idealHeight(hasCrossfade: model.crossfade.isAvailable), maxHeight: .infinity)
     }
 
     /// Crece la mitad que el texto: las etiquetas largas pasan a otra línea.
     static func width(textScale: CGFloat) -> CGFloat { (500 * (1 + (textScale - 1) / 2)).rounded() }
-    /// Cabe entera al 100 %. Ampliada se desplaza: en un portátil no cabría una ventana más alta.
-    static let idealHeight: CGFloat = 700
+    /// Cabe entera al 100 %, con la sección del fundido o sin ella. Ampliada se desplaza: en un portátil no
+    /// cabría una ventana más alta.
+    static func idealHeight(hasCrossfade: Bool) -> CGFloat { hasCrossfade ? 860 : 700 }
+    /// Con cuánto se abre la ventana en una pantalla con ese alto libre. El sistema no la acorta solo: la
+    /// abriría con el final por debajo del borde y, como cabe entera en la ventana, sin desplazamiento.
+    static func openingSize(ideal: CGSize, displayHeight: CGFloat) -> CGSize { CGSize(width: ideal.width, height: min(ideal.height, displayHeight)) }
 }
 
 /// Los textos de un formulario no crecen solos: cada uno lleva su estilo del sistema, ampliado. En un botón
@@ -97,6 +102,57 @@ private struct SwitchRow: View {
     @Bindable var setting: SwitchSetting
 
     var body: some View { SettingsToggle(title: title, reason: SettingsModel.explanation(of: setting.lock), isOn: $setting.isOn) }
+}
+
+/// El fundido entre canciones: interruptor, y deslizador con los segundos a la vista.
+private struct PlaybackSection: View {
+    @Bindable var crossfade: CrossfadeSetting
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Section {
+            SettingsToggle(title: .crossfade, isOn: $crossfade.isOn)
+            LabeledContent {
+                HStack(spacing: 10) {
+                    Slider(value: $crossfade.seconds, in: CrossfadeSetting.range, step: 1)
+                        .frame(minWidth: 120)
+                        .accessibilityLabel(L10n.crossfadeDuration.text)
+                        .accessibilityValue(CrossfadeSetting.text(seconds: crossfade.seconds))
+                        // De segundo en segundo, que es lo que se puede elegir.
+                        .accessibilityAdjustableAction { direction in
+                            switch direction {
+                            case .increment: crossfade.seconds += 1
+                            case .decrement: crossfade.seconds -= 1
+                            @unknown default: break
+                            }
+                        }
+                    // El hueco es el del valor más largo: al mover el deslizador no cambia de ancho.
+                    Text(verbatim: CrossfadeSetting.text(seconds: CrossfadeSetting.range.upperBound))
+                        .prestoFont(.body.monospacedDigit())
+                        .hidden()
+                        .overlay(alignment: .trailing) {
+                            Text(verbatim: CrossfadeSetting.text(seconds: crossfade.seconds))
+                                .prestoFont(.body.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .contentTransition(.numericText(value: crossfade.seconds))
+                                .animation(reduceMotion ? nil : .snappy, value: crossfade.seconds)
+                                .fixedSize()
+                        }
+                        // Lo dice el deslizador.
+                        .accessibilityHidden(true)
+                }
+            } label: {
+                SettingsLabel(L10n.crossfadeDuration.text)
+            }
+            // Apagado no se esconde: se ve cuánto durará al encenderlo.
+            .disabled(!crossfade.isOn)
+        } header: {
+            SettingsHeader(.settingsPlayback)
+        } footer: {
+            SettingsFooter(L10n.crossfadeFooter.text)
+        }
+    }
 }
 
 /// Las mismas órdenes que en el menú Visualización, con el tamaño que hay puesto.

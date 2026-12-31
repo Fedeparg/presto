@@ -13,6 +13,7 @@ La cuenta de la barra lateral, «Ajustes…» del menú de la app y ⌘, abren l
 | Cuenta | Nombre, foto y «Cerrar sesión…» o «Iniciar sesión» | `account.signedOut` (nueva) | Apartado 3 |
 | Tamaño del texto | Reducir, porcentaje, ampliar y «Tamaño real» | `textSizePercent` (la de siempre) | Las mismas órdenes que ⌘+, ⌘− y ⇧⌘0 |
 | Carátulas | Carátulas animadas | `artwork.animated` (nueva; encendida) | Al apagarlas se sueltan los vídeos y no se piden más. Al encenderlas se vuelven a pedir en la página que se ve |
+| Reproducción | Fundido entre canciones y su duración | `playback.crossfade`, `playback.crossfade.seconds` (nuevas; apagado, 6 segundos) | Añadido después: [fase-8-fundido.md](fase-8-fundido.md). No sale si el sistema no tiene la función |
 | Biblioteca | Permitir cambios en la biblioteca | `library.editing` (nueva; encendida) | Quita o devuelve las órdenes de edición de los menús y de VoiceOver, sin reiniciar |
 | Ventanas | Mantener delante el minirreproductor y el vídeo | `miniPlayer.staysOnTop`, `video.staysOnTop` (las de siempre) | Los mismos valores que cambian los menús de esas ventanas |
 
@@ -25,7 +26,6 @@ Los interruptores de carátulas y de biblioteca no tenían preferencia: solo se 
 | Preferencia | Por qué se queda fuera |
 | --- | --- |
 | Calidad de audio, sin pérdida, Dolby Atmos | Las decide Apple o el sistema, no Presto |
-| Fundido entre canciones | Está en una rama de experimento. Un comentario en `SettingsView.swift` marca su sitio |
 | `miniPlayer.hidesArtwork` | Es el tamaño de esa ventana y se cambia en su botón Más |
 | `sidebar.pins.expanded` | Si una sección está plegada: estado de la vista |
 | Ámbito de búsqueda | Se elige en Buscar, al lado del resultado |

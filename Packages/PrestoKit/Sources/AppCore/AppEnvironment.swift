@@ -27,10 +27,16 @@ public final class AppEnvironment {
     private let memoryPressure: MemoryPressureWatcher
 
     /// - Parameter environment: variables de entorno. En la compilación de publicación no cambian nada.
+    /// - Parameter crossfade: el ajuste del fundido. Las pruebas dan uno que no toca las preferencias.
     /// - Parameter configureArtwork: solo para las pruebas, que comparten la canalización de carátulas.
+    /// - Parameter makeEngine: crea el motor con la primera reproducción. Las pruebas dan uno que no suena.
     init(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        configureArtwork: (ArtworkPipeline.Configuration) -> Void = { ArtworkPipeline.configure($0) }
+        crossfade: CrossfadeSetting = .live(),
+        configureArtwork: (ArtworkPipeline.Configuration) -> Void = { ArtworkPipeline.configure($0) },
+        makeEngine: @escaping @MainActor (WebDeveloperTokenProvider) -> PlayerEngine = { tokens in
+            PlayerEngine(developerToken: { try await tokens.developerToken(replacing: nil) })
+        }
     ) {
         let interval = Metrics.begin("launch.environment")
         paths = Self.paths(environment: environment)
@@ -47,7 +53,9 @@ public final class AppEnvironment {
         pages = LivePageSource(access: access, cache: store.responses, library: library)
         search = LiveSearchSource(access: access) { [pages] in pages.searchLibrary($0, limitPerKind: $1) }
         player = PlayerCoordinator(state: store.state) {
-            PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
+            let engine = makeEngine(developerTokens)
+            crossfade.drive(engine)
+            return engine
         }
         pages.player = player
         pages.forgetArtwork = { await ArtworkPipeline.removeAll() }
@@ -62,7 +70,7 @@ public final class AppEnvironment {
         pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), editing: editing)
         let session = AccountSession()
         session.connect(tokens: userTokens, library: library)
-        settings = SettingsModel(source: pages, libraryEditing: editing, session: session)
+        settings = SettingsModel(source: pages, crossfade: crossfade, libraryEditing: editing, session: session)
         firstRun = .live(session: session, developerTokens: developerTokens, userTokens: userTokens, access: access, library: library)
         let libraryStore = library.store
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {

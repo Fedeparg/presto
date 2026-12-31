@@ -16,6 +16,10 @@ public struct PrestoSettingsScene: Scene {
                 .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
         }
         .windowResizability(.contentSize)
-        .defaultSize(width: SettingsView.width(textScale: 1), height: SettingsView.idealHeight)
+        // En vez de `defaultSize`, que no mira la pantalla.
+        .defaultWindowPlacement { content, context in
+            let display = context.defaultDisplay.visibleRect.height
+            return WindowPlacement(size: SettingsView.openingSize(ideal: content.sizeThatFits(.unspecified), displayHeight: UIAutomation.settingsDisplayHeight ?? display))
+        }
     }
 }

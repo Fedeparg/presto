@@ -6,7 +6,7 @@ import PrestoUI
 /// depende de ella. La cuenta y la biblioteca son de mentira.
 @MainActor
 enum SettingsSelfTest {
-    private static let keys = [SwitchSetting.animatedArtworkKey, SwitchSetting.libraryEditingKey, AccountSession.key, "miniPlayer.staysOnTop", "video.staysOnTop"]
+    private static let keys = [SwitchSetting.animatedArtworkKey, SwitchSetting.libraryEditingKey, AccountSession.key, "miniPlayer.staysOnTop", "video.staysOnTop", CrossfadeSetting.enabledKey, CrossfadeSetting.secondsKey]
     private static func check(_ name: String, _ passed: Bool) { SelfTest.check(name, passed) }
     private static var window: NSWindow? { PreviewSettings.window }
 
@@ -27,6 +27,7 @@ enum SettingsSelfTest {
         await textSize()
         await animatedArtwork(source: source)
         await editing(source: source)
+        await crossfade()
         await onTop()
         await signingOut()
         window?.close()
@@ -41,10 +42,14 @@ enum SettingsSelfTest {
         guard let account = SidebarElement.all(in: SelfTest.window as Any).first(where: { $0.role == "AXButton" && $0.name == PreviewData.account.name }) else {
             return check("la cuenta está en la barra lateral", false)
         }
+        // Como en una pantalla en la que no caben enteros.
+        UIAutomation.settingsDisplayHeight = 600
         // Sin doble: es `openSettings()` de verdad.
         account.press()
         await SelfTest.pause(1200)
+        UIAutomation.settingsDisplayHeight = nil
         check("pulsar la cuenta de la barra lateral abre Ajustes", window != nil)
+        check("en una pantalla con 600 puntos libres se abren con esa altura (\(Int(window?.frame.height ?? 0)))", window?.frame.height == 600)
         window?.close()
         await SelfTest.pause(500)
         check("la orden «\(PreviewSettings.menuItem?.title ?? "-")» está en el menú de la app con ⌘,", PreviewSettings.menuItem?.isEnabled == true)
@@ -52,12 +57,15 @@ enum SettingsSelfTest {
         await SelfTest.pause(1200)
         check("y también la abre", window != nil)
         window?.orderBack(nil)
+        // El resto, con la altura que tienen donde caben.
+        if let window { window.setFrame(CGRect(origin: window.frame.origin, size: CGSize(width: window.frame.width, height: 860)), display: true) }
+        await SelfTest.pause(300)
     }
 
     private static func structure() {
         let switches = switches()
         print("    " + switches.map(\.description).joined(separator: "\n    "))
-        check("hay cuatro interruptores, todos con nombre (\(switches.map(\.name)))", switches.count == 4 && switches.allSatisfy { !$0.name.isEmpty })
+        check("hay cinco interruptores, todos con nombre (\(switches.map(\.name)))", switches.count == 5 && switches.allSatisfy { !$0.name.isEmpty })
         let buttons = buttons()
         check("y cuatro botones, todos con nombre (\(buttons.map(\.name)))", buttons.count == 4 && buttons.allSatisfy { !$0.name.isEmpty })
         SelfTest.shot("ajustes", of: window)
@@ -142,6 +150,25 @@ enum SettingsSelfTest {
         check("encenderla lo devuelve todo", source.canEditLibrary && rowMenu() == before && rowActions() == actions && sidebarMenu() == sidebar)
         UIAutomation.goBack()
         await SelfTest.pause(500)
+    }
+
+    /// Aquí no hay motor: se prueba la pantalla y lo que se guarda.
+    private static func crossfade() async {
+        let setting = PreviewSettings.shared.crossfade, names = ["Crossfade Songs", "Fundido entre canciones"]
+        func slider() -> AccessibleElement? { window.flatMap { AccessibleElement.find(in: $0) { $0.role == "AXSlider" }.first } }
+        check("el fundido nace apagado, con el deslizador a la vista (\(slider()?.label ?? "-"))", !setting.isOn && slider()?.label.isEmpty == false)
+        await flip(names)
+        check("encenderlo se guarda y pide \(setting.seconds) s", saved(CrossfadeSetting.enabledKey) == true && setting.requested == 6)
+        // Lo que dice VoiceOver: «6 segundos», no la cifra suelta.
+        func spoken() -> String { slider().flatMap { $0.object.value(forKey: "accessibilityValueDescription") as? String } ?? "" }
+        let before = spoken()
+        slider()?.object.perform(#selector(NSAccessibilityProtocol.accessibilityPerformIncrement))
+        await SelfTest.pause(400)
+        check("subir el deslizador suma un segundo, y lo dice («\(before)» → «\(spoken())»)", setting.requested == 7 && before.hasPrefix("6") && spoken().hasPrefix("7") && spoken().count > 2)
+        SelfTest.shot("ajustes-fundido", of: window)
+        await flip(names)
+        check("apagarlo se guarda y no pide nada", saved(CrossfadeSetting.enabledKey) == false && setting.requested == nil)
+        setting.seconds = CrossfadeSetting.standardSeconds
     }
 
     private static func onTop() async {

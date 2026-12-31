@@ -223,3 +223,9 @@
 "menu.new" = "New";
 "menu.playlistFromSelection" = "Playlist from Selection…";
 "dock.nowPlaying" = "Now Playing";
+
+/* Settings: crossfade */
+"settings.playback" = "Playback";
+"settings.playback.crossfade" = "Crossfade Songs";
+"settings.playback.crossfade.duration" = "Duration";
+"settings.playback.crossfade.footer" = "Experimental: relies on an undocumented feature of Apple’s player and may stop working after a macOS update. Changes apply the next time you choose or skip a song in Presto.";

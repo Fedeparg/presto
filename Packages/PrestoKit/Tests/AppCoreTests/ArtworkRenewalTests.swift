@@ -88,7 +88,7 @@ private func address(_ signature: String) -> String {
         let directory = FileManager.default.temporaryDirectory.appending(path: "AppCoreTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         var configured: ArtworkPipeline.Configuration?
-        let app = AppEnvironment(environment: ["PRESTO_DATA_DIR": directory.path, "PRESTO_ALLOW_LIBRARY_WRITES": "0"]) { configured = $0 }
+        let app = AppEnvironment(environment: ["PRESTO_DATA_DIR": directory.path, "PRESTO_ALLOW_LIBRARY_WRITES": "0"], configureArtwork: { configured = $0 })
         try await app.store.library.write { transaction in
             try transaction.save([
                 LibraryPlaylistRecord(id: LibraryEditor.localPrefix + "1", name: "Lista", artwork: LibraryArtwork(urlTemplate: address("nueva"))),

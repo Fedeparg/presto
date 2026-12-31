@@ -14,6 +14,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 8. Integración de las nueve ramas y el icono | `trabajo/fase-8-integracion` | [fase-8-integracion.md](fase-8-integracion.md) |
 | 8. Auditoría: componentes de Apple, menús, texto y animaciones | `trabajo/fase-8-auditoria` | [fase-8-auditoria.md](fase-8-auditoria.md) |
 | 8. Interfaz: reproductor y cola | `trabajo/fase-8-reproductor` | [fase-8-reproductor.md](fase-8-reproductor.md) |
+| 8. Fundido entre canciones | `trabajo/fase-8-fundido` | [fase-8-fundido.md](fase-8-fundido.md) |
 | 8. Canciones, álbum y artista | `trabajo/fase-8-paginas` | [fase-8-paginas.md](fase-8-paginas.md) |
 | 8. Barra lateral | `trabajo/fase-8-barra-lateral` | [fase-8-barra-lateral.md](fase-8-barra-lateral.md) |
 | 8. Carátulas animadas | `trabajo/fase-8-caratulas` | [fase-8-caratulas-animadas.md](fase-8-caratulas-animadas.md) |
