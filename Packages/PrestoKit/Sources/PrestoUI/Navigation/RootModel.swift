@@ -131,6 +131,7 @@ final class RootModel {
     /// ⌘F: la página Buscar con el cursor en el campo, se esté donde se esté.
     func showSearch() {
         if navigation.current.route != .search { select(section: .search) }
+        closeFullScreenLyrics()
         search.requestFocus()
     }
 
@@ -204,7 +205,7 @@ final class RootModel {
     /// La cola y la letra se quedan sin nada que enseñar cuando se olvida la cuenta. Si la música sigue, no.
     private func closeEmptyPanels() {
         guard !hasContent else { return }
-        if isLyricsFullScreen { toggleLyricsFullScreen() }
+        closeFullScreenLyrics()
         closePanel()
     }
 
@@ -234,6 +235,10 @@ final class RootModel {
         }
         isLyricsFullScreen.toggle()
         updateLyricsPresentation()
+    }
+
+    private func closeFullScreenLyrics() {
+        if isLyricsFullScreen { toggleLyricsFullScreen() }
     }
 
     /// La letra ya está en pantalla. Mientras solo se vea el indicador de carga no cuenta.
@@ -322,7 +327,10 @@ final class RootModel {
         }
     }
 
+    /// Todo lo que lleva a una página pasa por aquí. La letra a pantalla completa se cierra, también si ya se
+    /// estaba en ella: la taparía, y parecería que la orden no hace nada.
     private func move(_ change: () -> Bool) {
+        closeFullScreenLyrics()
         guard change() else { return }
         selectedFolder = nil
         activateCurrentPage()

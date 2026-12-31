@@ -883,6 +883,29 @@ struct RootPlayerTests {
         #expect(root.escapeTarget == .queue)
     }
 
+    /// La taparía, y parecería que la orden no hace nada: «Ir al álbum» está en el «…» de la propia letra.
+    @Test func goingToAPageClosesTheFullScreenLyrics() {
+        let root = window(), album = Route.album(id: "9", library: false)
+        let song = LibraryTarget.track(TrackRow(id: "t", title: "", artist: ""), route: .home)
+        let orders: [(name: String, route: Route, go: () -> Void)] = [
+            ("álbum", album, { root.perform(.goToAlbum(album), on: song) }),
+            ("el mismo álbum", album, { root.open(album) }),
+            ("atrás", .home, { root.goBack() }),
+            ("adelante", album, { root.goForward() }),
+            ("sección", .pins, { root.select(section: .pins) }),
+            ("Buscar", .search, { root.showSearch() }),
+            ("Buscar, ya en ella", .search, { root.showSearch() }),
+        ]
+        root.toggleLyrics()
+        for order in orders {
+            root.toggleLyricsFullScreen()
+            #expect(root.isLyricsFullScreen)
+            order.go()
+            #expect(!root.isLyricsFullScreen && root.navigation.current.route == order.route, "\(order.name)")
+        }
+        #expect(root.isLyricsVisible, "el panel sigue como estaba")
+    }
+
     /// En la pantalla completa de macOS, Escape es la tecla de salir: solo se queda para cerrar algo.
     @Test func escapeLeavesTheSystemFullScreen() {
         let root = window()
