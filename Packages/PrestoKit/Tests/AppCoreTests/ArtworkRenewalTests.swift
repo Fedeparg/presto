@@ -45,6 +45,18 @@ private func address(_ signature: String) -> String {
         #expect(music.requestCount == 0)
     }
 
+    @Test("Si dos playlists comparten la imagen, se renueva la que tiene esa dirección", arguments: ["1", "2"])
+    func prefersTheOwnerOfTheExactAddress(owner: String) async throws {
+        let store = LocalStore.inMemory()
+        try await store.library.write { transaction in
+            try transaction.save(["1", "2"].map {
+                LibraryPlaylistRecord(id: "p.\($0)", name: "Lista \($0)", artwork: LibraryArtwork(urlTemplate: address("firma-\($0)")))
+            })
+        }
+        let found = try await LibraryService.playlist(showing: URL(string: address("firma-\(owner)"))!, in: store.library)
+        #expect(found == "p.\(owner)")
+    }
+
     /// Con el hilo principal parado a propósito: si la búsqueda lo necesitara, no acabaría.
     @Test("Buscar de qué playlist es una carátula no pasa por el hilo principal")
     func looksUpTheOwnerOffTheMainThread() async throws {

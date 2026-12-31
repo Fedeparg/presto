@@ -15,8 +15,13 @@ extension LibraryService {
     /// la vez: fuera del hilo principal.
     @concurrent nonisolated static func playlist(showing url: URL, in store: LibraryStore) async throws -> String? {
         let resource = ArtworkPipeline.resourceID(of: url)
-        return try store.recentlyAddedPlaylists(limit: .max).first { playlist in
-            playlist.artwork.flatMap { URL(string: $0.urlTemplate) }.map(ArtworkPipeline.resourceID) == resource
-        }?.id
+        let showing = try store.recentlyAddedPlaylists(limit: .max).compactMap { playlist -> (id: String, address: URL)? in
+            guard let address = playlist.artwork.flatMap({ URL(string: $0.urlTemplate) }),
+                  ArtworkPipeline.resourceID(of: address) == resource
+            else { return nil }
+            return (playlist.id, address)
+        }
+        // Si varias comparten la imagen, la de esa firma: a las otras les pueden haber puesto otra.
+        return (showing.first { $0.address == url } ?? showing.first)?.id
     }
 }
