@@ -76,7 +76,7 @@ struct SidebarOrganizingTests {
     @Test func loQuePasaAlSoltarEnCadaSitio() {
         let root = root()
         func action(_ content: DragContent, _ spot: DropSpot) -> DropAction? { root.dropAction(content, on: spot) }
-        let song = DragContent.tracks([tracks[0]], places: [0], route: .librarySongs), several = DragContent.tracks(Array(tracks[0...2]), places: [0, 1, 2], route: .librarySongs)
+        let song = DragContent.tracks([tracks[0]], route: .librarySongs), several = DragContent.tracks(Array(tracks[0...2]), route: .librarySongs)
         // Canciones y álbumes, a una playlist propia.
         for content in [song, several, .card(album), .pin(pin("uno"))] {
             #expect(action(content, .playlist(id: "p.mía")) == .addToPlaylist(id: "p.mía"))
@@ -108,9 +108,10 @@ struct SidebarOrganizingTests {
     }
 
     @Test func entreLasCancionesDeSuPlaylist() {
-        let root = root()
+        source.page = .detail(DetailHeader(title: "Mía"), tracks: tracks, more: [])
+        let root = root(own)
         func action(_ places: IndexSet, _ row: Int, below: Bool, from route: Route = own) -> DropAction? {
-            root.dropAction(.tracks(places.map { tracks[$0] }, places: places, route: route), on: .track(row, isBelow: below, route: own))
+            root.dropAction(.tracks(places.map { tracks[$0] }, route: route), on: .track(row, isBelow: below, route: own))
         }
         #expect(action([0], 2, below: true) == .moveTracks([0], to: 3, route: own) && action([0], 2, below: false) == .moveTracks([0], to: 2, route: own))
         #expect(action([1, 2], 0, below: false) == .moveTracks([1, 2], to: 0, route: own))
@@ -121,14 +122,30 @@ struct SidebarOrganizingTests {
         #expect(action([0], 2, below: true) == nil)
     }
 
+    /// Mientras se arrastra, una sincronización quita la primera de la lista: los puestos ya no son los de antes.
+    @Test func siLaListaCambiaDuranteElArrastreSeMuevenLasMismas() {
+        source.page = .detail(DetailHeader(title: "Mía"), tracks: tracks, more: [])
+        let root = root(own), page = root.page(for: root.navigation.current)
+        let token = root.drags.begin(root.dragged(tracks[2], at: 2, in: page))
+        page.apply(PageState(content: .detail(DetailHeader(title: "Mía"), tracks: Array(tracks[1...]), more: [])))
+        #expect(page.state.content?.tracks.count == 5)
+        root.drop([token], on: .track(4, isBelow: true, route: own))
+        #expect(source.log == ["mover [1] a 5"], "la 2 está ahora en el puesto 1")
+        // La que se arrastra ya no está.
+        let gone = root.drags.begin(root.dragged(tracks[2], at: 1, in: page))
+        page.apply(PageState(content: .detail(DetailHeader(title: "Mía"), tracks: Array(tracks[3...]), more: [])))
+        root.drop([gone], on: .track(0, isBelow: false, route: own))
+        #expect(source.log.count == 1)
+    }
+
     @Test func seArrastranTodasLasElegidas() {
         source.page = .tracks(title: "Mía", tracks)
         let root = root(own), page = root.page(for: root.navigation.current)
         page.say = { _ in }
         page.click(3)
         page.click(1, .toggle)
-        #expect(root.dragged(tracks[1], at: 1, in: page) == .tracks([tracks[1], tracks[3]], places: [1, 3], route: own))
-        #expect(root.dragged(tracks[0], at: 0, in: page) == .tracks([tracks[0]], places: [0], route: own), "la que no está elegida va sola")
+        #expect(root.dragged(tracks[1], at: 1, in: page) == .tracks([tracks[1], tracks[3]], route: own))
+        #expect(root.dragged(tracks[0], at: 0, in: page) == .tracks([tracks[0]], route: own), "la que no está elegida va sola")
     }
 
     /// SwiftUI reutiliza el testigo si se arrastra dos veces lo mismo, aunque lo elegido ya sea otra cosa.
@@ -189,7 +206,7 @@ struct SidebarOrganizingTests {
             return operation
         }
         #expect(try await drag(.card(album), to: "mía") == .copy)
-        #expect(try await drag(.tracks(Array(tracks[0...1]), places: [0, 1], route: .librarySongs), to: "mía") == .copy)
+        #expect(try await drag(.tracks(Array(tracks[0...1]), route: .librarySongs), to: "mía") == .copy)
         #expect(try await drag(.playlist(playlist("mía")), to: "Vacía") == .move)
         #expect(try await drag(.playlist(folder("Vacía")), to: "Viajes") == .move)
         #expect(try await drag(.playlist(playlist("playa")), to: L10n.allPlaylists.text) == .move)

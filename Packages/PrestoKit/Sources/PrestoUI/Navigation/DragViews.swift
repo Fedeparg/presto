@@ -47,8 +47,8 @@ private struct DragPreview: View {
 
     private var parts: (title: String, artwork: ArtworkSpec?, symbol: String) {
         switch content() {
-        case .tracks(let tracks, _, _) where tracks.count > 1: (L10n.draggedSongs.text(tracks.count.formatted(.number.locale(L10n.locale))), nil, "music.note.list")
-        case .tracks(let tracks, _, _): (tracks.first?.title ?? "", tracks.first?.artwork, "music.note")
+        case .tracks(let tracks, _) where tracks.count > 1: (L10n.draggedSongs.text(tracks.count.formatted(.number.locale(L10n.locale))), nil, "music.note.list")
+        case .tracks(let tracks, _): (tracks.first?.title ?? "", tracks.first?.artwork, "music.note")
         case .card(let card): (card.title, card.artwork, card.shape.placeholder)
         case .pin(let pin): (pin.title, pin.artwork, pin.shape.placeholder)
         case .playlist(let playlist): (playlist.name, playlist.artwork, playlist.isFolder ? "folder" : "music.note.list")

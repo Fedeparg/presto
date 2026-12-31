@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Lo que se arrastra dentro de Presto.
 enum DragContent: Hashable {
-    /// Canciones de una lista, en su orden, y sus puestos en ella.
-    case tracks([TrackRow], places: IndexSet, route: Route)
+    /// Canciones de una lista, en su orden. Sus puestos se miran al soltarlas: la lista puede cambiar mientras tanto.
+    case tracks([TrackRow], route: Route)
     case card(MediaCard)
     case pin(SidebarPin)
     /// Una playlist o una carpeta de la barra lateral.
@@ -13,7 +13,7 @@ enum DragContent: Hashable {
     /// Sobre qué se daría una orden, si es una sola cosa. Una carpeta no tiene.
     var target: LibraryTarget? {
         switch self {
-        case .tracks(let tracks, _, let route): tracks.count == 1 ? .track(tracks[0], route: route) : nil
+        case .tracks(let tracks, let route): tracks.count == 1 ? .track(tracks[0], route: route) : nil
         case .card(let card): .card(card)
         case .pin(let pin): pin.target
         case .playlist(let playlist): playlist.target
@@ -108,8 +108,7 @@ enum DropAction: Hashable {
 extension RootModel {
     /// Lo que se arrastra desde una fila: todas las elegidas si es una de ellas, como en su menú.
     func dragged(_ track: TrackRow, at row: Int, in page: PageModel) -> DragContent {
-        if let tracks = selectedTracks(around: row, in: page) { return .tracks(tracks, places: page.selection.rows, route: page.route) }
-        return .tracks([track], places: [row], route: page.route)
+        .tracks(selectedTracks(around: row, in: page) ?? [track], route: page.route)
     }
 
     /// Qué pasaría al soltarlo ahí. `nil`: nada.
@@ -131,7 +130,8 @@ extension RootModel {
             return canPin(content) ? .pin : nil
         case .track(let row, let isBelow, let route):
             if case .pin = content { return .unpin }
-            guard case .tracks(_, let places, route) = content, let first = places.first, let last = places.last, source.canReorderTracks(in: route) else { return nil }
+            guard case .tracks(let tracks, route) = content, source.canReorderTracks(in: route), let places = places(of: tracks, in: route),
+                  let first = places.first, let last = places.last else { return nil }
             let destination = isBelow ? row + 1 : row
             // Donde ya están.
             if last - first + 1 == places.count, (first...last + 1).contains(destination) { return nil }
@@ -163,14 +163,14 @@ extension RootModel {
     private func edit(_ command: LibraryCommand, on content: DragContent) {
         if let target = content.target {
             source.editLibrary(command, on: target)
-        } else if case .tracks(let tracks, _, let route) = content {
+        } else if case .tracks(let tracks, let route) = content {
             source.editLibrary(command, on: tracks, in: route)
         }
     }
 
     /// Lo mismo que ofrece el menú: con varias canciones, basta con que se pueda meter alguna.
     private func canAdd(_ content: DragContent, toPlaylist id: String) -> Bool {
-        let targets: [LibraryTarget] = if case .tracks(let tracks, _, let route) = content {
+        let targets: [LibraryTarget] = if case .tracks(let tracks, let route) = content {
             tracks.prefix(SelectionMenuState.inspected).map { .track($0, route: route) }
         } else {
             content.target.map { [$0] } ?? []

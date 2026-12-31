@@ -133,8 +133,8 @@ extension RootModel {
         return LibraryMoves(of: places, in: shownList?.tracks.count ?? 0)
     }
 
-    /// Los puestos de estas canciones en la lista que se ve. `nil` si no es la suya.
-    private func places(of tracks: [TrackRow], in route: Route) -> IndexSet? {
+    /// Los puestos de estas canciones en la lista que se ve. `nil` si no es la suya, o si falta alguna.
+    func places(of tracks: [TrackRow], in route: Route) -> IndexSet? {
         guard let list = shownList, list.page.route == route else { return nil }
         let wanted = Set(tracks.map(TrackPlace.init))
         let places = IndexSet(list.tracks.indices.filter { wanted.contains(TrackPlace(list.tracks[$0])) })
