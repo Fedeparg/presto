@@ -12,6 +12,8 @@ private final class Source: PageSource, SearchSource {
     /// Lo que admite cada canción. Por defecto, está en la biblioteca.
     var state: (TrackRow) -> LibraryMenuState? = { _ in LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p.1", name: "Una")]) }
     private(set) var asked: [String] = []
+    /// Canciones por cuyos enlaces se ha preguntado: solo lo hace la fila que los lleva.
+    var linked: [String] = []
     private(set) var log: [String] = []
 
     init(_ songs: [TrackRow]) { self.songs = songs }
@@ -31,6 +33,12 @@ private final class Source: PageSource, SearchSource {
         guard let track = target.track else { return nil }
         asked.append(track.id)
         return state(track)
+    }
+
+    func links(of target: LibraryTarget) -> MusicLinks {
+        guard let track = target.track else { return MusicLinks() }
+        linked.append(track.id)
+        return MusicLinks(album: track.albumRoute, artists: track.artists)
     }
 
     func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent {
@@ -225,18 +233,36 @@ struct SelectionMountedTests {
         return (mounted, page)
     }
 
-    /// Elegirlas todas en una lista de miles solo repinta las que se ven, y no hace un botón «…» por fila.
+    /// Elegirlas todas en una lista de miles solo repinta las que se ven, y no hace en cada una los botones
+    /// de la fila señalada (la estrella, los enlaces y «…»): eran la mitad de lo que tardaba.
     @Test func seleccionarTodoSoloRepintaLasQueSeVen() async {
-        let (mounted, page) = await mount(Source((0..<5000).map { song($0) }))
+        let source = Source((0..<5000).map { TrackRow(id: "\($0)", title: "Canción \($0)", artist: "Ana", album: "Disco", artists: [ArtistLink(name: "Ana", route: .artist(id: "9", library: false))]) })
+        let (mounted, page) = await mount(source)
         defer { mounted.close() }
         BodyCount.reset()
+        source.linked = []
         page.selectAll(count: 5000)
         #expect(await mounted.until { (BodyCount.counts["TrackRowView"] ?? 0) > 0 })
         await mounted.settle(3)
         let rows = BodyCount.counts["TrackRowView"] ?? 0
         #expect(rows > 5 && rows < 60, "\(rows)")
         #expect(BodyCount.counts["TracksPage"] == nil, "ni la página")
-        #expect((BodyCount.counts["TrackMoreButton"] ?? 0) <= 1, "\(BodyCount.counts)")
+        #expect((BodyCount.counts["TrackMoreButton"] ?? 0) <= 1 && (BodyCount.counts["FavoriteStar"] ?? 0) <= 1, "\(BodyCount.counts)")
+        #expect(Set(source.linked).count <= 1, "\(source.linked)")
+    }
+
+    /// Un clic rehace la fila que se elige y la que se suelta, no todas las que se ven.
+    @Test func unClicSoloRehaceLasFilasQueCambian() async {
+        let source = Source((0..<5000).map { song($0) }), (mounted, page) = await mount(source)
+        defer { mounted.close() }
+        page.click(1)
+        await mounted.settle(3)
+        BodyCount.reset()
+        page.click(4)
+        #expect(await mounted.until { (BodyCount.counts["TrackRowView"] ?? 0) > 1 })
+        await mounted.settle(3)
+        #expect(BodyCount.counts["TrackRowView"] == 2, "\(BodyCount.counts)")
+        #expect(BodyCount.counts["TrackFavoriteStar"] == 2, "la señalada, y solo ella, ofrece marcarla")
     }
 
     /// El clic derecho de verdad: el de una fila elegida es el de varias, y el de otra, el de siempre.

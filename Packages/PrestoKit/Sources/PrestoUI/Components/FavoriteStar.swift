@@ -11,6 +11,7 @@ struct FavoriteStar: View {
     @State private var marked = 0
 
     var body: some View {
+        let _ = BodyCount.add("FavoriteStar")
         if canEdit {
             // Un conmutador, para que se anuncie como tal, con su valor.
             Toggle(isOn: Binding { isFavorite } set: { isOn in
@@ -43,7 +44,7 @@ private struct StarToggleStyle: ToggleStyle {
 }
 
 /// La estrella de una fila, a la izquierda, como en Música: siempre a la vista en las favoritas; en
-/// las demás, con el ratón encima o seleccionada, para poder marcarla.
+/// las demás, con el ratón encima o recién elegida, para poder marcarla.
 ///
 /// Es una vista aparte para que un cambio de favorita no repinte la fila.
 struct TrackFavoriteStar: View {
@@ -51,7 +52,9 @@ struct TrackFavoriteStar: View {
     let index: Int
     let route: Route
     let isSelected: Bool
-    let isHovering: Bool
+    /// La fila es la señalada: tiene el ratón encima o es la última elegida. Con miles elegidas a la vez,
+    /// un botón en cada una costaba más que todo lo demás de la fila.
+    let isActive: Bool
 
     @Environment(RootModel.self) private var root
     @Environment(\.textScale) private var textScale
@@ -62,7 +65,7 @@ struct TrackFavoriteStar: View {
         let isFavorite = source.favorites?.isFavorite(track: track.id) == true
         // Los vídeos no se marcan.
         let canEdit = source.canEditLibrary && !track.isVideo
-        let isShown = isFavorite || (canEdit && (isHovering || isSelected))
+        let isShown = isFavorite || (canEdit && isActive)
         ZStack {
             if isShown {
                 FavoriteStar(isFavorite: isFavorite, canEdit: canEdit) {

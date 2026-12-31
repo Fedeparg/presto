@@ -61,6 +61,9 @@ struct TrackRowStyle: Hashable {
 }
 
 /// Fila de una canción. Clic selecciona (con ⌘ añade o quita, con ⇧ extiende), doble clic reproduce.
+///
+/// Lo único que hace es mirar qué le toca a ella de lo elegido: así un clic no rehace todas las filas que
+/// se ven, solo las que cambian.
 struct TrackRowView: View {
     let track: TrackRow
     let index: Int
@@ -68,21 +71,53 @@ struct TrackRowView: View {
     let page: PageModel
     let isLast: Bool
 
+    var body: some View {
+        // Se lee del modelo para que un cambio de selección solo llegue a las filas visibles.
+        TrackRowContent(track: track, index: index, style: style, page: page, isLast: isLast, selection: RowSelection(page.selection, row: index))
+    }
+}
+
+/// Lo que le toca a una fila de lo que hay elegido en su lista.
+struct RowSelection: Equatable {
+    /// Está elegida.
+    let isSelected: Bool
+    /// Es la última que se ha tocado.
+    let isFocused: Bool
+    /// También lo está la de encima, o la de debajo. Solo cuenta si lo está ella.
+    let joinsAbove: Bool
+    let joinsBelow: Bool
+
+    init(_ selection: TrackSelection, row: Int) {
+        isSelected = selection.contains(row)
+        isFocused = selection.focused == row
+        joinsAbove = isSelected && selection.contains(row - 1)
+        joinsBelow = isSelected && selection.contains(row + 1)
+    }
+}
+
+private struct TrackRowContent: View {
+    let track: TrackRow
+    let index: Int
+    let style: TrackRowStyle
+    let page: PageModel
+    let isLast: Bool
+    let selection: RowSelection
+
     @Environment(RootModel.self) private var root
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var isHovering = false
 
     var body: some View {
         let _ = BodyCount.add("TrackRowView")
-        // Se lee del modelo para que un cambio de selección solo repinte las filas visibles.
-        let selection = page.selection
-        let isSelected = selection.contains(index)
+        let isSelected = selection.isSelected
+        // La fila señalada: el ratón está encima o es la última que se ha tocado. Solo ella lleva los
+        // botones (la estrella, los enlaces y «…»): con todas elegidas, hacerlos en cada una costaba más
+        // que pintarlas.
+        let isActive = selection.isFocused || isHovering || UIAutomation.simulatesHover
         HStack(spacing: 12) {
             if style.leading != .nothing {
                 TrackLeadingCell(track: track, index: index, leading: style.leading, width: style.leadingWidth, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
             }
-            // Los nombres solo son enlaces en la fila señalada: las demás no pagan por ello.
-            let isActive = isSelected || isHovering || UIAutomation.simulatesHover
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(verbatim: track.title)
@@ -113,7 +148,7 @@ struct TrackRowView: View {
         .padding(.horizontal, TrackColumns.inset)
         .frame(height: style.height)
         .background {
-            if isSelected { SelectionBackground(joinsAbove: selection.contains(index - 1), joinsBelow: selection.contains(index + 1)) }
+            if isSelected { SelectionBackground(joinsAbove: selection.joinsAbove, joinsBelow: selection.joinsBelow) }
         }
         .overlay(alignment: .bottom) {
             if !isSelected && !isLast {
@@ -123,7 +158,7 @@ struct TrackRowView: View {
             }
         }
         .overlay(alignment: .leading) {
-            TrackFavoriteStar(track: track, index: index, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
+            TrackFavoriteStar(track: track, index: index, route: page.route, isSelected: isSelected, isActive: isActive)
                 .padding(.leading, 3)
         }
         .contentShape(Rectangle())
@@ -131,11 +166,9 @@ struct TrackRowView: View {
         .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
         .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected) { page.click(index, .toggle) })
         // Encima de la fila y no dentro: pulsarlo no la selecciona ni cuenta para el doble clic, y
-        // Control por voz y el teclado lo encuentran aunque la fila sea un solo elemento. Con varias
-        // elegidas sale solo en la última tocada: es un menú, y hacer uno por fila duplicaba lo que
-        // tarda en verse «Seleccionar todo».
+        // Control por voz y el teclado lo encuentran aunque la fila sea un solo elemento.
         .overlay(alignment: .trailing) {
-            if selection.focused == index || isHovering || UIAutomation.simulatesHover {
+            if isActive {
                 TrackMoreButton(track: track, index: index, page: page)
                     .foregroundStyle(secondary(isSelected))
                     .padding(.trailing, TrackColumns.inset + (style.showsTime ? style.timeWidth + 12 : 0))
@@ -393,7 +426,7 @@ struct TrackKeyboard: ViewModifier {
             .focusable()
             .focused($isFocused)
             // Con alguna fila seleccionada, el foco se ve en ella; sin ninguna, en el marco del sistema.
-            .focusEffectDisabled(!page.selection.isEmpty)
+            .focusEffectDisabled(page.hasSelection)
             .onKeyPress(keys: [.downArrow, .upArrow, .leftArrow, .rightArrow]) { move($0) }
             .onKeyPress(.return) {
                 // Con varias elegidas, la primera que se pueda reproducir; la cola sigue siendo la lista.
@@ -408,9 +441,7 @@ struct TrackKeyboard: ViewModifier {
                 page.selectAll(count: tracks.count)
                 return .handled
             }
-            .onChange(of: page.selectedTrack) { _, new in
-                ListFocus.follow(selection: new, isFocused: isFocused) { isFocused = true }
-            }
+            .background(SelectionFocus(page: page, isFocused: $isFocused))
     }
 
     private var tracks: [TrackRow] { page.state.content?.tracks ?? [] }

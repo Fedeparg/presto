@@ -244,7 +244,7 @@ private struct TopSongCell: View {
             }
         }
         .overlay(alignment: .leading) {
-            TrackFavoriteStar(track: track, index: index, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
+            TrackFavoriteStar(track: track, index: index, route: page.route, isSelected: isSelected, isActive: selection.focused == index || isHovering || UIAutomation.simulatesHover)
                 .padding(.leading, 2)
         }
         .contentShape(Rectangle())

@@ -51,7 +51,7 @@ struct ContextMenuTests {
             let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
             let row = await mount(Text(verbatim: "Faro").modifier(TrackAccessibility(track: track, route: route, isSelected: true)))
             let found = await mount(Text(verbatim: "Faro").modifier(MenuAccessibility(target: .track(track, route: route), root: root)))
-            let star = await mount(TrackFavoriteStar(track: track, index: 0, route: route, isSelected: true, isHovering: true))
+            let star = await mount(TrackFavoriteStar(track: track, index: 0, route: route, isSelected: true, isActive: true))
             defer { for mounted in [row, found, star] { mounted.close() } }
             for mounted in [row, found] {
                 let names = Set(mounted.elements.flatMap { $0.actions.map(\.name) })

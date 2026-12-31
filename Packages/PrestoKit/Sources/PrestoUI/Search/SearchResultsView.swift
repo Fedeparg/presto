@@ -51,9 +51,7 @@ struct SearchResultsView: View {
         }
         // Al elegir una canción, el teclado pasa a la lista: el espacio deja de escribirse en el
         // campo y vuelve a pausar.
-        .onChange(of: page.selectedTrack) { _, new in
-            ListFocus.follow(selection: new, isFocused: isListFocused) { isListFocused = true }
-        }
+        .background(SelectionFocus(page: page, isFocused: $isListFocused))
     }
 
     private func move(_ step: Int, extending: Bool, _ reader: ScrollViewProxy) -> KeyPress.Result {

@@ -14,7 +14,11 @@ final class PageModel {
     /// El usuario ha pedido actualizarla y aún no hay respuesta.
     private(set) var isReloading = false
     /// Las filas elegidas de la lista de canciones. Se cambia con los gestos de más abajo.
-    private(set) var selection = TrackSelection()
+    private(set) var selection = TrackSelection() {
+        didSet { if hasSelection == selection.isEmpty { hasSelection.toggle() } }
+    }
+    /// Hay alguna elegida. Aparte para que la página lo mire sin rehacerse en cada clic.
+    private(set) var hasSelection = false
     /// Cómo se le dice a VoiceOver cuántas hay elegidas. Las pruebas que no lo miran lo callan.
     @ObservationIgnored var say: (String) -> Void = { Announcer.post($0) }
 
