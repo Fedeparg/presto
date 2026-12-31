@@ -236,6 +236,7 @@ Los mensajes de seis de estos commits acaban en «MEDIDA:P1» a «MEDIDA:P6». E
 | Pieza | Por qué se queda | Cifra o prueba |
 | --- | --- | --- |
 | `WindowVisibilityReader` | `scenePhase` no avisa cuando otra ventana tapa la de Presto | Tapada, `scenePhase` sigue en `.active` [prueba]. Con el aviso, 2,0 → 0,2 ms/s (fase 2) |
+| `AppPresence` (fase 9, en `AppCore/Player/`) | Lo mismo, para todas las ventanas y desde fuera de una vista; y SwiftUI no avisa al despertar el Mac | La misma prueba que la fila anterior. No dibuja nada |
 | `PrestoAppDelegate` | Guardar al salir, seguir abierta sin ventanas y reabrir con la pantalla bloqueada | No es una cuestión de rendimiento |
 | `NSApp.currentEvent` en `TextSizeAlternateKey` | Saber si ⌘= se ha pulsado con Mayúsculas: en el teclado español ⇧⌘0 es «Tamaño real» y también escribe «=» (apartado 11) | No es una cuestión de rendimiento |
 | `WindowSnapshot` | Capturar una ventana con el cristal del sistema | Herramienta de pruebas |
