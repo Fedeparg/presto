@@ -25,9 +25,17 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     private var retryAt: Date?
     private let now: () -> Date
     private let subscribers = Broadcast<Recipe.Output>()
+    /// Lo último que se ha enseñado.
+    private var shown: Recipe.Output?
+    /// Se ha pedido otra vez mientras contestaba: puede ser la respuesta de antes.
+    private var mustRepeat = false
 
     /// Avisa de cada valor nuevo que llega de la red.
     var onChange: (() -> Void)?
+    /// Avisa de cada respuesta de Apple, aunque diga lo mismo, con el momento en que se pidió.
+    var onResponse: ((Date) -> Void)?
+    /// Cómo se enseña lo que ha dicho Apple. Si cambia, `presentAgain()`.
+    var present: (Recipe.Output) -> Recipe.Output = { $0 }
 
     init(name: String, recipe: Recipe, empty: Recipe.Output, access: APIAccess, cache: ResponseCache, now: @escaping () -> Date = { Date() }) {
         self.name = name
@@ -47,20 +55,40 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
                 savedAt = now().addingTimeInterval(-hit.age)
                 // Puede ser lo que está trayendo la descarga en marcha, que se guarda antes de entregarse: al
                 // llegar ya no sería nuevo, y quien escucha se quedaría sin enterarse.
-                subscribers.send(hit.output)
+                send(present(hit.output))
             }
         }
-        return value
+        return value.map(present)
+    }
+
+    private func send(_ output: Recipe.Output) {
+        shown = output
+        subscribers.send(output)
+    }
+
+    /// Lo que se enseña ya no es lo mismo, aunque Apple no haya dicho nada nuevo.
+    func presentAgain() {
+        guard let output = current(), output != shown else { return }
+        send(output)
     }
 
     /// Primero lo guardado, si hay; después, cada cambio.
-    func subscribe() -> AsyncStream<Recipe.Output> { subscribers.stream(startingWith: current()) }
+    func subscribe() -> AsyncStream<Recipe.Output> {
+        shown = current()
+        return subscribers.stream(startingWith: shown)
+    }
 
     /// Lo pide a Apple si lo que hay ha caducado. Si falla, se sigue viendo lo guardado y no se insiste
     /// en cada vuelta: se espera cada vez más.
     func refresh(force: Bool = false) {
         _ = current()
-        guard download == nil, force || (isStale && retryAt.map { now() >= $0 } != false) else { return }
+        guard download == nil else {
+            if force { mustRepeat = true }
+            return
+        }
+        guard force || (isStale && retryAt.map { now() >= $0 } != false) else { return }
+        mustRepeat = false
+        let requestedAt = now()
         download = Task { [weak self, name, recipe, access, cache] in
             let interval = Metrics.begin("sidebar.detail", name)
             var output: Recipe.Output?
@@ -78,7 +106,8 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
             // Cancelada: ya es de otra cuenta.
             guard let self, !Task.isCancelled else { return }
             download = nil
-            if let output { receive(output) } else { failed(failure, wasAsked: wasAsked) }
+            if let output { receive(output, requestedAt: requestedAt) } else { failed(failure, wasAsked: wasAsked) }
+            if mustRepeat { refresh(force: true) }
         }
     }
 
@@ -91,7 +120,8 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
         savedAt = nil
         (failures, retryAt) = (0, nil)
         isCacheRead = false
-        subscribers.send(empty)
+        mustRepeat = false
+        send(empty)
     }
 
     private var isStale: Bool {
@@ -112,7 +142,7 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
             failures += 1
             retryAt = now().addingTimeInterval(wait(afterFailures: failures))
         }
-        if value == nil { subscribers.send(empty) }
+        if value == nil { send(empty) }
     }
 
     /// `false` sin conexión, o si el sistema no ha dado un token porque no hay sesión.
@@ -125,13 +155,14 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
         }
     }
 
-    private func receive(_ output: Recipe.Output) {
+    private func receive(_ output: Recipe.Output, requestedAt: Date) {
         savedAt = now()
         (failures, retryAt) = (0, nil)
         isCacheRead = true
-        guard output != value else { return }
+        let isNew = output != value
         value = output
-        subscribers.send(output)
-        onChange?()
+        onResponse?(requestedAt)
+        if isNew { send(present(output)) } else { presentAgain() }
+        if isNew { onChange?() }
     }
 }

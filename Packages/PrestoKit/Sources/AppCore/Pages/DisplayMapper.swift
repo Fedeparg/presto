@@ -182,7 +182,10 @@ enum DisplayMapper {
         default: nil
         }
         guard let route = card.route ?? album.map({ .album(id: $0.id, library: $0.type.isLibrary) }) else { return nil }
-        return SidebarPin(id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: route)
+        return SidebarPin(
+            id: card.id, title: card.title, artwork: card.artwork, shape: card.shape, route: route,
+            track: card.route == nil ? track(resource, showsArtwork: true, showsNumber: false) : nil
+        )
     }
 
     /// Contenido de una carpeta de playlists, con sus subcarpetas dentro.

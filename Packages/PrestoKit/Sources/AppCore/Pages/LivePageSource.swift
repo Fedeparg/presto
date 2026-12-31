@@ -14,6 +14,7 @@ public final class LivePageSource: PageSource {
     private let library: LibraryService
     private let sidebar: SidebarFeed
     private let pins: SidebarDetail<ListRecipe<Resource, [SidebarPin]>>
+    private let pinPresenter: PinPresenter
     private let account: SidebarDetail<ListRecipe<SocialProfile, SidebarAccount>>
     private let recipes: (Route) -> any PageRecipe<PageContent>
     private let motionVideos: MotionVideoRepository
@@ -35,7 +36,8 @@ public final class LivePageSource: PageSource {
     var editor: LibraryEditor? {
         didSet {
             editor?.onChange = { [weak self] in self?.libraryEdited($0) }
-            editor?.onAnswer = { [weak self] in self?.libraryChanged($0) }
+            editor?.onAnswer = { [weak self] in self?.answered($0) }
+            editor?.pinned = { [weak self] in self?.pins.current()?.map(\.id) }
             editor?.onFavoriteChange = { [weak self] in self?.favoriteFeed.edited($0, $1) }
         }
     }
@@ -54,10 +56,13 @@ public final class LivePageSource: PageSource {
         sidebar = SidebarFeed(access: access, cache: cache, library: library)
         favoriteFeed = FavoriteFeed(access: access, store: library.store)
         pins = SidebarDetail(name: "pins", recipe: Recipes.pins, empty: [], access: access, cache: cache)
+        pinPresenter = PinPresenter(library: library.store)
         account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: cache)
         self.capacity = capacity
         self.recipes = recipes
         motionVideos = MotionVideoRepository(access: access, cache: cache)
+        pins.present = { [pinPresenter] in pinPresenter.pins($0) }
+        pins.onResponse = { [pinPresenter] in pinPresenter.received(requestedAt: $0) }
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
         library.onSettled = { [weak self] in self?.loaders.values.forEach { $0.librarySettled() } }
@@ -464,11 +469,16 @@ public final class LivePageSource: PageSource {
     private func apiLoader(for route: Route) -> any RouteLoading {
         let recipe = recipes(route)
         // Los vídeos no: desde Presto no se quitan de la biblioteca.
-        return makeLoader(recipe, name: route.name, library: route == .pins || route == .madeForYou ? library.store : nil)
+        return makeLoader(
+            recipe, name: route.name, library: route == .pins || route == .madeForYou ? library.store : nil,
+            present: route == .pins ? { [pinPresenter] in pinPresenter.content($0) } : { $0 }
+        )
     }
 
-    private func makeLoader<Recipe: PageRecipe<PageContent>>(_ recipe: Recipe, name: String, library: LibraryStore?) -> any RouteLoading {
-        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library)
+    private func makeLoader<Recipe: PageRecipe<PageContent>>(
+        _ recipe: Recipe, name: String, library: LibraryStore?, present: @escaping (PageContent) -> PageContent
+    ) -> any RouteLoading {
+        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library, present: present)
     }
 
     /// Suelta las páginas menos usadas que nadie está mirando.
@@ -496,11 +506,22 @@ public final class LivePageSource: PageSource {
     private func libraryChanged(_ changes: Set<LibraryChange>) {
         loaders.values.forEach { $0.libraryChanged(changes) }
         sidebar.libraryChanged(changes)
+        // Lo fijado puede haber dejado de estar en la biblioteca.
+        pins.presentAgain()
+    }
+
+    /// Apple ha contestado a una orden.
+    private func answered(_ changes: Set<LibraryChange>) {
+        libraryChanged(changes)
+        guard changes.contains(.pins) else { return }
+        pins.refresh(force: true)
+        if let page = loaders[.pins], page.isBusy { page.reload() }
     }
 
     private func libraryEdited(_ changes: Set<LibraryChange>) {
         loaders.values.forEach { $0.libraryEdited(changes) }
         sidebar.libraryChanged(changes)
+        pins.presentAgain()
     }
 
     // MARK: Editar la biblioteca
@@ -535,6 +556,19 @@ public final class LivePageSource: PageSource {
 
     public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {
         editor?.perform(command, on: tracks, route: route, content: loaders[route]?.cachedState()?.content)
+    }
+
+    public func organizeSidebar(_ command: SidebarCommand) { editor?.organize(command) }
+
+    public func canReorderTracks(in route: Route) -> Bool {
+        guard case .playlist(let id, true) = route else { return false }
+        return editor?.reorderable(playlist: id) != nil
+    }
+
+    public func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool {
+        guard case .playlist(let id, true) = route, let editor, editor.reorderable(playlist: id) != nil else { return false }
+        editor.moveTracks(at: places, to: destination, inPlaylist: id)
+        return true
     }
 
     public func libraryNotices() -> AsyncStream<LibraryNotice> {

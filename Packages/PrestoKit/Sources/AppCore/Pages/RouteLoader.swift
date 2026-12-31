@@ -51,10 +51,14 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private let cache: ResponseCache
     /// En las páginas que Apple hace con lo que hay en la biblioteca, dónde ver qué se ha quitado de ella.
     private let library: LibraryStore?
+    /// Cómo se enseña lo que ha contestado Apple.
+    private let present: (PageContent) -> PageContent
     private let clock = ContinuousClock()
 
     /// Lo que ha contestado Apple. Lo que se enseña es `shown`.
     private var state: PageState?
+    /// Lo último que se ha enseñado.
+    private var latest: PageContent?
     /// De eso, lo que se ha visto en la biblioteca, y lo que estaba y ya no está.
     private var saved: Set<MediaCard.ID> = []
     private var removed: Set<MediaCard.ID> = []
@@ -65,8 +69,9 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private var task: Task<Void, Never>?
     private let subscribers = Broadcast<PageState>()
 
-    init(name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache, library: LibraryStore? = nil) {
+    init(name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache, library: LibraryStore? = nil, present: @escaping (PageContent) -> PageContent = { $0 }) {
         self.name = name
+        self.present = present
         self.library = library
         self.recipe = recipe
         self.access = access
@@ -141,11 +146,11 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
 
     /// Lo que se ha quitado deja de verse, y lo que hay ya no vale para la próxima visita.
     private func notice(_ changes: Set<LibraryChange>) -> Bool {
-        guard library != nil, state?.content != nil, !changes.isDisjoint(with: [.albums, .songs, .artists, .playlists]) else { return false }
+        guard library != nil, state?.content != nil, !changes.isDisjoint(with: [.albums, .songs, .artists, .playlists, .pins]) else { return false }
         freshUntil = nil
-        let before = removed
+        let before = latest
         findRemoved()
-        if removed != before, let shown { subscribers.send(shown) }
+        if let shown, shown.content != before { subscribers.send(shown) }
         return true
     }
 
@@ -165,8 +170,11 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     }
 
     private var shown: PageState? {
-        guard !removed.isEmpty, var state, case .grid(let title, let cards) = state.content else { return state }
-        state.content = .grid(title: title, cards.filter { !removed.contains($0.id) })
+        guard var state, var content = state.content else { return state }
+        if !removed.isEmpty, case .grid(let title, let cards) = content { content = .grid(title: title, cards.filter { !removed.contains($0.id) }) }
+        content = present(content)
+        latest = content
+        state.content = content
         return state
     }
 
@@ -236,7 +244,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     }
 }
 
-private extension LibraryStore {
+extension LibraryStore {
     /// Si está lo de la tarjeta. `nil` si no es algo de la biblioteca.
     func contains(_ card: MediaCard) throws -> Bool? {
         switch (card.route, card.playable) {
