@@ -72,6 +72,11 @@ struct PlaybackQueueTests {
         queue.insert(entries(10...10), at: .last)
         queue.insert(entries(11...12), at: .next)
         #expect(ids(queue.upcoming) == ["11", "12", "10"])
+        queue.insert(entries(13...14), at: .before("12"))
+        #expect(ids(queue.upcoming) == ["11", "13", "14", "12", "10"])
+        queue.insert(entries(15...15), at: .before("1"))
+        queue.insert(entries(16...16), at: .before("ya no está"))
+        #expect(ids(queue.upcoming) == ["15", "11", "13", "14", "12", "10", "16"], "delante de lo ya oído, lo primero; delante de lo que se ha quitado, al final")
     }
 
     @Test func entriesTakeTheHeaderArtworkOnlyIfTheTrackHasNone() {
