@@ -88,7 +88,8 @@ public struct APIRequest<Response: Decodable & Sendable>: Hashable, Sendable {
     /// Petición de la página siguiente a partir del `next` de la respuesta.
     ///
     /// Apple no repite en `next` parámetros como `limit`, `include`, `fields` o `platform`; sin
-    /// reponerlos, la segunda página llegaría con otro tamaño, sin relaciones y con todos los campos.
+    /// reponerlos, la segunda página llegaría con otro tamaño, sin relaciones y con todos los campos. En Inicio, sin
+    /// `name` y `timezone` sería además la de la portada antigua.
     public func following(_ next: String?) -> Self? {
         guard let next, let base = Self(relativeURL: next) else { return nil }
         var all = base.dictionary
@@ -149,7 +150,7 @@ public struct APIParameter: Hashable, Sendable {
     private static func base(_ name: String) -> Substring { name.prefix { $0 != "[" } }
 
     var isInheritedByNextPage: Bool {
-        ["limit", "include", "extend", "fields", "filter", "omit", "sort", "format", "art", "l", "platform"].contains(Self.base(name))
+        ["limit", "include", "extend", "fields", "filter", "omit", "sort", "format", "art", "l", "platform", "name", "timezone", "types", "meta"].contains(Self.base(name))
     }
 
     /// Lo que también vale para una lista que cuelga del recurso pedido: qué campos se quieren de

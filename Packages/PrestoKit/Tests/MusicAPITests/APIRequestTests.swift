@@ -44,6 +44,12 @@ import Testing
         #expect(first.next(after: Page(data: [])) == nil)
     }
 
+    /// Sin `name`, `timezone`, `types` y `meta[stations]` la página siguiente sería la de otra portada.
+    @Test func theNextPageOfHomeIsStillHome() throws {
+        let first = APIRequest.home().resolved(storefront: "es", language: "es-ES")
+        #expect(try #require(first.following("/v1/me/recommendations?offset=24")) == first.at(offset: 24))
+    }
+
     @Test func nextSearchPageNarrowsTypes() throws {
         let first = APIRequest.catalogSearch(term: "rosalia", limit: 3).resolved(storefront: "es", language: nil)
         let second = try #require(first.following("/v1/catalog/es/search?offset=3&term=rosalia&types=albums"))
