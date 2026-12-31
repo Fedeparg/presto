@@ -356,12 +356,13 @@ enum PlayerSelfTest {
         SelfTest.shot("cola")
 
         // Saltar a la tercera.
-        var target = model.queue.upcoming[2]
+        guard var target = model.queue.upcoming.dropFirst(2).first else { return SelfTest.check("hay una tercera en la cola (\(model.queue.upcoming.count) pendientes)", false) }
         SelfTest.click(x: 1150, y: queueY(3))
         SelfTest.click(x: 1150, y: queueY(3), count: 2)
         await SelfTest.pause(300)
         SelfTest.check("doble clic salta a la entrada", now?.id == target.id && model.queue.upcoming.count == 1997)
-        target = model.queue.upcoming[0]
+        guard let next = model.queue.upcoming.first else { return SelfTest.check("quedan entradas tras saltar (\(model.queue.upcoming.count) pendientes)", false) }
+        target = next
         SelfTest.shot("cola-tras-saltar")
 
         // La lista sigue empezando por lo siguiente: el primer puesto es el nuevo primero.
@@ -372,11 +373,11 @@ enum PlayerSelfTest {
         SelfTest.key("\u{7F}", code: 51)
         await SelfTest.pause(200)
         SelfTest.check("clic y Suprimir quitan la primera", player.log.last == "remove \(target.id)" && model.queue.upcoming.count == 1996)
-        let following = model.queue.upcoming[0]
+        guard let following = model.queue.upcoming.first else { return SelfTest.check("queda otra que quitar (\(model.queue.upcoming.count) pendientes)", false) }
         SelfTest.key("\u{7F}", code: 51)
         await SelfTest.pause(200)
         SelfTest.check("y otra vez Suprimir, la siguiente", player.log.last == "remove \(following.id)" && model.queue.upcoming.count == 1995)
-        let chosen = model.queue.upcoming[0]
+        guard let chosen = model.queue.upcoming.first else { return SelfTest.check("queda una que reproducir (\(model.queue.upcoming.count) pendientes)", false) }
         SelfTest.key("\r", code: 36)
         await SelfTest.pause(300)
         SelfTest.check("Intro la reproduce", now?.id == chosen.id)
@@ -451,10 +452,10 @@ enum PlayerSelfTest {
     /// Al avanzar la canción el historial crece por arriba: la lista tiene que moverse para seguir
     /// enseñando lo mismo.
     private static func followingTheSong() async {
-        guard let table = SelfTest.tables.last else { return SelfTest.check("se encuentra la lista de la cola", false) }
+        guard let table = SelfTest.tables.last, let list = table.enclosingScrollView else { return SelfTest.check("se encuentra la lista de la cola", false) }
         /// Primera entrada pendiente a la vista: 0 es la siguiente. Negativo si es el historial o su título.
         func top() -> Int {
-            let clip = table.enclosingScrollView!.contentView
+            let clip = list.contentView
             return table.row(at: CGPoint(x: 100, y: clip.bounds.minY + clip.contentInsets.top + 25)) - model.queue.history.count - 1
         }
         model.actions.next?()
@@ -464,14 +465,14 @@ enum PlayerSelfTest {
         await SelfTest.pause(300)
         SelfTest.check("al avanzar, la cola sigue empezando por lo siguiente (\(first), \(top()))", first == 0 && top() == 0)
         // Mirando más abajo se queda lo que se estaba mirando, que ahora está un puesto más cerca.
-        let clip = table.enclosingScrollView!.contentView
+        let clip = list.contentView
         clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + 500))
-        table.enclosingScrollView!.reflectScrolledClipView(clip)
+        list.reflectScrolledClipView(clip)
         await SelfTest.pause(200)
-        let reading = model.queue.upcoming[max(0, top())].id
+        guard let reading = model.queue.upcoming.dropFirst(max(0, top())).first?.id else { return SelfTest.check("hay algo que mirar más abajo (\(model.queue.upcoming.count) pendientes)", false) }
         model.actions.next?()
         await SelfTest.pause(300)
-        SelfTest.check("y si se mira más abajo, no se mueve de lo que se estaba mirando (puesto \(top()))", top() == 9 && model.queue.upcoming[max(0, top())].id == reading)
+        SelfTest.check("y si se mira más abajo, no se mueve de lo que se estaba mirando (puesto \(top()))", top() == 9 && model.queue.upcoming.dropFirst(9).first?.id == reading)
         UIAutomation.toggleQueue()
         await SelfTest.pause(150)
         // Cerrada, la lista se conserva: cambiarla entera entonces también cuenta para el aviso de reentrada.
@@ -806,7 +807,7 @@ enum PlayerSelfTest {
         UIAutomation.toggleQueue()
         await SelfTest.pause(300)
         SelfTest.shot("cola-con-raton")
-        let removed = model.queue.upcoming[1].id
+        guard let removed = model.queue.upcoming.dropFirst().first?.id else { return SelfTest.check("hay una segunda en la cola (\(model.queue.upcoming.count) pendientes)", false) }
         if let menu = contextMenu(x: 1150, y: queueY(2)), let index = menu.items.lastIndex(where: { !$0.isSeparatorItem }) {
             print("  menú de una entrada de la cola: \(menu.items.map(\.title))")
             menu.performActionForItem(at: index)

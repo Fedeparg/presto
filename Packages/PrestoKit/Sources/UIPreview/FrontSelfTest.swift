@@ -96,12 +96,12 @@ enum FrontSelfTest {
         SelfTest.type(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125, modifiers: [.numericPad, .function])
         await SelfTest.pause(250)
         SelfTest.check("la flecha baja a la siguiente (\(table.selectedRow - first))", table.selectedRow == first + 3)
-        let removed = model.queue.upcoming[3].id
+        guard let removed = model.queue.upcoming.dropFirst(3).first?.id else { return SelfTest.check("hay una cuarta en la cola (\(model.queue.upcoming.count) pendientes)", false) }
         SelfTest.type("\u{7F}", code: 51)
         await SelfTest.pause(400)
         SelfTest.check("Suprimir la quita", !model.queue.upcoming.contains { $0.id == removed })
         await reorder(from: point(1), to: point(4))
-        let chosen = model.queue.upcoming[1].id
+        guard let chosen = model.queue.upcoming.dropFirst().first?.id else { return SelfTest.check("hay una segunda en la cola (\(model.queue.upcoming.count) pendientes)", false) }
         SelfTest.click(x: point(1).x, y: point(1).y)
         SelfTest.click(x: point(1).x, y: point(1).y, count: 2)
         await SelfTest.pause(500)
@@ -132,7 +132,7 @@ enum FrontSelfTest {
         await SelfTest.pause(700)
         if let mouse { CGWarpMouseCursorPosition(mouse) }
         let after = model.queue.upcoming.map(\.id)
-        print("  arrastrar una fila de la cola: \(after == before ? "no ha movido nada (puede ser el botón, que no es de verdad)" : "de 1 a \(after.firstIndex(of: before[1]) ?? -1)"); registro: \(player.log.last ?? "-")")
+        print("  arrastrar una fila de la cola: \(after == before ? "no ha movido nada (puede ser el botón, que no es de verdad)" : "de 1 a \(before.dropFirst().first.flatMap(after.firstIndex) ?? -1)"); registro: \(player.log.last ?? "-")")
         SelfTest.shot("cola-tras-arrastrar")
     }
 
