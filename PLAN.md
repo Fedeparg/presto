@@ -262,7 +262,9 @@ Audio sin pérdida y Hi-Res, Dolby Atmos, AutoMix, descargas sin conexión, Appl
 
 ### Por verificar antes de prometerlas
 
-AirPlay, vídeos musicales, fundido entre canciones, emisoras personales y canciones subidas a la biblioteca con el motor nativo. La radio en directo arrancó en la fase 0, pendiente de verificar con más detalle.
+AirPlay, vídeos musicales, emisoras personales y canciones subidas a la biblioteca con el motor nativo. La radio en directo arrancó en la fase 0, pendiente de verificar con más detalle.
+
+El fundido entre canciones ya está en Ajustes, apagado y marcado como experimental. Se midió una vez, con el Mac en silencio; falta oírlo ([fase-8-fundido.md](docs/fases/fase-8-fundido.md)).
 
 ## 5. Fases
 
