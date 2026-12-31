@@ -161,7 +161,7 @@
 
 /* Settings */
 "settings.textSize" = "Text Size";
-"settings.textSize.shortcuts" = "You can also press ⌘+ and ⌘−. Press ⇧⌘0 to return to actual size (100%).";
+"settings.textSize.shortcuts" = "You can also press ⌘+ and ⌘−. Press ⇧⌘0 to return to actual size (%@).";
 "settings.artwork" = "Artwork";
 "settings.artwork.animated" = "Moving Artwork";
 "settings.artwork.footer" = "Some albums, artists, and mixes have moving artwork. It stays still when Reduce Motion or Low Power Mode is on.";

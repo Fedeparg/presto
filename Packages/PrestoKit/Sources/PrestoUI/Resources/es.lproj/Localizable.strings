@@ -161,7 +161,7 @@
 
 /* Ajustes */
 "settings.textSize" = "Tamaño del texto";
-"settings.textSize.shortcuts" = "También con ⌘+ y ⌘−. Con ⇧⌘0 vuelve al tamaño real (100 %).";
+"settings.textSize.shortcuts" = "También con ⌘+ y ⌘−. Con ⇧⌘0 vuelve al tamaño real (%@).";
 "settings.artwork" = "Ilustración";
 "settings.artwork.animated" = "Ilustraciones dinámicas";
 "settings.artwork.footer" = "Algunos álbumes, artistas y mezclas tienen una ilustración dinámica. Se queda quieta si está activado «Reducir movimiento» o el modo de bajo consumo.";

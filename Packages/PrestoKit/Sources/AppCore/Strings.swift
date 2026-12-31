@@ -1,4 +1,5 @@
 import Foundation
+import PrestoUI
 
 /// Textos que pone AppCore: títulos de página, pies y errores. Las traducciones
 /// están en `Resources/<idioma>.lproj`.
@@ -22,17 +23,14 @@ enum Strings {
         }
     }
 
-    /// El idioma de los textos, para que las cifras y las fechas vayan en el mismo. Con la región del usuario
-    /// si es su idioma.
-    static let locale: Locale = {
-        let language = Bundle.module.preferredLocalizations.first ?? "en"
-        return Locale.current.language.languageCode?.identifier == language ? .current : Locale(identifier: language)
-    }()
+    static let language = Bundle.module.preferredLocalizations.first ?? "en"
+    /// Para las cifras y las fechas, con la misma regla que la interfaz.
+    static let locale = TextLocale.locale(for: language)
 
-    /// Texto con número: elige `clave.one` o `clave.other`. Con el idioma puesto, separa los millares:
-    /// «1,240 songs», «12.345 canciones».
+    /// Texto con número: elige `clave.one` o `clave.other`. El número se da ya escrito, con los
+    /// millares separados: `%d` no haría caso de la región elegida aparte del idioma en Ajustes del Sistema.
     static func count(_ key: String, _ value: Int, locale: Locale = locale) -> String {
-        String(format: text(key + (value == 1 ? ".one" : ".other")), locale: locale, value)
+        String(format: text(key + (value == 1 ? ".one" : ".other")), value.formatted(.number.locale(locale)))
     }
 
     /// «12 canciones, 43 minutos» o «30 canciones, 1 hora, 12 minutos».

@@ -194,7 +194,7 @@ struct TextSizeSection: View {
         } header: {
             SettingsHeader(.settingsText)
         } footer: {
-            SettingsFooter(L10n.settingsTextShortcuts.text)
+            SettingsFooter(L10n.settingsTextShortcuts.text(TextSize.name(TextSize.standard)))
         }
     }
 }

@@ -94,6 +94,22 @@ struct LocalizationTests {
         for (text, translations) in spanish { #expect(translations.count == 1, "\(text): \(translations.sorted())") }
     }
 
+    /// La región cuenta si el idioma de los textos es el del usuario. `rg` es la que se elige aparte en Ajustes del Sistema.
+    @Test(arguments: [
+        ("en", "en_US", "12,345"), ("en", "en_ES", "12.345"), ("en", "en_US@rg=eszzzz", "12.345"), ("es", "es_ES", "12.345"), ("es", "es_MX", "12,345"),
+        ("en", "de_DE", "12,345"), ("es", "en_US", "12.345"),
+    ])
+    func losMillaresSiguenLaRegiónDelUsuario(_ language: String, _ user: String, _ expected: String) {
+        let locale = TextLocale.locale(for: language, current: Locale(identifier: user))
+        #expect(12_345.formatted(.number.locale(locale)) == expected)
+        #expect(Strings.count("count.songs", 12_345, locale: locale).hasPrefix(expected + " "))
+    }
+
+    /// El pie de una página lo pone AppCore, y la selección o la búsqueda, PrestoUI: la misma cantidad se escribe igual.
+    @Test func lasCifrasSiguenLaMismaReglaEnLosDosMódulos() {
+        #expect(Strings.locale == TextLocale.locale(for: Strings.language) && L10n.locale == TextLocale.locale(for: L10n.language))
+    }
+
     @Test func noSobraNiFaltaNingunaClave() throws {
         for module in ["AppCore", "PrestoUI"] { #expect(try Set(texts(module, "es").keys) == Set(texts(module, "en").keys)) }
         #expect(try Set(texts("PrestoUI", "es").keys) == Set(L10n.allCases.map(\.rawValue)))

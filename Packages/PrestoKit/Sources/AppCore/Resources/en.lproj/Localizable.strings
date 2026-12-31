@@ -30,12 +30,12 @@
 "kind.station" = "Station";
 "kind.musicVideo" = "Music Video";
 
-"count.songs.one" = "%d song";
-"count.songs.other" = "%d songs";
-"count.minutes.one" = "%d minute";
-"count.minutes.other" = "%d minutes";
-"count.hours.one" = "%d hour";
-"count.hours.other" = "%d hours";
+"count.songs.one" = "%@ song";
+"count.songs.other" = "%@ songs";
+"count.minutes.one" = "%@ minute";
+"count.minutes.other" = "%@ minutes";
+"count.hours.one" = "%@ hour";
+"count.hours.other" = "%@ hours";
 
 "error.offline" = "Couldn’t connect to Apple Music.";
 "error.access" = "Presto needs permission to use Apple Music. Allow it in System Settings › Privacy & Security › Media & Apple Music.";

@@ -213,6 +213,7 @@ struct CrossfadeSectionTests {
         let menu = try #require(control)
         #expect(menu.isEnabled && menu.value == TextSize.name(shown), "\(menu.role) «\(menu.value)»")
         #expect(rig.has(L10n.settingsText.text), "\(rig.texts)")
+        #expect(rig.has(L10n.settingsTextShortcuts.text(TextSize.name(100))), "el pie escribe el 100 % como el menú")
         #expect(!rig.has(L10n.decreaseTextSize.text) && !rig.has(L10n.actualTextSize.text), "sin un botón por orden, que al 100 % salían apagados")
     }
 

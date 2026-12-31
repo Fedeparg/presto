@@ -30,12 +30,12 @@
 "kind.station" = "Emisora";
 "kind.musicVideo" = "Videoclip";
 
-"count.songs.one" = "%d canción";
-"count.songs.other" = "%d canciones";
-"count.minutes.one" = "%d minuto";
-"count.minutes.other" = "%d minutos";
-"count.hours.one" = "%d hora";
-"count.hours.other" = "%d horas";
+"count.songs.one" = "%@ canción";
+"count.songs.other" = "%@ canciones";
+"count.minutes.one" = "%@ minuto";
+"count.minutes.other" = "%@ minutos";
+"count.hours.one" = "%@ hora";
+"count.hours.other" = "%@ horas";
 
 "error.offline" = "No se ha podido conectar con Apple Music.";
 "error.access" = "Presto necesita permiso para usar Apple Music. Concédelo en Ajustes del Sistema › Privacidad y seguridad › Multimedia y Apple Music.";

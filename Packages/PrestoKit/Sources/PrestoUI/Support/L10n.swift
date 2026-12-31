@@ -306,8 +306,9 @@ enum L10n: String, CaseIterable {
 
     var text: String { Self.localized.localizedString(forKey: rawValue, value: nil, table: nil) }
 
-    /// El idioma de los textos, para que las cifras y las duraciones vayan en el mismo.
-    static let locale = Locale(identifier: localized.bundleURL.pathExtension == "lproj" ? localized.bundleURL.deletingPathExtension().lastPathComponent : "en")
+    static let language = localized.bundleURL.pathExtension == "lproj" ? localized.bundleURL.deletingPathExtension().lastPathComponent : "en"
+    /// Para las cifras, las fechas y las duraciones.
+    static let locale = TextLocale.locale(for: language)
 
     /// «50 %» o «50%», según el idioma de los textos.
     static func percent(_ fraction: Double) -> String { fraction.formatted(.percent.precision(.fractionLength(0)).locale(locale)) }
@@ -317,4 +318,14 @@ enum L10n: String, CaseIterable {
 
     /// Textos con dos huecos (`%1$@`, `%2$@`).
     func text(_ first: String, _ second: String) -> String { String(format: text, first, second) }
+}
+
+/// Cómo se escriben las cifras, las fechas y las duraciones que van dentro de los textos.
+public enum TextLocale {
+    /// El idioma de los textos, con la región del usuario si es también el suyo: en inglés y en España, «1.240
+    /// songs». En otro idioma, su región no dice nada de este. Una sola regla para toda la app: con dos, la misma
+    /// cantidad salía de dos maneras.
+    public static func locale(for language: String, current: Locale = .current) -> Locale {
+        current.language.languageCode?.identifier == language ? current : Locale(identifier: language)
+    }
 }
