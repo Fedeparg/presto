@@ -381,6 +381,14 @@ struct LibraryEditingPageTests {
         // Desde ahí se puede volver a añadir, y es el del catálogo.
         #expect(app.pages.libraryMenu(for: libraryAlbum)?.membership == .canAdd)
         #expect(app.pages.links(of: libraryAlbum).address?.lastPathComponent == catalogID)
+        // Eligiendo varias de sus canciones, lo mismo: ya no hay nada que quitar.
+        let rows = page.state.content?.rowList ?? [], album = page.route
+        func offered() -> [MenuCommand] { MenuCommand.groups(forSeveral: SelectionMenuState(tracks: rows, route: album, source: app.pages)).flatMap(\.self) }
+        #expect(app.pages.librarySelection(of: rows, in: album).removable.isEmpty && app.pages.librarySelection(of: rows, in: album).canAdd)
+        #expect(offered().contains(.addToLibrary) && !offered().contains(.removeFromLibrary(isOwnPlaylist: false)))
+        app.pages.editLibrary(.addToLibrary, on: rows, in: album)
+        #expect(!offered().contains(.addToLibrary) && offered().contains(.removeFromLibrary(isOwnPlaylist: false)))
+        app.pages.editLibrary(.removeFromLibrary, on: rows, in: album)
         app.pages.editLibrary(.addToLibrary, on: libraryAlbum)
         #expect(try app.store.library.tracks(ofAlbum: MusicID.local + catalogID).count == 1)
         await app.editor.idle()
@@ -754,6 +762,12 @@ struct SeveralSongsEditingTests {
         }
         // En una lista que ya es de la biblioteca se lee por otro camino.
         for row in inLibrary { #expect(pages.librarySelection(of: [row], in: .librarySongs) == pages.librarySelection(of: [row], in: own), "\(row.id)") }
+        // Y en la página de un álbum, y con alguna que ya no está, también lo dice cada canción.
+        for route in [Route.librarySongs, .album(id: "l.a0", library: true)] {
+            let some = pages.librarySelection(of: [inLibrary[0], new[0]], in: route)
+            #expect(some.removable == [inLibrary[0]] && some.canAdd, "\(route)")
+            #expect(pages.librarySelection(of: inLibrary, in: route).removable == inLibrary && !pages.librarySelection(of: inLibrary, in: route).canAdd, "\(route)")
+        }
         // Una repetida en la lista se quita una vez.
         #expect(pages.librarySelection(of: [inLibrary[0], new[0], inLibrary[1], inLibrary[0]], in: own).removable == [inLibrary[0], inLibrary[1]])
         #expect(app.pages.librarySelection(of: [], in: own) == LibrarySelection())
@@ -910,10 +924,31 @@ struct SidebarEditingTests {
         let app = try await App(), own = Route.playlist(id: "p.1", library: true)
         #expect(app.pages.canReorderTracks(in: own) && !app.pages.canReorderTracks(in: .playlist(id: "p.2", library: true)) && !app.pages.canReorderTracks(in: .librarySongs))
         let before = app.rows(own).map(\.id)
-        #expect(app.pages.moveTracks(at: [0], to: 3, in: own))
+        #expect(app.pages.moveTracks(at: [0], to: 3, of: app.rows(own), in: own))
         #expect(app.rows(own).map(\.id) == [before[1], before[2], before[0], before[3]])
-        #expect(!app.pages.moveTracks(at: [0], to: 3, in: .librarySongs))
+        #expect(!app.pages.moveTracks(at: [0], to: 3, of: app.rows(.librarySongs), in: .librarySongs))
         await app.editor.idle()
+    }
+
+    /// La sincronización ha guardado el orden de otro dispositivo y la página aún enseña el de antes.
+    @Test func moverSobreUnaPáginaAtrasadaSoloLaPoneAlDía() async throws {
+        let app = try await App(), own = Route.playlist(id: "p.1", library: true)
+        let page = PageModel(route: own, source: app.pages)
+        page.activate(paint: nil)
+        #expect(await eventuallyOnMain { page.state.content?.rowList.count == 4 })
+        let shown = page.state.content?.rowList ?? []
+        app.fake.change { $0.edit(playlist: "p.1") { $0.tracks.swapAt(0, 1) } }
+        try await app.service.refreshPlaylist(id: "p.1")
+        let notices = app.pages.libraryNotices(), saved = [1, 0, 2, 3].map { shown[$0].id }
+        #expect(app.pages.moveTracks(at: [0], to: 3, of: shown, in: own))
+        // Se mira ya: si se hubiera movido algo, al fallar el envío volvería a su sitio.
+        #expect(app.rows(own).map(\.id) == saved)
+        #expect(await eventuallyOnMain { page.state.content?.rowList.map(\.id) == saved })
+        app.editor.hub.send("fin")
+        #expect(await collect(notices) { $0.message == "fin" }.map(\.message) == [Strings.text("edit.playlistChanged"), "fin"])
+        await app.editor.idle()
+        #expect(app.writes.isEmpty)
+        page.deactivate()
     }
 
     /// Las carpetas salen de la base local: se ven al volver.

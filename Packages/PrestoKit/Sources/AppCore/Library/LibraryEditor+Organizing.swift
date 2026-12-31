@@ -174,6 +174,13 @@ extension LibraryEditor {
         var isLibrarySong: Bool { reference.type == .librarySongs && reference.id.hasPrefix(MusicID.song) }
     }
 
+    /// Un orden que ha tenido una playlist por una orden de aquí.
+    struct RecentOrder {
+        var playlist: String
+        var tracks: [String]
+        var date: Date
+    }
+
     /// Las canciones de una playlist, si se puede cambiar su orden. Tienen que estar todas en la biblioteca: no se ha
     /// probado que Apple guarde las demás, ni los vídeos, al recibir la lista entera, y las que no guardara se perderían.
     func reorderable(playlist id: String) -> [LibraryPlaylistTrack]? {
@@ -187,23 +194,36 @@ extension LibraryEditor {
     /// - Parameters:
     ///   - places: sus puestos, empezando por 0.
     ///   - destination: el puesto, contando todas, delante del cual van. El total: al final.
-    func moveTracks(at places: IndexSet, to destination: Int, inPlaylist id: String) {
-        guard let tracks = reorderable(playlist: id), let last = places.last, last < tracks.count, (0...tracks.count).contains(destination) else { return }
+    ///   - shown: las canciones de la lista de la que son esos puestos. La sincronización puede haber guardado otro orden
+    ///     que aún no se ha pintado, y en ese puesto habría otra canción. Se comparan todas y no solo las que se mueven:
+    ///     así valen las repetidas. Si detrás hay más, los puestos siguen siendo los mismos.
+    func moveTracks(at places: IndexSet, to destination: Int, of shown: [String], inPlaylist id: String) {
+        guard let tracks = reorderable(playlist: id), let last = places.last, last < shown.count, (0...shown.count).contains(destination) else { return }
         let id = store.canonicalPlaylistID(id)
+        guard tracks.map(\.song.id).starts(with: shown) else {
+            notify(Strings.text("edit.playlistChanged"))
+            // Las páginas abiertas la vuelven a leer ya.
+            return changed([.playlist(id: id)])
+        }
         let old = tracks.map(\.song.trackIdentity)
         let moved = places.map { old[$0] }
         var wanted = old.enumerated().filter { !places.contains($0.offset) }.map(\.element)
         wanted.insert(contentsOf: moved, at: destination - places.count { $0 < destination })
         guard wanted != old else { return }
+        // Al pedirlo y no al enviarlo: si esta orden falla, la siguiente aún encuentra en Apple el de antes.
+        remember([old, wanted], ofPlaylist: id)
         enqueue([.orderTracks(playlist: id, wanted)], subject: "playlist:\(id)", changes: [.playlist(id: id)], failure: "edit.moveTracks", spoken: .moved) { [wanted] editor in
-            try await editor.sendOrder(wanted, ofPlaylist: try editor.existingPlaylist(id))
+            try await editor.sendOrder(wanted, from: old, ofPlaylist: try editor.existingPlaylist(id))
             return nil
         }
     }
 
     /// Lo que se envía sustituye a toda la lista: una canción que faltara se perdería. Por eso son las mismas que
     /// acaba de dar Apple, todas y en otro orden, y después se mira que sigan ahí.
-    private func sendOrder(_ wanted: [String], ofPlaylist id: String) async throws {
+    ///
+    /// - Parameter old: el orden que se veía al pedirlo. Si Apple tiene otro, lo han cambiado en otro dispositivo y
+    ///   enviar el de aquí lo borraría.
+    private func sendOrder(_ wanted: [String], from old: [String], ofPlaylist id: String) async throws {
         let current = try await appleTracks(ofPlaylist: id)
         var known = Dictionary(grouping: current ?? [], by: \.identity).mapValues { Array($0.reversed()) }
         let ordered = wanted.compactMap { known[$0]?.popLast() }
@@ -212,12 +232,18 @@ extension LibraryEditor {
             refresh(playlist: id)
             throw Refused(message: Strings.text("edit.playlistChanged"))
         }
-        guard ordered != current else { return }
+        let order = current.map(\.identity)
+        guard order == old || order == wanted || isRecent(order, ofPlaylist: id) else {
+            forgetOrder(ofPlaylist: id)
+            throw Refused(message: Strings.text("edit.playlistChanged"))
+        }
+        // Se envía aunque Apple ya la enseñe así: al devolver una canción a su sitio puede no haberse enterado aún de
+        // que se movió.
         do {
             try await write(.replaceTracks(ofPlaylist: id, ordered.map(\.reference)))
         } catch let failure as Unconfirmed {
-            // Puede haberlo hecho, aunque diga que no.
-            if failure.wasAnswered, (try? await appleTracks(ofPlaylist: id)) == ordered { return refresh(playlist: id) }
+            // Puede haberlo hecho, aunque diga que no. Si ya estaba así, verlo igual no dice nada.
+            if failure.wasAnswered, ordered != current, (try? await appleTracks(ofPlaylist: id)) == ordered { return refresh(playlist: id) }
             await restore(ordered, inPlaylist: id)
             throw failure
         }
@@ -244,6 +270,30 @@ extension LibraryEditor {
         let isRestored = (try? await write(.addTracks(toPlaylist: id, stillLost.map(\.reference)))) != nil
         refresh(playlist: id)
         notify(isRestored ? Strings.text("edit.tracksRestored") : "\(Strings.text("edit.tracksLost")) \(stillLost.map(\.title).formatted(.list(type: .and)))")
+    }
+
+    private func remember(_ orders: [[String]], ofPlaylist id: String) {
+        recentOrders.removeAll { !isRecent($0) }
+        recentOrders += orders.map { RecentOrder(playlist: id, tracks: $0, date: now()) }
+    }
+
+    /// Lo mismo que el diario sigue imponiendo un cambio ya aceptado.
+    private func isRecent(_ order: RecentOrder) -> Bool { now().timeIntervalSince(order.date) < LibraryStore.confirmedEditLifetime }
+
+    /// Apple tarda segundos en enseñar lo que acaba de guardar: mientras tanto da un orden de antes, que también es de
+    /// aquí. No se distingue de que alguien haya vuelto a poner justo ese en otro dispositivo.
+    private func isRecent(_ order: [String], ofPlaylist id: String) -> Bool {
+        recentOrders.contains { $0.tracks == order && isRecent($0) && store.canonicalPlaylistID($0.playlist) == id }
+    }
+
+    /// Manda el orden de otro dispositivo. Sin quitar del diario los aceptados se seguiría viendo el de aquí, y mover
+    /// volvería a fallar.
+    private func forgetOrder(ofPlaylist id: String) {
+        recentOrders.removeAll { store.canonicalPlaylistID($0.playlist) == id }
+        Task {
+            guard (try? await library.refreshPlaylist(id: id)) != nil, (try? store.forgetConfirmedOrders(ofPlaylist: id)) == true else { return }
+            changed([.playlist(id: id)])
+        }
     }
 
     private func refresh(playlist id: String) {

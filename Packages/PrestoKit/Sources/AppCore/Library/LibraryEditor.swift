@@ -189,6 +189,9 @@ final class LibraryEditor {
     /// Cuánto se espera, cada vez, a que las listas de Apple se enteren de un cambio.
     let patience: [Duration]
     let sleep: @Sendable (Duration) async throws -> Void
+    /// Los órdenes que Presto ha quitado o puesto hace poco: uno de estos en Apple no es un cambio de otro dispositivo.
+    var recentOrders: [RecentOrder] = []
+    let now: () -> Date
     /// Un favorito ha cambiado en local, o Apple lo ha aceptado o rechazado.
     var onFavoriteChange: (@MainActor (LibraryFavoriteKind, LibraryItemKey) -> Void)?
 
@@ -198,6 +201,7 @@ final class LibraryEditor {
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         videos = LibraryVideos(now: now)
+        self.now = now
         self.patience = patience
         self.sleep = sleep
         self.library = library

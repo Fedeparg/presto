@@ -21,6 +21,8 @@ private final class FakeAccount: LibraryWriteTransport {
         var folders = 0
         /// Lo que pasa después de cada escritura, además de lo pedido.
         var afterWrite: (@Sendable (String) -> Void)?
+        /// La cuenta como estaba antes: es lo que sigue enseñando mientras no se entera de lo que ha guardado.
+        var late: LibraryTestSupport.FakeAppleMusic?
     }
 
     let server: LibraryTestSupport.FakeAppleMusic
@@ -36,6 +38,8 @@ private final class FakeAccount: LibraryWriteTransport {
     var log: [String] { state.withLock { $0.log } }
     var writes: [String] { log.filter { !$0.hasPrefix("GET") } }
     func fail(_ prefix: String, _ error: any Error, isDone: Bool = false) { state.withLock { $0.failures.append((prefix, error, isDone)) } }
+    /// Desde ahora, y hasta que se diga otra cosa, las listas salen como están ahora.
+    func isLate(_ isLate: Bool) { state.withLock { $0.late = isLate ? LibraryTestSupport.FakeAppleMusic(server.content) : nil } }
     func afterWrite(_ body: @escaping @Sendable (String) -> Void) { state.withLock { $0.afterWrite = body } }
 
     private func failure(_ line: String) -> (error: any Error, isDone: Bool)? {
@@ -135,7 +139,7 @@ private final class FakeAccount: LibraryWriteTransport {
         if path == "pins" {
             return try JSONSerialization.data(withJSONObject: ["data": pins.map { ["id": $0, "type": "library-albums", "meta": ["libraryPin": ["positionUUID": "sitio-\($0)"]]] }])
         }
-        guard parts.count == 2 else { return try await server.data(for: request) }
+        guard parts.count == 2 else { return try await (state.withLock { $0.late } ?? server).data(for: request) }
         if exists(parts[0], parts[1]) { return Data(#"{"data":[{"id":"\#(parts[1])","attributes":{"name":"Sigue"}}]}"#.utf8) }
         // Una playlist o una carpeta borradas contestan 200 sin nombre.
         if parts[0].hasPrefix("playlist") { return Data(#"{"data":[{"id":"\#(parts[1])","attributes":{"canEdit":false}}]}"#.utf8) }
@@ -176,7 +180,13 @@ private struct Fixture {
     let service: LibraryService
     let editor: LibraryEditor
     let sync: LibrarySynchronizer
-    let waited = Waits()
+    let waited = Waits(), clock = Clock()
+
+    final class Clock: Sendable {
+        private let date = Mutex(Date())
+        var now: Date { date.withLock { $0 } }
+        func advance(_ seconds: TimeInterval) { date.withLock { $0 += seconds } }
+    }
 
     final class Waits: Sendable {
         private let all = Mutex<[Duration]>([])
@@ -199,7 +209,7 @@ private struct Fixture {
         server = LibraryTestSupport.FakeAppleMusic(content)
         account = FakeAccount(server)
         service = LibraryService(store: store.library, transport: server)
-        editor = LibraryEditor(library: service, transport: account, editing: .fixed(isEnabled), sleep: { [waited] in waited.add($0) })
+        editor = LibraryEditor(library: service, transport: account, editing: .fixed(isEnabled), now: { [clock] in clock.now }, sleep: { [waited] in waited.add($0) })
         sync = LibrarySynchronizer(library: store.library, transport: server)
         try await sync.sync()
         _ = server.takeRequests()
@@ -211,6 +221,14 @@ private struct Fixture {
 
     func tree() throws -> String { Self.text(try library.playlistTree()) }
     func tracks(_ id: String) throws -> [String] { try library.tracks(ofPlaylist: id).map { String($0.song.id.suffix(1)) } }
+    /// Mueve canciones de «Corta» viéndola como está aquí.
+    func move(_ places: IndexSet, to destination: Int) throws {
+        editor.moveTracks(at: places, to: destination, of: try library.tracks(ofPlaylist: "p.1").map(\.song.id), inPlaylist: "p.1")
+    }
+    /// Cambia el orden de «Corta» en otro dispositivo.
+    func reorderElsewhere(_ places: [Int]) {
+        server.change { $0.edit(playlist: "p.1") { playlist in playlist.tracks = places.map { [tracks = playlist.tracks] in tracks[$0] } } }
+    }
     func remoteTracks(_ id: String) -> [String] { server.content.playlists.first { $0.id == id }!.tracks.map { String($0.id.suffix(1)) } }
     func remoteFolder(_ id: String) -> [String] { (server.content.folders[id] ?? []).map(\.id) }
 
@@ -286,7 +304,7 @@ struct LibraryOrganizingTests {
         fixture.editor.organize(.renameFolder(id: "p.viajes", name: "Otros"))
         fixture.editor.organize(.move(id: "p.1", folder: "p.viajes"))
         fixture.editor.organize(.removeFolder(id: "p.vacia"))
-        fixture.editor.moveTracks(at: [0], to: 2, inPlaylist: "p.1")
+        try fixture.move([0], to: 2)
         await fixture.editor.idle()
         #expect(await messages(notices, fixture, spoken: true) == [
             LibraryNotice.pinChanged(isPinned: true), .moved, .folderCreated("Viajes 2"), .folderRenamed("Otros"), .moved, .folderDeleted, .moved,
@@ -556,12 +574,47 @@ struct LibraryOrganizingTests {
         #expect(try fixture.tracks("p.1") == ["0", "1", "0", "2"])
         editor.perform(.moveInPlaylist(.down), on: track("i.s1000001"), content: nil)
         #expect(try fixture.tracks("p.1") == ["0", "0", "1", "2"])
-        editor.moveTracks(at: [0, 3], to: 3, inPlaylist: "p.1")
+        try fixture.move([0, 3], to: 3)
         #expect(try fixture.tracks("p.1") == ["0", "1", "0", "2"])
         await editor.idle()
         #expect(fixture.remoteTracks("p.1") == ["0", "1", "0", "2"])
         // Antes de cada una se lee la lista, y después se mira que no falte nada.
         #expect(fixture.account.log == Array(repeating: ["GET playlists/p.1/tracks", "PUT playlists/p.1/tracks", "GET playlists/p.1/tracks"], count: 3).flatMap(\.self))
+    }
+
+    /// «Corta» se ve como 0 1 2 0, y la sincronización ya ha guardado otro orden que la página aún no ha pintado.
+    @Test(arguments: [[2, 0, 1, 3], [0, 3, 1, 2], [0, 2, 1, 3]])
+    func siLoQueSeVeYaNoEsLoGuardadoNoSeMueveNada(places: [Int]) async throws {
+        let fixture = try await Fixture(), notices = fixture.editor.notices(), changes = Mutex<[Set<LibraryChange>]>([])
+        let shown = try fixture.library.tracks(ofPlaylist: "p.1").map(\.song.id)
+        fixture.reorderElsewhere(places)
+        try await fixture.service.refreshPlaylist(id: "p.1")
+        let saved = try fixture.tracks("p.1")
+        #expect(saved == places.map { ["0", "1", "2", "0"][$0] })
+        fixture.editor.onChange = { new in changes.withLock { $0.append(new) } }
+        // La repetida, al principio: en el último caso la que se mueve y su destino están en su puesto, pero lo de en medio no.
+        fixture.editor.moveTracks(at: [3], to: 0, of: shown, inPlaylist: "p.1")
+        await fixture.editor.idle()
+        #expect(try fixture.tracks("p.1") == saved && fixture.account.log.isEmpty)
+        #expect(changes.withLock { $0 } == [[.playlist(id: "p.1")]], "la página se vuelve a leer")
+        #expect(await messages(notices, fixture) == texts("edit.playlistChanged"))
+        // Con lo que hay ahora, sí.
+        try fixture.move([3], to: 0)
+        #expect(try fixture.tracks("p.1") == [saved[3]] + saved[..<3])
+        await fixture.editor.idle()
+    }
+
+    /// Si solo han añadido alguna detrás, los puestos que se ven son los de verdad.
+    @Test func conMásCancionesDetrásSeMueveLoQueSeVe() async throws {
+        let fixture = try await Fixture(), shown = try fixture.library.tracks(ofPlaylist: "p.1").map(\.song.id)
+        fixture.server.change { content in
+            let new = content.songs[5]
+            content.edit(playlist: "p.1") { $0.tracks.append(new) }
+        }
+        try await fixture.service.refreshPlaylist(id: "p.1")
+        fixture.editor.moveTracks(at: [1], to: 4, of: shown, inPlaylist: "p.1")
+        await fixture.editor.idle()
+        #expect(try fixture.tracks("p.1") == ["0", "2", "0", "1", "5"] && fixture.remoteTracks("p.1") == ["0", "2", "0", "1", "5"])
     }
 
     /// Enviar la lista que hay aquí borraría lo que han añadido en el teléfono.
@@ -571,7 +624,7 @@ struct LibraryOrganizingTests {
             let new = content.songs[5]
             content.edit(playlist: "p.1") { $0.tracks.append(new) }
         }
-        fixture.editor.moveTracks(at: [0], to: 2, inPlaylist: "p.1")
+        try fixture.move([0], to: 2)
         #expect(try fixture.tracks("p.1") == ["1", "0", "2", "0"])
         await fixture.editor.idle()
         #expect(fixture.account.writes.isEmpty && fixture.remoteTracks("p.1") == ["0", "1", "2", "0", "5"])
@@ -580,13 +633,126 @@ struct LibraryOrganizingTests {
         #expect(await eventually { @MainActor in (try? fixture.tracks("p.1")) == ["0", "1", "2", "0", "5"] })
     }
 
+    // En estas, «Corta» es 0 1 2 0. Mover la primera al final la deja en 1 2 0 0.
+
+    /// Tiene las mismas canciones, pero en otro orden: el de aquí borraría sin avisar el que han puesto en el teléfono.
+    @Test func siHanCambiadoElOrdenEnOtroDispositivoNoSePisa() async throws {
+        let fixture = try await Fixture(), notices = fixture.editor.notices()
+        fixture.reorderElsewhere([2, 0, 1, 3])
+        try fixture.move([0], to: 4)
+        await fixture.editor.idle()
+        #expect(fixture.account.writes.isEmpty && fixture.remoteTracks("p.1") == ["2", "0", "1", "0"])
+        #expect(await messages(notices, fixture) == texts("edit.playlistChanged"))
+        #expect(await eventuallyOnMain { (try? fixture.tracks("p.1")) == ["2", "0", "1", "0"] })
+        // Ya puesta al día, se puede.
+        try fixture.move([0], to: 4)
+        await fixture.editor.idle()
+        #expect(fixture.remoteTracks("p.1") == ["0", "1", "0", "2"])
+    }
+
+    /// Un orden de aquí manda en pantalla 10 minutos. Si entretanto lo cambian en otro dispositivo, al ir a mover
+    /// se nota y manda el suyo: si no, seguiría fallando sin que se viera por qué.
+    @Test func elOrdenDeOtroDispositivoQuitaElReciénPuestoAquí() async throws {
+        let fixture = try await Fixture(), notices = fixture.editor.notices(), changes = Mutex(0)
+        try fixture.move([0], to: 4)
+        await fixture.editor.idle()
+        fixture.reorderElsewhere([1, 0, 2, 3])
+        try await fixture.service.refreshPlaylist(id: "p.1")
+        #expect(try fixture.tracks("p.1") == ["1", "2", "0", "0"] && fixture.remoteTracks("p.1") == ["2", "1", "0", "0"])
+        try fixture.move([3], to: 0)
+        await fixture.editor.idle()
+        fixture.editor.onChange = { _ in changes.withLock { $0 += 1 } }
+        #expect(fixture.account.writes.count == 1 && fixture.remoteTracks("p.1") == ["2", "1", "0", "0"])
+        #expect(await messages(notices, fixture) == texts("edit.playlistChanged"))
+        #expect(await eventuallyOnMain { (try? fixture.tracks("p.1")) == ["2", "1", "0", "0"] })
+        #expect(fixture.library.pendingEditCount == 0)
+        try fixture.move([0], to: 2)
+        await fixture.editor.idle()
+        #expect(fixture.remoteTracks("p.1") == ["1", "2", "0", "0"])
+    }
+
+    /// Apple tarda en enseñar lo que acaba de guardar. Eso no es un cambio de otro dispositivo.
+    @Test(arguments: [false, true])
+    func moverVariasVecesSeguidasNoEsUnConflicto(waits: Bool) async throws {
+        let fixture = try await Fixture(), notices = fixture.editor.notices()
+        fixture.account.isLate(true)
+        for (places, destination) in [([0], 4), ([1], 0), ([3], 1)] as [(IndexSet, Int)] {
+            try fixture.move(places, to: destination)
+            if waits { await fixture.editor.idle() }
+        }
+        await fixture.editor.idle()
+        #expect(try fixture.tracks("p.1") == ["2", "0", "1", "0"] && fixture.remoteTracks("p.1") == ["2", "0", "1", "0"])
+        #expect(fixture.account.writes.count == 3)
+        #expect(await messages(notices, fixture).isEmpty)
+    }
+
+    /// Mover y devolver: Apple aún la enseña como al principio, que es justo como se pide. Hay que enviarlo igual.
+    @Test(arguments: [false, true])
+    func devolverUnaCanciónASuSitioSeEnvía(waits: Bool) async throws {
+        let fixture = try await Fixture(), notices = fixture.editor.notices()
+        fixture.account.isLate(true)
+        try fixture.move([0], to: 4)
+        if waits { await fixture.editor.idle() }
+        try fixture.move([3], to: 0)
+        await fixture.editor.idle()
+        #expect(try fixture.tracks("p.1") == ["0", "1", "2", "0"] && fixture.remoteTracks("p.1") == ["0", "1", "2", "0"])
+        #expect(await messages(notices, fixture).isEmpty)
+    }
+
+    /// Si además falla, que Apple la enseñe como se pide no quiere decir que lo haya hecho.
+    @Test func siFallaAlDevolverlaNoSeDaPorHecho() async throws {
+        let fixture = try await Fixture(), notices = fixture.editor.notices()
+        fixture.account.isLate(true)
+        try fixture.move([0], to: 4)
+        await fixture.editor.idle()
+        fixture.account.fail("PUT", MusicAPIError.http(status: 500, detail: nil))
+        try fixture.move([3], to: 0)
+        await fixture.editor.idle()
+        #expect(try fixture.tracks("p.1") == ["1", "2", "0", "0"] && fixture.remoteTracks("p.1") == ["1", "2", "0", "0"])
+        #expect(await messages(notices, fixture) == texts("edit.unconfirmed"))
+    }
+
+    /// Falla la primera, antes o al enviarla, o no se sabe si llegó: en Apple queda un orden que también es de aquí.
+    @Test(arguments: [
+        ("GET playlists", MusicAPIError.transport(URLError(.notConnectedToInternet)), false), ("PUT", MusicAPIError.http(status: 403, detail: nil), false),
+        ("PUT", MusicAPIError.transport(URLError(.timedOut)), true),
+    ])
+    func siFallaUnaLaSiguienteSeEnvía(prefix: String, error: MusicAPIError, isDone: Bool) async throws {
+        for waits in [false, true] {
+            let fixture = try await Fixture(), notices = fixture.editor.notices()
+            fixture.account.fail(prefix, error, isDone: isDone)
+            try fixture.move([0], to: 4)
+            if waits { await fixture.editor.idle() }
+            try fixture.move([1], to: 0)
+            let wanted = try fixture.tracks("p.1")
+            await fixture.editor.idle()
+            #expect(fixture.remoteTracks("p.1") == wanted, "\(waits)")
+            #expect(try fixture.tracks("p.1") == wanted, "\(waits)")
+            #expect(await messages(notices, fixture).count == 1, "\(waits)")
+        }
+    }
+
+    /// Pasados 10 minutos Apple ya se ha enterado: si está como antes, es que alguien la ha dejado así.
+    @Test func unOrdenDeHaceRatoYaNoEsDeAquí() async throws {
+        let fixture = try await Fixture(), notices = fixture.editor.notices()
+        try fixture.move([0], to: 4)
+        await fixture.editor.idle()
+        fixture.reorderElsewhere([2, 0, 1, 3])
+        #expect(fixture.remoteTracks("p.1") == ["0", "1", "2", "0"], "como al principio")
+        fixture.clock.advance(LibraryStore.confirmedEditLifetime)
+        try fixture.move([0], to: 2)
+        await fixture.editor.idle()
+        #expect(fixture.account.writes.count == 1 && fixture.remoteTracks("p.1") == ["0", "1", "2", "0"])
+        #expect(await messages(notices, fixture) == texts("edit.playlistChanged"))
+    }
+
     /// Si Apple guarda la lista con alguna de menos, se vuelve a poner. Lo mismo si además contesta con un fallo.
     @Test(arguments: [false, true])
     func siDespuésFaltaAlgunaSeVuelveAPoner(failsToo: Bool) async throws {
         let fixture = try await Fixture(), notices = fixture.editor.notices(), server = fixture.server
         fixture.account.afterWrite { line in if line.hasPrefix("PUT") { server.change { $0.edit(playlist: "p.1") { $0.tracks.removeFirst() } } } }
         if failsToo { fixture.account.fail("PUT", MusicAPIError.http(status: 500, detail: nil), isDone: true) }
-        fixture.editor.moveTracks(at: [2], to: 0, inPlaylist: "p.1")
+        try fixture.move([2], to: 0)
         await fixture.editor.idle()
         #expect(fixture.account.writes == ["PUT playlists/p.1/tracks", "POST playlists/p.1/tracks?representation=resources"])
         #expect(fixture.remoteTracks("p.1").sorted() == ["0", "0", "1", "2"])
@@ -598,7 +764,7 @@ struct LibraryOrganizingTests {
     @Test func siElOrdenEstáComoSePidióNoHaFallado() async throws {
         let fixture = try await Fixture(), notices = fixture.editor.notices()
         fixture.account.fail("PUT", MusicAPIError.http(status: 500, detail: nil), isDone: true)
-        fixture.editor.moveTracks(at: [2], to: 0, inPlaylist: "p.1")
+        try fixture.move([2], to: 0)
         await fixture.editor.idle()
         #expect(try fixture.tracks("p.1") == ["2", "0", "1", "0"])
         #expect(await messages(notices, fixture).isEmpty && fixture.account.writes.count == 1)
@@ -613,7 +779,7 @@ struct LibraryOrganizingTests {
             server.change { $0.edit(playlist: "p.1") { $0.tracks = [] } }
         }
         fixture.waited.during { _ in server.change { $0.edit(playlist: "p.1") { $0.tracks = whole.withLock { $0 } } } }
-        fixture.editor.moveTracks(at: [2], to: 0, inPlaylist: "p.1")
+        try fixture.move([2], to: 0)
         await fixture.editor.idle()
         #expect(fixture.remoteTracks("p.1") == ["2", "0", "1", "0"] && fixture.account.writes.count == 1)
         #expect(await messages(notices, fixture).isEmpty)
@@ -626,7 +792,7 @@ struct LibraryOrganizingTests {
         #expect(fixture.editor.reorderable(playlist: "p.2") == nil && fixture.editor.reorderable(playlist: "p.3") == nil)
         let off = try await Fixture(isEnabled: false)
         #expect(off.editor.reorderable(playlist: "p.1") == nil)
-        off.editor.moveTracks(at: [0], to: 2, inPlaylist: "p.1")
+        try off.move([0], to: 2)
         off.editor.organize(.createFolder(name: "x"))
         off.editor.organize(.move(id: "p.1", folder: "p.viajes"))
         off.editor.organize(.movePin(id: "p.1", after: nil))
@@ -641,7 +807,7 @@ struct LibraryOrganizingTests {
         let fixture = try await Fixture { $0.addOutsider(toPlaylist: "p.1", isVideo: isVideo) }
         #expect(try fixture.tracks("p.1").count == 5)
         #expect(fixture.editor.reorderable(playlist: "p.1") == nil && fixture.editor.menu(for: track(firstSong))?.moves == [])
-        fixture.editor.moveTracks(at: [0], to: 2, inPlaylist: "p.1")
+        try fixture.move([0], to: 2)
         await fixture.editor.idle()
         #expect(fixture.account.log.isEmpty)
     }
@@ -650,7 +816,7 @@ struct LibraryOrganizingTests {
     @Test func siAppleYaNoLaTieneEnLaBibliotecaNoSeEnvíaElOrden() async throws {
         let fixture = try await Fixture(), notices = fixture.editor.notices()
         fixture.server.change { $0.edit(playlist: "p.1") { $0.tracks[1].id = "a.91000001" } }
-        fixture.editor.moveTracks(at: [0], to: 2, inPlaylist: "p.1")
+        try fixture.move([0], to: 2)
         await fixture.editor.idle()
         #expect(fixture.account.writes.isEmpty)
         #expect(await messages(notices, fixture) == texts("edit.playlistChanged"))

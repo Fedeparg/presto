@@ -688,9 +688,9 @@ public final class LivePageSource: PageSource {
         return editor?.reorderable(playlist: id) != nil
     }
 
-    public func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool {
+    public func moveTracks(at places: IndexSet, to destination: Int, of shown: [TrackRow], in route: Route) -> Bool {
         guard case .playlist(let id, true) = route, let editor, editor.reorderable(playlist: id) != nil else { return false }
-        editor.moveTracks(at: places, to: destination, inPlaylist: id)
+        editor.moveTracks(at: places, to: destination, of: shown.map(\.id), inPlaylist: id)
         return true
     }
 

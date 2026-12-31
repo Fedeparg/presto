@@ -223,13 +223,13 @@ extension LibraryEditor {
 
     /// Lo mismo que `trackMenu` de varias, con una lectura para todas y no varias por canción.
     ///
-    /// La barra de menús lo pide con cada cambio de lo elegido. Con 3.000 canciones son 9 ms, y en una lista que
-    /// ya es de la biblioteca, donde solo falta saber cuáles son favoritas, menos de uno.
+    /// La barra de menús lo pide con cada cambio de lo elegido. Con 3.000 canciones son 9 ms. En Canciones, que es donde
+    /// se eligen tantas, se mira de una vez si están todas en la biblioteca, y entonces solo falta saber cuáles son favoritas.
     func selection(of rows: [TrackRow], in route: Route) -> LibrarySelection {
         var selection = LibrarySelection(), seen: Set<String> = []
         guard isEnabled else { return selection }
         lazy var page = LibraryVideos.Listed(videos.page())
-        if route.listsLibrarySongs {
+        if route == .librarySongs, let members = try? store.librarySongIDs(), rows.allSatisfy({ members.contains($0.id) }) {
             guard let favorites = try? store.favoriteSongIDs(), let less = try? store.suggestedLessSongIDs() else { return selection }
             let songs = rows.filter { !$0.isVideo }
             selection.removable = songs.count == rows.count ? rows : rows.filter { !$0.isVideo || videos.status(of: VideoKey($0), isKnown: true, page: page).isMember == true }
@@ -328,7 +328,7 @@ extension LibraryEditor {
             if case .playlist(let id, true) = route, let track { removeTrack(track, fromPlaylist: id) }
         case .moveInPlaylist(let direction):
             guard case .playlist(let id, true) = route, let tracks = reorderable(playlist: id), let place = place(of: row, in: tracks) else { break }
-            moveTracks(at: [place], to: direction == .up ? max(0, place - 1) : min(tracks.count, place + 2), inPlaylist: id)
+            moveTracks(at: [place], to: direction == .up ? max(0, place - 1) : min(tracks.count, place + 2), of: tracks.map(\.song.id), inPlaylist: id)
         case .renamePlaylist, .pin, .unpin, .movePin: break
         }
     }

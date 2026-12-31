@@ -183,6 +183,12 @@ struct SelectionMenuTests {
         #expect(groups(many, in: catalogAlbum).last == [.removeFromLibrary(isOwnPlaylist: false)])
     }
 
+    /// La página de un álbum que se acaba de quitar sigue siendo la de la biblioteca, pero sus canciones ya no están.
+    @Test func enUnÁlbumReciénQuitadoSeOfreceAñadir() {
+        source.state = { _ in LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: []) }
+        #expect(groups(source.songs, in: .album(id: "l.1", library: true)) == [[.play, .playNext, .addToQueue], [.addToLibrary, .addToPlaylist([]), .favorite(true)]])
+    }
+
     /// Solo tienen marca las que se han visto: de las de más abajo lo sabe la biblioteca.
     @Test func seSabeQueHayFavoritasAunqueNoSeHayanVisto() {
         source.known = LibrarySelection(hasFavorite: true, canFavorite: true)

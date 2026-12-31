@@ -63,7 +63,7 @@ Lo que cambia después de `ec7bf7a` es solo el autotest y este documento.
 
 Los cuatro fallos de esa pasada:
 
-- **Tres de la letra** («VoiceOver lee la línea entera», «traducción y pronunciación» y «la que suena sigue en su sitio»). El dueño estaba en otro escritorio y el sistema no enseñaba la ventana. Con ella a la vista, `lyrics` (63) y `lyrics-full` (29) pasan enteras.
+- **Tres de la letra** («VoiceOver lee la línea entera», «traducción y pronunciación» y «la que suena sigue en su sitio»). La ventana estaba en otro escritorio y el sistema no la enseñaba. Con ella a la vista, `lyrics` (63) y `lyrics-full` (29) pasan enteras.
 - **«Segundo plano: las barras frenan hasta su reposo»**, el fallo conocido de [páginas](fase-9-paginas.md). A solas, `player` pasa unas veces entera y otras falla solo en eso (112 bien). Repitiendo ese frenado, en marcha y en pausa, falla 1 de 90 veces en `1654d55` y unas 6 de 80 aquí. El código de las barras no ha cambiado. En la que se midió por dentro, la velocidad era la de siempre y lo que no cumplía era un paso hacia atrás de menos del 2 % de la altura al empezar. **No se sabe por qué sale más aquí.**
 
 Hubo cuatro pasadas antes de esa; la última se cortó a la mitad por un error del propio autotest, ya arreglado. Lo que salió en ellas y era de la prueba está arreglado:

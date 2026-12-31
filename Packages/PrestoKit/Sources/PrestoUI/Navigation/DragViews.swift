@@ -117,7 +117,7 @@ struct TrackDropTarget: ViewModifier {
 
     private func isInLowerHalf(_ session: DropSession) -> Bool { session.location.y > session.size.height / 2 }
 
-    private func spot(_ session: DropSession) -> DropSpot { .track(row, isBelow: isInLowerHalf(session), route: page.route) }
+    private func spot(_ session: DropSession) -> DropSpot { .track(row, TrackPlace(track), isBelow: isInLowerHalf(session), route: page.route) }
 
     private func button(_ direction: LibraryMoves) -> some View {
         let command = MenuCommand.moveTrack(direction)

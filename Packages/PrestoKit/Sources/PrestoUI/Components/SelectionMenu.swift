@@ -56,23 +56,13 @@ struct SelectionMenuState: Equatable {
                 if canFavorite, canUnfavorite { break }
             }
         }
-        if route.listsLibrarySongs { canRemove = true }
         let known = source.librarySelection(of: tracks, in: route)
         (canSuggestLess, canUndoSuggestLess) = (known.canSuggestLess, known.hasSuggestedLess)
-        if !route.listsLibrarySongs { (canAdd, canRemove) = (known.canAdd, !known.removable.isEmpty) }
+        // Lo dice cada canción y no la página: la de un álbum que se acaba de quitar sigue ahí, con las del catálogo.
+        (canAdd, canRemove) = (known.canAdd, !known.removable.isEmpty)
         if canFavorite {
             canUnfavorite = canUnfavorite || known.hasFavorite
             canFavorite = known.canFavorite
-        }
-    }
-}
-
-extension Route {
-    /// Todas las canciones de su lista están en la biblioteca: no hay ninguna que añadir.
-    public var listsLibrarySongs: Bool {
-        switch self {
-        case .librarySongs, .album(_, library: true): true
-        default: false
         }
     }
 }
@@ -122,8 +112,8 @@ extension RootModel {
         // Se elige en su submenú.
         case .addToPlaylist: break
         case .moveTrack(let direction):
-            guard let places = places(of: tracks, in: route), let first = places.first, let last = places.last else { break }
-            _ = source.moveTracks(at: places, to: direction == .up ? max(0, first - 1) : min(last + 2, shownList?.tracks.count ?? 0), in: route)
+            guard let places = places(of: tracks, in: route), let first = places.first, let last = places.last, let shown = shownList?.tracks else { break }
+            _ = source.moveTracks(at: places, to: direction == .up ? max(0, first - 1) : min(last + 2, shown.count), of: shown, in: route)
         // Son de una sola: el menú de varias no las ofrece.
         case .rename, .pin, .unpin, .movePin, .moveToFolder, .goToAlbum, .goToArtist, .share, .createStation: break
         }
@@ -149,7 +139,7 @@ extension RootModel {
 }
 
 /// Una aparición de una canción en su lista, donde puede estar repetida.
-private struct TrackPlace: Hashable {
+struct TrackPlace: Hashable {
     let id: TrackRow.ID
     let occurrence: Int
 

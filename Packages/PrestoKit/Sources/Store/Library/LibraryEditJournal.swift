@@ -94,6 +94,19 @@ extension LibraryStore {
         try rebase { journal in journal.entries.removeAll { tokens.contains($0.token) } }
     }
 
+    /// Deja de imponer el orden de las canciones de una playlist que Apple ya había aceptado: hay otro más nuevo. Los que
+    /// están por confirmar siguen. Devuelve si había alguno.
+    @discardableResult
+    public func forgetConfirmedOrders(ofPlaylist id: String) throws -> Bool {
+        func isForgotten(_ entry: LibraryEditJournal.Entry) -> Bool {
+            guard entry.confirmedAt != nil, case .orderTracks(id, _) = entry.change else { return false }
+            return true
+        }
+        guard edits.journal.withLock({ $0.entries.contains(where: isForgotten) }) else { return false }
+        try rebase { $0.entries.removeAll(where: isForgotten) }
+        return true
+    }
+
     /// Lo que ha contestado Apple a varios cambios, de una vez y fuera del hilo que lo pide: cada vuelta
     /// deshace y rehace el diario entero. Los de una biblioteca que ya no está se pasan por alto.
     ///

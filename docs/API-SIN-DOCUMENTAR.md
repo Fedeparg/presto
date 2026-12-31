@@ -89,7 +89,7 @@ deshacer el cambio en pantalla conviene mirar si sigue en la lista.
 
 | Qué | Por qué |
 | --- | --- |
-| Fijar cuando ya hay 6 | La cuenta tenía 4. Llenarla para ver el rechazo ponía en riesgo los fijados de su dueño. El cliente web espera el código `40000` |
+| Fijar cuando ya hay 6 | La cuenta usada no estaba llena. Llenarla para ver el rechazo ponía en riesgo los fijados de su dueño. El cliente web espera el código `40000` |
 | Fijar álbumes, canciones, artistas y vídeos | Solo se ha fijado una playlist de prueba |
 | `PATCH …/pins/{id}?action=play\|shuffle` | Presto ignora esa acción |
 | Borrar algo que está fijado | Podía dejar un fijado sin dueño |
