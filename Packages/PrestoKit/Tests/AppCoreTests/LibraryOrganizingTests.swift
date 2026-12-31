@@ -311,6 +311,18 @@ struct LibraryOrganizingTests {
         ].map(\.message))
     }
 
+    /// «Archivo › Nueva › Playlist…»: sin canciones y fuera de las carpetas.
+    @Test func unaPlaylistVacía() async throws {
+        let fixture = try await Fixture(), before = Set(try fixture.library.editablePlaylists().map(\.id))
+        fixture.editor.organize(.createPlaylist(name: "  "))
+        #expect(Set(try fixture.library.editablePlaylists().map(\.id)) == before)
+        fixture.editor.organize(.createPlaylist(name: " Otoño "))
+        let new = try #require(try fixture.library.editablePlaylists().first { !before.contains($0.id) })
+        #expect(try new.name == "Otoño" && fixture.library.tracks(ofPlaylist: new.id).isEmpty, "se ve en el acto")
+        await fixture.editor.idle()
+        #expect(fixture.account.log == ["POST playlists"])
+    }
+
     /// Lo que se arrastra puede caer donde ya estaba.
     @Test func moverUnFijadoAdondeEstáNoEnvíaNada() async throws {
         let fixture = try await Fixture()

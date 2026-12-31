@@ -48,7 +48,12 @@ final class PreviewPlayer {
                 log.append("autoplay \(model.isAutoplayOn)")
             },
             showLyrics: { [unowned self] in lyrics.show() },
-            hideLyrics: { [unowned self] in lyrics.hide() }
+            hideLyrics: { [unowned self] in lyrics.hide() },
+            stop: { [unowned self] in
+                pending?.cancel()
+                model.queue = QueueDisplay()
+                model.nowPlaying = nil
+            }
         )
     }
 

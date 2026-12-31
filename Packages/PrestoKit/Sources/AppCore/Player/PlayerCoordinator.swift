@@ -411,6 +411,7 @@ public final class PlayerCoordinator {
         }
         var actions = PlayerBarActions()
         actions.togglePlayPause = { [weak self] in self?.togglePlayPause() }
+        actions.stop = { [weak self] in self?.stop() }
         actions.next = { [weak self] in self?.next() }
         actions.previous = { [weak self] in self?.previous() }
         actions.toggleShuffle = { [weak self] in self?.toggleShuffle() }
@@ -469,6 +470,16 @@ public final class PlayerCoordinator {
             engine.resume()
         }
         sync(with: engine)
+    }
+
+    /// Lo que aún estaba por llegar, tampoco suena.
+    private func stop() {
+        guard engine != nil else { return }
+        cancelAdditions()
+        cancelLoading()
+        cancelRest()
+        (sourceTitle, sourceMark, explicit) = (nil, nil, [])
+        run(changesQueue: true) { $0.stop() }
     }
 
     private func next() {

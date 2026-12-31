@@ -12,6 +12,7 @@ import Store
 extension LibraryEditor {
     func organize(_ command: SidebarCommand) {
         switch command {
+        case .createPlaylist(let name): createPlaylist(name: name)
         case .createFolder(let name, let parent, let content): createFolder(name: name, in: parent, containing: content)
         case .renameFolder(let id, let name): renameFolder(id: id, to: name)
         case .removeFolder(let id): removeFolder(id: id)

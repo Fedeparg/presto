@@ -434,6 +434,19 @@ struct PlayerCoordinatorTests {
         #expect(bar.nowPlaying?.isPlaying == true)
     }
 
+    @Test("Detener para y vacía la cola")
+    func stop() async {
+        play("B", in: "ABCD")
+        await settle()
+        #expect(bar.canStop)
+        bar.actions.stop?()
+        await settle()
+        #expect(bar.nowPlaying == nil && !backend.isPlaying && queueText == "|-|" && !bar.canStop)
+        play("C", in: "ABCD")
+        await settle()
+        #expect(bar.nowPlaying?.title == "C" && backend.isPlaying, "y se puede volver a empezar")
+    }
+
     @Test("Reproducir a continuación y añadir al final, con la marca de explícita")
     func enqueue() async {
         play("A", in: "ABC")

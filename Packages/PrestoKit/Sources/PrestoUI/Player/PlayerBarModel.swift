@@ -79,6 +79,8 @@ public struct PlayerBarActions {
 
     public var togglePlayPause: Action?
     public var next: Action?
+    /// Deja de sonar y vacía la cola.
+    public var stop: Action?
     public var previous: Action?
     public var toggleShuffle: Action?
     /// Pasa al siguiente modo: apagado, todo, una.
@@ -105,8 +107,9 @@ public struct PlayerBarActions {
     /// Elegir por dónde suena. Sin ella no hay botón.
     public var showOutput: Action?
 
-    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, toggleAutoplay: Action? = nil, showLyrics: Action? = nil, hideLyrics: Action? = nil, showOutput: Action? = nil) {
+    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, toggleAutoplay: Action? = nil, showLyrics: Action? = nil, hideLyrics: Action? = nil, showOutput: Action? = nil, stop: Action? = nil) {
         self.togglePlayPause = togglePlayPause
+        self.stop = stop
         self.next = next
         self.previous = previous
         self.toggleShuffle = toggleShuffle
@@ -215,6 +218,7 @@ extension PlayerBarModel {
     /// Abrir la letra. Cerrarla se puede siempre.
     var canOpenLyrics: Bool { summary.mayHaveLyrics && actions.showLyrics != nil }
     var canTogglePlayPause: Bool { summary.hasContent && actions.togglePlayPause != nil }
+    var canStop: Bool { summary.hasContent && actions.stop != nil }
     var canGoNext: Bool { summary.hasContent && !summary.isLive && actions.next != nil }
     var canGoPrevious: Bool { summary.hasContent && !summary.isLive && actions.previous != nil }
     var canToggleShuffle: Bool { summary.hasContent && !summary.isLive && actions.toggleShuffle != nil }
@@ -222,6 +226,7 @@ extension PlayerBarModel {
     var canChangeVolume: Bool { volume != nil && actions.setVolume != nil }
 
     func togglePlayPause() { if canTogglePlayPause { actions.togglePlayPause?() } }
+    func stop() { if canStop { actions.stop?() } }
     func next() { if canGoNext { actions.next?() } }
     func previous() { if canGoPrevious { actions.previous?() } }
     func toggleShuffle() { if canToggleShuffle { actions.toggleShuffle?() } }
