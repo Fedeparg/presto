@@ -41,6 +41,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 9. Limpieza de pruebas, autotest y restos | `trabajo/fase-9-calidad` | [fase-9-calidad.md](fase-9-calidad.md) |
 | 9. La app real, con una cuenta de verdad | `trabajo/fase-9-prueba-real` | [fase-9-prueba-real.md](fase-9-prueba-real.md) |
 | 9. Cápsula, cola, minirreproductor y vídeo | `trabajo/fase-9-reproductor` | [fase-9-reproductor.md](fase-9-reproductor.md) |
+| 9. Integración final | `trabajo/fase-9-integracion-final` | [fase-9-integracion-final.md](fase-9-integracion-final.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
