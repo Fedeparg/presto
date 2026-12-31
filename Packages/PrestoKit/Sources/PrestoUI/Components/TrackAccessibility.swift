@@ -13,6 +13,7 @@ enum TrackSpeech {
         if let duration = track.durationMs { parts.append(spoken(milliseconds: duration)) }
         if track.isExplicit { parts.append(L10n.explicit.text) }
         if track.isFavorite { parts.append(L10n.isFavorite.text) }
+        if track.isSuggestedLess { parts.append(L10n.isSuggestedLess.text) }
         if let mark = track.mark { parts.append((mark == .paused ? L10n.paused : mark == .loading ? .loading : .playing).text) }
         if !track.isPlayable { parts.append(L10n.unavailable.text) }
         return parts.joined(separator: ", ")
@@ -29,12 +30,12 @@ enum TrackSpeech {
 struct TrackSpeechFormat: FormatStyle {
     struct Input: Hashable {
         var durationMs: Int?
-        var isExplicit, isPlayable, isFavorite: Bool
+        var isExplicit, isPlayable, isFavorite, isSuggestedLess: Bool
         var mark: TrackMark?
 
-        init(_ track: TrackRow, isFavorite: Bool, mark: TrackMark?) {
+        init(_ track: TrackRow, isFavorite: Bool, isSuggestedLess: Bool = false, mark: TrackMark?) {
             (durationMs, isExplicit, isPlayable) = (track.durationMs, track.isExplicit, track.isPlayable)
-            (self.isFavorite, self.mark) = (isFavorite, mark)
+            (self.isFavorite, self.isSuggestedLess, self.mark) = (isFavorite, isSuggestedLess, mark)
         }
     }
 
@@ -45,7 +46,8 @@ struct TrackSpeechFormat: FormatStyle {
 }
 
 /// La fila es un solo elemento, con las órdenes que con el ratón salen al pasar por encima, con el
-/// doble clic o en el menú.
+/// doble clic o en el menú. Con VoiceOver encendido, todas las del menú; si no, las que se saben sin preguntar
+/// nada (Control por voz también las usa).
 ///
 /// Es un modificador aparte porque lee el reproductor y las favoritas: así un cambio de canción no
 /// repinta la fila. Si está elegida lo dice `isRowSelected`, y solo lo miran las dos piezas que dependen de
@@ -58,36 +60,42 @@ struct TrackAccessibility: ViewModifier {
     var toggleSelection: (() -> Void)?
 
     @Environment(RootModel.self) private var root
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.offersEveryMenuAction) private var offersAll
 
     func body(content: Content) -> some View {
         let source = root.source
-        let isFavorite = source.favorites?.isFavorite(track: track.id) == true
+        let isFavorite = source.favorites?.isFavorite(track: track.id) == true, isSuggestedLess = source.favorites?.isSuggestedLess(track: track.id) == true
         content
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: TrackSpeech.label(track)))
-            .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
+            .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, isSuggestedLess: isSuggestedLess, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
             // Control por voz: basta con decir el título.
             .accessibilityInputLabels([Text(verbatim: track.title)])
             .modifier(SelectedTrait())
             .accessibilityAction { if track.isPlayable { root.play(track, in: route) } }
             .accessibilityActions {
-                if source.canEditLibrary, source.favorites != nil, !track.isVideo {
-                    Button((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text) {
-                        source.editLibrary(.setFavorite(!isFavorite), on: .track(track, route: route))
+                if usesVoiceOver || offersAll {
+                    MenuActions(target: .track(track, route: route), root: root, skipsPlay: true)
+                } else {
+                    if source.canEditLibrary, source.favorites != nil, !track.isVideo {
+                        Button((isFavorite ? L10n.removeFromFavorites : .addToFavorites).text) {
+                            source.editLibrary(.setFavorite(!isFavorite), on: .track(track, route: route))
+                        }
                     }
-                }
-                if LibraryTarget.track(track, route: route).isQueueable {
-                    Button(L10n.playNext.text) { source.playNext(track, in: route) }
-                    Button(L10n.playLast.text) { source.playLast(track, in: route) }
-                }
-                // Sin preguntar aquí adónde llevan, que sería una consulta por cada fila que aparece.
-                if track.album != nil, !route.isAlbum { Button(L10n.goToAlbum.text) { go { if case .goToAlbum = $0 { true } else { false } } } }
-                if route.isArtist {
-                    // Es la suya.
-                } else if track.artists.count > 1 {
-                    ForEach(track.artists, id: \.self) { artist in Button(L10n.goToArtist.text(artist.name)) { root.open(artist.route) } }
-                } else if !track.artist.isEmpty {
-                    Button(L10n.goToArtist.text(track.artist)) { go { if case .goToArtist = $0 { true } else { false } } }
+                    if LibraryTarget.track(track, route: route).isQueueable {
+                        Button(L10n.playNext.text) { source.playNext(track, in: route) }
+                        Button(L10n.playLast.text) { source.playLast(track, in: route) }
+                    }
+                    // Sin preguntar aquí adónde llevan, que sería una consulta por cada fila que aparece.
+                    if track.album != nil, !route.isAlbum { Button(L10n.goToAlbum.text) { go { if case .goToAlbum = $0 { true } else { false } } } }
+                    if route.isArtist {
+                        // Es la suya.
+                    } else if track.artists.count > 1 {
+                        ForEach(track.artists, id: \.self) { artist in Button(L10n.goToArtist.text(artist.name)) { root.open(artist.route) } }
+                    } else if !track.artist.isEmpty {
+                        Button(L10n.goToArtist.text(track.artist)) { go { if case .goToArtist = $0 { true } else { false } } }
+                    }
                 }
                 if let toggleSelection { ToggleSelectionAction(action: toggleSelection) }
             }

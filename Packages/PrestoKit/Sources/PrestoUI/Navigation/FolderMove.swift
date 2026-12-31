@@ -39,6 +39,12 @@ extension [SidebarPlaylist] {
 }
 
 extension RootModel {
+    /// Una carpeta nueva donde está, con ello dentro.
+    func askNewFolder(for move: FolderMove) { editing.ask(.newFolder(parent: move.current, containing: move.id)) }
+
+    /// - Parameter folder: `nil`: fuera de la suya.
+    func move(_ move: FolderMove, to folder: FolderMove.Folder?) { source.organizeSidebar(.move(id: move.id, folder: folder?.id)) }
+
     /// Si es una playlist de la barra lateral, adónde se puede llevar.
     func folderMove(of target: LibraryTarget) -> FolderMove? {
         guard case .card(let card) = target, case .playlist(let id, true) = card.route else { return nil }

@@ -34,8 +34,13 @@ struct LibraryEditJournal: Sendable {
 
     /// Apple los ha aceptado.
     mutating func confirm(_ tokens: Set<LibraryEditToken>, at date: Date) {
-        // Las favoritas no vienen en la sincronización: no hay nada de lo que protegerlas.
-        entries.removeAll { if case .setFavorite = $0.change { tokens.contains($0.token) } else { false } }
+        // Las valoraciones no vienen en la sincronización: no hay nada de lo que protegerlas.
+        entries.removeAll { entry in
+            switch entry.change {
+            case .setFavorite, .suggestLess: tokens.contains(entry.token)
+            default: false
+            }
+        }
         for index in entries.indices where tokens.contains(entries[index].token) { entries[index].confirmedAt = date }
     }
 
@@ -64,7 +69,7 @@ final class LibraryEditState: Sendable {
 
 extension LibraryStore {
     /// Cuánto se sigue imponiendo un cambio confirmado sobre lo que traiga la sincronización.
-    static let confirmedEditLifetime: TimeInterval = 600
+    public static let confirmedEditLifetime: TimeInterval = 600
 
     /// Aplica un cambio en el acto. Se ve en la siguiente lectura.
     public func applyEdit(_ change: LibraryLocalChange) throws -> LibraryEditToken {
@@ -217,7 +222,7 @@ extension LibraryLocalChange {
             return .pin(pin)
         case .unpin(let id): return .unpin(id: moved(id))
         case .movePin(let id, let previous): return .movePin(id: moved(id), after: previous.map(moved))
-        case .addSong, .addAlbum, .removeSong, .removeAlbum: return self
+        case .addSong, .addAlbum, .removeSong, .removeAlbum, .suggestLess: return self
         }
     }
 }

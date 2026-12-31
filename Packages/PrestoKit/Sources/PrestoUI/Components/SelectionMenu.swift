@@ -17,6 +17,10 @@ struct SelectionMenuState: Equatable {
     var canFavorite = false
     /// Alguna lo es y se puede desmarcar.
     var canUnfavorite = false
+    /// A alguna se le puede poner «Sugerir menos».
+    var canSuggestLess = false
+    /// Alguna lo tiene y se le puede quitar.
+    var canUndoSuggestLess = false
     /// Playlists a las que se pueden añadir. `nil` si no se puede añadir ninguna.
     var playlists: [LibraryPlaylistChoice]?
     /// La lista es una playlist que se puede editar: se pueden quitar de ella.
@@ -38,8 +42,6 @@ struct SelectionMenuState: Equatable {
         canPlay = tracks.contains(where: \.isPlayable)
         canQueue = tracks.contains { $0.isPlayable && !$0.isVideo }
         guard source.canEditLibrary else { return }
-        // Los vídeos solo se meten en playlists y se quitan de ellas.
-        let hasSongs = tracks.contains { !$0.isVideo }
         for track in tracks.prefix(Self.inspected) {
             guard let state = source.libraryMenu(for: .track(track, route: route)) else { continue }
             if state.canRemoveFromPlaylist { canRemoveFromPlaylist = true }
@@ -47,7 +49,6 @@ struct SelectionMenuState: Equatable {
             playlists = state.playlists
             if playlists != nil { break }
         }
-        guard hasSongs else { return }
         // Leer las marcas avisa al menú si cambian. Solo las hay de lo que se ha visto: con las demás no basta.
         if let favorites = source.favorites {
             for track in tracks where !track.isVideo {
@@ -55,11 +56,9 @@ struct SelectionMenuState: Equatable {
                 if canFavorite, canUnfavorite { break }
             }
         }
-        if route.listsLibrarySongs {
-            canRemove = true
-            if canUnfavorite || !canFavorite { return }
-        }
+        if route.listsLibrarySongs { canRemove = true }
         let known = source.librarySelection(of: tracks, in: route)
+        (canSuggestLess, canUndoSuggestLess) = (known.canSuggestLess, known.hasSuggestedLess)
         if !route.listsLibrarySongs { (canAdd, canRemove) = (known.canAdd, !known.removable.isEmpty) }
         if canFavorite {
             canUnfavorite = canUnfavorite || known.hasFavorite
@@ -88,6 +87,8 @@ extension MenuCommand {
         if let playlists = state.playlists { edit.append(.addToPlaylist(playlists)) }
         if state.canFavorite { edit.append(.favorite(true)) }
         if state.canUnfavorite { edit.append(.favorite(false)) }
+        if state.canSuggestLess { edit.append(.suggestLess(true)) }
+        if state.canUndoSuggestLess { edit.append(.suggestLess(false)) }
         let organize = state.moves.each.map(MenuCommand.moveTrack)
         if state.canRemoveFromPlaylist { remove.append(.removeFromPlaylist) }
         if state.canRemove { remove.append(.removeFromLibrary(isOwnPlaylist: false)) }
@@ -112,6 +113,7 @@ extension RootModel {
         case .addToQueue: if !songs.isEmpty { source.enqueue(songs, in: route, next: false) }
         case .addToLibrary: source.editLibrary(.addToLibrary, on: tracks, in: route)
         case .favorite(let value): source.editLibrary(.setFavorite(value), on: tracks, in: route)
+        case .suggestLess(let value): source.editLibrary(.suggestLess(value), on: tracks, in: route)
         case .removeFromPlaylist: source.editLibrary(.removeFromPlaylist, on: tracks, in: route)
         case .removeFromLibrary:
             // Solo las que están: la pregunta dice cuántas son.
@@ -123,7 +125,7 @@ extension RootModel {
             guard let places = places(of: tracks, in: route), let first = places.first, let last = places.last else { break }
             _ = source.moveTracks(at: places, to: direction == .up ? max(0, first - 1) : min(last + 2, shownList?.tracks.count ?? 0), in: route)
         // Son de una sola: el menú de varias no las ofrece.
-        case .rename, .pin, .unpin, .movePin, .moveToFolder, .goToAlbum, .goToArtist, .share: break
+        case .rename, .pin, .unpin, .movePin, .moveToFolder, .goToAlbum, .goToArtist, .share, .createStation: break
         }
     }
 

@@ -20,8 +20,11 @@ struct MiniPlayerView: View {
                 MiniPlayerPanelView(model: model, panel: panel)
                     .frame(minHeight: metrics.panelMinHeight, idealHeight: metrics.panelIdealHeight, maxHeight: MiniPlayerMetrics.panelMaxHeight)
             }
+            // Debajo y no encima: en el tamaño pequeño taparía los controles, y no cabría.
+            LibraryNoticeView(editing: model.notices).fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: metrics.width)
+        .task { await model.followNotices() }
         .modifier(UnderTitleBar())
         // La ventana crece hacia abajo: la ilustración no se mueve de donde está.
         .windowResizeAnchor(.top)

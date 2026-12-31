@@ -240,10 +240,10 @@ extension LibraryTestSupport.FakeAppleMusic.Content {
 @MainActor
 @Suite("Organizar la biblioteca")
 struct LibraryOrganizingTests {
-    /// Todos los avisos que ha habido hasta ahora.
-    private func messages(_ notices: AsyncStream<LibraryNotice>, _ fixture: Fixture) async -> [String] {
+    /// Todos los avisos que se han enseñado hasta ahora. Con `spoken`, los que solo se dicen.
+    private func messages(_ notices: AsyncStream<LibraryNotice>, _ fixture: Fixture, spoken: Bool = false) async -> [String] {
         fixture.editor.hub.send("fin")
-        return await collect(notices) { $0.message == "fin" }.map(\.message).dropLast()
+        return await collect(notices) { $0.message == "fin" }.dropLast().filter { $0.isSpokenOnly == spoken }.map(\.message)
     }
     private func texts(_ keys: String...) -> [String] { keys.map { Strings.text($0) } }
 
@@ -273,6 +273,24 @@ struct LibraryOrganizingTests {
         #expect(fixture.account.log.first == "POST pins/l.a1")
         #expect(fixture.account.writes[1...] == ["POST pins/l.a1?after=sitio-p.1", "DELETE pins/l.a0", "POST pins/l.a1?after=top", "POST pins/p.1?after=sitio-\(firstSong)"])
         #expect(fixture.account.log.count { $0 == "GET pins" } == 3)
+    }
+
+    /// Como las demás órdenes: VoiceOver lo dice cuando Apple lo acepta, y de lo que rechaza no se dice que se ha hecho.
+    @Test func loQueSeOrganizaSeDiceAlConfirmarse() async throws {
+        let fixture = try await Fixture(), notices = fixture.editor.notices()
+        fixture.account.fail("DELETE pins", MusicAPIError.http(status: 403, detail: nil))
+        fixture.editor.perform(.pin, on: album("l.a1"), content: nil)
+        fixture.editor.perform(.movePin(.up), on: album("l.a1"), content: nil)
+        fixture.editor.perform(.unpin, on: album("l.a0"), content: nil)
+        fixture.editor.organize(.createFolder(name: "Viajes 2"))
+        fixture.editor.organize(.renameFolder(id: "p.viajes", name: "Otros"))
+        fixture.editor.organize(.move(id: "p.1", folder: "p.viajes"))
+        fixture.editor.organize(.removeFolder(id: "p.vacia"))
+        fixture.editor.moveTracks(at: [0], to: 2, inPlaylist: "p.1")
+        await fixture.editor.idle()
+        #expect(await messages(notices, fixture, spoken: true) == [
+            LibraryNotice.pinChanged(isPinned: true), .moved, .folderCreated("Viajes 2"), .folderRenamed("Otros"), .moved, .folderDeleted, .moved,
+        ].map(\.message))
     }
 
     /// Lo que se arrastra puede caer donde ya estaba.

@@ -21,6 +21,10 @@ enum LibraryPrompt: Hashable {
 final class LibraryEditingModel {
     var prompt: LibraryPrompt?
     var draft = ""
+    /// Lo que se va a añadir a una playlist, mientras se elige cuál.
+    var choice: PlaylistChoice?
+    /// Lo que hay que preguntar en cuanto se vaya la hoja de elegirla.
+    @ObservationIgnored var pending: LibraryPrompt?
     private(set) var notice: LibraryNotice?
     /// Cómo se le dice a VoiceOver. Las pruebas que no lo miran lo callan.
     @ObservationIgnored var say: (String) -> Void = { Announcer.post($0) }
@@ -30,6 +34,11 @@ final class LibraryEditingModel {
     @ObservationIgnored private var asked: LibraryPrompt?
     @ObservationIgnored private var dismissal: Task<Void, Never>?
     private static let noticeDuration = Duration.seconds(6)
+
+    func askPending() {
+        if let pending { ask(pending) }
+        pending = nil
+    }
 
     func ask(_ prompt: LibraryPrompt) {
         draft = switch prompt {
@@ -45,6 +54,8 @@ final class LibraryEditingModel {
     func reset() {
         prompt = nil
         asked = nil
+        choice = nil
+        pending = nil
         draft = ""
         dismissNotice()
     }
@@ -77,14 +88,23 @@ final class LibraryEditingModel {
         }
     }
 
+    /// Cuántas veces se están siguiendo los avisos. Al cerrar la ventana y volver a abrirla se pueden solapar.
+    @ObservationIgnored private var followers = 0
+    /// Hay una ventana abierta que los enseña y los dice.
+    var isFollowing: Bool { followers > 0 }
+
     /// Enseña los avisos hasta que se cancele la tarea.
     func follow(_ notices: AsyncStream<LibraryNotice>) async {
+        followers += 1
+        defer { followers -= 1 }
         for await incoming in notices { show(incoming) }
     }
 
     /// Con VoiceOver hay que oírlo sin ir a buscarlo: el aviso se va solo a los pocos segundos.
-    func show(_ incoming: LibraryNotice) {
-        say(incoming.message)
+    ///
+    /// - Parameter isSpoken: `false` si ya lo dice otra ventana.
+    func show(_ incoming: LibraryNotice, isSpoken: Bool = true) {
+        if isSpoken { say(incoming.message) }
         guard !incoming.isSpokenOnly else { return }
         notice = incoming
         dismissal?.cancel()
@@ -142,21 +162,29 @@ struct LibraryCardMenu: ViewModifier {
     }
 }
 
-/// Las órdenes del menú como acciones de VoiceOver, para quien no sabe que hay un menú. Solo las que se
-/// saben sin preguntar nada: leer la biblioteca por cada tarjeta que aparece sería trabajo tirado. Las
-/// demás están en el menú, que VoiceOver también abre.
+/// Las órdenes del menú como acciones de VoiceOver, para quien no sabe que hay un menú. Con él apagado, solo
+/// las que se saben sin preguntar nada: leer la biblioteca por cada tarjeta que aparece sería trabajo tirado.
 struct MenuAccessibility: ViewModifier {
     /// `nil`: nada.
     let target: LibraryTarget?
     let root: RootModel
+    /// Es una fila de «Fijados».
+    var isPinRow = false
+
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.offersEveryMenuAction) private var offersAll
 
     func body(content: Content) -> some View {
-        let isFavorite = favorite
+        let offersAll = usesVoiceOver || offersAll, isFavorite = offersAll ? nil : favorite
         content.accessibilityActions {
-            if let isFavorite { button(.favorite(!isFavorite)) }
-            if target?.isQueueable == true {
-                button(.playNext)
-                button(.addToQueue)
+            if offersAll, let target {
+                MenuActions(target: target, root: root, isPinRow: isPinRow)
+            } else {
+                if let isFavorite { button(.favorite(!isFavorite)) }
+                if target?.isQueueable == true {
+                    button(.playNext)
+                    button(.addToQueue)
+                }
             }
         }
     }
@@ -200,11 +228,37 @@ struct CardFavoriteLoad: ViewModifier {
     }
 }
 
+/// El último aviso, mientras dura.
+struct LibraryNoticeView: View {
+    let editing: LibraryEditingModel
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if let notice = editing.notice {
+                // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
+                Button { editing.dismissNotice() } label: {
+                    Text(verbatim: notice.message)
+                        .prestoFont(.callout)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(12)
+                .transition(.notice(reduceMotion: reduceMotion))
+            }
+        }
+        .animation(Motion.appear, value: editing.notice?.message)
+    }
+}
+
 /// Diálogos y avisos de la edición, para la ventana entera.
 struct LibraryDialogs: ViewModifier {
     let root: RootModel
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         @Bindable var editing = root.editing
@@ -219,29 +273,11 @@ struct LibraryDialogs: ViewModifier {
                 }
                 Button(L10n.cancel.text, role: .cancel) {}
             }
-            .overlay(alignment: .top) {
-                ZStack {
-                    if let notice = editing.notice {
-                        // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
-                        Button { editing.dismissNotice() } label: {
-                            Text(verbatim: notice.message)
-                                .prestoFont(.callout)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
-                                .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(12)
-                        .transition(.notice(reduceMotion: reduceMotion))
-                    }
-                }
-                .animation(Motion.appear, value: editing.notice?.message)
-            }
+            .overlay(alignment: .top) { LibraryNoticeView(editing: editing) }
             .task { await editing.follow(root.source.libraryNotices()) }
             // El panel de «Obtener información»: ver `Info/InfoMenu.swift`.
             .modifier(InfoSheet(root: root))
+            .modifier(PlaylistChooser(root: root))
     }
 
     private func isRename(_ prompt: LibraryPrompt) -> Bool {

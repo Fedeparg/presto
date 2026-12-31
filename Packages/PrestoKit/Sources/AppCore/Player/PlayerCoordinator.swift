@@ -59,6 +59,8 @@ public final class PlayerCoordinator {
     var restTask: Task<Void, Never>?
     /// Un fallo del que hay que avisar.
     var onError: (@MainActor (PlayerError) -> Void)?
+    /// Se han puesto canciones en la cola sin que empiecen a sonar: cuántas, y si van a continuación. Lo que suena ya se oye.
+    var onEnqueue: (@MainActor (Int, Bool) -> Void)?
     /// Qué probar si lo último que se ha puesto no llega a sonar. Devuelve `false` si no queda nada.
     /// Deja de valer en cuanto suena o el usuario da otra orden.
     var fallback: (@MainActor () -> Bool)?
@@ -266,6 +268,7 @@ public final class PlayerCoordinator {
                 if isStation { engine.stop() }
                 if addition.next { engine.playNext(songs.tracks) } else { engine.append(songs.tracks) }
             }
+            onEnqueue?(songs.tracks.count, addition.next)
         }
     }
 

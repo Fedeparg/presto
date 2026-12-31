@@ -25,6 +25,8 @@ public struct LibraryMenuState: Hashable, Sendable {
     public var membership: Membership?
     /// `nil` si no se puede marcar.
     public var isFavorite: Bool?
+    /// Tiene puesto «Sugerir menos». `nil` si no se puede poner: solo se puede en las canciones del catálogo.
+    public var isSuggestedLess: Bool?
     /// Playlists a las que se puede añadir. `nil` si esto no se puede añadir a ninguna.
     public var playlists: [LibraryPlaylistChoice]?
     public var canRemoveFromPlaylist: Bool
@@ -37,11 +39,12 @@ public struct LibraryMenuState: Hashable, Sendable {
     public var moves: LibraryMoves
 
     public init(
-        membership: Membership? = nil, isFavorite: Bool? = nil, playlists: [LibraryPlaylistChoice]? = nil,
+        membership: Membership? = nil, isFavorite: Bool? = nil, isSuggestedLess: Bool? = nil, playlists: [LibraryPlaylistChoice]? = nil,
         canRemoveFromPlaylist: Bool = false, canRename: Bool = false, isOwnPlaylist: Bool = false, pin: LibraryPinState? = nil, moves: LibraryMoves = []
     ) {
         self.membership = membership
         self.isFavorite = isFavorite
+        self.isSuggestedLess = isSuggestedLess
         self.playlists = playlists
         self.canRemoveFromPlaylist = canRemoveFromPlaylist
         self.canRename = canRename
@@ -92,12 +95,18 @@ public struct LibrarySelection: Hashable, Sendable {
     public var hasFavorite: Bool
     /// Alguna no lo es y se puede marcar.
     public var canFavorite: Bool
+    /// Alguna tiene puesto «Sugerir menos».
+    public var hasSuggestedLess: Bool
+    /// Alguna no lo tiene y se le puede poner.
+    public var canSuggestLess: Bool
 
-    public init(removable: [TrackRow] = [], canAdd: Bool = false, hasFavorite: Bool = false, canFavorite: Bool = false) {
+    public init(removable: [TrackRow] = [], canAdd: Bool = false, hasFavorite: Bool = false, canFavorite: Bool = false, hasSuggestedLess: Bool = false, canSuggestLess: Bool = false) {
         self.removable = removable
         self.canAdd = canAdd
         self.hasFavorite = hasFavorite
         self.canFavorite = canFavorite
+        self.hasSuggestedLess = hasSuggestedLess
+        self.canSuggestLess = canSuggestLess
     }
 }
 
@@ -105,6 +114,8 @@ public enum LibraryCommand: Hashable, Sendable {
     case addToLibrary
     case removeFromLibrary
     case setFavorite(Bool)
+    /// «Sugerir menos», o deshacerlo. Quita la marca de favorito, y marcar un favorito quita esto.
+    case suggestLess(Bool)
     case addToPlaylist(id: String)
     /// Crea una playlist con lo que se haya pulsado dentro.
     case createPlaylist(name: String)
@@ -134,6 +145,38 @@ public struct LibraryNotice: Identifiable, Hashable, Sendable {
 
     /// Apple ha aceptado marcar o desmarcar un favorito. Lo que se ve es la estrella.
     public static func favoriteChanged(_ isFavorite: Bool) -> LibraryNotice {
-        LibraryNotice(message: (isFavorite ? L10n.addedToFavorites : .removedFromFavorites).text, isSpokenOnly: true)
+        spoken((isFavorite ? L10n.addedToFavorites : .removedFromFavorites).text)
     }
+
+    /// Lo mismo con «Sugerir menos», que no se ve en ningún sitio más que en el menú.
+    public static func suggestLessChanged(_ isLess: Bool) -> LibraryNotice {
+        spoken((isLess ? L10n.suggestLessOn : .suggestLessOff).text)
+    }
+
+    /// Se ha puesto la emisora de una canción o de un artista.
+    public static func stationPlaying(_ name: String) -> LibraryNotice { spoken(L10n.stationPlaying.text(name)) }
+
+    /// Apple ha aceptado añadir algo a la biblioteca, o quitarlo.
+    public static func libraryChanged(added: Bool) -> LibraryNotice { spoken((added ? L10n.addedToLibrary : .removedFromLibrary).text) }
+
+    /// Lo mismo con las canciones de una playlist.
+    public static func playlistChanged(_ name: String, added: Bool) -> LibraryNotice { spoken((added ? L10n.addedToPlaylist : .removedFromPlaylist).text(name)) }
+
+    public static func playlistCreated(_ name: String) -> LibraryNotice { spoken(L10n.playlistCreated.text(name)) }
+    public static func playlistRenamed(_ name: String) -> LibraryNotice { spoken(L10n.playlistRenamed.text(name)) }
+
+    /// Lo mismo con lo que se organiza en la barra lateral o dentro de una playlist.
+    public static func pinChanged(isPinned: Bool) -> LibraryNotice { spoken((isPinned ? L10n.pinned : .unpinned).text) }
+    public static func folderCreated(_ name: String) -> LibraryNotice { spoken(L10n.folderCreated.text(name)) }
+    public static func folderRenamed(_ name: String) -> LibraryNotice { spoken(L10n.folderRenamed.text(name)) }
+    public static var folderDeleted: LibraryNotice { spoken(L10n.folderDeleted.text) }
+    public static var moved: LibraryNotice { spoken(L10n.moved.text) }
+
+    /// Se han puesto canciones en la cola: detrás de la que suena o al final.
+    public static func queued(_ count: Int, next: Bool) -> LibraryNotice {
+        guard count != 1 else { return spoken((next ? L10n.queuedNext : .queuedLast).text) }
+        return spoken((next ? L10n.queuedSeveralNext : .queuedSeveralLast).text(count.formatted(.number.locale(L10n.locale))))
+    }
+
+    static func spoken(_ message: String) -> LibraryNotice { LibraryNotice(message: message, isSpokenOnly: true) }
 }

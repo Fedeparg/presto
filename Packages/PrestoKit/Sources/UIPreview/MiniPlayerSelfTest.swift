@@ -307,6 +307,7 @@ enum MiniPlayerSelfTest {
         check("ni quita la letra de aquí", model.lyrics.entryID == entry)
         UIAutomation.toggleMiniPlayerPanel("lyrics")
         await SelfTest.pause(300)
+        await notices()
         check("⇧⌘M se llama ahora «cambiar desde»", item(.shift)?.title != item(.option)?.title && item(.option)?.state == .on)
 
         if let mini { SelfTest.inWindow(mini) { SelfTest.command("=", code: 24) } }
@@ -337,6 +338,27 @@ enum MiniPlayerSelfTest {
         check("y otra vez cambia al minirreproductor", main == nil && mini != nil)
         check("sin que haya dejado de sonar", now?.id == entry && now?.isPlaying == true)
         await choose(item(.shift))
+    }
+
+    /// Con la principal cerrada, lo que pasa con las órdenes de «…» se ve aquí. No cabe encima: la ventana crece.
+    private static func notices() async {
+        let library = PreviewSource.shared.library, message = "No se ha podido cambiar “Sugerir menos”, y puede que la canción ya no sea favorita."
+        for isCompact in [false, true] {
+            UIAutomation.miniPlayerHidesArtwork = isCompact
+            await SelfTest.pause(500)
+            let before = size, top = mini?.frame.maxY
+            library.tell(LibraryNotice(message: message))
+            await SelfTest.pause(700)
+            let notice = elements().first { $0.label == message }
+            check("el aviso sale en el minirreproductor\(isCompact ? ", también pequeño," : "") y cabe (\(size), \(notice.map { "\($0.frame)" } ?? "no está"))",
+                  notice.map { CGRect(origin: .zero, size: size).contains($0.frame) && $0.frame.minY >= before.height - 1 } == true && size.width == before.width && mini?.frame.maxY == top)
+            SelfTest.shot("mini-aviso\(isCompact ? "-pequeno" : "")", of: mini)
+            if let notice { await click(CGPoint(x: notice.frame.midX, y: notice.frame.midY)) }
+            await SelfTest.pause(600)
+            check("pulsarlo lo quita y la ventana vuelve a su tamaño (\(size))", size == before && !elements().contains { $0.label == message })
+        }
+        UIAutomation.miniPlayerHidesArtwork = false
+        await SelfTest.pause(500)
     }
 
     private static func closing() async {

@@ -25,7 +25,10 @@ public final class LivePageSource: PageSource {
     private let capacity: Int
     /// Quien reproduce. Sin él, pulsar una canción no hace nada.
     var player: PlayerCoordinator? {
-        didSet { player?.onError = { [weak self] in self?.notices.send(ErrorText.describe($0)) } }
+        didSet {
+            player?.onError = { [weak self] in self?.notices.send(ErrorText.describe($0)) }
+            player?.onEnqueue = { [weak self] in self?.notices.send(.queued($0, next: $1)) }
+        }
     }
     /// Avisos que no son de la edición de la biblioteca: lo que no se ha podido reproducir.
     private let ownNotices = NoticeHub()
@@ -39,6 +42,18 @@ public final class LivePageSource: PageSource {
             editor?.onAnswer = { [weak self] in self?.answered($0) }
             editor?.pinned = { [weak self] in self?.pins.current()?.map(\.id) }
             editor?.onFavoriteChange = { [weak self] in self?.favoriteFeed.edited($0, $1) }
+            editor?.videos.page = { [weak self] in
+                guard let loader = self?.loader(for: .libraryMusicVideos) else { return nil }
+                let state = loader.cachedState()
+                if state?.content == nil { loader.prefetch() }
+                return state
+            }
+            editor?.videos.onChange = { [weak self] in
+                guard let self else { return }
+                library.revision.bump()
+                loaders.values.forEach { $0.videosEdited() }
+                pins.presentAgain()
+            }
         }
     }
     let favoriteFeed: FavoriteFeed
@@ -61,7 +76,10 @@ public final class LivePageSource: PageSource {
         self.capacity = capacity
         self.recipes = recipes
         motionVideos = MotionVideoRepository(access: access, cache: cache)
-        pins.present = { [pinPresenter] in pinPresenter.pins($0) }
+        pins.present = { [weak self, pinPresenter] in
+            let pins = pinPresenter.pins($0)
+            return self?.editor?.videos.withoutRemoved(pins) ?? pins
+        }
         pins.onResponse = { [pinPresenter] in pinPresenter.received(requestedAt: $0) }
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
@@ -263,6 +281,9 @@ public final class LivePageSource: PageSource {
         case .card(let card):
             if case .track(let track) = card.playable, card.route == nil { return links(of: track) }
             switch card.route {
+            case .artist(let id, let isLibrary):
+                let catalogID = isLibrary ? ((try? store.artist(id: id)) ?? nil)?.catalogID : id
+                return MusicLinks(station: catalogID.map { .artist($0) })
             case .album(let id, false):
                 return MusicLinks(artists: found[id]?.artists ?? [], address: address("album", id), canFindMore: found[id] == nil)
             case .album(let id, true):
@@ -294,7 +315,7 @@ public final class LivePageSource: PageSource {
         let isVideo = track.isVideo || saved?.playParameters?.kind == "musicVideo" || (!track.artists.isEmpty && track.albumRoute == nil)
         return MusicLinks(
             album: album, artists: artists, address: address(isVideo ? "music-video" : "song", catalogID),
-            canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty)
+            canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty), station: isVideo ? nil : .song(catalogID)
         )
     }
 
@@ -373,10 +394,31 @@ public final class LivePageSource: PageSource {
         if let album, let page = await InfoMapper.saved(APIRequest<Page<Album>>.catalogAlbumPage(id: album), context: context, in: cache) {
             info = InfoMapper.adding(page, to: info, trackID: trackID)
         }
+        // El compositor también viene en la página de la playlist en la que se ha visto.
+        if info.composer == nil, trackID != nil, case .track(_, .playlist(let id, false)) = target { playlist = id }
         if let playlist, let page = await InfoMapper.saved(APIRequest<Page<Playlist>>.catalogPlaylistPage(id: playlist), context: context, in: cache) {
-            info = InfoMapper.adding(page, to: info)
+            info = InfoMapper.adding(page, to: info, trackID: trackID)
         }
         return info
+    }
+
+    /// Los de una canción del catálogo. Se guardan un día: no cambian, y sin red valen los de la última vez.
+    public func credits(of target: LibraryTarget) -> CreditsRequest? {
+        // Lo que puede dar una emisora es lo mismo: una canción que está en el catálogo.
+        guard case .song(let id) = links(of: target).station else { return nil }
+        return { [access, cache] in
+            let recipe = ListRecipe(first: .songCredits(catalogID: id), freshness: .seconds(86_400), render: InfoMapper.credits)
+            let saved = access.context.flatMap { RecipeRunner.cached(recipe, context: $0, cache: cache) }
+            if let saved, saved.isComplete, .seconds(saved.age) < recipe.freshness { return .found(saved.output) }
+            do {
+                let ready = try await access.ready()
+                return .found(try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache) ?? [])
+            } catch MusicAPIError.http(status: 404, _) {
+                return .found([])
+            } catch {
+                return saved.map { .found($0.output) } ?? .failed(ErrorText.describe(error))
+            }
+        }
     }
 
     // MARK: Reproducir tarjetas
@@ -437,6 +479,61 @@ public final class LivePageSource: PageSource {
         }
     }
 
+    // MARK: Emisoras
+
+    public func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) {
+        guard let player else { return }
+        // Mientras llega se ve ya de quién es, como al pulsar una tarjeta.
+        let shown = switch target {
+        case .track(let track, let route):
+            MediaCard(id: "station:\(track.id)", title: track.title, subtitle: track.artist, artwork: track.artwork ?? PlayableMapper.rows(in: loaders[route]?.cachedState()?.content).artwork)
+        case .card(let card): MediaCard(id: "station:\(card.id)", title: card.title, subtitle: card.subtitle, artwork: card.artwork)
+        }
+        createStation(showing: shown) { [weak self] in try await self?.station(from: seed) }
+    }
+
+    /// - Parameter load: la pide a Apple. `nil`: no la tiene. Cancelar no siempre llega a tiempo de pararla: si ya
+    ///   había contestado, lo que devuelve no se usa.
+    func createStation(showing shown: MediaCard, load: @escaping @MainActor () async throws -> MediaCard?) {
+        guard let player else { return }
+        player.showLoading(shown)
+        player.cardTask?.cancel()
+        player.cardTask = Task { [weak self] in
+            var problem = Strings.text("error.noStation")
+            do {
+                if let card = try await load() {
+                    guard !Task.isCancelled, let self else { return }
+                    player.playStation(card)
+                    return notices.send(.stationPlaying(card.title))
+                }
+            } catch {
+                problem = "\(Strings.text("error.station")) \(ErrorText.describe(error))"
+            }
+            guard !Task.isCancelled else { return }
+            player.cardFailed()
+            self?.notices.send(problem)
+        }
+    }
+
+    /// `nil`: Apple no la tiene.
+    private func station(from seed: MusicLinks.StationSeed) async throws -> MediaCard? {
+        let client = try await access.ready().client
+        let (request, id): (APIRequest<Page<Station>>, String) = switch seed {
+        case .song(let id): (.songStation(catalogID: id), id)
+        case .artist(let id): (.artistStation(catalogID: id), id)
+        }
+        func first(_ request: APIRequest<Page<Station>>) async throws -> MediaCard? {
+            do {
+                return try await client.fetch(request).data.lazy.compactMap { DisplayMapper.card(.station($0)) }.first { PlayableMapper.station($0) != nil }
+            } catch MusicAPIError.http(status: 404, _) {
+                return nil
+            }
+        }
+        if let card = try await first(request) { return card }
+        // La misma, por su nombre.
+        return try await first(.seededStation(catalogID: id))
+    }
+
     /// Busca en la biblioteca local mientras se escribe. No toca la red y cuesta menos de 1 ms, así
     /// que se puede llamar con cada letra desde el hilo principal.
     public func searchLibrary(_ text: String, limitPerKind: Int = 20) -> LibrarySearchContent {
@@ -468,17 +565,18 @@ public final class LivePageSource: PageSource {
 
     private func apiLoader(for route: Route) -> any RouteLoading {
         let recipe = recipes(route)
-        // Los vídeos no: desde Presto no se quitan de la biblioteca.
+        // Los videoclips no están en la biblioteca local.
+        let videos = route == .libraryMusicVideos || route == .pins ? Videos(areAll: route == .libraryMusicVideos) { [weak self] in self?.editor?.videos } : nil
         return makeLoader(
-            recipe, name: route.name, library: route == .pins || route == .madeForYou ? library.store : nil,
+            recipe, name: route.name, library: route == .pins || route == .madeForYou ? library.store : nil, videos: videos,
             present: route == .pins ? { [pinPresenter] in pinPresenter.content($0) } : { $0 }
         )
     }
 
     private func makeLoader<Recipe: PageRecipe<PageContent>>(
-        _ recipe: Recipe, name: String, library: LibraryStore?, present: @escaping (PageContent) -> PageContent
+        _ recipe: Recipe, name: String, library: LibraryStore?, videos: Videos?, present: @escaping (PageContent) -> PageContent
     ) -> any RouteLoading {
-        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library, present: present)
+        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library, videos: videos, present: present)
     }
 
     /// Suelta las páginas menos usadas que nadie está mirando.
@@ -624,6 +722,7 @@ public final class LivePageSource: PageSource {
             player?.cancelLoading()
         }
         sidebar.reset(change)
+        editor?.videos.reset()
         // Después de vaciar la biblioteca: antes volvería a leer de ella las estrellas de la anterior.
         favoriteFeed.reset()
         loaders.values.forEach { $0.invalidate() }
@@ -636,6 +735,7 @@ public final class LivePageSource: PageSource {
     /// La cuenta ha cambiado de tienda: nada de lo montado vale.
     private func reset() {
         favoriteFeed.reset()
+        editor?.videos.reset()
         found = [:]
         loaders.values.forEach { $0.cancel() }
         loaders = [:]

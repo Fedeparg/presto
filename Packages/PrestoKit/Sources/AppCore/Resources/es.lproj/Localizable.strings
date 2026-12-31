@@ -91,3 +91,10 @@
 "edit.playlistChanged" = "La playlist no está igual en Apple Music que aquí, así que el cambio no se ha hecho. Presto la está actualizando.";
 "edit.tracksRestored" = "Al cambiar el orden faltaban canciones y se han vuelto a añadir al final de la playlist.";
 "edit.tracksLost" = "Al cambiar el orden faltan canciones en la playlist y Presto no ha podido volver a añadirlas:";
+
+/* Fase 9: acciones de los menús */
+"edit.suggestLess" = "No se ha podido cambiar “Sugerir menos”.";
+"edit.favoriteLost" = "No se ha podido cambiar “Sugerir menos”, y puede que la canción ya no sea favorita.";
+"edit.suggestLessLost" = "No se ha podido cambiar la favorita, y puede que la canción ya no tenga “Sugerir menos”.";
+"error.station" = "No se ha podido crear la emisora.";
+"error.noStation" = "Apple Music no tiene ninguna emisora para esto.";

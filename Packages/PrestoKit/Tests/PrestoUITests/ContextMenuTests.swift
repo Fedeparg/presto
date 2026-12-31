@@ -32,16 +32,66 @@ struct ContextMenuTests {
         #expect(MenuCommand.groups(for: .card(artist), on: .home, links: MusicLinks(), library: nil) == [[.goToArtist([ArtistLink(name: "Ana", route: .artist(id: "9", library: false))])]])
     }
 
-    /// Lo mismo que en una lista: verlo, ir al artista y compartirlo. No se edita.
+    /// Lo mismo que en una lista: verlo, añadirlo o quitarlo, ir al artista y compartirlo.
     @Test func laTarjetaDeUnVídeo() async {
-        source.menu = nil
+        source.menu = LibraryMenuState(membership: .canRemove)
         source.known = MusicLinks(artists: [ArtistLink(name: "Ana", route: .artist(id: "9", library: false))], address: URL(string: "https://music.apple.com/es/music-video/77"))
         let mounted = await mount(MediaCardView(card: video, side: 160))
         defer { mounted.close() }
-        #expect(mounted.menu(x: 60, y: 40) == [L10n.play.text, L10n.goToItsArtist.text, L10n.share.text, L10n.getInfo.text])
+        #expect(mounted.menu(x: 60, y: 40) == [L10n.play.text, L10n.goToItsArtist.text, L10n.share.text, L10n.removeFromLibrary.text, L10n.getInfo.text])
         #expect(source.linked.last == .track(TrackRow(id: "77", title: "Faro", artist: "Ana", isVideo: true), route: .libraryMusicVideos), "se pregunta por el vídeo, no por la tarjeta")
         let actions = Set(mounted.elements.flatMap { $0.actions.map(\.name) })
         #expect(actions == [L10n.play.text], "ni se marca ni va a la cola")
+    }
+
+    /// Con VoiceOver encendido, la fila y la tarjeta ofrecen todo lo de su menú, sin submenús.
+    @Test func conVoiceOverEstáTodoLoDelMenú() async throws {
+        let playlists = [LibraryPlaylistChoice(id: "p.1", name: "Mía")]
+        source.menu = LibraryMenuState(membership: .canAdd, isFavorite: false, isSuggestedLess: false, playlists: playlists, canRemoveFromPlaylist: true)
+        let artists = [ArtistLink(name: "Ana", route: .artist(id: "9", library: false)), ArtistLink(name: "Eva", route: .artist(id: "8", library: false))]
+        source.known = MusicLinks(album: .album(id: "70", library: false), artists: artists, address: URL(string: "https://music.apple.com/es/song/5"), station: .song("5"))
+        let track = TrackRow(id: "5", title: "Faro", artist: "Ana"), route = Route.playlist(id: "p.1", library: true)
+        let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
+        var copied: [String] = [], said: [String] = []
+        root.info.copy = { copied.append($0) }
+        root.info.say = { said.append($0) }
+        func mounted(_ view: some View) async -> Mounted {
+            let mounted = Mounted(view.environment(root).environment(\.offersEveryMenuAction, true), size: CGSize(width: 300, height: 300), isAccessible: true)
+            await mounted.settle()
+            return mounted
+        }
+        let row = await mounted(Text(verbatim: "Faro").modifier(TrackAccessibility(track: track, route: route) {}))
+        let card = await mounted(Text(verbatim: "Faro").modifier(MenuAccessibility(target: .track(track, route: route), root: root)))
+        defer { for mounted in [row, card] { mounted.close() } }
+        let common = [
+            L10n.playNext.text, L10n.playLast.text, L10n.createStation.text, L10n.addToLibrary.text, L10n.addToPlaylist.text, L10n.addToFavorites.text, L10n.suggestLess.text,
+            L10n.goToAlbum.text, L10n.goToArtist.text("Ana"), L10n.goToArtist.text("Eva"), L10n.copyLink.text, L10n.removeFromPlaylist.text, L10n.getInfo.text,
+        ]
+        #expect(Set(row.elements.flatMap { $0.actions.map(\.name) }) == Set(common + [L10n.selectionAdd.text]), "activarla ya la reproduce")
+        #expect(Set(card.elements.flatMap { $0.actions.map(\.name) }) == Set(common + [L10n.play.text]))
+
+        let element = try #require(row.elements.first { !$0.actions.isEmpty })
+        for action in [L10n.addToLibrary, .suggestLess, .removeFromPlaylist, .createStation, .copyLink, .addToPlaylist] { #expect(element.perform(action.text), "\(action)") }
+        #expect(source.orders.map(\.command) == [.addToLibrary, .suggestLess(true), .removeFromPlaylist] && source.stations == [.song("5")])
+        #expect(copied == ["https://music.apple.com/es/song/5"] && said == [L10n.infoLinkCopied.text])
+
+        // Las playlists, en una hoja: pueden ser cientos.
+        let choice = try #require(root.editing.choice)
+        #expect(choice.playlists == playlists && choice.target == .track(track, route: route))
+        let sheet = await mounted(PlaylistChooserList(choice: choice, root: root))
+        defer { sheet.close() }
+        sheet.element("Mía")?.press()
+        #expect(source.orders.last?.command == .addToPlaylist(id: "p.1") && root.editing.choice == nil)
+        sheet.element(L10n.newPlaylist.text)?.press()
+        #expect(root.editing.prompt == nil, "primero se va la hoja")
+        root.editing.askPending()
+        #expect(root.editing.prompt == .newPlaylist(choice.target))
+
+        // Lo que cambia en la biblioteca cambia las acciones.
+        source.menu?.membership = .canRemove
+        source.libraryRevision?.bump()
+        await row.settle(20)
+        #expect(row.elements.flatMap { $0.actions.map(\.name) }.contains(L10n.removeFromLibrary.text))
     }
 
     /// En una lista, un vídeo tampoco se marca ni va a la cola: ni con la estrella, ni con VoiceOver.

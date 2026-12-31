@@ -161,6 +161,8 @@ final class RecordingSource: PageSource, SearchSource {
     private(set) var orders: [(command: LibraryCommand, target: LibraryTarget)] = []
     private(set) var asked: [MediaCard] = []
     private(set) var played: [MediaCard] = []
+    private(set) var stations: [MusicLinks.StationSeed] = []
+    func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) { stations.append(seed) }
 
     /// La misma para cualquier ruta.
     var page: PageContent?
@@ -182,6 +184,14 @@ final class RecordingSource: PageSource, SearchSource {
     }
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { menu }
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { orders.append((command, target)) }
+    /// Quienes siguen los avisos. Para mandarles uno a todos, `tell`.
+    private(set) var listeners: [AsyncStream<LibraryNotice>.Continuation] = []
+    func libraryNotices() -> AsyncStream<LibraryNotice> {
+        let (stream, continuation) = AsyncStream<LibraryNotice>.makeStream()
+        listeners.append(continuation)
+        return stream
+    }
+    func tell(_ notice: LibraryNotice) { listeners.forEach { $0.yield(notice) } }
 
     var foundInLibrary = LibrarySearchContent()
     var suggested: [SearchSuggestion] = []

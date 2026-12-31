@@ -107,12 +107,12 @@ struct TrackDropTarget: ViewModifier {
                 if session.isInside, case .moveTracks = root.dropAction(on: spot(session)) { isBelow = isInLowerHalf(session) } else { isBelow = nil }
             }
             // Lo mismo que arrastrar, sin buscarlo en el menú.
-            .accessibilityActions {
+            .modifier(DragActions {
                 if root.source.canEditLibrary {
                     if row > 0 { button(.up) }
                     if row < (page.state.content?.tracks.count ?? 0) - 1 { button(.down) }
                 }
-            }
+            })
     }
 
     private func isInLowerHalf(_ session: DropSession) -> Bool { session.location.y > session.size.height / 2 }

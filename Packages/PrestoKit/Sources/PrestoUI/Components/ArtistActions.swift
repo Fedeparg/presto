@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Botones bajo el nombre de un artista: reproducir, grande, y la estrella, como en Música.
+/// Botones bajo el nombre de un artista: reproducir, grande, la estrella y «…», como en Música.
 struct ArtistActions: View {
     let header: ArtistHeader
-    /// El de reproducir queda en el centro aunque lleve la estrella al lado.
+    /// El de reproducir queda en el centro aunque lleve los otros al lado.
     var isCentered = false
 
     @TextScaled private var starSide = 36.0
@@ -12,7 +12,7 @@ struct ArtistActions: View {
         ViewThatFits(in: .horizontal) {
             if isCentered, header.id != nil, !header.playables.isEmpty {
                 HStack(spacing: 16) {
-                    Color.clear.frame(width: starSide, height: 1)
+                    Color.clear.frame(width: starSide * 2 + 16, height: 1)
                     buttons
                 }
             }
@@ -22,7 +22,35 @@ struct ArtistActions: View {
 
     @ViewBuilder private var buttons: some View {
         if !header.playables.isEmpty { ArtistPlayButton(cards: header.playables, name: header.name) }
-        if let id = header.id { ArtistFavoriteStar(id: id, name: header.name).frame(width: starSide, height: starSide) }
+        if let id = header.id {
+            ArtistFavoriteStar(id: id, name: header.name).frame(width: starSide, height: starSide)
+            ArtistMoreButton(card: MediaCard(id: id, title: header.name, artwork: header.artwork, shape: .circle, route: .artist(id: id, library: false)), side: starSide)
+        }
+    }
+}
+
+/// «…»: lo mismo que el clic derecho en su tarjeta.
+private struct ArtistMoreButton: View {
+    let card: MediaCard
+    let side: CGFloat
+
+    @Environment(RootModel.self) private var root
+
+    var body: some View {
+        Menu { LibraryMenuItems(target: .card(card), root: root) } label: {
+            Label(L10n.more.text, systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+                .prestoFont(.title3.weight(.semibold))
+                .frame(width: side, height: side)
+                .contentShape(.circle)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .floatingGlass(.circle, isInteractive: true)
+        .help(L10n.more.text)
+        .accessibilityLabel(L10n.more.text)
     }
 }
 

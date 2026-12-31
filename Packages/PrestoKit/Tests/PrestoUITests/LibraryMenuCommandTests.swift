@@ -20,6 +20,7 @@ private final class Source: PageSource {
     func playLast(_ track: TrackRow, in route: Route) { log.append("al final \(track.id)") }
     func enqueue(_ card: MediaCard, next: Bool) { log.append("\(next ? "a continuación" : "al final") tarjeta \(card.id)") }
     func links(of target: LibraryTarget) -> MusicLinks { known }
+    func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) { log.append("emisora \(seed)") }
     func findLinks(of target: LibraryTarget) async -> MusicLinks? { answer }
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { state }
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { log.append("\(command)") }
@@ -161,9 +162,31 @@ struct LibraryMenuCommandTests {
         #expect(root.navigation.current.route == .home)
     }
 
+    /// El menú enseña lo que hay, y ofrece lo contrario.
+    @Test func sugerirMenosYDeshacerlo() {
+        func edit(_ isLess: Bool?) -> [MenuCommand] {
+            groups(.track(row, route: .home), on: .home, whole, LibraryMenuState(isFavorite: false, isSuggestedLess: isLess))[1]
+        }
+        #expect(edit(false) == [.favorite(true), .suggestLess(true)] && edit(true) == [.favorite(true), .suggestLess(false)])
+        #expect(edit(nil) == [.favorite(true)], "donde no está comprobado no se ofrece")
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
+        root.perform(.suggestLess(true), on: .track(row, route: .home))
+        #expect(source.log == ["\(LibraryCommand.suggestLess(true))"])
+    }
+
+    @Test func crearEmisora() {
+        let links = MusicLinks(station: .song("500")), artist = LibraryTarget.card(MediaCard(id: "1", title: "Ana", route: ana.route))
+        #expect(groups(.track(row, route: .home), on: .home, links) == [[.play, .playNext, .addToQueue, .createStation(.song("500"))]])
+        #expect(groups(artist, on: ana.route, MusicLinks(station: .artist("1")), LibraryMenuState(isFavorite: false)) == [[.createStation(.artist("1"))], [.favorite(true)]])
+        #expect(groups(.track(TrackRow(id: "5", title: "Faro", artist: "Ana", isPlayable: false), route: .home), on: .home, links).isEmpty, "retirada")
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
+        root.perform(.createStation(.artist("1")), on: artist)
+        #expect(source.log == ["emisora artist(\"1\")"])
+    }
+
     @Test func losSímbolosExisten() {
         let all: [MenuCommand] = [
-            .play, .playNext, .addToQueue, .addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false), .rename, .goToAlbum(nil), .goToArtist([]),
+            .play, .playNext, .addToQueue, .addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false), .suggestLess(true), .suggestLess(false), .createStation(.song("1")), .rename, .goToAlbum(nil), .goToArtist([]),
             .share(address), .removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false),
         ]
         for symbol in all.map(\.symbol) + ["link", "music.note.list", "ellipsis"] {

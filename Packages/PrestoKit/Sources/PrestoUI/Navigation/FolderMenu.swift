@@ -7,13 +7,13 @@ struct MoveToFolderMenu: View {
 
     var body: some View {
         Menu(L10n.moveToFolder.text, systemImage: "folder") {
-            Button(L10n.newFolder.text, systemImage: "folder.badge.plus") { root.editing.ask(.newFolder(parent: move.current, containing: move.id)) }
+            Button(L10n.newFolder.text, systemImage: "folder.badge.plus") { root.askNewFolder(for: move) }
             if move.current != nil {
-                Button(L10n.outOfFolder.text, systemImage: "arrow.turn.left.up") { root.source.organizeSidebar(.move(id: move.id, folder: nil)) }
+                Button(L10n.outOfFolder.text, systemImage: "arrow.turn.left.up") { root.move(move, to: nil) }
             }
             if !move.folders.isEmpty { Divider() }
             ForEach(move.folders) { folder in
-                Button(folder.name, systemImage: "folder") { root.source.organizeSidebar(.move(id: move.id, folder: folder.id)) }
+                Button(folder.name, systemImage: "folder") { root.move(move, to: folder) }
             }
         }
     }

@@ -310,6 +310,8 @@ enum L10n: String, CaseIterable {
     case unpinArtist = "menu.unpin.artist"
     case unpinVideo = "menu.unpin.video"
     case moveToFolder = "menu.moveToFolder"
+    /// Con su nombre, donde no puede haber un submenú.
+    case moveToNamedFolder = "menu.moveToNamedFolder"
     case newFolder = "menu.newFolder"
     case newFolderInside = "menu.newFolderInside"
     case outOfFolder = "menu.outOfFolder"
@@ -322,6 +324,48 @@ enum L10n: String, CaseIterable {
     case folderName = "dialog.folderName"
     case confirmDeleteFolder = "dialog.confirmDeleteFolder"
     case draggedSongs = "drag.songs"
+
+    // «Sugerir menos».
+    case suggestLess = "action.suggestLess"
+    case undoSuggestLess = "action.undoSuggestLess"
+    case isSuggestedLess = "status.suggestedLess"
+    /// Lo que VoiceOver dice cuando Apple lo acepta.
+    case suggestLessOn = "status.suggestLessOn"
+    case suggestLessOff = "status.suggestLessOff"
+
+    // Emisoras.
+    case createStation = "action.createStation"
+    /// Lleva su nombre: «Emisora de …». Solo lo dice VoiceOver.
+    case stationPlaying = "status.stationPlaying"
+
+    // Créditos de una canción, en «Obtener información».
+    case infoComposer = "info.composer"
+    case credits = "info.credits"
+    case creditsPerformers = "info.credits.performers"
+    case creditsWriters = "info.credits.writers"
+    case creditsProduction = "info.credits.production"
+    case creditsEmpty = "info.credits.empty"
+
+    // Lo que se le dice a VoiceOver al cumplirse una orden.
+    case addedToLibrary = "status.addedToLibrary"
+    case removedFromLibrary = "status.removedFromLibrary"
+    case addedToPlaylist = "status.addedToPlaylist"
+    case removedFromPlaylist = "status.removedFromPlaylist"
+    case playlistCreated = "status.playlistCreated"
+    case playlistRenamed = "status.playlistRenamed"
+    case pinned = "status.pinned"
+    case unpinned = "status.unpinned"
+    case folderCreated = "status.folderCreated"
+    case folderRenamed = "status.folderRenamed"
+    case folderDeleted = "status.folderDeleted"
+    case moved = "status.moved"
+    case queuedNext = "status.queuedNext"
+    case queuedLast = "status.queuedLast"
+    case queuedSeveralNext = "status.queuedSeveralNext"
+    case queuedSeveralLast = "status.queuedSeveralLast"
+    case queuePosition = "status.queuePosition"
+    case removedFromQueue = "status.removedFromQueue"
+    case queueCleared = "status.queueCleared"
 
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }

@@ -104,6 +104,7 @@ enum InfoMapper {
             info.album = info.album ?? album.name.nilIfEmpty
             info.albumReleaseDate = info.albumReleaseDate ?? album.releaseDate
             if !album.isCompilation { info.genre = info.genre ?? mainGenre(album.genreNames) }
+            info.composer = info.composer ?? composer(of: trackID, in: tracks)
             let places = tracks.compactMap(place)
             if let trackID, let own = places.first(where: { $0.id == trackID }) {
                 info.trackNumber = info.trackNumber ?? own.track
@@ -116,7 +117,13 @@ enum InfoMapper {
         return info
     }
 
-    static func adding(_ playlist: Playlist, to known: ItemInfo) -> ItemInfo {
+    /// - Parameter trackID: si es de una de sus canciones, cuál: solo da su compositor.
+    static func adding(_ playlist: Playlist, to known: ItemInfo, trackID: String? = nil) -> ItemInfo {
+        if let trackID {
+            var info = known
+            info.composer = info.composer ?? composer(of: trackID, in: playlist.tracks?.data ?? [])
+            return info
+        }
         var info = known
         info.artist = info.artist ?? playlist.curatorName?.nilIfEmpty
         info.trackCount = info.trackCount ?? playlist.trackCount
@@ -143,6 +150,10 @@ enum InfoMapper {
         return known.count == durations.count && !known.isEmpty ? known.reduce(0, +) : nil
     }
 
+    private static func composer(of trackID: String?, in tracks: [Resource]) -> String? {
+        tracks.lazy.compactMap { if case .song(let song) = $0, song.id == trackID { song.composerName?.nilIfEmpty } else { nil } }.first
+    }
+
     private static func duration(_ resource: Resource) -> Int? {
         switch resource {
         case .song(let song): song.durationInMillis
@@ -156,6 +167,26 @@ enum InfoMapper {
         case .song(let song): (song.id, song.trackNumber, song.discNumber)
         case .musicVideo(let video): (video.id, video.trackNumber, video.discNumber)
         default: nil
+        }
+    }
+}
+
+// MARK: - Créditos
+
+extension InfoMapper {
+    /// Los grupos de Apple, en su orden. Sin los que llegan vacíos.
+    static func credits(_ groups: [CreditGroup]) -> [CreditSection] {
+        groups.filter { !$0.people.isEmpty }.map { group in
+            let kind: CreditSection.Kind = switch group.kind {
+            case .performers: .performers
+            case .writers: .writers
+            case .production: .production
+            case .other: .other(group.title?.nilIfEmpty)
+            }
+            // Dos veces la misma persona con lo mismo no dice nada nuevo.
+            var seen: Set<CreditSection.Person> = []
+            let people = group.people.map { CreditSection.Person(name: $0.name, roles: $0.roles) }.filter { seen.insert($0).inserted }
+            return CreditSection(id: group.id, kind: kind, people: people)
         }
     }
 }

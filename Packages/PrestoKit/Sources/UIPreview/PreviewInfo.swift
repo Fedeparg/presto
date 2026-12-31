@@ -12,6 +12,7 @@ extension PreviewSource {
         info.genre = info.genre ?? PreviewData.genres[index % PreviewData.genres.count]
         switch known.kind {
         case .song, .musicVideo:
+            info.composer = "Compositora Inventada"
             info.discNumber = info.discNumber ?? 1
             info.trackCount = info.trackCount ?? 14
             info.albumReleaseDate = "\(year)-03-\(10 + index % 18)"
@@ -35,6 +36,27 @@ extension PreviewSource {
         }
         return info
     }
+
+    /// `PRESTO_CREDITS=empty`, `offline` o `loading`, para ver los demás estados. El de sin red se arregla al repetir.
+    func credits(of target: LibraryTarget) -> CreditsRequest? {
+        guard case .song = links(of: target).station else { return nil }
+        var mode = ProcessInfo.processInfo.environment["PRESTO_CREDITS"]
+        return {
+            try? await Task.sleep(for: mode == "loading" ? .seconds(600) : .milliseconds(400))
+            switch mode {
+            case "empty": return .found([])
+            case "offline":
+                mode = nil
+                return .failed("No se ha podido conectar con Apple Music.")
+            default:
+                return .found([
+                    CreditSection(id: "1", kind: .performers, people: [.init(name: "Intérprete Inventada", roles: ["Voz"]), .init(name: "Guitarrista Inventado", roles: ["Guitarra", "Coros", "Palmas", "Bajo"])]),
+                    CreditSection(id: "2", kind: .writers, people: [.init(name: "Compositora Inventada", roles: ["Composición", "Letra"])]),
+                    CreditSection(id: "3", kind: .production, people: [.init(name: "Productora Inventada", roles: ["Producción", "Mezcla"]), .init(name: "Alguien sin papel")]),
+                ])
+            }
+        }
+    }
 }
 
 /// Captura del panel de información, sobre la página que se pida.
@@ -44,6 +66,8 @@ extension PreviewSource {
 /// - `PRESTO_INFO=track:N`: de la fila N de la página, como con ⌘I y esa fila elegida.
 /// - `PRESTO_INFO=page`: del álbum o la playlist de la página, como desde su menú «…».
 /// - `PRESTO_APPEARANCE`, `PRESTO_SNAPSHOT_SIZE` y el argumento `-textSizePercent 200`, como siempre.
+///
+/// - `PRESTO_INFO_SCROLL=300`: con el contenido desplazado esos puntos, para ver lo que no cabe.
 ///
 /// Guarda la ventana con la hoja puesta; con `PRESTO_INFO_ONLY=1`, solo la hoja.
 @MainActor
@@ -71,10 +95,16 @@ enum InfoSnapshot {
         }
         guard isShown else { print("no hay de qué dar información en \(snapshot.route.map { "\($0)" } ?? "la página")"); exit(1) }
         await UIAutomation.infoCompleted()
+        if environment["PRESTO_CREDITS"] != "loading" { await UIAutomation.infoCreditsLoaded() }
         for _ in 0..<120 where main.attachedSheet == nil { try? await Task.sleep(for: .milliseconds(25)) }
         await UIAutomation.waitForArtwork()
         try? await Task.sleep(for: .milliseconds(900))
         guard let sheet = main.attachedSheet else { print("la hoja no se ha abierto: \(UIAutomation.infoRows)"); exit(1) }
+        if let points = environment["PRESTO_INFO_SCROLL"].flatMap(Double.init), let content = sheet.contentView, let scroll = scrollView(in: content) {
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: scroll.contentView.bounds.minY + points))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            try? await Task.sleep(for: .milliseconds(400))
+        }
         do {
             let panel = try WindowSnapshot.png(of: sheet)
             try (environment["PRESTO_INFO_ONLY"] == "1" ? panel : stacked(panel, of: sheet, over: main)).write(to: snapshot.file)
@@ -85,6 +115,8 @@ enum InfoSnapshot {
         print("\(snapshot.file.lastPathComponent): hoja de \(Int(sheet.frame.width))×\(Int(sheet.frame.height)); \(UIAutomation.infoRows.joined(separator: " | "))")
         exit(0)
     }
+
+    private static func scrollView(in view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(scrollView).first }
 
     /// La hoja es otra ventana y no sale en la captura de la que la abre: se pinta encima, en su sitio.
     private static func stacked(_ panel: Data, of sheet: NSWindow, over main: NSWindow) throws -> Data {
@@ -127,6 +159,10 @@ enum InfoSelfTest {
         await UIAutomation.infoCompleted()
         await waitForSheet(main, isShown: true)
         let song = UIAutomation.infoRows
+        await UIAutomation.infoCreditsLoaded()
+        await SelfTest.pause(300)
+        let credits = UIAutomation.infoCredits
+        SelfTest.check("con los créditos de la canción (\(credits.count))", credits.count == 5)
         print("  canción: " + song.joined(separator: " | "))
         SelfTest.check("es una hoja de la ventana", main.attachedSheet != nil)
         SelfTest.check("y se completa con lo guardado (\(first.count) → \(song.count) datos)", song.count > first.count)

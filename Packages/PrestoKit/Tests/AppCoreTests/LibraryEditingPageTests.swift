@@ -151,7 +151,7 @@ struct LibraryEditingPageTests {
         #expect(unconfirmed == ([.serverError, .unavailable].contains(failure) ? commands.count : 0))
     }
 
-    /// Lo han quitado en otro dispositivo y aquí aún salía: queda quitado, sin avisar de nada.
+    /// Lo han quitado en otro dispositivo y aquí aún salía: queda quitado, sin enseñar ningún aviso.
     @Test func quitarLoQueYaNoEstáNoEsUnFallo() async throws {
         for (command, target) in everyCommand where [.removeFromLibrary, .removeFromPlaylist].contains(command) {
             let app = try await App { _ in Failure.notFound.reply }
@@ -161,7 +161,8 @@ struct LibraryEditingPageTests {
             await app.editor.idle()
             #expect(try app.snapshot() != before, "\(command)")
             #expect(app.writes == ["DELETE"] && app.store.library.pendingEditCount == 0)
-            #expect(await collect(notices, turns: 10) { _ in false }.isEmpty)
+            let said = await collect(notices, turns: 10) { _ in false }
+            #expect(said.count == 1 && said.allSatisfy(\.isSpokenOnly), "\(command)")
         }
     }
 
@@ -510,17 +511,17 @@ struct LibraryEditingPageTests {
     // MARK: Vídeos
 
     /// Un vídeo del catálogo en una lista, sin guardar: que lo es solo lo dice la fila.
-    @Test func unVídeoDelCatálogoVaAUnaPlaylistComoVídeoYNadaMás() async throws {
+    @Test func unVídeoDelCatálogoSeAñadeYVaAUnaPlaylistComoVídeo() async throws {
         let app = try await App()
         var row = catalogRow
         row.isVideo = true
         for video in [LibraryTarget.track(row, route: .playlist(id: "pl.x", library: false)), .card(MediaCard(id: "500", title: "x", playable: .track(row)))] {
             let menu = try #require(app.pages.libraryMenu(for: video))
-            #expect(menu.membership == nil && menu.isFavorite == nil && menu.playlists?.count == 3)
+            #expect(menu.membership == .canAdd && menu.isFavorite == nil && menu.isSuggestedLess == nil && menu.playlists?.count == 3)
             let before = try app.snapshot()
-            for command in [LibraryCommand.addToLibrary, .removeFromLibrary, .setFavorite(true)] { app.pages.editLibrary(command, on: video) }
+            for command in [LibraryCommand.removeFromLibrary, .setFavorite(true), .suggestLess(true)] { app.pages.editLibrary(command, on: video) }
             await app.editor.idle()
-            #expect(try app.writes.isEmpty && app.snapshot() == before, "no hay orden de vídeos: se enviaría como canción")
+            #expect(try app.writes.isEmpty && app.snapshot() == before, "no está, y marcarlo se pediría como si fuera una canción")
         }
         let video = LibraryTarget.track(row, route: .playlist(id: "pl.x", library: false))
         app.pages.editLibrary(.addToPlaylist(id: "p.1"), on: video)
@@ -531,20 +532,24 @@ struct LibraryEditingPageTests {
         #expect(app.stub.bodies.allSatisfy { $0.contains(#""type":"music-videos""#) && !$0.contains(#""songs""#) }, "\(app.stub.bodies)")
     }
 
-    /// Uno ya guardado: quitarlo o marcarlo también se pediría como si fuera una canción.
-    @Test func unVídeoGuardadoSoloSeMueveEntrePlaylists() async throws {
+    /// Uno de una playlist que ya está guardado se quita con su propia petición, y no se marca.
+    @Test func unVídeoGuardadoSeQuitaComoVídeo() async throws {
         var content = LibraryTestSupport.FakeAppleMusic.Content.small(songs: 6, albums: 2, artists: 2)
         for index in content.playlists.indices {
             for track in content.playlists[index].tracks.indices where content.playlists[index].tracks[track].id == secondSong { content.playlists[index].tracks[track].isVideo = true }
         }
         for index in content.songs.indices where content.songs[index].id == secondSong { content.songs[index].isVideo = true }
-        let app = try await App(content), video = libraryTarget(secondSong, route: .playlist(id: "p.1", library: true))
+        let videos = ["id": secondSong, "type": "library-music-videos", "attributes": ["name": "x", "artistName": "y", "playParams": ["id": secondSong, "kind": "musicVideo", "isLibrary": true]]] as [String: Any]
+        let page = StubServer.Reply.json(Sample.page([videos]))
+        let app = try await App(content) { $0.path == "/v1/me/library/music-videos" ? page : .init(status: 204, body: Data()) }
+        let video = libraryTarget(secondSong, route: .playlist(id: "p.1", library: true))
+        for await state in app.pages.states(for: .libraryMusicVideos) where !state.isRefreshing { break }
         let menu = try #require(app.pages.libraryMenu(for: video))
-        #expect(menu.membership == nil && menu.isFavorite == nil && menu.playlists != nil && menu.canRemoveFromPlaylist)
+        #expect(menu.membership == .canRemove && menu.isFavorite == nil && menu.playlists != nil && menu.canRemoveFromPlaylist)
         app.pages.editLibrary(.removeFromLibrary, on: video)
         app.pages.editLibrary(.setFavorite(true), on: video)
         await app.editor.idle()
-        #expect(app.writes.isEmpty)
+        #expect(app.writes == ["DELETE"] && app.stub.received.contains { $0.path == "/v1/me/library/music-videos/\(secondSong)" })
     }
 
     // MARK: Cuánto tarda
@@ -723,7 +728,9 @@ struct SeveralSongsEditingTests {
         await app.editor.idle()
         #expect(app.writes == ["DELETE", "DELETE"])
         app.editor.hub.send("fin")
-        #expect(await collect(notices) { $0.message == "fin" }.count == 2, "se dice una vez, no una por copia")
+        guard case .playlist(let id, _) = own else { return }
+        let name = try #require(try app.store.library.playlist(id: id)?.name)
+        #expect(await collect(notices) { $0.message == "fin" }.map(\.message) == [Strings.text("edit.repeated"), LibraryNotice.playlistChanged(name, added: false).message, "fin"], "cada cosa se dice una vez, no una por copia")
     }
 
     // MARK: Lo que se sabe de varias
@@ -733,13 +740,16 @@ struct SeveralSongsEditingTests {
         let app = try await App(), pages = app.pages, inLibrary = app.rows(.librarySongs), new = catalogRows(3)
         app.pages.editLibrary(.addToLibrary, on: [new[1]], in: .librarySongs)
         app.pages.editLibrary(.setFavorite(true), on: [inLibrary[4], new[2]], in: .librarySongs)
+        app.pages.editLibrary(.suggestLess(true), on: [inLibrary[3], new[0]], in: .librarySongs)
         await app.editor.idle()
+        #expect(pages.libraryMenu(for: .track(inLibrary[3], route: own))?.isSuggestedLess == true && pages.libraryMenu(for: .track(new[0], route: own))?.isSuggestedLess == true)
         let video = TrackRow(id: "900", title: "Vídeo", artist: "Ana", isVideo: true), unknown = TrackRow(id: "x", title: "?", artist: "?")
         let onlyInPlaylist = app.rows(own).filter { row in !inLibrary.contains { $0.id == row.id } }
         for row in inLibrary + new + onlyInPlaylist + [video, unknown] {
             let one = pages.libraryMenu(for: .track(row, route: own)), many = pages.librarySelection(of: [row], in: own)
             #expect(many.removable == (one?.membership == .canRemove ? [row] : []), "\(row.id)")
             #expect(many.canAdd == (one?.membership == .canAdd) && many.hasFavorite == (one?.isFavorite == true) && many.canFavorite == (one?.isFavorite == false), "\(row.id)")
+            #expect(many.hasSuggestedLess == (one?.isSuggestedLess == true) && many.canSuggestLess == (one?.isSuggestedLess == false), "\(row.id)")
         }
         // En una lista que ya es de la biblioteca se lee por otro camino.
         for row in inLibrary { #expect(pages.librarySelection(of: [row], in: .librarySongs) == pages.librarySelection(of: [row], in: own), "\(row.id)") }

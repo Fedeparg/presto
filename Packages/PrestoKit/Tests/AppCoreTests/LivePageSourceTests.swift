@@ -33,6 +33,12 @@ final class FakeAppleMusic: Sendable {
                 reply = .json(Sample.page([Sample.album("l.2", name: "Otro disco", relationships: ["tracks": ["data": [Sample.song("i.21"), Sample.song("i.22")]]])]))
             case "/v1/me/library/playlist-folders/p.playlistsroot/children":
                 reply = .json(Sample.page([Sample.playlist("p.1", name: "Favoritas")]))
+            // El 11 tiene emisora; la del 12 solo sale por su nombre, y el 13 no tiene.
+            case "/v1/catalog/es/songs/11/station", "/v1/catalog/es/artists/11/station":
+                reply = .json(Sample.page([Sample.station("ra.11")]))
+            case "/v1/catalog/es/songs/12/station": reply = .json(Sample.page([]))
+            case "/v1/catalog/es/stations/ra.12": reply = .json(Sample.page([Sample.station("ra.12")]))
+            case "/v1/catalog/es/songs/14/station": reply = .init(status: 500)
             default:
                 reply = StubServer.Reply(status: 404, body: Data(#"{"errors":[{"status":"404","code":"40400","title":"Resource Not Found"}]}"#.utf8))
             }

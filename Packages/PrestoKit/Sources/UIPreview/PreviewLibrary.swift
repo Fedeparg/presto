@@ -7,6 +7,7 @@ import PrestoUI
 final class PreviewLibrary {
     var members: Set<String> = []
     var favorites: Set<String> = []
+    var suggestedLess: Set<String> = []
     let marks = FavoriteMarks()
     let revision = LibraryRevision()
     /// El interruptor de Ajustes. `PRESTO_LIBRARY_READONLY=1` lo deja apagado y sin poder cambiarse.
@@ -18,7 +19,9 @@ final class PreviewLibrary {
     var playlists = [LibraryPlaylistChoice(id: "p.1", name: "Para correr"), LibraryPlaylistChoice(id: "p.2", name: "Domingo")]
     private(set) var commands: [LibraryCommand] = []
     let fails = ProcessInfo.processInfo.environment["PRESTO_LIBRARY_FAIL"] == "1"
-    var listener: AsyncStream<LibraryNotice>.Continuation?
+    /// Las dos ventanas los siguen a la vez.
+    var listeners: [AsyncStream<LibraryNotice>.Continuation] = []
+    func tell(_ notice: LibraryNotice) { listeners.forEach { $0.yield(notice) } }
 
     private var loaded: Set<String> = []
 
@@ -49,6 +52,7 @@ final class PreviewLibrary {
         case .track(let row, _): return row.id
         case .card(let card):
             if case .track(let row) = card.playable, card.route == nil { return row.id }
+            if case .video(let item) = card.playable { return item.id }
             return card.route.map(Self.name) ?? card.id
         }
     }
@@ -75,29 +79,33 @@ final class PreviewLibrary {
         }
     }
 
-    /// Lo mismo que se puede hacer de verdad: con un artista, marcarlo; con la tarjeta de un vídeo, nada; con su
-    /// fila, solo playlists.
+    /// Lo mismo que se puede hacer de verdad: con un artista, marcarlo; con un vídeo, añadirlo, quitarlo y playlists.
     func menu(for target: LibraryTarget) -> LibraryMenuState? {
         if case .card(let card) = target {
             if case .artist = card.route { return LibraryMenuState(isFavorite: favorites.contains(identifier(target))) }
-            if case .video = card.playable { return nil }
+            if case .video = card.playable { return videoMenu(identifier(target)) }
         }
         let id = identifier(target)
-        var isPlaylist = false, inPlaylist = false, hasTracks = false
+        var isPlaylist = false, inPlaylist = false, hasTracks = false, isSong = false
         switch target {
         case .track(let row, let route):
             if case .playlist = route { inPlaylist = true }
-            if row.isVideo { return LibraryMenuState(playlists: playlists, canRemoveFromPlaylist: inPlaylist) }
-            hasTracks = true
+            if row.isVideo { return videoMenu(row.id, inPlaylist: inPlaylist) }
+            (hasTracks, isSong) = (true, true)
         case .card(let card):
+            if case .track = card.playable, card.route == nil { isSong = true }
             if case .playlist = card.route { isPlaylist = true } else { hasTracks = true }
         }
         let isOwn = isPlaylist && playlists.contains { $0.id == id }
         return LibraryMenuState(
             membership: members.contains(id) || isOwn ? .canRemove : .canAdd,
-            isFavorite: favorites.contains(id), playlists: hasTracks ? playlists : nil,
+            isFavorite: favorites.contains(id), isSuggestedLess: isSong ? suggestedLess.contains(id) : nil, playlists: hasTracks ? playlists : nil,
             canRemoveFromPlaylist: inPlaylist, canRename: isOwn, isOwnPlaylist: isOwn
         )
+    }
+
+    private func videoMenu(_ id: String, inPlaylist: Bool = false) -> LibraryMenuState {
+        LibraryMenuState(membership: members.contains(id) ? .canRemove : .canAdd, playlists: playlists, canRemoveFromPlaylist: inPlaylist)
     }
 
     private(set) var sidebarCommands: [SidebarCommand] = []
@@ -109,7 +117,7 @@ final class PreviewLibrary {
     }
 
     private func succeeds() -> Bool {
-        if fails { listener?.yield(LibraryNotice(message: "No se ha podido cambiar la biblioteca (fallo de mentira).")) }
+        if fails { tell(LibraryNotice(message: "No se ha podido cambiar la biblioteca (fallo de mentira).")) }
         return !fails
     }
 
@@ -126,7 +134,13 @@ final class PreviewLibrary {
         case .setFavorite(let value):
             if value { favorites.insert(id) } else { favorites.remove(id) }
             mark(target, value)
-            listener?.yield(.favoriteChanged(value))
+            if value, suggestedLess.remove(id) != nil { marks.setSuggestedLess(track: id, false) }
+            tell(.favoriteChanged(value))
+        case .suggestLess(let value):
+            if value { suggestedLess.insert(id) } else { suggestedLess.remove(id) }
+            marks.setSuggestedLess(track: id, value)
+            if value, favorites.remove(id) != nil { mark(target, false) }
+            tell(.suggestLessChanged(value))
         case .createPlaylist(let name): playlists.append(.init(id: "p.\(UUID().uuidString)", name: name))
         case .renamePlaylist(let name):
             if let index = playlists.firstIndex(where: { $0.id == id }) { playlists[index].name = name }
@@ -180,7 +194,7 @@ extension PreviewSource {
 
     func libraryNotices() -> AsyncStream<LibraryNotice> {
         let (stream, continuation) = AsyncStream<LibraryNotice>.makeStream()
-        library.listener = continuation
+        library.listeners.append(continuation)
         return stream
     }
 }

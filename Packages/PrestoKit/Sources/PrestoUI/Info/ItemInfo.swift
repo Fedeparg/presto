@@ -12,6 +12,8 @@ public struct ItemInfo: Hashable, Sendable, Identifiable {
     public var title: String
     /// Quién lo firma. En una playlist, quién la ha hecho.
     public var artist: String?
+    /// Quién ha escrito una canción.
+    public var composer: String?
     /// El álbum de una canción.
     public var album: String?
     public var artwork: ArtworkSpec?
@@ -49,7 +51,7 @@ public struct ItemInfo: Hashable, Sendable, Identifiable {
         trackNumber: Int? = nil, discNumber: Int? = nil, trackCount: Int? = nil, durationMs: Int? = nil, genre: String? = nil,
         releaseDate: String? = nil, albumReleaseDate: String? = nil, recordLabel: String? = nil, copyright: String? = nil, upc: String? = nil, audioTraits: [String] = [],
         isExplicit: Bool = false, isSingle: Bool = false, isCompilation: Bool = false, dateAdded: Date? = nil, lastModified: Date? = nil,
-        isInLibrary: Bool? = nil, isFavorite: Bool? = nil, link: URL? = nil
+        isInLibrary: Bool? = nil, isFavorite: Bool? = nil, link: URL? = nil, composer: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -76,6 +78,7 @@ public struct ItemInfo: Hashable, Sendable, Identifiable {
         self.isInLibrary = isInLibrary
         self.isFavorite = isFavorite
         self.link = link
+        self.composer = composer
     }
 
     /// Lo que dice de sí la fila o la tarjeta, sin preguntar nada a nadie. `nil` para lo que no tiene

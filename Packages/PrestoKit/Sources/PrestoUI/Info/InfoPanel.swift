@@ -21,12 +21,14 @@ struct InfoPanel: View {
                     } header: {
                         if let title = section.title { Text(verbatim: title).prestoFont(.headline).accessibilityAddTraits(.isHeader) }
                     }
+                    // Justo tras los datos: más abajo no asomarían al abrir la hoja, y nadie sabría que están.
+                    if section.kind == .details { InfoCredits(model: model) }
                 }
             }
             .formStyle(.grouped)
             .scrollBounceBehavior(.basedOnSize)
             .frame(width: Self.width(textScale: textScale))
-            .frame(minHeight: 260, idealHeight: Self.idealHeight(rows: sections.reduce(0) { $0 + $1.fields.count }, sections: sections.count, textScale: textScale), maxHeight: Self.maximumHeight)
+            .frame(minHeight: 260, idealHeight: Self.idealHeight(rows: sections.reduce(0) { $0 + $1.fields.count }, sections: sections.count, hasCredits: model.credits != .none, textScale: textScale), maxHeight: Self.maximumHeight)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button { model.close() } label: { Text(verbatim: L10n.infoDone.text).prestoFont(.body) }
@@ -44,9 +46,10 @@ struct InfoPanel: View {
 
     /// Lo que mide el formulario, con las medidas tomadas de una captura, para que la hoja nazca a su tamaño: una
     /// hoja no pregunta por el contenido de una lista. Si se queda corta, se desplaza.
-    static func idealHeight(rows: Int, sections: Int, textScale: CGFloat) -> CGFloat {
-        let header: CGFloat = 174, row: CGFloat = 37, section: CGFloat = 56, link: CGFloat = 37
-        return min(maximumHeight, ((header + CGFloat(rows) * row + CGFloat(sections - 1) * section + link) * (1 + (textScale - 1) * 0.7)).rounded())
+    /// Los créditos cuentan siempre lo mismo, estén o no: la hoja no cambia de tamaño cuando llegan.
+    static func idealHeight(rows: Int, sections: Int, hasCredits: Bool = false, textScale: CGFloat) -> CGFloat {
+        let header: CGFloat = 174, row: CGFloat = 37, section: CGFloat = 56, link: CGFloat = 37, credits: CGFloat = hasCredits ? 56 + 3 * 52 : 0
+        return min(maximumHeight, ((header + CGFloat(rows) * row + CGFloat(sections - 1) * section + link + credits) * (1 + (textScale - 1) * 0.7)).rounded())
     }
 }
 

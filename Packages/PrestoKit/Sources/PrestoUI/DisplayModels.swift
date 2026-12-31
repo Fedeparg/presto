@@ -492,6 +492,10 @@ public protocol PageSource: AnyObject {
     func play(_ card: MediaCard)
     /// Lo mismo y, si no llega a sonar, prueba con estas, por orden. Si no suena ninguna, avisa.
     func play(_ card: MediaCard, orElse others: [MediaCard])
+    /// Le pide a Apple la emisora de una canción o de un artista y la pone. Si no la hay o no se puede, avisa.
+    ///
+    /// - Parameter target: de quién es, para enseñarlo mientras llega.
+    func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget)
     /// Pone la canción en la cola justo después de la que suena.
     func playNext(_ track: TrackRow, in route: Route)
     /// Pone la canción al final de la cola.
@@ -518,6 +522,8 @@ public protocol PageSource: AnyObject {
     /// Completa lo que ya se sabe de algo, para «Obtener información», con lo que haya guardado de ello.
     /// Puede leer del disco, pero no le pide nada a Apple.
     func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo
+    /// Cómo pedirle a Apple los créditos de una canción. `nil` si no puede tenerlos.
+    func credits(of target: LibraryTarget) -> CreditsRequest?
 
     // Edición de la biblioteca. Ver `LibraryEditing.swift`.
 
@@ -575,6 +581,7 @@ extension PageSource {
     public func playNext(_ track: TrackRow, in route: Route) {}
     public func playLast(_ track: TrackRow, in route: Route) {}
     public func enqueue(_ card: MediaCard, next: Bool) {}
+    public func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) {}
     public func play(_ tracks: [TrackRow], in route: Route) {}
     public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {}
     public func links(of target: LibraryTarget) -> MusicLinks {
@@ -583,6 +590,7 @@ extension PageSource {
     }
     public func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
     public func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo { info }
+    public func credits(of target: LibraryTarget) -> CreditsRequest? { nil }
     public var canEditLibrary: Bool { false }
     public func organizeSidebar(_ command: SidebarCommand) {}
     public func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool { false }
@@ -591,7 +599,7 @@ extension PageSource {
     /// Preguntando por cada una: vale para una fuente que lo tenga todo en memoria.
     public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
         tracks.reduce(into: LibrarySelection()) { selection, track in
-            guard !track.isVideo, let state = libraryMenu(for: .track(track, route: route)) else { return }
+            guard let state = libraryMenu(for: .track(track, route: route)) else { return }
             switch state.membership {
             case .canRemove: if !selection.removable.contains(where: { $0.id == track.id }) { selection.removable.append(track) }
             case .canAdd: selection.canAdd = true
@@ -600,6 +608,11 @@ extension PageSource {
             switch state.isFavorite {
             case true?: selection.hasFavorite = true
             case false?: selection.canFavorite = true
+            case nil: break
+            }
+            switch state.isSuggestedLess {
+            case true?: selection.hasSuggestedLess = true
+            case false?: selection.canSuggestLess = true
             case nil: break
             }
         }

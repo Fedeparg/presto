@@ -3,7 +3,7 @@ import Foundation
 /// Un dato del panel de información: su nombre y su valor, ya escritos.
 struct InfoField: Hashable, Identifiable {
     enum Key: Hashable, CaseIterable {
-        case kind, artist, curator, album, track, disc, trackCount, duration, genre, released, rating, audio
+        case kind, artist, composer, curator, album, track, disc, trackCount, duration, genre, released, rating, audio
         case inLibrary, favorite, added, modified
         case albumReleased, label, copyright, upc
         case link
@@ -42,6 +42,7 @@ enum InfoFields {
         }
         let isTrack = info.kind == .song || info.kind == .musicVideo
         if isTrack {
+            add(.composer, .infoComposer, info.composer, to: &details)
             add(.album, .columnAlbum, info.album, to: &details)
             add(.track, .infoTrack, position(info.trackNumber, of: info.trackCount, locale: locale), to: &details)
             add(.disc, .infoDisc, info.discNumber.flatMap { $0 > 0 ? number($0, locale) : nil }, to: &details)

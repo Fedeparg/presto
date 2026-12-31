@@ -29,11 +29,14 @@ protocol RouteLoading: AnyObject {
     func librarySettled()
     /// Lo ha cambiado el usuario: tiene que verse ya, sin esperar a una lectura en segundo plano.
     func libraryEdited(_ changes: Set<LibraryChange>)
+    /// Se ha añadido o quitado un videoclip desde Presto, o Apple ha contestado a eso.
+    func videosEdited()
 }
 
 extension RouteLoading {
     var shownInstead: Route? { nil }
     func librarySettled() {}
+    func videosEdited() {}
     var isAskingApple: Bool { isLoading }
     func libraryEdited(_ changes: Set<LibraryChange>) { libraryChanged(changes) }
 }
@@ -53,6 +56,8 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private let library: LibraryStore?
     /// Cómo se enseña lo que ha contestado Apple.
     private let present: (PageContent) -> PageContent
+    /// En las páginas donde salen los videoclips de la biblioteca, lo que Presto ha hecho con ellos.
+    private let videos: Videos?
     private let clock = ContinuousClock()
 
     /// Lo que ha contestado Apple. Lo que se enseña es `shown`.
@@ -71,7 +76,11 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private var task: Task<Void, Never>?
     private let subscribers = Broadcast<PageState>()
 
-    init(name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache, library: LibraryStore? = nil, present: @escaping (PageContent) -> PageContent = { $0 }) {
+    init(
+        name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache, library: LibraryStore? = nil, videos: Videos? = nil,
+        present: @escaping (PageContent) -> PageContent = { $0 }
+    ) {
+        self.videos = videos
         self.name = name
         self.present = present
         self.library = library
@@ -176,9 +185,20 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         guard var state, var content = state.content else { return state }
         if !removed.isEmpty, case .grid(let title, let cards) = content { content = .grid(title: title, cards.filter { !removed.contains($0.id) }) }
         content = present(content)
+        // Con la página a medias, lo añadido puede estar en lo que falta.
+        if let videos, let edits = videos.edits(), case .grid(let title, let cards) = content {
+            content = .grid(title: title, edits.applied(to: cards, isWhole: videos.areAll && !state.isPartial))
+        }
         latest = content
         state.content = content
         return state
+    }
+
+    func videosEdited() {
+        guard videos != nil, state?.content != nil else { return }
+        // Lo que hay es de antes: al volver a la página se pregunta otra vez.
+        freshUntil = nil
+        if let shown { subscribers.send(shown) }
     }
 
     // MARK: Caché
@@ -201,7 +221,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         findRemoved()
         let remaining = recipe.freshness - .seconds(hit.age)
         // Lo guardado puede ser de antes de quitar algo de la biblioteca: se enseña, pero se vuelve a pedir.
-        if library == nil, hit.isComplete, remaining > .zero { freshUntil = clock.now + remaining }
+        if library == nil, videos == nil, hit.isComplete, remaining > .zero { freshUntil = clock.now + remaining }
     }
 
     // MARK: Red
@@ -246,6 +266,13 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         findRemoved()
         if let shown { subscribers.send(shown) }
     }
+}
+
+/// Qué tiene que ver una página con los videoclips de la biblioteca.
+struct Videos {
+    /// Es la suya: están todos. Si no, solo se quitan los que ya no están.
+    var areAll: Bool
+    var edits: @MainActor () -> LibraryVideos?
 }
 
 extension LibraryStore {

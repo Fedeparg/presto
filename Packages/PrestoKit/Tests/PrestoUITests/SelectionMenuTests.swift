@@ -158,7 +158,10 @@ struct SelectionMenuTests {
 
     @Test func losVídeosNiALaColaNiFavoritos() {
         source.state = { _ in LibraryMenuState(playlists: []) }
-        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)]) == [[.play], [.addToPlaylist([])]])
+        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)], in: playlist) == [[.play], [.addToPlaylist([])]])
+        // A la biblioteca, sí: con lo que ella sepa de cada uno.
+        source.known = LibrarySelection(removable: [song(1, isVideo: true)], canAdd: true)
+        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)], in: playlist) == [[.play], [.addToLibrary, .addToPlaylist([])], [.removeFromLibrary(isOwnPlaylist: false)]])
         #expect(groups([song(1, isPlayable: false), song(2, isPlayable: false)]).joined().contains(.play) == false)
     }
 
@@ -186,6 +189,10 @@ struct SelectionMenuTests {
         #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(true), .favorite(false)])
         source.known = LibrarySelection(hasFavorite: true, canFavorite: false)
         #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(false)], "todas lo son ya")
+        source.known = LibrarySelection(hasFavorite: false, canFavorite: true, hasSuggestedLess: true, canSuggestLess: true)
+        #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(true), .suggestLess(true), .suggestLess(false)])
+        root().root.perform(.suggestLess(true), on: [song(1), song(2)], in: playlist)
+        #expect(source.log == ["suggestLess(true) 1,2"])
     }
 
     // MARK: Qué hace cada una

@@ -201,18 +201,18 @@ private struct SidebarPins: View {
     }
 }
 
-/// Mover y desfijar como acciones de VoiceOver: lo que con el ratón se hace arrastrando.
+/// Mover y desfijar sin arrastrar ni abrir el menú.
 private struct PinActions: ViewModifier {
     let pin: SidebarPin
     let root: RootModel
 
     func body(content: Content) -> some View {
-        content.accessibilityActions {
+        content.modifier(DragActions {
             if root.source.canEditLibrary, let index = root.sidebar.pins.firstIndex(where: { $0.id == pin.id }) {
                 ForEach(LibraryMoves(at: index, of: root.sidebar.pins.count).each, id: \.self) { button(.movePin($0)) }
                 button(.unpin(PinKind(pin.target)))
             }
-        }
+        })
     }
 
     private func button(_ command: MenuCommand) -> some View {
@@ -318,7 +318,7 @@ private struct LibrarySidebarMenu: ViewModifier {
         if card.hasMenu {
             content
                 .contextMenu { LibraryMenuItems(target: target, root: root, isPinRow: isPinRow) }
-                .modifier(MenuAccessibility(target: target, root: root))
+                .modifier(MenuAccessibility(target: target, root: root, isPinRow: isPinRow))
                 .modifier(CardFavoriteLoad(card: card))
         } else {
             content

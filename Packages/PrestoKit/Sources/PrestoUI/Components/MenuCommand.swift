@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Una orden del menú de una canción, un álbum o una playlist.
@@ -13,6 +12,10 @@ enum MenuCommand: Hashable {
     case addToPlaylist([LibraryPlaylistChoice])
     /// Lo marca (`true`) o lo desmarca.
     case favorite(Bool)
+    /// Una emisora de Apple Music que parte de ella.
+    case createStation(MusicLinks.StationSeed)
+    /// Lo pone (`true`) o lo deshace.
+    case suggestLess(Bool)
     case rename
     case pin(PinKind)
     case unpin(PinKind)
@@ -37,6 +40,8 @@ enum MenuCommand: Hashable {
         case .addToLibrary: .addToLibrary
         case .addToPlaylist: .addToPlaylist
         case .favorite(let value): value ? .addToFavorites : .removeFromFavorites
+        case .createStation: .createStation
+        case .suggestLess(let value): value ? .suggestLess : .undoSuggestLess
         case .rename: .renamePlaylist
         case .pin(let kind): kind.pin
         case .unpin(let kind): kind.unpin
@@ -58,6 +63,8 @@ enum MenuCommand: Hashable {
         case .addToLibrary: "plus"
         case .addToPlaylist: "text.badge.plus"
         case .favorite(let value): value ? "star" : "star.slash"
+        case .createStation: "dot.radiowaves.left.and.right"
+        case .suggestLess(let value): value ? "hand.thumbsdown" : "hand.thumbsdown.slash"
         case .rename: "pencil"
         case .pin: "pin"
         case .unpin: "pin.slash"
@@ -71,6 +78,14 @@ enum MenuCommand: Hashable {
         }
     }
 
+    /// No pregunta nada ni lleva a otra página. Sonar ya suena.
+    var isInPlace: Bool {
+        switch self {
+        case .createStation, .addToLibrary, .favorite, .suggestLess: true
+        default: false
+        }
+    }
+
     /// Las órdenes de algo, por grupos. Lo que no se puede hacer no sale.
     ///
     /// - Parameters:
@@ -81,10 +96,13 @@ enum MenuCommand: Hashable {
     static func groups(for target: LibraryTarget, on page: Route, links: MusicLinks, library: LibraryMenuState?, folder: FolderMove? = nil, isPinRow: Bool = false) -> [[MenuCommand]] {
         var play: [MenuCommand] = [], edit: [MenuCommand] = [], organize: [MenuCommand] = [], go: [MenuCommand] = [], share: [MenuCommand] = [], remove: [MenuCommand] = []
         if target.isPlayable { play = target.isQueueable ? [.play, .playNext, .addToQueue] : [.play] }
+        // De una canción retirada, tampoco.
+        if let seed = links.station, target.track == nil || target.isPlayable { play.append(.createStation(seed)) }
         if let library {
             if library.membership == .canAdd { edit.append(.addToLibrary) }
             if let playlists = library.playlists { edit.append(.addToPlaylist(playlists)) }
             if let isFavorite = library.isFavorite { edit.append(.favorite(!isFavorite)) }
+            if let isLess = library.isSuggestedLess { edit.append(.suggestLess(!isLess)) }
             if library.canRename { edit.append(.rename) }
             switch library.pin {
             case .canPin: organize.append(.pin(PinKind(target)))
@@ -218,10 +236,12 @@ extension RootModel {
             }
         case .playNext: enqueue(target, next: true)
         case .addToQueue: enqueue(target, next: false)
+        case .createStation(let seed): source.createStation(from: seed, of: target)
         case .addToLibrary: source.editLibrary(.addToLibrary, on: target)
         // Se elige en su submenú.
         case .addToPlaylist: break
         case .favorite(let value): source.editLibrary(.setFavorite(value), on: target)
+        case .suggestLess(let value): source.editLibrary(.suggestLess(value), on: target)
         case .rename: editing.ask(.rename(target, current: target.name))
         case .pin: source.editLibrary(.pin, on: target)
         case .unpin: source.editLibrary(.unpin, on: target)
@@ -272,20 +292,23 @@ struct LibraryMenuItems: View {
     var hasShortcuts = false
     /// Es una fila de «Fijados».
     var isPinRow = false
+    /// Solo lo que se hace sin preguntar nada ni abrir ninguna página: en el minirreproductor no hay dónde.
+    var isInPlace = false
 
     var body: some View {
         let _ = BodyCount.add("LibraryMenuItems")
         // Lo que se ofrece depende de lo que ya está en la biblioteca y de sus playlists: así se entera de que han
         // cambiado un menú que sigue montado, como los de la barra.
         let _ = root.source.libraryRevision?.value
-        let groups = root.menuCommands(for: target, isPinRow: isPinRow)
+        let commands = root.menuCommands(for: target, isPinRow: isPinRow)
+        let groups = isInPlace ? commands.map { $0.filter(\.isInPlace) }.filter { !$0.isEmpty } : commands
         Group {
             ForEach(groups.indices, id: \.self) { index in
                 if index > 0 { Divider() }
                 ForEach(groups[index], id: \.self) { item($0) }
             }
             // «Obtener información» va aparte, al final: ver `Info/InfoMenu.swift`.
-            InfoMenuItem(target: target, root: root, hasShortcut: hasShortcuts, isSeparated: !groups.isEmpty)
+            if !isInPlace { InfoMenuItem(target: target, root: root, hasShortcut: hasShortcuts, isSeparated: !groups.isEmpty) }
         }
         .labelStyle(.titleAndIcon)
     }
@@ -308,10 +331,7 @@ struct LibraryMenuItems: View {
             } label: { label }
         case .share(let address):
             Menu {
-                Button(L10n.copyLink.text, systemImage: "link") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(address.absoluteString, forType: .string)
-                }
+                Button(L10n.copyLink.text, systemImage: "link") { root.info.copy(address) }
                 ShareLink(item: address) { Label(L10n.shareWith.text, systemImage: command.symbol) }
             } label: { label }
         case .removeFromLibrary:

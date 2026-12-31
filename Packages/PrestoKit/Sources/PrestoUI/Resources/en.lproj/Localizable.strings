@@ -296,6 +296,7 @@
 "menu.unpin.artist" = "Unpin Artist";
 "menu.unpin.video" = "Unpin Music Video";
 "menu.moveToFolder" = "Move to Folder";
+"menu.moveToNamedFolder" = "Move to Folder “%@”";
 "menu.newFolder" = "New Folder…";
 "menu.newFolderInside" = "New Folder Inside…";
 "menu.outOfFolder" = "Out of Folder";
@@ -308,3 +309,37 @@
 "dialog.folderName" = "Folder Name";
 "dialog.confirmDeleteFolder" = "Delete the folder “%@”?";
 "drag.songs" = "%@ songs";
+
+/* Fase 9: acciones de los menús */
+"action.suggestLess" = "Suggest Less";
+"action.undoSuggestLess" = "Undo Suggest Less";
+"status.suggestedLess" = "Suggested less";
+"status.suggestLessOn" = "Apple Music will suggest less like this";
+"status.suggestLessOff" = "Suggest Less undone";
+"action.createStation" = "Create Station";
+"status.stationPlaying" = "Playing %@";
+"info.composer" = "Composer";
+"info.credits" = "Credits";
+"info.credits.performers" = "Performing Artists";
+"info.credits.writers" = "Composition & Lyrics";
+"info.credits.production" = "Production & Engineering";
+"info.credits.empty" = "Apple Music doesn’t have credits for this song.";
+"status.addedToLibrary" = "Added to library";
+"status.removedFromLibrary" = "Removed from library";
+"status.addedToPlaylist" = "Added to “%@”";
+"status.removedFromPlaylist" = "Removed from “%@”";
+"status.playlistCreated" = "Playlist “%@” created";
+"status.playlistRenamed" = "Playlist renamed to “%@”";
+"status.pinned" = "Pinned";
+"status.unpinned" = "Unpinned";
+"status.folderCreated" = "Folder “%@” created";
+"status.folderRenamed" = "Folder renamed to “%@”";
+"status.folderDeleted" = "Folder deleted";
+"status.moved" = "Moved";
+"status.queuedNext" = "Playing next";
+"status.queuedLast" = "Added to the end of the queue";
+"status.queuedSeveralNext" = "%@ songs playing next";
+"status.queuedSeveralLast" = "%@ songs added to the end of the queue";
+"status.queuePosition" = "Position %1$@ of %2$@";
+"status.removedFromQueue" = "Removed from the queue";
+"status.queueCleared" = "Queue cleared";

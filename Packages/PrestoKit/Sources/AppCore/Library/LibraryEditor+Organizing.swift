@@ -25,7 +25,7 @@ extension LibraryEditor {
     func pin(_ pin: LibraryPinRecord) {
         guard isEnabled, let pinned = pinned(), !pinned.contains(pin.id), !pin.id.hasPrefix(MusicID.local) else { return }
         guard pinned.count < PinLimitReached.maximum else { return notify(Strings.text("edit.pinLimit")) }
-        enqueue([.pin(pin)], subject: "pin:\(pin.id)", changes: [.pins], failure: "edit.pin") { editor in
+        enqueue([.pin(pin)], subject: "pin:\(pin.id)", changes: [.pins], failure: "edit.pin", spoken: .pinChanged(isPinned: true)) { editor in
             try await editor.write(.pin(id: pin.id))
             return nil
         }
@@ -33,7 +33,7 @@ extension LibraryEditor {
 
     func unpin(id: String) {
         guard isEnabled, pinned()?.contains(id) == true else { return }
-        enqueue([.unpin(id: id)], subject: "pin:\(id)", changes: [.pins], failure: "edit.unpin") { editor in
+        enqueue([.unpin(id: id)], subject: "pin:\(id)", changes: [.pins], failure: "edit.unpin", spoken: .pinChanged(isPinned: false)) { editor in
             try await editor.delete(.unpin(id: id)) { try await !editor.pinPositions().contains { $0.id == id } }
             return nil
         }
@@ -44,7 +44,7 @@ extension LibraryEditor {
         guard isEnabled, id != previous, let pinned = pinned(), let index = pinned.firstIndex(of: id) else { return }
         // Donde ya está.
         guard previous != (index == 0 ? nil : pinned[index - 1]), previous.map(pinned.contains) != false else { return }
-        enqueue([.movePin(id: id, after: previous)], subject: "pin:\(id)", changes: [.pins], failure: "edit.movePin") { editor in
+        enqueue([.movePin(id: id, after: previous)], subject: "pin:\(id)", changes: [.pins], failure: "edit.movePin", spoken: .moved) { editor in
             // Apple no distingue los fijados por su identificador, sino por un código que hay que preguntarle.
             let positions = try await editor.pinPositions()
             let target = previous.flatMap { previous in positions.first { $0.id == previous } }
@@ -76,7 +76,7 @@ extension LibraryEditor {
         let id = MusicID.local + UUID().uuidString
         enqueue(
             [.addFolder(id: id, name: name, parent: parent)], subject: Self.subject(folder: id), needs: Set(parent.map { [Self.subject(folder: $0)] } ?? []), creates: true,
-            changes: [.playlists], failure: "edit.createFolder"
+            changes: [.playlists], failure: "edit.createFolder", spoken: .folderCreated(name)
         ) { editor in
             let request = APIWriteRequest.createPlaylistFolder(name: name, inFolder: try parent.map(editor.existingPlaylist))
             let data = try await editor.write(request)
@@ -94,7 +94,7 @@ extension LibraryEditor {
     func renameFolder(id: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isEnabled, !name.isEmpty, let folder = try? store.sidebarPlace(id: id), folder.isFolder, folder.name != name else { return }
-        enqueue([.renameFolder(id: folder.id, name: name)], subject: Self.subject(folder: folder.id), changes: [.playlists], failure: "edit.renameFolder") { editor in
+        enqueue([.renameFolder(id: folder.id, name: name)], subject: Self.subject(folder: folder.id), changes: [.playlists], failure: "edit.renameFolder", spoken: .folderRenamed(name)) { editor in
             try await editor.write(.renameFolder(id: try editor.existingPlaylist(folder.id), name: name))
             return nil
         }
@@ -110,7 +110,7 @@ extension LibraryEditor {
         enqueue(
             [item.isFolder ? .moveFolder(id: item.id, folder: folder) : .movePlaylist(id: item.id, folder: folder)],
             subject: item.isFolder ? Self.subject(folder: item.id) : "playlist:\(item.id)", needs: Set(folder.map { [Self.subject(folder: $0)] } ?? []),
-            changes: [.playlists], failure: item.isFolder ? "edit.moveFolder" : "edit.movePlaylist"
+            changes: [.playlists], failure: item.isFolder ? "edit.moveFolder" : "edit.movePlaylist", spoken: .moved
         ) { editor in
             let real = try editor.existingPlaylist(item.id), target = try folder.map(editor.existingPlaylist) ?? PlaylistFolder.rootID
             try await editor.write(item.isFolder ? .moveFolder(id: real, toFolder: target) : .movePlaylist(id: real, toFolder: target))
@@ -123,7 +123,7 @@ extension LibraryEditor {
     func removeFolder(id: String) {
         guard isEnabled, let folder = try? store.sidebarPlace(id: id), folder.isFolder else { return }
         guard (try? store.isFolderEmpty(id: folder.id)) == true else { return notify(Strings.text("edit.folderNotEmpty")) }
-        enqueue([.removeFolder(id: folder.id)], subject: Self.subject(folder: folder.id), changes: [.playlists], failure: "edit.removeFolder") { editor in
+        enqueue([.removeFolder(id: folder.id)], subject: Self.subject(folder: folder.id), changes: [.playlists], failure: "edit.removeFolder", spoken: .folderDeleted) { editor in
             let real = try editor.existingPlaylist(folder.id)
             try await editor.checkEmpty(folder: real)
             try await editor.delete(.removeFolder(id: real)) { try await editor.isGone(.folderPresence(id: real)) }
@@ -195,7 +195,7 @@ extension LibraryEditor {
         var wanted = old.enumerated().filter { !places.contains($0.offset) }.map(\.element)
         wanted.insert(contentsOf: moved, at: destination - places.count { $0 < destination })
         guard wanted != old else { return }
-        enqueue([.orderTracks(playlist: id, wanted)], subject: "playlist:\(id)", changes: [.playlist(id: id)], failure: "edit.moveTracks") { [wanted] editor in
+        enqueue([.orderTracks(playlist: id, wanted)], subject: "playlist:\(id)", changes: [.playlist(id: id)], failure: "edit.moveTracks", spoken: .moved) { [wanted] editor in
             try await editor.sendOrder(wanted, ofPlaylist: try editor.existingPlaylist(id))
             return nil
         }

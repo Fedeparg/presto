@@ -91,3 +91,10 @@
 "edit.playlistChanged" = "The playlist isn’t the same in Apple Music as here, so the change hasn’t been made. Presto is updating it.";
 "edit.tracksRestored" = "Some songs were missing after changing the order and have been added back at the end of the playlist.";
 "edit.tracksLost" = "Some songs are missing from the playlist after changing the order, and Presto couldn’t add them back:";
+
+/* Fase 9: acciones de los menús */
+"edit.suggestLess" = "Couldn’t change Suggest Less.";
+"edit.favoriteLost" = "Couldn’t change Suggest Less, and the song may no longer be a favorite.";
+"edit.suggestLessLost" = "Couldn’t change the favorite, and Suggest Less may no longer be on for the song.";
+"error.station" = "Could not create station.";
+"error.noStation" = "Apple Music has no station for this.";

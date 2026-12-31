@@ -241,11 +241,13 @@ struct LivePagePlaybackTests {
         source.enqueue(card(.album(id: "l.404", library: true)), next: false)
         source.enqueue(card(Self.late), next: false)
         await wait("está lo que sí ha llegado") { order.count == 4 }
-        #expect(order == ["i.21", "i.22", "i.1", "i.2"] && messages.all.count == 1)
+        #expect(order == ["i.21", "i.22", "i.1", "i.2"])
+        #expect(messages.all.count == 2 && messages.all.last == LibraryNotice.queued(2, next: false).message, "el fallo, y lo que sí ha entrado")
     }
 
     @Test("Con la cola vacía suena al llegar; si entretanto se ha abierto un vídeo, queda lista sin sonar", arguments: [true, false])
     func lateAdditionOnAnEmptyQueue(opensVideo: Bool) async {
+        let messages = messages()
         source.enqueue(card(Self.late), next: true)
         // Lo que hace un vídeo al abrirse.
         if opensVideo { player.cancelLoading() }
@@ -259,6 +261,8 @@ struct LivePagePlaybackTests {
         bar.actions.togglePlayPause?()
         await wait("suena al pulsar reproducir") { backend.isPlaying }
         #expect(bar.nowPlaying?.trackIDs.first == "i.1")
+        await wait("se dice") { !opensVideo || !messages.all.isEmpty }
+        #expect(messages.all == (opensVideo ? [LibraryNotice.queued(2, next: true).message] : []), "si suena, ya se oye")
     }
 
     @Test("Lo que se añade con una tarjeta cargando va detrás de sus canciones")
@@ -316,6 +320,72 @@ struct LivePagePlaybackTests {
         bar.actions.togglePlayPause?()
         #expect(bar.nowPlaying?.isPlaying == false)
         #expect(bar.nowPlaying?.trackIDs == [card.id, card.markID])
+    }
+
+    // MARK: Emisoras de una canción o de un artista
+
+    private static let artist = LibraryTarget.card(MediaCard(id: "11", title: "Ana", shape: .circle, route: .artist(id: "11", library: false)))
+
+    @Test("Crear emisora: enseña de quién es mientras llega, y suena la de Apple", arguments: [("11", "ra.11", false), ("12", "ra.12", false), ("11", "ra.11", true)])
+    func createsAStation(id: String, station: String, isArtist: Bool) async {
+        let messages = messages(), target = isArtist ? Self.artist : .track(row(id), route: .home)
+        let seed = source.links(of: target).station
+        #expect(seed == (isArtist ? .artist(id) : .song(id)))
+        guard let seed else { return }
+        source.createStation(from: seed, of: target)
+        #expect(bar.nowPlaying?.isLoading == true && bar.nowPlaying?.title == (isArtist ? "Ana" : "Canción \(id)"))
+        await wait("suena la emisora") { bar.nowPlaying?.trackIDs.first == station && bar.nowPlaying?.isLoading == false }
+        #expect(bar.nowPlaying?.isPlaying == true && bar.queue.upcoming.isEmpty)
+        await wait("se dice") { !messages.all.isEmpty }
+        #expect(messages.all == [LibraryNotice.stationPlaying("Emisora \(station)").message])
+    }
+
+    @Test("Si Apple no tiene la emisora, o falla, se dice y sigue lo que sonaba", arguments: ["13", "14"])
+    func stationThatIsNotThere(id: String) async {
+        let messages = messages()
+        source.play(row("77"), in: .home)
+        await wait("suena") { bar.nowPlaying?.isLoading == false }
+        source.createStation(from: .song(id), of: .track(row(id), route: .home))
+        await wait("se avisa") { !messages.all.isEmpty }
+        #expect(messages.all.count == 1 && messages.all[0].hasPrefix(Strings.text(id == "13" ? "error.noStation" : "error.station")))
+        #expect(bar.nowPlaying?.trackIDs.first == "77" && bar.nowPlaying?.isPlaying == true)
+    }
+
+    @Test("Si mientras llega se pone otra cosa, la emisora ya no entra")
+    func stationArrivesLate() async {
+        source.createStation(from: .song("11"), of: .track(row("11"), route: .home))
+        source.play(row("77"), in: .home)
+        for _ in 0..<50 { await turn() }
+        #expect(bar.nowPlaying?.trackIDs.first == "77")
+    }
+
+    /// La respuesta puede estar ya aquí cuando se pone otra cosa: entonces cancelar no la para.
+    @Test("Ni si Apple ya había contestado al poner otra cosa, y de su fallo tampoco se avisa", arguments: [true, false])
+    func stationAnsweredBeforeTheOtherOrder(exists: Bool) async {
+        let messages = messages(), (answer, arrive) = AsyncStream<Void>.makeStream()
+        var hasArrived = false
+        source.createStation(showing: MediaCard(id: "s", title: "Emisora")) {
+            // En una tarea suya, que no se entera de la cancelación.
+            await Task { for await _ in answer {} }.value
+            hasArrived = true
+            return exists ? Self.station : nil
+        }
+        source.play(row("77"), in: .home)
+        await wait("suena") { bar.nowPlaying?.isLoading == false }
+        arrive.finish()
+        await wait("ha llegado") { hasArrived }
+        for _ in 0..<50 { await turn() }
+        #expect(bar.nowPlaying?.trackIDs.first == "77" && bar.nowPlaying?.isPlaying == true)
+        #expect(messages.all.isEmpty)
+    }
+
+    @Test("Un vídeo, un álbum o lo que no está en el catálogo no tienen emisora")
+    func withoutStation() {
+        var video = row("11")
+        video.isVideo = true
+        for target in [LibraryTarget.track(video, route: .home), .track(row("i.9"), route: .home), .card(card(album)), .card(card(.playlist(id: "pl.1", library: false)))] {
+            #expect(source.links(of: target).station == nil)
+        }
     }
 
     // MARK: Cuando no llega a sonar

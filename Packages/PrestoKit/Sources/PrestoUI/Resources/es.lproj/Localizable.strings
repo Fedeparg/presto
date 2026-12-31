@@ -296,6 +296,7 @@
 "menu.unpin.artist" = "Desfijar artista";
 "menu.unpin.video" = "Desfijar vídeo musical";
 "menu.moveToFolder" = "Trasladar a carpeta";
+"menu.moveToNamedFolder" = "Trasladar a la carpeta «%@»";
 "menu.newFolder" = "Nueva carpeta…";
 "menu.newFolderInside" = "Nueva carpeta dentro…";
 "menu.outOfFolder" = "Fuera de la carpeta";
@@ -308,3 +309,37 @@
 "dialog.folderName" = "Nombre de la carpeta";
 "dialog.confirmDeleteFolder" = "¿Eliminar la carpeta «%@»?";
 "drag.songs" = "%@ canciones";
+
+/* Fase 9: acciones de los menús */
+"action.suggestLess" = "Sugerir menos";
+"action.undoSuggestLess" = "Deshacer “Sugerir menos”";
+"status.suggestedLess" = "Se sugiere menos";
+"status.suggestLessOn" = "Apple Music sugerirá menos música como esta";
+"status.suggestLessOff" = "“Sugerir menos” deshecho";
+"action.createStation" = "Crear emisora";
+"status.stationPlaying" = "Suena %@";
+"info.composer" = "Compositor";
+"info.credits" = "Créditos";
+"info.credits.performers" = "Artistas intérpretes";
+"info.credits.writers" = "Composición y letra";
+"info.credits.production" = "Producción e ingeniería";
+"info.credits.empty" = "Apple Music no tiene los créditos de esta canción.";
+"status.addedToLibrary" = "Añadido a la biblioteca";
+"status.removedFromLibrary" = "Eliminado de la biblioteca";
+"status.addedToPlaylist" = "Añadido a “%@”";
+"status.removedFromPlaylist" = "Eliminado de “%@”";
+"status.playlistCreated" = "Playlist “%@” creada";
+"status.playlistRenamed" = "La playlist ahora se llama “%@”";
+"status.pinned" = "Fijado";
+"status.unpinned" = "Desfijado";
+"status.folderCreated" = "Carpeta «%@» creada";
+"status.folderRenamed" = "La carpeta ahora se llama «%@»";
+"status.folderDeleted" = "Carpeta eliminada";
+"status.moved" = "Cambiado de sitio";
+"status.queuedNext" = "Se reproducirá a continuación";
+"status.queuedLast" = "Añadido al final de la cola";
+"status.queuedSeveralNext" = "%@ canciones se reproducirán a continuación";
+"status.queuedSeveralLast" = "%@ canciones añadidas al final de la cola";
+"status.queuePosition" = "Puesto %1$@ de %2$@";
+"status.removedFromQueue" = "Eliminada de la cola";
+"status.queueCleared" = "Cola vacía";

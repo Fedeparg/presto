@@ -10,6 +10,7 @@ private final class Source: PageSource {
     var canEditLibrary: Bool { editing.isOn }
     var sidebar = SidebarContents()
     var pin: LibraryPinState? = .canPin
+    var moves: LibraryMoves = []
     var page: PageContent?
     var canReorder = true
     private(set) var log: [String] = []
@@ -23,7 +24,7 @@ private final class Source: PageSource {
     func play(_ card: MediaCard) { log.append("reproducir \(card.id)") }
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? {
         // Una playlist no se mete en otra.
-        LibraryMenuState(isFavorite: false, playlists: target.isPlaylist ? nil : [LibraryPlaylistChoice(id: "p.mía", name: "Mía")], pin: pin)
+        LibraryMenuState(isFavorite: false, playlists: target.isPlaylist ? nil : [LibraryPlaylistChoice(id: "p.mía", name: "Mía")], pin: pin, moves: target.track == nil ? [] : moves)
     }
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { log.append("\(command) \(target.name)") }
     func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) { log.append("\(command) \(tracks.map(\.title).joined(separator: "+"))") }
@@ -176,22 +177,34 @@ struct SidebarOrganizingTests {
 
     // MARK: En la barra lateral de verdad
 
-    private func mountSidebar(_ root: RootModel) async -> Mounted {
+    private func mountSidebar(_ root: RootModel, offersEveryMenuAction: Bool = false) async -> Mounted {
         let defaults = UserDefaults.temporary()
         defaults.set(true, forKey: "sidebar.pins.expanded")
-        let mounted = Mounted(SidebarView(root: root).environment(root).defaultAppStorage(defaults), size: CGSize(width: 240, height: 800), isAccessible: true)
+        let mounted = Mounted(SidebarView(root: root).environment(root).environment(\.offersEveryMenuAction, offersEveryMenuAction).defaultAppStorage(defaults), size: CGSize(width: 240, height: 800), isAccessible: true)
         await mounted.settle(20)
         return mounted
     }
 
-    /// El centro de la fila con ese nombre, contado desde arriba. Con los fijados desplegados y las carpetas no.
+    /// El centro de la fila con ese nombre, contado desde arriba.
     private func row(_ name: String, in mounted: Mounted) throws -> CGFloat {
+        let (table, index) = try place(name, in: mounted)
+        return mounted.window.frame.height - table.convert(table.rect(ofRow: index), to: nil).midY
+    }
+
+    /// Lo que VoiceOver lee de esa fila. La tabla de una ventana que no se enseña no da las suyas: se le piden.
+    private func element(_ name: String, in mounted: Mounted) throws -> Mounted.Element {
+        let (table, index) = try place(name, in: mounted)
+        let view = try #require(table.view(atColumn: 0, row: index, makeIfNecessary: true))
+        return try #require(mounted.elements(in: view).first { !$0.actions.isEmpty })
+    }
+
+    /// Con los fijados desplegados y las carpetas no.
+    private func place(_ name: String, in mounted: Mounted) throws -> (table: NSTableView, index: Int) {
         let table = try #require(mounted.views(NSTableView.self).first)
         let names = [L10n.search, .home, .browse, .radio, .library, .pins].map(\.text) + source.sidebar.pins.map(\.title)
             + [L10n.recentlyAdded, .artists, .albums, .songs, .musicVideos, .madeForYou, .playlists, .allPlaylists].map(\.text) + source.sidebar.playlists.map(\.name)
         try #require(table.numberOfRows == names.count)
-        let index = try #require(names.firstIndex(of: name), "no está \(name)")
-        return mounted.window.frame.height - table.convert(table.rect(ofRow: index), to: nil).midY
+        return (table, try #require(names.firstIndex(of: name), "no está \(name)"))
     }
 
     @Test func soltarEnLaBarraLateral() async throws {
@@ -289,6 +302,28 @@ struct SidebarOrganizingTests {
         #expect(actions(5).contains(L10n.moveUp.text) && !actions(5).contains(L10n.moveDown.text))
         #expect(mounted.elements.first { $0.label.contains("Canción 2") }?.perform(L10n.moveUp.text) == true)
         #expect(source.log.last == "\(LibraryCommand.moveInPlaylist(.up)) Canción 2")
+    }
+
+    /// Con VoiceOver las filas ofrecen todo su menú, y lo que se puede arrastrar ya tenía sus acciones: una vez cada una.
+    @Test func conVoiceOverNadaSaleDosVeces() async throws {
+        source.page = .detail(DetailHeader(title: "Mía"), tracks: tracks, more: [])
+        (source.pin, source.moves) = (.pinned(moves: [.up, .down]), [.up, .down])
+        let root = root(own), page = root.page(for: root.navigation.current)
+        let list = Mounted(PageView(page: page).environment(root).environment(\.offersEveryMenuAction, true), size: CGSize(width: 900, height: 900), isAccessible: true)
+        let sidebar = await mountSidebar(root, offersEveryMenuAction: true)
+        defer { for mounted in [list, sidebar] { mounted.close() } }
+        await list.settle(20)
+        let track = try #require(list.elements.first { $0.label.contains("Canción 2") && !$0.actions.isEmpty })
+        for (element, wanted) in [(track, [L10n.moveUp, .moveDown, .unpinSong]), (try element("dos", in: sidebar), [.moveUp, .moveDown, .unpinAlbum])] {
+            let names = element.actions.map(\.name)
+            for action in wanted { #expect(names.count { $0 == action.text } == 1, "\(action) en \(names)") }
+        }
+        // Lo que en el menú es un submenú, aquí es una acción por carpeta.
+        let mine = try element("mía", in: sidebar)
+        #expect(mine.perform(L10n.moveToNamedFolder.text("Viajes › Verano")))
+        #expect(source.log.last?.hasSuffix(#"move(id: "p.mía", folder: Optional("p.Verano"))"#) == true)
+        #expect(!mine.actions.map(\.name).contains(L10n.moveToFolder.text) && !mine.actions.map(\.name).contains(L10n.outOfFolder.text), "está suelta")
+        #expect(mine.perform(L10n.newFolder.text) && root.editing.prompt == .newFolder(parent: nil, containing: "p.mía"))
     }
 
     /// Las listas que no se pueden ordenar no preparan nada en sus filas.

@@ -8,6 +8,16 @@ final class InfoModel {
     /// Lo último que se ha enseñado. Se conserva al cerrar para que el panel no se vacíe mientras se va.
     private(set) var item: ItemInfo?
     private(set) var isPresented = false
+    enum Credits: Hashable {
+        /// No los puede tener: es un vídeo, un álbum, o no está en el catálogo.
+        case none
+        case loading
+        case answered(CreditsAnswer)
+    }
+
+    private(set) var credits: Credits = .none
+    @ObservationIgnored private var creditsRequest: CreditsRequest?
+    @ObservationIgnored private(set) var creditsLoad: Task<Void, Never>?
     /// Lo que la fuente está terminando de averiguar.
     @ObservationIgnored private(set) var completion: Task<Void, Never>?
     /// Cómo se copia el enlace: con AppKit, porque SwiftUI no escribe en el portapapeles desde un botón. Las pruebas no tocan el portapapeles de nadie.
@@ -20,8 +30,14 @@ final class InfoModel {
 
     /// Abre el panel en el acto con lo que ya se sabe y lo completa cuando la fuente conteste. Si mientras
     /// tanto se ha cerrado o se ha pedido otra cosa, la respuesta ya no vale.
-    func show(_ known: ItemInfo, completedBy complete: @escaping @MainActor (ItemInfo) async -> ItemInfo) {
+    ///
+    /// - Parameter credits: cómo pedir los créditos. `nil` si no puede tenerlos.
+    func show(_ known: ItemInfo, credits request: CreditsRequest? = nil, completedBy complete: @escaping @MainActor (ItemInfo) async -> ItemInfo) {
         completion?.cancel()
+        creditsLoad?.cancel()
+        creditsRequest = request
+        credits = .none
+        loadCredits()
         item = known
         isPresented = true
         completion = Task { [weak self] in
@@ -31,7 +47,20 @@ final class InfoModel {
         }
     }
 
+    /// Pide los créditos, o los vuelve a pedir si no se ha podido. Aparte de lo demás: esto sí sale a la red.
+    func loadCredits() {
+        guard let creditsRequest, credits != .loading else { return }
+        credits = .loading
+        creditsLoad = Task { [weak self] in
+            let answer = await creditsRequest()
+            guard !Task.isCancelled else { return }
+            self?.credits = .answered(answer)
+        }
+    }
+
     func close() {
+        creditsLoad?.cancel()
+        creditsLoad = nil
         completion?.cancel()
         completion = nil
         isPresented = false
@@ -40,9 +69,14 @@ final class InfoModel {
     /// Copia su dirección en Apple Music. Devuelve si había algo que copiar.
     @discardableResult func copyLink() -> Bool {
         guard let link = item?.link else { return false }
+        copy(link)
+        return true
+    }
+
+    /// También el «Copiar enlace» de los menús: se copia y se dice igual.
+    func copy(_ link: URL) {
         copy(link.absoluteString)
         say(L10n.infoLinkCopied.text)
-        return true
     }
 }
 
@@ -81,7 +115,7 @@ extension RootModel {
     /// «Obtener información»: el panel se abre ya, y la fuente lo completa con lo que tenga guardado.
     func showInfo(of target: LibraryTarget) {
         guard let known = knownInfo(of: target) else { return }
-        info.show(known) { [source] in await source.completeInfo($0, of: target) }
+        info.show(known, credits: source.credits(of: target)) { [source] in await source.completeInfo($0, of: target) }
     }
 
     /// El álbum o la playlist de la página que se ve, como su tarjeta.
