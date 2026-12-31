@@ -21,21 +21,13 @@ struct SearchPage: View {
                 // La lista de mientras se escribe está montada desde el principio: así la primera
                 // letra solo crea filas, no la vista entera.
                 SearchTypingView(search: search)
-                    // Lo que sale al escribir se ve con la letra; el fundido es para dejar de verlo.
-                    .animation(search.mode == .typing ? nil : Motion.replace) { $0.opacity(search.mode == .typing ? 1 : 0) }
-                    .allowsHitTesting(search.mode == .typing)
-                    // Transparente no es lo mismo que quitada: sin esto, el tabulador se paraba en lo que no se ve.
-                    .disabled(search.mode != .typing)
-                    .accessibilityHidden(search.mode != .typing)
+                    .modifier(SearchLayer(isShown: search.mode == .typing, isTyping: search.mode == .typing))
                 if search.isLibraryOnly {
                     if search.mode == .landing { LibraryLandingView() }
                 } else {
                     PageStateView(page: landing)
                         .environment(\.hidesPageTitle, true)
-                        .animation(search.mode == .typing ? nil : Motion.replace) { $0.opacity(search.mode == .landing ? 1 : 0) }
-                        .allowsHitTesting(search.mode == .landing)
-                        .disabled(search.mode != .landing)
-                        .accessibilityHidden(search.mode != .landing)
+                        .modifier(SearchLayer(isShown: search.mode == .landing, isTyping: search.mode == .typing))
                 }
                 switch search.mode {
                 case .landing, .typing: EmptyView()
@@ -71,6 +63,22 @@ struct SearchPage: View {
         if isFieldFocused { isFieldFocused = false }
         // En la misma pasada en que aparece, el campo aún no puede recibir el foco.
         Task { isFieldFocused = true }
+    }
+}
+
+/// Una de las capas que están siempre montadas, una encima de otra: la que no toca, ni se ve, ni se pulsa, ni se lee.
+struct SearchLayer: ViewModifier {
+    let isShown: Bool
+    let isTyping: Bool
+
+    func body(content: Content) -> some View {
+        content
+            // Lo que sale al escribir se ve con la letra; el fundido es para dejar de verlo.
+            .animation(isTyping ? nil : Motion.replace) { $0.opacity(isShown ? 1 : 0) }
+            .allowsHitTesting(isShown)
+            // Transparente no es lo mismo que quitada: sin esto, el tabulador se paraba en lo que no se ve.
+            .disabled(!isShown)
+            .accessibilityHidden(!isShown)
     }
 }
 

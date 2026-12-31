@@ -100,6 +100,25 @@ extension MountedTests {
             #expect(await again.until { root.search.library.songs.map(\.title) == ["Cornisa"] }, "al volver")
         }
 
+        /// Las capas tapadas siguen montadas: desactivadas, el tabulador no se para en lo que no se ve.
+        @Test func aCoveredLayerIsDisabled() async {
+            final class Seen { var isEnabled: Bool? }
+            struct Probe: View {
+                let seen: Seen
+                @Environment(\.isEnabled) private var isEnabled
+                var body: some View {
+                    let _ = seen.isEnabled = isEnabled
+                    Color.clear
+                }
+            }
+            for isShown in [true, false] {
+                let seen = Seen(), mounted = Mounted(Probe(seen: seen).modifier(SearchLayer(isShown: isShown, isTyping: false)))
+                #expect(await mounted.until { seen.isEnabled != nil })
+                #expect(seen.isEnabled == isShown)
+                mounted.close()
+            }
+        }
+
         /// Tras Intro no se oía nada hasta ir a buscarlo.
         @Test func theAnswerOfTheCatalogIsAnnounced() async throws {
             var heard: [String] = []
