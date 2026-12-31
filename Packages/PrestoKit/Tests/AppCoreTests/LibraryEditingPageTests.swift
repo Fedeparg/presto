@@ -450,6 +450,29 @@ struct LibraryEditingPageTests {
         #expect(!seen.isEmpty && seen.allSatisfy { $0.content?.cardTitles == ["Larga", "Nueva"] })
     }
 
+    /// Lo guardado puede ser de antes de quitar algo: aunque sea de hace un momento, al volver a abrir la app se
+    /// enseña y se pregunta.
+    @Test(arguments: [Route.pins, .madeForYou])
+    func alReabrirLaAppSeVuelvenAPedirLasPáginasQueHaceApple(route: Route) async throws {
+        let isRemoved = Shared(false)
+        let app = try await App { url in
+            guard ["/v1/me/library/pins", "/v1/me/library/playlists"].contains(url.path) else { return .init(status: 204, body: Data()) }
+            let removed = isRemoved.withLock { $0 }
+            return .json(Sample.page((removed ? [] : [Sample.playlist("p.1", name: "Corta")]) + [Sample.playlist("p.2", name: "Larga")]))
+        }
+        _ = await collect(app.pages.states(for: route)) { !$0.isRefreshing }
+        let store = app.store
+        #expect(await eventually { (try? await store.responses.statistics().entryCount) == 1 })
+        _ = try store.library.applyEdit(.removePlaylist(.init(id: "p.1")))
+        isRemoved.withLock { $0 = true }
+
+        let reopened = LivePageSource(access: app.access, cache: store.responses, library: LibraryService(store: store.library, transport: app.fake))
+        #expect(reopened.cachedState(for: route)?.content?.cardTitles.contains("Larga") == true, "lo guardado se ve en el acto")
+        let seen = await collect(reopened.states(for: route)) { !$0.isRefreshing }
+        #expect(seen.last?.content?.cardTitles == ["Larga"])
+        #expect(app.stub.count(path: route == .pins ? "/v1/me/library/pins" : "/v1/me/library/playlists") == 2)
+    }
+
     // MARK: Menús
 
     @Test func cadaCosaOfreceLoSuyo() async throws {
