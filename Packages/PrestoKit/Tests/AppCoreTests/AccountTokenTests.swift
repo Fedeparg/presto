@@ -150,7 +150,18 @@ struct RefusedAccountTests {
         rig.watch.note("de otra persona")
         for _ in 0..<3 { await #expect(throws: MusicAPIError.self) { try await rig.service.verifyAccount() } }
         #expect(try rig.store.library.accountID() == nil)
-        #expect(Set(rig.changes.map(String.init(describing:))) == ["closed"] && rig.changes.count <= 2, "una vez por token: \(rig.changes)")
+        #expect(rig.changes.map(String.init(describing:)) == ["closed"])
+        // Cada pocos minutos se renueva el token, y Apple sigue sin aceptarlo: es la misma cuenta, ya olvidada.
+        for _ in 1...3 {
+            let changes = rig.watch.changes
+            _ = try await rig.users.userToken(developerToken: "", forceRefresh: true)
+            await #expect(throws: MusicAPIError.self) { try await rig.service.verifyAccount() }
+            #expect(rig.watch.changes > changes && rig.changes.count == 1)
+        }
+        // Otra cuenta más, también rechazada: lo que se haya guardado entretanto se vuelve a olvidar.
+        rig.base.current.withLock { $0 = "de una tercera" }
+        await #expect(throws: MusicAPIError.self) { try await rig.service.verifyAccount() }
+        #expect(rig.changes.count == 2)
 
         rig.refusal.withLock { $0 = nil }
         rig.station.withLock { $0 = "ra.u-dos" }

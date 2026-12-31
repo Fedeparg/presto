@@ -46,8 +46,8 @@ final class LibraryService {
     private var verifiedTokens: Int?
     /// Valor de `tokens.switches` en ese momento.
     private var verifiedSwitches = 0
-    /// Valor de `tokens.changes` cuando Apple no aceptó la cuenta y se olvidó la anterior.
-    private var refusedTokens: Int?
+    /// Valor de `tokens.switches` cuando Apple no aceptó la cuenta y se olvidó la anterior.
+    private var refusedSwitches: Int?
     /// La comprobación en marcha, para que quien llegue mientras tanto no haga otra.
     private var verifying: Task<Void, any Error>?
     /// Valor de `tokens.changes` al empezarla.
@@ -219,21 +219,24 @@ final class LibraryService {
             await willForgetAccount?(change)
             await didForgetAccount?(change)
         }
-        (verifiedTokens, verifiedSwitches, refusedTokens) = (verified, switches, nil)
+        (verifiedTokens, verifiedSwitches, refusedSwitches) = (verified, switches, nil)
     }
 
     /// Apple contesta, pero no acepta la cuenta del Mac. Con una cuenta sin suscripción, o si el sistema ha
     /// cambiado de token con la app abierta, lo guardado puede ser de otra persona: se olvida como si se
-    /// hubiera cerrado la sesión, una vez por token. En los demás casos lo más probable es un fallo pasajero
-    /// con la cuenta de siempre, y borrar la biblioteca obligaría a leerla entera otra vez: se conserva.
+    /// hubiera cerrado la sesión. En los demás casos lo más probable es un fallo pasajero con la cuenta de
+    /// siempre, y borrar la biblioteca obligaría a leerla entera otra vez: se conserva.
+    ///
+    /// Se olvida una sola vez hasta que el sistema vuelva a cambiar de token. Los que renueva Presto cada pocos
+    /// minutos son de la misma cuenta, y cada olvido para la música y quita la página que se esté viendo.
     private func accountRefused(_ reason: AuthorizationFailure) async {
         let isAnother = switch reason {
         case .subscription: true
         case .userToken, .forbidden: tokens.switches != verifiedSwitches
         case .developerToken: false
         }
-        guard isAnother, refusedTokens != tokens.changes else { return }
-        refusedTokens = tokens.changes
+        guard isAnother, refusedSwitches != tokens.switches else { return }
+        refusedSwitches = tokens.switches
         verifiedTokens = nil
         Metrics.event("library.account", "refused")
         await willForgetAccount?(.closed)
