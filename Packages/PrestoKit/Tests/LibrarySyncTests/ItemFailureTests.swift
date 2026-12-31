@@ -144,6 +144,12 @@ import Testing
         #expect(await waits(.transport(URLError(.notConnectedToInternet)), count: 4) == [30, 30, 30, 30].map { .seconds($0) })
     }
 
+    /// Al iniciar la sesión en Música, la biblioteca empieza a leerse enseguida por mucho que se haya tardado.
+    @Test func sinSesionSePruebaIgualDeAMenudo() async {
+        struct NoSession: Error {}
+        #expect(await waits(.userTokenUnavailable(NoSession()), count: 6) == Array(repeating: .seconds(30), count: 6))
+    }
+
     @Test func siAppleDiceCuantoEsperarSeLeHaceCaso() async {
         #expect(await waits(.rateLimited(retryAfter: 900), count: 1) == [.seconds(900)])
         #expect(await waits(.rateLimited(retryAfter: 5), count: 1) == [.seconds(300)])

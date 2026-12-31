@@ -105,9 +105,9 @@ public actor LibrarySynchronizer {
     }
 
     /// Sincroniza ahora y cada `interval` hasta que se cancele la tarea. Los fallos se avisan por
-    /// `events()` y se reintentan antes: sin red, cada `retryInterval`, porque probar no molesta a nadie y
-    /// al volver no hay que esperar cinco minutos; si es Apple la que falla, la espera se dobla cada vez
-    /// hasta llegar a `interval`.
+    /// `events()` y se reintentan antes: sin red o sin sesión de Apple Music, cada `retryInterval`,
+    /// porque probar no molesta a nadie y al volver no hay que esperar cinco minutos; si es Apple la que
+    /// falla, la espera se dobla cada vez hasta llegar a `interval`.
     /// - Parameter prepare: se llama antes de cada vuelta, por ejemplo para comprobar de quién es la
     ///   cuenta. Si falla, esa vuelta no sincroniza.
     public func keepUpdated(
@@ -126,7 +126,7 @@ public actor LibrarySynchronizer {
             } catch MusicAPIError.rateLimited(let seconds) {
                 // Apple ha pedido calma: insistir antes lo empeora.
                 wait = max(interval, .seconds(seconds ?? 0))
-            } catch where Self.isOffline(error) {
+            } catch where !Self.isAppleFailing(error) {
                 wait = retryInterval
             } catch {
                 wait = min(retry, interval)
@@ -136,13 +136,14 @@ public actor LibrarySynchronizer {
         }
     }
 
-    private static func isOffline(_ error: any Error) -> Bool {
+    /// Apple contesta mal. No lo es quedarse sin red, ni que el Mac no dé el token del usuario porque no hay
+    /// sesión o permiso.
+    private static func isAppleFailing(_ error: any Error) -> Bool {
         switch error {
-        case is URLError: true
-        case MusicAPIError.transport: true
-        case MusicAPIError.developerTokenUnavailable(let reason): reason is URLError
-        case MusicAPIError.userTokenUnavailable(let reason): reason is URLError
-        default: false
+        case is URLError: false
+        case MusicAPIError.transport, MusicAPIError.userTokenUnavailable: false
+        case MusicAPIError.developerTokenUnavailable(let reason): !(reason is URLError)
+        default: true
         }
     }
 
