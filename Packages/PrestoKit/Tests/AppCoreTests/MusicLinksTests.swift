@@ -62,6 +62,14 @@ struct MusicLinksTests {
         #expect(source.links(of: .card(MediaCard(id: "pl.x", title: "", route: .playlist(id: "pl.x", library: false)))) == MusicLinks(address: URL(string: "https://music.apple.com/es/playlist/pl.x")))
     }
 
+    /// Para compartir su página. La dirección es la del catálogo, también si se llega desde la biblioteca.
+    @Test func laDeUnArtista() {
+        func address(_ route: Route) -> URL? { source.links(of: .card(MediaCard(id: route.name, title: "", route: route))).address }
+        #expect(address(.artist(id: "1", library: false)) == URL(string: "https://music.apple.com/es/artist/1"))
+        #expect(address(.artist(id: "r.2", library: true)) == URL(string: "https://music.apple.com/es/artist/2"))
+        #expect(address(.artist(id: "r.9", library: true)) == nil)
+    }
+
     @Test func siFallaAvisaYNoVaANingúnSitio() async {
         var notices = source.libraryNotices().makeAsyncIterator()
         #expect(await source.findLinks(of: target("12345")) == nil)

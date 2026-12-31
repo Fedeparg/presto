@@ -28,6 +28,20 @@ final class RootModel {
     private(set) var isLyricsFullScreen = false
     /// Fila que la página tiene que dejar a la vista. La borra quien la atiende.
     var revealRequest: RevealRequest?
+    /// La página de la que son la barra de herramientas y su campo de buscar: la que se ve, desde un momento
+    /// después de verse. Poner y quitar cosas de esa barra cuesta 20 ms por cada una, tanto como la página entera:
+    /// hecho a la vez, cambiar de sección tardaba el doble en verse.
+    private(set) var toolbarPage: PageModel?
+
+    func updateToolbar() {
+        let page = page(for: navigation.current)
+        guard page !== toolbarPage else { return }
+        toolbarPage?.isFilterFocused = false
+        toolbarPage = page
+    }
+
+    /// Sube cada vez que se pide escribir en el campo de buscar de la página (⌥⌘F).
+    var findRequest = 0
     /// Lo que acompaña a la carátula a pantalla completa. Al abrirla, siempre la letra.
     var fullScreenPanel = FullScreenPanel.lyrics
     /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no

@@ -1,0 +1,205 @@
+import SwiftUI
+
+/// Lo que la página que se ve pone en la barra de herramientas, como en Música: ordenar la lista, compartir y
+/// «…». El campo de buscar en ella es `PageFindField`.
+///
+/// Con la letra a pantalla completa no hay nada: la página está debajo.
+struct PageToolbar: ToolbarContent {
+    let root: RootModel
+
+    var body: some ToolbarContent {
+        if !root.isLyricsFullScreen, let page = root.toolbarPage {
+            // El de una playlist va en las cabeceras de sus columnas y en el menú Visualización.
+            if page.abilities.memory != nil {
+                ToolbarItem(placement: .primaryAction) { PageSortButton(page: page) }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+            }
+            if let card = page.card {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    PageShareButton(card: card, root: root)
+                    PageMoreButton(card: card, root: root)
+                }
+            }
+        }
+    }
+}
+
+extension PageModel {
+    /// Lo que enseña la página, como en una tarjeta suya: un álbum, una playlist o un artista. `nil` si es una
+    /// lista de cosas, o si aún no ha llegado.
+    var card: MediaCard? {
+        switch state.content {
+        case .detail(let header, let tracks, _): return header.card(for: route, tracks: tracks)
+        case .artist(let header, _): return MediaCard(id: header.id ?? route.name, title: header.name, artwork: header.artwork, shape: .circle, route: route)
+        case .grid(let title, _): return route.isArtist ? MediaCard(id: route.name, title: title, shape: .circle, route: route) : nil
+        default: return nil
+        }
+    }
+}
+
+/// Compartir la dirección de la página en Apple Music. Lo que no está en el catálogo no la tiene.
+private struct PageShareButton: View {
+    let card: MediaCard
+    let root: RootModel
+
+    var body: some View {
+        if let address = root.source.links(of: .card(card)).address {
+            ShareLink(item: address, subject: Text(verbatim: card.title)) { Label(L10n.share.text, systemImage: "square.and.arrow.up") }
+                .help(L10n.share.text)
+        }
+    }
+}
+
+/// El mismo menú que el «…» de la cabecera, que al bajar por la lista deja de verse.
+private struct PageMoreButton: View {
+    let card: MediaCard
+    let root: RootModel
+
+    var body: some View {
+        Menu { LibraryMenuItems(target: .card(card), root: root) } label: { Label(L10n.more.text, systemImage: "ellipsis") }
+            .menuIndicator(.hidden)
+            .help(L10n.more.text)
+    }
+}
+
+private struct PageSortButton: View {
+    let page: PageModel
+
+    var body: some View {
+        Menu { SortMenuItems(page: page) } label: { Label(L10n.sortBy.text, systemImage: "line.3.horizontal.decrease") }
+            .menuIndicator(.hidden)
+            .help(L10n.sortBy.text)
+            .accessibilityValue(page.sortDescription)
+    }
+}
+
+/// Los criterios y el sentido, en el botón de la barra y en el menú Visualización.
+struct SortMenuItems: View {
+    let page: PageModel
+
+    var body: some View {
+        let shown = page.shownSort
+        Picker(L10n.sortBy.text, selection: Binding { shown?.field } set: { field in page.sort(by: field.map { ListSort($0, reversed: page.shownSort?.isReversed == true) }) }) {
+            // Una playlist tiene su propio orden, que no es ninguno de estos.
+            if page.abilities.natural == nil { Text(verbatim: L10n.sortPlaylistOrder.text).tag(ListSort.Field?.none) }
+            ForEach(page.abilities.fields, id: \.self) { field in Text(verbatim: page.title(of: field)).tag(Optional(field)) }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+        if let shown {
+            Picker(L10n.sortBy.text, selection: Binding { shown.isReversed } set: { page.sort(by: ListSort(page.shownSort?.field ?? shown.field, reversed: $0)) }) {
+                Text(verbatim: L10n.sortAscending.text).tag(false)
+                Text(verbatim: L10n.sortDescending.text).tag(true)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+    }
+}
+
+extension ListSort.Field {
+    var title: L10n {
+        switch self {
+        case .title: .columnTitle
+        case .artist: .columnArtist
+        case .album: .columnAlbum
+        case .time: .columnTime
+        }
+    }
+}
+
+extension ListSort {
+    var direction: L10n { isReversed ? .sortDescending : .sortAscending }
+}
+
+extension PageModel {
+    /// El orden en el que está la lista, lo haya pedido el usuario o venga así. `nil`: el de la playlist.
+    var shownSort: ListSort? { request.sort ?? abilities.natural }
+
+    func title(of field: ListSort.Field) -> String { (route == .libraryArtists ? .sortName : field.title).text }
+
+    /// «Artista, ascendente».
+    var sortDescription: String {
+        guard let shownSort else { return L10n.sortPlaylistOrder.text }
+        return title(of: shownSort.field) + ", " + shownSort.direction.text
+    }
+
+    /// Lo que pone el campo cuando está vacío.
+    var findPrompt: String {
+        switch route {
+        case .album: L10n.findInAlbum.text
+        case .playlist: L10n.findInPlaylist.text
+        default: L10n.findIn.text(route.sectionTitle ?? state.content?.title ?? "")
+        }
+    }
+}
+
+/// El campo de la barra de herramientas para buscar en la lista de la página: es el del sistema (`searchable`).
+///
+/// Va en una vista vacía, al lado de la página y no alrededor: al ponerlo y quitarlo de una página a otra, o con
+/// la letra a pantalla completa, un modificador que la envolviera la montaría de cero.
+struct PageFindField: View {
+    let root: RootModel
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        if let page = root.toolbarPage, page.abilities.canFilter, !root.isLyricsFullScreen {
+            Color.clear
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .searchable(text: Binding { page.request.filter } set: { page.filter($0) }, placement: .toolbar, prompt: Text(verbatim: page.findPrompt))
+                .searchFocused($isFocused)
+                // Intro pasa a la lista, con la primera elegida: otra vez, y suena.
+                .onSubmit(of: .search) { page.selectFirstFound() }
+                .onChange(of: isFocused) { _, isFocused in page.isFilterFocused = isFocused }
+                .onChange(of: root.findRequest) { isFocused = true }
+                // De una lista a otra el campo es el mismo: el teclado no se queda en él.
+                .onChange(of: ObjectIdentifier(page)) { isFocused = false }
+                .onDisappear { page.isFilterFocused = false }
+        }
+    }
+}
+
+extension PageModel {
+    func selectFirstFound() {
+        guard request.isFiltering, let track = shown?.tracks.first else { return }
+        click(0)
+        say(TrackSpeech.label(track))
+    }
+}
+
+/// «Buscar en la página» y «Ordenar por», en la barra de menús: todo lo de la barra de herramientas tiene que
+/// estar también ahí.
+struct PageMenu: View {
+    let root: RootModel?
+
+    var body: some View {
+        let page = root.flatMap { $0.isLyricsFullScreen ? nil : $0.page(for: $0.navigation.current) }
+        Menu(L10n.sortBy.text) {
+            if let page, !page.abilities.fields.isEmpty {
+                SortMenuItems(page: page)
+            } else {
+                // Un submenú se abre siempre: vacío parecería roto. Se ve qué hay, apagado.
+                ForEach(ListSort.Field.allCases, id: \.self) { field in Button(field.title.text) {}.disabled(true) }
+            }
+        }
+    }
+}
+
+/// ⌥⌘F, como «Filtro» en Música. Va detrás de «Buscar».
+struct FindInPageButton: View {
+    let root: RootModel?
+
+    var body: some View {
+        Button(L10n.findInPage.text) { root?.findInPage() }
+            .keyboardShortcut("f", modifiers: [.command, .option])
+            .disabled(root?.canFindInPage != true)
+    }
+}
+
+extension RootModel {
+    var canFindInPage: Bool { !isLyricsFullScreen && page(for: navigation.current).abilities.canFilter }
+
+    func findInPage() { if canFindInPage { findRequest += 1 } }
+}

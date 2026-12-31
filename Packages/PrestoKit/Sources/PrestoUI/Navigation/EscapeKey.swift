@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Quién se lleva Escape.
 enum EscapeTarget: Equatable {
-    /// Otro: un aviso abierto, o el campo de Buscar mientras se escribe en él.
+    /// Otro: un aviso abierto, o el campo de Buscar o el de la página mientras se escribe en ellos.
     case other
     /// La letra a pantalla completa, que tapa todo lo demás.
     case fullScreenLyrics
@@ -11,6 +11,8 @@ enum EscapeTarget: Equatable {
     case volume, queue, lyrics
     /// Las canciones elegidas en la lista que se ve, cuando ya no queda nada abierto que cerrar.
     case selection
+    /// Lo que se busca en la página: detrás de lo elegido, como en Buscar.
+    case filter
     case nothing
 }
 
@@ -30,13 +32,15 @@ extension RootModel: EscapeHandling {
             if search.isFieldFocused { return .other }
             if search.hasSomethingToEscape { return .search }
         }
+        let page = page(for: navigation.current)
+        if page.isFilterFocused { return .other }
         let panel: EscapeTarget? = isQueueVisible ? .queue : isLyricsVisible ? .lyrics : nil
         // Abierto pero sin poder controlar el volumen, el deslizador no se ve.
         let isVolumeShown = isVolumeExpanded && player?.volume != nil && player?.canChangeVolume == true
         if isVolumeShown, isVolumeNewest || panel == nil { return .volume }
         if let panel { return panel }
         // Lo último: los paneles se siguen cerrando como siempre, haya o no una fila elegida.
-        return page(for: navigation.current).selection.isEmpty ? .nothing : .selection
+        return !page.selection.isEmpty ? .selection : page.request.filter.isEmpty ? .nothing : .filter
     }
 
     /// Si la tecla es para Presto. Con nada que cerrar también se la queda, para que el sistema no
@@ -45,7 +49,7 @@ extension RootModel: EscapeHandling {
         switch escapeTarget {
         case .other: false
         case .nothing: !isWindowFullScreen
-        case .fullScreenLyrics, .search, .volume, .queue, .lyrics, .selection: true
+        case .fullScreenLyrics, .search, .volume, .queue, .lyrics, .selection, .filter: true
         }
     }
 
@@ -58,6 +62,7 @@ extension RootModel: EscapeHandling {
         case .queue: toggleQueue()
         case .lyrics: toggleLyrics()
         case .selection: page(for: navigation.current).clearSelection()
+        case .filter: page(for: navigation.current).filter("")
         }
     }
 }

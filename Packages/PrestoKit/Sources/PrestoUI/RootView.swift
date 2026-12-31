@@ -105,6 +105,9 @@ private struct ContentArea: View {
                     .transition(.identity)
             }
         }
+        .background { PageFindField(root: root) }
+        // Cuando la página ya se ha entregado a la pantalla.
+        .onChange(of: entry.id, initial: true) { AfterCommit.run { [root] in root.updateToolbar() } }
     }
 }
 
@@ -151,10 +154,12 @@ private struct HistoryToolbar: ToolbarContent {
         }
         ToolbarSpacer(.flexible)
         // Siempre hay un elemento, aunque no se vea, para mantener la altura de la barra: sin ninguno encoge
-        // y todo el contenido saltaría 20 puntos al aparecer el botón de volver.
+        // y todo el contenido saltaría 20 puntos al aparecer el botón de volver. El primero, para que su hueco no
+        // separe del borde lo de la página.
         // Es una herramienta de desarrollo: solo sale si se ha abierto la app con el panel (`PRESTO_DEBUG_PANEL=1`).
         ToolbarItem(placement: .primaryAction) { DebugPanelButton(isShown: root.isDebugPanelVisible && !root.isLyricsFullScreen) }
             .sharedBackgroundVisibility(.hidden)
+        PageToolbar(root: root)
     }
 }
 
@@ -173,6 +178,7 @@ public struct PrestoCommands: Commands {
     public var body: some Commands {
         CommandMenu(L10n.navigationMenu.text) {
             HistoryMenu(root: root)
+            FindInPageButton(root: root)
             Divider()
             SectionMenu(root: root)
         }
@@ -206,6 +212,8 @@ public struct PrestoCommands: Commands {
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(root?.canToggleLyricsFullScreen != true)
             LyricsExtrasCommands(player: player)
+            Divider()
+            PageMenu(root: root)
             Divider()
             TextSizeMenu()
             Divider()
