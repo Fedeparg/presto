@@ -7,7 +7,7 @@
 "page.albums" = "Álbumes";
 "page.songs" = "Canciones";
 "page.allPlaylists" = "Todas las playlists";
-"page.musicVideos" = "Vídeos musicales";
+"page.musicVideos" = "Videoclips";
 "page.madeForYou" = "Hecho para ti";
 "page.pins" = "Fijados";
 "page.station" = "Emisora";
@@ -25,7 +25,7 @@
 "search.songs" = "Canciones";
 "search.playlists" = "Playlists";
 "search.stations" = "Emisoras";
-"search.music-videos" = "Vídeos musicales";
+"search.music-videos" = "Videoclips";
 "search.empty" = "No hay resultados.";
 
 "kind.song" = "Canción";
@@ -33,7 +33,7 @@
 "kind.artist" = "Artista";
 "kind.playlist" = "Playlist";
 "kind.station" = "Emisora";
-"kind.musicVideo" = "Vídeo musical";
+"kind.musicVideo" = "Videoclip";
 
 "count.songs.one" = "%d canción";
 "count.songs.other" = "%d canciones";

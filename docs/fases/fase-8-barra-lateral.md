@@ -15,7 +15,7 @@ tiene ruta y página. Todo es de solo lectura: solo se hacen peticiones GET.
 | Playlists | Miniatura, o `music.note.list` si no hay carátula | La de siempre | SQLite |
 | Cuenta, abajo | Foto, iniciales o `person.crop.circle.fill` | Abre los Ajustes de la app (`openSettings`) | `/v1/me/social/profile` |
 
-Los nombres en español son los que usa Música («Fijados», «Vídeos musicales», «Hecho para ti»…).
+Los nombres en español son los que usa Música («Fijados», «Hecho para ti»…). Salvo uno: aquí se puso «Vídeos musicales», y Música dice «Videoclips». Corregido en la [fase 9](fase-9-textos.md).
 
 Detalles que no se ven a simple vista:
 

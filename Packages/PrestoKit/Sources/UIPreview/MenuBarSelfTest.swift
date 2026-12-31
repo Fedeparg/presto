@@ -25,7 +25,7 @@ enum MenuBarSelfTest {
         Order("Back", "Atrás", "⌘[", "⌘Ñ"), Order("Forward", "Adelante", "⌘]", "⌘´"), Order("Reload Page", "Recargar la página", "⌘R"),
         Order("Search", "Buscar", "⌘F"), Order("Home", "Inicio", "⌥⌘1"), Order("New", "Novedades", "⌥⌘2"), Order("Radio", "Radio", "⌥⌘3"),
         Order("Recently Added", "Añadido recientemente", "⌃⌘1"), Order("Artists", "Artistas", "⌃⌘2"), Order("Albums", "Álbumes", "⌃⌘3"),
-        Order("Songs", "Canciones", "⌃⌘4"), Order("Music Videos", "Vídeos musicales", "⌃⌘7"),
+        Order("Songs", "Canciones", "⌃⌘4"), Order("Music Videos", "Videoclips", "⌃⌘7"),
         Order("Pause", "Pausa", "Espacio"), Order("Play", "Reproducir", "Espacio"), Order("Next", "Siguiente", "⌘→"), Order("Previous", "Anterior", "⌘←"),
         Order("Go to Current Song", "Ir a la canción actual", "⌘L"), Order("Increase Volume", "Subir volumen", "⌘↑"),
         Order("Decrease Volume", "Bajar volumen", "⌘↓"), Order("Set Volume to Maximum", "Volumen al máximo", "⇧⌘↑"),

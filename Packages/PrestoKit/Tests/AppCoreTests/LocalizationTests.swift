@@ -31,11 +31,11 @@ struct LocalizationTests {
         #expect(pages["page.musicVideos"] == pages["search.music-videos"])
     }
 
-    /// Como los llama Música, también en singular.
-    @Test func losVídeosMusicalesSeLlamanComoEnMúsica() throws {
-        #expect(try texts("AppCore", "es")["kind.musicVideo"] == "Vídeo musical" && texts("AppCore", "en")["kind.musicVideo"] == "Music Video")
+    /// Como los llama Música en español, también en singular: «Videoclip», nunca «Vídeo musical».
+    @Test func losVideoclipsSeLlamanComoEnMúsica() throws {
+        #expect(try texts("AppCore", "es")["kind.musicVideo"] == "Videoclip" && texts("AppCore", "en")["kind.musicVideo"] == "Music Video")
         for module in ["AppCore", "PrestoUI"] {
-            for (key, text) in try texts(module, "es") { #expect(!text.localizedCaseInsensitiveContains("videoclip"), "\(key)") }
+            for (key, text) in try texts(module, "es") { #expect(!text.localizedCaseInsensitiveContains("vídeo musical") && !text.localizedCaseInsensitiveContains("vídeos musicales"), "\(key)") }
         }
     }
 

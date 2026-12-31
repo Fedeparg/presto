@@ -9,7 +9,7 @@
 "section.songs" = "Canciones";
 "section.playlists" = "Playlists";
 "section.allPlaylists" = "Todas las playlists";
-"section.musicVideos" = "Vídeos musicales";
+"section.musicVideos" = "Videoclips";
 "account.unnamed" = "Cuenta";
 "account.opensSettings" = "Abre los ajustes";
 "section.madeForYou" = "Hecho para ti";
@@ -242,7 +242,7 @@
 "info.linkCopied" = "Enlace copiado";
 "info.kind" = "Tipo";
 "info.kind.song" = "Canción";
-"info.kind.musicVideo" = "Vídeo musical";
+"info.kind.musicVideo" = "Videoclip";
 "info.kind.album" = "Álbum";
 "info.kind.single" = "Sencillo";
 "info.kind.compilation" = "Recopilación";

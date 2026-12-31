@@ -107,7 +107,7 @@ struct LocalizationTests {
         let spanish = try #require(Bundle.module(for: "es"))
         #expect(spanish.localizedString(forKey: L10n.browse.rawValue, value: nil, table: nil) == "Novedades")
         #expect(spanish.localizedString(forKey: L10n.recentlyAdded.rawValue, value: nil, table: nil) == "Añadido recientemente")
-        #expect(spanish.localizedString(forKey: L10n.musicVideos.rawValue, value: nil, table: nil) == "Vídeos musicales")
+        #expect(spanish.localizedString(forKey: L10n.musicVideos.rawValue, value: nil, table: nil) == "Videoclips")
     }
 }
 

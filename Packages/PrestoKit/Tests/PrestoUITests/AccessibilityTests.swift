@@ -61,7 +61,7 @@ struct MenuCommandTests {
         #expect(SectionCommand.appleMusic.map(\.route) == [.home, .browse, .radio])
         #expect(SectionCommand.library.map(\.route) == [.recentlyAdded, .libraryArtists, .libraryAlbums, .librarySongs, .libraryMusicVideos])
         #expect(SectionCommand.appleMusic.map(\.number) == [1, 2, 3])
-        // Vídeos musicales es el 7: en Música, el 5 y el 6 son Géneros y Compositores.
+        // Videoclips es el 7: en Música, el 5 y el 6 son Géneros y Compositores.
         #expect(SectionCommand.library.map(\.number) == [1, 2, 3, 4, 7])
     }
 }
