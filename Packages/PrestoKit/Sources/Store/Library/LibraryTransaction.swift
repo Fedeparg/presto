@@ -169,12 +169,14 @@ public struct LibraryTransaction {
 
     /// Guarda los datos de las playlists, no sus pistas ni su sitio en la barra lateral.
     /// Devuelve cuántas eran nuevas o han cambiado.
+    /// - Parameter isWhole: vienen con todo. Si no, la falta de carátula, descripción o firma quiere decir
+    ///   que no se han pedido, y se conservan las que hubiera; si sí, que ya no las tiene.
     @discardableResult
-    public func save(_ playlists: [LibraryPlaylistRecord]) throws -> Int {
+    public func save(_ playlists: [LibraryPlaylistRecord], isWhole: Bool = false) throws -> Int {
         let search = try db.cachedStatement(sql: "INSERT OR REPLACE INTO libraryPlaylistSearch (rowid, title) VALUES (?, ?)")
         var changed = 0
         for playlist in playlists {
-            let key = try Self.playlists.run(db, [
+            let key = try (isWhole ? Self.wholePlaylists : Self.playlists).run(db, [
                 playlist.id, playlist.name, playlist.description, playlist.canEdit, Self.seconds(playlist.dateAdded), playlist.lastModified, playlist.catalogID,
                 playlist.playParameters?.id == playlist.id ? nil : playlist.playParameters?.id, playlist.playParameters?.kind, playlist.playParameters?.isLibrary,
                 playlist.artwork?.urlTemplate, playlist.artwork?.width, playlist.artwork?.height, playlist.artwork?.backgroundHex,
@@ -364,12 +366,16 @@ public struct LibraryTransaction {
         .init("id"), .init("name"), .init("catalogID"), .init("artworkURL"), .init("artworkWidth"), .init("artworkHeight"),
         .init("artworkBackground"), .init("nameSort"),
     ])
-    private static let playlists = Upsert("libraryPlaylist", [
-        .init("id"), .init("name"), .init("description", .keepIfNull), .init("canEdit"), .init("dateAdded"), .init("lastModified"),
-        .init("catalogID"), .init("playID"), .init("playKind"), .init("playIsLibrary"), .init("artworkURL", .keepIfNull),
-        .init("artworkWidth", .keepIfNull), .init("artworkHeight", .keepIfNull), .init("artworkBackground", .keepIfNull), .init("nameSort"),
-        .init("curator", .keepIfNull),
-    ])
+    private static let playlists = playlists(whenMissing: .keepIfNull)
+    private static let wholePlaylists = playlists(whenMissing: .replace)
+
+    private static func playlists(whenMissing merge: Upsert.Column.Merge) -> Upsert {
+        Upsert("libraryPlaylist", [
+            .init("id"), .init("name"), .init("description", merge), .init("canEdit"), .init("dateAdded"), .init("lastModified"),
+            .init("catalogID"), .init("playID"), .init("playKind"), .init("playIsLibrary"), .init("artworkURL", merge),
+            .init("artworkWidth", merge), .init("artworkHeight", merge), .init("artworkBackground", merge), .init("nameSort"), .init("curator", merge),
+        ])
+    }
 }
 
 /// Inserción que actualiza la fila si ya existe y no toca nada si todo coincide.

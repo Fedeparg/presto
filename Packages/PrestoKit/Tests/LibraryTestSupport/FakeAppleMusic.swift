@@ -31,6 +31,8 @@ package final class FakeAppleMusic: LibraryTransport {
 
     package struct Playlist: Sendable {
         package var id: String, name: String, modified: String, tracks: [Song]
+        /// Lo que se le puede quitar desde otro dispositivo: descripción, carátula y quien la firma.
+        package var hasDetails = true
 
         package init(id: String, name: String, modified: String, tracks: [Song]) {
             (self.id, self.name, self.modified, self.tracks) = (id, name, modified, tracks)
@@ -151,7 +153,8 @@ package final class FakeAppleMusic: LibraryTransport {
                 if playlist.tracks.count > 100 { tracks["next"] = "\(path)/tracks?offset=100" }
                 var relationships: [String: Any] = ["tracks": tracks]
                 if include.contains("catalog") {
-                    relationships["catalog"] = ["data": [["id": "pl.u-\(playlist.id)", "type": "playlists", "attributes": ["name": playlist.name, "curatorName": "Quien la firma"]] as [String: Any]]]
+                    let attributes = ["name": playlist.name].merging(playlist.hasDetails ? ["curatorName": "Quien la firma"] : [:]) { $1 }
+                    relationships["catalog"] = ["data": [["id": "pl.u-\(playlist.id)", "type": "playlists", "attributes": attributes] as [String: Any]]]
                 }
                 json["relationships"] = relationships
             }
@@ -215,7 +218,7 @@ package final class FakeAppleMusic: LibraryTransport {
             "name": playlist.name, "lastModifiedDate": playlist.modified, "dateAdded": "2023-01-02T03:04:05Z", "canEdit": true,
             "playParams": ["id": playlist.id, "kind": "playlist", "isLibrary": true, "globalId": "pl.u-\(playlist.id)"],
         ]
-        if !isLight {
+        if !isLight, playlist.hasDetails {
             attributes["description"] = ["standard": "Descripción de \(playlist.name)"]
             attributes["artwork"] = ["url": "https://example.com/fija?vkey=\(UUID().uuidString)", "width": 600, "height": 600]
         }

@@ -244,6 +244,30 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         await #expect { try await fixture.sync.refreshPlaylist(id: "p.no") } throws: { if case MusicAPIError.http(status: 404, _) = $0 { true } else { false } }
     }
 
+    /// La lista resumida no las trae, y eso no quiere decir que no estén; la cabecera entera, sí.
+    @Test func descripcionYCaratulaBorradasEnOtroDispositivo() async throws {
+        let fixture = try await synced(.small())
+        func details() throws -> [Bool] {
+            let saved = try #require(try fixture.library.playlist(id: "p.1"))
+            return [saved.description != nil, saved.artwork != nil, saved.curator != nil]
+        }
+        fixture.server.change { $0.edit(playlist: "p.2", modified: "2") { $0.name = "Otra" } }
+        _ = try await update(fixture)
+        #expect(try details() == [true, true, true])
+        fixture.server.change { $0.edit(playlist: "p.1") { $0.hasDetails = false } }
+        // Al abrirla, aunque las pistas sean las mismas.
+        #expect(try await fixture.sync.refreshPlaylist(id: "p.1"))
+        #expect(try details() == [false, false, false])
+        #expect(try await !fixture.sync.refreshPlaylist(id: "p.1"))
+        fixture.server.change { $0.edit(playlist: "p.1") { $0.hasDetails = true } }
+        #expect(try await fixture.sync.refreshPlaylist(id: "p.1"))
+        #expect(try details() == [true, true, true])
+        // Y en la comprobación de cada vuelta, si ha cambiado la fecha.
+        fixture.server.change { $0.edit(playlist: "p.1", modified: "2") { $0.hasDetails = false } }
+        #expect(try await update(fixture).changes == [.playlists, .playlist(id: "p.1")])
+        #expect(try details() == [false, false, false])
+    }
+
     /// Abrir una playlist no espera a que acabe la lectura inicial, ni aunque aún no se conozca.
     @Test func openingAPlaylistDuringTheInitialRead() async throws {
         let fixture = SyncFixture(.realSize, delay: .milliseconds(3))
