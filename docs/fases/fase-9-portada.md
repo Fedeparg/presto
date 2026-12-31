@@ -27,7 +27,7 @@ A la izquierda, «Todos los artistas» y cada uno con su foto de 36 puntos. A la
 - **El sitio.** Mientras vive la ventana se recuerda a quién se eligió, por dónde iba la lista y por dónde iba cada uno de los últimos doce. No se guarda entre arranques.
 - **Si el elegido desaparece** de la biblioteca, se pasa al que ocupa su lugar.
 - **Ancho.** La lista mide 300, 240 o 204 puntos según lo que quede para la página, a saltos: así abrir un panel no la recoloca en cada fotograma. Con menos de 500 (la ventana mínima con un panel) no caben las dos y sigue la rejilla.
-- **Qué canciones salen.** De un disco suyo, todas, también en las que solo toca otro. De un recopilatorio, las suyas. Las que Apple da sin álbum van juntas al final, en «Otras canciones».
+- **Qué canciones salen.** De un disco suyo, todas, también en las que solo toca otro. De un recopilatorio, las suyas. Las que Apple da sin álbum van juntas al final, en «Otras canciones», que no se cuenta como álbum en el resumen.
 - **⌘A, Escape, los menús y el panel de información** trabajan con las canciones del elegido.
 
 | Pieza | Dónde |
@@ -52,7 +52,7 @@ Así que es un `LazyVStack` como el de las listas de canciones, con el teclado y
 
 ## Componentes del sistema
 
-`backgroundExtensionEffect` para el color de la foto bajo la barra lateral, `ViewThatFits`, `ScrollPosition`, `onKeyPress`, `Menu`, `contextMenu`, `help` y `Glass`. No hay animaciones nuevas ni excepciones de AppKit nuevas.
+`backgroundExtensionEffect` para el color de la foto bajo la barra lateral, `ViewThatFits`, `ScrollPosition`, `onKeyPress`, `Menu`, `contextMenu`, `help` y `Glass`. No hay animaciones nuevas ni excepciones de AppKit nuevas: el gris del artista elegido cuando la lista no tiene el teclado es `.quaternary`, de SwiftUI.
 
 No se usa `.searchable`: la [auditoría de la fase 8](fase-8-auditoria.md) ya lo descartó.
 
@@ -66,7 +66,8 @@ No se usa `.searchable`: la [auditoría de la fase 8](fase-8-auditoria.md) ya lo
 | Separación entre tarjetas | 18 | 20 |
 | Estrella de favorito sobre blanco | 1,5:1 | 3,9:1; con «Aumentar contraste», el color del texto |
 | Zona que se pulsa en la estrella | 16 puntos | 20 de ancho, sin mover nada |
-| Texto de una tarjeta grande sobre su color | el que saliera | 5,5:1; 7:1 con «Aumentar contraste» |
+| Título de una tarjeta grande sobre su color | el que saliera | 5,5:1 como mínimo; 7:1 con «Aumentar contraste» |
+| Antetítulo y subtítulo, que van al 85 % | el que saliera | 4,5:1 como mínimo; 7:1 con «Aumentar contraste», que los pone opacos |
 
 Del autotest en Release, en segundo plano:
 
@@ -94,6 +95,21 @@ Leer de SQLite un artista con 18 álbumes y 200 canciones: 10 ms en Debug (2,4 c
 | Contraste | El velo de las tarjetas mide lo que mide el texto y se oscurece con «Aumentar contraste» |
 
 **En claro, una foto oscura baja el contraste de la barra lateral** en la página de un artista: el sistema extiende su color por debajo. Es lo que hace Música.
+
+## Arreglos tras la verificación independiente
+
+| Qué pasaba | Cómo queda | Commit |
+| --- | --- | --- |
+| Artistas adelantaba hasta 120 fotos al tamaño de la rejilla, que la lista no enseña | Adelanta las de 36 puntos; en una columna, las de la rejilla | `5a8da9e` |
+| Con 2 álbumes y una canción suelta, el resumen decía «3 álbumes» | Solo cuenta los álbumes. Con solo canciones sueltas, dice cuántas son | `f7dc353` |
+| Si Apple contestaba sin el artista, la página salía sin nombre y con «0 álbumes» | El aviso «Este contenido ya no está disponible» | `d39faa1` |
+| Ninguna prueba veía si la ventana dejaba de olvidar al artista elegido con otra cuenta | La hay | `68186d9` |
+| Ni si Buscar dejaba de renovar lo encontrado en la biblioteca | La hay, con la página a la vista y al volver a ella | `4e61cad` |
+| Ni si las capas tapadas de Buscar dejaban de estar desactivadas | La hay, y las dos usan el mismo `SearchLayer` | `5319c6b` |
+| El antetítulo de las tarjetas grandes bajaba hasta 3,8:1 y el subtítulo hasta 4,2:1, según el color | 4,5:1 en los dos. El fondo sale algo más oscuro en los colores saturados | `313ce07` |
+| El gris del artista elegido era un color de AppKit sin declarar | Es de SwiftUI, igual a la vista que el de la barra lateral | `27a5e31` |
+
+Se ha quitado cada arreglo y su prueba falla sin él. Los contrastes están calculados con la fórmula de las WCAG sobre todo el espectro, no medidos en la pantalla.
 
 ## Al fusionar
 
