@@ -31,15 +31,16 @@ Rama `trabajo/fase-9-letra`. Sigue a [fase-8-letra-relleno.md](fase-8-letra-rell
 - **La carátula** ocupa el 29 % del ancho, y no el 38 %.
 - **La línea de progreso** no tiene tirador hasta que se pasa el ratón, se llega con el teclado o se arrastra.
 - **Los controles de arriba son accesorios de la barra de título** (`TitlebarControls`). Puestos en el contenido se veían igual, pero los clics se los quedaba la barra (comprobado).
-- **Lo de debajo no se alcanza** ni con el teclado ni con VoiceOver (`Covered`): antes, Intro podía reproducir otra canción a ciegas. Al cerrar, el foco vuelve adonde estaba.
+- **Lo de debajo no se alcanza** ni con el teclado ni con VoiceOver (`Covered`): antes, Intro podía reproducir otra canción a ciegas. Desactivarlo no basta con las listas: la barra lateral seguía siendo una parada del tabulador, así que `CoveredFocus` hace que lo rechacen. Al cerrar, el foco vuelve adonde estaba.
+- **Ir a una página la cierra:** «Ir al álbum» o «Ir al artista» en «…», ⌘F, ⌘[ o una sección del menú. Si no, la página cambiaría debajo y parecería que no pasa nada.
 - **Escape la cierra**, como a los demás paneles.
-- **El fondo** toma dos colores de la carátula, con la luminosidad limitada para que la letra se lea siempre. Si la carátula no llega, o llega tarde de otra canción, queda un gris oscuro.
+- **El fondo** es un degradado con los colores de los cuatro cuartos de la carátula, con la luminosidad limitada para que la letra se lea siempre. Mientras se carga la carátula nueva siguen los colores de la anterior. Si no hay, o no se puede cargar, queda negro. Una carátula que llega tarde, de otra canción, no cambia nada.
 
 ## El panel
 
 - El desenfoque de las líneas lejanas es el 40 % del de la pantalla completa (`LyricsTuning.panelBlur`).
-- De fondo, el color de la carátula muy rebajado. Con «Reducir transparencia» o «Aumentar contraste», opaco.
-- El botón de ampliar sale con el ratón encima, con el foco del teclado o con VoiceOver. La orden sigue en el menú Visualización (⇧⌘F).
+- De fondo, dos colores de la carátula (el de su mitad de arriba y el de la de abajo), muy rebajados. Con «Reducir transparencia» o «Aumentar contraste», opaco.
+- Los botones de la esquina (ampliar, y traducción y pronunciación si las hay) salen con el ratón encima, con el foco del teclado, con VoiceOver o con Control por botón: siempre a la vista tapaban el final de los versos. En el minirreproductor, igual. Las órdenes siguen en el menú Visualización (ampliar, ⇧⌘F).
 
 ## Traducción y pronunciación
 
@@ -55,6 +56,7 @@ Rama `trabajo/fase-9-letra`. Sigue a [fase-8-letra-relleno.md](fase-8-letra-rell
 `hasLyrics` viaja del catálogo a la pista (`PlayableTrack`) y de ahí a la barra, al menú y al minirreproductor.
 
 - **La biblioteca local no guarda ese dato.** En esas canciones el botón se ofrece y, si al abrirla no hay letra, se apaga mientras dure la canción.
+- **Si el catálogo dice que tiene y al pedirla no está,** también se apaga, y al pausar o reanudar no vuelve.
 - Una letra abierta se puede cerrar siempre, aunque la canción siguiente no tenga.
 - Las emisoras en directo no la ofrecen.
 
@@ -63,10 +65,20 @@ Rama `trabajo/fase-9-letra`. Sigue a [fase-8-letra-relleno.md](fase-8-letra-rell
 | Ajuste | Qué cambia |
 | --- | --- |
 | Modo claro | Las líneas que no suenan, al 45 % en vez del 32: pasan de 2,2:1 a más de 3:1 sobre blanco |
-| Letra sin tiempos | Cada línea es un texto, no un botón que no lleva a nada. El tabulador para una vez en la lista, y se recorre con las flechas, espacio, RePág y AvPág |
+| Letra sin tiempos | Cada línea es un texto, no un botón que no lleva a nada. El tabulador para una vez en la lista, y se recorre con las flechas, RePág, AvPág, Inicio y Fin. El espacio reproduce y pausa, como en toda la app |
 | VoiceOver | A pantalla completa empieza por la canción, y título y artista se leen de una vez |
 
 **En oscuro las líneas que no suenan siguen por debajo de 3:1.** Al 32 %, el máximo es 2,7:1 sobre negro puro, y con carátulas rojas se queda en 2,1:1. No se ha tocado porque es el aspecto ya aprobado; al 40 % llegaría a 3:1. «Aumentar contraste» lo sube a 0,65.
+
+## Excepciones de AppKit
+
+Están también en la lista de [fase-8-integracion.md](fase-8-integracion.md).
+
+| Dónde | Para qué |
+| --- | --- |
+| `Lyrics/TitlebarControls.swift` | `NSTitlebarAccessoryViewController`: SwiftUI no deja poner controles junto a los semáforos |
+| `Lyrics/Covered.swift` (`CoveredFocus`) | Quitar el foco a lo tapado y devolverlo: SwiftUI no dice qué lo tiene, y una `List` desactivada lo sigue admitiendo |
+| `Lyrics/ArtworkBackdrop.swift` | `NSImage`, para sacar los colores de la carátula |
 
 ## Coste
 

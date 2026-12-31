@@ -99,7 +99,9 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `Player/PlayerCommands.swift` | Órdenes que ceden ante un campo de texto |
 | `Player/EqualizerIcon.swift` | Animar el ecualizador en Core Animation, sin repintar. Recibe un `Color` y lo convierte para la capa |
 | `Artwork/AnimatedArtwork.swift` y `ArtworkPipeline.swift` | La capa de vídeo y las imágenes ya decodificadas |
-| `Artwork/ArtworkView.swift` y `Lyrics/LyricsFullScreen.swift` | `NSImage`: es lo que entrega Nuke en macOS. La primera la pinta y la segunda saca de ella los colores del fondo |
+| `Artwork/ArtworkView.swift` y `Lyrics/ArtworkBackdrop.swift` | `NSImage`: es lo que entrega Nuke en macOS. La primera la pinta y la segunda saca de ella los colores del fondo |
+| `Lyrics/TitlebarControls.swift` | Los controles de la letra a pantalla completa junto a los semáforos: accesorios de la barra de título. Desde la [fase 9](fase-9-letra.md) |
+| `Lyrics/Covered.swift` (`CoveredFocus`) | Quitar el foco del teclado a lo que tapa la letra a pantalla completa, y devolverlo al cerrarla. Desde la fase 9 |
 | `Video/VideoSurface.swift`, `VideoPlayerModel.swift` | Colocar en la ventana la vista web del vídeo, que crea el módulo `VideoEngine` |
 | `MiniPlayer/WindowLevelSetter.swift` | Mantener el minirreproductor delante |
 | `Snapshot/WindowSnapshot.swift` | Las capturas |
