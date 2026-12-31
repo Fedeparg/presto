@@ -223,6 +223,8 @@ enum Showcase {
 
     /// Lo que hay que hacer en la ventana antes de fotografiarla.
     static func prepareSnapshot() async {
+        // Los botones de las tarjetas y de las filas, como con el ratón encima de todas.
+        if ProcessInfo.processInfo.environment["PRESTO_HOVER"] == "1" { UIAutomation.simulatesHover = true }
         guard isOn else { return }
         while UIAutomation.currentRoute == nil { try? await Task.sleep(for: .milliseconds(25)) }
         paintAsActive()
