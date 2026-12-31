@@ -673,11 +673,12 @@ public final class PlayerEngine {
                 return
             }
             guard let self, self.order?.id == order.id else {
-                // La han pausado mientras arrancaba: el sistema puede haber empezado igual.
-                guard let self, self.order == nil else { return }
+                guard let self else { return }
+                // La han pausado mientras arrancaba: el sistema puede haber empezado igual. También si detrás espera
+                // otra orden en pausa (mover la barra, «siguiente»), que no lo callaría.
                 if self.status == .paused { self.silence() }
                 // O se ha cerrado la sesión: no puede quedar sonando algo que ya no se ve.
-                if self.status == .stopped { backend.stop() }
+                if self.order == nil, self.status == .stopped { backend.stop() }
                 return
             }
             // Con fundido, la siguiente entra esos segundos antes.

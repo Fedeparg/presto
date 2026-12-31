@@ -146,6 +146,40 @@ struct AudioServiceTests {
         expect("A", 60...60, playing: false)
     }
 
+    // MARK: Pausar mientras carga
+
+    enum WhileLoading: CaseIterable { case pauseAndSeek, seekAndPause, pauseAndNext }
+
+    /// La orden de sonar no se para al cancelarla: acaba cuando la canción carga, y entonces suena.
+    @Test("Pulsar una canción, pausar mientras carga y seguir tocando: no arranca sola", arguments: WhileLoading.allCases, [true, false])
+    func pausedWhileLoading(_ gesture: WhileLoading, isFirst: Bool) async {
+        if !isFirst { await start("VWXYZ") }
+        engine.play(tracks("ABCDE"))
+        switch gesture {
+        case .pauseAndSeek:
+            await clock.advance(milliseconds: 500)
+            engine.pause()
+            await clock.advance(milliseconds: 300)
+            engine.seek(to: 60)
+        case .seekAndPause:
+            await clock.advance(milliseconds: 300)
+            engine.seek(to: 60)
+            await clock.advance(milliseconds: 100)
+            engine.pause()
+        case .pauseAndNext:
+            await clock.advance(milliseconds: 100)
+            engine.pause()
+            engine.skipToNext()
+        }
+        await clock.advance(by: .seconds(5))
+        let song = gesture == .pauseAndNext ? "B" : "A", place = gesture == .pauseAndNext ? 0.0 : 60
+        #expect(!service.isSounding && engine.status == .paused && !engine.hasPendingOrder && engine.lastError == nil)
+        #expect(engine.currentTrack?.id == song && engine.position == place)
+        engine.resume()
+        await settle()
+        expect(song, place...place + 4, playing: true)
+    }
+
     // MARK: La canción se acaba sola
 
     @Test("Un salto justo cuando la canción se acaba vuelve a ella", arguments: [0, 15])
