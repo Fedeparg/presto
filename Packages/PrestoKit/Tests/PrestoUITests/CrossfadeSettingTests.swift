@@ -204,6 +204,18 @@ struct CrossfadeSectionTests {
         #expect(await rig.mounted.until { rig.crossfade.seconds == 1 && rig.slider?.value == CrossfadeSetting.text(seconds: 1) })
     }
 
+    @Test("El tamaño del texto es un solo menú con el valor a la vista, activado también al 100 %, y su sección lleva cabecera", arguments: [(100, 100), (200, 200), (137, 125)])
+    func textSizeIsAMenu(saved: Int, shown: Int) async throws {
+        let rig = Rig(isAvailable: true, textSize: saved)
+        defer { rig.mounted.close() }
+        var control: Mounted.Element? { rig.mounted.elements.first { $0.label == L10n.settingsTextSize.text && $0.role != "AXStaticText" } }
+        #expect(await rig.mounted.until { control != nil }, "\(rig.texts)")
+        let menu = try #require(control)
+        #expect(menu.isEnabled && menu.value == TextSize.name(shown), "\(menu.role) «\(menu.value)»")
+        #expect(rig.has(L10n.settingsText.text), "\(rig.texts)")
+        #expect(!rig.has(L10n.decreaseTextSize.text) && !rig.has(L10n.actualTextSize.text), "sin un botón por orden, que al 100 % salían apagados")
+    }
+
     @Test("Al 100 %, la ventana recién abierta enseña los Ajustes enteros, con la sección nueva y sin ella", arguments: [true, false])
     func fitsWithoutScrolling(isAvailable: Bool) async throws {
         let height = SettingsView.idealHeight(hasCrossfade: isAvailable)
@@ -217,7 +229,7 @@ struct CrossfadeSectionTests {
     }
 
     @Test("En una pantalla más baja la ventana se abre con lo que cabe, y en una alta, con lo que mide", arguments: [
-        (600.0, 600.0), (859.0, 859.0), (860.0, 860.0), (1400.0, 860.0),
+        (600.0, 600.0), (899.0, 899.0), (900.0, 900.0), (1400.0, 900.0),
     ])
     func openingHeight(display: Double, expected: Double) {
         let ideal = CGSize(width: 500, height: SettingsView.idealHeight(hasCrossfade: true))

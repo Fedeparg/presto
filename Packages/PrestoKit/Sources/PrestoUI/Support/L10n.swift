@@ -181,6 +181,7 @@ enum L10n: String, CaseIterable {
     case openInMusic = "video.openInMusic"
 
     // Ajustes.
+    case settingsText = "settings.text"
     case settingsTextSize = "settings.textSize"
     case settingsTextShortcuts = "settings.textSize.shortcuts"
     case settingsArtwork = "settings.artwork"
