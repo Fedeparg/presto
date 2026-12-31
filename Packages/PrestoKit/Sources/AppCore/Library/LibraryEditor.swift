@@ -88,6 +88,16 @@ final class LibraryEditor {
         var isFavorite: Bool
     }
 
+    /// Lo que Apple ya ha contestado y aún no se ha llevado a la biblioteca.
+    private struct Answers {
+        var epoch: Int
+        var replaced: [LibraryEditToken: LibraryLocalChange] = [:]
+        var reverted: Set<LibraryEditToken> = []
+        var changes: Set<LibraryChange> = []
+        /// Los favoritos que se deshacen.
+        var favorites: [Favorite] = []
+    }
+
     private struct NotYetInLibrary: Error {}
 
     let editing: SwitchSetting
@@ -99,6 +109,9 @@ final class LibraryEditor {
 
     private var queue: [Order] = []
     private var worker: Task<Void, Never>?
+    private var answers: Answers?
+    /// Cada cuánto se lleva a la biblioteca lo que va contestando Apple mientras queden órdenes por enviar.
+    private let window: Duration
     /// Las órdenes para varias canciones que aún se están repartiendo.
     private var batches: [UUID: Task<Void, Never>] = [:]
     /// La que se está atendiendo ahora mismo, con lo que ha cambiado.
@@ -111,14 +124,17 @@ final class LibraryEditor {
 
     /// Qué partes de la biblioteca acaban de cambiar en local.
     var onChange: (@MainActor (Set<LibraryChange>) -> Void)?
+    /// Lo mismo, al contestar Apple a una orden. Nadie está esperando a verlo: se puede leer sin prisa.
+    var onAnswer: (@MainActor (Set<LibraryChange>) -> Void)?
     /// Un favorito ha cambiado en local, o Apple lo ha aceptado o rechazado.
     var onFavoriteChange: (@MainActor (LibraryFavoriteKind, LibraryItemKey) -> Void)?
 
-    init(library: LibraryService, transport: some LibraryWriteTransport, editing: SwitchSetting) {
+    init(library: LibraryService, transport: some LibraryWriteTransport, editing: SwitchSetting, window: Duration = .seconds(1)) {
         self.library = library
         store = library.store
         self.transport = transport
         self.editing = editing
+        self.window = window
     }
 
     /// Espera a que no quede nada por enviar.
@@ -422,56 +438,104 @@ final class LibraryEditor {
 
     private func drain() async {
         var succeeded = false
-        while !queue.isEmpty {
-            let order = queue.removeFirst()
-            // La biblioteca se ha vaciado o es de otra cuenta: la orden ya no tiene sentido.
-            guard (try? store.epoch()) == order.epoch else { continue }
-            do {
-                // Antes de escribir se comprueba de quién es la cuenta.
-                try await library.verifyAccount()
-                guard (try? store.epoch()) == order.epoch else { continue }
-                let replacement = try await order.send()
-                guard (try? store.epoch()) == order.epoch else { continue }
-                for (index, token) in order.tokens.enumerated() {
-                    try? store.confirmEdit(token, replacement: index == 0 ? replacement : nil)
-                }
-                if replacement != nil, !order.changes.isEmpty { changed(order.changes) }
-                if let favorite = order.favorite {
-                    onFavoriteChange?(favorite.kind, favorite.item)
-                    // Hasta ahora podía deshacerse: decirlo al pulsar era mentir si Apple no lo aceptaba.
-                    tell(.favoriteChanged(favorite.isFavorite), batch: order.batch)
-                }
-                succeeded = true
-            } catch is CreatedWithoutID {
-                if undo(order) { notify(Strings.text("edit.notYet"), batch: order.batch) }
-                succeeded = true
-            } catch {
-                undo(order)
-                let reason = error is NotYetInLibrary ? Strings.text("edit.notYet") : ErrorText.describe(error)
-                notify("\(Strings.text(order.failure)) \(reason)", batch: order.batch)
+        var delivered = ContinuousClock.now
+        repeat {
+            while !queue.isEmpty {
+                if await send(queue.removeFirst()) { succeeded = true }
+                guard delivered.duration(to: .now) >= window else { continue }
+                await deliver()
+                delivered = .now
             }
-        }
+            await deliver()
+        } while !queue.isEmpty
         worker = nil
         forgetTold()
         if succeeded { library.syncSoon() }
     }
 
-    /// Deshace una orden y, si era la que creaba algo, las que venían detrás sobre ello. Devuelve
-    /// si ha caído alguna de estas.
+    /// Envía una orden. Devuelve si Apple la ha aceptado.
+    private func send(_ order: Order) async -> Bool {
+        // La biblioteca se ha vaciado o es de otra cuenta: la orden ya no tiene sentido.
+        guard (try? store.epoch()) == order.epoch else { return false }
+        do {
+            // Antes de escribir se comprueba de quién es la cuenta.
+            try await library.verifyAccount()
+            guard (try? store.epoch()) == order.epoch else { return false }
+            let replacement = try await order.send()
+            // Un favorito aceptado sale del diario. Si queda por deshacer uno de antes, deshacerlo después
+            // se lo llevaría por delante.
+            if order.favorite != nil { await deliver() }
+            guard (try? store.epoch()) == order.epoch else { return false }
+            for (index, token) in order.tokens.enumerated() {
+                if index == 0, let replacement {
+                    answer(order.epoch) {
+                        $0.replaced[token] = replacement
+                        $0.changes.formUnion(order.changes)
+                    }
+                } else {
+                    try? store.confirmEdit(token)
+                }
+            }
+            if let favorite = order.favorite {
+                onFavoriteChange?(favorite.kind, favorite.item)
+                // Hasta ahora podía deshacerse: decirlo al pulsar era mentir si Apple no lo aceptaba.
+                tell(.favoriteChanged(favorite.isFavorite), batch: order.batch)
+            }
+            return true
+        } catch is CreatedWithoutID {
+            if undo(order) { notify(Strings.text("edit.notYet"), batch: order.batch) }
+            return true
+        } catch {
+            undo(order)
+            let reason = error is NotYetInLibrary ? Strings.text("edit.notYet") : ErrorText.describe(error)
+            notify("\(Strings.text(order.failure)) \(reason)", batch: order.batch)
+            return false
+        }
+    }
+
+    /// Apunta que hay que deshacer una orden y, si era la que creaba algo, las que venían detrás sobre ello.
+    /// Devuelve si ha caído alguna de estas.
     @discardableResult
     private func undo(_ order: Order) -> Bool {
-        var tokens = order.tokens
-        var changes = order.changes
+        var fallen = [order]
         if order.creates {
-            for dependent in queue where dependent.subject == order.subject {
-                tokens += dependent.tokens
-                changes.formUnion(dependent.changes)
-            }
+            fallen += queue.filter { $0.subject == order.subject }
             queue.removeAll { $0.subject == order.subject }
         }
-        try? store.revertEdits(tokens)
-        if !changes.isEmpty { changed(changes) }
-        if let favorite = order.favorite { onFavoriteChange?(favorite.kind, favorite.item) }
-        return tokens.count > order.tokens.count
+        answer(order.epoch) {
+            for order in fallen {
+                $0.reverted.formUnion(order.tokens)
+                $0.changes.formUnion(order.changes)
+                if let favorite = order.favorite { $0.favorites.append(favorite) }
+            }
+        }
+        return fallen.count > 1
+    }
+
+    // MARK: Lo que contesta Apple
+
+    private func answer(_ epoch: Int, _ add: (inout Answers) -> Void) {
+        // Lo contestado para una biblioteca que ya no está se olvida: sus cambios se fueron con ella.
+        var new = answers.flatMap { $0.epoch == epoch ? $0 : nil } ?? Answers(epoch: epoch)
+        add(&new)
+        answers = new
+    }
+
+    /// Lleva a la biblioteca lo contestado hasta ahora, todo junto. Deshacer un cambio, o ponerle el
+    /// identificador de Apple, obliga a rehacer todos los pendientes: de uno en uno, trescientas canciones sin
+    /// red eran veinte segundos de tirones. Junto, y fuera del hilo principal, es una vez.
+    private func deliver() async {
+        guard let ready = answers else { return }
+        answers = nil
+        try? await store.settleEdits(ifEpoch: ready.epoch, replaced: ready.replaced, reverted: ready.reverted)
+        if !ready.changes.isEmpty {
+            library.revision.bump()
+            onAnswer?(ready.changes)
+        }
+        for (index, favorite) in ready.favorites.enumerated() {
+            // Cada uno se lee del almacén.
+            if index % Self.batchSize == Self.batchSize - 1 { await Task.yield() }
+            onFavoriteChange?(favorite.kind, favorite.item)
+        }
     }
 }

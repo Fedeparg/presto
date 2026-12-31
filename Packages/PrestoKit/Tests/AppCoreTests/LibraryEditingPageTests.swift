@@ -34,7 +34,7 @@ private struct App {
 
     init(
         _ content: LibraryTestSupport.FakeAppleMusic.Content = .small(songs: 6, albums: 2, artists: 2), isEnabled: Bool = true,
-        editing: SwitchSetting? = nil, clientAllowsWrites: Bool? = nil, onDisk: Bool = false, write: @escaping @Sendable (URL) -> StubServer.Reply = { _ in .init(status: 204, body: Data()) }
+        editing: SwitchSetting? = nil, clientAllowsWrites: Bool? = nil, onDisk: Bool = false, window: Duration = .seconds(1), write: @escaping @Sendable (URL) -> StubServer.Reply = { _ in .init(status: 204, body: Data()) }
     ) async throws {
         store = onDisk ? try LocalStore.temporary() : LocalStore.inMemory()
         stub = StubServer { url, _ in url.path == "/v1/me/storefront" ? .json(Sample.storefront) : write(url) }
@@ -48,7 +48,7 @@ private struct App {
         }
         fake = LibraryTestSupport.FakeAppleMusic(content)
         service = LibraryService(store: store.library, transport: fake)
-        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), editing: editing ?? .fixed(isEnabled))
+        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), editing: editing ?? .fixed(isEnabled), window: window)
         try await LibrarySynchronizer(library: store.library, transport: fake).sync()
         pages = LivePageSource(access: access, cache: store.responses, library: service)
         pages.editor = editor
@@ -467,6 +467,40 @@ struct SeveralSongsEditingTests {
         await app.editor.idle()
         #expect(app.rows(.librarySongs).count == 5 && app.writes.count == 25)
         #expect(app.pages.libraryRevision?.value == revision + 2)
+    }
+
+    /// Sin red, o si Apple las rechaza, cada una que se deshacía releía la página entera y rehacía el diario:
+    /// con 300 canciones la ventana iba a tirones veinte segundos.
+    @Test func siFallanMuchasLaPáginaNoSeReleeUnaVezPorCanción() async throws {
+        let app = try await App(.small(songs: 30, albums: 2, artists: 2), window: .seconds(3600)) { _ in .offline }
+        let rows = app.rows(.librarySongs), revision = try #require(app.pages.libraryRevision).value
+        app.pages.editLibrary(.removeFromLibrary, on: rows, in: .librarySongs)
+        await app.editor.idle()
+        // La primera tanda, las demás y lo que contesta Apple. Si contesta antes de acabar de repartirlas, alguna más.
+        #expect(try #require(app.pages.libraryRevision).value - revision <= 5)
+        #expect(try app.store.library.songs().count == 30 && app.store.library.pendingEditCount == 0)
+        #expect(await eventually { await app.rows(.librarySongs).map(\.id) == rows.map(\.id) }, "la página las vuelve a enseñar")
+    }
+
+    /// Con el identificador que da Apple hay que rehacer la canción: también todas juntas.
+    @Test func siAppleDaIdentificadoresLaPáginaNoSeReleeUnaVezPorCanción() async throws {
+        let app = try await App(window: .seconds(3600)) { url in
+            .json(["data": [["id": "i.\(url.query(percentEncoded: false)?.filter(\.isNumber) ?? "")", "type": "library-songs"]]])
+        }
+        let revision = try #require(app.pages.libraryRevision).value
+        app.pages.editLibrary(.addToLibrary, on: catalogRows(30), in: .album(id: "70", library: false))
+        await app.editor.idle()
+        #expect(try #require(app.pages.libraryRevision).value - revision <= 5)
+        #expect(try Set(app.store.library.songs().map(\.id)).isSuperset(of: (0..<30).map { "i.\(5000 + $0)" }), "con el de Apple")
+    }
+
+    /// Con un servidor lento no se espera a que contesten todas para enseñar lo que ya se sabe.
+    @Test func loContestadoSeEnseñaAunqueQuedenÓrdenes() async throws {
+        let app = try await App(window: .zero) { _ in .init(status: 403) }
+        let revision = try #require(app.pages.libraryRevision).value
+        app.pages.editLibrary(.removeFromLibrary, on: Array(app.rows(.librarySongs).prefix(3)), in: .librarySongs)
+        await app.editor.idle()
+        #expect(app.pages.libraryRevision?.value == revision + 4, "al pedirlo y una por respuesta")
     }
 
     @Test func añadirVariasALaBiblioteca() async throws {

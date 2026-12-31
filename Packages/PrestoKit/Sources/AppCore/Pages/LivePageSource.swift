@@ -35,6 +35,7 @@ public final class LivePageSource: PageSource {
     var editor: LibraryEditor? {
         didSet {
             editor?.onChange = { [weak self] in self?.libraryEdited($0) }
+            editor?.onAnswer = { [weak self] in self?.libraryChanged($0) }
             editor?.onFavoriteChange = { [weak self] in self?.favoriteFeed.edited($0, $1) }
         }
     }

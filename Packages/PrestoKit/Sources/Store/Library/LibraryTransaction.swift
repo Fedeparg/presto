@@ -62,7 +62,7 @@ extension LibraryStore {
     /// Cambia cada vez que se vacía la biblioteca. Ver `write(ifEpoch:_:)`.
     public func epoch() throws -> Int { try connection.read { try Self.info($0).epoch } }
 
-    private static func info(_ db: Database) throws -> (accountID: String?, epoch: Int) {
+    static func info(_ db: Database) throws -> (accountID: String?, epoch: Int) {
         let row = try Row.fetchOne(db, sql: "SELECT accountID, epoch FROM libraryInfo")!
         return (row[0], row[1])
     }
