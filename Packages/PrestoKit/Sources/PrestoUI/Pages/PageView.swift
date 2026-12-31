@@ -139,7 +139,7 @@ struct ShelvesPage: View {
             LazyVStack(alignment: .leading, spacing: 26) {
                 PageTitle(title: title).padding(.bottom, -6)
                 ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
-                if shelves.isEmpty { EmptyPageNotice() }
+                if shelves.isEmpty { EmptyListNotice(page: page) }
             }
         }
     }
@@ -158,7 +158,7 @@ struct GridPage: View {
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 18) {
-                    PageTitle(title: title)
+                    PageTitle(title: title).id(ListTop.id)
                     LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
                         ForEach(items) { item in
                             MediaCardView(card: item.value, side: layout.cardSide)
@@ -167,7 +167,7 @@ struct GridPage: View {
                         }
                     }
                     .padding(.horizontal, PageLayout.margin)
-                    if cards.isEmpty { EmptyPageNotice() }
+                    if cards.isEmpty { EmptyListNotice(page: page) }
                 }
             }
             // Con el teclado en una tarjeta, las flechas recorren la rejilla.
@@ -177,6 +177,7 @@ struct GridPage: View {
                 reader.scrollTo(items[target].id)
                 Task { focusedItem = items[target].id }
             }
+            .modifier(ArrangementReveal(page: page, reader: reader) { _ -> String? in nil })
         }
     }
 }
@@ -197,13 +198,13 @@ struct TracksPage: View {
 
     var body: some View {
         let _ = BodyCount.add("TracksPage")
-        let style = TrackRowStyle.songs(tracks, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
+        let style = TrackRowStyle.songs(page.state.content?.tracks ?? tracks, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 0) {
-                    PageTitle(title: title).padding(.bottom, 14)
-                    if tracks.isEmpty { EmptyPageNotice() } else { TrackColumnHeader(style: style, page: page) }
+                    PageTitle(title: title).padding(.bottom, 14).id(ListTop.id)
+                    if tracks.isEmpty { EmptyListNotice(page: page) } else { TrackColumnHeader(style: style, page: page) }
                     LazyVStack(spacing: 0) {
                         ForEach(items) { item in
                             TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1)
@@ -213,14 +214,8 @@ struct TracksPage: View {
             }
             .modifier(TrackKeyboard(page: page) { reader.scrollTo(items[$0].id) })
             .modifier(TrackReveal(page: page) { if items.indices.contains($0) { reader.scrollTo(items[$0].id) } })
+            .modifier(ArrangementReveal(page: page, reader: reader) { items.indices.contains($0) ? items[$0].id : nil })
         }
-    }
-}
-
-/// Una página sin nada dentro: la biblioteca de quien aún no ha añadido nada.
-private struct EmptyPageNotice: View {
-    var body: some View {
-        ContentUnavailableView(L10n.emptyPage.text, systemImage: "music.note").frame(maxWidth: .infinity, minHeight: 300)
     }
 }
 
@@ -332,11 +327,13 @@ private struct NoticeLabel<Icon: View>: View {
 
     var body: some View {
         Label { Text(verbatim: text) } icon: { icon }
-            .prestoFont(.subheadline)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
+            .prestoFont(.callout)
+            .padding(.horizontal, 16)
             .padding(.vertical, 9)
-            .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+            // El cristal de todo lo que flota sobre la página, y el texto principal: el secundario no se leía
+            // encima de las filas.
+            .floatingGlass(.capsule)
+            .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
             .padding(.horizontal, 12)
             .accessibilityElement(children: .combine)
             .onAppear { Announcer.post(text) }

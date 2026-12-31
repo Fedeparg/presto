@@ -23,6 +23,12 @@ struct DetailHeaderLayoutTests {
         #expect(DetailHeaderLayout(width: 422).isStacked && DetailHeaderLayout(width: 1118, textScale: 2).isStacked == false)
     }
 
+    /// Encima, como en Música: 200 puntos si caben, y menos solo donde no.
+    @Test func encimaLaCarátulaMideDoscientos() {
+        for width: CGFloat in [422, 300, 282] { #expect(DetailHeaderLayout(width: width).isStacked && DetailHeaderLayout(width: width).artworkSide == 200, "\(width)") }
+        #expect(DetailHeaderLayout(width: 200).artworkSide <= 200 - 2 * PageLayout.detailMargin)
+    }
+
     @Test func laDuraciónDejaSitioAlTítulo() {
         #expect(!TrackRowStyle.showsTime(width: 282, textScale: 1) && TrackRowStyle.showsTime(width: 422, textScale: 1) && !TrackRowStyle.showsTime(width: 422, textScale: 2))
     }

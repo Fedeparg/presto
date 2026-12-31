@@ -9,22 +9,42 @@ struct DetailPage: View {
 
     @Environment(\.pageBreakpoints) private var breakpoints
     @Environment(\.textScale) private var textScale
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let _ = BodyCount.add("DetailPage")
-        let style = TrackRowStyle.detail(header, tracks: tracks, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
-        let items = uniqueItems(tracks)
+        // El estilo sale de la lista entera: buscando en ella, las columnas no van y vienen con cada letra.
+        let all = page.state.content?.tracks ?? tracks
+        let style = TrackRowStyle.detail(header, tracks: all, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
+        let items = uniqueItems(tracks), discs = DiscHeadings(tracks, of: all, in: page)
+        // Con «Aumentar contraste», el fondo de siempre: el texto secundario se lee peor sobre un color.
+        let palette = contrast == .increased ? nil : CoverPalette(HexColor(header.artwork?.backgroundHex))
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    DetailHeaderView(header: header, tracks: tracks, page: page)
-                    ForEach(items) { item in
-                        TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1)
+                    DetailHeaderView(header: header, tracks: tracks, page: page).id(ListTop.id)
+                    // En una columna estrecha solo hay una, y no hace falta decir cuál.
+                    if style.artistColumn, !tracks.isEmpty { TrackColumnHeader(style: style, page: page) }
+                    if tracks.isEmpty {
+                        EmptyListNotice(page: page)
+                    } else if discs.isEmpty {
+                        ForEach(items) { item in
+                            TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1)
+                        }
+                    } else {
+                        // Aparte: así en los demás álbumes y en las playlists, cada canción es una sola vista.
+                        ForEach(items) { item in
+                            VStack(alignment: .leading, spacing: 0) {
+                                if let disc = discs.starts[item.index] { DiscHeading(disc: disc, style: style, isFirst: item.index == 0) }
+                                TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1 || discs.starts[item.index + 1] != nil)
+                            }
+                        }
                     }
                     if let footnote = header.footnote {
                         Text(verbatim: footnote)
                             .prestoFont(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(PageInk.secondary)
                             .padding(.horizontal, TrackRowStyle.detailMargin + TrackColumns.inset)
                             .padding(.top, 14)
                     }
@@ -35,32 +55,68 @@ struct DetailPage: View {
             }
             .modifier(TrackKeyboard(page: page) { reader.scrollTo(items[$0].id) })
             .modifier(TrackReveal(page: page) { if items.indices.contains($0) { reader.scrollTo(items[$0].id) } })
+            .modifier(ArrangementReveal(page: page, reader: reader) { items.indices.contains($0) ? items[$0].id : nil })
         }
-        .background { DetailTint(hex: header.artwork?.backgroundHex) }
+        .environment(\.tintedSecondary, palette == nil ? nil : CoverPalette.secondary)
+        .environment(\.colorScheme, palette?.scheme ?? colorScheme)
+        .environment(\.windowColorScheme, colorScheme)
+        .background {
+            if let palette {
+                // Como en Música, también por debajo de la barra lateral y del panel, que son de cristal; pero solo
+                // oscuro sobre oscuro. Los dos siguen en el modo de la ventana, y sobre un color claro o uno del
+                // modo contrario sus iconos, en el color de énfasis, no llegan al 3:1.
+                let reachesColumns = palette.scheme == .dark && colorScheme == .dark
+                palette.background.color.ignoresSafeArea(edges: reachesColumns ? .all : .vertical)
+            }
+        }
     }
 }
 
-/// Fondo de la página teñido con el color de la carátula. Se mezcla con el fondo de
-/// la ventana para que el texto se siga leyendo en claro y en oscuro.
-private struct DetailTint: View {
-    let hex: String?
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
+/// Dónde empieza cada disco de un álbum de varios.
+struct DiscHeadings: Equatable {
+    /// El número del disco que empieza en cada una de esas filas.
+    private(set) var starts: [Int: Int] = [:]
+
+    var isEmpty: Bool { starts.isEmpty }
+
+    /// - Parameter all: la lista entera: buscando, lo que queda puede ser de un solo disco y hay que decir cuál.
+    init(_ tracks: [TrackRow], of all: [TrackRow]) {
+        guard Set(all.compactMap { $0.place?.disc }).count > 1 else { return }
+        var last: Int?
+        for (row, track) in tracks.enumerated() {
+            guard let disc = track.place?.disc, disc != last else { continue }
+            starts[row] = disc
+            last = disc
+        }
+    }
+
+    /// Solo en un álbum: en una playlist cada canción es de uno distinto.
+    @MainActor
+    init(_ tracks: [TrackRow], of all: [TrackRow], in page: PageModel) {
+        if page.route.isAlbum { self.init(tracks, of: all) } else { self.init([], of: []) }
+    }
+}
+
+private struct DiscHeading: View {
+    let disc: Int
+    let style: TrackRowStyle
+    let isFirst: Bool
 
     var body: some View {
-        // Con «Aumentar contraste», el fondo de siempre: el texto secundario se lee peor sobre un color.
-        if contrast != .increased, let color = HexColor(hex)?.color {
-            Rectangle()
-                .fill(.windowBackground)
-                .overlay(color.opacity(colorScheme == .dark ? 0.42 : 0.16))
-                .ignoresSafeArea()
-        }
+        Text(verbatim: L10n.discNumber.text(String(disc)))
+            .prestoFont(.subheadline.weight(.semibold))
+            .foregroundStyle(PageInk.secondary)
+            .padding(.horizontal, style.margin + TrackColumns.inset)
+            .padding(.top, isFirst ? 0 : 22)
+            .padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
 /// Quién firma el álbum o la playlist. Con varios artistas, un enlace para cada uno.
 private struct HeaderSubtitle: View {
     let parts: [DetailHeader.SubtitlePart]
+    var isCentered = false
 
     var body: some View {
         if parts.count == 1, let part = parts.first {
@@ -71,7 +127,7 @@ private struct HeaderSubtitle: View {
             }
         } else if !parts.isEmpty {
             let words = SubtitleWord.split(parts)
-            WordFlow {
+            WordFlow(isCentered: isCentered) {
                 ForEach(words) { word in
                     Group {
                         if let artist = word.artist {
@@ -151,7 +207,7 @@ struct DetailHeaderLayout: Hashable, Sendable {
     private static let minimumTextWidth: CGFloat = 240
 
     let artworkSide: CGFloat
-    /// No cabe el texto al lado: la carátula va encima.
+    /// No cabe el texto al lado: la carátula va encima y todo va centrado, como en Música.
     let isStacked: Bool
 
     /// - Parameter textScale: cuánto crece el texto. El mismo criterio que `PageLayout`: lo que cabe se
@@ -160,7 +216,8 @@ struct DetailHeaderLayout: Hashable, Sendable {
         let available = max(0, width - 2 * PageLayout.detailMargin)
         let side: CGFloat = width >= 700 * textScale ? 270 : 190
         isStacked = available - side - Self.spacing < Self.minimumTextWidth * textScale
-        artworkSide = isStacked ? min(140, available) : side
+        // De 40 en 40: al abrir un panel, el ancho pasa por todos los valores y la página no se rehace en cada uno.
+        artworkSide = isStacked ? min(200, max(40, (available / 40).rounded(.down) * 40)) : side
     }
 }
 
@@ -174,43 +231,42 @@ struct DetailHeaderView: View {
 
     @TextScaled private var subtitleSize = 24.0
     @TextScaled private var buttonSide = 36.0
+    @TextScaled private var badgeSize = 15.0
 
     var body: some View {
         let measures = breakpoints.detailHeader
         let side = measures.artworkSide
-        let stack = measures.isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(alignment: .center, spacing: DetailHeaderLayout.spacing))
+        let isStacked = measures.isStacked, alignment: HorizontalAlignment = isStacked ? .center : .leading
+        let stack = isStacked ? AnyLayout(VStackLayout(alignment: .center, spacing: 18)) : AnyLayout(HStackLayout(alignment: .center, spacing: DetailHeaderLayout.spacing))
         stack {
             ArtworkView(header.artwork, side: side, cornerRadius: 6)
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
                 .animatedArtwork(header.motion, size: CGSize(width: side, height: side), cornerRadius: 6, hasBorder: true)
                 .artworkAccessibility(of: header.title)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: alignment, spacing: 0) {
                 Spacer(minLength: 0)
-                Text(verbatim: header.title)
-                    .prestoFont((measures.isStacked ? Font.title : .largeTitle).bold())
+                title
+                    .prestoFont((isStacked ? Font.title : .largeTitle).bold())
                     .prestoLineLimit(3)
                     .minimumScaleFactor(0.7)
+                    .accessibilityLabel([header.title, card?.isExplicit == true ? L10n.explicit.text : nil].compactMap(\.self).joined(separator: ", "))
                     .accessibilityAddTraits(.isHeader)
-                HeaderSubtitle(parts: header.subtitleParts)
-                    .font(.system(size: measures.isStacked ? (subtitleSize * 0.7).rounded() : subtitleSize))
+                HeaderSubtitle(parts: header.subtitleParts, isCentered: isStacked)
+                    .font(.system(size: isStacked ? (subtitleSize * 0.7).rounded() : subtitleSize))
                     .prestoLineLimit(2)
                 if let caption = header.caption {
-                    Text(verbatim: caption).prestoFont(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 5)
+                    Text(verbatim: caption).prestoFont(.callout.weight(.semibold)).foregroundStyle(PageInk.secondary).padding(.top, 5)
                 }
                 if let description = header.description {
-                    Text(verbatim: description)
-                        .prestoFont(.callout)
-                        .foregroundStyle(.secondary)
-                        .prestoLineLimit(3)
-                        .padding(.top, 10)
-                        .help(description)
+                    DetailDescription(title: header.title, text: description, alignment: isStacked ? .center : .leading).padding(.top, 10)
                 }
-                Spacer(minLength: 12)
+                Spacer(minLength: isStacked ? 16 : 12)
                 actions
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(isStacked ? .center : .leading)
+            .frame(maxWidth: .infinity, alignment: isStacked ? .center : .leading)
             // Al menos lo que la carátula: con el texto grande, la cabecera crece en vez de cortarlo.
-            .frame(minHeight: measures.isStacked ? nil : side)
+            .frame(minHeight: isStacked ? nil : side)
         }
         .padding(.horizontal, PageLayout.detailMargin)
         .contentShape(.rect)
@@ -219,14 +275,22 @@ struct DetailHeaderView: View {
         .onAppear { if let card { root.source.loadFavorite(of: card) } }
     }
 
-    private var card: MediaCard? { header.card(for: page.route, tracks: tracks) }
+    /// Con la marca de explícito detrás de la última palabra, también si el título ocupa varias líneas.
+    private var title: Text {
+        guard card?.isExplicit == true else { return Text(verbatim: header.title) }
+        let badge = Text(Image(systemName: "e.square.fill")).font(.system(size: badgeSize)).foregroundStyle(PageInk.secondary)
+        return Text("\(Text(verbatim: header.title)) \(badge)")
+    }
 
-    /// En una línea; si no caben, en dos; y si ni así, «Reproducir» se queda en su símbolo.
+    /// Buscando en el álbum, sigue siendo explícito aunque no lo sea nada de lo que queda.
+    private var card: MediaCard? { header.card(for: page.route, tracks: page.state.content?.tracks ?? tracks) }
+
+    /// Siempre en una línea: si no caben, «Reproducir» se ciñe a su texto, y si ni así, se queda en su símbolo.
     private var actions: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { shuffle; play(isIconOnly: false); library }
-            VStack(alignment: .leading, spacing: 12) { play(isIconOnly: false); HStack(spacing: 12) { shuffle; library } }
-            HStack(spacing: 12) { shuffle; play(isIconOnly: true); library }
+            HStack(spacing: 12) { shuffle; play(minWidth: 130); library }
+            HStack(spacing: 10) { shuffle; play(minWidth: 0); library }
+            HStack(spacing: 10) { shuffle; play(minWidth: nil); library }
         }
     }
 
@@ -251,16 +315,17 @@ struct DetailHeaderView: View {
         .accessibilityLabel(L10n.shuffle.text)
     }
 
-    private func play(isIconOnly: Bool) -> some View {
+    /// - Parameter minWidth: `nil`, solo el símbolo.
+    private func play(minWidth: CGFloat?) -> some View {
         Button { root.playAll(in: page.route, shuffled: false) } label: {
             Group {
-                if isIconOnly {
-                    Image(systemName: "play.fill").frame(width: buttonSide, height: buttonSide)
-                } else {
+                if let minWidth {
                     Label { Text(verbatim: L10n.play.text).prestoLineLimit(1) } icon: { Image(systemName: "play.fill") }
                         .labelStyle(.titleAndIcon)
                         .padding(.horizontal, 14)
-                        .frame(minWidth: 130, minHeight: buttonSide)
+                        .frame(minWidth: minWidth, minHeight: buttonSide)
+                } else {
+                    Image(systemName: "play.fill").frame(width: buttonSide, height: buttonSide)
                 }
             }
             .prestoFont(.body.weight(.semibold))
@@ -270,7 +335,7 @@ struct DetailHeaderView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isPlayable)
-        .help(isIconOnly ? L10n.play.text : "")
+        .help(minWidth == nil ? L10n.play.text : "")
         .accessibilityLabel(L10n.play.text)
     }
 }

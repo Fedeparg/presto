@@ -1,0 +1,87 @@
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+@Suite("Los discos de un álbum")
+struct DiscHeadingsTests {
+    private func tracks(_ places: [(Int?, Int)]) -> [TrackRow] {
+        places.enumerated().map { TrackRow(id: "\($0)", title: "Canción \($0)", artist: "Ana", place: AlbumPlace(disc: $1.0, track: $1.1)) }
+    }
+
+    @Test func soloSeSeparanSiHayVarios() {
+        let two = tracks([(1, 1), (1, 2), (2, 1), (2, 2)]), one = tracks([(1, 1), (1, 2)])
+        #expect(DiscHeadings(two, of: two).starts == [0: 1, 2: 2])
+        #expect(DiscHeadings(one, of: one).isEmpty)
+        #expect(DiscHeadings([], of: []).isEmpty)
+    }
+
+    /// Lo que queda es de un solo disco: hay que decir cuál, que los números se repiten.
+    @Test func buscandoSeSigueSabiendoDeCuálEs() {
+        let all = tracks([(1, 1), (1, 2), (2, 1), (2, 2)])
+        #expect(DiscHeadings([all[3]], of: all).starts == [0: 2])
+    }
+}
+
+@MainActor
+@Suite("La página de un álbum, montada", .serialized)
+struct DetailPageMountedTests {
+    private func mount(_ content: PageContent, _ route: Route = .album(id: "7", library: false), size: CGSize = CGSize(width: 900, height: 900)) async -> (window: Mounted, page: PageModel, source: RecordingSource) {
+        let source = RecordingSource()
+        source.page = content
+        let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
+        let page = root.page(for: root.navigation.current)
+        page.say = { _ in }
+        let window = Mounted(PageView(page: page).environment(root).environment(\.pageLayout, PageLayout(width: size.width)).environment(\.pageBreakpoints, PageBreakpoints(width: size.width)), size: size, isAccessible: true)
+        await window.settle()
+        return (window, page, source)
+    }
+
+    private func track(_ id: Int, disc: Int = 1, isExplicit: Bool = false) -> TrackRow {
+        TrackRow(id: "\(id)", number: id, title: "Canción \(id)", artist: "Ana", album: "Costa", isExplicit: isExplicit, place: AlbumPlace(disc: disc, track: id))
+    }
+
+    @Test func dosDiscosConSuTítulo() async {
+        let (window, _, _) = await mount(.detail(DetailHeader(title: "Costa", subtitle: "Ana"), tracks: [track(1), track(2), track(1, disc: 2)], more: []))
+        defer { window.close() }
+        #expect(window.element(L10n.discNumber.text("1")) != nil && window.element(L10n.discNumber.text("2")) != nil)
+    }
+
+    @Test func elTítuloDiceSiEsExplícito() async {
+        let (window, page, _) = await mount(.detail(DetailHeader(title: "Costa", subtitle: "Ana"), tracks: [track(1), track(2, isExplicit: true)], more: []))
+        defer { window.close() }
+        #expect(window.element("Costa, \(L10n.explicit.text)") != nil)
+        page.filter("canción 1")
+        #expect(await window.until { page.shown?.tracks.count == 1 && window.element("Costa, \(L10n.explicit.text)") != nil }, "lo es el álbum, no lo que se ve de él")
+    }
+
+    @Test(arguments: [(3, false), (400, true)])
+    func laDescripciónSoloSeAmplíaSiNoCabe(words: Int, isLong: Bool) async {
+        let text = Array(repeating: "palabra", count: words).joined(separator: " ")
+        let (window, _, _) = await mount(.detail(DetailHeader(title: "Costa", subtitle: "Ana", description: text), tracks: [track(1)], more: []))
+        defer { window.close() }
+        #expect(await window.until { (window.element(L10n.descriptionShowAll.text) != nil) == isLong })
+        #expect(window.elements.filter { $0.label == text || $0.value == text }.count == 1, "la copia con la que se mide no se lee")
+    }
+
+    /// Las cabeceras ordenan, dicen cómo está y solo salen donde hay columnas.
+    @Test func lasCabecerasDeUnaPlaylistOrdenan() async throws {
+        let rows = [("b", "Eva"), ("c", "Ana"), ("a", "Zoe")].map { TrackRow(id: $0.0, title: "Tema \($0.0)", artist: $0.1, album: "Costa", artwork: ArtworkSpec(urlTemplate: "")) }
+        let content = PageContent.detail(DetailHeader(title: "Lista"), tracks: rows, more: [])
+        let (window, page, _) = await mount(content, .playlist(id: "p.1", library: true))
+        defer { window.close() }
+        let name = "\(L10n.sortBy.text) \(L10n.columnArtist.text)"
+        #expect(try #require(window.element(name)).value == "")
+        window.element(name)?.press()
+        #expect(page.shown?.tracks.map(\.id) == ["c", "b", "a"])
+        #expect(await window.until { window.element(name)?.value == L10n.sortAscending.text })
+        window.element(name)?.press()
+        #expect(page.shown?.tracks.map(\.id) == ["a", "b", "c"])
+        #expect(await window.until { window.element(name)?.value == L10n.sortDescending.text })
+        window.element(name)?.press()
+        #expect(page.shown?.tracks.map(\.id) == ["b", "c", "a"], "otra vez, el de la playlist")
+
+        let narrow = await mount(content, .playlist(id: "p.1", library: true), size: CGSize(width: 480, height: 900))
+        defer { narrow.window.close() }
+        #expect(narrow.window.element(name) == nil)
+    }
+}
