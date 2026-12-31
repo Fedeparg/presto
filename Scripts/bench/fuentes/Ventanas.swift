@@ -58,6 +58,12 @@ enum Ventanas {
         let asn = orden("/usr/bin/lsappinfo", ["front"]).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asn.isEmpty else { return nil }
         let info = orden("/usr/bin/lsappinfo", ["info", "-only", "pid", asn])
-        return info.split(separator: "=").last.flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return numeroDeProceso(info)
+    }
+
+    /// El número de proceso en la respuesta de `lsappinfo`. Es `"pid"=123` o, en macOS 27, una ficha de varias líneas
+    /// con `pid = 123` y más campos detrás.
+    static func numeroDeProceso(_ info: String) -> pid_t? {
+        info.firstMatch(of: #/\bpid"?\s*=\s*(\d+)/#).flatMap { pid_t($0.1) }
     }
 }
