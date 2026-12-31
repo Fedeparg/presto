@@ -57,6 +57,8 @@ struct TrackFavoriteStar: View {
     /// un botón en cada una costaba más que todo lo demás de la fila.
     let isActive: Bool
 
+    static let minimumWidth: CGFloat = 20
+
     @Environment(RootModel.self) private var root
     @Environment(\.textScale) private var textScale
 
@@ -77,7 +79,9 @@ struct TrackFavoriteStar: View {
                 .transition(.opacity)
             }
         }
-        .frame(width: TrackColumns.star, height: 28)
+        // Ocupa lo de siempre, pero se puede pulsar en los 20 puntos que Apple da como mínimo.
+        .frame(width: max(TrackColumns.star, Self.minimumWidth), height: 28)
+        .padding(.horizontal, min(0, (TrackColumns.star - Self.minimumWidth) / 2))
         .animation(.snappy, value: isShown)
         .onAppear { source.loadFavorite(of: track, at: index, in: route) }
     }
@@ -88,7 +92,19 @@ private struct RowStarColor: ViewModifier {
     @Environment(\.isRowSelected) private var isSelected
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(isSelected ? AnyShapeStyle(.white) : isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
+        content.foregroundStyle(isSelected ? AnyShapeStyle(.white) : isFavorite ? AnyShapeStyle(FavoriteStarColor()) : AnyShapeStyle(.secondary))
+    }
+}
+
+/// El color de una estrella marcada sobre el fondo de la página. En oscuro, amarillo, como en Música. En claro ese
+/// amarillo apenas se distingue del blanco (1,5:1, y un símbolo pide 3:1): va un ocre. Con «Aumentar
+/// contraste», el del texto.
+struct FavoriteStarColor: ShapeStyle {
+    static let light = HexColor(red: 0.70, green: 0.43, blue: 0)
+
+    func resolve(in environment: EnvironmentValues) -> some ShapeStyle {
+        if environment.colorScheme == .dark { return AnyShapeStyle(.yellow) }
+        return environment.colorSchemeContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Self.light.color)
     }
 }
 
