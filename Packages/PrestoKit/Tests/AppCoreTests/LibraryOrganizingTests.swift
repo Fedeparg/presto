@@ -346,6 +346,20 @@ struct LibraryOrganizingTests {
         #expect(!fixture.account.log.contains { $0.contains("pins") })
     }
 
+    /// Al confirmar un fijado se vuelve a pedir la lista en el acto, y Apple tarda hasta un segundo en enseñarlo.
+    @Test func loReciénFijadoNoSeVaConUnaListaQueAúnNoLoSabe() throws {
+        let library = LocalStore.inMemory().library, presenter = PinPresenter(library: library), confirmed = Date(timeIntervalSince1970: 1_000)
+        func shown() -> [String] { presenter.pins([]).map(\.id) }
+        try library.confirmEdit(library.applyEdit(.pin(LibraryPinRecord(id: "l.a1", kind: .album, title: "Uno"))), at: confirmed)
+        for seconds in [0, 1, PinPresenter.delay] {
+            presenter.received(requestedAt: confirmed.addingTimeInterval(seconds))
+            #expect(shown() == ["l.a1"], "pedida \(seconds) s después")
+        }
+        // Una pedida bastante más tarde ya manda: si no viene, es que lo han quitado en otro sitio.
+        presenter.received(requestedAt: confirmed.addingTimeInterval(PinPresenter.delay + 1))
+        #expect(shown().isEmpty)
+    }
+
     // MARK: 2. Carpetas
 
     @Test func crearRenombrarYMoverCarpetas() async throws {
