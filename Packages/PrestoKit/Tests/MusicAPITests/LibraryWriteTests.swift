@@ -88,7 +88,18 @@ struct LibraryWriteTests {
         #expect(APIRequest.ratings(.musicVideos, ids: ["i.v"], isLibraryIDs: true).path == "/v1/me/ratings/library-music-videos")
         let page = try request.decode(Data(#"{"data":[{"id":"11","type":"ratings","href":"x","attributes":{"value":1}},{"id":"12","type":"ratings","attributes":{"value":-1}}]}"#.utf8))
         #expect(page.data.map(\.isFavorite) == [true, false])
+        #expect(page.data.map(\.isSuggestedLess) == [false, true])
         #expect(try request.decode(Data(#"{"data":[]}"#.utf8)).data.isEmpty)
+    }
+
+    @Test func sugerirMenosYDeshacerlo() async throws {
+        let body = #"{"attributes":{"value":-1},"type":"rating"}"#
+        try await expectSent(.suggestLess(.songs, id: "11"), "PUT", "/v1/me/ratings/songs/11", body: body)
+        try await expectSent(.suggestLess(.songs, id: "i.a", isLibraryID: true), "PUT", "/v1/me/ratings/library-songs/i.a", body: body)
+        try await expectSent(.removeRating(.songs, id: "11"), "DELETE", "/v1/me/ratings/songs/11")
+        try await expectSent(.removeRating(.songs, id: "i.a", isLibraryID: true), "DELETE", "/v1/me/ratings/library-songs/i.a")
+        let answer = try APIWriteRequest.suggestLess(.songs, id: "11").decode(Data(#"{"data":[{"id":"11","type":"ratings","attributes":{"value":-1}}]}"#.utf8))
+        #expect(answer.data.first?.isSuggestedLess == true)
     }
 
     @Test func playlists() async throws {
@@ -137,6 +148,8 @@ struct LibraryWriteTests {
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.addToLibrary(.songs, catalogIDs: ["1"])) }
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.removeFromLibrary(.songs, id: "i.a")) }
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.createPlaylist(name: "x")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.suggestLess(.songs, id: "1")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.removeRating(.songs, id: "1")) }
         #expect(server.received.isEmpty)
     }
 
