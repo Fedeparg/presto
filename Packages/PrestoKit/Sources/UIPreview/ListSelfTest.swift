@@ -6,10 +6,11 @@ import PrestoUI
 enum ListSelfTest {
     private static func check(_ name: String, _ passed: Bool) { SelfTest.check(name, passed) }
 
-    static func run(source: PreviewSource) async {
+    /// `measures`: falso si `thousands` ya se ha pasado antes, sin el árbol de accesibilidad puesto.
+    static func run(source: PreviewSource, measures: Bool = true) async {
         print("\nOrdenar y buscar en las páginas:")
         await toolbars()
-        await thousands()
+        if measures { await thousands() }
         await playing(source: source)
         await discs()
         UIAutomation.forgetSorts()
@@ -75,7 +76,8 @@ enum ListSelfTest {
     private static var threadTime: Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
     private static func format(_ milliseconds: Double) -> String { milliseconds.formatted(.number.precision(.fractionLength(1))) + " ms" }
 
-    private static func thousands() async {
+    static func thousands() async {
+        print("\nOrdenar y buscar entre 3.000 canciones:")
         UIAutomation.forgetSorts()
         UIAutomation.select(section: .librarySongs)
         await SelfTest.pause(1500)
