@@ -114,11 +114,11 @@ struct MountedMenuTests {
         #expect(player.nowPlaying?.repeatMode == to.mode)
     }
 
-    /// El «…» del minirreproductor, montado como un submenú.
+    /// El «…» del minirreproductor pequeño, montado como un submenú. En el grande, repetir es un botón.
     private struct MiniPlayerMenu: View {
         let model: MiniPlayerModel
         @FocusState private var focus: MiniPlayerControl?
-        var body: some View { MiniPlayerMore(model: model, layout: .artwork, focus: $focus) }
+        var body: some View { MiniPlayerMore(model: model, layout: .compact, focus: $focus) }
     }
 
     @Test(arguments: RepeatChoice.allCases)
