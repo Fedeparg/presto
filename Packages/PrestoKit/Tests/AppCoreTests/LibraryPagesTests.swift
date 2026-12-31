@@ -365,15 +365,17 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(artist.albums.map(\.card.title) == ["Suyo", "Recopilación", Strings.text("artist.otherSongs")])
         #expect(artist.albums.map { Set($0.tracks.map(\.id)) } == [["i.1", "i.2"], ["i.3"], ["i.5"]])
         #expect(artist.albums.last?.card.route == nil && artist.albums.last?.card.hasMenu == false, "no es un álbum que se pueda abrir")
+        #expect(artist.summary == [Strings.count("count.albums", 2), Strings.count("count.songs", 4)].joined(separator: ", "), "ni se cuenta como uno")
     }
 
     @Test func theArtistSummaryCountsAlbumsAndSongs() {
-        func album(_ songs: Int) -> SavedArtist.Album {
-            .init(card: MediaCard(id: "l.\(songs)", title: ""), tracks: (0..<songs).map { TrackRow(id: "\($0)", title: "", artist: "") })
+        func album(_ songs: Int, isLoose: Bool = false) -> SavedArtist.Album {
+            .init(card: MediaCard(id: "l.\(songs)", title: "", route: isLoose ? nil : .album(id: "l.\(songs)", library: true)), tracks: (0..<songs).map { TrackRow(id: "\($0)", title: "", artist: "") })
         }
         #expect(LibraryMapper.summary([album(3), album(4)]) == [Strings.count("count.albums", 2), Strings.count("count.songs", 7)].joined(separator: ", "))
         #expect(LibraryMapper.summary([album(1)]) == [Strings.count("count.albums", 1), Strings.count("count.songs", 1)].joined(separator: ", "))
         #expect(LibraryMapper.summary([album(0)]) == Strings.count("count.albums", 1), "sin saber las canciones no se dice «0 canciones»")
+        #expect(LibraryMapper.summary([album(3, isLoose: true)]) == Strings.count("count.songs", 3), "solo canciones sueltas: ningún álbum")
     }
 
     @Test func libraryArtistComesFromTheAPIBeforeTheFirstRead() async throws {

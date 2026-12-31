@@ -125,10 +125,11 @@ enum LibraryMapper {
 
     private static func rows(_ songs: [LibrarySong]) -> [TrackRow] { songs.map { track($0, showsArtwork: true, showsNumber: true) } }
 
-    /// «19 álbumes, 207 canciones». Sin las canciones, que pueden no haber llegado, solo los álbumes.
-    static func summary(_ albums: [SavedArtist.Album]) -> String {
-        let songs = albums.reduce(0) { $0 + $1.tracks.count }
-        return [Strings.count("count.albums", albums.count), songs == 0 ? nil : Strings.count("count.songs", songs)].compactMap(\.self).joined(separator: ", ")
+    /// «19 álbumes, 207 canciones». Sin las canciones, que pueden no haber llegado, solo los álbumes. Las canciones
+    /// sueltas van en un grupo sin página: cuentan como canciones, pero el grupo no es un álbum.
+    static func summary(_ groups: [SavedArtist.Album]) -> String {
+        let songs = groups.reduce(0) { $0 + $1.tracks.count }, albums = groups.count { $0.card.route != nil }
+        return [albums == 0 && songs > 0 ? nil : Strings.count("count.albums", albums), songs == 0 ? nil : Strings.count("count.songs", songs)].compactMap(\.self).joined(separator: ", ")
     }
 
     private static func caption(_ album: LibraryAlbum) -> String? {
