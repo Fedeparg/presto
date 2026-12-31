@@ -1,6 +1,30 @@
 import Foundation
 import Testing
 
+/// Ejecuta un programa y espera sin ocupar un hilo: los de las pruebas son pocos, y las demás, que van a la vez, se
+/// quedarían sin tiempo mientras se compila o se firma.
+private func run(_ tool: String, _ arguments: [String], environment: [String: String]? = nil) async throws -> (status: Int32, output: String) {
+    let file = FileManager.default.temporaryDirectory.appending(path: "presto-run-\(UUID().uuidString).txt")
+    try Data().write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let handle = try FileHandle(forWritingTo: file), process = Process()
+    defer { try? handle.close() }
+    process.executableURL = URL(filePath: tool)
+    process.arguments = arguments
+    if let environment { process.environment = environment }
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = handle
+    process.standardError = handle
+    let status = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int32, any Error>) in
+        process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+        do { try process.run() } catch {
+            process.terminationHandler = nil
+            continuation.resume(throwing: error)
+        }
+    }
+    return (status, try String(decoding: Data(contentsOf: file), as: UTF8.self))
+}
+
 /// Lo que hacen los guiones con los que se compila y se reparte, sin compilar nada: `Scripts/build.sh` se copia a
 /// una carpeta aparte y se ejecuta con `xcodebuild`, `xcodegen` y `codesign` de mentira.
 @Suite("Guiones de compilación y reparto")
@@ -15,7 +39,7 @@ struct DistributionScriptTests {
         var build: String? { calls.first { $0.hasPrefix("xcodebuild ") && $0.hasSuffix(" build") } }
     }
 
-    private static func build(_ arguments: [String], withXcodeGen: Bool = true) throws -> Run {
+    private static func build(_ arguments: [String], withXcodeGen: Bool = true) async throws -> Run {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: "presto-build-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? files.removeItem(at: root) }
@@ -41,22 +65,15 @@ struct DistributionScriptTests {
         try stub("bin/strip", "")
         try stub("Scripts/comprueba-publicacion.sh", "")
 
-        let process = Process(), pipe = Pipe()
-        process.executableURL = URL(filePath: "/bin/zsh")
-        process.arguments = [root.appending(path: "Scripts/build.sh").path] + arguments
         // Sin la carpeta personal ni el `PATH` de quien pasa las pruebas: ni sus ajustes de zsh ni su XcodeGen.
-        process.environment = ["PATH": root.appending(path: "bin").path + ":/usr/bin:/bin", "HOME": root.path, "STUB_LOG": log.path]
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
+        let environment = ["PATH": root.appending(path: "bin").path + ":/usr/bin:/bin", "HOME": root.path, "STUB_LOG": log.path]
+        let (status, output) = try await run("/bin/zsh", [root.appending(path: "Scripts/build.sh").path] + arguments, environment: environment)
         let calls = (try? String(contentsOf: log, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
-        return Run(status: process.terminationStatus, output: output, calls: calls)
+        return Run(status: status, output: output, calls: calls)
     }
 
-    @Test func thePublishedBuildLeavesTheTestModesOutAndIsChecked() throws {
-        let run = try Self.build(["Release", "--publica"])
+    @Test func thePublishedBuildLeavesTheTestModesOutAndIsChecked() async throws {
+        let run = try await Self.build(["Release", "--publica"])
         #expect(run.status == 0, "\(run.output)")
         let build = try #require(run.build)
         #expect(build.contains("PRESTO_PUBLICA") && build.contains("-derivedDataPath build/publica") && build.contains("ENABLE_HARDENED_RUNTIME=YES"))
@@ -69,8 +86,8 @@ struct DistributionScriptTests {
     }
 
     /// La que usan los guiones de medida: con los modos de prueba y en su sitio de siempre.
-    @Test func theDevelopmentBuildKeepsTheTestModes() throws {
-        let run = try Self.build(["Release"])
+    @Test func theDevelopmentBuildKeepsTheTestModes() async throws {
+        let run = try await Self.build(["Release"])
         #expect(run.status == 0, "\(run.output)")
         #expect(run.build?.contains("PRESTO_PUBLICA") == false)
         #expect(!run.calls.contains { $0.hasPrefix("strip ") }, "los nombres hacen falta para medir")
@@ -78,15 +95,15 @@ struct DistributionScriptTests {
     }
 
     /// Un argumento mal escrito o que no casa no puede acabar en una app de desarrollo sin que se note.
-    @Test(arguments: [["--publico"], ["Release", "--publico"], ["Debug", "--publica"]]) func aWrongArgumentStopsBeforeBuilding(arguments: [String]) throws {
-        let run = try Self.build(arguments)
+    @Test(arguments: [["--publico"], ["Release", "--publico"], ["Debug", "--publica"]]) func aWrongArgumentStopsBeforeBuilding(arguments: [String]) async throws {
+        let run = try await Self.build(arguments)
         #expect(run.status != 0)
         #expect(run.build == nil, "\(run.calls)")
     }
 
     /// Quien compila desde el código tiene que saber qué le falta.
-    @Test func aMissingToolIsNamed() throws {
-        let run = try Self.build(["Release", "--publica"], withXcodeGen: false)
+    @Test func aMissingToolIsNamed() async throws {
+        let run = try await Self.build(["Release", "--publica"], withXcodeGen: false)
         #expect(run.status != 0 && run.build == nil)
         #expect(run.output.contains("brew install xcodegen"), "\(run.output)")
     }
@@ -125,7 +142,7 @@ struct DistributionScriptTests {
 
 /// `Scripts/comprueba-publicacion.sh` de verdad, sobre apps mínimas compiladas y firmadas aquí (ad hoc: no toca el
 /// llavero). Cada una tiene un solo defecto, y la razón que da el guion tiene que ser esa.
-@Suite("Comprobación de la app que se publica")
+@Suite("Comprobación de la app que se publica", .serialized)
 struct PublicationCheckTests {
     enum Defect: String, CaseIterable, CustomTestStringConvertible {
         case longName, shortName, personalPath, pathInAResource, noRuntime, debuggable, foreignCode, brokenSignature
@@ -162,19 +179,7 @@ struct PublicationCheckTests {
         }
     }
 
-    private static func run(_ tool: String, _ arguments: [String]) throws -> (status: Int32, output: String) {
-        let process = Process(), pipe = Pipe()
-        process.executableURL = URL(filePath: tool)
-        process.arguments = arguments
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        return (process.terminationStatus, output)
-    }
-
-    private static func check(_ defect: Defect?) throws -> (status: Int32, output: String) {
+    private static func check(_ defect: Defect?) async throws -> (status: Int32, output: String) {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: "presto-check-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? files.removeItem(at: root) }
@@ -187,7 +192,7 @@ struct PublicationCheckTests {
 
         let source = root.appending(path: "main.c")
         try Data("\(defect?.code ?? "")\nint main(void) { return 0; }\n".utf8).write(to: source)
-        let compiled = try run("/usr/bin/xcrun", ["clang", "-O1", source.path, "-o", binary.path])
+        let compiled = try await run("/usr/bin/xcrun", ["clang", "-O1", source.path, "-o", binary.path])
         try #require(compiled.status == 0, "\(compiled.output)")
 
         var options = ["--force", "--sign", "-"]
@@ -197,23 +202,23 @@ struct PublicationCheckTests {
             try PropertyListSerialization.data(fromPropertyList: Dictionary(uniqueKeysWithValues: entitlements.map { ($0, true) }), format: .xml, options: 0).write(to: file)
             options += ["--entitlements", file.path]
         }
-        let signed = try run("/usr/bin/codesign", options + [app.path])
+        let signed = try await run("/usr/bin/codesign", options + [app.path])
         try #require(signed.status == 0, "\(signed.output)")
         if defect == .brokenSignature { try Data("otra cosa".utf8).write(to: note) }
 
         let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
-        return try run("/bin/zsh", ["-f", repository.appending(path: "Scripts/comprueba-publicacion.sh").path, app.path])
+        return try await run("/bin/zsh", ["-f", repository.appending(path: "Scripts/comprueba-publicacion.sh").path, app.path])
     }
 
-    @Test func aCleanAppPasses() throws {
-        let result = try Self.check(nil)
+    @Test func aCleanAppPasses() async throws {
+        let result = try await Self.check(nil)
         #expect(result.status == 0, "\(result.output)")
         // Todavía le faltan las licencias y la firma con la que se reparte.
         #expect(result.output.contains("Scripts/release.sh"), "\(result.output)")
     }
 
-    @Test(arguments: Defect.allCases) func eachDefectIsRejectedByItsName(defect: Defect) throws {
-        let result = try Self.check(defect)
+    @Test(arguments: Defect.allCases) func eachDefectIsRejectedByItsName(defect: Defect) async throws {
+        let result = try await Self.check(defect)
         #expect(result.status == 1, "\(result.output)")
         #expect(result.output.contains("No se puede repartir: ") && result.output.contains(defect.reason), "\(result.output)")
     }
