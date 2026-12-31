@@ -49,7 +49,9 @@ final class LyricsFollower {
     /// Dónde ha quedado colocada cada fila, dentro de la lista. Lo escribe la vista.
     @ObservationIgnored var frames: [Int: CGRect] = [:]
     /// Alto a la vista y altura, de 0 a 1, a la que queda la línea que suena.
-    @ObservationIgnored var viewport: (height: CGFloat, anchor: CGFloat) = (0, 0)
+    @ObservationIgnored var viewport: (height: CGFloat, anchor: CGFloat) = (0, 0) {
+        didSet { realign() }
+    }
 
     @ObservationIgnored let lyrics: Lyrics
     /// Líneas precedidas por una pausa que merece enseñarse.
@@ -59,6 +61,8 @@ final class LyricsFollower {
 
     /// Línea en la que debe estar el scroll.
     @ObservationIgnored private var focus: Int?
+    /// Posición a la que se ha mandado la lista por última vez.
+    @ObservationIgnored private var aim: CGFloat?
     @ObservationIgnored private var clock: PlaybackClock?
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -161,6 +165,18 @@ final class LyricsFollower {
         frames = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($0.offset, $0.element) })
     }
 
+    /// La línea que suena ya no queda donde se la dejó: ha cambiado el ancho, el alto, el tamaño del texto o
+    /// lo que se enseña debajo de cada línea. No cuenta mientras el usuario desplaza.
+    var isMisplaced: Bool {
+        guard isFollowing, scrollRequest != nil, let focus, let target = offset(of: focus) else { return false }
+        return aim.map { abs($0 - target) > 0.5 } ?? true
+    }
+
+    /// La devuelve a su sitio, sin animación y sin esperar a la línea siguiente.
+    func realign() {
+        if isMisplaced, let focus { scroll(to: focus, animated: false) }
+    }
+
     /// La lista va a pasar de golpe a otra posición: las filas que se ven en el camino lo hacen andando.
     func glide(to target: CGFloat, line: Int, isCascading: Bool) {
         // Si la anterior no ha acabado, aún se están viendo las filas de donde venía.
@@ -174,6 +190,7 @@ final class LyricsFollower {
     }
 
     private func scroll(to line: Int, animated: Bool, isCascading: Bool = false) {
+        aim = offset(of: line)
         scrollRequest = ScrollRequest(number: (scrollRequest?.number ?? 0) + 1, line: line, isAnimated: animated, isCascading: isCascading)
     }
 

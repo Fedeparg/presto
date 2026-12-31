@@ -206,7 +206,18 @@ private struct LyricsStack: Layout {
             frames.append(CGRect(x: 0, y: LyricsScroller.top + y, width: bounds.width, height: size.height))
             y += size.height + spacing
         }
-        MainActor.assumeIsolated { follower.place(frames) }
+        // SwiftUI no promete colocar en el hilo principal.
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { placed(frames) }
+        } else {
+            DispatchQueue.main.async { [frames] in placed(frames) }
+        }
+    }
+
+    @MainActor private func placed(_ frames: [CGRect]) {
+        follower.place(frames)
+        // En mitad de la colocación no se puede cambiar el estado: se corrige al acabar.
+        if follower.isMisplaced { DispatchQueue.main.async { follower.realign() } }
     }
 
     func makeCache(subviews: Subviews) -> [CGSize] { [] }

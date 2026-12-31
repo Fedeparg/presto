@@ -1,0 +1,63 @@
+import Lyrics
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+@MainActor
+private final class NoSource: PageSource {
+    func cachedState(for route: Route) -> PageState? { nil }
+    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+    func prefetch(_ route: Route) {}
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+    func play(_ track: TrackRow, in route: Route) {}
+}
+
+/// Letra inventada de 30 líneas de dos segundos, largas para que se partan según el ancho.
+private func sample(synced: Bool = true) throws -> Lyrics {
+    let lines = (1...30).map { "<p\(synced ? " begin=\"\($0 * 2).000\" end=\"\($0 * 2 + 2).000\"" : "")>palabras de relleno para la línea número \($0)</p>" }.joined()
+    return try LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(lines)</div></body></tt>".utf8))
+}
+
+extension MountedTests {
+    /// La letra montada en una ventana que no se ve.
+    @MainActor struct LyricsViews {
+        private func player(_ lyrics: Lyrics) -> PlayerBarModel {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 41, duration: 200))
+            player.actions.showLyrics = {}
+            player.actions.seek = { _ in }
+            player.setLyricsPresented(true)
+            player.lyrics.show(.ready(lyrics), for: "1")
+            return player
+        }
+
+        private func root(_ player: PlayerBarModel) -> RootModel {
+            RootModel(source: NoSource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+        }
+
+        private func offset(_ mounted: Mounted) -> CGFloat? { mounted.views(NSScrollView.self).first?.contentView.bounds.minY }
+
+        @Test("Al cambiar el tamaño de la ventana, la línea que suena vuelve a su sitio sin esperar a la siguiente")
+        func resizing() async throws {
+            let player = player(try sample()), sizes = [CGSize(width: 500, height: 600), CGSize(width: 260, height: 600)]
+            // Dónde queda si la ventana nace ya con ese tamaño.
+            var expected: [CGFloat] = []
+            for size in sizes {
+                let mounted = Mounted(LyricsContent(player: player, root: root(player), style: .panel), size: size)
+                #expect(await mounted.until { (offset(mounted) ?? 0) > 100 })
+                await mounted.settle(10)
+                expected.append(try #require(offset(mounted)))
+                mounted.close()
+            }
+            #expect(abs(expected[0] - expected[1]) > 100, "si quedara igual, no probaría nada: \(expected)")
+            let mounted = Mounted(LyricsContent(player: player, root: root(player), style: .panel), size: sizes[0])
+            defer { mounted.close() }
+            // Tras pasar de línea con su animación: ahí la lista está en un punto, y no atada a una fila.
+            player.nowPlaying?.position = 45
+            await mounted.settle(10)
+            player.nowPlaying?.position = 41
+            #expect(await mounted.until { abs((offset(mounted) ?? 0) - expected[0]) < 1 })
+            mounted.window.setContentSize(sizes[1])
+            #expect(await mounted.until { abs((offset(mounted) ?? 0) - expected[1]) < 1 }, "\(offset(mounted) ?? -1), y tenía que ser \(expected[1])")
+        }
+    }
+}

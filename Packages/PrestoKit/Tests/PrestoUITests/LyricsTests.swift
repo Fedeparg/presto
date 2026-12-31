@@ -180,7 +180,83 @@ struct LyricsFollowerTests {
         #expect(distances(follower) == [3, 2, 1, 0])
     }
 
-    @Test("Lo que está fuera de la vista ni se difumina ni se toca")
+    @Test("En un respiro sigue la que acaba de callarse, aunque otra haya empezado después")
+    func overlappingVoices() {
+        // Dos voces: la segunda empieza después y acaba antes.
+        let follower = follower(at: 13, lyrics: lines((10, 20), (12, 14), (21, 23), (22, 23), (24, 25)))
+        #expect(follower.highlighted == [0, 1])
+        move(follower, to: 15)
+        #expect(follower.highlighted == [0] && follower.scrollRequest?.line == 0)
+        move(follower, to: 20.5)
+        #expect(follower.highlighted == [0] && follower.sung[0]?.main == .max && follower.scrollRequest?.line == 0)
+        move(follower, to: 23.5)
+        #expect(follower.highlighted == [2, 3], "si acabaron a la vez, las dos")
+        move(follower, to: 40)
+        #expect(follower.highlighted == [4])
+    }
+
+    @Test("Al acabar la canción sigue la última en callarse")
+    func overlappingEnd() {
+        let follower = follower(at: 30, lyrics: lines((10, 20), (12, 14)))
+        #expect(follower.highlighted == [0] && follower.scrollRequest?.line == 0)
+    }
+
+    /// Letra por líneas, con sus inicios y sus finales en segundos.
+    private func lines(_ times: (Int, Int)...) -> Lyrics {
+        let lines = times.map { "<p begin=\"\($0.0).000\" end=\"\($0.1).000\">x</p>" }.joined()
+        return try! LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(lines)</div></body></tt>".utf8))
+    }
+
+    @Test("Al acabar una pausa instrumental también se vuelve a seguir")
+    func resumesAfterAnInterlude() {
+        var date = epoch
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(20), now: { date })
+        #expect(follower.interlude == 3)
+        follower.userScrollBegan()
+        follower.scrollEnded()
+        date += 1
+        move(follower, to: 21)
+        #expect(!follower.isFollowing, "siguen los puntos: no ha cambiado nada")
+        date += 5
+        let number = follower.scrollRequest?.number
+        move(follower, to: 30)
+        #expect(follower.isFollowing && follower.scrollRequest?.line == 3 && follower.scrollRequest?.number != number)
+        // Si ya se estaba siguiendo, la línea está en su sitio y no se mueve nada.
+        let other = self.follower(at: 20)
+        let still = other.scrollRequest?.number
+        move(other, to: 30)
+        #expect(other.highlighted == [3] && other.scrollRequest?.number == still)
+    }
+
+    @Test("Si la línea que suena cambia de sitio, el scroll la sigue sin animación y sin esperar a la siguiente")
+    func realigns() {
+        let follower = follower(at: 10)
+        func rows(_ height: CGFloat) -> [CGRect] { (0..<4).map { CGRect(x: 0, y: CGFloat($0) * height, width: 100, height: height - 10) } }
+        follower.viewport = (100, 0.2)
+        follower.place(rows(50))
+        follower.appeared()
+        let number = follower.scrollRequest!.number
+        // Colocar otra vez lo mismo no pide nada.
+        follower.place(rows(50))
+        #expect(!follower.isMisplaced)
+        follower.realign()
+        #expect(follower.scrollRequest?.number == number)
+        // La ventana se estrecha y las líneas crecen.
+        follower.place(rows(80))
+        #expect(follower.isMisplaced)
+        follower.realign()
+        #expect(follower.scrollRequest?.number == number + 1 && follower.scrollRequest?.line == 1 && follower.scrollRequest?.isAnimated == false)
+        #expect(!follower.isMisplaced)
+        // También si lo que cambia es el alto.
+        follower.viewport = (60, 0.2)
+        #expect(follower.scrollRequest?.number == number + 2)
+        // A quien está leyendo no se le mueve la letra.
+        follower.userScrollBegan()
+        follower.place(rows(50))
+        #expect(!follower.isMisplaced)
+    }
+
+    @Test("Las líneas lejanas llevan el desenfoque máximo, y al avanzar solo cambian las que están cerca")
     func farLines() {
         let lines = (0..<60).map { "<p begin=\"\($0 + 1).000\" end=\"\($0 + 2).000\">x</p>" }.joined()
         let lyrics = try! LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(lines)</div></body></tt>".utf8))
