@@ -1,12 +1,13 @@
 # Fase 9 — Integración final
 
-Rama `trabajo/fase-9-integracion-final`, desde `1654d55`. Junta las tres últimas ramas de la 0.1. Cada una tiene su documento; aquí está lo que ha pasado **al juntarlas**.
+Rama `trabajo/fase-9-integracion-final`, desde `1654d55`. Junta las últimas ramas de la 0.1. Cada una tiene su documento; aquí está lo que ha pasado **al juntarlas**.
 
 | Orden | Rama | Hasta | Fusión | Archivos con choques |
 | --- | --- | --- | --- | --- |
 | 1 | `fase-9-cierre-posicion` (el cierre al leer la posición y la [prueba real](fase-9-prueba-real.md)) | `83d68b6` | `f4f4161` | 3 |
 | 2 | [`fase-9-paginas`](fase-9-paginas.md) | `2c1bd9f` | `b53ba02` | 20 |
 | 3 | [`fase-9-reproductor`](fase-9-reproductor.md) | `1652121` | `0e86e7c` | 19 |
+| 4 | `fase-9-integracion`, los arreglos [tras su verificación](fase-9-integracion-2.md#tras-la-verificación) | `1434ea0` | `32333ae` | 1 |
 
 No hay claves de texto repetidas y las dos lenguas tienen las mismas.
 
@@ -46,20 +47,40 @@ No hay claves de texto repetidas y las dos lenguas tienen las mismas.
   - Las filas de la cola dicen lo que pasa al quitar, vaciar y mover, también con ⌥↑ y ⌥↓.
   - `NowPlaying.RepeatMode` y `PlaybackQueue`, en la interfaz, pasan a `RepeatDisplay` y `QueueDisplay`.
   - Todos los saltos (barra, letra y minirreproductor) pasan por `PlayerEngine.seek`, así que a todos les vale el agrupado de la rama 1.
+- **4, arreglos de la integración.** Solo el índice de fases: las filas de los dos lados. «Ir al álbum» se queda en el artista elegido, y el minirreproductor fija y desfija.
 
 ## Verificación
 
 El 31-12-2026, en segundo plano, con datos inventados. No se ha abierto la app real, ni reproducido música, ni usado ninguna cuenta.
 
-@@TABLA@@
+| Qué | Resultado |
+| --- | --- |
+| `swift test` entero, en `ec7bf7a` | 2.239 pruebas, todas pasan |
+| `Scripts/build.sh Release` y `Release --publica`, en `ec7bf7a` | Compilan sin avisos de Swift. La de publicar pasa `comprueba-publicacion.sh` |
+| Autotest completo en Release, en `815dab6` | 746 comprobaciones bien y 4 fallos. Dos sin comprobar, porque piden la app delante: los atajos y clics de la barra lateral, y elegir órdenes del menú |
 
-@@AUTOTEST@@
+Lo que cambia después de `ec7bf7a` es solo el autotest y este documento.
+
+Los cuatro fallos de esa pasada:
+
+- **Tres de la letra** («VoiceOver lee la línea entera», «traducción y pronunciación» y «la que suena sigue en su sitio»). El dueño estaba en otro escritorio y el sistema no enseñaba la ventana. Con ella a la vista, `lyrics` (63) y `lyrics-full` (29) pasan enteras.
+- **«Segundo plano: las barras frenan hasta su reposo»**, el fallo conocido de [páginas](fase-9-paginas.md). A solas, `player` pasa unas veces entera y otras falla solo en eso (112 bien). Repitiendo ese frenado, en marcha y en pausa, falla 1 de 90 veces en `1654d55` y unas 6 de 80 aquí. El código de las barras no ha cambiado. En la que se midió por dentro, la velocidad era la de siempre y lo que no cumplía era un paso hacia atrás de menos del 2 % de la altura al empezar. **No se sabe por qué sale más aquí.**
+
+Hubo cuatro pasadas antes de esa; la última se cortó a la mitad por un error del propio autotest, ya arreglado. Lo que salió en ellas y era de la prueba está arreglado:
+
+- **Las 3.000 canciones se medían con el árbol de accesibilidad puesto,** porque la parte de Artistas va ahora delante. Así ordenar se ve en unos 120 ms en vez de en 40, igual aquí que en la rama de páginas. Se miden antes. Con VoiceOver encendido, eso es lo que tarda.
+- **Artistas, «y subiendo también se ve»:** con veinte flechas en el mismo instante, el elegido queda a veces una fila fuera de la vista. Pasa lo mismo en `1654d55` (10 de 40 veces, y 11 de 40 aquí). Al ritmo de una tecla mantenida, ninguna de 40: la prueba va ahora a ese ritmo.
+- **Arrastrar en una playlist y pulsar en la cola** apuntaban donde ya no estaban las filas.
+- **El botón de ampliar la letra** no respondía mientras alguien tecleaba en otra app. Lo arregla la fusión 4.
+
+Otros tres salieron una vez en la pasada entera y a solas no: Artistas con un panel abierto, «Intro pulsa el botón principal» de la primera ejecución y el tabulador del minirreproductor. No se han investigado. «La letra pasa de línea sin saltar ni retroceder» ha fallado dos veces; es de las que ya fallaban a ratos en `556b929`.
 
 Capturas miradas, en claro y en oscuro: Inicio, Buscar, un artista, Artistas (también con la cola abierta y buscando), álbum con y sin color, playlist, Canciones (también ordenada, y estrecha con la cola), cola, letra y minirreproductor.
 
 ## Pendiente
 
 - **Las pruebas de rendimiento** antes de publicar.
+- **El frenado de las barras de «sonando»:** por qué la prueba falla más que en `1654d55`.
 - **La app real, con la cuenta:** ordenar y buscar en la biblioteca, arrastrar a la cola y mover canciones de una playlist.
 - **Para decidir:**
   - Con un panel abierto, el campo de buscar queda medio sobre él, y la letra pasa por debajo. Es donde lo pone el sistema ([páginas](fase-9-paginas.md#para-decidir), punto 6).
