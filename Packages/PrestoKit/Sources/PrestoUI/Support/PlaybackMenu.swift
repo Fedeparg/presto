@@ -40,14 +40,23 @@ struct PlaybackMenu: View {
     let player: PlayerBarModel?
 
     var body: some View {
-        let now = player?.nowPlaying
-        let isFixed = now == nil || now?.isLive == true
         ForEach(SeekCommand.allCases, id: \.self) { command in
             Button(command.title.text) { command.perform(on: player) }
                 .keyboardShortcut(command.key, modifiers: [.command, .option])
                 .disabled(player?.canSkip != true)
         }
         Divider()
+        PlaybackOrderMenu(player: player)
+    }
+}
+
+/// Aleatorio y repetir: los mismos en el menú «Controles» y en el «…» del minirreproductor.
+struct PlaybackOrderMenu: View {
+    let player: PlayerBarModel?
+
+    var body: some View {
+        let now = player?.nowPlaying
+        let isFixed = now == nil || now?.isLive == true
         Toggle(L10n.shuffle.text, isOn: Binding { now?.isShuffled == true } set: { _ in player?.actions.toggleShuffle?() })
             .disabled(isFixed || player?.actions.toggleShuffle == nil)
         // Un submenú con los tres modos, como en Música: una marca sola no dice si es la lista o la canción.

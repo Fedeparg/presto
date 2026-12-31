@@ -123,6 +123,22 @@ struct MountedMenuTests {
         #expect(player.nowPlaying?.repeatMode == to.mode)
     }
 
+    /// El «…» del minirreproductor, montado como un submenú.
+    private struct MiniPlayerMenu: View {
+        let model: MiniPlayerModel
+        @FocusState private var focus: MiniPlayerControl?
+        var body: some View { MiniPlayerMore(model: model, layout: .artwork, focus: $focus) }
+    }
+
+    @Test(arguments: RepeatChoice.allCases)
+    func elMinirreproductorTambiénDejaElegirElModo(_ choice: RepeatChoice) throws {
+        player.nowPlaying = song(repeatMode: .all)
+        let menu = NSHostingMenu(rootView: MiniPlayerMenu(model: MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })))
+        #expect(RepeatChoice.allCases.filter { item($0.title, in: menu)?.state == .on } == [.all])
+        try choose(choice.title, in: menu)
+        #expect(player.nowPlaying?.repeatMode == choice.mode)
+    }
+
     @Test func losExtremosDelVolumen() {
         let menu = NSHostingMenu(rootView: VolumeExtremesMenu(player: player))
         expect([Order(.volumeMaximum, .upArrow, [.command, .shift]), Order(.volumeMinimum, .downArrow, [.command, .shift])], in: menu)
