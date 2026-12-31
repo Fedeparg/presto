@@ -71,17 +71,18 @@ private func signed(_ signature: String, object: String = "abc") -> String {
     "https://store-1.blobstore.example.com/u/\(object)/image?X-Amz-Date=\(signature)&X-Amz-Expires=86400&X-Amz-Signature=\(signature)"
 }
 
-/// Ruido, para que pese de verdad.
-private func noise(_ width: Int, _ height: Int, type: UTType = .png) -> Data {
+/// Ruido, para que pese de verdad. Con `isClear`, transparente del todo.
+private func noise(_ width: Int, _ height: Int, type: UTType = .png, orientation: Int = 1, isClear: Bool = false) -> Data {
     var pixels = [UInt32](repeating: 0, count: width * height)
-    pixels.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
+    if !isClear { pixels.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) } }
+    let alpha: CGImageAlphaInfo = isClear ? .premultipliedLast : .noneSkipLast
     let context = pixels.withUnsafeMutableBytes {
         CGContext(data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()!
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: alpha.rawValue)!.makeImage()!
     }
     let data = NSMutableData()
     let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(destination, context, nil)
+    CGImageDestinationAddImage(destination, context, [kCGImagePropertyOrientation: orientation] as CFDictionary)
     CGImageDestinationFinalize(destination)
     return data as Data
 }
@@ -175,6 +176,24 @@ struct ArtworkIdentityTests {
         let small = noise(300, 300)
         #expect(ReducedArtworkStore.reduced(small, side: 1200) == small)
         #expect(ReducedArtworkStore.reduced(Data("no es una imagen".utf8), side: 1200) == nil)
+    }
+
+    @Test("Una foto hecha con el móvil de lado se guarda derecha")
+    func keepsTheOrientation() throws {
+        // Orientación 6: hay que girarla un cuarto de vuelta.
+        let photo = try #require(ReducedArtworkStore.reduced(noise(2000, 1600, type: .jpeg, orientation: 6), side: 1200))
+        #expect(pixels(photo) == [1200, 1500])
+        let source = try #require(CGImageSourceCreateWithData(photo as CFData, nil))
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        #expect(properties?[kCGImagePropertyOrientation] as? Int ?? 1 == 1, "ya girada: que nadie la gire otra vez")
+    }
+
+    @Test("Lo transparente sigue siéndolo; lo demás se guarda en JPEG")
+    func keepsTheTransparency() throws {
+        let clear = try #require(ReducedArtworkStore.reduced(noise(2000, 2000, isClear: true), side: 1200))
+        #expect(NSBitmapImageRep(data: clear)?.colorAt(x: 600, y: 600)?.alphaComponent == 0)
+        let opaque = try #require(ReducedArtworkStore.reduced(noise(2000, 2000), side: 1200))
+        #expect(CGImageSourceCreateWithData(opaque as CFData, nil).flatMap(CGImageSourceGetType) as String? == UTType.jpeg.identifier)
     }
 }
 
