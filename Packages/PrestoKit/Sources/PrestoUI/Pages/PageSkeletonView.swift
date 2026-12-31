@@ -25,6 +25,13 @@ struct PageSkeletonView: View {
     }
 
     var body: some View {
+        // Lo que hay de alto en la ventana: la foto de un artista depende de ello.
+        GeometryReader { proxy in page(pageHeight: proxy.size.height + proxy.safeAreaInsets.top) }
+            .accessibilityElement()
+            .accessibilityLabel(L10n.loading.text)
+    }
+
+    private func page(pageHeight: CGFloat) -> some View {
         // Dentro de un scroll desactivado para colocarse bajo la barra de herramientas igual que el contenido.
         ScrollView(.vertical) {
             Group {
@@ -33,15 +40,13 @@ struct PageSkeletonView: View {
                 case .grid(let shape): grid(shape)
                 case .tracks: tracks
                 case .detail: detail
-                case .artist: artist
+                case .artist: artist(pageHeight: pageHeight)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDisabled(true)
         .scrollIndicators(.never)
-        .accessibilityElement()
-        .accessibilityLabel(L10n.loading.text)
     }
 
     @ViewBuilder private var title: some View {
@@ -52,10 +57,10 @@ struct PageSkeletonView: View {
         }
     }
 
-    private var artist: some View {
+    private func artist(pageHeight: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 26) {
             Rectangle().fill(.quaternary)
-                .frame(height: ArtistHero.height(width: layout.width) - ArtistHero.toolbarHeight)
+                .frame(height: ArtistHero.height(width: layout.width, pageHeight: pageHeight) - ArtistHero.toolbarHeight)
             highlights
             ForEach(0..<2, id: \.self) { _ in shelf(isLarge: false) }
         }

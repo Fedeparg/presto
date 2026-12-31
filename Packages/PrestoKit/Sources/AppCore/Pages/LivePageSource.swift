@@ -268,6 +268,8 @@ public final class LivePageSource: PageSource {
                 return MusicLinks(artists: known, address: address("album", catalogID), canFindMore: known.isEmpty && catalogID != nil)
             case .playlist(let id, let isLibrary):
                 return MusicLinks(address: address("playlist", isLibrary ? try? store.playlist(id: id)?.catalogID : id))
+            case .artist(let id, let isLibrary):
+                return MusicLinks(address: address("artist", isLibrary ? try? store.artist(id: id)?.catalogID : id))
             default:
                 return MusicLinks()
             }

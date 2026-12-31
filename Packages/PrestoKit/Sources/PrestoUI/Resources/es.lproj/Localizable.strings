@@ -283,3 +283,7 @@
 "lyrics.extras" = "Traducción y pronunciación";
 "lyrics.showTranslation" = "Mostrar traducción";
 "lyrics.showPronunciation" = "Mostrar pronunciación";
+
+/* Fase 9: artistas */
+"artist.playStation" = "Reproducir la emisora del artista";
+"artists.all" = "Todos los artistas";

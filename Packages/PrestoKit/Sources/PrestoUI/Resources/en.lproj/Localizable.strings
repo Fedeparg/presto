@@ -283,3 +283,7 @@
 "lyrics.extras" = "Translation and Pronunciation";
 "lyrics.showTranslation" = "Show Translation";
 "lyrics.showPronunciation" = "Show Pronunciation";
+
+/* Phase 9: artists */
+"artist.playStation" = "Play Artist Station";
+"artists.all" = "All Artists";

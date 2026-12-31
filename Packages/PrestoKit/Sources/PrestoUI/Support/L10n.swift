@@ -298,6 +298,11 @@ enum L10n: String, CaseIterable {
     case infoYes = "info.yes"
     case infoNo = "info.no"
 
+    // Fase 9: artistas.
+    case playArtistStation = "artist.playStation"
+    /// La primera fila de Artistas, y la página que abre.
+    case allArtists = "artists.all"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 
