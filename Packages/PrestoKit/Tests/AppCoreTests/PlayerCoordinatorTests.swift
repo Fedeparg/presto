@@ -729,7 +729,7 @@ extension PlayerCoordinatorTests {
         backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
         play("A", in: "ABC")
         await settle()
-        #expect(errors == [.notPlayable(title: "A")])
+        #expect(errors == [.notLoaded(title: "A")])
         bar.actions.toggleShuffle?()
         await settle()
         bar.actions.cycleRepeat?()
@@ -743,6 +743,19 @@ extension PlayerCoordinatorTests {
         await settle()
         #expect(errors.count == 2)
         #expect(engine.lastError == nil)
+    }
+
+    @Test("Si lo primero no suena se prueba con lo demás, salvo que el fallo sea de la cuenta o de la red: tampoco sonaría", arguments: [
+        (PlayerError.notPlayable(title: ""), true), (.notLoaded(title: ""), true), (.deviceLimit, false), (.offline, false), (.noSubscription, false)
+    ])
+    func whatStopsTheSecondTry(error: PlayerError, tries: Bool) async {
+        var errors: [PlayerError] = [], count = 0
+        coordinator.onError = { errors.append($0) }
+        backend.playError = error
+        play("A", in: "ABC")
+        coordinator.fallback = { count += 1; return true }
+        await settle()
+        #expect(count == (tries ? 1 : 0) && errors == (tries ? [] : [error]))
     }
 
     // MARK: Cola

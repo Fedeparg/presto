@@ -52,7 +52,7 @@ protocol PlayerBackend: AnyObject {
     /// asignarle una cola: hay que pedirlo antes de `setQueue`.
     func setCrossfade(_ seconds: Double?)
 
-    /// Motivo por el que no se puede reproducir nada, si lo hay.
+    /// Motivo por el que ahora no se puede reproducir nada, si lo hay: el permiso, la suscripción o la conexión.
     func accountProblem() async -> PlayerError?
 }
 
@@ -216,23 +216,20 @@ final class MusicKitBackend: PositionedPlayer {
 
     func accountProblem() async -> PlayerError? {
         guard MusicAuthorization.currentStatus == .authorized else { return .notAuthorized }
-        guard let subscription = try? await MusicSubscription.current else { return nil }
-        return subscription.canPlayCatalogContent ? nil : .noSubscription
+        if let subscription = try? await MusicSubscription.current, !subscription.canPlayCatalogContent { return .noSubscription }
+        return await NetworkPath.isOffline() ? .offline : nil
     }
 
     private func entry(for track: PlayableTrack) throws -> MusicPlayer.Queue.Entry {
         let json = try track.resourceJSON()
-        do {
-            switch track.kind {
-            case .song, .librarySong:
-                return .init(try decoder.decode(Song.self, from: json))
-            case .musicVideo, .libraryMusicVideo:
-                throw PlayerError.notPlayable(title: track.title)
-            case .station:
-                return .init(try decoder.decode(Station.self, from: json))
-            }
-        } catch {
+        // Si MusicKit no entiende los datos, el fallo es nuestro o suyo: no quiere decir que Apple no ofrezca la canción.
+        switch track.kind {
+        case .song, .librarySong:
+            return .init(try decoder.decode(Song.self, from: json))
+        case .musicVideo, .libraryMusicVideo:
             throw PlayerError.notPlayable(title: track.title)
+        case .station:
+            return .init(try decoder.decode(Station.self, from: json))
         }
     }
 }

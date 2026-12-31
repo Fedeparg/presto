@@ -45,6 +45,10 @@
 "error.notFound" = "This item is no longer available.";
 "error.generic" = "Apple Music didn’t respond as expected.";
 "error.playback" = "This couldn’t be played. Try again in a moment.";
+"error.unavailable" = "Apple Music doesn’t offer this for playback. It may have been removed or may not be available in your country.";
+"error.notLoaded" = "Apple Music didn’t deliver the audio. If this account is already playing on another device or in another app, stop it there. If not, this may no longer be available.";
+"error.playbackTimeout" = "This took too long to start. Check your connection and that Apple Music isn’t playing on another device, then try again.";
+"error.audioService" = "The macOS audio service quit. Play it again to continue.";
 "error.incomplete" = "Some songs are missing: the full list couldn’t be loaded.";
 "error.videoRestricted" = "This video isn’t available for this account or in this country.";
 "error.deviceLimit" = "Apple Music is already playing on other devices with this account. Stop it there, wait a moment, and try again.";

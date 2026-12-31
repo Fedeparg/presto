@@ -471,7 +471,7 @@ struct PlayerEngineTests {
         backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
         engine.play(tracks("A"))
         await settle(50)
-        #expect(engine.lastError == .notPlayable(title: "A"))
+        #expect(engine.lastError == .notLoaded(title: "A"))
         #expect(engine.status == .paused)
         backend.problem = .noSubscription
         engine.play(tracks("A"))
@@ -482,6 +482,18 @@ struct PlayerEngineTests {
         #expect(engine.lastError == nil)
         await settle(50)
         #expect(engine.status == .playing)
+    }
+
+    /// El que puede ser la cuenta sonando en otro dispositivo no se repite ni una vez.
+    @Test func elLimiteDeDispositivosNoSeRepite() async {
+        for error in [NSError(domain: "ICStoreServerError", code: 3062), NSError(domain: PlayerError.playerDomain, code: 6, userInfo: [NSDebugDescriptionErrorKey: "Failed to prepare to play"])] {
+            backend.playError = error
+            backend.clearLog()
+            engine.play(tracks("AB"))
+            await settle(5000)
+            #expect(engine.lastError == (error.code == 3062 ? .deviceLimit : .notLoaded(title: "A")))
+            #expect(backend.log.count { $0.hasPrefix("cola") } == 1)
+        }
     }
 
     @Test func lasQueElSistemaRechazaSalenDeLaCola() async {

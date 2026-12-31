@@ -646,8 +646,8 @@ public final class PlayerCoordinator {
         guard engine.failureCount != reportedFailures else { return }
         reportedFailures = engine.failureCount
         guard let error = engine.lastError else { return }
-        // Sin permiso o sin suscripción tampoco sonaría lo demás.
-        if error != .notAuthorized, error != .noSubscription, let next = fallback {
+        // Con estos tampoco sonaría lo demás, e insistir con la cuenta sonando en otro sitio lo empeora.
+        if ![.notAuthorized, .noSubscription, .offline, .deviceLimit].contains(error), let next = fallback {
             fallback = nil
             if next() { return }
         }
