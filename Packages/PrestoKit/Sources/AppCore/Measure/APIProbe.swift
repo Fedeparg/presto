@@ -56,6 +56,8 @@ enum APIProbe {
         /// La cuenta ha quedado como estaba.
         var restored: Bool?
         var leftovers: [String] = []
+        /// Lo de la prueba que aún contesta por su identificador, y si es solo una lápida.
+        var traces: [String: Int]?
         var screenLocked = false
     }
 
@@ -347,7 +349,7 @@ enum APIProbe {
         finding("Con el vídeo añadido, la cuenta cambia en: \(state.before.differences(to: during).joined(separator: "; "))")
 
         let remove = try await write("Quitar el vídeo", "DELETE", "/v1/me/library/music-videos/\(id)")
-        guard await settle(remove, { try await json("/v1/me/library/music-videos/\(id)") == nil }) else { throw Stop("el vídeo sigue ahí") }
+        guard await settle(remove, { try await counterpart("music-videos", video.id) == nil }) else { throw Stop("el vídeo sigue ahí") }
         try await read("Después: el vídeo por su id de biblioteca", "/v1/me/library/music-videos/\(id)")
         try await read("Después: el vídeo ya no está en la biblioteca", catalog("music-videos/\(video.id)/library"))
         let unlisted = await wait(60) { try await !list("music-videos").contains { $0["id"] as? String == id } }
@@ -380,8 +382,8 @@ enum APIProbe {
         try await move("playlists", inside, to: ProbePermit.root, note: "Vaciar la carpeta: sacar la otra playlist")
         try await deleteFolder(folder)
         for id in [inside, outside] {
-            let stillThere = try await json("/v1/me/library/playlists/\(id)") != nil
-            finding("Al borrar la carpeta vacía, la playlist que salió de ella sigue en la biblioteca: \(stillThere)")
+            let stillThere = try await tree()[ProbePermit.root]?.contains(id) == true
+            finding("Al borrar la carpeta vacía, la playlist que salió de ella sigue en la raíz: \(stillThere)")
             try await deletePlaylist(id)
         }
     }
@@ -430,20 +432,21 @@ enum APIProbe {
               item["type"] as? String == "library-playlist-folders", state.permit.isOwnName(attributes(item)["name"] as? String) else { throw Stop("la carpeta no es la de la prueba: no se borra") }
         guard try await children(id).isEmpty else { throw Stop("la carpeta no está vacía: no se borra") }
         let reply = try await write("Borrar la carpeta vacía", "DELETE", folderPath(id))
-        guard await settle(reply, {
-            guard try await json(folderPath(id)) == nil else { return false }
-            return try await !tree().values.contains { $0.contains(id) }
-        }) else { throw Stop("la carpeta sigue ahí") }
-        try await read("La carpeta borrada", folderPath(id))
+        let start = ContinuousClock.now
+        guard await settle(reply, { try await !tree().values.contains { $0.contains(id) } }) else { throw Stop("la carpeta sigue en la lista") }
+        // Sale de la lista antes de que Apple deje de contestar a su identificador con lo que tenía.
+        let isGone = await wait(180) { items(try await json(folderPath(id))).allSatisfy(isTombstone) }
+        finding("La carpeta borrada deja de contestar con su nombre: \(isGone ? "a los \(Int(ms(.now - start))) ms" : "no, en 3 minutos")")
+        try await read("La carpeta borrada, por su id", folderPath(id))
     }
 
     private static func deletePlaylist(_ id: String) async throws {
         let reply = try await write("Borrar una playlist de prueba", "DELETE", "/v1/me/library/playlists/\(id)")
-        await settle(reply) {
-            guard try await json("/v1/me/library/playlists/\(id)") == nil else { return false }
-            return try await !tree().values.contains { $0.contains(id) }
-        }
+        await settle(reply) { try await !tree().values.contains { $0.contains(id) } }
+        try await read("La playlist borrada, por su id", "/v1/me/library/playlists/\(id)")
     }
+
+    private static func isTombstone(_ item: [String: Any]) -> Bool { attributes(item)["name"] == nil }
 
     // MARK: Fijados
 
@@ -570,10 +573,30 @@ enum APIProbe {
                 report.leftovers = ["No se ha podido comprobar la cuenta: \(describe(error))"]
                 report.restored = false
             }
+            await lookForTraces()
             save()
             if report.restored == true { return }
             try? await Task.sleep(for: .seconds(15))
         } while ContinuousClock.now - start < .seconds(600)
+    }
+
+    /// Lo creado por la prueba, preguntado uno a uno. De lo borrado queda una lápida: no sale en ninguna
+    /// lista, pero contesta 200 por su identificador, sin nombre y sin permiso para borrarla ni cambiarla.
+    private static func lookForTraces() async {
+        var alive: [String: Int] = [:]
+        for id in state.permit.mine.sorted() {
+            for kind in id.hasPrefix("i.") ? ["music-videos"] : ["playlists", "playlist-folders"] {
+                do {
+                    let reply = try await read("¿Contesta aún algo de la prueba?", "/v1/me/library/\(kind)/\(id)")
+                    guard reply.status == 200, let item = reply.data.first else { continue }
+                    alive[(isTombstone(item) ? "lápida: " : "") + "\(item["type"] ?? kind)", default: 0] += 1
+                } catch {
+                    alive["\(kind) sin comprobar", default: 0] += 1
+                }
+            }
+        }
+        report.traces = alive
+        if alive.keys.contains(where: { !$0.hasPrefix("lápida") }) { report.restored = false }
     }
 
     // MARK: Peticiones

@@ -58,5 +58,6 @@ for n in r["notes"]: print("Nota:", n)
 for c in r["cleanup"]: print("Limpieza:", c)
 print("Cuenta antes:  ", r.get("before"))
 print("Cuenta después:", r.get("after"))
+if r.get("traces"): print("Aún contesta por su identificador:", r["traces"])
 print("RESTAURADA:", {True: "sí", False: "NO", None: "sin comprobar"}[r.get("restored")], *r.get("leftovers", []))
 PY
