@@ -22,8 +22,9 @@ struct RawRequest: Sendable {
         let resolved = request.resolved(storefront: context.storefront, language: context.language)
         // Lo que depende de quién lo pide se guarda con lo demás de la cuenta, aunque su ruta sea del catálogo
         // (la emisora personal, la letra): es lo que se borra al cerrar la sesión. Solo cambia la clave, no la URL.
+        // El desfase horario tampoco cuenta: con el cambio de hora o en un viaje, Inicio saldría en blanco.
         let isPersonal = resolved.requiresUserToken && !resolved.path.hasPrefix(Self.accountPrefix)
-        cacheKey = (isPersonal ? Self.personalCatalogPrefix : "") + resolved.cacheKey
+        cacheKey = (isPersonal ? Self.personalCatalogPrefix : "") + resolved.setting("timezone", to: nil).cacheKey
         fetch = { try await $0.data(for: resolved) }
     }
 }

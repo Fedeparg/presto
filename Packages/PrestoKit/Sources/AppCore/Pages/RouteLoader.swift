@@ -213,7 +213,11 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         didReadCache = true
         let interval = Metrics.begin("page.fromCache", name)
         guard let hit = RecipeRunner.cached(recipe, context: context, cache: cache) else {
-            interval.end("miss")
+            // Lo de una versión anterior se enseña, pero siempre se vuelve a pedir.
+            let former = recipe.former.flatMap { RecipeRunner.cached($0, context: context, cache: cache) }
+            interval.end(former == nil ? "miss" : "former")
+            if let former { state = PageState(content: former.output, isPartial: !former.isComplete) }
+            findRemoved()
             return
         }
         interval.end(hit.isComplete ? "hit" : "partial")

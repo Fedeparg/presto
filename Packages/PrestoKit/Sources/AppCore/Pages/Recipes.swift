@@ -32,7 +32,7 @@ enum Recipes {
         switch route {
         case .home:
             let title = Strings.text("page.home")
-            return ListRecipe(first: .recommendations(), freshness: homeFreshness) { DisplayMapper.home($0, title: title) }
+            return ListRecipe(first: .home(), formerFirst: .recommendations(), freshness: homeFreshness) { DisplayMapper.home($0, title: title) }
         case .recentlyAdded:
             let title = Strings.text("page.recentlyAdded")
             // Apple no da el total y solo deja pedir 25 de cada vez, así que van de una en una.

@@ -24,6 +24,9 @@ protocol PageRecipe<Output>: Sendable {
 
     /// Cuánto tiempo se da por buena la última respuesta sin volver a pedirla.
     var freshness: Duration { get }
+    /// La misma página como se pedía antes. Lo que dejó guardado una versión anterior sirve para el primer
+    /// fotograma, mientras llega lo de ahora.
+    var former: Self? { get }
     func start() -> Progress
     /// Peticiones que se pueden hacer ya, a la vez. Vacío cuando no falta nada.
     func pendingSteps(after progress: Progress, context: APIContext) -> [RecipeStep]
@@ -35,6 +38,7 @@ protocol PageRecipe<Output>: Sendable {
 }
 
 extension PageRecipe {
+    var former: Self? { nil }
     func skip(_ step: Int, in progress: inout Progress) {}
 }
 
@@ -43,6 +47,8 @@ extension PageRecipe {
 /// Si Apple dice el total, las páginas que faltan se piden a la vez; si no, de una en una.
 struct ListRecipe<Element: Decodable & Sendable, Output: Sendable>: PageRecipe {
     let first: APIRequest<Page<Element>>
+    /// La petición que se hacía antes en su lugar.
+    var formerFirst: APIRequest<Page<Element>>?
     var maximumItems = 5000
     let freshness: Duration
     let render: @Sendable ([Element]) -> Output
@@ -51,6 +57,8 @@ struct ListRecipe<Element: Decodable & Sendable, Output: Sendable>: PageRecipe {
         var pages: [Int: Page<Element>] = [:]
         var requests: [Int: APIRequest<Page<Element>>] = [:]
     }
+
+    var former: Self? { formerFirst.map { ListRecipe(first: $0, maximumItems: maximumItems, freshness: freshness, render: render) } }
 
     func start() -> Progress { Progress() }
 

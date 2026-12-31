@@ -223,6 +223,34 @@ final class FakeAppleMusic: Sendable {
         #expect(music.server.received.count == requestsSoFar)
     }
 
+    /// Quien actualiza abre con lo que tenía guardado, aunque ahora Inicio se pida de otra manera, y se le cambia
+    /// por lo nuevo aunque lo guardado sea reciente.
+    @Test func whatAnEarlierVersionSavedIsPaintedAndThenReplaced() async throws {
+        let music = FakeAppleMusic()
+        let store = try LocalStore.temporary()
+        let warmUp = makeSource(music, store: store)
+        _ = await collect(warmUp.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        #expect(await waitForCache(store, entries: 1))
+        let context = try await makeAccess(music.server, store: store).ready().context
+        try await store.responses.removeAll(withPrefix: "/v1/me/recommendations")
+        let old = Sample.page([Sample.recommendation("rec-0", title: "Lo de antes", contents: [Sample.album("90", library: false)])])
+        try await store.responses.store(JSONSerialization.data(withJSONObject: old), forKey: RawRequest(APIRequest.recommendations(), context: context).cacheKey)
+
+        let source = makeSource(music, store: store)
+        #expect(source.cachedState(for: .home)?.content?.cardTitles == ["Álbum 90"])
+        let states = await collect(source.states(for: .home)) { !$0.isRefreshing }
+        #expect(states.first?.isRefreshing == true && states.first?.content?.cardTitles == ["Álbum 90"])
+        #expect(states.last?.content?.cardTitles == ["Álbum 100"])
+    }
+
+    /// En un viaje o con el cambio de hora la petición es otra, pero lo guardado sigue valiendo.
+    @Test func theTimeZoneIsNotPartOfTheCacheKey() throws {
+        let context = APIContext(storefront: "es", language: "es-ES")
+        let zones = [TimeZone.gmt, try #require(TimeZone(identifier: "Asia/Tokyo"))]
+        #expect(Set(zones.map { APIRequest.home(timeZone: $0).cacheKey }).count == 2)
+        #expect(Set(zones.map { RawRequest(APIRequest.home(timeZone: $0), context: context).cacheKey }).count == 1)
+    }
+
     @Test func staleCacheIsShownAtOnceAndReplacedWhenTheNetworkAnswers() async throws {
         let music = FakeAppleMusic()
         let store = try LocalStore.temporary()
