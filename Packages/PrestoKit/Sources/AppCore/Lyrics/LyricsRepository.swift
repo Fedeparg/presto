@@ -52,7 +52,7 @@ final class LyricsRepository {
                 catalogID = found
             }
         }
-        let key = RawRequest(.syllableLyrics(songID: catalogID), context: context).cacheKey
+        let key = RawRequest(.syllableLyrics(songID: catalogID, language: context.language), context: context).cacheKey
         guard let hit = try? cache.response(forKey: key), let result = Self.decode(hit.body) else { return nil }
         if case .none = result { return hit.age < Self.absentLifetime ? result : nil }
         return hit.age < Self.lifetime ? result : nil
@@ -69,7 +69,7 @@ final class LyricsRepository {
             guard let found = try await lookUp(librarySong: id, ready) else { return .none }
             catalogID = found
         }
-        let request = RawRequest(.syllableLyrics(songID: catalogID), context: ready.context)
+        let request = RawRequest(.syllableLyrics(songID: catalogID, language: ready.context.language), context: ready.context)
         let body: Data
         do {
             if let syllables = try await Self.body(request, client: ready.client) {

@@ -39,7 +39,8 @@ private func makeRepository(_ server: StubServer, store: LocalStore, local: [Str
 
 /// Guarda una respuesta como si se hubiera pedido hace tiempo.
 private func age(_ store: LocalStore, _ path: String, days: Double, body: Data) async throws {
-    let key = APIRequest<Page<LyricsResource>>(path: path).resolved(storefront: testContext.storefront, language: testContext.language).cacheKey
+    let song = path.split(separator: "/").dropLast().last.map(String.init) ?? ""
+    let key = APIRequest.syllableLyrics(songID: song, language: testContext.language).resolved(storefront: testContext.storefront, language: testContext.language).cacheKey
     try await store.responses.store(body, forKey: key, fetchedAt: Date(timeIntervalSinceNow: -days * 86400))
 }
 
@@ -83,6 +84,15 @@ struct LyricsRepositoryTests {
         #expect(text(try await repository.load(.catalog("11"))) == "tres")
         #expect(text(repository.cached(.catalog("11"))) == "tres")
         #expect(server.received.map(\.path) == [syllablesPath, plainPath])
+    }
+
+    @Test("Pide también la traducción a su idioma y la pronunciación en su alfabeto")
+    func localizations() async throws {
+        let server = StubServer { _, _ in lyricsBody() }
+        _ = try await makeRepository(server, store: store).load(.catalog("11"))
+        let items = URLComponents(url: try #require(server.received.first), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let query = Dictionary(items.map { ($0.name, $0.value) }, uniquingKeysWith: { $1 })
+        #expect(query["extend"] == "ttmlLocalizations" && query["l[lyrics]"] == testContext.language && query["l[script]"] == "en-Latn", "\(query)")
     }
 
     @Test("Que no hay letra también se recuerda")
