@@ -29,7 +29,7 @@ enum PlayerSelfTest {
     }
 
     private static func rowY(_ number: Int) -> CGFloat { 372 + CGFloat(number - 1) * 46 }
-    private static func queueY(_ position: Int) -> CGFloat { 126 + CGFloat(position - 1) * 50 }
+    private static func queueY(_ position: Int) -> CGFloat { 166 + CGFloat(position - 1) * 50 }
 
     static func run() async {
         print("\nReproductor:")
@@ -434,12 +434,12 @@ enum PlayerSelfTest {
 
         // El infinito: seguir con música parecida al acabarse la cola. Se queda encendido.
         for isOn in [true, false] {
-            SelfTest.click(x: 1190, y: 26)
+            SelfTest.click(x: 1190, y: 72)
             await SelfTest.pause(200)
             SelfTest.check("reproducción automática \(isOn ? "encendida" : "apagada")", player.log.last == "autoplay \(isOn)" && model.isAutoplayOn == isOn && UIAutomation.isQueueVisible)
             if isOn { SelfTest.shot("cola-reproduccion-automatica") }
         }
-        SelfTest.click(x: 1295, y: 72)
+        SelfTest.click(x: 1295, y: 112)
         await SelfTest.pause(200)
         SelfTest.check("vaciar", player.log.last == "clear" && model.queue.upcoming.isEmpty && now != nil)
         SelfTest.shot("cola-vacia")

@@ -30,7 +30,7 @@ Rama `trabajo/fase-9-reproductor`, desde `556b929`. Equipo: macOS 27.3; la app p
 
 | Antes | Ahora |
 | --- | --- |
-| 52 puntos vacíos arriba | Ahí está la reproducción automática, en una cápsula ancha |
+| 52 puntos vacíos arriba | Debajo de la barra de título, la reproducción automática, en una cápsula ancha (en la barra la tapaba el campo de buscar de la página) |
 | Duración en cada fila, y «…» solo con el ratón | El «…», siempre; la duración pasa a la ayuda |
 | «Vaciar» como un enlace azul | En rojo |
 | El historial solo se distinguía por estar más apagado | VoiceOver añade «Ya ha sonado» |

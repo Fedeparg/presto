@@ -47,8 +47,6 @@ struct QueuePanel: View {
                 .onChange(of: mount?.isEmptied) { mount?.emptied() }
         }
         .frame(maxWidth: .infinity)
-        // En la ventana, hasta el borde de arriba: en la columna del panel la barra de título no tiene nada.
-        .ignoresSafeArea(edges: .top)
         .panelMaterial()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.queue.text)
@@ -305,8 +303,9 @@ private struct AutoplayButton: View {
     let isOn: Bool
     let toggle: PlayerBarActions.Action
 
-    /// Lo que mide la barra de título de la ventana: así el título del panel queda donde empieza la página.
-    private static let height: CGFloat = 52
+    /// Va debajo de la barra de título: en ella, el campo de buscar de la página llega hasta la columna del panel y lo
+    /// taparía.
+    private static let height: CGFloat = 40
 
     var body: some View {
         Toggle(isOn: Binding { isOn } set: { _ in toggle() }) {
