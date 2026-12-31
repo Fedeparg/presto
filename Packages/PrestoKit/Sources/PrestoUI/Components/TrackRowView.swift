@@ -371,3 +371,22 @@ struct TrackKeyboard: ViewModifier {
         return .handled
     }
 }
+
+/// «Ir a la canción actual» (⌘L): lleva a la vista la fila que se pide.
+///
+/// Va en el scroll de la página, nunca en algo de dentro: lo que hay en una pila perezosa no se pone al
+/// día mientras está fuera de la vista, que es justo cuando hace falta.
+struct TrackReveal: ViewModifier {
+    let page: PageModel
+    let scrollTo: (Int) -> Void
+
+    @Environment(RootModel.self) private var root
+
+    func body(content: Content) -> some View {
+        content.onChange(of: root.revealRequest, initial: true) { _, request in
+            guard let request, request.page == ObjectIdentifier(page) else { return }
+            root.revealRequest = nil
+            scrollTo(request.index)
+        }
+    }
+}

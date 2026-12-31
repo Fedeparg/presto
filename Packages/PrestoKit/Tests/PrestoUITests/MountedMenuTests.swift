@@ -1,0 +1,192 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+private let songs = ["1", "2", "500"].map { TrackRow(id: $0, title: "Canción \($0)", artist: "Ana") }
+
+/// Las órdenes de la barra tal como las recibe AppKit: con qué atajo salen, cuándo se encienden y qué hacen.
+/// El autotest no lo puede ver: en segundo plano el sistema apaga todo lo que actúa sobre la ventana activa.
+@MainActor
+@Suite("Las órdenes de los menús, montadas")
+struct MountedMenuTests {
+    private struct Order {
+        let title: L10n, key: String, modifiers: NSEvent.ModifierFlags
+        init(_ title: L10n, _ key: KeyEquivalent, _ modifiers: NSEvent.ModifierFlags) { (self.title, self.key, self.modifiers) = (title, String(key.character), modifiers) }
+    }
+
+    private let source = RecordingSource()
+    private let player = PlayerBarModel()
+
+    init() {
+        // Sin aplicación, el sistema no envía las órdenes.
+        _ = NSApplication.shared
+        source.page = .tracks(title: "Canciones", songs)
+        source.menu = LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: [])
+        player.volume = 0.5
+        player.actions = PlayerBarActions(
+            togglePlayPause: {}, next: {}, previous: {}, toggleShuffle: {},
+            // Como el motor: solo sabe pasar al modo siguiente.
+            cycleRepeat: { [unowned player] in player.nowPlaying?.repeatMode = switch player.nowPlaying?.repeatMode { case .off: .all; case .all: .one; default: .off } },
+            seek: { _ in }, setVolume: { _ in }
+        )
+    }
+
+    private func song(isLive: Bool = false, repeatMode: NowPlaying.RepeatMode = .off) -> NowPlaying {
+        NowPlaying(id: "entry", trackIDs: ["500"], title: "Faro", artist: "Ana", isPlaying: true, duration: 200, isLive: isLive, repeatMode: repeatMode)
+    }
+
+    private func root(_ route: Route = .librarySongs) -> RootModel {
+        RootModel(source: source, initialRoute: route, player: player, isDebugPanelVisible: false, defaults: .temporary())
+    }
+
+    /// Las órdenes como quedan al abrir el menú, también las de los submenús.
+    private func items(_ menu: NSMenu) -> [NSMenuItem] {
+        menu.delegate?.menuNeedsUpdate?(menu)
+        return menu.items.filter { !$0.isSeparatorItem }.flatMap { [$0] + ($0.submenu.map(items) ?? []) }
+    }
+
+    private func item(_ title: L10n, in menu: NSMenu) -> NSMenuItem? { items(menu).first { $0.title == title.text } }
+    private func enabled(_ menu: NSMenu) -> [String] { items(menu).filter(\.isEnabled).map(\.title) }
+
+    private func choose(_ title: L10n, in menu: NSMenu) throws {
+        let item = try #require(item(title, in: menu)), owner = try #require(item.menu)
+        owner.performActionForItem(at: owner.index(of: item))
+    }
+
+    private func expect(_ orders: [Order], in menu: NSMenu) {
+        for order in orders {
+            let item = item(order.title, in: menu)
+            #expect(item?.keyEquivalent == order.key, "\(order.title.text)")
+            #expect(item?.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control]) == order.modifiers, "\(order.title.text)")
+        }
+    }
+    // MARK: Qué hay en la barra
+
+    /// La barra entera solo se monta con la app en marcha. Su tipo ya dice qué menús la forman.
+    @Test(arguments: ["HistoryMenu", "SectionMenu", "VideoMenu", "PlayerMenu", "VolumeExtremesMenu", "PlaybackMenu", "SongMenu", "NowPlayingSongMenu", "NewPlaylistMenu", "MiniPlayerCommands", "TextSizeMenu"])
+    func laBarraLlevaCadaMenú(_ menu: String) {
+        #expect(String(reflecting: PrestoCommands.Body.self).contains("PrestoUI.\(menu)"))
+    }
+    // MARK: Controles
+
+    @Test func controlesConUnaCanción() throws {
+        player.nowPlaying = song()
+        let root = root()
+        let menu = NSHostingMenu(rootView: PlayerMenu(player: player, root: root))
+        expect([
+            Order(.pause, .space, []), Order(.next, .rightArrow, .command), Order(.previous, .leftArrow, .command), Order(.goToCurrentSong, "l", .command),
+            Order(.volumeUp, .upArrow, .command), Order(.volumeDown, .downArrow, .command),
+        ], in: menu)
+        #expect(enabled(menu) == [L10n.pause, .next, .previous, .goToCurrentSong, .volumeUp, .volumeDown].map(\.text))
+        try choose(.goToCurrentSong, in: menu)
+        #expect(root.selectedTrack?.track.id == "500")
+    }
+
+    @Test func controlesApagaLoQueNoSePuede() {
+        func enabledOrders(_ now: NowPlaying?, _ root: RootModel?) -> [String] {
+            player.nowPlaying = now
+            return enabled(NSHostingMenu(rootView: PlayerMenu(player: player, root: root)))
+        }
+        #expect(enabledOrders(nil, root()) == [L10n.volumeUp, .volumeDown].map(\.text), "sin nada que suene")
+        #expect(enabledOrders(song(isLive: true), root()) == [L10n.pause, .volumeUp, .volumeDown].map(\.text), "en directo")
+        let withoutWindow = enabledOrders(song(), nil)
+        #expect(withoutWindow == [L10n.pause, .next, .previous, .volumeUp, .volumeDown].map(\.text), "sin la ventana principal no hay adónde ir")
+    }
+
+    @Test func conLaLetraAPantallaCompletaSeApagaIrALaCanción() async {
+        player.nowPlaying = song()
+        let root = root()
+        let menu = NSHostingMenu(rootView: PlayerMenu(player: player, root: root))
+        #expect(item(.goToCurrentSong, in: menu)?.isEnabled == true)
+        root.toggleLyricsFullScreen()
+        #expect(await until { item(.goToCurrentSong, in: menu)?.isEnabled == false })
+    }
+
+    @Test func moverseYElOrden() {
+        player.nowPlaying = song()
+        let menu = NSHostingMenu(rootView: PlaybackMenu(player: player))
+        expect([Order(.seekForward, .rightArrow, [.command, .option]), Order(.seekBackward, .leftArrow, [.command, .option])], in: menu)
+        #expect(enabled(menu) == [L10n.seekForward, .seekBackward, .shuffle, .repeatMode, .repeatChoiceOff, .repeatChoiceAll, .repeatChoiceOne].map(\.text))
+        player.nowPlaying = song(isLive: true)
+        let live = NSHostingMenu(rootView: PlaybackMenu(player: player))
+        // El submenú se puede abrir, como todos los del sistema; dentro no se puede elegir nada.
+        #expect(enabled(live) == [L10n.repeatMode.text], "en directo")
+    }
+
+    @Test(arguments: RepeatChoice.allCases, RepeatChoice.allCases)
+    func repetirDejaElModoElegido(_ from: RepeatChoice, _ to: RepeatChoice) throws {
+        player.nowPlaying = song(repeatMode: from.mode)
+        let menu = NSHostingMenu(rootView: PlaybackMenu(player: player))
+        #expect(RepeatChoice.allCases.filter { item($0.title, in: menu)?.state == .on } == [from], "la marca está en el que hay")
+        try choose(to.title, in: menu)
+        #expect(player.nowPlaying?.repeatMode == to.mode)
+    }
+
+    /// El «…» del minirreproductor, montado como un submenú.
+    private struct MiniPlayerMenu: View {
+        let model: MiniPlayerModel
+        @FocusState private var focus: MiniPlayerControl?
+        var body: some View { MiniPlayerMore(model: model, layout: .artwork, focus: $focus) }
+    }
+
+    @Test(arguments: RepeatChoice.allCases)
+    func elMinirreproductorTambiénDejaElegirElModo(_ choice: RepeatChoice) throws {
+        player.nowPlaying = song(repeatMode: .all)
+        let menu = NSHostingMenu(rootView: MiniPlayerMenu(model: MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })))
+        #expect(RepeatChoice.allCases.filter { item($0.title, in: menu)?.state == .on } == [.all])
+        try choose(choice.title, in: menu)
+        #expect(player.nowPlaying?.repeatMode == choice.mode)
+    }
+
+    @Test func losExtremosDelVolumen() {
+        let menu = NSHostingMenu(rootView: VolumeExtremesMenu(player: player))
+        expect([Order(.volumeMaximum, .upArrow, [.command, .shift]), Order(.volumeMinimum, .downArrow, [.command, .shift])], in: menu)
+        #expect(enabled(menu) == [L10n.volumeMaximum, .volumeMinimum].map(\.text))
+    }
+    // MARK: Canción y Archivo
+
+    @Test func laCanciónQueSuenaTieneSusÓrdenes() throws {
+        player.nowPlaying = song()
+        let menu = NSHostingMenu(rootView: NowPlayingSongMenu(root: root(.home)))
+        #expect(item(.nowPlayingMenu, in: menu)?.isEnabled == true)
+        try choose(.addToLibrary, in: menu)
+        #expect(source.orders.map(\.command) == [.addToLibrary] && source.orders.first?.target.track?.id == "500")
+        player.nowPlaying = nil
+        #expect(enabled(NSHostingMenu(rootView: NowPlayingSongMenu(root: root(.home)))).isEmpty, "sin nada que suene")
+    }
+
+    /// Los dos menús siguen montados: se tienen que enterar de lo que cambie en la biblioteca.
+    @Test(arguments: [true, false])
+    func alCambiarLaBibliotecaCambianLasÓrdenes(isPlaying: Bool) async {
+        player.nowPlaying = song()
+        let root = root()
+        root.page(for: root.navigation.current).selectedTrack = 2
+        let menu = isPlaying ? NSHostingMenu(rootView: AnyView(NowPlayingSongMenu(root: root))) : NSHostingMenu(rootView: AnyView(SongMenu(root: root)))
+        #expect(item(.addToLibrary, in: menu) != nil && item(.removeFromLibrary, in: menu) == nil)
+        source.menu = LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p", name: "Recién creada")])
+        source.libraryRevision?.bump()
+        #expect(await until { item(.removeFromLibrary, in: menu) != nil && item(.addToLibrary, in: menu) == nil })
+        #expect(items(menu).contains { $0.title == "Recién creada" })
+    }
+
+    @Test func nuevaPlaylistConLaElegida() throws {
+        let root = root()
+        #expect(item(.playlistFromSelection, in: NSHostingMenu(rootView: NewPlaylistMenu(root: root)))?.isEnabled == false, "sin selección")
+        root.page(for: root.navigation.current).selectedTrack = 1
+        let menu = NSHostingMenu(rootView: NewPlaylistMenu(root: root))
+        expect([Order(.playlistFromSelection, "n", [.command, .shift])], in: menu)
+        #expect(item(.playlistFromSelection, in: menu)?.isEnabled == true)
+        try choose(.playlistFromSelection, in: menu)
+        #expect(root.editing.prompt == root.targetForNewPlaylist.map { .newPlaylist($0) } && root.editing.prompt != nil)
+    }
+
+    /// SwiftUI pone al día el menú en la vuelta siguiente.
+    private func until(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<500 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+}

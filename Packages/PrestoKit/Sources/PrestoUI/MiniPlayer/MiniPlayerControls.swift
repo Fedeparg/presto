@@ -245,7 +245,7 @@ struct MiniPlayerMore: View {
                 }
                 Divider()
             }
-            MiniPlayerOrder(player: player)
+            PlaybackOrderMenu(player: player)
             Divider()
             Toggle(L10n.miniPlayerOnTop.text, isOn: $staysOnTop)
             Button(L10n.switchFromMiniPlayer.text) { MiniPlayerCommand.swap.perform(isOpen: true, open: openWindow, dismiss: dismissWindow) }
@@ -259,20 +259,6 @@ struct MiniPlayerMore: View {
         .focused(focus, equals: .more)
         .help(L10n.more.text)
         .accessibilityLabel(L10n.more.text)
-    }
-}
-
-/// Aleatorio y repetir, como en el menú Controles.
-private struct MiniPlayerOrder: View {
-    let player: PlayerBarModel
-
-    var body: some View {
-        let now = player.nowPlaying
-        let isFixed = now == nil || now?.isLive == true
-        Toggle(L10n.shuffle.text, isOn: Binding { now?.isShuffled == true } set: { _ in player.actions.toggleShuffle?() })
-            .disabled(isFixed || player.actions.toggleShuffle == nil)
-        Toggle(L10n.repeatMode.text, isOn: Binding { now.map { $0.repeatMode != .off } ?? false } set: { _ in player.actions.cycleRepeat?() })
-            .disabled(isFixed || player.actions.cycleRepeat == nil)
     }
 }
 

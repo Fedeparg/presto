@@ -145,7 +145,9 @@ extension Route {
 extension RootModel {
     func menuCommands(for target: LibraryTarget) -> [[MenuCommand]] {
         let page = if case .track(_, let route) = target { route } else { navigation.current.route }
-        return MenuCommand.groups(for: target, on: page, links: source.links(of: target.linked), library: source.canEditLibrary ? source.libraryMenu(for: target) : nil)
+        let groups = MenuCommand.groups(for: target, on: page, links: source.links(of: target.linked), library: source.canEditLibrary ? source.libraryMenu(for: target) : nil)
+        // Con la letra a pantalla completa no se ofrece irse de una página que no se ve.
+        return canNavigate ? groups : groups.map { $0.filter { !$0.leavesThePage } }.filter { !$0.isEmpty }
     }
 
     func perform(_ command: MenuCommand, on target: LibraryTarget) {
@@ -204,6 +206,9 @@ struct LibraryMenuItems: View {
 
     var body: some View {
         let _ = BodyCount.add("LibraryMenuItems")
+        // Lo que se ofrece depende de lo que ya está en la biblioteca y de sus playlists: así se entera de que han
+        // cambiado un menú que sigue montado, como los de la barra.
+        let _ = root.source.libraryRevision?.value
         let groups = root.menuCommands(for: target)
         Group {
             ForEach(groups.indices, id: \.self) { index in

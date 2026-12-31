@@ -212,6 +212,7 @@ struct TracksPage: View {
                 }
             }
             .modifier(TrackKeyboard(page: page) { reader.scrollTo(items[$0].id) })
+            .modifier(TrackReveal(page: page) { if items.indices.contains($0) { reader.scrollTo(items[$0].id) } })
         }
     }
 }

@@ -114,6 +114,12 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
         try? AppEnvironment.shared.store.flushBlocking()
     }
 
+    /// El reproductor del menú del Dock. Las pruebas ponen uno de mentira.
+    var dockPlayer: @MainActor () -> PlayerBarModel = { AppEnvironment.shared.player.bar }
+
+    /// Lo que suena y sus botones, en el icono del Dock.
+    public func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { DockMenu.make(for: dockPlayer()) }
+
     /// Como en Música: cerrar la ventana no cierra la app ni para lo que suena.
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

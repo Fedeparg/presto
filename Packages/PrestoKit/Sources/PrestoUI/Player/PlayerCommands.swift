@@ -4,6 +4,8 @@ import SwiftUI
 /// Contenido del menú «Controles». Solo se rehace al empezar o dejar de sonar, no con cada canción.
 struct PlayerMenu: View {
     let player: PlayerBarModel?
+    /// Sin ventana principal activa no hay adónde ir.
+    let root: RootModel?
 
     var body: some View {
         let _ = BodyCount.add("PlayerMenu")
@@ -16,6 +18,9 @@ struct PlayerMenu: View {
         Button(L10n.previous.text) { player?.previous() }
             .keyboardShortcut(.leftArrow, modifiers: .command)
             .disabled(player?.canGoPrevious != true)
+        Button(L10n.goToCurrentSong.text) { root?.goToCurrentSong() }
+            .keyboardShortcut(MenuShortcut.goToCurrentSong, modifiers: .command)
+            .disabled(root?.canGoToCurrentSong != true)
         Divider()
         Button(L10n.volumeUp.text) { player?.changeVolume(steps: 1) }
             .keyboardShortcut(.upArrow, modifiers: .command)

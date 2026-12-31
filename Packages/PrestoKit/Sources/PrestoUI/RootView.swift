@@ -179,19 +179,7 @@ public struct PrestoCommands: Commands {
 
     public var body: some Commands {
         CommandMenu(L10n.navigationMenu.text) {
-            Button(L10n.back.text) { root?.goBack() }
-                .keyboardShortcut("[", modifiers: .command)
-                .disabled(root?.navigation.canGoBack != true)
-            Button(L10n.forward.text) { root?.goForward() }
-                .keyboardShortcut("]", modifiers: .command)
-                .disabled(root?.navigation.canGoForward != true)
-            Button(L10n.reload.text) { root?.reloadPage() }
-                .keyboardShortcut("r", modifiers: .command)
-                .disabled(root == nil)
-            Divider()
-            Button(L10n.search.text) { root?.showSearch() }
-                .keyboardShortcut("f", modifiers: .command)
-                .disabled(root == nil)
+            HistoryMenu(root: root)
             Divider()
             SectionMenu(root: root)
         }
@@ -199,13 +187,18 @@ public struct PrestoCommands: Commands {
             if let video {
                 VideoMenu(video: video)
             } else {
-                PlayerMenu(player: player)
+                PlayerMenu(player: player, root: root)
                 VolumeExtremesMenu(player: player)
                 Divider()
                 PlaybackMenu(player: player)
             }
         }
-        CommandMenu(L10n.songMenu.text) { SongMenu(root: root) }
+        CommandMenu(L10n.songMenu.text) {
+            SongMenu(root: root)
+            Divider()
+            NowPlayingSongMenu(root: root)
+        }
+        CommandGroup(after: .newItem) { NewPlaylistMenu(root: root) }
         MiniPlayerCommands()
         // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.
         SidebarCommands()

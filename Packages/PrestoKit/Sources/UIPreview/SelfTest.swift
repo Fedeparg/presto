@@ -153,6 +153,10 @@ enum SelfTest {
             await FrontSelfTest.run()
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "menubar" {
+            await MenuBarSelfTest.run(source: source)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "menu" {
             await PagesSelfTest.menu(source: source)
             finish()

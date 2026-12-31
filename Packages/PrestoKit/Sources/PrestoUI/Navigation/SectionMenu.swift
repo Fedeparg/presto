@@ -14,13 +14,37 @@ struct SectionCommand: Hashable {
         SectionCommand(route: .browse, title: .browse, number: 2),
         SectionCommand(route: .radio, title: .radio, number: 3),
     ]
-    /// En Música siguen Géneros, Compositores, Vídeos musicales y Películas y TV, de ⌃⌘5 a ⌃⌘8.
+    /// Géneros y Compositores (⌃⌘5 y ⌃⌘6) y Películas y TV (⌃⌘8) no existen en Presto: cada número
+    /// sigue siendo el que tiene en Música.
     static let library = [
         SectionCommand(route: .recentlyAdded, title: .recentlyAdded, number: 1),
         SectionCommand(route: .libraryArtists, title: .artists, number: 2),
         SectionCommand(route: .libraryAlbums, title: .albums, number: 3),
         SectionCommand(route: .librarySongs, title: .songs, number: 4),
+        SectionCommand(route: .libraryMusicVideos, title: .musicVideos, number: 7),
     ]
+}
+
+/// Lo primero del menú «Ir»: historial, recargar y buscar. Es una vista aparte para poder montarla en
+/// una prueba y ver qué se apaga.
+struct HistoryMenu: View {
+    let root: RootModel?
+
+    var body: some View {
+        Button(L10n.back.text) { root?.goBack() }
+            .keyboardShortcut("[", modifiers: .command)
+            .disabled(root?.canGoBackFromMenu != true)
+        Button(L10n.forward.text) { root?.goForward() }
+            .keyboardShortcut("]", modifiers: .command)
+            .disabled(root?.canGoForwardFromMenu != true)
+        Button(L10n.reload.text) { root?.reloadPage() }
+            .keyboardShortcut("r", modifiers: .command)
+            .disabled(root?.canNavigate != true)
+        Divider()
+        Button(L10n.search.text) { root?.showSearch() }
+            .keyboardShortcut("f", modifiers: .command)
+            .disabled(root?.canNavigate != true)
+    }
 }
 
 struct SectionMenu: View {
@@ -36,7 +60,7 @@ struct SectionMenu: View {
         ForEach(commands, id: \.self) { command in
             Button(command.title.text) { root?.select(section: command.route) }
                 .keyboardShortcut(command.key, modifiers: modifiers)
-                .disabled(root == nil)
+                .disabled(root?.canNavigate != true)
         }
     }
 }

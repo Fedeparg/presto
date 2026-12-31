@@ -42,6 +42,7 @@ struct SearchResultsView: View {
                 return .handled
             }
             .onKeyPress(.escape) { search.escape() ? .handled : .ignored }
+            .modifier(TrackReveal(page: page) { reader.scrollTo(SongID(index: $0)) })
         }
         // Al elegir una canción, el teclado pasa a la lista: el espacio deja de escribirse en el
         // campo y vuelve a pausar.

@@ -35,6 +35,14 @@ public enum UIAutomation {
     public static func goBack() { root?.goBack() }
     /// Como ⌘].
     public static func goForward() { root?.goForward() }
+    /// Como ⌘L.
+    public static func goToCurrentSong() { root?.goToCurrentSong() }
+    /// La entrada del historial que se ve: es otra al abrir una página, aunque sea la misma ruta.
+    public static var currentEntry: AnyHashable? { root.map { $0.navigation.current.id } }
+    /// Como Esc en una lista: suelta la canción elegida.
+    public static func deselectTrack() { root.map { $0.page(for: $0.navigation.current).selectedTrack = nil } }
+    /// La canción seleccionada en lo que se ve.
+    public static var selectedTrackID: String? { root?.selectedTrack?.track.id }
     /// Como ⌘R.
     public static func reload() { root?.reloadPage() }
     /// La página que se ve está esperando a que la actualicen porque lo ha pedido el usuario.

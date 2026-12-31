@@ -26,6 +26,8 @@ final class RootModel {
     private(set) var isLyricsVisible = false
     /// La letra a pantalla completa, por encima de toda la ventana.
     private(set) var isLyricsFullScreen = false
+    /// Fila que la página tiene que dejar a la vista. La borra quien la atiende.
+    var revealRequest: RevealRequest?
     /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no
     /// con la posición: al abrir un panel en una ventana estrecha, el sistema la desliza un momento.
     var sidebarWidth: CGFloat = 0

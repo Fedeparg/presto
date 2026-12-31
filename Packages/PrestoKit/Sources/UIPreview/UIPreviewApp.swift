@@ -117,6 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { DockMenu.make(for: PreviewPlayer.shared.model) }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { !MiniPlayerScene.showMainWindow() }
 
     /// La prueba automática cierra ventanas y, como en la app, no debe cerrarse todo con ellas.

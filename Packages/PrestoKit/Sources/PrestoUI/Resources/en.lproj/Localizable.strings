@@ -213,3 +213,13 @@
 "librarySync.title" = "Syncing Your Library";
 "librarySync.detail" = "%1$@: %2$@ of %3$@";
 "librarySync.paused" = "Library sync paused";
+
+/* Menús y Dock */
+"menu.repeat.off" = "Off";
+"menu.repeat.all" = "All";
+"menu.repeat.one" = "One";
+"menu.goToCurrentSong" = "Go to Current Song";
+"menu.nowPlayingSong" = "Current Song";
+"menu.new" = "New";
+"menu.playlistFromSelection" = "Playlist from Selection…";
+"dock.nowPlaying" = "Now Playing";

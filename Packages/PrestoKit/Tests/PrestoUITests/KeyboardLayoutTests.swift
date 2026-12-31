@@ -46,6 +46,16 @@ import Testing
         #expect(keys["-"] == Key(code: 27, needsShift: false))
     }
 
+    /// Las letras y cifras de los menús salen con una sola tecla, sin ⌥ ni Mayúsculas, en las dos.
+    @Test(arguments: ["Spanish-ISO", "US"])
+    func lettersAndDigitsNeedNoModifier(_ name: String) throws {
+        let keys = try Self.keys("com.apple.keylayout." + name)
+        let sections = (SectionCommand.appleMusic + SectionCommand.library).map(\.key)
+        for key in [MenuShortcut.goToCurrentSong, MenuShortcut.playlistFromSelection, MiniPlayerCommand.toggle.key] + sections {
+            #expect(keys[String(key.character)]?.needsShift == false, "\(key.character)")
+        }
+    }
+
     /// En cada una se puede ampliar sin Mayúsculas, con ⌘+ o con ⌘=.
     @Test(arguments: ["Spanish-ISO", "US", "British", "German", "Italian-Pro", "Spanish"])
     func enlargingNeverNeedsShift(_ name: String) throws {

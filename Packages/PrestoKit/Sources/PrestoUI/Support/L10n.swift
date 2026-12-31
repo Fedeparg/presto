@@ -230,6 +230,16 @@ enum L10n: String, CaseIterable {
     case librarySyncDetail = "librarySync.detail"
     case librarySyncPaused = "librarySync.paused"
 
+    // Menús y Dock, con los nombres de Música.
+    case repeatChoiceOff = "menu.repeat.off"
+    case repeatChoiceAll = "menu.repeat.all"
+    case repeatChoiceOne = "menu.repeat.one"
+    case goToCurrentSong = "menu.goToCurrentSong"
+    case nowPlayingMenu = "menu.nowPlayingSong"
+    case newMenu = "menu.new"
+    case playlistFromSelection = "menu.playlistFromSelection"
+    case nowPlaying = "dock.nowPlaying"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

@@ -158,6 +158,7 @@ public final class PlayerCoordinator {
         _ = activeEngine()
         isShowingCard = true
         bar.nowPlaying = NowPlaying(id: "card:\(card.id)", title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true)
+        if let engine { showOrder(of: engine) }
     }
 
     /// La tarjeta ya no va a sonar, porque no ha traído nada o porque se ha pedido otra cosa: la barra vuelve a
@@ -237,6 +238,14 @@ public final class PlayerCoordinator {
         observe(engine)
         interval.end()
         return engine
+    }
+
+    /// Aleatorio y repetir son del motor, no de la canción: con una tarjeta cargando también se ven y se cambian.
+    /// Sin esto, «Repetir» contaría sus pasos desde un modo que no es.
+    private func showOrder(of engine: PlayerEngine) {
+        guard var card = bar.nowPlaying else { return }
+        (card.isShuffled, card.repeatMode) = (engine.isShuffled, PlayableMapper.repeatMode(engine.repeatMode))
+        if bar.nowPlaying != card { bar.nowPlaying = card }
     }
 
     private func togglePlayPause() {
@@ -408,7 +417,7 @@ public final class PlayerCoordinator {
             let queue = PlayableMapper.queue(engine.queue, sourceTitle: sourceTitle, explicit: explicit)
             if queue != bar.queue { bar.queue = queue }
         }
-        guard !isShowingCard else { return }
+        guard !isShowingCard else { return showOrder(of: engine) }
         guard let item = PlayableMapper.displayed(engine.queue).current else {
             if bar.nowPlaying != nil { bar.nowPlaying = nil }
             return
