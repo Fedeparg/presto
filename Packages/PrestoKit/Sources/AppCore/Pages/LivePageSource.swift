@@ -145,7 +145,8 @@ public final class LivePageSource: PageSource {
             return
         }
         // La página pulsada está montada: su contenido sale de memoria, sin leer el disco.
-        player?.play(track, in: cachedState(for: route)?.content, routeName: route.name)
+        let state = cachedState(for: route)
+        if player?.play(track, in: state?.content, routeName: route.name) == true { addRest(of: route, after: state) }
     }
 
     public func prepare(_ track: TrackRow, in route: Route) { player?.prepare(track) }
@@ -153,7 +154,43 @@ public final class LivePageSource: PageSource {
     public func cancelPreparation(of track: TrackRow) { player?.cancelPreparation(of: track) }
 
     public func playAll(in route: Route, shuffled: Bool) {
-        player?.playAll(in: cachedState(for: route)?.content, shuffled: shuffled, routeName: route.name)
+        guard let player else { return }
+        let state = cachedState(for: route)
+        guard shuffled, let state, state.isPartial else {
+            if player.playAll(in: state?.content, shuffled: shuffled, routeName: route.name) { addRest(of: route, after: state) }
+            return
+        }
+        // Para barajar hacen falta todas: con las primeras, sonarían siempre antes que las demás.
+        let page = PlayableMapper.rows(in: state.content)
+        player.showLoading(MediaCard(id: route.name, title: page.title ?? "", artwork: page.artwork))
+        player.cardTask?.cancel()
+        player.cardTask = Task { [weak self] in
+            let last = await self?.settled(route)
+            guard !Task.isCancelled, !player.playAll(in: last?.content, shuffled: true, routeName: route.name) else { return }
+            player.cancelLoading()
+            self?.notices.send(last?.errorMessage ?? Strings.text("error.playback"))
+        }
+    }
+
+    /// La página entera, o lo que haya llegado si no se puede traer el resto.
+    private func settled(_ route: Route) async -> PageState? {
+        var last: PageState?
+        for await state in states(for: route) {
+            last = state
+            if state.isSettled { break }
+        }
+        return last
+    }
+
+    /// Lo que se acaba de poner puede no haber llegado entero: suena ya, y lo que falta va al final de
+    /// la cola en cuanto llegue.
+    private func addRest(of route: Route, after shown: PageState?) {
+        guard let player, let shown, shown.isPartial else { return }
+        player.restTask = Task { [weak self] in
+            let whole = await self?.settled(route)
+            guard !Task.isCancelled else { return }
+            player.appendRest(of: whole?.content, after: shown.content)
+        }
     }
 
     public func playNext(_ track: TrackRow, in route: Route) {
@@ -167,15 +204,11 @@ public final class LivePageSource: PageSource {
     /// Pone en la cola un álbum o una playlist. Sus canciones se esperan todas: a medias, faltarían.
     public func enqueue(_ card: MediaCard, next: Bool) {
         guard let player, let route = card.route else { return }
-        if let state = cachedState(for: route), !state.isRefreshing, player.enqueueAll(in: state.content, next: next) { return }
+        if let state = cachedState(for: route), !state.isPartial, player.enqueueAll(in: state.content, next: next) { return }
         Task { [weak self] in
             guard let self else { return }
-            var last: PageState?
-            for await state in self.states(for: route) {
-                last = state
-                if !state.isRefreshing || state.errorMessage != nil { break }
-            }
-            if !player.enqueueAll(in: last?.content, next: next) { self.notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
+            let last = await settled(route)
+            if !player.enqueueAll(in: last?.content, next: next) { notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
         }
     }
 
@@ -279,7 +312,10 @@ public final class LivePageSource: PageSource {
     private func start(_ card: MediaCard, with player: PlayerCoordinator, fallback: @escaping @MainActor () -> Bool) {
         defer { player.fallback = fallback }
         // Una canción suelta (resultados de búsqueda, listas de éxitos) suena ella sola.
-        if case .track(let row) = card.playable { return player.play(row, in: nil, routeName: "card") }
+        if case .track(let row) = card.playable {
+            player.play(row, in: nil, routeName: "card")
+            return
+        }
         if case .tracks(let rows) = card.playable {
             player.playAll(in: .tracks(title: card.title, rows), shuffled: false, from: card, routeName: "card")
             return
@@ -287,7 +323,8 @@ public final class LivePageSource: PageSource {
         if PlayableMapper.station(card) != nil { return player.playStation(card) }
         guard let route = card.route else { return }
         // Si la página ya está guardada, suena en el acto.
-        if player.playAll(in: cachedState(for: route)?.content, shuffled: false, from: card, routeName: route.name) { return }
+        let saved = cachedState(for: route)
+        if player.playAll(in: saved?.content, shuffled: false, from: card, routeName: route.name) { return addRest(of: route, after: saved) }
         player.showLoading(card)
         player.cardTask?.cancel()
         player.cardTask = Task { [weak self] in
@@ -297,11 +334,12 @@ public final class LivePageSource: PageSource {
                 if Task.isCancelled { return }
                 if player.playAll(in: state.content, shuffled: false, from: card, routeName: route.name) {
                     player.fallback = fallback
+                    self.addRest(of: route, after: state)
                     return
                 }
                 // Ha llegado la página y no tiene nada reproducible, o ha fallado sin nada guardado.
                 message = state.errorMessage
-                if message != nil || (state.content != nil && !state.isRefreshing) { break }
+                if state.isSettled { break }
             }
             guard !Task.isCancelled, !fallback() else { return }
             player.cancelLoading()
@@ -453,4 +491,9 @@ public final class LivePageSource: PageSource {
         recency = []
         resetPages()
     }
+}
+
+private extension PageState {
+    /// No hay que esperar más: está entera, o no se ha podido traer lo que falta.
+    var isSettled: Bool { errorMessage != nil || (content != nil && !isPartial) }
 }

@@ -44,6 +44,8 @@ public final class PlayerCoordinator {
     /// Las canciones de esa tarjeta, que se están pidiendo: al llegar, suenan. La cancela cualquier orden que
     /// cambie lo que suena, venga de una página, de la barra, de la cola o de un vídeo.
     var cardTask: Task<Void, Never>?
+    /// Lo que falta por llegar de la página que está sonando. La cancela poner otra cosa o vaciar la cola.
+    var restTask: Task<Void, Never>?
     /// Un fallo del que hay que avisar.
     var onError: (@MainActor (PlayerError) -> Void)?
     /// Qué probar si lo último que se ha puesto no llega a sonar. Devuelve `false` si no queda nada.
@@ -73,13 +75,16 @@ public final class PlayerCoordinator {
 
     // MARK: Reproducir
 
-    /// Reproduce una fila dentro de su página: la cola es el resto de la página.
-    func play(_ row: TrackRow, in content: PageContent?, routeName: String) {
+    /// Reproduce una fila dentro de su página: la cola es el resto de la página. Devuelve `false` si no se
+    /// puede reproducir.
+    @discardableResult
+    func play(_ row: TrackRow, in content: PageContent?, routeName: String) -> Bool {
         let queue = PlayableMapper.queue(startingAt: row, in: content)
         Metrics.event("player.requested", "\(routeName) · \(queue.tracks.count)")
-        guard !queue.tracks.isEmpty else { return }
+        guard !queue.tracks.isEmpty else { return false }
         let page = PlayableMapper.rows(in: content)
         start(title: page.title, rows: page.rows.isEmpty ? [row] : page.rows) { $0.play(queue.tracks, startingAt: queue.start) }
+        return true
     }
 
     // MARK: Preparar por adelantado
@@ -153,6 +158,20 @@ public final class PlayerCoordinator {
         return true
     }
 
+    /// Lo que se puso no había llegado entero: añade a la cola lo que faltaba. No es una orden del usuario,
+    /// así que no toca lo demás, ni empieza nada si entretanto no queda nada en la cola.
+    func appendRest(of whole: PageContent?, after shown: PageContent?) {
+        guard let engine, !engine.queue.isEmpty else { return }
+        let page = PlayableMapper.rows(in: whole), known = PlayableMapper.rows(in: shown).rows.map(\.id)
+        // Lo que había es el principio de la lista, salvo que haya cambiado mientras llegaba.
+        let rest = page.rows.prefix(known.count).map(\.id) == known ? Array(page.rows.dropFirst(known.count)) : page.rows.filter { !known.contains($0.id) }
+        let tracks = rest.compactMap { PlayableMapper.track($0, fallbackArtwork: page.artwork) }
+        guard !tracks.isEmpty else { return }
+        explicit.formUnion(rest.lazy.filter(\.isExplicit).map(\.id))
+        engine.append(tracks)
+        sync(with: engine, afterOrder: true)
+    }
+
     /// La barra enseña ya la tarjeta pulsada, cargando, mientras se piden sus canciones.
     func showLoading(_ card: MediaCard) {
         _ = activeEngine()
@@ -173,6 +192,7 @@ public final class PlayerCoordinator {
     /// La cuenta ya no es la que era: deja de sonar y no queda nada de ella, tampoco en el historial.
     func forgetAccount() {
         cancelLoading()
+        cancelRest()
         (sourceTitle, sourceMark, explicit, hovered) = (nil, nil, [], nil)
         bar.accountForgotten()
         guard engine != nil else { return }
@@ -186,6 +206,7 @@ public final class PlayerCoordinator {
         // Si es la propia tarjeta la que empieza, su tarea ya ha acabado: cancelarla no cambia nada.
         cardTask?.cancel()
         cardTask = nil
+        cancelRest()
         isShowingCard = false
         sourceTitle = title
         sourceMark = card?.markID
@@ -283,7 +304,13 @@ public final class PlayerCoordinator {
         }
     }
 
+    private func cancelRest() {
+        restTask?.cancel()
+        restTask = nil
+    }
+
     private func clearUpcoming() {
+        cancelRest()
         run { $0.clearUpcoming() }
     }
 
