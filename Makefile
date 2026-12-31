@@ -8,11 +8,11 @@ help: ## Esta lista / This list
 	@awk -F ':.*## ' '/^[a-z]+:.*## / { printf "  make %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 build: ## Compila Presto / Build Presto
-	@Scripts/build.sh Release
+	@Scripts/build.sh Release --publica
 
 # Dos pasos: así, si la compilación falla, se ve por qué y no se abre nada.
 run: build ## Compila y abre Presto / Build and open Presto
-	@open build/Build/Products/Release/Presto.app
+	@open build/publica/Build/Products/Release/Presto.app
 
 test: ## Pasa las pruebas / Run the tests
 	@swift test --package-path Packages/PrestoKit

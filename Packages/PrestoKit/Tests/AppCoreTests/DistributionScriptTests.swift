@@ -121,7 +121,7 @@ struct DistributionScriptTests {
     }
 
     @Test func theScanRecognisesWhatMustNotBeHandedOut() {
-        // Tal como están en `fase-7-publicacion`.
+        // Como estuvieron antes de que hubiera una variante pública.
         for line in ["\t@Scripts/build.sh Release", "\t@open build/Build/Products/Release/Presto.app", "BUILT=$(Scripts/build.sh Release | tail -1)", #"codesign --force --sign - --identifier app.presto.Presto "$APP""#] {
             #expect(Self.unfitToHandOut(in: line).count == 1, "\(line)")
         }
@@ -131,12 +131,11 @@ struct DistributionScriptTests {
     }
 
     /// El README manda compilar con `make`, y el zip sale de `release.sh`: ninguno de los dos puede dar la de
-    /// desarrollo. Todavía no están en esta rama; la prueba es para cuando lleguen al fusionar.
+    /// desarrollo.
     @Test(arguments: ["Makefile", "Scripts/release.sh"]) func whatIsRecommendedOrHandedOutIsThePublishedBuild(path: String) throws {
         let file = Self.repository.appending(path: path)
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
         let found = Self.unfitToHandOut(in: try String(contentsOf: file, encoding: .utf8))
-        #expect(found.isEmpty, "\(path): \(found). Ver docs/fases/fase-7-seguridad-binario.md, «Al fusionar».")
+        #expect(found.isEmpty, "\(path): \(found). Ver docs/fases/fase-7-seguridad-binario.md, «Dos compilaciones».")
     }
 }
 

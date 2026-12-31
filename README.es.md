@@ -102,7 +102,7 @@ Eso compila Presto y lo abre. Si falta algo, te dice qué y cómo conseguirlo.
 
 | Comando | Qué hace |
 | --- | --- |
-| `make build` | Compila sin abrir. La app queda en `build/Build/Products/Release/` |
+| `make build` | Compila sin abrir. La app queda en `build/publica/Build/Products/Release/` |
 | `make run` | Compila y abre |
 | `make test` | Pasa las pruebas. Sin cuenta, y sin red una vez descargadas las dependencias |
 | `make preview` | Abre la interfaz con música inventada, sin cuenta |

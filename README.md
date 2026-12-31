@@ -103,7 +103,7 @@ That builds Presto and opens it. If something is missing, it tells you what and 
 
 | Command | What it does |
 | --- | --- |
-| `make build` | Builds without opening. The app ends up in `build/Build/Products/Release/` |
+| `make build` | Builds without opening. The app ends up in `build/publica/Build/Products/Release/` |
 | `make run` | Builds and opens |
 | `make test` | Runs the tests. No account or network needed once the dependencies are downloaded |
 | `make preview` | Opens the interface with made-up music, without an account |

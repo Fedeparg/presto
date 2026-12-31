@@ -15,7 +15,7 @@ EXPECTED=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)".*/\1/p' project.yml)
 [[ "$VERSION" == "$EXPECTED" ]] || { echo "Has pedido la $VERSION, pero project.yml dice $EXPECTED (MARKETING_VERSION)" >&2; exit 1; }
 [[ -z "$(git status --porcelain 2>/dev/null)" ]] || echo "Aviso: hay cambios sin guardar en git; el zip no corresponderá a ningún commit." >&2
 
-BUILT=$(Scripts/build.sh Release | tail -1)
+BUILT=$(Scripts/build.sh Release --publica | tail -1)
 [[ -d "$BUILT" ]] || { echo "La compilación no ha dejado ninguna app" >&2; exit 1; }
 
 # Cada vez en una carpeta nueva: nunca se mezcla con restos de otra versión y no hay que borrar nada.
@@ -26,10 +26,12 @@ APP="$STAGE/Presto.app" ZIP="$OUT/Presto-$VERSION.zip"
 ditto "$BUILT" "$APP"
 # Atributos del Mac que compila: en el zip serían archivos «._» que rompen la firma al descomprimir.
 xattr -cr "$APP"
-# GRDB y Nuke van dentro del ejecutable: su licencia, MIT, pide que su aviso acompañe a cada copia.
+# GRDB y Nuke van dentro del ejecutable: su licencia, MIT, pide que su aviso acompañe a cada copia. En
+# THIRD-PARTY-NOTICES.md están además los del código que GRDB toma de otros.
 LICENSES="$APP/Contents/Resources/Licenses"
 mkdir -p "$LICENSES"
 cp LICENSE "$LICENSES/Presto.txt"
+cp THIRD-PARTY-NOTICES.md "$LICENSES/Third-Party-Notices.md"
 cp build/SourcePackages/checkouts/GRDB.swift/LICENSE "$LICENSES/GRDB.txt"
 cp build/SourcePackages/checkouts/Nuke/LICENSE "$LICENSES/Nuke.txt"
 # La tabla de depuración guarda la ruta de cada archivo compilado, con el nombre de usuario dentro. Los
@@ -37,9 +39,8 @@ cp build/SourcePackages/checkouts/Nuke/LICENSE "$LICENSES/Nuke.txt"
 strip -S "$APP/Contents/MacOS/Presto" 2> /dev/null
 # Se firma otra vez entera y sin permisos especiales. Xcode añade a las compilaciones locales
 # `get-task-allow`, que deja a cualquier proceso depurar la app: no puede ir en lo que se reparte.
-codesign --force --sign - --identifier app.presto.Presto "$APP"
-codesign --verify --deep --strict "$APP"
-if codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q get-task-allow; then echo "La app sigue llevando get-task-allow" >&2; exit 1; fi
+codesign --force --options runtime --sign - --identifier app.presto.Presto "$APP"
+Scripts/comprueba-publicacion.sh "$APP"
 built=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
 [[ "$built" == "$VERSION" ]] || { echo "La app dice ser la $built" >&2; exit 1; }
 if grep -rqF "$HOME/" "$APP"; then echo "La app lleva dentro rutas de $HOME" >&2; exit 1; fi
@@ -48,7 +49,7 @@ ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
 
 # Lo que cuenta es que la firma aguante después de descomprimirlo.
 ditto -x -k "$ZIP" "$STAGE/descomprimida"
-codesign --verify --deep --strict "$STAGE/descomprimida/Presto.app"
+Scripts/comprueba-publicacion.sh "$STAGE/descomprimida/Presto.app"
 
 (cd "$OUT" && shasum -a 256 "Presto-$VERSION.zip" > "Presto-$VERSION.zip.sha256")
 echo "Versión:       $VERSION ($(git rev-parse --short HEAD 2>/dev/null || echo 'sin git'))"

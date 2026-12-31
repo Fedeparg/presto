@@ -4,7 +4,7 @@
 make run
 ```
 
-Compila Presto en Release y lo abre. No hace falta certificado, ni cuenta de desarrollador, ni configurar nada.
+Compila la variante pública de Presto y la abre. No hace falta certificado, ni cuenta de desarrollador, ni configurar nada.
 La primera vez descarga dos dependencias (GRDB y Nuke) y tarda más: unos dos minutos en un M1 Pro.
 
 ## Qué hace falta
@@ -28,7 +28,7 @@ sudo xcode-select -s /Applications/Xcode.app
 
 | Orden | Qué hace |
 | --- | --- |
-| `make build` | `Scripts/build.sh Release`. La app queda en `build/Build/Products/Release/Presto.app` |
+| `make build` | `Scripts/build.sh Release --publica`: la misma variante que se reparte. La app queda en `build/publica/Build/Products/Release/Presto.app` |
 | `make run` | Lo mismo, y la abre |
 | `make test` | Las pruebas de `Packages/PrestoKit`. No usan la cuenta |
 | `make preview` | La interfaz con música inventada, sin cuenta ni red |
@@ -37,7 +37,19 @@ sudo xcode-select -s /Applications/Xcode.app
 
 Para trabajar en Xcode: `xcodegen generate` y abrir `Presto.xcodeproj`. Hay que repetirlo al cambiar `project.yml`.
 
-Si la compilación falla, el registro completo está en `build/last-build.log`.
+Si la compilación falla, el registro completo está en `build/publica/last-build.log`.
+
+## Las dos variantes
+
+| | Para usarla | Para desarrollar y medir |
+| --- | --- | --- |
+| Orden | `make build`, `make run` | `Scripts/build.sh Release` (o `Debug`) |
+| Dónde queda | `build/publica/Build/Products/Release/` | `build/Build/Products/Release/` |
+| Modos de prueba y variables `PRESTO_…` | No existen | Sí |
+| Registro de la compilación | `build/publica/last-build.log` | `build/last-build.log` |
+
+La de desarrollo no se reparte: cualquier programa del Mac podría abrirla en un modo de prueba y, con el permiso que ya tiene, cambiar tu
+biblioteca. El porqué, en [fases/fase-7-seguridad-binario.md](fases/fase-7-seguridad-binario.md).
 
 ## Por qué macOS vuelve a pedir permiso
 

@@ -20,7 +20,7 @@ La condición es `PRESTO_PUBLICA` y va **al revés** de lo que se suele: el cód
 
 **Lo que se sube es el zip de `Scripts/release.sh`, no la app que deja `build.sh`**: a esa le faltan las licencias y, si hay certificado local, va firmada con él, que fuera de este Mac no vale. Por eso el guion dice «Comprobada» y no «Lista para repartir».
 
-**Ojo:** `make build` y `make run`, que es como el README de `fase-7-publicacion` manda compilar desde el código, llaman hoy a `Scripts/build.sh Release`, así que dan la variante de desarrollo, con el fallo grave dentro. Hay que cambiarlo al fusionar (ver «Al fusionar»).
+`make build`, `make run` y `Scripts/release.sh` compilan la de publicación. `DistributionScriptTests` falla si alguno vuelve a la de desarrollo.
 
 Las pruebas pasan en las dos:
 
@@ -30,7 +30,7 @@ swift test
 swift test -Xswiftc -DPRESTO_PUBLICA --scratch-path .build-publica
 ```
 
-`PublicationTests.swift` recorre el código en las dos variantes y falla si aparece un `"PRESTO_…"` fuera de la condición (también si llega al fusionar otra rama); en publicación comprueba además que un entorno con todas las variables a la vez no cambia nada. `DistributionScriptTests.swift` ejecuta `build.sh` con herramientas de mentira y, si hay `Makefile` o `release.sh`, falla si compilan, abren o firman algo que no se puede repartir. En el mismo archivo, `PublicationCheckTests` ejecuta `comprueba-publicacion.sh` de verdad sobre apps mínimas compiladas y firmadas en la prueba, cada una con un solo defecto, y mira que la rechace por ese.
+`PublicationTests.swift` recorre el código en las dos variantes y falla si aparece un `"PRESTO_…"` fuera de la condición (también si llega al fusionar otra rama); en publicación comprueba además que un entorno con todas las variables a la vez no cambia nada. `DistributionScriptTests.swift` ejecuta `build.sh` con herramientas de mentira y, falla si `Makefile` o `release.sh` compilan, abren o firman algo que no se puede repartir. En el mismo archivo, `PublicationCheckTests` ejecuta `comprueba-publicacion.sh` de verdad sobre apps mínimas compiladas y firmadas en la prueba, cada una con un solo defecto, y mira que la rechace por ese.
 
 ## Inventario de variables
 
@@ -99,40 +99,7 @@ El runtime reforzado no debería necesitar ningún permiso especial (entitlement
 
 ## Al fusionar con `fase-7-publicacion`
 
-Esa rama no se ha tocado. Cuatro cosas, además de los conflictos que no son de este trabajo:
-
-1. **`Scripts/build.sh` da conflicto: quedarse con el de esta rama** (con `git merge fase-7-publicacion` desde ella, `git checkout --ours Scripts/build.sh`). Ya lleva las comprobaciones de requisitos y los mensajes de aquella. El suyo solo mira el primer argumento e ignoraría `--publica` sin avisar; si se cuela, `DistributionScriptTests` falla.
-2. **`Makefile`:**
-
-```diff
--	@Scripts/build.sh Release
-+	@Scripts/build.sh Release --publica
-@@
--	@open build/Build/Products/Release/Presto.app
-+	@open build/publica/Build/Products/Release/Presto.app
-```
-
-3. **`README.md`, `README.es.md` y `docs/COMPILAR.md`** dicen que `make build` deja la app en `build/Build/Products/Release/`: pasa a `build/publica/Build/Products/Release/`.
-4. **`Scripts/release.sh`:**
-
-```diff
--BUILT=$(Scripts/build.sh Release | tail -1)
-+BUILT=$(Scripts/build.sh Release --publica | tail -1)
-@@
--codesign --force --sign - --identifier app.presto.Presto "$APP"
--codesign --verify --deep --strict "$APP"
--if codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q get-task-allow; then echo "La app sigue llevando get-task-allow" >&2; exit 1; fi
-+codesign --force --options runtime --sign - --identifier app.presto.Presto "$APP"
-+Scripts/comprueba-publicacion.sh "$APP"
-@@
- ditto -x -k "$ZIP" "$STAGE/descomprimida"
--codesign --verify --deep --strict "$STAGE/descomprimida/Presto.app"
-+Scripts/comprueba-publicacion.sh "$STAGE/descomprimida/Presto.app"
-```
-
-Sin `--options runtime` en esa línea, la firma de `release.sh` **quitaría** el runtime reforzado. Las licencias se siguen copiando de `build/SourcePackages`: `--publica` usa la misma carpeta de paquetes.
-
-Hasta que estén los puntos 2 y 4, `swift test` falla en `DistributionScriptTests` a propósito.
+Hecho el 31-12-2026 en `trabajo/fase-9-publicacion`: `Scripts/build.sh` es el de esta rama, y `Makefile`, `Scripts/release.sh`, los README y `docs/COMPILAR.md` usan `--publica` y su carpeta. `release.sh` vuelve a firmar con `--options runtime`: sin eso, la firma quitaría el runtime reforzado. Pasa `comprueba-publicacion.sh` a la app y a lo que sale del zip.
 
 ## Lo que queda fuera
 
