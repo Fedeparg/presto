@@ -51,6 +51,7 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 | En qué funciones se va el tiempo | añadir `--env PRESTO_PROFILE=/ruta/informe.txt` a una medición |
 | Lo que gasta delante y en reposo, y que no se repinte nada alrededor | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=reposo swift run -c release UIPreview`, con la pantalla encendida ([detalle](fases/fase-8-dieta-reposo.md)) |
 | Navegación entre secciones, muchas vueltas | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=nav swift run -c release UIPreview` |
+| La barra de herramientas, y ordenar y buscar entre 3.000 canciones | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=lists swift run -c release UIPreview` |
 | El tamaño del texto al 100, 150 y 200 % | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=text swift run -c release UIPreview`. Para abrir con un tamaño sin guardarlo: `-textSizePercent 150` |
 | El minirreproductor | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=mini swift run UIPreview`. Capturas: `PRESTO_MINI=1` con `PRESTO_SNAPSHOT` |
 | La letra a pantalla completa, con traducción | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=lyrics-full swift run -c release UIPreview`; con el panel y el relleno, `lyrics`. Capturas: `PRESTO_PLAYER_PANEL=lyrics-full PRESTO_LYRICS=foreign` con `PRESTO_SNAPSHOT`, y `-lyrics.translation YES` para encender la traducción |

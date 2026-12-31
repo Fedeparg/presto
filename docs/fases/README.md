@@ -32,6 +32,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 9. Motor, cola y reproducción automática | `trabajo/fase-9-motor` | [fase-9-motor.md](fase-9-motor.md) |
 | 9. Base de datos, sincronización y edición | `trabajo/fase-9-datos` | [fase-9-datos.md](fase-9-datos.md) |
 | 9. Red y estados de error | `trabajo/fase-9-red` | [fase-9-red.md](fase-9-red.md) |
+| 9. Páginas de álbum, playlist y Canciones, y la barra de herramientas | `trabajo/fase-9-paginas` | [fase-9-paginas.md](fase-9-paginas.md) |
 | 9. Integración de las doce ramas | `trabajo/fase-9-integracion` | [fase-9-integracion.md](fase-9-integracion.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
