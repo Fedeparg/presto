@@ -33,6 +33,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 9. Base de datos, sincronización y edición | `trabajo/fase-9-datos` | [fase-9-datos.md](fase-9-datos.md) |
 | 9. Red y estados de error | `trabajo/fase-9-red` | [fase-9-red.md](fase-9-red.md) |
 | 9. Integración de las doce ramas | `trabajo/fase-9-integracion` | [fase-9-integracion.md](fase-9-integracion.md) |
+| 9. Limpieza de pruebas, autotest y restos | `trabajo/fase-9-calidad` | [fase-9-calidad.md](fase-9-calidad.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
