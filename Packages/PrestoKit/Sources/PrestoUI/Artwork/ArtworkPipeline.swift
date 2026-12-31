@@ -13,7 +13,8 @@ public enum ArtworkPipeline {
     public struct Configuration: Sendable {
         public var memoryLimitMB: Int
         public var diskLimitMB: Int
-        /// Carpeta de la caché en disco. Si es `nil`, `Library/Caches/app.presto.Presto/Artwork`.
+        /// Carpeta de la caché en disco. Si es `nil`, no se guarda nada en disco: la carpeta de la app la da
+        /// `AppEnvironment`, y así ni las pruebas ni `UIPreview` escriben en ella sin querer.
         public var directory: URL?
         /// A quién preguntar cuando una dirección que no admite tamaño ha caducado.
         public var renew: ArtworkRenewal?
@@ -73,8 +74,7 @@ public enum ArtworkPipeline {
         memory.entryCostLimit = 0.25
         configuration.imageCache = memory
 
-        let directory = options.directory ?? URL.cachesDirectory.appending(components: "app.presto.Presto", "Artwork")
-        let disk = try? DataCache(path: directory)
+        let disk = options.directory.flatMap { try? DataCache(path: $0) }
         if let disk {
             disk.sizeLimit = options.diskLimitMB * 1_048_576
             configuration.dataCache = disk

@@ -68,7 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var parked: [Int: CGPoint] = [:]
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        ArtworkPipeline.configure()
+        // Con su propia carpeta: la de la app de verdad es de quien use este Mac.
+        ArtworkPipeline.configure(.init(directory: .cachesDirectory.appending(components: "app.presto.UIPreview", "Artwork")))
         UIAutomation.acceptsGesturesWhileInactive = Self.isSelfTest
         PreviewPlayer.shared.prepare(environment: ProcessInfo.processInfo.environment)
         if Self.isSelfTest {

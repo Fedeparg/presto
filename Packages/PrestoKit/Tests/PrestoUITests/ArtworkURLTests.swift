@@ -96,7 +96,14 @@ struct ArtworkURLTests {
 
 @MainActor
 @Suite(.serialized) struct ArtworkPipelineTests {
-    /// Con una carpeta propia: la de por defecto es la de la app de verdad.
+    /// Antes usaba la de la app de verdad: las pruebas y `UIPreview` llenaban la caché de quien usa este Mac.
+    @Test("Si no se dice carpeta, no se guarda nada en el disco")
+    func withoutAFolderNothingGoesToDisk() {
+        ArtworkPipeline.configure()
+        #expect(ArtworkPipeline.pipeline.configuration.dataCache == nil)
+    }
+
+    /// Con carpeta: sin ella no se guarda nada en el disco.
     @Test func forgettingEverythingAlsoEmptiesTheDisk() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "PrestoUITests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
