@@ -2,9 +2,9 @@
 
 Notable changes in each version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.1.0] - Unreleased
+## [0.1.0] beta - 2026-12-31
 
-First public version, in early development.
+First public version, a beta in early development.
 
 ### Added
 
