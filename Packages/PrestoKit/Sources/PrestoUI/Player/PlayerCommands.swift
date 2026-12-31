@@ -5,7 +5,7 @@ import SwiftUI
 struct PlayerMenu: View {
     let player: PlayerBarModel?
     /// Sin ventana principal activa no hay adónde ir.
-    var root: RootModel?
+    let root: RootModel?
 
     var body: some View {
         let _ = BodyCount.add("PlayerMenu")
