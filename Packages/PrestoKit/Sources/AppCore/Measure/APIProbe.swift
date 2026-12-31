@@ -457,7 +457,9 @@ enum APIProbe {
         let original = state.before.pins
         guard try await pinned() == original else { throw Stop("los fijados han cambiado desde la foto") }
         finding("Fijados al empezar: \(original.count)")
-        try await read("Los fijados, con lo que hace cada uno al pulsarlo", pinsPath, ["limit": "25", "meta": "libraryPin"])
+        try await read("Los fijados, con su sitio y lo que hacen al pulsarlos", pinsPath, ["limit": "25", "meta": "libraryPin"])
+        let details = try await pinDetails()
+        finding("Acciones que trae Apple, sin repetir: \(Set(details.values.compactMap { $0["action"] as? String }).sorted().joined(separator: ", "))")
         let name = ProbePermit.namePrefix + state.permit.token
         let first = try await create("playlists", name: name + " fijada", note: "Crear una playlist para fijarla")
 
@@ -484,12 +486,30 @@ enum APIProbe {
         guard let place = try await pinned().firstIndex(of: first), let anchor = others.first else { throw Stop("no se ve el fijado") }
         finding("Un fijado nuevo entra en el puesto \(place + 1) de \(others.count + 1)")
         try await movePin(first, after: "top", expecting: [first] + others, note: "Llevar el fijado al principio (after=top)")
-        try await movePin(first, after: anchor, expecting: [anchor, first] + others.dropFirst(), note: "Ponerlo detrás de otro (after={id})")
-        try await movePin(first, after: place == 0 ? "top" : others[place - 1], expecting: Array(others[..<place]) + [first] + others[place...], note: "Devolverlo a su sitio")
+        // `after` no admite el identificador del otro fijado (500 «Missing location reference»), sino su `positionUUID`.
+        try await movePin(first, after: try await position(anchor), expecting: [anchor, first] + others.dropFirst(), note: "Ponerlo detrás de otro (after={positionUUID})")
+        try await movePin(first, after: place == 0 ? "top" : try await position(others[place - 1]), expecting: Array(others[..<place]) + [first] + others[place...], note: "Devolverlo a su sitio (after={positionUUID})")
 
         for id in [first, second].compactMap({ $0 }) { try await unpin(id) }
         finding("Al desfijar, los fijados son los de antes y en el mismo orden: \(try await pinned() == original)")
+        let after = try await pinDetails()
+        finding("Los de antes conservan su positionUUID y su acción: \(details.allSatisfy { id, detail in after[id]?["positionUUID"] as? String == detail["positionUUID"] as? String && after[id]?["action"] as? String == detail["action"] as? String })")
         for id in [first, second].compactMap({ $0 }) { try await deletePlaylist(id) }
+    }
+
+    /// Fijado → su `positionUUID` y su `action`. Sin `meta=libraryPin`, Apple no los manda.
+    private static func pinDetails() async throws -> [String: [String: Any]] {
+        var details: [String: [String: Any]] = [:]
+        for item in items(try await json(pinsPath, ["limit": "25", "meta": "libraryPin"])) {
+            guard let id = item["id"] as? String else { continue }
+            details[id] = (item["meta"] as? [String: Any])?["libraryPin"] as? [String: Any] ?? [:]
+        }
+        return details
+    }
+
+    private static func position(_ id: String) async throws -> String {
+        guard let position = try await pinDetails()[id]?["positionUUID"] as? String else { throw Stop("no se conoce el sitio de un fijado") }
+        return position
     }
 
     private static func pin(_ id: String) async throws {

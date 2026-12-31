@@ -104,6 +104,7 @@ struct APIProbeRulesTests {
             "data[].attributes.genreNames[]: lista vacía", "data[].attributes.name: texto", "data[].attributes.trackCount: número",
             "data[].href: ruta", "data[].id: id numérico | id p.…", "data[].type: «library-playlists» | «songs»", "next: null",
         ])
+        #expect(JSONShape.anonymous("after=0F8FAD5B-D9CB-469F-A165-70867728950E") == "after={uuid}")
         #expect(JSONShape.anonymous("/v1/me/library/playlists/p.AbC123/parent ra.1234567 p.playlistsroot 1234567") == "/v1/me/library/playlists/p.{id}/parent ra.{id} p.playlistsroot {id}")
     }
 }

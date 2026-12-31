@@ -189,6 +189,7 @@ enum JSONShape {
     static func anonymous(_ text: String) -> String {
         text.replacing(/\b(ra|pl)\.[A-Za-z0-9\-]+/) { "\($0.output.1).{id}" }
             .replacing(/\b([pilr])\.[A-Za-z0-9\-]+/) { $0.output.0 == ProbePermit.root ? ProbePermit.root : "\($0.output.1).{id}" }
+            .replacing(/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/, with: "{uuid}")
             .replacing(/\d{5,}/, with: "{id}")
     }
 }
