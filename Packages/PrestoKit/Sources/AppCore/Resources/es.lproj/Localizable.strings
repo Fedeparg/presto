@@ -64,3 +64,6 @@
 
 /* Cambios cuyo resultado no se sabe */
 "edit.unconfirmed" = "Apple Music no ha confirmado el cambio: puede que se haya hecho. Mira tu biblioteca antes de repetirlo.";
+
+/* Lo que ya no está en la biblioteca */
+"page.removed" = "Ya no está en tu biblioteca.";

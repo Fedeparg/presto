@@ -19,6 +19,8 @@ protocol RouteLoading: AnyObject {
     func cancel()
     /// Lo que hay es de otra cuenta: lo olvida y, si alguien está mirando, lo vuelve a pedir.
     func invalidate()
+    /// La página del catálogo que está enseñando en lugar de la suya, que se ha quitado de la biblioteca.
+    var shownInstead: Route? { get }
     /// Ha cambiado algo en la biblioteca local.
     func libraryChanged(_ changes: Set<LibraryChange>)
     /// Lo ha cambiado el usuario: tiene que verse ya, sin esperar a una lectura en segundo plano.
@@ -26,6 +28,7 @@ protocol RouteLoading: AnyObject {
 }
 
 extension RouteLoading {
+    var shownInstead: Route? { nil }
     func libraryEdited(_ changes: Set<LibraryChange>) { libraryChanged(changes) }
 }
 

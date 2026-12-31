@@ -219,7 +219,7 @@ public final class LivePageSource: PageSource {
 
     public func links(of target: LibraryTarget) -> MusicLinks {
         let store = library.store
-        switch target {
+        switch shown(target) {
         case .track(let track, _):
             return links(of: track)
         case .card(let card):
@@ -367,7 +367,7 @@ public final class LivePageSource: PageSource {
         if let loader = loaders[route] { return loader }
         let loader: any RouteLoading
         if let page = LibraryPage(route) {
-            loader = LibraryRouteLoader(name: route.name, page: page, library: library) { [unowned self] in apiLoader(for: route) }
+            loader = LibraryRouteLoader(name: route.name, page: page, library: library) { [unowned self] in apiLoader(for: $0 ?? route) }
         } else {
             loader = apiLoader(for: route)
         }
@@ -419,10 +419,18 @@ public final class LivePageSource: PageSource {
 
     // MARK: Editar la biblioteca
 
+    /// Un álbum que se ha quitado de la biblioteca con su página abierta se sigue viendo en ella, pero es el del
+    /// catálogo: las órdenes son para ese, y así se puede volver a añadir.
+    private func shown(_ target: LibraryTarget) -> LibraryTarget {
+        guard case .card(var card) = target, let route = card.route, let other = loaders[route]?.shownInstead else { return target }
+        card.route = other
+        return .card(card)
+    }
+
     public var canEditLibrary: Bool { editor?.isEnabled == true }
 
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? {
-        editor?.menu(for: target)
+        editor?.menu(for: shown(target))
     }
 
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {
@@ -432,7 +440,7 @@ public final class LivePageSource: PageSource {
         case .track(_, let route): route
         case .card(let card): card.route
         }
-        editor?.perform(command, on: target, content: route.flatMap { loaders[$0]?.cachedState()?.content })
+        editor?.perform(command, on: shown(target), content: route.flatMap { loaders[$0]?.cachedState()?.content })
     }
 
     public func libraryNotices() -> AsyncStream<LibraryNotice> {

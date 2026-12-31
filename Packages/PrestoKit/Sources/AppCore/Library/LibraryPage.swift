@@ -12,10 +12,35 @@ struct LibraryPage: Sendable {
     let dependsOn: Set<LibraryChange>
     /// Cuántos elementos bastan para el primer fotograma. `nil`: se lee entera de una vez.
     var firstLimit: Int?
-    /// Playlist cuyas pistas hay que comprobar con Apple al abrirla.
-    var playlistID: String?
+    /// Lo que enseña, si es una sola cosa. Se puede quitar de la biblioteca con la página abierta.
+    var item: Item?
     /// `nil` si no está en la biblioteca. El segundo parámetro es el máximo de elementos.
     let read: @Sendable (LibraryStore, Int?) throws -> PageContent?
+
+    enum Item: Sendable {
+        case album(String), artist(String), playlist(String)
+
+        /// La página ya no sale de la biblioteca porque se ha quitado de ella, y no porque falte por leer.
+        func isGone(from library: LibraryStore) throws -> Bool {
+            switch self {
+            case .album, .artist: try library.isComplete([.albums, .artists, .songs])
+            case .playlist(let id): try library.isComplete([.playlists]) && library.playlist(id: id) == nil
+            }
+        }
+
+        /// Lo mismo en el catálogo. Una playlist propia, al borrarla, desaparece también de ahí.
+        func catalogRoute(in library: LibraryStore) throws -> Route? {
+            switch self {
+            case .album(let id): try library.album(id: id)?.catalogID.map { .album(id: $0, library: false) }
+            case .artist(let id): try library.artist(id: id)?.catalogID.map { .artist(id: $0, library: false) }
+            case .playlist(let id):
+                try library.playlist(id: id).flatMap { $0.canEdit ? nil : $0.catalogID }.map { .playlist(id: $0, library: false) }
+            }
+        }
+    }
+
+    /// Playlist cuyas pistas hay que comprobar con Apple al abrirla.
+    var playlistID: String? { if case .playlist(let id) = item { id } else { nil } }
 
     private static let recentlyAddedLimit = 100
     private static let searchPrefix = "library-search:"
@@ -66,7 +91,7 @@ struct LibraryPage: Sendable {
             }
         case .album(let id, library: true):
             // Las canciones llegan después que los álbumes: sin pistas todavía, se piden a la API.
-            self.init(requires: [.songs], dependsOn: [.albums, .songs]) { library, _ in
+            self.init(requires: [.songs], dependsOn: [.albums, .songs], item: .album(id)) { library, _ in
                 guard let album = try library.album(id: id) else { return nil }
                 let tracks = try library.tracks(ofAlbum: id)
                 guard !tracks.isEmpty else { return nil }
@@ -74,14 +99,16 @@ struct LibraryPage: Sendable {
                 return LibraryMapper.album(album, artists: try LibraryMapper.artists(signing: album.artist, among: artists, in: library), notes: try library.notes(ofAlbum: id), tracks: tracks)
             }
         case .playlist(let id, library: true):
-            self.init(requires: [], dependsOn: [.playlists, .playlist(id: id)], firstLimit: 100, playlistID: id) { library, limit in
+            self.init(requires: [], dependsOn: [.playlists, .playlist(id: id)], firstLimit: 100, item: .playlist(id)) { library, limit in
                 guard let playlist = try library.playlist(id: id), playlist.trackCount != nil else { return nil }
                 return LibraryMapper.playlist(playlist, tracks: try library.tracks(ofPlaylist: id, limit: limit))
             }
         case .artist(let id, library: true):
-            self.init(requires: [.artists, .albums, .songs], dependsOn: [.artists, .albums, .songs]) { library, _ in
+            self.init(requires: [.artists, .albums, .songs], dependsOn: [.artists, .albums, .songs], item: .artist(id)) { library, _ in
                 guard let artist = try library.artist(id: id) else { return nil }
-                return .grid(title: artist.name, try library.albums(ofArtist: id).map(LibraryMapper.card))
+                // Al quitar lo último suyo, Apple deja de darlo; aquí sigue guardado hasta que se relean los artistas.
+                let albums = try library.albums(ofArtist: id)
+                return albums.isEmpty ? nil : .grid(title: artist.name, albums.map(LibraryMapper.card))
             }
         case .shelf(let id, let title) where id.hasPrefix(Self.searchPrefix):
             let term = String(id.dropFirst(Self.searchPrefix.count))
@@ -109,13 +136,13 @@ struct LibraryPage: Sendable {
     }
 
     init(
-        requires: Set<LibraryKind>, dependsOn: Set<LibraryChange>, firstLimit: Int? = nil, playlistID: String? = nil,
+        requires: Set<LibraryKind>, dependsOn: Set<LibraryChange>, firstLimit: Int? = nil, item: Item? = nil,
         read: @escaping @Sendable (LibraryStore, Int?) throws -> PageContent?
     ) {
         self.requires = requires
         self.dependsOn = dependsOn
         self.firstLimit = firstLimit
-        self.playlistID = playlistID
+        self.item = item
         self.read = read
     }
 

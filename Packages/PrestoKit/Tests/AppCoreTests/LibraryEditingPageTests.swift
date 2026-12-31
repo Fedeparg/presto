@@ -3,7 +3,7 @@ import LibrarySync
 import LibraryTestSupport
 import MusicAPI
 import Observation
-import PrestoUI
+@testable import PrestoUI
 import Store
 import Testing
 @testable import AppCore
@@ -348,6 +348,64 @@ struct LibraryEditingPageTests {
         let row = try #require(app.rows(.librarySongs).first { $0.title == "Del catálogo" })
         #expect(PlayableMapper.track(row)?.id == "500")
         await app.editor.idle()
+    }
+
+    // MARK: Quitar lo que enseña la página
+
+    private func openAlbum(in app: App) async throws -> PageModel {
+        // La tienda y la cuenta se averiguan antes: saberlas por primera vez descarta todas las páginas.
+        _ = try await app.access.ready()
+        try await app.service.checkAccount()
+        let page = PageModel(route: .album(id: "l.a0", library: true), source: app.pages)
+        page.activate(paint: nil)
+        #expect(page.state.content?.title == "Álbum 0")
+        return page
+    }
+
+    @Test func alQuitarUnÁlbumSuPáginaPasaALaDelCatálogo() async throws {
+        let app = try await App { url in
+            guard url.path.hasPrefix("/v1/catalog/es/albums/") else { return .init(status: url.path.hasPrefix("/v1/me/library") ? 404 : 204, body: Data()) }
+            return .json(Sample.page([Sample.album(url.lastPathComponent, name: "El del catálogo", library: false, relationships: ["tracks": ["data": [Sample.song("1", library: false)]]])]))
+        }
+        let catalogID = try #require(try app.store.library.album(id: "l.a0")?.catalogID)
+        let page = try await openAlbum(in: app)
+        app.pages.editLibrary(.removeFromLibrary, on: libraryAlbum)
+        #expect(await eventually { await page.state.content?.title == "El del catálogo" })
+        #expect(page.state.errorMessage == nil && page.state.content?.rowList.map(\.id) == ["1"])
+        await app.editor.idle()
+        #expect(app.stub.count(path: "/v1/me/library/albums/l.a0") == 1, "solo el borrado: no se pregunta a Apple por lo que se acaba de borrar")
+        // Desde ahí se puede volver a añadir, y es el del catálogo.
+        #expect(app.pages.libraryMenu(for: libraryAlbum)?.membership == .canAdd)
+        #expect(app.pages.links(of: libraryAlbum).address?.lastPathComponent == catalogID)
+        app.pages.editLibrary(.addToLibrary, on: libraryAlbum)
+        #expect(try app.store.library.tracks(ofAlbum: MusicID.local + catalogID).count == 1)
+        await app.editor.idle()
+        page.deactivate()
+    }
+
+    /// Sin red, o si ya no está en el catálogo, no queda lo de antes con un aviso de que no se ha podido actualizar.
+    @Test func siTampocoLlegaElDelCatálogoSeDiceQueYaNoEstá() async throws {
+        let app = try await App { url in url.path.hasPrefix("/v1/catalog/") ? .init(status: 404) : .init(status: 204, body: Data()) }
+        let page = try await openAlbum(in: app)
+        app.pages.editLibrary(.removeFromLibrary, on: libraryAlbum)
+        let gone = PageContent.placeholder(title: "Álbum 0", message: Strings.text("page.removed"), symbol: "minus.circle")
+        #expect(await eventually { await page.state.content == gone })
+        #expect(page.state.errorMessage == nil)
+        #expect(app.pages.cachedState(for: page.route)?.content == gone)
+        await app.editor.idle()
+        page.deactivate()
+    }
+
+    /// Apple no lo acepta y el cambio se deshace: la página vuelve a ser la de siempre.
+    @Test func siElCambioSeDeshaceVuelveElDeLaBiblioteca() async throws {
+        let app = try await App { url in .init(status: url.path.hasPrefix("/v1/catalog/") ? 404 : 403) }
+        let page = try await openAlbum(in: app)
+        app.pages.editLibrary(.removeFromLibrary, on: libraryAlbum)
+        #expect(app.pages.libraryMenu(for: libraryAlbum)?.membership != .canRemove)
+        await app.editor.idle()
+        #expect(await eventually { @MainActor in page.state.content?.title == "Álbum 0" && page.state.content?.rowList.isEmpty == false })
+        #expect(app.pages.libraryMenu(for: libraryAlbum)?.membership == .canRemove)
+        page.deactivate()
     }
 
     // MARK: Menús

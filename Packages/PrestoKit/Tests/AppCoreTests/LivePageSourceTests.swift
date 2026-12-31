@@ -353,7 +353,7 @@ final class FakeAppleMusic: Sendable {
         try store.state.set(testContext, for: .apiContext)
         let source = makeSource(music, store: store)
         for route in [Route.station(id: "ra.1"), .shelf(id: "x", title: "Fila")] {
-            guard case .placeholder(let title, let message) = source.cachedState(for: route)?.content else {
+            guard case .placeholder(let title, let message, _) = source.cachedState(for: route)?.content else {
                 Issue.record("\(route.name) debería ser un aviso de sección pendiente")
                 continue
             }

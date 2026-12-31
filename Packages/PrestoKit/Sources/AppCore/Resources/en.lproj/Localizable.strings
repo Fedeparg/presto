@@ -64,3 +64,6 @@
 
 /* Changes whose result is unknown */
 "edit.unconfirmed" = "Apple Music didn’t confirm the change, so it may or may not have been made. Check your library before trying again.";
+
+/* What’s no longer in the library */
+"page.removed" = "This is no longer in your library.";

@@ -452,7 +452,7 @@ struct EditedPagesTests {
             let count = reads.withLock { $0 += 1; return $0 }
             return .grid(title: "Lectura \(count)", [])
         }
-        return LibraryRouteLoader(name: "prueba", page: page, library: service) { fatalError("no hay que pedir nada") }
+        return LibraryRouteLoader(name: "prueba", page: page, library: service) { _ in fatalError("no hay que pedir nada") }
     }
 
     private var count: Int { reads.withLock { $0 } }
@@ -476,6 +476,39 @@ struct EditedPagesTests {
         loader.libraryEdited([.songs])
         #expect(count == 2)
         #expect(await collect(states) { _ in true }.first?.content?.title == "Lectura 2")
+    }
+}
+
+/// Lo que enseña una página se quita de la biblioteca con ella abierta, aquí en otro dispositivo.
+@MainActor
+@Suite("Páginas de lo que ya no está")
+struct RemovedElsewhereTests {
+    @Test func seDiceYNoSePideAApple() async throws {
+        let server = StubServer { _, _ in .init(status: 404) }
+        let fixture = try await Fixture(api: server).synced()
+        let route = Route.playlist(id: "p.1", library: true)
+        let page = PageModel(route: route, source: fixture.pages)
+        page.activate(paint: nil)
+        #expect(page.state.content?.title == "Corta")
+        fixture.music.change { $0.playlists.removeAll { $0.id == "p.1" } }
+        try await fixture.sync()
+        #expect(await eventually { await page.state.content == .placeholder(title: "Corta", message: Strings.text("page.removed"), symbol: "minus.circle") })
+        #expect(page.state.errorMessage == nil && !server.received.contains { $0.path.contains("/playlists/") })
+        // ⌘R no se queda esperando, y si vuelve a aparecer, se ve.
+        page.reload()
+        #expect(await eventually { await !page.isReloading })
+        page.deactivate()
+    }
+
+    /// No es lo mismo que cambiar de cuenta: entonces no se sabe si está, y lo dice Apple.
+    @Test func conLaBibliotecaVacíaNoSeDaPorQuitado() async throws {
+        let server = StubServer { _, _ in .init(status: 404) }
+        let fixture = try await Fixture(api: server).synced()
+        let states = fixture.pages.states(for: .album(id: "l.a0", library: true))
+        try await fixture.store.library.removeAll()
+        fixture.service.onChange?([.albums, .songs, .playlists, .artists])
+        #expect(await collect(states) { $0.content == nil }.last?.errorMessage != nil)
+        #expect(server.count(path: "/v1/me/library/albums/l.a0") == 1)
     }
 }
 

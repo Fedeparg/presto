@@ -290,8 +290,8 @@ public enum PageContent: Hashable, Sendable {
     case detail(DetailHeader, tracks: [TrackRow], more: [Shelf])
     /// Artista: cabecera, grande si tiene foto, y filas.
     case artist(ArtistHeader, [Shelf])
-    /// Sección que aún no existe.
-    case placeholder(title: String, message: String)
+    /// Sin nada que enseñar, y por qué: una sección que aún no existe, algo que ya no está.
+    case placeholder(title: String, message: String, symbol: String = "hammer")
 }
 
 /// Estado de una página. `content` puede venir de la caché mientras `isRefreshing` es `true`.

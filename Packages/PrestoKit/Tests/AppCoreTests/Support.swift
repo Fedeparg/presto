@@ -326,12 +326,4 @@ extension PageContent {
     var cards: [MediaCard] {
         if case .grid(_, let cards) = self { cards } else { [] }
     }
-
-    var title: String {
-        switch self {
-        case .shelves(let title, _), .grid(let title, _), .tracks(let title, _), .placeholder(let title, _): title
-        case .detail(let header, _, _): header.title
-        case .artist(let header, _): header.name
-        }
-    }
 }
