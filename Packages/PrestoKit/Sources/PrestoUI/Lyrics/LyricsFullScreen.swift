@@ -35,7 +35,13 @@ struct LyricsFullScreen: View {
                 .padding(.trailing, 24)
             }
         }
-        .overlay(alignment: .bottomTrailing) { PanelSwitch(root: root).padding(12) }
+        .overlay(alignment: .bottomTrailing) {
+            HStack(spacing: 8) {
+                if root.fullScreenPanel == .lyrics { LyricsExtrasButton(player: player, isFullScreen: true) }
+                PanelSwitch(root: root)
+            }
+            .padding(12)
+        }
         // Arriba, en la propia barra de título: lo que hay debajo de ella no recibe los clics.
         .background {
             TitlebarControls {

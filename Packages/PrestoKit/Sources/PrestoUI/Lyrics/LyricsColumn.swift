@@ -115,6 +115,10 @@ private struct LyricsScroller: View {
     let root: RootModel
     let style: LyricsStyle
     @State private var follower: LyricsFollower
+    /// Lo que trae la letra además del original. No cambia mientras dure.
+    private let available: LyricsExtras
+    @AppStorage(LyricsExtras.translationKey) private var showsTranslation = false
+    @AppStorage(LyricsExtras.pronunciationKey) private var showsPronunciation = false
     @PlayerClearance private var playerClearance
 
     nonisolated fileprivate static let top: CGFloat = 24
@@ -123,12 +127,14 @@ private struct LyricsScroller: View {
         self.player = player
         self.root = root
         self.style = style
+        available = LyricsExtras(lyrics)
         _follower = State(initialValue: LyricsFollower(lyrics: lyrics, clock: player.nowPlaying?.clock))
     }
 
     var body: some View {
         let _ = BodyCount.add("LyricsScroller")
         let isSynced = follower.lyrics.timing != .unsynced
+        let extras = available.shown(translation: showsTranslation, pronunciation: showsPronunciation)
         GeometryReader { proxy in
             ScrollViewReader { scroller in
                 ScrollView {
@@ -137,7 +143,7 @@ private struct LyricsScroller: View {
                     // Son unas decenas de textos.
                     LyricsStack(spacing: style.spacing, follower: follower) {
                         ForEach(follower.lyrics.lines) { line in
-                            LyricRow(line: line, follower: follower, style: style, canSeek: isSynced && player.actions.seek != nil) {
+                            LyricRow(line: line, extras: extras, follower: follower, style: style, canSeek: isSynced && player.actions.seek != nil) {
                                 seek(to: line.index)
                             }
                         }
@@ -295,6 +301,7 @@ enum LyricsKeys {
 /// Una línea, con la pausa instrumental que la preceda y la separación de estrofa.
 private struct LyricRow: View {
     let line: Lyrics.Line
+    let extras: LyricsExtras
     let follower: LyricsFollower
     let style: LyricsStyle
     let canSeek: Bool
@@ -316,8 +323,8 @@ private struct LyricRow: View {
             }
             Group {
                 let texts = VStack(alignment: alignment, spacing: 4) {
-                    if !line.main.text.isEmpty { text(line.main, isActive: isActive, isBackground: false) }
-                    if let background = line.background { text(background, isActive: isActive, isBackground: true) }
+                    if !line.main.text.isEmpty { voice(line.main, isActive: isActive, isBackground: false) }
+                    if let background = line.background { voice(background, isActive: isActive, isBackground: true) }
                 }
                 .multilineTextAlignment(isTrailing ? .trailing : .leading)
                 .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .leading)
@@ -331,7 +338,7 @@ private struct LyricRow: View {
                 }
             }
             // La línea entera y siempre igual, se esté rellenando o no.
-            .accessibilityLabel(line.spokenText)
+            .accessibilityLabel(extras.spokenText(line))
             .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
         }
         // Las estrofas se separan algo más que las líneas. Lo que se funde al cambiar de línea es
@@ -345,10 +352,23 @@ private struct LyricRow: View {
         line.index > 0 && follower.lyrics.lines[line.index - 1].section != line.section
     }
 
-    private func text(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool) -> some View {
+    /// Una voz y, debajo, cómo se pronuncia y qué quiere decir.
+    @ViewBuilder private func voice(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool) -> some View {
         let size = isBackground ? style.fontSize * 0.68 : style.fontSize
+        let extraSize = max(11, (size * LyricsTuning.extraSize).rounded())
+        text(part, isActive: isActive, isBackground: isBackground, size: size)
+        if let pronunciation = extras.part(extras.pronunciation, line: line, isBackground: isBackground) {
+            // Trae sus propios tiempos y se rellena a la vez. Palabra a palabra no: se cuentan las del original.
+            text(pronunciation, isActive: isActive, isBackground: isBackground, size: extraSize, weight: .semibold, isSweptOnly: true)
+        }
+        if let translation = extras.part(extras.translation, line: line, isBackground: isBackground) {
+            text(translation, isActive: isActive, isBackground: isBackground, size: extraSize, weight: .semibold)
+        }
+    }
+
+    private func text(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool, size: CGFloat, weight: Font.Weight = .bold, isSweptOnly: Bool = false) -> some View {
         // Sin sílabas (letra por líneas, o una línea suelta que no las trae) se enciende entera.
-        let isSung = isActive && !part.syllables.isEmpty
+        let isSung = isActive && !part.syllables.isEmpty && (!isSweptOnly || effects.isAnimated)
         return Text(verbatim: part.text)
             // Lo que se rellena no se funde al encenderse: ya sale atenuado y se va encendiendo.
             .animation(part.syllables.isEmpty ? Motion.replace : nil) {
@@ -363,7 +383,7 @@ private struct LyricRow: View {
                         .transition(.asymmetric(insertion: .identity, removal: Motion.fade))
                 }
             }
-            .font(.system(size: size, weight: .bold))
+            .font(.system(size: size, weight: weight))
             .fixedSize(horizontal: false, vertical: true)
     }
 }

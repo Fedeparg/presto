@@ -206,6 +206,7 @@ public struct PrestoCommands: Commands {
             Button((root?.isLyricsFullScreen == true ? L10n.closeFullScreen : .fullScreenLyrics).text) { root?.toggleLyricsFullScreen() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(root?.canToggleLyricsFullScreen != true)
+            LyricsExtrasCommands(player: player)
             Divider()
             TextSizeMenu()
             Divider()

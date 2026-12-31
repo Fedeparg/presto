@@ -201,6 +201,7 @@ private struct MiniPlayerPanelView: View {
             case .lyrics:
                 if model.player.summary.hasContent {
                     LyricsContent(player: model.player, root: model.host, style: .mini)
+                        .overlay(alignment: .topTrailing) { LyricsExtrasButton(player: model.player).padding(10) }
                 } else {
                     Text(verbatim: L10n.lyricsUnavailable.text).prestoFont(.body).foregroundStyle(.secondary)
                 }

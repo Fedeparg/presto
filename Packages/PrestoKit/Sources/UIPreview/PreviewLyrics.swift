@@ -6,11 +6,11 @@ import PrestoUI
 ///
 /// Cuál le toca a cada canción sale de su número (`track-N`): por sílabas, por línea, estática o
 /// sin letra. `PRESTO_LYRICS` (`word`, `line`, `static`, `none`, `fail`, `cases`) la fija para todas;
-/// `cases` reúne los casos difíciles del relleno por sílabas.
+/// `cases` reúne los casos difíciles del relleno por sílabas, y `foreign` trae traducción y pronunciación.
 /// La primera vez tarda un poco, como la red; después sale en el acto, como la caché.
 @MainActor
 final class PreviewLyrics {
-    enum Kind: String, CaseIterable { case word, line, `static`, none, fail, cases }
+    enum Kind: String, CaseIterable { case word, line, `static`, none, fail, cases, foreign }
 
     private let model: PlayerBarModel
     private var cache: [String: LyricsState] = [:]
@@ -62,8 +62,8 @@ final class PreviewLyrics {
         switch kind {
         case .none: return .unavailable
         case .fail: return .failed
-        case .word, .line, .static, .cases:
-            let text = kind == .cases ? casesTTML : ttml(kind, duration: Int(duration * 1000))
+        case .word, .line, .static, .cases, .foreign:
+            let text = kind == .cases ? casesTTML : kind == .foreign ? foreignTTML(duration: Int(duration * 1000)) : ttml(kind, duration: Int(duration * 1000))
             return (try? LyricsParser.parse(ttml: Data(text.utf8))).map(LyricsState.ready) ?? .failed
         }
     }
@@ -117,6 +117,31 @@ final class PreviewLyrics {
         <tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" \
         xmlns:ttm="http://www.w3.org/ns/ttml#metadata" itunes:timing="Word" xml:lang="es">\
         <head><metadata><ttm:agent type="person" xml:id="v1"/><ttm:agent type="person" xml:id="v2"/></metadata></head>\
+        <body><div>\(lines)</div></body></tt>
+        """
+    }
+
+    /// Números en japonés, con su traducción y su pronunciación en la misma forma en que las manda Apple:
+    /// `<translations>` y `<transliterations>` en la cabecera, enlazadas por `itunes:key`.
+    static func foreignTTML(duration: Int) -> String {
+        let words = [("いち", "ichi", "uno"), ("に", "ni", "dos"), ("さん", "san", "tres"), ("よん", "yon", "cuatro"), ("ご", "go", "cinco"), ("ろく", "roku", "seis"), ("なな", "nana", "siete")]
+        func time(_ ms: Int) -> String { "\(ms / 60_000):\(String(format: "%02d.%03d", ms / 1000 % 60, ms % 1000))" }
+        var lines = "", translations = "", pronunciations = ""
+        for (number, start) in stride(from: 2000, to: max(duration - 4000, 5000), by: 3000).enumerated() {
+            let picked = (0..<5 + number % 3).map { words[(number * 3 + $0) % words.count] }, step = 2800 / picked.count, key = "L\(number + 1)"
+            func spans(_ text: (Int) -> String, separator: String) -> String {
+                picked.indices.map { "<span begin=\"\(time(start + $0 * step))\" end=\"\(time(start + ($0 + 1) * step))\">\(text($0))</span>" }.joined(separator: separator)
+            }
+            lines += "<p begin=\"\(time(start))\" end=\"\(time(start + 2800))\" itunes:key=\"\(key)\" ttm:agent=\"\(number % 8 >= 6 ? "v2" : "v1")\">\(spans({ picked[$0].0 }, separator: ""))</p>"
+            translations += "<text for=\"\(key)\">\(picked.map(\.2).joined(separator: ", "))</text>"
+            pronunciations += "<text for=\"\(key)\">\(spans({ picked[$0].1 }, separator: " "))</text>"
+        }
+        return """
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" \
+        xmlns:ttm="http://www.w3.org/ns/ttml#metadata" itunes:timing="Word" xml:lang="ja">\
+        <head><metadata><ttm:agent type="person" xml:id="v1"/><ttm:agent type="person" xml:id="v2"/>\
+        <iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal"><translations><translation type="subtitle" xml:lang="es">\(translations)</translation></translations>\
+        <transliterations><transliteration xml:lang="ja-Latn">\(pronunciations)</transliteration></transliterations></iTunesMetadata></metadata></head>\
         <body><div>\(lines)</div></body></tt>
         """
     }

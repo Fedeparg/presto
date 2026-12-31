@@ -37,6 +37,11 @@ enum LyricsTuning {
     /// Cuánto tarda en pasar de una a otra, en partes del tamaño de la letra.
     static let glowTrail: CGFloat = 3
 
+    // MARK: Traducción y pronunciación
+
+    /// Su tamaño, en partes del de la línea que acompañan.
+    static let extraSize: CGFloat = 0.62
+
     // MARK: Desplazar a mano
 
     /// Lo que hay que estar quieto para que la letra vuelva sola, en el siguiente cambio de línea.

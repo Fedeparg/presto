@@ -4,7 +4,7 @@ import Testing
 @testable import PrestoUI
 
 @MainActor
-private final class NoSource: PageSource {
+final class NoSource: PageSource {
     func cachedState(for route: Route) -> PageState? { nil }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
     func prefetch(_ route: Route) {}
