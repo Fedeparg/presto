@@ -313,7 +313,7 @@ public final class LivePageSource: PageSource {
                 if message != nil || (state.content != nil && !state.isRefreshing) { break }
             }
             guard !Task.isCancelled, !fallback() else { return }
-            player.cancelLoading()
+            player.cardFailed()
             self.notices.send(message ?? Strings.text("error.playback"))
         }
     }

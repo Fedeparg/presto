@@ -723,6 +723,71 @@ extension PlayerCoordinatorTests {
         #expect(backend.currentTitle?.title == "X" && backend.isPlaying)
     }
 
+    private var radio: MediaCard { MediaCard(id: "s", title: "Radio", route: .station(id: "ra.1")) }
+    /// La tarjeta se pulsa ahora y sus canciones llegan a los 2 segundos.
+    private func playSlowCard(_ ids: String) {
+        coordinator.showLoading(card)
+        coordinator.cardTask = Task {
+            try? await clock.sleep(for: .seconds(2))
+            if !Task.isCancelled { coordinator.playAll(in: album(ids), shuffled: false, from: card, routeName: "album") }
+        }
+    }
+
+    @Test("Con una emisora, lo que se añade mientras carga una tarjeta también va detrás de sus canciones")
+    func enqueueWhileACardLoadsOverAStation() async {
+        coordinator.playStation(radio)
+        await settle()
+        playSlowCard("ABC")
+        await clock.advance(milliseconds: 200)
+        coordinator.enqueue(rows("X")[0], in: nil, next: false)
+        #expect(bar.nowPlaying?.title == "Tarjeta" && coordinator.cardTask != nil)
+        await settle(3000)
+        #expect(queueText == "|A|BCX" && backend.currentTitle?.title == "A" && backend.isPlaying)
+
+        // Y si la tarjeta se descarta pausando, queda lista en el sitio de la emisora, sin sonar.
+        coordinator.playStation(radio)
+        await settle()
+        playSlowCard("ABC")
+        coordinator.enqueue(rows("X")[0], in: nil, next: false)
+        bar.actions.togglePlayPause?()
+        await settle(3000)
+        #expect(bar.nowPlaying?.title == "X" && bar.nowPlaying?.isPlaying == false && !backend.isPlaying)
+    }
+
+    enum Meanwhile: CaseIterable { case nothing, pauses, pausesAndResumes, choosesAnotherStation }
+
+    /// Detrás de una emisora se vería como lo siguiente, pero no sonaría nunca.
+    @Test("Lo que llega tarde con una emisora ocupa su sitio, en pausa si está en pausa; y no quita la que se elige después", arguments: Meanwhile.allCases)
+    func lateAdditionOverAStation(meanwhile: Meanwhile) async {
+        coordinator.playStation(radio)
+        await settle()
+        coordinator.enqueueAll(next: true) {
+            try? await clock.sleep(for: .seconds(2))
+            return album("XY")
+        }
+        await clock.advance(milliseconds: 200)
+        switch meanwhile {
+        case .nothing: break
+        case .pauses: bar.actions.togglePlayPause?()
+        case .pausesAndResumes:
+            bar.actions.togglePlayPause?()
+            await settle(100)
+            bar.actions.togglePlayPause?()
+        case .choosesAnotherStation: coordinator.playStation(MediaCard(id: "t", title: "Otra", route: .station(id: "ra.2")))
+        }
+        await settle(3000)
+        guard meanwhile != .choosesAnotherStation else {
+            #expect(queueText == "|Otra|" && backend.isPlaying)
+            return
+        }
+        #expect(queueText.hasSuffix("|X|Y") && bar.queue.sourceTitle == "Álbum de prueba")
+        #expect(bar.nowPlaying?.isLive == false && bar.nowPlaying?.isPlaying == (meanwhile != .pauses))
+        #expect(backend.isPlaying == (meanwhile != .pauses))
+        if meanwhile == .pauses { bar.actions.togglePlayPause?() }
+        await settle()
+        #expect(backend.currentTitle?.title == "X" && backend.isPlaying)
+    }
+
     @Test("Con la lista acabada, mover y vaciar hacen lo que se ve, y «siguiente» va a la segunda")
     func finishedList() async throws {
         play("D", in: "ABCD")

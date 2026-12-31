@@ -161,13 +161,15 @@ struct LivePagePlaybackTests {
         #expect(bar.nowPlaying?.trackIDs.first == "i.1")
     }
 
-    @Test("Con la cola vacía, añadir una canción la pone, y la tarjeta ya no la quita")
-    func enqueueingOnAnEmptyQueueBeatsPendingCard() async {
-        source.play(MediaCard(id: "c", title: "Lenta", route: album))
-        source.playNext(TrackRow(id: "77", title: "Suelta", artist: "Ana"), in: .home)
-        await loadAlbum()
-        for _ in 0..<50 { await Task.yield() }
-        #expect(bar.nowPlaying?.trackIDs.first == "77")
+    @Test("Con la cola vacía, añadir una canción no quita la tarjeta que se está cargando: va detrás; y si no trae nada, suena ella", arguments: [true, false])
+    func enqueueingOnAnEmptyQueueWaitsForThePendingCard(exists: Bool) async {
+        source.play(MediaCard(id: "c", title: "Lenta", route: exists ? album : .album(id: "l.404", library: true)))
+        source.playLast(TrackRow(id: "77", title: "Suelta", artist: "Ana"), in: .home)
+        #expect(bar.nowPlaying?.title == "Lenta" && order.isEmpty)
+        await wait("está todo") { !order.isEmpty }
+        #expect(order == (exists ? ["i.1", "i.2", "77"] : ["77"]))
+        await wait("suena") { backend.isPlaying }
+        #expect(bar.nowPlaying?.trackIDs.first == order.first)
     }
 
     /// Ordenar la cola no cambia lo que suena: la tarjeta sigue su curso, y la barra la sigue enseñando.

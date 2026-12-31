@@ -53,6 +53,8 @@ public final class PlayerCoordinator {
     /// Cuántas veces se ha elegido otra cosa que oír o ver, o se ha pausado. Lo que llega tarde solo se pone a
     /// sonar si no ha cambiado.
     private var choices = 0
+    /// Cuántas iban al poner la última emisora.
+    private var stationChoice = 0
     /// Un fallo del que hay que avisar.
     var onError: (@MainActor (PlayerError) -> Void)?
     /// Qué probar si lo último que se ha puesto no llega a sonar. Devuelve `false` si no queda nada.
@@ -160,10 +162,8 @@ public final class PlayerCoordinator {
 
     /// Hay una cola a la que añadir. Una emisora no la tiene: no se acaba ni se le puede dar «siguiente», así
     /// que lo que se pusiera detrás no sonaría nunca.
-    private var hasQueue: Bool {
-        guard let engine else { return false }
-        return !engine.queue.isEmpty && engine.currentTrack?.kind != .station
-    }
+    private var hasQueue: Bool { engine?.queue.isEmpty == false && !isStation }
+    private var isStation: Bool { engine?.currentTrack?.kind == .station }
 
     /// Pone una canción justo después de la que suena (`next`) o al final de la cola.
     /// Si no hay nada en la cola, o suena una emisora, la reproduce.
@@ -225,21 +225,24 @@ public final class PlayerCoordinator {
         flushAdditions()
     }
 
-    /// Mete en la cola, por orden, lo que ya ha llegado.
+    /// Mete en la cola, por orden, lo que ya ha llegado. Con una tarjeta cargando se espera: sus canciones van a
+    /// sustituir a lo que haya, y ponerlo a sonar la cancelaría.
     private func flushAdditions() {
-        while let addition = additions.first, let songs = addition.songs {
-            let isLatest = addition.choices == choices
-            // Las canciones de la tarjeta que se está cargando van a sustituir a las que hay: se perdería.
-            if isShowingCard, hasQueue || !isLatest { return }
+        while !isShowingCard, let addition = additions.first, let songs = addition.songs {
             additions.removeFirst()
-            if !hasQueue, isLatest {
+            // La emisora se ha elegido después, y al ponerla se cambia toda la cola: también se habría ido esto.
+            if isStation, addition.choices < stationChoice { continue }
+            let isSounding = engine?.status == .playing || engine?.status == .loading
+            if !hasQueue, addition.choices == choices || isStation && isSounding {
                 start(title: songs.title, rows: songs.rows) { $0.play(songs.tracks) }
                 continue
             }
-            // La cola sigue vacía, pero entretanto se ha abierto un vídeo o se ha pausado: queda lista, sin sonar.
-            if engine?.queue.isEmpty != false { (sourceTitle, sourceMark, explicit) = (songs.title, nil, []) }
+            // Entretanto se ha abierto un vídeo o se ha pausado: queda lista, sin sonar.
+            let isFirst = !hasQueue
+            if isFirst { (sourceTitle, sourceMark, explicit) = (songs.title, nil, []) }
             explicit.formUnion(songs.rows.lazy.filter(\.isExplicit).map(\.id))
-            run { engine in
+            run(changesQueue: isFirst) { engine in
+                if isStation { engine.stop() }
                 if addition.next { engine.playNext(songs.tracks) } else { engine.append(songs.tracks) }
             }
         }
@@ -259,12 +262,16 @@ public final class PlayerCoordinator {
         bar.nowPlaying = NowPlaying(id: "card:\(card.id)", title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true)
     }
 
-    /// La tarjeta ya no va a sonar, porque no ha traído nada o porque se ha pedido otra cosa: la barra vuelve a
-    /// lo que hubiera.
+    /// La tarjeta ya no va a sonar, porque se ha pedido otra cosa: la barra vuelve a lo que hubiera.
     func cancelLoading() {
+        choices += 1
+        cardFailed()
+    }
+
+    /// La tarjeta no ha traído nada. Nadie ha elegido otra cosa: si no había cola, suena lo que se añadió mientras.
+    func cardFailed() {
         cardTask?.cancel()
         cardTask = nil
-        choices += 1
         guard isShowingCard else { return }
         isShowingCard = false
         fallback = nil
@@ -296,6 +303,7 @@ public final class PlayerCoordinator {
         sourceMark = card?.markID
         explicit = Set(rows.lazy.filter(\.isExplicit).map(\.id))
         run(changesQueue: true, order)
+        if isStation { stationChoice = choices }
         // Lo que esperaba a la tarjeta va detrás de sus canciones.
         flushAdditions()
     }
