@@ -1,3 +1,4 @@
+import AppKit
 import Engine
 import Foundation
 import Metrics
@@ -22,6 +23,8 @@ public final class AppEnvironment {
     public let settings: SettingsModel
     /// Permiso, cuenta y primera sincronización: lo que se enseña mientras no se puede entrar.
     public let firstRun: FirstRunModel
+    /// Dónde se buscan los conciertos de Inicio.
+    let concerts: ConcertLocation
     let access: APIAccess
     /// No sincroniza hasta que se llama a `start()`: lo hace el arranque, con la primera página ya pintada.
     let library: LibraryService
@@ -48,12 +51,14 @@ public final class AppEnvironment {
     /// - Parameter configureArtwork: solo para las pruebas, que comparten la canalización de carátulas.
     /// - Parameters `session` y `forgetArtwork`: la sesión de Ajustes y el borrado de las imágenes guardadas. Las
     ///   pruebas dan los suyos, que no tocan las preferencias ni las carátulas de verdad.
+    /// - Parameter concerts: dónde buscar conciertos. Las pruebas dan uno sin las preferencias ni la ubicación de verdad.
     /// - Parameter makeEngine: crea el motor con la primera reproducción. Las pruebas dan uno que no suena.
     init(
         folder: URL? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         crossfade: CrossfadeSetting = .live(),
         session: AccountSession = AccountSession(),
+        concerts: ConcertLocation = .live(),
         forgetArtwork: @escaping @MainActor () async -> Void = { await ArtworkPipeline.removeAll() },
         configureArtwork: (ArtworkPipeline.Configuration) -> Void = { ArtworkPipeline.configure($0) },
         makeEngine: @escaping @MainActor (WebDeveloperTokenProvider) -> PlayerEngine = { tokens in
@@ -88,7 +93,14 @@ public final class AppEnvironment {
         let editing = LibraryEditor.editing(environment)
         pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), editing: editing)
         session.connect(tokens: userTokens, library: library)
-        settings = SettingsModel(source: pages, crossfade: crossfade, libraryEditing: editing, session: session)
+        settings = SettingsModel(source: pages, crossfade: crossfade, libraryEditing: editing, concerts: concerts, session: session)
+        self.concerts = concerts
+        if let fixed = ConcertLocation.fixedSearch(environment) {
+            pages.searchConcerts(fixed)
+        } else {
+            pages.searchConcerts(concerts.search)
+            concerts.onChange = { [pages] in pages.searchConcerts($0) }
+        }
         firstRun = .live(session: session, developerTokens: developerTokens, userTokens: userTokens, access: access, library: library)
         let libraryStore = library.store
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {
@@ -105,6 +117,14 @@ public final class AppEnvironment {
         Task.detached(priority: .background) {
             try? await Task.sleep(for: .seconds(1))
             _ = Strings.releaseDate("2000-01-01")
+        }
+    }
+
+    /// Con la primera página ya pintada. Desde entonces, al volver a Presto se mira si toca leer otra vez la ubicación.
+    func startConcerts() {
+        concerts.refresh()
+        Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) { self?.concerts.refresh() }
         }
     }
 
