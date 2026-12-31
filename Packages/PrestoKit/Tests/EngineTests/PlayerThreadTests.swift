@@ -51,6 +51,17 @@ struct PlayerThreadTests {
         }
     }
 
+    /// Un cierre escrito en código del actor principal es suyo, y Swift 6 comprueba el hilo al entrar: si el aviso llega por
+    /// otro, la app se cierra. Con `@Sendable` no es de nadie. El compilador no avisa, porque Combine no declara nada.
+    @Test("Las suscripciones a avisos del sistema aguantan que lleguen por otro hilo")
+    func noticesMayComeFromAnyThread() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources").standardizedFileURL
+        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let sinks = try files.flatMap { try String(contentsOf: $0, encoding: .utf8).split(separator: "\n") }.filter { $0.contains(".sink") }
+        #expect(sinks.count { $0.contains("objectWillChange") } == 2)
+        for sink in sinks { #expect(sink.contains(".sink { @Sendable") || sink.contains(".receive(on: DispatchQueue.main).sink"), "\(sink)") }
+    }
+
     /// `MusicKitBackend` no se puede crear en una prueba, porque arranca el servicio de audio: se mira que use lo probado.
     /// Lo que rodea a cada orden está en `PositionedPlayer`, que sí se prueba (`FakeService`).
     @Test("La posición del sistema solo se lee por PositionReader, y las órdenes solo se dan por PositionedPlayer")
