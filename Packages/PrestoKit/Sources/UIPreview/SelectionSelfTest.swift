@@ -69,13 +69,13 @@ enum SelectionSelfTest {
         let one = PagesSelfTest.contextMenu(at: CGPoint(x: 420, y: rowY(1))).map(PagesSelfTest.outline) ?? []
         print("    varias: " + several.joined(separator: " | "))
         print("    una: " + one.joined(separator: " | "))
-        check("el menú de varias tiene menos órdenes que el de una, y todas con símbolo (\(several.count) y \(one.count))", !several.isEmpty && several.count < one.count && !several.contains { $0.contains("(sin símbolo)") })
+        check("el menú de varias tiene menos órdenes que el de una, y símbolo solo en las de reproducir (\(several.count) y \(one.count))", !several.isEmpty && several.count < one.count && PagesSelfTest.hasMusicSymbols(several))
         check("abrir los menús no cambia lo elegido (\(rows))", rows == [2, 3, 5])
         let orders = source.library.commands.count
-        if let menu = PagesSelfTest.contextMenu(at: CGPoint(x: 420, y: rowY(3))), menu.items.count > 0 {
-            menu.performActionForItem(at: 0)
+        if let menu = PagesSelfTest.contextMenu(at: CGPoint(x: 420, y: rowY(3))), let play = menu.items.firstIndex(where: { ["Play", "Reproducir"].contains($0.title) }) {
+            menu.performActionForItem(at: play)
             await SelfTest.pause(300)
-            check("«\(menu.items[0].title)» del menú deja en la cola las elegidas y nada más", queue == [2, 3, 5].filter { tracks[$0].isPlayable }.map { tracks[$0].title })
+            check("«\(menu.items[play].title)» del menú deja en la cola las elegidas y nada más", queue == [2, 3, 5].filter { tracks[$0].isPlayable }.map { tracks[$0].title })
         } else { check("hay menú para varias", false) }
         check("y no toca la biblioteca", source.library.commands.count == orders)
 

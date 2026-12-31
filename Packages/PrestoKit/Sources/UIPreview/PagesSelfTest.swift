@@ -369,7 +369,7 @@ enum PagesSelfTest {
             if BodyCount.isEnabled { SelfTest.check("\(name): el menú no se prepara hasta que se abre", BodyCount.counts["LibraryMenuItems"] == nil) }
             let hidden = contextMenu(at: row).map(outline)
             print("    " + (hidden ?? ["sin menú"]).joined(separator: " | "))
-            SelfTest.check("\(name): el menú del clic derecho lleva símbolo en todo", hidden.map { $0.count > 5 && !$0.contains { $0.contains("(sin símbolo)") } } == true)
+            SelfTest.check("\(name): el menú del clic derecho lleva símbolo donde Música", hidden.map { $0.count > 5 && hasMusicSymbols($0) } == true)
             guard let button = shown.first else { continue }
             // Con los menús del sistema hace falta la app delante.
             if NSApp.isActive { await menus(name, rows: rows, button: button, source: source) }
@@ -409,6 +409,13 @@ enum PagesSelfTest {
         menu.items.flatMap { item in
             [item.isSeparatorItem ? "—" : "\(item.image == nil ? "(sin símbolo) " : "")\(item.title)\(item.isEnabled ? "" : " (no)")\(item.state == .on ? " ✓" : "")"] + (item.submenu.map { outline($0).map { "  " + $0 } } ?? [])
         }
+    }
+
+    /// Solo lo que suena y compartir: en el menú, sin contar los submenús, y sin separadores de más.
+    static func hasMusicSymbols(_ outline: [String]) -> Bool {
+        let lines = outline.filter { !$0.hasPrefix("  ") }, withSymbol = ["Play", "Shuffle", "Add to Queue", "Create Station", "Share", "Reproducir", "Aleatorio", "Añadir a la cola", "Crear emisora", "Compartir"]
+        guard lines.first != "—", lines.last != "—", !zip(lines, lines.dropFirst()).contains(where: { $0 == "—" && $1 == "—" }) else { return false }
+        return lines.allSatisfy { line in line == "—" || line.hasPrefix("(sin símbolo)") != withSymbol.contains { line.hasPrefix($0) } }
     }
 
     private static func opened(_ name: String, _ body: () -> Void) async -> [String]? {
@@ -451,7 +458,7 @@ enum PagesSelfTest {
         SelfTest.check("\(name): y no reproduce, ni elige la fila, ni da ninguna orden", source.played.count == played && source.library.commands.count == orders && after.map(\.isSelected) == selected)
         let byRight = await opened(name) { SelfTest.mouse(.rightMouseDown, row.x, row.y); SelfTest.mouse(.rightMouseUp, row.x, row.y) }
         print("    " + (byRight ?? ["no se abre"]).joined(separator: " | "))
-        SelfTest.check("\(name): todas las órdenes llevan símbolo", byRight?.contains { $0.contains("(sin símbolo)") } == false)
+        SelfTest.check("\(name): llevan símbolo las que lo llevan en Música", byRight.map(hasMusicSymbols) == true)
         SelfTest.check("\(name): es el mismo menú que con el clic derecho", byButton != nil && byButton == byRight)
         // Una que no se puede reproducir también lo tiene, con las órdenes de reproducir apagadas.
         if name == "álbum" {
@@ -462,7 +469,7 @@ enum PagesSelfTest {
             let place = center(other)
             let button = await opened(name) { SelfTest.click(x: place.x, y: place.y) }
             let right = await opened(name) { SelfTest.mouse(.rightMouseDown, last.x, last.y); SelfTest.mouse(.rightMouseUp, last.x, last.y) }
-            SelfTest.check("no disponible: el mismo menú, y nada de reproducir (\(button?.first ?? "-"))", button != nil && button == right && button?.first?.hasPrefix("Play") == false && button?.first?.hasPrefix("Reproducir") == false)
+            SelfTest.check("no disponible: el mismo menú, y nada de reproducir (\(button?.first ?? "-"))", button != nil && button == right && button?.contains { ["Play", "Reproducir"].contains($0) } == false)
         }
     }
 
