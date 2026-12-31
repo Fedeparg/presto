@@ -70,6 +70,34 @@ struct MusicLinksTests {
         #expect(source.links(of: .card(MediaCard(id: "pl.x", title: "", route: .playlist(id: "pl.x", library: false)))) == MusicLinks(address: URL(string: "https://music.apple.com/es/playlist/pl.x")))
     }
 
+    /// «Mostrar álbum en la biblioteca» y «Mostrar en Apple Music»: solo de lo que está en la biblioteca, y sin red.
+    @Test func lasDosPáginasDeLoQueEstáEnLaBiblioteca() async throws {
+        try await store.library.write { library in
+            _ = try library.save([LibraryAlbumRecord(id: "l.1", title: "Disco", artist: "Ana", catalogID: "71")])
+            _ = try library.save([
+                LibraryPlaylistRecord(id: "p.1", name: "De Apple", canEdit: false, catalogID: "pl.x"), LibraryPlaylistRecord(id: "p.2", name: "Mía", canEdit: true, catalogID: "pl.u-1"),
+            ])
+        }
+        func pages(_ target: LibraryTarget) -> [Route?] { let links = source.links(of: target); return [links.libraryAlbum, links.catalogPage] }
+        func card(_ route: Route) -> LibraryTarget { .card(MediaCard(id: "x", title: "", route: route)) }
+        let both: [Route?] = [.album(id: "l.1", library: true), .album(id: "71", library: false)], none: [Route?] = [nil, nil]
+        #expect(pages(card(.album(id: "l.1", library: true))) == both && pages(card(.album(id: "71", library: false))) == both)
+        #expect(pages(card(.album(id: "72", library: false))) == none, "no está")
+        // La canción, por cualquiera de sus dos identificadores.
+        #expect(pages(target("i.1")) == both && pages(target("11")) == both && pages(target("900")) == none)
+        for route in [Route.playlist(id: "p.1", library: true), .playlist(id: "pl.x", library: false)] { #expect(pages(card(route)) == [nil, .playlist(id: "pl.x", library: false)]) }
+        #expect(pages(card(.playlist(id: "p.2", library: true))) == none, "la suya es la única")
+        #expect(pages(card(.artist(id: "r.1", library: true))) == [nil, ana.route])
+        #expect(stub.received.isEmpty)
+    }
+
+    @Test func laDeUnaEmisora() {
+        for route in [Route.station(id: "ra.7"), nil] {
+            let station = LibraryTarget.card(MediaCard(id: "ra.7", title: "Emisora", route: route, playable: .station(id: "ra.7", isLive: true)))
+            #expect(source.links(of: station) == MusicLinks(address: URL(string: "https://music.apple.com/es/station/ra.7")))
+        }
+    }
+
     /// Para compartir su página. La dirección es la del catálogo, también si se llega desde la biblioteca.
     @Test func laDeUnArtista() {
         func address(_ route: Route) -> URL? { source.links(of: .card(MediaCard(id: route.name, title: "", route: route))).address }

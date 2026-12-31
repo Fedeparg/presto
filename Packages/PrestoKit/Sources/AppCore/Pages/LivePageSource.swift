@@ -312,24 +312,37 @@ public final class LivePageSource: PageSource {
             return links(of: track)
         case .card(let card):
             if case .track(let track) = card.playable, card.route == nil { return links(of: track) }
+            if let station = PlayableMapper.station(card) { return MusicLinks(address: address("station", station.id)) }
             switch card.route {
             case .artist(let id, let isLibrary):
                 let catalogID = isLibrary ? ((try? store.artist(id: id)) ?? nil)?.catalogID : id
-                return MusicLinks(address: address("artist", catalogID), station: catalogID.map { .artist($0) })
+                return MusicLinks(address: address("artist", catalogID), station: catalogID.map { .artist($0) }, catalogPage: isLibrary ? catalogID.map { .artist(id: $0, library: false) } : nil)
             case .album(let id, false):
-                return MusicLinks(artists: found[id]?.artists ?? [], address: address("album", id), canFindMore: found[id] == nil)
+                let saved = savedAlbum(LibraryItemKey(id: id, catalogID: id))
+                return MusicLinks(artists: found[id]?.artists ?? [], address: address("album", id), canFindMore: found[id] == nil, libraryAlbum: saved.library, catalogPage: saved.catalog)
             case .album(let id, true):
                 let album = try? store.album(id: id), catalogID = album?.catalogID
                 let signers = (try? Set(store.tracks(ofAlbum: id).compactMap(\.artistID)).sorted().compactMap { try store.artist(id: $0) }) ?? []
                 let artists = album.flatMap { try? LibraryMapper.artists(signing: $0.artist, among: signers, in: store) } ?? []
                 let known = artists.isEmpty ? catalogID.flatMap { found[$0]?.artists } ?? [] : artists
-                return MusicLinks(artists: known, address: address("album", catalogID), canFindMore: known.isEmpty && catalogID != nil)
+                let saved = savedAlbum(LibraryItemKey(id: id, catalogID: catalogID))
+                return MusicLinks(artists: known, address: address("album", catalogID), canFindMore: known.isEmpty && catalogID != nil, libraryAlbum: saved.library, catalogPage: saved.catalog)
             case .playlist(let id, let isLibrary):
-                return MusicLinks(address: address("playlist", isLibrary ? try? store.playlist(id: id)?.catalogID : id))
+                let member = try? store.membership(ofPlaylist: LibraryItemKey(id: id, catalogID: isLibrary ? nil : id)), saved = member.flatMap { try? store.playlist(id: $0.id) }
+                // La del catálogo es la misma página, pero de una playlist propia no hay más que la suya.
+                let catalogPage: Route? = saved?.canEdit == false ? saved?.catalogID.map { .playlist(id: $0, library: false) } : nil
+                return MusicLinks(address: address("playlist", isLibrary ? saved?.catalogID : id), catalogPage: catalogPage)
             default:
                 return MusicLinks()
             }
         }
+    }
+
+    /// Las dos páginas de un álbum que está en la biblioteca. Ninguna si no está: como en Música, sin él no se ofrece
+    /// verlo en un sitio ni en el otro.
+    private func savedAlbum(_ key: LibraryItemKey) -> (library: Route?, catalog: Route?) {
+        guard let member = try? library.store.membership(ofAlbum: key) else { return (nil, nil) }
+        return (.album(id: member.id, library: true), member.catalogID.map { .album(id: $0, library: false) })
     }
 
     private func links(of track: TrackRow) -> MusicLinks {
@@ -338,6 +351,9 @@ public final class LivePageSource: PageSource {
         guard let catalogID = MusicID.catalogNumber(track.id) ?? saved?.catalogID else {
             return MusicLinks(album: track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) }, artists: track.artists + signers(of: track, saved: saved))
         }
+        // La fila puede ser la del catálogo de una canción que está en la biblioteca con otro identificador.
+        let member = (try? store.membership(ofSong: LibraryItemKey(id: track.id, catalogID: catalogID))).flatMap { try? store.song(id: $0.id) }
+        let pages = member?.albumID.map { savedAlbum(LibraryItemKey(id: $0)) }
         let answer = found[catalogID]
         let album = track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) } ?? answer?.album
         var artists = track.artists
@@ -347,7 +363,8 @@ public final class LivePageSource: PageSource {
         let isVideo = track.isVideo || saved?.playParameters?.kind == "musicVideo" || (!track.artists.isEmpty && track.albumRoute == nil)
         return MusicLinks(
             album: album, artists: artists, address: address(isVideo ? "music-video" : "song", catalogID),
-            canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty), station: isVideo ? nil : .song(catalogID)
+            canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty), station: isVideo ? nil : .song(catalogID),
+            libraryAlbum: isVideo ? nil : pages?.library, catalogPage: isVideo ? nil : pages?.catalog
         )
     }
 
