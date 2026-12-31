@@ -88,7 +88,9 @@ En Release, con el Mac ocupado por otros trabajos.
 | Ordenar | 7,2 ms | 33,1 ms | 37,5 ms |
 | Buscar | 10,6 ms | 39,3 ms | 52,6 ms |
 
-Un fotograma de 60 Hz son 16,7 ms. Solo se rehacen las filas que se ven.
+Un fotograma de 60 Hz son 16,7 ms: la mediana cabe, el máximo no siempre. Solo se rehacen las filas que se ven. La primera vez
+que se ordena por artista se ve en unos 80 ms. En la pasada entera, con el Mac cargado, tardó 211 ms, y buscar, 125 ms de mediana;
+el hilo principal siguió por debajo de 13 ms de mediana.
 
 ### El cálculo, fuera del hilo principal
 
@@ -132,10 +134,18 @@ Autotest, cada parte a solas, en Release:
 | `menubar` | 21 | `lyrics` | 63 |
 | `search` | 30 | | |
 
-La pasada entera, con otros trabajos en marcha, dio ocho fallos. Uno era de verdad, un texto que la prueba esperaba, y está
-arreglado. Los otros siete dependen de lo cargado que esté el Mac: una medida de Buscar, dos del botón de un artista (el clic caía
-antes de que llegara la página; ahora la prueba la espera) y cuatro de la letra, que esta rama no toca. **La pasada entera no se ha
-repetido.** `lyrics` a solas falló en dos de tres pasadas, en comprobaciones distintas cada vez, y pasó entera en la otra.
+La pasada entera se ha hecho dos veces, las dos con otros trabajos en marcha:
+
+- **La última: 694 bien y un fallo**, «segundo plano: las barras frenan hasta su reposo sin saltos ni volver atrás». Mide
+  velocidades con el reloj, y esta rama no toca esas barras. La parte `player`, a solas, ha pasado tres veces de tres (111).
+- **La primera: ocho fallos**, y ninguno ha vuelto a salir en la última:
+  - Uno era de verdad: `firstrun` esperaba el texto antiguo de Canciones sin nada. Arreglado.
+  - Una medida de Buscar, que a solas pasa.
+  - Dos del botón de reproducir de un artista, que salían a ratos y solo en esta rama (tres pasadas de once; en la base, ninguna
+    de tres). Lo más probable es que el clic cayera antes de llegar la página. Ahora la prueba la espera, y desde entonces
+    `pages` ha pasado las seis veces que se ha repetido a solas y en la pasada entera.
+  - Cuatro de la letra, que esta rama no toca. A solas falla a ratos aquí (dos pasadas de seis) y en `556b929` (una de seis),
+    con una comprobación en común: «la letra pasa de línea sin saltar ni retroceder».
 
 Parte nueva del autotest: `PRESTO_SELFTEST_ONLY=lists`. Capturas de una lista ordenada, filtrada o elegida: `PRESTO_PAGE_SORT`,
 `PRESTO_PAGE_FIND`, `PRESTO_PAGE_SELECT` y `PRESTO_ACTIVE`, con `PRESTO_SNAPSHOT`. Nada de eso va en la app publicada.
