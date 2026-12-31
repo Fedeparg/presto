@@ -128,7 +128,7 @@
 "search.noResultsHint" = "Check the spelling or try other words.";
 "lyrics.unavailable" = "Lyrics Aren’t Available";
 "lyrics.failed" = "Couldn’t Load the Lyrics";
-"lyrics.writtenBy" = "Written By %@";
+"lyrics.writtenBy" = "Written By: %@";
 "lyrics.fullScreen" = "Full-Screen Lyrics";
 "lyrics.closeFullScreen" = "Close Full-Screen Lyrics";
 
@@ -252,15 +252,15 @@
 "info.positionOf" = "%1$@ of %2$@";
 "info.duration" = "Duration";
 "info.genre" = "Genre";
-"info.released" = "Released";
-"info.rating" = "Rating";
+"info.released" = "Release Date";
+"info.rating" = "Content Rating";
 "info.audio" = "Audio Quality";
 "info.audio.atmos" = "Dolby Atmos";
 "info.audio.spatial" = "Spatial Audio";
 "info.audio.lossless" = "Lossless";
 "info.audio.hiResLossless" = "Hi-Res Lossless";
 "info.added" = "Date Added";
-"info.modified" = "Last Modified";
+"info.modified" = "Date Modified";
 "info.release" = "Release";
 "info.label" = "Record Label";
 "info.copyright" = "Copyright";

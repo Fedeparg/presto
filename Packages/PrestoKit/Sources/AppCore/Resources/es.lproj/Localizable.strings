@@ -14,12 +14,12 @@
 
 "placeholder.later" = "Esta sección llega en una fase posterior.";
 
-"artist.topSongs" = "Canciones más populares";
+"artist.topSongs" = "Top canciones";
 "artist.upcomingRelease" = "Próximo lanzamiento";
 
 "shelf.ownStations" = "Tus emisoras";
 
-"search.topResults" = "Mejores resultados";
+"search.topResults" = "Resultados principales";
 "search.artists" = "Artistas";
 "search.albums" = "Álbumes";
 "search.songs" = "Canciones";

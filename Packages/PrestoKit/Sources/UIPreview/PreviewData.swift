@@ -124,7 +124,7 @@ enum PreviewData {
             return MediaCard(id: "catalog-\(row.id)", title: row.title, subtitle: row.artist, artwork: row.artwork, playable: .track(row))
         }
         return .shelves(title: term, [
-            Shelf(id: "topResults", title: "Mejores resultados", items: [artistCard(3), album(70), album(71)]),
+            Shelf(id: "topResults", title: "Resultados principales", items: [artistCard(3), album(70), album(71)]),
             Shelf(id: "songs", title: songsTitle, items: songs, seeAll: .shelf(id: "search-songs:\(term)", title: songsTitle)),
             shelf(71, title: PreviewText.albums),
             Shelf(id: "artists", title: PreviewText.artists, items: (10..<22).map(artistCard)),
@@ -158,8 +158,8 @@ enum PreviewData {
             .init(heading: "Último lanzamiento", card: album(90 + index), date: "24 sept 2026", detail: "16 canciones")
         }
         return ArtistHighlights(
-            release: release, title: "Canciones más populares", songs: songs, details: songs.enumerated().map { "\($1.album ?? "") · \(2026 - $0)" },
-            seeAll: songs.count < 24 ? nil : .shelf(id: "top-songs", title: "Canciones más populares")
+            release: release, title: "Top canciones", songs: songs, details: songs.enumerated().map { "\($1.album ?? "") · \(2026 - $0)" },
+            seeAll: songs.count < 24 ? nil : .shelf(id: "top-songs", title: "Top canciones")
         )
     }
 

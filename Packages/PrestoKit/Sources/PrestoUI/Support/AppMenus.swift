@@ -86,7 +86,7 @@ extension RootModel {
     }
 }
 
-/// «Canción que suena», al final del menú «Canción»: lo mismo que el «…» de la barra. Es la manera de
+/// «Canción actual», al final del menú «Canción»: lo mismo que el «…» de la barra. Es la manera de
 /// marcarla como favorita o añadirla a la biblioteca sin buscarla en una lista, y con el teclado.
 struct NowPlayingSongMenu: View {
     let root: RootModel?

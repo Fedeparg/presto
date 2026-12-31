@@ -22,7 +22,7 @@
 "controls.menu" = "Controles";
 
 "action.play" = "Reproducir";
-"action.pause" = "Pausar";
+"action.pause" = "Pausa";
 "action.shuffle" = "Aleatorio";
 "action.repeat" = "Repetir";
 "action.previous" = "Anterior";
@@ -32,10 +32,10 @@
 "action.queue" = "A continuación";
 "action.output" = "Salida de audio";
 "action.volume" = "Volumen";
-"action.volumeUp" = "Subir volumen";
-"action.volumeDown" = "Bajar volumen";
-"action.volumeMaximum" = "Volumen al máximo";
-"action.volumeMinimum" = "Volumen al mínimo";
+"action.volumeUp" = "Aumentar volumen";
+"action.volumeDown" = "Reducir volumen";
+"action.volumeMaximum" = "Ajustar volumen al máximo";
+"action.volumeMinimum" = "Ajustar volumen al mínimo";
 "action.playNext" = "Reproducir a continuación";
 "action.playLast" = "Añadir a la cola";
 "action.addToFavorites" = "Añadir a favoritos";
@@ -54,7 +54,7 @@
 "queue.history" = "Historial";
 "queue.from" = "De %@";
 "queue.empty" = "No hay nada a continuación";
-"queue.clear" = "Vaciar";
+"queue.clear" = "Borrar";
 "queue.remove" = "Quitar de la cola";
 "queue.moveUp" = "Mover arriba";
 "queue.moveDown" = "Mover abajo";
@@ -70,9 +70,9 @@
 "status.updating" = "Actualizando";
 "status.showingSaved" = "No se ha podido actualizar. Se muestra lo guardado.";
 "status.empty" = "Aquí todavía no hay nada.";
-"status.explicit" = "Explícito";
+"status.explicit" = "Contenido explícito";
 "status.playbackPosition" = "Posición de reproducción";
-"status.playing" = "Sonando";
+"status.playing" = "Reproduciendo";
 "status.paused" = "En pausa";
 "status.favorite" = "Favorito";
 "status.addedToFavorites" = "Añadido a favoritos";
@@ -126,9 +126,9 @@
 "search.failed" = "No se ha podido buscar en Apple Music";
 "search.noResults" = "No hay resultados para «%@»";
 "search.noResultsHint" = "Revisa la ortografía o prueba con otras palabras.";
-"lyrics.unavailable" = "Sin letra";
+"lyrics.unavailable" = "La letra no está disponible";
 "lyrics.failed" = "No se ha podido cargar la letra";
-"lyrics.writtenBy" = "Escrita por %@";
+"lyrics.writtenBy" = "Autoría: %@";
 "lyrics.fullScreen" = "Letra a pantalla completa";
 "lyrics.closeFullScreen" = "Cerrar la letra a pantalla completa";
 
@@ -216,7 +216,7 @@
 "menu.repeat.all" = "Todo";
 "menu.repeat.one" = "Una";
 "menu.goToCurrentSong" = "Ir a la canción actual";
-"menu.nowPlayingSong" = "Canción que suena";
+"menu.nowPlayingSong" = "Canción actual";
 "menu.new" = "Nueva";
 "menu.playlistFromSelection" = "Playlist a partir de la selección…";
 "dock.nowPlaying" = "Ahora suena";
@@ -252,18 +252,18 @@
 "info.positionOf" = "%1$@ de %2$@";
 "info.duration" = "Duración";
 "info.genre" = "Género";
-"info.released" = "Publicación";
-"info.rating" = "Clasificación";
+"info.released" = "Fecha de lanzamiento";
+"info.rating" = "Calificación del contenido";
 "info.audio" = "Calidad de audio";
 "info.audio.atmos" = "Dolby Atmos";
 "info.audio.spatial" = "Audio espacial";
 "info.audio.lossless" = "Sin pérdida";
-"info.audio.hiResLossless" = "Sin pérdida de alta resolución";
-"info.added" = "Fecha de adición";
-"info.modified" = "Última modificación";
+"info.audio.hiResLossless" = "Alta resolución sin pérdida";
+"info.added" = "Fecha de inclusión";
+"info.modified" = "Fecha de modificación";
 "info.release" = "Edición";
-"info.label" = "Sello";
-"info.copyright" = "Copyright";
+"info.label" = "Discográfica";
+"info.copyright" = "Derechos de autor";
 "info.upc" = "UPC";
 "info.appleMusic" = "Apple Music";
 "info.link" = "Enlace";

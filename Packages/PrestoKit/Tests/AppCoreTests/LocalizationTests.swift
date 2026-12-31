@@ -71,6 +71,19 @@ struct LocalizationTests {
         }
     }
 
+    /// Lo que Música llama de una manera, aquí se llama igual. Sacado de sus propios textos en español.
+    @Test func seUsanLasPalabrasDeMúsica() throws {
+        let names = [
+            "action.pause": "Pausa", "queue.clear": "Borrar", "queue.remove": "Quitar de la cola", "lyrics.unavailable": "La letra no está disponible", "lyrics.writtenBy": "Autoría: %@",
+            "miniPlayer.notPlaying": "No se reproduce nada", "status.explicit": "Contenido explícito", "status.playing": "Reproduciendo", "status.live": "En directo",
+            "action.volumeUp": "Aumentar volumen", "action.volumeMaximum": "Ajustar volumen al máximo", "info.label": "Discográfica", "info.added": "Fecha de inclusión",
+            "info.modified": "Fecha de modificación", "info.released": "Fecha de lanzamiento", "info.audio.hiResLossless": "Alta resolución sin pérdida",
+        ]
+        let screens = try texts("PrestoUI", "es"), pages = try texts("AppCore", "es")
+        for (key, name) in names { #expect(screens[key] == name, "\(key)") }
+        #expect(pages["artist.topSongs"] == "Top canciones" && pages["search.topResults"] == "Resultados principales")
+    }
+
     @Test func noSobraNiFaltaNingunaClave() throws {
         for module in ["AppCore", "PrestoUI"] { #expect(try Set(texts(module, "es").keys) == Set(texts(module, "en").keys)) }
         #expect(try Set(texts("PrestoUI", "es").keys) == Set(L10n.allCases.map(\.rawValue)))

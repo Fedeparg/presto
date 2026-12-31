@@ -27,9 +27,9 @@ enum MenuBarSelfTest {
         Order("Recently Added", "Añadido recientemente", "⌃⌘1"), Order("Artists", "Artistas", "⌃⌘2"), Order("Albums", "Álbumes", "⌃⌘3"),
         Order("Songs", "Canciones", "⌃⌘4"), Order("Music Videos", "Videoclips", "⌃⌘7"),
         Order("Pause", "Pausa", "Espacio"), Order("Play", "Reproducir", "Espacio"), Order("Next", "Siguiente", "⌘→"), Order("Previous", "Anterior", "⌘←"),
-        Order("Go to Current Song", "Ir a la canción actual", "⌘L"), Order("Increase Volume", "Subir volumen", "⌘↑"),
-        Order("Decrease Volume", "Bajar volumen", "⌘↓"), Order("Set Volume to Maximum", "Volumen al máximo", "⇧⌘↑"),
-        Order("Set Volume to Minimum", "Volumen al mínimo", "⇧⌘↓"), Order("Forward 10 Seconds", "Avanzar 10 segundos", "⌥⌘→"),
+        Order("Go to Current Song", "Ir a la canción actual", "⌘L"), Order("Increase Volume", "Aumentar volumen", "⌘↑"),
+        Order("Decrease Volume", "Reducir volumen", "⌘↓"), Order("Set Volume to Maximum", "Ajustar volumen al máximo", "⇧⌘↑"),
+        Order("Set Volume to Minimum", "Ajustar volumen al mínimo", "⇧⌘↓"), Order("Forward 10 Seconds", "Avanzar 10 segundos", "⌥⌘→"),
         Order("Back 10 Seconds", "Retroceder 10 segundos", "⌥⌘←"),
         Order("Playlist from Selection…", "Playlist a partir de la selección…", "⇧⌘N"),
         Order("Lyrics", "Letra", "⌃⌘U"), Order("Playing Next", "A continuación", "⌥⌘U"), Order("Full-Screen Lyrics", "Letra a pantalla completa", "⇧⌘F"),
@@ -76,7 +76,7 @@ enum MenuBarSelfTest {
         let modes = children(of: ["Repeat", "Repetir"])
         SelfTest.check("Repetir tiene los tres modos (\(modes))", modes == ["Off", "All", "One"] || modes == ["Desactivado", "Todo", "Una"])
         SelfTest.check("Aleatorio está", lines.contains { ["Shuffle", "Aleatorio"].contains($0.item.title) })
-        SelfTest.check("«Canción que suena» está en el menú Canción", lines.contains { ["Current Song", "Canción que suena"].contains($0.item.title) })
+        SelfTest.check("«Canción actual» está en el menú Canción", lines.contains { ["Current Song", "Canción actual"].contains($0.item.title) })
         SelfTest.check("Archivo tiene «Nueva»", !children(of: ["New", "Nueva"]).isEmpty)
     }
 
