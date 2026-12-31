@@ -76,9 +76,14 @@ public final class LivePageSource: PageSource {
         loader(for: route).reload()
     }
 
+    /// Recorrer la barra lateral con el ratón pediría una página por fila. Pasado el tope se deja solo leído lo
+    /// que haya en el Mac: si al final se abre, ya se pedirá.
     public func prefetch(_ route: Route) {
-        loader(for: route).prefetch()
+        let loader = loader(for: route)
+        if loaders.values.count(where: \.isAskingApple) < Self.maximumPrefetches { loader.prefetch() } else { _ = loader.cachedState() }
     }
+
+    nonisolated static let maximumPrefetches = 4
 
     public func cachedSidebar() -> SidebarContents {
         SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? (hasSession ? .unnamed : nil))

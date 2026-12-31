@@ -16,6 +16,8 @@ protocol RouteLoading: AnyObject {
     var isBusy: Bool { get }
     /// Hay una carga de red en marcha.
     var isLoading: Bool { get }
+    /// Tiene alguna petición a Apple en marcha. Leer la biblioteca local no cuenta.
+    var isAskingApple: Bool { get }
     func cancel()
     /// Lo que hay es de otra cuenta: lo olvida y, si alguien está mirando, lo vuelve a pedir.
     func invalidate()
@@ -26,6 +28,7 @@ protocol RouteLoading: AnyObject {
 }
 
 extension RouteLoading {
+    var isAskingApple: Bool { isLoading }
     func libraryEdited(_ changes: Set<LibraryChange>) { libraryChanged(changes) }
 }
 

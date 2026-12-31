@@ -372,6 +372,30 @@ final class FakeAppleMusic: Sendable {
         #expect(music.server.count(path: "/v1/me/recommendations") == 1)
     }
 
+    /// Recorrer la barra lateral no dispara una petición por fila, y abrir una página nunca espera turno.
+    @Test func hoveringOverManyRowsAsksForAFew() async throws {
+        let store = LocalStore.inMemory(), gate = Gate()
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in
+            var reply = StubServer.Reply.json(Sample.page([Sample.album(url.lastPathComponent)]))
+            reply.gate = gate
+            return reply
+        }
+        let access = makeAccess(server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
+        for index in 0..<12 { source.prefetch(.album(id: "\(index)", library: false)) }
+        #expect(await eventually { server.received.count == LivePageSource.maximumPrefetches })
+        let visit = source.states(for: .album(id: "11", library: false))
+        #expect(await eventually { server.count(path: "/v1/catalog/es/albums/11") == 1 })
+        #expect(server.received.count == LivePageSource.maximumPrefetches + 1)
+        gate.open()
+        #expect(await collect(visit) { $0.content != nil && !$0.isRefreshing }.last?.content != nil)
+        // Con sitio libre se vuelve a precargar.
+        #expect(await eventually { await !source.isLoading })
+        source.prefetch(.album(id: "7", library: false))
+        #expect(await eventually { server.count(path: "/v1/catalog/es/albums/7") == 1 })
+    }
+
     @Test func prefetchLoadsInTheBackgroundSoTheVisitIsInstant() async throws {
         let music = FakeAppleMusic()
         let source = makeSource(music, store: LocalStore.inMemory())
