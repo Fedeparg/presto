@@ -11,7 +11,7 @@ Han sonado cinco canciones distintas del historial y un videoclip de la bibliote
 | Qué | Resultado |
 | --- | --- |
 | Primera vez, sin datos: ventana / primer contenido | 0,50 s / 2,2 s |
-| Primera sincronización (unas 3.000 canciones, 800 álbumes y 6.700 pistas de playlists) | 36,5 s, 125 peticiones |
+| Primera sincronización, de una biblioteca grande | 36,5 s |
 | Con datos: primer contenido / sincronización | 0,78 s / 2,0 s, 4 peticiones |
 | Página nueva / ya visitada | 0,9–2,0 s / 27–89 ms |
 | Clic → suena, la primera vez | 1,3–1,8 s |
@@ -205,8 +205,6 @@ Las pruebas crean `UserDefaults(suiteName: "presto.tests.<UUID>")` y los vacían
 - Marcar favoritas y añadir canciones sueltas con esta versión: por la huella que dejan.
 - El diálogo de permiso en un Mac limpio.
 - Pulsar reproducir en la compilación de publicación.
-
-Un detalle que no es de Presto: la cuenta tiene seis canciones guardadas dos veces en el mismo álbum, con el mismo número de catálogo, y salen dos veces. No se ha mirado qué enseña Música.
 
 ## 9. Lo que queda para las próximas veces
 
