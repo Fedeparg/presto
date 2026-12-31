@@ -72,13 +72,9 @@ public actor LibrarySynchronizer {
         return try await task.value()
     }
 
-    /// Como `sync`, pero sin darse por satisfecha con la que ya esté en marcha, que puede haber leído antes del
-    /// cambio por el que se pide esta.
-    @discardableResult
-    public func syncAfterCurrent() async throws -> LibrarySyncSummary {
-        if let running = current { await running.task.finished() }
-        return try await sync()
-    }
+    /// Espera a que acabe la que esté en marcha, si la hay. Para quien no puede darse por satisfecho con ella,
+    /// que puede haber leído antes del cambio por el que pide otra.
+    public func currentFinished() async { await current?.task.finished() }
 
     private func run(_ mode: Mode) async throws -> LibrarySyncSummary {
         defer { current = nil }

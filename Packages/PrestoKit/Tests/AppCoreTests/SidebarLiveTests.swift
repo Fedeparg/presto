@@ -175,6 +175,54 @@ private final class LiveSidebar {
         #expect(await eventually { (try? live.store.library.playlistTree())?.count == 3 })
     }
 
+    /// El Mac cambia de cuenta mientras la sincronización pedida espera a la que está en marcha: nada de la nueva se
+    /// puede leer antes de saber de quién es, porque se guardaría con lo de la anterior. Ni aunque la primera vez
+    /// que se pregunta no haya respuesta.
+    @Test(arguments: [true, false])
+    func anAccountThatChangesDuringTheWaitIsCheckedBeforeReading(answersAtOnce: Bool) async throws {
+        let live = try LiveSidebar(), rounds = Shared(0), isHeld = Shared(false), forgotten = Shared(false), mustFail = Shared(false), held = Gate()
+        defer { live.stop() }
+        live.tokens.note("primero")
+        // Una sola: la petición retenida es la última de la que está en marcha.
+        live.music.change {
+            $0.playlists = [LiveSidebar.playlist("p.1", "Una")]
+            $0.folders = ["p.playlistsroot": [.playlist("p.1")]]
+        }
+        live.music.intercept { request, _ in
+            if request.hasPrefix("/v1/me/recommendations"), mustFail.withLock({ fails in defer { fails = false }; return fails }) { throw URLError(.timedOut) }
+            if request.contains("playlists/p.1"), !isHeld.withLock({ $0 }) {
+                isHeld.withLock { $0 = true }
+                // Sin mirar si la han cancelado: una respuesta que ya venía de camino.
+                await held.wait()
+            }
+            return nil
+        }
+        live.service.onRound = { rounds.withLock { $0 += 1 } }
+        live.service.willForgetAccount = { _ in forgotten.withLock { $0 = true } }
+        live.service.start()
+        #expect(await eventually { isHeld.withLock { $0 } })
+        live.service.syncSoon()
+        #expect(await eventually { rounds.withLock { $0 } == 2 })
+        await drain()
+        _ = live.music.takeRequests()
+
+        live.music.change {
+            $0.stationID = "ra.u-dos"
+            $0.playlists = [LiveSidebar.playlist("p.9", "De otra persona")]
+            $0.folders = ["p.playlistsroot": [.playlist("p.9")]]
+        }
+        forgotten.withLock { $0 = false }
+        mustFail.withLock { $0 = !answersAtOnce }
+        live.tokens.note("segundo")
+        // Se pregunta ya, sin esperar a que acabe la que está en marcha.
+        #expect(await eventually { live.music.requestCount == 1 })
+        if answersAtOnce { #expect(await eventually { forgotten.withLock { $0 } }) } else { await drain() }
+        held.open()
+        #expect(await eventually { (try? live.store.library.playlistTree())?.count == 1 && (try? live.store.library.accountID()) == AccountIdentity.digest("ra.u-dos") })
+        let asked = live.music.takeRequests().prefix(answersAtOnce ? 1 : 2)
+        #expect(asked.allSatisfy { $0.hasPrefix("/v1/me/recommendations") }, "\(asked)")
+    }
+
     /// La fila de la cuenta está siempre que haya sesión, aunque el perfil falle.
     @Test func theAccountRowIsThereEvenIfAppleDoesNotAnswer() async throws {
         let live = try LiveSidebar { $0.hasProfile.withLock { $0 = false } }
