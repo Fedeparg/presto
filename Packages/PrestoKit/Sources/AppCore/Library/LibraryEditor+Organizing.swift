@@ -187,9 +187,17 @@ extension LibraryEditor {
     /// - Parameters:
     ///   - places: sus puestos, empezando por 0.
     ///   - destination: el puesto, contando todas, delante del cual van. El total: al final.
-    func moveTracks(at places: IndexSet, to destination: Int, inPlaylist id: String) {
-        guard let tracks = reorderable(playlist: id), let last = places.last, last < tracks.count, (0...tracks.count).contains(destination) else { return }
+    ///   - shown: las canciones de la lista de la que son esos puestos. La sincronización puede haber guardado otro orden
+    ///     que aún no se ha pintado, y en ese puesto habría otra canción. Se comparan todas y no solo las que se mueven:
+    ///     así valen las repetidas. Si detrás hay más, los puestos siguen siendo los mismos.
+    func moveTracks(at places: IndexSet, to destination: Int, of shown: [String], inPlaylist id: String) {
+        guard let tracks = reorderable(playlist: id), let last = places.last, last < shown.count, (0...shown.count).contains(destination) else { return }
         let id = store.canonicalPlaylistID(id)
+        guard tracks.map(\.song.id).starts(with: shown) else {
+            notify(Strings.text("edit.playlistChanged"))
+            // Las páginas abiertas la vuelven a leer ya.
+            return changed([.playlist(id: id)])
+        }
         let old = tracks.map(\.song.trackIdentity)
         let moved = places.map { old[$0] }
         var wanted = old.enumerated().filter { !places.contains($0.offset) }.map(\.element)

@@ -80,8 +80,8 @@ enum DropSpot: Hashable {
     /// «Fijados».
     case pins
     case pin(id: String)
-    /// Encima o debajo de una canción de la página que se ve.
-    case track(Int, isBelow: Bool, route: Route)
+    /// Encima o debajo de una canción de la página que se ve: su puesto y cuál es, por si la lista acaba de cambiar.
+    case track(Int, TrackPlace, isBelow: Bool, route: Route)
     /// La página.
     case page
 }
@@ -128,9 +128,10 @@ extension RootModel {
             if case .pin(let moved) = content { return movePin(moved.id, to: id) }
             if case .playlist(let playlist, library: true) = sidebar.pins.first(where: { $0.id == id })?.route, canAdd(content, toPlaylist: playlist) { return .addToPlaylist(id: playlist) }
             return canPin(content) ? .pin : nil
-        case .track(let row, let isBelow, let route):
+        case .track(let row, let track, let isBelow, let route):
             if case .pin = content { return .unpin }
             guard case .tracks(let tracks, route) = content, showsOwnOrder(of: route), source.canReorderTracks(in: route), let places = places(of: tracks, in: route),
+                  let shown = shownList?.tracks, shown.indices.contains(row), TrackPlace(shown[row]) == track,
                   let first = places.first, let last = places.last else { return nil }
             let destination = isBelow ? row + 1 : row
             // Donde ya están.
@@ -156,7 +157,7 @@ extension RootModel {
         case .unpin: edit(.unpin, on: content)
         case .move(let id, let folder): source.organizeSidebar(.move(id: id, folder: folder))
         case .movePin(let id, let previous): source.organizeSidebar(.movePin(id: id, after: previous))
-        case .moveTracks(let places, let destination, let route): _ = source.moveTracks(at: places, to: destination, in: route)
+        case .moveTracks(let places, let destination, let route): _ = source.moveTracks(at: places, to: destination, of: shownList?.tracks ?? [], in: route)
         }
     }
 

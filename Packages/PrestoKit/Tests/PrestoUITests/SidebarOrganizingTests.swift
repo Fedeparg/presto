@@ -30,7 +30,10 @@ private final class Source: PageSource {
     func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) { log.append("\(command) \(tracks.map(\.title).joined(separator: "+"))") }
     func organizeSidebar(_ command: SidebarCommand) { log.append("\(command)") }
     func canReorderTracks(in route: Route) -> Bool { canReorder }
-    func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool {
+    /// La lista que se veía al mover.
+    private(set) var movedIn: [TrackRow] = []
+    func moveTracks(at places: IndexSet, to destination: Int, of shown: [TrackRow], in route: Route) -> Bool {
+        movedIn = shown
         log.append("mover \(Array(places)) a \(destination)")
         return true
     }
@@ -112,7 +115,7 @@ struct SidebarOrganizingTests {
         source.page = .detail(DetailHeader(title: "Mía"), tracks: tracks, more: [])
         let root = root(own)
         func action(_ places: IndexSet, _ row: Int, below: Bool, from route: Route = own) -> DropAction? {
-            root.dropAction(.tracks(places.map { tracks[$0] }, route: route), on: .track(row, isBelow: below, route: own))
+            root.dropAction(.tracks(places.map { tracks[$0] }, route: route), on: .track(row, TrackPlace(tracks[row]), isBelow: below, route: own))
         }
         #expect(action([0], 2, below: true) == .moveTracks([0], to: 3, route: own) && action([0], 2, below: false) == .moveTracks([0], to: 2, route: own))
         #expect(action([1, 2], 0, below: false) == .moveTracks([1, 2], to: 0, route: own))
@@ -130,12 +133,16 @@ struct SidebarOrganizingTests {
         let token = root.drags.begin(root.dragged(tracks[2], at: 2, in: page))
         page.apply(PageState(content: .detail(DetailHeader(title: "Mía"), tracks: Array(tracks[1...]), more: [])))
         #expect(page.state.content?.tracks.count == 5)
-        root.drop([token], on: .track(4, isBelow: true, route: own))
+        // La fila sobre la que se suelta aún es la de antes: en su puesto ya hay otra.
+        root.drop([token], on: .track(4, TrackPlace(tracks[4]), isBelow: true, route: own))
+        #expect(source.log.isEmpty)
+        root.drop([token], on: .track(4, TrackPlace(tracks[5]), isBelow: true, route: own))
         #expect(source.log == ["mover [1] a 5"], "la 2 está ahora en el puesto 1")
+        #expect(source.movedIn == Array(tracks[1...]), "los puestos son de la lista que se ve")
         // La que se arrastra ya no está.
         let gone = root.drags.begin(root.dragged(tracks[2], at: 1, in: page))
         page.apply(PageState(content: .detail(DetailHeader(title: "Mía"), tracks: Array(tracks[3...]), more: [])))
-        root.drop([gone], on: .track(0, isBelow: false, route: own))
+        root.drop([gone], on: .track(0, TrackPlace(tracks[3]), isBelow: false, route: own))
         #expect(source.log.count == 1)
     }
 

@@ -148,8 +148,8 @@ final class PreviewSource: PageSource {
 
     func canReorderTracks(in route: Route) -> Bool { sidebar.isEditable(route) }
 
-    func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool {
-        guard canReorderTracks(in: route), case .detail(let header, var tracks, let more) = cache[route] ?? content(for: route) else { return false }
+    func moveTracks(at places: IndexSet, to destination: Int, of shown: [TrackRow], in route: Route) -> Bool {
+        guard canReorderTracks(in: route), case .detail(let header, var tracks, let more) = cache[route] ?? content(for: route), tracks.map(\.id) == shown.map(\.id) else { return false }
         let moved = places.map { tracks[$0] }
         for place in places.reversed() { tracks.remove(at: place) }
         tracks.insert(contentsOf: moved, at: destination - places.count { $0 < destination })
@@ -159,10 +159,10 @@ final class PreviewSource: PageSource {
         return true
     }
 
-    /// El puesto de una fila en su playlist, si se puede ordenar.
-    func place(of track: TrackRow, in route: Route) -> (index: Int, count: Int)? {
+    /// El puesto de una fila en su playlist, si se puede ordenar, y las que hay.
+    func place(of track: TrackRow, in route: Route) -> (index: Int, tracks: [TrackRow])? {
         guard canReorderTracks(in: route), case .detail(_, let tracks, _) = cache[route] ?? content(for: route) else { return nil }
-        return tracks.firstIndex { $0.id == track.id && $0.occurrence == track.occurrence }.map { ($0, tracks.count) }
+        return tracks.firstIndex { $0.id == track.id && $0.occurrence == track.occurrence }.map { ($0, tracks) }
     }
 
     // MARK: Reproducción

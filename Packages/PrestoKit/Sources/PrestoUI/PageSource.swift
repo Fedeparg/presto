@@ -114,8 +114,10 @@ public protocol LibraryOrders: AnyObject {
     func organizeSidebar(_ command: SidebarCommand)
     /// Lleva unas canciones de una playlist propia delante de la que ocupa ese puesto, contando todas; si es el
     /// total, al final. `false` si esa página no se puede ordenar: entonces no hace nada.
+    /// - Parameter shown: la lista tal como se ve, que es de la que son los puestos. Si la playlist ya no es así, no se
+    ///   mueve nada.
     @discardableResult
-    func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool
+    func moveTracks(at places: IndexSet, to destination: Int, of shown: [TrackRow], in route: Route) -> Bool
     /// Si las canciones de esta página se pueden cambiar de orden.
     func canReorderTracks(in route: Route) -> Bool
     /// Leerlo desde el `body` de una vista la suscribe a los cambios de la biblioteca: lo que enseñe de

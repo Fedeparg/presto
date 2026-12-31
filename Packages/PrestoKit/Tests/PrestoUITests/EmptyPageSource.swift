@@ -48,7 +48,7 @@ extension LibraryOrders {
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}
     func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {}
     func organizeSidebar(_ command: SidebarCommand) {}
-    func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool { false }
+    func moveTracks(at places: IndexSet, to destination: Int, of shown: [TrackRow], in route: Route) -> Bool { false }
     func canReorderTracks(in route: Route) -> Bool { false }
     var libraryRevision: LibraryRevision? { nil }
     func libraryNotices() -> AsyncStream<LibraryNotice> { AsyncStream { $0.finish() } }

@@ -168,7 +168,7 @@ extension PreviewSource {
         guard var menu = library.menu(for: target) else { return nil }
         menu.pin = sidebar.state(of: target)
         if menu.playlists != nil { menu.playlists! += sidebar.editable }
-        if case .track(let track, let route) = target, let place = place(of: track, in: route) { menu.moves = LibraryMoves(at: place.index, of: place.count) }
+        if case .track(let track, let route) = target, let place = place(of: track, in: route) { menu.moves = LibraryMoves(at: place.index, of: place.tracks.count) }
         return menu
     }
     func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
@@ -180,7 +180,7 @@ extension PreviewSource {
         guard !library.fails else { return }
         if sidebar.perform(command, on: target) { showSidebar() }
         if case .moveInPlaylist(let direction) = command, case .track(let track, let route) = target, let place = place(of: track, in: route) {
-            _ = moveTracks(at: [place.index], to: direction == .up ? max(0, place.index - 1) : min(place.count, place.index + 2), in: route)
+            _ = moveTracks(at: [place.index], to: direction == .up ? max(0, place.index - 1) : min(place.tracks.count, place.index + 2), of: place.tracks, in: route)
         }
     }
 

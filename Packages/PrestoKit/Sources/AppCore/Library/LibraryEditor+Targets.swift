@@ -328,7 +328,7 @@ extension LibraryEditor {
             if case .playlist(let id, true) = route, let track { removeTrack(track, fromPlaylist: id) }
         case .moveInPlaylist(let direction):
             guard case .playlist(let id, true) = route, let tracks = reorderable(playlist: id), let place = place(of: row, in: tracks) else { break }
-            moveTracks(at: [place], to: direction == .up ? max(0, place - 1) : min(tracks.count, place + 2), inPlaylist: id)
+            moveTracks(at: [place], to: direction == .up ? max(0, place - 1) : min(tracks.count, place + 2), of: tracks.map(\.song.id), inPlaylist: id)
         case .renamePlaylist, .pin, .unpin, .movePin: break
         }
     }
