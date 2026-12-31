@@ -71,7 +71,9 @@ final class FakeBackend: PlayerBackend {
 
     var isPlaying: Bool { startedAt != nil }
     var entryCount: Int { entries.count }
-    var entryNames: [(id: String?, title: String)] { entries.map { ($0.id, $0.title) } }
+    var entryNames: [(id: String?, title: String)] { entries.map { replacements[$0.id] ?? ($0.id, $0.title) } }
+    /// Pistas que el sistema enseña con otro número y otro título: Apple cambia unas versiones por otras.
+    var replacements: [String: (id: String?, title: String)] = [:]
     /// Pistas que el servicio no reconoce: las quita de su cola al poco de recibirlas.
     var unknown: Set<String> = []
     var time: TimeInterval {

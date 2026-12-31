@@ -595,6 +595,16 @@ struct PlayerEngineTests {
         #expect(!backend.isPlaying)
     }
 
+    /// Apple cambia una versión por otra: ni el número ni el título son los pedidos, pero es la pedida.
+    @Test(arguments: [("ABC", 1), ("A", 0)]) func siAppleLaCambiaPorOtraVersionSuena(list: String, index: Int) async {
+        let asked = tracks(list)[index].id
+        backend.replacements = [asked: ("otro", "Otro título")]
+        engine.play(tracks(list), startingAt: index)
+        await settle()
+        #expect(engine.lastError == nil && engine.status == .playing && backend.isPlaying)
+        #expect(engine.currentTrack?.id == asked)
+    }
+
     /// El sistema se queja de la canción que ya está sonando: se deja sonar.
     @Test func siSeQuejaPeroSuenaNoSeCorta() async {
         engine.play(tracks("ABC"))
