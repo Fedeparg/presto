@@ -560,6 +560,27 @@ struct LibraryOrganizingTests {
         #expect(try off.tree() == "Viajes(p.3) p.1 p.2 Vacía()" && off.tracks("p.1") == ["0", "1", "2", "0"])
     }
 
+    /// Con alguna que no está en la biblioteca, o un vídeo, no se sabe si Apple guardaría la lista entera.
+    @Test(arguments: [false, true])
+    func conAlgoQueSePodríaPerderNoSeOrdena(isVideo: Bool) async throws {
+        let fixture = try await Fixture { $0.addOutsider(toPlaylist: "p.1", isVideo: isVideo) }
+        #expect(try fixture.tracks("p.1").count == 5)
+        #expect(fixture.editor.reorderable(playlist: "p.1") == nil && fixture.editor.menu(for: track(firstSong))?.moves == [])
+        fixture.editor.moveTracks(at: [0], to: 2, inPlaylist: "p.1")
+        await fixture.editor.idle()
+        #expect(fixture.account.log.isEmpty)
+    }
+
+    /// Aquí está en la biblioteca, pero la han quitado de ella en otro dispositivo y Apple ya la da como `a.<número>`.
+    @Test func siAppleYaNoLaTieneEnLaBibliotecaNoSeEnvíaElOrden() async throws {
+        let fixture = try await Fixture(), notices = fixture.editor.notices()
+        fixture.server.change { $0.edit(playlist: "p.1") { $0.tracks[1].id = "a.91000001" } }
+        fixture.editor.moveTracks(at: [0], to: 2, inPlaylist: "p.1")
+        await fixture.editor.idle()
+        #expect(fixture.account.writes.isEmpty)
+        #expect(await messages(notices, fixture) == texts("edit.playlistChanged"))
+    }
+
     // MARK: 5. Lo que ya no existe
 
     /// Borrar lo que no existe da 500: hay que mirar antes de decir que ha fallado.

@@ -173,12 +173,17 @@ extension LibraryEditor {
         /// Qué canción es, como en la base local.
         var identity: String
         var title: String
+
+        /// De las que se sabe que Apple guarda al recibir la lista entera: ni `a.<número>` ni un vídeo.
+        var isLibrarySong: Bool { reference.type == .librarySongs && reference.id.hasPrefix(MusicID.song) }
     }
 
-    /// Las canciones de una playlist, si se puede cambiar su orden.
+    /// Las canciones de una playlist, si se puede cambiar su orden. Tienen que estar todas en la biblioteca: no se ha
+    /// probado que Apple guarde las demás, ni los vídeos, al recibir la lista entera, y las que no guardara se perderían.
     func reorderable(playlist id: String) -> [LibraryPlaylistTrack]? {
         guard isEnabled, let playlist = try? store.playlist(id: id), playlist.canEdit, let count = playlist.trackCount, (2...Self.maximumReorder).contains(count),
-              let tracks = try? store.tracks(ofPlaylist: playlist.id), tracks.count == count else { return nil }
+              let tracks = try? store.tracks(ofPlaylist: playlist.id), tracks.count == count,
+              tracks.allSatisfy({ $0.song.id.hasPrefix(MusicID.song) && $0.song.playParameters?.kind != "musicVideo" }) else { return nil }
         return tracks
     }
 
@@ -206,8 +211,8 @@ extension LibraryEditor {
         let current = try await appleTracks(ofPlaylist: id)
         var known = Dictionary(grouping: current ?? [], by: \.identity).mapValues { Array($0.reversed()) }
         let ordered = wanted.compactMap { known[$0]?.popLast() }
-        guard let current, ordered.count == wanted.count, ordered.count == current.count else {
-            // La han cambiado en otro dispositivo, o hay algo que no se entiende: se trae como esté.
+        guard let current, ordered.count == wanted.count, ordered.count == current.count, ordered.allSatisfy(\.isLibrarySong) else {
+            // La han cambiado en otro dispositivo, o hay algo que no se entiende o que se podría perder: se trae como esté.
             refresh(playlist: id)
             throw Refused(message: Strings.text("edit.playlistChanged"))
         }
