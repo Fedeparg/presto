@@ -9,7 +9,7 @@ import Testing
 struct PlayerThreadTests {
     /// Como las de MusicKit: asíncrona y sin actor. Dice en qué hilo está antes y después de esperar.
     @concurrent
-    private nonisolated static func order() async -> [Bool] {
+    fileprivate nonisolated static func order() async -> [Bool] {
         let before = isMain()
         try? await Task.sleep(for: .milliseconds(1))
         return [before, isMain()]
@@ -21,6 +21,19 @@ struct PlayerThreadTests {
     func asyncOrdersStayOnTheMainThread() async {
         #expect(await Self.order() == [false, false])
         #expect(await withTaskExecutorPreference(MainThreadExecutor.shared) { await Self.order() } == [true, true])
+    }
+
+    /// Hace de `ApplicationMusicPlayer`: no se puede mandar a otro hilo, y sus funciones asíncronas no son de ningún actor.
+    private final class FakePlayer {
+        nonisolated(unsafe) var threads: [Bool] = []
+        @concurrent nonisolated func play() async { threads += await PlayerThreadTests.order() }
+    }
+
+    @Test("Las órdenes al reproductor pasan por el ejecutor")
+    func playerOrdersStayOnTheMainThread() async throws {
+        let player = FakePlayer()
+        try await MainThreadExecutor.run(player) { await $0.play() }
+        #expect(player.threads == [true, true])
     }
 
     /// El compilador ya impide sacar el reproductor del hilo principal, pero solo mientras se importe MusicKit sin
