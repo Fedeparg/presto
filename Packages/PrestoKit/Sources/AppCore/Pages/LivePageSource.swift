@@ -172,7 +172,7 @@ public final class LivePageSource: PageSource {
     /// Pone en la cola un álbum o una playlist. Sus canciones se esperan todas: a medias, faltarían.
     public func enqueue(_ card: MediaCard, next: Bool) {
         guard let player, let route = card.route else { return }
-        if let state = cachedState(for: route), !state.isRefreshing, player.enqueueAll(in: state.content, next: next) { return }
+        if let state = cachedState(for: route), !state.isRefreshing, state.errorMessage == nil, player.enqueueAll(in: state.content, next: next) { return }
         Task { [weak self] in
             guard let self else { return }
             var last: PageState?

@@ -358,3 +358,74 @@ final class Gauge: Sendable {
     func leave() { state.withLock { $0.current -= 1 } }
     var peak: Int { state.withLock { $0.peak } }
 }
+
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct RouteLoaderTests {
+    /// Lo guardado a medias se pinta, pero no se puede tomar por la página entera.
+    @Test func aPartialCacheIsNotTheWholePage() async throws {
+        let store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in
+            let isFirst = url.query?.contains("offset") != true
+            return .json(Sample.page([Sample.album(isFirst ? "a" : "b")], next: isFirst ? "/v1/me/library/albums?offset=1" : nil, total: 2))
+        }
+        let recipe = ListRecipe<Album, PageContent>(first: .libraryAlbums(limit: 1), freshness: .seconds(60)) { .grid(title: "Álbumes", $0.map { MediaCard(id: $0.id, title: "") }) }
+        func loader() -> RouteLoader<ListRecipe<Album, PageContent>> { RouteLoader(name: "prueba", recipe: recipe, access: makeAccess(server, store: store), cache: store.responses) }
+
+        let head = Sample.data(Sample.page([Sample.album("a")], next: "/v1/me/library/albums?offset=1", total: 2))
+        try await store.responses.store(head, forKey: RawRequest(recipe.first, context: testContext).cacheKey)
+        let partial = loader()
+        #expect(partial.cachedState()?.content?.cardTitles.count == 1 && partial.cachedState()?.isRefreshing == true)
+
+        let whole = await collect(partial.subscribe()) { !$0.isRefreshing }.last
+        #expect(whole?.content?.cardTitles.count == 2)
+        #expect(await eventually { (try? await store.responses.statistics().entryCount) == 2 })
+        #expect(loader().cachedState()?.isRefreshing == false)
+    }
+
+    /// Falla la primera vez, y solo cuando la prueba quiere.
+    private struct Stubborn: PageRecipe {
+        let absorbed = Shared(0), mayFail = Shared(false)
+        var freshness: Duration { .seconds(60) }
+        func start() -> Bool { false }
+        func pendingSteps(after progress: Bool, context: APIContext) -> [RecipeStep] {
+            progress ? [] : [RecipeStep(id: 0, request: RawRequest(APIRequest<Page<Album>>.libraryAlbums(limit: 1), context: context))]
+        }
+        func absorb(_ body: Data, step: Int, into progress: inout Bool) throws {
+            let isFirst = absorbed.withLock { count in
+                count += 1
+                return count == 1
+            }
+            if isFirst {
+                while !mayFail.withLock({ $0 }) { usleep(1000) }
+                throw RecipeError.unexpectedStep
+            }
+            progress = true
+        }
+        func output(from progress: Bool) -> PageContent? { progress ? .grid(title: "Nueva", []) : nil }
+    }
+
+    /// El fallo de una carga cancelada que ya tiene otra en su lugar no se enseña encima de la nueva.
+    @Test func aCancelledFailureIsNotShown() async throws {
+        let store = LocalStore.inMemory(), recipe = Stubborn(), gate = Gate()
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { _, previous in
+            var reply = StubServer.Reply()
+            if previous > 0 { reply.gate = gate }
+            return reply
+        }
+        let loader = RouteLoader(name: "prueba", recipe: recipe, access: makeAccess(server, store: store), cache: store.responses)
+        let seen = Shared<[PageState]>([]), states = loader.subscribe()
+        let listening = Task { for await state in states { seen.withLock { $0.append(state) } } }
+        defer { listening.cancel() }
+        #expect(await eventually { recipe.absorbed.withLock { $0 } == 1 })
+        loader.invalidate()
+        #expect(await eventually { server.received.count == 2 })
+        recipe.mayFail.withLock { $0 = true }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(loader.isLoading, "la nueva sigue en marcha")
+        gate.open()
+        #expect(await eventually { seen.withLock { $0.last?.content != nil } })
+        #expect(seen.withLock { $0.allSatisfy { $0.errorMessage == nil } })
+    }
+}

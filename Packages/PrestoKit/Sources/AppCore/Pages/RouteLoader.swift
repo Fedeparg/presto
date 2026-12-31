@@ -128,7 +128,8 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             return
         }
         interval.end(hit.isComplete ? "hit" : "partial")
-        state = PageState(content: hit.output)
+        // A medias no es la página: quien la quiera entera (la cola) tiene que esperar a la red.
+        state = PageState(content: hit.output, isRefreshing: !hit.isComplete)
         let remaining = recipe.freshness - .seconds(hit.age)
         if hit.isComplete, remaining > .zero { freshUntil = clock.now + remaining }
     }
@@ -160,6 +161,8 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             return
         } catch {
             interval.end("error")
+            // Ya hay otra carga en su lugar, o es de otra cuenta.
+            guard !Task.isCancelled else { return }
             publish(PageState(content: state?.content, errorMessage: ErrorText.describe(error)))
         }
         task = nil
