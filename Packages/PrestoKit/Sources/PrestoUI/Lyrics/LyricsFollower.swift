@@ -225,13 +225,11 @@ final class LyricsFollower {
             if let gap = moment.gap, let next = moment.upcomingLine, gap.count >= Self.interludeLength {
                 pause = next
                 target = next
-            } else if let previous = (moment.upcomingLine ?? lyrics.lines.count) > 0 ? (moment.upcomingLine ?? lyrics.lines.count) - 1 : nil {
-                // Un respiro entre dos líneas, o ya se ha acabado: sigue la última, entera.
-                lines = [previous]
-                syllables[previous] = Sung(main: .max, background: .max)
-                target = previous
             } else {
-                target = lyrics.lines.isEmpty ? nil : 0
+                // Un respiro entre dos líneas, o ya se ha acabado: sigue la última que sonó, entera.
+                lines = lastToEnd(before: moment.upcomingLine ?? lyrics.lines.count)
+                for line in lines { syllables[line] = Sung(main: .max, background: .max) }
+                target = lines.first ?? (lyrics.lines.isEmpty ? nil : 0)
             }
         }
         let isNewLine = lines != highlighted
@@ -257,6 +255,14 @@ final class LyricsFollower {
         } else if isNewLine {
             updateLooks()
         }
+    }
+
+    /// La última línea en callarse de las anteriores a `next`; varias, si acabaron a la vez. No siempre es la
+    /// última en empezar: con dos voces, la corta empieza después y termina antes.
+    private func lastToEnd(before next: Int) -> [Int] {
+        let lines = lyrics.lines[..<next]
+        guard let end = lines.lazy.map(\.end).max() else { return [] }
+        return lines.filter { $0.end == end }.map(\.index)
     }
 
     /// Reparte entre las líneas lo que le toca a cada una. Solo escribe en las que cambian.
