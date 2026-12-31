@@ -182,7 +182,7 @@ final class LibraryService {
                 mustSyncAgain = false
                 // Sin saber de quién es la cuenta no se sincroniza.
                 guard (try? await prepareSync()) != nil else { continue }
-                _ = try? await synchronizer.sync()
+                _ = try? await synchronizer.syncAfterCurrent()
             }
             syncingSoon = nil
         }

@@ -148,6 +148,33 @@ private final class LiveSidebar {
         #expect(live.server.stub.count(path: path) == 2)
     }
 
+    /// Una sincronización a medias puede haber leído las playlists antes del cambio: la que se pide entonces no
+    /// puede darse por hecha con ella. Es lo que dejaba inestable a la primera de las dos de arriba.
+    @Test func aSyncAskedForWhileAnotherRunsReadsAgain() async throws {
+        let live = try LiveSidebar(), rounds = Shared(0), isHeld = Shared(false)
+        defer { live.stop() }
+        let (held, release) = AsyncStream<Void>.makeStream()
+        live.music.intercept { request, _ in
+            // Con las playlists ya listadas y las pistas de la primera sin llegar.
+            if request.contains("playlists/p.1") {
+                isHeld.withLock { $0 = true }
+                for await _ in held {}
+            }
+            return nil
+        }
+        live.service.onRound = { rounds.withLock { $0 += 1 } }
+        live.service.start()
+        #expect(await eventually { isHeld.withLock { $0 } })
+
+        live.music.change { $0.playlists.append(LiveSidebar.playlist("p.3", "Nueva")) }
+        live.music.change { $0.folders["p.playlistsroot"]?.append(.playlist("p.3")) }
+        live.service.syncSoon()
+        #expect(await eventually { rounds.withLock { $0 } == 2 })
+        for _ in 0..<30 { await turn() }
+        release.finish()
+        #expect(await eventually { (try? live.store.library.playlistTree())?.count == 3 })
+    }
+
     /// La fila de la cuenta está siempre que haya sesión, aunque el perfil falle.
     @Test func theAccountRowIsThereEvenIfAppleDoesNotAnswer() async throws {
         let live = try LiveSidebar { $0.hasProfile.withLock { $0 = false } }
