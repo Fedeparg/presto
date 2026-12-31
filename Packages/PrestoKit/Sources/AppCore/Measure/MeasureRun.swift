@@ -1,3 +1,5 @@
+// No existe en la compilación de publicación: ver docs/fases/fase-7-seguridad-binario.md.
+#if !PRESTO_PUBLICA
 import AppKit
 import Metrics
 import PrestoUI
@@ -270,3 +272,4 @@ enum MeasureRun {
         exit(code)
     }
 }
+#endif

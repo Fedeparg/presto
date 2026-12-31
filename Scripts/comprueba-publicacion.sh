@@ -1,0 +1,41 @@
+#!/bin/zsh
+# Comprueba que una app no lleva nada que impida repartirla: ni modos de prueba, ni rutas de quien la
+# compiló, ni permisos especiales, y con runtime reforzado. Lo llama Scripts/build.sh --publica.
+# Lo que se reparte es el zip de Scripts/release.sh, que añade las licencias y la firma ad hoc.
+#
+# Uso: Scripts/comprueba-publicacion.sh /ruta/Presto.app
+set -euo pipefail
+APP=${1:?falta la ruta de la app}
+BIN="$APP/Contents/MacOS/Presto"
+[[ -f "$BIN" ]] || { echo "No hay ejecutable en $APP" >&2; exit 1; }
+fail() { echo "No se puede repartir: $1" >&2; exit 1; }
+
+# Los nombres de variables de prueba que queden. Sin «grep -q»: cortaría la tubería antes de tiempo y,
+# con pipefail, un hallazgo pasaría por limpio.
+found=$(strings -a "$BIN" | { grep -o 'PRESTO_[A-Z_]*' || true; } | sort -u)
+[[ -z "$found" ]] || fail "el ejecutable todavía nombra: ${found//$'\n'/ }"
+# Swift no guarda como texto los de 15 letras o menos (PRESTO_ROUTE, PRESTO_PROFILE…): los monta en
+# registros con números. «strings» no los ve, así que se buscan en el código desensamblado.
+short=$(otool -arch all -tv "$BIN" | awk '
+  /mov[ \t]+x[0-9]+, #0x5250$/ { step = 1; next }
+  step == 1 && /#0x5345, lsl #16/ { step = 2; next }
+  step == 2 && /#0x4f54, lsl #32/ { step = 3; next }
+  step == 3 && /#0x[0-9a-f]*5f, lsl #48/ { found++ }
+  /[$]0x[0-9a-f][0-9a-f]5f4f5453455250/ { found++ }
+  { step = 0 }
+  END { print found + 0 }')
+(( short == 0 )) || fail "el ejecutable monta $short veces un nombre corto PRESTO_…"
+
+# La carpeta personal de quien compila lleva su nombre de usuario. En toda la app, no solo en el ejecutable.
+paths=$(LC_ALL=C grep -rlaE '/Users/[^/]+/' "$APP" || true)
+[[ -z "$paths" ]] || fail "lleva rutas de una carpeta personal en: ${paths//$'\n'/ }"
+
+# Antes que lo demás: de una firma rota no vale nada de lo que diga.
+codesign --verify --deep --strict "$APP" || fail "la firma no vale"
+info=$(codesign -dv "$APP" 2>&1)
+[[ "$info" == *"flags="*"runtime"* ]] || fail "no tiene el runtime reforzado"
+# Presto no necesita ninguno, y los hay que deshacen el runtime reforzado: get-task-allow deja que cualquier
+# proceso la depure, y otros, que se le cargue código ajeno.
+entitlements=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null) || fail "no se pueden leer sus permisos (entitlements)"
+[[ "$entitlements" != *"<key>"* ]] || fail "lleva permisos especiales: $(print -r -- "$entitlements" | grep -o '<key>[^<]*' | sed 's/<key>//' | tr '\n' ' ')"
+echo "Comprobada: sin variables PRESTO_, sin rutas personales, sin permisos especiales y con runtime reforzado. Para repartir, el zip de Scripts/release.sh."

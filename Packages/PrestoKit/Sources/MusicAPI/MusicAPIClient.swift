@@ -223,7 +223,7 @@ public final class MusicAPIClient: Sendable {
     private func send(_ request: URLRequest, path: String) async throws -> (Data, HTTPURLResponse) {
         let interval = Metrics.begin("api.request", path)
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await session.data(for: request, delegate: RedirectGuard.shared)
             guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             interval.end("HTTP \(response.statusCode), \(data.count) B")
             return (data, response)

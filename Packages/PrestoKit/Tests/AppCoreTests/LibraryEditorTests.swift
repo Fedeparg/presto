@@ -472,6 +472,7 @@ struct LibraryEditorTests {
         #expect(try fixture.editor.revision.value > added && fixture.library.membership(ofAlbum: key) == nil)
     }
 
+#if !PRESTO_PUBLICA
     @Test func laEdicionVieneEncendidaYUnCeroLaApaga() {
         for environment in [[:], ["PRESTO_ALLOW_LIBRARY_WRITES": "1"], ["PRESTO_ALLOW_LIBRARY_WRITES": ""], ["PRESTO_ROUTE": "home", "PRESTO_DEBUG_PANEL": "1"]] {
             #expect(LibraryEditor.writesAllowed(environment))
@@ -533,6 +534,7 @@ struct LibraryEditorTests {
         #expect(launching == ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK"])
         #expect(modes.subtracting(launching) == ["PRESTO_PROFILE", "PRESTO_SELFTEST"])
     }
+#endif
 
     // MARK: Cuánto tarda
 

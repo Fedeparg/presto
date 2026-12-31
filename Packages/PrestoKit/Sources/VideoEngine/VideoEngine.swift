@@ -72,6 +72,12 @@ public final class VideoEngine: NSObject, VideoPlaying {
     /// El último pedido: puede cambiar mientras se carga la página.
     private var volume = 1.0
     private var isClosed = false
+    /// Hay una carga pedida por el motor que aún no se ha visto: es la única navegación que se deja hacer.
+    private var isLoadingPage = false
+    /// La página que hay ya no es la que se cargó: no se le puede dar ningún token.
+    private var isPageForeign = false
+    /// Cuántas veces se ha intentado llevar la página a otro sitio. Para las pruebas.
+    private(set) var blockedNavigations = 0
     private var watchdog: Task<Void, Never>?
     private let startTimeout: Duration
 
@@ -96,7 +102,7 @@ public final class VideoEngine: NSObject, VideoPlaying {
         guard !isClosed else { return }
         // MusicKit JS se queda con los tokens con los que se configura. Para darle otros se carga la página otra vez
         // en esta misma vista: ni otra vista ni otro almacén, que para Apple sería otro dispositivo.
-        if status.phase.losesPage || pageSession.map({ $0 != session }) == true { loadPage() }
+        if isPageForeign || status.phase.losesPage || pageSession.map({ $0 != session }) == true { loadPage() }
         pageSession = session
         self.volume = volume
         update(VideoStatus())
@@ -153,6 +159,8 @@ public final class VideoEngine: NSObject, VideoPlaying {
 
     private func loadPage() {
         isReady = false
+        isPageForeign = false
+        isLoadingPage = true
         pageSession = nil
         pageNumber += 1
         navigation = web.loadHTMLString(page.html(number: pageNumber), baseURL: page.baseURL)
@@ -168,8 +176,10 @@ public final class VideoEngine: NSObject, VideoPlaying {
         web.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page, completionHandler: nil)
     }
 
-    fileprivate func receive(_ body: Any) {
-        guard !isClosed, (body as? [String: Any])?["page"] as? Int == pageNumber, let message = VideoMessage(body) else { return }
+    /// Solo cuentan los avisos de nuestra página: el número de página se adivina, así que no basta.
+    fileprivate func receive(_ body: Any, isMainFrame: Bool, scheme: String, host: String, port: Int) {
+        guard !isClosed, isMainFrame, page.isOrigin(scheme: scheme, host: host, port: port),
+              (body as? [String: Any])?["page"] as? Int == pageNumber, let message = VideoMessage(body) else { return }
         update(status.applying(message))
     }
 
@@ -192,15 +202,35 @@ public final class VideoEngine: NSObject, VideoPlaying {
 
 extension VideoEngine: WKNavigationDelegate, WKUIDelegate {
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard !isClosed, navigation === self.navigation else { return }
+        guard !isClosed, !isPageForeign, navigation === self.navigation else { return }
         isReady = true
         pending?()
         pending = nil
     }
 
-    /// Esta vista solo enseña su página: no se navega a ningún sitio.
+    public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard !isClosed else { return }
+        if navigation === self.navigation {
+            isLoadingPage = false
+        } else if !isLoadingPage {
+            // No debería pasar, porque la política la cancela. Si aun así la página cambia, deja de estar lista.
+            isReady = false
+            isPageForeign = true
+        }
+    }
+
+    /// Esta vista solo enseña su página: no se navega a ningún sitio, ni con un clic ni desde un guion, un
+    /// formulario o una redirección. La siguiente carga entregaría los tokens a lo que hubiera.
     public func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        action.navigationType == .linkActivated ? .cancel : .allow
+        if action.navigationType == .linkActivated { return .cancel }
+        // Sin marco de destino es una ventana nueva, que se atiende abajo; los marcos interiores son de MusicKit.
+        guard action.targetFrame?.isMainFrame == true else { return .allow }
+        guard let url = action.request.url else { return .cancel }
+        if isClosed { return url.absoluteString == "about:blank" ? .allow : .cancel }
+        if isLoadingPage && action.navigationType == .other && url.absoluteString == page.baseURL.absoluteString { return .allow }
+        blockedNavigations += 1
+        Metrics.event("video.navigationBlocked")
+        return .cancel
     }
 
     /// MusicKit JS solo abre ventanas para iniciar sesión. Nunca se escribe una contraseña aquí: se avisa del fallo.
@@ -231,7 +261,10 @@ extension VideoStatus.Phase {
 private final class MessageRelay: NSObject, WKScriptMessageHandler {
     private weak var engine: VideoEngine?
     init(_ engine: VideoEngine) { self.engine = engine }
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { engine?.receive(message.body) }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let origin = message.frameInfo.securityOrigin
+        engine?.receive(message.body, isMainFrame: message.frameInfo.isMainFrame, scheme: origin.protocol, host: origin.host, port: origin.port)
+    }
 }
 
 /// La vista web solo pinta: el ratón, el teclado y VoiceOver son de los controles de Presto.

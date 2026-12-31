@@ -29,11 +29,9 @@ extension MusicAPIClient: LibraryWriteTransport {}
 /// apagarlo se termina de enviar, porque el usuario lo vio hecho.
 @MainActor
 final class LibraryEditor {
+#if !PRESTO_PUBLICA
     /// Variable de entorno que enciende (`1`) o apaga (`0`) las escrituras.
     static let environmentKey = "PRESTO_ALLOW_LIBRARY_WRITES"
-    /// Empieza por aquí el identificador de lo que aún no tiene uno de Apple.
-    nonisolated static let localPrefix = "local."
-
     /// Modos en los que la app se maneja sola (capturas, mediciones, pruebas): ahí nadie ha
     /// pedido cambiar nada en la cuenta. Una prueba busca en el código los que la app reconoce: si
     /// se añade uno y no está aquí, falla.
@@ -41,16 +39,25 @@ final class LibraryEditor {
         "PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK",
         "PRESTO_PROFILE", "PRESTO_SELFTEST",
     ]
+#endif
+    /// Empieza por aquí el identificador de lo que aún no tiene uno de Apple.
+    nonisolated static let localPrefix = "local."
 
     /// La edición viene encendida desde el 30-12-2026, tras probarla contra la cuenta real.
     /// `PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga. En los modos automáticos viene apagada y solo la
     /// enciende un `1` expreso.
+    ///
+    /// En la compilación de publicación no hay modos automáticos ni variable: decide solo el ajuste del usuario.
     static func writesAllowed(_ environment: [String: String]) -> Bool {
+#if PRESTO_PUBLICA
+        true
+#else
         switch environment[environmentKey] {
         case "1": true
         case "0": false
         default: !unattendedModes.contains { environment[$0]?.isEmpty == false }
         }
+#endif
     }
 
     /// El interruptor de Ajustes, fijado si lo decide quien abre la app.
@@ -60,9 +67,13 @@ final class LibraryEditor {
 
     /// Lo mismo que decide `writesAllowed`, y además por qué. `nil`: decide el usuario.
     private static func lock(_ environment: [String: String]) -> SwitchSetting.Lock? {
+#if PRESTO_PUBLICA
+        nil
+#else
         let isAllowed = writesAllowed(environment)
         if ["0", "1"].contains(environment[environmentKey]) { return .variable(environmentKey, isOn: isAllowed) }
         return isAllowed ? nil : .unattended
+#endif
     }
 
     /// Una orden pendiente de enviar.

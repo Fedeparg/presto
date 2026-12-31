@@ -257,6 +257,77 @@ struct VideoEngineTests {
         engine.close()
     }
 
+    /// Con el origen de la de verdad: así se prueban la política y la procedencia de los avisos tal como van en
+    /// la app. Nada se pide a ese servidor.
+    private func appleOriginEngine() -> VideoEngine {
+        VideoEngine(page: VideoPage(fakeLibrary: Self.fakeLibrary, baseURL: URL(string: "https://music.apple.com/")!), startTimeout: .seconds(20))
+    }
+
+    @Test("Ni un guion ni un formulario se llevan la página a otro sitio")
+    func staysOnItsPage() async throws {
+        let engine = appleOriginEngine()
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena") { engine.status.phase == .playing }
+        let web = try #require(engine.view as? WKWebView)
+        _ = try? await web.callAsyncJavaScript("location.href = 'about:blank#otra'", contentWorld: .page)
+        await wait("se corta la del guion") { engine.blockedNavigations == 1 }
+        _ = try? await web.callAsyncJavaScript(
+            "const f = document.createElement('form'); f.action = 'about:blank'; f.method = 'get'; document.body.appendChild(f); f.submit()", contentWorld: .page)
+        await wait("y la del formulario") { engine.blockedNavigations == 2 }
+        engine.load(id: "2", session: session, volume: 1)
+        await wait("suena el segundo") { engine.status.phase == .playing }
+        #expect(await calls(engine).filter { $0.hasPrefix("queue") } == ["queue 1", "queue 2"])
+        engine.close()
+    }
+
+    @Test("Los avisos de un marco interior no cuentan, aunque acierte el número de página")
+    func framesAreIgnored() async throws {
+        let engine = appleOriginEngine()
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena") { engine.status.phase == .playing }
+        engine.pause()
+        await wait("en pausa") { engine.status.phase == .paused }
+        let web = try #require(engine.view as? WKWebView)
+        _ = try await web.callAsyncJavaScript("""
+            await new Promise(done => {
+              addEventListener('message', () => done(), {once: true});
+              const frame = document.createElement('iframe');
+              frame.srcdoc = `<script>webkit.messageHandlers.presto.postMessage({page: 1, kind: 'error', reason: 'NOT_FOUND'}); parent.postMessage('hecho', '*')<\\/script>`;
+              document.body.appendChild(frame);
+            })
+            """, contentWorld: .page)
+        // Uno de la página, enviado después: cuando llega, el del marco ya se ha atendido.
+        _ = try await web.callAsyncJavaScript("presto.post({kind: 'time', position: 150, duration: 200})", contentWorld: .page)
+        await wait("llega el de la página") { engine.status.position == 150 }
+        #expect(engine.status.phase == .paused)
+        engine.close()
+    }
+
+    @Test("Si aun así la página cambia, deja de estar lista y se carga la nuestra antes de dar ningún token")
+    func foreignPageIsNotReady() async throws {
+        let engine = appleOriginEngine()
+        engine.load(id: "1", session: session, volume: 1)
+        await wait("suena") { engine.status.phase == .playing }
+        // Una navegación que no es del motor se ha hecho.
+        engine.webView(try #require(engine.view as? WKWebView), didCommit: nil)
+        #expect(await engine.picture() == nil)
+        engine.load(id: "2", session: session, volume: 1)
+        await wait("suena el segundo") { engine.status.phase == .playing }
+        #expect(await calls(engine).prefix(4) == ["configure app es", "token user", "me", "queue 2"])
+        engine.close()
+    }
+
+    @Test("Solo se escucha al origen con el que se carga la página")
+    func origins() {
+        let apple = VideoPage.apple
+        #expect(apple.isOrigin(scheme: "https", host: "music.apple.com", port: 0))
+        #expect(!apple.isOrigin(scheme: "http", host: "music.apple.com", port: 0))
+        #expect(!apple.isOrigin(scheme: "https", host: "apple.com", port: 0))
+        #expect(!apple.isOrigin(scheme: "https", host: "music.apple.com", port: 8443))
+        #expect(!apple.isOrigin(scheme: "", host: "", port: 0))
+        #expect(VideoPage(fakeLibrary: "").isOrigin(scheme: "", host: "", port: 0))
+    }
+
     @Test("La página de verdad pide MusicKit a Apple y no lleva ningún token dentro")
     func applePage() {
         #expect(VideoPage.apple.html(number: 1).contains("https://js-cdn.music.apple.com/musickit/v3/musickit.js"))

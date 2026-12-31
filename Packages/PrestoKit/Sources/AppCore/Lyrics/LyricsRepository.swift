@@ -70,6 +70,8 @@ final class LyricsRepository {
             catalogID = found
         }
         let request = RawRequest(.syllableLyrics(songID: catalogID), context: ready.context)
+        // Si mientras llega se cambia de cuenta, ya no se guarda.
+        let ticket = cache.ticket()
         let body: Data
         do {
             if let syllables = try await Self.body(request, client: ready.client) {
@@ -85,7 +87,7 @@ final class LyricsRepository {
         try Task.checkCancellation()
         // Una respuesta que no se entiende no se guarda: la próxima vez se vuelve a pedir.
         guard let result else { throw MusicAPIError.decoding("letra ilegible") }
-        await store(body, forKey: request.cacheKey)
+        await store(body, forKey: request.cacheKey, ticket: ticket)
         return result
     }
 
@@ -95,16 +97,17 @@ final class LyricsRepository {
         if let hit = try? cache.response(forKey: request.cacheKey), let found = Self.catalogID(in: hit.body) {
             if found != nil || hit.age < Self.absentLifetime { return found }
         }
+        let ticket = cache.ticket()
         let body = try await Self.body(request, client: ready.client) ?? Self.empty
         guard let found = Self.catalogID(in: body) else { throw MusicAPIError.decoding("relación de catálogo ilegible") }
-        await store(body, forKey: request.cacheKey)
+        await store(body, forKey: request.cacheKey, ticket: ticket)
         return found
     }
 
     /// En una tarea aparte: lo que ya se ha descargado se guarda aunque se cierre el panel.
-    private func store(_ body: Data, forKey key: String) async {
+    private func store(_ body: Data, forKey key: String, ticket: ResponseCache.Ticket) async {
         let cache = cache
-        await Task.detached(priority: .utility) { try? await cache.store(body, forKey: key) }.value
+        await Task.detached(priority: .utility) { try? await cache.store(body, forKey: key, ticket: ticket) }.value
     }
 
     /// Los bytes de la respuesta, o `nil` si no existe (404): así responde una canción sin letra.

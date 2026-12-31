@@ -3,6 +3,17 @@ import Foundation
 import Synchronization
 import os
 
+#if PRESTO_PUBLICA
+/// En la compilación de publicación no hay muestreador: escribiría su informe donde dijera quien abre la app,
+/// y detener el hilo principal no es algo que deba ir en lo que se reparte.
+public enum MainThreadProfiler {
+    public static func startIfRequested(environment: [String: String] = [:]) {}
+    public static func writeReport() {}
+    static var isRunning: Bool { false }
+    static func intervalBegan(_ name: String) -> UInt64? { nil }
+    static func intervalEnded(_ name: String, detail: String, start: UInt64) {}
+}
+#else
 /// Muestreador del hilo principal, dentro del propio proceso.
 ///
 /// Dice en qué funciones se va el tiempo mientras dura una medida (por defecto `page.paint`).
@@ -213,3 +224,4 @@ private func swift_demangle(
     _ mangledName: UnsafePointer<CChar>?, _ mangledNameLength: UInt, _ outputBuffer: UnsafeMutablePointer<CChar>?,
     _ outputBufferSize: UnsafeMutablePointer<UInt>?, _ flags: UInt32
 ) -> UnsafeMutablePointer<CChar>?
+#endif

@@ -37,10 +37,18 @@ public final class ResponseCache: Sendable {
         fileprivate let removals: Int
     }
 
+    /// Lo que abarca un borrado: las claves que empiezan por `prefix`, menos las que empiezan por `exception`.
+    private struct Scope: Hashable {
+        let prefix: String
+        var exception: String?
+
+        func contains(_ key: String) -> Bool { key.hasPrefix(prefix) && exception.map(key.hasPrefix) != true }
+    }
+
     private struct Pending {
-        /// Borrados hechos, y el número del último de cada prefijo.
+        /// Borrados hechos, y el número del último de cada clase.
         var removals = 0
-        var lastRemoval: [String: Int] = [:]
+        var lastRemoval: [Scope: Int] = [:]
         /// Último acceso de cada clave leída que aún no se ha escrito.
         var accesses: [String: Double] = [:]
         /// Bytes escritos desde la última poda automática. `nil`: aún no se ha podado en esta sesión.
@@ -138,15 +146,15 @@ public final class ResponseCache: Sendable {
     /// Hay que cogerlo antes de pedir la respuesta y entregarlo al guardarla.
     public func ticket() -> Ticket { Ticket(removals: pending.withLock { $0.removals }) }
 
-    private func noteRemoval(prefix: String) {
+    private func noteRemoval(_ scope: Scope) {
         pending.withLock {
             $0.removals += 1
-            $0.lastRemoval[prefix] = $0.removals
+            $0.lastRemoval[scope] = $0.removals
         }
     }
 
     private func isValid(_ ticket: Ticket, forKey key: String) -> Bool {
-        pending.withLock { state in !state.lastRemoval.contains { $1 > ticket.removals && key.hasPrefix($0) } }
+        pending.withLock { state in !state.lastRemoval.contains { $1 > ticket.removals && $0.contains(key) } }
     }
 
     /// Guarda una respuesta y sustituye la que hubiera con esa clave. Comprime fuera del actor
@@ -201,15 +209,19 @@ public final class ResponseCache: Sendable {
 
     /// Elimina las respuestas cuya clave empieza por `prefix`, distinguiendo mayúsculas.
     /// Devuelve cuántas. Con un prefijo vacío las elimina todas.
+    /// - Parameter exception: las que empiezan por esto se quedan, y lo que esté de camino se puede guardar.
     @discardableResult
-    public func removeAll(withPrefix prefix: String) async throws -> Int {
-        noteRemoval(prefix: prefix)
+    public func removeAll(withPrefix prefix: String, except exception: String? = nil) async throws -> Int {
+        noteRemoval(Scope(prefix: prefix, exception: exception))
         return try await connection.writeAsync { db in
             // `key >= ?` deja que el índice salte hasta el prefijo; `substr` descarta el resto
             // sin tener que escapar comodines, como pasaría con LIKE o GLOB.
             try db.execute(
-                sql: "DELETE FROM response WHERE key >= ?1 AND substr(key, 1, length(?1)) = ?1",
-                arguments: [prefix]
+                sql: """
+                    DELETE FROM response WHERE key >= ?1 AND substr(key, 1, length(?1)) = ?1
+                    AND (?2 IS NULL OR substr(key, 1, length(?2)) <> ?2)
+                    """,
+                arguments: [prefix, exception]
             )
             let removed = db.changesCount
             if removed > 0 { try Self.returnFreeSpace(db) }
@@ -222,7 +234,7 @@ public final class ResponseCache: Sendable {
         let interval = Metrics.begin("store.removeAll")
         defer { interval.end() }
         pending.withLock { $0.accesses.removeAll() }
-        noteRemoval(prefix: "")
+        noteRemoval(Scope(prefix: ""))
         try await connection.writeAsync { db in
             try db.execute(sql: "DELETE FROM response")
             try Self.returnFreeSpace(db)

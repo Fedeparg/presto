@@ -124,7 +124,9 @@ struct AnimatedArtworkWiringTests {
 
     @Test("El interruptor y la falta de memoria")
     func switchAndMemory() async {
+#if !PRESTO_PUBLICA
         #expect(await asked(settings: MotionSettings(environment: ["PRESTO_ANIMATED_ARTWORK": "0"], readLowPower: { false })) == 0)
+#endif
         let short = MotionSettings(environment: [:], readLowPower: { false })
         short.relieveMemory()
         #expect(await asked(settings: short) == 0)
@@ -139,7 +141,9 @@ struct AnimatedArtworkWiringTests {
         settings.animated.isOn = false
         #expect(await asked(settings: settings) == 0)
         #expect(!opened().isEnabled)
+#if !PRESTO_PUBLICA
         #expect(opened(["PRESTO_ANIMATED_ARTWORK": "1"]).isEnabled)
+#endif
         #expect(await asked(settings: settings, after: { settings.animated.isOn = true }) == 1)
         #expect(opened().isEnabled)
     }

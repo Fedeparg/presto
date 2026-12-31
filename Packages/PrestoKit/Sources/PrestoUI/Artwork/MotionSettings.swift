@@ -59,7 +59,11 @@ public final class MotionSettings {
     ) {
         animated = SwitchSetting(key: SwitchSetting.animatedArtworkKey, lock: Self.lock(environment), defaults: defaults)
         brake = MotionBrake(environment)
+#if PRESTO_PUBLICA
+        maximumVideos = Self.defaultMaximumVideos
+#else
         maximumVideos = environment["PRESTO_MOTION_MAXIMUM"].flatMap(Int.init) ?? Self.defaultMaximumVideos
+#endif
         self.memoryPause = memoryPause
         self.readLowPower = readLowPower
         isLowPower = readLowPower()
@@ -74,12 +78,16 @@ public final class MotionSettings {
     }
 
     nonisolated static func lock(_ environment: [String: String]) -> SwitchSetting.Lock? {
+#if PRESTO_PUBLICA
+        return nil
+#else
         let variable = "PRESTO_ANIMATED_ARTWORK"
         return switch environment[variable] {
         case "0": .variable(variable, isOn: false)
         case "1": .variable(variable, isOn: true)
         default: nil
         }
+#endif
     }
 
     // MARK: Sitio

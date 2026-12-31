@@ -31,7 +31,9 @@ public final class SwitchSetting {
         self.key = key
         self.lock = lock
         self.defaults = defaults
-        choice = defaults.object(forKey: key) as? Bool ?? true
+        // `as? Bool` daría por encendido lo que no entiende, y `defaults write … NO` guarda un texto. `bool(forKey:)`
+        // sí lo lee, y lo que no sea ni sí ni no lo da por apagado.
+        choice = defaults.object(forKey: key) == nil || defaults.bool(forKey: key)
     }
 
     public var isOn: Bool {

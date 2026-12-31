@@ -38,6 +38,9 @@ public struct SnapshotRequest: Sendable {
 
     /// `nil` si no se ha pedido ninguna captura.
     public init?(environment: [String: String] = ProcessInfo.processInfo.environment) {
+#if PRESTO_PUBLICA
+        return nil
+#else
         guard let path = environment["PRESTO_SNAPSHOT"], !path.isEmpty else { return nil }
         self.init(file: URL(filePath: path))
         route = environment["PRESTO_ROUTE"].flatMap(Route.init(name:))
@@ -52,6 +55,7 @@ public struct SnapshotRequest: Sendable {
         if let parts = environment["PRESTO_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), parts.count == 2, parts.allSatisfy({ $0 > 0 }) {
             windowSize = CGSize(width: parts[0], height: parts[1])
         }
+#endif
     }
 }
 
@@ -62,6 +66,10 @@ public enum WindowSnapshot {
     /// Hace la captura pedida y termina la app: código 0 si se ha guardado, 1 si no.
     /// Hay que llamarla cuando la app ya ha arrancado.
     public static func run(_ request: SnapshotRequest) async -> Never {
+#if PRESTO_PUBLICA
+        // En la de publicación no hay capturas: ni se piden ni queda código que las haga.
+        exit(1)
+#else
         do {
             if let isDark = request.isDark { NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua) }
             let window = try await mainWindow()
@@ -93,6 +101,7 @@ public enum WindowSnapshot {
             log("captura fallida: \(error)")
             exit(1)
         }
+#endif
     }
 
     /// Imagen de la ventana entera, con su barra de título, a la escala de su pantalla.
@@ -102,6 +111,9 @@ public enum WindowSnapshot {
     /// pantalla. Si no la da (pantalla bloqueada o dormida), la dibuja la propia app, sin
     /// esos efectos.
     public static func png(of window: NSWindow) throws -> Data {
+#if PRESTO_PUBLICA
+        throw Failure.cannotDraw
+#else
         let bitmap: NSBitmapImageRep
         if let image = composedImage(of: window) {
             bitmap = NSBitmapImageRep(cgImage: image)
@@ -111,6 +123,7 @@ public enum WindowSnapshot {
         }
         guard let data = bitmap.representation(using: .png, properties: [:]) else { throw Failure.cannotEncode }
         return data
+#endif
     }
 
     /// La ventana dibujada por la propia app. AppKit se deja lo que va dentro de un
@@ -185,7 +198,11 @@ public enum WindowSnapshot {
 
     /// Una ventana propia a un píxel por punto. Vale desde cualquier hilo: para ráfagas.
     public nonisolated static func quickImage(windowNumber: Int) -> CGImage? {
+#if PRESTO_PUBLICA
+        nil
+#else
         composedImage(number: windowNumber, options: [.boundsIgnoreFraming, .nominalResolution])
+#endif
     }
 
     private nonisolated static func composedImage(number: Int, options quality: CGWindowImageOption) -> CGImage? {
@@ -220,6 +237,6 @@ public enum WindowSnapshot {
     }
 
     private static func log(_ message: String) {
-        FileHandle.standardError.write(Data("PRESTO_SNAPSHOT: \(message)\n".utf8))
+        FileHandle.standardError.write(Data("Captura: \(message)\n".utf8))
     }
 }

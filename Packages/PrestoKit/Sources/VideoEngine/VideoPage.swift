@@ -14,9 +14,10 @@ public struct VideoPage: Sendable {
         baseURL: URL(string: "https://music.apple.com/")!
     )
 
-    /// Para las pruebas: el mismo puente con un MusicKit de mentira, sin red.
-    init(fakeLibrary script: String) {
-        self.init { "<script>\(script)</script>" }
+    /// Para las pruebas: el mismo puente con un MusicKit de mentira, sin red. Con `baseURL`, además con el origen
+    /// que se quiera: la página es la misma cadena y no se pide nada a ese servidor.
+    init(fakeLibrary script: String, baseURL: URL = URL(string: "about:blank")!) {
+        self.init(library: { "<script>\(script)</script>" }, baseURL: baseURL)
     }
 
     /// Para las pruebas: la etiqueta entera, que puede cambiar de una carga a otra.
@@ -27,6 +28,13 @@ public struct VideoPage: Sendable {
     private init(library: @escaping @Sendable () -> String, baseURL: URL) {
         self.library = library
         self.baseURL = baseURL
+    }
+
+    /// Si un aviso viene del origen con el que se carga la página. WebKit da el puerto habitual como 0, y una
+    /// página sin servidor (`about:blank`, la de las pruebas) no tiene nada de las tres cosas.
+    func isOrigin(scheme: String, host: String, port: Int) -> Bool {
+        guard let expected = baseURL.host() else { return scheme.isEmpty && host.isEmpty && port == 0 }
+        return scheme == baseURL.scheme && host == expected && port == (baseURL.port ?? 0)
     }
 
     /// - Parameter number: cuál es, para reconocer los avisos de una página que ya no está.

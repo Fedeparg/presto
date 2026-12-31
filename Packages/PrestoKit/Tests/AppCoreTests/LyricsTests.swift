@@ -39,7 +39,7 @@ private func makeRepository(_ server: StubServer, store: LocalStore, local: [Str
 
 /// Guarda una respuesta como si se hubiera pedido hace tiempo.
 private func age(_ store: LocalStore, _ path: String, days: Double, body: Data) async throws {
-    let key = APIRequest<Page<LyricsResource>>(path: path).resolved(storefront: testContext.storefront, language: testContext.language).cacheKey
+    let key = RawRequest(APIRequest<Page<LyricsResource>>(path: path), context: testContext).cacheKey
     try await store.responses.store(body, forKey: key, fetchedAt: Date(timeIntervalSinceNow: -days * 86400))
 }
 
@@ -128,6 +128,37 @@ struct LyricsRepositoryTests {
         await #expect(throws: MusicAPIError.self) { _ = try await repository.load(.catalog("11")) }
         await #expect(throws: MusicAPIError.self) { _ = try await repository.load(.catalog("11")) }
         #expect(repository.cached(.catalog("11")) == nil)
+    }
+
+    @Test("Si la cuenta se borra mientras la letra llega, no se guarda")
+    func lateForAnotherAccount() async throws {
+        let store = LocalStore.inMemory(), done = DispatchSemaphore(value: 0)
+        let server = StubServer { _, _ in
+            // El borrado de la cuenta ocurre con la respuesta todavía de camino.
+            Task.detached { _ = try? await store.responses.removeAll(withPrefix: "/v1/me/"); done.signal() }
+            done.wait()
+            return lyricsBody()
+        }
+        let repository = makeRepository(server, store: store)
+        #expect(text(try await repository.load(.catalog("11"))) == "uno dos")
+        #expect(repository.cached(.catalog("11")) == nil)
+    }
+
+    @Test("Si la cuenta se borra mientras llega el número de catálogo, tampoco se guarda")
+    func lateRelationForAnotherAccount() async throws {
+        let store = LocalStore.inMemory(), done = DispatchSemaphore(value: 0)
+        let server = StubServer { url, _ in
+            guard url.path == relationPath else { return lyricsBody() }
+            Task.detached { _ = try? await store.responses.removeAll(withPrefix: "/v1/me/"); done.signal() }
+            done.wait()
+            return .json(Sample.page([Sample.song("11", library: false)]))
+        }
+        let repository = makeRepository(server, store: store)
+        #expect(text(try await repository.load(.library("i.abc"))) == "uno dos")
+        let relation = RawRequest(.librarySongCatalog(id: "i.abc"), context: testContext).cacheKey
+        #expect(try store.responses.response(forKey: relation) == nil)
+        // La letra se ha pedido después de borrar: esa sí.
+        #expect(text(repository.cached(.catalog("11"))) == "uno dos")
     }
 
     @Test("Una canción de la biblioteca: primero su número de catálogo, una sola vez")
