@@ -38,7 +38,15 @@ public final class AppEnvironment {
 
     /// - Parameter environment: variables de entorno. `PRESTO_DATA_DIR` cambia la carpeta de datos,
     ///   para medir un arranque sin caché sin tocar los datos de verdad.
-    init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+    /// - Parameter crossfade: el ajuste del fundido. Las pruebas dan uno que no toca las preferencias.
+    /// - Parameter makeEngine: crea el motor con la primera reproducción. Las pruebas dan uno que no suena.
+    init(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        crossfade: CrossfadeSetting = .live(),
+        makeEngine: @escaping @MainActor (WebDeveloperTokenProvider) -> PlayerEngine = { tokens in
+            PlayerEngine(developerToken: { try await tokens.developerToken(replacing: nil) })
+        }
+    ) {
         let interval = Metrics.begin("launch.environment")
         paths = Self.paths(environment: environment)
         store = LocalStore.open(at: paths.database)
@@ -53,9 +61,8 @@ public final class AppEnvironment {
         library = LibraryService(store: store.library, transport: AppLibraryTransport(access: access), tokens: tokenWatch)
         pages = LivePageSource(access: access, cache: store.responses, library: library)
         search = LiveSearchSource(access: access) { [pages] in pages.searchLibrary($0, limitPerKind: $1) }
-        let crossfade = CrossfadeSetting.live()
         player = PlayerCoordinator(state: store.state) {
-            let engine = PlayerEngine(developerToken: { try await developerTokens.developerToken(replacing: nil) })
+            let engine = makeEngine(developerTokens)
             crossfade.drive(engine)
             return engine
         }

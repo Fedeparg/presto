@@ -1,11 +1,10 @@
 import Foundation
-import PrestoUI
-import Store
 import Testing
 
 @testable import AppCore
 @testable import Engine
 @testable import EngineTestSupport
+@testable import PrestoUI
 
 /// Unas preferencias que solo viven en la memoria de la prueba.
 private final class MemoryDefaults: UserDefaults {
@@ -22,7 +21,6 @@ struct CrossfadeLinkTests {
 
     private let defaults = MemoryDefaults()
     private let backend = FakeBackend()
-    private let store = LocalStore.inMemory()
 
     private func until(_ condition: () -> Bool) async -> Bool {
         let limit = ContinuousClock.now + .seconds(30)
@@ -89,49 +87,53 @@ struct CrossfadeLinkTests {
     @Test("Lo que ofrece el deslizador es lo que admite el motor")
     func sameLimits() { #expect(CrossfadeSetting.range == PlayerEngine.crossfadeRange) }
 
-    /// Como en `AppEnvironment`: el motor no existe hasta la primera reproducción.
-    @Test("Elegido antes de que haya motor, la primera cola ya lo lleva por delante; apagado, no se llama a nada")
-    func fromTheSettingToTheSystemPlayer() async {
-        let setting = CrossfadeSetting(isAvailable: true, defaults: defaults)
-        let created = Counter()
-        let coordinator = PlayerCoordinator(state: store.state) { [backend] in
-            let engine = PlayerEngine(backend: backend)
-            setting.drive(engine)
+    /// El entorno de la app de verdad, con sus datos en una carpeta de usar y tirar. Solo son de mentira las
+    /// preferencias y el reproductor: así se prueba la unión que usa la app, no una copia.
+    private func withApp(_ setting: CrossfadeSetting, created: Counter = Counter(), _ body: (PlayerCoordinator) async -> Void) async {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("presto-fundido-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = AppEnvironment(environment: ["PRESTO_DATA_DIR": folder.path], crossfade: setting) { [backend] _ in
             created.value += 1
-            return engine
+            return PlayerEngine(backend: backend)
         }
-        // Sin motor todavía: cambiar el ajuste no lo crea.
-        setting.isOn = true
-        setting.seconds = 5
-        #expect(created.value == 0)
-
-        coordinator.play(rows("B")[0], in: album("ABC"), routeName: "album")
-        #expect(created.value == 1)
-        #expect(await until { coordinator.engineStatus == .playing }, "\(backend.log)")
-        #expect(Array(backend.log.prefix(2)) == ["fundido 5", "cola ABC"], "\(backend.log)")
-
-        // Se apaga con música sonando: nada hasta la siguiente cola, que lo quita.
-        backend.clearLog()
-        setting.isOn = false
-        #expect(backend.log.isEmpty && backend.isPlaying)
-        coordinator.play(rows("Y")[0], in: album("XYZ"), routeName: "album")
-        #expect(await until { coordinator.engineStatus == .playing && backend.text == "X[Y]Z" }, "\(backend.text) \(backend.log)")
-        #expect(Array(backend.log.prefix(2)) == ["fundido no", "cola XYZ"], "\(backend.log)")
-        #expect(backend.crossfades == [5, nil])
+        #expect(app.settings.crossfade === setting, "lo que cambia la pantalla es lo que sigue el motor")
+        await body(app.player)
     }
 
-    @Test("Con la preferencia apagada de siempre, reproducir no llama a la función interna")
-    func neverCalledWhenOff() async {
-        let setting = CrossfadeSetting(isAvailable: true, defaults: defaults)
-        let coordinator = PlayerCoordinator(state: store.state) { [backend] in
-            let engine = PlayerEngine(backend: backend)
-            setting.drive(engine)
-            return engine
+    /// El motor no existe hasta la primera reproducción.
+    @Test("En la app: elegido antes de que haya motor, la primera cola ya lo lleva por delante; apagado, la siguiente lo quita")
+    func fromTheSettingToTheSystemPlayer() async {
+        let setting = CrossfadeSetting(isAvailable: true, defaults: defaults), created = Counter()
+        await withApp(setting, created: created) { coordinator in
+            // Sin motor todavía: cambiar el ajuste no lo crea.
+            setting.isOn = true
+            setting.seconds = 5
+            #expect(created.value == 0)
+
+            coordinator.play(rows("B")[0], in: album("ABC"), routeName: "album")
+            #expect(created.value == 1)
+            #expect(await until { coordinator.engineStatus == .playing }, "\(backend.log)")
+            #expect(Array(backend.log.prefix(2)) == ["fundido 5", "cola ABC"], "\(backend.log)")
+
+            // Se apaga con música sonando: nada hasta la siguiente cola, que lo quita.
+            backend.clearLog()
+            setting.isOn = false
+            #expect(backend.log.isEmpty && backend.isPlaying)
+            coordinator.play(rows("Y")[0], in: album("XYZ"), routeName: "album")
+            #expect(await until { coordinator.engineStatus == .playing && backend.text == "X[Y]Z" }, "\(backend.text) \(backend.log)")
+            #expect(Array(backend.log.prefix(2)) == ["fundido no", "cola XYZ"], "\(backend.log)")
+            #expect(backend.crossfades == [5, nil])
         }
-        coordinator.play(rows("A")[0], in: album("ABC"), routeName: "album")
-        #expect(await until { coordinator.engineStatus == .playing && backend.text == "[A]BC" })
-        coordinator.play(rows("Z")[0], in: album("XYZ"), routeName: "album")
-        #expect(await until { coordinator.engineStatus == .playing && backend.text == "Y[Z]" })
-        #expect(backend.crossfades.isEmpty)
+    }
+
+    @Test("En la app, con la preferencia apagada de siempre, reproducir no llama a la función interna")
+    func neverCalledWhenOff() async {
+        await withApp(CrossfadeSetting(isAvailable: true, defaults: defaults)) { coordinator in
+            coordinator.play(rows("A")[0], in: album("ABC"), routeName: "album")
+            #expect(await until { coordinator.engineStatus == .playing && backend.text == "[A]BC" })
+            coordinator.play(rows("Z")[0], in: album("XYZ"), routeName: "album")
+            #expect(await until { coordinator.engineStatus == .playing && backend.text == "Y[Z]" })
+            #expect(backend.crossfades.isEmpty)
+        }
     }
 }

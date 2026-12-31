@@ -73,7 +73,7 @@ Componentes del sistema: `Toggle`, `Slider` con `step`, `LabeledContent` y `Sect
 | --- | --- |
 | `CrossfadeTests` | Orden (fundido y después cola), límites, función ausente o con otros parámetros, apagado, cambios con música sonando, cierre del servicio |
 | `CrossfadeSettingTests` | Lo guardado, lo que avisa, textos en los dos idiomas y la pantalla montada, leída como VoiceOver. La altura de la ventana según la pantalla |
-| `CrossfadeLinkTests` | De la preferencia al reproductor de mentira |
+| `CrossfadeLinkTests` | De la preferencia al reproductor de mentira, con el `AppEnvironment` de la app: falla si deja de unir el ajuste con el motor |
 | Autotest `settings` | La sección en la ventana de verdad de `UIPreview`: 46 comprobaciones, todas bien. La primera vez se abre como en una pantalla con 600 puntos libres |
 
 Se ha comprobado que fallan al pedir el fundido después de la cola, al no tener en cuenta el cambio pendiente y al quitar el margen de la canción preparada.
