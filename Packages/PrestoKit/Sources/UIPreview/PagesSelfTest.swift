@@ -274,13 +274,15 @@ enum PagesSelfTest {
 
     private static func artistPlayButton() async {
         let model = PreviewPlayer.shared.model
-        SelfTest.click(x: artistPlay.x, y: artistPlay.y)
+        let place = artistPlay
+        print("  el botón grande está en \(Int(place.x)), \(Int(place.y))")
+        SelfTest.click(x: place.x, y: place.y)
         await SelfTest.pause(50)
         SelfTest.check("el botón grande pone la emisora del artista", model.nowPlaying?.id == "ra.a-3" && model.nowPlaying?.isPlaying == true)
         await SelfTest.pause(900)
         SelfTest.shot("artista-sonando")
         await artistAccessibility()
-        SelfTest.click(x: artistPlay.x, y: artistPlay.y)
+        SelfTest.click(x: place.x, y: place.y)
         await SelfTest.pause(50)
         let play = find { $0.role == "AXButton" && $0.label.hasSuffix(" " + PreviewData.artist(3)) && !$0.label.contains(",") }
         play.forEach { print("    " + $0.description) }
@@ -290,11 +292,12 @@ enum PagesSelfTest {
         for (id, what) in [("con-album", "un álbum"), ("sin-emisora", "sus canciones")] {
             UIAutomation.open(.artist(id: id, library: false))
             await SelfTest.pause(1000)
-            SelfTest.click(x: artistPlay.x, y: artistPlay.y)
+            let place = artistPlay
+            SelfTest.click(x: place.x, y: place.y)
             await SelfTest.pause(700)
             let song = model.nowPlaying?.id
             SelfTest.check("el botón grande con \(what) lo reproduce, con el resto en la cola", model.nowPlaying?.isPlaying == true && model.nowPlaying?.isLive == false && model.queue.upcoming.count >= 9)
-            SelfTest.click(x: artistPlay.x, y: artistPlay.y)
+            SelfTest.click(x: place.x, y: place.y)
             await SelfTest.pause(50)
             SelfTest.check("y al pulsarlo otra vez pausa, sin empezar de nuevo", song != nil && model.nowPlaying?.id == song && model.nowPlaying?.isPlaying == false)
         }
@@ -303,8 +306,13 @@ enum PagesSelfTest {
         SelfTest.shot("artista-sin-foto")
     }
 
-    /// Centro del botón de reproducir de un artista con foto.
-    private static let artistPlay = CGPoint(x: 782, y: 352)
+    /// Centro del botón de reproducir de un artista: el redondo más grande. Buscado y no apuntado, que la foto
+    /// cambia de alto con la ventana.
+    private static var artistPlay: CGPoint {
+        AccessibleElement.enable()
+        let round = find { $0.role == "AXButton" && $0.frame.width == $0.frame.height && $0.frame.width > 40 }
+        return round.max { $0.frame.width < $1.frame.width }.map(center) ?? .zero
+    }
 
     /// Devuelve los milisegundos que han pasado de verdad entre los dos clics.
     @discardableResult

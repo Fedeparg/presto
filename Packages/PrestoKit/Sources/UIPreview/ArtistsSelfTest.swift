@@ -99,6 +99,12 @@ enum ArtistsSelfTest {
         let chosen = artist(293)
         await SelfTest.pause(900)
 
+        // Quieta, no se repinta nada, aunque esté sonando.
+        BodyCount.reset()
+        await SelfTest.pause(1500)
+        let own = ["ArtistList", "ArtistRowFace", "LibraryArtistsPage", "LibraryArtistPage", "TrackRowView", "TrackRowContent"].filter { BodyCount.counts[$0] != nil }
+        if BodyCount.isEnabled { check("en reposo no se repinta nada (\(own.joined(separator: ", ")))", own.isEmpty) }
+
         // El sitio.
         SelfTest.scrollPage(to: 300)
         await SelfTest.pause(300)
