@@ -166,7 +166,7 @@
 "settings.artwork.animated" = "Moving Artwork";
 "settings.artwork.footer" = "Some albums, artists, and mixes have moving artwork. It stays still when Reduce Motion or Low Power Mode is on.";
 "settings.library.editing" = "Allow Library Changes";
-"settings.library.footer" = "Add, remove, favorite, and edit playlists. Changes are made in your Apple Music account and appear on all your devices. When off, Presto only reads your library.";
+"settings.library.footer" = "Add, delete, favorite, and edit playlists. Changes are made in your Apple Music account and appear on all your devices. When off, Presto only reads your library.";
 "settings.windows" = "Windows";
 "settings.windows.videoOnTop" = "Keep Video Window on Top of All Other Windows";
 "settings.lock.variable" = "This can’t be changed now: Presto was opened with the environment variable %@.";

@@ -54,7 +54,7 @@ struct LocalizationTests {
             #expect(text.firstMatch(of: /(?i)\b(quit(ar|ado|ada|arla)|quítala)\b/) == nil, "\(key)")
         }
         let english = try texts("PrestoUI", "en").merging(texts("AppCore", "en")) { $1 }
-        for key in ["menu.removeFromLibrary", "dialog.confirmRemove", "selection.confirmRemove", "edit.remove"] {
+        for key in ["menu.removeFromLibrary", "dialog.confirmRemove", "selection.confirmRemove", "edit.remove", "settings.library.footer"] {
             #expect(english[key]?.localizedCaseInsensitiveContains("delete") == true && english[key]?.localizedCaseInsensitiveContains("remove") == false, "\(key)")
         }
     }
