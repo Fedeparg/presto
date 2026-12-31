@@ -163,7 +163,7 @@ private struct LyricsScroller: View {
                     default: break
                     }
                 }
-                .modifier(FollowsLyrics(follower: follower, scroller: scroller, anchor: style.anchor))
+                .modifier(FollowsLyrics(follower: follower, scroller: scroller, anchor: style.anchor, scrollsWithKeys: !(isSynced && player.actions.seek != nil)))
                 .onAppear { follower.appeared() }
                 .onChange(of: proxy.size.height, initial: true) { _, height in follower.viewport = (height, style.anchor) }
             }
@@ -229,6 +229,8 @@ private struct FollowsLyrics: ViewModifier {
     let follower: LyricsFollower
     let scroller: ScrollViewProxy
     let anchor: CGFloat
+    /// Sin líneas que pulsar, el tabulador se para en la lista entera y se recorre con las flechas.
+    let scrollsWithKeys: Bool
 
     @LyricsEffectsReader private var effects
     @State private var position = ScrollPosition()
@@ -236,6 +238,16 @@ private struct FollowsLyrics: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
+            .focusable(scrollsWithKeys, interactions: .activate)
+            .onKeyPress(keys: LyricsKeys.all, phases: [.down, .repeat]) { press in
+                guard scrollsWithKeys, let target = LyricsKeys.target(press.key, isShiftDown: press.modifiers.contains(.shift), from: follower.contentOffset, height: follower.viewport.height) else { return .ignored }
+                follower.userScrollBegan()
+                follower.scrollEnded()
+                withAnimation(effects.scroll) {
+                    if target.isFinite { position.scrollTo(y: target) } else { position.scrollTo(edge: .bottom) }
+                }
+                return .handled
+            }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { follower.contentOffset = $1 }
             // Para ir con VoiceOver a la línea que suena. No se anuncia en cada cambio: taparía la música.
             .accessibilityRotor(L10n.currentLine.text) {
@@ -252,6 +264,28 @@ private struct FollowsLyrics: ViewModifier {
                 follower.glide(to: target, line: request.line, isCascading: request.isCascading)
                 position.scrollTo(y: target)
             }
+    }
+}
+
+/// Las teclas con las que se recorre una letra sin tiempos, como en cualquier texto del sistema.
+enum LyricsKeys {
+    static let all: Set<KeyEquivalent> = [.upArrow, .downArrow, .pageUp, .pageDown, .space, .home, .end]
+    private static let step: CGFloat = 60
+
+    /// Adónde va la lista; infinito, al final. `nil` si la tecla no la mueve.
+    static func target(_ key: KeyEquivalent, isShiftDown: Bool, from offset: CGFloat, height: CGFloat) -> CGFloat? {
+        // Al pasar página se repite un poco, para no perder el hilo.
+        let page = max(step, height - step)
+        return switch key {
+        case .upArrow: max(0, offset - step)
+        case .downArrow: offset + step
+        case .pageUp: max(0, offset - page)
+        case .pageDown: offset + page
+        case .space: isShiftDown ? max(0, offset - page) : offset + page
+        case .home: 0
+        case .end: .infinity
+        default: nil
+        }
     }
 }
 
@@ -279,24 +313,25 @@ private struct LyricRow: View {
                 InterludeDots(isActive: follower.interlude == line.index, size: style.fontSize / 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // Un botón: responde al clic, al teclado y a VoiceOver. En una letra sin tiempos no
-            // hace nada y no recibe el ratón (desactivarlo lo atenuaría).
-            Button(action: action) {
-                VStack(alignment: alignment, spacing: 4) {
+            Group {
+                let texts = VStack(alignment: alignment, spacing: 4) {
                     if !line.main.text.isEmpty { text(line.main, isActive: isActive, isBackground: false) }
                     if let background = line.background { text(background, isActive: isActive, isBackground: true) }
                 }
                 .multilineTextAlignment(isTrailing ? .trailing : .leading)
                 .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .leading)
                 .contentShape(Rectangle())
+                if canSeek {
+                    // Un botón: responde al clic, al teclado y a VoiceOver.
+                    Button(action: action) { texts }.buttonStyle(.plain).accessibilityHint(L10n.goToLine.text)
+                } else {
+                    // Sin tiempos no lleva a ninguna parte: un botón sería una parada del tabulador por línea.
+                    texts.accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
+                }
             }
-            .buttonStyle(.plain)
-            .allowsHitTesting(canSeek)
             // La línea entera y siempre igual, se esté rellenando o no.
             .accessibilityLabel(line.spokenText)
-            .accessibilityRemoveTraits(canSeek ? [] : .isButton)
             .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
-            .accessibilityHint(canSeek ? L10n.goToLine.text : "")
         }
         // Las estrofas se separan algo más que las líneas. Lo que se funde al cambiar de línea es
         // solo la opacidad: la lista no se vuelve a montar.

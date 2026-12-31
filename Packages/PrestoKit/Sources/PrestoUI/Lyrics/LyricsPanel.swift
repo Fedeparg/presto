@@ -42,3 +42,30 @@ struct LyricsPanel: View {
             .accessibilityLabel(L10n.lyrics.text)
     }
 }
+
+/// El botón que pasa a la pantalla completa, arriba a la derecha. Tapa la letra, así que solo se ve con el
+/// ratón sobre el panel o con el foco del teclado; para VoiceOver está siempre. La orden sigue en el menú.
+private struct ExpandButton: ViewModifier {
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .topTrailing) {
+                Button(action: action) { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .focused($isFocused)
+                    .help(L10n.fullScreenLyrics.text)
+                    .accessibilityLabel(L10n.fullScreenLyrics.text)
+                    // Con 0 dejaría de existir para el tabulador y para VoiceOver.
+                    .opacity(isHovering || isFocused || isVoiceOverEnabled ? 1 : 0.001)
+                    .animation(Motion.replace, value: isHovering || isFocused)
+                    .padding(10)
+            }
+            .onHover { isHovering = $0 }
+    }
+}

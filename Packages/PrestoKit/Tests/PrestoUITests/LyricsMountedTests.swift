@@ -59,5 +59,31 @@ extension MountedTests {
             mounted.window.setContentSize(sizes[1])
             #expect(await mounted.until { abs((offset(mounted) ?? 0) - expected[1]) < 1 }, "\(offset(mounted) ?? -1), y tenía que ser \(expected[1])")
         }
+
+        @Test("Sin tiempos, cada línea es un texto y no un botón: el tabulador no se para en todas")
+        func unsyncedRows() async throws {
+            for synced in [true, false] {
+                let player = player(try sample(synced: synced))
+                let mounted = Mounted(LyricsContent(player: player, root: root(player), style: .panel), size: CGSize(width: 400, height: 600), isAccessible: true)
+                defer { mounted.close() }
+                // El sistema da un texto por su valor, y un botón por su nombre.
+                func rows() -> [Mounted.Element] { mounted.elements.filter { ($0.label + $0.value).contains("para la línea") } }
+                #expect(await mounted.until { rows().count >= 30 })
+                let rows = rows()
+                #expect(Set(rows.map(\.role)) == [synced ? "AXButton" : "AXStaticText"], "\(Set(rows.map(\.role)))")
+                #expect(rows.count == 30, "una vez cada una: \(rows.count)")
+            }
+        }
+
+        @Test("El botón de ampliar no se ve sin el ratón encima, pero VoiceOver lo tiene siempre")
+        func expandButton() async throws {
+            let player = player(try sample()), root = root(player)
+            root.toggleLyrics()
+            let mounted = Mounted(LyricsPanel(player: player, root: root), size: CGSize(width: 270, height: 600), isAccessible: true)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.element(L10n.fullScreenLyrics.text) != nil })
+            mounted.element(L10n.fullScreenLyrics.text)?.press()
+            #expect(root.isLyricsFullScreen)
+        }
     }
 }

@@ -481,8 +481,20 @@ struct LyricsEffectsTests {
             #expect(!plain.isBlurred && !plain.isGlowing && plain.blur(distance: 5, fontSize: 20) == 0 && plain.isAnimated)
         }
         #expect(!effects(scheme: .light).isGlowing && effects(scheme: .light).isBlurred)
-        #expect(LyricsStyle.dimmed(.increased) > LyricsStyle.dimmed(.standard, reduceTransparency: true))
-        #expect(LyricsStyle.dimmed(.standard, reduceTransparency: true) > LyricsStyle.dimmed(.standard))
+        for scheme in [ColorScheme.light, .dark] {
+            #expect(effects(contrast: .increased, scheme: scheme).dimmed > effects(reduceTransparency: true, scheme: scheme).dimmed)
+            #expect(effects(reduceTransparency: true, scheme: scheme).dimmed > effects(scheme: scheme).dimmed)
+        }
+    }
+
+    @Test("Una letra sin tiempos se recorre con las teclas de cualquier texto")
+    func keys() {
+        func target(_ key: KeyEquivalent, shift: Bool = false, from offset: CGFloat = 100) -> CGFloat? {
+            LyricsKeys.target(key, isShiftDown: shift, from: offset, height: 500)
+        }
+        #expect(target(.downArrow) == 160 && target(.upArrow) == 40 && target(.upArrow, from: 20) == 0)
+        #expect(target(.pageDown) == 540 && target(.space) == 540 && target(.space, shift: true, from: 600) == 160)
+        #expect(target(.home) == 0 && target(.end) == .infinity && target(.return) == nil)
     }
 
     @Test("Las líneas salen una detrás de otra, hasta un tope")
