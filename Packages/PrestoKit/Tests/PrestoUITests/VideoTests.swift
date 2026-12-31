@@ -147,12 +147,20 @@ struct VideoTests {
         let window = mounted(model, .temporary())
         defer { window.contentView = nil }
         await wait("la ventana dice que no se ve", in: window) { !model.isWindowVisible }
+        // Enterarse de que ya no se ve es también un repintado, y con el Mac cargado llega tarde: se deja pasar.
+        for _ in 0..<20 {
+            BodyCount.reset()
+            try? await Task.sleep(for: .milliseconds(400))
+            if BodyCount.counts["VideoTimeline"] == nil { break }
+        }
         BodyCount.reset()
         try? await Task.sleep(for: .milliseconds(1300))
         let hidden = BodyCount.counts["VideoTimeline"] ?? 0
         #expect(hidden == 0, "tapada no se repinta")
         model.isWindowVisible = true
-        await wait("a la vista, una vez por segundo", in: window) { BodyCount.counts["VideoTimeline"] ?? 0 >= 2 }
+        // Cada segundo no se puede pedir aquí: SwiftUI deja de contar en una ventana que nunca se ha enseñado. El
+        // calendario lo miran las pruebas de `PlaybackSchedule`.
+        await wait("a la vista, vuelve a pintarse", in: window) { BodyCount.counts["VideoTimeline"] ?? 0 >= 1 }
     }
 
     @Test("«Mantener siempre delante» vale en el acto, con la ventana ya abierta")
