@@ -66,5 +66,43 @@ extension MountedTests {
             button()?.press()
             #expect(await mounted.until { player.isAutoplayOn && button()?.value != off })
         }
+
+        // MARK: Teclado
+
+        private func press(_ code: UInt16, _ character: Int, _ modifiers: NSEvent.ModifierFlags, in mounted: Mounted) {
+            let text = String(UnicodeScalar(UInt32(character))!)
+            guard let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers.union([.numericPad, .function]), timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: mounted.window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code
+            ) else { return }
+            mounted.window.sendEvent(event)
+        }
+
+        @Test func optionAndTheArrowsMoveTheChosenOne() async throws {
+            let player = player()
+            var log: [String] = []
+            player.actions.moveEntry = { log.append("\($0) \($1 ?? "-")") }
+            let mounted = panel(player)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 6 })
+            let table = try #require(mounted.views(NSTableView.self).first)
+            mounted.window.makeFirstResponder(table)
+            table.selectRowIndexes([1], byExtendingSelection: false)
+            await mounted.settle()
+            func order() -> [String] { player.queue.upcoming.map(\.id) }
+            press(125, NSDownArrowFunctionKey, .option, in: mounted)
+            #expect(await mounted.until { order() == ["u0", "u2", "u1", "u3", "u4", "u5"] }, "\(order())")
+            await mounted.settle()
+            for _ in 0..<3 {
+                press(126, NSUpArrowFunctionKey, .option, in: mounted)
+                await mounted.settle()
+            }
+            #expect(await mounted.until { order() == ["u1", "u0", "u2", "u3", "u4", "u5"] }, "\(order())")
+            #expect(log == ["u1 u3", "u1 u2", "u1 u0"], "arriba del todo ya no hay adónde")
+            #expect(await mounted.until { table.selectedRow == 0 }, "sigue elegida: \(table.selectedRow)")
+            // Sin ⌥ se elige otra.
+            press(125, NSDownArrowFunctionKey, [], in: mounted)
+            #expect(await mounted.until { table.selectedRow == 1 } && log.count == 3)
+        }
     }
 }

@@ -387,6 +387,14 @@ enum PlayerSelfTest {
         SelfTest.key("\u{7F}", code: 51)
         await SelfTest.pause(200)
         SelfTest.check("y otra vez Suprimir, la siguiente", player.log.last == "remove \(following.id)" && model.queue.upcoming.count == 1995)
+        // ⌥↓ la baja un puesto y la deja elegida: ⌥↑ la devuelve al suyo.
+        let moved = model.queue.upcoming[0], other = model.queue.upcoming[1]
+        SelfTest.type("\u{F701}", code: 125, modifiers: .option)
+        await SelfTest.pause(300)
+        SelfTest.check("⌥↓ baja un puesto la elegida", player.log.last?.hasPrefix("move \(moved.id)") == true && model.queue.upcoming[0].id == other.id && model.queue.upcoming[1].id == moved.id)
+        SelfTest.type("\u{F700}", code: 126, modifiers: .option)
+        await SelfTest.pause(300)
+        SelfTest.check("y ⌥↑ la sube, sin tocar el volumen ni la canción", model.queue.upcoming[0].id == moved.id && player.log.last?.hasPrefix("move \(moved.id)") == true)
         let chosen = model.queue.upcoming[0]
         SelfTest.key("\r", code: 36)
         await SelfTest.pause(300)

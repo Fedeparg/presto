@@ -160,6 +160,12 @@ private struct QueueList: View {
                 guard let entry = selection.entry else { return }
                 withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { selection.entry = player.removeEntryAndSelectNext(entry) }
             }
+            // ⌥↑ y ⌥↓ mueven la elegida, como arrastrarla.
+            .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                guard press.modifiers.intersection([.command, .option, .control, .shift]) == .option, let entry = selection.entry else { return .ignored }
+                move(entry, by: press.key == .upArrow ? -1 : 1, with: reader)
+                return .handled
+            }
             .onScrollGeometryChange(for: Position.self) { [rowHeight] in
                 Position(
                     viewport: QueueViewport(offset: $0.contentOffset.y + $0.contentInsets.top, rowHeight: rowHeight), height: $0.containerSize.height,
@@ -205,6 +211,15 @@ private struct QueueList: View {
             if queue.upcoming.isEmpty, queue.history.isEmpty {
                 Text(verbatim: L10n.queueEmpty.text).prestoFont(.body).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// Se queda elegida y a la vista, para poder seguir moviéndola.
+    private func move(_ entry: QueueEntry.ID, by step: Int, with reader: ScrollViewProxy) {
+        guard player.canMoveEntry(entry, by: step) else { return }
+        withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) {
+            player.moveEntry(entry, by: step)
+            reader.scrollTo(entry)
         }
     }
 
