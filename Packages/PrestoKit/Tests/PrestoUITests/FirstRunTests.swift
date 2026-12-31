@@ -1,11 +1,23 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import PrestoUI
 
 /// Un Mac y una cuenta de mentira, y lo que se les ha pedido.
 @MainActor
 private final class Mac {
-    var permission = FirstRunPermission.authorized
+    /// Se pregunta fuera del hilo principal, como al sistema.
+    private struct Permission {
+        var value = FirstRunPermission.authorized
+        var onMain = 0, offMain = 0
+    }
+    private let system = Mutex(Permission())
+    var permission: FirstRunPermission {
+        get { system.withLock { $0.value } }
+        set { system.withLock { $0.value = newValue } }
+    }
+    /// Cuántas veces se ha preguntado por él, parando la interfaz y sin pararla.
+    var permissionChecks: (onMain: Int, offMain: Int) { system.withLock { ($0.onMain, $0.offMain) } }
     /// Lo que contesta el usuario al diálogo del sistema.
     var answer = FirstRunPermission.authorized
     var hasConnected = false
@@ -22,7 +34,12 @@ private final class Mac {
 
     func model() -> FirstRunModel {
         FirstRunModel(session: session, probes: FirstRunProbes(
-            permission: { self.permission },
+            permission: {
+                self.system.withLock {
+                    if Thread.isMainThread { $0.onMain += 1 } else { $0.offMain += 1 }
+                    return $0.value
+                }
+            },
             requestPermission: {
                 self.permissionRequests += 1
                 self.permission = self.answer
@@ -77,12 +94,69 @@ struct FirstRunTests {
         #expect(model.step == nil && mac.connections == 0 && mac.permissionRequests == 0 && !model.isBusy)
     }
 
+    /// Consultarlo le cuesta al sistema más de un fotograma, cada vez.
+    @Test func quienYaHaEntradoNoParaLaInterfazParaMirarElPermiso() async {
+        let mac = Mac()
+        mac.hasConnected = true
+        let model = mac.model()
+        #expect(mac.permissionChecks == (0, 0), "al crear el modelo, antes del primer fotograma")
+        model.start()
+        await model.settle()
+        #expect(mac.permissionChecks == (0, 1), "con la ventana ya a la vista")
+        model.refresh()
+        await model.settle()
+        model.sessionClosed()
+        await model.settle()
+        #expect(mac.permissionChecks == (0, 3))
+    }
+
+    @Test func sinPermisoYConAlgoGuardadoSeDiceNadaMásAbrir() async {
+        let mac = Mac()
+        mac.hasConnected = true
+        mac.permission = .denied
+        #expect(await mac.opened().step == .permissionDenied)
+    }
+
+    /// Volver a la ventana y pulsar enseguida: lo pulsado no se pierde porque aún se esté mirando el permiso.
+    @Test func continuarNoSePierdeSiSeEstabaMirandoElPermiso() async {
+        let mac = Mac()
+        mac.permission = .notDetermined
+        let model = await mac.opened()
+        model.refresh()
+        model.requestPermission()
+        #expect(model.isBusy)
+        await model.settle()
+        #expect(model.step == nil && mac.permissionRequests == 1 && !model.isBusy)
+    }
+
+    /// En pantalla no cambia nada: si no se cuenta, nadie sabe que se ha vuelto a mirar.
+    @Test(arguments: [(FirstRunPermission.denied, nil), (.authorized, ConnectionProblem.offline)])
+    func reintentarSinÉxitoSeCuenta(permission: FirstRunPermission, problem: ConnectionProblem?) async {
+        let mac = Mac()
+        mac.permission = permission
+        mac.problem = problem
+        let model = await mac.opened()
+        model.refresh()
+        await model.settle()
+        #expect(model.failedRetries == 0, "nadie lo ha pedido")
+        model.refresh(isAsked: true)
+        #expect(model.isBusy)
+        await model.settle()
+        #expect(model.failedRetries == 1 && !model.isBusy)
+        mac.permission = .authorized
+        mac.problem = nil
+        model.refresh(isAsked: true)
+        await model.settle()
+        #expect(model.failedRetries == 1 && model.step == nil)
+    }
+
     @Test(arguments: [(FirstRunPermission.denied, FirstRunStep.permissionDenied), (.restricted, .permissionRestricted)])
     func sinPermisoSeExplicaYAlTenerloSeEntra(permission: FirstRunPermission, step: FirstRunStep) async {
         let mac = Mac()
         mac.permission = permission
         let model = await mac.opened()
         model.refresh()
+        await model.settle()
         #expect(model.step == step && mac.connections == 0)
 
         mac.permission = .authorized
@@ -99,6 +173,7 @@ struct FirstRunTests {
         let model = await mac.opened()
         mac.permission = .authorized
         model.refresh()
+        await model.settle()
         #expect(model.step == nil && mac.connections == 0 && mac.readies == 1)
     }
 
@@ -123,7 +198,7 @@ struct FirstRunTests {
         #expect(model.step == step && mac.readies == 0)
 
         mac.isHeld = true
-        model.refresh()
+        model.refresh(isAsked: true)
         #expect(model.step == step && model.isBusy, "la pantalla se queda mientras se reintenta")
         model.refresh()
         mac.isHeld = false
@@ -142,6 +217,7 @@ struct FirstRunTests {
         mac.hasConnected = true
         let model = await mac.opened()
         model.sessionClosed()
+        await model.settle()
         mac.problem = problem
         model.refresh()
         await model.settle()
@@ -182,6 +258,7 @@ struct FirstRunTests {
         mac.hasConnected = true
         let model = await mac.opened()
         model.sessionClosed()
+        await model.settle()
         #expect(model.step == .noSession)
         mac.hasConnected = false
         model.refresh()
@@ -195,6 +272,7 @@ struct FirstRunTests {
         let model = await mac.opened()
         mac.permission = .denied
         model.refresh()
+        await model.settle()
         #expect(model.step == .permissionDenied)
     }
 
@@ -209,6 +287,7 @@ struct FirstRunTests {
         #expect(model.step == .signedOut && model.sync == nil)
         model.sessionClosed()
         model.refresh()
+        await model.settle()
         #expect(model.step == .signedOut && mac.connections == 0)
 
         model.signIn()

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PrestoUI
+import Synchronization
 
 /// La primera ejecución con un Mac y una cuenta de mentira: no pide permisos, no toca la red y los enlaces
 /// a otras apps solo se apuntan.
@@ -17,7 +18,12 @@ final class PreviewFirstRun {
     private(set) var model: FirstRunModel!
     /// La suya, para que cerrar la sesión en los Ajustes de mentira no cambie esta ventana.
     @ObservationIgnored let session: AccountSession
-    @ObservationIgnored var permission = FirstRunPermission.authorized
+    /// Como el del sistema, se pregunta desde cualquier hilo.
+    @ObservationIgnored private let systemPermission = Mutex(FirstRunPermission.authorized)
+    var permission: FirstRunPermission {
+        get { systemPermission.withLock { $0 } }
+        set { systemPermission.withLock { $0 = newValue } }
+    }
     @ObservationIgnored var hasConnected = true
     @ObservationIgnored var problem: ConnectionProblem?
     @ObservationIgnored var canPlay = true
@@ -70,7 +76,7 @@ final class PreviewFirstRun {
 
     private func probes() -> FirstRunProbes {
         FirstRunProbes(
-            permission: { [unowned self] in permission },
+            permission: { [unowned self] in systemPermission.withLock { $0 } },
             requestPermission: { [unowned self] in
                 permissionRequests += 1
                 permission = .authorized

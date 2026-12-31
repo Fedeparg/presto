@@ -74,11 +74,12 @@ extension LibrarySyncStatus.Part {
 }
 
 /// Lo que la primera ejecución le pregunta a MusicKit sobre este Mac. Las pruebas ponen otro: no pueden
-/// sacar diálogos ni mirar la cuenta de nadie.
+/// sacar diálogos ni mirar la cuenta de nadie. Consultar el permiso le cuesta al sistema de 13 a 27 ms cada
+/// vez: nada de esto está atado al hilo principal.
 struct SystemMusic {
-    var access: @MainActor () -> MusicAccess = { MusicSession().access }
+    var access: @Sendable () -> MusicAccess = { MusicSession().access }
     var requestAccess: @MainActor () async -> MusicAccess = { await MusicSession().requestAccess() }
-    var canPlayCatalog: @MainActor () async -> Bool? = {
+    var canPlayCatalog: @Sendable () async -> Bool? = {
         guard MusicSession().access == .authorized else { return nil }
         return try? await MusicSubscription.current.canPlayCatalogContent
     }

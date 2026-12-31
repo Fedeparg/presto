@@ -34,8 +34,9 @@ public enum LibrarySyncStatus: Hashable, Sendable {
 /// pruebas, lo de mentira.
 @MainActor
 public struct FirstRunProbes {
-    /// Sin preguntar al usuario.
-    public var permission: @MainActor () -> FirstRunPermission
+    /// Sin preguntar al usuario. El sistema tarda en contestar uno o dos fotogramas, y no se acuerda de la
+    /// vez anterior: se llama fuera del hilo principal, salvo al abrir sin nada guardado que enseñar.
+    public var permission: @Sendable () -> FirstRunPermission
     /// Saca el diálogo del sistema.
     public var requestPermission: @MainActor () async -> FirstRunPermission
     /// Ya se ha conectado alguna vez con esta cuenta: hay algo que enseñar aunque ahora no haya red.
@@ -49,7 +50,7 @@ public struct FirstRunProbes {
     public var retrySync: @MainActor () -> Void
 
     public init(
-        permission: @escaping @MainActor () -> FirstRunPermission, requestPermission: @escaping @MainActor () async -> FirstRunPermission,
+        permission: @escaping @Sendable () -> FirstRunPermission, requestPermission: @escaping @MainActor () async -> FirstRunPermission,
         hasConnected: @escaping @MainActor () -> Bool, connect: @escaping @MainActor () async -> ConnectionProblem?,
         canPlayCatalog: @escaping @MainActor () async -> Bool?, becameReady: @escaping @MainActor () -> Void = {},
         retrySync: @escaping @MainActor () -> Void = {}
@@ -66,7 +67,8 @@ public struct FirstRunProbes {
 
 /// En qué punto está quien abre Presto: sin permiso, sin sesión, sin red… o ya dentro.
 ///
-/// Quien ya ha entrado alguna vez no espera a nada: la app sale en el primer fotograma y esto no pide nada.
+/// Quien ya ha entrado alguna vez no espera a nada: la app sale en el primer fotograma, y que siga habiendo
+/// permiso se mira después, sin parar la interfaz.
 /// El permiso solo se pide desde la pantalla de bienvenida, nunca por su cuenta.
 @MainActor
 @Observable
@@ -76,16 +78,27 @@ public final class FirstRunModel {
     public private(set) var isBusy = false
     /// Lo que impide entrar, sin contar la sesión cerrada en Presto.
     private var blocker: FirstRunStep?
+    /// Cuántas veces ha pedido el usuario comprobarlo otra vez y todo sigue igual: en pantalla no cambia nada.
+    private(set) var failedRetries = 0
     @ObservationIgnored private let probes: FirstRunProbes
     private let session: AccountSession
     /// Ya ha leído que no tiene suscripción: no se le vuelve a poner delante.
     @ObservationIgnored private var acceptsNoSubscription = false
+    /// Lo último que se ha puesto en marcha, y cuánto queda por acabar contándolo.
     @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var unfinished = 0
+    /// Se está mirando por qué se ha cerrado la sesión del Mac.
+    @ObservationIgnored private var closing: Task<Void, Never>?
 
     public init(session: AccountSession, probes: FirstRunProbes) {
         self.session = session
         self.probes = probes
-        blocker = Self.gate(probes.permission()) ?? (probes.hasConnected() ? nil : .connecting)
+        if probes.hasConnected() {
+            blocker = nil
+        } else {
+            // Aquí sí se espera: el primer fotograma tiene que ser ya la bienvenida, o lo que toque.
+            blocker = session.isSignedOut ? .connecting : Self.gate(probes.permission()) ?? .connecting
+        }
     }
 
     public var step: FirstRunStep? { session.isSignedOut ? .signedOut : blocker }
@@ -95,15 +108,17 @@ public final class FirstRunModel {
     }
     var isSignedOut: Bool { session.isSignedOut }
 
-    /// La ventana ha aparecido.
+    /// La ventana ya se ve. Lo que explica una pantalla se acaba de mirar; lo demás, no.
     public func start() {
-        if step == .connecting { run { await $0.connect() } }
+        if step == nil || step == .connecting { refresh() }
     }
 
     /// «Continuar» en la bienvenida.
     public func requestPermission() {
         guard step == .welcome else { return }
-        run { model in
+        run(isBusy: true) { model in
+            // Mientras esperaba su turno puede haberse resuelto.
+            guard model.step == .welcome else { return }
             if let gate = Self.gate(await model.probes.requestPermission()) {
                 model.blocker = gate
             } else if model.probes.hasConnected() {
@@ -115,9 +130,22 @@ public final class FirstRunModel {
     }
 
     /// «Reintentar», «Volver a comprobar» y volver a la app: mira otra vez lo que faltaba.
-    public func refresh() {
-        guard !session.isSignedOut, pending == nil else { return }
-        if let gate = Self.gate(probes.permission()) {
+    /// - Parameter isAsked: lo ha pedido el usuario, y hay que decirle también que no ha servido.
+    public func refresh(isAsked: Bool = false) {
+        guard !session.isSignedOut, isAsked ? !isBusy : pending == nil else { return }
+        let before = step
+        run(isBusy: isAsked) { model in
+            await model.check()
+            if isAsked, let step = model.step, step == before { model.failedRetries += 1 }
+        }
+    }
+
+    private func check() async {
+        let gate = await gate()
+        // Si justo ahora se ha cerrado la sesión, se parte de ahí.
+        await closing?.value
+        guard !session.isSignedOut else { return }
+        if let gate {
             blocker = gate
             return
         }
@@ -127,13 +155,20 @@ public final class FirstRunModel {
         case nil: if probes.hasConnected() || acceptsNoSubscription { return }
         default: break
         }
-        run { await $0.connect() }
+        await connect()
     }
 
     /// El sistema ha dejado de dar token: se ha cerrado la sesión del Mac o se ha quitado el permiso.
     public func sessionClosed() {
         guard !session.isSignedOut else { return }
-        blocker = Self.gate(probes.permission()) ?? .noSession
+        closing?.cancel()
+        closing = Task { [weak self] in
+            guard let self else { return }
+            let gate = await gate()
+            guard !Task.isCancelled else { return }
+            closing = nil
+            if !session.isSignedOut { blocker = gate ?? .noSession }
+        }
     }
 
     public func signIn() {
@@ -161,8 +196,12 @@ public final class FirstRunModel {
 
     /// Espera a que acabe lo que haya en marcha. Para las pruebas.
     public func settle() async {
-        while let pending { await pending.value }
+        while let task = closing ?? pending { await task.value }
     }
+
+    private func gate() async -> FirstRunStep? { Self.gate(await Self.ask(probes.permission)) }
+
+    @concurrent private nonisolated static func ask(_ permission: @Sendable () -> FirstRunPermission) async -> FirstRunPermission { permission() }
 
     private static func gate(_ permission: FirstRunPermission) -> FirstRunStep? {
         switch permission {
@@ -185,6 +224,7 @@ public final class FirstRunModel {
     }
 
     private func connect() async {
+        isBusy = true
         // La pantalla de un fallo se queda mientras se reintenta: pasar por «Conectando» parpadearía.
         switch blocker {
         case nil, .welcome, .permissionDenied, .permissionRestricted: blocker = .connecting
@@ -202,18 +242,24 @@ public final class FirstRunModel {
     }
 
     private func enter() {
+        closing?.cancel()
+        closing = nil
         blocker = nil
         probes.becameReady()
     }
 
-    /// Una sola cosa a la vez.
-    private func run(_ work: @escaping @MainActor (FirstRunModel) async -> Void) {
-        guard pending == nil else { return }
-        isBusy = true
+    /// Una sola cosa a la vez: si ya hay algo en marcha, espera a que acabe.
+    private func run(isBusy: Bool, _ work: @escaping @MainActor (FirstRunModel) async -> Void) {
+        let previous = pending
+        if isBusy { self.isBusy = true }
+        unfinished += 1
         pending = Task { [weak self] in
+            await previous?.value
             guard let self else { return }
             await work(self)
-            isBusy = false
+            unfinished -= 1
+            guard unfinished == 0 else { return }
+            self.isBusy = false
             pending = nil
         }
     }

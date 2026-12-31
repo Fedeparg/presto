@@ -214,6 +214,7 @@ struct FirstRunLiveTests {
         let rig = Rig(userTokens: FailingUserTokens(failure: MusicSessionClosed()), saved: testContext)
         #expect(rig.model.step == nil)
         rig.model.sessionClosed()
+        await rig.model.settle()
         rig.model.refresh()
         await rig.model.settle()
         #expect(rig.model.step == .noSession)
@@ -273,6 +274,7 @@ struct FirstRunLiveTests {
         gate.yield()
         // Espera a que acabe lo que se estaba olvidando.
         try await rig.library.verifyAccount()
+        await rig.model.settle()
         #expect(rig.model.step == nil)
     }
 

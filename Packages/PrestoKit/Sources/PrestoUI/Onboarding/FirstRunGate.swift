@@ -30,7 +30,8 @@ public struct FirstRunGate<Content: View>: View {
                 content().modifier(LibrarySyncToolbar(model: model))
             }
         }
-        .onAppear { model.start() }
+        // Con el primer fotograma ya pintado: abrir no espera a lo que tarde el sistema en contestar.
+        .onAppear { AfterCommit.run { [model] in model.start() } }
         // Al volver de Ajustes del Sistema o de Música.
         .onChange(of: appearsActive) { _, isActive in if isActive { model.refresh() } }
         .onChange(of: model.isSignedOut) { _, isSignedOut in model.signedOutChanged(isSignedOut) }

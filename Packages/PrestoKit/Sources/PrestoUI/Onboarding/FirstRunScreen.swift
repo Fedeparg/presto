@@ -30,7 +30,7 @@ enum FirstRunAction: Hashable, CaseIterable {
     func perform(_ model: FirstRunModel, open: OpenURLAction) {
         switch self {
         case .requestPermission: model.requestPermission()
-        case .retry, .checkAgain: model.refresh()
+        case .retry, .checkAgain: model.refresh(isAsked: true)
         case .continueAnyway: model.continueWithoutSubscription()
         case .signIn: model.signIn()
         case .openPrivacySettings, .openAccountSettings, .openMusic: if let url { open(url) }
