@@ -132,7 +132,6 @@ enum ArtistsSelfTest {
         if let menu = PagesSelfTest.contextMenu(at: first) { print("    menú de un artista: " + PagesSelfTest.outline(menu).joined(separator: " | ")) } else { check("un artista tiene menú", false) }
 
         // A una columna: con un panel abierto en la ventana mínima no caben las dos.
-        let size = SelfTest.window.contentLayoutRect.size
         SelfTest.window.setContentSize(CGSize(width: 760, height: 480))
         await SelfTest.pause(700)
         SelfTest.shot("artistas-minima")
@@ -154,7 +153,8 @@ enum ArtistsSelfTest {
             await SelfTest.pause(500)
         }
         UIAutomation.toggleQueue()
-        SelfTest.window.setContentSize(size)
+        // Como estaba: las partes de después pulsan en puntos fijos.
+        SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
         await SelfTest.pause(500)
     }
 }

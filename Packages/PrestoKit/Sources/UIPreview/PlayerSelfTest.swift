@@ -325,8 +325,8 @@ enum PlayerSelfTest {
         guard let slider = bar.first(where: { $0.role == "AXSlider" && $0.label == UIAutomation.playbackPositionLabel }) else {
             return SelfTest.check("VoiceOver: se encuentra la posición", false)
         }
-        // De 5 en 5 hasta los cinco minutos de canción y de 10 en 10 las algo más largas: aquí puede sonar cualquiera.
-        let step = (now?.duration ?? 0) <= 300 ? 5.0 : 10
+        // De 5 en 5 las normales y más cuanto más largas, hasta el minuto: aquí puede sonar cualquiera.
+        let duration = now?.duration ?? 0, step = [5.0, 10, 15, 30].first { $0 * 60 >= duration } ?? 60
         AXUIElementPerformAction(slider.element, "AXIncrement" as CFString)
         await SelfTest.pause(300)
         let after = now?.position ?? 0
