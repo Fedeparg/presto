@@ -561,6 +561,16 @@ enum PlayerSelfTest {
         SelfTest.shot("animacion-cola-abriendo")
         await SelfTest.pause(700)
         SelfTest.shot("animacion-cola-abierta")
+        let forced = player.lyrics.forced
+        defer { player.lyrics.forced = forced }
+        player.lyrics.forced = PreviewLyrics.Kind.none
+        model.actions.next?()
+        await SelfTest.pause(300)
+        SelfTest.click(x: Bar.lyrics, y: Bar.y)
+        await SelfTest.pause(300)
+        SelfTest.check("con una canción sin letra, su botón no hace nada", !UIAutomation.isLyricsVisible && UIAutomation.isQueueVisible)
+        SelfTest.shot("cancion-sin-letra")
+        player.lyrics.forced = .word
         model.actions.next?()
         await SelfTest.pause(100)
         SelfTest.shot("animacion-siguiente")
