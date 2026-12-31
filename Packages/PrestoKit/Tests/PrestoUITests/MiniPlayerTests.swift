@@ -179,6 +179,41 @@ struct MiniPlayerModelTests {
         #expect(released == nil)
     }
 
+    enum MainWindow: CaseIterable { case closed, hidden, visible }
+
+    /// Las órdenes de «…» se dan casi siempre con la ventana principal cerrada, que es la que enseñaba los avisos.
+    @Test(arguments: MainWindow.allCases) func whatHappensIsToldWhereItCanBeSeen(main: MainWindow) async {
+        let source = RecordingSource(), root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
+        root.isWindowVisible = main != .hidden
+        let model = MiniPlayerModel(player: player(), isLyricsShownElsewhere: { false }, songs: { root })
+        var saidHere: [String] = [], saidThere: [String] = []
+        model.notices.say = { saidHere.append($0) }
+        root.editing.say = { saidThere.append($0) }
+        // Estuvo abierta: al cerrarla deja de seguirlos.
+        let following = Task { await root.editing.follow(source.libraryNotices()) }
+        for _ in 0..<50 where !root.editing.isFollowing { await Task.yield() }
+        #expect(root.editing.isFollowing)
+        if main == .closed {
+            following.cancel()
+            await following.value
+            #expect(!root.editing.isFollowing)
+        }
+        let view = Mounted(MiniPlayerView(model: model), size: CGSize(width: 300, height: 500), isAccessible: true)
+        defer { view.close() }
+        #expect(await view.until { source.listeners.count == 2 })
+        source.tell(.favoriteChanged(true))
+        source.tell(LibraryNotice(message: "No se ha podido"))
+        #expect(await view.until { (saidHere + saidThere).count == 2 })
+        #expect((main == .closed ? saidHere : saidThere) == [LibraryNotice.favoriteChanged(true).message, "No se ha podido"], "una vez y por una sola")
+        if main == .visible {
+            await view.settle()
+            #expect(view.element("No se ha podido") == nil, "ya se ve en la otra")
+        } else {
+            #expect(await view.until { view.element("No se ha podido") != nil })
+        }
+        following.cancel()
+    }
+
     @Test func voiceOverHearsTheAlbumToo() {
         #expect(MiniPlayerText.spoken(player().nowPlaying) == "Uno, Alguien, Disco")
         #expect(MiniPlayerText.spoken(nil) == L10n.notPlaying.text)

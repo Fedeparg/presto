@@ -76,14 +76,23 @@ final class LibraryEditingModel {
         }
     }
 
+    /// Cuántas veces se están siguiendo los avisos. Al cerrar la ventana y volver a abrirla se pueden solapar.
+    @ObservationIgnored private var followers = 0
+    /// Hay una ventana abierta que los enseña y los dice.
+    var isFollowing: Bool { followers > 0 }
+
     /// Enseña los avisos hasta que se cancele la tarea.
     func follow(_ notices: AsyncStream<LibraryNotice>) async {
+        followers += 1
+        defer { followers -= 1 }
         for await incoming in notices { show(incoming) }
     }
 
     /// Con VoiceOver hay que oírlo sin ir a buscarlo: el aviso se va solo a los pocos segundos.
-    func show(_ incoming: LibraryNotice) {
-        say(incoming.message)
+    ///
+    /// - Parameter isSpoken: `false` si ya lo dice otra ventana.
+    func show(_ incoming: LibraryNotice, isSpoken: Bool = true) {
+        if isSpoken { say(incoming.message) }
         guard !incoming.isSpokenOnly else { return }
         notice = incoming
         dismissal?.cancel()
@@ -204,11 +213,37 @@ struct CardFavoriteLoad: ViewModifier {
     }
 }
 
+/// El último aviso, mientras dura.
+struct LibraryNoticeView: View {
+    let editing: LibraryEditingModel
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if let notice = editing.notice {
+                // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
+                Button { editing.dismissNotice() } label: {
+                    Text(verbatim: notice.message)
+                        .prestoFont(.callout)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(12)
+                .transition(.notice(reduceMotion: reduceMotion))
+            }
+        }
+        .animation(Motion.appear, value: editing.notice?.message)
+    }
+}
+
 /// Diálogos y avisos de la edición, para la ventana entera.
 struct LibraryDialogs: ViewModifier {
     let root: RootModel
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         @Bindable var editing = root.editing
@@ -223,26 +258,7 @@ struct LibraryDialogs: ViewModifier {
                 }
                 Button(L10n.cancel.text, role: .cancel) {}
             }
-            .overlay(alignment: .top) {
-                ZStack {
-                    if let notice = editing.notice {
-                        // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
-                        Button { editing.dismissNotice() } label: {
-                            Text(verbatim: notice.message)
-                                .prestoFont(.callout)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
-                                .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(12)
-                        .transition(.notice(reduceMotion: reduceMotion))
-                    }
-                }
-                .animation(Motion.appear, value: editing.notice?.message)
-            }
+            .overlay(alignment: .top) { LibraryNoticeView(editing: editing) }
             .task { await editing.follow(root.source.libraryNotices()) }
             // El panel de «Obtener información»: ver `Info/InfoMenu.swift`.
             .modifier(InfoSheet(root: root))

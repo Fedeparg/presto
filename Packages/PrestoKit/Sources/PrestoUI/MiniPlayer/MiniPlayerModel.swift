@@ -48,12 +48,32 @@ final class MiniPlayerModel {
     /// La ventana se cierra.
     func close() { show(nil) }
 
+    // MARK: Avisos
+
+    /// Lo que ha pasado con las órdenes de «…», si no se puede ver en la ventana principal.
+    var notices: LibraryEditingModel { host.editing }
+
+    /// Los sigue hasta que se cancele la tarea. La ventana principal deja de hacerlo al cerrarse, y con ella
+    /// cerrada es cuando más se usa esta.
+    func followNotices() async {
+        guard let notices = songs()?.source.libraryNotices() else { return }
+        for await notice in notices { show(notice) }
+    }
+
+    /// Con la principal tapada o minimizada, aquí se ve y lo sigue diciendo ella: VoiceOver lo dice una vez.
+    private func show(_ notice: LibraryNotice) {
+        let main = songs(), isSpokenThere = main?.editing.isFollowing == true
+        guard !isSpokenThere || main?.isWindowVisible == false else { return }
+        notices.show(notice, isSpoken: !isSpokenThere)
+    }
+
     /// Al cerrar la sesión, la cola y la letra se quedan vacías: se cierran, como en la ventana principal.
     private func watchAccount() {
         withObservationTracking { _ = player.forgottenAccounts } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
                 self.close()
+                self.notices.dismissNotice()
                 self.watchAccount()
             }
         }

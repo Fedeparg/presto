@@ -185,7 +185,7 @@ final class PreviewSource: PageSource {
         case .card(let card): card.title
         }
         player.startLive(MediaCard(id: "ra.\(seed)", title: "Emisora de \(name)", route: .station(id: "ra.\(seed)")))
-        library.listener?.yield(.stationPlaying("Emisora de \(name)"))
+        library.tell(.stationPlaying("Emisora de \(name)"))
     }
 
     func links(of target: LibraryTarget) -> MusicLinks {

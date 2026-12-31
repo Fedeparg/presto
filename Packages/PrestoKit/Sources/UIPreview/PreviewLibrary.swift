@@ -19,7 +19,9 @@ final class PreviewLibrary {
     var playlists = [LibraryPlaylistChoice(id: "p.1", name: "Para correr"), LibraryPlaylistChoice(id: "p.2", name: "Domingo")]
     private(set) var commands: [LibraryCommand] = []
     let fails = ProcessInfo.processInfo.environment["PRESTO_LIBRARY_FAIL"] == "1"
-    var listener: AsyncStream<LibraryNotice>.Continuation?
+    /// Las dos ventanas los siguen a la vez.
+    var listeners: [AsyncStream<LibraryNotice>.Continuation] = []
+    func tell(_ notice: LibraryNotice) { listeners.forEach { $0.yield(notice) } }
 
     private var loaded: Set<String> = []
 
@@ -109,7 +111,7 @@ final class PreviewLibrary {
     func perform(_ command: LibraryCommand, on target: LibraryTarget) {
         commands.append(command)
         guard !fails else {
-            listener?.yield(LibraryNotice(message: "No se ha podido cambiar la biblioteca (fallo de mentira)."))
+            tell(LibraryNotice(message: "No se ha podido cambiar la biblioteca (fallo de mentira)."))
             return
         }
         let id = identifier(target)
@@ -123,12 +125,12 @@ final class PreviewLibrary {
             if value { favorites.insert(id) } else { favorites.remove(id) }
             mark(target, value)
             if value, suggestedLess.remove(id) != nil { marks.setSuggestedLess(track: id, false) }
-            listener?.yield(.favoriteChanged(value))
+            tell(.favoriteChanged(value))
         case .suggestLess(let value):
             if value { suggestedLess.insert(id) } else { suggestedLess.remove(id) }
             marks.setSuggestedLess(track: id, value)
             if value, favorites.remove(id) != nil { mark(target, false) }
-            listener?.yield(.suggestLessChanged(value))
+            tell(.suggestLessChanged(value))
         case .createPlaylist(let name): playlists.append(.init(id: "p.\(UUID().uuidString)", name: name))
         case .renamePlaylist(let name):
             if let index = playlists.firstIndex(where: { $0.id == id }) { playlists[index].name = name }
@@ -160,7 +162,7 @@ extension PreviewSource {
 
     func libraryNotices() -> AsyncStream<LibraryNotice> {
         let (stream, continuation) = AsyncStream<LibraryNotice>.makeStream()
-        library.listener = continuation
+        library.listeners.append(continuation)
         return stream
     }
 }
