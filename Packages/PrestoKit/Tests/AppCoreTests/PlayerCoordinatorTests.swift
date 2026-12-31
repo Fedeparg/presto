@@ -279,6 +279,22 @@ struct PlayerCoordinatorTests {
         #expect(abs(shown.elapsed(at: clock.date) - backend.time) < 0.02)
     }
 
+    @Test("Mover la barra con la lista acabada: vuelve al principio, que es por donde se empezará")
+    func seekingAFinishedList() async {
+        play("B", in: "AB")
+        await settle()
+        backend.reachEnd()
+        await settle()
+        // Lo que hace la interfaz al soltar la barra de progreso.
+        bar.nowPlaying?.position = 100
+        bar.nowPlaying?.positionDate = clock.date
+        bar.actions.seek?(0.5)
+        #expect(bar.nowPlaying?.position == 0)
+
+        bar.actions.togglePlayPause?()
+        #expect(bar.nowPlaying?.elapsed(at: clock.date) == 0)
+    }
+
     // MARK: Volumen
 
     @Test("El volumen llega al motor agrupado, acaba en el último valor y se recuerda")
