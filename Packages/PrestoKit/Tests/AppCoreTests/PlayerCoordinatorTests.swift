@@ -492,6 +492,8 @@ struct PlayerCoordinatorTests {
         bar.actions.togglePlayPause?()
         #expect(bar.nowPlaying?.title == "A")
         #expect(bar.nowPlaying?.isPlaying == true)
+        // Hay que cargarla otra vez, y hasta que suene la posición no puede avanzar.
+        #expect(bar.nowPlaying?.isLoading == true)
         await settle()
         #expect(backend.isPlaying)
         #expect(bar.nowPlaying?.isLoading == false)
