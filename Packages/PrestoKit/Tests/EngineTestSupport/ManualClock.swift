@@ -72,6 +72,16 @@ final class ManualClock {
         for _ in 0..<4000 where engine.hasPendingOrder { await advance(by: .milliseconds(10)) }
     }
 
+    /// Hasta que se cumpla algo que depende de otros hilos, como un servidor de mentira. Mientras, el reloj avanza.
+    /// El plazo es de verdad, pero solo evita quedarse colgado: con el Mac muy cargado no se llega a él.
+    func wait(until condition: () -> Bool) async {
+        let limit = ContinuousClock.now + .seconds(60)
+        while !condition(), ContinuousClock.now < limit {
+            await advance(milliseconds: 10)
+            if !condition() { try? await Task.sleep(for: .milliseconds(2)) }
+        }
+    }
+
     /// Deja correr lo que ya está listo. Todo pasa en el hilo principal, que atiende por turnos:
     /// cada cesión deja dar un paso a cada tarea.
     func settle() async {

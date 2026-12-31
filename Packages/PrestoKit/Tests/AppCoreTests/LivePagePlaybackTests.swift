@@ -13,24 +13,24 @@ import Testing
 struct LivePagePlaybackTests {
     let music = FakeAppleMusic()
     let store = LocalStore.inMemory()
-    let backend = FakeBackend()
+    let clock = ManualClock()
+    let backend: FakeBackend
     let source: LivePageSource
     let player: PlayerCoordinator
     let album = Route.album(id: "l.1", library: true)
 
     init() {
-        let backend = backend
+        backend = FakeBackend(clock: clock)
         let access = makeAccess(music.server, store: store)
         source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
-        player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: backend) }
+        player = PlayerCoordinatorTests.makeCoordinator(backend: backend, store: store, box: .init(), clock: clock)
         source.player = player
     }
 
     private var bar: PlayerBarModel { player.bar }
 
-    private func wait(_ what: Comment, timeout: Duration = .seconds(5), until condition: () -> Bool) async {
-        let start = ContinuousClock.now
-        while !condition(), start.duration(to: .now) < timeout { try? await Task.sleep(for: .milliseconds(10)) }
+    private func wait(_ what: Comment, until condition: () -> Bool) async {
+        await clock.wait(until: condition)
         #expect(condition(), what)
     }
 
@@ -93,10 +93,12 @@ struct LivePagePlaybackTests {
     func rowBeatsPendingCard() async throws {
         let rows = await loadAlbum()
         try #require(rows.count == 2)
-        source.play(MediaCard(id: "c", title: "Lenta", route: .album(id: "l.404", library: true)))
+        let missing = Route.album(id: "l.404", library: true)
+        source.play(MediaCard(id: "c", title: "Lenta", route: missing))
         source.play(rows[1], in: album)
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
-        try? await Task.sleep(for: .milliseconds(300))
+        for await state in source.states(for: missing) where state.errorMessage != nil { break }
+        await clock.advance(milliseconds: 300)
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
     }
 
@@ -228,7 +230,7 @@ struct LivePagePlaybackTests {
         #expect(order.count == 2 && bar.nowPlaying?.trackIDs.first == "i.1")
         #expect(bar.queue.sourceTitle == "Disco" && bar.queue.upcoming.count == 1)
         #expect(bar.nowPlaying?.isPlaying == !opensVideo)
-        try? await Task.sleep(for: .milliseconds(100))
+        await clock.advance(milliseconds: 500)
         #expect(backend.isPlaying == !opensVideo)
         guard opensVideo else { return }
         bar.actions.togglePlayPause?()
@@ -325,7 +327,7 @@ struct LivePagePlaybackTests {
         backend.refused = ["ra.a-1", "11"]
         source.play(Self.station, orElse: [Self.songs])
         await wait("avisa") { !messages.all.isEmpty }
-        try? await Task.sleep(for: .milliseconds(200))
+        await clock.advance(milliseconds: 200)
         #expect(messages.all == [Strings.text("error.playback")])
         #expect(bar.nowPlaying?.isPlaying == false && bar.nowPlaying?.trackIDs.first == "11")
     }
@@ -347,7 +349,7 @@ struct LivePagePlaybackTests {
         backend.refused = ["i.2"]
         source.play(rows[1], in: album)
         await wait("falla") { bar.nowPlaying?.isPlaying == false }
-        try? await Task.sleep(for: .milliseconds(200))
+        await clock.advance(milliseconds: 200)
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
     }
 
