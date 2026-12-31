@@ -144,7 +144,7 @@ enum DragSelfTest {
             guard case .detail(_, let tracks, _)? = source.cachedState(for: route)?.content else { return [] }
             return tracks.prefix(5).map(\.id)
         }
-        func row(_ index: Int) -> CGPoint { CGPoint(x: 420, y: 371 + CGFloat(index) * 46) }
+        func row(_ index: Int) -> CGPoint { CGPoint(x: 420, y: 395 + CGFloat(index) * 46) }
         let before = titles()
         guard before.count == 5 else { return check("la playlist tiene canciones", false) }
         let moved = await drag(from: row(0), to: CGPoint(x: 420, y: row(2).y + 14), shot: "arrastrar-orden")
