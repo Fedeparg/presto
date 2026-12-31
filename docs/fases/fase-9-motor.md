@@ -88,7 +88,7 @@ Las de tarjetas y vídeo (`LivePagePlaybackTests`, `VideoCoordinatorTests`) usan
 
 El autotest de `UIPreview` pulsa el infinito y comprueba que se enciende y se apaga (`PRESTO_SELFTEST_ONLY=player`).
 
-`AppEnvironment` sigue sin pruebas propias: ninguna lo crea entero. Lo que esta rama conecta ahí es una línea, y lo que llama (`Autoplay.source`) sí está probado contra un servidor de mentira.
+Lo que esta rama conecta en `AppEnvironment` es una línea que ninguna prueba mira (las que lo crean entero son de las carátulas y del fundido), y lo que llama (`Autoplay.source`) sí está probado contra un servidor de mentira.
 
 ## Sin comprobar
 

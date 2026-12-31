@@ -12,7 +12,7 @@ Rama `trabajo/fase-8-atajos-menus`, desde `9c86002`. Objetivo: que la barra de m
 | «Canción que suena»: favorito, biblioteca, playlist, álbum, artista y compartir | Canción |
 | «Nueva › Playlist a partir de la selección…» (⇧⌘N) | Archivo |
 | Menú del Dock: la canción, pausa, siguiente y anterior | Icono del Dock |
-| Con la letra a pantalla completa, Atrás, Adelante, Buscar, Recargar y las secciones se apagan, y «Ir al álbum» e «Ir al artista» no se ofrecen | Ir, Canción |
+| Con la letra a pantalla completa, Recargar se apaga. Lo que lleva a otra página la cierra; hasta la [fase 9](fase-9-integracion.md) también se apagaba | Ir |
 
 **⌘L** selecciona la canción en la lista que se ve (también en los resultados de Buscar y en las populares de un artista) y la lleva a la vista. Si no está en ella, abre su álbum. Música vuelve a la lista desde la que se puso; Presto no la guarda. En un artista funciona con cualquier ancho de ventana, también cuando el lanzamiento va encima de las canciones. Se apaga sin nada que suene, en directo y mientras carga una tarjeta, que aún no tiene canción.
 
@@ -67,7 +67,7 @@ Teclas que no están en la barra de menús:
 | --- | --- | --- | --- |
 | Ventana principal | Esc | Cierra el volumen, la cola o la letra; en Buscar suelta la selección o borra lo escrito | `PrestoUI/Navigation/EscapeKey.swift` |
 | Minirreproductor | Esc | Cierra su panel | `PrestoUI/Navigation/EscapeKey.swift` |
-| Letra a pantalla completa | Esc | La cierra | `PrestoUI/RootView.swift` (`HistoryToolbar`) |
+| Letra a pantalla completa | Esc | La cierra | `PrestoUI/Navigation/EscapeKey.swift` |
 | Listas de canciones | ↑, ↓, Intro; ← y → en las columnas de un artista | Moverse y reproducir | `PrestoUI/Components/TrackRowView.swift` (`TrackKeyboard`) |
 | Buscar | ↑, ↓, Intro, Esc | Moverse, abrir, soltar o borrar | `PrestoUI/Search/SearchPage.swift`, `SearchResultsView.swift` |
 | Rejillas y estanterías | Flechas | Pasar de una tarjeta a otra | `PrestoUI/Pages/PageView.swift`, `PrestoUI/Components/ShelfView.swift` |
@@ -103,14 +103,15 @@ Leído del `MainMenu.nib` de Música en macOS 27.3 (sin abrirla) y contrastado c
 | Pantalla completa de la ventana | La pone el sistema (sin comprobar: en segundo plano no sale en el menú) |
 | Recargar ⌘R (guía) | Igual |
 | Añadir a la biblioteca, playlist, favorita, cola, compartir, ir a, eliminar | Igual para la seleccionada; **añadidas** para la que suena |
-| Playlist a partir de la selección ⇧⌘N | **Añadida** (una canción: no hay selección múltiple) |
+| Playlist a partir de la selección ⇧⌘N | **Añadida**, con una canción o con las [varias elegidas](fase-8-seleccion-multiple.md) |
 | Menú del Dock: reproducir, siguiente, anterior | **Añadido.** Favorita, aleatorio y repetir no están en el del Dock |
 | Suprimir, ⌘⌫, ⌥Suprimir en las listas | **Pendiente.** Las órdenes están en «Canción», sin tecla. Un atajo de menú sin ⌘ se adelantaría a la cola, que usa Suprimir: tiene que ir en la lista (`TrackRowView`, `onDeleteCommand`), con confirmación al quitar de una playlist |
 | ⌥⌘→ en la ventana de vídeo | **Distinto.** Ahí Presto avanza con ⌘→. Cambiarlo es de `Video/` |
 | Playlist vacía ⌘N, inteligente, carpeta | Falta la función |
 | Detener ⌘. | Falta la función |
 | Álbum siguiente y anterior ⌥→, ⌥← | Falta la función |
-| Crear emisora, información ⌘I y ⌥⌘I, no me gusta, valoración, descargar | Falta la función |
+| Información ⌘I | **Añadida** después: [fase-8-info-cancion.md](fase-8-info-cancion.md) |
+| Crear emisora, información de varias ⌥⌘I, no me gusta, valoración, descargar | Falta la función |
 | Mostrar en playlist ▸ | Falta la función |
 | Ítem siguiente y anterior ⇧⌘] y ⇧⌘[ | Falta la función |
 | Pantalla completa con ⌃⌘F (atajo antiguo) | Presto no lo declara; sin comprobar si el sistema lo acepta |
@@ -139,7 +140,7 @@ Cada orden nueva es un elemento de menú del sistema, así que se alcanza con el
 - `MenuCommandsTests`: cuándo se ofrece cada orden y qué hace, incluido el menú del Dock.
 - `MountedMenuTests`: las órdenes tal como las recibe AppKit (`NSHostingMenu`). Con qué atajo salen, cuándo se encienden y qué hacen al elegirlas, en Controles, «Canción que suena», «Nueva» y el «…» del minirreproductor. También, que la barra lleve cada menú.
 - `MenuScrollTests`: ⌘L baja hasta la canción en una lista, en los resultados de Buscar y en la página de un artista, ancha y estrecha, con lanzamiento y sin él, mirado en la vista del sistema.
-- `NavigationMenuTests`: las órdenes de «Ir», montadas, se apagan con la letra a pantalla completa.
+- `NavigationMenuTests`: de las órdenes de «Ir», montadas, solo se apaga Recargar con la letra a pantalla completa.
 - `DockMenuDelegateTests`: el delegado de la app da el menú del Dock.
 - `PlayerCoordinatorTests.orderWhileACardLoads`: elegir Repetir mientras carga una tarjeta deja lo elegido.
 - `PRESTO_SELFTEST_ONLY=menubar`: la barra que monta SwiftUI (cada atajo, ninguno repetido), el menú del Dock pedido al delegado y ⌘L hasta ver la fila, en un álbum y en un artista a 1326, 900 y 760 puntos de ancho.

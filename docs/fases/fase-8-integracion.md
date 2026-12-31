@@ -97,7 +97,8 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `Support/ListFocus.swift` (`onSelectAll`) | El nombre de la orden «Seleccionar todo» del menú Edición: SwiftUI no tiene otro |
 | `Support/DockMenu.swift` y `PrestoAppDelegate.applicationDockMenu` | El menú del icono en el Dock: SwiftUI no tiene con qué ponerlo |
 | `Support/TextSize.swift` (`TextSizeAlternateKey`) | ⇧⌘0 en cualquier distribución de teclado |
-| `Components/MenuCommand.swift` | «Copiar enlace»: el portapapeles |
+| `Components/MenuCommand.swift` e `Info/InfoModel.swift` | «Copiar enlace»: el portapapeles |
+| `Search/SearchPage.swift` (`ScopeSegments`) | El selector de dónde se busca a la medida del texto: el `Picker` segmentado de SwiftUI no crece |
 | `Player/PlayerCommands.swift` | Órdenes que ceden ante un campo de texto |
 | `Player/EqualizerIcon.swift` | Animar el ecualizador en Core Animation, sin repintar. Recibe un `Color` y lo convierte para la capa |
 | `Artwork/AnimatedArtwork.swift` y `ArtworkPipeline.swift` | La capa de vídeo y las imágenes ya decodificadas |
@@ -226,10 +227,14 @@ Cerrar e iniciar sesión tiene una prueba de extremo a extremo (`SidebarPrivacyT
 
 ## Pendiente
 
-- **Con una tarjeta cargando, el botón de pausa no hace nada** y la tarjeta suena al llegar.
-- **La «×» de la letra a pantalla completa no se ha pulsado con el ratón**: el autotest cierra con Escape.
+Resuelto en la [fase 9](fase-9-integracion.md):
 
-- **Carátulas de playlists subidas por el usuario.** Su dirección caduca a las 24 horas y solo se renueva al cambiar o abrir la playlist. Además se descargan enteras también para las miniaturas (una pesa 16 MB). Propuesta: renovarlas una vez al día en la sincronización y guardarlas por la dirección sin firma, en `Artwork/`.
+- Con una tarjeta cargando, el botón de pausa ya para la carga ([motor](fase-9-motor.md)).
+- La letra a pantalla completa se cierra con un botón junto a los semáforos, y el autotest lo pulsa con el ratón ([letra](fase-9-letra.md)).
+- Las carátulas de playlists subidas por el usuario se renuevan al caducar y se guardan reducidas ([carátulas](fase-8-caratulas-playlists.md)). Sin probar con la cuenta.
+
+Sin resolver:
+
 - **Descargas.** Falta la prueba que exige reiniciar el Mac: [DESCARGAS.md](../DESCARGAS.md).
 - **`PRESTO_SELFTEST_FRONT=1` con el ejecutable suelto** no pone la app delante, y lo que lo necesita se salta diciendo «Todo correcto». Hay que convertir ese salto en un fallo, y hacer esas pasadas desde un `.app` abierto con `open`.
 - **El autotest comparte preferencias y sitio** con cualquier otra copia que se llame igual: dos a la vez se estorban. Aquí se ha lanzado con otro nombre de ejecutable. Debería usar siempre un dominio propio y desechable, y una posición que no coincida.
@@ -273,6 +278,6 @@ Lo que sale «sin comprobar» no cuenta como fallo ni como acierto: el autotest 
 
 ### Visto y sin arreglar
 
-- **Otras esperas de cinco segundos** en `VideoCoordinatorTests` y `LivePagePlaybackTests`, y la espera fija de `theLatePinsPageOfThePreviousAccountIsNotSaved`, fallan con el Mac frenado unas diez veces. En una pasada normal no se ha visto.
+- ~~Otras esperas de cinco segundos en `VideoCoordinatorTests` y `LivePagePlaybackTests`, y la espera fija de `theLatePinsPageOfThePreviousAccountIsNotSaved`.~~ Resuelto en la [fase 9](fase-9-integracion.md): reloj de mentira, compuertas y, donde queda un plazo de verdad, más holgado.
 - **A 760 con la cola abierta y al 200 %**, los títulos se parten a media palabra: «Busc-ar», «Recomenda-ciones».
 - **Con la pantalla bloqueada**, la parte `pages` del autotest falla en cuatro comprobaciones, igual que antes de esta rama: el sistema no avanza las animaciones.
