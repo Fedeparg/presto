@@ -5,6 +5,7 @@ import MusicAPI
 import PrestoUI
 import Store
 import VideoEngine
+import os
 
 /// Token de usuario que da el sistema, pidiendo antes el permiso de Apple Music si hace falta.
 struct SystemUserTokens: UserTokenProviding {
@@ -97,8 +98,11 @@ public final class AppEnvironment {
             try? FileManager.default.createDirectory(at: paths.caches, withIntermediateDirectories: true)
             return paths
         }
-        if let standard = try? AppPaths.standard() { return standard }
-        // Sin carpeta de datos (disco lleno, permisos) la app funciona igual, sin recordar nada.
+        do { return try AppPaths.standard() } catch {
+            // Sin carpeta de datos (disco lleno, permisos) la app funciona igual, sin recordar nada. Si alguien
+            // pregunta por qué la biblioteca se lee entera en cada arranque, la respuesta está aquí.
+            Logger(subsystem: "app.presto.Presto", category: "Store").error("Sin carpeta de datos; se usa una temporal: \(error)")
+        }
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("Presto", isDirectory: true)
         try? FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         return AppPaths(support: temporary, caches: temporary)
