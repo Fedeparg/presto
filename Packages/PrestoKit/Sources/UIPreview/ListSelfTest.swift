@@ -1,0 +1,177 @@
+import AppKit
+import PrestoUI
+
+/// La barra de herramientas de cada página, y ordenar y buscar en las listas. `PRESTO_SELFTEST_ONLY=lists`.
+@MainActor
+enum ListSelfTest {
+    private static func check(_ name: String, _ passed: Bool) { SelfTest.check(name, passed) }
+
+    static func run(source: PreviewSource) async {
+        print("\nOrdenar y buscar en las páginas:")
+        await toolbars()
+        await thousands()
+        await playing(source: source)
+        await discs()
+        UIAutomation.forgetSorts()
+    }
+
+    // MARK: Barra de herramientas
+
+    /// Lo que hay en la barra de la ventana, sin los separadores: el campo de buscar y cuántas cosas más.
+    private static var toolbar: (hasField: Bool, buttons: Int) {
+        let items = SelfTest.window.toolbar?.items.filter { $0.isVisible } ?? []
+        let field = items.compactMap { $0 as? NSSearchToolbarItem }.first
+        return (field != nil, items.count { !($0 is NSSearchToolbarItem) && !($0 is NSTrackingSeparatorToolbarItem) && ![.flexibleSpace, .space].contains($0.itemIdentifier) })
+    }
+
+    private static func toolbars() async {
+        var heights: Set<CGFloat> = []
+        UIAutomation.select(section: .home)
+        await SelfTest.pause(700)
+        let empty = toolbar
+        check("Inicio no tiene nada que buscar ni que ordenar (\(empty))", !empty.hasField)
+        for (name, route, hasField) in [
+            ("álbum", Route.album(id: "3", library: false), true), ("playlist", .playlist(id: "2", library: true), true), ("artista", .artist(id: "4", library: false), false),
+            ("canciones", .librarySongs, true), ("álbumes", .libraryAlbums, true), ("artistas", .libraryArtists, true),
+        ] {
+            UIAutomation.open(route)
+            await SelfTest.pause(900)
+            let shown = toolbar
+            check("\(name): \(hasField ? "campo de buscar y " : "")algo más que en Inicio (\(shown))", shown.hasField == hasField && shown.buttons > empty.buttons)
+            heights.insert(SelfTest.window.contentLayoutRect.height)
+            SelfTest.shot("barra-\(name)")
+        }
+        check("la barra mide lo mismo en todas (\(heights))", heights.count == 1)
+        UIAutomation.toggleLyricsFullScreen()
+        await SelfTest.pause(600)
+        check("con la letra a pantalla completa no hay campo (\(toolbar))", !toolbar.hasField)
+        UIAutomation.toggleLyricsFullScreen()
+        await SelfTest.pause(400)
+    }
+
+    // MARK: Miles
+
+    /// Da una orden y espera a que lo nuevo esté pintado. Devuelve lo que ha gastado el hilo principal, que es lo
+    /// que puede quitarle fotogramas a la ventana, y lo que ha tardado en verse.
+    private static func change(_ action: () -> Void) async -> (main: Double, total: Double) {
+        let old = UIAutomation.shownItemIDs, start = ContinuousClock.now
+        var main = 0.0
+        /// Con lo que se pinta, sin ceder el turno.
+        func turn(_ work: () -> Void) {
+            let start = threadTime
+            work()
+            SelfTest.window.layoutIfNeeded()
+            SelfTest.window.displayIfNeeded()
+            CATransaction.flush()
+            main = max(main, threadTime - start)
+        }
+        turn(action)
+        while UIAutomation.isListingPage { try? await Task.sleep(for: .milliseconds(1)) }
+        turn {}
+        if UIAutomation.shownItemIDs == old { return (.infinity, .infinity) }
+        return (main, (ContinuousClock.now - start) / .milliseconds(1))
+    }
+
+    private static var threadTime: Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
+    private static func format(_ milliseconds: Double) -> String { milliseconds.formatted(.number.precision(.fractionLength(1))) + " ms" }
+
+    private static func thousands() async {
+        UIAutomation.forgetSorts()
+        UIAutomation.select(section: .librarySongs)
+        await SelfTest.pause(1500)
+        check("hay 3.000 canciones (\(UIAutomation.shownItemIDs.count))", UIAutomation.shownItemIDs.count == 3000)
+
+        // La primera vez hay que hacer las claves; después solo se comparan.
+        let first = await change { UIAutomation.pressColumn("artist") }
+        print("  ordenar 3.000 por artista, la primera vez: \(format(first.main)) del hilo principal, se ve en \(format(first.total))")
+        await SelfTest.pause(500)
+        SelfTest.shot("canciones-por-artista")
+        for (name, steps) in [
+            ("ordenar", ["title", "artist", "album", "time"].map { field in { UIAutomation.pressColumn(field) } }),
+            ("buscar", ["m", "ma", "mar", "", "f", "fa", ""].map { text in { UIAutomation.findInPage(text) } }),
+        ] {
+            var main: [Double] = [], total: [Double] = []
+            for turn in 0..<16 {
+                BodyCount.reset()
+                let time = await change(steps[turn % steps.count])
+                await SelfTest.pause(120)
+                main.append(time.main)
+                total.append(time.total)
+            }
+            main.sort()
+            total.sort()
+            print("  \(name) entre 3.000: hilo principal, mediana \(format(main[8])), máximo \(format(main[15])); en verse, mediana \(format(total[8])), máximo \(format(total[15]))")
+            check("\(name) entre 3.000 cabe normalmente en un fotograma de 60 Hz (mediana de \(format(main[8])))", main[8] < 16.7)
+            SelfTest.checkFewBodies("TrackRowContent", atMost: 90, "\(name) solo hace las filas que se ven")
+        }
+        UIAutomation.findInPage("")
+        await SelfTest.pause(300)
+
+        // Se recuerda, y lo elegido se sigue viendo.
+        UIAutomation.sortPage("")
+        await SelfTest.pause(300)
+        UIAutomation.selectRow(1500)
+        let chosen = UIAutomation.selectedTrackID
+        UIAutomation.sortPage("-artist")
+        while UIAutomation.isListingPage { await SelfTest.pause(10) }
+        await SelfTest.pause(500)
+        check("lo elegido sigue a su canción (\(UIAutomation.selectedTrackID ?? "-"))", chosen != nil && UIAutomation.selectedTrackID == chosen && UIAutomation.selectedRows != [1500])
+        UIAutomation.deselectTrack()
+        UIAutomation.select(section: .home)
+        await SelfTest.pause(400)
+        UIAutomation.select(section: .librarySongs)
+        await SelfTest.pause(700)
+        check("al volver a entrar, el orden es el que se dejó (\(UIAutomation.pageSort))", UIAutomation.pageSort == "-artist")
+    }
+
+    // MARK: Lo que suena
+
+    private static func playing(source: PreviewSource) async {
+        UIAutomation.findInPage("marea")
+        while UIAutomation.isListingPage { await SelfTest.pause(10) }
+        await SelfTest.pause(500)
+        SelfTest.shot("canciones-buscando")
+        let shown = UIAutomation.shownItemIDs
+        check("se ha encontrado algo, y no todo (\(shown.count))", !shown.isEmpty && shown.count < 3000)
+        UIAutomation.selectRow(1)
+        await SelfTest.pause(300)
+        SelfTest.key("\r", code: 36)
+        await SelfTest.pause(300)
+        let queue = PreviewPlayer.shared.model.queue
+        check("Intro reproduce la que se ve elegida (\(source.played.last ?? "-"))", source.played.last == shown[1])
+        check("y detrás van las que se ven, en su orden (\(queue.upcoming.count))", queue.upcoming.count <= shown.count - 2 && queue.upcoming.count > shown.count / 2)
+        SelfTest.escape()
+        await SelfTest.pause(150)
+        SelfTest.escape()
+        await SelfTest.pause(500)
+        check("Escape suelta lo elegido y luego lo buscado (\(UIAutomation.shownItemIDs.count))", UIAutomation.selectedRows.isEmpty && UIAutomation.shownItemIDs.count == 3000)
+
+        // Con el teclado en la lista: Fin, Inicio y escribir.
+        UIAutomation.selectRow(3)
+        await SelfTest.pause(200)
+        SelfTest.key(String(UnicodeScalar(NSEndFunctionKey)!), code: 119)
+        await SelfTest.pause(200)
+        check("Fin elige la última (\(Array(UIAutomation.selectedRows)))", UIAutomation.selectedRows == [2999])
+        SelfTest.key(String(UnicodeScalar(NSHomeFunctionKey)!), code: 115)
+        await SelfTest.pause(200)
+        check("Inicio, la primera (\(Array(UIAutomation.selectedRows)))", UIAutomation.selectedRows == [0])
+        UIAutomation.sortPage("")
+        await SelfTest.pause(400)
+        SelfTest.key("m", code: 46)
+        SelfTest.key("a", code: 0)
+        await SelfTest.pause(200)
+        check("escribir «ma» salta a la primera que empieza así (\(UIAutomation.selectedTrackTitle ?? "-"))", UIAutomation.selectedTrackTitle?.lowercased().hasPrefix("ma") == true)
+        UIAutomation.deselectTrack()
+    }
+
+    private static func discs() async {
+        AccessibleElement.enable()
+        UIAutomation.open(.album(id: "doble", library: false))
+        await SelfTest.pause(1200)
+        let headings = AccessibleElement.find(in: SelfTest.window) { ["Disc 1", "Disco 1", "Disc 2", "Disco 2"].contains($0.label) || ["Disc 1", "Disco 1", "Disc 2", "Disco 2"].contains($0.value) }
+        check("un álbum de dos discos los separa (\(headings.count))", headings.count == 2)
+        let columns = AccessibleElement.find(in: SelfTest.window) { $0.role == "AXButton" && ($0.label.hasPrefix("Sort By ") || $0.label.hasPrefix("Ordenar por ")) }
+        check("y no tiene columnas que ordenar", columns.isEmpty)
+        SelfTest.shot("album-doble")
+    }
+}

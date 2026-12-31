@@ -173,6 +173,10 @@ enum SelfTest {
             await SelectionSelfTest.run(source: source)
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lists" {
+            await ListSelfTest.run(source: source)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
             await SearchSelfTest.run(source: source)
             finish()
@@ -268,6 +272,7 @@ enum SelfTest {
         await SearchSelfTest.run(source: source)
         await PagesSelfTest.run(source: source)
         await SelectionSelfTest.search()
+        await ListSelfTest.run(source: source)
         await InfoSelfTest.run(source: source)
         await LyricsSelfTest.run()
         await VideoSelfTest.run(source: source, isActive: isActive)

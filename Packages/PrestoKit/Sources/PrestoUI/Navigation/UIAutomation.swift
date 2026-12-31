@@ -88,10 +88,36 @@ public enum UIAutomation {
     /// Si se ven resultados (no las categorías ni la lista de mientras se escribe).
     public static var isShowingSearchResults: Bool { if case .results = root?.search.mode { true } else { false } }
     public static var hasNoSearchResults: Bool { root?.search.hasNoResults == true }
+    /// Su título.
+    public static var selectedTrackTitle: String? { root?.selectedTrack?.track.title }
     /// Las filas elegidas de la lista de canciones que se ve.
     public static var selectedRows: IndexSet { songList?.selection.rows ?? [] }
     /// Elige las primeras de esa lista, o ninguna, sin pasar por el ratón ni el teclado: para medir lo que tarda.
     public static func selectRows(_ count: Int) { songList?.selectAll(count: count) }
+    /// Como un clic en esa fila.
+    public static func selectRow(_ row: Int) { songList?.click(row) }
+    /// Como pulsar la cabecera de una columna: `title`, `artist`, `album` o `time`.
+    public static func pressColumn(_ field: String) {
+        if let field = ListSort.Field(rawValue: field) { shownPage?.press(field) }
+    }
+    /// Ordena la página que se ve: `artist`, `-artist` (al revés) o vacío (su orden).
+    public static func sortPage(_ code: String) { shownPage?.sort(by: ListSort(code: code)) }
+    /// El orden de la página que se ve, igual que en `sortPage`.
+    public static var pageSort: String { shownPage?.request.sort?.code ?? "" }
+    /// Olvida el orden de cada sección, que se guarda de una vez para otra.
+    public static func forgetSorts() { ListSortMemory.forgetAll(in: .standard) }
+    /// Como escribir en el campo de buscar de la página.
+    public static func findInPage(_ text: String) { shownPage?.filter(text) }
+    /// Está ordenando o filtrando fuera del hilo principal.
+    public static var isListingPage: Bool { shownPage?.listing != nil }
+    /// Las canciones o tarjetas que enseña la página, en su orden.
+    public static var shownItemIDs: [String] {
+        switch shownPage?.shown {
+        case .grid(_, let cards): cards.map(\.id)
+        case let content: content?.tracks.map(\.id) ?? []
+        }
+    }
+    private static var shownPage: PageModel? { root.map { $0.page(for: $0.navigation.current) } }
     private static var songList: PageModel? {
         root.flatMap { $0.navigation.current.route == .search ? $0.search.resultsPage : $0.page(for: $0.navigation.current) }
     }
