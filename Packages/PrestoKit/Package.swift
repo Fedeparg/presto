@@ -45,6 +45,8 @@ let package = Package(
         // Biblioteca de Apple Music de mentira, compartida por los tests de LibrarySync y AppCore.
         .target(name: "LibraryTestSupport", dependencies: ["LibrarySync", "MusicAPI"], path: "Tests/LibraryTestSupport"),
         .testTarget(name: "LibrarySyncTests", dependencies: ["LibraryTestSupport", "LibrarySync", "Metrics", "MusicAPI", "Store"]),
+        // Las carátulas generadas y el catálogo inventado de las capturas públicas.
+        .testTarget(name: "UIPreviewTests", dependencies: ["UIPreview", "PrestoUI", "Lyrics"]),
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI", "Lyrics"]),
         // El reproductor de mentira lo comparten las pruebas del motor y las del coordinador.
         .target(name: "EngineTestSupport", dependencies: ["Engine"], path: "Tests/EngineTestSupport"),

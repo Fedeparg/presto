@@ -25,7 +25,7 @@ Todos están en `LyricsTuning` (`Packages/PrestoKit/Sources/PrestoUI/Lyrics/Lyri
 | `farthest` | 5 | Líneas de distancia a partir de las cuales ya no crece (fase 9: antes, las muy lejanas salían nítidas) | De los dos valores de arriba |
 | `sharpenDuration` | 0,25 s | Lo que tarda en verse todo nítido al desplazar | A ojo |
 | `glowRadius`, `glowAtCut`, `glowBehind`, `glowTrail` | 22 % del tamaño, 0,75, 0,25 y 3 tamaños | Radio del brillo, fuerza en la sílaba que suena, fuerza en lo ya cantado y cuánto tarda en pasar de una a otra | A ojo |
-| `quietTime` | 2 s | Lo que hay que estar quieto para que vuelva | Lo pedido: «un par de segundos» |
+| `quietTime` | 2 s | Lo que hay que estar quieto para que vuelva | Decisión de diseño |
 
 No se ha copiado código de esos proyectos: solo se han mirado sus números, y tal como los cuentan sus páginas.
 

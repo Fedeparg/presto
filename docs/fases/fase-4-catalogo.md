@@ -8,7 +8,7 @@ Las secciones que no son la biblioteca: Novedades, Radio, páginas de artista, b
 
 ## Qué se investigó antes de programar
 
-241 peticiones de solo lectura contra la API, sin ningún rechazo por exceso de peticiones. El informe completo está fuera del repositorio (lleva identificadores de la cuenta en sus registros); aquí va lo que condiciona el diseño.
+241 peticiones de solo lectura contra la API, sin ningún rechazo por exceso de peticiones. Aquí va lo que condiciona el diseño.
 
 ### Reglas generales
 
@@ -200,7 +200,7 @@ Hecha en la rama `trabajo/fase-4-busqueda`.
 - La app real con la cuenta: ni la búsqueda ni la foto del artista se han visto con datos de Apple.
 - Teclado y ratón de verdad, el cristal y el modo claro (todo con eventos simulados y en oscuro).
 
-### Comprobado en la app real (por el orquestador, tras fusionar)
+### Comprobado en la app real, tras fusionar
 
 - 628 pruebas en verde y la app compilada con Xcode (`Scripts/build.sh Release`).
 - Capturas con datos de Apple, solo con peticiones de lectura y un término genérico: la página Buscar, los resultados de «beatles» (mejores resultados, artistas, canciones) y la página del artista con su foto y el nombre encima. Se ven como se espera.

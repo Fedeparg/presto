@@ -50,7 +50,7 @@
       "editorialNotes": {
        "name": "Apple Music 1",
        "short": "En directo ahora",
-       "tagline": "Música nueva y relevante."
+       "tagline": "El resto del grupo aprendió."
       },
       "isLive": true,
       "kind": "streaming",
@@ -93,7 +93,7 @@
       },
       "editorialNotes": {
        "short": "Emisora en directo",
-       "tagline": "Canciones que conoces y te encantan."
+       "tagline": "Este texto es inventado y solo ocupa."
       },
       "isLive": true,
       "kind": "streaming",
@@ -137,7 +137,7 @@
       "editorialNotes": {
        "name": "Apple Music Country",
        "short": "Emisora en directo",
-       "tagline": "La casa del country."
+       "tagline": "También hay un estribillo."
       },
       "isLive": true,
       "kind": "streaming",

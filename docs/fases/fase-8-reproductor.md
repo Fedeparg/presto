@@ -28,7 +28,7 @@ No se usan:
 - `popover` para el volumen: el deslizador se abre dentro de la cápsula.
 - `.inspector` para los paneles: vive en `RootView`. Lo hace la rama `trabajo/fase-8-auditoria` (ver «Al fusionar»).
 
-## AppKit que queda en mi pieza
+## AppKit que queda en esta pieza
 
 | Archivo | Qué | Por qué | Cifra |
 |---|---|---|---|
@@ -68,7 +68,7 @@ La letra no tiene transición en esta rama.
 - La curva está en `EqualizerMotion.swift`, sin nada de pantalla, y se le da a Core Animation ya calculada. No hay temporizadores.
 - Comprobado con el autotest: unas 97 lecturas de la altura real en cada cambio, monótonas al frenar y sin saltos, y ráfagas de capturas miradas una a una.
 
-**La decisión de dejarlo en Core Animation es del usuario.** La comparación tiene dos límites: la
+**Decisión de diseño: se queda en Core Animation.** La comparación tiene dos límites: la
 cifra de Core Animation no cuenta el trabajo que pasa al compositor del sistema, y va limitada a
 10–30 Hz frente a un `PhaseAnimator` sin límite.
 
@@ -113,7 +113,7 @@ movimiento». Requieren cambiar ajustes del sistema.
 
 ## Escape
 
-Decisión del usuario: cierra los paneles esté donde esté el foco. Es la acción de cancelar del
+Decisión de diseño: cierra los paneles esté donde esté el foco. Es la acción de cancelar del
 sistema (`keyboardShortcut(.cancelAction)`) en un botón invisible a la altura de la ventana,
 `Navigation/EscapeKey.swift`; sin monitor de `NSEvent`. Qué cierra sale del estado de `RootModel`
 (`escapeTarget`), no de cómo se presente cada panel, así que vale igual con `.inspector`. Por orden:
@@ -171,7 +171,7 @@ Con `PRESTO_SELFTEST_ONLY=player`, comparando `376d412` con esta rama y la máqu
 - El ratón físico: los clics y las teclas de las pruebas entran por la cola de eventos de la app, no por el sistema.
 - Escape con un aviso abierto: probada la lógica.
 - Que el botón invisible de Escape no reciba el foco con «Acceso total por teclado».
-- Las órdenes de biblioteca del «…» con la cuenta real: probadas con respuestas inventadas.
+- Las órdenes de biblioteca del «…» con una cuenta real: probadas con respuestas inventadas.
 - El parecido del estado vacío con Música: no se ha comparado con la app abierta.
 
 ## Al fusionar
@@ -196,11 +196,11 @@ ninguna fecha puede ser igual ni anterior a la que se acaba de dar.
 
 ## Cambios tras la verificación
 
-Un verificador independiente revisó la rama. Lo que encontró y cómo ha quedado:
+Lo que encontró una revisión independiente de la rama y cómo ha quedado:
 
 | Hallazgo | Arreglo |
 |---|---|
-| Aviso «Application performed a reentrant operation in its NSTableView delegate», 6 veces por autotest y no «tres o cuatro» | Sale al cambiar toda la cola de golpe si `List` intenta conservar filas. El título de en medio pasa a ser una fila nueva, y «a continuación» se vacía y se llena en dos pasos seguidos. Lo primero, que propuso el verificador, no cubría barajar: con 1.990 entradas salía en unas 10 de cada 40 barajadas; ahora, en ninguna. El autotest falla si vuelve |
+| Aviso «Application performed a reentrant operation in its NSTableView delegate», 6 veces por autotest y no «tres o cuatro» | Sale al cambiar toda la cola de golpe si `List` intenta conservar filas. El título de en medio pasa a ser una fila nueva, y «a continuación» se vacía y se llena en dos pasos seguidos. El primer arreglo no cubría barajar: con 1.990 entradas salía en unas 10 de cada 40 barajadas; ahora, en ninguna. El autotest falla si vuelve |
 | Las filas de la cola habían perdido la duración, y este documento no lo decía | Recuperada |
 | Un paso de VoiceOver saltaba una décima parte de la canción | Pasos de segundos |
 | La canción de la cápsula era un elemento desconocido para VoiceOver | Es texto |

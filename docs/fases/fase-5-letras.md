@@ -1,6 +1,6 @@
 # Fase 5: edición y letras
 
-Rama: `fase-5-letras`. Empezada el 30-12-2026. La primera parte es el módulo de letras; la interfaz está en `trabajo/fase-5-letras-ui` (ver «La interfaz»). La edición de la biblioteca sigue pendiente.
+Rama: `fase-5-letras`. Empezada el 30-12-2026. La primera parte es el módulo de letras; después van la interfaz y la edición de la biblioteca.
 
 ## Objetivo
 
@@ -67,7 +67,7 @@ Comprobado además contra 32 letras reales completas (fuera del repositorio, sin
 
 42 pruebas: los cuatro formatos de tiempo y entradas rotas, cada respuesta de ejemplo con valores concretos, espacios entre palabras y sílabas, XML truncado, y un recorrido milisegundo a milisegundo que comprueba que el «próximo cambio» nunca se salta un cambio real.
 
-Las respuestas de ejemplo son reales en estructura y tiempos, pero **el texto está sustituido por palabras de relleno**: las letras tienen derechos de autor y este repositorio se publicará.
+Las respuestas de ejemplo son reales en estructura y tiempos, pero **el texto está sustituido por palabras de relleno**: las letras tienen derechos de autor.
 
 ## La interfaz
 
@@ -90,7 +90,7 @@ La primera prueba real dio «sin letra» en las cinco canciones, y las cinco ten
 - **Causa:** el cliente solo mandaba el token de usuario en las rutas `/v1/me/…`. La letra está en una ruta de catálogo, pero va con la suscripción, y sin ese token Apple responde 404, exactamente igual que cuando una canción no tiene letra.
 - **Por qué no lo vieron las pruebas:** trabajan con respuestas grabadas y con un servidor de mentira, que no comprueban cabeceras. La prueba de la fase 0 mandaba el token en todas las peticiones, así que allí funcionaba.
 - **Arreglo:** `APIRequest.requiresUserToken` incluye las rutas `/lyrics` y `/syllable-lyrics`, con su prueba.
-- **Efecto secundario:** mi primer intento guardó un «sin letra» falso en la caché de la app real (dura 7 días). Lo borré a mano; era la única entrada.
+- **Efecto secundario:** un «sin letra» falso se queda en la caché 7 días. Quien lo tuviera guardado de antes del arreglo lo verá hasta entonces.
 
 ### Cifras con letras reales
 
@@ -120,17 +120,16 @@ Medición de la app con todo (`30-12 05:07`): arranque 438 ms, primera visita 79
 
 ## Pendiente
 
-- **Probar la edición de la biblioteca.** Está hecha y apagada (ver abajo). **Bloqueo:** probarla modifica la cuenta real, así que necesita permiso expreso.
-- **Procesador con la letra a la vista:** 15–45 ms por segundo en la interfaz de prueba, frente a 1–6 con solo la barra. Es el resaltado por sílabas; sin él medí 7. Falta medirlo con las animaciones de scroll, que con la pantalla bloqueada no avanzan.
+- **Procesador con la letra a la vista:** 15–45 ms por segundo en la interfaz de prueba, frente a 1–6 con solo la barra. Es el resaltado por sílabas; sin él son 7. Falta medirlo con las animaciones de scroll, que con la pantalla bloqueada no avanzan.
 - ~~Desactivar el botón de letra cuando la canción no tiene.~~ Hecho en [fase-9-letra.md](fase-9-letra.md), como la traducción, la pronunciación y los controles de la pantalla completa. El relleno progresivo y el desenfoque, en [fase-8-letra-relleno.md](fase-8-letra-relleno.md). Sigue faltando la salida de audio.
 
 ## Edición de la biblioteca
 
-Rama de trabajo: `trabajo/fase-5-edicion`, fusionada aquí. El 30-12-2026, con permiso del usuario, se probó entera contra la cuenta real (rama `trabajo/fase-5-edicion-real`): ver «Comprobado contra la cuenta real», más abajo.
+Rama de trabajo: `trabajo/fase-5-edicion`, fusionada aquí. Se probó entera contra una cuenta real (rama `trabajo/fase-5-edicion-real`): ver «Comprobado contra una cuenta real», más abajo.
 
 ### El interruptor
 
-**Desde el 30-12-2026 la edición viene encendida** (lo pidió el usuario tras la prueba contra su cuenta, para que funcionen la estrella de favoritos y los menús). `PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga.
+**Desde el 30-12-2026 la edición viene encendida**, una vez probada contra una cuenta real, para que funcionen la estrella de favoritos y los menús. `PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga.
 
 En los modos en que la app se maneja sola (`PRESTO_SNAPSHOT`, `PRESTO_MEASURE`, `PRESTO_PLAYBACK_CHECK`, `PRESTO_EDIT_CHECK`, `PRESTO_PROFILE`) viene apagada y solo la enciende un `PRESTO_ALLOW_LIBRARY_WRITES=1` expreso: en una captura o una medición nadie ha pedido cambiar nada en la cuenta.
 
@@ -168,7 +167,7 @@ Una sincronización que llegue con una orden a medias no la deshace: los cambios
 | Quitar una pista | `DELETE …/playlists/{id}/tracks?ids[library-songs]={id}&mode=all` | No | 204 |
 | Reordenar (sin interfaz aún) | `PUT /v1/me/library/playlists/{id}/tracks` con la lista entera | No | 204 |
 
-Las no documentadas salen de lo que hace la web de Apple Music (ver `spikes/api-recon`, fuera del repositorio).
+Las no documentadas salen de lo que hace la web de Apple Music.
 
 ### Lo que tarda el cambio local
 
@@ -187,7 +186,7 @@ Biblioteca inventada del tamaño de la real (unas 3.000 canciones), base en disc
 
 Todo cabe de sobra en un fotograma (16 ms). No incluye el pintado de SwiftUI.
 
-### Decisiones que conviene validar
+### Decisiones discutibles
 
 - Una canción repetida en una playlist no se deja quitar, porque `mode=all` parece llevarse todas las copias.
 - «Añadir a una playlist» en una tarjeta de álbum solo aparece si el álbum está en la biblioteca.
@@ -201,7 +200,7 @@ Todo cabe de sobra en un fotograma (16 ms). No incluye el pintado de SwiftUI.
 - **Favoritas de álbumes y playlists**, y la edición sobre **vídeos musicales**: sin probar contra Apple.
 - **Vídeos musicales:** se envían como canciones; probablemente fallen y se deshagan.
 
-### Comprobado contra la cuenta real (30-12-2026)
+### Comprobado contra una cuenta real (30-12-2026)
 
 `Scripts/edit-check.sh --contra-mi-cuenta` lanza la app firmada con `PRESTO_EDIT_CHECK` (código en `AppCore/Measure/EditCheck.swift`). Las órdenes salen por el mismo camino que los menús (`LivePageSource.editLibrary`), con una carpeta de datos temporal para no tocar la base de la app.
 
@@ -250,10 +249,8 @@ La pantalla cambia con el cambio local (1 a 20 ms); la red, entre 0,3 y 0,7 s, v
 - **Marcar una favorita cambia la fecha de la playlist «Favourite Songs»**, que no es editable. Al desmarcarla la canción sale, pero la fecha no vuelve atrás.
 - **Pedir la lista de canciones con `fields[library-songs]=playParams` esconde las que no se pueden reproducir** (alrededor del 1 %). Sin `fields` salen todas.
 
-**Cómo quedó la cuenta**
+**Comprobación final**
 
-Igual que antes en canciones, álbumes y playlists, identificador por identificador, comprobado dos veces con minutos de diferencia. Hizo falta una limpieza a mano para el álbum vacío. Lo único que no se puede deshacer es la fecha de cambio de la playlist de favoritas, que pasó a ser la del día de la prueba.
+La cuenta quedó igual que antes en canciones, álbumes y playlists, identificador por identificador, comprobado dos veces con minutos de diferencia. El álbum vacío hubo que quitarlo aparte. Lo único que no se puede deshacer es la fecha de cambio de la playlist de favoritas, que pasó a ser la del día de la prueba.
 
 **Para deshacerlo:** `git revert -m 1` de la fusión de `trabajo/fase-5-edicion-real` quita la prueba y el script; la edición no cambia.
-
-

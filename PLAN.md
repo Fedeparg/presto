@@ -2,9 +2,9 @@
 
 Cliente de Apple Music para macOS, nativo, open source y rápido. «Presto» es el término musical para «muy rápido»; no puede llevar «Apple Music» en el nombre porque es marca registrada.
 
-Estado: **fases 0 a 6 hechas y fusionadas en `main` el 30-12-2026, sin revisar todavía con la pantalla encendida.** Qué funciona, qué se ha medido y qué queda por decidir está en [docs/ESTADO.md](docs/ESTADO.md); el porqué de cada decisión, en [docs/fases/](docs/fases/README.md).
+> **Documento histórico.** Es el plan con el que empezó Presto, en diciembre de 2026, con los resultados de los prototipos de la fase 0. Explica por qué la app es como es, pero no cómo está hoy: algunas cosas cambiaron por el camino (los videoclips usan WebKit y el tope de memoria pasó a ser una referencia). Lo actual está en [docs/ESTADO.md](docs/ESTADO.md); el porqué de cada decisión, en [docs/fases/](docs/fases/README.md).
 
-## 1. Qué se ha comprobado ya en este Mac
+## 1. Qué se comprobó en los prototipos
 
 Prototipo en `spikes/webkit-probe/main.swift`: una app mínima con un `WKWebView` oculto que carga el motor web de Apple.
 
@@ -28,7 +28,7 @@ Segundo prototipo en `spikes/phase0/main.swift`: el motor ligero, una página pr
 
 El token público se obtiene en 0,3 s y caduca a los 45 días, así que se guarda en disco y se renueva en segundo plano.
 
-Tu Mac: M1 Pro, 32 GB, macOS 27.3, Xcode 27.3, Swift 6.4. Sin identidades de firma ni cuenta de desarrollador configurada.
+Equipo de las pruebas: M1 Pro, 32 GB, macOS 27.3, Xcode 27.3, Swift 6.4. Sin cuenta de desarrollador.
 
 ### Resultados de la fase 0 (29-12-2026, con sesión iniciada)
 
@@ -38,8 +38,8 @@ Tu Mac: M1 Pro, 32 GB, macOS 27.3, Xcode 27.3, Swift 6.4. Sin identidades de fir
 | --- | --- |
 | Inicio de sesión en la ventana de Apple | Funciona; la sesión se conserva entre arranques |
 | Canción completa con la suscripción, 256 kbps | Funciona (226 s de duración, no la muestra de 30 s) |
-| API con `URLSession` nativo y tu sesión | Funciona en todos los endpoints probados |
-| Biblioteca | Unas 3.000 canciones, 800 álbumes y varias decenas de playlists |
+| API con `URLSession` nativo y la sesión iniciada | Funciona en todos los endpoints probados |
+| Biblioteca | Se lee entera: unas 3.000 canciones, varios cientos de álbumes y varias decenas de playlists |
 | Emisora personal | Funciona |
 | Letras por línea y por palabra | Las dos disponibles, unos 270 ms cada una |
 | Pausa / reanudar | 1 ms / 45 ms |
@@ -59,7 +59,7 @@ Tu Mac: M1 Pro, 32 GB, macOS 27.3, Xcode 27.3, Swift 6.4. Sin identidades de fir
 
 Lo que implican:
 
-- **Latencia al reproducir.** No está investigado todavía en qué se va el tiempo (catálogo, licencia DRM o descarga del audio), ni cuánto tarda Music.app o la web de Apple en lo mismo. Hasta saberlo, el objetivo de 0,5 s está en riesgo. Vías a probar: calentar el motor al abrir la app, pedir la licencia por adelantado y, como último recurso, un segundo motor en espera con la canción siguiente ya cargada (reanudar tarda 45 ms), que costaría unos 35 MB más de memoria.
+- **Latencia al reproducir.** No está investigado todavía en qué se va el tiempo (catálogo, licencia DRM o descarga del audio). Hasta saberlo, el objetivo de 0,5 s está en riesgo. Vías a probar: calentar el motor al abrir la app, pedir la licencia por adelantado y, como último recurso, un segundo motor en espera con la canción siguiente ya cargada (reanudar tarda 45 ms), que costaría unos 35 MB más de memoria.
 - **Radio en directo.** Sin resolver. Las emisoras en directo usan otro tipo de flujo que las canciones; hay que averiguar cómo las arranca la web de Apple.
 - **Biblioteca lenta en el servidor.** Confirma que hay que tenerla en local: la sincronización inicial son unas 40 peticiones en paralelo y después todo es instantáneo.
 - **Memoria.** El motor ocupa 63 MB reproduciendo (contenido web 35, GPU 20, red 8), más de los 45 MB previstos. Quedan 87 MB para la app.
@@ -96,7 +96,7 @@ La primera canción tras abrir la app añade una comprobación de cuenta de 0,4�
 - *Build del motor que usa la web de Apple:* en nuestra página no reproduce canciones y gasta el doble de memoria.
 - *Ajuste oculto `mk-force-audio-mse`:* parecía dar 0,48 s, pero no pide la licencia y el audio avanza a 0,4× sin descifrar. No sirve.
 - *Ajuste oculto `mk-hlsjs-song-playback`:* casi sin silencio entre pistas (74 ms), pero arranca más lento (0,97 s) y dio un error de licencia.
-- *Copiar a Sidra:* por dentro es la web de Apple en Electron; no tiene lógica propia de reproducción.
+- *Tomar como modelo Sidra:* es la web de Apple dentro de Electron, así que la reproducción la lleva la propia web y no hay una pieza aparte que estudiar.
 
 **Segundo reproductor en espera.** Una segunda instancia de MusicKit dentro de la misma página (un `iframe` del mismo origen, sin proceso nuevo) prepara la siguiente canción en silencio y en pausa; al cambiar, suena en 0,35–0,41 s. Comprobado que la canción activa sigue a velocidad normal mientras la otra se prepara, una vez bloqueado el aviso `mk-player-tsid` con el que MusicKit pausa a los demás reproductores. Pendiente:
 
@@ -160,7 +160,7 @@ Decisión del 30-12-2026, tras la fase 0. Sustituye al diseño inicial, que usab
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Sin WebView, sin Chromium y sin Electron.** El audio y el DRM los lleva `RemotePlayerService`, un proceso de macOS de unos 77 MB.
+- **Las canciones suenan sin WebView, sin Chromium y sin Electron.** El audio y el DRM los lleva `RemotePlayerService`, un proceso de macOS de unos 77 MB.
 - **Sin pantalla de inicio de sesión.** La app usa la cuenta de Apple Music que ya tiene el Mac. Pide el permiso de Apple Music del sistema una vez y obtiene de él el token de usuario.
 - **Los datos no pasan por el framework.** Las peticiones a la API van por `URLSession` propio. Usar `MusicDataRequest` sube la memoria de la app de 19 a 53 MB.
 - **Token de la app:** el público de la web de Apple, leído en ejecución y renovado solo. Es el punto gris del proyecto; la salida oficial es la cuenta de desarrollador de 99 $/año.
@@ -176,24 +176,24 @@ Decisión del 30-12-2026, tras la fase 0. Sustituye al diseño inicial, que usab
 | Base de datos | SQLite con GRDB, búsqueda FTS5 | Biblioteca entera en local, consultas en microsegundos |
 | Imágenes | Nuke | Descarga, decodificación fuera del hilo principal, caché en disco |
 | Proyecto | XcodeGen (`project.yml`) + un paquete Swift local con varios módulos | El repositorio no guarda un `.xcodeproj` ilegible |
-| Sistema mínimo | macOS 26 | Decisión tuya |
+| Sistema mínimo | macOS 26 | Decisión de diseño |
 
 Dependencias externas: solo GRDB y Nuke. Hay que instalar XcodeGen con Homebrew.
 
-Sobre macOS 26: se compila con ese mínimo y no se usa ninguna API exclusiva de macOS 27 sin alternativa. En este Mac solo puedo ejecutar la app en macOS 27.3, así que el comportamiento real en macOS 26 queda sin verificar hasta que alguien la pruebe allí o se monte una máquina virtual.
+Sobre macOS 26: se compila con ese mínimo y no se usa ninguna API exclusiva de macOS 27 sin alternativa. La app solo se ha ejecutado en macOS 27.3, así que el comportamiento real en macOS 26 queda sin verificar hasta que alguien la pruebe allí o se monte una máquina virtual.
 
 ### Por qué Swift y no Rust
 
 Los dos compilan a código máquina y en velocidad bruta son equivalentes. El lenguaje no decide aquí; decide la interfaz.
 
-- **Rust no tiene toolkit nativo de macOS.** Las opciones serían pintar la interfaz en un WebView (Tauri, justo lo que hace lentos a Sidra y Cider), dibujarla a mano con GPUI o egui rehaciendo controles, menús y accesibilidad, o un núcleo en Rust con interfaz en Swift y un puente entre dos lenguajes.
+- **Rust no tiene toolkit nativo de macOS.** Las opciones serían pintar la interfaz en un WebView (Tauri), dibujarla a mano con GPUI o egui rehaciendo controles, menús y accesibilidad, o un núcleo en Rust con interfaz en Swift y un puente entre dos lenguajes.
 - **Todo lo que hace falta del sistema es API de Swift/Objective-C:** MusicKit para reproducir, teclas multimedia, Centro de control, tablas nativas.
 - **La memoria no la domina el lenguaje.** Swift tampoco tiene recolector de basura. Lo que pesa son las carátulas y el proceso de audio.
 - **Rust compensaría si la app fuera multiplataforma,** y eso está descartado.
 
 ## 3. De dónde sale la velocidad
 
-El cliente oficial y los basados en Electron esperan a la red para pintar. Presto pinta primero y actualiza después.
+La idea central: pintar primero con lo que ya se tiene y actualizar después, sin esperar a la red.
 
 1. **Caché en disco con revalidación en segundo plano.** Toda pantalla ya visitada se pinta desde SQLite en el primer fotograma; la respuesta nueva de la red sustituye a la vieja sin parpadeo.
 2. **Biblioteca en local.** Canciones, álbumes, artistas y playlists se sincronizan a SQLite. Navegar, ordenar y buscar en la biblioteca no toca la red nunca.
@@ -202,7 +202,7 @@ El cliente oficial y los basados en Electron esperan a la red para pintar. Prest
 5. **Canción siguiente preparada.** La siguiente de la cola, o la que está bajo el ratón, se inserta y se prepara por adelantado: suena en 50–250 ms.
 6. **Nada bloquea el hilo principal.** Red, JSON, base de datos e imágenes van fuera.
 
-### Presupuestos (lo que significa «rápido», y lo que mediré)
+### Presupuestos (lo que significa «rápido»)
 
 | Métrica | Objetivo |
 | --- | --- |
@@ -213,13 +213,13 @@ El cliente oficial y los basados en Electron esperan a la red para pintar. Prest
 | Búsqueda en biblioteca | Resultado en cada pulsación |
 | Búsqueda en catálogo | < 250 ms tras dejar de escribir |
 | Pulsar reproducir hasta que suena | < 250 ms con la canción preparada (medido: 49–250 ms). Clic en frío: 0,77 s medidos, sin objetivo cerrado |
-| Memoria en uso normal | **< 150 MB, tope duro** |
+| Memoria en uso normal | < 150 MB |
 
 Cada métrica lleva instrumentación (`os_signpost`) desde la fase 1 y un panel de depuración para verla en vivo.
 
 ### Presupuesto de memoria
 
-El tope de 150 MB cuenta **todo**: el proceso de Presto más `RemotePlayerService`, el proceso del sistema que reproduce el audio y que en el Monitor de Actividad sale en una fila aparte. Como referencia, Music.app ocupaba 606 MB reproduciendo en este Mac.
+El objetivo de 150 MB cuenta **todo**: el proceso de Presto más `RemotePlayerService`, el proceso del sistema que reproduce el audio y que en el Monitor de Actividad sale en una fila aparte. Empezó siendo un tope; desde las carátulas animadas de la fase 8 es una referencia: se mide, pero no bloquea.
 
 | Parte | Presupuesto |
 | --- | --- |
@@ -237,7 +237,7 @@ Cómo se sostiene:
 - Las listas reciclan celdas: 10 000 canciones no son 10 000 vistas.
 - El JSON de la API se convierte a modelos compactos y se descarta; no se guarda en memoria.
 - Ante presión de memoria del sistema se vacían las cachés.
-- La memoria total se mide al final de cada fase. Si una fase supera el tope, se arregla antes de pasar a la siguiente.
+- La memoria total se mide al final de cada fase. Si una fase supera el objetivo, se revisa antes de pasar a la siguiente.
 
 ## 4. Funciones
 
@@ -260,58 +260,49 @@ Audio sin pérdida y Hi-Res, Dolby Atmos, AutoMix, descargas sin conexión, Appl
 
 ### Por verificar antes de prometerlas
 
-AirPlay, vídeos musicales, emisoras personales y canciones subidas a la biblioteca con el motor nativo. La radio en directo arrancó en la fase 0, pendiente de verificar con más detalle.
+Lista de entonces; lo que hay hoy está en [docs/ESTADO.md](docs/ESTADO.md). AirPlay, vídeos musicales, emisoras personales y canciones subidas a la biblioteca con el motor nativo. La radio en directo arrancó en la fase 0, pendiente de verificar con más detalle.
 
 El fundido entre canciones ya está en Ajustes, apagado y marcado como experimental. Se midió una vez, con el Mac en silencio; falta oírlo ([fase-8-fundido.md](docs/fases/fase-8-fundido.md)).
 
 ## 5. Fases
 
-Cada fase acaba con algo que puedes abrir y probar.
+Cada fase acaba con algo que se puede abrir y probar.
 
-| Fase | Contenido | Resultado | Estado a 30-12-2026 |
+| Fase | Contenido | Resultado | Cómo acabó |
 | --- | --- | --- | --- |
-| **0. Riesgo** | Inicio de sesión, reproducir una canción completa y una emisora en directo desde el WebView oculto, peticiones nativas con tu sesión, medir latencia | Sabemos con certeza si la arquitectura vale | Hecha. El motor acabó siendo MusicKit nativo, no el WebView |
+| **0. Riesgo** | Inicio de sesión, reproducir una canción completa y una emisora en directo desde el WebView oculto, peticiones nativas con la sesión, medir latencia | Sabemos con certeza si la arquitectura vale | Hecha. El motor acabó siendo MusicKit nativo, no el WebView |
 | **1. Esqueleto** | Proyecto, ventana, barra lateral, navegación, cliente de API, caché SQLite, imágenes, instrumentación | App que abre y navega con datos reales | Hecha |
-| **2. Reproductor** | Motor, barra de reproducción, cola, teclas multimedia | Se puede escuchar música | Hecha. Falta oírlo con sonido más allá de una canción suelta |
-| **3. Biblioteca** | Sincronización, canciones/álbumes/artistas/playlists, búsqueda local | Usable a diario para tu música | Hecha |
+| **2. Reproductor** | Motor, barra de reproducción, cola, teclas multimedia | Se puede escuchar música | Hecha |
+| **3. Biblioteca** | Sincronización, canciones/álbumes/artistas/playlists, búsqueda local | Usable a diario | Hecha |
 | **4. Catálogo** | Inicio, Novedades, Radio, páginas de detalle, búsqueda en catálogo | Paridad de navegación | Hecha |
-| **5. Edición y letras** | Biblioteca, playlists, favoritos, letras estáticas y sincronizadas | Paridad funcional | Letras hechas. Edición hecha, probada contra la cuenta real el 30-12-2026 y encendida por defecto desde entonces |
-| **6. Rendimiento y pulido** | Medir todos los presupuestos, corregir lo que no llegue, atajos, minirreproductor, ajustes, icono | Versión 1.0 | A medias: medido y perfilado; arranque y navegación siguen fuera de presupuesto. Sin minirreproductor, ajustes ni icono |
-| **7. Open source** | README, licencia, compilación automática en GitHub, primera versión publicada | Repositorio público, cuando tú lo digas | Sin empezar |
-
-El repositorio de GitHub es **privado** hasta que decidas abrirlo.
-
-### Reparto del trabajo
-
-Las piezas independientes (cliente de API, base de datos, pantallas) se reparten en paralelo entre agentes Opus con esfuerzo alto. La integración, la revisión y las mediciones se hacen en la sesión principal.
+| **5. Edición y letras** | Biblioteca, playlists, favoritos, letras estáticas y sincronizadas | Paridad funcional | Hecha. La edición se probó contra una cuenta real y viene encendida |
+| **6. Rendimiento y pulido** | Medir todos los presupuestos, corregir lo que no llegue, atajos, minirreproductor, ajustes, icono | Todo dentro de presupuesto | Medida y perfilada. El arranque y volver a una sección siguen fuera de presupuesto. El minirreproductor, los ajustes y el icono llegaron en la fase 8 |
+| **7. Open source** | README, licencia, compilación automática en GitHub, primera versión publicada | Repositorio público | En marcha: versión 0.1 |
+| **8. Interfaz** | No estaba en el plan: componentes del sistema, barra lateral, carátulas animadas, videoclips, minirreproductor, ajustes, icono y accesibilidad | Una app acabada a la vista | Hecha |
 
 **Si la fase 0 falla:** el plan B es un motor Chromium con Widevine en lugar de WebKit. Es bastante peor (app de 200 MB, y Widevine exige una firma de Google que no es trivial de conseguir), así que solo se consideraría con la prueba en la mano.
 
 ### Cómo se verifica
 
-- Tests unitarios del cliente de API contra respuestas reales grabadas.
-- Tests del puente con el motor.
-- En cada fase compilo, abro la app y la reviso yo mismo con capturas antes de decirte que está.
+- Pruebas unitarias del cliente de API contra respuestas grabadas, con los textos editoriales sustituidos por otros inventados.
+- Pruebas del motor.
+- En cada fase se compila, se abre la app y se revisa con capturas antes de darla por hecha.
 - Los presupuestos se miden con datos, no a ojo.
 
 ## 6. Estructura
 
 ```
-~/dev/apple-music/
-├── spikes/            copia de trabajo de los prototipos, con registros
-├── signing/           llavero y certificado de firma local (fuera del repositorio)
-└── presto/            repositorio git
-    ├── project.yml
-    ├── App/           ventana, menús, escenas
-    ├── Packages/
-    ├── Packages/PrestoKit/      un paquete Swift, un módulo por carpeta
-    │   ├── Sources/MusicAPI/    cliente, modelos, token de la app
-    │   ├── Sources/Store/       SQLite: caché y biblioteca
-    │   ├── Sources/Engine/      permiso, token de usuario y reproductor nativo
-    │   ├── Sources/PrestoUI/    pantallas y componentes, sin depender de la API
-    │   ├── Sources/AppCore/     une API, caché e interfaz; métricas
-    │   └── Tests/
-    └── spikes/                  prototipos de la fase 0
+presto/
+├── project.yml
+├── App/           ventana, menús, escenas
+├── Packages/PrestoKit/      un paquete Swift, un módulo por carpeta
+│   ├── Sources/MusicAPI/    cliente, modelos, token de la app
+│   ├── Sources/Store/       SQLite: caché y biblioteca
+│   ├── Sources/Engine/      permiso, token de usuario y reproductor nativo
+│   ├── Sources/PrestoUI/    pantallas y componentes, sin depender de la API
+│   ├── Sources/AppCore/     une API, caché e interfaz; métricas
+│   └── Tests/
+└── spikes/                  prototipos de la fase 0
 ```
 
 ## 7. Licencia y lo que condiciona Apple
@@ -319,19 +310,18 @@ Las piezas independientes (cliente de API, base de datos, pantallas) se reparten
 - **Licencia: MIT.** Es la permisiva estándar: cualquiera puede usar, modificar, redistribuir y vender el código con solo conservar el aviso de copyright.
 - **Apple no condiciona la licencia** porque el repositorio no contiene código suyo. MusicKit es un framework del sistema.
 - **No se toca el DRM.** El audio lo descifra el reproductor del sistema. No se extrae ni se guarda nada.
-- **Marcas:** ni «Apple Music» en el nombre ni su logotipo. El README dirá que no está afiliado a Apple.
-- **El punto gris:** sin cuenta de pago, la app usa en ejecución el mismo token público que usa la web music.apple.com. Es lo que hacen Cider y Sidra. Apple no lo respalda oficialmente y podría romperlo con un cambio en su web. La alternativa oficial cuesta 99 $/año.
-- **Tu contraseña:** la app no tiene inicio de sesión propio; usa la cuenta de Apple Music ya configurada en el Mac. Nunca ve tu contraseña.
-- **Firma:** las compilaciones van con firma local. Para ti funciona sin más. Quien se la descargue tendrá que autorizarla a mano la primera vez, porque notarizarla exige la cuenta de pago.
+- **Marcas:** ni «Apple Music» en el nombre ni su logotipo. El README dice que no está afiliado a Apple.
+- **El punto gris:** sin cuenta de pago, la app usa en ejecución el mismo token público que usa la web music.apple.com. Apple no lo respalda oficialmente y podría romperlo con un cambio en su web. La alternativa oficial cuesta 99 $/año.
+- **La contraseña:** la app no tiene inicio de sesión propio; usa la cuenta de Apple Music ya configurada en el Mac. Nunca ve la contraseña.
+- **Firma:** las compilaciones van con firma local. En el Mac donde se compila, la app se abre sin más. Quien se la descargue tendrá que autorizarla a mano la primera vez, porque notarizarla exige la cuenta de pago.
 
 ## 8. Decisiones tomadas
 
 - Nombre: **Presto**. Identificador de la app: `app.presto.Presto`.
 - Lenguaje: Swift.
 - Sistema mínimo: macOS 26.
-- Memoria: tope duro de 150 MB.
+- Memoria: 150 MB, primero como tope y después como referencia.
 - Letras estáticas y sincronizadas dentro del alcance.
-- GitHub privado por ahora.
 - Token público de la web de Apple; la vía oficial de pago queda como opción futura.
 - Motor de reproducción: MusicKit nativo (30-12-2026).
 - Git: commits pequeños y una rama por fase, que no se borra.

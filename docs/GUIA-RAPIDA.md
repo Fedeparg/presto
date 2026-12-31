@@ -14,7 +14,7 @@ Imprime en la última línea la ruta de la app. Ábrela siempre con `open`, nunc
 open build/Build/Products/Release/Presto.app
 ```
 
-`Scripts/build.sh` firma con el certificado local «Presto Local Development» si existe `Scripts/local-signing.env` (no está en git: hay que copiarlo a cada copia de trabajo nueva).
+`Scripts/build.sh` firma con el certificado local «Presto Local Development» si existe `Scripts/local-signing.env` (no está en git). Cómo crearlo, en [COMPILAR.md](COMPILAR.md).
 
 ## Pruebas
 
@@ -61,6 +61,9 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 | Arrastrar a la cola, sin mover el ratón | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=queue-drag swift run -c release UIPreview` |
 | La letra a pantalla completa, con traducción | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=lyrics-full swift run -c release UIPreview`; con el panel y el relleno, `lyrics`. Capturas: `PRESTO_PLAYER_PANEL=lyrics-full PRESTO_LYRICS=foreign` con `PRESTO_SNAPSHOT`, y `-lyrics.translation YES` para encender la traducción |
 | Los Ajustes | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=settings swift run -c release UIPreview`. Capturas: `PRESTO_SETTINGS=1` con `PRESTO_SNAPSHOT` |
+| Las capturas del README, sin red ni cuenta y con carátulas dibujadas | `Scripts/screenshots.sh` (`en` o `es` para un solo idioma, y detrás el nombre de una pantalla para repetir solo esa) |
+| UIPreview con el catálogo inventado de las capturas, para mirarlo a mano | `PRESTO_PREVIEW_ARTWORK=generated swift run UIPreview` |
+| El zip de una versión, sin publicarlo | `Scripts/release.sh 0.1.0` |
 
 ## Variables de entorno de la app
 
@@ -93,7 +96,7 @@ Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app det
 
 ## Ramas
 
-Ninguna está borrada. En GitHub están `main`, las de cada fase, los experimentos y las primeras de trabajo; no están las últimas de la fase 8 (letra, artista, videoclips, minirreproductor, integración, arreglos…), y varias de las que están van por detrás de la copia local. `git branch -r` dice cuáles hay desde la última vez que se preguntó. `main` es la suma de todas las fases, unidas con commits de fusión para que se vea de dónde viene cada cosa.
+Cada fase se hizo en su rama. `main` es la suma de todas las fases, unidas con commits de fusión para que se vea de dónde viene cada cosa.
 
 | Rama | Qué hay |
 | --- | --- |
@@ -105,7 +108,7 @@ Ninguna está borrada. En GitHub están `main`, las de cada fase, los experiment
 | `fase-5-letras` | Letras y edición de la biblioteca |
 | `fase-6-rendimiento` | Preparar con el ratón encima, avisos de memoria, muestreador |
 | `experimento/fase-6-paginas-vivas` | Experimento descartado, con sus cifras |
-| `trabajo/…` | El trabajo de cada agente antes de fusionarlo en su fase |
+| `trabajo/…` | Cada pieza antes de fusionarse en su fase |
 
 Para ver qué aportó una fase: `git log --oneline --first-parent main` y, de cada fusión, `git log <fusión>^1..<fusión>^2`.
 

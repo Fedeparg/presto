@@ -184,8 +184,8 @@ El reproductor de mentira vive en `Tests/EngineTestSupport` para que lo comparta
 
 ## Incidencias durante las pruebas reales
 
-- **Historial de escucha:** las pruebas reprodujeron 89 arranques de 1–5 s, siempre de canciones que ya estaban en el historial reciente. El experimento con `affectsListeningHistory` sacó cuatro canciones de las 50 últimas; se volvieron a reproducir y han vuelto, pero en los primeros puestos: **el orden original del historial reciente no se recupera**. La prueba de radio añadió una canción nueva al historial (la que sonaba en Apple Music 1).
-- **Servicio de audio:** se cayó dos veces por la inserción en la posición 0 (hay dos informes en los diagnósticos del sistema). Al renacer sonó un instante a volumen 1,0 de la app, con el Mac silenciado.
+- **Historial de escucha:** todo lo que suena entra en el historial de la cuenta, aunque sean unos segundos. Las pruebas usan canciones que ya están en él. `affectsListeningHistory` no sirve para evitarlo: saca canciones del historial reciente y, al volver a reproducirlas, no recuperan su sitio.
+- **Servicio de audio:** se cae al insertar en la posición 0. Al renacer suena un instante a volumen 1,0 de la app.
 
 ## Sin comprobar
 
@@ -202,6 +202,6 @@ El reproductor de mentira vive en `Tests/EngineTestSupport` para que lo comparta
 ## Pendiente
 
 - Preparar la canción con el ratón encima desde las listas: el motor lo sabe hacer, falta el aviso desde la interfaz.
-- Enseñar los errores de reproducción al usuario: hoy la barra vuelve a pausa y el error solo queda en las medidas.
+- Enseñar los errores de reproducción: hoy la barra vuelve a pausa y el error solo queda en las medidas.
 - Las acciones de letras, salida de audio y «más» de la barra están sin conectar.
 - La primera canción tarda 1,4 s: arrancar el servicio de audio por adelantado (fase 6).

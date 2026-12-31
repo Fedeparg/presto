@@ -10,24 +10,24 @@ Velocidad y memoria tras cada cambio relevante. Máquina: MacBook Pro M1 Pro, ma
 | Cambiar de sección ya visitada | < 50 ms |
 | Abrir página no visitada | Esqueleto inmediato, contenido < 300 ms |
 | Pulsar reproducir con la canción preparada | < 250 ms |
-| Memoria total (app + proceso de audio del sistema) | < 150 MB, tope duro |
+| Memoria total (app + proceso de audio del sistema) | < 150 MB. Era un tope; desde las carátulas animadas es una referencia |
 
 ## Referencias previas a la app
 
 | Qué | Cifra | Origen |
 | --- | --- | --- |
-| Music.app reproduciendo | 514–606 MB | Fase 0 |
-| App vacía con MusicKit cargado y token de usuario | 13 MB | Prototipo `spikes/fixtures` |
-| Lo mismo tras 21 peticiones a la API con `URLSession` | 18 MB | Prototipo `spikes/fixtures` |
+| Música reproduciendo | 514–606 MB | Fase 0. Lectura suelta, sin método: no sirve para comparar |
+| App vacía con MusicKit cargado y token de usuario | 13 MB | Prototipo de la fase 0 |
+| Lo mismo tras 21 peticiones a la API con `URLSession` | 18 MB | Prototipo de la fase 0 |
 | Proceso de audio del sistema reproduciendo | 70–82 MB | Fase 0 |
-| Token de usuario del sistema | 20 ms la primera vez, < 1 ms después | Prototipo `spikes/fixtures` |
-| API de catálogo, por petición | 200–300 ms | Prototipo `spikes/fixtures` |
-| API de biblioteca, por página de 25 | 0,8–1,2 s | Prototipo `spikes/fixtures` |
-| Recomendaciones de Inicio (245 KB) | 1,3 s | Prototipo `spikes/fixtures` |
+| Token de usuario del sistema | 20 ms la primera vez, < 1 ms después | Prototipo de la fase 0 |
+| API de catálogo, por petición | 200–300 ms | Prototipo de la fase 0 |
+| API de biblioteca, por página de 25 | 0,8–1,2 s | Prototipo de la fase 0 |
+| Recomendaciones de Inicio (245 KB) | 1,3 s | Prototipo de la fase 0 |
 
 ## Registro
 
-Cada fila la añade `Scripts/measure.sh "qué ha cambiado"`. Compila en Release, abre la app tres veces con una carpeta de datos de prueba (una sin nada guardado y dos con caché) y recorre siempre el mismo guion: Inicio, primera visita a Añadido recientemente, Álbumes, Canciones y Artistas, vuelta por todas, y abrir un álbum, volver y abrirlo otra vez. El detalle de cada medición queda en `docs/mediciones/`.
+Cada fila la añade `Scripts/measure.sh "qué ha cambiado"`. Compila en Release, abre la app tres veces con una carpeta de datos de prueba (una sin nada guardado y dos con caché) y recorre siempre el mismo guion: Inicio, primera visita a Añadido recientemente, Álbumes, Canciones y Artistas, vuelta por todas, y abrir un álbum, volver y abrirlo otra vez. El detalle de cada medición queda en `docs/mediciones/`. En esos archivos, el tamaño de la biblioteca (`sync`: canciones, álbumes, artistas, playlists y pistas) está redondeado a mano; todo lo demás es lo medido.
 
 Cómo leer las columnas:
 
@@ -38,7 +38,7 @@ Cómo leer las columnas:
 - **Álbum.** Abrir un álbum de la biblioteca que está en la caché.
 - **App** y **Total.** Memoria de Presto y memoria de Presto más el proceso de audio del sistema, tras todo el recorrido. Sin reproducir nada el proceso de audio no existe y el total coincide con la app.
 
-Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descripción indica que la medición se hizo con la pantalla bloqueada (de noche, sin nadie delante): el sistema no compone las ventanas y los tiempos de pintado pueden salir distintos de los reales; sirven para comparar entre sí.
+Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descripción indica que la medición se hizo con la pantalla bloqueada: el sistema no compone las ventanas y los tiempos de pintado pueden salir distintos de los reales; sirven para comparar entre sí.
 
 | Fecha | Commit | Cambio | Sin caché: contenido | Ventana | Contenido | Primera visita | Ya visitada | Álbum | App | Total |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -24,7 +24,7 @@ Acercar a sus presupuestos lo que la fase 1 dejó fuera de ellos, sin gastar mem
 
 ### Un muestreador dentro de la app
 
-Para saber en qué se va el tiempo hace falta ver la pila del hilo principal. Las herramientas del sistema (`sample`, Instruments, `lldb`) se adjuntan desde fuera y piden una autorización; una de ellas dejó colgado un diálogo del sistema en la fase 1.
+Para saber en qué se va el tiempo hace falta ver la pila del hilo principal. Las herramientas del sistema (`sample`, Instruments, `lldb`) se adjuntan desde fuera y piden una autorización del sistema.
 
 `MainThreadProfiler` hace lo mismo desde dentro: un hilo aparte detiene el principal cada medio milisegundo, copia su pila y lo reanuda. Solo trabaja mientras hay una medida abierta (`page.paint`, `launch.profile`), y no existe si no se pide.
 
@@ -88,7 +88,7 @@ El motor ya sabía preparar una canción sin reproducirla (fase 2, `PlayerEngine
 **Lo que cuesta:**
 
 - La primera preparación de la sesión arranca el servicio de audio del sistema: **67 MB desde que el ratón se posa en una canción**, no desde que se pulsa. El total (108–111 MB) es el mismo que al reproducir.
-- Esa primera vez el hilo principal queda ocupado hasta 234 ms seguidos, una vez por sesión. Antes ese parón ocurría al pulsar, escondido tras pintar la barra; ahora ocurre al posar el ratón. **Decisión a validar con la pantalla encendida:** si se nota al mover el ratón, la alternativa es arrancar el servicio a los pocos segundos de abrir la app, a cambio de tener siempre esos 67 MB.
+- Esa primera vez el hilo principal queda ocupado hasta 234 ms seguidos, una vez por sesión. Antes ese parón ocurría al pulsar, escondido tras pintar la barra; ahora ocurre al posar el ratón. **Por comprobar con la pantalla encendida:** si se nota al mover el ratón, la alternativa es arrancar el servicio a los pocos segundos de abrir la app, a cambio de tener siempre esos 67 MB.
 
 ### Soltar memoria cuando el sistema avisa
 
@@ -127,7 +127,7 @@ Una ejecución de cada caso, para no tocar más el historial de escucha.
 
 ## Pendiente
 
-Por orden de lo que creo que más rinde:
+Por orden de lo que más puede rendir:
 
 1. **Medir con la pantalla encendida.** Es lo primero: puede que los 40–100 ms sean otros.
 2. **Preparar también desde el botón de reproducir de un álbum o una playlist** (ahora, las filas y las tarjetas de canción).
