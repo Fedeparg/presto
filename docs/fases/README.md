@@ -26,6 +26,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 8. Cierre: Ajustes y arreglos, juntos | `trabajo/fase-8-cierre` | [fase-8-integracion.md](fase-8-integracion.md#cierre) |
 | 8. Icono | `diseno/icono` | [../../design/icono/README.md](../../design/icono/README.md) |
 | 8. Descargas (solo la investigación) | `fase-8-interfaz` | [../DESCARGAS.md](../DESCARGAS.md) |
+| 9. Base de datos, sincronización y edición | `trabajo/fase-9-datos` | [fase-9-datos.md](fase-9-datos.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
