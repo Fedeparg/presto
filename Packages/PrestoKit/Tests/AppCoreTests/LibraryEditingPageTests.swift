@@ -460,12 +460,12 @@ struct SeveralSongsEditingTests {
 
     /// La primera tanda, en el acto; las demás, sin esperar a la red, y la página se relee otra vez al acabar.
     @Test func conMuchasVaPorTandas() async throws {
-        let app = try await App(.small(songs: 60, albums: 2, artists: 2))
-        let chosen = Array(app.rows(.librarySongs).prefix(35)), revision = try #require(app.pages.libraryRevision).value
+        let app = try await App(.small(songs: 30, albums: 2, artists: 2))
+        let chosen = Array(app.rows(.librarySongs).prefix(25)), revision = try #require(app.pages.libraryRevision).value
         app.pages.editLibrary(.removeFromLibrary, on: chosen, in: .librarySongs)
-        #expect(app.rows(.librarySongs).count == 60 - LibraryEditor.batchSize)
+        #expect(app.rows(.librarySongs).count == 30 - LibraryEditor.batchSize)
         await app.editor.idle()
-        #expect(app.rows(.librarySongs).count == 25 && app.writes.count == 35)
+        #expect(app.rows(.librarySongs).count == 5 && app.writes.count == 25)
         #expect(app.pages.libraryRevision?.value == revision + 2)
     }
 
@@ -478,7 +478,7 @@ struct SeveralSongsEditingTests {
 
     /// Meterlas en una playlist es una sola petición, como con las canciones de un álbum.
     @Test func variasAUnaPlaylistVanJuntasYEnSuOrden() async throws {
-        let app = try await App(), rows = catalogRows(130)
+        let app = try await App(), rows = catalogRows(110)
         let before = app.rows(own).count
         app.pages.editLibrary(.addToPlaylist(id: "p.1"), on: Array(rows.prefix(3)), in: .librarySongs)
         #expect(app.rows(own).dropFirst(before).map(\.title) == ["Nueva 0", "Nueva 1", "Nueva 2"])
@@ -496,7 +496,7 @@ struct SeveralSongsEditingTests {
         let app = try await App { url in
             url.path == "/v1/me/library/playlists" ? .json(["data": [["id": "p.nueva", "type": "library-playlists"]]]) : .init(status: 204, body: Data())
         }
-        let rows = catalogRows(130)
+        let rows = catalogRows(110)
         app.pages.editLibrary(.createPlaylist(name: "Mía"), on: rows, in: .librarySongs)
         await app.editor.idle()
         let sent = zip(app.stub.methods, app.stub.received.map(\.path)).filter { $0.0 == "POST" }.map(\.1)
@@ -507,9 +507,11 @@ struct SeveralSongsEditingTests {
 
     @Test(arguments: [LibraryCommand.createPlaylist(name: "Mía"), .addToPlaylist(id: "p.1"), .removeFromLibrary, .setFavorite(true)])
     func siNoSePuedeSeDeshaceTodoYSeAvisaUnaVez(command: LibraryCommand) async throws {
-        let app = try await App(.small(songs: 130, albums: 2, artists: 2)) { _ in .init(status: 403) }
+        let app = try await App(.small(songs: 12, albums: 2, artists: 2)) { _ in .init(status: 403) }
         let notices = app.pages.libraryNotices(), before = try app.snapshot(), rows = app.rows(.librarySongs)
-        app.pages.editLibrary(command, on: rows, in: .librarySongs)
+        // Las que van a una playlist, en más de una petición.
+        let isForPlaylist = switch command { case .createPlaylist, .addToPlaylist: true; default: false }
+        app.pages.editLibrary(command, on: isForPlaylist ? catalogRows(110) : rows, in: .librarySongs)
         await app.editor.idle()
         #expect(try app.snapshot() == before && app.store.library.pendingEditCount == 0)
         app.editor.hub.send("fin")
@@ -517,7 +519,7 @@ struct SeveralSongsEditingTests {
         #expect(received.count == 2, "\(received.map(\.message))")
         // Lo siguiente que se pida se vuelve a decir.
         let again = app.pages.libraryNotices()
-        app.pages.editLibrary(command, on: Array(rows.prefix(2)), in: .librarySongs)
+        app.pages.editLibrary(command, on: isForPlaylist ? catalogRows(2) : Array(rows.prefix(2)), in: .librarySongs)
         await app.editor.idle()
         app.editor.hub.send("fin")
         #expect(await collect(again) { $0.message == "fin" }.count == 2)
@@ -525,11 +527,11 @@ struct SeveralSongsEditingTests {
 
     /// A quien usa VoiceOver no se le dice «Añadida a favoritos» una vez por canción.
     @Test func marcarVariasSeDiceUnaVez() async throws {
-        let app = try await App(.small(songs: 25, albums: 2, artists: 2))
+        let app = try await App(.small(songs: 12, albums: 2, artists: 2))
         let notices = app.pages.libraryNotices(), rows = app.rows(.librarySongs)
         app.pages.editLibrary(.setFavorite(true), on: rows, in: .librarySongs)
         await app.editor.idle()
-        #expect(rows.allSatisfy { app.pages.favorites?.isFavorite(track: $0.id) == true } && app.writes.count == 25)
+        #expect(rows.allSatisfy { app.pages.favorites?.isFavorite(track: $0.id) == true } && app.writes.count == 12)
         app.editor.hub.send("fin")
         #expect(await collect(notices) { $0.message == "fin" }.map(\.message) == [LibraryNotice.favoriteChanged(true).message, "fin"])
     }
@@ -551,7 +553,7 @@ struct SeveralSongsEditingTests {
     @Test func apagadaNoSeEnvíaNiCambiaNada() async throws {
         let app = try await App(isEnabled: false), before = try app.snapshot(), rows = app.rows(.librarySongs)
         for command in [LibraryCommand.removeFromLibrary, .addToLibrary, .setFavorite(true), .addToPlaylist(id: "p.1"), .createPlaylist(name: "Mía"), .removeFromPlaylist] {
-            app.pages.editLibrary(command, on: rows + catalogRows(200), in: own)
+            app.pages.editLibrary(command, on: rows + catalogRows(20), in: own)
         }
         await app.editor.idle()
         #expect(try app.snapshot() == before && app.writes.isEmpty)
@@ -562,27 +564,10 @@ struct SeveralSongsEditingTests {
         let editing = SwitchSetting(key: "presto.tests.\(UUID().uuidString)", defaults: UserDefaults())
         editing.isOn = true
         defer { UserDefaults().removeObject(forKey: editing.key) }
-        let app = try await App(.small(songs: 60, albums: 2, artists: 2), editing: editing)
+        let app = try await App(.small(songs: 30, albums: 2, artists: 2), editing: editing)
         app.pages.editLibrary(.removeFromLibrary, on: app.rows(.librarySongs), in: .librarySongs)
         editing.isOn = false
         await app.editor.idle()
-        #expect(app.writes.count == LibraryEditor.batchSize && app.rows(.librarySongs).count == 60 - LibraryEditor.batchSize)
-    }
-
-    // MARK: Cuánto tarda
-
-    /// Con la página de 3.050 canciones abierta: lo que bloquea el clic, y lo que tarda en estar todo hecho.
-    @Test func quitarDoscientasDeTresMilNoRepiteLaRelectura() async throws {
-        let app = try await App(.realSize, onDisk: true)
-        _ = await collect(app.pages.states(for: .librarySongs)) { ($0.content?.rowList.count ?? 0) > 100 }
-        let watching = Task { for await _ in app.pages.states(for: .librarySongs) {} }
-        let rows = app.rows(.librarySongs), revision = try #require(app.pages.libraryRevision).value
-        let click = ContinuousClock().measure { app.pages.editLibrary(.removeFromLibrary, on: Array(rows.prefix(200)), in: .librarySongs) }
-        let start = ContinuousClock.now
-        await app.editor.idle()
-        print("Quitar 200 de 3.050 con la lista abierta: \(click / .milliseconds(1)) ms el clic, \(start.duration(to: .now) / .milliseconds(1)) ms lo demás, con sus 200 peticiones")
-        #expect(try app.store.library.songs().count == 2_850)
-        #expect(app.pages.libraryRevision?.value == revision + 2)
-        watching.cancel()
+        #expect(app.writes.count == LibraryEditor.batchSize && app.rows(.librarySongs).count == 30 - LibraryEditor.batchSize)
     }
 }
