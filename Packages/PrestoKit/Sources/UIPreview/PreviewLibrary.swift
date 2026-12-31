@@ -94,7 +94,8 @@ final class PreviewLibrary {
             (hasTracks, isSong) = (true, true)
         case .card(let card):
             if case .track = card.playable, card.route == nil { isSong = true }
-            if case .playlist = card.route { isPlaylist = true } else { hasTracks = true }
+            if case .playlist = card.route { isPlaylist = true }
+            hasTracks = true
         }
         let isOwn = isPlaylist && playlists.contains { $0.id == id }
         return LibraryMenuState(
@@ -168,6 +169,8 @@ extension PreviewSource {
         guard var menu = library.menu(for: target) else { return nil }
         menu.pin = sidebar.state(of: target)
         if menu.playlists != nil { menu.playlists! += sidebar.editable }
+        // A sí misma, no.
+        if case .card(let card) = target, case .playlist(let id, _) = card.route { menu.playlists?.removeAll { $0.id == id } }
         if case .track(let track, let route) = target, let place = place(of: track, in: route) { menu.moves = LibraryMoves(at: place.index, of: place.tracks.count) }
         return menu
     }

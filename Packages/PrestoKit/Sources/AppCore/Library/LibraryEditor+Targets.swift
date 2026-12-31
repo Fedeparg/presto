@@ -87,8 +87,8 @@ extension LibraryEditor {
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
                     isFavorite: canIdentify ? (try? store.isFavorite(.album, key)) ?? false : nil,
-                    // Solo de los álbumes cuyas canciones se conocen.
-                    playlists: (try? store.tracks(ofAlbum: key.id))?.isEmpty == false ? choices : nil,
+                    // Si no se conocen sus canciones, se piden al elegir a cuál (`needsPage`).
+                    playlists: key.catalogID != nil || (try? store.tracks(ofAlbum: key.id))?.isEmpty == false ? choices : nil,
                     pin: pinState(member?.id ?? key.id, prefix: MusicID.album, canPin: isMember)
                 )
             case .playlist(let key):
@@ -98,7 +98,8 @@ extension LibraryEditor {
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
                     isFavorite: key.catalogID != nil || key.id.hasPrefix(MusicID.playlist) ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
-                    canRename: isOwn, isOwnPlaylist: isOwn, pin: pinState(member?.id ?? key.id, prefix: MusicID.playlist, canPin: isMember)
+                    // A sí misma, no.
+                    playlists: choices.filter { $0.id != saved?.id }, canRename: isOwn, isOwnPlaylist: isOwn, pin: pinState(member?.id ?? key.id, prefix: MusicID.playlist, canPin: isMember)
                 )
             // Un artista no se añade a la biblioteca: está si lo está algo suyo.
             case .artist(let key):
@@ -363,6 +364,20 @@ extension LibraryEditor {
         case (.artist(let key), .setFavorite(let value)): setFavorite(.artist, key, value)
         case (.playlist(let key), .renamePlaylist(let name)): renamePlaylist(id: key.id, to: name)
         default: break
+        }
+    }
+
+    /// Para meter esto en una playlist hay que tener antes su página: una playlist, siempre, porque las canciones
+    /// guardadas pueden no estar al día; un álbum, si no hay ninguna guardada con ese identificador.
+    func needsPage(of card: MediaCard, for command: LibraryCommand) -> Bool {
+        switch command {
+        case .addToPlaylist, .createPlaylist: break
+        default: return false
+        }
+        switch collection(card) {
+        case .playlist: return true
+        case .album(let key): return (try? store.tracks(ofAlbum: key.id))?.isEmpty != false
+        case .artist, nil: return false
         }
     }
 

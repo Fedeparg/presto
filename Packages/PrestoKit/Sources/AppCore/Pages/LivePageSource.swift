@@ -703,6 +703,7 @@ public final class LivePageSource: PageSource {
     }
 
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {
+        if case .card(let card) = shown(target), let route = card.route, editor?.needsPage(of: card, for: command) == true { return addWhole(route, command) }
         // La página de la que sale, o la de la tarjeta, si está montada: de ella salen la carátula
         // del álbum y sus canciones.
         let route: Route? = switch target {
@@ -710,6 +711,18 @@ public final class LivePageSource: PageSource {
         case .card(let card): card.route
         }
         editor?.perform(command, on: shown(target), content: route.flatMap { loaders[$0]?.cachedState()?.content })
+    }
+
+    /// Mete en una playlist todas las canciones de una página. Se esperan todas: a medias, faltarían sin que se notara.
+    private func addWhole(_ route: Route, _ command: LibraryCommand) {
+        let generation = pageGeneration
+        Task { [weak self] in
+            let last = await self?.settled(route), rows = PlayableMapper.rows(in: last?.content).rows
+            // Con otra cuenta, la playlist ya no es la que se eligió.
+            guard let self, pageGeneration == generation else { return }
+            guard last?.isPartial == false, !rows.isEmpty else { return notices.send(last?.errorMessage ?? Strings.text("edit.addTracks")) }
+            editor?.perform(command, on: rows, route: route, content: last?.content)
+        }
     }
 
     public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {
