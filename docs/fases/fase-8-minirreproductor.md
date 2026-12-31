@@ -28,12 +28,12 @@ En el menú Ventana hay **dos** órdenes distintas [Música]: «Minirreproductor
 
 | Qué | Música | Presto |
 | --- | --- | --- |
-| Ilustración grande con los controles encima | Sí | Sí, en cristal |
+| Ilustración grande con los controles encima | Sí | Sí, sobre la carátula desenfocada (en cristal hasta la [fase 9](fase-9-reproductor.md)) |
 | Tamaño pequeño | Sí | Sí: miniatura, título, transporte, progreso y Más, siempre a la vista |
 | Anterior, reproducir o pausar, siguiente, posición | Sí | Sí |
 | Volumen | Botón | Botón que abre el deslizador a su lado, como la barra. En el pequeño, dentro de Más |
 | Letra y cola debajo | Sí | Sí, una a la vez, en los dos tamaños. En el pequeño se abren desde Más |
-| Aleatorio y repetir | [supuesto] | En Más |
+| Aleatorio y repetir | [supuesto] | A los lados del transporte; en el pequeño, en Más |
 | Botones de la ventana solo con el ratón encima | [supuesto] | Sí |
 | ⌥⌘M, ⇧⌘M | Sí | Iguales |
 | Delante de las demás ventanas | En Ajustes | En Ajustes, en Ventana y en Más |

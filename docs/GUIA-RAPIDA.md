@@ -53,6 +53,7 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 | Navegación entre secciones, muchas vueltas | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=nav swift run -c release UIPreview` |
 | El tamaño del texto al 100, 150 y 200 % | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=text swift run -c release UIPreview`. Para abrir con un tamaño sin guardarlo: `-textSizePercent 150` |
 | El minirreproductor | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=mini swift run UIPreview`. Capturas: `PRESTO_MINI=1` con `PRESTO_SNAPSHOT` |
+| Arrastrar a la cola, sin mover el ratón | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=queue-drag swift run -c release UIPreview` |
 | La letra a pantalla completa, con traducción | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=lyrics-full swift run -c release UIPreview`; con el panel y el relleno, `lyrics`. Capturas: `PRESTO_PLAYER_PANEL=lyrics-full PRESTO_LYRICS=foreign` con `PRESTO_SNAPSHOT`, y `-lyrics.translation YES` para encender la traducción |
 | Los Ajustes | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=settings swift run -c release UIPreview`. Capturas: `PRESTO_SETTINGS=1` con `PRESTO_SNAPSHOT` |
 

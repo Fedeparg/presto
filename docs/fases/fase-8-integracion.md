@@ -25,7 +25,7 @@ Cada rama manda en su zona. Donde dos pedían cosas distintas:
 
 | Dónde | Qué pedía cada una | Qué ha quedado |
 | --- | --- | --- |
-| Cola y letra | Auditoría: columna lateral del sistema. Reproductor: panel propio y barra que se aparta | La columna del sistema con la cola del reproductor dentro. La barra va sobre toda la ventana y no se mueve |
+| Cola y letra | Auditoría: columna lateral del sistema. Reproductor: panel propio y barra que se aparta | La columna del sistema con la cola del reproductor dentro. La barra va sobre toda la ventana y no se mueve; desde la [fase 9](fase-9-reproductor.md) se centra en la página |
 | Posición a pantalla completa | Auditoría: `Slider`. Reproductor: línea propia que no salta si cambia la canción | El `Slider` con la regla del reproductor (`PlaybackScrub`) |
 | Carátula del álbum en VoiceOver | Páginas: oculta. Carátulas: «Carátula de X» | «Carátula de X», con vídeo o sin él |
 | Cabecera del artista | Páginas: estrella y botón de reproducir. Carátulas: vídeo y fondo oscurecido | Todo. El fondo oscurecido cubre también los botones |
@@ -107,6 +107,8 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `Lyrics/Covered.swift` (`CoveredFocus`) | Quitar el foco del teclado a lo que tapa la letra a pantalla completa, y devolverlo al cerrarla. Desde la fase 9 |
 | `Video/VideoSurface.swift`, `VideoPlayerModel.swift` | Colocar en la ventana la vista web del vídeo, que crea el módulo `VideoEngine` |
 | `MiniPlayer/WindowLevelSetter.swift` | Mantener el minirreproductor delante |
+| `MiniPlayer/MiniPlayerView.swift` (`TabReader`) | Saber si el foco ha llegado con el tabulador. Desde la [fase 9](fase-9-reproductor.md) |
+| `Navigation/SidebarFoldsInPlace.swift` | Que la ventana no crezca al volver la barra lateral. Desde la fase 9 |
 | `Snapshot/WindowSnapshot.swift` | Las capturas |
 | `AppCore/PrestoScene.swift` (`PrestoAppDelegate`) | El delegado de la app: capturas y mediciones, cerrar la última ventana y volver a abrirla. `App/PrestoApp.swift` solo lo conecta |
 | `AppCore/Player/AppPresence.swift` (fase 9) | Saber si se ve alguna ventana y cuándo despierta el Mac, para corregir la posición. No dibuja nada; el motivo, en [fase-9-motor.md](fase-9-motor.md#appkit) |
