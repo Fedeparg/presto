@@ -87,8 +87,8 @@ private struct VideoTimeline: View {
                 .playbackPositionAccessibility(clock: clock, at: now, dragged: dragged, step: video.step)
                 Text(verbatim: labels?.remaining ?? "").accessibilityHidden(true)
             }
+            // El principal: el secundario no llegaba a 4,5:1 sobre ningún vídeo, ni siquiera sobre negro.
             .prestoFont(.callout.monospacedDigit())
-            .foregroundStyle(.secondary)
         }
     }
 
