@@ -95,7 +95,15 @@
 "menu.addToPlaylist" = "Añadir a una playlist";
 "menu.goToArtist" = "Ir al artista";
 "menu.goToAlbum" = "Ir al álbum";
+"menu.showAlbumInLibrary" = "Mostrar álbum en la biblioteca";
+"menu.showInAppleMusic" = "Mostrar en Apple Music";
 "menu.share" = "Compartir";
+"menu.share.song" = "Compartir canción…";
+"menu.share.album" = "Compartir álbum…";
+"menu.share.playlist" = "Compartir playlist…";
+"menu.share.artist" = "Compartir artista…";
+"menu.share.station" = "Compartir emisora…";
+"menu.share.video" = "Compartir videoclip…";
 "menu.shareWith" = "Compartir…";
 "menu.copyLink" = "Copiar enlace";
 "menu.song" = "Canción";

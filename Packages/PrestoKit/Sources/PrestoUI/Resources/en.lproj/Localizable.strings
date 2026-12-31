@@ -95,7 +95,15 @@
 "menu.addToPlaylist" = "Add to Playlist";
 "menu.goToArtist" = "Go to Artist";
 "menu.goToAlbum" = "Go to Album";
+"menu.showAlbumInLibrary" = "Show Album in Library";
+"menu.showInAppleMusic" = "Show in Apple Music";
 "menu.share" = "Share";
+"menu.share.song" = "Share Song…";
+"menu.share.album" = "Share Album…";
+"menu.share.playlist" = "Share Playlist…";
+"menu.share.artist" = "Share Artist…";
+"menu.share.station" = "Share Station…";
+"menu.share.video" = "Share Music Video…";
 "menu.shareWith" = "Share…";
 "menu.copyLink" = "Copy Link";
 "menu.song" = "Song";

@@ -130,28 +130,39 @@ extension LibraryTarget {
 }
 
 extension MediaCard {
-    /// Tiene algún menú: no lo tienen las emisoras ni las que llevan a una lista.
+    /// Tiene algún menú: no lo tienen las que llevan a una lista.
     var hasMenu: Bool {
         switch route {
-        case .album, .playlist, .artist: return true
+        case .album, .playlist, .artist, .station: return true
         case nil:
             switch playable {
-            case .track, .video: return true
+            case .track, .video, .station: return true
             default: return false
             }
         default: return false
         }
     }
+
+    var isStation: Bool {
+        if case .station = route { return true }
+        if case .station = playable { return true }
+        return false
+    }
 }
 
-/// Menú contextual de una tarjeta de canción, vídeo, álbum, playlist o artista.
+/// Menú contextual de una tarjeta de canción, vídeo, álbum, playlist, artista o emisora.
 struct LibraryCardMenu: ViewModifier {
     let card: MediaCard
 
     @Environment(RootModel.self) private var root
 
     func body(content: Content) -> some View {
-        if card.hasMenu {
+        if card.isStation {
+            // No se puede llevar a ningún sitio: ni a la cola, ni a una playlist, ni a «Fijados».
+            content
+                .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
+                .modifier(MenuAccessibility(target: .card(card), root: root))
+        } else if card.hasMenu {
             content
                 .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
                 .modifier(MenuAccessibility(target: .card(card), root: root))
@@ -180,10 +191,12 @@ struct MenuAccessibility: ViewModifier {
             if offersAll, let target {
                 MenuActions(target: target, root: root, isPinRow: isPinRow)
             } else {
+                // Las del menú, de la última a la primera (ver `MenuActions`). Escritas a mano: ordenarlas aquí sería
+                // trabajo por cada tarjeta que aparece.
                 if let isFavorite { button(.favorite(!isFavorite)) }
                 if target?.isQueueable == true {
-                    button(.playNext)
                     button(.addToQueue)
+                    button(.playNext)
                 }
             }
         }
@@ -197,8 +210,8 @@ struct MenuAccessibility: ViewModifier {
     private var favorite: Bool? {
         guard root.source.canEditLibrary, let favorites = root.source.favorites else { return nil }
         switch target {
-        // Los vídeos no se marcan.
-        case let target? where target.isVideo: return nil
+        // Ni los vídeos ni las emisoras se marcan.
+        case let target? where target.isVideo || target.isStation: return nil
         case .track(let track, _): return favorites.isFavorite(track: track.id)
         case .card(let card): return favorites.isFavorite(card)
         case nil: return nil

@@ -109,8 +109,9 @@ struct TrackDropTarget: ViewModifier {
             // Lo mismo que arrastrar, sin buscarlo en el menú.
             .modifier(DragActions {
                 if root.source.canEditLibrary {
-                    if row > 0 { button(.up) }
+                    // De la última a la primera (ver `MenuActions`).
                     if row < (page.state.content?.tracks.count ?? 0) - 1 { button(.down) }
+                    if row > 0 { button(.up) }
                 }
             })
     }

@@ -6,7 +6,7 @@ struct MoveToFolderMenu: View {
     let root: RootModel
 
     var body: some View {
-        Menu(L10n.moveToFolder.text, systemImage: "folder") {
+        Menu(L10n.moveToFolder.text) {
             Button(L10n.newFolder.text, systemImage: "folder.badge.plus") { root.askNewFolder(for: move) }
             if move.current != nil {
                 Button(L10n.outOfFolder.text, systemImage: "arrow.turn.left.up") { root.move(move, to: nil) }
@@ -26,20 +26,26 @@ struct FolderMenuItems: View {
 
     var body: some View {
         if root.source.canEditLibrary {
-            Group {
-                Button(L10n.renamePlaylist.text, systemImage: "pencil") { root.editing.ask(.renameFolder(id: folder.id, current: folder.name)) }
-                Button(L10n.newFolderInside.text, systemImage: "folder.badge.plus") { root.editing.ask(.newFolder(parent: folder.id, containing: nil)) }
-                if let move = root.sidebar.playlists.folderMove(of: folder.id) { MoveToFolderMenu(move: move, root: root) }
-                Divider()
-                Button(role: .destructive) { root.editing.ask(.removeFolder(id: folder.id, name: folder.name)) } label: {
-                    Image(systemName: "trash")
-                    Text(verbatim: L10n.deleteFolder.text)
-                    // Borrarla borraría también lo de dentro: hay que sacarlo antes.
-                    if !folder.children.isEmpty { Text(verbatim: L10n.folderNotEmpty.text) }
-                }
-                .disabled(!folder.children.isEmpty)
+            let move = root.sidebar.playlists.folderMove(of: folder.id)
+            let offered: [MenuKind] = [.rename, .newFolderInside] + (move == nil ? [] : [.moveToFolder]) + [.deleteFolder]
+            MenuSections(groups: MenuKind.arranged(offered) { $0 }) { item($0, move) }.labelStyle(.titleAndIcon)
+        }
+    }
+
+    @ViewBuilder private func item(_ kind: MenuKind, _ move: FolderMove?) -> some View {
+        switch kind {
+        case .rename: Button(L10n.renamePlaylist.text) { root.editing.ask(.renameFolder(id: folder.id, current: folder.name)) }
+        case .newFolderInside: Button(L10n.newFolderInside.text) { root.editing.ask(.newFolder(parent: folder.id, containing: nil)) }
+        case .moveToFolder: if let move { MoveToFolderMenu(move: move, root: root) }
+        case .deleteFolder:
+            Button(role: .destructive) { root.editing.ask(.removeFolder(id: folder.id, name: folder.name)) } label: {
+                Text(verbatim: L10n.deleteFolder.text)
+                // Borrarla borraría también lo de dentro: hay que sacarlo antes.
+                if !folder.children.isEmpty { Text(verbatim: L10n.folderNotEmpty.text) }
             }
-            .labelStyle(.titleAndIcon)
+            .disabled(!folder.children.isEmpty)
+        // Lo demás no es de una carpeta.
+        default: EmptyView()
         }
     }
 }
@@ -50,7 +56,7 @@ struct NewFolderItem: View {
 
     var body: some View {
         if root.source.canEditLibrary {
-            Button(L10n.newFolder.text, systemImage: "folder.badge.plus") { root.editing.ask(.newFolder(parent: nil, containing: nil)) }.labelStyle(.titleAndIcon)
+            Button(L10n.newFolder.text) { root.editing.ask(.newFolder(parent: nil, containing: nil)) }
         }
     }
 }

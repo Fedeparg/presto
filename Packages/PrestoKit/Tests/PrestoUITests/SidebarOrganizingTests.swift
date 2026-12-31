@@ -383,7 +383,7 @@ struct SidebarOrganizingTests {
 
     @Test func losMenúsDeLosFijados() {
         func groups(_ target: LibraryTarget, _ pin: LibraryPinState?, on page: Route = .home, isPinRow: Bool = false) -> [MenuCommand] {
-            MenuCommand.groups(for: target, on: page, links: MusicLinks(), library: LibraryMenuState(pin: pin), isPinRow: isPinRow).joined().filter { ![.play, .playNext, .addToQueue].contains($0) }
+            MenuCommand.groups(for: target, on: page, links: MusicLinks(), library: LibraryMenuState(pin: pin), isPinRow: isPinRow).joined().filter { [.pin, .unpin, .movePin].contains($0.kind) }
         }
         let song = LibraryTarget.track(tracks[0], route: .librarySongs), video = LibraryTarget.track(TrackRow(id: "i.v", title: "Vídeo", artist: "Ana", isVideo: true), route: .pins)
         #expect(groups(song, .canPin) == [.pin(.song)] && groups(.card(album), .canPin) == [.pin(.album)] && groups(song, nil).isEmpty)

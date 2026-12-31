@@ -569,16 +569,14 @@ struct InfoPanelTests {
         return mounted.menu(x: 60, y: 60)
     }
 
-    /// El clic derecho de la tarjeta de un álbum o de una playlist la ofrece la última, con su símbolo; el de un
-    /// artista, no.
+    /// El clic derecho de la tarjeta de un álbum o de una playlist la ofrece; el de un artista, no.
     @Test func elClicDerechoLaOfrece() async {
         let album = await menu(of: MediaCard(id: "70", title: "Costa", subtitle: "Ana", route: .album(id: "70", library: false)))
-        #expect(album.last == L10n.getInfo.text, "\(album)")
-        #expect(!album.contains { $0.contains("(sin símbolo)") })
+        #expect(album.contains(L10n.getInfo.text), "\(album)")
         let edited = await menu(of: MediaCard(id: "70", title: "Costa", subtitle: "Ana", route: .album(id: "70", library: false)), canEdit: true)
-        #expect(edited.last == L10n.getInfo.text && edited.count > album.count, "\(edited)")
+        #expect(edited.contains(L10n.getInfo.text) && edited.count > album.count, "\(edited)")
         let playlist = await menu(of: MediaCard(id: "p", title: "Tarde", route: .playlist(id: "p", library: true)))
-        #expect(playlist.last == L10n.getInfo.text)
+        #expect(playlist.contains(L10n.getInfo.text))
         let artist = await menu(of: MediaCard(id: "9", title: "Ana", shape: .circle, route: .artist(id: "9", library: false)))
         #expect(!artist.contains(L10n.getInfo.text), "\(artist)")
     }

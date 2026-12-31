@@ -86,8 +86,8 @@ final class Mounted {
     /// Lo que ofrece el clic derecho en un punto, contado desde arriba a la izquierda, sin enseñarlo.
     /// Vacío si no hay menú.
     func menu(x: CGFloat, y: CGFloat) -> [String] {
-        // Lo que no lleva símbolo se nota: todas las órdenes tienen el suyo.
-        menuItems(x: x, y: y).map { ($0.image == nil ? "(sin símbolo) " : "") + $0.title }
+        // Qué lleva icono y dónde hay separadores lo mira `MenuOrderTests`.
+        menuItems(x: x, y: y).map(\.title)
     }
 
     func menuItems(x: CGFloat, y: CGFloat) -> [NSMenuItem] {

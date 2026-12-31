@@ -141,7 +141,7 @@ struct MountedMenuTests {
         }
         let titles = items(menu(root)).map(\.title)
         #expect(Set([L10n.createStation, .addToFavorites, .suggestLess].map(\.text)).isSubset(of: titles))
-        #expect(Set(titles).isDisjoint(with: [L10n.removeFromLibrary, .goToAlbum, .getInfo, .share, .addToPlaylist].map(\.text)))
+        #expect(Set(titles).isDisjoint(with: [L10n.removeFromLibrary, .goToAlbum, .getInfo, .shareSong, .addToPlaylist].map(\.text)))
         try choose(.createStation, in: menu(root))
         try choose(.suggestLess, in: menu(root))
         #expect(source.stations == [.song("500")] && source.orders.map(\.command) == [.suggestLess(true)])

@@ -209,7 +209,8 @@ private struct PinActions: ViewModifier {
     func body(content: Content) -> some View {
         content.modifier(DragActions {
             if root.source.canEditLibrary, let index = root.sidebar.pins.firstIndex(where: { $0.id == pin.id }) {
-                ForEach(LibraryMoves(at: index, of: root.sidebar.pins.count).each, id: \.self) { button(.movePin($0)) }
+                // De la última a la primera (ver `MenuActions`).
+                ForEach(LibraryMoves(at: index, of: root.sidebar.pins.count).each.reversed(), id: \.self) { button(.movePin($0)) }
                 button(.unpin(PinKind(pin.target)))
             }
         })

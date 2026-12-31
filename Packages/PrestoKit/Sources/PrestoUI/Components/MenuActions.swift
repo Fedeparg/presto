@@ -9,6 +9,9 @@ extension EnvironmentValues {
 /// submenú aquí es una acción por opción o, con las playlists, que pueden ser cientos, una hoja para elegir.
 ///
 /// Hay que preguntar qué se puede hacer con cada fila que aparece, así que solo se usa con VoiceOver encendido.
+///
+/// Van escritas de la última a la primera, como en los demás menús: SwiftUI se las da al sistema al revés de como se
+/// escriben (visto en macOS 27.3), y así quedan en el orden del menú. Lo vigila `MenuOrderTests`.
 struct MenuActions: View {
     let target: LibraryTarget
     let root: RootModel
@@ -22,8 +25,7 @@ struct MenuActions: View {
         // Lo que se ofrece cambia con la biblioteca y con las marcas.
         let _ = root.source.libraryRevision?.value
         let _ = isMarked
-        ForEach(root.menuCommands(for: target, isPinRow: isPinRow).joined().filter { !(skipsPlay && $0 == .play) }, id: \.self) { action($0) }
-        if target.hasInfo { Button(L10n.getInfo.text) { root.showInfo(of: target) } }
+        ForEach(root.menuCommands(for: target, isPinRow: isPinRow).joined().filter { !(skipsPlay && $0 == .play) }.reversed(), id: \.self) { action($0) }
     }
 
     private var isMarked: Bool {
@@ -38,12 +40,12 @@ struct MenuActions: View {
         case .addToPlaylist(let playlists):
             Button(command.title.text) { root.editing.choice = PlaylistChoice(target: target, playlists: playlists) }
         case .goToArtist(let artists) where !artists.isEmpty:
-            ForEach(artists, id: \.self) { artist in Button(L10n.goToArtist.text(artist.name)) { root.open(artist.route) } }
+            ForEach(artists.reversed(), id: \.self) { artist in Button(L10n.goToArtist.text(artist.name)) { root.open(artist.route) } }
         case .moveToFolder(let move):
-            Button(L10n.newFolder.text) { root.askNewFolder(for: move) }
+            ForEach(move.folders.reversed()) { folder in Button(L10n.moveToNamedFolder.text(folder.name)) { root.move(move, to: folder) } }
             if move.current != nil { Button(L10n.outOfFolder.text) { root.move(move, to: nil) } }
-            ForEach(move.folders) { folder in Button(L10n.moveToNamedFolder.text(folder.name)) { root.move(move, to: folder) } }
-        case .share(let address):
+            Button(L10n.newFolder.text) { root.askNewFolder(for: move) }
+        case .share(let address, _):
             Button(L10n.copyLink.text) { root.info.copy(address) }
         default:
             Button(command.title.text) { root.perform(command, on: target) }

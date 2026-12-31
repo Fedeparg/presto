@@ -39,7 +39,7 @@ struct ContextMenuTests {
         source.known = MusicLinks(artists: [ArtistLink(name: "Ana", route: .artist(id: "9", library: false))], address: URL(string: "https://music.apple.com/es/music-video/77"))
         let mounted = await mount(MediaCardView(card: video, side: 160))
         defer { mounted.close() }
-        #expect(mounted.menu(x: 60, y: 40) == [L10n.play.text, L10n.goToItsArtist.text, L10n.share.text, L10n.removeFromLibrary.text, L10n.getInfo.text])
+        #expect(mounted.menu(x: 60, y: 40) == [L10n.play, .goToItsArtist, .getInfo, .shareVideo, .removeFromLibrary].map(\.text))
         #expect(source.linked.last == .track(TrackRow(id: "77", title: "Faro", artist: "Ana", isVideo: true), route: .libraryMusicVideos), "se pregunta por el vídeo, no por la tarjeta")
         let actions = Set(mounted.elements.flatMap { $0.actions.map(\.name) })
         #expect(actions == [L10n.play.text], "ni se marca ni va a la cola")
@@ -65,11 +65,12 @@ struct ContextMenuTests {
         let card = await mounted(Text(verbatim: "Faro").modifier(MenuAccessibility(target: .track(track, route: route), root: root)))
         defer { for mounted in [row, card] { mounted.close() } }
         let common = [
-            L10n.playNext.text, L10n.playLast.text, L10n.createStation.text, L10n.addToLibrary.text, L10n.addToPlaylist.text, L10n.addToFavorites.text, L10n.suggestLess.text,
-            L10n.goToAlbum.text, L10n.goToArtist.text("Ana"), L10n.goToArtist.text("Eva"), L10n.copyLink.text, L10n.removeFromPlaylist.text, L10n.getInfo.text,
+            L10n.addToLibrary.text, L10n.addToPlaylist.text, L10n.playNext.text, L10n.playLast.text, L10n.createStation.text, L10n.addToFavorites.text, L10n.suggestLess.text,
+            L10n.goToAlbum.text, L10n.goToArtist.text("Ana"), L10n.goToArtist.text("Eva"), L10n.getInfo.text, L10n.copyLink.text, L10n.removeFromPlaylist.text,
         ]
         #expect(Set(row.elements.flatMap { $0.actions.map(\.name) }) == Set(common + [L10n.selectionAdd.text]), "activarla ya la reproduce")
         #expect(Set(card.elements.flatMap { $0.actions.map(\.name) }) == Set(common + [L10n.play.text]))
+        #expect(row.elements.flatMap { $0.actions.map(\.name) }.filter(common.contains) == common, "en el orden del menú")
 
         let element = try #require(row.elements.first { !$0.actions.isEmpty })
         for action in [L10n.addToLibrary, .suggestLess, .removeFromPlaylist, .createStation, .copyLink, .addToPlaylist] { #expect(element.perform(action.text), "\(action)") }
@@ -124,7 +125,7 @@ struct ContextMenuTests {
         root.search.setText("ana")
         await mounted.settle(20)
         let first = [L10n.addToLibrary.text, L10n.addToFavorites.text]
-        let songMenu = [L10n.play, .playNext, .playLast, .addToLibrary, .addToFavorites, .getInfo].map(\.text)
+        let songMenu = [L10n.addToLibrary, .play, .playNext, .playLast, .addToFavorites, .getInfo].map(\.text)
         // Antes va el del campo de texto, que es del sistema.
         #expect(mounted.menus(x: 200).drop { !$0.contains(L10n.addToLibrary.text) } == [first + [L10n.goToItsArtist.text], songMenu], "un término solo se puede buscar, y de un artista no hay información")
         #expect(mounted.elements.first { $0.label.contains("Una") }?.perform(L10n.addToFavorites.text) == true)
@@ -140,7 +141,7 @@ struct ContextMenuTests {
         defer { mounted.close() }
         root.search.setText("una")
         await mounted.settle(20)
-        let titles = [L10n.play, .playNext, .playLast, .removeFromFavorites, .removeFromLibrary, .getInfo].map(\.text)
+        let titles = [L10n.play, .playNext, .playLast, .removeFromFavorites, .getInfo, .removeFromLibrary].map(\.text)
         #expect(mounted.menus(x: 200).drop { !$0.contains(L10n.getInfo.text) } == [titles])
     }
 
@@ -161,15 +162,24 @@ struct ContextMenuTests {
         defer { mounted.close() }
         await mounted.settle(20)
         let artist: [L10n] = canEdit ? [.addToFavorites, .goToItsArtist, .removeFromLibrary] : [.goToItsArtist]
-        let playlist: [L10n] = [.play, .playNext, .playLast] + (canEdit ? [.addToFavorites, .moveToFolder, .removeFromLibrary] : []) + [.getInfo]
+        let playlist: [L10n] = canEdit ? [.moveToFolder, .play, .shuffle, .playNext, .playLast, .addToFavorites, .getInfo, .removeFromLibrary] : [.play, .shuffle, .playNext, .playLast, .getInfo]
         // «Todas las playlists» y su cabecera solo sirven para hacer carpetas.
         #expect(mounted.menus(x: 120) == [artist.map(\.text)] + (canEdit ? [[L10n.newFolder.text]] : []) + [playlist.map(\.text)])
         #expect(Set(source.asked.map(\.id)) == (canEdit ? ["9", "p.1"] : []), "sin edición no se enseña si es favorita: no se pregunta")
     }
 
+    /// Como en Música: reproducirla y compartirla. No se marca ni va en la cola, tampoco con VoiceOver.
+    @Test func laTarjetaDeUnaEmisora() async {
+        source.menu = nil
+        source.known = MusicLinks(address: URL(string: "https://music.apple.com/es/station/ra.1"))
+        let mounted = await mount(MediaCardView(card: MediaCard(id: "ra.1", title: "Emisora", route: .station(id: "ra.1"), playable: .station(id: "ra.1", isLive: false)), side: 160))
+        defer { mounted.close() }
+        #expect(mounted.menu(x: 60, y: 60) == [L10n.play.text, L10n.shareStation.text])
+        #expect(Set(mounted.elements.flatMap { $0.actions.map(\.name) }).isDisjoint(with: [L10n.addToFavorites, .playNext, .playLast].map(\.text)))
+    }
+
     /// Lo que no tiene nada que ofrecer sigue sin menú.
-    @Test func unaEmisoraNoTiene() {
-        #expect(!MediaCard(id: "ra.1", title: "Emisora", playable: .station(id: "ra.1", isLive: false)).hasMenu)
+    @Test func unaListaNoTiene() {
         #expect(!MediaCard(id: "s", title: "Lista", route: .shelf(id: "s", title: "Lista")).hasMenu)
     }
 }
