@@ -4,7 +4,9 @@
 
 # Presto
 
-**Un cliente nativo de Apple Music para el Mac, rápido y ligero.**
+**Un cliente nativo para Apple Music en el Mac, rápido y ligero.**
+
+Un proyecto independiente: ni hecho, ni patrocinado, ni aprobado por Apple. Hace falta tu propia suscripción a Apple Music.
 
 [English](README.md) · Español
 
@@ -135,19 +137,60 @@ Todas las mediciones, con su fecha y su commit, están en [docs/MEDICIONES.md](d
 
 Conviene leerlo antes de usar Presto.
 
-Toda petición a Apple Music necesita un *token de desarrollador*. La vía oficial para tenerlo es una cuenta de Apple Developer de pago.
-Presto no la tiene: **al funcionar, lee el token público que usa el reproductor web de music.apple.com** y llama a la misma API
-que esa página, que en parte no está documentada.
+Toda petición a Apple Music necesita un *token de desarrollador*, que dice qué app pregunta. La vía oficial para tenerlo es una
+cuenta de Apple Developer de pago. Presto no la tiene, así que **al funcionar lee el token público que usa el reproductor web de
+music.apple.com** y llama a la misma API que esa página, que en parte no está documentada.
 
-- **Puede dejar de funcionar en cualquier momento**, si Apple cambia su web u otra pieza sin documentar de la que Presto depende, como
-  la que hay detrás de su control de volumen.
-- **Apple no ha aprobado este uso**, y puede que no cumpla sus condiciones. Usar Presto es decisión tuya y bajo tu responsabilidad.
-- **No hay ningún token en este repositorio ni en la descarga.** Cada copia consigue el suyo y lo guarda en tu Mac.
-- **Tu contraseña nunca pasa por Presto.** macOS te pide permiso y da a la app un token de tu cuenta, que Presto solo envía a Apple.
-- **Sin analítica y sin servidores propios.** Las peticiones de Presto van solo a Apple.
+- **Qué puede fallar:** si Apple cambia su web, su API u otra pieza sin documentar de la que Presto depende (como la que hay detrás
+  de su control de volumen), una parte de Presto, o todo, puede dejar de funcionar en cualquier momento y seguir así hasta que se
+  actualice, si es que se puede.
+- **Qué dice Apple:** Apple no ha aprobado este uso. Las [condiciones de sus servicios multimedia](https://www.apple.com/legal/internet-services/itunes/us/terms.html)
+  (versión de Estados Unidos, en inglés; mira la de tu país) dicen que solo se puede acceder a ellos con software de Apple, y Apple
+  puede suspender o cerrar las cuentas que las incumplan. Usar Presto es decisión tuya y bajo tu responsabilidad.
+- **Dónde está cada token:** no hay ninguno en este repositorio ni en la descarga. Cada copia lee el del reproductor web cuando
+  funciona y lo guarda en tu Mac.
+- **Tu cuenta:** tu contraseña nunca pasa por Presto. macOS te pide permiso y da a la app un token de tu cuenta, que Presto solo
+  envía a Apple.
+- **Sin analítica y sin servidores propios.** Ver [Privacidad](#privacidad).
 
-Presto es un proyecto independiente, **sin relación con Apple, ni patrocinado ni aprobado por ella**. Apple Music, Mac, macOS y MusicKit
-son marcas de Apple Inc.
+Presto es un proyecto independiente, **sin relación con Apple, ni patrocinado ni aprobado por ella**. Apple, Apple Music, AirPlay, Mac,
+macOS, MusicKit, Swift, SwiftUI y Xcode son marcas de Apple Inc., registradas en Estados Unidos y en otros países y regiones.
+Los demás nombres son de sus dueños.
+
+## Privacidad
+
+Presto no tiene analítica, ni envía informes de fallos, ni tiene servidores propios. Solo se conecta con Apple: la web y la API de
+Apple Music, los servidores de las carátulas y los vídeos, y MusicKit de Apple, incluido el guion que carga para enseñar los
+videoclips. Apple recibe lo que recibe con cualquier uso de Apple Music, como lo que escuchas y los cambios que haces en tu
+biblioteca, según [su propia política de privacidad](https://www.apple.com/es/legal/privacy/).
+
+Lo que queda en tu Mac, sin cifrar:
+
+| Dónde, dentro de `~/Library` | Qué |
+| --- | --- |
+| `Application Support/Presto` | Una base de datos con la copia de tu biblioteca y respuestas de Apple Music guardadas (nombre y foto de tu cuenta, recomendaciones, páginas, resultados de búsqueda con lo que escribiste, letras); y, en un archivo aparte (`developer-token.json`), el token público del reproductor web |
+| `Caches/app.presto.Presto` | Carátulas y fotos, y las cachés de red que macOS guarda para la app |
+| `Preferences/app.presto.Presto.plist` | Ajustes y posición de las ventanas |
+| `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Carpetas que macOS crea a cualquier app que usa la red o una vista web |
+
+Presto no escribe en sus archivos tu contraseña ni el token de tu cuenta.
+
+**Cerrar la sesión** (en Ajustes) borra de tu Mac la copia de la biblioteca, las imágenes guardadas y las respuestas guardadas
+sobre tu cuenta, y deja la app Música y Apple Music como están. Conserva tus preferencias, el token público y las respuestas del
+catálogo guardadas. Estas pueden dejar ver qué buscaste o miraste, y entre ellas puede estar tu emisora personal, que identifica
+tu cuenta.
+
+**Para borrarlo todo**, cierra Presto, mueve la app a la papelera y ejecuta esto en Terminal:
+
+```sh
+rm -rf ~/Library/Application\ Support/Presto
+rm -rf ~/Library/Caches/app.presto.Presto
+rm -rf ~/Library/WebKit/app.presto.Presto
+rm -rf ~/Library/HTTPStorages/app.presto.Presto*
+defaults delete app.presto.Presto
+```
+
+Para retirar también el permiso, abre **Ajustes del Sistema → Privacidad y seguridad → Multimedia y Apple Music**.
 
 ## Sugerencias y contribuciones
 
@@ -157,4 +200,5 @@ Si quieres cambiar algo tú, empieza por [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia
 
-[MIT](LICENSE). Presto usa [GRDB](https://github.com/groue/GRDB.swift) y [Nuke](https://github.com/kean/Nuke), también MIT.
+[MIT](LICENSE). Presto usa [GRDB](https://github.com/groue/GRDB.swift) y [Nuke](https://github.com/kean/Nuke), también MIT. Sus
+avisos, y los del código que GRDB toma de otros proyectos, están en [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (en inglés).

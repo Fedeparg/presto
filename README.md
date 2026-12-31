@@ -4,7 +4,9 @@
 
 # Presto
 
-**A fast, light, native Apple Music client for the Mac.**
+**A fast, light, native client for Apple Music on the Mac.**
+
+An independent project: not made, sponsored or endorsed by Apple. You need your own Apple Music subscription.
 
 English · [Español](README.es.md)
 
@@ -138,20 +140,59 @@ The internal documentation is in Spanish.
 
 Please read this before using Presto.
 
-Every request to Apple Music needs a *developer token*. The official way to get one is a paid Apple Developer membership.
-Presto does not have one: **when it runs, it reads the public token that the music.apple.com web player uses**, and calls
-the same API as that web page, part of which is undocumented.
+Every request to Apple Music needs a *developer token* that says which app is asking. The official way to get one is a paid
+Apple Developer membership. Presto does not have one, so **when it runs it reads the public token that the music.apple.com web
+player uses**, and calls the same API as that web page, part of which is undocumented.
 
-- **It can stop working at any time**, if Apple changes its website or another undocumented piece Presto relies on, such as the
-  one behind its volume control.
-- **Apple has not approved this use**, and it may not comply with its terms. Using Presto is your decision and at your own risk.
-- **There is no token in this repository or in the download.** Each copy gets its own and stores it on your Mac.
-- **Your password never goes through Presto.** macOS asks for your permission and gives the app a token for your account, which
-  Presto sends only to Apple.
-- **No analytics, and no servers of its own.** Presto's own requests go only to Apple.
+- **What can break:** if Apple changes its website, its API or another undocumented piece Presto relies on (such as the one behind
+  its volume control), parts of Presto, or all of it, can stop working at any time and stay that way until it is updated, if it can be.
+- **What Apple says:** Apple has not approved this use. The [Apple Media Services terms](https://www.apple.com/legal/internet-services/itunes/us/terms.html)
+  (US version; check the one for your country) say you may access its services “only using Apple’s software”, and Apple may
+  suspend or close accounts that break them. Using Presto is your decision and at your own risk.
+- **Which token is where:** none is in this repository or in the download. Each copy reads the web player's token when it runs and
+  keeps it on your Mac.
+- **Your account:** your password never goes through Presto. macOS asks for your permission and gives the app a token for your
+  account, which Presto sends only to Apple.
+- **No analytics, and no servers of its own.** See [Privacy](#privacy).
 
-Presto is an independent project, **not affiliated with, sponsored or endorsed by Apple**. Apple Music, Mac, macOS and MusicKit are
-trademarks of Apple Inc.
+Presto is an independent project, **not affiliated with, sponsored or endorsed by Apple**. Apple, Apple Music, AirPlay, Mac,
+macOS, MusicKit, Swift, SwiftUI and Xcode are trademarks of Apple Inc., registered in the U.S. and other countries and regions.
+Other names belong to their owners.
+
+## Privacy
+
+Presto has no analytics, no crash reporting and no servers of its own. It talks only to Apple: the Apple Music website and API,
+the servers that hold covers and videos, and Apple's MusicKit, including the script it loads to show music videos. Apple receives
+what any use of Apple Music sends it, such as what you play and the changes you make to your library, under
+[its own privacy policy](https://www.apple.com/legal/privacy/).
+
+What stays on your Mac, unencrypted:
+
+| Where, inside `~/Library` | What |
+| --- | --- |
+| `Application Support/Presto` | A database with the copy of your library and saved Apple Music responses (your account name and picture, recommendations, pages, search results with what you typed, lyrics); and, in a separate file (`developer-token.json`), the web player's public token |
+| `Caches/app.presto.Presto` | Covers and pictures, and the network caches macOS keeps for the app |
+| `Preferences/app.presto.Presto.plist` | Settings and window positions |
+| `HTTPStorages/app.presto.Presto*`, `WebKit/app.presto.Presto` | Folders macOS creates for any app that uses the network or a web view |
+
+Presto does not write your password or your account's token to its files.
+
+**Signing out** (in Settings) deletes from your Mac the copy of your library, the saved pictures and the saved responses about
+your account, and leaves the Music app and Apple Music as they are. It keeps your preferences, the public token and saved
+catalog responses. Those can show what you searched for or looked at, and may include your personal radio station, which
+identifies your account.
+
+**To delete everything**, quit Presto, move the app to the Trash and run this in Terminal:
+
+```sh
+rm -rf ~/Library/Application\ Support/Presto
+rm -rf ~/Library/Caches/app.presto.Presto
+rm -rf ~/Library/WebKit/app.presto.Presto
+rm -rf ~/Library/HTTPStorages/app.presto.Presto*
+defaults delete app.presto.Presto
+```
+
+To withdraw the permission too, open **System Settings → Privacy & Security → Media & Apple Music**.
 
 ## Suggestions and contributions
 
@@ -161,4 +202,5 @@ If you want to change something yourself, start with [CONTRIBUTING.md](CONTRIBUT
 
 ## License
 
-[MIT](LICENSE). Presto uses [GRDB](https://github.com/groue/GRDB.swift) and [Nuke](https://github.com/kean/Nuke), also MIT.
+[MIT](LICENSE). Presto uses [GRDB](https://github.com/groue/GRDB.swift) and [Nuke](https://github.com/kean/Nuke), also MIT. Their
+notices, and those of the code GRDB takes from other projects, are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

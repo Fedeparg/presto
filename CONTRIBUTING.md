@@ -13,6 +13,8 @@ If Music does it better, a description of how it behaves there helps a lot.
 
 [Report a bug](../../issues/new/choose) with the steps, what you expected, what happened, and your macOS and Presto versions.
 
+**Security problems are reported privately**, not in an issue: see [SECURITY.md](SECURITY.md).
+
 **Never paste tokens.** `developer-token.json`, request headers and network logs can contain one. Check that screenshots do not show
 anything about your account that you would rather keep private.
 
