@@ -5,6 +5,8 @@ import sys
 r = json.load(open(sys.argv[1]))
 if r.get("hung"):
     sys.exit(f"LA APP SE HA QUEDADO COLGADA en el paso «{r['step']}»")
+if not r["steps"]:
+    sys.exit("MAL: la prueba no ha llegado a empezar. " + " ".join(r["notes"]))
 print("Duraciones:", *(f"{d:.1f}" for d in r["durations"]), "· de la biblioteca:", *("sí" if v else "no" for v in r["fromLibrary"]))
 events = [(m["at"], "paso ", m["what"]) for m in r["steps"]] + [(m["at"], "motor", m["what"]) for m in r["engine"]]
 rows = [dict(zip(r["columns"], s)) for s in r["samples"]]
