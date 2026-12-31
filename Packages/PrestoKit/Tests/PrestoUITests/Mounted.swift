@@ -16,10 +16,15 @@ final class Mounted {
         }
     }
 
+    /// Al coger el foco un campo de texto, el sistema abre su ventana de rellenar contraseñas, que lleva otro proceso.
+    /// Sin una app en marcha que lo atienda, a veces cierra las pruebas. Solo se apaga en este proceso.
+    private static let withoutAutofill: Void = UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false])
+
     /// - Parameter isAccessible: hace falta para mirar `elements`. SwiftUI no prepara lo que lee VoiceOver hasta que
     ///   se pide, y frena a las demás pruebas: solo se enciende donde se mira.
     init(_ view: some View, size: CGSize = CGSize(width: 900, height: 600), styleMask: NSWindow.StyleMask = .borderless, isAccessible: Bool = false) {
         _ = NSApplication.shared
+        _ = Self.withoutAutofill
         self.isAccessible = isAccessible
         if isAccessible { Self.accessibleCount += 1 }
         window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: styleMask, backing: .buffered, defer: true)
