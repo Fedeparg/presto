@@ -26,10 +26,11 @@ public struct RootView: View {
 
     public var body: some View {
         let _ = BodyCount.add("RootView")
-        NavigationSplitView(columnVisibility: $root.sidebarVisibility) {
+        NavigationSplitView(columnVisibility: Binding { root.sidebarVisibility } set: { [root] in root.sidebarReported($0) }) {
             SidebarView(root: root)
                 .toolbar(removing: .sidebarToggle)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [root] in root.sidebarWidth = $0 }
+                .background { SidebarFoldsInPlace() }
                 // Lo último: con algo por fuera, el sistema no lo encuentra y la columna encoge.
                 .navigationSplitViewColumnWidth(min: rowSize.columnWidth, ideal: rowSize.columnWidth, max: 320)
         } detail: {
@@ -52,8 +53,8 @@ public struct RootView: View {
         // de ella un momento.
         .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [root] in root.windowWidth = $0 }
-        // En la ventana y no en la columna de contenido, que cambia de ancho mientras se abre el
-        // panel: la barra se movería debajo del ratón.
+        // En la ventana y no en la columna de contenido: así su sitio sale de lo que se ha pedido, y no del
+        // ancho que el sistema le da a la columna en cada paso de la animación.
         .overlay {
             if let player, !root.removedPieces.contains(.capsule) {
                 PlayerOverlay(player: player, root: root)
@@ -119,22 +120,31 @@ private struct SidePanel: View {
             LyricsPanelOverlay(player: player, root: root)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // La cápsula se queda sobre la página: aquí no hay que dejarle sitio.
+        .environment(\.hasPlayerBar, false)
     }
 }
 
-/// Barra del reproductor: centrada en todo lo que queda a la derecha de la barra lateral, panel
-/// incluido. Los paneles dejan abajo `PageLayout.playerClearance` para que no les tape nada.
+/// Barra del reproductor: centrada en la página, entre la barra lateral y el panel, como en Música.
+/// Al abrir un panel se aparta con él, y nunca lo tapa.
 private struct PlayerOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.textScale) private var textScale
 
     var body: some View {
-        PlayerBarOverlay(player: player, root: root)
+        let hasPanel = root.isPanelVisible
+        let sidebar = root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth
+        let panel = hasPanel ? root.panelWidth(textScale: textScale) : 0
+        PlayerBarOverlay(player: player, root: root, margin: PlayerBarOverlay.margin(pageWidth: root.windowWidth - sidebar - panel))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .padding(.leading, root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth)
+            .padding(.leading, sidebar)
+            .padding(.trailing, panel)
             .animation(Motion.shift(reduceMotion: reduceMotion), value: root.sidebarVisibility)
+            // La misma curva con la que se abre el panel, que es lo que la empuja.
+            .animation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion), value: hasPanel)
         let _ = BodyCount.add("PlayerOverlay")
     }
 }

@@ -10,14 +10,22 @@ enum PlayerSelfTest {
     private static var model: PlayerBarModel { PreviewPlayer.shared.model }
     private static var now: NowPlaying? { model.nowPlaying }
 
-    /// Centros de los botones de la barra. No se mueven al abrir la cola ni la letra.
-    private enum Bar {
+    /// Centros de los botones de la barra, que se centra en la página: con la cola o la letra abiertas, la mitad
+    /// del panel más a la izquierda.
+    @MainActor enum Bar {
         static let y: CGFloat = 780
         static let lineY: CGFloat = 799
-        static let shuffle: CGFloat = 459, previous: CGFloat = 493, play: CGFloat = 527, next: CGFloat = 561, repeatMode: CGFloat = 595
-        static let artwork: CGFloat = 639, lyrics: CGFloat = 1033
-        static let queue: CGFloat = 1069, volume: CGFloat = 1105
-        static let line: ClosedRange<CGFloat> = 622...1006
+        static var shift: CGFloat { UIAutomation.isQueueVisible || UIAutomation.isLyricsVisible ? -135 : 0 }
+        static var shuffle: CGFloat { 459 + shift }
+        static var previous: CGFloat { 493 + shift }
+        static var play: CGFloat { 527 + shift }
+        static var next: CGFloat { 561 + shift }
+        static var repeatMode: CGFloat { 595 + shift }
+        static var artwork: CGFloat { 639 + shift }
+        static var lyrics: CGFloat { 1033 + shift }
+        static var queue: CGFloat { 1069 + shift }
+        static var volume: CGFloat { 1105 + shift }
+        static var line: ClosedRange<CGFloat> { (622 + shift)...(1006 + shift) }
     }
 
     private static func rowY(_ number: Int) -> CGFloat { 372 + CGFloat(number - 1) * 46 }
@@ -81,7 +89,8 @@ enum PlayerSelfTest {
 
     // MARK: Pasos
 
-    /// Con cualquier panel abierto y en la ventana más pequeña, la barra está entera y donde estaba.
+    /// Con cualquier panel abierto y en la ventana más pequeña, la barra está entera, centrada en la página y sin
+    /// pasar por encima del panel.
     static func narrowWindows() async {
         print("\nBarra en ventanas pequeñas:")
         for width in [760, 900, 1326] {
@@ -92,18 +101,18 @@ enum PlayerSelfTest {
             print("  \(closed.map { "\(Int($0.minX))–\(Int($0.maxX))" }.joined(separator: " "))")
             for (name, toggle) in [("la cola", UIAutomation.toggleQueue), ("la letra", UIAutomation.toggleLyrics)] {
                 toggle()
-                var frames: [[CGRect]] = []
-                for _ in 0..<8 {
-                    await SelfTest.pause(90)
-                    frames.append(SelfTest.playerControls())
+                // Donde no caben la barra lateral y el panel, la barra se pliega.
+                let left: CGFloat = width < 987 ? 0 : 237
+                let page = CGRect(x: left, y: 0, width: CGFloat(width) - 270 - left, height: 826)
+                func isInPage(_ frames: [CGRect]) -> Bool {
+                    frames.count == 10 && frames.allSatisfy { page.contains($0) && $0.width >= 20 && $0.height >= 20 } && abs((frames.first!.minX + frames.last!.maxX) / 2 - page.midX) < 8
                 }
-                let bounds = CGRect(x: 0, y: 0, width: CGFloat(width), height: 826)
-                SelfTest.check("a \(width) con \(name), todos dentro de la ventana y pulsables", frames.last!.count == 10 && frames.last!.allSatisfy { bounds.contains($0) && $0.width >= 20 && $0.height >= 20 })
-                if let moved = frames.first(where: { $0 != closed }) { print("  se han movido a \(moved.map { "\(Int($0.minX))–\(Int($0.maxX)) y \(Int($0.minY))" }.joined(separator: " "))") }
-                SelfTest.check("y no se han movido en ningún momento", !closed.isEmpty && frames.allSatisfy { $0 == closed })
+                let isPlaced = await settles { isInPage(SelfTest.playerControls(from: left)) }
+                SelfTest.check("a \(width) con \(name), la barra entera y centrada en la página, sin pisar el panel \(isPlaced ? "" : "\(SelfTest.playerControls(from: 0))")", isPlaced)
                 SelfTest.shot("barra-\(width)-\(name == "la cola" ? "cola" : "letra")")
                 toggle()
-                await SelfTest.pause(500)
+                let isBack = await settles { SelfTest.playerControls() == closed }
+                SelfTest.check("y al cerrarla, donde estaba", isBack && !closed.isEmpty)
             }
             // Con la barra lateral oculta, la barra se centra en la ventana.
             sidebar()?.toggleSidebar(nil)
@@ -140,22 +149,24 @@ enum PlayerSelfTest {
         SelfTest.click(x: Bar.volume, y: Bar.y)
         await SelfTest.pause(100)
         // Se acaba la música con un panel abierto: se queda, se puede cerrar y ya no se vuelve a abrir.
-        for (x, isOpen) in [(Bar.lyrics, { UIAutomation.isLyricsVisible }), (Bar.queue, { UIAutomation.isQueueVisible })] {
+        for isLyrics in [true, false] {
+            func isOpen() -> Bool { isLyrics ? UIAutomation.isLyricsVisible : UIAutomation.isQueueVisible }
+            func click() { SelfTest.click(x: isLyrics ? Bar.lyrics : Bar.queue, y: Bar.y) }
             model.nowPlaying = NowPlaying(id: "suelta", title: "Suelta", artist: "A", isPlaying: true, duration: 100)
             await SelfTest.pause(100)
-            SelfTest.click(x: x, y: Bar.y)
+            click()
             await SelfTest.pause(200)
             let wasOpen = isOpen()
             player.clear()
             await SelfTest.pause(200)
             let stays = isOpen()
-            SelfTest.shot(x == Bar.lyrics ? "letra-sin-cancion" : "cola-sin-cancion")
-            SelfTest.click(x: x, y: Bar.y)
+            SelfTest.shot(isLyrics ? "letra-sin-cancion" : "cola-sin-cancion")
+            click()
             await SelfTest.pause(200)
             let closes = !isOpen()
-            SelfTest.click(x: x, y: Bar.y)
+            click()
             await SelfTest.pause(100)
-            SelfTest.check("al acabarse la música, el panel de \(x == Bar.lyrics ? "la letra" : "la cola") se queda, se cierra y no se reabre", wasOpen && stays && closes && !isOpen())
+            SelfTest.check("al acabarse la música, el panel de \(isLyrics ? "la letra" : "la cola") se queda, se cierra y no se reabre", wasOpen && stays && closes && !isOpen())
         }
     }
 
@@ -889,6 +900,36 @@ enum PlayerSelfTest {
             SelfTest.check("11 cambios seguidos de la cola cada \(interval) ms la dejan abierta, y otro la cierra \(results == expected ? "" : "\(results)")", results == expected)
         }
     }
+
+    /// En una ventana estrecha, abrir un panel pliega la barra lateral y cerrarlo la devuelve. Por deprisa que se
+    /// haga, la ventana no puede cambiar de tamaño: por su cuenta, el sistema la ensancha al devolver la barra
+    /// (`SidebarFoldsInPlace`).
+    static func narrowPanels() async {
+        for width in [760, 900, 980] {
+            SelfTest.window.setContentSize(CGSize(width: width, height: 480))
+            await SelfTest.pause(900)
+            for interval in [60, 200, 900] {
+                var widths: Set<Int> = [], states: Set<String> = []
+                for round in 0..<12 {
+                    if round.isMultiple(of: 3) { UIAutomation.toggleLyrics() } else { UIAutomation.toggleQueue() }
+                    await SelfTest.pause(interval)
+                    widths.insert(Int(SelfTest.window.frame.width))
+                }
+                for isOpen in [true, false] {
+                    if UIAutomation.isQueueVisible != isOpen { UIAutomation.toggleQueue() }
+                    await SelfTest.pause(1400)
+                    widths.insert(Int(SelfTest.window.frame.width))
+                    states.insert("\(isOpen): panel \(Int(SelfTest.panelWidth)), barra \(isSidebarShown)")
+                }
+                SelfTest.check("a \(width), abrir y cerrar cada \(interval) ms no cambia el tamaño de la ventana (\(widths.sorted()))", widths == [width])
+                SelfTest.check("y con el panel no hay barra lateral, y sin él sí (\(states.sorted()))", states == ["true: panel 270, barra false", "false: panel 0, barra true"])
+            }
+        }
+        SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
+        await SelfTest.pause(900)
+    }
+
+    private static var isSidebarShown: Bool { sidebar()?.splitViewItems.first?.isCollapsed == false }
 
     private static func reportBodies(_ action: String) {
         guard BodyCount.isEnabled else { return }

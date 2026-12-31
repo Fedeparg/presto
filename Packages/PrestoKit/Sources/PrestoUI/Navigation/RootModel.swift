@@ -33,8 +33,11 @@ final class RootModel {
     /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no
     /// con la posición: al abrir un panel en una ventana estrecha, el sistema la desliza un momento.
     var sidebarWidth: CGFloat = 0
-    var windowWidth: CGFloat = 0
-    var sidebarVisibility = NavigationSplitViewVisibility.automatic
+    var windowWidth: CGFloat = 0 {
+        didSet { if windowWidth != oldValue { makeRoomForPanel() } }
+    }
+    private(set) var sidebarVisibility = NavigationSplitViewVisibility.automatic
+    @ObservationIgnored private var panelRoom = PanelRoom()
     @ObservationIgnored private var lyricsPaint: Metrics.Interval?
     /// Con la ventana tapada, minimizada o la pantalla bloqueada, nada avanza solo.
     var isWindowVisible = true
@@ -187,6 +190,7 @@ final class RootModel {
                 if !Task.isCancelled { self?.isQueueLoaded = false }
             }
         }
+        makeRoomForPanel()
     }
 
     /// Alguno de los dos paneles laterales. A pantalla completa sigue abierto debajo, vacío: cerrarlo
@@ -198,6 +202,30 @@ final class RootModel {
         let base = QueuePanel.width
         guard textScale > 1 else { return base }
         return max(base, min(base * textScale, (windowWidth - sidebarWidth) * 0.4)).rounded()
+    }
+
+    var isSidebarShown: Bool { sidebarVisibility != .detailOnly }
+
+    private func makeRoomForPanel(isPanelGone: Bool = false) {
+        let panel = isPanelVisible ? panelWidth(textScale: TextSize.scale(TextSize.percent())) : nil
+        guard windowWidth > 0, let isShown = panelRoom.showsSidebar(isShown: isSidebarShown, window: windowWidth, sidebar: sidebarWidth, panel: panel, isPanelGone: isPanelGone) else { return }
+        withAnimation(PlayerMotion.panel) { sidebarVisibility = isShown ? .automatic : .detailOnly }
+    }
+
+    /// La columna del panel ha acabado de irse.
+    func panelColumnClosed() { makeRoomForPanel(isPanelGone: true) }
+
+    /// Lo que dice el sistema de la barra lateral: porque la han enseñado u ocultado con el menú, o al acabar una
+    /// animación que puede ser ya de otra orden.
+    func sidebarReported(_ visibility: NavigationSplitViewVisibility) {
+        guard (visibility != .detailOnly) != isSidebarShown else { return }
+        let wanted = sidebarVisibility
+        sidebarVisibility = visibility
+        switch panelRoom.report(isShown: isSidebarShown) {
+        case .outdated: Task { sidebarVisibility = wanted }
+        case .takesPanelPlace: closePanel()
+        case .chosen: break
+        }
     }
 
     func closePanel() {
@@ -237,6 +265,7 @@ final class RootModel {
         isLyricsVisible.toggle()
         if isLyricsVisible { isVolumeNewest = false }
         updateLyricsPresentation()
+        makeRoomForPanel()
     }
 
     func toggleLyricsFullScreen() {

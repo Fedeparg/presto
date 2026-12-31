@@ -4,19 +4,19 @@ import SwiftUI
 struct PlayerBarOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
+    var margin: CGFloat = 24
 
     static let maximumWidth: CGFloat = 700
     static let bottomMargin: CGFloat = 20
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// En una página estrecha, lo que se quita de los lados es para el título de la canción.
+    static func margin(pageWidth: CGFloat) -> CGFloat { pageWidth < 560 ? 12 : 24 }
 
     var body: some View {
-        let hasPanel = root.isQueueVisible || root.isLyricsVisible
         PlayerBarView(player: player, root: root)
             .frame(maxWidth: Self.maximumWidth)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, margin)
             .padding(.bottom, Self.bottomMargin)
-            .animation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion), value: hasPanel)
     }
 }
 

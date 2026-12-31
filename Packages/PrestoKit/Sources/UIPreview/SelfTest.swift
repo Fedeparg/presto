@@ -130,6 +130,7 @@ enum SelfTest {
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "panel" {
             await PlayerSelfTest.panelFlips()
+            await PlayerSelfTest.narrowPanels()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "keys" {

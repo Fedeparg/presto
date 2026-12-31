@@ -1,0 +1,116 @@
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+/// En una ventana estrecha no caben a la vez la barra lateral y un panel.
+@MainActor
+@Suite("Sitio para la página con un panel abierto")
+struct PanelRoomTests {
+    private func window(_ width: CGFloat) -> RootModel {
+        let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: true, duration: 200))
+        player.actions.showLyrics = {}
+        let root = RootModel(source: RecordingSource(), initialRoute: .home, player: player, isDebugPanelVisible: false, defaults: .temporary())
+        root.sidebarWidth = 237
+        root.windowWidth = width
+        return root
+    }
+
+    @Test("Al abrir un panel la barra lateral se pliega solo si no caben los dos, y vuelve cuando se ha ido", arguments: [(760, false), (900, false), (986, false), (987, true), (1326, true)] as [(CGFloat, Bool)])
+    func folds(width: CGFloat, fits: Bool) {
+        let root = window(width)
+        root.toggleQueue()
+        #expect(root.isSidebarShown == fits)
+        // De un panel al otro, sin que la barra vaya y venga.
+        root.toggleLyrics()
+        #expect(root.isSidebarShown == fits && root.isLyricsVisible)
+        root.closePanel()
+        #expect(root.isSidebarShown == fits, "las dos columnas a la vez no caben: primero se va una")
+        root.panelColumnClosed()
+        #expect(root.isSidebarShown)
+    }
+
+    @Test("Volver a abrir el panel antes de que acabe de cerrarse la deja plegada")
+    func reopening() {
+        let root = window(800)
+        root.toggleQueue()
+        root.toggleQueue()
+        root.toggleQueue()
+        #expect(!root.isSidebarShown)
+        root.toggleQueue()
+        root.panelColumnClosed()
+        #expect(root.isSidebarShown)
+    }
+
+    @Test("Cambiar el tamaño de la ventana con el panel abierto")
+    func resizing() {
+        let root = window(1326)
+        root.toggleQueue()
+        root.windowWidth = 800
+        #expect(!root.isSidebarShown)
+        // Plegada ya no mide nada: hay que acordarse de lo que medía.
+        root.sidebarWidth = 0
+        root.windowWidth = 900
+        #expect(!root.isSidebarShown)
+        root.windowWidth = 1000
+        #expect(root.isSidebarShown)
+    }
+
+    @Test("La que ya estaba oculta no sale sola")
+    func hiddenByTheUser() {
+        let root = window(800)
+        root.sidebarReported(.detailOnly)
+        #expect(!root.isSidebarShown)
+        root.toggleQueue()
+        root.closePanel()
+        root.panelColumnClosed()
+        #expect(!root.isSidebarShown)
+    }
+
+    @Test("Una respuesta atrasada del sistema no se toma por una orden; pasado un rato, sí lo es")
+    func lateReports() {
+        let start = ContinuousClock.now
+        var room = PanelRoom()
+        func ask(_ isShown: Bool, panel: CGFloat?, isGone: Bool = false) -> Bool? {
+            room.showsSidebar(isShown: isShown, window: 800, sidebar: 237, panel: panel, isPanelGone: isGone, now: start)
+        }
+        #expect(room.report(isShown: false, now: start) == .chosen)
+        #expect(ask(true, panel: 270) == false)
+        #expect(room.report(isShown: true, now: start + .milliseconds(300)) == .outdated)
+        #expect(room.report(isShown: true, now: start + .seconds(5)) == .takesPanelPlace, "han sacado la barra: el panel le deja el sitio")
+        #expect(ask(true, panel: nil, isGone: true) == nil, "ya no está plegada por eso")
+    }
+}
+
+extension MountedTests {
+    /// La cápsula se centra en la página y no pasa por encima del panel.
+    @MainActor struct CapsulePlaceTests {
+        @Test(arguments: [(1326, 826), (900, 600), (760, 480)] as [(CGFloat, CGFloat)])
+        func staysOverThePage(width: CGFloat, height: CGFloat) async throws {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", trackIDs: ["1"], title: "Uno", artist: "Alguien", isPlaying: false, duration: 200))
+            player.queue = PlaybackQueue(upcoming: (1...30).map { QueueEntry(id: "e\($0)", title: "Canción \($0)", artist: "Alguien") })
+            let mounted = Mounted(
+                RootView(source: RecordingSource(), player: player).defaultAppStorage(.temporary()), size: CGSize(width: width, height: height), isAccessible: true
+            )
+            defer { mounted.close() }
+            #expect(await mounted.until { UIAutomation.root?.player === player })
+            let root = try #require(UIAutomation.root)
+            /// Los extremos de la cápsula, por sus botones, contados desde la izquierda de la ventana.
+            func capsule() -> ClosedRange<CGFloat>? {
+                guard let first = mounted.element(L10n.shuffle.text)?.frame, let last = mounted.element(L10n.volume.text)?.frame, last.maxX > first.minX else { return nil }
+                return (first.minX - 12 - mounted.window.frame.minX)...(last.maxX + 12 - mounted.window.frame.minX)
+            }
+            func isCentered(between left: CGFloat, and right: CGFloat) -> Bool {
+                capsule().map { $0.lowerBound >= left && $0.upperBound <= right && abs(($0.lowerBound - left) - (right - $0.upperBound)) <= 2 } ?? false
+            }
+            #expect(await mounted.until { root.sidebarWidth > 0 && isCentered(between: root.sidebarWidth, and: width) }, "\(String(describing: capsule()))")
+            root.toggleQueue()
+            let left = root.isSidebarShown ? root.sidebarWidth : 0
+            #expect(await mounted.until { isCentered(between: left, and: width - QueuePanel.width) }, "\(String(describing: capsule()))")
+            root.toggleQueue()
+            #expect(await mounted.until { root.isSidebarShown && isCentered(between: root.sidebarWidth, and: width) }, "\(String(describing: capsule()))")
+            // Al devolver la barra, el sistema ensancharía la ventana.
+            try? await Task.sleep(for: .milliseconds(600))
+            #expect(mounted.window.frame.width == width)
+        }
+    }
+}

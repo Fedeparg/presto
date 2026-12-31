@@ -64,5 +64,6 @@ private struct PanelInspector<Panel: View>: ViewModifier {
 
     private func report(_ isVisible: Bool) {
         if presentation.report(isVisible) == .closedByUser { root.closePanel() }
+        if !isVisible, !root.isPanelVisible { root.panelColumnClosed() }
     }
 }

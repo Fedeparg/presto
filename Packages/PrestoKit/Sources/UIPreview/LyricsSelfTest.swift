@@ -11,8 +11,8 @@ enum LyricsSelfTest {
     private static var model: PlayerBarModel { PreviewPlayer.shared.model }
     private static var now: NowPlaying? { model.nowPlaying }
 
-    /// El botón de la letra. Con el panel abierto está en el mismo sitio.
-    private static let button = CGPoint(x: 1033, y: 780)
+    /// El botón de la letra, que con el panel abierto se aparta con la barra.
+    private static var button: CGPoint { CGPoint(x: PlayerSelfTest.Bar.lyrics, y: PlayerSelfTest.Bar.y) }
     /// El botón de ampliar, con el ratón sobre el panel.
     private static let expand = CGPoint(x: 1304, y: 73)
     private static let pageViews = ["PageView", "DetailPage", "TrackRowView", "TrackRowContent", "TrackLeadingCell"]
@@ -90,7 +90,7 @@ enum LyricsSelfTest {
 
         SelfTest.click(x: button.x, y: button.y)
         await SelfTest.pause(400)
-        SelfTest.click(x: 1069, y: 780)
+        SelfTest.click(x: PlayerSelfTest.Bar.queue, y: PlayerSelfTest.Bar.y)
         await SelfTest.pause(400)
         SelfTest.check("abrir la cola cierra la letra", UIAutomation.isQueueVisible && !UIAutomation.isLyricsVisible)
         SelfTest.click(x: button.x, y: button.y)
