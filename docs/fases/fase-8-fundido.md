@@ -50,6 +50,8 @@ Con el fundido encendido se repite la petición antes de cada cola, porque el se
 
 La canción que se prepara al pasar el ratón se mete detrás de la que suena y se retira antes del final. Con fundido, la siguiente entra unos segundos antes, así que ese margen crece lo que dure el fundido.
 
+Por lo mismo, al arrastrar la barra dentro del solape el motor no comprueba que la canción suene: puede que el sistema ya haya pasado a la siguiente. Es el [margen del final de canción](fase-9-motor.md#cómo-está-hecho) más lo que dure el fundido.
+
 ## 4. Cómo está hecho
 
 | Archivo | Qué hay |
@@ -74,7 +76,7 @@ Componentes del sistema: `Toggle`, `Slider` con `step`, `LabeledContent` y `Sect
 
 | Prueba | Qué mira |
 | --- | --- |
-| `CrossfadeTests` | Orden (fundido y después cola), límites, función ausente o con otros parámetros, apagado, cambios con música sonando, cierre del servicio |
+| `CrossfadeTests` | Orden (fundido y después cola), límites, función ausente o con otros parámetros, apagado, cambios con música sonando, cierre del servicio, arrastrar la barra dentro del solape |
 | `CrossfadeSettingTests` | Lo guardado, lo que avisa, textos en los dos idiomas y la pantalla montada, leída como VoiceOver. La altura de la ventana según la pantalla |
 | `CrossfadeLinkTests` | De la preferencia al reproductor de mentira, con el `AppEnvironment` de la app: falla si deja de unir el ajuste con el motor |
 | Autotest `settings` | La sección en la ventana de verdad de `UIPreview`: 46 comprobaciones, todas bien. La primera vez se abre como en una pantalla con 600 puntos libres |
@@ -108,7 +110,7 @@ Con la app real y sonido. Encender el fundido en Ajustes, poner una lista y arra
 4. Si «siguiente» a mano también funde o corta en seco. No se sabe.
 5. Dos canciones seguidas de un mismo disco sin silencio entre ellas.
 6. Repetir una canción, y la última de la lista.
-7. Arrastrar la barra a los últimos segundos, dentro del solape.
+7. Arrastrar la barra a los últimos segundos, dentro del solape. Con el reproductor de mentira pasa a la siguiente tarde lo que tarde el sistema en cambiar; cuánto tarda el de verdad no se sabe.
 8. Editar la cola a mano durante el solape, por ejemplo quitar la canción que está entrando.
 9. La letra durante el solape: cambia a mitad, con la canción.
 10. Apagarlo y elegir otra canción: vuelve a pasar sin fundido.

@@ -28,7 +28,7 @@ Rama `trabajo/fase-9-motor`, desde `3db0822`. Arregla los fallos del motor, del 
 
 **El reloj es de quien crea el motor** (`EngineClock`). En la app es el del sistema; en las pruebas, `ManualClock`, que solo avanza cuando se le dice. Las del motor y las del coordinador ya no esperan de verdad. Cuidado al escribir pruebas: esperar directamente a algo que duerme en ese reloj (`await backend.play()`) no acaba nunca; para lo que llega de fuera está `backend.externalPlay()`.
 
-**Lo que no da tiempo a comprobar se da por bueno.** Para saber que una canción suena hacen falta 0,8 segundos. Si queda menos de 1,5, el motor no lo comprueba: lo que venga después es un final de pista como cualquier otro.
+**Lo que no da tiempo a comprobar se da por bueno.** Para saber que una canción suena hacen falta 0,8 segundos. Si queda menos de 1,5, el motor no lo comprueba: lo que venga después es un final de pista como cualquier otro. Con [fundido](fase-8-fundido.md) la siguiente entra antes, y a ese margen se le suma lo que dure.
 
 **`heldPosition`** recuerda por dónde seguir cuando no vale lo que tenga el sistema: la orden ha fallado, se ha caído el servicio o se ha pausado antes de mandársela. También si se pausa una cola nueva que tenía que empezar a mitad y aún está cargando. Lo siguiente que suene va con cola nueva desde ahí. Con la cola recién puesta no hay dónde mover la posición, así que primero se prepara, luego se mueve y luego suena; si aun así empieza por el principio, se mueve entonces.
 

@@ -9,6 +9,7 @@ Rama `trabajo/fase-8-info-cancion`, desde `9c86002`. Música enseña los datos d
 - **⌘I** informa de la canción elegida. Sin ninguna elegida, del álbum o la playlist que se ve. Si tampoco hay, sale apagada.
 - **El panel** es una hoja de la ventana: carátula, título, los datos por grupos, el enlace y «Copiar enlace». Se cierra con su botón, con Intro o con Escape.
 - Se abre en el acto con lo que ya sabe la fila y se completa cuando se ha leído lo guardado. Si entretanto se cierra o se pide otra cosa, esa respuesta ya no vale.
+- Al cambiar de cuenta se cierra: lo que dice de la biblioteca es de la anterior.
 
 Lo que no se sabe no sale: ni la fila, ni el grupo, ni un «desconocido».
 

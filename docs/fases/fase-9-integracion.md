@@ -42,6 +42,8 @@ Compilaba, o casi, pero las ramas no se conocían:
 | Qué pasaba | Cómo queda | Prueba |
 | --- | --- | --- |
 | Al saltar cerca del final, el motor quita la canción preparada sin contar con el **fundido**, que adelanta su entrada | El margen incluye el fundido, y se calcula en un solo sitio (`isPreparationRisky`) | `seekingKeepsClearOfTheOverlap` |
+| Al arrastrar la barra **dentro del solape del fundido**, si el sistema cambiaba enseguida de canción se quedaba la anterior en pantalla y a los 12 s salía un error | El margen en el que el motor no comprueba que suena también incluye el fundido | `seekingIntoTheOverlap` |
+| Al **cambiar de cuenta**, «Obtener información» seguía abierta con lo de la anterior | Se cierra con lo demás | `anotherAccountClosesTheInfoPanel` |
 | La **reproducción automática** tomaba por última la última canción de una lista a medio llegar | Espera a que llegue el resto | `autoplayWaitsForTheRest` |
 | ⌘L y «Playlist a partir de la selección» contaban con **una sola canción elegida** | ⌘L deja elegida solo la que suena; la playlist lleva todas | `irALaCanciónActualDejaElegidaSoloEsa`, `conVariasElegidasLaPlaylistLasLlevaTodas` |
 | ⌘I con **varias elegidas** informaba del álbum | No informa de nada, y en el menú sale apagada | En las de `Info` |
@@ -86,6 +88,7 @@ El 31-12-2026, en segundo plano, con datos inventados. No se ha abierto la app r
 | `Scripts/build.sh Release` y `Release --publica` | Compilan sin avisos de Swift. La de publicar no lleva ni una cadena `PRESTO_` (la de desarrollo, 31) y pasa `comprueba-publicacion.sh` |
 | Autotest completo en Release, en `270d6fd` | 670 de 670 |
 | Tras `3ecea83`, que solo cambia anotaciones: partes `lyrics-full` y `mini` | Todo bien |
+| Tras `31a27da` y `fb86cf7` (el solape del fundido y el panel de información): `swift test` y `Scripts/build.sh Release` | 1.852 pruebas, todas pasan. Compila sin avisos de Swift. No se ha repetido el autotest ni la variante de publicar |
 
 Las dos primeras pasadas del autotest dieron los **mismos tres fallos, que a solas no salían**. Eran de la prueba, no de la app, y están arreglados en `270d6fd`:
 
