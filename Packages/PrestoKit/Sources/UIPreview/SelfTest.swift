@@ -29,11 +29,11 @@ enum SelfTest {
 
     /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
     private enum Part: String, CaseIterable {
-        case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo
+        case shift, nav, memory, lyrics, lyricsFull = "lyrics-full", motion, motionCount = "motion-count", reposo, fluidez
         case sidebar, drag, queueDrag = "queue-drag", video, player, panel, keys, mini, settings, text, pages, artists, front, menubar, menu, firstrun, selection, lists, search, info
 
         /// Las demás empiezan antes de que las carátulas hayan tenido tiempo de cargarse.
-        var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo].contains(self) }
+        var waitsForArtwork: Bool { ![.shift, .nav, .memory, .lyrics, .lyricsFull, .motion, .motionCount, .reposo, .fluidez].contains(self) }
     }
 
     private static func run(_ part: Part, source: PreviewSource, isActive: Bool) async {
@@ -46,6 +46,7 @@ enum SelfTest {
         case .motion: await MotionSelfTest.run()
         case .motionCount: await MotionSelfTest.count()
         case .reposo: await IdleCostSelfTest.run()
+        case .fluidez: await FluiditySelfTest.run(source: source)
         case .sidebar:
             await SidebarSelfTest.run(source: source, isActive: isActive)
             await SidebarSelfTest.accessibility(source: source)
@@ -654,6 +655,9 @@ enum SelfTest {
     static func pageScrollViews(minimumWidth: CGFloat) -> [NSScrollView] {
         window.contentView!.descendants(of: NSScrollView.self).filter { $0.frame.height > window.frame.height - 130 && $0.frame.width > minimumWidth }
     }
+
+    /// Lo que se mueve al desplazar la página.
+    static var pageClipView: NSClipView? { pageScrollView?.contentView }
 
     static var pageOffset: CGFloat {
         guard let scroll = pageScrollView else { return -1 }

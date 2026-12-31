@@ -71,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // AppKit se traga las excepciones de Objective-C y la app sigue como si nada. Seis cierres de esta app salieron
         // de algo que había fallado antes, y no se sabe qué: si era una excepción, así se cierra donde falla y lo dice.
         UserDefaults.standard.register(defaults: ["NSApplicationCrashOnExceptions": true])
-        GeneratedArtworkProtocol.configurePipeline()
+        if FluidityData.isOn { FluidityArtworkProtocol.configurePipeline() } else { GeneratedArtworkProtocol.configurePipeline() }
         UIAutomation.acceptsGesturesWhileInactive = Self.isSelfTest
         PreviewPlayer.shared.prepare(environment: ProcessInfo.processInfo.environment)
         if Self.isSelfTest {

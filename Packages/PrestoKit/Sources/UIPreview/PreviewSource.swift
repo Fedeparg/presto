@@ -276,6 +276,7 @@ final class PreviewSource: PageSource {
 
     private func content(for route: Route) -> PageContent {
         if Showcase.isOn { return Showcase.content(for: route) }
+        if FluidityData.isOn, let content = FluidityData.content(for: route) { return content }
         if isLibraryEmpty, route == .librarySongs { return .tracks(title: PreviewText.songs, []) }
         if isLibraryEmpty, route == .home { return .shelves(title: PreviewText.home, []) }
         return switch route {
