@@ -7,6 +7,9 @@
 # Salen de UIPreview, la interfaz con datos de mentira, con el catálogo inventado y las carátulas
 # dibujadas de `Showcase`: ni red, ni cuenta, ni una sola imagen de terceros.
 #
+# El cristal sale con el control de Ajustes del Sistema en medio, sea cual sea el de este Mac: así no
+# dependen de quién las haga.
+#
 # Las guarda en docs/assets/capturas/<idioma>/<pantalla>-<light|dark>.png. Los originales, a doble
 # densidad, quedan en build/screenshots/.
 set -euo pipefail
@@ -16,7 +19,7 @@ LANGUAGES=(en es)
 case "${1:-all}" in
   en|es) LANGUAGES=($1) ;;
   all) ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
 FILTER=${2:-}
 
@@ -74,7 +77,7 @@ for language in $LANGUAGES; do
       for attempt in 1 2; do
         env $parts[2,-1] PRESTO_PREVIEW_ARTWORK=generated PRESTO_LYRICS=word PRESTO_APPEARANCE=$appearance \
           PRESTO_SNAPSHOT="$PWD/$raw/$file" PRESTO_SNAPSHOT_SIZE=$SIZE \
-          "$APP" -AppleLanguages "($language)" -AppleLocale "$language" > /dev/null 2>> "$raw/errors.log" && break
+          "$APP" -AppleLanguages "($language)" -AppleLocale "$language" -NSGlassTintAmount 0.5 > /dev/null 2>> "$raw/errors.log" && break
       done
       if [[ ! -s "$raw/$file" ]]; then
         echo "  $language/$file: no ha salido (ver $raw/errors.log)" >&2

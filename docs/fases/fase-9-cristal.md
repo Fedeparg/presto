@@ -30,4 +30,12 @@ El velo del minirreproductor es un material fijo y no cambia con el control. No 
 
 Interfaz de prueba en macOS 27.3, con el control en 0, 0,5 y 1: la cápsula, la página de un artista y la letra cambian; el minirreproductor, no.
 
-**Sin comprobar:** mover el control con la app abierta, los avisos y los controles del vídeo en cada punto, y macOS 26, que no tiene este deslizante.
+Los avisos y los controles del vídeo, sobre colores lisos puestos a propósito como caso extremo, en claro y en oscuro:
+
+- **Avisos:** se leen en todos los casos menos uno justo, 4,0:1 con el control en 0, en claro y sobre una foto casi negra. En ese sitio son 6,0 con 0,5 y 10,2 con 1.
+- **Tiempos del vídeo:** iban en color secundario y se quedaban entre 2,0 y 3,1, también sobre negro. Ahora van en el principal; no se ha vuelto a medir el contraste.
+- **Botones del vídeo:** sobre una escena blanca o amarilla, unos 2,0 con el control en 0 o en 0,5, y unos 5 con 1. Es el cristal del sistema y se deja así.
+
+Las capturas del README se hacen con el control en 0,5, sea cual sea el del Mac.
+
+**Sin comprobar:** mover el control con la app abierta, «Reducir transparencia» encendido y macOS 26, que no tiene este deslizante.
