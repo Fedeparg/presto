@@ -43,16 +43,23 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private let recipe: Recipe
     private let access: APIAccess
     private let cache: ResponseCache
+    /// En las páginas que Apple hace con lo que hay en la biblioteca, dónde ver qué se ha quitado de ella.
+    private let library: LibraryStore?
     private let clock = ContinuousClock()
 
+    /// Lo que ha contestado Apple. Lo que se enseña es `shown`.
     private var state: PageState?
+    /// De eso, lo que se ha visto en la biblioteca, y lo que estaba y ya no está.
+    private var saved: Set<MediaCard.ID> = []
+    private var removed: Set<MediaCard.ID> = []
     private var didReadCache = false
     private var freshUntil: ContinuousClock.Instant?
     private var task: Task<Void, Never>?
     private let subscribers = Broadcast<PageState>()
 
-    init(name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache) {
+    init(name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache, library: LibraryStore? = nil) {
         self.name = name
+        self.library = library
         self.recipe = recipe
         self.access = access
         self.cache = cache
@@ -63,13 +70,13 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
 
     func cachedState() -> PageState? {
         readCacheIfNeeded()
-        return state
+        return shown
     }
 
     func subscribe() -> AsyncStream<PageState> {
         readCacheIfNeeded()
         let needsRefresh = isStale
-        var first = state
+        var first = shown
         first?.isRefreshing = needsRefresh || task != nil
         // Al reintentar tras un fallo, el aviso de error desaparece mientras se vuelve a pedir.
         if needsRefresh { first?.errorMessage = nil }
@@ -100,12 +107,52 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         task?.cancel()
         task = nil
         state = nil
+        (saved, removed) = ([], [])
         freshUntil = nil
         if !subscribers.isIdle { refresh() }
     }
 
-    /// Lo que sale de la API no depende de la biblioteca local.
-    func libraryChanged(_ changes: Set<LibraryChange>) {}
+    // MARK: Biblioteca
+
+    /// Con casi todo lo que sale de la API no tiene nada que ver.
+    func libraryChanged(_ changes: Set<LibraryChange>) {
+        guard notice(changes) else { return }
+        if !subscribers.isIdle { refresh() }
+    }
+
+    /// Apple aún no lo sabe: preguntarle ahora traería lo de antes. Se le pregunta al volver a la página.
+    func libraryEdited(_ changes: Set<LibraryChange>) { _ = notice(changes) }
+
+    /// Lo que se ha quitado deja de verse, y lo que hay ya no vale para la próxima visita.
+    private func notice(_ changes: Set<LibraryChange>) -> Bool {
+        guard library != nil, state?.content != nil, !changes.isDisjoint(with: [.albums, .songs, .artists, .playlists]) else { return false }
+        freshUntil = nil
+        let before = removed
+        findRemoved()
+        if removed != before, let shown { subscribers.send(shown) }
+        return true
+    }
+
+    /// Algo de la página que no esté en la biblioteca puede ser reciente y no haberse leído todavía. Solo
+    /// cuenta lo que se ha visto en ella: eso no se vuelve a enseñar aunque Apple tarde en enterarse.
+    private func findRemoved() {
+        guard let library, case .grid(_, let cards) = state?.content, (try? library.isComplete(Set(LibraryKind.allCases))) == true else { return }
+        for card in cards {
+            guard let isSaved = try? library.contains(card) else { continue }
+            if isSaved {
+                saved.insert(card.id)
+                removed.remove(card.id)
+            } else if saved.contains(card.id) {
+                removed.insert(card.id)
+            }
+        }
+    }
+
+    private var shown: PageState? {
+        guard !removed.isEmpty, var state, case .grid(let title, let cards) = state.content else { return state }
+        state.content = .grid(title: title, cards.filter { !removed.contains($0.id) })
+        return state
+    }
 
     // MARK: Caché
 
@@ -124,8 +171,10 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         }
         interval.end(hit.isComplete ? "hit" : "partial")
         state = PageState(content: hit.output, isPartial: !hit.isComplete)
+        findRemoved()
         let remaining = recipe.freshness - .seconds(hit.age)
-        if hit.isComplete, remaining > .zero { freshUntil = clock.now + remaining }
+        // Lo guardado puede ser de antes de quitar algo de la biblioteca: se enseña, pero se vuelve a pedir.
+        if library == nil, hit.isComplete, remaining > .zero { freshUntil = clock.now + remaining }
     }
 
     // MARK: Red
@@ -162,6 +211,20 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
 
     private func publish(_ new: PageState) {
         state = new
-        subscribers.send(new)
+        findRemoved()
+        if let shown { subscribers.send(shown) }
+    }
+}
+
+private extension LibraryStore {
+    /// Si está lo de la tarjeta. `nil` si no es algo de la biblioteca.
+    func contains(_ card: MediaCard) throws -> Bool? {
+        switch (card.route, card.playable) {
+        case (.album(let id, library: true), _): try membership(ofAlbum: .init(id: id)) != nil
+        case (.playlist(let id, library: true), _): try playlist(id: id) != nil
+        case (.artist(let id, library: true), _): try !albums(ofArtist: id).isEmpty
+        case (nil, .track(let row)) where row.id.hasPrefix(MusicID.song): try membership(ofSong: .init(id: row.id)) != nil
+        default: nil
+        }
     }
 }

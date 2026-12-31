@@ -408,6 +408,48 @@ struct LibraryEditingPageTests {
         page.deactivate()
     }
 
+    /// Fijados y Hechos para ti los hace Apple con lo que hay en la biblioteca, y tarda en enterarse de lo que
+    /// se quita: aquí lo sigue dando siempre.
+    @Test(arguments: [Route.pins, .madeForYou])
+    func loQueSeQuitaDesapareceTambiénDeLasPáginasQueHaceApple(route: Route) async throws {
+        let refuses = Shared(false)
+        let app = try await App { url in
+            switch url.path {
+            // Lo último está fijado hace un momento desde otro sitio: aún no se ha leído de la biblioteca.
+            case "/v1/me/library/pins", "/v1/me/library/playlists":
+                .json(Sample.page([Sample.playlist("p.1", name: "Corta"), Sample.playlist("p.2", name: "Larga"), Sample.playlist("p.nueva", name: "Nueva")]))
+            default: .init(status: refuses.withLock { $0 } ? 403 : 204, body: Data())
+            }
+        }
+        _ = try await app.access.ready()
+        try await app.service.checkAccount()
+        let page = PageModel(route: route, source: app.pages)
+        page.activate(paint: nil)
+        #expect(await eventually { await page.state.content?.cardTitles == ["Corta", "Larga", "Nueva"] })
+        let path = route == .pins ? "/v1/me/library/pins" : "/v1/me/library/playlists"
+        #expect(app.stub.count(path: path) == 1)
+
+        // Apple no lo acepta: desaparece y vuelve.
+        refuses.withLock { $0 = true }
+        app.pages.editLibrary(.removeFromLibrary, on: ownPlaylist)
+        #expect(app.pages.cachedState(for: route)?.content?.cardTitles == ["Larga", "Nueva"])
+        await app.editor.idle()
+        #expect(app.pages.cachedState(for: route)?.content?.cardTitles == ["Corta", "Larga", "Nueva"])
+
+        refuses.withLock { $0 = false }
+        app.pages.editLibrary(.removeFromLibrary, on: ownPlaylist)
+        #expect(await eventually { await page.state.content?.cardTitles == ["Larga", "Nueva"] }, "sin salir de la página")
+        await app.editor.idle()
+        page.deactivate()
+        #expect(app.stub.count(path: path) == 1, "nada más borrarlo, Apple aún daría lo de antes")
+
+        // Al volver se pregunta otra vez, y lo que diga Apple de eso no cuenta.
+        let states = app.pages.states(for: route)
+        let seen = await collect(states) { !$0.isRefreshing }
+        #expect(app.stub.count(path: path) == 2)
+        #expect(!seen.isEmpty && seen.allSatisfy { $0.content?.cardTitles == ["Larga", "Nueva"] })
+    }
+
     // MARK: Menús
 
     @Test func cadaCosaOfreceLoSuyo() async throws {

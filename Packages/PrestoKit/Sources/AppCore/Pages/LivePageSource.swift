@@ -378,11 +378,12 @@ public final class LivePageSource: PageSource {
 
     private func apiLoader(for route: Route) -> any RouteLoading {
         let recipe = recipes(route)
-        return makeLoader(recipe, name: route.name)
+        // Los vídeos no: desde Presto no se quitan de la biblioteca.
+        return makeLoader(recipe, name: route.name, library: route == .pins || route == .madeForYou ? library.store : nil)
     }
 
-    private func makeLoader<Recipe: PageRecipe<PageContent>>(_ recipe: Recipe, name: String) -> any RouteLoading {
-        RouteLoader(name: name, recipe: recipe, access: access, cache: cache)
+    private func makeLoader<Recipe: PageRecipe<PageContent>>(_ recipe: Recipe, name: String, library: LibraryStore?) -> any RouteLoading {
+        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library)
     }
 
     /// Suelta las páginas menos usadas que nadie está mirando.

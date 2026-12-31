@@ -150,8 +150,7 @@ struct VideoCoordinatorTests {
     private var model: VideoPlayerModel { videos.video }
 
     private func wait(_ what: Comment, until condition: () -> Bool) async {
-        let limit = ContinuousClock.now + .seconds(5)
-        while !condition(), ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<500 where !condition() { await turn() }
         #expect(condition(), what)
     }
 
