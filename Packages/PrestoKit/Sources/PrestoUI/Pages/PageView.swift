@@ -22,11 +22,11 @@ struct PageStateView: View {
 
     var body: some View {
         ZStack {
-            if let content = page.state.content {
+            if let content = page.shown {
                 PageContentView(content: content, page: page)
                     .onAppear { page.contentAppeared() }
                     // Abajo, encima de la cápsula: arriba taparía el título y la carátula.
-                    .overlay(alignment: .bottom) { PageNotice(page: page) }
+                    .overlay(alignment: .bottom) { PageNotice(page: page).floats(over: page) }
                     // Entero desde el primer fotograma: lo que se funde es el esqueleto, por encima.
                     .transition(.identity)
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {
@@ -153,7 +153,7 @@ struct ShelvesPage: View {
             LazyVStack(alignment: .leading, spacing: 26) {
                 PageTitle(title: title).padding(.bottom, -6)
                 ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
-                if shelves.isEmpty { EmptyPageNotice() }
+                if shelves.isEmpty { EmptyListNotice(page: page) }
             }
         }
     }
@@ -172,7 +172,7 @@ struct GridPage: View {
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 18) {
-                    PageTitle(title: title)
+                    PageTitle(title: title).id(ListTop.id)
                     LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
                         ForEach(items) { item in
                             MediaCardView(card: item.value, side: layout.cardSide)
@@ -181,7 +181,7 @@ struct GridPage: View {
                         }
                     }
                     .padding(.horizontal, PageLayout.margin)
-                    if cards.isEmpty { EmptyPageNotice() }
+                    if cards.isEmpty { EmptyListNotice(page: page) }
                 }
             }
             // Con el teclado en una tarjeta, las flechas recorren la rejilla.
@@ -191,6 +191,7 @@ struct GridPage: View {
                 reader.scrollTo(items[target].id)
                 Task { focusedItem = items[target].id }
             }
+            .modifier(ArrangementReveal(page: page, reader: reader) { _ -> String? in nil })
         }
     }
 }
@@ -211,13 +212,13 @@ struct TracksPage: View {
 
     var body: some View {
         let _ = BodyCount.add("TracksPage")
-        let style = TrackRowStyle.songs(tracks, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
+        let style = TrackRowStyle.songs(page.state.content?.tracks ?? tracks, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
         let items = uniqueItems(tracks)
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 0) {
-                    PageTitle(title: title).padding(.bottom, 14)
-                    if tracks.isEmpty { EmptyPageNotice() } else { TrackColumnHeader(style: style) }
+                    PageTitle(title: title).padding(.bottom, 14).id(ListTop.id)
+                    if tracks.isEmpty { EmptyListNotice(page: page) } else { TrackColumnHeader(style: style, page: page) }
                     LazyVStack(spacing: 0) {
                         ForEach(items) { item in
                             TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1)
@@ -227,14 +228,8 @@ struct TracksPage: View {
             }
             .modifier(TrackKeyboard(page: page) { reader.scrollTo(items[$0].id) })
             .modifier(TrackReveal(page: page) { if items.indices.contains($0) { reader.scrollTo(items[$0].id) } })
+            .modifier(ArrangementReveal(page: page, reader: reader) { items.indices.contains($0) ? items[$0].id : nil })
         }
-    }
-}
-
-/// Una página sin nada dentro: la biblioteca de quien aún no ha añadido nada.
-private struct EmptyPageNotice: View {
-    var body: some View {
-        ContentUnavailableView(L10n.emptyPage.text, systemImage: "music.note").frame(maxWidth: .infinity, minHeight: 300)
     }
 }
 
@@ -346,15 +341,20 @@ private struct NoticeLabel<Icon: View>: View {
     var retry: (() -> Void)?
     @ViewBuilder let icon: Icon
 
+    @Environment(\.isOnTintedGlass) private var isOnTintedGlass
+
     var body: some View {
         HStack(spacing: 10) {
-            Label { Text(verbatim: text) } icon: { icon }.foregroundStyle(.secondary).accessibilityElement(children: .combine)
-            if let retry { Button(L10n.retry.text, action: retry).buttonStyle(.plain).foregroundStyle(Color.accentColor) }
+            Label { Text(verbatim: text) } icon: { icon }.accessibilityElement(children: .combine)
+            if let retry { Button(L10n.retry.text, action: retry).buttonStyle(.plain).foregroundStyle(isOnTintedGlass ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.accentColor)) }
         }
-            .prestoFont(.subheadline)
-            .padding(.horizontal, 14)
+            .prestoFont(.callout)
+            .padding(.horizontal, 16)
             .padding(.vertical, 9)
-            .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+            // El cristal de todo lo que flota sobre la página, y el texto principal: el secundario no se leía
+            // encima de las filas.
+            .floatingGlass(.capsule)
+            .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
             .padding(.horizontal, 12)
             .accessibilityElement(children: .contain)
             .onAppear { Announcer.post(text) }

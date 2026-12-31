@@ -28,6 +28,20 @@ final class RootModel {
     private(set) var isLyricsFullScreen = false
     /// Fila que la página tiene que dejar a la vista. La borra quien la atiende.
     var revealRequest: RevealRequest?
+    /// La página de la que son la barra de herramientas y su campo de buscar: la que se ve, desde un momento
+    /// después de verse. Poner y quitar cosas de esa barra cuesta 20 ms por cada una, tanto como la página entera:
+    /// hecho a la vez, cambiar de sección tardaba el doble en verse.
+    private(set) var toolbarPage: PageModel?
+
+    func updateToolbar() {
+        let page = page(for: navigation.current)
+        guard page !== toolbarPage else { return }
+        toolbarPage?.isFilterFocused = false
+        toolbarPage = page
+    }
+
+    /// Sube cada vez que se pide escribir en el campo de buscar de la página (⌥⌘F).
+    var findRequest = 0
     /// Lo que acompaña a la carátula a pantalla completa. Al abrirla, siempre la letra.
     var fullScreenPanel = FullScreenPanel.lyrics
     /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no
@@ -46,6 +60,7 @@ final class RootModel {
     var removedPieces: Set<UIAutomation.WindowPiece> = []
 
     @ObservationIgnored let source: any PageSource
+    @ObservationIgnored private let defaults: UserDefaults
     /// Preguntas y avisos de la edición de la biblioteca.
     @ObservationIgnored let editing = LibraryEditingModel()
     @ObservationIgnored let drags = DragBoard()
@@ -56,6 +71,7 @@ final class RootModel {
     /// Lo elegido en Artistas.
     @ObservationIgnored let artists: LibraryArtistsModel
     @ObservationIgnored let prefetcher: HoverPrefetcher
+    @ObservationIgnored private let lists = ListShelf()
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
@@ -83,6 +99,7 @@ final class RootModel {
         self.sidebar = sidebar
         newSidebar = sidebar
         generation = source.pageGeneration
+        self.defaults = defaults
         self.player = player
         self.isDebugPanelVisible = isDebugPanelVisible
         navigation = NavigationModel(section: initialRoute)
@@ -100,7 +117,7 @@ final class RootModel {
     /// Página de una entrada del historial. Se crea la primera vez que se pide.
     func page(for entry: NavigationModel.Entry) -> PageModel {
         if let page = pages[entry.id] { return page }
-        let page = PageModel(route: entry.route, source: source)
+        let page = PageModel(route: entry.route, source: source, defaults: defaults, lists: lists)
         pages[entry.id] = page
         return page
     }
@@ -154,7 +171,28 @@ final class RootModel {
 
     func play(_ track: TrackRow, in route: Route) {
         guard track.isPlayable else { return }
-        source.play(track, in: route)
+        if let (tracks, arrangement) = arrangedTracks(of: route), !track.isVideo {
+            source.play(tracks, from: track, shuffled: false, in: route, as: arrangement)
+        } else {
+            source.play(track, in: route)
+        }
+    }
+
+    /// Los botones de la cabecera de un álbum o de una playlist.
+    func playAll(in route: Route, shuffled: Bool) {
+        if let (tracks, arrangement) = arrangedTracks(of: route) {
+            source.play(tracks, from: nil, shuffled: shuffled, in: route, as: arrangement)
+        } else {
+            source.playAll(in: route, shuffled: shuffled)
+        }
+    }
+
+    /// La lista que se ve, si el usuario la ha ordenado o está buscando en ella: entonces suena esa. `nil` si es
+    /// la de la página, que la fuente ya conoce, también lo que aún no ha llegado de ella.
+    private func arrangedTracks(of route: Route) -> (tracks: [TrackRow], arrangement: ListArrangement)? {
+        let page = page(for: navigation.current)
+        guard page.route == route, let arrangement = page.arrangement, let tracks = page.shown?.tracks, !tracks.isEmpty else { return nil }
+        return (tracks, arrangement)
     }
 
     /// Botón de una fila: si es la que suena, pausa o reanuda; si no, la reproduce.
@@ -332,6 +370,7 @@ final class RootModel {
         selectedPin = nil
         selectedFolder = nil
         pages = [:]
+        lists.clear()
         search.reset()
         artists.reset()
         editing.reset()

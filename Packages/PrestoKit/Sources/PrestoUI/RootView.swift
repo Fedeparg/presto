@@ -46,6 +46,7 @@ public struct RootView: View {
                 .toolbar { HistoryToolbar(root: root) }
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                .toolbarFloatsOverPage(of: root)
         }
         .modifier(Covered(isCovered: root.isLyricsFullScreen))
         // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen
@@ -107,6 +108,9 @@ private struct ContentArea: View {
                     .modifier(DropTarget(spot: .page, root: root))
             }
         }
+        .background { PageFindField(root: root) }
+        // Cuando la página ya se ha entregado a la pantalla.
+        .onChange(of: entry.id, initial: true) { AfterCommit.run { [root] in root.updateToolbar() } }
     }
 }
 
@@ -134,6 +138,7 @@ private struct PlayerOverlay: View {
 
     var body: some View {
         PlayerBarOverlay(player: player, root: root)
+            .floatsOverPage(of: root)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.leading, root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth)
             .animation(Motion.shift(reduceMotion: reduceMotion), value: root.sidebarVisibility)
@@ -153,10 +158,12 @@ private struct HistoryToolbar: ToolbarContent {
         }
         ToolbarSpacer(.flexible)
         // Siempre hay un elemento, aunque no se vea, para mantener la altura de la barra: sin ninguno encoge
-        // y todo el contenido saltaría 20 puntos al aparecer el botón de volver.
+        // y todo el contenido saltaría 20 puntos al aparecer el botón de volver. El primero, para que su hueco no
+        // separe del borde lo de la página.
         // Es una herramienta de desarrollo: solo sale si se ha abierto la app con el panel (`PRESTO_DEBUG_PANEL=1`).
         ToolbarItem(placement: .primaryAction) { DebugPanelButton(isShown: root.isDebugPanelVisible && !root.isLyricsFullScreen) }
             .sharedBackgroundVisibility(.hidden)
+        PageToolbar(root: root)
     }
 }
 
@@ -175,6 +182,7 @@ public struct PrestoCommands: Commands {
     public var body: some Commands {
         CommandMenu(L10n.navigationMenu.text) {
             HistoryMenu(root: root)
+            FindInPageButton(root: root)
             Divider()
             SectionMenu(root: root)
         }
@@ -208,6 +216,8 @@ public struct PrestoCommands: Commands {
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(root?.canToggleLyricsFullScreen != true)
             LyricsExtrasCommands(player: player)
+            Divider()
+            PageMenu(root: root)
             Divider()
             TextSizeMenu()
             Divider()

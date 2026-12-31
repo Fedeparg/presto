@@ -12,6 +12,9 @@ import SwiftUI
 /// - `PRESTO_SNAPSHOT_SIZE`: tamaño de la ventana en puntos, p. ej. `1326x826`.
 /// - `PRESTO_FLAT_GLASS`: `1` para pintar el cristal liso, si la pantalla está bloqueada.
 /// - `PRESTO_DEBUG_PANEL`: `1` para abrir el panel de rendimiento.
+/// - `PRESTO_PAGE_SORT` (`artist`, `-artist`…), `PRESTO_PAGE_FIND` (lo que se busca en ella) y
+///   `PRESTO_PAGE_SELECT` (la fila que se elige, desde 0): la lista de la página.
+/// - `PRESTO_ACTIVE`: `1` para pintarla como la ventana activa.
 /// - `PRESTO_PLAYER_PANEL`: `queue` para abrir el panel de la cola; `lyrics`, el de la
 ///   letra; `lyrics-full`, la letra a pantalla completa; `volume`, el deslizador de volumen.
 public struct SnapshotRequest: Sendable {
@@ -25,6 +28,10 @@ public struct SnapshotRequest: Sendable {
     public var windowSize: CGSize
     public var showsDebugPanel: Bool
     public var playerPanel: PlayerPanel?
+    public var pageSort: String?
+    public var pageFind: String?
+    public var pageSelection: Int?
+    public var isActive = false
 
     public init(file: URL, route: Route? = nil, isDark: Bool? = nil, phase: Phase = .content, windowSize: CGSize = CGSize(width: 1326, height: 826), showsDebugPanel: Bool = false, playerPanel: PlayerPanel? = nil) {
         self.file = file
@@ -52,6 +59,10 @@ public struct SnapshotRequest: Sendable {
         phase = environment["PRESTO_SNAPSHOT_PHASE"].flatMap(Phase.init(rawValue:)) ?? .content
         showsDebugPanel = environment["PRESTO_DEBUG_PANEL"] == "1"
         playerPanel = environment["PRESTO_PLAYER_PANEL"].flatMap(PlayerPanel.init(rawValue:))
+        pageSort = environment["PRESTO_PAGE_SORT"]
+        pageFind = environment["PRESTO_PAGE_FIND"]
+        pageSelection = environment["PRESTO_PAGE_SELECT"].flatMap(Int.init)
+        isActive = environment["PRESTO_ACTIVE"] == "1"
         if let parts = environment["PRESTO_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), parts.count == 2, parts.allSatisfy({ $0 > 0 }) {
             windowSize = CGSize(width: parts[0], height: parts[1])
         }
@@ -87,8 +98,13 @@ public enum WindowSnapshot {
             case .lyricsFullScreen: UIAutomation.toggleLyricsFullScreen()
             case nil: break
             }
-            // Las carátulas del panel también tienen que llegar.
-            if request.playerPanel != nil {
+            if request.isActive { UIAutomation.isAppActive = true }
+            if let sort = request.pageSort { UIAutomation.sortPage(sort) }
+            if let text = request.pageFind { UIAutomation.findInPage(text) }
+            while UIAutomation.isListingPage { try await Task.sleep(for: .milliseconds(10)) }
+            if let row = request.pageSelection { UIAutomation.selectRow(row) }
+            // Las carátulas del panel, o de las filas que salen, también tienen que llegar.
+            if request.playerPanel != nil || request.pageSort != nil || request.pageFind != nil || request.pageSelection != nil {
                 PaintMonitor.shared.painted(.content)
                 _ = await PaintMonitor.shared.waitUntilSettled(.content, quiet: .milliseconds(600), timeout: .seconds(10))
             }

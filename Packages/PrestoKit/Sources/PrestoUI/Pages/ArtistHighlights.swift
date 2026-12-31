@@ -211,7 +211,6 @@ private struct TopSongCell: View {
     let isLast: Bool
 
     @Environment(RootModel.self) private var root
-    @Environment(\.colorSchemeContrast) private var contrast
     @State private var isHovering = false
 
     var body: some View {
@@ -225,7 +224,7 @@ private struct TopSongCell: View {
                     Text(verbatim: track.title)
                     if track.isExplicit { ExplicitBadge() }
                 }
-                Text(verbatim: detail).prestoFont(.subheadline).foregroundStyle(secondary(isSelected))
+                Text(verbatim: detail).prestoFont(.subheadline).foregroundStyle(RowInk.detail)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .allowsHitTesting(false)
@@ -234,7 +233,7 @@ private struct TopSongCell: View {
         }
         .prestoFont(.body)
         .lineLimit(1)
-        .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+        .foregroundStyle(RowInk.main)
         .opacity(track.isPlayable ? 1 : 0.4)
         .padding(.leading, ArtistHighlightsLayout.gap)
         .padding(.trailing, 6)
@@ -258,11 +257,11 @@ private struct TopSongCell: View {
         .contentShape(Rectangle())
         .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
         .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.click(index, $0) } doubleTap: { root.play(track, in: page.route) }
-        .modifier(TrackAccessibility(track: track, route: page.route) { page.click(index, .toggle) })
+        .modifier(TrackAccessibility(track: track, route: page.route, detail: detail) { page.click(index, .toggle) })
         .overlay(alignment: .trailing) {
             // Siempre a la vista, como en la web de Apple. Para VoiceOver, solo en la elegida.
             TrackMoreButton(track: track, index: index, page: page)
-                .foregroundStyle(secondary(isSelected))
+                .foregroundStyle(RowInk.detail)
                 .accessibilityHidden(!isSelected && !isHovering)
                 .padding(.trailing, 6)
         }
@@ -272,9 +271,5 @@ private struct TopSongCell: View {
             if inside { root.source.prepare(track, in: page.route) } else { root.source.cancelPreparation(of: track) }
         }
         .environment(\.isRowSelected, isSelected)
-    }
-
-    private func secondary(_ isSelected: Bool) -> AnyShapeStyle {
-        isSelected ? AnyShapeStyle(.white.opacity(contrast == .increased ? 1 : 0.85)) : AnyShapeStyle(.secondary)
     }
 }

@@ -85,6 +85,7 @@ enum PreviewData {
 
     /// Uno de cada diez lo firman dos artistas.
     static func albumPage(_ id: String) -> PageContent {
+        if id == "doble" { return doubleAlbumPage }
         let index = Int(id) ?? 0
         var more = [shelf(40 + index % 7, title: "Más de \(artist(index))"), shelf(50 + index % 7, title: "También te puede gustar", seeAll: false)]
         if id == PreviewMotion.shelfAlbum {
@@ -117,7 +118,27 @@ enum PreviewData {
         ))
     }
 
+    /// Dos discos, con una descripción larga y alguna canción explícita.
+    private static var doubleAlbumPage: PageContent {
+        let tracks = [(1, 0..<9), (2, 0..<7)].flatMap { disc, songs in
+            songs.map { song in
+                var row = track(3_000 + disc * 20 + song, number: song + 1, artist: artist(28), artists: [28], album: "doble", hasArtwork: false)
+                row.place = AlbumPlace(disc: disc, track: song + 1)
+                return row
+            }
+        }
+        return .detail(
+            DetailHeader(
+                title: "Marea baja (Edición de aniversario)", subtitle: artist(28), artists: [ArtistLink(name: artist(28), route: .artist(id: "28", library: false))], caption: "Pop · 2019", artwork: artwork(28),
+                description: Array(repeating: "Un álbum inventado que cuenta, canción a canción, una temporada en un pueblo sin mar que se empeña en tenerlo.", count: 9).joined(separator: " "),
+                footnote: "16 canciones, 58 minutos"
+            ),
+            tracks: tracks, more: []
+        )
+    }
+
     static func playlistPage(_ id: String) -> PageContent {
+        if id == "vacia" { return .detail(DetailHeader(title: "Para el viaje", subtitle: "Laura Ejemplo"), tracks: [], more: []) }
         let index = Int(id) ?? 0
         return .detail(
             DetailHeader(title: "Lista \(id)", subtitle: "Apple Music", caption: "Actualizada el martes", artwork: artwork(index * 3 + 1), description: "Una selección inventada con canciones que no existen, en un orden pensado para comprobar que la descripción ocupa varias líneas y se corta cuando ya no cabe en la cabecera de la página.", footnote: "100 canciones, 6 horas 12 minutos", motion: MotionSource(kind: .playlist, id: id)),

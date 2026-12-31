@@ -290,13 +290,17 @@ enum PagesSelfTest {
         SelfTest.check("y con ella puesta, pausa", model.nowPlaying?.id == "ra.a-3" && model.nowPlaying?.isPlaying == false)
         // Ni las canciones de un álbum ni las sueltas llevan el identificador de lo que se pulsó.
         for (id, what) in [("con-album", "un álbum"), ("sin-emisora", "sus canciones")] {
-            UIAutomation.open(.artist(id: id, library: false))
-            await SelfTest.pause(1000)
+            let route = Route.artist(id: id, library: false)
+            UIAutomation.open(route)
+            // Con el Mac cargado, un segundo no siempre bastaba para que llegara, y el clic caía en el esqueleto.
+            for _ in 0..<50 where PreviewSource.shared.cachedState(for: route) == nil { await SelfTest.pause(100) }
+            await SelfTest.pause(600)
             let place = artistPlay
             SelfTest.click(x: place.x, y: place.y)
             await SelfTest.pause(700)
             let song = model.nowPlaying?.id
-            SelfTest.check("el botón grande con \(what) lo reproduce, con el resto en la cola", model.nowPlaying?.isPlaying == true && model.nowPlaying?.isLive == false && model.queue.upcoming.count >= 9)
+            let state = "\(song ?? "nada"), \(model.nowPlaying?.isPlaying == true ? "sonando" : "en pausa"), \(model.queue.upcoming.count) detrás, en \(UIAutomation.currentRoute?.name ?? "-")"
+            SelfTest.check("el botón grande con \(what) lo reproduce, con el resto en la cola (\(state))", model.nowPlaying?.isPlaying == true && model.nowPlaying?.isLive == false && model.queue.upcoming.count >= 9)
             SelfTest.click(x: place.x, y: place.y)
             await SelfTest.pause(50)
             SelfTest.check("y al pulsarlo otra vez pausa, sin empezar de nuevo", song != nil && model.nowPlaying?.id == song && model.nowPlaying?.isPlaying == false)
@@ -371,12 +375,12 @@ enum PagesSelfTest {
         }
     }
 
-    /// Los píxeles de la duración de una fila.
+    /// Los píxeles de la duración de una fila, sin su «…», que está a la derecha y con el ratón encima es otra vista.
     private static func strip(of row: AccessibleElement) async -> Data? {
         guard let image = await SelfTest.picture() else { return nil }
         let scale = CGFloat(image.width) / SelfTest.window.frame.width, middle = center(row)
         let right = row.frame.maxX - SelfTest.window.frame.minX
-        guard let part = image.cropping(to: CGRect(x: (right - 72) * scale, y: (middle.y - 10) * scale, width: 60 * scale, height: 20 * scale)) else { return nil }
+        guard let part = image.cropping(to: CGRect(x: (right - 108) * scale, y: (middle.y - 10) * scale, width: 52 * scale, height: 20 * scale)) else { return nil }
         return NSBitmapImageRep(cgImage: part).representation(using: .png, properties: [:])
     }
 

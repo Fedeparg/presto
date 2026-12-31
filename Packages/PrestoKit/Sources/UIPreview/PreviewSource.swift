@@ -101,6 +101,10 @@ final class PreviewSource: PageSource {
         return await PreviewMotion.video(for: source)
     }
 
+    /// La cuenta de mentira cambia sin soltar las páginas.
+    func pageResets() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+    var pageGeneration: Int { 0 }
+
     // MARK: Barra lateral
 
     private let playlistUpdates = AsyncStream<[SidebarPlaylist]>.makeStream()
@@ -191,8 +195,22 @@ final class PreviewSource: PageSource {
         }
     }
 
+    func play(_ card: MediaCard, orElse others: [MediaCard]) { play(card) }
+    /// Aquí todo empieza a sonar en el acto: no hay nada que adelantar.
+    func prepare(_ track: TrackRow, in route: Route) {}
+    func cancelPreparation(of track: TrackRow) {}
+
     func playNext(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: true) }
     func playLast(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: false) }
+
+    /// La lista tal como se ve: la cola es ella.
+    func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route, as arrangement: ListArrangement) {
+        let playable = tracks.filter(\.isPlayable), start = track.flatMap { track in playable.firstIndex { $0.id == track.id && $0.occurrence == track.occurrence } } ?? 0
+        guard !playable.isEmpty else { return }
+        let queue = shuffled ? playable.shuffled() : playable
+        played.append(queue[start].id)
+        player.start(queue, at: start, from: self.playable(in: route).header, isShuffled: shuffled)
+    }
 
     /// Varias elegidas en una lista: la cola son ellas.
     func play(_ tracks: [TrackRow], in route: Route) {

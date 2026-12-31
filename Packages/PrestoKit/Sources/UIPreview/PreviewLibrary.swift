@@ -162,12 +162,17 @@ extension PreviewSource {
 
     func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) { library.load(card) }
 
+    func loadFavorite(ofArtist id: String) {}
+
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? {
         guard var menu = library.menu(for: target) else { return nil }
         menu.pin = sidebar.state(of: target)
         if menu.playlists != nil { menu.playlists! += sidebar.editable }
         if case .track(let track, let route) = target, let place = place(of: track, in: route) { menu.moves = LibraryMoves(at: place.index, of: place.count) }
         return menu
+    }
+    func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
+        LibrarySelection(of: tracks) { library.menu(for: .track($0, route: route)) }
     }
 
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {

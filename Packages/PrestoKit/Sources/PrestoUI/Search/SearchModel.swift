@@ -321,7 +321,7 @@ final class SearchModel {
         case .results:
             let count = songRows.count
             guard count > 0, let resultsPage else { return false }
-            resultsPage.moveSelection(to: resultsPage.selection.cursor.map { min(max($0 + step, 0), count - 1) } ?? 0, extending: extending)
+            resultsPage.moveSelection(to: resultsPage.selection.cursor.map { min(max($0 + step, 0), count - 1) } ?? 0, extending: extending, in: songRows)
             return true
         }
     }

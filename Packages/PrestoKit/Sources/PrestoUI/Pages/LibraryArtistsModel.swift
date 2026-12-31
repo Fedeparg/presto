@@ -65,8 +65,10 @@ final class LibraryArtistsModel {
 
     private func openDetail() {
         guard detail?.route != choice else { return }
+        // Sin el orden que se recuerde de Álbumes: el botón de ordenar es aquí el de la lista de artistas, y no se
+        // podría cambiar.
         detail?.deactivate()
-        let page = recent.first { $0.route == choice } ?? PageModel(route: choice, source: source)
+        let page = recent.first { $0.route == choice } ?? PageModel(route: choice, source: source, defaults: nil)
         recent.removeAll { $0 === page }
         recent.append(page)
         if recent.count > Self.retained { recent.removeFirst() }

@@ -6,7 +6,7 @@ extension UIAutomation {
     @discardableResult public static func showInfo(ofTrackAt index: Int) -> Bool {
         guard let root else { return false }
         let page = root.page(for: root.navigation.current)
-        guard let tracks = page.state.content?.tracks, tracks.indices.contains(index) else { return false }
+        guard let tracks = page.shown?.tracks, tracks.indices.contains(index) else { return false }
         page.click(index)
         return showInfo()
     }

@@ -64,7 +64,7 @@ struct MountedMenuTests {
     // MARK: Qué hay en la barra
 
     /// La barra entera solo se monta con la app en marcha. Su tipo ya dice qué menús la forman.
-    @Test(arguments: ["HistoryMenu", "SectionMenu", "VideoMenu", "PlayerMenu", "VolumeExtremesMenu", "PlaybackMenu", "SongMenu", "NowPlayingSongMenu", "NewPlaylistMenu", "MiniPlayerCommands", "TextSizeMenu"])
+    @Test(arguments: ["HistoryMenu", "SectionMenu", "VideoMenu", "PlayerMenu", "VolumeExtremesMenu", "PlaybackMenu", "SongMenu", "NowPlayingSongMenu", "NewPlaylistMenu", "MiniPlayerCommands", "TextSizeMenu", "PageMenu", "FindInPageButton"])
     func laBarraLlevaCadaMenú(_ menu: String) {
         #expect(String(reflecting: PrestoCommands.Body.self).contains("PrestoUI.\(menu)"))
     }

@@ -173,8 +173,10 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     public var occurrence = 0
     /// Si tiene letra. `nil` si no se sabe.
     public var hasLyrics: Bool?
+    /// Su sitio en su álbum, si se sabe: para ordenar por artista o por álbum y para separar los discos.
+    public var place: AlbumPlace?
 
-    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil) {
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil, place: AlbumPlace? = nil) {
         self.id = id
         self.number = number
         self.title = title
@@ -188,7 +190,27 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.artists = artists
         self.isVideo = isVideo
         self.hasLyrics = hasLyrics
+        self.place = place
     }
+}
+
+/// El disco y el número de una canción en su álbum.
+public struct AlbumPlace: Hashable, Comparable, Sendable {
+    public var disc: Int
+    public var track: Int
+
+    public init(disc: Int, track: Int) {
+        self.disc = disc
+        self.track = track
+    }
+
+    /// `nil` si no se sabe el número. Sin disco, es el primero.
+    public init?(disc: Int?, track: Int?) {
+        guard let track else { return nil }
+        self.init(disc: disc ?? 1, track: track)
+    }
+
+    public static func < (a: AlbumPlace, b: AlbumPlace) -> Bool { (a.disc, a.track) < (b.disc, b.track) }
 }
 
 extension [TrackRow] {
@@ -490,187 +512,6 @@ public struct SidebarContents: Hashable, Sendable {
         self.pins = pins
         self.account = account
     }
-}
-
-/// De dónde saca la interfaz sus datos. AppCore lo implementa con la API y la caché;
-/// UIPreview, con datos de mentira.
-@MainActor
-public protocol PageSource: AnyObject {
-    /// Lo que haya en memoria o en caché para pintar en el primer fotograma. No toca la red y debe volver en microsegundos.
-    func cachedState(for route: Route) -> PageState?
-    /// Estados sucesivos de la página: primero la caché (si hay), luego la respuesta de la red, y más valores según llegan más elementos.
-    func states(for route: Route) -> AsyncStream<PageState>
-    /// Vuelve a pedir la página aunque lo que hay sea reciente (⌘R). Lo nuevo llega por `states(for:)`;
-    /// mientras tanto no se quita nada de lo que se ve.
-    func reload(_ route: Route)
-    /// Aviso de que el usuario probablemente abra esta página (ratón encima). No debe bloquear.
-    func prefetch(_ route: Route)
-    /// Lo que se sepa ya de la barra lateral, para pintarla entera en el primer fotograma. No toca la red.
-    func cachedSidebar() -> SidebarContents
-    /// Playlists de la barra lateral: primero la caché, luego la red.
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]>
-    /// Lo fijado, en su orden: primero la caché, luego la red.
-    func sidebarPins() -> AsyncStream<[SidebarPin]>
-    /// La cuenta, o `nil` si no hay sesión.
-    func sidebarAccount() -> AsyncStream<SidebarAccount?>
-    /// Vídeo de una carátula: una lista HLS o un fichero. `nil` si no tiene o no se ha podido saber.
-    /// Solo se llama con la cabecera a la vista y las carátulas animadas encendidas.
-    func motionVideo(for source: MotionSource) async -> URL?
-    /// Nada de lo que hay en pantalla vale: la cuenta es otra o se ha cerrado la sesión. La página abierta
-    /// se monta de cero, en vez de conservar lo que se ve hasta que llegue lo nuevo.
-    func pageResets() -> AsyncStream<Void>
-    /// Cuántas veces ha pasado eso. Quien no estaba escuchando, porque tenía la ventana cerrada, lo nota al volver.
-    var pageGeneration: Int { get }
-
-    // Reproducción. Todas deben volver enseguida, con `PlayerBarModel` ya cambiado a
-    // «cargando» (o la cola actualizada): lo que tarde el motor va aparte.
-
-    /// Reproduce esta canción y deja como cola el resto de la página.
-    func play(_ track: TrackRow, in route: Route)
-    /// Reproduce todas las canciones de una página de álbum o playlist: en orden, desde la
-    /// primera, o barajadas.
-    func playAll(in route: Route, shuffled: Bool)
-    /// Reproduce lo que representa una tarjeta sin entrar en ella. Solo se llama con tarjetas
-    /// que llevan `playable` (canción o emisora) o cuya `route` es un álbum, una playlist o
-    /// una emisora.
-    func play(_ card: MediaCard)
-    /// Lo mismo y, si no llega a sonar, prueba con estas, por orden. Si no suena ninguna, avisa.
-    func play(_ card: MediaCard, orElse others: [MediaCard])
-    /// Le pide a Apple la emisora de una canción o de un artista y la pone. Si no la hay o no se puede, avisa.
-    ///
-    /// - Parameter target: de quién es, para enseñarlo mientras llega.
-    func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget)
-    /// Pone la canción en la cola justo después de la que suena.
-    func playNext(_ track: TrackRow, in route: Route)
-    /// Pone la canción al final de la cola.
-    func playLast(_ track: TrackRow, in route: Route)
-    /// Lo mismo con todas las canciones de un álbum o una playlist: después de la que suena
-    /// (`next`) o al final de la cola.
-    func enqueue(_ card: MediaCard, next: Bool)
-    /// Reproduce varias canciones elegidas en una página, en este orden: la cola son ellas y nada más.
-    func play(_ tracks: [TrackRow], in route: Route)
-    /// Pone en la cola varias canciones elegidas en una página, en este orden: después de la que
-    /// suena (`next`) o al final.
-    func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool)
-    /// El ratón está sobre una canción: conviene dejarla lista por si se pulsa. No cambia lo que
-    /// suena ni la cola que se ve.
-    func prepare(_ track: TrackRow, in route: Route)
-    /// El ratón ha salido de esa canción.
-    func cancelPreparation(of track: TrackRow)
-
-    /// Adónde se puede ir desde esto, con lo que ya se sabe. Se pregunta al abrir un menú o al pasar
-    /// el ratón: no puede tocar la red.
-    func links(of target: LibraryTarget) -> MusicLinks
-    /// Lo mismo, preguntándole a Apple lo que falte. Si no se puede, avisa y devuelve `nil`.
-    func findLinks(of target: LibraryTarget) async -> MusicLinks?
-    /// Completa lo que ya se sabe de algo, para «Obtener información», con lo que haya guardado de ello.
-    /// Puede leer del disco, pero no le pide nada a Apple.
-    func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo
-    /// Cómo pedirle a Apple los créditos de una canción. `nil` si no puede tenerlos.
-    func credits(of target: LibraryTarget) -> CreditsRequest?
-
-    // Edición de la biblioteca. Ver `LibraryEditing.swift`.
-
-    /// Se puede editar la biblioteca. Con `false` no se enseña ningún menú de edición.
-    var canEditLibrary: Bool { get }
-    /// Qué se puede hacer con esto ahora. Se pregunta al abrir el menú: no puede tocar la red.
-    func libraryMenu(for target: LibraryTarget) -> LibraryMenuState?
-    /// Lo mismo de varias canciones de una página, por muchas que sean: tiene que volver en milisegundos.
-    func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection
-    /// Pide una orden. El cambio tiene que verse al volver; lo que tarde Apple va aparte.
-    func editLibrary(_ command: LibraryCommand, on target: LibraryTarget)
-    /// La misma orden para varias canciones elegidas en una página, en este orden. Tiene que volver
-    /// enseguida aunque sean miles.
-    func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route)
-    /// Pide una orden sobre la barra lateral: carpetas y sitio de los fijados. Se ve al volver, como las demás.
-    func organizeSidebar(_ command: SidebarCommand)
-    /// Lleva unas canciones de una playlist propia delante de la que ocupa ese puesto, contando todas; si es el
-    /// total, al final. `false` si esa página no se puede ordenar: entonces no hace nada.
-    @discardableResult
-    func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool
-    /// Si las canciones de esta página se pueden cambiar de orden.
-    func canReorderTracks(in route: Route) -> Bool
-    /// Leerlo desde el `body` de una vista la suscribe a los cambios de la biblioteca: lo que enseñe de
-    /// `libraryMenu(for:)` se vuelve a preguntar. `nil` si esta fuente no los tiene.
-    var libraryRevision: LibraryRevision? { get }
-    /// Avisos para el usuario, como que una orden no se ha podido hacer.
-    func libraryNotices() -> AsyncStream<LibraryNotice>
-
-    /// Favoritos conocidos. `nil` si esta fuente no sabe de ellos: no se enseña ninguna estrella.
-    var favorites: FavoriteMarks? { get }
-    /// Se ve esta fila: hay que saber si es favorita. Se llama con cada fila que aparece, así que
-    /// tiene que volver en microsegundos; el estado llega después por `favorites`.
-    func loadFavorite(of track: TrackRow, at index: Int, in route: Route)
-    /// Lo mismo para el artista de una página, por su identificador de catálogo.
-    func loadFavorite(ofArtist id: String)
-    /// Lo mismo para lo que representa una tarjeta.
-    /// - Parameter cards: las que van con ella en su fila o en su rejilla: se preguntan juntas.
-    func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard])
-}
-
-// Una fuente sin reproductor solo tiene que implementar lo demás.
-extension PageSource {
-    public func reload(_ route: Route) {}
-    public func cachedSidebar() -> SidebarContents { SidebarContents() }
-    public func sidebarPins() -> AsyncStream<[SidebarPin]> { AsyncStream { $0.finish() } }
-    public func sidebarAccount() -> AsyncStream<SidebarAccount?> { AsyncStream { $0.finish() } }
-    public func motionVideo(for source: MotionSource) async -> URL? { nil }
-    public func pageResets() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
-    public var pageGeneration: Int { 0 }
-    public func prepare(_ track: TrackRow, in route: Route) {}
-    public func cancelPreparation(of track: TrackRow) {}
-    public func playAll(in route: Route, shuffled: Bool) {}
-    public func play(_ card: MediaCard) {}
-    public func play(_ card: MediaCard, orElse others: [MediaCard]) { play(card) }
-    public func playNext(_ track: TrackRow, in route: Route) {}
-    public func playLast(_ track: TrackRow, in route: Route) {}
-    public func enqueue(_ card: MediaCard, next: Bool) {}
-    public func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) {}
-    public func play(_ tracks: [TrackRow], in route: Route) {}
-    public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {}
-    public func links(of target: LibraryTarget) -> MusicLinks {
-        guard case .track(let track, _) = target else { return MusicLinks() }
-        return MusicLinks(album: track.albumRoute, artists: track.artists)
-    }
-    public func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
-    public func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo { info }
-    public func credits(of target: LibraryTarget) -> CreditsRequest? { nil }
-    public var canEditLibrary: Bool { false }
-    public func organizeSidebar(_ command: SidebarCommand) {}
-    public func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool { false }
-    public func canReorderTracks(in route: Route) -> Bool { false }
-    public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
-    /// Preguntando por cada una: vale para una fuente que lo tenga todo en memoria.
-    public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
-        tracks.reduce(into: LibrarySelection()) { selection, track in
-            guard let state = libraryMenu(for: .track(track, route: route)) else { return }
-            switch state.membership {
-            case .canRemove: if !selection.removable.contains(where: { $0.id == track.id }) { selection.removable.append(track) }
-            case .canAdd: selection.canAdd = true
-            case nil: break
-            }
-            switch state.isFavorite {
-            case true?: selection.hasFavorite = true
-            case false?: selection.canFavorite = true
-            case nil: break
-            }
-            switch state.isSuggestedLess {
-            case true?: selection.hasSuggestedLess = true
-            case false?: selection.canSuggestLess = true
-            case nil: break
-            }
-        }
-    }
-    public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}
-    public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {}
-    public var libraryRevision: LibraryRevision? { nil }
-    public func libraryNotices() -> AsyncStream<LibraryNotice> { AsyncStream { $0.finish() } }
-    public var favorites: FavoriteMarks? { nil }
-    public func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {}
-    public func loadFavorite(ofArtist id: String) {}
-    public func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) {}
-    /// Una tarjeta suelta.
-    public func loadFavorite(of card: MediaCard) { loadFavorite(of: card, at: 0, among: [card]) }
 }
 
 extension MediaCard.Shape {

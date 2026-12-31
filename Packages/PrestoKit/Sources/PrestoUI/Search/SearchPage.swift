@@ -398,19 +398,20 @@ private struct SearchRow: View {
                     if isExplicit { ExplicitBadge() }
                 }
                 if let subtitle {
-                    Text(verbatim: subtitle).prestoFont(.subheadline).foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                    Text(verbatim: subtitle).prestoFont(.subheadline).foregroundStyle(RowInk.detail)
                 }
             }
             Spacer(minLength: 0)
         }
         .prestoFont(.body)
         .prestoLineLimit(1)
-        .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+        .foregroundStyle(RowInk.main)
+        .environment(\.isRowSelected, isSelected)
         .padding(.horizontal, 8)
         .padding(.vertical, textScale == 1 ? 0 : 4)
         .frame(minHeight: isTerm ? termHeight : height)
         .background {
-            if isSelected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor) }
+            if isSelected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(SelectionInk.fill) }
         }
         .contentShape(Rectangle())
         // Un gesto y no un botón: crear la fila cuesta bastante menos, y se crean al teclear.

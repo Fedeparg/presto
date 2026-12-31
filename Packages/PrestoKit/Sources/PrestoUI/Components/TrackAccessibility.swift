@@ -19,6 +19,12 @@ enum TrackSpeech {
         return parts.joined(separator: ", ")
     }
 
+    /// El álbum, menos en su página, y el número, solo en ella: lo mismo que se ve.
+    static func details(_ track: TrackRow, in route: Route, detail: String? = nil) -> (album: String?, number: String?) {
+        let album = [detail, track.album].compactMap(\.self).first { !$0.isEmpty }
+        return route.isAlbum ? (nil, track.number.map(String.init)) : (album, nil)
+    }
+
     /// Leído tal cual, «4:07» parece una hora.
     static func spoken(milliseconds: Int) -> String {
         Duration.seconds(milliseconds / 1000).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(L10n.locale))
@@ -55,6 +61,8 @@ struct TrackSpeechFormat: FormatStyle {
 struct TrackAccessibility: ViewModifier {
     let track: TrackRow
     let route: Route
+    /// Lo que se lee debajo del título cuando no es el artista: «Vértigo · 2025».
+    var detail: String?
     /// La añade a lo elegido o la quita, como un ⌘clic: quien no puede hacer ese gesto (VoiceOver,
     /// Control por voz, Control por botón) elige así varias que no van seguidas. `nil`: no se ofrece.
     var toggleSelection: (() -> Void)?
@@ -70,6 +78,7 @@ struct TrackAccessibility: ViewModifier {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: TrackSpeech.label(track)))
             .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, isSuggestedLess: isSuggestedLess, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
+            .modifier(TrackDetails(track: track, route: route, detail: detail))
             // Control por voz: basta con decir el título.
             .accessibilityInputLabels([Text(verbatim: track.title)])
             .modifier(SelectedTrait())
@@ -106,6 +115,25 @@ struct TrackAccessibility: ViewModifier {
         let target = LibraryTarget.track(track, route: route)
         if let command = root.menuCommands(for: target).joined().first(where: isIt) { root.perform(command, on: target) }
     }
+}
+
+/// Lo que se ve en la fila y no hace falta oír en cada una: VoiceOver lo guarda en «Más contenido».
+private struct TrackDetails: ViewModifier {
+    let track: TrackRow
+    let route: Route
+    let detail: String?
+
+    func body(content: Content) -> some View {
+        let details = TrackSpeech.details(track, in: route, detail: detail)
+        content
+            .accessibilityCustomContent(.album, details.album.map(Text.init(verbatim:)))
+            .accessibilityCustomContent(.trackNumber, details.number.map(Text.init(verbatim:)))
+    }
+}
+
+private extension AccessibilityCustomContentKey {
+    static var album: AccessibilityCustomContentKey { AccessibilityCustomContentKey(Text(verbatim: L10n.columnAlbum.text), id: "album") }
+    static var trackNumber: AccessibilityCustomContentKey { AccessibilityCustomContentKey(Text(verbatim: L10n.trackNumber.text), id: "number") }
 }
 
 private struct SelectedTrait: ViewModifier {

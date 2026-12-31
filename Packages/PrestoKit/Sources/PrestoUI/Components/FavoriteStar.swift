@@ -90,25 +90,26 @@ struct TrackFavoriteStar: View {
 private struct RowStarColor: ViewModifier {
     let isFavorite: Bool
     @Environment(\.isRowSelected) private var isSelected
+    @Environment(\.isSelectionEmphasized) private var isEmphasized
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(isSelected ? AnyShapeStyle(.white) : isFavorite ? AnyShapeStyle(FavoriteStarColor()) : AnyShapeStyle(.secondary))
+        content.foregroundStyle(isSelected && isEmphasized ? AnyShapeStyle(SelectionInk.main) : isFavorite ? AnyShapeStyle(PageMark.favorite) : AnyShapeStyle(PageInk.secondary))
     }
 }
 
 /// El color de una estrella marcada sobre el fondo de la página. En oscuro, amarillo, como en Música. En claro ese
 /// amarillo apenas se distingue del blanco (1,5:1, y un símbolo pide 3:1): va un ocre. Con «Aumentar
-/// contraste», el del texto.
+/// contraste», el del texto. Sobre el color de una carátula, `PageMark.favorite`.
 struct FavoriteStarColor: ShapeStyle {
     static let light = HexColor(red: 0.70, green: 0.43, blue: 0)
 
-    func resolve(in environment: EnvironmentValues) -> some ShapeStyle {
-        if environment.colorScheme == .dark { return AnyShapeStyle(.yellow) }
-        return environment.colorSchemeContrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Self.light.color)
+    func resolve(in environment: EnvironmentValues) -> Color {
+        if environment.colorScheme == .dark { return .yellow }
+        return environment.colorSchemeContrast == .increased ? .primary : Self.light.color
     }
 }
 
 extension EnvironmentValues {
-    /// La fila de canción en la que está la vista está elegida: su fondo es el color de énfasis.
+    /// La fila de canción en la que está la vista está elegida: su fondo es el de `SelectionInk`.
     @Entry var isRowSelected = false
 }

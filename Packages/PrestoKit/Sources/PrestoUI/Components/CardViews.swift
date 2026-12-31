@@ -32,7 +32,7 @@ struct MediaCardView: View {
                     // Si no cabe todo, lo que se acorta es el subtítulo.
                     .layoutPriority(1)
                     if let subtitle = card.subtitle {
-                        Text(verbatim: subtitle).foregroundStyle(.secondary)
+                        Text(verbatim: subtitle).foregroundStyle(PageInk.secondary)
                     }
                 }
                 .prestoFont(.callout)
@@ -193,17 +193,9 @@ struct CardTextScrim: View {
 }
 
 extension HexColor {
-    /// Luminancia relativa de las WCAG.
-    var luminance: Double {
-        func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
-        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
-    }
-
     /// Contraste con este color de un texto encima. `opacity`: lo que se ve de él; lo demás es el fondo.
     func contrast(white: Bool = true, opacity: Double = 1) -> Double {
-        func mixed(_ value: Double) -> Double { value + ((white ? 1 : 0) - value) * opacity }
-        let text = HexColor(red: mixed(red), green: mixed(green), blue: mixed(blue)).luminance
-        return (max(text, luminance) + 0.05) / (min(text, luminance) + 0.05)
+        mixed(with: white ? .white : .black, by: opacity).contrast(with: self)
     }
 
     private func scaled(_ amount: Double) -> HexColor { HexColor(red: red * amount, green: green * amount, blue: blue * amount) }

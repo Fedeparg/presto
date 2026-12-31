@@ -94,6 +94,7 @@ struct PlayerButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isOnTintedGlass) private var isOnTintedGlass
 
     var body: some View {
         let isStill = reduceMotion || UIAutomation.disablesAnimations
@@ -106,11 +107,11 @@ struct PlayerButton: View {
                 .contentTransition(isStill ? .opacity : .symbolEffect(.replace))
                 .symbolEffect(.bounce, value: presses)
                 .font(.system(size: size, weight: .medium))
-                .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .foregroundStyle(isOn && !isOnTintedGlass ? AnyShapeStyle(Color.accentColor) : !isOn && isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                 .frame(width: Self.width, height: 34)
                 .background {
                     // El color no puede ser la única señal de que está encendido.
-                    if isOn, differentiateWithoutColor { RoundedRectangle(cornerRadius: 8).fill(.quaternary) }
+                    if isOn, differentiateWithoutColor || isOnTintedGlass { RoundedRectangle(cornerRadius: 8).fill(.quaternary) }
                 }
                 .contentShape(Rectangle())
                 .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 8))

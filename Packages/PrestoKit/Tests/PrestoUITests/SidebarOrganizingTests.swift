@@ -341,6 +341,24 @@ struct SidebarOrganizingTests {
         #expect(page.canReorderTracks)
     }
 
+    /// Lo que se ve ordenado o a medias no está en sus puestos: ni se arrastra dentro ni se ofrece subir o bajar.
+    @Test func enUnaListaOrdenadaOFiltradaNoSeMueveNada() async throws {
+        source.page = .detail(DetailHeader(title: "Mía"), tracks: tracks, more: [])
+        source.moves = [.up, .down]
+        let root = root(own), page = root.page(for: root.navigation.current), track = LibraryTarget.track(tracks[2], route: own)
+        func offersMoving() -> Bool { root.menuCommands(for: track).joined().contains { if case .moveTrack = $0 { true } else { false } } }
+        #expect(page.canReorderTracks && root.showsOwnOrder(of: own) && offersMoving())
+        page.sort(by: ListSort(.title, reversed: true))
+        #expect(page.shown?.tracks.first?.id == "i.5")
+        #expect(!page.canReorderTracks && !root.showsOwnOrder(of: own) && !offersMoving())
+        page.sort(by: nil)
+        #expect(page.canReorderTracks && offersMoving())
+        page.filter("Canción 2")
+        #expect(!page.canReorderTracks && !root.showsOwnOrder(of: own) && !offersMoving())
+        // En las demás páginas no cambia nada.
+        #expect(root.showsOwnOrder(of: .librarySongs))
+    }
+
     // MARK: Los menús
 
     @Test func elMenúDeUnaCarpeta() async throws {

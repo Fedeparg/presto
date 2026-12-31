@@ -12,9 +12,10 @@ struct LibraryArtistsPage: View {
 
     var body: some View {
         let _ = BodyCount.add("LibraryArtistsPage")
-        if !cards.isEmpty, let listWidth = LibraryArtistsLayout.listWidth(in: layout.width, textScale: textScale) {
+        // Buscando algo que no hay siguen las dos: sin esto, con cada letra se cambiaría de una a otra.
+        if !cards.isEmpty || page.request.isFiltering, let listWidth = LibraryArtistsLayout.listWidth(in: layout.width, textScale: textScale) {
             HStack(spacing: 0) {
-                ArtistList(title: title, cards: cards, artists: root.artists).frame(width: listWidth)
+                ArtistList(title: title, cards: cards, page: page, artists: root.artists).frame(width: listWidth)
                 Divider().ignoresSafeArea()
                 ArtistColumn(artists: root.artists, width: layout.width - listWidth - 1)
             }
@@ -57,7 +58,9 @@ private struct ArtistColumn: View {
 /// `docs/fases/fase-9-portada.md`. Las canciones tampoco van en una `List`.
 private struct ArtistList: View {
     let title: String
+    /// Los que se ven: ordenados, y solo los encontrados si se está buscando.
     let cards: [MediaCard]
+    let page: PageModel
     let artists: LibraryArtistsModel
 
     @Environment(RootModel.self) private var root
@@ -76,7 +79,7 @@ private struct ArtistList: View {
             PageScrollView(offset: Binding { artists.listOffset } set: { artists.listOffset = $0 }) {
                 VStack(alignment: .leading, spacing: 0) {
                     // Donde el título de cualquier página, con el margen de las filas.
-                    PageTitle(title: title).padding(.horizontal, ArtistListRow.margin + ArtistListRow.inset - PageLayout.margin).padding(.bottom, 8)
+                    PageTitle(title: title).padding(.horizontal, ArtistListRow.margin + ArtistListRow.inset - PageLayout.margin).padding(.bottom, 8).id(ListTop.id)
                     // Con el alto dicho: el que se calcula sobre la marcha se queda corto al volver y no llega al final.
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(items) { item in
@@ -85,8 +88,10 @@ private struct ArtistList: View {
                         }
                     }
                     .frame(height: height * CGFloat(items.count), alignment: .top)
+                    if cards.isEmpty { EmptyListNotice(page: page) }
                 }
             }
+            .modifier(ArrangementReveal(page: page, reader: reader) { _ -> String? in nil })
             .focusable()
             .focused($isFocused)
             // Siempre hay uno elegido, y su color ya dice si la lista tiene el teclado.
@@ -97,8 +102,8 @@ private struct ArtistList: View {
                 return go(to: ArtistStep.next(press.key, from: place(in: rows), count: rows.count), in: items, reader)
             }
             .onKeyPress(characters: .alphanumerics) { press in
-                guard press.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .ignored }
-                return go(to: typing.search.type(press.characters, at: .now, in: rows.map(\.name)), in: items, reader)
+                guard TypeSelect.isTyping(press.modifiers) else { return .ignored }
+                return go(to: TypeSelect.row(startingWith: typing.search.type(press.characters), in: rows.map(\.name)), in: items, reader)
             }
             .onKeyPress(.return) {
                 guard artists.choice != LibraryArtistsModel.everyone else { return .ignored }
@@ -108,8 +113,14 @@ private struct ArtistList: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
-        .onChange(of: rows.map(\.route)) { artists.listChanged(from: $0, to: $1) }
-        .onAppear { artists.listChanged(from: [], to: rows.map(\.route)) }
+        .onChange(of: everyone) { artists.listChanged(from: $0, to: $1) }
+        .onAppear { artists.listChanged(from: [], to: everyone) }
+    }
+
+    /// Los de la biblioteca, se vean o no: buscar en la lista no cambia el elegido.
+    private var everyone: [Route] {
+        let all = if case .grid(_, let all) = page.state.content { all } else { cards }
+        return [LibraryArtistsModel.everyone] + all.compactMap(\.route)
     }
 
     private func place(in rows: [ArtistRow]) -> Int? { rows.firstIndex { $0.route == artists.choice } }
@@ -155,24 +166,6 @@ enum ArtistStep {
         case .downArrow: return min(count - 1, place.map { $0 + 1 } ?? 0)
         default: return nil
         }
-    }
-}
-
-/// Escribir las primeras letras de un nombre lleva a él, como en cualquier lista del Mac: sin distinguir mayúsculas
-/// ni acentos, y sin los espacios, que son la tecla de pausar.
-struct TypeSelect {
-    /// Lo que se espera a la letra siguiente antes de empezar otro nombre.
-    static let patience = Duration.seconds(1)
-
-    private var typed = ""
-    private var last: ContinuousClock.Instant?
-
-    /// El primero que empieza por lo escrito hasta ahora, o `nil`.
-    mutating func type(_ letters: String, at now: ContinuousClock.Instant, in names: [String]) -> Int? {
-        if let last, last.duration(to: now) > Self.patience { typed = "" }
-        last = now
-        typed += letters
-        return names.firstIndex { $0.filter { !$0.isWhitespace }.range(of: typed, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil }
     }
 }
 
@@ -266,8 +259,7 @@ private struct ArtistRowFace: View, Equatable {
         .padding(.horizontal, ArtistListRow.inset)
         .frame(height: height)
         .background {
-            // Como las listas del sistema: del color de énfasis con el teclado en ella y gris si no.
-            if isSelected { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isProminent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary)) }
+            if isSelected { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SelectionInk.fill) }
         }
         .overlay(alignment: .bottom) {
             if !isSelected, !isLast {
@@ -276,9 +268,10 @@ private struct ArtistRowFace: View, Equatable {
                     .allowsHitTesting(false)
             }
         }
+        .environment(\.isSelectionEmphasized, isProminent)
     }
 
-    private func style(_ usual: some ShapeStyle) -> AnyShapeStyle { isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(usual) }
+    private func style(_ usual: some ShapeStyle) -> AnyShapeStyle { isProminent ? AnyShapeStyle(SelectionInk.main) : AnyShapeStyle(usual) }
 }
 
 private struct ArtistRowMenu: ViewModifier {

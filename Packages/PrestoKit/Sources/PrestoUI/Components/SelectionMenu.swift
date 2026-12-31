@@ -129,9 +129,13 @@ extension RootModel {
         }
     }
 
+    /// Esa lista se ve en su orden y entera. Ordenada o filtrada, no se ofrece mover nada en ella: no se notaría, y
+    /// los puestos que se ven no son los suyos.
+    func showsOwnOrder(of route: Route) -> Bool { shownList.map { $0.page.route != route || $0.page.request.isPlain } ?? true }
+
     /// Hacia dónde se pueden mover juntas estas canciones de una playlist.
     func moves(of tracks: [TrackRow], in route: Route) -> LibraryMoves {
-        guard case .playlist(_, library: true) = route, source.canReorderTracks(in: route), let places = places(of: tracks, in: route) else { return [] }
+        guard case .playlist(_, library: true) = route, showsOwnOrder(of: route), source.canReorderTracks(in: route), let places = places(of: tracks, in: route) else { return [] }
         return LibraryMoves(of: places, in: shownList?.tracks.count ?? 0)
     }
 

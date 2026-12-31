@@ -366,6 +366,31 @@ enum L10n: String, CaseIterable {
     /// La primera fila de Artistas, y la página que abre.
     case allArtists = "artists.all"
 
+    // Páginas de álbum, de playlist y listas de la biblioteca: ordenar, buscar y lo que falta.
+    case sortBy = "list.sortBy"
+    case sortAscending = "list.ascending"
+    case sortDescending = "list.descending"
+    case sortPlaylistOrder = "list.playlistOrder"
+    case sortName = "list.name"
+    /// Lleva el criterio y el sentido.
+    case findInPage = "list.find"
+    /// Lleva el nombre de la sección.
+    case findIn = "list.findIn"
+    case findInAlbum = "list.findInAlbum"
+    case findInPlaylist = "list.findInPlaylist"
+    /// Lleva cuántas hay.
+    case findResults = "list.results"
+    case descriptionShowAll = "detail.showAll"
+    /// Lleva el número del disco.
+    case discNumber = "detail.disc"
+    case trackNumber = "detail.trackNumber"
+    case emptySongs = "status.emptySongs"
+    case emptyAlbums = "status.emptyAlbums"
+    case emptyArtists = "status.emptyArtists"
+    case emptyPlaylist = "status.emptyPlaylist"
+    case emptyPlaylistHint = "status.emptyPlaylistHint"
+    case emptyLibraryHint = "status.emptyLibraryHint"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

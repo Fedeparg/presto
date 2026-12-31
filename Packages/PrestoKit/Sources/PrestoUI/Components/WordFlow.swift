@@ -5,6 +5,9 @@ import SwiftUI
 /// Un `Text` con enlaces dentro también fluye, pero sus enlaces no se subrayan con el ratón encima,
 /// no avisan de que se van a abrir y no se llega a ellos con el tabulador.
 struct WordFlow: Layout {
+    /// Las líneas, centradas. Si no, todas empiezan a la izquierda.
+    var isCentered = false
+
     /// La palabra va pegada a la anterior: no se puede partir entre las dos.
     struct IsGlued: LayoutValueKey {
         static let defaultValue = false
@@ -21,7 +24,8 @@ struct WordFlow: Layout {
         // El ancho propuesto y no el que ocupa: con ese justo, el redondeo podría bajar una palabra.
         let width = proposal.width ?? .infinity
         let sizes = sizes(subviews, width: width)
-        let origins = Self.origins(sizes: sizes, isGlued: subviews.map { $0[IsGlued.self] }, width: width)
+        var origins = Self.origins(sizes: sizes, isGlued: subviews.map { $0[IsGlued.self] }, width: width)
+        if isCentered { Self.center(&origins, sizes: sizes, width: bounds.width) }
         for (index, subview) in subviews.enumerated() {
             subview.place(at: CGPoint(x: bounds.minX + origins[index].x, y: bounds.minY + origins[index].y), proposal: ProposedViewSize(sizes[index]))
         }
@@ -57,6 +61,17 @@ struct WordFlow: Layout {
             index = end
         }
         return origins
+    }
+
+    /// Reparte a los dos lados lo que le sobra a cada línea.
+    static func center(_ origins: inout [CGPoint], sizes: [CGSize], width: CGFloat) {
+        var start = 0
+        while start < origins.count {
+            let end = origins[start...].firstIndex { $0.y != origins[start].y } ?? origins.count
+            let spare = max(0, width - origins[end - 1].x - sizes[end - 1].width) / 2
+            for index in start..<end { origins[index].x += spare }
+            start = end
+        }
     }
 }
 

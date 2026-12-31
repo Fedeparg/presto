@@ -130,7 +130,7 @@ extension RootModel {
             return canPin(content) ? .pin : nil
         case .track(let row, let isBelow, let route):
             if case .pin = content { return .unpin }
-            guard case .tracks(let tracks, route) = content, source.canReorderTracks(in: route), let places = places(of: tracks, in: route),
+            guard case .tracks(let tracks, route) = content, showsOwnOrder(of: route), source.canReorderTracks(in: route), let places = places(of: tracks, in: route),
                   let first = places.first, let last = places.last else { return nil }
             let destination = isBelow ? row + 1 : row
             // Donde ya están.

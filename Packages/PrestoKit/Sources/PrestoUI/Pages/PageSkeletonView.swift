@@ -220,17 +220,18 @@ struct PageSkeletonView: View {
 
     private var detail: some View {
         let header = DetailHeaderLayout(width: layout.width, textScale: textScale), side = header.artworkSide
-        let stack = header.isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(alignment: .center, spacing: DetailHeaderLayout.spacing))
+        let stack = header.isStacked ? AnyLayout(VStackLayout(alignment: .center, spacing: 18)) : AnyLayout(HStackLayout(alignment: .center, spacing: DetailHeaderLayout.spacing))
         let style = TrackRowStyle(leading: .number, artistBelow: false, artistColumn: false, albumColumn: false, margin: TrackRowStyle.detailMargin, textScale: textScale, showsTime: TrackRowStyle.showsTime(width: layout.width, textScale: textScale))
         return VStack(alignment: .leading, spacing: 0) {
             stack {
                 SkeletonBlock(width: side, height: side, cornerRadius: 6)
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: header.isStacked ? .center : .leading, spacing: 12) {
                     SkeletonBar(width: 240, height: 22)
                     SkeletonBar(width: 160, height: 20)
                     SkeletonBar(width: 110, height: 11)
                 }
             }
+            .frame(maxWidth: header.isStacked ? .infinity : nil)
             .padding(.horizontal, PageLayout.detailMargin)
             .padding(.bottom, 26)
             rows(style: style, count: 14)
@@ -249,6 +250,7 @@ struct PageSkeletonView: View {
                 if style.artistColumn { SkeletonBar(width: [90, 120, 70][index % 3], height: 11).frame(maxWidth: .infinity, alignment: .leading) }
                 if style.albumColumn { SkeletonBar(width: [120, 80, 140][index % 3], height: 11).frame(maxWidth: .infinity, alignment: .leading) }
                 if style.showsTime { SkeletonBar(width: 28, height: 11).frame(width: style.timeWidth, alignment: .trailing) }
+                Color.clear.frame(width: TrackColumns.more, height: 1)
             }
             .padding(.horizontal, TrackColumns.inset)
             .frame(height: style.height)

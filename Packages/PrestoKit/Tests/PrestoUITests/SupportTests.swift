@@ -216,7 +216,7 @@ struct SystemColorTests {
     /// excepciones de `docs/fases/fase-8-integracion.md`.
     @Test func theInterfaceUsesTheColorsOfSwiftUI() throws {
         let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/PrestoUI")
-        let files = (FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "swift" }
+        let files = (FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "swift" && $0.lastPathComponent != "SelectionInk.swift" }
         #expect(files.count > 50)
         for file in files { #expect(try !String(contentsOf: file, encoding: .utf8).contains("Color(nsColor:"), "\(file.lastPathComponent)") }
     }

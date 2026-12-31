@@ -186,26 +186,34 @@ public final class LivePageSource: PageSource {
     public func cancelPreparation(of track: TrackRow) { player?.cancelPreparation(of: track) }
 
     public func playAll(in route: Route, shuffled: Bool) {
-        guard let player else { return }
         let state = cachedState(for: route)
-        guard shuffled, let state, state.isPartial else {
-            if player.playAll(in: state?.content, shuffled: shuffled, routeName: route.name) { addRest(of: route, after: state) }
-            return
-        }
         // Para barajar hacen falta todas: con las primeras, sonarían siempre antes que las demás.
-        let page = PlayableMapper.rows(in: state.content)
+        if shuffled, state?.isPartial == true { return playWhenWhole(route, shuffled: true) }
+        if player?.playAll(in: state?.content, shuffled: shuffled, routeName: route.name) == true { addRest(of: route, after: state) }
+    }
+
+    /// Reproduce la página cuando haya llegado entera, y mientras tanto lo dice.
+    private func playWhenWhole(_ route: Route, shuffled: Bool, as arrangement: ListArrangement? = nil) {
+        guard let player else { return }
+        let page = PlayableMapper.rows(in: cachedState(for: route)?.content)
         player.showLoading(MediaCard(id: route.name, title: page.title ?? "", artwork: page.artwork))
         player.cardTask?.cancel()
         player.cardTask = Task { [weak self] in
             let last = await self?.settled(route)
+            let content = await Self.arranged(last?.content, as: arrangement)
             guard !Task.isCancelled else { return }
-            guard player.playAll(in: last?.content, shuffled: true, routeName: route.name) else {
+            guard player.playAll(in: content, shuffled: shuffled, routeName: route.name) else {
                 player.cardFailed()
                 self?.notices.send(last?.errorMessage ?? Strings.text("error.playback"))
                 return
             }
             if last?.isPartial == true { self?.notices.send(Strings.text("error.incomplete")) }
         }
+    }
+
+    private static func arranged(_ content: PageContent?, as arrangement: ListArrangement?) async -> PageContent? {
+        guard let content, let arrangement else { return content }
+        return await arrangement.applied(to: content)
     }
 
     /// La página entera, o lo que haya llegado si no se puede traer el resto.
@@ -221,11 +229,16 @@ public final class LivePageSource: PageSource {
     /// Lo que se acaba de poner puede no haber llegado entero: suena ya, y lo que falta entra en
     /// la cola en cuanto llegue: al final o, con el aleatorio de la barra puesto, mezclado con lo pendiente.
     private func addRest(of route: Route, after shown: PageState?) {
-        guard let player, let shown, shown.isPartial else { return }
+        if let shown, shown.isPartial { addRest(of: route, after: shown.content) }
+    }
+
+    /// - Parameter arrangement: cómo está puesta la lista que suena, si no es como llega: lo que falta va en su sitio.
+    private func addRest(of route: Route, after shown: PageContent?, as arrangement: ListArrangement? = nil) {
+        guard let player else { return }
         player.restTask = Task { [weak self] in
-            let whole = await self?.settled(route)
+            let whole = await self?.settled(route), content = await Self.arranged(whole?.content, as: arrangement)
             guard !Task.isCancelled else { return }
-            player.appendRest(of: whole?.content, after: shown.content)
+            if arrangement == nil { player.appendRest(of: content, after: shown) } else { player.fillIn(content, after: shown) }
             if whole?.isPartial == true { self?.notices.send(Strings.text("error.incomplete")) }
         }
     }
@@ -250,6 +263,14 @@ public final class LivePageSource: PageSource {
             if !Task.isCancelled { notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
             return nil
         }
+    }
+
+    public func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route, as arrangement: ListArrangement) {
+        // Con otro orden, la primera puede no haber llegado todavía.
+        if !arrangement.isWhole, track == nil, shuffled || !arrangement.keepsOrder { return playWhenWhole(route, shuffled: shuffled, as: arrangement) }
+        let list = chosen(tracks, from: route)
+        let isPlaying = if let track { player?.play(track, in: list, routeName: route.name) } else { player?.playAll(in: list, shuffled: shuffled, routeName: route.name) }
+        if isPlaying == true, !arrangement.isWhole { addRest(of: route, after: list, as: arrangement) }
     }
 
     public func play(_ tracks: [TrackRow], in route: Route) {

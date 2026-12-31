@@ -79,6 +79,17 @@ import Testing
         #expect(DisplayMapper.track(try Sample.decode(Resource.self, Sample.album("l.1")), showsArtwork: true, showsNumber: false) == nil)
     }
 
+    /// Para separar los discos y para ordenar. Fuera de su álbum no se enseña el número, pero se sabe.
+    @Test func laCanciónSabeSuSitioEnElÁlbum() throws {
+        func place(_ attributes: [String: Any]) throws -> AlbumPlace? {
+            var song = Sample.song("i.1", number: 7)
+            song["attributes"] = (song["attributes"] as? [String: Any] ?? [:]).merging(attributes) { $1 }
+            return DisplayMapper.track(try Sample.decode(Resource.self, song), showsArtwork: true, showsNumber: false)?.place
+        }
+        #expect(try place(["discNumber": 2]) == AlbumPlace(disc: 2, track: 7))
+        #expect(try place([:])?.track == 7)
+    }
+
     @Test func albumDetailHasCaptionFootnoteAndNumberedTracks() throws {
         let album = try Sample.decode(Album.self, Sample.album("l.1", name: "Disco"))
         let tracks = try [Sample.song("i.1", number: 1, duration: 200_000), Sample.song("i.2", number: 2, duration: 220_000)].map { try Sample.decode(Resource.self, $0) }

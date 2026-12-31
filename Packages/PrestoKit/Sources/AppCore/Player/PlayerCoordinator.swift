@@ -205,6 +205,24 @@ public final class PlayerCoordinator {
         sync(with: engine, queueChanged: true)
     }
 
+    /// Lo mismo con una lista que el usuario ha ordenado o en la que busca: `whole` y `shown` van como se ven.
+    func fillIn(_ whole: PageContent?, after shown: PageContent?) {
+        restTask = nil
+        guard let engine, !engine.queue.isEmpty else { return }
+        let page = PlayableMapper.rows(in: whole)
+        var known = PlayableMapper.rows(in: shown).rows.reduce(into: [:]) { $0[$1.id, default: 0] += 1 }
+        var new: [TrackRow] = []
+        let list = page.rows.compactMap { row -> Engine.PlaybackQueue.Arrival? in
+            let isNew = known[row.id, default: 0] == 0
+            if isNew { new.append(row) } else { known[row.id]? -= 1 }
+            return PlayableMapper.track(row, fallbackArtwork: page.artwork).map { .init(track: $0, isNew: isNew) }
+        }
+        guard list.contains(where: \.isNew) else { return prepareAutoplay() }
+        explicit.formUnion(new.lazy.filter(\.isExplicit).map(\.id))
+        engine.appendRest(of: list)
+        sync(with: engine, queueChanged: true)
+    }
+
     /// Lo mismo con una página que hay que pedir. Guarda su turno: lo que se añada mientras llega va detrás,
     /// que si no quedaría en el orden contrario al que se ha pulsado.
     func enqueueAll(next: Bool, loading load: @escaping @MainActor () async -> PageContent?) {

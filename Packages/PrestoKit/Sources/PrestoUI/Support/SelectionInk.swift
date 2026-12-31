@@ -1,0 +1,90 @@
+import AppKit
+import SwiftUI
+
+/// Los colores de una fila elegida: los del sistema para sus listas.
+///
+/// Con el teclado en la lista y la ventana activa, los de énfasis; si no, los apagados, que es como se ve en
+/// cualquier lista del Mac dónde van a parar las teclas. SwiftUI solo los da dentro de `List`, y estas filas no
+/// lo son (ver `TrackRowView`): se piden por su nombre a AppKit, que los cambia con el color de énfasis, el modo
+/// oscuro y «Aumentar contraste». `Color.accentColor` con texto blanco no llegaba a 4,5:1 con casi ninguno.
+enum SelectionInk: ShapeStyle {
+    /// El fondo.
+    case fill
+    /// El título y los botones.
+    case main
+    /// El artista, el álbum, el número y la duración.
+    case detail
+
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        let isEmphasized = environment.isSelectionEmphasized
+        switch self {
+        case .fill: return AnyShapeStyle(Color(nsColor: isEmphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
+        case .main: return isEmphasized ? AnyShapeStyle(Self.text) : AnyShapeStyle(.primary)
+        case .detail: return isEmphasized ? AnyShapeStyle(Self.text.opacity(environment.colorSchemeContrast == .increased ? 1 : 0.85)) : AnyShapeStyle(.secondary)
+        }
+    }
+
+    private static let text = Color(nsColor: .alternateSelectedControlTextColor)
+}
+
+/// El texto secundario de la página, que sobre el color de una carátula cubre más que el del sistema.
+enum PageInk: ShapeStyle {
+    case secondary
+
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle { environment.coverPalette == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(CoverPalette.secondary) }
+}
+
+/// Las marcas de una fila que llevan su propio color. Sobre el de una carátula puede no verse, y entonces van como el
+/// texto: el amarillo y el azul del sistema se perdían en un coral.
+enum PageMark: ShapeStyle {
+    /// La estrella de una favorita.
+    case favorite
+    /// Las barritas de la que suena.
+    case playing
+
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle { AnyShapeStyle(color(in: environment)) }
+
+    func color(in environment: EnvironmentValues) -> Color {
+        let own: Color = self == .favorite ? FavoriteStarColor().resolve(in: environment) : .accentColor
+        guard let palette = environment.coverPalette else { return own }
+        let wanted = HexColor(own, in: environment), shown = palette.mark(wanted)
+        return shown == wanted ? own : shown.color
+    }
+}
+
+/// El color de lo que hay en una fila, según esté elegida o no.
+enum RowInk: ShapeStyle {
+    /// El título y los botones.
+    case main
+    /// El artista, el álbum, el número y la duración.
+    case detail
+
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        switch self {
+        case .main: environment.isRowSelected ? AnyShapeStyle(SelectionInk.main) : AnyShapeStyle(.primary)
+        case .detail: environment.isRowSelected ? AnyShapeStyle(SelectionInk.detail) : AnyShapeStyle(PageInk.secondary)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Lo elegido se pinta con el color de énfasis: las teclas van a esa lista. Lo pone cada lista
+    /// (`emphasizesSelection`); fuera de una, sí.
+    @Entry var isSelectionEmphasized = true
+}
+
+extension View {
+    /// - Parameter isFocused: la lista tiene el teclado.
+    func emphasizesSelection(_ isFocused: Bool) -> some View { modifier(SelectionEmphasis(isFocused: isFocused)) }
+}
+
+private struct SelectionEmphasis: ViewModifier {
+    let isFocused: Bool
+
+    @Environment(RootModel.self) private var root: RootModel?
+    @Environment(\.appearsActive) private var appearsActive
+
+    func body(content: Content) -> some View {
+        content.environment(\.isSelectionEmphasized, isFocused && (root?.simulatedActivity ?? appearsActive))
+    }
+}

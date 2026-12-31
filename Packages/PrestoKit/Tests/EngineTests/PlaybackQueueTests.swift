@@ -190,6 +190,41 @@ struct PlaybackQueueTests {
         #expect(q.text == "|A|XYBCDEFGHIJKLMNOPQRST")
     }
 
+    /// `list` en su orden; en minúscula, las que faltaban.
+    private func arrivals(_ list: String) -> [PlaybackQueue.Arrival] {
+        list.map { letter in PlaybackQueue.Arrival(track: tracks(letter.uppercased())[0], isNew: letter.isLowercase) }
+    }
+
+    /// La lista suena ordenada: lo que faltaba no va al final, sino donde le toca.
+    @Test mutating func loQueFaltabaDeUnaListaOrdenadaVaEnSuSitio() {
+        var q = queue("BDF", at: 1)
+        q.playNext(tracks("X"))
+        q.append(tracks("Y"))
+        q.appendRest(of: arrivals("aBcDeFg"), using: &rng)
+        #expect(q.text == "ABC|D|XEFYG")
+        // Mientras llegaba se ha pasado de canción y se ha quitado otra, que no vuelve.
+        var moved = queue("BDF")
+        moved.advance()
+        moved.remove(moved.upcoming[0].id)
+        moved.appendRest(of: arrivals("aBcDeFg"), using: &rng)
+        #expect(moved.text == "ABC|D|EG")
+        // La misma canción dos veces.
+        var twice = queue("ABA")
+        twice.appendRest(of: arrivals("AcBdA"), using: &rng)
+        #expect(twice.text == "|A|CBDA")
+    }
+
+    @Test mutating func enAleatorioSeMezclaYSuSitioSeSabeAlQuitarlo() {
+        var q = queue("BDFHJLNPRT")
+        q.setShuffled(true, using: &rng)
+        q.playNext(tracks("X"))
+        q.appendRest(of: arrivals("aBcDeFgHiJkLmNoPqRsT"), using: &rng)
+        #expect(q.upcoming.ids.hasPrefix("X") && String(q.upcoming.ids.dropFirst().sorted()) == "ACDEFGHIJKLMNOPQRST")
+        #expect(!q.upcoming.ids.hasSuffix("ACEGIKMOQS"), "no van todas al final")
+        q.setShuffled(false, using: &rng)
+        #expect(q.text == "A|B|XCDEFGHIJKLMNOPQRST")
+    }
+
     /// Cada orden tiene que ser igual de probable: con una pendiente y una nueva, mitad y mitad.
     @Test mutating func laMezclaEsPareja() {
         var firstIsNew = 0

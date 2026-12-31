@@ -108,6 +108,29 @@ public struct LibrarySelection: Hashable, Sendable {
         self.hasSuggestedLess = hasSuggestedLess
         self.canSuggestLess = canSuggestLess
     }
+
+    /// Preguntando por cada una: vale para una fuente que lo tenga todo en memoria.
+    public init(of tracks: [TrackRow], menu: (TrackRow) -> LibraryMenuState?) {
+        self.init()
+        for track in tracks {
+            guard let state = menu(track) else { continue }
+            switch state.membership {
+            case .canRemove: if !removable.contains(where: { $0.id == track.id }) { removable.append(track) }
+            case .canAdd: canAdd = true
+            case nil: break
+            }
+            switch state.isFavorite {
+            case true?: hasFavorite = true
+            case false?: canFavorite = true
+            case nil: break
+            }
+            switch state.isSuggestedLess {
+            case true?: hasSuggestedLess = true
+            case false?: canSuggestLess = true
+            case nil: break
+            }
+        }
+    }
 }
 
 public enum LibraryCommand: Hashable, Sendable {

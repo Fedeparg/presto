@@ -117,6 +117,15 @@ private final class Library: PageSource {
         #expect(model.choice == LibraryArtistsModel.everyone, "se fue mientras no se miraba: no se sabe cuál era su sitio")
     }
 
+    /// En la segunda columna no hay con qué cambiar el orden que se le puso a Álbumes en su sección.
+    @Test func everybodysAlbumsComeInTheirOwnOrder() {
+        let page = PageModel(route: .libraryAlbums, source: source)
+        page.sort(by: ListSort(.title, reversed: true))
+        defer { page.sort(by: nil) }
+        model.appeared(in: self.page)
+        #expect(page.request.sort != nil && model.detail?.route == .libraryAlbums && model.detail?.request.sort == nil)
+    }
+
     @Test func anotherAccountStartsOver() {
         model.appeared(in: page)
         model.choose(Library.route(2))
@@ -218,14 +227,16 @@ private final class Library: PageSource {
         let names = ["Todos los artistas", "Ámbar", "Cala Norte", "Calima", "Cálido", "El Faro", "Él"]
         let start = ContinuousClock.now
         var search = TypeSelect()
-        #expect(search.type("c", at: start, in: names) == 2)
-        #expect(search.type("A", at: start + .milliseconds(300), in: names) == 2)
-        #expect(search.type("l", at: start + .milliseconds(600), in: names) == 2)
-        #expect(search.type("i", at: start + .milliseconds(900), in: names) == 3)
-        #expect(search.type("d", at: start + .milliseconds(1_200), in: names) == 4, "sin mirar los acentos")
-        #expect(search.type("z", at: start + .milliseconds(1_500), in: names) == nil)
-        #expect(search.type("a", at: start + .milliseconds(2_600), in: names) == 1, "tras un segundo se empieza otro nombre")
-        #expect(search.type("elf", at: start + .seconds(5), in: names) == 5, "sin los espacios, que pausan")
+        func type(_ letters: String, at offset: Duration) -> Int? { TypeSelect.row(startingWith: search.type(letters, at: start + offset), in: names) }
+        #expect(type("c", at: .zero) == 2)
+        #expect(type("A", at: .milliseconds(300)) == 2)
+        #expect(type("l", at: .milliseconds(600)) == 2)
+        #expect(type("i", at: .milliseconds(900)) == 3)
+        #expect(type("d", at: .milliseconds(1_200)) == 4, "sin mirar los acentos")
+        #expect(type("z", at: .milliseconds(1_500)) == nil)
+        #expect(type("a", at: .milliseconds(2_600)) == 1, "tras un segundo se empieza otro nombre")
+        #expect(type("elf", at: .seconds(5)) == 5, "sin los espacios, que pausan")
+        #expect(type("faro", at: .seconds(8)) == 5, "ni el artículo, como está ordenada")
     }
 }
 
@@ -269,6 +280,24 @@ extension MountedTests {
             let menus = mounted.menus(x: 150)
             #expect(menus.count == 1 && menus.first?.contains(L10n.goToItsArtist.text) == true, "\(menus)")
             #expect(mounted.menu(x: 150, y: 41 + 8 + 27).isEmpty, "«Todos» no es de nadie")
+        }
+
+        /// Buscar en la lista ni cambia el elegido ni, sin resultados, deshace las dos columnas.
+        @Test func searchingTheListKeepsTheArtistBeside() async throws {
+            let (mounted, root) = await mount(width: 1088)
+            defer { mounted.close() }
+            let page = root.page(for: root.navigation.current)
+            root.artists.choose(Library.route(2))
+            #expect(await mounted.until { headings(mounted).contains("Cala Norte") })
+            page.filter("faro")
+            #expect(await mounted.until { mounted.element("Bruma") == nil && mounted.element("Farol") != nil && mounted.element("El Faro") != nil })
+            #expect(root.artists.choice == Library.route(2) && headings(mounted).contains("Cala Norte"))
+            page.filter("nadie se llama así")
+            #expect(await mounted.until { mounted.element("Farol") == nil })
+            #expect(root.artists.choice == Library.route(2) && headings(mounted).contains("Cala Norte"))
+            page.filter("")
+            #expect(await mounted.until { mounted.element("Bruma") != nil })
+            #expect(root.artists.choice == Library.route(2))
         }
 
         /// En la ventana mínima con un panel abierto, cada uno abre su página, como antes.

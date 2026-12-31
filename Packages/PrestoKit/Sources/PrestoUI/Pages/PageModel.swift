@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Metrics
 import Observation
 
@@ -9,11 +10,30 @@ import Observation
 final class PageModel {
     let route: Route
     private(set) var state: PageState
-    /// Cambia cada vez que cambia el contenido; más barato de comparar que el contenido.
+    /// Lo que se pinta: el contenido de `state`, con su lista en el orden y con el filtro que haya pedido el
+    /// usuario. Sin pedir nada es el mismo. De aquí salen también lo que se elige, lo que suena y a qué fila se va.
+    private(set) var shown: PageContent?
+    /// Cambia cada vez que cambia lo que se pinta; más barato de comparar que el contenido.
     private(set) var contentVersion = 0
     /// Es una playlist del usuario y se puede cambiar el orden de sus canciones. Se mira al cambiar la lista y no al
     /// pintarla.
-    private(set) var canReorderTracks = false
+    private var isReorderable = false
+    /// Ordenada o filtrada, no: el sitio en el que se suelta algo no sería el suyo en la playlist.
+    var canReorderTracks: Bool { isReorderable && request.isPlain }
+    /// El orden y lo escrito en el campo de la página.
+    private(set) var request = ListRequest()
+    let abilities: ListAbilities
+    /// Con qué se hizo lo que se pinta, que mientras se ordena no es lo último que se ha pedido, y si faltaba parte.
+    @ObservationIgnored private var shownAs = (request: ListRequest(), isPartial: false)
+    /// Cómo se ve la lista, si no es como viene.
+    var arrangement: ListArrangement? {
+        shownAs.request.isPlain ? nil : ListArrangement(request: shownAs.request, natural: abilities.natural, isWhole: !shownAs.isPartial)
+    }
+    /// Cuántas veces se ha vuelto a colocar la lista porque lo ha pedido el usuario: entonces la página enseña lo
+    /// elegido o, si no hay nada, el principio.
+    private(set) var arrangements = 0
+    /// El cursor está en ese campo.
+    var isFilterFocused = false
     /// El usuario ha pedido actualizarla y aún no hay respuesta.
     private(set) var isReloading = false
     /// Las filas elegidas de la lista de canciones. Se cambia con los gestos de más abajo.
@@ -24,14 +44,20 @@ final class PageModel {
     private(set) var hasSelection = false
     /// Lo elegido al soltar el contenido, con la lista de entonces: al volver puede haber cambiado.
     @ObservationIgnored private var released: (selection: TrackSelection, tracks: [TrackRow.ID])?
-    /// Cómo se le dice a VoiceOver cuántas hay elegidas. Las pruebas que no lo miran lo callan.
-    @ObservationIgnored var say: (String) -> Void = { Announcer.post($0) }
+    /// Cómo se le dice a VoiceOver qué página ha llegado y qué se elige en ella. Las pruebas que no lo miran lo callan.
+    @ObservationIgnored var say: (String) -> Void = { Announcer.postPage($0) }
 
     /// Posiciones de scroll. No se observan: solo se leen al volver a crear la vista.
     @ObservationIgnored var scrollOffset: CGFloat = 0
     @ObservationIgnored var shelfOffsets: [String: CGFloat] = [:]
 
     @ObservationIgnored private let source: any PageSource
+    @ObservationIgnored private let memory: ListSortMemory
+    @ObservationIgnored private let lists: ListShelf
+    /// La lista de `state`, con lo que ya se ha calculado para ordenarla.
+    @ObservationIgnored private var index: ListIndex?
+    /// Ordenando o filtrando fuera del hilo principal. Mientras tanto se ve lo de antes.
+    @ObservationIgnored private(set) var listing: Task<Void, Never>?
     @ObservationIgnored private var subscription: Task<Void, Never>?
     @ObservationIgnored private var paint: Metrics.Interval?
     /// De dónde ha salido el contenido, para distinguirlo en las medidas.
@@ -46,12 +72,18 @@ final class PageModel {
         case waited
     }
 
-    init(route: Route, source: any PageSource) {
+    /// - Parameter defaults: dónde se recuerda el orden de las secciones. `nil`: en ningún sitio.
+    init(route: Route, source: any PageSource, defaults: UserDefaults? = .standard, lists: ListShelf = ListShelf()) {
         self.route = route
+        self.lists = lists
         self.source = source
+        memory = ListSortMemory(defaults: defaults)
+        abilities = ListAbilities(route)
         let cached = source.cachedState(for: route)
         state = cached ?? PageState(isRefreshing: true)
         origin = cached?.content == nil ? .waited : .cache
+        request.sort = memory.sort(for: abilities)
+        relist()
         checkReordering()
     }
 
@@ -59,7 +91,7 @@ final class PageModel {
     func checkReordering() {
         guard case .playlist(_, library: true) = route, state.content != nil else { return }
         let can = source.canEditLibrary && source.canReorderTracks(in: route)
-        if can != canReorderTracks { canReorderTracks = can }
+        if can != isReorderable { isReorderable = can }
     }
 
     // MARK: Ciclo de vida
@@ -70,9 +102,8 @@ final class PageModel {
         paint?.end("abandoned")
         paint = interval
         if state.content == nil, let cached = source.cachedState(for: route), cached.content != nil {
-            recover(in: cached)
             state = cached
-            contentVersion += 1
+            relist()
             checkReordering()
             origin = .cache
         }
@@ -98,10 +129,11 @@ final class PageModel {
 
     /// Suelta el contenido de una página lejana del historial para no gastar memoria.
     func releaseContent() {
-        guard let content = state.content, subscription == nil else { return }
+        guard state.content != nil, subscription == nil else { return }
         // Las posiciones no dicen nada sin su lista.
-        if released == nil, !selection.isEmpty { released = (selection, content.tracks.map(\.id)) }
+        if released == nil, !selection.isEmpty, let shown { released = (selection, shown.tracks.map(\.id)) }
         state = PageState(isRefreshing: true)
+        relist()
         origin = .waited
     }
 
@@ -121,13 +153,93 @@ final class PageModel {
         let merged = state.merged(with: incoming)
         guard merged != state else { return }
         let contentChanged = merged.content != state.content
-        // Si la lista cambia, la selección sigue a las canciones, no a las filas.
-        if released != nil { recover(in: merged) } else if contentChanged, !selection.isEmpty { adopt(selection, from: state.content?.tracks ?? [], to: merged.content?.tracks ?? []) }
         state = merged
-        if contentChanged {
-            contentVersion += 1
-            checkReordering()
+        if !contentChanged, listing == nil { shownAs.isPartial = state.isPartial }
+        // O se esperaba a que llegara entera.
+        if contentChanged || (shown == nil && listing == nil) { relist() } else if released != nil, let shown { recover(in: shown) }
+        if contentChanged { checkReordering() }
+    }
+
+    // MARK: Ordenar y filtrar
+
+    /// Pulsar la cabecera de una columna, o un criterio del menú.
+    func press(_ field: ListSort.Field) { sort(by: abilities.sort(afterPressing: field, from: request.sort)) }
+
+    /// `nil`: el orden de la página.
+    func sort(by sort: ListSort?) {
+        let sort = abilities.normalized(sort)
+        guard sort != request.sort else { return }
+        request.sort = sort
+        memory.remember(sort, for: abilities)
+        relist(isNewRequest: true)
+    }
+
+    func filter(_ text: String) {
+        guard text != request.filter else { return }
+        let old = request
+        request.filter = text
+        // Un espacio al final no cambia nada.
+        if old.isFiltering || request.isFiltering { relist(isNewRequest: true) }
+    }
+
+    /// Vuelve a hacer lo que se pinta. Lo que cabe de sobra en un fotograma, en el acto; una lista larga, fuera
+    /// del hilo principal, y hasta que llega se sigue viendo la de antes. Sin ninguna antes, el esqueleto: no se
+    /// enseña en un orden que no es el pedido, ni las cien primeras por el título puestas por el artista, que
+    /// saltarían al llegar las demás.
+    private func relist(isNewRequest: Bool = false) {
+        listing?.cancel()
+        listing = nil
+        guard let content = state.content else {
+            index = nil
+            return show(nil)
         }
+        guard !request.isPlain else { return show(content, isNewRequest: isNewRequest) }
+        if shown == nil, request.sort != nil, state.isPartial, state.errorMessage == nil { return }
+        if !request.isFiltering, let known = lists.list(of: content, by: request.sort, for: route) { return show(known, isNewRequest: isNewRequest) }
+        var index = (index?.content == content ? index : lists.index(of: content, for: route)) ?? ListIndex(content, natural: abilities.natural)
+        if content.elementCount <= ListIndex.inlineLimit {
+            let result = index.list(request)
+            keep(result, index)
+            return show(result, isNewRequest: isNewRequest)
+        }
+        listing = Task { [request, index] in
+            let (list, index) = await Self.list(index, request)
+            guard !Task.isCancelled else { return }
+            keep(list, index)
+            listing = nil
+            show(list, isNewRequest: isNewRequest)
+        }
+    }
+
+    private func keep(_ list: PageContent, _ index: ListIndex) {
+        self.index = index
+        if abilities.memory != nil, !request.isFiltering, !state.isPartial, let sort = request.sort { lists.keep(list, by: sort, index: index, for: route) }
+    }
+
+    @concurrent
+    private static func list(_ index: ListIndex, _ request: ListRequest) async -> (PageContent, ListIndex) {
+        let interval = Metrics.begin("page.list", "\(index.content.elementCount)")
+        defer { interval.end() }
+        var index = index
+        let list = index.list(request)
+        return (list, index)
+    }
+
+    /// Si la lista cambia, la selección sigue a las canciones, no a las filas.
+    private func show(_ new: PageContent?, isNewRequest: Bool = false) {
+        shownAs = (request, state.isPartial)
+        guard new != shown else { return }
+        if released != nil {
+            if let new { recover(in: new) }
+        } else if !selection.isEmpty, let new {
+            adopt(selection, from: shown?.tracks ?? [], to: new.tracks)
+        }
+        shown = new
+        if new != nil { contentVersion += 1 }
+        guard isNewRequest else { return }
+        arrangements += 1
+        // El teclado sigue en el campo: sin esto no se sabría si hay algo debajo.
+        if request.isFiltering, let new { say(L10n.findResults.text(new.foundCount.formatted(.number.locale(L10n.locale)))) }
     }
 
     // MARK: Selección
@@ -136,9 +248,16 @@ final class PageModel {
     /// primera de las elegidas.
     var selectedTrack: Int? { selection.focused }
 
+    /// Los gestos sobre una fila, también los que dejan lo elegido como estaba: con cada uno, la lista recupera el
+    /// teclado, que puede estar en el campo de buscar.
+    private(set) var touches = 0
+
     /// Un clic en una fila: solo, con ⌘ o con ⇧.
-    func click(_ row: Int, _ kind: TrackClick = .plain) {
-        change {
+    func click(_ row: Int, _ kind: TrackClick = .plain) { click(row, kind, naming: nil) }
+
+    private func click(_ row: Int, _ kind: TrackClick, naming track: TrackRow?) {
+        touches += 1
+        change(naming: track) {
             switch kind {
             case .plain: $0.select(row)
             case .toggle: $0.toggle(row)
@@ -149,7 +268,14 @@ final class PageModel {
 
     /// Una flecha: la selección pasa a esa fila o, con ⇧, se extiende hasta ella. Sin nada elegido no hay
     /// qué extender: ⇧↑ elige la última y no la lista entera.
-    func moveSelection(to row: Int, extending: Bool) { click(row, extending && !selection.isEmpty ? .extend : .plain) }
+    ///
+    /// El cursor de VoiceOver no va detrás, que el teclado lo tiene la lista entera: se dice adónde se ha llegado.
+    ///
+    /// - Parameter tracks: la lista, si no es la que enseña la página.
+    func moveSelection(to row: Int, extending: Bool, in tracks: [TrackRow]? = nil) {
+        let tracks = tracks ?? shown?.tracks ?? []
+        click(row, extending && !selection.isEmpty ? .extend : .plain, naming: tracks.indices.contains(row) ? tracks[row] : nil)
+    }
 
     /// ⌘A. La página no siempre sabe cuántas filas tiene su lista: lo dice quien la pinta.
     func selectAll(count: Int) { change { $0.selectAll(count: count) } }
@@ -166,28 +292,32 @@ final class PageModel {
 
     /// Al volver a una página soltada, lo elegido entonces, puesto sobre la lista de ahora. Mientras siga
     /// llegando se vuelve a buscar: las primeras filas pueden venir antes que las elegidas.
-    private func recover(in new: PageState) {
-        guard let released, let content = new.content else { return }
+    private func recover(in content: PageContent) {
+        guard let released else { return }
         let relocated = released.selection.relocated(from: released.tracks, to: content.tracks.map(\.id))
         if relocated != selection { selection = relocated }
-        if !new.isRefreshing { self.released = nil }
+        if !state.isRefreshing { self.released = nil }
     }
 
     /// Cambia la selección por un gesto del usuario. Si queda igual no avisa a nadie: el segundo clic
     /// de un doble clic no repinta las filas.
-    private func change(_ edit: (inout TrackSelection) -> Void) {
+    private func change(naming track: TrackRow? = nil, _ edit: (inout TrackSelection) -> Void) {
         var new = selection
         edit(&new)
         guard new != selection else { return }
         released = nil
         let old = selection.count
         selection = new
-        if let text = SelectionSpeech.announcement(from: old, to: new.count) { say(text) }
+        let said = [track.map(TrackSpeech.label), SelectionSpeech.announcement(from: old, to: new.count)].compactMap(\.self)
+        if !said.isEmpty { say(said.joined(separator: ". ")) }
     }
 
     // MARK: Medidas
 
+    /// Lo que se veía ya no está, y con ello lo que tenía el cursor de VoiceOver: se dice dónde se está. Buscar no
+    /// lo necesita, que lleva el teclado a su campo.
     func contentAppeared() {
+        if route != .search, let title = shown?.title, !title.isEmpty { say(title) }
         AfterCommit.run { [self] in
             paint?.end(origin.rawValue)
             paint = nil
@@ -197,6 +327,7 @@ final class PageModel {
 
     /// Un error también es una página terminada, aunque no cuenta como contenido pintado.
     func errorAppeared() {
+        say([L10n.loadFailed.text, state.errorMessage].compactMap(\.self).joined(separator: ". "))
         paint?.end("failed")
         paint = nil
         AfterCommit.run { PaintMonitor.shared.painted(.content) }
@@ -226,6 +357,9 @@ extension PageState {
 }
 
 extension PageContent {
+    /// Lo que queda de la lista al buscar en ella; las estanterías de debajo no cuentan.
+    var foundCount: Int { if case .detail(_, let tracks, _) = self { tracks.count } else { elementCount } }
+
     var elementCount: Int {
         switch self {
         case .shelves(_, let shelves): shelves.reduce(0) { $0 + $1.items.count }

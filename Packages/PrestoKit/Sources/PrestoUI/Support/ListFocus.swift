@@ -14,18 +14,22 @@ enum ListFocus {
 
 /// Le da el teclado a una lista de canciones al elegir una fila.
 ///
+/// También al volver a pulsar la que ya lo estaba, si el teclado se había ido a otro sitio.
+///
 /// Es una vista aparte, y vacía, porque es la que mira lo elegido: si lo mira el modificador que envuelve la
 /// página, cada clic la rehace entera.
 struct SelectionFocus: View {
     let page: PageModel
     let isFocused: FocusState<Bool>.Binding
 
+    private struct Touch: Equatable { let row: Int?, count: Int }
+
     var body: some View {
         Color.clear
             .accessibilityHidden(true)
             .allowsHitTesting(false)
-            .onChange(of: page.selectedTrack) { _, new in
-                ListFocus.follow(selection: new, isFocused: isFocused.wrappedValue) { isFocused.wrappedValue = true }
+            .onChange(of: Touch(row: page.selectedTrack, count: page.touches)) { _, new in
+                ListFocus.follow(selection: new.row, isFocused: isFocused.wrappedValue) { isFocused.wrappedValue = true }
             }
     }
 }

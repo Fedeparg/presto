@@ -8,6 +8,12 @@ struct HexColor: Hashable, Sendable {
 
     init(red: Double, green: Double, blue: Double) { (self.red, self.green, self.blue) = (red, green, blue) }
 
+    /// El que acaba siendo un color del sistema, que cambia con el modo y con los ajustes.
+    init(_ color: Color, in environment: EnvironmentValues) {
+        let resolved = color.resolve(in: environment)
+        self.init(red: Double(resolved.red), green: Double(resolved.green), blue: Double(resolved.blue))
+    }
+
     init?(_ hex: String?) {
         guard var digits = hex?[...] else { return nil }
         if digits.first == "#" { digits = digits.dropFirst() }

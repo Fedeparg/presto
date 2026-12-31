@@ -344,3 +344,24 @@
 
 /* Phase 9: the text section in Settings */
 "settings.text" = "Text";
+
+/* Album and playlist pages, and library lists (phase 9) */
+"list.sortBy" = "Sort By";
+"list.ascending" = "Ascending";
+"list.descending" = "Descending";
+"list.playlistOrder" = "Playlist Order";
+"list.name" = "Name";
+"list.find" = "Find in Page";
+"list.findIn" = "Find in %@";
+"list.findInAlbum" = "Find in Album";
+"list.findInPlaylist" = "Find in Playlist";
+"list.results" = "Results: %@";
+"detail.showAll" = "Read full description";
+"detail.disc" = "Disc %@";
+"detail.trackNumber" = "Number";
+"status.emptySongs" = "No Songs in Your Library Yet";
+"status.emptyAlbums" = "No Albums in Your Library Yet";
+"status.emptyArtists" = "No Artists in Your Library Yet";
+"status.emptyPlaylist" = "This Playlist Is Empty";
+"status.emptyPlaylistHint" = "To add a song, Control-click it and choose “Add to Playlist”.";
+"status.emptyLibraryHint" = "Anything you add from Apple Music will appear here.";
