@@ -19,6 +19,7 @@ En Ajustes, sección «Reproducción»:
 - Debajo, una nota: es experimental, depende de una función no documentada, y desde cuándo valen los cambios.
 - Si el sistema no tiene la función, la sección no existe y no se llama a nada. La preferencia guardada se conserva.
 - Los Ajustes se abren a 860 puntos de alto con la sección y a 700 sin ella. El contenido mide 848,5 en español y 834,5 en inglés, así que se ve entero al 100 %.
+- Si la pantalla tiene menos altura libre, la ventana se abre con la que haya y el resto se alcanza desplazando. El sistema no lo hace solo: con `defaultSize` la abría a 860 igualmente, con el final por debajo del borde. Ahora la mide `defaultWindowPlacement`, de SwiftUI.
 
 ## 2. La función de Apple
 
@@ -53,7 +54,8 @@ La canción que se prepara al pasar el ratón se mete detrás de la que suena y 
 | `Engine/CrossfadeControl.swift` | La función interna y si existe |
 | `Engine/PlayerEngine.swift` | `crossfade`, y la petición justo antes de cada `setQueue` |
 | `PrestoUI/Settings/CrossfadeSetting.swift` | La preferencia |
-| `PrestoUI/Settings/SettingsView.swift` | La sección |
+| `PrestoUI/Settings/SettingsView.swift` | La sección, y la altura con la que se abre la ventana |
+| `PrestoUI/Settings/SettingsScene.swift` | Pide esa altura según la pantalla |
 | `AppCore/Settings/CrossfadeLink.swift` | Une la preferencia con el motor, que no existe hasta la primera reproducción |
 
 Componentes del sistema: `Toggle`, `Slider` con `step`, `LabeledContent` y `Section`. Ninguno propio.
@@ -70,9 +72,9 @@ Componentes del sistema: `Toggle`, `Slider` con `step`, `LabeledContent` y `Sect
 | Prueba | Qué mira |
 | --- | --- |
 | `CrossfadeTests` | Orden (fundido y después cola), límites, función ausente o con otros parámetros, apagado, cambios con música sonando, cierre del servicio |
-| `CrossfadeSettingTests` | Lo guardado, lo que avisa, textos en los dos idiomas y la pantalla montada, leída como VoiceOver |
+| `CrossfadeSettingTests` | Lo guardado, lo que avisa, textos en los dos idiomas y la pantalla montada, leída como VoiceOver. La altura de la ventana según la pantalla |
 | `CrossfadeLinkTests` | De la preferencia al reproductor de mentira |
-| Autotest `settings` | La sección en la ventana de verdad de `UIPreview`: 45 comprobaciones, todas bien |
+| Autotest `settings` | La sección en la ventana de verdad de `UIPreview`: 46 comprobaciones, todas bien. La primera vez se abre como en una pantalla con 600 puntos libres |
 
 Se ha comprobado que fallan al pedir el fundido después de la cola, al no tener en cuenta el cambio pendiente y al quitar el margen de la canción preparada.
 

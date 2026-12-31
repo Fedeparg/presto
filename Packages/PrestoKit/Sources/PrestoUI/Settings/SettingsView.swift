@@ -44,8 +44,11 @@ struct SettingsView: View {
     /// Crece la mitad que el texto: las etiquetas largas pasan a otra línea.
     static func width(textScale: CGFloat) -> CGFloat { (500 * (1 + (textScale - 1) / 2)).rounded() }
     /// Cabe entera al 100 %, con la sección del fundido o sin ella. Ampliada se desplaza: en un portátil no
-    /// cabría una ventana más alta. Si la pantalla es más baja, el sistema acorta la ventana.
+    /// cabría una ventana más alta.
     static func idealHeight(hasCrossfade: Bool) -> CGFloat { hasCrossfade ? 860 : 700 }
+    /// Con cuánto se abre la ventana en una pantalla con ese alto libre. El sistema no la acorta solo: la
+    /// abriría con el final por debajo del borde y, como cabe entera en la ventana, sin desplazamiento.
+    static func openingSize(ideal: CGSize, displayHeight: CGFloat) -> CGSize { CGSize(width: ideal.width, height: min(ideal.height, displayHeight)) }
 }
 
 /// Los textos de un formulario no crecen solos: cada uno lleva su estilo del sistema, ampliado. En un botón

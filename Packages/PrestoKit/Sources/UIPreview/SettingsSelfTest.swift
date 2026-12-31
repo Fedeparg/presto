@@ -42,10 +42,14 @@ enum SettingsSelfTest {
         guard let account = SidebarElement.all(in: SelfTest.window as Any).first(where: { $0.role == "AXButton" && $0.name == PreviewData.account.name }) else {
             return check("la cuenta está en la barra lateral", false)
         }
+        // Como en una pantalla en la que no caben enteros.
+        UIAutomation.settingsDisplayHeight = 600
         // Sin doble: es `openSettings()` de verdad.
         account.press()
         await SelfTest.pause(1200)
+        UIAutomation.settingsDisplayHeight = nil
         check("pulsar la cuenta de la barra lateral abre Ajustes", window != nil)
+        check("en una pantalla con 600 puntos libres se abren con esa altura (\(Int(window?.frame.height ?? 0)))", window?.frame.height == 600)
         window?.close()
         await SelfTest.pause(500)
         check("la orden «\(PreviewSettings.menuItem?.title ?? "-")» está en el menú de la app con ⌘,", PreviewSettings.menuItem?.isEnabled == true)
@@ -53,6 +57,9 @@ enum SettingsSelfTest {
         await SelfTest.pause(1200)
         check("y también la abre", window != nil)
         window?.orderBack(nil)
+        // El resto, con la altura que tienen donde caben.
+        if let window { window.setFrame(CGRect(origin: window.frame.origin, size: CGSize(width: window.frame.width, height: 860)), display: true) }
+        await SelfTest.pause(300)
     }
 
     private static func structure() {

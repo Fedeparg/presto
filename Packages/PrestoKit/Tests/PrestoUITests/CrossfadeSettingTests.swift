@@ -216,6 +216,24 @@ struct CrossfadeSectionTests {
         #expect(content.frame.height <= scroll.contentSize.height, "mide \(content.frame.height) y caben \(scroll.contentSize.height)")
     }
 
+    @Test("En una pantalla más baja la ventana se abre con lo que cabe, y en una alta, con lo que mide", arguments: [
+        (600.0, 600.0), (859.0, 859.0), (860.0, 860.0), (1400.0, 860.0),
+    ])
+    func openingHeight(display: Double, expected: Double) {
+        let ideal = CGSize(width: 500, height: SettingsView.idealHeight(hasCrossfade: true))
+        #expect(SettingsView.openingSize(ideal: ideal, displayHeight: display) == CGSize(width: 500, height: expected))
+    }
+
+    @Test("En una ventana más baja que los Ajustes se llega al final desplazando")
+    func shortWindowScrolls() async throws {
+        let rig = Rig(isAvailable: true, height: 600)
+        defer { rig.mounted.close() }
+        #expect(await rig.mounted.until { !rig.switches.isEmpty })
+        await rig.mounted.settle()
+        let scroll = try #require(rig.mounted.views(NSScrollView.self).first), content = try #require(scroll.documentView)
+        #expect(content.frame.height > scroll.contentSize.height, "mide \(content.frame.height) y caben \(scroll.contentSize.height)")
+    }
+
     @Test("Con el texto ampliado sigue todo: nombres, valor y nota", arguments: [150, 200])
     func largerText(percent: Int) async throws {
         let rig = Rig(isAvailable: true, isOn: true, textSize: percent)
