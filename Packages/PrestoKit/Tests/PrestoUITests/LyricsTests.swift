@@ -347,6 +347,24 @@ struct LyricsFollowerTests {
         #expect(LyricsColumnText.sung(part, 1) == "uno dos")
         #expect(LyricsColumnText.sung(part, .max) == "uno dos")
     }
+
+    @Test("Con «Reducir movimiento», palabra a palabra; donde no se separan, sílaba a sílaba")
+    func attributedWithoutSpaces() throws {
+        func part(_ syllables: String...) throws -> Lyrics.Part {
+            let spans = syllables.enumerated().map { "<span begin=\"\($0 + 1).000\" end=\"\($0 + 2).000\">\($1)</span>" }.joined()
+            let ttml = "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:itunes=\"http://music.apple.com/lyric-ttml-internal\" itunes:timing=\"Word\"><body><div><p begin=\"1.000\" end=\"9.000\">\(spans)</p></div></body></tt>"
+            return try #require(LyricsParser.parse(ttml: Data(ttml.utf8)).lines.first).main
+        }
+        let spanish = try part("can", "tar", "ía"), korean = try part("하", "나"), mixed = try part("Hel", "lo", "一", "二")
+        #expect(LyricsColumnText.sung(spanish, 0) == "cantaría")
+        #expect(LyricsColumnText.sung(korean, 0) == "하나", "el coreano separa las palabras")
+        for syllables in [["一", "二", "三"], ["ひ", "らー", "が"], ["カ", "タ", "ナ"], ["หนึ่ง", "สอง", "สาม"]] {
+            let part = try part(syllables[0], syllables[1], syllables[2])
+            #expect(part.syllables.dropLast().allSatisfy { $0.isJoinedToNext })
+            #expect(LyricsColumnText.sung(part, 0) == syllables[0] && LyricsColumnText.sung(part, 1) == syllables[0] + syllables[1])
+        }
+        #expect(LyricsColumnText.sung(mixed, 0) == "Hello一")
+    }
 }
 
 /// Lo resaltado de un texto, leído de sus atributos.
