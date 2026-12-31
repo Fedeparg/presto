@@ -28,6 +28,9 @@ short=$(otool -arch all -tv "$BIN" | awk '
 # Si la pantalla está bloqueada solo lo preguntan esos mismos modos de prueba.
 locked=$(strings -a "$BIN" | { grep -c 'CGSSessionScreenIsLocked' || true; })
 (( locked == 0 )) || fail "el ejecutable todavía pregunta si la pantalla está bloqueada"
+# Lo que las pruebas cambian en las vistas (el ratón encima, sin animaciones…) aquí es fijo: nada lo puede poner.
+hooks=$(nm "$BIN" 2>/dev/null | { grep -cE '12UIAutomationO[0-9]+(simulatesHover|ignoresOcclusion|disablesAnimations|acceptsGesturesWhileInactive|openSettings|settingsDisplayHeight).*vsZ$' || true; })
+(( hooks == 0 )) || fail "el ejecutable todavía deja que una prueba cambie cómo se portan las vistas"
 
 # La carpeta personal de quien compila lleva su nombre de usuario. En toda la app, no solo en el ejecutable.
 paths=$(LC_ALL=C grep -rlaE '/Users/[^/]+/' "$APP" || true)

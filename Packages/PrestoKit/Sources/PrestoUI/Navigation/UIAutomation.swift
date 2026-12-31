@@ -9,6 +9,15 @@ public enum UIAutomation {
     /// La última ventana que ha aparecido.
     static weak var root: RootModel?
 
+#if PRESTO_PUBLICA
+    // Las vistas los consultan, pero en la app que se reparte no hay quien los ponga: valen siempre lo mismo.
+    static var acceptsGesturesWhileInactive: Bool { false }
+    static var simulatesHover: Bool { false }
+    static var disablesAnimations: Bool { false }
+    static var ignoresOcclusion: Bool { false }
+    static var openSettings: (() -> Void)? { nil }
+    static var settingsDisplayHeight: CGFloat? { nil }
+#else
     /// En una ventana inactiva el primer clic solo la activa y los gestos no lo reciben. Con la
     /// pantalla bloqueada no se puede activar: sin esto, una prueba no podría usarlos. Hay que
     /// ponerlo antes de crear la ventana.
@@ -22,11 +31,16 @@ public enum UIAutomation {
     /// (pantalla bloqueada) una animación no avanza nunca.
     public static var disablesAnimations = false
 
+    /// Que cuente solo lo que se ponga en `isWindowVisible`, y no que otra ventana la tape.
+    public static var ignoresOcclusion = false
+
     /// En las pruebas, qué hacer en vez de abrir los Ajustes de la app.
     public static var openSettings: (() -> Void)?
     /// Como si la pantalla tuviera ese alto libre al abrir los Ajustes. Solo cuenta la primera vez: después
     /// el sistema conserva la ventana.
     public static var settingsDisplayHeight: CGFloat?
+#endif
+
     /// Como pulsar «Cerrar sesión…» en Ajustes, para capturar la pregunta. No la contesta.
     public static func askToSignOut(in settings: SettingsModel) { settings.askToSignOut() }
 
@@ -122,8 +136,7 @@ public enum UIAutomation {
     public static var isLyricsFullScreen: Bool { root?.isLyricsFullScreen == true }
     public static var isFullScreenQueue: Bool { isLyricsFullScreen && root?.fullScreenPanel == .queue }
     public static var isQueueVisible: Bool { root?.isQueueVisible == true }
-    /// Que cuente solo lo que se ponga en `isWindowVisible`, y no que otra ventana la tape.
-    public static var ignoresOcclusion = false
+    /// Cuántas veces la ha tapado otra ventana sin que contara.
     public private(set) static var ignoredOcclusions = 0
 
     static func windowVisibilityChanged(_ isVisible: Bool, in root: RootModel) {
