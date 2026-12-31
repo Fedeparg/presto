@@ -323,14 +323,15 @@ struct FirstRunTests {
 struct FirstRunUsageDescriptionTests {
     private static let repository = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../..").standardizedFileURL
 
-    @Test(arguments: ["en", "es"])
-    func elMotivoDelPermisoEstáEnCadaIdioma(language: String) throws {
+    /// El de Apple Music y los dos de la ubicación: si falta el que toca, macOS la niega sin preguntar.
+    @Test(arguments: ["en", "es"], ["NSAppleMusicUsageDescription", "NSLocationWhenInUseUsageDescription", "NSLocationUsageDescription"])
+    func elMotivoDelPermisoEstáEnCadaIdioma(language: String, key: String) throws {
         let file = Self.repository.appendingPathComponent("App/\(language).lproj/InfoPlist.strings")
         let strings = try #require(NSDictionary(contentsOf: file) as? [String: String], "\(file.path)")
-        let reason = try #require(strings["NSAppleMusicUsageDescription"])
+        let reason = try #require(strings[key])
         #expect(!reason.isEmpty)
         // El de por defecto, el de project.yml, es el inglés.
         let project = try String(contentsOf: Self.repository.appendingPathComponent("project.yml"), encoding: .utf8)
-        #expect(project.contains("NSAppleMusicUsageDescription: \(reason)") == (language == "en"))
+        #expect(project.contains("\(key): \(reason)") == (language == "en"))
     }
 }

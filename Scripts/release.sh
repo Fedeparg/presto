@@ -37,9 +37,9 @@ cp build/SourcePackages/checkouts/Nuke/LICENSE "$LICENSES/Nuke.txt"
 # La tabla de depuración guarda la ruta de cada archivo compilado, con el nombre de usuario dentro. Los
 # nombres de las funciones se quedan: sirven para leer un informe de fallo.
 strip -S "$APP/Contents/MacOS/Presto" 2> /dev/null
-# Se firma otra vez entera y sin permisos especiales. Xcode añade a las compilaciones locales
+# Se firma otra vez entera, con el permiso de la ubicación y ninguno más. Xcode añade a las compilaciones locales
 # `get-task-allow`, que deja a cualquier proceso depurar la app: no puede ir en lo que se reparte.
-codesign --force --options runtime --sign - --identifier app.presto.Presto "$APP"
+codesign --force --options runtime --entitlements App/Presto.entitlements --sign - --identifier app.presto.Presto "$APP"
 Scripts/comprueba-publicacion.sh "$APP"
 built=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
 [[ "$built" == "$VERSION" ]] || { echo "La app dice ser la $built" >&2; exit 1; }

@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Comprueba que una app no lleva nada que impida repartirla: ni modos de prueba, ni rutas de quien la
-# compiló, ni permisos especiales, y con runtime reforzado. Lo llama Scripts/build.sh --publica.
+# compiló, ni más permiso especial que el de la ubicación, y con runtime reforzado. Lo llama Scripts/build.sh --publica.
 # Lo que se reparte es el zip de Scripts/release.sh, que añade las licencias y la firma ad hoc.
 #
 # Uso: Scripts/comprueba-publicacion.sh /ruta/Presto.app
@@ -40,8 +40,12 @@ paths=$(LC_ALL=C grep -rlaE '/Users/[^/]+/' "$APP" || true)
 codesign --verify --deep --strict "$APP" || fail "la firma no vale"
 info=$(codesign -dv "$APP" 2>&1)
 [[ "$info" == *"flags="*"runtime"* ]] || fail "no tiene el runtime reforzado"
-# Presto no necesita ninguno, y los hay que deshacen el runtime reforzado: get-task-allow deja que cualquier
-# proceso la depure, y otros, que se le cargue código ajeno.
+# Presto solo necesita el de la ubicación: sin él, con el runtime reforzado, macOS la niega sin preguntar. Los hay que
+# deshacen el runtime reforzado: get-task-allow deja que cualquier proceso la depure, y otros, que se le cargue código
+# ajeno. Por eso tiene que llevar ese, y nada más.
 entitlements=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null) || fail "no se pueden leer sus permisos (entitlements)"
-[[ "$entitlements" != *"<key>"* ]] || fail "lleva permisos especiales: $(print -r -- "$entitlements" | grep -o '<key>[^<]*' | sed 's/<key>//' | tr '\n' ' ')"
-echo "Comprobada: sin variables PRESTO_, sin rutas personales, sin permisos especiales y con runtime reforzado. Para repartir, el zip de Scripts/release.sh."
+LOCATION=com.apple.security.personal-information.location
+keys=$(print -r -- "$entitlements" | { grep -o '<key>[^<]*' || true; } | sed 's/<key>//')
+[[ -n "$keys" ]] || fail "le falta el permiso de la ubicación ($LOCATION)"
+[[ "$keys" == "$LOCATION" ]] || fail "lleva permisos especiales: ${keys//$'\n'/ }"
+echo "Comprobada: sin variables PRESTO_, sin rutas personales, sin más permiso especial que el de la ubicación y con runtime reforzado. Para repartir, el zip de Scripts/release.sh."

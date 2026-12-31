@@ -77,7 +77,7 @@ struct DistributionScriptTests {
         #expect(run.status == 0, "\(run.output)")
         let build = try #require(run.build)
         #expect(build.contains("PRESTO_PUBLICA") && build.contains("-derivedDataPath build/publica") && build.contains("ENABLE_HARDENED_RUNTIME=YES"))
-        #expect(run.calls.contains { $0.hasPrefix("codesign ") && $0.contains("--options runtime") })
+        #expect(run.calls.contains { $0.hasPrefix("codesign ") && $0.contains("--options runtime") && $0.contains("--entitlements App/Presto.entitlements") })
         #expect(run.calls.contains("comprueba-publicacion.sh build/publica/Build/Products/Release/Presto.app"))
         // La tabla de depuración lleva la carpeta personal de quien compila. Quitarla después de firmar rompería la firma.
         let strip = try #require(run.calls.firstIndex(of: "strip -S build/publica/Build/Products/Release/Presto.app/Contents/MacOS/Presto"), "\(run.calls)")
@@ -144,7 +144,7 @@ struct DistributionScriptTests {
 @Suite("Comprobación de la app que se publica", .serialized)
 struct PublicationCheckTests {
     enum Defect: String, CaseIterable, CustomTestStringConvertible {
-        case longName, shortName, personalPath, pathInAResource, noRuntime, debuggable, foreignCode, brokenSignature
+        case longName, shortName, personalPath, pathInAResource, noRuntime, debuggable, foreignCode, noLocation, brokenSignature
 
         var testDescription: String { rawValue }
         /// Lo que tiene que decir el guion.
@@ -157,6 +157,7 @@ struct PublicationCheckTests {
             case .noRuntime: "no tiene el runtime reforzado"
             case .debuggable: "com.apple.security.get-task-allow"
             case .foreignCode: "com.apple.security.cs.allow-dyld-environment-variables com.apple.security.cs.disable-library-validation"
+            case .noLocation: "le falta el permiso de la ubicación"
             case .brokenSignature: "la firma no vale"
             }
         }
@@ -169,6 +170,7 @@ struct PublicationCheckTests {
             default: ""
             }
         }
+        /// Lo que lleva de más.
         var entitlements: [String] {
             switch self {
             case .debuggable: ["com.apple.security.get-task-allow"]
@@ -196,7 +198,11 @@ struct PublicationCheckTests {
 
         var options = ["--force", "--sign", "-"]
         if defect != .noRuntime { options += ["--options", "runtime"] }
-        if let entitlements = defect?.entitlements, !entitlements.isEmpty {
+        let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
+        if defect != .noLocation {
+            // El de la app, más lo que le sobre.
+            let own = try PropertyListSerialization.propertyList(from: Data(contentsOf: repository.appending(path: "App/Presto.entitlements")), format: nil) as? [String: Bool]
+            let entitlements = try #require(own).keys + (defect?.entitlements ?? [])
             let file = root.appending(path: "permisos.plist")
             try PropertyListSerialization.data(fromPropertyList: Dictionary(uniqueKeysWithValues: entitlements.map { ($0, true) }), format: .xml, options: 0).write(to: file)
             options += ["--entitlements", file.path]
@@ -205,7 +211,6 @@ struct PublicationCheckTests {
         try #require(signed.status == 0, "\(signed.output)")
         if defect == .brokenSignature { try Data("otra cosa".utf8).write(to: note) }
 
-        let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
         return try await runTool("/bin/zsh", ["-f", repository.appending(path: "Scripts/comprueba-publicacion.sh").path, app.path])
     }
 

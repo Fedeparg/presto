@@ -1,2 +1,4 @@
 /* Lo que dice el diálogo del sistema al pedir permiso. La misma frase que en project.yml. */
 "NSAppleMusicUsageDescription" = "Presto uses your Apple Music account to show your library and play music.";
+"NSLocationWhenInUseUsageDescription" = "Presto uses your approximate location to show concerts near you in Home, and only if you turn it on in Settings. It is sent only to Apple.";
+"NSLocationUsageDescription" = "Presto uses your approximate location to show concerts near you in Home, and only if you turn it on in Settings. It is sent only to Apple.";

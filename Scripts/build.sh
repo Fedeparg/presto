@@ -5,8 +5,8 @@
 # Uso: Scripts/build.sh [Debug|Release] [--publica]
 #
 # Sin --publica es la de desarrollo: lleva los modos de prueba y de medida (variables PRESTO_*).
-# Con --publica es la que se puede repartir: sin esos modos, con runtime reforzado, sin
-# permisos especiales ni rutas de este Mac. Siempre Release y en build/publica, para no confundirla
+# Con --publica es la que se puede repartir: sin esos modos, con runtime reforzado, sin más
+# permiso especial que el de la ubicación (App/Presto.entitlements) ni rutas de este Mac. Siempre Release y en build/publica, para no confundirla
 # con la otra. Al terminar se comprueba que es así. Lo que se reparte es el zip de Scripts/release.sh,
 # que parte de ella.
 #
@@ -28,7 +28,7 @@ done
 
 DERIVED=build
 XCODE_SETTINGS=()
-SIGN_OPTIONS=()
+SIGN_OPTIONS=(--entitlements App/Presto.entitlements)
 if (( PUBLICA )); then
   [[ "$CONFIG" != Debug ]] || { echo "La de publicación es siempre Release" >&2; exit 2; }
   CONFIG=Release
@@ -41,7 +41,7 @@ if (( PUBLICA )); then
     ENABLE_HARDENED_RUNTIME=YES
     CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
   )
-  SIGN_OPTIONS=(--options runtime)
+  SIGN_OPTIONS+=(--options runtime)
 fi
 CONFIG=${CONFIG:-Debug}
 
