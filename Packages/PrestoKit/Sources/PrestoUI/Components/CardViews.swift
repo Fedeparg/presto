@@ -86,6 +86,8 @@ struct LargeCardView: View {
     /// Dónde empieza la carátula a fundirse con el color de debajo, en partes de su lado: abajo del todo, para
     /// no comerse los rótulos que muchas llevan ahí.
     private static let fadeStart: CGFloat = 0.82
+    /// Lo que se ve del blanco en el antetítulo y el subtítulo. Con menos, el velo de una imagen blanca no basta.
+    static let secondaryOpacity = 0.85
 
     var body: some View {
         let _ = BodyCount.add("LargeCardView")
@@ -108,7 +110,7 @@ struct LargeCardView: View {
         let isFaded = contrast != .increased
         return VStack(alignment: .leading, spacing: 2) {
             if let badge = card.badge, !badge.isEmpty {
-                Text(verbatim: badge).prestoFont(.subheadline).prestoLineLimit(1).opacity(isFaded ? 0.8 : 1).layoutPriority(1)
+                Text(verbatim: badge).prestoFont(.subheadline).prestoLineLimit(1).opacity(isFaded ? Self.secondaryOpacity : 1).layoutPriority(1)
             }
             HStack(spacing: 5) {
                 Text(verbatim: card.title).prestoFont(.headline).prestoLineLimit(2)
@@ -117,7 +119,7 @@ struct LargeCardView: View {
             // Lo que se acorta si no cabe todo es el subtítulo.
             .layoutPriority(1)
             if let subtitle = card.subtitle {
-                Text(verbatim: subtitle).prestoFont(.subheadline).prestoLineLimit(size.width < PageLayout.minimumLargeSide ? 2 : 3).opacity(isFaded ? 0.85 : 1)
+                Text(verbatim: subtitle).prestoFont(.subheadline).prestoLineLimit(size.width < PageLayout.minimumLargeSide ? 2 : 3).opacity(isFaded ? Self.secondaryOpacity : 1)
             }
         }
         .multilineTextAlignment(.leading)
@@ -127,6 +129,11 @@ struct LargeCardView: View {
         // Antes del marco, que ocupa siempre lo mismo: el velo mide lo que mida el texto.
         .background { if isPortrait { CardTextScrim() } }
         .frame(maxHeight: max(0, size.height - size.width), alignment: .bottom)
+    }
+
+    /// El color que da Apple, oscurecido lo justo para que se lea todo el texto blanco, también el translúcido.
+    static func backdrop(_ color: HexColor, _ contrast: ColorSchemeContrast) -> HexColor {
+        contrast == .increased ? color.darkened(contrast: 7) : color.darkened(contrast: 5.5).darkened(contrast: 4.5, opacity: secondaryOpacity)
     }
 
     private var background: HexColor? { HexColor(card.artwork?.backgroundHex) }
@@ -141,8 +148,7 @@ struct LargeCardView: View {
     private var usesDarkText: Bool { !isPortrait && background?.isLight == true }
 
     @ViewBuilder private var artwork: some View {
-        // El color que da Apple, oscurecido lo justo para que se lea el texto blanco.
-        let color = background.map { usesDarkText ? $0.color : $0.darkened(contrast: contrast == .increased ? 7 : 5.5) } ?? Color(white: 0.25)
+        let color = background.map { usesDarkText ? $0.color : Self.backdrop($0, contrast).color } ?? Color(white: 0.25)
         if isPortrait {
             ArtworkView(card.artwork, size: size, cornerRadius: 0, hasBorder: false)
                 .animatedArtwork(card.motion.map { MotionSource(kind: $0.kind, id: $0.id, isTall: true) }, size: size)
@@ -173,7 +179,7 @@ struct CardTextScrim: View {
     private static let fade: CGFloat = 44
 
     /// Negro que hace falta para que un texto pequeño y blanco se lea sobre una imagen **blanca**: 4,5:1, el
-    /// mínimo para letra pequeña, también en la que va al 80 %; y más de 7:1 con «Aumentar contraste».
+    /// mínimo para letra pequeña, también en la que va al 85 %; y más de 7:1 con «Aumentar contraste».
     nonisolated static func opacity(_ contrast: ColorSchemeContrast) -> Double { contrast == .increased ? 0.72 : 0.6 }
 
     var body: some View {
@@ -193,15 +199,20 @@ extension HexColor {
         return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
     }
 
-    /// Contraste con el blanco de este color mezclado con negro. `amount`: lo que queda de él.
-    private func whiteContrast(_ amount: Double) -> Double { 1.05 / (scaled(amount).luminance + 0.05) }
+    /// Contraste con este color de un texto encima. `opacity`: lo que se ve de él; lo demás es el fondo.
+    func contrast(white: Bool = true, opacity: Double = 1) -> Double {
+        func mixed(_ value: Double) -> Double { value + ((white ? 1 : 0) - value) * opacity }
+        let text = HexColor(red: mixed(red), green: mixed(green), blue: mixed(blue)).luminance
+        return (max(text, luminance) + 0.05) / (min(text, luminance) + 0.05)
+    }
+
     private func scaled(_ amount: Double) -> HexColor { HexColor(red: red * amount, green: green * amount, blue: blue * amount) }
 
-    /// El mismo color, con el negro justo para que un texto blanco llegue a ese contraste.
-    func darkened(contrast: Double) -> Color {
+    /// El mismo color, con el negro justo para que un texto blanco de esa opacidad llegue a ese contraste.
+    func darkened(contrast: Double, opacity: Double = 1) -> HexColor {
         var amount = 1.0
-        while amount > 0, whiteContrast(amount) < contrast { amount -= 0.04 }
-        return scaled(max(0, amount)).color
+        while amount > 0, scaled(amount).contrast(opacity: opacity) < contrast { amount -= 0.04 }
+        return scaled(max(0, amount))
     }
 }
 
@@ -243,7 +254,7 @@ struct TileCardView: View {
             ArtworkView(card.artwork, size: size, cornerRadius: 0, hasBorder: false)
         } else {
             // Un enlace sin imagen: su color, o uno neutro.
-            HexColor(card.artwork?.backgroundHex)?.darkened(contrast: 4.5) ?? Color(white: 0.35)
+            HexColor(card.artwork?.backgroundHex)?.darkened(contrast: 4.5).color ?? Color(white: 0.35)
         }
     }
 }

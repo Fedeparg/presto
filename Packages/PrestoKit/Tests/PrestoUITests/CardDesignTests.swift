@@ -65,19 +65,29 @@ struct CardTextTests {
         #expect(CGFloat(bottom - top) >= 58 * textScale, "\(bottom - top) puntos de velo")
     }
 
-    /// 4,5:1 es el mínimo para una letra pequeña; también en la que va translúcida.
-    @Test func elTextoBlancoSeLeeSobreCualquierColor() throws {
-        for hex in ["9e9e9e", "c0702a", "3fa34d", "e0457b", "1e90ff", "000000"] {
-            let color = try #require(HexColor(hex))
-            #expect(!color.isLight)
-            let shown = try #require(NSColor(color.darkened(contrast: 5.5)).usingColorSpace(.sRGB))
-            let background = HexColor(red: shown.redComponent, green: shown.greenComponent, blue: shown.blueComponent)
-            #expect(1.05 / (background.luminance + 0.05) >= 5.5, "\(hex)")
-        }
+    /// 4,5:1 es el mínimo para una letra pequeña; también en la que va translúcida. Se recorren colores de todo el
+    /// espectro: con los saturados la letra translúcida pierde más que con los grises.
+    @Test func todoElTextoSeLeeSobreCualquierColor() {
+        let faded = LargeCardView.secondaryOpacity, steps = stride(from: 0, through: 1, by: 0.125)
+        for red in steps { for green in steps { for blue in steps {
+            let color = HexColor(red: red, green: green, blue: blue)
+            if color.isLight {
+                // Letra negra sobre el color tal cual.
+                #expect(color.contrast(white: false, opacity: faded) >= 4.5, "\(color)")
+            } else {
+                let usual = LargeCardView.backdrop(color, .standard), strong = LargeCardView.backdrop(color, .increased)
+                #expect(usual.contrast() >= 5.5 && usual.contrast(opacity: faded) >= 4.5, "\(color)")
+                #expect(strong.contrast() >= 7, "\(color)")
+            }
+        } } }
         // El que ya vale no se toca.
-        #expect(HexColor("202020")?.darkened(contrast: 5.5) == HexColor("202020")?.color)
-        func onWhite(_ opacity: Double) -> Double { 1.05 / (HexColor(red: 1 - opacity, green: 1 - opacity, blue: 1 - opacity).luminance + 0.05) }
-        #expect(onWhite(CardTextScrim.opacity(.standard)) >= 5.5 && onWhite(CardTextScrim.opacity(.increased)) >= 7)
+        #expect(HexColor("202020").map { LargeCardView.backdrop($0, .standard) } == HexColor("202020"))
+        // El velo, sobre una imagen blanca.
+        func veiled(_ contrast: ColorSchemeContrast) -> HexColor {
+            let gray = 1 - CardTextScrim.opacity(contrast)
+            return HexColor(red: gray, green: gray, blue: gray)
+        }
+        #expect(veiled(.standard).contrast(opacity: faded) >= 4.5 && veiled(.increased).contrast() >= 7)
     }
 
     /// Los rótulos de una carátula suelen ir abajo: se ven casi enteros.
