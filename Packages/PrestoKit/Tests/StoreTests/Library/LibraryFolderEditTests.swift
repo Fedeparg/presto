@@ -119,6 +119,21 @@ struct LibraryFolderEditTests {
         #expect(try tracks(library) == ["i.3", "i.1", "i.9"])
     }
 
+    /// Han puesto otro orden en otro dispositivo: el de aquí deja de imponerse, menos si aún está por confirmar.
+    @Test func elOrdenConfirmadoSePuedeOlvidar() async throws {
+        let store = try await playlist(["i.1", "i.2", "i.3"]), library = store.library
+        let first = try library.applyEdit(.orderTracks(playlist: "p.1", ["i.3", "i.2", "i.1"]))
+        #expect(try !library.forgetConfirmedOrders(ofPlaylist: "p.1"))
+        try library.confirmEdit(first)
+        #expect(try !library.forgetConfirmedOrders(ofPlaylist: "p.2") && tracks(library) == ["i.3", "i.2", "i.1"])
+        let name = try library.applyEdit(.renamePlaylist(id: "p.1", name: "Otra"))
+        try library.confirmEdit(name)
+        #expect(try library.forgetConfirmedOrders(ofPlaylist: "p.1"))
+        #expect(try tracks(library) == ["i.1", "i.2", "i.3"] && library.playlist(id: "p.1")?.name == "Otra")
+        _ = try library.applyEdit(.orderTracks(playlist: "p.1", ["i.2", "i.1", "i.3"]))
+        #expect(try !library.forgetConfirmedOrders(ofPlaylist: "p.1") && tracks(library) == ["i.2", "i.1", "i.3"])
+    }
+
     // MARK: - Fijados
 
     private struct Pin: Equatable { var id: String }
