@@ -31,8 +31,8 @@ struct MenuScrollTests {
         return RootModel(source: source, initialRoute: route, player: PlayerBarModel(nowPlaying: now), search: source, isDebugPanelVisible: false, defaults: .temporary())
     }
 
-    private func mount(_ view: some View, _ root: RootModel, height: CGFloat) async -> Mounted {
-        let mounted = Mounted(view.environment(\.pageLayout, PageLayout(width: 900)).environment(root), size: CGSize(width: 900, height: height))
+    private func mount(_ view: some View, _ root: RootModel, width: CGFloat = 900, height: CGFloat) async -> Mounted {
+        let mounted = Mounted(view.environment(\.pageLayout, PageLayout(width: width)).environment(root), size: CGSize(width: width, height: height))
         await mounted.settle()
         return mounted
     }
@@ -73,16 +73,26 @@ struct MenuScrollTests {
         #expect(await mounted.until { offset(scroll) > 50 })
     }
 
-    @Test func enLaPáginaDeUnArtistaBajaYSube() async throws {
-        let root = root(artist, playing: "1")
-        let header = ArtistHeader(name: "Ana", highlights: ArtistHighlights(title: "Populares", songs: Array(songs.prefix(9)), details: []))
+    private struct ArtistCase: CustomTestStringConvertible {
+        let width: CGFloat, height: CGFloat, hasRelease: Bool
+        var testDescription: String { "\(Int(width))×\(Int(height))\(hasRelease ? ", con lanzamiento" : "")" }
+    }
+
+    /// Por debajo de 740 puntos el lanzamiento va encima de las canciones.
+    @Test(arguments: [
+        ArtistCase(width: 900, height: 420, hasRelease: false), ArtistCase(width: 900, height: 420, hasRelease: true),
+        ArtistCase(width: 560, height: 480, hasRelease: false), ArtistCase(width: 560, height: 480, hasRelease: true), ArtistCase(width: 560, height: 380, hasRelease: true),
+    ])
+    private func enLaPáginaDeUnArtistaBajaYSube(_ size: ArtistCase) async throws {
+        let release = ArtistHighlights.Release(heading: "Último lanzamiento", card: MediaCard(id: "r", title: "Disco", route: .album(id: "1", library: false)), date: "2026", detail: "10 canciones")
+        let header = ArtistHeader(name: "Ana", highlights: ArtistHighlights(release: size.hasRelease ? release : nil, title: "Populares", songs: Array(songs.prefix(9)), details: []))
         let shelves = (0..<12).map { shelf in
             Shelf(id: "\(shelf)", title: "Fila \(shelf)", items: (0..<4).map { MediaCard(id: "\(shelf)-\($0)", title: "Disco", route: .album(id: "\($0)", library: false)) })
         }
-        let source = ArtistSource(content: .artist(header, shelves))
-        let rootOfArtist = RootModel(source: source, initialRoute: artist, player: root.player, isDebugPanelVisible: false, defaults: .temporary())
-        let page = rootOfArtist.page(for: rootOfArtist.navigation.current)
-        let mounted = await mount(ArtistPage(header: header, shelves: shelves, page: page), rootOfArtist, height: 420)
+        let now = NowPlaying(id: "entry", trackIDs: ["1"], title: "Faro", artist: "Ana", isPlaying: true, duration: 200)
+        let root = RootModel(source: ArtistSource(content: .artist(header, shelves)), initialRoute: artist, player: PlayerBarModel(nowPlaying: now), isDebugPanelVisible: false, defaults: .temporary())
+        let page = root.page(for: root.navigation.current)
+        let mounted = await mount(ArtistPage(header: header, shelves: shelves, page: page), root, width: size.width, height: size.height)
         defer { mounted.close() }
         let scroll = try scroll(mounted)
         // Bajada del todo: las canciones quedan por encima.
@@ -92,9 +102,19 @@ struct MenuScrollTests {
         await mounted.settle()
         let before = offset(scroll)
         #expect(before > 500)
-        rootOfArtist.goToCurrentSong()
-        #expect(rootOfArtist.navigation.current.route == artist && page.selectedTrack == 1)
-        #expect(await mounted.until { offset(scroll) < 300 }, "\(before) → \(offset(scroll))")
+        root.goToCurrentSong()
+        #expect(root.navigation.current.route == artist && page.selectedTrack == 1)
+        #expect(root.revealRequest != nil)
+        // La fila de las canciones es la única de ese alto: tres filas y su título.
+        let songsHeight = ArtistHighlightsLayout(width: size.width).height
+        func shown() -> ClosedRange<CGFloat>? {
+            let row = mounted.views(NSScrollView.self).first { $0 !== scroll && abs($0.frame.height - songsHeight) < 1 }
+            return row.map { $0.convert($0.bounds, to: scroll.contentView) }.map { $0.minY - scroll.contentView.bounds.minY...$0.maxY - scroll.contentView.bounds.minY }
+        }
+        // Enteras, sin que las tape la barra del reproductor.
+        let limit = size.height - scroll.contentInsets.bottom
+        #expect(await mounted.until { shown().map { $0.lowerBound > -1 && $0.upperBound < limit + 1 } == true }, "\(before) → \(offset(scroll)), canciones en \(shown().map { "\($0)" } ?? "ningún sitio") de \(limit)")
+        #expect(root.revealRequest == nil, "atendida: no salta después, al subir a mano")
     }
 }
 

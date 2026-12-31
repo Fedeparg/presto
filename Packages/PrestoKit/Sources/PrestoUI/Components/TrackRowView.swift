@@ -362,12 +362,6 @@ struct TrackKeyboard: ViewModifier {
             .onChange(of: page.selectedTrack) { _, new in
                 ListFocus.follow(selection: new, isFocused: isFocused) { isFocused = true }
             }
-            // «Ir a la canción actual» (⌘L): la fila puede estar fuera de la vista.
-            .onChange(of: root.revealRequest, initial: true) { _, request in
-                guard let request, request.page == ObjectIdentifier(page), request.index < page.state.content?.tracks.count ?? 0 else { return }
-                root.revealRequest = nil
-                scrollTo(request.index)
-            }
     }
 
     private func move(_ direction: MoveCommandDirection) -> KeyPress.Result {
@@ -375,5 +369,24 @@ struct TrackKeyboard: ViewModifier {
         page.selectedTrack = next
         scrollTo(next)
         return .handled
+    }
+}
+
+/// «Ir a la canción actual» (⌘L): lleva a la vista la fila que se pide.
+///
+/// Va en el scroll de la página, nunca en algo de dentro: lo que hay en una pila perezosa no se pone al
+/// día mientras está fuera de la vista, que es justo cuando hace falta.
+struct TrackReveal: ViewModifier {
+    let page: PageModel
+    let scrollTo: (Int) -> Void
+
+    @Environment(RootModel.self) private var root
+
+    func body(content: Content) -> some View {
+        content.onChange(of: root.revealRequest, initial: true) { _, request in
+            guard let request, request.page == ObjectIdentifier(page) else { return }
+            root.revealRequest = nil
+            scrollTo(request.index)
+        }
     }
 }

@@ -45,11 +45,19 @@ struct ArtistHighlightsLayout: Hashable {
 
 /// Lo primero bajo la foto de un artista: su último lanzamiento, o lo que Apple destaque, y sus
 /// canciones más populares en columnas de tres.
+///
+/// Con el lanzamiento encima son dos elementos de la página y no uno: juntos pueden no caber en la ventana,
+/// y al llevar las canciones a la vista quedarían medio tapadas por el reproductor.
 struct ArtistHighlightsView: View {
     let highlights: ArtistHighlights
     let page: PageModel
     /// Lleva estas canciones a la vista en la página, en vertical. En horizontal lo hace la propia fila.
     let reveal: () -> Void
+
+    /// Las canciones, para llevarlas a la vista en la página (⌘L y las flechas).
+    static let songsID = "highlights.songs"
+    /// Separación entre el lanzamiento y las canciones cuando van uno encima de otras.
+    private static let stackedGap: CGFloat = 22
 
     @Environment(\.pageLayout) private var pageLayout
     @Environment(\.textScale) private var textScale
@@ -58,14 +66,13 @@ struct ArtistHighlightsView: View {
         let _ = BodyCount.add("ArtistHighlightsView")
         let layout = ArtistHighlightsLayout(width: pageLayout.width, textScale: textScale)
         if let release = highlights.release, layout.isStacked || highlights.songs.isEmpty {
-            VStack(alignment: .leading, spacing: 22) {
-                ArtistReleaseView(release: release, layout: layout)
-                    .frame(maxWidth: layout.isStacked ? .infinity : layout.columnWidth, alignment: .leading)
-                    .padding(.horizontal, PageLayout.margin)
-                if !highlights.songs.isEmpty { songs(layout, release: nil) }
-            }
+            ArtistReleaseView(release: release, layout: layout)
+                .frame(maxWidth: layout.isStacked ? .infinity : layout.columnWidth, alignment: .leading)
+                .padding(.horizontal, PageLayout.margin)
+                .padding(.bottom, highlights.songs.isEmpty ? 0 : Self.stackedGap - ArtistPage.spacing)
+            if !highlights.songs.isEmpty { songs(layout, release: nil).id(Self.songsID) }
         } else {
-            songs(layout, release: highlights.release)
+            songs(layout, release: highlights.release).id(Self.songsID)
         }
     }
 

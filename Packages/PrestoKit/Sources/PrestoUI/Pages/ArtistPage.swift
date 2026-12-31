@@ -14,7 +14,7 @@ struct ArtistPage: View {
         GeometryReader { proxy in
             ScrollViewReader { reader in
                 PageScrollView(page: page) {
-                    LazyVStack(alignment: .leading, spacing: 26) {
+                    LazyVStack(alignment: .leading, spacing: Self.spacing) {
                         if header.artwork != nil {
                             ArtistHero(header: header, width: layout.width)
                         } else {
@@ -24,20 +24,21 @@ struct ArtistPage: View {
                             }
                         }
                         if let highlights = header.highlights {
-                            ArtistHighlightsView(highlights: highlights, page: page) { reader.scrollTo(Self.highlightsID) }
-                                .id(Self.highlightsID)
+                            ArtistHighlightsView(highlights: highlights, page: page) { reader.scrollTo(ArtistHighlightsView.songsID) }
                         }
                         ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
                     }
                     // La foto empieza en el borde de la ventana, por debajo de la barra de herramientas.
                     .padding(.top, header.artwork == nil ? 0 : -proxy.safeAreaInsets.top)
                 }
+                // Las canciones populares caben enteras: en vertical basta con llevarlas a la vista.
+                .modifier(TrackReveal(page: page) { _ in reader.scrollTo(ArtistHighlightsView.songsID) })
             }
         }
     }
 
-    /// Las canciones populares, para llevarlas a la vista (⌘L y las flechas).
-    private static let highlightsID = "highlights"
+    /// Separación entre las filas.
+    static let spacing: CGFloat = 26
 }
 
 struct ArtistHero: View {
