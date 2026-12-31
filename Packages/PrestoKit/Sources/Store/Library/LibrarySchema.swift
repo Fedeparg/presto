@@ -216,9 +216,11 @@ enum LibrarySchema {
 
     /// Vuelve a indexar toda la biblioteca. Hace falta cuando cambia `TextKey.searchable`.
     static func rebuildSearch(_ db: Database) throws {
-        for (table, _) in searchTables {
-            try db.execute(sql: "INSERT INTO \(table)Search (\(table)Search) VALUES ('delete-all')")
-            try index(table, where: "1", in: db)
-        }
+        try emptySearch(db)
+        for (table, _) in searchTables { try index(table, where: "1", in: db) }
+    }
+
+    static func emptySearch(_ db: Database) throws {
+        for (table, _) in searchTables { try db.execute(sql: "INSERT INTO \(table)Search (\(table)Search) VALUES ('delete-all')") }
     }
 }

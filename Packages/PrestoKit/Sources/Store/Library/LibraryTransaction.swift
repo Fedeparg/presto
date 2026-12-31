@@ -41,9 +41,10 @@ extension LibraryStore {
     /// - Parameter id: texto opaco; solo se guarda y se compara.
     @discardableResult
     public func useAccount(_ id: String) async throws -> Bool {
-        try await connection.writeAsync { [edits] db in
+        guard try accountID() != id else { return false }
+        return try await connection.eraseAsync { [edits] db in
             guard try Self.info(db).accountID != id else { return false }
-            Self.keep(LibraryEditJournal(), in: edits, after: db)
+            Self.emptyJournal(edits, after: db)
             let hadData = try Self.clear(db)
             try db.execute(sql: "UPDATE libraryInfo SET accountID = ?", arguments: [id])
             return hadData
@@ -52,8 +53,8 @@ extension LibraryStore {
 
     /// Vacía la biblioteca y olvida la cuenta (al cerrar la sesión, por ejemplo).
     public func removeAll() async throws {
-        try await connection.writeAsync { [edits] db in
-            Self.keep(LibraryEditJournal(), in: edits, after: db)
+        try await connection.eraseAsync { [edits] db in
+            Self.emptyJournal(edits, after: db)
             try Self.clear(db)
             try db.execute(sql: "UPDATE libraryInfo SET accountID = NULL")
         }
@@ -67,10 +68,18 @@ extension LibraryStore {
         return (row[0], row[1])
     }
 
+    /// Los números siguen por donde iban: una orden de la cuenta anterior que aún esté en marcha tiene los
+    /// suyos, y no puede acertar con los de la nueva.
+    private static func emptyJournal(_ edits: LibraryEditState, after db: Database) {
+        keep(LibraryEditJournal(lastNumber: edits.journal.withLock { $0.lastNumber }), in: edits, after: db)
+    }
+
     /// Borra todo y devuelve si había algo.
     @discardableResult
     private static func clear(_ db: Database) throws -> Bool {
         var removed = 0
+        // Primero el índice de búsqueda: borrando fila a fila, las palabras se quedan en él hasta que se compacta.
+        try LibrarySchema.emptySearch(db)
         // Las pistas van antes que las canciones a las que apuntan.
         for table in ["libraryPlaylistTrack", "libraryPlaylist", "libraryPlaylistFolder", "librarySong", "libraryAlbum", "libraryAwaitedAlbum", "libraryArtist", "libraryArtwork", "librarySync", "librarySyncPage", "libraryFavorite"] {
             try db.execute(sql: "DELETE FROM \(table)")

@@ -212,7 +212,7 @@ public final class ResponseCache: Sendable {
                 arguments: [prefix]
             )
             let removed = db.changesCount
-            if removed > 0 { try Self.returnFreeSpace(db) }
+            if removed > 0 { try StoreConnection.returnFreeSpace(db) }
             return removed
         }
     }
@@ -225,7 +225,7 @@ public final class ResponseCache: Sendable {
         noteRemoval(prefix: "")
         try await connection.writeAsync { db in
             try db.execute(sql: "DELETE FROM response")
-            try Self.returnFreeSpace(db)
+            try StoreConnection.returnFreeSpace(db)
         }
     }
 
@@ -244,7 +244,7 @@ public final class ResponseCache: Sendable {
                     maximumBytes: maximumBytes ?? configuration.maximumCacheBytes,
                     maximumAge: maximumAge ?? configuration.maximumCacheAge
                 )
-                if result.removedEntries > 0 { try Self.returnFreeSpace(db) }
+                if result.removedEntries > 0 { try StoreConnection.returnFreeSpace(db) }
                 return result
             }
             interval.end("\(result.removedEntries) entradas, \(result.removedBytes) bytes")
@@ -294,12 +294,6 @@ public final class ResponseCache: Sendable {
         }
         let after = try totals()
         return PruneResult(removedEntries: before.count - after.count, removedBytes: before.bytes - after.bytes)
-    }
-
-    private static func returnFreeSpace(_ db: Database) throws {
-        // Libera una página por fila devuelta: hay que recorrerlas todas.
-        let pages = try Row.fetchCursor(db, sql: "PRAGMA incremental_vacuum")
-        while try pages.next() != nil {}
     }
 
     // MARK: - Último acceso

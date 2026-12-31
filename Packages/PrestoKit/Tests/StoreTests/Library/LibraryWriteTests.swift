@@ -254,6 +254,43 @@ import Testing
         #expect(try library.songs().isEmpty)
     }
 
+    /// Lo que se borra al cambiar de cuenta no se queda en el fichero: ni en las páginas libres, ni en el
+    /// índice de búsqueda, ni en el WAL.
+    @Test(arguments: [true, false])
+    func changingAccountLeavesNoTraceInTheFile(isClosing: Bool) async throws {
+        let folder = TestFolder()
+        let store = LocalStore.open(at: folder.database)
+        let library = store.library
+        _ = try await library.useAccount("cuenta-primera")
+        try await library.write {
+            try $0.save((0..<400).map { song("i.\($0)", "Zarzamora \($0)", artist: "Quimera \($0)", album: "Ventisca") })
+            try $0.save([LibraryPlaylistRecord(id: "p.1", name: "Recopilatorio Zarzamora", description: "Quimera secreta")])
+        }
+        _ = try library.applyEdit(.renamePlaylist(id: "p.1", name: "Zarzamora otra vez"))
+        let words = ["zarzamora", "quimera", "ventisca", "cuenta-primera"]
+        func remaining() throws -> [String] {
+            let text = try ["", "-wal"].map { folder.database.path + $0 }.filter(FileManager.default.fileExists)
+                .map { String(decoding: try Data(contentsOf: URL(fileURLWithPath: $0)), as: UTF8.self).lowercased() }.joined()
+            return words.filter(text.contains)
+        }
+        #expect(try remaining() == words)
+        if isClosing { try await library.removeAll() } else { #expect(try await library.useAccount("otra")) }
+        #expect(try remaining() == [])
+        // Y sigue sirviendo.
+        try await library.write { try $0.save([song("i.1", "Nueva")]) }
+        #expect(try library.search("nueva").songs.map(\.id) == ["i.1"])
+    }
+
+    /// Una orden de la cuenta anterior que falla después no puede deshacer una de la nueva.
+    @Test func editsOfThePreviousAccountCannotUndoTheNewOnes() async throws {
+        _ = try await library.useAccount("uno")
+        let old = try library.applyEdit(.addSong(song("i.1", "a")))
+        #expect(try await library.useAccount("dos"))
+        _ = try library.applyEdit(.addSong(song("i.2", "b")))
+        try library.revertEdits([old])
+        #expect(try library.songs().map(\.id) == ["i.2"])
+    }
+
     @Test func dataWithoutAccountIsNotAdopted() async throws {
         try await library.write { try $0.save([song("i.1", "a")]) }
         #expect(try await library.useAccount("uno"))
