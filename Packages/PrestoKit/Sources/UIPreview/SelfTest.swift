@@ -756,6 +756,19 @@ enum SelfTest {
         tell(content)
     }
 
+    /// Lleva el ratón de mentira a un sitio y repite, saliendo antes, hasta que se note. El de verdad está en otra
+    /// parte: si el sistema lo recuerda a media prueba, la vista cree que ha salido.
+    static func pointing(at place: CGPoint, away: CGPoint, isNoticed: () async -> Bool) async {
+        for _ in 0..<4 {
+            point(x: away.x, y: away.y)
+            await pause(200)
+            BodyCount.reset()
+            point(x: place.x, y: place.y)
+            await pause(700)
+            if await isNoticed() { return }
+        }
+    }
+
     static func keyEvent(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) -> NSEvent? {
         NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,

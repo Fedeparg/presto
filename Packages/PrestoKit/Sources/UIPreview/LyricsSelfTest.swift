@@ -508,12 +508,14 @@ enum LyricsSelfTest {
         SelfTest.click(x: expand.x, y: expand.y)
         await SelfTest.pause(300)
         SelfTest.check("el botón de ampliar no está si no se pasa el ratón por el panel", !UIAutomation.isLyricsFullScreen)
-        SelfTest.point(x: 1180, y: 420)
-        await SelfTest.pause(300)
-        SelfTest.shot("letra-con-raton")
-        BodyCount.reset()
-        SelfTest.click(x: expand.x, y: expand.y)
-        await SelfTest.pause(1500)
+        await SelfTest.pointing(at: CGPoint(x: 1180, y: 420), away: CGPoint(x: 700, y: 20)) {
+            SelfTest.shot("letra-con-raton")
+            BodyCount.reset()
+            SelfTest.click(x: expand.x, y: expand.y)
+            await SelfTest.pause(300)
+            return UIAutomation.isLyricsFullScreen
+        }
+        await SelfTest.pause(1200)
         SelfTest.check("el botón del panel abre la pantalla completa", UIAutomation.isLyricsFullScreen && lines != nil)
         SelfTest.check("sin volver a cargar la página", !SelfTest.hasPainted(since: mark))
         for view in pageViews { SelfTest.checkFewBodies(view, atMost: 0, "ni repintarla") }
