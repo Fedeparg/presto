@@ -1,6 +1,8 @@
 import Engine
 import Foundation
+import MusicAPI
 import PrestoUI
+import Store
 import Testing
 
 @testable import AppCore
@@ -103,12 +105,35 @@ struct PlayableMapperTests {
         #expect(PlayableMapper.queue(startingAt: row("9", playable: false), in: nil).tracks.isEmpty)
     }
 
-    @Test("Una canción repetida en la lista empieza en su primera aparición")
-    func queueWithDuplicates() {
-        let rows = [row("1"), row("2"), row("1")]
-        let queue = PlayableMapper.queue(startingAt: rows[2], in: .tracks(title: "Lista", rows))
-        #expect(queue.tracks.count == 3)
-        #expect(queue.start == 0)
+    @Test("Una canción repetida en la lista empieza donde se ha pulsado", arguments: 0..<5)
+    func queueWithDuplicates(index: Int) {
+        let rows = [row("1"), row("2"), row("1"), row("3", playable: false), row("1")].countingRepeats()
+        #expect(rows.map(\.occurrence) == [0, 0, 1, 0, 2])
+        let queue = PlayableMapper.queue(startingAt: rows[index], in: .tracks(title: "Lista", rows))
+        guard rows[index].isPlayable else { return #expect(queue.tracks.isEmpty) }
+        #expect(queue.tracks.count == 4)
+        #expect(queue.start == min(index, 3))
+        // La lista ha cambiado y esa repetición ya no está: la primera.
+        #expect(PlayableMapper.queue(startingAt: rows[index], in: .tracks(title: "Lista", [rows[0], rows[1]])).start == rows.firstIndex { $0.id == rows[index].id })
+    }
+
+    @Test("Las playlists numeran sus canciones repetidas, sean de la biblioteca o del catálogo")
+    func playlistsCountRepeats() async throws {
+        func song(_ id: String) -> [String: Any] { ["id": id, "type": "songs", "attributes": ["name": id, "artistName": "Ana"]] }
+        let json = try JSONSerialization.data(withJSONObject: ["data": ["1", "2", "1"].map(song)])
+        let tracks = try MusicAPIDecoder.decode(Page<Resource>.self, from: json).data
+        let playlist: [String: Any] = ["data": [["id": "pl.1", "type": "playlists", "attributes": ["name": "Lista"]]]]
+        let head = try #require(MusicAPIDecoder.decode(Page<Playlist>.self, from: JSONSerialization.data(withJSONObject: playlist)).data.first)
+        #expect(PlayableMapper.rows(in: DisplayMapper.playlist(head, tracks: tracks)).rows.map(\.occurrence) == [0, 0, 1])
+
+        let library = LocalStore.inMemory().library
+        try await library.write { transaction in
+            let songs = ["i.1", "i.2", "i.1"].map { LibrarySongRecord(id: $0, title: $0, artist: "Ana") }
+            _ = try transaction.save([LibraryPlaylistRecord(id: "p.1", name: "Lista", catalogID: nil)])
+            _ = try transaction.replaceTracks(ofPlaylist: "p.1", with: songs)
+        }
+        let saved = LibraryMapper.playlist(try #require(try library.playlist(id: "p.1")), tracks: try library.tracks(ofPlaylist: "p.1"))
+        #expect(PlayableMapper.rows(in: saved).rows.map(\.occurrence) == [0, 0, 1])
     }
 
     private func loaded(_ ids: [String], startingAt index: Int = 0, kind: PlayableTrack.Kind = .song) -> Engine.PlaybackQueue {

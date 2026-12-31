@@ -159,6 +159,9 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     public var artists: [ArtistLink]
     /// Es un videoclip: reproducirlo abre la ventana de vídeo, y no entra en la cola.
     public var isVideo: Bool
+    /// Cuántas veces ha salido ya esta canción en su lista: en una playlist puede estar repetida, y es lo
+    /// único que distingue una de otra. 0 en la primera.
+    public var occurrence = 0
 
     public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false) {
         self.id = id
@@ -173,6 +176,20 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.albumRoute = albumRoute
         self.artists = artists
         self.isVideo = isVideo
+    }
+}
+
+extension [TrackRow] {
+    /// Las mismas filas, con las canciones repetidas numeradas.
+    public func countingRepeats() -> [TrackRow] {
+        var seen: [TrackRow.ID: Int] = [:]
+        seen.reserveCapacity(count)
+        return map { row in
+            var row = row
+            row.occurrence = seen[row.id, default: 0]
+            seen[row.id] = row.occurrence + 1
+            return row
+        }
     }
 }
 

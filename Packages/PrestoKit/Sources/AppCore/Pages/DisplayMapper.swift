@@ -155,7 +155,7 @@ enum DisplayMapper {
     }
 
     static func playlist(_ playlist: Playlist, tracks: [Resource]) -> PageContent {
-        let rows = tracks.compactMap { track($0, showsArtwork: true, showsNumber: false) }
+        let rows = tracks.compactMap { track($0, showsArtwork: true, showsNumber: false) }.countingRepeats()
         let catalog = playlist.catalog?.data.first
         let notes = playlist.description ?? playlist.editorialNotes ?? catalog?.description ?? catalog?.editorialNotes
         let header = DetailHeader(

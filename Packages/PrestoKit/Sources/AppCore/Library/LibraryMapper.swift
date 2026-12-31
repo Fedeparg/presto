@@ -102,7 +102,7 @@ enum LibraryMapper {
     }
 
     static func playlist(_ playlist: LibraryPlaylist, tracks: [LibraryPlaylistTrack]) -> PageContent {
-        let rows = tracks.map { track($0.song, showsArtwork: true, showsNumber: false) }
+        let rows = tracks.map { track($0.song, showsArtwork: true, showsNumber: false) }.countingRepeats()
         let header = DetailHeader(
             title: playlist.name,
             subtitle: playlist.curator?.nilIfEmpty,
