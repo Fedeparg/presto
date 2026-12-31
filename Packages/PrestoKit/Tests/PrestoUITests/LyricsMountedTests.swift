@@ -142,7 +142,7 @@ extension MountedTests {
         @Test("El selector cambia entre letra y cola, y al volver a abrirla sale la letra")
         func panelSwitch() async throws {
             let player = player(try sample()), root = root(player)
-            player.queue = PlaybackQueue(upcoming: [QueueEntry(id: "e", title: "La que viene", artist: "Alguien")])
+            player.queue = QueueDisplay(upcoming: [QueueEntry(id: "e", title: "La que viene", artist: "Alguien")])
             root.toggleLyricsFullScreen()
             let mounted = Mounted(LyricsFullScreen(player: player, root: root), size: CGSize(width: 1000, height: 700), isAccessible: true)
             defer { mounted.close() }

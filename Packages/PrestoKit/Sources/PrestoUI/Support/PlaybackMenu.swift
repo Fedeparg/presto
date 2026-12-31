@@ -71,7 +71,7 @@ struct PlaybackOrderMenu: View {
 enum RepeatChoice: CaseIterable {
     case off, all, one
 
-    var mode: NowPlaying.RepeatMode {
+    var mode: NowPlaying.RepeatDisplay {
         switch self {
         case .off: .off
         case .all: .all
@@ -91,7 +91,7 @@ enum RepeatChoice: CaseIterable {
 extension PlayerBarModel {
     /// El motor solo sabe pasar al modo siguiente: se le pide las veces que haga falta, contadas antes
     /// de empezar.
-    func setRepeatMode(_ mode: NowPlaying.RepeatMode) {
+    func setRepeatMode(_ mode: NowPlaying.RepeatDisplay) {
         let modes = RepeatChoice.allCases.map(\.mode)
         guard let current = nowPlaying?.repeatMode, let from = modes.firstIndex(of: current), let to = modes.firstIndex(of: mode) else { return }
         for _ in 0..<(to - from + modes.count) % modes.count { cycleRepeat() }

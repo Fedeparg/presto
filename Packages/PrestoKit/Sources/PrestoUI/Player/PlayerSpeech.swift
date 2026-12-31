@@ -5,7 +5,7 @@ enum PlayerSpeech {
     /// Estado de un botón que se queda encendido.
     static func toggle(_ isOn: Bool) -> String { (isOn ? L10n.on : .off).text }
 
-    static func repeatMode(_ mode: NowPlaying.RepeatMode) -> String {
+    static func repeatMode(_ mode: NowPlaying.RepeatDisplay) -> String {
         switch mode {
         case .off: L10n.off.text
         case .all: L10n.repeatAll.text

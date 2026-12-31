@@ -141,8 +141,8 @@ struct PlayableMapperTests {
         #expect(PlayableMapper.rows(in: saved).rows.map(\.occurrence) == [0, 0, 1])
     }
 
-    private func loaded(_ ids: [String], startingAt index: Int = 0, kind: PlayableTrack.Kind = .song) -> Engine.PlaybackQueue {
-        var queue = Engine.PlaybackQueue()
+    private func loaded(_ ids: [String], startingAt index: Int = 0, kind: PlayableTrack.Kind = .song) -> PlaybackQueue {
+        var queue = PlaybackQueue()
         var rng = SystemRandomNumberGenerator()
         let tracks = ids.map { PlayableTrack(id: $0, kind: kind, playParams: .init(id: $0, kind: "song"), title: "Título \($0)", artist: "Artista", album: "Álbum", duration: 185.5, artworkTemplate: "https://example.com/{w}x{h}.jpg") }
         queue.load(tracks, startingAt: index, using: &rng)
@@ -176,7 +176,7 @@ struct PlayableMapperTests {
 
     @Test("Una canción de biblioteca se marca también con su identificador de catálogo")
     func libraryTrackIDs() throws {
-        var queue = Engine.PlaybackQueue()
+        var queue = PlaybackQueue()
         var rng = SystemRandomNumberGenerator()
         queue.load([PlayableTrack(id: "i.abc", kind: .librarySong, playParams: .init(id: "i.abc", kind: "song", catalogID: "123", isLibrary: true), title: "T")], startingAt: 0, using: &rng)
         let item = try #require(queue.current)
@@ -226,7 +226,7 @@ struct PlayableMapperTests {
 
     @Test("Una cola vacía no enseña nada")
     func emptyQueue() {
-        let shown = PlayableMapper.queue(Engine.PlaybackQueue(), sourceTitle: nil, explicit: [])
+        let shown = PlayableMapper.queue(PlaybackQueue(), sourceTitle: nil, explicit: [])
         #expect(shown.current == nil && shown.history.isEmpty && shown.upcoming.isEmpty)
     }
 }

@@ -4,7 +4,7 @@ import Observation
 
 /// Lo que suena, tal como lo pintan la barra del reproductor y las listas.
 public struct NowPlaying: Hashable, Sendable {
-    public enum RepeatMode: Hashable, Sendable { case off, all, one }
+    public enum RepeatDisplay: Hashable, Sendable { case off, all, one }
 
     /// Identificador de lo que suena. Debe cambiar cada vez que cambia la canción, así que
     /// lo natural es usar el de la entrada de la cola (`QueueEntry.id`).
@@ -33,9 +33,9 @@ public struct NowPlaying: Hashable, Sendable {
     /// Si tiene letra. `nil` si no se sabe: el botón se ofrece igual, y se averigua al abrirla.
     public var hasLyrics: Bool?
     public var isShuffled: Bool
-    public var repeatMode: RepeatMode
+    public var repeatMode: RepeatDisplay
 
-    public init(id: String, trackIDs: [String] = [], title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, isPlaying: Bool, isLoading: Bool = false, position: TimeInterval = 0, positionDate: Date = .now, duration: TimeInterval? = nil, isLive: Bool = false, hasLyrics: Bool? = nil, isShuffled: Bool = false, repeatMode: RepeatMode = .off) {
+    public init(id: String, trackIDs: [String] = [], title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, isPlaying: Bool, isLoading: Bool = false, position: TimeInterval = 0, positionDate: Date = .now, duration: TimeInterval? = nil, isLive: Bool = false, hasLyrics: Bool? = nil, isShuffled: Bool = false, repeatMode: RepeatDisplay = .off) {
         self.id = id
         self.trackIDs = trackIDs
         self.title = title
@@ -135,7 +135,7 @@ public final class PlayerBarModel {
         didSet { nowPlayingChanged(from: oldValue) }
     }
     /// La cola. Solo la observa su panel, mientras está abierto.
-    public var queue: PlaybackQueue {
+    public var queue: QueueDisplay {
         didSet {
             if queue.isRearrangement(of: oldValue) { queueArrangement += 1 }
             queueChanged()
@@ -176,7 +176,7 @@ public final class PlayerBarModel {
         var hasQueue = false
     }
 
-    public init(nowPlaying: NowPlaying? = nil, queue: PlaybackQueue = PlaybackQueue(), volume: Double? = nil, actions: PlayerBarActions = PlayerBarActions()) {
+    public init(nowPlaying: NowPlaying? = nil, queue: QueueDisplay = QueueDisplay(), volume: Double? = nil, actions: PlayerBarActions = PlayerBarActions()) {
         self.nowPlaying = nowPlaying
         self.queue = queue
         self.volume = volume

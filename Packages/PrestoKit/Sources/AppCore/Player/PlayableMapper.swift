@@ -125,9 +125,9 @@ enum PlayableMapper {
     ///
     /// Con la lista acabada el motor no tiene pista actual: se enseña como quedará al volver a
     /// darle a reproducir, con la primera lista para sonar.
-    static func queue(_ queue: Engine.PlaybackQueue, sourceTitle: String?, explicit: Set<String>) -> PrestoUI.PlaybackQueue {
+    static func queue(_ queue: PlaybackQueue, sourceTitle: String?, explicit: Set<String>) -> QueueDisplay {
         let shown = displayed(queue)
-        return PrestoUI.PlaybackQueue(
+        return QueueDisplay(
             history: shown.previous.map { entry($0, explicit: explicit) },
             current: shown.current.map { entry($0, explicit: explicit) },
             upcoming: shown.upcoming.map { entry($0, explicit: explicit) },
@@ -136,7 +136,7 @@ enum PlayableMapper {
     }
 
     /// Pista que se enseña como actual: la del motor o, con la lista acabada, la primera.
-    static func displayed(_ queue: Engine.PlaybackQueue) -> (previous: ArraySlice<QueueItem>, current: QueueItem?, upcoming: ArraySlice<QueueItem>) {
+    static func displayed(_ queue: PlaybackQueue) -> (previous: ArraySlice<QueueItem>, current: QueueItem?, upcoming: ArraySlice<QueueItem>) {
         if let current = queue.current { return (queue.previous[...], current, queue.upcoming[...]) }
         // Si se añadió algo después de acabar la lista, al reanudar se sigue por ahí.
         if let next = queue.upcoming.first { return (queue.previous[...], next, queue.upcoming.dropFirst()) }
@@ -144,7 +144,7 @@ enum PlayableMapper {
         return ([], first, queue.previous.dropFirst() + queue.upcoming)
     }
 
-    static func repeatMode(_ mode: Engine.RepeatMode) -> NowPlaying.RepeatMode {
+    static func repeatMode(_ mode: RepeatMode) -> NowPlaying.RepeatDisplay {
         switch mode {
         case .off: .off
         case .all: .all
@@ -162,7 +162,7 @@ enum PlayableMapper {
     }
 
     /// Lo que enseña la barra de una entrada de la cola. La posición se pone aparte.
-    static func nowPlaying(_ item: QueueItem, stationTitle: String?, isShuffled: Bool, repeatMode: Engine.RepeatMode) -> NowPlaying {
+    static func nowPlaying(_ item: QueueItem, stationTitle: String?, isShuffled: Bool, repeatMode: RepeatMode) -> NowPlaying {
         let track = item.track
         let isStation = track.kind == .station
         return NowPlaying(

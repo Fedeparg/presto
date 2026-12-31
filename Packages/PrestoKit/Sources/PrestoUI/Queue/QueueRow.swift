@@ -122,7 +122,7 @@ enum QueueSpeech {
     static func removed() { Announcer.post(L10n.removedFromQueue.text) }
     static func cleared() { Announcer.post(L10n.queueCleared.text) }
 
-    static func moved(_ id: QueueEntry.ID, in queue: PlaybackQueue) {
+    static func moved(_ id: QueueEntry.ID, in queue: QueueDisplay) {
         guard let index = queue.upcoming.firstIndex(where: { $0.id == id }) else { return }
         let position = [index + 1, queue.upcoming.count].map { $0.formatted(.number.locale(L10n.locale)) }
         Announcer.post(L10n.queuePosition.text(position[0], position[1]))

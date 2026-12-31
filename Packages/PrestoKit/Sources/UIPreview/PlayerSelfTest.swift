@@ -222,7 +222,7 @@ enum PlayerSelfTest {
 
         SelfTest.click(x: Bar.shuffle, y: Bar.y)
         await SelfTest.pause(80)
-        var modes: [NowPlaying.RepeatMode?] = []
+        var modes: [NowPlaying.RepeatDisplay?] = []
         for _ in 0..<3 {
             SelfTest.click(x: Bar.repeatMode, y: Bar.y)
             await SelfTest.pause(80)

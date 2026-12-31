@@ -36,7 +36,7 @@ private final class Source: PageSource {
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { state }
 }
 
-private func playing(_ id: String = "500", isLive: Bool = false, repeatMode: NowPlaying.RepeatMode = .off, isPlaying: Bool = true) -> NowPlaying {
+private func playing(_ id: String = "500", isLive: Bool = false, repeatMode: NowPlaying.RepeatDisplay = .off, isPlaying: Bool = true) -> NowPlaying {
     NowPlaying(id: "entry", trackIDs: [id], title: "Faro", artist: "Ana", isPlaying: isPlaying, duration: 200, isLive: isLive, repeatMode: repeatMode)
 }
 

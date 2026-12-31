@@ -58,7 +58,7 @@ final class PreviewPlayer {
         guard tracks.indices.contains(index) else { return }
         sourceMark = card?.markID
         let entries = tracks.map { entry($0, artwork: header?.artwork) }
-        model.queue = PlaybackQueue(
+        model.queue = QueueDisplay(
             history: model.queue.history + [model.queue.current].compactMap(\.self),
             current: entries[index], upcoming: Array(entries[(index + 1)...]), sourceTitle: header?.title
         )
@@ -67,7 +67,7 @@ final class PreviewPlayer {
     }
 
     func startLive(_ card: MediaCard) {
-        model.queue = PlaybackQueue(history: model.queue.history)
+        model.queue = QueueDisplay(history: model.queue.history)
         model.nowPlaying = NowPlaying(id: card.id, trackIDs: [card.id, card.markID], title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true, isLive: true)
         finishLoadingLater()
     }
@@ -84,7 +84,7 @@ final class PreviewPlayer {
 
     /// Como recién abierta la app: ni canción, ni cola, ni historial.
     func clear() {
-        model.queue = PlaybackQueue()
+        model.queue = QueueDisplay()
         stop()
     }
 
@@ -96,7 +96,7 @@ final class PreviewPlayer {
         if mode == "loading" { loadTime = .seconds(86400) }
         guard case .detail(let header, let tracks, _) = PreviewData.albumPage("3") else { return }
         start(tracks, at: 4, from: header)
-        model.queue = PlaybackQueue(
+        model.queue = QueueDisplay(
             history: tracks.prefix(3).map { entry($0, artwork: header.artwork) }, current: model.queue.current,
             upcoming: model.queue.upcoming, sourceTitle: header.title
         )
@@ -144,7 +144,7 @@ final class PreviewPlayer {
         model.nowPlaying?.isShuffled = !isShuffled
         if !isShuffled {
             let queue = model.queue
-            model.queue = PlaybackQueue(history: queue.history, current: queue.current, upcoming: queue.upcoming.shuffled(), sourceTitle: queue.sourceTitle)
+            model.queue = QueueDisplay(history: queue.history, current: queue.current, upcoming: queue.upcoming.shuffled(), sourceTitle: queue.sourceTitle)
         }
     }
 

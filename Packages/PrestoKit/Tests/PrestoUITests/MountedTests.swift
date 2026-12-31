@@ -9,7 +9,7 @@ import Testing
         private func player() -> PlayerBarModel {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
             player.actions.showLyrics = {}
-            player.queue = PlaybackQueue(upcoming: (1...30).map { QueueEntry(id: "e\($0)", title: "Canción \($0)", artist: "Alguien") })
+            player.queue = QueueDisplay(upcoming: (1...30).map { QueueEntry(id: "e\($0)", title: "Canción \($0)", artist: "Alguien") })
             return player
         }
 
@@ -96,7 +96,7 @@ import Testing
         @Test(arguments: [(3, 5, 1.0), (12, 1, 1), (3, 5, 2), (40, 60, 1)], [true, false])
         func opensAtWhatComesNext(sizes: (history: Int, upcoming: Int, scale: CGFloat), hasBar: Bool) async throws {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
-            player.queue = PlaybackQueue(history: entries("h", sizes.history), upcoming: entries("u", sizes.upcoming))
+            player.queue = QueueDisplay(history: entries("h", sizes.history), upcoming: entries("u", sizes.upcoming))
             let mounted = Mounted(
                 QueuePanel(player: player, isVisible: true).environment(\.textScale, sizes.scale).environment(\.hasPlayerBar, hasBar),
                 size: CGSize(width: 270, height: 826)
@@ -118,7 +118,7 @@ import Testing
         /// contara, cada pasada pediría un poco más que la anterior, y AppKit cierra la app.
         @Test(arguments: [1, 2, 5]) func theRoomBelowDoesNotMakeThePanelTaller(upcoming: Int) async throws {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
-            player.queue = PlaybackQueue(history: entries("h", 12), upcoming: entries("u", upcoming))
+            player.queue = QueueDisplay(history: entries("h", 12), upcoming: entries("u", upcoming))
             // Como en la ventana, pero preguntando al controlador por el mínimo, que es lo que mira la columna.
             let controller = NSHostingController(rootView: QueuePanel(player: player, isVisible: true))
             let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 270, height: 826), styleMask: .borderless, backing: .buffered, defer: true)
@@ -140,7 +140,7 @@ import Testing
         @Test func neverStopsAtTheTitle() async throws {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
             let history = entries("h", 20), long = entries("e", 380)
-            let whole = PlaybackQueue(history: history, current: long[0], upcoming: Array(long[1...]))
+            let whole = QueueDisplay(history: history, current: long[0], upcoming: Array(long[1...]))
             player.queue = whole
             let mounted = Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 270, height: 826))
             defer { mounted.close() }
@@ -154,9 +154,9 @@ import Testing
                 places.append(top(mounted, player))
             }
             for delay in stride(from: 0, to: 60, by: 6) {
-                player.queue = PlaybackQueue(history: history, current: long[0], upcoming: Array(long[1...5]))
+                player.queue = QueueDisplay(history: history, current: long[0], upcoming: Array(long[1...5]))
                 try? await Task.sleep(for: .milliseconds(delay))
-                player.queue = PlaybackQueue(history: history + [long[0]], current: long[1], upcoming: Array(long[2...5]))
+                player.queue = QueueDisplay(history: history + [long[0]], current: long[1], upcoming: Array(long[2...5]))
                 // El Mac ocupado: la tabla recoloca las filas tarde.
                 if delay % 12 == 0 { usleep(100_000) }
                 await settled()
@@ -169,7 +169,7 @@ import Testing
         @Test func staysThereWhenTheSongOrTheWindowChange() async throws {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
             let all = entries("e", 12)
-            func advance(to index: Int) { player.queue = PlaybackQueue(history: Array(all[..<index]), current: all[index], upcoming: Array(all[(index + 1)...])) }
+            func advance(to index: Int) { player.queue = QueueDisplay(history: Array(all[..<index]), current: all[index], upcoming: Array(all[(index + 1)...])) }
             advance(to: 3)
             let mounted = Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 270, height: 500))
             defer { mounted.close() }
@@ -224,7 +224,7 @@ import Testing
         /// Las filas son el historial, el título y el aviso.
         @Test(arguments: [3, 40]) func opensAtTheEndSayingThereIsNothingNext(count: Int) async {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
-            player.queue = PlaybackQueue(history: entries("h", count), sourceTitle: "Disco")
+            player.queue = QueueDisplay(history: entries("h", count), sourceTitle: "Disco")
             let mounted = panel(player)
             defer { mounted.close() }
             #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == count + 2 && isVisible(row: count + 1, mounted) })
@@ -236,30 +236,30 @@ import Testing
         @Test func followsWhenTheQueueRunsOutAndWhenItIsFilledAgain() async throws {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
             let all = entries("e", 32)
-            player.queue = PlaybackQueue(history: Array(all[..<30]), current: all[30], upcoming: [all[31]])
+            player.queue = QueueDisplay(history: Array(all[..<30]), current: all[30], upcoming: [all[31]])
             let mounted = panel(player)
             defer { mounted.close() }
             #expect(await mounted.until { isVisible(row: 31, mounted) && !isVisible(row: 29, mounted) })
             #expect(!says(L10n.queueEmpty.text, mounted))
             // Empieza la última.
-            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31])
+            player.queue = QueueDisplay(history: Array(all[..<31]), current: all[31])
             #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 33 && isVisible(row: 32, mounted) })
             // Se añaden muchas: vuelve a empezar por lo siguiente.
-            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31], upcoming: entries("n", 60))
+            player.queue = QueueDisplay(history: Array(all[..<31]), current: all[31], upcoming: entries("n", 60))
             let table = try #require(mounted.views(NSTableView.self).first)
             func top() -> Int { table.row(at: CGPoint(x: 100, y: table.enclosingScrollView!.contentView.bounds.minY + table.enclosingScrollView!.contentInsets.top + 25)) }
             #expect(await mounted.until { table.numberOfRows == 92 && top() == 32 }, "\(table.numberOfRows), \(top())")
             #expect(!says(L10n.queueEmpty.text, mounted))
             // Se vacía desde más abajo: también se ve que ya no queda nada.
-            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31])
+            player.queue = QueueDisplay(history: Array(all[..<31]), current: all[31])
             #expect(await mounted.until { table.numberOfRows == 33 && isVisible(row: 32, mounted) && says(L10n.queueEmpty.text, mounted) })
-            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31], upcoming: entries("n", 60))
+            player.queue = QueueDisplay(history: Array(all[..<31]), current: all[31], upcoming: entries("n", 60))
             #expect(await mounted.until { table.numberOfRows == 92 && top() == 32 }, "\(table.numberOfRows), \(top())")
             // Quien está mirando el historial no se mueve de ahí.
             table.enclosingScrollView!.contentView.scroll(to: .zero)
             table.enclosingScrollView!.reflectScrolledClipView(table.enclosingScrollView!.contentView)
             try? await Task.sleep(for: .milliseconds(200))
-            player.queue = PlaybackQueue(history: Array(all[..<31]), current: all[31])
+            player.queue = QueueDisplay(history: Array(all[..<31]), current: all[31])
             #expect(await mounted.until { table.numberOfRows == 33 })
             try? await Task.sleep(for: .milliseconds(200))
             #expect(top() == 0, "\(top())")
@@ -275,7 +275,7 @@ import Testing
             ))
             player.actions.next = {}
             player.actions.clearUpcoming = {}
-            player.queue = PlaybackQueue(upcoming: [QueueEntry(id: "u", title: "Una", artist: "Alguien")], sourceTitle: "Un disco con un nombre que tampoco cabe")
+            player.queue = QueueDisplay(upcoming: [QueueEntry(id: "u", title: "Una", artist: "Alguien")], sourceTitle: "Un disco con un nombre que tampoco cabe")
             return player
         }
 

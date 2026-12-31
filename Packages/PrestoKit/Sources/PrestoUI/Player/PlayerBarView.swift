@@ -132,7 +132,7 @@ struct TransportControls: View {
     let isPlaying: Bool
     let isLive: Bool
     let isShuffled: Bool
-    let repeatMode: NowPlaying.RepeatMode
+    let repeatMode: NowPlaying.RepeatDisplay
     var spacing: CGFloat = 4
 
     /// Lo que ocupan los cinco botones, sin los huecos.

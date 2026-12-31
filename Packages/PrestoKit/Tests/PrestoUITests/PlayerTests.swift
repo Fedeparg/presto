@@ -14,11 +14,11 @@ private func playing(_ id: String = "e", tracks: [String] = ["t"], isPlaying: Bo
     NowPlaying(id: id, trackIDs: tracks, title: "T", artist: "A", isPlaying: isPlaying, isLoading: isLoading, position: 10, duration: 200, isLive: isLive)
 }
 
-struct PlaybackQueueTests {
-    private let queue = PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...8))
+struct QueueDisplayTests {
+    private let queue = QueueDisplay(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...8))
 
     /// `#expect` no admite funciones que modifican el valor directamente.
-    private func apply(_ queue: inout PlaybackQueue, _ change: (inout PlaybackQueue) -> Bool) -> Bool { change(&queue) }
+    private func apply(_ queue: inout QueueDisplay, _ change: (inout QueueDisplay) -> Bool) -> Bool { change(&queue) }
 
     @Test func removes() {
         var queue = queue
@@ -186,7 +186,7 @@ struct PlayerBarModelTests {
 
     private func player(_ log: Log, isLive: Bool = false) -> PlayerBarModel {
         PlayerBarModel(
-            nowPlaying: playing(isLive: isLive), queue: PlaybackQueue(upcoming: entries(1...4)), volume: 0.5,
+            nowPlaying: playing(isLive: isLive), queue: QueueDisplay(upcoming: entries(1...4)), volume: 0.5,
             actions: PlayerBarActions(
                 togglePlayPause: { log.calls.append("toggle") }, next: { log.calls.append("next") }, previous: { log.calls.append("previous") },
                 seek: { log.calls.append("seek \($0)") }, setVolume: { log.calls.append("volume \($0)") }, playEntry: { log.calls.append("play \($0)") },
@@ -243,7 +243,7 @@ struct PlayerBarModelTests {
     @Test func theSummaryKnowsIfTheQueueHasAnythingToShow() {
         let player = PlayerBarModel()
         #expect(player.summary == PlayerBarModel.Summary())
-        player.queue = PlaybackQueue(current: entries(1...1)[0])
+        player.queue = QueueDisplay(current: entries(1...1)[0])
         #expect(!player.summary.hasQueue)
         player.queue.insert(entries(2...3), next: true)
         #expect(player.summary.hasQueue)
@@ -253,7 +253,7 @@ struct PlayerBarModelTests {
         #expect(player.summary.hasQueue && !player.summary.hasContent)
         player.queue.clearUpcoming()
         #expect(!player.summary.hasQueue)
-        #expect(PlayerBarModel(queue: PlaybackQueue(history: entries(1...1))).summary.hasQueue)
+        #expect(PlayerBarModel(queue: QueueDisplay(history: entries(1...1))).summary.hasQueue)
     }
 
     @Test func queueEditsThatLeaveSomethingDoNotNotifyTheBar() {
@@ -304,7 +304,7 @@ struct PlayerBarModelTests {
     }
 
     @Test func withoutActionsNothingChanges() {
-        let player = PlayerBarModel(nowPlaying: playing(), queue: PlaybackQueue(upcoming: entries(1...2)), volume: 0.5)
+        let player = PlayerBarModel(nowPlaying: playing(), queue: QueueDisplay(upcoming: entries(1...2)), volume: 0.5)
         let before = (player.nowPlaying, player.queue)
         player.togglePlayPause()
         player.seek(to: 0.5)
@@ -526,9 +526,9 @@ struct EqualizerTests {
 
 /// Qué se está mirando de la cola y qué queda arriba cuando cambia.
 struct QueueViewportTests {
-    private let queue = PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...9))
+    private let queue = QueueDisplay(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...9))
 
-    private func advanced(_ queue: PlaybackQueue) -> PlaybackQueue {
+    private func advanced(_ queue: QueueDisplay) -> QueueDisplay {
         var next = queue
         _ = next.jump(to: queue.upcoming[0].id)
         return next
@@ -543,14 +543,14 @@ struct QueueViewportTests {
         #expect(QueueViewport(offset: 0).isShowingHistory(of: queue))
         #expect(QueueViewport(offset: 50).isShowingHistory(of: queue))
         #expect(!QueueViewport(offset: 100).isShowingHistory(of: queue))
-        #expect(!QueueViewport(offset: 0).isShowingHistory(of: PlaybackQueue(upcoming: entries(1...3))))
+        #expect(!QueueViewport(offset: 0).isShowingHistory(of: QueueDisplay(upcoming: entries(1...3))))
     }
 
     @Test func advancingLeavesTheNextSongOnTop() {
         // Arriba está la primera de «a continuación» (dos del historial y su título), que pasa a sonar.
         #expect(QueueViewport(offset: 150).anchor(from: queue, to: advanced(queue)) == "5")
         // Sin historial no hay título.
-        let fresh = PlaybackQueue(current: entries(3...3)[0], upcoming: entries(4...9))
+        let fresh = QueueDisplay(current: entries(3...3)[0], upcoming: entries(4...9))
         #expect(QueueViewport().anchor(from: fresh, to: advanced(fresh)) == "5")
     }
 
@@ -566,7 +566,7 @@ struct QueueViewportTests {
     }
 
     @Test func theEndOfTheQueueHasNothingToAnchor() {
-        let last = PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...4))
+        let last = QueueDisplay(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...4))
         #expect(QueueViewport(offset: 150).anchor(from: last, to: advanced(last)) == nil)
     }
 }
@@ -576,8 +576,8 @@ struct QueueViewportTests {
 struct QueueEditingTests {
     /// Lo que obliga a rehacer las filas, y lo que solo las mueve.
     @Test func onlyAnotherQueueOrAShuffleIsARearrangement() {
-        let old = PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...12))
-        func isRearranged(_ change: (inout PlaybackQueue) -> Void) -> Bool {
+        let old = QueueDisplay(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...12))
+        func isRearranged(_ change: (inout QueueDisplay) -> Void) -> Bool {
             var new = old
             change(&new)
             return new.isRearrangement(of: old)
@@ -587,19 +587,19 @@ struct QueueEditingTests {
         #expect(!isRearranged { $0.remove("6") } && !isRearranged { $0.clearUpcoming() })
         #expect(!isRearranged { $0.move("12", before: "4") } && !isRearranged { $0.move("4", before: nil) })
         #expect(!isRearranged { $0.insert(entries(20...30), next: true) })
-        #expect(isRearranged { $0 = PlaybackQueue(history: $0.history, upcoming: entries(20...30)) })
-        #expect(isRearranged { $0 = PlaybackQueue(history: $0.history, upcoming: $0.upcoming.reversed()) })
+        #expect(isRearranged { $0 = QueueDisplay(history: $0.history, upcoming: entries(20...30)) })
+        #expect(isRearranged { $0 = QueueDisplay(history: $0.history, upcoming: $0.upcoming.reversed()) })
 
         let player = PlayerBarModel(queue: old)
         player.queue.jump(to: "4")
         #expect(player.queueArrangement == 0)
-        player.queue = PlaybackQueue(upcoming: entries(40...50))
+        player.queue = QueueDisplay(upcoming: entries(40...50))
         #expect(player.queueArrangement == 1)
     }
 
     private func makePlayer(_ log: @escaping @MainActor (String) -> Void = { _ in }) -> PlayerBarModel {
         PlayerBarModel(
-            queue: PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...8)),
+            queue: QueueDisplay(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...8)),
             actions: PlayerBarActions(removeEntry: { log("remove \($0)") }, moveEntry: { log("move \($0) \($1 ?? "-")") })
         )
     }
@@ -615,7 +615,7 @@ struct QueueEditingTests {
 
     @Test func removingTheLastOneLeavesNothingSelected() {
         let player = makePlayer()
-        player.queue = PlaybackQueue(upcoming: entries(4...4))
+        player.queue = QueueDisplay(upcoming: entries(4...4))
         #expect(player.removeEntryAndSelectNext("4") == nil)
         #expect(player.queue.upcoming.isEmpty)
     }
@@ -709,7 +709,7 @@ struct PlayerAccessibilityTests {
     @Test func entriesMoveWithoutDragging() {
         var log: [String] = []
         let player = PlayerBarModel(
-            queue: PlaybackQueue(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...6)),
+            queue: QueueDisplay(history: entries(1...2), current: entries(3...3)[0], upcoming: entries(4...6)),
             actions: PlayerBarActions(moveEntry: { log.append("move \($0) \($1 ?? "-")") })
         )
         #expect(!player.canMoveEntry("4", by: -1) && player.canMoveEntry("4", by: 1))

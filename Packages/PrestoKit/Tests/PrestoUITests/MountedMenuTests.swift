@@ -32,7 +32,7 @@ struct MountedMenuTests {
         )
     }
 
-    private func song(isLive: Bool = false, repeatMode: NowPlaying.RepeatMode = .off) -> NowPlaying {
+    private func song(isLive: Bool = false, repeatMode: NowPlaying.RepeatDisplay = .off) -> NowPlaying {
         NowPlaying(id: "entry", trackIDs: ["500"], title: "Faro", artist: "Ana", isPlaying: true, duration: 200, isLive: isLive, repeatMode: repeatMode)
     }
 

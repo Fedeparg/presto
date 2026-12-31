@@ -33,8 +33,8 @@ public struct QueueEntry: Identifiable, Hashable, Sendable {
     }
 }
 
-/// La cola tal como la pinta su panel.
-public struct PlaybackQueue: Hashable, Sendable {
+/// La cola tal como la pinta su panel. La de verdad es `PlaybackQueue`, del motor.
+public struct QueueDisplay: Hashable, Sendable {
     /// Lo que ya ha sonado, de lo más antiguo a lo más reciente.
     public private(set) var history: [QueueEntry]
     /// Lo que suena. No sale en el panel, que solo lista lo anterior y lo siguiente.
@@ -107,7 +107,7 @@ public struct PlaybackQueue: Hashable, Sendable {
     }
 
     /// Es otra cola, o la misma barajada: nada que ver con avanzar, añadir, quitar o mover algo.
-    func isRearrangement(of old: PlaybackQueue) -> Bool {
+    func isRearrangement(of old: QueueDisplay) -> Bool {
         guard !upcoming.isEmpty, !old.upcoming.isEmpty else { return false }
         let places = Dictionary(old.upcoming.enumerated().map { ($1.id, $0) }) { first, _ in first }
         let kept = upcoming.compactMap { places[$0.id] }

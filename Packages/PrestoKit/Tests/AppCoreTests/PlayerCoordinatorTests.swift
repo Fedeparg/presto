@@ -242,8 +242,8 @@ struct PlayerCoordinatorTests {
         #expect(!backend.repeatsCurrent)
     }
 
-    @Test("Con una tarjeta cargando, aleatorio y repetir enseñan los del motor y dejan lo que se elige", arguments: [NowPlaying.RepeatMode.off, .all, .one], [NowPlaying.RepeatMode.off, .all, .one])
-    func orderWhileACardLoads(from: NowPlaying.RepeatMode, to: NowPlaying.RepeatMode) async {
+    @Test("Con una tarjeta cargando, aleatorio y repetir enseñan los del motor y dejan lo que se elige", arguments: [NowPlaying.RepeatDisplay.off, .all, .one], [NowPlaying.RepeatDisplay.off, .all, .one])
+    func orderWhileACardLoads(from: NowPlaying.RepeatDisplay, to: NowPlaying.RepeatDisplay) async {
         play("A", in: "ABC")
         await settle()
         bar.setRepeatMode(from)

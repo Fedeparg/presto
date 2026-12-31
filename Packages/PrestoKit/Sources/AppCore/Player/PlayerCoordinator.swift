@@ -42,7 +42,7 @@ public final class PlayerCoordinator {
     /// La tarjeta desde la que se puso, para que su botón pase a pausar.
     private var sourceMark: String?
     private var lastStatus: PlayerEngine.Status = .stopped
-    private var lastQueue: Engine.PlaybackQueue?
+    private var lastQueue: PlaybackQueue?
     /// Hay una tarjeta cargándose: la barra enseña su nombre hasta que llegan sus canciones.
     private var isShowingCard = false
     /// Las canciones de esa tarjeta, que se están pidiendo: al llegar, suenan. La cancela cualquier orden que
