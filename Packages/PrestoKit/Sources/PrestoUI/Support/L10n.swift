@@ -313,6 +313,9 @@ enum L10n: String, CaseIterable {
     /// El idioma de los textos, para que las cifras y las duraciones vayan en el mismo.
     static let locale = Locale(identifier: localized.bundleURL.pathExtension == "lproj" ? localized.bundleURL.deletingPathExtension().lastPathComponent : "en")
 
+    /// «50 %» o «50%», según el idioma de los textos.
+    static func percent(_ fraction: Double) -> String { fraction.formatted(.percent.precision(.fractionLength(0)).locale(locale)) }
+
     /// Textos con un hueco (`%@`).
     func text(_ argument: String) -> String { String(format: text, argument) }
 

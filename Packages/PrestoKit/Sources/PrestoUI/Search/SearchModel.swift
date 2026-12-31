@@ -155,7 +155,7 @@ final class SearchModel {
             if suggestionsFailed { return L10n.searchSuggestionsFailed.text }
             count = shownSuggestions.count
         }
-        return (hasMore ? L10n.searchCountOrMore : .searchCount).text(count.formatted())
+        return (hasMore ? L10n.searchCountOrMore : .searchCount).text(count.formatted(.number.locale(L10n.locale)))
     }
 
     // MARK: Escribir

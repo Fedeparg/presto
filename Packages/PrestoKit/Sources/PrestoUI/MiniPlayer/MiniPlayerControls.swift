@@ -191,7 +191,7 @@ struct MiniPlayerVolume: View {
                 MiniPlayerButton(label: .volume, symbol: VolumeControl.symbol(for: volume), isOn: model.isVolumeExpanded, control: .volume, focus: focus) {
                     withAnimation(reduceMotion ? nil : Motion.appear) { model.isVolumeExpanded.toggle() }
                 }
-                .accessibilityValue(volume.formatted(.percent.precision(.fractionLength(0))))
+                .accessibilityValue(PlayerSpeech.volume(volume))
             }
         }
     }

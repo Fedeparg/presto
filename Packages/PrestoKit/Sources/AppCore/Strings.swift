@@ -7,9 +7,17 @@ enum Strings {
         Bundle.module.localizedString(forKey: key, value: nil, table: nil)
     }
 
-    /// Texto con número: elige `clave.one` o `clave.other`.
-    static func count(_ key: String, _ value: Int) -> String {
-        String(format: text(key + (value == 1 ? ".one" : ".other")), value)
+    /// El idioma de los textos, para que las cifras y las fechas vayan en el mismo. Con la región del usuario
+    /// si es su idioma.
+    static let locale: Locale = {
+        let language = Bundle.module.preferredLocalizations.first ?? "en"
+        return Locale.current.language.languageCode?.identifier == language ? .current : Locale(identifier: language)
+    }()
+
+    /// Texto con número: elige `clave.one` o `clave.other`. Con el idioma puesto, separa los millares:
+    /// «1,240 songs», «12.345 canciones».
+    static func count(_ key: String, _ value: Int, locale: Locale = locale) -> String {
+        String(format: text(key + (value == 1 ? ".one" : ".other")), locale: locale, value)
     }
 
     /// «12 canciones, 43 minutos» o «30 canciones, 1 hora, 12 minutos».
@@ -28,8 +36,6 @@ enum Strings {
     /// fecha no trae el día.
     static func releaseDate(_ text: String, style: Date.FormatStyle.DateStyle = .long) -> String? {
         guard let date = day(text) else { return nil }
-        let language = Bundle.module.preferredLocalizations.first ?? "en"
-        let locale = Locale.current.language.languageCode?.identifier == language ? Locale.current : Locale(identifier: language)
         // La fecha se lee en hora universal; con la del usuario podría salir el día anterior.
         return date.formatted(Date.FormatStyle(date: style, time: .omitted, locale: locale, timeZone: .gmt))
     }

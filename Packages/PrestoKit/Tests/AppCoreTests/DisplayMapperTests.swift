@@ -202,6 +202,8 @@ import Testing
         #expect(Strings.footnote(songs: 1, milliseconds: 60_000) == Strings.count("count.songs", 1) + ", " + Strings.count("count.minutes", 1))
         #expect(Strings.footnote(songs: 12, milliseconds: 43 * 60_000) == Strings.count("count.songs", 12) + ", " + Strings.count("count.minutes", 43))
         #expect(Strings.count("count.songs", 1) != Strings.count("count.songs", 2))
+        #expect(Strings.count("count.songs", 1240, locale: Locale(identifier: "en")).hasPrefix("1,240 "), "con los millares separados")
+        #expect(Strings.count("count.songs", 12_345, locale: Locale(identifier: "es")).hasPrefix("12.345 "))
     }
 
     @Test func footnoteSplitsHoursAndMinutes() {

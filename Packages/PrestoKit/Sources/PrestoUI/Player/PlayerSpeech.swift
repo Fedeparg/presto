@@ -29,7 +29,7 @@ enum PlayerSpeech {
         L10n.positionOf.text(TrackSpeech.spoken(milliseconds: elapsed * 1000), TrackSpeech.spoken(milliseconds: duration * 1000))
     }
 
-    static func volume(_ volume: Double) -> String { min(max(volume, 0), 1).formatted(.percent.precision(.fractionLength(0))) }
+    static func volume(_ volume: Double) -> String { L10n.percent(min(max(volume, 0), 1)) }
 
     static func entry(_ entry: QueueEntry) -> String {
         list([entry.title, entry.isExplicit ? L10n.explicit.text : nil, entry.artist, entry.album, entry.durationMs.map(TrackSpeech.spoken(milliseconds:))])

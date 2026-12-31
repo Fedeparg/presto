@@ -695,8 +695,8 @@ struct PlayerAccessibilityTests {
     }
 
     @Test func theVolumeIsAPercentage() {
-        #expect(PlayerSpeech.volume(0.5) == 0.5.formatted(.percent))
-        #expect(PlayerSpeech.volume(1.4) == 1.0.formatted(.percent))
+        #expect(PlayerSpeech.volume(0.5) == 0.5.formatted(.percent.locale(L10n.locale)))
+        #expect(PlayerSpeech.volume(1.4) == 1.0.formatted(.percent.locale(L10n.locale)))
     }
 
     @Test func queueEntriesSayIfTheyAreExplicit() {
