@@ -700,6 +700,44 @@ struct PlayerEngineTests {
         #expect(engine.queue.isEmpty)
     }
 
+    @Test func siguienteConLaListaAcabadaVaALaSegunda() async {
+        engine.play(tracks("ABC"), startingAt: 2)
+        await settle()
+        backend.reachEnd()
+        await settle()
+        engine.skipToNext()
+        await settle()
+        #expect(engine.queue.text == "A|B|C")
+        #expect(engine.status == .paused, "no estaba sonando nada")
+        engine.resume()
+        await settle()
+        #expect(backend.currentTitle?.title == "B")
+    }
+
+    @Test func siguienteConUnaSolaYLaListaAcabadaNoHaceNada() async {
+        engine.play(tracks("A"))
+        await settle()
+        backend.reachEnd()
+        await settle()
+        engine.skipToNext()
+        #expect(engine.status == .stopped)
+        #expect(engine.queue.text == "A|-|")
+    }
+
+    @Test func anteriorConRepetirTodoVuelveALaQueAcabaDeSonar() async {
+        engine.setRepeatMode(.all)
+        engine.play(tracks("ABC"), startingAt: 2)
+        await settle()
+        backend.reachEnd()
+        await settle()
+        #expect(engine.queue.text == "|A|BC")
+        engine.skipToPrevious()
+        await settle()
+        #expect(engine.queue.text == "AB|C|")
+        #expect(backend.currentTitle?.title == "C")
+        #expect(engine.status == .playing)
+    }
+
     // MARK: Órdenes que se quedan a medias
 
     /// Antes la orden se quedaba puesta: «cargando» para siempre, y al pasar el ratón por otra

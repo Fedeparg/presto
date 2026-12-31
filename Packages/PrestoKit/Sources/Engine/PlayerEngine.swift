@@ -242,15 +242,22 @@ public final class PlayerEngine {
     // MARK: Moverse por la cola
 
     public func skipToNext() {
-        guard queue.advance() else { return }
+        if queue.current == nil {
+            // Con la lista acabada se enseña la primera, así que la siguiente es la segunda.
+            var next = queue
+            next.rewind()
+            guard next.advance(), next.advance() else { return }
+            queue = next
+        } else {
+            guard queue.advance() else { return }
+        }
         goToCurrent("siguiente")
     }
 
     /// Vuelve al principio de la pista si lleva más de 3 segundos; si no, va a la anterior.
     public func skipToPrevious() {
         guard queue.current != nil else { return }
-        if position > 3 || queue.previous.isEmpty { return seek(to: 0) }
-        queue.goBack()
+        guard position <= 3, queue.goBack() else { return seek(to: 0) }
         goToCurrent("anterior")
     }
 
