@@ -199,7 +199,7 @@ enum PlayerSelfTest {
         SelfTest.check("tras «siguiente» solo queda marcada la nueva (\(markedRows))", markedRows == [2])
         if BodyCount.isEnabled {
             let counts = BodyCount.counts
-            SelfTest.check("cambiar de canción no repinta la página ni las filas", ["PageView", "DetailPage", "TrackRowView"].allSatisfy { counts[$0] == nil })
+            SelfTest.check("cambiar de canción no repinta la página ni las filas", ["PageView", "DetailPage", "TrackRowView", "TrackRowContent"].allSatisfy { counts[$0] == nil })
             // La que deja de sonar, la que carga y esta misma al empezar a sonar. Muy de vez en cuando, una más.
             SelfTest.check("solo cambian los iconos de dos filas (\(counts["TrackLeadingCell"] ?? 0) evaluaciones)", (3...4).contains(counts["TrackLeadingCell"] ?? 0))
         }

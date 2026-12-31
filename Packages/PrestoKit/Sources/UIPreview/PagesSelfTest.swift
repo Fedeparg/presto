@@ -343,7 +343,7 @@ enum PagesSelfTest {
             let row = center(rows[2])
             SelfTest.point(x: row.x, y: row.y)
             await SelfTest.pause(700)
-            let repaints = BodyCount.counts["TrackRowView"] ?? 0
+            let repaints = BodyCount.counts["TrackRowContent"] ?? 0
             if BodyCount.isEnabled { SelfTest.check("\(name): pasar el ratón repinta solo su fila (\(repaints))", repaints == 1 || others > 0 && repaints == 2) }
             SelfTest.shot("mas-\(name)")
             let shown = moreButtons().filter { rows[2].frame.contains($0.frame) }
@@ -351,7 +351,7 @@ enum PagesSelfTest {
             SelfTest.check("\(name): la duración no se mueve", still != nil && strip(of: rows[2]) == still)
             BodyCount.reset()
             await SelfTest.pause(1500)
-            if BodyCount.isEnabled { SelfTest.check("\(name): quieto encima no se repinta nada", BodyCount.counts["TrackRowView"] == nil && BodyCount.counts["TrackMoreButton"] == nil) }
+            if BodyCount.isEnabled { SelfTest.check("\(name): quieto encima no se repinta nada", BodyCount.counts["TrackRowContent"] == nil && BodyCount.counts["TrackMoreButton"] == nil) }
             if BodyCount.isEnabled { SelfTest.check("\(name): el menú no se prepara hasta que se abre", BodyCount.counts["LibraryMenuItems"] == nil) }
             let hidden = contextMenu(at: row).map(outline)
             print("    " + (hidden ?? ["sin menú"]).joined(separator: " | "))
