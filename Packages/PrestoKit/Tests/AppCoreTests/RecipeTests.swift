@@ -291,7 +291,7 @@ import Testing
     }
 
     @Test func loadsEverythingAndFillsTheCache() async throws {
-        let store = LocalStore.inMemory()
+        let store = LocalStore.inMemory(), start = Date()
         let server = server()
         let output = try await RecipeRunner.load(recipe, client: makeClient(server), context: testContext, cache: store.responses)
         #expect(output == ["l.0", "l.1", "l.2", "l.3", "l.4", "l.5"])
@@ -302,7 +302,7 @@ import Testing
         let hit = try #require(RecipeRunner.cached(recipe, context: testContext, cache: store.responses))
         #expect(hit.output == output)
         #expect(hit.isComplete)
-        #expect(hit.age < 5)
+        #expect(hit.age <= Date().timeIntervalSince(start) + 1)
     }
 
     @Test func reportsProgressAsPagesArrive() async throws {
@@ -356,10 +356,15 @@ import Testing
         let gauge = Gauge()
         let slow = StubServer { url, _ in
             gauge.enter()
-            defer { DispatchQueue.global().asyncAfter(deadline: .now() + 0.03) { gauge.leave() } }
+            // Se descuenta justo antes de contestar: después, la siguiente podría llegar sin que se hubiera ido esta.
+            let answer = Gate()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.03) {
+                gauge.leave()
+                answer.open()
+            }
             let offset = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "offset" }?.value.flatMap(Int.init) ?? 0
             var reply = StubServer.Reply.json(Sample.page([Sample.album("l.\(offset)"), Sample.album("l.\(offset + 1)")], next: offset < 38 ? "/v1/me/library/albums?offset=\(offset + 2)" : nil, total: 40))
-            reply.delay = 0.03
+            reply.gate = answer
             return reply
         }
         let output = try await RecipeRunner.load(recipe, client: makeClient(slow), context: testContext, cache: LocalStore.inMemory().responses, concurrency: 3)

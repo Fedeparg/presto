@@ -107,7 +107,8 @@ struct ArtworkURLTests {
         pipeline.cache.storeCachedImage(ImageContainer(image: image), for: request, caches: .memory)
         pipeline.cache.storeCachedData(Data("foto".utf8), for: request)
         try #require(pipeline.configuration.dataCache as? DataCache).flush()
-        func files() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] }
+        // Sin lo que apunta Nuke para sí a los cinco segundos de crear la carpeta.
+        func files() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { !$0.hasPrefix(".") } }
         #expect(!files().isEmpty && pipeline.cache.containsCachedImage(for: request, caches: .memory))
         await ArtworkPipeline.removeAll()
         #expect(files().isEmpty)

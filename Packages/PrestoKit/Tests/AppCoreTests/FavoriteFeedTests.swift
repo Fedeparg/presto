@@ -19,8 +19,9 @@ private final class FakeRatings: Sendable {
         var writeStatus = 202
         /// Lo que contesta a cada escritura, por orden. Después, `writeStatus`.
         var nextWrites: [Int] = []
-        var delay: TimeInterval = 0
-        var writeDelay: TimeInterval = 0
+        /// Las escrituras no se contestan hasta que se abre, para mirar lo que se ve mientras.
+        var writeGate: Gate?
+        var gate: Gate?
     }
 
     let state: Mutex<State>
@@ -34,9 +35,9 @@ private final class FakeRatings: Sendable {
             // Una playlist recién creada: Apple contesta con el identificador que le da.
             if url.path == "/v1/me/library/playlists" { return .json(["data": [["id": "p.nueva", "type": "library-playlists"]]]) }
             guard url.path.hasPrefix("/v1/me/ratings/"), !ids(url).isEmpty else {
-                return .init(status: state.nextWrites.isEmpty ? state.writeStatus : state.nextWrites.removeFirst(), body: Data(), delay: state.writeDelay)
+                return .init(status: state.nextWrites.isEmpty ? state.writeStatus : state.nextWrites.removeFirst(), body: Data(), gate: state.writeGate)
             }
-            guard state.status == 200 else { return .init(status: state.status, delay: state.delay) }
+            guard state.status == 200 else { return .init(status: state.status, gate: state.gate) }
             let type = url.lastPathComponent
             // Como Apple: solo vuelven los que tienen valoración.
             let rated = ids(url).compactMap { id -> [String: Any]? in
@@ -44,7 +45,7 @@ private final class FakeRatings: Sendable {
                 return value == 0 ? nil : ["id": id, "type": "ratings", "attributes": ["value": value]]
             }
             var reply = StubServer.Reply.json(["data": rated])
-            reply.delay = state.delay
+            reply.gate = state.gate
             return reply
         }
     }
@@ -340,15 +341,17 @@ struct FavoriteFeedTests {
 
     /// Lo que se le dice a quien usa VoiceOver: que está hecho, cuando Apple lo acepta; o que no se ha podido.
     @Test(arguments: [202, 500]) func seAnunciaCuandoAppleContesta(_ status: Int) async throws {
-        let app = try await App(FakeRatings())
-        app.ratings.state.withLock { ($0.writeStatus, $0.writeDelay) = (status, 0.2) }
+        let app = try await App(FakeRatings()), answer = Gate()
+        app.ratings.state.withLock { ($0.writeStatus, $0.writeGate) = (status, answer) }
         var heard: [LibraryNotice] = []
         let notices = app.pages.libraryNotices()
         let listening = Task { @MainActor in for await notice in notices { heard.append(notice) } }
         defer { listening.cancel() }
         app.pages.editLibrary(.setFavorite(true), on: song("500"))
         #expect(await eventually { @MainActor in app.writes.count == 1 })
+        await drain()
         #expect(heard.isEmpty, "Apple aún no ha contestado")
+        answer.open()
         await app.editor.idle()
         #expect(await eventually { @MainActor in !heard.isEmpty })
         #expect(heard.count == 1 && heard.first?.isSpokenOnly == (status == 202))
@@ -356,14 +359,15 @@ struct FavoriteFeedTests {
     }
 
     @Test func unaRespuestaAtrasadaNoDeshaceLoQueSeAcabaDeMarcar() async throws {
-        let ratings = FakeRatings()
-        ratings.state.withLock { $0.delay = 0.3 }
+        let ratings = FakeRatings(), answer = Gate()
+        ratings.state.withLock { $0.gate = answer }
         let app = try await App(ratings)
         app.pages.loadFavorite(of: row("500"), at: 0, in: .search)
-        while app.asked.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(await eventuallyOnMain { !app.asked.isEmpty })
         // Apple ya ha mirado, y aún no lo era.
         app.pages.editLibrary(.setFavorite(true), on: song("500"))
         await app.editor.idle()
+        answer.open()
         await app.feed.idle()
         #expect(app.marks.isFavorite(track: "500"))
         #expect(try app.store.library.isFavorite(.song, .init(id: "500", catalogID: "500")))
@@ -374,8 +378,8 @@ struct FavoriteFeedTests {
     /// Las peticiones de una misma página van una detrás de otra: lo marcado mientras se espera a la
     /// primera no se pregunta en la segunda, que puede traer lo de antes.
     @Test func loMarcadoEntreDosPeticionesNoSePregunta() async throws {
-        let app = try await App(FakeRatings())
-        app.ratings.state.withLock { $0.delay = 0.3 }
+        let app = try await App(FakeRatings()), answer = Gate()
+        app.ratings.state.withLock { $0.gate = answer }
         app.pages.loadFavorite(of: row("500"), at: 0, in: .search)
         app.pages.loadFavorite(ofArtist: "9")
         let isWaiting = await eventually { @MainActor in app.asked.count == 1 }
@@ -383,6 +387,7 @@ struct FavoriteFeedTests {
         app.pages.editLibrary(.setFavorite(true), on: artist("9"))
         await app.editor.idle()
         #expect(app.asked.count == 1, "Apple ya ha aceptado la marca y la segunda petición aún no ha salido")
+        answer.open()
         await app.feed.idle()
         #expect(app.marks.isFavorite(artist: "9"))
         #expect(try app.store.library.isFavorite(.artist, .init(id: "9", catalogID: "9")))
@@ -393,26 +398,28 @@ struct FavoriteFeedTests {
     /// Apple haya aceptado, en la estrella y en lo guardado.
     @Test(arguments: [([202, 202], false), ([500, 202], false), ([202, 500], true), ([500, 500], false)])
     func dosPulsacionesSeguidas(_ codes: [Int], _ isFavorite: Bool) async throws {
-        let app = try await App(FakeRatings())
-        app.ratings.state.withLock { ($0.nextWrites, $0.writeDelay) = (codes, 0.2) }
+        let app = try await App(FakeRatings()), answer = Gate()
+        app.ratings.state.withLock { ($0.nextWrites, $0.writeGate) = (codes, answer) }
         app.pages.editLibrary(.setFavorite(true), on: song("500"))
         #expect(app.marks.isFavorite(track: "500"))
         let isSent = await eventually { @MainActor in app.writes.count == 1 }
         #expect(isSent)
         app.pages.editLibrary(.setFavorite(false), on: song("500"))
         #expect(!app.marks.isFavorite(track: "500"), "lo último pulsado se ve al volver")
+        answer.open()
         await app.editor.idle()
         #expect(app.marks.isFavorite(track: "500") == isFavorite)
         #expect(try app.store.library.isFavorite(.song, .init(id: "500", catalogID: "500")) == isFavorite)
     }
 
     @Test func tresPulsacionesSeguidasConLaPrimeraRechazada() async throws {
-        let app = try await App(FakeRatings())
-        app.ratings.state.withLock { ($0.nextWrites, $0.writeDelay) = ([500, 202, 202], 0.2) }
+        let app = try await App(FakeRatings()), answer = Gate()
+        app.ratings.state.withLock { ($0.nextWrites, $0.writeGate) = ([500, 202, 202], answer) }
         for isFavorite in [true, false, true] {
             app.pages.editLibrary(.setFavorite(isFavorite), on: song("500"))
             #expect(app.marks.isFavorite(track: "500") == isFavorite)
         }
+        answer.open()
         await app.editor.idle()
         #expect(app.marks.isFavorite(track: "500"))
         #expect(try app.store.library.isFavorite(.song, .init(id: "500", catalogID: "500")))

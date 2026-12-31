@@ -102,11 +102,11 @@ private func catalogServer(account: Bool = true, fails: @escaping @Sendable (URL
 
 @MainActor
 @Suite struct SearchSourceTests {
-    private func server(delay: TimeInterval = 0) -> StubServer {
-        StubServer { _, _ in
-            var reply = StubServer.Reply(body: (try? fixture("search-suggestions")) ?? Data())
-            reply.delay = delay
-            return reply
+    /// - Parameter gates: retienen la respuesta a ese texto hasta que se abre.
+    private func server(holding gates: [String: Gate] = [:]) -> StubServer {
+        StubServer { url, _ in
+            let term = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "term" }?.value
+            return .init(body: (try? fixture("search-suggestions")) ?? Data(), gate: term.flatMap { gates[$0] })
         }
     }
 
@@ -136,7 +136,8 @@ private func catalogServer(account: Bool = true, fails: @escaping @Sendable (URL
     }
 
     @Test func aNewKeystrokeCancelsThePreviousOne() async throws {
-        let server = server(delay: 0.2)
+        // Sin abrirlas nunca: si no se cancelaran, no acabarían.
+        let server = server(holding: ["ro": Gate(), "rosa": Gate()])
         let source = try source(server)
         let first = Task { try await source.suggestions(for: "ro") }
         #expect(await eventually { server.received.count == 1 })

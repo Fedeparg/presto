@@ -103,7 +103,7 @@ struct CrossfadeLinkTests {
 
             coordinator.play(rows("B")[0], in: album("ABC"), routeName: "album")
             #expect(created.value == 1)
-            #expect(await eventuallyOnMain { coordinator.engineStatus == .playing }, "\(backend.log)")
+            #expect(await eventuallyOnMain(turns: 1200) { coordinator.engineStatus == .playing }, "\(backend.log)")
             #expect(Array(backend.log.prefix(2)) == ["fundido 5", "cola ABC"], "\(backend.log)")
 
             // Se apaga con música sonando: nada hasta la siguiente cola, que lo quita.
@@ -111,7 +111,7 @@ struct CrossfadeLinkTests {
             setting.isOn = false
             #expect(backend.log.isEmpty && backend.isPlaying)
             coordinator.play(rows("Y")[0], in: album("XYZ"), routeName: "album")
-            #expect(await eventuallyOnMain { coordinator.engineStatus == .playing && backend.text == "X[Y]Z" }, "\(backend.text) \(backend.log)")
+            #expect(await eventuallyOnMain(turns: 1200) { coordinator.engineStatus == .playing && backend.text == "X[Y]Z" }, "\(backend.text) \(backend.log)")
             #expect(Array(backend.log.prefix(2)) == ["fundido no", "cola XYZ"], "\(backend.log)")
             #expect(backend.crossfades == [5, nil])
         }
@@ -121,9 +121,9 @@ struct CrossfadeLinkTests {
     func neverCalledWhenOff() async {
         await withApp(CrossfadeSetting(isAvailable: true, defaults: defaults)) { coordinator in
             coordinator.play(rows("A")[0], in: album("ABC"), routeName: "album")
-            #expect(await eventuallyOnMain { coordinator.engineStatus == .playing && backend.text == "[A]BC" })
+            #expect(await eventuallyOnMain(turns: 1200) { coordinator.engineStatus == .playing && backend.text == "[A]BC" })
             coordinator.play(rows("Z")[0], in: album("XYZ"), routeName: "album")
-            #expect(await eventuallyOnMain { coordinator.engineStatus == .playing && backend.text == "Y[Z]" })
+            #expect(await eventuallyOnMain(turns: 1200) { coordinator.engineStatus == .playing && backend.text == "Y[Z]" })
             #expect(backend.crossfades.isEmpty)
         }
     }

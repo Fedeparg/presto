@@ -142,8 +142,7 @@ struct RefusedAccountTests {
         defer { service.stop() }
         service.onRound = { rounds.withLock { $0 += 1 } }
         service.start()
-        #expect(await eventually { await service.lastSync != nil })
-        #expect(rounds.withLock { $0 } == 1)
+        #expect(await eventually { await service.lastSync != nil && rounds.withLock { $0 } == 1 })
         rig.syncGate.withLock { $0 = gate }
         for _ in 0..<5 { service.syncSoon() }
         #expect(await eventually { rounds.withLock { $0 } == 2 })

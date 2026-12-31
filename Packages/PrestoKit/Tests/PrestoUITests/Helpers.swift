@@ -3,13 +3,15 @@ import Foundation
 
 /// Espera a que se cumpla algo que depende de otras tareas. Devuelve si se ha cumplido.
 ///
-/// El plazo son vueltas y no segundos: con el Mac ocupado tardan más las dos cosas a la vez.
+/// El plazo son vueltas y no segundos, y cada una pasa por la cola de lo menos urgente: con el Mac ocupado tardan
+/// más las dos cosas a la vez.
 @MainActor
 @discardableResult
 func eventually(turns: Int = 500, _ condition: () -> Bool) async -> Bool {
     for _ in 0..<turns {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(10))
+        await withCheckedContinuation { turn in Task.detached(priority: .background) { turn.resume() } }
     }
     return condition()
 }
