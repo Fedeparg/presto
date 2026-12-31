@@ -23,7 +23,7 @@ Han sonado cinco canciones distintas del historial y un videoclip de la bibliote
 
 Las páginas principales, y un álbum, un artista y una playlist, salen completas y con carátulas. También van «repetir una» (la barra vuelve a cero en menos de una décima), «repetir todo», el aleatorio y saltar desde fuera de la app, como el Centro de Control.
 
-**La migración con la base de una persona:** una copia de la que tenía el dueño, de la versión 3 del esquema, pasa a la 7 entera, `integrity_check` da «ok» y la sincronización siguiente son 5 peticiones.
+**La migración con la base de una persona:** una copia de una que ya se usaba, de la versión 3 del esquema, pasa a la 7 entera, `integrity_check` da «ok» y la sincronización siguiente son 5 peticiones.
 
 ## 2. Fundido y final de canción
 
@@ -70,7 +70,7 @@ Un videoclip de la biblioteca, con escucha privada: ventana en 148 ms, avanza a 
 | **La ventana se queda parada entre 0,6 y 1,6 s al pasar sola a la siguiente canción, si se ha abierto la cola** | **Causa encontrada; sin arreglar**: lo que lo resuelve cambia lo que se ve |
 | Con Presto delante, la ventana se para entre 0,3 y 1 s al cambiar de canción, también sin la cola | Sin arreglar |
 | **La app se cerró sola una vez, al leer la posición** (`MusicKitBackend.sampleTime()`) | Arreglado: el reproductor solo se toca desde el hilo principal |
-| Cada prueba deja un archivo vacío en `~/Library/Preferences` | Sin arreglar |
+| Cada prueba deja un archivo vacío en `~/Library/Preferences` | Arreglado después, en `trabajo/fase-9-publicacion` |
 | `UIPreview` y las pruebas guardan carátulas en la caché de la app de verdad | Arreglado |
 
 ### La ventana se para al cambiar de canción con la cola abierta
@@ -121,7 +121,7 @@ O sea que delante también se para, pero ahí no hace falta la cola. En otra pas
 
 - **Dejar el fondo de la barra de herramientas** (quitar una línea de `RootView`). Lo resuelve, pero sale una franja gris con una línea debajo en lo alto de la página.
 - **Que la lista de la cola avance tres segundos después que la barra.** Lo resuelve sin quitar ninguna animación, pero durante ese rato la cola enseña la canción anterior.
-- **Probar antes sin «Ahora suena» en la barra de menús** (Ajustes del Sistema). Si el servidor deja de atascarse, el fallo es de macOS y no compensa cambiar Presto. No se ha probado: es un ajuste del dueño.
+- **Probar antes sin «Ahora suena» en la barra de menús** (Ajustes del Sistema). Si el servidor deja de atascarse, el fallo es de macOS y no compensa cambiar Presto. No se ha probado.
 
 Descartado: poner `titlebarAppearsTransparent = false` desde AppKit, `.toolbarBackground(.clear)` y `.scrollEdgeEffectHidden` (o sale la franja, o no lo resuelve), y anular el método de AppKit, que es privado. No hay prueba automática: sin música de verdad no ocurre.
 
@@ -231,7 +231,9 @@ Está en `JumpCheck.swift`, y `JumpCheckTests` la recorre con un reproductor de 
 
 ### Archivos de las pruebas en `~/Library/Preferences`
 
-Las pruebas crean `UserDefaults(suiteName: "presto.tests.<UUID>")` y los vacían, pero el archivo queda: 42 bytes cada uno, unos cuarenta por pasada, más de nueve mil en este Mac. No afectan a la app. No se han borrado.
+Las pruebas creaban `UserDefaults(suiteName: "presto.tests.<UUID>")` y los vaciaban, pero el archivo quedaba: 42 bytes cada uno, unos cuarenta por pasada. No afectan a la app.
+
+**Arreglado:** `ScratchPreferences`, en `PreferencesTestSupport`, da a cada prueba un almacén en una carpeta temporal y lo borra al acabar. `noTestLeavesPreferencesBehind` falla si una prueba vuelve a usar un nombre suelto. Los que ya hubiera se pueden borrar a mano: `~/Library/Preferences/presto.tests.*.plist`.
 
 ### `UIPreview` escribe en la caché de la app de verdad
 
@@ -250,7 +252,7 @@ Las pruebas crean `UserDefaults(suiteName: "presto.tests.<UUID>")` y los vacían
 ## 8. Lo que sigue sin comprobar
 
 - **Nada se ha oído.** Si el fundido suena bien, con 6, 1 y 12 segundos, y entre canciones de un mismo disco.
-- **La reproducción automática**: pondría emisoras, con música que el dueño no ha elegido.
+- **La reproducción automática**: no se ha puesto ninguna emisora.
 - Las soluciones para la ventana parada, con Presto delante; y si el atasco del servidor de ventanas desaparece sin «Ahora suena» en la barra de menús.
 - La tecla multimedia con la ventana de vídeo, y VoiceOver.
 - Marcar favoritas y añadir canciones sueltas con esta versión: por la huella que dejan.

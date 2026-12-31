@@ -724,7 +724,7 @@ enum EditCheck {
     private static func attributes(_ item: [String: Any]) -> [String: Any] { item["attributes"] as? [String: Any] ?? [:] }
 
     /// Lista entera de la biblioteca. Sin `fields`: con `fields[library-songs]=playParams` Apple
-    /// se calla las canciones que no se pueden reproducir (algo más del 1 % en la cuenta medida).
+    /// se calla las canciones que no se pueden reproducir (alrededor del 1 %).
     private static func list(_ kind: String) async throws -> [[String: Any]] {
         var all: [[String: Any]] = []
         var offset = 0

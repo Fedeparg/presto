@@ -11,6 +11,11 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 4. Catálogo | `fase-4-catalogo` | [fase-4-catalogo.md](fase-4-catalogo.md) |
 | 5. Letras y edición | `fase-5-letras` | [fase-5-letras.md](fase-5-letras.md) |
 | 6. Rendimiento y pulido | `fase-6-rendimiento` | [fase-6-rendimiento.md](fase-6-rendimiento.md) |
+| 7. README, licencia y guiones para publicar | `fase-7-publicacion` | [../ESTADO.md](../ESTADO.md) y [../COMPILAR.md](../COMPILAR.md) |
+| 7. La primera vez que se abre | `trabajo/fase-7-primera-ejecucion` | [fase-7-primera-ejecucion.md](fase-7-primera-ejecucion.md) |
+| 7. Seguridad del binario que se publica | `trabajo/fase-7-seguridad-binario` | [fase-7-seguridad-binario.md](fase-7-seguridad-binario.md) |
+| 7. El banco para compararse con Música | `trabajo/fase-7-comparativa` | [../COMPARATIVA.md](../COMPARATIVA.md) |
+| 7. Arquitectura, avisos legales y hoja de ruta | `trabajo/fase-7-docs-arquitectura`, `trabajo/fase-7-docs-legal`, `trabajo/fase-7-hoja-de-ruta` | [../ARQUITECTURA.md](../ARQUITECTURA.md), [../../SECURITY.md](../../SECURITY.md) y [../../ROADMAP.es.md](../../ROADMAP.es.md) |
 | 8. Integración de las nueve ramas y el icono | `trabajo/fase-8-integracion` | [fase-8-integracion.md](fase-8-integracion.md) |
 | 8. Auditoría: componentes de Apple, menús, texto y animaciones | `trabajo/fase-8-auditoria` | [fase-8-auditoria.md](fase-8-auditoria.md) |
 | 8. Interfaz: reproductor y cola | `trabajo/fase-8-reproductor` | [fase-8-reproductor.md](fase-8-reproductor.md) |
@@ -25,6 +30,10 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 8. Videoclips | `trabajo/fase-8-videoclips` | [fase-8-videoclips.md](fase-8-videoclips.md) |
 | 8. Minirreproductor | `trabajo/fase-8-minirreproductor` | [fase-8-minirreproductor.md](fase-8-minirreproductor.md) |
 | 8. Ajustes | `trabajo/fase-8-ajustes` | [fase-8-ajustes.md](fase-8-ajustes.md) |
+| 8. Menús y atajos | `trabajo/fase-8-atajos-menus` | [fase-8-atajos-menus.md](fase-8-atajos-menus.md) |
+| 8. Carátulas subidas a las playlists | `trabajo/fase-8-caratulas-playlists` | [fase-8-caratulas-playlists.md](fase-8-caratulas-playlists.md) |
+| 8. Selección múltiple | `trabajo/fase-8-seleccion-multiple` | [fase-8-seleccion-multiple.md](fase-8-seleccion-multiple.md) |
+| 8. «Obtener información» | `trabajo/fase-8-info-cancion` | [fase-8-info-cancion.md](fase-8-info-cancion.md) |
 | 8. Cierre: Ajustes y arreglos, juntos | `trabajo/fase-8-cierre` | [fase-8-integracion.md](fase-8-integracion.md#cierre) |
 | 9. La letra: seguimiento, pantalla completa y traducción | `trabajo/fase-9-letra` | [fase-9-letra.md](fase-9-letra.md) |
 | 8. Icono | `diseno/icono` | [../../design/icono/README.md](../../design/icono/README.md) |
@@ -43,12 +52,13 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 9. Cápsula, cola, minirreproductor y vídeo | `trabajo/fase-9-reproductor` | [fase-9-reproductor.md](fase-9-reproductor.md) |
 | 9. Integración de las cinco ramas de acabado | `trabajo/fase-9-integracion` | [fase-9-integracion-2.md](fase-9-integracion-2.md) |
 | 9. Integración final | `trabajo/fase-9-integracion-final` | [fase-9-integracion-final.md](fase-9-integracion-final.md) |
+| 9. Documentación y guiones de la 0.1, sobre el código final | `trabajo/fase-9-publicacion` | [../ESTADO.md](../ESTADO.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
 
 ## Cómo leer el historial
 
-- Cada fase vive en su rama y se fusiona en `main` al terminar con un commit de fusión. Las ramas no se borran.
+- Cada fase se hizo en su rama y se fusionó en `main` con un commit de fusión.
 - `git log --oneline main..fase-N-nombre` no enseña nada tras la fusión; para ver lo que aportó una fase: `git log --oneline fase-(N-1)-nombre..fase-N-nombre`.
 - Los commits son pequeños y cada uno hace una sola cosa, así que deshacer una decisión suele ser un `git revert <commit>`.

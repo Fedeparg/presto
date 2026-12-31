@@ -66,7 +66,8 @@ final class PreviewLyrics {
         case .none: return .unavailable
         case .fail: return .failed
         case .word, .line, .static, .cases, .foreign:
-            let text = kind == .cases ? casesTTML : kind == .foreign ? foreignTTML(duration: Int(duration * 1000)) : ttml(kind, duration: Int(duration * 1000))
+            let length = Int(duration * 1000)
+            let text = Showcase.lyrics(duration: length) ?? (kind == .cases ? casesTTML : kind == .foreign ? foreignTTML(duration: length) : ttml(kind, duration: length))
             return (try? LyricsParser.parse(ttml: Data(text.utf8))).map(LyricsState.ready) ?? .failed
         }
     }

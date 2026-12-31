@@ -117,7 +117,7 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 
 ## Verificación
 
-El 30-12-2026, en macOS 27.3, todo en segundo plano y sin reproducir nada con la cuenta.
+El 30-12-2026, en macOS 27.3, todo en segundo plano y sin reproducir música.
 
 | Qué | Resultado |
 | --- | --- |
@@ -243,7 +243,7 @@ Sin resolver:
 - **El autotest comparte preferencias y sitio** con cualquier otra copia que se llame igual: dos a la vez se estorban. Aquí se ha lanzado con otro nombre de ejecutable. Debería usar siempre un dominio propio y desechable, y una posición que no coincida.
 - **Tamaño del texto.** El panel de rendimiento no lo sigue.
 - **Reabrir la columna mientras se cierra** espera a que el sistema acabe, unos 0,3 s.
-- **La app real** con música, videoclips y la cuenta: nada de eso se ha probado aquí.
+- **La app real** con música y videoclips: no se probó en esta rama. Después, sí: [fase-9-prueba-real.md](fase-9-prueba-real.md).
 
 ### Para la ronda de optimización
 

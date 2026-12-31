@@ -110,7 +110,7 @@ Lo que queda mal: la primera canción tras abrir la app tarda 1,4 s porque hay q
 
 ### Cómo se une con la interfaz
 
-- `PlayableMapper` convierte una fila de la interfaz en una pista reproducible sin guardar nada más: en las 399 canciones de las respuestas reales revisadas, el identificador de reproducción coincide con el de la canción. La cola es la página entera, empezando por la fila pulsada.
+- `PlayableMapper` convierte una fila de la interfaz en una pista reproducible sin guardar nada más: en las respuestas reales revisadas, el identificador de reproducción coincide con el de la canción. La cola es la página entera, empezando por la fila pulsada.
 - `PlayerCoordinator` crea el motor con la primera reproducción (no al arrancar: mirar la biblioteca no debe pagar el arranque del audio).
 - **Una sola regla:** se le da la orden al motor y, en la misma llamada, se copia a la interfaz lo que el motor ya sabe. La cola y el estado del motor cambian en el acto; lo que tarda es el sistema en sonar. Así no hay dos versiones de la cola que puedan discrepar, y si la interfaz se adelanta con algo que el motor no acepta, se corrige sola.
 - **La posición no se escribe de forma periódica.** Solo al empezar a sonar, pausar, saltar y cambiar de canción; entre medias la interfaz la calcula con el reloj.
@@ -184,8 +184,8 @@ El reproductor de mentira vive en `Tests/EngineTestSupport` para que lo comparta
 
 ## Incidencias durante las pruebas reales
 
-- **Historial de escucha:** las pruebas reprodujeron 89 arranques de 1–5 s, siempre de canciones que ya estaban en el historial reciente. El experimento con `affectsListeningHistory` sacó cuatro canciones de las 50 últimas; se volvieron a reproducir y han vuelto, pero en los primeros puestos: **el orden original del historial reciente no se recupera**. La prueba de radio añadió una canción nueva al historial (la que sonaba en Apple Music 1).
-- **Servicio de audio:** se cayó dos veces por la inserción en la posición 0 (hay dos informes en los diagnósticos del sistema). Al renacer sonó un instante a volumen 1,0 de la app, con el Mac silenciado.
+- **Historial de escucha:** todo lo que suena entra en el historial de la cuenta, aunque sean unos segundos. Las pruebas usan canciones que ya están en él. `affectsListeningHistory` no sirve para evitarlo: saca canciones del historial reciente y, al volver a reproducirlas, no recuperan su sitio.
+- **Servicio de audio:** se cae al insertar en la posición 0. Al renacer suena un instante a volumen 1,0 de la app.
 
 ## Sin comprobar
 
@@ -202,6 +202,6 @@ El reproductor de mentira vive en `Tests/EngineTestSupport` para que lo comparta
 ## Pendiente
 
 - Preparar la canción con el ratón encima desde las listas: el motor lo sabe hacer, falta el aviso desde la interfaz.
-- Enseñar los errores de reproducción al usuario: hoy la barra vuelve a pausa y el error solo queda en las medidas.
+- Enseñar los errores de reproducción: hoy la barra vuelve a pausa y el error solo queda en las medidas.
 - Las acciones de letras, salida de audio y «más» de la barra están sin conectar.
 - La primera canción tarda 1,4 s: arrancar el servicio de audio por adelantado (fase 6).

@@ -1,6 +1,7 @@
 import Foundation
 import LibrarySync
 import LibraryTestSupport
+import PreferencesTestSupport
 @testable import Store
 import Testing
 @testable import AppCore
@@ -34,7 +35,7 @@ import Testing
         let store = LocalStore.inMemory(), music = LibraryTestSupport.FakeAppleMusic(.small(songs: 450, albums: 30, artists: 12))
         try await LibrarySynchronizer(library: store.library, transport: music).sync()
         let source = LivePageSource(access: makeAccess(StubServer { _, _ in .offline }, store: store), cache: store.responses, library: LibraryService(store: store.library, transport: music))
-        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let name = ScratchPreferences.name(), defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         ListSortMemory(defaults: defaults).remember(ListSort(.title, reversed: true), for: ListAbilities(.librarySongs))
 

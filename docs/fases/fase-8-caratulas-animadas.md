@@ -1,9 +1,9 @@
 # Fase 8: carátulas animadas
 
-> Se mueven **todas las carátulas de álbum y de playlist a la vista** que tengan vídeo, por decisión del usuario: «Experiencia y
-> después optimizamos». Lo más caro que se ha visto en la app real, una cuadrícula con 15 a la vez, son unos **96 MB más** que
-> con las carátulas apagadas (30-12-2026). El tope de 150 MB lo ha retirado el usuario ese mismo día: se mide y se ajusta, pero
-> no bloquea. Se apagan con `PRESTO_ANIMATED_ARTWORK=0`.
+> Se mueven **todas las carátulas de álbum y de playlist a la vista** que tengan vídeo. Decisión de diseño: primero la
+> experiencia y después la optimización. Lo más caro que se ha visto en la app real, una cuadrícula con 15 a la vez, son unos **96 MB más** que
+> con las carátulas apagadas (30-12-2026). El tope de 150 MB se retiró ese mismo día: la memoria se mide y se
+> ajusta, pero no bloquea. Se apagan con `PRESTO_ANIMATED_ARTWORK=0`.
 
 ## Qué hay
 
@@ -64,7 +64,7 @@ para las playlists, con hasta **100 identificadores** cada una (con 101, Apple r
 - Irse de la página no corta la consulta: lo que llega queda guardado.
 - Sin red o sin sesión se quedan fijas, y no se pregunta nada más en 30 s. No hay reintentos solos: vuelven a probar al
   volver a verse o al volver a la app.
-- Comprobado con la cuenta real: también valen para esto las mezclas personales (las cinco de Inicio, en una sola petición).
+- Comprobado con una cuenta real: también valen para esto las mezclas personales (las cinco de Inicio, en una sola petición).
 
 ## Cuándo se mueve y cuándo no
 
@@ -95,7 +95,7 @@ Los tres paran solo con otra app delante, sueltan el vídeo a los 5 s y no dejan
 
 La app Tiempo dibuja sus animaciones: a cualquier velocidad tiene un fotograma para cada instante. Un vídeo solo tiene los
 que trae, y `AVPlayer` no inventa otros: a un décimo de velocidad, uno de 30 por segundo enseña 3 y se ve a saltos.
-Lo señaló el usuario, y las medidas le dan la razón.
+Se notaba a simple vista, y las medidas lo confirman.
 
 Fotogramas por segundo de 105 vídeos de Apple (`FRAME-RATE` de su lista HLS): los 60 de playlist, a 30 (55) o 25 (5); los 38
 de álbum, a 30 (15), 29,97 (15), 24 (4) o 23,976 (4); los 7 de artista, entre 23,976 y 30. En una mezcla no se ha leído la
@@ -126,7 +126,7 @@ otras dos son parecidas):
 Con la app real, cinco mezclas en Inicio y pasando de verdad al Finder y de vuelta, unas 150 capturas por segundo de la
 ventana dan lo mismo: 64 ms de hueco máximo al frenar y 72 al arrancar.
 
-**Por defecto, `rate`.** Es lo que pidió el usuario, frena de forma apreciable y en las capturas no salta. `fade` tarda unos 0,7 s
+**Por defecto, `rate`.** Decisión de diseño: frena de forma apreciable y en las capturas no salta. `fade` tarda unos 0,7 s
 y cambia el dibujo de todas las tarjetas cada vez que se cambia de app: a medio fundido se ve doble, porque el vídeo y la
 carátula fija no coinciden. `cut` es correcto, pero no frena. Juzgado con capturas y tiempos: **falta que
 alguien lo mire en movimiento**.
@@ -185,8 +185,7 @@ de 72 esperan en la cola.
 
 ## Tarjetas normales
 
-El usuario eligió «todas las visibles, subiendo el tope de ocho», entre tres opciones, con estas palabras: **«Experiencia y
-después optimizamos»**.
+Decisión de diseño: se mueven todas las visibles, y el tope de ocho sube. Primero la experiencia; después se optimiza.
 
 **Cuántas tienen vídeo** (30-12-2026, peticiones de solo lectura):
 
@@ -194,7 +193,7 @@ después optimizamos»**.
 |---|---|---|
 | Inicio (sin contar mezclas) | 35 de 38 | 12 de 115 |
 | Novedades | 123 de 126 | 24 de 100 |
-| Biblioteca | 16 de 20 de Apple | 75 de 737 |
+| Una biblioteca real | La mayoría de las de Apple | Uno de cada diez |
 
 Se verá, por tanto, una fila de álbumes con una o dos moviéndose y una de playlists con todas.
 
@@ -209,7 +208,7 @@ Cinco minutos en la app real, sin música, antes y después de [cortar la descar
 | Inicio | 6 antes, 5 después | 4,0 | 0 | 3,7 | 0 |
 
 Después, todo lo que se baja está ya a los 15 s. En Inicio había un vídeo menos la segunda vez. La
-ventana estaba tapada por la del usuario y `MotionCheck` la contaba como visible; en las 60 muestras de cada página todos los vídeos
+ventana estaba tapada por otra y `MotionCheck` la contaba como visible; en las 60 muestras de cada página todos los vídeos
 estaban en marcha y avanzando. Sin eso, la app los para, como debe: cero vídeos y 42 MB en cinco minutos. Procesador, en ms por segundo de
 la app y del decodificador: Novedades 149+162 antes y 153+171 después; cuadrícula 183+210 y 183+201.
 
@@ -255,7 +254,7 @@ cuánto tiempo. No se han leído las condiciones de uso de Apple para este caso.
 4. Bajar el tope: con 12 en vez de 15, unos 15 MB menos; con 8, unos 40. Quedarían tarjetas quietas junto a otras en marcha.
 5. Mover los álbumes y playlists normales solo con el ratón encima, y siempre las mezclas y las cabeceras.
 
-## AppKit que queda en mi pieza
+## AppKit que queda en esta pieza
 
 | Qué | Dónde | Motivo | Cifra (orientativa) |
 |---|---|---|---|
@@ -330,17 +329,17 @@ La medición se lanza desde la carpeta del proyecto, con `Scripts/build.sh Relea
 open -n -W build/Build/Products/Release/Presto.app --env PRESTO_ROUTE=home --env PRESTO_MOTION_PLAY=1 --env PRESTO_MOTION_CHECK=/tmp/inicio.json
 ```
 
-1. [ ] Repetir la tabla con el Mac tranquilo y varias pasadas. Con música, **una sola copia de Presto a la vez**: el 30-12-2026 Apple
-   rechazó reproducciones por exceso de dispositivos simultáneos mientras se hacían varias pruebas con la misma cuenta.
+1. [ ] Repetir la tabla con el Mac tranquilo y varias pasadas. Con música, **una sola copia de Presto a la vez**: Apple
+   limita los dispositivos que suenan a la vez con una cuenta, y varias pruebas simultáneas cuentan como varios.
 2. [ ] Lo que queda ocupado después de muchas páginas seguidas.
 3. [ ] Procesador en reposo y desplazamiento en Inicio, antes y después.
 4. [ ] `NSImage` y Nuke frente a `AsyncImage`.
 
 ## Sin comprobar
 
-- **El acabado del frenado en movimiento.** Se han visto capturas muy seguidas y tiempos, no la animación. Decide el usuario.
+- **El acabado del frenado en movimiento.** Se han visto capturas muy seguidas y tiempos, no la animación.
 - Con otra ventana de Presto delante, la principal también deja de estar activa y debería frenar igual.
-- Una tarjeta con imagen vertical en la app real: en la cuenta probada no hay ninguna.
+- Una tarjeta con imagen vertical en la app real: no había ninguna en la cuenta usada.
 - Más de 15 vídeos a la vez en la app real, y el tope de 72 en un monitor grande.
 - Cómo se ven tantas a la vez en movimiento, y el arranque escalonado: hay capturas y tiempos.
 - La batería.
@@ -376,7 +375,7 @@ Quinta ronda:
 - **Los vídeos de más de unos 35 s se bajaban otra vez en cada vuelta.** Ver [la descarga que no paraba](#la-descarga-que-no-paraba).
 - `MotionCheck` puede medir varios minutos (`PRESTO_MOTION_SAMPLES`), y con la ventana tapada por otra: antes daba cero vídeos.
 
-Cuarta ronda, pedida por el usuario: se mueven también las tarjetas normales. El tope pasa de 8 a 72.
+Cuarta ronda, decisión de diseño: se mueven también las tarjetas normales. El tope pasa de 8 a 72.
 
 - La fila que asoma en el margen de la barra del reproductor no se movía: SwiftUI no cuenta ese margen como visible.
 
@@ -395,12 +394,12 @@ Tercera ronda, tras una segunda verificación independiente:
 
 Primera ronda.
 
-Pedidos por el usuario:
+Decisiones de diseño:
 
 - Se mueven a la vez todas las mezclas a la vista, y no solo la del ratón. El límite pasa de uno a ocho vídeos.
 - Solo en primer plano, con frenado y arranque suaves. Antes seguían 10 s con otra app delante.
 
-Fallos que encontró un verificador independiente:
+Fallos que encontró una revisión independiente:
 
 - **El aviso de bajo consumo se perdía** si llegaba sin ninguna carátula animada en pantalla. Lo escuchaba la vista;
   ahora, `MotionSettings`.

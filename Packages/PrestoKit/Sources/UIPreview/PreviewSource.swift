@@ -113,7 +113,7 @@ final class PreviewSource: PageSource {
     private var accountListeners: [UUID: AsyncStream<SidebarAccount?>.Continuation] = [:]
     private var account: SidebarAccount? = AccountSession(defaults: .standard).isSignedOut ? nil : PreviewData.account
 
-    func cachedSidebar() -> SidebarContents { SidebarContents(playlists: sidebar.playlists, pins: sidebar.pins, account: account) }
+    func cachedSidebar() -> SidebarContents { Showcase.isOn ? Showcase.sidebar : SidebarContents(playlists: sidebar.playlists, pins: sidebar.pins, account: account) }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlistUpdates.stream }
     func sidebarPins() -> AsyncStream<[SidebarPin]> { pinUpdates.stream }
     func sidebarAccount() -> AsyncStream<SidebarAccount?> {
@@ -275,6 +275,7 @@ final class PreviewSource: PageSource {
     }
 
     private func content(for route: Route) -> PageContent {
+        if Showcase.isOn { return Showcase.content(for: route) }
         if isLibraryEmpty, route == .librarySongs { return .tracks(title: PreviewText.songs, []) }
         if isLibraryEmpty, route == .home { return .shelves(title: PreviewText.home, []) }
         return switch route {

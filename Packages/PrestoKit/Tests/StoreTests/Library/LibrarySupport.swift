@@ -74,7 +74,7 @@ struct SyntheticLibrary: Sendable {
         }
         songs = (0..<songCount).map { makeSong($0, inLibrary: true) }
         let others = (0..<playlistOnlySongs).map { makeSong($0, inLibrary: false) }
-        // Una muy larga, como en la biblioteca real, una de 500 y el resto a partes iguales.
+        // Una muy larga, una de 500 y el resto a partes iguales.
         let long = playlistTracks * 2_850 / 6_700, medium = min(500, playlistTracks / 10)
         let sizes = [long, medium] + (0..<28).map { (playlistTracks - long - medium) / 28 + ($0 < (playlistTracks - long - medium) % 28 ? 1 : 0) }
         var next = 0

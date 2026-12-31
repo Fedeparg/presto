@@ -1,78 +1,85 @@
-# Estado tras la noche del 29 al 30 de diciembre de 2026
+# Estado del proyecto
 
-Qué hay hecho, qué se ha medido, qué no se ha podido comprobar y qué necesita una decisión tuya. El detalle y el porqué de cada cosa están en los diarios de [fases/](fases/README.md); cómo compilar y medir, en la [guía rápida](GUIA-RAPIDA.md).
+Versión 0.1.0, en desarrollo temprano. Aquí está qué funciona, qué no y qué viene. El porqué de cada cosa está en los diarios de [fases/](fases/README.md); cómo compilarla, en [COMPILAR.md](COMPILAR.md).
 
-## En una frase
+## Qué funciona
 
-Las fases 1 a 6 están en `main`: la app abre, navega por tu biblioteca y por el catálogo, busca, reproduce, enseña la cola y las letras, y cabe de sobra en la memoria. **Todo se ha hecho y medido con la pantalla bloqueada y el Mac silenciado**, así que nadie ha visto la app compuesta en pantalla ni ha oído una canción entera. Eso es lo primero que te toca.
+| Parte | Qué hay |
+| --- | --- |
+| Catálogo | Inicio, Novedades, Radio, «Ver todo» y páginas de álbum, playlist y artista |
+| Biblioteca | Canciones, álbumes, artistas en dos columnas, playlists, carpetas, fijados y videoclips, en una base de datos local sincronizada en segundo plano |
+| Listas | Ordenar, buscar en la página, elegir varias canciones y arrastrarlas |
+| Búsqueda | En Apple Music, con sugerencias, o en la biblioteca, sin red |
+| Reproductor | Cola con historial, reordenar y quitar, aleatorio, repetir, volumen, teclas multimedia y radio en directo. Reproducción automática y fundido entre canciones (experimental), apagados de serie |
+| Letra | Sincronizada, con relleno progresivo, y traducción y pronunciación si Apple las da; en panel, a ventana completa y en el minirreproductor |
+| Edición | Favoritos, «Sugerir menos», añadir y quitar música y videoclips, fijar, carpetas, y crear, renombrar, reordenar y borrar playlists. Viene encendida |
+| Información | «Obtener información» de canciones, álbumes, playlists y videoclips, con créditos; emisoras a partir de una canción o un artista |
+| Vídeo | Videoclips en su propia ventana e ilustraciones dinámicas |
+| Ventanas | Primera ejecución, minirreproductor con letra y cola, y Ajustes: cuenta, tamaño del texto, ilustraciones dinámicas, fundido, cambios en la biblioteca y ventanas siempre delante |
+| Accesibilidad | Etiquetas y acciones de VoiceOver, teclado, texto del 100 al 200 % y Reducir movimiento |
+| Idiomas | Español e inglés |
 
-## Qué hay en cada fase
+Que esté en la tabla no quiere decir que se haya probado con una cuenta: ver [Sin comprobar](#sin-comprobar).
 
-| Fase | Qué funciona | Lo más importante sin comprobar |
+## Qué no hace
+
+- **Lossless, Dolby Atmos y AutoMix:** el motor público de Apple no los da. La calidad es AAC a unos 256 kbps.
+- **Descargas:** MusicKit no las ofrece a otras apps ([DESCARGAS.md](DESCARGAS.md)).
+- **Botón de AirPlay:** la salida se elige en el Centro de control.
+- **Funcionar sin suscripción** a Apple Music, ni en un Mac con Intel.
+
+## Limitaciones conocidas
+
+- **La ventana puede quedarse parada hasta 1,7 segundos cuando una canción da paso a la siguiente**, sobre todo si se ha abierto la cola. La música no se corta. La causa está en [fase-9-prueba-real.md](fases/fase-9-prueba-real.md).
+- Una canción repetida en una playlist no se puede quitar: la API no distingue cuál de las dos es.
+- Solo se reordenan playlists de hasta 100 canciones, y si todas están en la biblioteca.
+- Las carpetas de playlists no tienen página propia, y solo se borran vacías.
+- Los videoclips y las canciones no se mezclan en una misma cola, y algunos vídeos solo llegan a 640 × 360.
+- En una ventana muy pequeña con el texto muy grande, algunos títulos se parten a media palabra.
+- Los iconos de la barra lateral y de la cápsula del reproductor no crecen con el tamaño del texto.
+- La app no está notarizada: macOS la bloquea la primera vez y hay que autorizarla a mano.
+- Depende del token público de la web de Apple Music y de una API que en parte no está documentada. **Puede dejar de funcionar en cualquier momento.**
+
+## Rendimiento
+
+<!-- CIFRAS-0.1: rellenar con la medida de la versión publicada -->
+
+**Cifras de la 0.1: pendientes.** Se medirán sobre la versión final. Las de [MEDICIONES.md](MEDICIONES.md) son todas anteriores a la interfaz actual y no describen esta versión.
+
+| Medida | Objetivo | 0.1 |
 | --- | --- | --- |
-| 1. Esqueleto | Ventana, barra lateral, historial, cliente de la API, caché en SQLite, carátulas, medidas | El cristal de la barra lateral y de la barra del reproductor |
-| 2. Reproductor | Motor nativo, barra, cola, historial, volumen, teclas multimedia | Solo ha sonado una canción suelta 4 s cada vez: falta cola, siguiente, aleatorio y emisoras con sonido |
-| 3. Biblioteca | Canciones, álbumes, artistas y playlists en local, con sincronización | El orden alfabético ignora «The»: valídalo |
-| 4. Catálogo | Inicio, Novedades, Radio, álbum, playlist, artista con cabecera, búsqueda en biblioteca y catálogo, «Ver todo» | El teclado y ⌘F en la búsqueda con la app real |
-| 5. Letras y edición | Panel de letra sincronizada y pantalla completa. Edición de biblioteca hecha y, desde el 30-12 por la mañana, encendida | Que la letra vaya a tiempo con el sonido. La edición se probó contra tu cuenta el 30-12 por la mañana (21 de 23 pasos bien; la cuenta quedó como estaba), pero nadie ha visto los menús |
-| 6. Rendimiento | La canción se prepara con el ratón encima; la app suelta memoria si el sistema avisa; muestreador propio | Que posar el ratón de verdad dispare la preparación |
+| Arranque con caché hasta Inicio pintado | < 400 ms | *pendiente* |
+| Volver a una sección ya visitada | < 50 ms | *pendiente* |
+| Primera visita a una sección | | *pendiente* |
+| Abrir un álbum | | *pendiente* |
+| Del clic a que suena, canción sin preparar | | *pendiente* |
+| Del clic a que suena, tras un rato con el ratón encima | < 250 ms | *pendiente* |
+| Pausa / reanudar | | *pendiente* |
+| Memoria en reposo | | *pendiente* |
+| Memoria con una canción sonando (app + servicio de audio) | 150 MB, como referencia | *pendiente* |
 
-La fase 8 (interfaz) está terminada en su rama, sin fusionar en `main`: minirreproductor, videoclips, carátulas animadas, Ajustes, icono y el repaso de cada pantalla. Qué trae, qué se ha comprobado y qué falta: [fase-8-integracion.md](fases/fase-8-integracion.md). La fase 9 junta en `trabajo/fase-9-integracion` las doce ramas que quedaban: [fase-9-integracion.md](fases/fase-9-integracion.md). La fase 7 (README completo, compilación automática, publicar) va en otra rama. En GitHub están `main`, las fases y las primeras ramas de trabajo, algunas por detrás de la copia local; las últimas de la fase 8, no ([guía rápida](GUIA-RAPIDA.md)).
+Los 150 MB fueron un tope hasta la fase 8. Las ilustraciones dinámicas gastan más y se decidió medir la memoria sin que bloquee ([detalle](fases/fase-8-caratulas-animadas.md)). Se apagan en Ajustes.
 
-## Presupuestos
+La comparación con la app Música también está pendiente: el método y las tablas vacías están en [COMPARATIVA.md](COMPARATIVA.md).
 
-Última medición en `main` (`caecf79`, 05:15), pantalla bloqueada.
+## Sin comprobar
 
-| Medida | Presupuesto | Medido | |
-| --- | --- | --- | --- |
-| Memoria en reposo | | 45 MB | |
-| Memoria con una canción sonando | < 150 MB | 111 MB (app 43 + servicio de audio 68) | Cumple |
-| Arranque con caché hasta Inicio pintado | < 400 ms | 438–446 ms | No cumple |
-| Primera visita a una sección | | 79–85 ms | |
-| Volver a una sección ya visitada | < 50 ms | 73–81 ms (máx. 106) | No cumple |
-| Abrir un álbum | | 65–88 ms | |
-| Clic → la barra enseña la canción | | 1–11 ms | |
-| Clic → suena, canción sin preparar | lo menos posible | 1,3–1,5 s | |
-| Clic → suena, con el ratón un rato encima | | **0,10 s** | |
-| Pausa / reanudar | | 4 ms / 52–63 ms | |
-| Letra de la red / de la caché | | 246–394 ms / 4 ms | |
-| Pruebas automáticas | | 769 en verde | |
+Con una cuenta real se ha probado, el 31-12-2026, lo que cuenta [fase-9-prueba-real.md](fases/fase-9-prueba-real.md). Falta:
 
-Los dos que no cumplen son tiempo de AppKit y SwiftUI construyendo la ventana y las páginas; el código de Presto no llega al 4 %. Está desmenuzado en [fase-6-rendimiento.md](fases/fase-6-rendimiento.md). La única mejora medida para la navegación (conservar las páginas creadas: 21 ms) cuesta 24 MB y está apartada en su rama.
+- **Nada se ha oído:** el fundido, los cortes entre canciones y si la letra va a tiempo se han comprobado por lo que dice el reproductor del sistema.
+- **Solo con datos inventados o sin probar desde la app:** reproducción automática, emisoras creadas, créditos, «Sugerir menos», fijados, carpetas, arrastrar, reordenar playlists, añadir videoclips y las carátulas subidas a playlists cuando caduca su dirección.
+- **Favoritos y añadir canciones sueltas**, con esta versión: se probaron con una anterior.
+- **Cerrar sesión y cambiar de cuenta** con cuentas reales, y una cuenta sin suscripción.
+- **La primera ejecución en un Mac limpio**, y pulsar reproducir en la variante pública.
+- **macOS 26.** Es el mínimo con el que se compila, pero solo se ha probado en macOS 27.3.
+- **VoiceOver de oído.** Se comprueba lo que la app le ofrece, no cómo se oye.
+- **Los ajustes de accesibilidad del sistema** (contraste, transparencia, Reducir movimiento) activados de verdad: se prueban simulados.
+- **Bibliotecas muy grandes.** La mayor probada tiene unas 3.000 canciones.
+- **El coste de la interfaz actual** en procesador y memoria.
 
-## Lo que la noche ha enseñado (para el artículo)
+## Qué viene
 
-1. **Probar contra la API de verdad encontró lo que 767 pruebas no veían.** Todas las letras salían «sin letra»: la ruta es de catálogo, pero Apple exige el token de usuario y sin él responde 404, igual que cuando no hay letra. Las pruebas con respuestas grabadas no miran cabeceras.
-2. **El motor ya sabía preparar canciones desde la fase 2 y nadie se lo pedía.** Conectarlo al ratón bajó «clic → suena» de 1,35 s a 0,10 s.
-3. **Medir antes de optimizar ahorró una reescritura.** El perfil dijo que ni las tarjetas, ni las carátulas, ni el código propio eran el problema de la navegación.
-4. **Un experimento que funciona también se puede descartar.** Las páginas vivas bajaban la navegación a menos de la mitad y se quedaron fuera por memoria.
-5. **Las herramientas del sistema para perfilar piden permisos** y una dejó un diálogo colgado. El muestreador propio vive dentro de la app y no pide nada.
-
-## Decisiones que necesitan tu visto bueno
-
-Todas se deshacen con un cambio pequeño; el diario de cada fase dice cuál.
-
-1. ~~Probar la edición de la biblioteca contra tu cuenta.~~ **Hecho el 30-12 por la mañana**, con tu permiso: resultado y lo aprendido en [fase-5-letras.md](fases/fase-5-letras.md), apartado «Comprobado contra la cuenta real». Encendida por defecto desde ese mismo día, a petición tuya (`PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga); los menús siguen sin haberse visto en pantalla.
-2. **Preparar con el ratón encima** arranca el servicio de audio (67 MB) al posar el ratón en una canción, no al pulsarla, y la primera vez ocupa el hilo principal hasta 234 ms. Si se nota al mover el ratón, la alternativa es arrancarlo al abrir la app.
-3. **Asignador de memoria en modo compacto** (`MallocSpaceEfficient`): ahorra 33 MB, cuesta 17 ms de arranque y no está documentado por Apple.
-4. **Páginas vivas con límite 2**: navegación más rápida a cambio de memoria. Descartado con límite 5; con 2 no se ha medido.
-5. **El artista de la biblioteca enseña sus álbumes de la biblioteca**, no su página del catálogo.
-6. ~~La búsqueda en dos columnas.~~ Ahora se elige dónde buscar, en Apple Music o en tu biblioteca, como en Música.
-7. **Una canción repetida en una playlist no se puede quitar** desde Presto (la API no distingue cuál).
-
-## Qué mirar primero con la pantalla encendida
-
-1. Abrir la app y navegar: ¿se ve bien el cristal?, ¿se siente rápida? Repetir `Scripts/measure.sh` desbloqueado: puede que los tiempos sean otros.
-2. Reproducir un álbum entero con sonido: siguiente, anterior, aleatorio, cola, una emisora.
-3. Posar el ratón sobre una canción un segundo y pulsarla: debería sonar al instante.
-4. Abrir la letra de una canción con letra sincronizada: ¿va a tiempo? Y la pantalla completa: ¿cubre toda la ventana? En las capturas la barra lateral queda encima, pero la captura la dibuja aparte y no es fiable ahí.
-5. ⌘F, escribir, flechas y Intro en la búsqueda.
-
-## Incidencias
-
-- **Un diálogo de autorización del sistema sigue abierto** (`SecurityAgent`): lo provocó en la fase 1 un agente que usó `lldb`. Cancélalo. Desde entonces los agentes tienen prohibidas esas herramientas.
-- **Hay 20 informes de fallo de Presto** en `~/Library/Logs/DiagnosticReports`, de las pruebas de la fase 1. Se pueden borrar.
-- **Tu historial de escucha:** la canción más reciente se ha reproducido unos segundos, en silencio, una docena de veces para medir. En la fase 2 un agente alteró además el orden de las últimas entradas.
-- **Peticiones a tu cuenta:** solo lecturas. El agente del catálogo hizo unas 250; esta noche, la letra de tus cinco últimas canciones varias veces.
-- **Una entrada borrada a mano de la caché de la app** (`~/Library/Application Support/Presto`): el «sin letra» falso que guardó la primera prueba de letras.
-- La carpeta principal del repositorio queda en `main`. Las demás ramas siguen en sus copias de trabajo, en `~/dev/apple-music/presto-fase-*`.
+1. Medir la versión final y compararla con Música.
+2. Que la ventana no se pare al cambiar de canción.
+3. Probar lo que falta de la lista de arriba, y macOS 26.
+4. Lo demás está en la [hoja de ruta](../ROADMAP.es.md), abierta a sugerencias en las [incidencias del repositorio](https://github.com/Fedeparg/presto/issues).

@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import PreferencesTestSupport
 import SQLite3
 @testable import PrestoUI
 @testable import Store
@@ -15,7 +16,7 @@ import Testing
         _ body: (AppEnvironment, AccountSession, Shared<Int>) async throws -> Void
     ) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "AppCoreTests-\(UUID())")
-        let preferences = "presto.tests.\(UUID().uuidString)", wipes = Shared(0)
+        let preferences = ScratchPreferences.name(), wipes = Shared(0)
         defer {
             try? FileManager.default.removeItem(at: folder)
             UserDefaults(suiteName: preferences)?.removePersistentDomain(forName: preferences)

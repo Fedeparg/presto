@@ -98,7 +98,7 @@ Las dos primeras pasadas del autotest dieron los **mismos tres fallos, que a sol
 
 ## Pendiente
 
-- **Fusionar `fase-7-publicacion`.** Los cuatro cambios que pide (`Makefile`, `release.sh`, `README` y `COMPILAR.md` con `--publica`) están en [fase-7-seguridad-binario.md](fase-7-seguridad-binario.md#al-fusionar-con-fase-7-publicacion). Mientras falten, `DistributionScriptTests` falla allí a propósito.
+- **Fusionar `fase-7-publicacion`: hecho** en `trabajo/fase-9-publicacion`, con los cambios de [fase-7-seguridad-binario.md](fase-7-seguridad-binario.md#al-fusionar-con-fase-7-publicacion).
 - **La app real y la cuenta: hecho el 31-12-2026, sin sonido** ([fase-9-prueba-real.md](fase-9-prueba-real.md)). Lo que quedaba era esto; siguen pendientes el 1 y el 3, y oír el 2. Lo que hay que mirar está en el «Sin comprobar» de cada documento. Lo primero:
   1. El diálogo de permiso en un Mac limpio ([primera ejecución](fase-7-primera-ejecucion.md)).
   2. El fundido con sonido, y una lista de cuatro canciones o más que avance sola ([fundido](fase-8-fundido.md)).

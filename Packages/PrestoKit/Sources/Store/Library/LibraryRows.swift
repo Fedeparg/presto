@@ -55,7 +55,7 @@ public struct LibrarySong: Sendable, Hashable, Identifiable {
     public let genre: String?
     /// `2020-01-31` o solo `2020`.
     public let releaseDate: String?
-    /// Identificador de catálogo. Lo tienen casi todas (casi el 99 % en la biblioteca medida).
+    /// Identificador de catálogo. Lo tienen casi todas.
     public let catalogID: String?
     /// Solo si es distinto de `id`.
     let playID: String?

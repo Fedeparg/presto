@@ -7,6 +7,7 @@ enum PreviewData {
     // MARK: Carátulas
 
     static func artwork(_ index: Int) -> ArtworkSpec? {
+        if GeneratedArtwork.isOn { return GeneratedArtwork.spec(.cover(index)) }
         // Una de cada once no tiene carátula y una de cada trece solo tiene color.
         if index % 11 == 7 { return nil }
         let (path, hex) = covers[index % covers.count]

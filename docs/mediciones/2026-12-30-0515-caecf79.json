@@ -181,16 +181,16 @@
     }
    ],
    "sync": {
-    "albums": 780,
-    "artists": 426,
+    "albums": 800,
+    "artists": 400,
     "finishedAtMs": 3287.044048309326,
     "isInitial": false,
     "ms": 2418.0356659999998,
     "outcome": "finished",
-    "playlistTracks": 6715,
+    "playlistTracks": 7000,
     "playlists": 30,
     "requests": 4,
-    "songs": 3031
+    "songs": 3000
    }
   },
   "con-cache-2": {
@@ -371,16 +371,16 @@
     }
    ],
    "sync": {
-    "albums": 780,
-    "artists": 426,
+    "albums": 800,
+    "artists": 400,
     "finishedAtMs": 3179.4118881225586,
     "isInitial": false,
     "ms": 2345.71275,
     "outcome": "finished",
-    "playlistTracks": 6715,
+    "playlistTracks": 7000,
     "playlists": 30,
     "requests": 4,
-    "songs": 3031
+    "songs": 3000
    }
   },
   "sin-cache": {
@@ -682,16 +682,16 @@
     }
    ],
    "sync": {
-    "albums": 780,
-    "artists": 426,
+    "albums": 800,
+    "artists": 400,
     "finishedAtMs": 32308.086156845093,
     "isInitial": true,
     "ms": 29775.305583,
     "outcome": "finished",
-    "playlistTracks": 6715,
+    "playlistTracks": 7000,
     "playlists": 30,
     "requests": 125,
-    "songs": 3031
+    "songs": 3000
    }
   }
  }

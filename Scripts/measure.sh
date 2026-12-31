@@ -2,15 +2,17 @@
 # Mide el arranque, la navegación y la memoria de Presto, y apunta el resultado en
 # docs/MEDICIONES.md y docs/mediciones/.
 #
-# Uso: Scripts/measure.sh "qué ha cambiado"
+# Uso: Scripts/measure.sh --con-mi-cuenta "qué ha cambiado"
 #
 # Hace tres arranques de la versión Release con una carpeta de datos de prueba, para no
 # tocar la caché de verdad: uno sin nada guardado (todo sale de la red) y dos con caché.
 # Necesita que Presto tenga ya el permiso de Apple Music. No reproduce nada.
+# Lee tu cuenta de Apple Music de verdad, sin cambiar nada en ella: por eso hay que pedirlo con --con-mi-cuenta.
 # Con PRESTO_MEASURE_DRY=1 solo imprime el resultado, sin apuntarlo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-LABEL=${1:-sin descripción}
+[[ "${1:-}" == "--con-mi-cuenta" ]] || { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+LABEL=${2:-sin descripción}
 
 APP=$(Scripts/build.sh Release | tail -1)
 WORK=$(mktemp -d)

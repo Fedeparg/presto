@@ -1,4 +1,5 @@
 import AppKit
+import PreferencesTestSupport
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -116,7 +117,7 @@ struct MenuCommandTests {
     }
 
     @Test func changingItIsAnnounced() async throws {
-        let name = "presto.tests.\(UUID().uuidString)"
+        let name = ScratchPreferences.name()
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let texts = await listen(to: Text(verbatim: "a").modifier(TextSizing(store: defaults)), [{ defaults.set(150, forKey: TextSize.key) }])
@@ -126,7 +127,7 @@ struct MenuCommandTests {
 
     /// La principal, el minirreproductor y el vídeo aplican el tamaño cada una por su lado.
     @Test func changingItIsAnnouncedOnceWithSeveralWindows() async throws {
-        let name = "presto.tests.\(UUID().uuidString)"
+        let name = ScratchPreferences.name()
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let news = TextSizeNews()

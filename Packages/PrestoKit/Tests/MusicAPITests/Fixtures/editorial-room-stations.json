@@ -42,8 +42,8 @@
         "editorialNotes": {
          "name": "Alternative Station",
          "short": "Apple Music Alternative",
-         "standard": "The margins to mainstream.",
-         "tagline": "Non-Stop Music"
+         "standard": "It describes a record that.",
+         "tagline": "They say it"
         },
         "isLive": false,
         "mediaKind": "audio",
@@ -78,8 +78,8 @@
         "editorialNotes": {
          "name": "Classic Alternative Station",
          "short": "Apple Music Alternative",
-         "standard": "R.E.M., The Smiths, Pixies & more.",
-         "tagline": "Non-Stop Music"
+         "standard": "The first song starts slowly, like.",
+         "tagline": "They say it"
         },
         "isLive": false,
         "mediaKind": "audio",
@@ -114,7 +114,7 @@
         "editorialNotes": {
          "name": "New Wave Station",
          "short": "Apple Music Alternative",
-         "standard": "Songs that revolutionised ’80s pop.",
+         "standard": "They say it was a guest who stayed.",
          "tagline": "Apple Music Alternative"
         },
         "isLive": false,

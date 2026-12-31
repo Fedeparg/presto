@@ -14,7 +14,7 @@ Imprime en la última línea la ruta de la app. Ábrela siempre con `open`, nunc
 open build/Build/Products/Release/Presto.app
 ```
 
-`Scripts/build.sh` firma con el certificado local «Presto Local Development» si existe `Scripts/local-signing.env` (no está en git: hay que copiarlo a cada copia de trabajo nueva).
+`Scripts/build.sh` firma con el certificado local «Presto Local Development» si existe `Scripts/local-signing.env` (no está en git). Cómo crearlo, en [COMPILAR.md](COMPILAR.md).
 
 ## Pruebas
 
@@ -40,16 +40,17 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 
 | Qué | Cómo |
 | --- | --- |
-| Arranque, navegación y memoria de la app real | `Scripts/measure.sh "qué ha cambiado"` (añade una fila a [MEDICIONES.md](MEDICIONES.md)) |
-| Lo mismo sin apuntarlo | `PRESTO_MEASURE_DRY=1 Scripts/measure.sh` |
-| Clic → suena, pausa, memoria sonando | `Scripts/playback-check.sh` (reproduce 4 s la última canción del historial; exige el Mac silenciado) |
+| Arranque, navegación y memoria de la app real | `Scripts/measure.sh --con-mi-cuenta "qué ha cambiado"` (añade una fila a [MEDICIONES.md](MEDICIONES.md)) |
+| Lo mismo sin apuntarlo | `PRESTO_MEASURE_DRY=1 Scripts/measure.sh --con-mi-cuenta` |
+| Clic → suena, pausa, memoria sonando | `Scripts/playback-check.sh --con-mi-cuenta` (reproduce 4 s la última canción del historial; exige el Mac silenciado) |
 | Un videoclip en la app real: avance, calidad y memoria (cuenta como un dispositivo sonando) | `Scripts/video-check.sh --con-mi-cuenta` |
 | La ventana de vídeo con un vídeo de mentira | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=video swift run -c release UIPreview` |
-| Clic → suena con la canción preparada | `Scripts/playback-check.sh --prepared` |
-| La letra real de la canción que suena (tipo y tiempos, no el texto) | `Scripts/playback-check.sh --lyrics` |
+| Clic → suena con la canción preparada | `Scripts/playback-check.sh --con-mi-cuenta --prepared` |
+| La letra real de la canción que suena (tipo y tiempos, no el texto) | `Scripts/playback-check.sh --con-mi-cuenta --lyrics` |
 | Una cola entera: avanzar sola, fundido, saltos cerca del final, vídeo y vuelta, y si la ventana se queda parada | `Scripts/queue-check.sh --con-mi-cuenta "play:0,wait:3,tail:15,changes:25"` (los pasos, en `QueueCheck.swift`; con fundido, `PRESTO_CROSSFADE=6` delante) |
 | Los saltos y las pausas que se cruzan, con BIEN o MAL en cada caso | `Scripts/queue-check.sh --con-mi-cuenta saltos` |
 | La edición contra la cuenta real (**escribe en la cuenta** y lo deshace; `--ensayo` solo lee; `--con-huella` prueba también lo que no se puede dejar exactamente igual) | `Scripts/edit-check.sh --contra-mi-cuenta` |
+| Presto frente a Música, desde fuera y con el mismo método | `Scripts/bench/compare.sh --ayuda`. Método y resultados en [COMPARATIVA.md](COMPARATIVA.md) |
 | En qué funciones se va el tiempo | añadir `--env PRESTO_PROFILE=/ruta/informe.txt` a una medición |
 | Lo que gasta delante y en reposo, y que no se repinte nada alrededor | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=reposo swift run -c release UIPreview`, con la pantalla encendida ([detalle](fases/fase-8-dieta-reposo.md)) |
 | Navegación entre secciones, muchas vueltas | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=nav swift run -c release UIPreview` |
@@ -61,8 +62,13 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 | Arrastrar a la cola, sin mover el ratón | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=queue-drag swift run -c release UIPreview` |
 | La letra a pantalla completa, con traducción | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=lyrics-full swift run -c release UIPreview`; con el panel y el relleno, `lyrics`. Capturas: `PRESTO_PLAYER_PANEL=lyrics-full PRESTO_LYRICS=foreign` con `PRESTO_SNAPSHOT`, y `-lyrics.translation YES` para encender la traducción |
 | Los Ajustes | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=settings swift run -c release UIPreview`. Capturas: `PRESTO_SETTINGS=1` con `PRESTO_SNAPSHOT` |
+| Las capturas del README, sin red ni cuenta y con carátulas dibujadas | `Scripts/screenshots.sh` (`en` o `es` para un solo idioma, y detrás el nombre de una pantalla para repetir solo esa) |
+| UIPreview con el catálogo inventado de las capturas, para mirarlo a mano | `PRESTO_PREVIEW_ARTWORK=generated swift run UIPreview` |
+| El zip de una versión, sin publicarlo | `Scripts/release.sh 0.1.0` |
 
 ## Variables de entorno de la app
+
+Solo existen en la variante de desarrollo (`Scripts/build.sh Release`); la que se publica no las tiene ([por qué](fases/fase-7-seguridad-binario.md)).
 
 Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app detrás de lo que estés usando, sin quitarte el foco; quítala si quieres verla delante.
 
@@ -93,7 +99,7 @@ Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app det
 
 ## Ramas
 
-Ninguna está borrada. En GitHub están `main`, las de cada fase, los experimentos y las primeras de trabajo; no están las últimas de la fase 8 (letra, artista, videoclips, minirreproductor, integración, arreglos…), y varias de las que están van por detrás de la copia local. `git branch -r` dice cuáles hay desde la última vez que se preguntó. `main` es la suma de todas las fases, unidas con commits de fusión para que se vea de dónde viene cada cosa.
+Cada fase se hizo en su rama. `main` es la suma de todas las fases, unidas con commits de fusión para que se vea de dónde viene cada cosa.
 
 | Rama | Qué hay |
 | --- | --- |
@@ -104,8 +110,12 @@ Ninguna está borrada. En GitHub están `main`, las de cada fase, los experiment
 | `fase-4-catalogo` | Novedades, Radio, artista, búsqueda |
 | `fase-5-letras` | Letras y edición de la biblioteca |
 | `fase-6-rendimiento` | Preparar con el ratón encima, avisos de memoria, muestreador |
+| `fase-7-publicacion` | README, licencia, avisos y guiones para publicar |
+| `fase-8-interfaz` | Rediseño de la interfaz, icono e investigación de las descargas |
+| `trabajo/fase-9-integracion-final` | Las piezas de la fase 9, juntas |
+| `trabajo/fase-9-publicacion` | La documentación de la 0.1 sobre ese código |
 | `experimento/fase-6-paginas-vivas` | Experimento descartado, con sus cifras |
-| `trabajo/…` | El trabajo de cada agente antes de fusionarlo en su fase |
+| `trabajo/…` | Cada pieza antes de fusionarse en su fase. La lista, en el [diario por fases](fases/README.md) |
 
 Para ver qué aportó una fase: `git log --oneline --first-parent main` y, de cada fusión, `git log <fusión>^1..<fusión>^2`.
 

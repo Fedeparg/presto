@@ -1,4 +1,5 @@
 import Foundation
+import PreferencesTestSupport
 import Testing
 @testable import PrestoUI
 
@@ -20,7 +21,7 @@ private final class FakeAccount: PageSource {
 
 @MainActor
 private final class Rig {
-    private let name = "presto.tests.\(UUID().uuidString)"
+    private let name = ScratchPreferences.name()
     let defaults: UserDefaults
     let source: FakeAccount
     let session: AccountSession

@@ -23,6 +23,7 @@ enum MiniPlayerSnapshot {
         while !UIAutomation.isMiniPlayerOpen { try? await Task.sleep(for: .milliseconds(25)) }
         if let panel = environment["PRESTO_MINI_PANEL"] { UIAutomation.toggleMiniPlayerPanel(panel) }
         if environment["PRESTO_MINI_VOLUME"] == "1" { UIAutomation.toggleMiniPlayerVolume() }
+        if Showcase.isOn { Showcase.paintAsActive() }
         await UIAutomation.waitForArtwork()
         try? await Task.sleep(for: .milliseconds(600))
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }), let png = try? WindowSnapshot.png(of: window) else { exit(1) }

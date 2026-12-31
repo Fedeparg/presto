@@ -52,7 +52,7 @@ Unas 3.000 canciones usan unas 800 carátulas distintas; se guardan una vez en s
 
 ## Mediciones
 
-Release, fichero real en disco, biblioteca inventada del tamaño de la real (unas 3.000 canciones, 800 álbumes, 400 artistas y varias decenas de playlists con miles de pistas):
+Release, fichero real en disco, biblioteca inventada (unas 3.000 canciones, 800 álbumes, 400 artistas y varias decenas de playlists con miles de pistas):
 
 | Lectura | Mediana | Antes (decodificar la respuesta guardada) |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ Release, fichero real en disco, biblioteca inventada del tamaño de la real (una
 
 Con 2,4 MB no compensa leer por ventanas: se pintan las 100 primeras y el resto se lee fuera del hilo principal.
 
-## Dentro de la app y contra la cuenta real
+## Dentro de la app y contra una cuenta real
 
 ### Cómo funciona
 
@@ -109,7 +109,7 @@ Con 2,4 MB no compensa leer por ventanas: se pintan las 100 primeras y el resto 
 | Memoria tras navegar | 45 MB | 44 MB |
 | Memoria tras navegar, con la lectura inicial recién hecha | no aplica | 45 MB |
 
-**La lectura ya no es el problema.** Leer cuesta de 2 a 8 ms y pintar el resto hasta los 75–90 ms. Bajar «sección ya visitada» de 50 ms es trabajo de pintado (fase 6), no de datos. La diferencia en «abrir un álbum» entra en el ruido de esta noche (mínimo 31 ms, máximo 96 en las tandas del agente).
+**La lectura ya no es el problema.** Leer cuesta de 2 a 8 ms y pintar el resto hasta los 75–90 ms. Bajar «sección ya visitada» de 50 ms es trabajo de pintado (fase 6), no de datos. La diferencia en «abrir un álbum» entra en el ruido de la medición (mínimo 31 ms, máximo 96).
 
 ### Lo que la API real no hacía como se suponía
 
@@ -120,7 +120,7 @@ Con 2,4 MB no compensa leer por ventanas: se pintan las 100 primeras y el resto 
 
 ### Cambios visibles frente a la fase 1
 
-- **Orden alfabético:** la API no ignora «The» y SQLite sí. Afecta a varias decenas de álbumes, más de cien canciones y algunos artistas. Es la decisión tomada arriba, pero la lista se reordena una vez, al pasar de API a SQLite en el primer arranque. **Pendiente de que lo valide el usuario.**
+- **Orden alfabético:** la API no ignora «The» y SQLite sí. Afecta a varias decenas de álbumes, más de cien canciones y algunos artistas. Es la decisión tomada arriba, pero la lista se reordena una vez, al pasar de API a SQLite en el primer arranque.
 - **Álbumes:** ahora salen la marca «E» y el fondo teñido.
 - **Algún álbum** no tiene canciones bajo su identificador y sigue saliendo de la API.
 
@@ -136,12 +136,12 @@ Con la integración en la app son 322 en la rama: 82 en `AppCore`, 45 en `Librar
 
 ## Sin comprobar
 
-Todo lo siguiente tiene pruebas con el Apple Music de mentira, pero no se ha visto contra la cuenta real:
+Todo lo siguiente tiene pruebas con el Apple Music de mentira, pero no se ha visto contra una cuenta real:
 
-- Altas, bajas y playlists editadas: exigen modificar la biblioteca, y eso necesita permiso del usuario.
+- Altas, bajas y playlists editadas: exigen modificar una biblioteca real. Se hizo después: [fase-5-letras.md](fase-5-letras.md).
 - Que la fecha de modificación de una playlist cambie al editar sus canciones (de eso depende detectarlas en segundo plano).
 - Cambio de cuenta. Además, si una cuenta no tiene emisora personal, el cambio no se detectaría.
-- Carpetas de playlists y playlists vacías (la cuenta no tiene).
+- Carpetas de playlists y playlists vacías.
 - Arranque sin red con la app real.
 - Salida normal de la app a mitad de la lectura inicial (solo se probó matándola).
 - El orden de la barra lateral coincide con el de la API; no se ha comparado con Música.

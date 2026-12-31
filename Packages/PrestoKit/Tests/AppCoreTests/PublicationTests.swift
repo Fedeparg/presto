@@ -1,4 +1,5 @@
 import Foundation
+import PreferencesTestSupport
 import Testing
 
 @testable import AppCore
@@ -68,6 +69,20 @@ struct TestVariablesInCodeTests {
         }
         #expect(created >= 2, "no se ha mirado el código: \(created)")
     }
+
+    /// Unas preferencias con un nombre suelto dejan un archivo en la carpeta de quien pasa las pruebas, aunque se
+    /// vacíen al acabar. Quien las cree tiene que pedir el nombre a `ScratchPreferences`.
+    @Test func noTestLeavesPreferencesBehind() throws {
+        let tests = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        var created = 0
+        for case let file as URL in FileManager.default.enumerator(at: tests, includingPropertiesForKeys: nil) ?? .init() where file.pathExtension == "swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            guard source.contains("UserDefaults" + "(suiteName: ") else { continue }
+            created += 1
+            #expect(source.contains("ScratchPreferences.name()"), "\(file.lastPathComponent)")
+        }
+        #expect(created >= 10, "no se ha mirado el código: \(created)")
+    }
 }
 
 /// Los argumentos con los que se abre la app entran en `UserDefaults` por delante de lo guardado. Las claves son
@@ -76,7 +91,7 @@ struct TestVariablesInCodeTests {
 @Suite("Ajustes puestos al abrir la app")
 struct LaunchArgumentTests {
     @Test func theyStopCountingOnceDiscarded() throws {
-        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let name = ScratchPreferences.name(), defaults = try #require(UserDefaults(suiteName: name))
         let key = name + ".ajuste", domain = UserDefaults.argumentDomain
         let before = UserDefaults.standard.volatileDomain(forName: domain)
         defer {
@@ -132,7 +147,7 @@ struct PublishedAppTests {
 
     /// La edición la decide solo el ajuste del usuario.
     @Test(arguments: ["0", "1"]) func onlyTheSettingDecidesEditing(value: String) throws {
-        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let name = ScratchPreferences.name(), defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         var environment = hostile
         environment["PRESTO_ALLOW_LIBRARY_WRITES"] = value

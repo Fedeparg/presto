@@ -1,3 +1,4 @@
+import PreferencesTestSupport
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -151,7 +152,7 @@ struct ContextMenuTests {
             playlists: [SidebarPlaylist(id: "p.1", name: "Mía", route: .playlist(id: "p.1", library: true))],
             pins: [SidebarPin(id: "9", title: "Ana", shape: .circle, route: .artist(id: "9", library: false))]
         )
-        let name = "presto.tests.\(UUID().uuidString)"
+        let name = ScratchPreferences.name()
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(true, forKey: "sidebar.pins.expanded")

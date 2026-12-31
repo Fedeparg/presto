@@ -1,3 +1,4 @@
+import PreferencesTestSupport
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -157,7 +158,7 @@ struct VideoTests {
     @Test("«Mantener siempre delante» vale en el acto, con la ventana ya abierta")
     func staysOnTop() async throws {
         // De verdad y no en memoria: SwiftUI tiene que enterarse de los cambios.
-        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let name = ScratchPreferences.name(), defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let window = mounted(model(), defaults)
         defer { window.contentView = nil }

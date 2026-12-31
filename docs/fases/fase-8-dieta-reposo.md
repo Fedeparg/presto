@@ -138,7 +138,7 @@ Con la letra cantando, la cápsula sí suma: unos 80 M, un 12 %, y unos 60 son d
 
 ## Propuestas (cambian lo que se ve)
 
-Sin aplicar; decide el dueño. **Ninguna de las tres se ha probado como se aplicaría**; las cifras de B y C ni siquiera son de Inicio.
+Sin aplicar; está por decidir. **Ninguna de las tres se ha probado como se aplicaría**; las cifras de B y C ni siquiera son de Inicio.
 
 | | Qué cambia | Ahorro | De dónde sale la cifra |
 | --- | --- | --- | --- |

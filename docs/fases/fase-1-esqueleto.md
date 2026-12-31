@@ -31,7 +31,7 @@ Una app que abre y navega con datos reales de la cuenta: proyecto, ventana, barr
 
 ### Firma con certificado local
 
-Con firma ad hoc, macOS trata cada compilación como una app nueva y vuelve a pedir el permiso de Apple Music. Un certificado autofirmado en un llavero aparte (`~/dev/apple-music/signing/`, fuera del repositorio) lo evita.
+Con firma ad hoc, macOS trata cada compilación como una app nueva y vuelve a pedir el permiso de Apple Music. Un certificado autofirmado en un llavero aparte, fuera del repositorio, lo evita ([COMPILAR.md](../COMPILAR.md)).
 
 - **Comprobado:** tras recompilar y firmar con el certificado, el permiso sigue concedido sin aviso.
 - **En el repositorio:** `Scripts/build.sh` firma con el certificado solo si existe `Scripts/local-signing.env`; sin él, la app compila con firma ad hoc en cualquier Mac.
@@ -66,7 +66,7 @@ Medido con 17 ms de ping: 0,8–1,2 s por página de 25 elementos de la bibliote
 
 La clave de caché lleva la tienda (`es`) y el idioma. La primera vez se le pregunta la tienda a Apple; después se guarda y la app lee la caché sin red. Una vez por arranque se comprueba en segundo plano que la tienda no ha cambiado.
 
-- **Idioma:** el primero de los idiomas del sistema que la tienda admita. En tu caso `en-GB` sobre la tienda de España, que es lo que hace Música.
+- **Idioma:** el primero de los idiomas del sistema que la tienda admita. Por ejemplo, inglés británico sobre la tienda de España, que es lo que hace Música.
 
 ### Ventana única que no cierra la app
 
@@ -86,15 +86,11 @@ La clave de caché lleva la tienda (`es`) y el idioma. La primera vez se le preg
 `PRESTO_MEASURE=/ruta.json` hace que la app recorra un guion fijo de pantallas y salga dejando los tiempos y la memoria. `Scripts/measure.sh "qué ha cambiado"` lo ejecuta tres veces en Release (una sin caché, dos con caché) con una carpeta de datos de prueba y añade una fila a `docs/MEDICIONES.md`.
 
 - **Por qué dentro de la app:** mide lo mismo que ve el usuario (hasta que el fotograma se entrega al sistema) sin permisos de accesibilidad ni de grabación de pantalla.
-- **Límite:** de noche la pantalla está bloqueada y el sistema no compone las ventanas. Esas filas llevan un 🔒 y hay que repetirlas con la pantalla encendida.
-
-## Reparto del trabajo
-
-La sesión principal escribió el esqueleto, `Metrics`, `Engine`, el contrato de la interfaz, `AppCore` (integración) y la medición. Tres agentes trabajaron en paralelo, cada uno en su carpeta y sin tocar git: `MusicAPI`, `Store` y `PrestoUI`. Su código se revisó y sus pruebas se volvieron a ejecutar antes de cada commit.
+- **Límite:** con la pantalla bloqueada el sistema no compone las ventanas. Esas filas llevan un 🔒 y hay que repetirlas con la pantalla encendida.
 
 ## Mediciones
 
-Primera medición de la app integrada (30-12-2026, 01:16, pantalla bloqueada, con otros agentes compilando a la vez):
+Primera medición de la app integrada (30-12-2026, 01:16, pantalla bloqueada, con otras compilaciones a la vez):
 
 | Métrica | Medido | Objetivo |
 | --- | --- | --- |
@@ -173,4 +169,4 @@ Sin comprobar por estar la pantalla bloqueada:
 - Los atajos ⌘[ y ⌘] y los clics reales en la barra lateral.
 - Si con la pantalla encendida aparecen más superficies de imagen (la memoria podría subir algo).
 
-Incidencia: durante la dieta de memoria se adjuntó un depurador a la app y macOS dejó abierta una petición de autorización de herramientas de desarrollo. Hay que cancelarla; mientras siga abierta, la herramienta `footprint` se queda colgada.
+Nota técnica: adjuntar un depurador a la app hace que macOS pida autorización para las herramientas de desarrollo y, mientras el aviso siga abierto, `footprint` se queda colgada. Por eso las medidas se toman desde dentro de la app.

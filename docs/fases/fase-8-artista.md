@@ -106,5 +106,5 @@ Tampoco hay selección múltiple: las listas solo eligen una canción.
 - El menú abierto en claro, y el de una canción no disponible abierto de verdad (lo que ofrece sí se prueba). En esa pasada fallaron tres comprobaciones que dependen de poner el ratón sobre una segunda fila después de cerrar un menú; en segundo plano pasan. Puede ser el ratón de verdad, que estaba sobre la ventana, pero no está demostrado.
 - «Copiar enlace» y «Compartir…» no se han pulsado: el primero cambiaría el portapapeles.
 - Los menús y los enlaces contra Apple. Las peticiones se han hecho al catálogo público y con un servidor de mentira.
-- El botón del artista y su emisora con la cuenta real: la reproducción estaba parada.
+- El botón del artista y su emisora con una cuenta real.
 - VoiceOver, Control por voz y el acceso total por teclado de verdad. Se sabe qué reciben.

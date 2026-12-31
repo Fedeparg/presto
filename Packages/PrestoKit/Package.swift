@@ -45,10 +45,14 @@ let package = Package(
         // Biblioteca de Apple Music de mentira, compartida por los tests de LibrarySync y AppCore.
         .target(name: "LibraryTestSupport", dependencies: ["LibrarySync", "MusicAPI"], path: "Tests/LibraryTestSupport"),
         .testTarget(name: "LibrarySyncTests", dependencies: ["LibraryTestSupport", "LibrarySync", "Metrics", "MusicAPI", "Store"]),
-        .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI", "Lyrics"]),
+        // Las carátulas generadas y el catálogo inventado de las capturas públicas.
+        .testTarget(name: "UIPreviewTests", dependencies: ["UIPreview", "PrestoUI", "Lyrics"]),
+        // Preferencias que no dejan archivos en ~/Library/Preferences, para las pruebas de la interfaz y de la app.
+        .target(name: "PreferencesTestSupport", path: "Tests/PreferencesTestSupport"),
+        .testTarget(name: "PrestoUITests", dependencies: ["PreferencesTestSupport", "PrestoUI", "Lyrics"]),
         // El reproductor de mentira lo comparten las pruebas del motor y las del coordinador.
         .target(name: "EngineTestSupport", dependencies: ["Engine"], path: "Tests/EngineTestSupport"),
-        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "HTTPTestSupport", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "VideoEngine", "Lyrics", .product(name: "GRDB", package: "GRDB.swift")]),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "HTTPTestSupport", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "PreferencesTestSupport", "VideoEngine", "Lyrics", .product(name: "GRDB", package: "GRDB.swift")]),
         .testTarget(name: "VideoEngineTests", dependencies: ["VideoEngine"]),
         .testTarget(name: "EngineTests", dependencies: ["Engine", "EngineTestSupport"]),
     ],
