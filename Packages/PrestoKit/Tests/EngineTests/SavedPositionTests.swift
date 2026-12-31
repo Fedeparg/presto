@@ -1,0 +1,158 @@
+import Foundation
+import ObjectiveC
+import Testing
+@testable import Engine
+
+/// Hace del reproductor de MediaPlayer que hay debajo del de MusicKit.
+@objc(PrestoTestsPlayer)
+private final class FakePlayer: NSObject {
+    @objc var serverTimeSnapshot: NSObject?
+}
+
+/// Lo mismo, si un día la posición guardada fuera un número y no un objeto. Tomarlo por un objeto cierra la app.
+@objc(PrestoTestsNumberPlayer)
+private final class NumberPlayer: NSObject {
+    @objc var serverTimeSnapshot: Int { 7 }
+}
+
+/// El de MusicKit, si estuviera escrito en Swift: la variable existe, pero Objective-C no sabe de qué tipo es.
+@objc(PrestoTestsSwiftWrapper)
+private final class SwiftWrapper: NSObject {
+    nonisolated(unsafe) static let shared = SwiftWrapper()
+    @objc static func applicationMusicPlayer() -> SwiftWrapper { shared }
+    private let underlying = FakePlayer()
+}
+
+/// El de MusicKit, hecho sobre la marcha: es la única manera de darle a una variable el tipo que haga falta.
+@MainActor
+private enum Wrapper {
+    private static var made: [String: NSObject] = [:]
+
+    /// - Parameter shared: lo que dice devolver `applicationMusicPlayer`.
+    static func make(_ name: String, variable: String = "@\"MPMusicPlayerController\"", shared: String = "@@:", player: NSObject? = nil) -> String {
+        guard made[name] == nil else { return name }
+        let type: AnyClass = objc_allocateClassPair(NSObject.self, name, 0)!
+        class_addIvar(type, "underlying", MemoryLayout<Int>.size, 3, variable)
+        objc_registerClassPair(type)
+        let wrapper = (type as! NSObject.Type).init()
+        if let player, let place = class_getInstanceVariable(type, "underlying") {
+            // Nadie más lo guarda: `object_setIvar` no lo retiene.
+            _ = Unmanaged.passRetained(player)
+            object_setIvar(wrapper, place, player)
+        }
+        made[name] = wrapper
+        let get: @convention(block) (AnyObject) -> AnyObject = { _ in wrapper }
+        class_addMethod(object_getClass(type), NSSelectorFromString("applicationMusicPlayer"), imp_implementationWithBlock(get), shared)
+        return name
+    }
+}
+
+@MainActor
+@Suite("Saber si el sistema tiene la posición")
+struct SavedPositionTests {
+    @Test("Se sabe cuando está guardada, y no cuando una orden la ha borrado")
+    func followsThePlayer() {
+        let player = FakePlayer()
+        let position = SavedPosition(className: Wrapper.make("PrestoTestsWrapper", player: player), variable: "underlying")
+        #expect(position.isAvailable && !position.isKnown)
+        player.serverTimeSnapshot = NSObject()
+        #expect(position.isKnown)
+        player.serverTimeSnapshot = nil
+        #expect(!position.isKnown)
+    }
+
+    @Test("Si Apple quita lo que hace falta, se lee siempre", arguments: [("NoExiste", "underlying"), ("PrestoTestsSwiftWrapper", "noExiste"), ("NSObject", "isa")])
+    func survivesWithoutTheProperty(className: String, variable: String) {
+        _ = SwiftWrapper.shared
+        let position = SavedPosition(className: className, variable: variable)
+        #expect(!position.isAvailable && position.isKnown)
+    }
+
+    /// Sin mirar el tipo, cada uno de estos cerraba la app al crear el motor o al leer la posición.
+    @Test("Si Apple cambia de tipo lo que hace falta, se lee siempre")
+    func survivesOtherTypes() {
+        _ = SwiftWrapper.shared
+        let names = [
+            "PrestoTestsSwiftWrapper",
+            Wrapper.make("PrestoTestsPointerWrapper", variable: "^v", player: FakePlayer()),
+            Wrapper.make("PrestoTestsNumberWrapper", variable: "q"),
+            Wrapper.make("PrestoTestsEmptyWrapper"),
+            Wrapper.make("PrestoTestsOtherSharedWrapper", shared: "q@:", player: FakePlayer()),
+            Wrapper.make("PrestoTestsNumberPlayerWrapper", player: NumberPlayer()),
+        ]
+        for name in names {
+            let position = SavedPosition(className: name, variable: "underlying")
+            #expect(!position.isAvailable && position.isKnown, "\(name)")
+        }
+    }
+}
+
+/// Un reproductor con volumen, que apunta lo que se le pide.
+@objc(PrestoTestsVolumePlayer)
+private final class VolumePlayer: NSObject {
+    nonisolated(unsafe) static let shared = VolumePlayer()
+    @objc static func applicationQueuePlayer() -> VolumePlayer { shared }
+    var volume: Float?
+    @objc func setRelativeVolume(_ volume: Float) { self.volume = volume }
+}
+
+/// El volumen pasa a ser otra cosa.
+@objc(PrestoTestsOtherVolumePlayer)
+private final class OtherVolumePlayer: NSObject {
+    nonisolated(unsafe) static let shared = OtherVolumePlayer()
+    @objc static func applicationQueuePlayer() -> OtherVolumePlayer { shared }
+    @objc func setRelativeVolume(_ volume: NSRange) {}
+}
+
+/// Dar el reproductor pasa a ser otra cosa.
+@objc(PrestoTestsNumberVolumePlayer)
+private final class NumberVolumePlayer: NSObject {
+    @objc static func applicationQueuePlayer() -> Int { 7 }
+    @objc static func applicationMusicPlayer() -> Int { 7 }
+    @objc func setRelativeVolume(_ volume: Float) {}
+    @objc(setApplicationMusicPlayerTransitionType:withDuration:)
+    func setTransition(_ type: Int, duration: Double) {}
+}
+
+@MainActor
+@Suite("Las otras funciones internas del reproductor")
+struct InternalFunctionTests {
+    @Test("El volumen llega al reproductor, entre 0 y 1")
+    func volumeReachesThePlayer() {
+        _ = VolumePlayer.shared
+        let control = RelativeVolumeControl(className: "PrestoTestsVolumePlayer")
+        control.set(0.25)
+        #expect(control.isAvailable && VolumePlayer.shared.volume == 0.25)
+        control.set(3)
+        #expect(VolumePlayer.shared.volume == 1)
+    }
+
+    @Test("Si Apple cambia los tipos, no hay volumen ni fundido, y no se cierra")
+    func survivesOtherTypes() {
+        _ = (OtherVolumePlayer.shared, NumberVolumePlayer.self.description())
+        for name in ["PrestoTestsOtherVolumePlayer", "PrestoTestsNumberVolumePlayer"] {
+            let control = RelativeVolumeControl(className: name)
+            #expect(!control.isAvailable, "\(name)")
+            control.set(0.5)
+        }
+        let crossfade = CrossfadeControl(className: "PrestoTestsNumberVolumePlayer")
+        #expect(!crossfade.isAvailable && !crossfade.set(6))
+    }
+
+    /// Solo mira las clases: no crea ningún reproductor, que arrancaría el servicio de audio.
+    @Test("En este macOS todo sigue siendo como se espera")
+    func theRealOnesMatch() throws {
+        dlopen("/System/Library/Frameworks/MusicKit.framework/MusicKit", RTLD_NOW)
+        dlopen("/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer", RTLD_NOW)
+        let wrapper: AnyClass = try #require(NSClassFromString(CrossfadeControl.playerClassName))
+        let player: AnyClass = try #require(NSClassFromString("MPMusicPlayerApplicationController"))
+        let base: AnyClass = try #require(NSClassFromString("MPMusicPlayerController"))
+        #expect(SystemFunction.has(class_getClassMethod(wrapper, NSSelectorFromString("applicationMusicPlayer")), "@@:"))
+        #expect(SystemFunction.has(class_getClassMethod(base, NSSelectorFromString("applicationQueuePlayer")), "@@:"))
+        #expect(SystemFunction.has(class_getInstanceMethod(player, NSSelectorFromString("serverTimeSnapshot")), "@@:"))
+        #expect(SystemFunction.has(class_getInstanceMethod(player, NSSelectorFromString("setRelativeVolume:")), "v@:f"))
+        let variable = try #require(class_getInstanceVariable(wrapper, "_underlyingPlayerController"))
+        #expect(String(cString: try #require(ivar_getTypeEncoding(variable))) == "@\"MPMusicPlayerController\"")
+        #expect(CrossfadeControl.isAvailable())
+    }
+}

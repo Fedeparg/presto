@@ -38,38 +38,3 @@ struct PlayerThreadTests {
         }
     }
 }
-
-/// Hace de reproductor de MusicKit y del de MediaPlayer que hay debajo.
-@objc(PrestoTestsSavedPositionPlayer)
-private final class FakePlayer: NSObject {
-    @objc var serverTimeSnapshot: NSObject?
-}
-
-@objc(PrestoTestsSavedPositionWrapper)
-private final class FakeWrapper: NSObject {
-    nonisolated(unsafe) static let shared = FakeWrapper()
-    @objc static func applicationMusicPlayer() -> FakeWrapper { shared }
-    @objc let underlying = FakePlayer()
-}
-
-@MainActor
-@Suite("Saber si el sistema tiene la posición")
-struct SavedPositionTests {
-    @Test("Se sabe cuando está guardada, y no cuando una orden la ha borrado")
-    func followsThePlayer() {
-        _ = FakeWrapper.shared
-        let position = SavedPosition(className: "PrestoTestsSavedPositionWrapper", variable: "underlying")
-        #expect(position.isAvailable && !position.isKnown)
-        FakeWrapper.shared.underlying.serverTimeSnapshot = NSObject()
-        #expect(position.isKnown)
-        FakeWrapper.shared.underlying.serverTimeSnapshot = nil
-        #expect(!position.isKnown)
-    }
-
-    @Test("Si Apple quita lo que hace falta, se lee siempre", arguments: [("NoExiste", "underlying"), ("PrestoTestsSavedPositionWrapper", "noExiste"), ("NSObject", "isa")])
-    func survivesWithoutTheProperty(className: String, variable: String) {
-        _ = FakeWrapper.shared
-        let position = SavedPosition(className: className, variable: variable)
-        #expect(!position.isAvailable && position.isKnown)
-    }
-}
