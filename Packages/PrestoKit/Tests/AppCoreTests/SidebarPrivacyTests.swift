@@ -373,7 +373,8 @@ enum OpenPanel: CaseIterable {
         if isAnotherAccount {
             rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
             rig.round()
-            #expect(await rig.until { (try? $0.store.library.accountID()) == .some(AccountIdentity.digest("ra.u-dos")) })
+            // La cuenta nueva se apunta antes de soltar lo que hubiera en pantalla: hay que esperar a las dos cosas.
+            #expect(await rig.until { (try? $0.store.library.accountID()) == .some(AccountIdentity.digest("ra.u-dos")) && $0.source.pageGeneration == 1 })
         } else {
             rig.sessionHere.signOut()
             #expect(await rig.until { (try? $0.store.library.accountID()) == .some(nil) && $0.source.pageGeneration == 1 })
