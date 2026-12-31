@@ -27,16 +27,34 @@ public final class AppEnvironment {
     let library: LibraryService
     private let memoryPressure: MemoryPressureWatcher
 
+    /// Qué se suelta, y de dónde, cuando el sistema avisa de que queda poca memoria.
+    /// - Parameters `motion` y `purgeArtwork`: las pruebas dan los suyos, porque los de la app son de todo el proceso.
+    static func memoryRelief(
+        pages: LivePageSource, store: LocalStore, motion: MotionSettings = .shared,
+        purgeArtwork: @escaping @MainActor () -> Void = { ArtworkPipeline.purgeMemoryCache() }
+    ) -> MemoryRelief {
+        MemoryRelief(
+            releaseAnimatedArtwork: { motion.relieveMemory() },
+            purgeArtwork: purgeArtwork,
+            releaseIdlePages: { [pages] in pages.releaseIdlePages() },
+            releaseDatabaseCaches: { [store] in store.releaseMemory() }
+        )
+    }
+
     /// - Parameter folder: solo para las pruebas: su carpeta de datos. No basta con darles `PRESTO_DATA_DIR`, que en la
     ///   compilación de publicación no existe: abrirían los datos de verdad.
     /// - Parameter environment: variables de entorno. En la compilación de publicación no cambian nada.
     /// - Parameter crossfade: el ajuste del fundido. Las pruebas dan uno que no toca las preferencias.
     /// - Parameter configureArtwork: solo para las pruebas, que comparten la canalización de carátulas.
+    /// - Parameters `session` y `forgetArtwork`: la sesión de Ajustes y el borrado de las imágenes guardadas. Las
+    ///   pruebas dan los suyos, que no tocan las preferencias ni las carátulas de verdad.
     /// - Parameter makeEngine: crea el motor con la primera reproducción. Las pruebas dan uno que no suena.
     init(
         folder: URL? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         crossfade: CrossfadeSetting = .live(),
+        session: AccountSession = AccountSession(),
+        forgetArtwork: @escaping @MainActor () async -> Void = { await ArtworkPipeline.removeAll() },
         configureArtwork: (ArtworkPipeline.Configuration) -> Void = { ArtworkPipeline.configure($0) },
         makeEngine: @escaping @MainActor (WebDeveloperTokenProvider) -> PlayerEngine = { tokens in
             PlayerEngine(developerToken: { try await tokens.developerToken(replacing: nil) })
@@ -62,14 +80,13 @@ public final class AppEnvironment {
             return engine
         }
         pages.player = player
-        pages.forgetArtwork = { await ArtworkPipeline.removeAll() }
+        pages.forgetArtwork = forgetArtwork
         videos = VideoCoordinator(player: player, access: access, state: store.state) { [access] forceRefresh in
             try await access.videoSession(forceRefresh: forceRefresh, developerTokens: developerTokens, userTokens: userTokens, recordsHistory: LaunchOptions.current.recordsVideoHistory)
         }
         pages.videos = videos
         let editing = LibraryEditor.editing(environment)
         pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), editing: editing)
-        let session = AccountSession()
         session.connect(tokens: userTokens, library: library)
         settings = SettingsModel(source: pages, crossfade: crossfade, libraryEditing: editing, session: session)
         firstRun = .live(session: session, developerTokens: developerTokens, userTokens: userTokens, access: access, library: library)
@@ -81,12 +98,7 @@ public final class AppEnvironment {
         configureArtwork(.init(directory: paths.caches.appendingPathComponent("Artwork", isDirectory: true)) { [library] in
             try await library.freshArtworkAddress(replacing: $0)
         })
-        memoryPressure = MemoryPressureWatcher(relief: MemoryRelief(
-            releaseAnimatedArtwork: { MotionSettings.shared.relieveMemory() },
-            purgeArtwork: { ArtworkPipeline.purgeMemoryCache() },
-            releaseIdlePages: { [pages] in pages.releaseIdlePages() },
-            releaseDatabaseCaches: { [store] in store.releaseMemory() }
-        ))
+        memoryPressure = MemoryPressureWatcher(relief: Self.memoryRelief(pages: pages, store: store))
         interval.end("\(store.opening)")
         // La primera fecha que se escribe carga los datos de idioma del sistema (unos 7 ms). Se hace
         // cuando la app ya está en pantalla, y no al abrir el primer álbum.
