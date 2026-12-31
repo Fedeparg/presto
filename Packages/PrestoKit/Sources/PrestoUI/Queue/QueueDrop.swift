@@ -23,10 +23,10 @@ extension RootModel {
 extension DynamicViewContent {
     /// Las filas de la cola reciben lo que se arrastra desde las páginas. El sistema marca el sitio con su línea.
     /// - Parameter place: dónde entra lo que se suelta delante de la fila que ocupa ese puesto.
-    @MainActor func queueDropDestination(in root: RootModel?, animation: Animation?, at place: @escaping (Int) -> QueuePlace) -> some DynamicViewContent {
+    @MainActor func queueDropDestination(in root: RootModel?, animation: @escaping () -> Animation?, at place: @escaping (Int) -> QueuePlace) -> some DynamicViewContent {
         dropDestination(for: DragToken.self) { tokens, index in
             // El minirreproductor no tiene páginas: lo que llega sale siempre de la ventana principal.
-            withAnimation(animation) { (root ?? UIAutomation.root)?.enqueue(tokens, at: place(index)) }
+            withAnimation(animation()) { (root ?? UIAutomation.root)?.enqueue(tokens, at: place(index)) }
         }
     }
 }

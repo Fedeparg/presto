@@ -81,6 +81,8 @@ private struct QueueList: View {
         /// Lo siguiente está arriba, o tiene que estarlo: se acaba de abrir y la lista aún no ha llegado. Sin
         /// nada a continuación, es el final de la lista, donde se dice.
         var isAtNext = true
+        /// Se ve algo del hueco de debajo de la última fila.
+        var showsRoom = false
         /// La comprobación de que el último salto ha llegado.
         var settling: Task<Void, Never>?
     }
@@ -89,6 +91,7 @@ private struct QueueList: View {
         let viewport: QueueViewport
         let height: CGFloat
         let isAtEnd: Bool
+        let showsRoom: Bool
     }
 
     /// La fila que dice que no hay nada a continuación.
@@ -113,6 +116,12 @@ private struct QueueList: View {
 
     private var rowHeight: CGFloat { QueueRow.height(textScale: textScale) }
 
+    /// Mientras se anima una fila nueva, el sistema deja la lista un momento sin el hueco de abajo. Si se estaba
+    /// viendo, no queda recorrido y la lista salta al historial: entonces lo soltado entra sin animar.
+    private func dropAnimation() -> Animation? {
+        scroll.showsRoom ? nil : PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)
+    }
+
     var body: some View {
         let _ = BodyCount.add("QueueList")
         let queue = player.queue
@@ -123,7 +132,6 @@ private struct QueueList: View {
         // Poner el número de `queueArrangement` como `id` de la lista o del `ForEach` no vale: con
         // 2.000 entradas da el aviso igual, o deja la app parada.
         let upcoming = arrangement == player.queueArrangement && !isEmptied ? [player.queueArrangement] : []
-        let dropAnimation = PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)
         ScrollViewReader { reader in
             List(selection: $selection.entry) {
                 if !queue.history.isEmpty, !isEmptied {
@@ -189,10 +197,11 @@ private struct QueueList: View {
             .onScrollGeometryChange(for: Position.self) { [rowHeight] in
                 Position(
                     viewport: QueueViewport(offset: $0.contentOffset.y + $0.contentInsets.top, rowHeight: rowHeight), height: $0.containerSize.height,
-                    isAtEnd: $0.visibleRect.maxY > $0.contentSize.height - rowHeight
+                    isAtEnd: $0.visibleRect.maxY > $0.contentSize.height - rowHeight, showsRoom: $0.visibleRect.maxY > $0.contentSize.height
                 )
             } action: { old, new in
                 scroll.viewport = new.viewport
+                scroll.showsRoom = new.showsRoom
                 // Al cambiar de tamaño no se ha ido a ningún sitio: de eso se encarga `bottomRoom`.
                 if old.viewport != new.viewport, old.height == new.height {
                     scroll.isAtNext = player.queue.upcoming.isEmpty ? new.isAtEnd : new.viewport.isAtNext(of: player.queue)

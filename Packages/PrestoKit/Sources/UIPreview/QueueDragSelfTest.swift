@@ -41,6 +41,11 @@ enum QueueDragSelfTest {
         return CGPoint(x: frame.midX, y: SelfTest.window.contentView!.bounds.height - frame.maxY + frame.height * part)
     }
 
+    /// La primera fila a la vista.
+    private static var topRow: Int? {
+        table.flatMap { table in table.enclosingScrollView.map { table.row(at: CGPoint(x: 100, y: $0.contentView.bounds.minY + $0.contentInsets.top + 25)) } }
+    }
+
     private static func song(_ number: Int) -> CGPoint { CGPoint(x: 460, y: 372 + CGFloat(number - 1) * 46) }
 
     // MARK: Cada cosa
@@ -49,6 +54,7 @@ enum QueueDragSelfTest {
         let before = model.queue.upcoming, playing = model.nowPlaying?.id
         let one = await drag(from: song(2), to: queueRow(2, 0.1), shot: "arrastrar-cola")
         check("una canción entra donde se suelta (\(titles()))", one == .copy && model.queue.upcoming.count == 9 && Array(model.queue.upcoming[0..<2]) == Array(before[0..<2]) && Array(model.queue.upcoming[3...]) == Array(before[2...]))
+        check("y arriba sigue lo siguiente, no el historial (fila \(topRow ?? -1))", !model.queue.history.isEmpty && topRow == model.queue.history.count + 1)
         check("sin elegirla ni cambiar lo que suena", UIAutomation.selectedRows.isEmpty && model.nowPlaying?.id == playing)
 
         for (number, modifiers) in [(3, NSEvent.ModifierFlags()), (5, .command), (6, .command)] {

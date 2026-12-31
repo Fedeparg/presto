@@ -6,7 +6,12 @@ import Testing
 /// Apunta lo que se pone en la cola y dónde.
 private final class QueueSource: PageSource {
     var log: [String] = []
-    func enqueue(_ tracks: [TrackRow], in route: Route, at place: QueuePlace) { log.append("\(tracks.map(\.id).joined()) \(place) \(route.name)") }
+    /// Además, lo pone en la cola de este.
+    var player: PlayerBarModel?
+    func enqueue(_ tracks: [TrackRow], in route: Route, at place: QueuePlace) {
+        log.append("\(tracks.map(\.id).joined()) \(place) \(route.name)")
+        player?.queue.insert(tracks.map { QueueEntry(id: "nueva-\($0.id)", title: $0.title, artist: $0.artist) }, at: place)
+    }
     func enqueue(_ card: MediaCard, at place: QueuePlace) { log.append("tarjeta \(card.id) \(place)") }
 
     func cachedState(for route: Route) -> PageState? { nil }
@@ -67,6 +72,39 @@ extension MountedTests {
         @Test("Con la cola vacía se puede soltar en cualquier sitio", arguments: [0, 2])
         func empty(history: Int) async throws {
             #expect(try await drop(history: history, upcoming: 0, onRow: nil, at: 0.6)?.hasPrefix("ab ") == true)
+        }
+
+        /// Con pocas pendientes, lo siguiente está arriba gracias al hueco de debajo de la última, y al animar las filas
+        /// nuevas el sistema lo quita un momento: la lista saltaba al historial.
+        @Test("Soltar algo no mueve la lista: arriba sigue lo siguiente", arguments: [(3, 8), (20, 8), (3, 2), (3, 13), (5, 40)], [0, 1])
+        func staysAtWhatComesNext(sizes: (history: Int, upcoming: Int), index: Int) async throws {
+            source.player = player
+            player.queue = PlaybackQueue(history: entries("h", sizes.history), upcoming: entries("u", sizes.upcoming))
+            let mounted = Mounted(QueuePanel(player: player, isVisible: true, root: root), size: CGSize(width: 270, height: 800))
+            defer { mounted.close() }
+            let next = sizes.history + 1
+            func top() -> Int? {
+                guard let table = mounted.views(NSTableView.self).first, let clip = table.enclosingScrollView?.contentView else { return nil }
+                return table.row(at: CGPoint(x: 100, y: clip.bounds.minY + clip.contentInsets.top + 25))
+            }
+            #expect(await mounted.until { top() == next })
+            await mounted.settle(20)
+            let table = try #require(mounted.views(NSTableView.self).first)
+            let start = try #require(table.enclosingScrollView?.contentView.bounds.minY)
+            let frame = table.convert(table.rect(ofRow: next + index), to: nil)
+            let drag = try FakeDrag(root.drags.begin(.tracks([row("a")], route: album)), in: mounted)
+            #expect(await drag.move(x: 120, y: mounted.window.frame.height - frame.maxY + frame.height * 0.1) != [])
+            await drag.drop()
+            #expect(await mounted.until { table.numberOfRows == next + sizes.upcoming + 1 })
+            #expect(player.queue.upcoming[index].id == "nueva-a")
+            // Lo que dura la animación, y algo más.
+            var places: Set<Int> = []
+            for _ in 0..<100 {
+                await mounted.settle(1)
+                places.insert(top() ?? -1)
+            }
+            let end = try #require(table.enclosingScrollView?.contentView.bounds.minY)
+            #expect(places == [next] && abs(end - start) < 1, "\(places.sorted()), de \(start) a \(end)")
         }
 
         // MARK: Qué se arrastra
