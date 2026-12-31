@@ -11,12 +11,15 @@ Paths are relative to `Packages/PrestoKit/Sources/`, except `App/`, `Packages/`,
 You need macOS 26 or later, Xcode 27 (Xcode 26 is untested) and, for the `.app`, XcodeGen: `Presto.xcodeproj` is generated from `project.yml`.
 
 ```bash
-cd Packages/PrestoKit && swift test          # unit tests
-cd Packages/PrestoKit && swift run UIPreview # the interface with fake data, no account
-Scripts/build.sh Release                     # prints the path of Presto.app
+make test                 # unit tests
+make preview              # the interface with fake data and drawn covers: no account, no network
+make build                # the app that is published, in build/publica/
+Scripts/build.sh Release  # the development app, in build/Build/; prints its path
 ```
 
-[docs/COMPILAR.md](COMPILAR.md) (in Spanish) shows how to stop macOS asking for the Apple Music permission after each build. Almost all the code is in `Packages/PrestoKit`.
+**There are two builds of the app.** The one that is published is compiled with `PRESTO_PUBLICA`: it has none of the `PRESTO_…` variables nor the test modes, and it is signed with the hardened runtime. The development one has them all, and it is the one to measure and test with. The code of those modes goes inside `#if !PRESTO_PUBLICA`, a test checks it, and `Scripts/comprueba-publicacion.sh` looks for leftovers in the finished app. The reasons are in [fases/fase-7-seguridad-binario.md](fases/fase-7-seguridad-binario.md).
+
+[COMPILAR.md](COMPILAR.md) (in Spanish) shows how to stop macOS asking for the Apple Music permission after each build. Almost all the code is in `Packages/PrestoKit`.
 
 ## Modules
 
@@ -33,7 +36,7 @@ The targets of `Packages/PrestoKit/Package.swift`:
 | `VideoEngine` | Music videos with MusicKit JS inside a `WKWebView` | Leave account data on disk. It is the only module that imports WebKit |
 | `PrestoUI` | Screens, components, display models, interface strings | Know the API, the database or MusicKit |
 | `AppCore` | Wires everything together and translates data into display models. Declares the app delegate and the main scene | Hold views: those go in `PrestoUI` |
-| `UIPreview` | Executable: `PrestoUI` with fake data, self-test and screenshots | Touch an account. It only uses the network for artwork |
+| `UIPreview` | Executable: `PrestoUI` with fake data, self-test and screenshots | Touch an account. It only uses the network for artwork, and with `PRESTO_PREVIEW_ARTWORK=generated` not even that |
 | `EngineProbe` | Executable: measures the player against the real service | Be run casually: it plays audio on the real account |
 
 ## Dependencies
@@ -53,7 +56,7 @@ graph TD
 
 The rule: **the interface and the data side never see each other; only `AppCore` sees both.** `PrestoUI` has its own display models (`PrestoUI/DisplayModels.swift`: `Route`, `PageContent`, `TrackRow`, `MediaCard`…), which `AppCore` builds from the API (`DisplayMapper`) or the database (`LibraryMapper`).
 
-When a lower layer needs something from above, it declares a protocol or a struct of closures that someone else fills in: `PageSource` and `SearchSource` (implemented by `AppCore` and `UIPreview`), `PlayerBarActions`, `LibraryTransport`, `UserTokenProviding`.
+When a lower layer needs something from above, it declares a protocol or a struct of closures that someone else fills in: `PageSource` (four protocols in one: pages, playback, library and favorites) and `SearchSource` (implemented by `AppCore` and `UIPreview`), `PlayerBarActions`, `LibraryTransport`, `UserTokenProviding`.
 
 ## Three paths through the code
 
@@ -61,7 +64,7 @@ When a lower layer needs something from above, it declares a protocol or a struc
 
 1. `App/PrestoApp.swift` calls `AppBootstrap.start()`. Release builds first relaunch themselves to use less memory (`AppCore/CompactMalloc.swift`).
 2. `start()` creates `AppEnvironment.shared`, which opens the database and builds the main objects (the player engine comes later), without touching the network.
-3. `PrestoScene` puts a `RootView` in the main window, giving it `LivePageSource` as its `PageSource`. `RootModel` asks for `cachedSidebar()` and, for the current route (Home by default), creates a `PageModel`.
+3. `PrestoScene` puts a `RootView` in the main window, giving it `LivePageSource` as its `PageSource`. Around it, `FirstRunGate` (`PrestoUI/Onboarding/`) shows the first-launch screens while permission, account or connection are missing; anyone who has been in before does not see it or wait for it. `RootModel` asks for `cachedSidebar()` and, for the current route (Home by default), creates a `PageModel`.
 4. `PageModel` asks for `cachedState(for:)`, which must answer without the network, and then subscribes to `states(for:)`.
 5. `LivePageSource` picks a loader for the route:
    - Library sections and pages (`LibraryPage`) are loaded from SQLite by `LibraryRouteLoader`: the first part synchronously (100 items in Albums and Songs), the rest off the main thread. Until the first sync, it uses the API.
@@ -82,7 +85,7 @@ Hovering over a row prepares the song before the click (`PageSource.prepare`).
 
 ### 3. Typing a search
 
-1. The text field in `PrestoUI/Search/SearchPage.swift` calls `SearchModel.setText` on every keystroke. The model normalises spaces, bumps a generation counter and cancels the previous request.
+1. The text field in `PrestoUI/Search/SearchPage.swift` calls `SearchModel.setText` on every keystroke. The model normalizes spaces, bumps a generation counter and cancels the previous request.
 2. The scope, which is remembered, decides what happens next.
    - **Your library:** `SearchSource.searchLibrary` is called synchronously. It reaches `LibraryStore.search`, which looks for titles starting with the text and then uses SQLite full-text (FTS5) indexes. Results appear in the same frame as the letter.
    - **Apple Music** (the default): `LiveSearchSource.suggestions(for:)` waits 80 ms, asks the API for suggestions and remembers recent answers. `SearchModel` discards answers from an older generation.
@@ -90,15 +93,19 @@ Hovering over a row prepares the song before the click (`PageSource.prepare`).
 
 ## Playback
 
-**Songs and radio stations** play through MusicKit's native `ApplicationMusicPlayer` (`Engine/PlayerBackend.swift`). Being the system's player, it leaves Presto with no DRM or licence code. `docs/MOTOR.md` has the measurements behind this choice.
+**Songs and radio stations** play through MusicKit's native `ApplicationMusicPlayer` (`Engine/PlayerBackend.swift`). Being the system's player, it leaves Presto with no DRM or license code. [MOTOR.md](MOTOR.md) has the measurements behind this choice.
 
 Without a paid developer account MusicKit cannot create app tokens, so Presto gives it the one below.
 
-The whole queue lives in `Engine/PlaybackQueue.swift`; the system only gets the previous track, the current one and the next two (`QueueWindow`). So a long list starts like an album, and reordering it does not rebuild the system queue.
+MusicKit's player is only touched from the main thread: reading the position while the system updates it closes the app. `PositionReader` reads it without waiting, and `MainThreadExecutor` runs MusicKit's asynchronous calls there.
 
-`ApplicationMusicPlayer` has no volume on macOS. `Engine/RelativeVolumeControl.swift` calls `setRelativeVolume:` on the underlying player, a method that is **not in Apple's public headers**. If it disappears, the volume control is disabled and playback still works.
+The whole queue lives in `Engine/PlaybackQueue.swift` (what the interface draws is `PrestoUI/Player/QueueDisplay.swift`); the system only gets the previous track, the current one and the next two (`QueueWindow`). So a long list starts like an album, and reordering it does not rebuild the system queue.
 
-**Music videos are the only thing that uses a web view**, because native MusicKit does not show video on macOS. `VideoEngine` loads Apple's MusicKit JS, always from Apple's servers, into a `WKWebView` that stores nothing on disk. The view only exists while the video window is open. `VideoCoordinator` makes sure music and video never sound at the same time.
+`ApplicationMusicPlayer` has no volume on macOS. `Engine/RelativeVolumeControl.swift` calls `setRelativeVolume:` on the underlying player, a method that is **not in Apple's public headers**. If it disappears, the volume control is disabled and playback still works. Crossfade (`Engine/CrossfadeControl.swift`) also depends on a function that is not public: it is off by default, and its setting is not shown if the function is missing.
+
+When the queue ends, autoplay (`AppCore/Player/Autoplay.swift`, off by default) asks Apple for a station that starts from the last song.
+
+**Music videos are the only thing that uses a web view**, because native MusicKit does not show video on macOS. `VideoEngine` loads Apple's MusicKit JS, always from Apple's servers, into a `WKWebView` that stores nothing on disk and whose main page cannot navigate anywhere else. The view only exists while the video window is open. `VideoCoordinator` makes sure music and video never sound at the same time.
 
 ## Tokens and network
 
@@ -111,9 +118,9 @@ The whole queue lives in `Engine/PlaybackQueue.swift`; the system only gets the 
 
 If Apple changes its web player, getting the developer token fails with `DeveloperTokenError`.
 
-There is no sign-in screen: Presto cannot sign the Mac out; "Sign Out" makes Presto stop asking for the token (`AccountSession`), stop playback, close any music video and delete the local library, the saved images and the account's cached data.
+There is no sign-in screen: Presto uses the account of the Mac, and cannot sign the Mac out; "Sign Out" makes Presto stop asking for the token (`AccountSession`), stop playback, close any music video and delete the local library, the saved images and the account's cached data, with the lyrics and the personal station. Catalog pages and searches stay in the cache.
 
-API requests go to `amp-api.music.apple.com` without cookies or URL cache. The other hosts are Apple's too.
+API requests go to `amp-api.music.apple.com` without cookies or URL cache. A redirect is only followed to the same origin or, over HTTPS, to `apple.com` and its subdomains (`MusicAPI/RedirectGuard.swift`), so that the account token does not leave Apple. The other hosts are Apple's too.
 
 ## Database
 
@@ -122,13 +129,13 @@ There is one SQLite file, `Presto.sqlite`, in `~/Library/Application Support/Pre
 | Tables | Contents |
 | --- | --- |
 | `response`, `responseBody` | **Cache** of API responses, compressed, limited to 200 MB |
-| `appState` | Small values: storefront, volume |
+| `appState` | Small values: storefront, volume, autoplay |
 | `librarySong`, `libraryAlbum`, `libraryArtist`, `libraryPlaylist`, `libraryPlaylistTrack` and related | Local copy of the user's library |
 | `library…Search` | FTS5 search indexes |
 | `librarySync`, `librarySyncPage`, `libraryInfo` | Sync progress and account |
-| `libraryFavorite`, `libraryAwaitedAlbum` | What is known about favourites; albums added from Presto whose songs have not arrived yet |
+| `libraryFavorite`, `libraryAwaitedAlbum` | What is known about favorites (and about “Suggest Less”, as `song.less`); albums added from Presto whose songs have not arrived yet |
 
-Migrations are in `Store/Migrations.swift` (currently four). Add new ones at the end and never edit or rename a released one.
+Migrations are in `Store/Migrations.swift` (currently seven). Add new ones at the end and never edit or rename a released one.
 
 **Nothing irreplaceable may be stored here.** A file that is damaged, cannot be migrated or comes from a newer version is deleted and created again.
 
@@ -141,7 +148,7 @@ Preferences are in `UserDefaults`, and artwork in `~/Library/Caches/app.presto.P
 - `LibraryService` checks whose account it is at launch and whenever the system hands out a different token. If it changed, the local library and the stored account data are removed before syncing.
 - Albums and playlists are read first and playlist tracks last.
 - The first read of albums, songs and artists is paged, 100 items and four requests at a time; each page is saved with its progress mark, so an interrupted read continues.
-- Later rounds compare the total and the newest item, fetch additions, and read a whole list again when that is not enough. Items are deleted only after a consistent full reading.
+- Later rounds compare the total and the newest item, fetch additions, and read a whole list again when that is not enough; once a week, everything. Items are deleted only after a consistent full reading.
 - The user's changes are applied locally first; `LibraryEditJournal` keeps them until Apple's lists catch up.
 
 ## Concurrency
@@ -157,9 +164,9 @@ Cache and library reads for the first frame, and library search, are synchronous
 
 ## Testing
 
-**Unit tests** (Swift Testing) live in `Packages/PrestoKit/Tests/`, one target per library module. Two shared targets hold fakes: `EngineTestSupport` (`FakeBackend`, a fake player) and `LibraryTestSupport` (`FakeAppleMusic`, a fake library). `Packages/PrestoKit/Tests/PrestoUITests/Mounted.swift` mounts real views in a hidden window and reads what VoiceOver would.
+**Unit tests** (Swift Testing) live in `Packages/PrestoKit/Tests/`, one target per library module. Four shared targets help: `EngineTestSupport` (`FakeBackend`, a fake player), `LibraryTestSupport` (`FakeAppleMusic`, a fake library), `HTTPTestSupport` (a fake web server) and `PreferencesTestSupport` (throwaway preferences: with a name of your own, macOS leaves a file in `~/Library/Preferences`). `Packages/PrestoKit/Tests/PrestoUITests/Mounted.swift` mounts real views in a hidden window and reads what VoiceOver would.
 
-Those that call Apple are off (`PRESTO_LIVE_TESTS=1`; public catalogue, read only). A few can also read your own recorded responses from a `spikes/fixtures/me` or `spikes/api-recon/raw` folder **next to the repository, not inside it** (so they cannot be committed); without them they are skipped or use synthetic data.
+Those that call Apple are off (`PRESTO_LIVE_TESTS=1`; public catalog, read only). A few can also read recorded responses from the folder in `PRESTO_FIXTURES_DIR` (`fixtures/me` and `api-recon/raw` inside it). Keep it **outside the repository**, so that they cannot be committed; without it they are skipped or use synthetic data.
 
 **To add a test,** put a file in the test target of the module. No registration is needed:
 
@@ -174,13 +181,13 @@ import Testing
 
 Run it with `swift test --filter languageFallsBackToTheStorefront`. A test must not depend on the wall clock: inject a clock or a date, or wait for a condition.
 
-**Self-test.** `PRESTO_SELFTEST=1 swift run -c release UIPreview` drives the interface with simulated clicks and keys and prints timings, repaint counts and memory. `PRESTO_SELFTEST_ONLY=player` runs one part; the names are in `UIPreview/SelfTest.swift`. It exits with 2, without testing, if its window is on another Space (for instance behind a full-screen app).
+**Self-test.** `PRESTO_SELFTEST=1 swift run -c release UIPreview` drives the interface with simulated clicks and keys and prints timings, repaint counts and memory. `PRESTO_SELFTEST_ONLY=player` runs one part; the names are in `UIPreview/SelfTest.swift`. It exits with 2, without testing, if its window is on another Space (for instance behind a full-screen app), and what it had to skip is counted at the end.
 
-**Screenshots.** `PRESTO_SNAPSHOT=/tmp/a.png PRESTO_ROUTE=library-albums swift run UIPreview` saves the window and quits.
+**Screenshots.** `PRESTO_SNAPSHOT=/tmp/a.png PRESTO_ROUTE=library-albums PRESTO_PREVIEW_ARTWORK=generated swift run UIPreview` saves the window and quits. Without `generated` it downloads real covers, which must not end up in a published image. `make screenshots` makes the ones in the README.
 
 **Measurements.** Time work with `Metrics.begin`; the debug panel (⇧⌘D) lists the samples. `BodyCount` counts view updates, and `Scripts/measure.sh` measures the app.
 
-`Scripts/measure.sh` and the `*-check.sh` scripts use a real account: read them first.
+`Scripts/measure.sh`, `Scripts/api-probe.sh` and the `*-check.sh` scripts use a real account: read them first. Two of them write to it: `edit-check.sh --contra-mi-cuenta`, which undoes what it does, and `api-probe.sh`. They send their requests directly, without going through `LibraryEditor`.
 
 ## House rules
 
@@ -188,26 +195,33 @@ Run it with `swift test --filter languageFallsBackToTheStorefront`. A test must 
 
 | Exception (in `PrestoUI/` unless noted) | Why |
 | --- | --- |
-| `Support/WindowVisibility.swift` | To know when the window is covered, minimised or in full screen |
-| `Video/VideoSurface.swift`, `VideoEngine/` | Hosts the web view (an `NSView`) and follows full screen |
+| `Support/WindowVisibility.swift` | To know when the window is covered, minimized or in full screen |
+| `Navigation/SidebarFoldsInPlace.swift` | Keeps the window from growing when the sidebar comes back |
+| `Video/VideoSurface.swift`, `Video/VideoPlayerModel.swift`, `VideoEngine/` | Host the web view (an `NSView`) and follow full screen |
 | `MiniPlayer/WindowLevelSetter.swift` | `windowLevel(_:)` does not move a window that is already open |
-| `Artwork/AnimatedArtwork.swift` | Video without controls needs `AVPlayerLayer` |
+| `MiniPlayer/MiniPlayerView.swift` | To know whether the focus arrived with Tab |
+| `Artwork/`, `Lyrics/ArtworkBackdrop.swift` | Nuke delivers `NSImage` on macOS, and video without controls needs `AVPlayerLayer` |
+| `Pages/CoverPalette.swift` (`TitlebarAppearance`) | Light or dark title bar, to match the color of the page |
+| `Lyrics/TitlebarControls.swift`, `Lyrics/Covered.swift` | Full-window lyrics: controls next to the window buttons, and focus away from what they cover |
 | `Player/EqualizerIcon.swift` | Animated bars run by Core Animation, with no work per frame in the app |
 | `Player/PlayerCommands.swift` (`PlayerKeyGuard`) | Lets Space and ⌘ arrows reach a text field |
-| `Support/DoubleTap.swift` | Uses the system's double-click interval |
+| `Search/SearchPage.swift` (`ScopeSegments`) | SwiftUI's segmented picker does not grow with the text size |
+| `Support/DoubleTap.swift` | Uses the system's double-click interval, and reads ⌘ and ⇧ |
+| `Support/ListFocus.swift`, `Support/SelectionInk.swift` | “Select All” from the Edit menu, and the system's selection colors outside a `List` |
 | `Support/TextSize.swift` | Reads whether Shift is held for one menu shortcut |
-| `Components/MenuCommand.swift` | Pasteboard, to copy a link |
-| Artwork views | Nuke delivers `NSImage` on macOS |
-| `AppCore/PrestoScene.swift` | App delegate: save on quit, stay open without windows |
+| `Support/DockMenu.swift` | SwiftUI has no Dock menu |
+| `Components/MenuCommand.swift`, `Info/InfoModel.swift` | Pasteboard, to copy a link |
+| `AppCore/PrestoScene.swift` | App delegate: save on quit, stay open without windows, Dock menu |
+| `AppCore/Player/AppPresence.swift` | To know whether any window is visible and when the Mac wakes up |
 | `Snapshot/`, `AppCore/Measure/` | Screenshot and measurement tools |
 
 Any new exception states its reason in the code.
 
-**Accessibility.** Every control has a label, and a value or hint where needed. Nothing is reachable only by gesture or hover: add an accessibility action or a menu item. Respect Reduce Motion (`PrestoUI/Support/Motion.swift`), Reduce Transparency and Increase Contrast; colour is never the only signal. The app scales text itself: use `.prestoFont`, `@TextScaled` and `.prestoLineLimit`.
+**Accessibility.** Every control has a label, and a value or hint where needed. Nothing is reachable only by gesture or hover: add an accessibility action or a menu item. Respect Reduce Motion (`PrestoUI/Support/Motion.swift`), Reduce Transparency and Increase Contrast; color is never the only signal. The app scales text itself: use `.prestoFont`, `@TextScaled` and `.prestoLineLimit`.
 
-**Two languages.** Every interface string exists in `en.lproj` and `es.lproj`, in `PrestoUI/Resources` and `AppCore/Resources`. `PrestoUI` keys are cases of `L10n`. Tests fail if the two languages do not have the same keys. The Apple Music permission text (`project.yml`) is English only.
+**Two languages.** Every interface string exists in `en.lproj` and `es.lproj`, in `PrestoUI/Resources` and `AppCore/Resources`. `PrestoUI` keys are cases of `L10n`. Tests fail if the two languages do not have the same keys. The Apple Music permission text is in `App/en.lproj` and `App/es.lproj`.
 
-**Library editing stays behind its gate.** Writes are a separate type (`APIWriteRequest`), refused without `allowsWrites`, and every command from the interface goes through `LibraryEditor`, which checks the Settings switch. `PRESTO_ALLOW_LIBRARY_WRITES=0` turns writes off, and they are off in screenshot, measurement and self-test modes. A new `PRESTO_…` variable must be added to the lists checked in `Packages/PrestoKit/Tests/AppCoreTests/LibraryEditorTests.swift`.
+**Library editing stays behind its gate.** Writes are a separate type (`APIWriteRequest`), refused without `allowsWrites`, and every command from the interface goes through `LibraryEditor`, which checks the Settings switch. **That switch is on by default.** In the development app `PRESTO_ALLOW_LIBRARY_WRITES=0` turns writes off, and they are off in the automatic modes (`LibraryEditor.unattendedModes`). A new `PRESTO_…` variable must be added to the lists checked in `Packages/PrestoKit/Tests/AppCoreTests/LibraryEditorTests.swift`.
 
 **No personal data in the repository:** no tokens, account responses, names from your library, screenshots of it, lyrics or paths from your home folder. Do not print tokens. Do not copy MusicKit JS into the repository.
 
@@ -218,20 +232,26 @@ Any new exception states its reason in the code.
 | A screen or a new route | `Route` in `PrestoUI/DisplayModels.swift`, `AppCore/Pages/Recipes.swift` or `AppCore/Library/LibraryPage.swift`, `PrestoUI/Pages/` |
 | Song rows | `PrestoUI/Components/TrackRowView.swift` |
 | The player bar or queue panel | `PrestoUI/Player/`, `PrestoUI/Queue/`, `AppCore/Player/PlayerCoordinator.swift` |
-| Playback behaviour | `Engine/PlayerEngine.swift`, `PlaybackQueue.swift`, `QueueWindow.swift` |
+| Playback behavior | `Engine/PlayerEngine.swift`, `Engine/PlaybackQueue.swift`, `Engine/QueueWindow.swift` |
 | An API endpoint or field | `MusicAPI/Endpoints.swift`, `MusicAPI/Models.swift` |
-| How a response becomes a page | `AppCore/Pages/DisplayMapper.swift`, `CatalogMapper.swift` |
+| How a response becomes a page | `AppCore/Pages/DisplayMapper.swift`, `AppCore/Pages/CatalogMapper.swift` |
 | A table or query | `Store/Migrations.swift`, `Store/Library/` |
 | The sync | `LibrarySync/SyncRun.swift` |
-| An editing command | `AppCore/Library/LibraryEditor.swift`, `PrestoUI/Components/LibraryMenu.swift` |
+| An editing command | `AppCore/Library/LibraryEditor.swift` and its extensions, `PrestoUI/Components/LibraryMenu.swift` |
+| Pins, folders and drag and drop | `PrestoUI/Navigation/`, `AppCore/Library/LibraryEditor+Organizing.swift` |
+| Get Info | `PrestoUI/Info/`, `AppCore/Pages/InfoMapper.swift` |
 | Search | `PrestoUI/Search/`, `AppCore/Search/`, `Store/Library/LibrarySearch.swift` |
 | Lyrics | `Lyrics/`, `PrestoUI/Lyrics/`, `AppCore/Lyrics/` |
 | Menus and shortcuts | `PrestoCommands` in `PrestoUI/RootView.swift`, `PrestoUI/Player/PlayerCommands.swift` |
 | Settings | `PrestoUI/Settings/` |
+| The first launch | `PrestoUI/Onboarding/`, `AppCore/Account/FirstRunLive.swift` |
+| Music videos | `VideoEngine/`, `PrestoUI/Video/`, `AppCore/Video/` |
+| Covers and moving artwork | `PrestoUI/Artwork/`, `AppCore/Artwork/` |
+| Interface text | `PrestoUI/Support/L10n.swift`, `PrestoUI/Resources/`, `AppCore/Resources/` |
 
 ## Glossary
 
-- **Catalogue / library:** all of Apple Music / what the user saved. A song has a different id in each.
+- **Catalog / library:** all of Apple Music / what the user saved. A song has a different id in each.
 - **Storefront:** the account's country store.
 - **Route:** a navigation destination. **Page:** what it shows.
 - **Recipe:** how to build a page from API responses. **Loader:** what keeps a page up to date.

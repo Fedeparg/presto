@@ -4,7 +4,7 @@
 
 # Presto
 
-**Un cliente nativo para Apple Music en el Mac, rápido y ligero.**
+**Un cliente nativo para Apple Music en el Mac, hecho para ser rápido y ligero.**
 
 Un proyecto independiente: ni hecho, ni patrocinado, ni aprobado por Apple. Hace falta tu propia suscripción a Apple Music.
 
@@ -27,7 +27,7 @@ Un proyecto independiente: ni hecho, ni patrocinado, ni aprobado por Apple. Hace
 Presto es una app de Mac, escrita en Swift y SwiftUI, para escuchar Apple Music con tu propia suscripción. Es una alternativa al
 cliente oficial, con tres objetivos: responder rápido, sentirse en casa en macOS y gastar poca memoria.
 
-Reproduce las canciones con MusicKit, la biblioteca de Apple. No es un navegador metido en una ventana: la única vista web es la
+Reproduce las canciones con MusicKit, el framework de Apple. No es un navegador metido en una ventana: la única vista web es la
 que enseña los videoclips, porque MusicKit no tiene vídeo en el Mac.
 
 <table>
@@ -37,7 +37,7 @@ que enseña los videoclips, porque MusicKit no tiene vídeo en el Mac.
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/es/lyrics-dark.png"><img src="docs/assets/capturas/es/lyrics-light.png" alt="El panel de la letra junto a un álbum"></picture><br><sub>Letra sincronizada</sub></td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/es/queue-dark.png"><img src="docs/assets/capturas/es/queue-light.png" alt="El panel de la cola, con el historial y lo siguiente"></picture><br><sub>Cola</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/es/queue-dark.png"><img src="docs/assets/capturas/es/queue-light.png" alt="El panel de la cola, con lo que suena a continuación"></picture><br><sub>Cola</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/es/search-dark.png"><img src="docs/assets/capturas/es/search-light.png" alt="Resultados de búsqueda en Apple Music"></picture><br><sub>Búsqueda</sub></td>
@@ -50,45 +50,66 @@ que enseña los videoclips, porque MusicKit no tiene vídeo en el Mac.
 <td width="33%" valign="top"><img src="docs/assets/capturas/es/mini-dark.png" alt="El minirreproductor con la letra"><br><sub>Minirreproductor</sub></td>
 </tr></table>
 
-<sub>Los artistas, discos, carátulas y letras de estas capturas son inventados: los dibuja el propio Presto. Siguen el tema claro u oscuro de GitHub.</sub>
+<sub>Los artistas, discos, carátulas y letras de estas capturas son inventados: los dibuja el propio Presto. Menos las dos últimas, siguen el tema claro u oscuro de GitHub.</sub>
 
 ## Qué hace
 
 - **Catálogo:** Inicio, Novedades, Radio y páginas de álbum, playlist y artista.
-- **Tu biblioteca:** canciones, álbumes, artistas y playlists, en una base de datos local para que se abran sin esperar a la red.
+- **Tu biblioteca:** canciones, álbumes, artistas, playlists y videoclips, en una base de datos local para que se abran sin esperar a la
+  red. Puedes ordenar una lista, buscar en la página que estás viendo y elegir varias canciones a la vez.
 - **Búsqueda** en todo Apple Music o solo en tu biblioteca.
-- **Reproductor:** cola con historial, aleatorio, repetir, volumen y radio en directo.
-- **Letra sincronizada** que se rellena poco a poco, palabra a palabra cuando Apple da esos tiempos. En un panel o a ventana completa.
-- **Carátulas animadas** en los álbumes, playlists y artistas que las tienen.
+- **Reproductor:** cola con historial, aleatorio, repetir, volumen y radio en directo. También tiene reproducción automática, para cuando se
+  acaba la cola, y un fundido entre canciones experimental, los dos apagados hasta que los enciendas.
+- **Letra sincronizada** que se rellena poco a poco, palabra a palabra cuando Apple da esos tiempos, con traducción y pronunciación
+  cuando las tiene. En un panel o a ventana completa.
+- **Ilustraciones dinámicas** en los álbumes, playlists y artistas que las tienen.
 - **Videoclips** en su propia ventana.
 - **Minirreproductor** con su letra y su cola.
-- **Ajustes:** cuenta, tamaño del texto, carátulas animadas, si Presto puede cambiar tu biblioteca y qué ventanas se quedan delante.
-- **Favoritos y edición de la biblioteca:** añadir y quitar música; crear, renombrar y borrar playlists.
-- **Accesibilidad:** etiquetas para VoiceOver, control con el teclado, tamaño de texto ajustable, Reducir movimiento.
+- **Edición de la biblioteca:** añadir y quitar música, favoritos, Sugerir menos, fijados, carpetas de playlists; crear, renombrar, reordenar y
+  borrar playlists; arrastrar y soltar. **Viene encendida, y los cambios llegan a tu cuenta de Apple Music y a todos tus dispositivos.** Se puede
+  apagar en Ajustes.
+- **Obtener información** de canciones, álbumes, playlists y videoclips, con los créditos de las canciones, y emisoras creadas a partir de una canción o un artista.
+- **Ajustes:** cuenta, tamaño del texto, ilustraciones dinámicas, fundido, cambios en la biblioteca y qué ventanas se quedan delante.
+- **Accesibilidad:** etiquetas y acciones para VoiceOver, control con el teclado, tamaño de texto ajustable, Reducir movimiento.
 - **Inglés y español**, según el idioma del sistema.
+
+### Hasta dónde está probado
+
+Presto se ha probado en **un solo Mac, con una sola cuenta, en macOS 27.3**. Hay pruebas automáticas de todo lo anterior, pero casi todas usan datos inventados.
+
+- **Con una cuenta real:** la reproducción, la cola, el fundido, la letra con traducción, un videoclip, y añadir, quitar y editar canciones, álbumes
+  y playlists. El sonido se ha comprobado por lo que dice el reproductor del sistema, **no de oído**.
+- **Desde la app, solo con datos inventados o nada:** la reproducción automática, las emisoras creadas, los créditos, Sugerir menos, los fijados, las carpetas,
+  arrastrar y soltar, reordenar playlists, cerrar la sesión y cambiar de cuenta, y VoiceOver de oído.
+- **Problema conocido:** la ventana puede quedarse parada hasta 1,7 segundos cuando una canción da paso a la siguiente, sobre todo si has abierto la cola. La música no se corta.
+
+La lista completa de límites está en [docs/releases/0.1.0.md](docs/releases/0.1.0.md#en-español).
 
 ## Qué no hace
 
-- No funciona sin una **suscripción a Apple Music**.
+- No reproduce música sin una **suscripción a Apple Music**, y no tiene inicio de sesión propio: usa la cuenta de tu Mac.
 - **Ni lossless, ni Dolby Atmos, ni AutoMix.**
 - **No descarga música para oírla sin conexión.** MusicKit no lo ofrece a otras apps.
 - No tiene botón de AirPlay: la salida se elige en el Centro de control.
+- No reproduce los archivos que guardes en el Mac, ni compra música, ni sincroniza dispositivos.
 
 ## Instalar
 
-Hace falta un Mac con **Apple silicon**, **macOS 26 o posterior** y una suscripción a Apple Music.
+Hace falta un Mac con **Apple silicon**, **macOS 26 o posterior** y una suscripción a Apple Music, con la sesión iniciada en la app Música de ese Mac.
+Solo se ha probado en macOS 27.3.
 
 1. Descarga `Presto-0.1.0.zip` de [Releases](../../releases) y ábrelo para descomprimirlo.
 2. Mueve `Presto.app` a la carpeta Aplicaciones.
 3. Ábrela. macOS la bloqueará, porque la app **no está notarizada por Apple**: eso exige una cuenta de desarrollador de pago, que
    este proyecto no tiene. Cierra el aviso sin mover la app a la papelera.
-4. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta **Seguridad** y pulsa **Abrir igualmente**. El botón está
-   ahí alrededor de una hora desde que intentaste abrir la app.
-5. Confirma con tu contraseña. Solo hay que hacerlo una vez por versión.
-6. Presto pide acceso a Apple Music. Sin él no puede enseñar tu biblioteca ni reproducir nada.
+4. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta **Seguridad** y pulsa **Abrir igualmente**, junto al mensaje
+   que habla de Presto. El botón está ahí alrededor de una hora desde que intentaste abrir la app.
+5. macOS avisa una vez más: confirma que quieres abrirla y escribe la contraseña con la que inicias sesión en el Mac. Solo hay que hacerlo una vez por versión.
+6. Presto explica que necesita acceso a Apple Music, y macOS te pide el permiso. Sin él no puede enseñar tu biblioteca ni reproducir
+   nada. macOS lo vuelve a pedir con cada versión nueva.
 
 Que no esté notarizada significa que Apple no ha comprobado si lleva software malicioso. Hazlo solo si te fías del sitio del que la has
-descargado; Apple explica el riesgo [aquí](https://support.apple.com/es-es/102445). Si lo prefieres, compílala: es un solo comando.
+descargado; Apple explica los pasos y el riesgo [aquí](https://support.apple.com/es-es/guide/mac-help/mh40616/mac). Si lo prefieres, compílala: es un solo comando.
 
 ## Compilar
 
@@ -113,25 +134,30 @@ Un certificado local gratuito lo evita: está en [docs/COMPILAR.md](docs/COMPILA
 
 ## Rendimiento
 
-Medido en el propio Presto, en un MacBook Pro con M1 Pro y macOS 27.3, con la pantalla bloqueada:
+<!-- CIFRAS-0.1: rellenar con la medida de la versión publicada / fill in with the released version's figures -->
+
+**Cifras de la 0.1: pendientes.** Se medirán en la versión publicada. Esto es lo que habrá aquí:
 
 | | |
 | --- | --- |
-| Ventana en pantalla desde que se abre | 267 ms |
-| Inicio con su contenido desde que se abre, desde la caché local | 446 ms |
-| Volver a una página ya visitada | 73 ms (106 ms en el peor caso) |
-| Memoria de la app, antes de reproducir nada | 45 MB |
-| Memoria con música sonando (app 43 MB + servicio de audio del sistema 68 MB) | 111 MB |
+| Ventana en pantalla desde que se abre | *pendiente* |
+| Inicio con su contenido desde que se abre, desde la caché local | *pendiente* |
+| Volver a una página ya visitada | *pendiente* |
+| Memoria de la app, antes de reproducir nada | *pendiente* |
+| Memoria con música sonando (app + servicio de audio del sistema) | *pendiente* |
 
-**Comparación con Música: pendiente.** Hasta que esté medida, esta página no dice que Presto sea más rápido.
-Todas las mediciones, con su fecha y su commit, están en [docs/MEDICIONES.md](docs/MEDICIONES.md).
+**Comparación con Música: pendiente** también. Hasta que esté medida, esta página no dice que Presto sea más rápido.
+El método está en [docs/COMPARATIVA.md](docs/COMPARATIVA.md), y las mediciones hechas durante el desarrollo, todas anteriores a la interfaz
+actual, en [docs/MEDICIONES.md](docs/MEDICIONES.md).
 
 ## Cómo funciona por dentro
 
 - **Sonido:** MusicKit nativo. Presto prepara una canción al posar el ratón encima, y así empieza antes. [Más](docs/MOTOR.md)
 - **Datos:** la API web de Apple Music, con cada respuesta guardada en SQLite. Lo que ya has visto sale primero del disco.
 - **Biblioteca:** una copia local en SQLite que se sincroniza en segundo plano. [Más](docs/fases/fase-3-biblioteca.md)
-- **Interfaz:** SwiftUI, en un paquete que no sabe nada de la red y puede funcionar con datos inventados. [Más](docs/fases/README.md)
+- **Interfaz:** SwiftUI, en un paquete que no sabe nada de la red y puede funcionar con datos inventados.
+
+Cómo encajan las piezas está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md), y el [diario de cada fase](docs/fases/README.md), aparte.
 
 ## Sobre el token, y sobre Apple
 
@@ -176,9 +202,8 @@ Lo que queda en tu Mac, sin cifrar:
 Presto no escribe en sus archivos tu contraseña ni el token de tu cuenta.
 
 **Cerrar la sesión** (en Ajustes) borra de tu Mac la copia de la biblioteca, las imágenes guardadas y las respuestas guardadas
-sobre tu cuenta, y deja la app Música y Apple Music como están. Conserva tus preferencias, el token público y las respuestas del
-catálogo guardadas. Estas pueden dejar ver qué buscaste o miraste, y entre ellas puede estar tu emisora personal, que identifica
-tu cuenta.
+sobre tu cuenta, y deja la app Música y Apple Music como están. Conserva tus preferencias, el token público y las páginas
+y búsquedas del catálogo que tuviera guardadas, que pueden dejar ver qué miraste o buscaste.
 
 **Para borrarlo todo**, cierra Presto, mueve la app a la papelera y ejecuta esto en Terminal:
 

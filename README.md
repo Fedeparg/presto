@@ -4,7 +4,7 @@
 
 # Presto
 
-**A fast, light, native client for Apple Music on the Mac.**
+**A native client for Apple Music on the Mac, built to be fast and light.**
 
 An independent project: not made, sponsored or endorsed by Apple. You need your own Apple Music subscription.
 
@@ -37,7 +37,7 @@ one that shows music videos, because MusicKit has no video on the Mac.
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/en/lyrics-dark.png"><img src="docs/assets/capturas/en/lyrics-light.png" alt="The lyrics panel next to an album"></picture><br><sub>Synced lyrics</sub></td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/en/queue-dark.png"><img src="docs/assets/capturas/en/queue-light.png" alt="The queue panel with the history and what plays next"></picture><br><sub>Queue</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/en/queue-dark.png"><img src="docs/assets/capturas/en/queue-light.png" alt="The queue panel with what plays next"></picture><br><sub>Queue</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/capturas/en/search-dark.png"><img src="docs/assets/capturas/en/search-light.png" alt="Search results in Apple Music"></picture><br><sub>Search</sub></td>
@@ -50,45 +50,65 @@ one that shows music videos, because MusicKit has no video on the Mac.
 <td width="33%" valign="top"><img src="docs/assets/capturas/en/mini-dark.png" alt="The mini player with lyrics"><br><sub>Mini player</sub></td>
 </tr></table>
 
-<sub>The artists, albums, covers and lyrics in these screenshots are made up: Presto draws them itself. They follow GitHub's light or dark theme.</sub>
+<sub>The artists, albums, covers and lyrics in these screenshots are made up: Presto draws them itself. Except the last two, they follow GitHub's light or dark theme.</sub>
 
 ## What it does
 
 - **Catalog:** Home, New, Radio, and album, playlist and artist pages.
-- **Your library:** songs, albums, artists and playlists, kept in a local database so they open without waiting for the network.
+- **Your library:** songs, albums, artists, playlists and music videos, kept in a local database so they open without waiting for the
+  network. Sort a list, find something in the page you are looking at, and select several songs at once.
 - **Search** in all of Apple Music or only in your library.
-- **Player:** queue with history, shuffle, repeat, volume, and live radio.
-- **Synced lyrics** that fill in progressively, word by word when Apple provides that timing. In a side panel or the full window.
-- **Animated artwork** on albums, playlists and artists that have it.
+- **Player:** queue with history, shuffle, repeat, volume and live radio. Autoplay, for when the queue ends, and an experimental crossfade
+  are there too, both off until you turn them on.
+- **Synced lyrics** that fill in progressively, word by word when Apple provides that timing, with translation and pronunciation when it
+  has them. In a side panel or the full window.
+- **Moving artwork** on albums, playlists and artists that have it.
 - **Music videos** in their own window.
 - **Mini player** with its own lyrics and queue.
-- **Settings:** account, text size, animated artwork, whether Presto may change your library, and which windows stay in front.
-- **Favorites and library editing:** add and remove music; create, rename and delete playlists.
-- **Accessibility:** VoiceOver labels, keyboard control, adjustable text size, Reduce Motion.
+- **Library editing:** add and remove music, favorites, Suggest Less, pins, playlist folders; create, rename, reorder and delete playlists; drag
+  and drop. **It is on from the start, and changes reach your Apple Music account and all your devices.** You can turn it off in Settings.
+- **Get Info** for songs, albums, playlists and music videos, with song credits, and stations created from a song or an artist.
+- **Settings:** account, text size, moving artwork, crossfade, library changes, and which windows stay in front.
+- **Accessibility:** VoiceOver labels and actions, keyboard control, adjustable text size, Reduce Motion.
 - **English and Spanish**, following the system language.
+
+### How much of it has been tested
+
+Presto has been tried on **one Mac, with one account, on macOS 27.3**. There are automated tests for all of the above, but most of them use made-up data.
+
+- **With a real account:** playback, the queue, crossfade, lyrics with translation, one music video, and adding, removing and editing songs, albums
+  and playlists. The sound was checked by what the system's player reports, **not by ear**.
+- **From the app, only with made-up data or not at all:** autoplay, created stations, credits, Suggest Less, pins, folders, drag and drop, reordering playlists,
+  signing out and switching accounts, and VoiceOver by ear.
+- **Known problem:** the window can freeze for up to 1.7 seconds when one song gives way to the next, mostly if you have opened the queue. The music does not stop.
+
+The full list of limits is in [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ## What it does not do
 
-- It does not work without an **Apple Music subscription**.
+- It does not play music without an **Apple Music subscription**, and it has no sign-in of its own: it uses the account of your Mac.
 - **No lossless, no Dolby Atmos, no AutoMix.**
 - **No offline downloads.** MusicKit does not offer them to other apps.
 - No AirPlay button: choose the output in Control Center.
+- It does not play the files you keep on your Mac, buy music or sync devices.
 
 ## Install
 
-You need a Mac with **Apple silicon**, **macOS 26 or later** and an Apple Music subscription.
+You need a Mac with **Apple silicon**, **macOS 26 or later** and an Apple Music subscription, signed in to the Music app on that Mac.
+It has only been tested on macOS 27.3.
 
 1. Download `Presto-0.1.0.zip` from [Releases](../../releases) and open it to unzip it.
 2. Move `Presto.app` to your Applications folder.
 3. Open it. macOS will block it, because the app is **not notarized by Apple**: that requires a paid developer account,
    which this project does not have. Close the warning without moving the app to the Trash.
-4. Go to **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway**. The button is
-   there for about an hour after you tried to open the app.
-5. Confirm with your password. You only have to do this once per version.
-6. Presto asks for access to Apple Music. Without it, it cannot show your library or play anything.
+4. Go to **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway**, next to the message
+   about Presto. The button is there for about an hour after you tried to open the app.
+5. macOS warns you once more: confirm that you want to open it, and enter your login password. You only have to do this once per version.
+6. Presto explains that it needs access to Apple Music, and macOS asks for your permission. Without it, it cannot show your library or
+   play anything. macOS asks again with each new version.
 
 Not notarized means that Apple has not checked this app for malicious software. Do this only if you trust where you
-downloaded it from; Apple explains the risk [here](https://support.apple.com/en-us/102445). If you would rather not, build it
+downloaded it from; Apple explains the steps and the risk [here](https://support.apple.com/guide/mac-help/mh40616/mac). If you would rather not, build it
 yourself: it is one command.
 
 ## Build from source
@@ -114,27 +134,31 @@ A free local certificate avoids it: see [docs/COMPILAR.md](docs/COMPILAR.md) (in
 
 ## Performance
 
-Measured on Presto itself, on a MacBook Pro with M1 Pro and macOS 27.3, with the screen locked:
+<!-- CIFRAS-0.1: rellenar con la medida de la versión publicada / fill in with the released version's figures -->
+
+**Figures for 0.1: pending.** They will be measured on the released version. This is what will be here:
 
 | | |
 | --- | --- |
-| Window on screen after launch | 267 ms |
-| Home page with its content after launch, from the local cache | 446 ms |
-| Going back to a page already visited | 73 ms (worst case 106 ms) |
-| App memory, before playing anything | 45 MB |
-| Memory while playing (app 43 MB + system audio service 68 MB) | 111 MB |
+| Window on screen after launch | *pending* |
+| Home page with its content after launch, from the local cache | *pending* |
+| Going back to a page already visited | *pending* |
+| App memory, before playing anything | *pending* |
+| Memory while playing (app + system audio service) | *pending* |
 
-**Comparison with Music: pending.** Until it is measured, this page does not claim that Presto is faster.
-Every measurement, with its date and commit, is in [docs/MEDICIONES.md](docs/MEDICIONES.md) (in Spanish).
+**Comparison with Music: pending** too. Until it is measured, this page does not claim that Presto is faster.
+The method is in [docs/COMPARATIVA.md](docs/COMPARATIVA.md), and the measurements made during development, all older than the current
+interface, in [docs/MEDICIONES.md](docs/MEDICIONES.md) (both in Spanish).
 
 ## How it works
 
 - **Sound:** native MusicKit. Presto prepares a song when you rest the pointer on it, so it starts sooner. [More](docs/MOTOR.md)
 - **Data:** Apple Music's web API, with every response cached in SQLite. What you have already seen shows up from disk first.
 - **Library:** a local copy in SQLite, synced in the background. [More](docs/fases/fase-3-biblioteca.md)
-- **Interface:** SwiftUI, in a package that knows nothing about the network and can run on made-up data. [More](docs/fases/README.md)
+- **Interface:** SwiftUI, in a package that knows nothing about the network and can run on made-up data.
 
-The internal documentation is in Spanish.
+How the pieces fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The rest of the internal documentation is in Spanish, with
+a [diary of each phase](docs/fases/README.md).
 
 ## About the token, and Apple
 
@@ -178,9 +202,8 @@ What stays on your Mac, unencrypted:
 Presto does not write your password or your account's token to its files.
 
 **Signing out** (in Settings) deletes from your Mac the copy of your library, the saved pictures and the saved responses about
-your account, and leaves the Music app and Apple Music as they are. It keeps your preferences, the public token and saved
-catalog responses. Those can show what you searched for or looked at, and may include your personal radio station, which
-identifies your account.
+your account, and leaves the Music app and Apple Music as they are. It keeps your preferences, the public token and the
+catalog pages and searches it had saved, which can show what you looked at or searched for.
 
 **To delete everything**, quit Presto, move the app to the Trash and run this in Terminal:
 
