@@ -207,13 +207,13 @@ public final class ResponseCache: Sendable {
         }
     }
 
-    /// Elimina las respuestas cuya clave empieza por `prefix`, distinguiendo mayúsculas.
-    /// Devuelve cuántas. Con un prefijo vacío las elimina todas.
+    /// Elimina las respuestas cuya clave empieza por `prefix`, distinguiendo mayúsculas, sin dejar rastro en
+    /// el fichero. Devuelve cuántas. Con un prefijo vacío las elimina todas.
     /// - Parameter exception: las que empiezan por esto se quedan, y lo que esté de camino se puede guardar.
     @discardableResult
     public func removeAll(withPrefix prefix: String, except exception: String? = nil) async throws -> Int {
         noteRemoval(Scope(prefix: prefix, exception: exception))
-        return try await connection.writeAsync { db in
+        return try await connection.eraseAsync { db in
             // `key >= ?` deja que el índice salte hasta el prefijo; `substr` descarta el resto
             // sin tener que escapar comodines, como pasaría con LIKE o GLOB.
             try db.execute(
@@ -223,9 +223,7 @@ public final class ResponseCache: Sendable {
                     """,
                 arguments: [prefix, exception]
             )
-            let removed = db.changesCount
-            if removed > 0 { try Self.returnFreeSpace(db) }
-            return removed
+            return db.changesCount
         }
     }
 
@@ -237,7 +235,7 @@ public final class ResponseCache: Sendable {
         noteRemoval(Scope(prefix: ""))
         try await connection.writeAsync { db in
             try db.execute(sql: "DELETE FROM response")
-            try Self.returnFreeSpace(db)
+            try StoreConnection.returnFreeSpace(db)
         }
     }
 
@@ -256,7 +254,7 @@ public final class ResponseCache: Sendable {
                     maximumBytes: maximumBytes ?? configuration.maximumCacheBytes,
                     maximumAge: maximumAge ?? configuration.maximumCacheAge
                 )
-                if result.removedEntries > 0 { try Self.returnFreeSpace(db) }
+                if result.removedEntries > 0 { try StoreConnection.returnFreeSpace(db) }
                 return result
             }
             interval.end("\(result.removedEntries) entradas, \(result.removedBytes) bytes")
@@ -306,12 +304,6 @@ public final class ResponseCache: Sendable {
         }
         let after = try totals()
         return PruneResult(removedEntries: before.count - after.count, removedBytes: before.bytes - after.bytes)
-    }
-
-    private static func returnFreeSpace(_ db: Database) throws {
-        // Libera una página por fila devuelta: hay que recorrerlas todas.
-        let pages = try Row.fetchCursor(db, sql: "PRAGMA incremental_vacuum")
-        while try pages.next() != nil {}
     }
 
     // MARK: - Último acceso

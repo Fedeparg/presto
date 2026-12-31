@@ -55,6 +55,8 @@ public final class PlayerCoordinator {
     private var choices = 0
     /// Cuántas iban al poner la última emisora.
     private var stationChoice = 0
+    /// Lo que falta por llegar de la página que está sonando. La cancela poner otra cosa o vaciar la cola.
+    var restTask: Task<Void, Never>?
     /// Un fallo del que hay que avisar.
     var onError: (@MainActor (PlayerError) -> Void)?
     /// Qué probar si lo último que se ha puesto no llega a sonar. Devuelve `false` si no queda nada.
@@ -112,13 +114,16 @@ public final class PlayerCoordinator {
 
     // MARK: Reproducir
 
-    /// Reproduce una fila dentro de su página: la cola es el resto de la página.
-    func play(_ row: TrackRow, in content: PageContent?, routeName: String) {
+    /// Reproduce una fila dentro de su página: la cola es el resto de la página. Devuelve `false` si no se
+    /// puede reproducir.
+    @discardableResult
+    func play(_ row: TrackRow, in content: PageContent?, routeName: String) -> Bool {
         let queue = PlayableMapper.queue(startingAt: row, in: content)
         Metrics.event("player.requested", "\(routeName) · \(queue.tracks.count)")
-        guard !queue.tracks.isEmpty else { return }
+        guard !queue.tracks.isEmpty else { return false }
         let page = PlayableMapper.rows(in: content)
         start(title: page.title, rows: page.rows.isEmpty ? [row] : page.rows) { $0.play(queue.tracks, startingAt: queue.start) }
+        return true
     }
 
     // MARK: Preparar por adelantado
@@ -180,6 +185,22 @@ public final class PlayerCoordinator {
         guard let songs = Songs(content) else { return false }
         add(songs, next: next)
         return true
+    }
+
+    /// Lo que se puso no había llegado entero: añade a la cola lo que faltaba. No es una orden del usuario,
+    /// así que no toca lo demás, ni empieza nada si entretanto no queda nada en la cola.
+    func appendRest(of whole: PageContent?, after shown: PageContent?) {
+        restTask = nil
+        guard let engine, !engine.queue.isEmpty else { return }
+        let page = PlayableMapper.rows(in: whole), known = PlayableMapper.rows(in: shown).rows.map(\.id)
+        // Lo que había es el principio de la lista, salvo que haya cambiado mientras llegaba.
+        let rest = page.rows.prefix(known.count).map(\.id) == known ? Array(page.rows.dropFirst(known.count)) : page.rows.filter { !known.contains($0.id) }
+        let tracks = rest.compactMap { PlayableMapper.track($0, fallbackArtwork: page.artwork) }
+        // No faltaba nada: la que suena puede ser la última.
+        guard !tracks.isEmpty else { return prepareAutoplay() }
+        explicit.formUnion(rest.lazy.filter(\.isExplicit).map(\.id))
+        engine.appendRest(tracks)
+        sync(with: engine, queueChanged: true)
     }
 
     /// Lo mismo con una página que hay que pedir. Guarda su turno: lo que se añada mientras llega va detrás,
@@ -285,6 +306,7 @@ public final class PlayerCoordinator {
         cancelAdditions()
         cancelLoading()
         autoplay?.forget()
+        cancelRest()
         (sourceTitle, sourceMark, explicit, hovered) = (nil, nil, [], nil)
         bar.accountForgotten()
         guard engine != nil else { return }
@@ -299,6 +321,7 @@ public final class PlayerCoordinator {
         cardTask?.cancel()
         cardTask = nil
         choices += 1
+        cancelRest()
         isShowingCard = false
         sourceTitle = title
         sourceMark = card?.markID
@@ -415,7 +438,13 @@ public final class PlayerCoordinator {
         }
     }
 
+    private func cancelRest() {
+        restTask?.cancel()
+        restTask = nil
+    }
+
     private func clearUpcoming() {
+        cancelRest()
         run(changesQueue: true) { $0.clearUpcoming() }
     }
 
@@ -502,14 +531,15 @@ public final class PlayerCoordinator {
 
     /// Si lo que suena es lo último, se va pidiendo con qué seguir.
     private func prepareAutoplay() {
-        guard bar.isAutoplayOn, let autoplay, let engine, engine.status == .playing else { return }
+        guard bar.isAutoplayOn, restTask == nil, let autoplay, let engine, engine.status == .playing else { return }
         guard engine.repeatMode == .off, engine.queue.upcoming.isEmpty, let last = engine.currentTrack, last.kind != .station else { return }
         autoplay.prepare(after: last)
     }
 
-    /// Se ha acabado la cola con esta canción. Una tarjeta que se está cargando es lo que va a sonar.
+    /// Se ha acabado la cola con esta canción. Una tarjeta que se está cargando es lo que va a sonar, y si falta por
+    /// llegar parte de la lista, no se ha acabado.
     private func whatFollows(_ last: PlayableTrack) -> PlayableTrack? {
-        guard bar.isAutoplayOn, !isShowingCard, let autoplay else { return nil }
+        guard bar.isAutoplayOn, !isShowingCard, restTask == nil, let autoplay else { return nil }
         let station = autoplay.station(after: last) { [weak self, choices] station in
             // Ha tardado: solo si desde entonces no se ha elegido otra cosa, ni se ha quitado.
             guard let self, choices == self.choices, bar.isAutoplayOn, let engine, engine.continueAfterEnd(with: station) else { return }

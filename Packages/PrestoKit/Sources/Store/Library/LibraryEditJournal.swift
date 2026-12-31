@@ -24,14 +24,33 @@ struct LibraryEditJournal: Sendable {
         var undo: [UndoStep]
         /// Cuándo lo confirmó Apple. Se sigue aplicando un tiempo: sus listas tardan en enterarse.
         var confirmedAt: Date?
-        /// Cuántas filas de más (o de menos) deja en cada lista. Vacío si ya está confirmado.
-        var surplus: [LibraryKind: Int] = [:]
+        /// Cuántas filas de más (o de menos) deja en cada lista sobre lo que ha dicho Apple. Cero cuando la
+        /// sincronización ya lo ha traído.
+        var difference: [LibraryKind: Int] = [:]
     }
 
     var entries: [Entry] = []
     var lastNumber = 0
 
-    func surplus(_ kind: LibraryKind) -> Int { entries.reduce(0) { $0 + $1.surplus[kind, default: 0] } }
+    /// Apple los ha aceptado.
+    mutating func confirm(_ tokens: Set<LibraryEditToken>, at date: Date) {
+        // Las favoritas no vienen en la sincronización: no hay nada de lo que protegerlas.
+        entries.removeAll { if case .setFavorite = $0.change { tokens.contains($0.token) } else { false } }
+        for index in entries.indices where tokens.contains(entries[index].token) { entries[index].confirmedAt = date }
+    }
+
+    /// Lo que los cambios sin confirmar suman al recuento.
+    func surplus(_ kind: LibraryKind) -> Int {
+        entries.reduce(0) { $1.confirmedAt == nil ? $0 + $1.difference[kind, default: 0] : $0 }
+    }
+
+    /// Lo que restan todos los que quitan algo y lo que suman todos los que añaden, estén confirmados o no.
+    func differences(_ kind: LibraryKind) -> (removed: Int, added: Int) {
+        entries.reduce(into: (0, 0)) { sum, entry in
+            let difference = entry.difference[kind, default: 0]
+            if difference < 0 { sum.0 += difference } else { sum.1 += difference }
+        }
+    }
 }
 
 final class LibraryEditState: Sendable {
@@ -53,7 +72,8 @@ extension LibraryStore {
             journal.lastNumber += 1
             let token = LibraryEditToken(number: journal.lastNumber)
             var entry = LibraryEditJournal.Entry(token: token, change: change, undo: [])
-            try Self.apply(&entry, in: db)
+            var counts = try Self.counts(db)
+            try Self.apply(&entry, in: db, counts: &counts)
             journal.entries.append(entry)
             return token
         }
@@ -61,17 +81,7 @@ extension LibraryStore {
 
     /// Apple lo ha aceptado, sin dar identificadores nuevos. Si los da, `settleEdits`.
     public func confirmEdit(_ token: LibraryEditToken, at date: Date = Date()) throws {
-        try editJournal { _, journal in
-            guard let index = journal.entries.firstIndex(where: { $0.token == token }) else { return }
-            // Las favoritas no vienen en la sincronización: no hay nada de lo que protegerlas.
-            if case .setFavorite = journal.entries[index].change {
-                journal.entries.remove(at: index)
-                return
-            }
-            journal.entries[index].confirmedAt = date
-            // Lo confirmado ya cuenta en Apple.
-            journal.entries[index].surplus = [:]
-        }
+        try editJournal { _, journal in journal.confirm([token], at: date) }
     }
 
     /// Deshace estos cambios y deja los demás como estaban.
@@ -80,26 +90,25 @@ extension LibraryStore {
     }
 
     /// Lo que ha contestado Apple a varios cambios, de una vez y fuera del hilo que lo pide: cada vuelta
-    /// deshace y rehace el diario entero.
+    /// deshace y rehace el diario entero. Los de una biblioteca que ya no está se pasan por alto.
     ///
     /// - Parameters:
-    ///   - epoch: el de los cambios. Si la biblioteca ya es otra, no hace nada: su diario empezó de cero.
+    ///   - confirmed: los aceptados tal cual.
     ///   - replaced: los aceptados, con los identificadores que ha dado Apple.
     ///   - reverted: los que no ha aceptado.
     public func settleEdits(
-        ifEpoch epoch: Int, replaced: [LibraryEditToken: LibraryLocalChange], reverted: Set<LibraryEditToken>, at date: Date = Date()
+        confirmed: Set<LibraryEditToken> = [], replaced: [LibraryEditToken: LibraryLocalChange] = [:], reverted: Set<LibraryEditToken> = [], at date: Date = Date()
     ) async throws {
         try await connection.writeAsync { [edits] db in
-            guard try Self.info(db).epoch == epoch else { return }
             var journal = edits.journal.withLock { $0 }
             try Self.unapply(journal, in: db)
             journal.entries.removeAll { reverted.contains($0.token) }
             for index in journal.entries.indices {
-                guard let change = replaced[journal.entries[index].token] else { continue }
-                journal.entries[index].change = change
-                journal.entries[index].confirmedAt = date
+                if let change = replaced[journal.entries[index].token] { journal.entries[index].change = change }
             }
             try Self.reapply(&journal, in: db)
+            // Al final: una favorita sale del diario tal como ha quedado puesta.
+            journal.confirm(confirmed.union(replaced.keys), at: date)
             Self.keep(journal, in: edits, after: db)
         }
     }
@@ -146,13 +155,16 @@ extension LibraryStore {
     }
 
     static func reapply(_ journal: inout LibraryEditJournal, in db: Database) throws {
-        for index in journal.entries.indices { try apply(&journal.entries[index], in: db) }
+        var counts = try counts(db)
+        for index in journal.entries.indices { try apply(&journal.entries[index], in: db, counts: &counts) }
     }
 
-    private static func apply(_ entry: inout LibraryEditJournal.Entry, in db: Database) throws {
-        let before = try entry.confirmedAt == nil ? counts(db) : [:]
+    /// - Parameter counts: los recuentos de antes del cambio; al volver, los de después.
+    private static func apply(_ entry: inout LibraryEditJournal.Entry, in db: Database, counts: inout [LibraryKind: Int]) throws {
         entry.undo = try LocalChangeRecorder.apply(entry.change, to: db)
-        entry.surplus = try entry.confirmedAt == nil ? counts(db).reduce(into: [:]) { $0[$1.key] = $1.value - before[$1.key, default: 0] } : [:]
+        let after = try Self.counts(db)
+        entry.difference = after.reduce(into: [:]) { $0[$1.key] = $1.value - counts[$1.key, default: 0] }
+        counts = after
     }
 
     private static func counts(_ db: Database) throws -> [LibraryKind: Int] {

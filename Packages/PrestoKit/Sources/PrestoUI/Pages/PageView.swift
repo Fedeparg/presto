@@ -48,9 +48,9 @@ struct PageStateView: View {
 }
 
 extension PageContent {
-    var title: String {
+    public var title: String {
         switch self {
-        case .shelves(let title, _), .grid(let title, _), .tracks(let title, _), .placeholder(let title, _): title
+        case .shelves(let title, _), .grid(let title, _), .tracks(let title, _), .placeholder(let title, _, _): title
         case .detail(let header, _, _): header.title
         case .artist(let header, _): header.name
         }
@@ -74,7 +74,7 @@ private struct PageContentView: View {
             case .tracks(let title, let tracks): TracksPage(title: title, tracks: tracks, page: page)
             case .detail(let header, let tracks, let more): DetailPage(header: header, tracks: tracks, more: more, page: page)
             case .artist(let header, let shelves): ArtistPage(header: header, shelves: shelves, page: page)
-            case .placeholder(let title, let message): PlaceholderPage(title: title, message: message)
+            case .placeholder(let title, let message, let symbol): PlaceholderPage(title: title, message: message, symbol: symbol)
             }
         }
         .task(id: PrefetchKey(version: page.contentVersion, side: layout.cardSide)) { await prefetchArtwork() }
@@ -227,12 +227,13 @@ private struct EmptyPageNotice: View {
 struct PlaceholderPage: View {
     let title: String
     let message: String
+    let symbol: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitle(title: title)
             ContentUnavailableView {
-                Label { Text(verbatim: message).prestoFont(.title3) } icon: { Image(systemName: "hammer") }
+                Label { Text(verbatim: message).prestoFont(.title3) } icon: { Image(systemName: symbol) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

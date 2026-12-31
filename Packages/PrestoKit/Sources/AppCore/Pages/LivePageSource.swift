@@ -43,7 +43,7 @@ public final class LivePageSource: PageSource {
     /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
     var forgetArtwork: @MainActor () async -> Void = {}
     /// A quién avisar de que lo que hay en pantalla ya no vale.
-    private var resetListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
+    private let resets = Broadcast<Void>()
     /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
     private var wasClosed = false
 
@@ -60,6 +60,7 @@ public final class LivePageSource: PageSource {
         motionVideos = MotionVideoRepository(access: access, cache: cache)
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
+        library.onSettled = { [weak self] in self?.loaders.values.forEach { $0.librarySettled() } }
         library.willForgetAccount = { [weak self] in await self?.willForgetAccount($0) }
         library.didForgetAccount = { [weak self] in await self?.didForgetAccount($0) }
         library.onRound = { [weak self] in self?.roundStarted() }
@@ -104,17 +105,14 @@ public final class LivePageSource: PageSource {
         }
     }
 
-    public func pageResets() -> AsyncStream<Void> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        resetListeners[id] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { @MainActor in self?.resetListeners[id] = nil }
-        }
-        return stream
-    }
+    public func pageResets() -> AsyncStream<Void> { resets.stream() }
 
-    private func resetPages() { resetListeners.values.forEach { $0.yield() } }
+    public private(set) var pageGeneration = 0
+
+    private func resetPages() {
+        pageGeneration += 1
+        resets.send(())
+    }
 
     /// Se sabe la tienda de la cuenta: Apple solo la da con la sesión abierta, y al cerrarse se olvida
     /// (`willForgetAccount`). Si se cerró con la app cerrada, se nota con la primera petición.
@@ -149,7 +147,8 @@ public final class LivePageSource: PageSource {
             return
         }
         // La página pulsada está montada: su contenido sale de memoria, sin leer el disco.
-        player?.play(track, in: cachedState(for: route)?.content, routeName: route.name)
+        let state = cachedState(for: route)
+        if player?.play(track, in: state?.content, routeName: route.name) == true { addRest(of: route, after: state) }
     }
 
     public func prepare(_ track: TrackRow, in route: Route) { player?.prepare(track) }
@@ -157,7 +156,43 @@ public final class LivePageSource: PageSource {
     public func cancelPreparation(of track: TrackRow) { player?.cancelPreparation(of: track) }
 
     public func playAll(in route: Route, shuffled: Bool) {
-        player?.playAll(in: cachedState(for: route)?.content, shuffled: shuffled, routeName: route.name)
+        guard let player else { return }
+        let state = cachedState(for: route)
+        guard shuffled, let state, state.isPartial else {
+            if player.playAll(in: state?.content, shuffled: shuffled, routeName: route.name) { addRest(of: route, after: state) }
+            return
+        }
+        // Para barajar hacen falta todas: con las primeras, sonarían siempre antes que las demás.
+        let page = PlayableMapper.rows(in: state.content)
+        player.showLoading(MediaCard(id: route.name, title: page.title ?? "", artwork: page.artwork))
+        player.cardTask?.cancel()
+        player.cardTask = Task { [weak self] in
+            let last = await self?.settled(route)
+            guard !Task.isCancelled, !player.playAll(in: last?.content, shuffled: true, routeName: route.name) else { return }
+            player.cardFailed()
+            self?.notices.send(last?.errorMessage ?? Strings.text("error.playback"))
+        }
+    }
+
+    /// La página entera, o lo que haya llegado si no se puede traer el resto.
+    private func settled(_ route: Route) async -> PageState? {
+        var last: PageState?
+        for await state in states(for: route) {
+            last = state
+            if state.isSettled { break }
+        }
+        return last
+    }
+
+    /// Lo que se acaba de poner puede no haber llegado entero: suena ya, y lo que falta entra en
+    /// la cola en cuanto llegue: al final o, con el aleatorio de la barra puesto, mezclado con lo pendiente.
+    private func addRest(of route: Route, after shown: PageState?) {
+        guard let player, let shown, shown.isPartial else { return }
+        player.restTask = Task { [weak self] in
+            let whole = await self?.settled(route)
+            guard !Task.isCancelled else { return }
+            player.appendRest(of: whole?.content, after: shown.content)
+        }
     }
 
     public func playNext(_ track: TrackRow, in route: Route) {
@@ -171,15 +206,11 @@ public final class LivePageSource: PageSource {
     /// Pone en la cola un álbum o una playlist. Sus canciones se esperan todas: a medias, faltarían.
     public func enqueue(_ card: MediaCard, next: Bool) {
         guard let player, let route = card.route else { return }
-        if let state = cachedState(for: route), !state.isRefreshing, player.enqueueAll(in: state.content, next: next) { return }
+        if let state = cachedState(for: route), !state.isPartial, player.enqueueAll(in: state.content, next: next) { return }
         player.enqueueAll(next: next) { [weak self] in
             guard let self else { return nil }
-            var last: PageState?
-            for await state in self.states(for: route) {
-                last = state
-                if !state.isRefreshing || state.errorMessage != nil { break }
-            }
-            if !Task.isCancelled, PlayableMapper.tracks(in: last?.content).isEmpty { self.notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
+            let last = await settled(route)
+            if !Task.isCancelled, PlayableMapper.tracks(in: last?.content).isEmpty { notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
             return last?.content
         }
     }
@@ -207,7 +238,7 @@ public final class LivePageSource: PageSource {
 
     public func links(of target: LibraryTarget) -> MusicLinks {
         let store = library.store
-        switch target {
+        switch shown(target) {
         case .track(let track, _):
             return links(of: track)
         case .card(let card):
@@ -232,7 +263,7 @@ public final class LivePageSource: PageSource {
     private func links(of track: TrackRow) -> MusicLinks {
         let store = library.store
         let saved = (try? store.song(id: track.id)) ?? nil
-        guard let catalogID = catalogID(of: track) ?? saved?.catalogID else {
+        guard let catalogID = MusicID.catalogNumber(track.id) ?? saved?.catalogID else {
             return MusicLinks(album: track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) }, artists: track.artists + signers(of: track, saved: saved))
         }
         let answer = found[catalogID]
@@ -251,11 +282,6 @@ public final class LivePageSource: PageSource {
     private func signers(of track: TrackRow, saved: LibrarySong?) -> [ArtistLink] {
         guard let saved, let artists = try? library.store.artists(ofSong: saved.id) else { return [] }
         return (try? LibraryMapper.artists(signing: saved.artist, among: artists, in: library.store)) ?? []
-    }
-
-    private func catalogID(of track: TrackRow) -> String? {
-        if let id = PlayableMapper.catalogID(fromPlaylistID: track.id) { return id }
-        return !track.id.isEmpty && track.id.allSatisfy { $0.isASCII && $0.isNumber } ? track.id : nil
     }
 
     /// `music.apple.com/es/song/1848167528` lleva a la página de verdad, con el nombre incluido.
@@ -294,7 +320,7 @@ public final class LivePageSource: PageSource {
         var album: String?, playlist: String?, trackID: String?
         switch subject {
         case .track(let track):
-            let id = catalogID(of: track)
+            let id = MusicID.catalogNumber(track.id)
             // Vista en el catálogo, puede estar también en la biblioteca, con otro identificador.
             let saved = (try? store.song(id: track.id) ?? store.membership(ofSong: .init(id: track.id, catalogID: id)).flatMap { try store.song(id: $0.id) }) ?? nil
             if let saved { info = InfoMapper.adding(saved, to: info) }
@@ -357,7 +383,10 @@ public final class LivePageSource: PageSource {
     private func start(_ card: MediaCard, with player: PlayerCoordinator, fallback: @escaping @MainActor () -> Bool) {
         defer { player.fallback = fallback }
         // Una canción suelta (resultados de búsqueda, listas de éxitos) suena ella sola.
-        if case .track(let row) = card.playable { return player.play(row, in: nil, routeName: "card") }
+        if case .track(let row) = card.playable {
+            player.play(row, in: nil, routeName: "card")
+            return
+        }
         if case .tracks(let rows) = card.playable {
             player.playAll(in: .tracks(title: card.title, rows), shuffled: false, from: card, routeName: "card")
             return
@@ -365,7 +394,8 @@ public final class LivePageSource: PageSource {
         if PlayableMapper.station(card) != nil { return player.playStation(card) }
         guard let route = card.route else { return }
         // Si la página ya está guardada, suena en el acto.
-        if player.playAll(in: cachedState(for: route)?.content, shuffled: false, from: card, routeName: route.name) { return }
+        let saved = cachedState(for: route)
+        if player.playAll(in: saved?.content, shuffled: false, from: card, routeName: route.name) { return addRest(of: route, after: saved) }
         player.showLoading(card)
         player.cardTask?.cancel()
         player.cardTask = Task { [weak self] in
@@ -375,11 +405,12 @@ public final class LivePageSource: PageSource {
                 if Task.isCancelled { return }
                 if player.playAll(in: state.content, shuffled: false, from: card, routeName: route.name) {
                     player.fallback = fallback
+                    self.addRest(of: route, after: state)
                     return
                 }
                 // Ha llegado la página y no tiene nada reproducible, o ha fallado sin nada guardado.
                 message = state.errorMessage
-                if message != nil || (state.content != nil && !state.isRefreshing) { break }
+                if state.isSettled { break }
             }
             guard !Task.isCancelled, !fallback() else { return }
             player.cardFailed()
@@ -407,7 +438,7 @@ public final class LivePageSource: PageSource {
         if let loader = loaders[route] { return loader }
         let loader: any RouteLoading
         if let page = LibraryPage(route) {
-            loader = LibraryRouteLoader(name: route.name, page: page, library: library) { [unowned self] in apiLoader(for: route) }
+            loader = LibraryRouteLoader(name: route.name, page: page, library: library) { [unowned self] in apiLoader(for: $0 ?? route) }
         } else {
             loader = apiLoader(for: route)
         }
@@ -418,11 +449,12 @@ public final class LivePageSource: PageSource {
 
     private func apiLoader(for route: Route) -> any RouteLoading {
         let recipe = recipes(route)
-        return makeLoader(recipe, name: route.name)
+        // Los vídeos no: desde Presto no se quitan de la biblioteca.
+        return makeLoader(recipe, name: route.name, library: route == .pins || route == .madeForYou ? library.store : nil)
     }
 
-    private func makeLoader<Recipe: PageRecipe<PageContent>>(_ recipe: Recipe, name: String) -> any RouteLoading {
-        RouteLoader(name: name, recipe: recipe, access: access, cache: cache)
+    private func makeLoader<Recipe: PageRecipe<PageContent>>(_ recipe: Recipe, name: String, library: LibraryStore?) -> any RouteLoading {
+        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library)
     }
 
     /// Suelta las páginas menos usadas que nadie está mirando.
@@ -459,10 +491,18 @@ public final class LivePageSource: PageSource {
 
     // MARK: Editar la biblioteca
 
+    /// Un álbum que se ha quitado de la biblioteca con su página abierta se sigue viendo en ella, pero es el del
+    /// catálogo: las órdenes son para ese, y así se puede volver a añadir.
+    private func shown(_ target: LibraryTarget) -> LibraryTarget {
+        guard case .card(var card) = target, let route = card.route, let other = loaders[route]?.shownInstead else { return target }
+        card.route = other
+        return .card(card)
+    }
+
     public var canEditLibrary: Bool { editor?.isEnabled == true }
 
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? {
-        editor?.menu(for: target)
+        editor?.menu(for: shown(target))
     }
 
     public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
@@ -476,7 +516,7 @@ public final class LivePageSource: PageSource {
         case .track(_, let route): route
         case .card(let card): card.route
         }
-        editor?.perform(command, on: target, content: route.flatMap { loaders[$0]?.cachedState()?.content })
+        editor?.perform(command, on: shown(target), content: route.flatMap { loaders[$0]?.cachedState()?.content })
     }
 
     public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {
@@ -513,6 +553,7 @@ public final class LivePageSource: PageSource {
             if isUsualDoubt { lyrics = RawRequest.personalCatalogPrefix + songs } else { oldKeys.append(songs) }
         }
         if change == .closed { access.forget() }
+        // Si no se puede borrar, el almacén lo apunta y crea la base de nuevo en el próximo arranque.
         _ = try? await cache.removeAll(withPrefix: RawRequest.accountPrefix, except: lyrics)
         for prefix in oldKeys { _ = try? await cache.removeAll(withPrefix: prefix) }
         // Las imágenes no llevan nombre: se borran todas, salvo en esa misma duda, que obligaría a bajarlas en cada
@@ -553,4 +594,9 @@ public final class LivePageSource: PageSource {
         recency = []
         resetPages()
     }
+}
+
+private extension PageState {
+    /// No hay que esperar más: está entera, o no se ha podido traer lo que falta.
+    var isSettled: Bool { errorMessage != nil || (content != nil && !isPartial) }
 }

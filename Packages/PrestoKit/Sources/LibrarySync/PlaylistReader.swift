@@ -28,13 +28,13 @@ struct PlaylistReader: Sendable {
         // La dirección de la carátula es distinta en cada petición: se guarda la nueva, por si la otra
         // caduca, pero no cuenta como cambio.
         let old = try library.playlist(id: id)
-        let isHeadChanged = old?.name != record.name || (record.description != nil && old?.description != record.description)
-            || (record.artwork != nil && old?.artwork == nil) || (record.curator != nil && old?.curator != record.curator)
+        let isHeadChanged = old?.name != record.name || old?.description != record.description
+            || (record.artwork == nil) != (old?.artwork == nil) || old?.curator != record.curator
 
         if !always, let before, !before.needsTracks, before.serverTrackCount == first.total ?? first.receivedCount {
             let saved = try library.tracks(ofPlaylist: id, limit: first.data.count).map(\.song.id)
             if saved == Self.records(first.data).map(\.id) {
-                try await library.write(ifEpoch: epoch) { [record] in try $0.save([record]) }
+                try await library.write(ifEpoch: epoch) { [record] in try $0.save([record], isWhole: true) }
                 return isHeadChanged
             }
         }
@@ -46,7 +46,8 @@ struct PlaylistReader: Sendable {
             tracks = try await readTracks(of: id, first: try await transport.fetch(.libraryPlaylistTracks(id: id, limit: LibrarySyncLimits.pageSize)))
         }
         return try await library.write(ifEpoch: epoch) { [record, tracks] in
-            try $0.save([record])
+            // Aquí viene todo: lo que falte es que se ha borrado en otro sitio.
+            try $0.save([record], isWhole: true)
             return try $0.replaceTracks(ofPlaylist: id, with: tracks.records, serverTotal: tracks.total, revision: record.lastModified) || isHeadChanged
         }
     }

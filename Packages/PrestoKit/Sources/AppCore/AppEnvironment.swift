@@ -5,6 +5,7 @@ import MusicAPI
 import PrestoUI
 import Store
 import VideoEngine
+import os
 
 /// Todo lo que vive mientras la app está abierta: rutas, base de datos, cliente, biblioteca y fuente de páginas.
 @MainActor
@@ -111,8 +112,11 @@ public final class AppEnvironment {
 
     private static func paths(environment: [String: String]) -> AppPaths {
         if let custom = customPaths(environment) { return custom }
-        if let standard = try? AppPaths.standard() { return standard }
-        // Sin carpeta de datos (disco lleno, permisos) la app funciona igual, sin recordar nada.
+        do { return try AppPaths.standard() } catch {
+            // Sin carpeta de datos (disco lleno, permisos) la app funciona igual, sin recordar nada. Si alguien
+            // pregunta por qué la biblioteca se lee entera en cada arranque, la respuesta está aquí.
+            Logger(subsystem: "app.presto.Presto", category: "Store").error("Sin carpeta de datos; se usa una temporal: \(error)")
+        }
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("Presto", isDirectory: true)
         try? FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         return AppPaths(support: temporary, caches: temporary)

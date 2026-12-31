@@ -82,18 +82,30 @@ struct LibraryEditTests {
         _ = try library.applyEdit(.setFavorite(.song, .init(id: "i.2"), true))
         var real = catalogSong("50", "Nueva")
         real.id = "i.50"
-        try await library.settleEdits(ifEpoch: library.epoch(), replaced: [added: .addSong(real)], reverted: [failed])
+        try await library.settleEdits(replaced: [added: .addSong(real)], reverted: [failed])
         #expect(try Set(library.songs().map(\.id)) == ["i.1", "i.2", "i.50"])
         #expect(try library.isFavorite(.song, .init(id: "i.2")) && library.pendingEditCount == 1)
     }
 
-    /// Al vaciarse la biblioteca el diario empieza de cero, y sus números se repiten.
+    /// La que se ha marcado después de otra que Apple rechaza se queda puesta, aunque salgan a la vez del diario.
+    @Test func unaFavoritaAceptadaSobreviveALaRechazadaDeAntes() async throws {
+        let store = try await seeded(), library = store.library
+        let rejected = try library.applyEdit(.setFavorite(.song, .init(id: "i.2"), true))
+        let accepted = try library.applyEdit(.setFavorite(.song, .init(id: "i.2"), true))
+        try await library.settleEdits(confirmed: [accepted], reverted: [rejected])
+        #expect(try library.isFavorite(.song, .init(id: "i.2")) && library.pendingEditCount == 0)
+        // Ya no está en el diario: rehacerlo no se la lleva.
+        try library.revertEdits([library.applyEdit(.removeSong(.init(id: "i.1")))])
+        #expect(try library.isFavorite(.song, .init(id: "i.2")))
+    }
+
+    /// Al vaciarse la biblioteca el diario empieza de cero, pero sus números siguen.
     @Test func loContestadoParaOtraBibliotecaNoTocaEsta() async throws {
-        let store = try await seeded(), library = store.library, epoch = try library.epoch()
+        let store = try await seeded(), library = store.library
         let old = try library.applyEdit(.removeSong(.init(id: "i.1")))
         try await library.removeAll()
-        #expect(try library.applyEdit(.addSong(catalogSong("50", "Nueva"))) == old)
-        try await library.settleEdits(ifEpoch: epoch, replaced: [:], reverted: [old])
+        #expect(try library.applyEdit(.addSong(catalogSong("50", "Nueva"))) != old)
+        try await library.settleEdits(reverted: [old])
         #expect(try library.songs().map(\.id) == ["a.50"])
     }
 

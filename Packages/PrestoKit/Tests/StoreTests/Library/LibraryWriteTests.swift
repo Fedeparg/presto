@@ -254,6 +254,43 @@ import Testing
         #expect(try library.songs().isEmpty)
     }
 
+    /// Lo que se borra al cambiar de cuenta no se queda en el fichero: ni en las páginas libres, ni en el
+    /// índice de búsqueda, ni en el WAL.
+    @Test(arguments: [true, false])
+    func changingAccountLeavesNoTraceInTheFile(isClosing: Bool) async throws {
+        let folder = TestFolder()
+        let store = LocalStore.open(at: folder.database)
+        let library = store.library
+        _ = try await library.useAccount("cuenta-primera")
+        try await library.write {
+            try $0.save((0..<400).map { song("i.\($0)", "Zarzamora \($0)", artist: "Quimera \($0)", album: "Ventisca") })
+            try $0.save([LibraryPlaylistRecord(id: "p.1", name: "Recopilatorio Zarzamora", description: "Quimera secreta")])
+        }
+        _ = try library.applyEdit(.renamePlaylist(id: "p.1", name: "Zarzamora otra vez"))
+        let words = ["zarzamora", "quimera", "ventisca", "cuenta-primera"]
+        func remaining() throws -> [String] {
+            let text = try ["", "-wal"].map { folder.database.path + $0 }.filter(FileManager.default.fileExists)
+                .map { String(decoding: try Data(contentsOf: URL(fileURLWithPath: $0)), as: UTF8.self).lowercased() }.joined()
+            return words.filter(text.contains)
+        }
+        #expect(try remaining() == words)
+        if isClosing { try await library.removeAll() } else { #expect(try await library.useAccount("otra")) }
+        #expect(try remaining() == [])
+        // Y sigue sirviendo.
+        try await library.write { try $0.save([song("i.1", "Nueva")]) }
+        #expect(try library.search("nueva").songs.map(\.id) == ["i.1"])
+    }
+
+    /// Una orden de la cuenta anterior que falla después no puede deshacer una de la nueva.
+    @Test func editsOfThePreviousAccountCannotUndoTheNewOnes() async throws {
+        _ = try await library.useAccount("uno")
+        let old = try library.applyEdit(.addSong(song("i.1", "a")))
+        #expect(try await library.useAccount("dos"))
+        _ = try library.applyEdit(.addSong(song("i.2", "b")))
+        try library.revertEdits([old])
+        #expect(try library.songs().map(\.id) == ["i.2"])
+    }
+
     @Test func dataWithoutAccountIsNotAdopted() async throws {
         try await library.write { try $0.save([song("i.1", "a")]) }
         #expect(try await library.useAccount("uno"))
@@ -290,29 +327,32 @@ import Testing
         }
     }
 
-    /// De la v3 a la v4, con la biblioteca llena: la tabla nueva se añade y lo demás no se toca.
-    @Test func awaitedAlbumsAreAddedToALibraryWithData() async throws {
+    /// Desde cada versión anterior que ya tenía biblioteca, con ella llena: lo nuevo se añade y lo demás no se toca.
+    @Test(arguments: Migrations.current.migrations.dropFirst().dropLast())
+    func everyEarlierVersionKeepsItsLibrary(version: String) async throws {
         let folder = TestFolder()
         try FileManager.default.createDirectory(at: folder.database.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let tables = ["librarySong", "libraryAlbum", "libraryPlaylist", "libraryPlaylistTrack", "libraryFavorite", "librarySync", "librarySyncPage", "libraryInfo", "response", "responseBody", "appState"]
-        @Sendable func contents(_ db: Database) throws -> [[[DatabaseValue]]] {
-            try tables.map { try Row.fetchAll(db, sql: "SELECT * FROM \($0)").map { Array($0.databaseValues) } }
+        let hasFavorites = version != "v2-library"
+        let tables = ["librarySong", "libraryAlbum", "libraryPlaylist", "libraryPlaylistTrack", "librarySync", "librarySyncPage", "libraryInfo", "response", "responseBody", "appState"] + (hasFavorites ? ["libraryFavorite"] : [])
+        /// Las columnas nuevas van al final de su tabla: se comparan las que ya había.
+        @Sendable func contents(_ db: Database, widths: [Int]? = nil) throws -> [[[DatabaseValue]]] {
+            try tables.enumerated().map { index, table in
+                try Row.fetchAll(db, sql: "SELECT * FROM \(table)").map { Array($0.databaseValues.prefix(widths?[index] ?? .max)) }
+            }
         }
         let before: [[[DatabaseValue]]]
         do {
             let pool = try DatabasePool(path: folder.database.path)
-            try Migrations.current.migrate(pool, upTo: "v3-library-editing")
+            try Migrations.current.migrate(pool, upTo: version)
             before = try await pool.write { db in
-                #expect(try !db.tableExists("libraryAwaitedAlbum"))
                 try db.execute(sql: """
                     INSERT INTO libraryAlbum (key, id, title, artist, isExplicit, dateAdded, catalogID, titleSort, artistSort)
-                        VALUES (1, 'l.1', 'Álbum', 'Ana', 0, 5, '100', 'album', 'ana');
+                        VALUES (1, 'l.1', 'Álbum ÷', 'Ana', 0, 5, '100', 'album', 'ana');
                     INSERT INTO librarySong (key, id, isInLibrary, title, artist, albumID, isExplicit, addedOrder, titleSort, artistSort, albumSort)
-                        VALUES (1, 'i.1', 1, 'Canción', 'Ana', 'l.1', 0, 7, 'cancion', 'ana', 'album');
-                    INSERT INTO librarySongSearch (rowid, title, artist, album) VALUES (1, 'cancion', 'ana', 'album');
+                        VALUES (1, 'i.1', 1, 'Canción', 'Ana', 'l.1', 0, 7, 'cancion', 'ana', 'album'), (2, 'i.2', 1, '夜に駆ける', 'Ana', 'l.1', 0, 8, '{夜に駆ける', 'ana', 'album');
+                    INSERT INTO librarySongSearch (rowid, title, artist, album) VALUES (1, 'cancion', 'ana', 'album'), (2, '夜に駆ける', 'ana', 'album');
                     INSERT INTO libraryPlaylist (key, id, name, canEdit, nameSort, trackCount) VALUES (1, 'p.1', 'Mía', 1, 'mia', 1);
                     INSERT INTO libraryPlaylistTrack VALUES (1, 0, 1);
-                    INSERT INTO libraryFavorite VALUES ('album', '100');
                     INSERT INTO librarySync (kind, total, isComplete) VALUES ('songs', 1, 1);
                     INSERT INTO librarySyncPage VALUES ('albums', 100);
                     UPDATE libraryInfo SET accountID = 'uno', epoch = 3;
@@ -320,6 +360,7 @@ import Testing
                     INSERT INTO responseBody VALUES (1, CAST('hola' AS BLOB));
                     INSERT INTO appState VALUES ('sidebar.width', CAST('300' AS BLOB));
                     """)
+                if hasFavorites { try db.execute(sql: "INSERT INTO libraryFavorite VALUES ('album', '100')") }
                 return try contents(db)
             }
             try pool.close()
@@ -327,16 +368,21 @@ import Testing
         #expect(before.allSatisfy { !$0.isEmpty })
         let store = LocalStore.open(at: folder.database)
         #expect(store.opening == .existing, "no se ha creado de nuevo")
-        let after = try await store.connection.read { db in
+        let after = try store.connection.read { db in
             #expect(try db.columns(in: "libraryAwaitedAlbum").map(\.name) == ["id", "since"])
             #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM libraryAwaitedAlbum") == 0)
-            return try contents(db)
+            #expect(try Migrations.current.hasCompletedMigrations(db))
+            return try contents(db, widths: before.map { $0[0].count })
         }
         for (table, rows) in zip(tables, zip(before, after)) { #expect(rows.0 == rows.1, "\(table)") }
         // Y se lee como siempre.
         #expect(try store.library.accountID() == "uno")
         #expect(try store.library.search("cancion").songs.map(\.id) == ["i.1"])
-        #expect(try store.library.favorites(.album) == ["100"])
+        // La v7 cambia cómo se indexa: lo que ya estaba se encuentra con las reglas nuevas.
+        #expect(try store.library.search("駆ける").songs.map(\.id) == ["i.2"])
+        #expect(try store.library.search("÷").albums.map(\.id) == ["l.1"])
+        #expect(try store.library.search("mia").playlists.map(\.id) == ["p.1"])
+        #expect(try store.library.favorites(.album) == (hasFavorites ? ["100"] : []))
         #expect(try store.library.count(of: .albums(.title)) == 1)
     }
 

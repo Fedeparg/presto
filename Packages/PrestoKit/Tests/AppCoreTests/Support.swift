@@ -79,6 +79,8 @@ final class Gate: Sendable {
         }
         waiting.forEach { $0() }
     }
+
+    func wait() async { await withCheckedContinuation { waiting in whenOpen { waiting.resume() } } }
 }
 
 final class StubProtocol: URLProtocol, @unchecked Sendable {
@@ -246,7 +248,7 @@ func eventually(turns: Int = 500, _ condition: @Sendable () async -> Bool) async
     return await condition()
 }
 
-private func turn() async {
+func turn() async {
     try? await Task.sleep(for: .milliseconds(10))
     // Sin esperar a la tarea, que le subiría la prioridad.
     await withCheckedContinuation { turn in Task.detached(priority: .background) { turn.resume() } }
@@ -323,13 +325,5 @@ extension PageContent {
 
     var cards: [MediaCard] {
         if case .grid(_, let cards) = self { cards } else { [] }
-    }
-
-    var title: String {
-        switch self {
-        case .shelves(let title, _), .grid(let title, _), .tracks(let title, _), .placeholder(let title, _): title
-        case .detail(let header, _, _): header.title
-        case .artist(let header, _): header.name
-        }
     }
 }

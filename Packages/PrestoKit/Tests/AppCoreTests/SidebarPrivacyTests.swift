@@ -105,8 +105,23 @@ private final class Rig {
         source.player = player
         root = RootModel(source: source, initialRoute: route, player: player.bar, search: LiveSearchSource(access: access) { pages.searchLibrary($0, limitPerKind: $1) }, isDebugPanelVisible: false, defaults: ForgetfulDefaults())
         root.start()
+        follow()
+    }
+
+    private func follow() {
         let root = root
         following = Task { await root.followSidebar() }
+    }
+
+    /// Lo que hace SwiftUI al cerrar la ventana y al reabrirla: el modelo es el mismo.
+    func closeWindow() {
+        following?.cancel()
+        root.stop()
+    }
+
+    func openWindow() {
+        root.start()
+        follow()
     }
 
     private static func library(owner: String, station: String?) -> FakeLibrary.Content {
@@ -338,6 +353,54 @@ enum OpenPanel: CaseIterable {
         #expect(UserDefaults(suiteName: rig.preferences)!.bool(forKey: AccountSession.key), "se recuerda al volver a abrir la app")
     }
 
+    /// Ajustes se puede usar sin la ventana principal. Cerrada, no escucha a nadie; y al reabrirla sigue con
+    /// el modelo de antes: el nombre, los fijados, las playlists, el historial y la página.
+    @Test(arguments: [false, true]) func signingOutWithTheWindowClosedIsNoticedWhenItReopens(isAnotherAccount: Bool) async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        rig.root.open(.playlist(id: "p.Vieja", library: true))
+        rig.root.search.setText("lista")
+
+        rig.closeWindow()
+        #expect(await rig.until { !$0.root.isFollowingSidebar })
+        if isAnotherAccount {
+            rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
+            rig.round()
+            #expect(await rig.until { (try? $0.store.library.accountID()) == .some(AccountIdentity.digest("ra.u-dos")) })
+        } else {
+            rig.sessionHere.signOut()
+            #expect(await rig.until { (try? $0.store.library.accountID()) == .some(nil) && $0.source.pageGeneration == 1 })
+        }
+
+        rig.openWindow()
+        // En el acto, antes de pintar nada.
+        #expect(!rig.shows("Vieja") && rig.root.navigation.current.route != .playlist(id: "p.Vieja", library: true) && !rig.root.navigation.canGoBack)
+        #expect(rig.searchTexts.isEmpty)
+        if isAnotherAccount {
+            rig.root.select(.section(.madeForYou))
+            #expect(await rig.showsEverythingOf("Nueva"))
+        } else {
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(rig.sidebar == SidebarContents() && rig.texts.isEmpty)
+        }
+    }
+
+    /// Cerrar y abrir la ventana con la misma cuenta la deja como estaba.
+    @Test func reopeningTheWindowKeepsThePage() async throws {
+        let rig = try Rig()
+        defer { rig.stop() }
+        rig.round()
+        #expect(await rig.showsEverythingOf("Vieja"))
+        rig.root.open(.playlist(id: "p.Vieja", library: true))
+        rig.closeWindow()
+        #expect(await rig.until { !$0.root.isFollowingSidebar })
+        rig.openWindow()
+        #expect(rig.root.navigation.current.route == .playlist(id: "p.Vieja", library: true) && rig.root.navigation.canGoBack)
+        #expect(rig.sidebar.account?.name == "Vieja")
+    }
+
     @Test func signingInInSettingsBringsEverythingBack() async throws {
         let rig = try Rig()
         defer { rig.stop() }
@@ -514,18 +577,22 @@ enum OpenPanel: CaseIterable {
         defer { rig.stop() }
         try await rig.service.verifyAccount()
         _ = try await rig.access.ready()
-        rig.delays.withLock { $0 = ["/v1/me/library/pins": 0.2, "/v1/me/storefront": 0.8] }
+        let old = Gate(), storefront = Gate(), asked = rig.server.count(path: "/v1/me/storefront")
+        rig.gates.withLock { $0 = ["/v1/me/library/pins": old, "/v1/me/storefront": storefront] }
         rig.source.prefetch(.pins)
         #expect(await eventually { rig.server.count(path: "/v1/me/library/pins") == 1 })
         rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
         rig.tokens.note("dos")
         let service = rig.service
         let change = Task { try await service.verifyAccount() }
-        // Ha dado tiempo a que llegue la respuesta vieja, y la tienda aún no ha contestado.
-        try await Task.sleep(for: .milliseconds(400))
+        // Lo de antes ya se ha soltado, y la tienda aún no ha contestado: ahora llega la respuesta vieja.
+        #expect(await eventually { rig.server.count(path: "/v1/me/storefront") == asked + 1 })
+        old.open()
+        try await Task.sleep(for: .milliseconds(200))
         #expect(!rig.saved(Rig.pinsKey).contains("Vieja"))
         #expect(rig.source.cachedState(for: .pins)?.content == nil)
-        rig.delays.withLock { $0 = [:] }
+        rig.gates.withLock { $0 = [:] }
+        storefront.open()
         try await change.value
         rig.source.refreshSidebar()
         #expect(await rig.until { $0.sidebar.pins.map(\.title) == ["Fijado Nueva"] })

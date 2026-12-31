@@ -4,6 +4,7 @@ import Metrics
 import MusicAPI
 import PrestoUI
 import Store
+import os
 
 /// Por dónde salen las escrituras. `lookup` es la única lectura que hace falta.
 protocol LibraryWriteTransport: Sendable {
@@ -40,9 +41,6 @@ final class LibraryEditor {
         "PRESTO_PROFILE", "PRESTO_SELFTEST",
     ]
 #endif
-    /// Empieza por aquí el identificador de lo que aún no tiene uno de Apple.
-    nonisolated static let localPrefix = "local."
-
     /// La edición viene encendida desde el 30-12-2026, tras probarla contra la cuenta real.
     /// `PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga. En los modos automáticos viene apagada y solo la
     /// enciende un `1` expreso.
@@ -99,27 +97,44 @@ final class LibraryEditor {
         var isFavorite: Bool
     }
 
+    private enum Outcome { case accepted, refused, inDoubt }
+
     /// Lo que Apple ya ha contestado y aún no se ha llevado a la biblioteca.
     private struct Answers {
-        var epoch: Int
+        /// Los aceptados que no se han podido apuntar en el acto.
+        var confirmed: Set<LibraryEditToken> = []
         var replaced: [LibraryEditToken: LibraryLocalChange] = [:]
         var reverted: Set<LibraryEditToken> = []
         var changes: Set<LibraryChange> = []
         /// Los favoritos que se deshacen.
         var favorites: [Favorite] = []
+
+        mutating func add(_ later: Answers) {
+            confirmed.formUnion(later.confirmed)
+            replaced.merge(later.replaced) { $1 }
+            reverted.formUnion(later.reverted)
+            changes.formUnion(later.changes)
+            favorites += later.favorites
+        }
     }
 
     private struct NotYetInLibrary: Error {}
+
+    /// La orden salió y no se sabe qué ha hecho Apple con ella.
+    private struct Unconfirmed: Error {}
 
     let editing: SwitchSetting
     /// Se puede observar: quien lo lee al pintarse se entera de los cambios.
     var isEnabled: Bool { editing.isOn }
     let store: LibraryStore
+    private static let logger = Logger(subsystem: "app.presto.Presto", category: "Library")
     private let transport: any LibraryWriteTransport
     private let library: LibraryService
 
     private var queue: [Order] = []
     private var worker: Task<Void, Never>?
+    /// Si la base local no se deja escribir se queda aquí, y se repite antes de la siguiente orden y en cada
+    /// vuelta de la sincronización: mientras tanto se seguiría viendo un cambio que Apple ha rechazado.
     private var answers: Answers?
     /// Cada cuánto se lleva a la biblioteca lo que va contestando Apple mientras queden órdenes por enviar.
     private let window: Duration
@@ -146,6 +161,7 @@ final class LibraryEditor {
         self.transport = transport
         self.editing = editing
         self.window = window
+        library.beforeSync = { [weak self] in await self?.deliver() }
     }
 
     /// Espera a que no quede nada por enviar.
@@ -252,18 +268,18 @@ final class LibraryEditor {
 
     func removeSong(_ item: LibraryItemKey) {
         guard isEnabled, let member = try? store.membership(ofSong: item) else { return }
-        remove(.songs, member, prefix: "i.", subject: "song", change: .removeSong(.init(id: member.id, catalogID: member.catalogID)), changes: [.songs])
+        remove(.songs, member, prefix: MusicID.song, subject: "song", change: .removeSong(.init(id: member.id, catalogID: member.catalogID)), changes: [.songs])
     }
 
     func removeAlbum(_ item: LibraryItemKey) {
         guard isEnabled, let member = try? store.membership(ofAlbum: item) else { return }
-        remove(.albums, member, prefix: "l.", subject: "album", change: .removeAlbum(.init(id: member.id, catalogID: member.catalogID)), changes: [.albums, .songs])
+        remove(.albums, member, prefix: MusicID.album, subject: "album", change: .removeAlbum(.init(id: member.id, catalogID: member.catalogID)), changes: [.albums, .songs])
     }
 
     /// Quitar de la biblioteca una playlist propia es borrarla.
     func removePlaylist(_ item: LibraryItemKey) {
         guard isEnabled, let member = try? store.membership(ofPlaylist: .init(id: store.canonicalPlaylistID(item.id), catalogID: item.catalogID)) else { return }
-        remove(.playlists, member, prefix: "p.", subject: "playlist", change: .removePlaylist(.init(id: member.id, catalogID: member.catalogID)), changes: [.playlists, .playlist(id: member.id)])
+        remove(.playlists, member, prefix: MusicID.playlist, subject: "playlist", change: .removePlaylist(.init(id: member.id, catalogID: member.catalogID)), changes: [.playlists, .playlist(id: member.id)])
     }
 
     /// - Parameter prefix: por dónde empiezan los identificadores de biblioteca de este tipo.
@@ -271,7 +287,7 @@ final class LibraryEditor {
         let key = member.catalogID ?? member.id
         enqueue([change], subject: "\(subject):\(key)", changes: changes, failure: "edit.remove") { editor in
             let id = try await editor.libraryID(type, member, prefix: prefix)
-            try await editor.transport.send(.removeFromLibrary(type, id: id))
+            try await editor.write(.removeFromLibrary(type, id: id))
             editor.added["\(type.rawValue):\(key)"] = nil
             return nil
         }
@@ -279,7 +295,7 @@ final class LibraryEditor {
 
     private func addToLibrary(_ type: LibraryItemType, catalogID: String) async throws -> String? {
         let request = APIWriteRequest.addToLibrary(type, catalogIDs: [catalogID])
-        let data = try await transport.send(request)
+        let data = try await write(request)
         // Apple puede contestar sin cuerpo: entonces el identificador llega con la sincronización.
         let id = (try? request.decode(data))?.data.first { $0.type == "library-\(type.rawValue)" }?.id
         added["\(type.rawValue):\(catalogID)"] = id
@@ -310,9 +326,9 @@ final class LibraryEditor {
         let type = kind.itemType
         enqueue([.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite", favorite: Favorite(kind: kind, item: item, isFavorite: isFavorite)) { editor in
             let id = item.catalogID ?? editor.store.canonicalPlaylistID(item.id)
-            guard !id.hasPrefix(Self.localPrefix) else { throw NotYetInLibrary() }
+            guard !id.hasPrefix(MusicID.local) else { throw NotYetInLibrary() }
             let isLibraryID = item.catalogID == nil
-            try await editor.transport.send(isFavorite
+            try await editor.write(isFavorite
                 ? .addFavorite(type, id: id, isLibraryID: isLibraryID)
                 : .removeFavorite(type, id: id, isLibraryID: isLibraryID))
             return nil
@@ -332,7 +348,7 @@ final class LibraryEditor {
     func createPlaylist(name: String, tracks: [Track] = [], date: Date = Date()) -> String? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isEnabled, !name.isEmpty else { return nil }
-        let id = Self.localPrefix + UUID().uuidString
+        let id = MusicID.local + UUID().uuidString
         let record = LibraryPlaylistRecord(
             id: id, name: name, canEdit: true, dateAdded: date,
             playParameters: LibraryPlayParameters(id: id, kind: "playlist", isLibrary: true)
@@ -341,7 +357,7 @@ final class LibraryEditor {
         if !tracks.isEmpty { changes.append(.addTracks(playlist: id, Self.additions(tracks) { _ in 0 })) }
         enqueue(changes, subject: "playlist:\(id)", creates: true, changes: [.playlists, .playlist(id: id)], failure: "edit.createPlaylist") { editor in
             let request = APIWriteRequest.createPlaylist(name: name, tracks: tracks.map(\.reference))
-            let data = try await editor.transport.send(request)
+            let data = try await editor.write(request)
             guard let real = (try? request.decode(data))?.data.first?.id else {
                 // Se ha creado, pero sin decir cuál es: se quita la provisional y la traerá la
                 // sincronización.
@@ -361,7 +377,7 @@ final class LibraryEditor {
         let id = store.canonicalPlaylistID(id)
         guard isEnabled, !name.isEmpty, let playlist = try? store.playlist(id: id), playlist.canEdit, playlist.name != name else { return }
         enqueue([.renamePlaylist(id: id, name: name)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.rename") { editor in
-            try await editor.transport.send(.renamePlaylist(id: try editor.existingPlaylist(id), name: name))
+            try await editor.write(.renamePlaylist(id: try editor.existingPlaylist(id), name: name))
             return nil
         }
     }
@@ -372,7 +388,7 @@ final class LibraryEditor {
         let additions = Self.additions(tracks) { (try? store.copies(of: .init(id: $0.id, catalogID: $0.catalogID), inPlaylist: id)) ?? 0 }
         enqueue([.addTracks(playlist: id, additions)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.addTracks") { editor in
             let real = try editor.existingPlaylist(id)
-            try await editor.transport.send(.addTracks(toPlaylist: real, tracks.map(\.reference)))
+            try await editor.write(.addTracks(toPlaylist: real, tracks.map(\.reference)))
             // Trae las pistas tal como las ha guardado Apple, con sus identificadores.
             Task { [library = editor.library] in try? await library.refreshPlaylist(id: real) }
             return nil
@@ -397,14 +413,14 @@ final class LibraryEditor {
         guard let copies = try? store.copies(of: item, inPlaylist: id), copies > 0 else { return }
         guard copies == 1 else { return notify(Strings.text("edit.repeated")) }
         enqueue([.removeTrack(playlist: id, item)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.removeTrack") { editor in
-            try await editor.transport.send(.removeTrack(fromPlaylist: try editor.existingPlaylist(id), track.reference))
+            try await editor.write(.removeTrack(fromPlaylist: try editor.existingPlaylist(id), track.reference))
             return nil
         }
     }
 
     private func existingPlaylist(_ id: String) throws -> String {
         let real = store.canonicalPlaylistID(id)
-        guard !real.hasPrefix(Self.localPrefix) else { throw NotYetInLibrary() }
+        guard !real.hasPrefix(MusicID.local) else { throw NotYetInLibrary() }
         return real
     }
 
@@ -435,7 +451,8 @@ final class LibraryEditor {
                 try await send(self)
             })
         } catch {
-            try? store.revertEdits(tokens)
+            Self.logger.error("No se ha podido aplicar un cambio en la base local: \(error)")
+            if !tokens.isEmpty, (try? store.revertEdits(tokens)) == nil { answer { $0.reverted.formUnion(tokens) } }
             interval.end("error")
             return notify(Strings.text(failure))
         }
@@ -447,12 +464,48 @@ final class LibraryEditor {
         }
     }
 
+    /// Todas las escrituras salen por aquí, que es donde se decide qué quiere decir cada fallo.
+    @discardableResult
+    private func write<Response>(_ request: APIWriteRequest<Response>) async throws -> Data {
+        do {
+            return try await transport.send(request)
+        } catch MusicAPIError.http(status: 404, _) where request.method == .delete {
+            // Ya no estaba: lo han quitado en otro dispositivo, y es lo que se quería.
+            return Data()
+        } catch where Self.mayHaveArrived(error) {
+            throw Unconfirmed()
+        }
+    }
+
+    /// Si Apple puede haber hecho lo que se le pedía aunque la respuesta sea un fallo. Sin conexión, seguro
+    /// que no; si se corta a medias o contesta que no puede, no se sabe.
+    static func mayHaveArrived(_ error: any Error) -> Bool {
+        let failure: URLError
+        switch error {
+        case MusicAPIError.http(let status, _): return status >= 500
+        case MusicAPIError.transport(let error): failure = error
+        case let error as URLError: failure = error
+        default: return false
+        }
+        return switch failure.code {
+        case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff, .callIsActive,
+             .secureConnectionFailed, .appTransportSecurityRequiresSecureConnection: false
+        default: true
+        }
+    }
+
     private func drain() async {
-        var succeeded = false
+        // Lo que no se pudo guardar la última vez.
+        await deliver()
+        var succeeded = false, isInDoubt = false
         var delivered = ContinuousClock.now
         repeat {
             while !queue.isEmpty {
-                if await send(queue.removeFirst()) { succeeded = true }
+                switch await send(queue.removeFirst()) {
+                case .accepted: succeeded = true
+                case .inDoubt: isInDoubt = true
+                case .refused: break
+                }
                 guard delivered.duration(to: .now) >= window else { continue }
                 await deliver()
                 delivered = .now
@@ -461,30 +514,39 @@ final class LibraryEditor {
         } while !queue.isEmpty
         worker = nil
         forgetTold()
-        if succeeded { library.syncSoon() }
+        if succeeded || isInDoubt { library.syncSoon() }
+        // Sus listas tardan en enterarse: si ahora no está, se mira otra vez.
+        if isInDoubt { library.syncSoon(after: .seconds(20)) }
     }
 
-    /// Envía una orden. Devuelve si Apple la ha aceptado.
-    private func send(_ order: Order) async -> Bool {
+    /// Si la biblioteca sigue siendo la misma que cuando se pidió. Si no se puede leer, se da por buena.
+    private func isCurrent(_ order: Order) -> Bool {
+        guard let epoch = try? store.epoch() else { return true }
+        return epoch == order.epoch
+    }
+
+    /// Envía una orden.
+    private func send(_ order: Order) async -> Outcome {
         // La biblioteca se ha vaciado o es de otra cuenta: la orden ya no tiene sentido.
-        guard (try? store.epoch()) == order.epoch else { return false }
+        guard isCurrent(order) else { return .refused }
         do {
             // Antes de escribir se comprueba de quién es la cuenta.
-            try await library.verifyAccount()
-            guard (try? store.epoch()) == order.epoch else { return false }
+            try await library.checkAccount()
+            guard isCurrent(order) else { return .refused }
             let replacement = try await order.send()
             // Un favorito aceptado sale del diario. Si queda por deshacer uno de antes, deshacerlo después
             // se lo llevaría por delante.
             if order.favorite != nil { await deliver() }
-            guard (try? store.epoch()) == order.epoch else { return false }
+            guard isCurrent(order) else { return .refused }
+            let mustWait = order.favorite != nil && answers != nil
             for (index, token) in order.tokens.enumerated() {
                 if index == 0, let replacement {
-                    answer(order.epoch) {
+                    answer {
                         $0.replaced[token] = replacement
                         $0.changes.formUnion(order.changes)
                     }
-                } else {
-                    try? store.confirmEdit(token)
+                } else if mustWait || (try? store.confirmEdit(token)) == nil {
+                    answer { $0.confirmed.insert(token) }
                 }
             }
             if let favorite = order.favorite {
@@ -492,15 +554,24 @@ final class LibraryEditor {
                 // Hasta ahora podía deshacerse: decirlo al pulsar era mentir si Apple no lo aceptaba.
                 tell(.favoriteChanged(favorite.isFavorite), batch: order.batch)
             }
-            return true
+            return .accepted
+        } catch _ where !isCurrent(order) {
+            // Era de otra cuenta: no hay nada que deshacer ni a quién avisar.
+            return .refused
         } catch is CreatedWithoutID {
             if undo(order) { notify(Strings.text("edit.notYet"), batch: order.batch) }
-            return true
+            return .accepted
+        } catch is Unconfirmed {
+            // Se deshace, y si Apple lo hizo lo traerá la sincronización. Decir solo que ha fallado
+            // invita a repetirlo, y entonces quedan dos playlists o las canciones dos veces.
+            undo(order)
+            notify(Strings.text("edit.unconfirmed"), batch: order.batch)
+            return .inDoubt
         } catch {
             undo(order)
             let reason = error is NotYetInLibrary ? Strings.text("edit.notYet") : ErrorText.describe(error)
             notify("\(Strings.text(order.failure)) \(reason)", batch: order.batch)
-            return false
+            return .refused
         }
     }
 
@@ -513,7 +584,7 @@ final class LibraryEditor {
             fallen += queue.filter { $0.subject == order.subject }
             queue.removeAll { $0.subject == order.subject }
         }
-        answer(order.epoch) {
+        answer {
             for order in fallen {
                 $0.reverted.formUnion(order.tokens)
                 $0.changes.formUnion(order.changes)
@@ -525,9 +596,8 @@ final class LibraryEditor {
 
     // MARK: Lo que contesta Apple
 
-    private func answer(_ epoch: Int, _ add: (inout Answers) -> Void) {
-        // Lo contestado para una biblioteca que ya no está se olvida: sus cambios se fueron con ella.
-        var new = answers.flatMap { $0.epoch == epoch ? $0 : nil } ?? Answers(epoch: epoch)
+    private func answer(_ add: (inout Answers) -> Void) {
+        var new = answers ?? Answers()
         add(&new)
         answers = new
     }
@@ -538,7 +608,17 @@ final class LibraryEditor {
     private func deliver() async {
         guard let ready = answers else { return }
         answers = nil
-        try? await store.settleEdits(ifEpoch: ready.epoch, replaced: ready.replaced, reverted: ready.reverted)
+        do {
+            try await store.settleEdits(confirmed: ready.confirmed, replaced: ready.replaced, reverted: ready.reverted)
+        } catch {
+            Self.logger.error("No se ha podido guardar en la base local lo que ha contestado Apple; se repetirá: \(error)")
+            Metrics.event("library.edit", "unsaved")
+            // Lo que haya llegado entretanto va detrás.
+            var pending = ready
+            if let answers { pending.add(answers) }
+            answers = pending
+            return
+        }
         if !ready.changes.isEmpty {
             library.revision.bump()
             onAnswer?(ready.changes)

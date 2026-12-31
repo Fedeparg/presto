@@ -196,14 +196,15 @@ extension PageState {
     /// Estado que hay que pintar cuando llega `incoming` y ya se está pintando `self`.
     ///
     /// - Un estado sin contenido no borra lo que ya se ve.
-    /// - Mientras la fuente sigue cargando, una lista más corta que la visible se ignora:
-    ///   al volver a una página completa, la recarga empieza otra vez por los primeros elementos.
+    /// - Una lista a medio llegar y más corta que la visible se ignora: al volver a una página
+    ///   completa, la carga empieza otra vez por los primeros elementos. Si está entera y es más
+    ///   corta, es que se ha quitado algo, aunque se esté recargando.
     func merged(with incoming: PageState) -> PageState {
         guard let content else { return incoming }
         guard let newContent = incoming.content,
-              !(incoming.isRefreshing && newContent.elementCount < content.elementCount)
+              !(incoming.isPartial && newContent.elementCount < content.elementCount)
         else {
-            return PageState(content: content, isRefreshing: incoming.isRefreshing, errorMessage: incoming.errorMessage)
+            return PageState(content: content, isRefreshing: incoming.isRefreshing, errorMessage: incoming.errorMessage, isPartial: isPartial)
         }
         return incoming
     }

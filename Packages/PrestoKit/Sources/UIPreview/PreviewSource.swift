@@ -56,7 +56,7 @@ final class PreviewSource: PageSource {
                 if route == .librarySongs, cache[route] == nil, !isLibraryEmpty {
                     // La biblioteca llega por partes.
                     for count in [100, 1000] {
-                        continuation.yield(PageState(content: PreviewData.songs(count), isRefreshing: true))
+                        continuation.yield(PageState(content: PreviewData.songs(count), isRefreshing: true, isPartial: true))
                         try await Task.sleep(for: .milliseconds(150))
                     }
                 }

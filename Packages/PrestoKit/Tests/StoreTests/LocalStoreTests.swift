@@ -117,6 +117,41 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: StoreConnection.corruptionMark(for: folder.database).path))
     }
 
+    /// Si no se puede borrar lo de la cuenta anterior, la próxima vez se empieza de cero.
+    @Test(arguments: [true, false])
+    func whatCannotBeErasedForcesRecreation(isLibrary: Bool) async throws {
+        let folder = TestFolder()
+        do {
+            let store = LocalStore.open(at: folder.database)
+            try await store.responses.store(Data("hola".utf8), forKey: "/v1/me/x")
+            try await store.library.write { try $0.save([LibrarySongRecord(id: "i.1", title: "a", artist: "b", addedOrder: 1)]) }
+            try await store.connection.writeAsync {
+                try $0.execute(sql: "CREATE TRIGGER lleno BEFORE DELETE ON \(isLibrary ? "librarySong" : "response") BEGIN SELECT RAISE(ABORT, 'no se puede'); END")
+            }
+            await #expect(throws: DatabaseError.self) {
+                if isLibrary { try await store.library.removeAll() } else { try await store.responses.removeAll(withPrefix: "/v1/me/") }
+            }
+        }
+        let store = LocalStore.open(at: folder.database)
+        #expect(store.opening == .recreated(reason: "markedAsCorrupt"))
+        #expect(try store.library.songs().isEmpty)
+        try await checkWorks(store)
+    }
+
+    /// Cancelar el borrado no es que no se pueda.
+    @Test func cancellingAnErasureKeepsTheFile() async throws {
+        let folder = TestFolder()
+        do {
+            let store = LocalStore.open(at: folder.database)
+            let task = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                try await store.library.removeAll()
+            }
+            await #expect(throws: CancellationError.self) { try await task.value }
+        }
+        #expect(LocalStore.open(at: folder.database).opening == .existing)
+    }
+
     /// La ruta es una carpeta: el disco no se puede usar y no hay nada que borrar.
     @Test func unusablePathFallsBackToMemory() async throws {
         let folder = TestFolder()

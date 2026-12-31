@@ -235,9 +235,9 @@ final class FavoriteFeed {
     /// Si Apple lo conoce solo por su identificador de la biblioteca.
     private nonisolated static func isLibraryID(_ item: Item) -> Bool {
         switch item.kind {
-        case .song: item.id.hasPrefix("i.")
-        case .album: item.id.hasPrefix("l.")
-        case .playlist: item.id.hasPrefix("p.")
+        case .song: item.id.hasPrefix(MusicID.song)
+        case .album: item.id.hasPrefix(MusicID.album)
+        case .playlist: item.id.hasPrefix(MusicID.playlist)
         case .artist: false
         }
     }
@@ -246,19 +246,19 @@ final class FavoriteFeed {
     /// por el usuario, una playlist propia), el de la biblioteca. Un artista solo puede ser del catálogo.
     /// Lo que no sale en la respuesta no se puede preguntar.
     @concurrent private nonisolated static func resolve(_ rows: Set<Row>, in store: LibraryStore) async -> [Row: Item] {
-        let songs = Set(rows.lazy.filter { $0.kind == .song && $0.id.hasPrefix("i.") }.map(\.id))
+        let songs = Set(rows.lazy.filter { $0.kind == .song && $0.id.hasPrefix(MusicID.song) }.map(\.id))
         let saved = songs.isEmpty ? [:] : (try? store.catalogIDs(ofSongs: songs)) ?? [:]
         return rows.reduce(into: [:]) { result, row in
-            let isNumber = !row.id.isEmpty && row.id.allSatisfy { $0.isASCII && $0.isNumber }
+            let isNumber = MusicID.isCatalogNumber(row.id)
             let id: String?
             switch row.kind {
             case .song:
-                id = row.id.hasPrefix("i.") ? saved[row.id] ?? row.id : PlayableMapper.catalogID(fromPlaylistID: row.id) ?? (isNumber ? row.id : nil)
+                id = row.id.hasPrefix(MusicID.song) ? saved[row.id] ?? row.id : MusicID.catalogNumber(row.id)
             case .album:
-                id = isNumber ? row.id : (try? store.membership(ofAlbum: .init(id: row.id)))?.catalogID ?? (row.id.hasPrefix("l.") ? row.id : nil)
+                id = isNumber ? row.id : (try? store.membership(ofAlbum: .init(id: row.id)))?.catalogID ?? (row.id.hasPrefix(MusicID.album) ? row.id : nil)
             case .playlist:
                 let own = store.canonicalPlaylistID(row.id)
-                id = own.hasPrefix("pl.") ? own : (try? store.membership(ofPlaylist: .init(id: own)))?.catalogID ?? (own.hasPrefix("p.") ? own : nil)
+                id = own.hasPrefix(MusicID.catalogPlaylist) ? own : (try? store.membership(ofPlaylist: .init(id: own)))?.catalogID ?? (own.hasPrefix(MusicID.playlist) ? own : nil)
             case .artist:
                 id = isNumber ? row.id : (try? store.artist(id: row.id))?.catalogID
             }

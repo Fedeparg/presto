@@ -66,6 +66,23 @@ enum Migrations {
                 """)
         }
 
+        migrator.registerMigration("v5-library-local-rows") { db in
+            // Filas que ha escrito «Añadir a la biblioteca» y no la sincronización: solo tienen lo que se
+            // veía en pantalla, aunque su identificador ya sea el de Apple. Ver `LibraryTransaction.received`.
+            try db.execute(sql: """
+                ALTER TABLE librarySong ADD COLUMN isLocal INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE libraryAlbum ADD COLUMN isLocal INTEGER NOT NULL DEFAULT 0;
+                """)
+        }
+
+        migrator.registerMigration("v6-library-full-sync") { db in
+            // Cuándo se leyó por última vez la biblioteca entera. NULL: no consta, así que toca.
+            try db.execute(sql: "ALTER TABLE libraryInfo ADD COLUMN fullSyncAt REAL")
+        }
+
+        // Han cambiado las reglas de `TextKey.searchable`: los títulos de signos y los que no llevan espacios.
+        migrator.registerMigration("v7-library-search-words", migrate: LibrarySchema.rebuildSearch)
+
         return migrator
     }
 }

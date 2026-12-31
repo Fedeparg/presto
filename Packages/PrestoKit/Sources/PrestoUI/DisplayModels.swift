@@ -311,8 +311,8 @@ public enum PageContent: Hashable, Sendable {
     case detail(DetailHeader, tracks: [TrackRow], more: [Shelf])
     /// Artista: cabecera, grande si tiene foto, y filas.
     case artist(ArtistHeader, [Shelf])
-    /// Sección que aún no existe.
-    case placeholder(title: String, message: String)
+    /// Sin nada que enseñar, y por qué: una sección que aún no existe, algo que ya no está.
+    case placeholder(title: String, message: String, symbol: String = "hammer")
 }
 
 /// Estado de una página. `content` puede venir de la caché mientras `isRefreshing` es `true`.
@@ -320,11 +320,15 @@ public struct PageState: Sendable, Hashable {
     public var content: PageContent?
     public var isRefreshing: Bool
     public var errorMessage: String?
+    /// `content` solo trae los primeros elementos: el resto aún no ha llegado. No es lo mismo que
+    /// `isRefreshing`: al recargar con ⌘R, lo que se ve está entero.
+    public var isPartial: Bool
 
-    public init(content: PageContent? = nil, isRefreshing: Bool = false, errorMessage: String? = nil) {
+    public init(content: PageContent? = nil, isRefreshing: Bool = false, errorMessage: String? = nil, isPartial: Bool = false) {
         self.content = content
         self.isRefreshing = isRefreshing
         self.errorMessage = errorMessage
+        self.isPartial = isPartial
     }
 }
 
@@ -428,6 +432,8 @@ public protocol PageSource: AnyObject {
     /// Nada de lo que hay en pantalla vale: la cuenta es otra o se ha cerrado la sesión. La página abierta
     /// se monta de cero, en vez de conservar lo que se ve hasta que llegue lo nuevo.
     func pageResets() -> AsyncStream<Void>
+    /// Cuántas veces ha pasado eso. Quien no estaba escuchando, porque tenía la ventana cerrada, lo nota al volver.
+    var pageGeneration: Int { get }
 
     // Reproducción. Todas deben volver enseguida, con `PlayerBarModel` ya cambiado a
     // «cargando» (o la cola actualizada): lo que tarde el motor va aparte.
@@ -509,6 +515,7 @@ extension PageSource {
     public func sidebarAccount() -> AsyncStream<SidebarAccount?> { AsyncStream { $0.finish() } }
     public func motionVideo(for source: MotionSource) async -> URL? { nil }
     public func pageResets() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+    public var pageGeneration: Int { 0 }
     public func prepare(_ track: TrackRow, in route: Route) {}
     public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}

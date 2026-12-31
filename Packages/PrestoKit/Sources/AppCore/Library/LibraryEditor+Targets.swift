@@ -3,43 +3,38 @@ import MusicAPI
 import PrestoUI
 import Store
 
+extension LibraryArtwork {
+    convenience init(_ artwork: ArtworkSpec) {
+        self.init(urlTemplate: artwork.urlTemplate, width: artwork.width, height: artwork.height, backgroundHex: artwork.backgroundHex)
+    }
+}
+
 /// De una fila o una tarjeta a las órdenes de `LibraryEditor`.
 extension LibraryEditor {
     /// Lo que se sabe de la canción de una fila.
     private func song(_ row: TrackRow, content: PageContent?) -> (key: LibraryItemKey, record: LibrarySongRecord, reference: TrackReference?, isVideo: Bool) {
-        let catalogID: String? = if row.id.hasPrefix("i.") {
-            try? store.catalogID(ofSong: row.id)
-        } else {
-            Self.catalogID(inName: row.id)
-        }
+        let catalogID = row.id.hasPrefix(MusicID.song) ? try? store.catalogID(ofSong: row.id) : MusicID.catalogNumber(row.id)
         let saved = try? store.song(id: row.id)
         // De lo que no está guardado solo lo sabe la fila.
         let isVideo = row.isVideo || saved?.playParameters?.kind == "musicVideo"
         // En la página de un álbum las filas no llevan carátula ni álbum: son los de la cabecera.
         var header: DetailHeader?
         if case .detail(let detail, _, _) = content { header = detail }
-        let artwork = (row.artwork ?? header?.artwork).map {
-            LibraryArtwork(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.backgroundHex)
-        }
+        let artwork = (row.artwork ?? header?.artwork).map(LibraryArtwork.init)
         // Lo que aún no está en la biblioteca se guarda como `a.<catálogo>`, igual que hace Apple
         // con las pistas de playlist.
-        let id = row.id.hasPrefix("i.") || catalogID == nil ? row.id : "a.\(catalogID!)"
+        let id = row.id.hasPrefix(MusicID.song) || catalogID == nil ? row.id : MusicID.playlistTrack + catalogID!
         let record = LibrarySongRecord(
             id: id, title: row.title, artist: row.artist, album: row.album ?? header?.title, artwork: artwork, isExplicit: row.isExplicit,
             trackNumber: row.number, durationInMillis: row.durationMs, catalogID: catalogID,
             playParameters: row.isPlayable ? LibraryPlayParameters(id: catalogID ?? row.id, kind: isVideo ? "musicVideo" : "song", isLibrary: catalogID == nil, catalogID: catalogID) : nil
         )
-        let reference: TrackReference? = if row.id.hasPrefix("i.") {
+        let reference: TrackReference? = if row.id.hasPrefix(MusicID.song) {
             TrackReference(id: row.id, type: isVideo ? .libraryMusicVideos : .librarySongs)
         } else {
             catalogID.map { TrackReference(id: $0, type: isVideo ? .musicVideos : .songs) }
         }
         return (LibraryItemKey(id: row.id, catalogID: catalogID), record, reference, isVideo)
-    }
-
-    /// El número de catálogo de una fila que lo lleva en su identificador.
-    private static func catalogID(inName id: String) -> String? {
-        PlayableMapper.catalogID(fromPlaylistID: id) ?? (!id.isEmpty && id.allSatisfy(\.isNumber) ? id : nil)
     }
 
     /// Álbum, playlist o artista de una tarjeta, con sus dos identificadores.
@@ -85,7 +80,7 @@ extension LibraryEditor {
             switch collection(card) {
             case .album(let key):
                 let isMember = (try? store.membership(ofAlbum: key)) != nil
-                let canIdentify = key.catalogID != nil || key.id.hasPrefix("l.")
+                let canIdentify = key.catalogID != nil || key.id.hasPrefix(MusicID.album)
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
                     isFavorite: canIdentify ? (try? store.isFavorite(.album, key)) ?? false : nil,
@@ -98,7 +93,7 @@ extension LibraryEditor {
                 let isOwn = saved?.canEdit == true
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
-                    isFavorite: key.catalogID != nil || key.id.hasPrefix("p.") ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
+                    isFavorite: key.catalogID != nil || key.id.hasPrefix(MusicID.playlist) ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
                     canRename: isOwn, isOwnPlaylist: isOwn
                 )
             // Un artista no se añade a la biblioteca: está si lo está algo suyo.
@@ -134,7 +129,7 @@ extension LibraryEditor {
             selection.canFavorite = selection.removable.contains { !favorites.contains($0.id) }
             return selection
         }
-        let items = rows.map { LibraryItemKey(id: $0.id, catalogID: $0.id.hasPrefix("i.") ? nil : Self.catalogID(inName: $0.id)) }
+        let items = rows.map { LibraryItemKey(id: $0.id, catalogID: MusicID.catalogNumber($0.id)) }
         guard let songs = try? store.savedSongs(items), let favorites = try? store.favorites(.song) else { return selection }
         for (row, song) in zip(rows, songs) where !row.isVideo && !song.isVideo {
             if let member = song.memberID {
@@ -142,7 +137,7 @@ extension LibraryEditor {
             } else if song.catalogID != nil {
                 selection.canAdd = true
             }
-            if favorites.contains(song.catalogID ?? row.id) { selection.hasFavorite = true } else if song.catalogID != nil || row.id.hasPrefix("i.") { selection.canFavorite = true }
+            if favorites.contains(song.catalogID ?? row.id) { selection.hasFavorite = true } else if song.catalogID != nil || row.id.hasPrefix(MusicID.song) { selection.canFavorite = true }
         }
         return selection
     }
@@ -209,13 +204,13 @@ extension LibraryEditor {
 
     private func perform(_ command: LibraryCommand, onCard card: MediaCard, content: PageContent?) {
         guard let collection = collection(card) else { return }
-        let artwork = card.artwork.map { LibraryArtwork(urlTemplate: $0.urlTemplate, width: $0.width, height: $0.height, backgroundHex: $0.backgroundHex) }
+        let artwork = card.artwork.map(LibraryArtwork.init)
         switch (collection, command) {
         case (.album(let key), .addToLibrary):
             guard let catalogID = key.catalogID else { return }
             var rows: [TrackRow] = []
             if case .detail(_, let tracks, _) = content { rows = tracks }
-            let id = Self.localPrefix + catalogID
+            let id = MusicID.local + catalogID
             let record = LibraryAlbumRecord(
                 id: id, title: card.title, artist: card.subtitle ?? "", artwork: artwork, isExplicit: card.isExplicit, dateAdded: Date(),
                 catalogID: catalogID, playParameters: LibraryPlayParameters(id: catalogID, kind: "album", isLibrary: false, catalogID: catalogID)
@@ -227,7 +222,7 @@ extension LibraryEditor {
         case (.album(let key), .createPlaylist(let name)): createPlaylist(name: name, tracks: albumTracks(key))
         case (.playlist(let key), .addToLibrary):
             guard let catalogID = key.catalogID else { return }
-            let id = Self.localPrefix + catalogID
+            let id = MusicID.local + catalogID
             add(LibraryPlaylistRecord(
                 id: id, name: card.title, curator: card.subtitle, artwork: artwork, dateAdded: Date(), catalogID: catalogID,
                 playParameters: LibraryPlayParameters(id: catalogID, kind: "playlist", isLibrary: false, catalogID: catalogID)

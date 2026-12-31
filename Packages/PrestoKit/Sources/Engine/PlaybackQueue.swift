@@ -30,6 +30,8 @@ public struct PlaybackQueue: Sendable, Equatable {
 
     /// Orden original de la lista mientras el aleatorio está puesto, para poder volver a él.
     private var originalOrder: [QueueItem] = []
+    /// Las que entraron con la lista, y no después: sus números de orden.
+    private var loadedIDs: Range<UInt64> = 0..<0
     private var currentWasHeard = false
     private var nextID: UInt64 = 0
 
@@ -46,7 +48,9 @@ public struct PlaybackQueue: Sendable, Equatable {
         upcoming = []
         originalOrder = []
         guard !tracks.isEmpty else { return }
+        let firstID = nextID + 1
         let items = tracks.map { makeItem($0) }
+        loadedIDs = firstID..<(nextID + 1)
         let start = min(max(index, 0), items.count - 1)
         current = items[start]
         if isShuffled {
@@ -191,6 +195,22 @@ public struct PlaybackQueue: Sendable, Equatable {
         let items = tracks.map { makeItem($0) }
         upcoming.append(contentsOf: items)
         if isShuffled { originalOrder.append(contentsOf: items) }
+    }
+
+    /// Lo que faltaba de la lista que suena, que no había llegado entera. Va al final; con el aleatorio puesto,
+    /// repartido al azar entre lo pendiente, como si se hubiera barajado todo junto. Lo que el usuario haya puesto
+    /// justo a continuación sigue delante.
+    public mutating func appendRest(_ tracks: [PlayableTrack], using rng: inout some RandomNumberGenerator) {
+        guard isShuffled else { return append(tracks) }
+        var items = tracks.map { makeItem($0) }
+        originalOrder.append(contentsOf: items)
+        items.shuffle(using: &rng)
+        let first = upcoming.firstIndex { loadedIDs.contains($0.id.rawValue) } ?? upcoming.count
+        // Lo que ya estaba conserva su orden: solo se decide al azar en qué huecos entra lo nuevo.
+        var isNew = Array(repeating: false, count: upcoming.count - first) + Array(repeating: true, count: items.count)
+        isNew.shuffle(using: &rng)
+        var old = upcoming[first...].makeIterator(), new = items.makeIterator()
+        upcoming = upcoming[..<first] + isNew.compactMap { $0 ? new.next() : old.next() }
     }
 
     /// Quita una pista de lo pendiente o de lo anterior. La actual no se puede quitar.

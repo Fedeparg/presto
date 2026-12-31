@@ -9,9 +9,7 @@ struct VideoResolver {
 
     /// Lo que se sabe sin preguntar a Apple.
     static func knownCatalogID(of item: VideoItem) -> String? {
-        if let id = item.catalogID { return id }
-        if let id = PlayableMapper.catalogID(fromPlaylistID: item.id) { return id }
-        return !item.id.isEmpty && item.id.allSatisfy { $0.isASCII && $0.isNumber } ? item.id : nil
+        item.catalogID ?? MusicID.catalogNumber(item.id)
     }
 
     func catalogID(of item: VideoItem) async throws -> String {

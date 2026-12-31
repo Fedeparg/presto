@@ -150,6 +150,47 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(fixture.service.lastSync?.isInitial == true)
     }
 
+    /// Fijados y Hechos para ti los hace Apple con lo que hay en la biblioteca: se le pregunta al acabar, y no
+    /// con cada página que se guarda.
+    @Test func aFullReadAsksAppleOnceForThePagesItMakes() async throws {
+        let path = "/v1/me/library/playlists"
+        // La barra lateral usa la misma dirección para otra cosa.
+        let asked = Shared(0)
+        let api = StubServer { url, _ in
+            if url.path == path, url.query()?.contains("made-for-you") == true { asked.withLock { $0 += 1 } }
+            return url.path == path ? .json(Sample.page([Sample.playlist("p.1", name: "Corta")])) : .offline
+        }
+        let fixture = try Fixture(window: .zero, api: api)
+        // Saber de quién es la cuenta ya vuelve a pedir las páginas: se hace antes.
+        _ = try await fixture.access.ready()
+        try await fixture.service.checkAccount()
+        let page = PageModel(route: .madeForYou, source: fixture.pages)
+        page.activate(paint: nil)
+        #expect(await eventually { @MainActor in page.state.content?.cardTitles == ["Corta"] && !page.state.isRefreshing })
+
+        // Entre una página y la siguiente da tiempo a avisar y a que Apple conteste.
+        fixture.music.intercept { _, _ in
+            await turn()
+            await turn()
+            return nil
+        }
+        let deliveries = Shared(0), during = Shared(0)
+        let forward = fixture.service.onChange
+        fixture.service.onChange = { changes in
+            deliveries.withLock { $0 += 1 }
+            forward?(changes)
+            if fixture.service.lastSync == nil { let count = asked.withLock { $0 }; during.withLock { $0 = count } }
+        }
+        try await fixture.sync()
+        #expect(deliveries.withLock { $0 } > 5)
+        #expect(during.withLock { $0 } == 1, "mientras se lee no se pregunta nada")
+        #expect(await eventually { asked.withLock { $0 } == 2 }, "al acabar, sí")
+        #expect(await eventually { await !page.state.isRefreshing })
+        for _ in 0..<10 { await turn() }
+        #expect(asked.withLock { $0 } == 2)
+        page.deactivate()
+    }
+
     // MARK: Primer arranque
 
     /// API con una lista de álbumes de una página, un álbum con pistas y un artista.
@@ -399,6 +440,119 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(fixture.music.requestCount == 2)
         #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("dos")))
     }
+
+    /// La sincronización y una orden del usuario llegan a la vez con la cuenta por comprobar.
+    @Test func comprobarLaCuentaALaVezLaOlvidaUnaSolaVez() async throws {
+        let fixture = try Fixture(content(station: stationID("uno")))
+        fixture.tokens.note("primero")
+        try await fixture.service.checkAccount()
+        let forgotten = Shared(0)
+        fixture.service.willForgetAccount = { _ in forgotten.withLock { $0 += 1 } }
+        _ = fixture.music.takeRequests()
+        fixture.tokens.note("segundo")
+        fixture.music.change { $0.stationID = stationID("dos") }
+        let service = fixture.service
+        async let one: Void = service.checkAccount()
+        async let other: Void = service.checkAccount()
+        _ = try await (one, other)
+        #expect(forgotten.withLock { $0 } == 1)
+        #expect(fixture.music.takeRequests().count == 1)
+        #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("dos")))
+    }
+
+    /// El token cambia cuando la comprobación en marcha ya ha preguntado: quien se había sumado a ella
+    /// no puede darla por buena.
+    @Test func quienSeSumaAUnaComprobaciónNoHeredaUnaCuentaVieja() async throws {
+        let fixture = try Fixture(content(station: stationID("uno")))
+        fixture.tokens.note("primero")
+        try await fixture.service.checkAccount()
+        let (tokens, music) = (fixture.tokens, fixture.music)
+        let changes = Shared(0)
+        fixture.service.willForgetAccount = { _ in
+            guard changes.withLock({ $0 += 1; return $0 }) == 1 else { return }
+            music.change { $0.stationID = stationID("tres") }
+            tokens.note("tercero")
+        }
+        fixture.tokens.note("segundo")
+        fixture.music.change { $0.stationID = stationID("dos") }
+        let service = fixture.service
+        async let one: Void = service.checkAccount()
+        async let other: Void = service.checkAccount()
+        _ = try await (one, other)
+        #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("tres")))
+    }
+}
+
+/// Tras cada orden del usuario se avisa a todas las páginas montadas, que pueden ser dos docenas.
+@MainActor
+@Suite("Páginas montadas al editar la biblioteca")
+struct EditedPagesTests {
+    private let reads = Shared(0)
+
+    private func loader(_ service: LibraryService) -> LibraryRouteLoader {
+        let reads = reads
+        let page = LibraryPage(requires: [], dependsOn: [.songs]) { _, _ in
+            let count = reads.withLock { $0 += 1; return $0 }
+            return .grid(title: "Lectura \(count)", [])
+        }
+        return LibraryRouteLoader(name: "prueba", page: page, library: service) { _ in fatalError("no hay que pedir nada") }
+    }
+
+    private var count: Int { reads.withLock { $0 } }
+
+    @Test func laQueNadieMiraNoSeLeeHastaQueSePide() async throws {
+        let loader = loader(try Fixture().service)
+        #expect(loader.cachedState()?.content?.title == "Lectura 1")
+        for _ in 0..<3 { loader.libraryEdited([.songs]) }
+        loader.libraryEdited([.playlists])
+        #expect(count == 1, "nadie la mira: no cuesta nada")
+        #expect(loader.cachedState()?.content?.title == "Lectura 2", "al pedirla está al día")
+        #expect(loader.cachedState()?.content?.title == "Lectura 2")
+        loader.libraryEdited([.songs])
+        let states = loader.subscribe()
+        #expect(await collect(states) { _ in true }.first?.content?.title == "Lectura 3", "y al volver a ella también")
+    }
+
+    @Test func laQueSeEstáViendoSeLeeEnElActo() async throws {
+        let loader = loader(try Fixture().service)
+        let states = loader.subscribe()
+        loader.libraryEdited([.songs])
+        #expect(count == 2)
+        #expect(await collect(states) { _ in true }.first?.content?.title == "Lectura 2")
+    }
+}
+
+/// Lo que enseña una página se quita de la biblioteca con ella abierta, aquí en otro dispositivo.
+@MainActor
+@Suite("Páginas de lo que ya no está")
+struct RemovedElsewhereTests {
+    @Test func seDiceYNoSePideAApple() async throws {
+        let server = StubServer { _, _ in .init(status: 404) }
+        let fixture = try await Fixture(api: server).synced()
+        let route = Route.playlist(id: "p.1", library: true)
+        let page = PageModel(route: route, source: fixture.pages)
+        page.activate(paint: nil)
+        #expect(page.state.content?.title == "Corta")
+        fixture.music.change { $0.playlists.removeAll { $0.id == "p.1" } }
+        try await fixture.sync()
+        #expect(await eventually { await page.state.content == .placeholder(title: "Corta", message: Strings.text("page.removed"), symbol: "minus.circle") })
+        #expect(page.state.errorMessage == nil && !server.received.contains { $0.path.contains("/playlists/") })
+        // ⌘R no se queda esperando, y si vuelve a aparecer, se ve.
+        page.reload()
+        #expect(await eventually { await !page.isReloading })
+        page.deactivate()
+    }
+
+    /// No es lo mismo que cambiar de cuenta: entonces no se sabe si está, y lo dice Apple.
+    @Test func conLaBibliotecaVacíaNoSeDaPorQuitado() async throws {
+        let server = StubServer { _, _ in .init(status: 404) }
+        let fixture = try await Fixture(api: server).synced()
+        let states = fixture.pages.states(for: .album(id: "l.a0", library: true))
+        try await fixture.store.library.removeAll()
+        fixture.service.onChange?([.albums, .songs, .playlists, .artists])
+        #expect(await collect(states) { $0.content == nil }.last?.errorMessage != nil)
+        #expect(server.count(path: "/v1/me/library/albums/l.a0") == 1)
+    }
 }
 
 /// ⌘R en las páginas de la biblioteca.
@@ -442,6 +596,26 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(await collect(fixture.pages.states(for: route)) { _ in true }.first?.errorMessage == nil)
         fixture.music.intercept(nil)
         #expect(await reload(route, in: fixture).last?.errorMessage == nil)
+    }
+
+    /// Se quita algo mientras Apple contesta: no hay que esperar a que acabe para verlo.
+    @Test func whatIsRemovedMeanwhileDisappearsAtOnce() async throws {
+        let fixture = try await Fixture().synced(), gate = Gate()
+        let page = PageModel(route: .libraryAlbums, source: fixture.pages)
+        page.activate(paint: nil)
+        #expect(await eventually { await page.state.content?.cardTitles.count == 120 })
+        fixture.music.intercept { _, _ in
+            await gate.wait()
+            return nil
+        }
+        page.reload()
+        #expect(page.isReloading)
+        _ = try fixture.store.library.applyEdit(.removeAlbum(.init(id: "l.a7")))
+        fixture.service.onChange?([.albums, .songs])
+        #expect(await eventually { await page.state.content?.cardTitles.contains("Álbum 7") == false })
+        #expect(page.isReloading, "aún está preguntando")
+        gate.open()
+        page.deactivate()
     }
 
     @Test func reloadingTwiceInARowAsksOnce() async throws {

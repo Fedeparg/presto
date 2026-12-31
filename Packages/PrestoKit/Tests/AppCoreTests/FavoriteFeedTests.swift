@@ -392,7 +392,7 @@ struct FavoriteFeedTests {
         let app = try await App(FakeRatings())
         try await app.claim()
         app.editor.createPlaylist(name: "Nueva")
-        let id = try #require(try app.store.library.editablePlaylists().map(\.id).first { $0.hasPrefix(LibraryEditor.localPrefix) })
+        let id = try #require(try app.store.library.editablePlaylists().map(\.id).first { $0.hasPrefix(MusicID.local) })
         app.pages.loadFavorite(of: playlist(id))
         await app.feed.idle()
         #expect(app.asked.isEmpty, "Apple aún no la conoce")

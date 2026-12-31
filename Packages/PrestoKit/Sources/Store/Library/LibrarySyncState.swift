@@ -31,6 +31,9 @@ package struct LibrarySyncState: Sendable, Equatable {
     package var checkedAt: Date?
     /// Elementos guardados. Se calcula al leer; al escribir se ignora.
     package var storedCount = 0
+    /// Recuentos que se explican porque Apple aún no ha pasado a sus listas lo que el usuario acaba de
+    /// añadir o quitar: tarda unos segundos (5,4 s un álbum, medido). También se calcula al leer.
+    package var explainedCounts = 0...0
 
     package init() {}
 }
@@ -45,7 +48,7 @@ package struct LibraryPlaylistSyncState: Sendable, Equatable {
 
     /// Nunca se han pedido, o la playlist ha cambiado desde entonces.
     package var needsTracks: Bool { trackCount == nil || lastModified != tracksRevision }
-    /// Nunca se han pedido. Si se pidieron y Apple no las tiene, se siguen pidiendo, pero ya no es una
+    /// Nunca se han pedido. Si se pidieron y Apple no las sabe dar, se siguen pidiendo, pero ya no es una
     /// lectura a medias.
     package var isUnread: Bool { trackCount == nil && tracksRevision == nil }
 }
@@ -55,7 +58,12 @@ extension LibraryStore {
         var state = try connection.read { try LibraryTransaction($0).syncState(kind) }
         // Lo que el usuario ha añadido o quitado y aún no consta en Apple no cuenta: si no, parecería
         // que la lista no cuadra y se releería entera.
-        state.storedCount -= edits.journal.withLock { $0.surplus(kind) }
+        edits.journal.withLock { journal in
+            let (removed, added) = journal.differences(kind)
+            let received = state.storedCount - removed - added
+            state.explainedCounts = received + removed...received + added
+            state.storedCount -= journal.surplus(kind)
+        }
         return state
     }
 
@@ -67,9 +75,9 @@ extension LibraryStore {
         }
     }
 
-    /// Cuáles de estos identificadores están en la biblioteca.
-    package func known(_ kind: LibraryKind, among ids: [String]) throws -> Set<String> {
-        try connection.read { try LibraryTransaction($0).known(kind, among: ids) }
+    /// Cuándo acabó la última lectura de la biblioteca entera. `nil` si no consta.
+    package func fullSyncDate() throws -> Date? {
+        try connection.read { try Double.fetchOne($0, sql: "SELECT fullSyncAt FROM libraryInfo").map(Date.init(timeIntervalSince1970:)) }
     }
 
     /// Páginas ya guardadas de una lectura inicial a medias.
@@ -104,6 +112,7 @@ extension LibraryTransaction {
             state.checkedAt = (row[5] as Double?).map(Date.init(timeIntervalSince1970:))
         }
         state.storedCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(kind.table)\(kind == .songs ? " WHERE isInLibrary = 1" : "")")!
+        state.explainedCounts = state.storedCount...state.storedCount
         return state
     }
 
@@ -128,6 +137,10 @@ extension LibraryTransaction {
         var state = try syncState(kind)
         change(&state)
         try setSyncState(state, for: kind)
+    }
+
+    package func setFullSyncDate(_ date: Date) throws {
+        try db.execute(sql: "UPDATE libraryInfo SET fullSyncAt = ?", arguments: [date.timeIntervalSince1970])
     }
 
     package func markPage(_ kind: LibraryKind, offset: Int) throws {

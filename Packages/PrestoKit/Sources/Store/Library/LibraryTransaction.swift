@@ -41,9 +41,10 @@ extension LibraryStore {
     /// - Parameter id: texto opaco; solo se guarda y se compara.
     @discardableResult
     public func useAccount(_ id: String) async throws -> Bool {
-        try await connection.writeAsync { [edits] db in
+        guard try accountID() != id else { return false }
+        return try await connection.eraseAsync { [edits] db in
             guard try Self.info(db).accountID != id else { return false }
-            Self.keep(LibraryEditJournal(), in: edits, after: db)
+            Self.emptyJournal(edits, after: db)
             let hadData = try Self.clear(db)
             try db.execute(sql: "UPDATE libraryInfo SET accountID = ?", arguments: [id])
             return hadData
@@ -52,8 +53,8 @@ extension LibraryStore {
 
     /// Vacía la biblioteca y olvida la cuenta (al cerrar la sesión, por ejemplo).
     public func removeAll() async throws {
-        try await connection.writeAsync { [edits] db in
-            Self.keep(LibraryEditJournal(), in: edits, after: db)
+        try await connection.eraseAsync { [edits] db in
+            Self.emptyJournal(edits, after: db)
             try Self.clear(db)
             try db.execute(sql: "UPDATE libraryInfo SET accountID = NULL")
         }
@@ -67,16 +68,24 @@ extension LibraryStore {
         return (row[0], row[1])
     }
 
+    /// Los números siguen por donde iban: una orden de la cuenta anterior que aún esté en marcha tiene los
+    /// suyos, y no puede acertar con los de la nueva.
+    private static func emptyJournal(_ edits: LibraryEditState, after db: Database) {
+        keep(LibraryEditJournal(lastNumber: edits.journal.withLock { $0.lastNumber }), in: edits, after: db)
+    }
+
     /// Borra todo y devuelve si había algo.
     @discardableResult
     private static func clear(_ db: Database) throws -> Bool {
         var removed = 0
+        // Primero el índice de búsqueda: borrando fila a fila, las palabras se quedan en él hasta que se compacta.
+        try LibrarySchema.emptySearch(db)
         // Las pistas van antes que las canciones a las que apuntan.
         for table in ["libraryPlaylistTrack", "libraryPlaylist", "libraryPlaylistFolder", "librarySong", "libraryAlbum", "libraryAwaitedAlbum", "libraryArtist", "libraryArtwork", "librarySync", "librarySyncPage", "libraryFavorite"] {
             try db.execute(sql: "DELETE FROM \(table)")
             removed += db.changesCount
         }
-        try db.execute(sql: "UPDATE libraryInfo SET epoch = epoch + 1")
+        try db.execute(sql: "UPDATE libraryInfo SET epoch = epoch + 1, fullSyncAt = NULL")
         return removed > 0
     }
 }
@@ -116,7 +125,7 @@ public struct LibraryTransaction {
                 song.isExplicit, song.discNumber.map(Int16.init(clamping:)), song.trackNumber.map(Int16.init(clamping:)),
                 song.durationInMillis.map(Int32.init(clamping:)), song.genre, song.releaseDate, song.addedOrder, song.catalogID,
                 song.playParameters?.id == song.id ? nil : song.playParameters?.id, song.playParameters?.kind, song.playParameters?.isLibrary,
-                TextKey.sort(song.title), TextKey.sort(song.artist), TextKey.sort(song.album ?? ""),
+                TextKey.sort(song.title), TextKey.sort(song.artist), TextKey.sort(song.album ?? ""), false,
             ])
             guard let key else { continue }
             changed += 1
@@ -141,7 +150,7 @@ public struct LibraryTransaction {
                 album.id, album.title, album.artist, artworkKey, album.isExplicit, album.trackCount, album.genre, album.releaseDate,
                 Self.seconds(album.dateAdded), album.catalogID,
                 album.playParameters?.id == album.id ? nil : album.playParameters?.id, album.playParameters?.kind, album.playParameters?.isLibrary,
-                TextKey.sort(album.title), TextKey.sort(album.artist), album.notes,
+                TextKey.sort(album.title), TextKey.sort(album.artist), album.notes, false,
             ])
             guard let key else { continue }
             changed += 1
@@ -169,12 +178,14 @@ public struct LibraryTransaction {
 
     /// Guarda los datos de las playlists, no sus pistas ni su sitio en la barra lateral.
     /// Devuelve cuántas eran nuevas o han cambiado.
+    /// - Parameter isWhole: vienen con todo. Si no, la falta de carátula, descripción o firma quiere decir
+    ///   que no se han pedido, y se conservan las que hubiera; si sí, que ya no las tiene.
     @discardableResult
-    public func save(_ playlists: [LibraryPlaylistRecord]) throws -> Int {
+    public func save(_ playlists: [LibraryPlaylistRecord], isWhole: Bool = false) throws -> Int {
         let search = try db.cachedStatement(sql: "INSERT OR REPLACE INTO libraryPlaylistSearch (rowid, title) VALUES (?, ?)")
         var changed = 0
         for playlist in playlists {
-            let key = try Self.playlists.run(db, [
+            let key = try (isWhole ? Self.wholePlaylists : Self.playlists).run(db, [
                 playlist.id, playlist.name, playlist.description, playlist.canEdit, Self.seconds(playlist.dateAdded), playlist.lastModified, playlist.catalogID,
                 playlist.playParameters?.id == playlist.id ? nil : playlist.playParameters?.id, playlist.playParameters?.kind, playlist.playParameters?.isLibrary,
                 playlist.artwork?.urlTemplate, playlist.artwork?.width, playlist.artwork?.height, playlist.artwork?.backgroundHex,
@@ -245,9 +256,9 @@ public struct LibraryTransaction {
         return old != new || changedSongs > 0
     }
 
-    /// Apunta que se han pedido las pistas de una playlist y Apple dice que no existe. No cambia nada de lo
+    /// Apunta que se han pedido las pistas de una playlist y Apple no las ha sabido dar. No cambia nada de lo
     /// que se ve, y si ya había pistas guardadas no toca nada.
-    package func noteMissingTracks(ofPlaylist id: String) throws {
+    package func noteUnreadableTracks(ofPlaylist id: String) throws {
         try db.execute(sql: "UPDATE libraryPlaylist SET tracksRevision = COALESCE(lastModified, '') WHERE id = ? AND trackCount IS NULL", arguments: [id])
     }
 
@@ -294,6 +305,19 @@ public struct LibraryTransaction {
     public func known(_ kind: LibraryKind, among ids: some Sequence<String>) throws -> Set<String> {
         let statement = try db.cachedStatement(sql: "SELECT 1 FROM \(kind.table) WHERE id = ?\(kind == .songs ? " AND isInLibrary = 1" : "")")
         return try Set(ids.filter { try Bool.fetchOne(statement, arguments: [$0]) ?? false })
+    }
+
+    /// Cuáles de estos identificadores han llegado ya de Apple con todos sus datos.
+    ///
+    /// No vale con que estén: lo añadido desde Presto se guarda en el acto con lo que enseñaba la
+    /// pantalla y toma el identificador de Apple en cuanto contesta, pero sin su álbum, sus artistas ni
+    /// su ficha. Dentro de `LibraryStore.write` esas filas ni siquiera se ven mientras sigan en el
+    /// diario; fuera de él (se ha cerrado la app, ha caducado) las señala `isLocal`.
+    package func received(_ kind: LibraryKind, among ids: some Sequence<String>) throws -> Set<String> {
+        let known = try known(kind, among: ids)
+        guard kind == .songs || kind == .albums, !known.isEmpty else { return known }
+        let statement = try db.cachedStatement(sql: "SELECT 1 FROM \(kind.table) WHERE id = ? AND isLocal = 1")
+        return try known.filter { try Bool.fetchOne(statement, arguments: [$0]) != true }
     }
 
     /// Puesto por fecha de añadido de la canción más reciente.
@@ -346,22 +370,27 @@ public struct LibraryTransaction {
         .init("artistID", .keepIfNull), .init("artworkKey"), .init("isExplicit"), .init("discNumber"), .init("trackNumber"),
         .init("duration"), .init("genre"), .init("releaseDate"), .init("addedOrder", .keepIfNull), .init("catalogID"),
         .init("playID"), .init("playKind"), .init("playIsLibrary"), .init("titleSort"), .init("artistSort"), .init("albumSort"),
+        .init("isLocal"),
     ])
     private static let albums = Upsert("libraryAlbum", [
         .init("id"), .init("title"), .init("artist"), .init("artworkKey"), .init("isExplicit"), .init("trackCount"), .init("genre"),
         .init("releaseDate"), .init("dateAdded"), .init("catalogID"), .init("playID"), .init("playKind"), .init("playIsLibrary"),
-        .init("titleSort"), .init("artistSort"), .init("notes"),
+        .init("titleSort"), .init("artistSort"), .init("notes"), .init("isLocal"),
     ])
     private static let artists = Upsert("libraryArtist", [
         .init("id"), .init("name"), .init("catalogID"), .init("artworkURL"), .init("artworkWidth"), .init("artworkHeight"),
         .init("artworkBackground"), .init("nameSort"),
     ])
-    private static let playlists = Upsert("libraryPlaylist", [
-        .init("id"), .init("name"), .init("description", .keepIfNull), .init("canEdit"), .init("dateAdded"), .init("lastModified"),
-        .init("catalogID"), .init("playID"), .init("playKind"), .init("playIsLibrary"), .init("artworkURL", .keepIfNull),
-        .init("artworkWidth", .keepIfNull), .init("artworkHeight", .keepIfNull), .init("artworkBackground", .keepIfNull), .init("nameSort"),
-        .init("curator", .keepIfNull),
-    ])
+    private static let playlists = playlists(whenMissing: .keepIfNull)
+    private static let wholePlaylists = playlists(whenMissing: .replace)
+
+    private static func playlists(whenMissing merge: Upsert.Column.Merge) -> Upsert {
+        Upsert("libraryPlaylist", [
+            .init("id"), .init("name"), .init("description", merge), .init("canEdit"), .init("dateAdded"), .init("lastModified"),
+            .init("catalogID"), .init("playID"), .init("playKind"), .init("playIsLibrary"), .init("artworkURL", merge),
+            .init("artworkWidth", merge), .init("artworkHeight", merge), .init("artworkBackground", merge), .init("nameSort"), .init("curator", merge),
+        ])
+    }
 }
 
 /// Inserción que actualiza la fila si ya existe y no toca nada si todo coincide.

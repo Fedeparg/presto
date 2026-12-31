@@ -3,7 +3,7 @@ import LibrarySync
 import LibraryTestSupport
 import MusicAPI
 import Observation
-import PrestoUI
+@testable import PrestoUI
 import Store
 import Testing
 @testable import AppCore
@@ -133,7 +133,9 @@ struct LibraryEditingPageTests {
         let app = try await App { _ in failure.reply }
         let notices = app.pages.libraryNotices()
         let before = try app.snapshot()
-        for (command, target) in everyCommand {
+        // Si lo que se quita ya no está, no ha fallado nada: `quitarLoQueYaNoEstáNoEsUnFallo`.
+        let commands = everyCommand.filter { failure != .notFound || ![.removeFromLibrary, .removeFromPlaylist].contains($0.0) }
+        for (command, target) in commands {
             let sent = app.writes.count
             app.pages.editLibrary(command, on: target)
             #expect(try app.snapshot() != before, "\(command): no se ve al momento")
@@ -143,7 +145,24 @@ struct LibraryEditingPageTests {
         }
         #expect(app.store.library.pendingEditCount == 0)
         let received = await collect(notices, turns: 30) { _ in false }
-        #expect(received.count == everyCommand.count)
+        #expect(received.count == commands.count)
+        // Si la orden salió y Apple contesta que no puede, quizá la haya hecho.
+        let unconfirmed = received.count { $0.message == Strings.text("edit.unconfirmed") }
+        #expect(unconfirmed == ([.serverError, .unavailable].contains(failure) ? commands.count : 0))
+    }
+
+    /// Lo han quitado en otro dispositivo y aquí aún salía: queda quitado, sin avisar de nada.
+    @Test func quitarLoQueYaNoEstáNoEsUnFallo() async throws {
+        for (command, target) in everyCommand where [.removeFromLibrary, .removeFromPlaylist].contains(command) {
+            let app = try await App { _ in Failure.notFound.reply }
+            let notices = app.pages.libraryNotices()
+            let before = try app.snapshot()
+            app.pages.editLibrary(command, on: target)
+            await app.editor.idle()
+            #expect(try app.snapshot() != before, "\(command)")
+            #expect(app.writes == ["DELETE"] && app.store.library.pendingEditCount == 0)
+            #expect(await collect(notices, turns: 10) { _ in false }.isEmpty)
+        }
     }
 
     @Test func conTodoBienCadaOrdenSeQuedaYSeEnvíaUnaVez() async throws {
@@ -331,6 +350,129 @@ struct LibraryEditingPageTests {
         let row = try #require(app.rows(.librarySongs).first { $0.title == "Del catálogo" })
         #expect(PlayableMapper.track(row)?.id == "500")
         await app.editor.idle()
+    }
+
+    // MARK: Quitar lo que enseña la página
+
+    private func openAlbum(in app: App) async throws -> PageModel {
+        // La tienda y la cuenta se averiguan antes: saberlas por primera vez descarta todas las páginas.
+        _ = try await app.access.ready()
+        try await app.service.checkAccount()
+        let page = PageModel(route: .album(id: "l.a0", library: true), source: app.pages)
+        page.activate(paint: nil)
+        #expect(page.state.content?.title == "Álbum 0")
+        return page
+    }
+
+    @Test func alQuitarUnÁlbumSuPáginaPasaALaDelCatálogo() async throws {
+        let app = try await App { url in
+            guard url.path.hasPrefix("/v1/catalog/es/albums/") else { return .init(status: url.path.hasPrefix("/v1/me/library") ? 404 : 204, body: Data()) }
+            return .json(Sample.page([Sample.album(url.lastPathComponent, name: "El del catálogo", library: false, relationships: ["tracks": ["data": [Sample.song("1", library: false)]]])]))
+        }
+        let catalogID = try #require(try app.store.library.album(id: "l.a0")?.catalogID)
+        let page = try await openAlbum(in: app)
+        app.pages.editLibrary(.removeFromLibrary, on: libraryAlbum)
+        #expect(await eventually { await page.state.content?.title == "El del catálogo" })
+        #expect(page.state.errorMessage == nil && page.state.content?.rowList.map(\.id) == ["1"])
+        await app.editor.idle()
+        #expect(app.stub.count(path: "/v1/me/library/albums/l.a0") == 1, "solo el borrado: no se pregunta a Apple por lo que se acaba de borrar")
+        // Desde ahí se puede volver a añadir, y es el del catálogo.
+        #expect(app.pages.libraryMenu(for: libraryAlbum)?.membership == .canAdd)
+        #expect(app.pages.links(of: libraryAlbum).address?.lastPathComponent == catalogID)
+        app.pages.editLibrary(.addToLibrary, on: libraryAlbum)
+        #expect(try app.store.library.tracks(ofAlbum: MusicID.local + catalogID).count == 1)
+        await app.editor.idle()
+        page.deactivate()
+    }
+
+    /// Sin red, o si ya no está en el catálogo, no queda lo de antes con un aviso de que no se ha podido actualizar.
+    @Test func siTampocoLlegaElDelCatálogoSeDiceQueYaNoEstá() async throws {
+        let app = try await App { url in url.path.hasPrefix("/v1/catalog/") ? .init(status: 404) : .init(status: 204, body: Data()) }
+        let page = try await openAlbum(in: app)
+        app.pages.editLibrary(.removeFromLibrary, on: libraryAlbum)
+        let gone = PageContent.placeholder(title: "Álbum 0", message: Strings.text("page.removed"), symbol: "minus.circle")
+        #expect(await eventually { await page.state.content == gone })
+        #expect(page.state.errorMessage == nil)
+        #expect(app.pages.cachedState(for: page.route)?.content == gone)
+        await app.editor.idle()
+        page.deactivate()
+    }
+
+    /// Apple no lo acepta y el cambio se deshace: la página vuelve a ser la de siempre.
+    @Test func siElCambioSeDeshaceVuelveElDeLaBiblioteca() async throws {
+        let app = try await App { url in .init(status: url.path.hasPrefix("/v1/catalog/") ? 404 : 403) }
+        let page = try await openAlbum(in: app)
+        app.pages.editLibrary(.removeFromLibrary, on: libraryAlbum)
+        #expect(app.pages.libraryMenu(for: libraryAlbum)?.membership != .canRemove)
+        await app.editor.idle()
+        #expect(await eventually { @MainActor in page.state.content?.title == "Álbum 0" && page.state.content?.rowList.isEmpty == false })
+        #expect(app.pages.libraryMenu(for: libraryAlbum)?.membership == .canRemove)
+        page.deactivate()
+    }
+
+    /// Fijados y Hechos para ti los hace Apple con lo que hay en la biblioteca, y tarda en enterarse de lo que
+    /// se quita: aquí lo sigue dando siempre.
+    @Test(arguments: [Route.pins, .madeForYou])
+    func loQueSeQuitaDesapareceTambiénDeLasPáginasQueHaceApple(route: Route) async throws {
+        let refuses = Shared(false)
+        let app = try await App { url in
+            switch url.path {
+            // Lo último está fijado hace un momento desde otro sitio: aún no se ha leído de la biblioteca.
+            case "/v1/me/library/pins", "/v1/me/library/playlists":
+                .json(Sample.page([Sample.playlist("p.1", name: "Corta"), Sample.playlist("p.2", name: "Larga"), Sample.playlist("p.nueva", name: "Nueva")]))
+            default: .init(status: refuses.withLock { $0 } ? 403 : 204, body: Data())
+            }
+        }
+        _ = try await app.access.ready()
+        try await app.service.checkAccount()
+        let page = PageModel(route: route, source: app.pages)
+        page.activate(paint: nil)
+        #expect(await eventually { await page.state.content?.cardTitles == ["Corta", "Larga", "Nueva"] })
+        let path = route == .pins ? "/v1/me/library/pins" : "/v1/me/library/playlists"
+        #expect(app.stub.count(path: path) == 1)
+
+        // Apple no lo acepta: desaparece y vuelve.
+        refuses.withLock { $0 = true }
+        app.pages.editLibrary(.removeFromLibrary, on: ownPlaylist)
+        #expect(app.pages.cachedState(for: route)?.content?.cardTitles == ["Larga", "Nueva"])
+        await app.editor.idle()
+        #expect(app.pages.cachedState(for: route)?.content?.cardTitles == ["Corta", "Larga", "Nueva"])
+
+        refuses.withLock { $0 = false }
+        app.pages.editLibrary(.removeFromLibrary, on: ownPlaylist)
+        #expect(await eventually { await page.state.content?.cardTitles == ["Larga", "Nueva"] }, "sin salir de la página")
+        await app.editor.idle()
+        page.deactivate()
+        #expect(app.stub.count(path: path) == 1, "nada más borrarlo, Apple aún daría lo de antes")
+
+        // Al volver se pregunta otra vez, y lo que diga Apple de eso no cuenta.
+        let states = app.pages.states(for: route)
+        let seen = await collect(states) { !$0.isRefreshing }
+        #expect(app.stub.count(path: path) == 2)
+        #expect(!seen.isEmpty && seen.allSatisfy { $0.content?.cardTitles == ["Larga", "Nueva"] })
+    }
+
+    /// Lo guardado puede ser de antes de quitar algo: aunque sea de hace un momento, al volver a abrir la app se
+    /// enseña y se pregunta.
+    @Test(arguments: [Route.pins, .madeForYou])
+    func alReabrirLaAppSeVuelvenAPedirLasPáginasQueHaceApple(route: Route) async throws {
+        let isRemoved = Shared(false)
+        let app = try await App { url in
+            guard ["/v1/me/library/pins", "/v1/me/library/playlists"].contains(url.path) else { return .init(status: 204, body: Data()) }
+            let removed = isRemoved.withLock { $0 }
+            return .json(Sample.page((removed ? [] : [Sample.playlist("p.1", name: "Corta")]) + [Sample.playlist("p.2", name: "Larga")]))
+        }
+        _ = await collect(app.pages.states(for: route)) { !$0.isRefreshing }
+        let store = app.store
+        #expect(await eventually { (try? await store.responses.statistics().entryCount) == 1 })
+        _ = try store.library.applyEdit(.removePlaylist(.init(id: "p.1")))
+        isRemoved.withLock { $0 = true }
+
+        let reopened = LivePageSource(access: app.access, cache: store.responses, library: LibraryService(store: store.library, transport: app.fake))
+        #expect(reopened.cachedState(for: route)?.content?.cardTitles.contains("Larga") == true, "lo guardado se ve en el acto")
+        let seen = await collect(reopened.states(for: route)) { !$0.isRefreshing }
+        #expect(seen.last?.content?.cardTitles == ["Larga"])
+        #expect(app.stub.count(path: route == .pins ? "/v1/me/library/pins" : "/v1/me/library/playlists") == 2)
     }
 
     // MARK: Menús

@@ -11,6 +11,7 @@ final class SyncFixture {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LibrarySyncTests-\(UUID().uuidString)")
     private(set) var store: LocalStore
     private(set) var sync: LibrarySynchronizer
+    let clock = TestClock()
 
     var library: LibraryStore { store.library }
     var databaseURL: URL { folder.appendingPathComponent("presto.sqlite") }
@@ -18,7 +19,7 @@ final class SyncFixture {
     init(_ content: FakeAppleMusic.Content, delay: Duration? = nil) {
         server = FakeAppleMusic(content, delay: delay)
         store = LocalStore.open(at: folder.appendingPathComponent("presto.sqlite"))
-        sync = LibrarySynchronizer(library: store.library, transport: server)
+        sync = LibrarySynchronizer(library: store.library, transport: server, now: clock.now)
     }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
@@ -26,7 +27,7 @@ final class SyncFixture {
     /// Como cerrar la app y volver a abrirla.
     func relaunch() {
         store = LocalStore.open(at: databaseURL)
-        sync = LibrarySynchronizer(library: store.library, transport: server)
+        sync = LibrarySynchronizer(library: store.library, transport: server, now: clock.now)
         #expect(store.opening == .existing)
     }
 
@@ -84,4 +85,11 @@ final class SharedCounts: Sendable {
     private let storage = Mutex<[Int]>([])
     var values: [Int] { storage.withLock { $0 } }
     func add(_ value: Int) { storage.withLock { $0.append(value) } }
+}
+
+/// Un reloj que solo avanza cuando se le dice.
+final class TestClock: Sendable {
+    private let date = Mutex(Date(timeIntervalSince1970: 1_800_000_000))
+    var now: @Sendable () -> Date { { [self] in date.withLock { $0 } } }
+    func advance(by seconds: TimeInterval) { date.withLock { $0 += seconds } }
 }

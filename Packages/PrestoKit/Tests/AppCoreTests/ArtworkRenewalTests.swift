@@ -91,7 +91,7 @@ private func address(_ signature: String) -> String {
         let app = AppEnvironment(folder: directory, environment: ["PRESTO_ALLOW_LIBRARY_WRITES": "0"], configureArtwork: { configured = $0 })
         try await app.store.library.write { transaction in
             try transaction.save([
-                LibraryPlaylistRecord(id: LibraryEditor.localPrefix + "1", name: "Lista", artwork: LibraryArtwork(urlTemplate: address("nueva"))),
+                LibraryPlaylistRecord(id: MusicID.local + "1", name: "Lista", artwork: LibraryArtwork(urlTemplate: address("nueva"))),
             ])
         }
         let renew = try #require(configured?.renew)

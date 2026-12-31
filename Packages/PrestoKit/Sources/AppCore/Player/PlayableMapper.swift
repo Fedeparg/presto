@@ -13,11 +13,11 @@ enum PlayableMapper {
     static func track(_ row: TrackRow, fallbackArtwork: ArtworkSpec? = nil) -> PlayableTrack? {
         // Los vídeos van en su ventana: la cola aún no los mezcla con las canciones.
         guard row.isPlayable, !row.isVideo else { return nil }
-        let isLibrary = row.id.hasPrefix("i.")
+        let isLibrary = row.id.hasPrefix(MusicID.song)
         // Una canción de una playlist que no está en la biblioteca llega como `a.` más su número
         // de catálogo (más de la mitad de las canciones de playlists de la cuenta de prueba). Se pide
         // por ese número, que es el camino ya probado de las canciones de catálogo.
-        let id = catalogID(fromPlaylistID: row.id) ?? row.id
+        let id = MusicID.catalogNumber(row.id) ?? row.id
         return PlayableTrack(
             id: id,
             kind: isLibrary ? .librarySong : .song,
@@ -28,13 +28,6 @@ enum PlayableMapper {
             duration: row.durationMs.map { Double($0) / 1000 },
             artworkTemplate: (row.artwork ?? fallbackArtwork)?.urlTemplate
         )
-    }
-
-    /// Número de catálogo de un identificador `a.<número>`. `nil` si no tiene esa forma.
-    static func catalogID(fromPlaylistID id: String) -> String? {
-        guard id.hasPrefix("a.") else { return nil }
-        let number = id.dropFirst(2)
-        return !number.isEmpty && number.allSatisfy(\.isASCII) && number.allSatisfy(\.isNumber) ? String(number) : nil
     }
 
     /// Emisora a partir de su tarjeta. `nil` si la tarjeta no es de una emisora.
@@ -162,7 +155,7 @@ enum PlayableMapper {
     static func rowIDs(of track: PlayableTrack) -> [String] {
         var ids = [track.id]
         if let catalogID = track.playParams?.catalogID, catalogID != track.id { ids.append(catalogID) }
-        if track.kind == .song, track.id.allSatisfy(\.isNumber) { ids.append("a." + track.id) }
+        if track.kind == .song, MusicID.isCatalogNumber(track.id) { ids.append(MusicID.playlistTrack + track.id) }
         return ids
     }
 

@@ -74,6 +74,10 @@ import Testing
         let replace = ContinuousClock.now
         try await store.library.write { try $0.replaceTracks(ofPlaylist: long.record.id, with: long.tracks.reversed()) }
         report("reemplazar las pistas de una playlist de \(long.tracks.count)", String(format: "%.1f ms", replace.elapsedMilliseconds))
+        // Lo hace una vez la migración que cambia las reglas de búsqueda, al abrir la app.
+        let rebuild = ContinuousClock.now
+        try await store.connection.writeAsync { try LibrarySchema.rebuildSearch($0) }
+        report("volver a indexar toda la búsqueda", String(format: "%.1f ms", rebuild.elapsedMilliseconds))
     }
 
     /// Nombre, filas que tiene que devolver, si se saben, lo que trabaja SQLite para ello y la lectura.
@@ -86,7 +90,7 @@ import Testing
         ("canciones, las 3.050 por fecha de añadido", 3_050, (804, 82_827), { try $0.songs(by: .dateAdded).count }),
         ("álbumes, los 800 por título", 800, (804, 33_628), { try $0.albums().count }),
         ("álbumes, los 50 últimos", 50, (54, 2_125), { try $0.recentlyAddedAlbums(limit: 50).count }),
-        ("artistas, los 450", 450, (4, 5_427), { try $0.artists().count }),
+        ("artistas, los 450", 450, (4, 10_828), { try $0.artists().count }),
         ("pistas de un álbum", 4, (5, 128), { try $0.tracks(ofAlbum: "l.1000007").count }),
         ("álbumes de un artista", nil, (6, 30_692), { try $0.albums(ofArtist: "r.1000007").count }),
         ("pistas de una playlist de 500", 500, (363, 17_352), { try $0.tracks(ofPlaylist: "p.1000001").count }),

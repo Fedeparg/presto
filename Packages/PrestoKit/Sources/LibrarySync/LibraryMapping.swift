@@ -85,5 +85,5 @@ extension LibraryPlayParameters {
     }
 }
 
-/// Apple añade a casi todo el género «Música», que no dice nada.
-private func mainGenre(_ names: [String]) -> String? { names.first { $0 != "Music" && $0 != "Música" } ?? names.first }
+/// El género que se enseña. Apple añade a casi todo «Música», que no dice nada.
+package func mainGenre(_ names: [String]) -> String? { names.first { $0 != "Music" && $0 != "Música" } ?? names.first }

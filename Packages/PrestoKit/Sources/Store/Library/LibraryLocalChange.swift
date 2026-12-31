@@ -106,26 +106,8 @@ struct LocalChangeRecorder {
                     VALUES (\(values.map { _ in "?" }.joined(separator: ", ")))
                     """, arguments: StatementArguments(values.map(\.value)))
             }
-            try reindex(image.table, condition: condition, key: key, in: db)
+            try LibrarySchema.index(image.table, where: condition, key, in: db)
         }
-    }
-
-    /// Rehace la entrada del índice de búsqueda de una fila. Los borrados ya los atiende un disparador.
-    private static func reindex(_ table: String, condition: String, key: StatementArguments, in db: Database) throws {
-        let columns: [String]
-        switch table {
-        case "librarySong": columns = ["title", "artist", "album"]
-        case "libraryAlbum": columns = ["title", "artist"]
-        case "libraryArtist", "libraryPlaylist": columns = ["name"]
-        default: return
-        }
-        guard let row = try Row.fetchOne(db, sql: "SELECT key, \(columns.joined(separator: ", ")) FROM \(table) WHERE \(condition)", arguments: key) else { return }
-        let indexed = table == "libraryPlaylist" || table == "libraryArtist" ? ["title"] : columns
-        let texts = (0..<columns.count).map { TextKey.searchable((row[$0 + 1] as String?) ?? "") }
-        try db.execute(
-            sql: "INSERT OR REPLACE INTO \(table)Search (rowid, \(indexed.joined(separator: ", "))) VALUES (?\(String(repeating: ", ?", count: indexed.count)))",
-            arguments: StatementArguments([row[0] as Int64]) + StatementArguments(texts)
-        )
     }
 
     // MARK: Escrituras apuntadas
@@ -154,7 +136,7 @@ struct LocalChangeRecorder {
             sql: "UPDATE \(table) SET \(values.map { "\($0.key) = ?" }.joined(separator: ", ")) WHERE key = ?",
             arguments: StatementArguments(values.map(\.value)) + [key]
         )
-        try Self.reindex(table, condition: "key = ?", key: [key], in: db)
+        try LibrarySchema.index(table, where: "key = ?", [key], in: db)
     }
 
     /// Inserta una fila con clave propia y la devuelve.
@@ -166,7 +148,7 @@ struct LocalChangeRecorder {
             sql: "INSERT INTO \(table) (key, \(values.map(\.key).joined(separator: ", "))) VALUES (?\(String(repeating: ", ?", count: values.count)))",
             arguments: StatementArguments([key]) + StatementArguments(values.map(\.value))
         )
-        try Self.reindex(table, condition: "key = ?", key: [key], in: db)
+        try LibrarySchema.index(table, where: "key = ?", [key], in: db)
         return key
     }
 
@@ -234,7 +216,7 @@ struct LocalChangeRecorder {
         let order = try Int.fetchOne(db, sql: "SELECT IFNULL(MAX(addedOrder), -1) + 1 FROM librarySong WHERE isInLibrary = 1")!
         if let key: Int64 = rows.first?[0] {
             // Estaba solo en alguna playlist.
-            try update("librarySong", key: key, set: ["isInLibrary": true, "addedOrder": order])
+            try update("librarySong", key: key, set: ["isInLibrary": true, "addedOrder": order, "isLocal": true])
         } else {
             try insertSong(song, isInLibrary: true, addedOrder: order)
         }
@@ -249,7 +231,7 @@ struct LocalChangeRecorder {
             "releaseDate": song.releaseDate, "addedOrder": addedOrder, "catalogID": song.catalogID,
             "playID": song.playParameters?.id == song.id ? nil : song.playParameters?.id, "playKind": song.playParameters?.kind,
             "playIsLibrary": song.playParameters?.isLibrary, "titleSort": TextKey.sort(song.title), "artistSort": TextKey.sort(song.artist),
-            "albumSort": TextKey.sort(song.album ?? ""),
+            "albumSort": TextKey.sort(song.album ?? ""), "isLocal": isInLibrary,
         ])
     }
 
@@ -273,7 +255,7 @@ struct LocalChangeRecorder {
             "dateAdded": album.dateAdded.map { Int($0.timeIntervalSince1970) }, "catalogID": album.catalogID,
             "playID": album.playParameters?.id == album.id ? nil : album.playParameters?.id, "playKind": album.playParameters?.kind,
             "playIsLibrary": album.playParameters?.isLibrary, "titleSort": TextKey.sort(album.title),
-            "artistSort": TextKey.sort(album.artist), "notes": album.notes,
+            "artistSort": TextKey.sort(album.artist), "notes": album.notes, "isLocal": true,
         ])
         return album.id
     }

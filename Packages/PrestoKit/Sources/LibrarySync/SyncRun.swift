@@ -1,4 +1,5 @@
 import Foundation
+import Metrics
 import MusicAPI
 import Store
 
@@ -15,16 +16,21 @@ struct SyncRun: Sendable {
     private let transport: any LibraryTransport
     private let mode: LibrarySynchronizer.Mode
     private let send: @Sendable (LibrarySyncEvent) -> Void
-    private let refreshPlaylist: @Sendable (String) async throws -> Bool
+    private let refreshPlaylist: @Sendable (LibraryPlaylistSyncState) async throws -> Bool
+    /// Las playlists que Apple no ha sabido dar las otras veces.
+    private let failures: PlaylistFailures
+    private let now: @Sendable () -> Date
     private let epoch: Int
 
     init(
-        library: LibraryStore, transport: any LibraryTransport, mode: LibrarySynchronizer.Mode,
-        send: @escaping @Sendable (LibrarySyncEvent) -> Void, refreshPlaylist: @escaping @Sendable (String) async throws -> Bool
+        library: LibraryStore, transport: any LibraryTransport, mode: LibrarySynchronizer.Mode, failures: PlaylistFailures, now: @escaping @Sendable () -> Date,
+        send: @escaping @Sendable (LibrarySyncEvent) -> Void, refreshPlaylist: @escaping @Sendable (LibraryPlaylistSyncState) async throws -> Bool
     ) throws {
         self.library = library
         self.transport = transport
         self.mode = mode
+        self.failures = failures
+        self.now = now
         self.send = send
         self.refreshPlaylist = refreshPlaylist
         epoch = try library.epoch()
@@ -33,7 +39,9 @@ struct SyncRun: Sendable {
     @concurrent
     func callAsFunction() async throws -> LibrarySyncSummary {
         // Las pistas de las playlists son lo último que se lee: si faltan, la lectura inicial se quedó ahí.
+        // Las que Apple no sabe dar no cuentan, o no acabaría nunca.
         let isInitial = try !library.isComplete(Set(LibraryKind.allCases)) || library.playlistSyncStates().contains(where: \.isUnread)
+        let readsEverything = try mode == .full || !library.isComplete([.albums, .songs, .artists])
         send(.started(isInitial: isInitial))
         if mode == .full {
             try await library.write(ifEpoch: epoch) { transaction in
@@ -50,6 +58,7 @@ struct SyncRun: Sendable {
         // Los artistas van a remolque de los álbumes y las canciones: aquí ya se sabe si han cambiado.
         if try await synchronize(Self.artists) { changes.insert(.artists) }
         changes.formUnion(try await synchronizePlaylistTracks(isInitial: isInitial))
+        if readsEverything { try await library.write(ifEpoch: epoch) { [now] in try $0.setFullSyncDate(now()) } }
         return LibrarySyncSummary(isInitial: isInitial, changes: changes)
     }
 
@@ -183,8 +192,8 @@ struct SyncRun: Sendable {
                 try await library.write(ifEpoch: epoch) { try $0.updateSyncState(kind) { $0.checkedAt = Date() } }
                 return false
             }
-            let isNewestKnown = try newestID.map { try !library.known(kind, among: [$0]).isEmpty } ?? true
-            if total > expected || !isNewestKnown { changed = try await readAdditions(listing) }
+            let isNewestKnown = if let newestID { try await !received(kind, among: [newestID]).isEmpty } else { true }
+            if !isNewestKnown || total > max(expected, state.explainedCounts.upperBound + state.discrepancy) { changed = try await readAdditions(listing) }
             state = try library.syncState(kind)
             if !state.needsRelist, state.storedCount + state.discrepancy == total {
                 try await library.write(ifEpoch: epoch) {
@@ -196,8 +205,20 @@ struct SyncRun: Sendable {
                 }
                 return changed
             }
+            // La diferencia es la de lo que el usuario acaba de añadir o quitar, y lo más reciente ya está
+            // aquí: las listas de Apple aún no se han enterado. No se apunta nada, para volver a mirar en la
+            // próxima vuelta; releerlas serían decenas de peticiones para traer lo mismo. Si al caducar el
+            // diario sigue sin cuadrar, ya no hay nada que lo explique y se releen.
+            if !state.needsRelist, state.explainedCounts.contains(total - state.discrepancy) { return changed }
         }
         return try await relist(listing) || changed
+    }
+
+    /// Cuáles de estos identificadores ha traído ya la sincronización. Se pregunta en una escritura porque
+    /// solo ahí se ve lo que dijo Apple sin los cambios del usuario encima: lo que acaba de añadir desde
+    /// Presto pasaría por conocido y su fila de verdad no se pediría nunca.
+    private func received(_ kind: LibraryKind, among ids: [String]) async throws -> Set<String> {
+        try await library.write(ifEpoch: epoch) { try $0.received(kind, among: ids) }
     }
 
     /// Trae páginas desde la más reciente hasta dar con algo conocido, y las guarda de una vez: si se
@@ -213,7 +234,7 @@ struct SyncRun: Sendable {
             }
             let page = try await transport.fetch(listing.page(size, index * size))
             let ids = page.data.map(\.id)
-            let knownHere = try library.known(kind, among: ids)
+            let knownHere = try await received(kind, among: ids)
             // La página se aprovecha entera: el orden por fecha de los álbumes no es exacto y puede
             // haber algo nuevo por detrás de lo primero conocido.
             items += page.data
@@ -239,8 +260,11 @@ struct SyncRun: Sendable {
     /// apuntado para la próxima vez.
     private func relist<Item>(_ listing: Listing<Item>) async throws -> Bool {
         let kind = listing.kind, size = LibrarySyncLimits.pageSize
-        try await library.write(ifEpoch: epoch) { try $0.updateSyncState(kind) { $0.needsRelist = true } }
-        let storedCount = try library.syncState(kind).storedCount
+        // El recuento, sin los cambios del usuario encima, como el del final: así se comparan dos iguales.
+        let storedCount = try await library.write(ifEpoch: epoch) {
+            try $0.updateSyncState(kind) { $0.needsRelist = true }
+            return try $0.syncState(kind).storedCount
+        }
         var changed = false
         var previous: [String]?
 
@@ -311,16 +335,19 @@ struct SyncRun: Sendable {
 
         var records = pages.flatMap(\.data).map(LibraryPlaylistRecord.init)
         let folders = try await readFolders()
+        // Lo guardado, para las carpetas que no se hayan podido leer.
+        let saved = folders.values.contains(nil) ? try library.playlistTree() : []
         let listed = Set(records.map(\.id))
         // Por si alguna saliera en la barra lateral y no en la lista.
-        for case .playlist(let playlist) in folders.values.joined() where !listed.contains(playlist.id) && !playlist.isReference {
+        for case .playlist(let playlist) in folders.values.compactMap(\.self).joined() where !listed.contains(playlist.id) && !playlist.isReference {
             records.append(LibraryPlaylistRecord(playlist))
         }
 
         let changed = try await library.write(ifEpoch: epoch) { [records] transaction in
             var changed = try transaction.save(records) > 0
             if isWhole, try transaction.removeAll(.playlists, except: records.map(\.id)) > 0 { changed = true }
-            if try transaction.arrangePlaylists(Self.placement(of: Self.rootFolder, in: folders)) { changed = true }
+            // Sin saber qué hay en la barra lateral, se queda como estaba.
+            if folders[Self.rootFolder] != nil, try transaction.arrangePlaylists(Self.placement(of: Self.rootFolder, in: folders, saved: saved)) { changed = true }
             try transaction.updateSyncState(.playlists) {
                 $0.total = received
                 $0.isComplete = true
@@ -335,16 +362,29 @@ struct SyncRun: Sendable {
 
     private static let rootFolder = "p.playlistsroot"
 
-    /// Contenido de cada carpeta, empezando por la raíz. Una petición por carpeta.
-    private func readFolders() async throws -> [String: [Resource]] {
-        var contents: [String: [Resource]] = [:]
+    /// Contenido de cada carpeta, empezando por la raíz. Una petición por carpeta. `nil` si Apple no sabe
+    /// dar una; si es la raíz, no sale ninguna.
+    private func readFolders() async throws -> [String: [Resource]?] {
+        var contents: [String: [Resource]?] = [:]
         var pending = [Self.rootFolder]
         while !pending.isEmpty {
             var found: [String] = []
-            try await forEachConcurrently(pending, width: Self.concurrentRequests) { [transport] id in
-                try await transport.fetchAll(.libraryPlaylistFolderChildren(id: id, limit: LibrarySyncLimits.pageSize)).flatMap(\.data)
+            try await forEachConcurrently(pending, width: Self.concurrentRequests) { [transport] id -> [Resource]? in
+                do {
+                    return try await transport.fetchAll(.libraryPlaylistFolderChildren(id: id, limit: LibrarySyncLimits.pageSize)).flatMap(\.data)
+                } catch MusicAPIError.http(status: 404, _) where id != Self.rootFolder {
+                    // Así dice Apple que una lista de pistas está vacía; de una carpeta, además, puede ser que
+                    // se haya borrado mientras tanto.
+                    return []
+                } catch {
+                    guard await transport.isOnlyAbout(theItem: error) else { throw error }
+                    Metrics.event("library.folder", "no se puede leer: \(error)")
+                    return nil
+                }
             } deliver: { id, children in
-                contents[id] = children
+                if children == nil, id == Self.rootFolder { return }
+                contents.updateValue(children, forKey: id)
+                guard let children else { return }
                 for case .playlistFolder(let folder) in children { found.append(folder.id) }
             }
             // Una carpeta que se contuviera a sí misma no se pide dos veces.
@@ -353,10 +393,13 @@ struct SyncRun: Sendable {
         return contents
     }
 
-    private static func placement(of folder: String, in contents: [String: [Resource]]) -> [LibraryPlaylistPlacement] {
+    /// - Parameter saved: la barra lateral guardada: de ahí sale el contenido de las que no se han podido leer.
+    private static func placement(of folder: String, in contents: [String: [Resource]?], saved: [LibraryPlaylistNode]) -> [LibraryPlaylistPlacement] {
         var contents = contents
         func children(of id: String) -> [LibraryPlaylistPlacement] {
-            (contents.removeValue(forKey: id) ?? []).compactMap { resource in
+            guard let content = contents.removeValue(forKey: id) else { return [] }
+            guard let content else { return Self.placement(of: Self.children(of: id, in: saved) ?? []) }
+            return content.compactMap { resource in
                 switch resource {
                 case .playlist(let playlist): return .playlist(id: playlist.id)
                 // Cada carpeta se coloca una sola vez, la primera que sale.
@@ -369,22 +412,32 @@ struct SyncRun: Sendable {
         return children(of: folder)
     }
 
+    private static func children(of folder: String, in nodes: [LibraryPlaylistNode]) -> [LibraryPlaylistNode]? {
+        for case .folder(let id, _, let children) in nodes {
+            if id == folder { return children }
+            if let found = Self.children(of: folder, in: children) { return found }
+        }
+        return nil
+    }
+
+    private static func placement(of nodes: [LibraryPlaylistNode]) -> [LibraryPlaylistPlacement] {
+        nodes.map { node in
+            switch node {
+            case .playlist(let playlist): .playlist(id: playlist.id)
+            case .folder(let id, let name, let children): .folder(id: id, name: name, children: placement(of: children))
+            }
+        }
+    }
+
     /// Descarga las pistas de las playlists que han cambiado o que nunca se han leído.
     private func synchronizePlaylistTracks(isInitial: Bool) async throws -> Set<LibraryChange> {
         let states = try library.playlistSyncStates()
-        let pending = states.filter { mode == .full || $0.needsTracks }.map(\.id)
+        let pending = states.filter { (mode == .full || $0.needsTracks) && !failures.isWaiting($0, at: now()) }
         var changes: Set<LibraryChange> = []
         var completed = states.count - pending.count
-        try await forEachConcurrently(pending, width: Self.concurrentPlaylists) { [refreshPlaylist, library, epoch] id in
-            do { return try await refreshPlaylist(id) } catch MusicAPIError.http(status: 404, _) {
-                // Se ha borrado mientras tanto: la próxima comprobación la quitará. Si sigue en la lista, se
-                // vuelve a pedir en cada una, pero sin dar la biblioteca por no leída.
-                try await library.write(ifEpoch: epoch) { try $0.noteMissingTracks(ofPlaylist: id) }
-                return false
-            }
-        } deliver: { id, changed in
+        try await forEachConcurrently(pending, width: Self.concurrentPlaylists, load: refreshPlaylist) { playlist, changed in
             completed += 1
-            if changed { changes.insert(.playlist(id: id)) }
+            if changed { changes.insert(.playlist(id: playlist.id)) }
             if isInitial { send(.progress(.init(phase: .playlistTracks, completed: completed, total: states.count))) }
         }
         return changes

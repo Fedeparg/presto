@@ -209,7 +209,7 @@ enum EditCheck {
         let name = "Prueba Presto \(state.token)"
         guard await step("Crear una playlist vacía", act: { editor.createPlaylist(name: name) }, verify: {
             guard let local = try store.editablePlaylists().first(where: { $0.name == name }) else { return (false, "no está en la base local") }
-            guard local.id.hasPrefix("p.") else { return (false, "la base local no tiene aún el identificador de Apple") }
+            guard local.id.hasPrefix(MusicID.playlist) else { return (false, "la base local no tiene aún el identificador de Apple") }
             playlistID = local.id
             guard let remote = try await playlist(local.id) else { return (false, "Apple aún no la devuelve") }
             lastModified = remote["lastModifiedDate"] as? String
@@ -346,7 +346,7 @@ enum EditCheck {
         if await step("Crear una playlist con una canción dentro", act: {
             pages.editLibrary(.createPlaylist(name: secondName), on: .track(firstRow, route: .search))
         }, verify: {
-            guard let local = try store.editablePlaylists().first(where: { $0.name == secondName }), local.id.hasPrefix("p.") else { return (false, "la base local no tiene aún el identificador de Apple") }
+            guard let local = try store.editablePlaylists().first(where: { $0.name == secondName }), local.id.hasPrefix(MusicID.playlist) else { return (false, "la base local no tiene aún el identificador de Apple") }
             playlistID = local.id
             let remote = try await tracks(local.id)
             return (remote.map(\.catalogID) == [firstID], describe(remote))

@@ -374,6 +374,8 @@ public final class PlayerEngine {
 
     public func playNext(_ tracks: [PlayableTrack]) { edit { $0.playNext(tracks.filter(\.isPlayable)) } }
     public func append(_ tracks: [PlayableTrack]) { edit { $0.append(tracks.filter(\.isPlayable)) } }
+    /// Lo que faltaba por llegar de la lista que suena. Con el aleatorio puesto se mezcla con lo pendiente.
+    public func appendRest(_ tracks: [PlayableTrack]) { edit { $0.appendRest(tracks.filter(\.isPlayable), using: &rng) } }
     public func remove(_ id: QueueItem.ID) { edit { $0.remove(id) } }
     /// `index` es la posición final dentro de lo pendiente.
     public func moveUpcoming(_ id: QueueItem.ID, to index: Int) { edit { $0.moveUpcoming(id, to: index) } }

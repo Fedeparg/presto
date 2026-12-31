@@ -3,7 +3,7 @@ import LibrarySync
 import LibraryTestSupport
 import MusicAPI
 import PrestoUI
-import Store
+@testable import Store
 import Synchronization
 import Testing
 @testable import AppCore
@@ -74,10 +74,13 @@ private struct Fixture {
 
     var library: LibraryStore { store.library }
 
-    init(_ content: LibraryTestSupport.FakeAppleMusic.Content = .small(songs: 6, albums: 2, artists: 2), isEnabled: Bool = true, onDisk: Bool = false) async throws {
+    init(
+        _ content: LibraryTestSupport.FakeAppleMusic.Content = .small(songs: 6, albums: 2, artists: 2), isEnabled: Bool = true, onDisk: Bool = false,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) async throws {
         store = onDisk ? try LocalStore.temporary() : LocalStore.inMemory()
         server = LibraryTestSupport.FakeAppleMusic(content)
-        service = LibraryService(store: store.library, transport: server)
+        service = LibraryService(store: store.library, transport: server, sleep: sleep)
         editor = LibraryEditor(library: service, transport: writes, editing: .fixed(isEnabled))
         sync = LibrarySynchronizer(library: store.library, transport: server)
         try await sync.sync()
@@ -374,6 +377,48 @@ struct LibraryEditorTests {
         #expect(await collect(notices, turns: 10) { _ in false }.isEmpty)
     }
 
+    /// Lo mismo con órdenes detrás: no se pueden mandar, porque no se sabe a qué playlist, y se dice.
+    @Test func siAppleNoDiceQuéPlaylistHaCreadoLoQueVeníaDetrásNoSeEnvía() async throws {
+        let fixture = try await Fixture()
+        let notices = fixture.editor.notices()
+        let before = try fixture.playlistIDs()
+        fixture.writes.hold()
+        fixture.editor.createPlaylist(name: "Nueva")
+        let local = try #require(try fixture.playlistIDs().first { $0.hasPrefix("local.") })
+        fixture.editor.renamePlaylist(id: local, to: "Otra")
+        fixture.editor.addTracks([track("500")], toPlaylist: local)
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(fixture.writes.sent.count == 1 && fixture.writes.sent.first?.hasPrefix("POST /v1/me/library/playlists ") == true)
+        #expect(try fixture.playlistIDs() == before && fixture.library.pendingEditCount == 0)
+        #expect(await collect(notices, turns: 10) { _ in false }.map(\.message) == [Strings.text("edit.notYet")])
+    }
+
+    /// Una playlist recién creada no tiene aún identificador con el que marcarla: no se manda el provisional.
+    @Test(arguments: [true, false])
+    func laFavoritaDeUnaPlaylistSinConfirmarEsperaASuIdentificador(isAnswered: Bool) async throws {
+        let fixture = try await Fixture()
+        let notices = fixture.editor.notices()
+        if isAnswered { fixture.writes.reply("POST /v1/me/library/playlists", #"{"data":[{"id":"p.real","type":"library-playlists"}]}"#) }
+        fixture.writes.hold()
+        fixture.editor.createPlaylist(name: "Nueva")
+        let local = try #require(try fixture.playlistIDs().first { $0.hasPrefix("local.") })
+        fixture.editor.setFavorite(.playlist, .init(id: local), true)
+        #expect(try fixture.library.isFavorite(.playlist, .init(id: local)))
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(!fixture.writes.sent.contains { $0.contains("local.") })
+        #expect(fixture.library.pendingEditCount == 0)
+        if isAnswered {
+            #expect(fixture.writes.sent.last == "POST /v1/me/favorites?ids[library-playlists]=p.real")
+            #expect(try fixture.library.isFavorite(.playlist, .init(id: "p.real")))
+        } else {
+            #expect(fixture.writes.sent.count == 1)
+            #expect(try !fixture.library.isFavorite(.playlist, .init(id: local)))
+            #expect(await collect(notices, turns: 10) { _ in false }.count == 1)
+        }
+    }
+
     @Test func loQueQuitaElUsuarioNoProvocaReleerLaBiblioteca() async throws {
         let fixture = try await Fixture(.small(songs: 250))
         // La comprobación de cuenta que se hace antes de escribir es una petición aparte.
@@ -433,6 +478,86 @@ struct LibraryEditorTests {
         await fixture.editor.idle()
         #expect(fixture.writes.sent.count == 1)
         #expect(try fixture.library.songs().isEmpty)
+    }
+
+    /// La orden de la cuenta anterior falla cuando la nueva ya ha hecho algo.
+    @Test(arguments: [URLError.Code.timedOut, .notConnectedToInternet])
+    func elFalloDeLaCuentaAnteriorNoTocaLaNueva(code: URLError.Code) async throws {
+        let fixture = try await Fixture()
+        let notices = fixture.editor.notices()
+        fixture.writes.hold()
+        fixture.writes.fail(URLError(code))
+        fixture.editor.setFavorite(.song, .init(id: firstSong), true)
+        #expect(await eventually { fixture.writes.sent.count == 1 })
+        try await fixture.library.useAccount("otra")
+        fixture.editor.add(catalogSong("500"))
+        fixture.writes.release()
+        await fixture.editor.idle()
+        #expect(try fixture.library.songs().map(\.catalogID) == ["500"])
+        #expect(await collect(notices, turns: 10) { _ in false }.isEmpty)
+    }
+
+    // MARK: Sin saber si Apple lo ha hecho
+
+    @Test func soloEsDudosoLoQuePudoLlegar() {
+        for error in [URLError(.timedOut), URLError(.networkConnectionLost), MusicAPIError.transport(URLError(.timedOut)), MusicAPIError.http(status: 503, detail: nil)] as [any Error] {
+            #expect(LibraryEditor.mayHaveArrived(error), "\(error)")
+        }
+        for error in [
+            URLError(.notConnectedToInternet), MusicAPIError.transport(URLError(.cannotFindHost)), MusicAPIError.http(status: 400, detail: nil),
+            MusicAPIError.unauthorized(.userToken, nil), MusicAPIError.rateLimited(retryAfter: 1), CancellationError(),
+        ] as [any Error] {
+            #expect(!LibraryEditor.mayHaveArrived(error), "\(error)")
+        }
+    }
+
+    /// Apple crea la playlist, pero la respuesta no llega. Se avisa de que puede estar hecho y se vuelve a
+    /// mirar: enseguida, y otra vez al rato, porque sus listas tardan en enterarse.
+    @Test func unaPlaylistCreadaSinRespuestaApareceSola() async throws {
+        let later = Gate()
+        let waited = Mutex<[Duration]>([])
+        let fixture = try await Fixture(sleep: { duration in
+            waited.withLock { $0.append(duration) }
+            await later.wait()
+        })
+        let notices = fixture.editor.notices()
+        fixture.service.start()
+        defer { fixture.service.stop() }
+        #expect(await eventually { @MainActor in fixture.service.lastSync?.outcome == .finished })
+        _ = fixture.server.takeRequests()
+        fixture.writes.fail(MusicAPIError.transport(URLError(.timedOut)))
+        fixture.editor.createPlaylist(name: "Nueva")
+        await fixture.editor.idle()
+        #expect(await collect(notices) { _ in true }.map(\.message) == [Strings.text("edit.unconfirmed")])
+        // La primera comprobación, sin esperar a la vuelta de los cinco minutos: aún no está.
+        #expect(await eventually { fixture.server.requestCount >= 4 && waited.withLock { $0 } == [.seconds(20)] })
+        #expect(try !fixture.library.playlistTree().contains { $0.name == "Nueva" })
+        fixture.server.change { $0.playlists.append(.init(id: "p.nueva", name: "Nueva", modified: "1", tracks: [])) }
+        later.open()
+        #expect(await eventually { @MainActor in (try? fixture.library.playlist(id: "p.nueva"))??.name == "Nueva" })
+    }
+
+    // MARK: La base local no se deja escribir
+
+    /// El disco está lleno justo al deshacer: el cambio que Apple ha rechazado no se queda para siempre.
+    @Test(arguments: [true, false])
+    func loQueNoSePuedeGuardarSeRepite(isRejected: Bool) async throws {
+        let fixture = try await Fixture()
+        fixture.writes.hold()
+        if isRejected { fixture.writes.fail(MusicAPIError.http(status: 400, detail: nil)) }
+        fixture.writes.reply("POST", #"{"data":[{"id":"i.nueva","type":"library-songs"}]}"#)
+        fixture.editor.add(catalogSong("500"))
+        #expect(await eventually { fixture.writes.sent.count == 1 })
+        try fixture.store.connection.write { try $0.execute(sql: "CREATE TRIGGER lleno BEFORE DELETE ON librarySong BEGIN SELECT RAISE(ABORT, 'disco lleno'); END") }
+        fixture.writes.release()
+        await fixture.editor.idle()
+        func member() throws -> String? { try fixture.library.membership(ofSong: .init(id: "500", catalogID: "500"))?.id }
+        #expect(try member() == "a.500" && fixture.library.pendingEditCount == 1)
+        try fixture.store.connection.write { try $0.execute(sql: "DROP TRIGGER lleno") }
+        // La siguiente vuelta de la sincronización lo arregla antes de nada.
+        try await fixture.service.sync()
+        #expect(try member() == (isRejected ? nil : "i.nueva"))
+        #expect(fixture.library.pendingEditCount == 0)
     }
 
     // MARK: Desactivado

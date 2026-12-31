@@ -1,4 +1,5 @@
 import Foundation
+import LibrarySync
 import MusicAPI
 import PrestoUI
 
@@ -76,7 +77,7 @@ enum DisplayMapper {
     private static func albumRoute(of song: Song) -> Route? {
         guard !song.type.isLibrary, let url = song.url.flatMap(URL.init(string:)), url.pathComponents.contains("album") else { return nil }
         let id = url.lastPathComponent
-        return !id.isEmpty && id.allSatisfy { $0.isASCII && $0.isNumber } ? .album(id: id, library: false) : nil
+        return MusicID.isCatalogNumber(id) ? .album(id: id, library: false) : nil
     }
 
     static func links(_ artists: Page<Artist>?) -> [ArtistLink] {
@@ -129,7 +130,7 @@ enum DisplayMapper {
         let rows = tracks.compactMap { track($0, showsArtwork: false, showsNumber: true) }
         // Los álbumes de la biblioteca no traen reseña ni color de fondo: salen del catálogo.
         let catalog = album.catalog?.data.first
-        let caption = [album.genreNames.first { $0 != "Music" && $0 != "Música" } ?? album.genreNames.first, (album.releaseDate ?? catalog?.releaseDate).flatMap(APIDate.year).map(String.init)]
+        let caption = [mainGenre(album.genreNames), (album.releaseDate ?? catalog?.releaseDate).flatMap(APIDate.year).map(String.init)]
             .compactMap(\.self)
             .joined(separator: " · ")
         let header = DetailHeader(

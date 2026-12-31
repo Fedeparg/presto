@@ -90,9 +90,20 @@ public final class LibraryStore: Sendable {
 
     // MARK: - Artistas
 
+    /// Los que tienen algo suyo en la biblioteca: alguna canción o algún álbum firmado con su nombre, que
+    /// es lo que enseña su página. La lista de Apple solo se relee cuando llega algo nuevo, así que tras
+    /// quitar lo último de un artista el suyo sigue guardado. Como los álbumes, salen todos mientras no se
+    /// hayan leído todas las canciones.
+    static let hasMusic = """
+        (EXISTS (SELECT 1 FROM librarySong WHERE isInLibrary = 1 AND artistID = libraryArtist.id) \
+        OR EXISTS (SELECT 1 FROM librarySongExtraArtist AS extra JOIN librarySong ON librarySong.key = songKey WHERE extra.artistID = libraryArtist.id AND isInLibrary = 1) \
+        OR EXISTS (SELECT 1 FROM libraryAlbum WHERE artistSort = libraryArtist.nameSort AND \(hasSongs)) \
+        OR NOT EXISTS (SELECT 1 FROM librarySync WHERE kind = 'songs' AND isComplete = 1))
+        """
+
     public func artists(reversed: Bool = false, offset: Int = 0, limit: Int? = nil) throws -> [LibraryArtist] {
         try read("library.artists") {
-            try Self.artists($0, "ORDER BY nameSort \(reversed ? "DESC" : "ASC"), key LIMIT ? OFFSET ?", [limit ?? -1, max(0, offset)])
+            try Self.artists($0, "WHERE \(Self.hasMusic) ORDER BY nameSort \(reversed ? "DESC" : "ASC"), key LIMIT ? OFFSET ?", [limit ?? -1, max(0, offset)])
         }
     }
 
@@ -180,7 +191,7 @@ public final class LibraryStore: Sendable {
             let source = switch list {
             case .songs: "librarySong WHERE isInLibrary = 1"
             case .albums: "libraryAlbum WHERE \(Self.hasSongs)"
-            case .artists: "libraryArtist"
+            case .artists: "libraryArtist WHERE \(Self.hasMusic)"
             }
             return try Int.fetchOne(db.cachedStatement(sql: "SELECT COUNT(*) FROM \(source)"))!
         }
@@ -196,7 +207,7 @@ public final class LibraryStore: Sendable {
         case .songs(.album): (table, column) = ("librarySong WHERE isInLibrary = 1 AND", "albumSort")
         case .albums(.title): (table, column) = ("libraryAlbum WHERE \(Self.hasSongs) AND", "titleSort")
         case .albums(.artist): (table, column) = ("libraryAlbum WHERE \(Self.hasSongs) AND", "artistSort")
-        case .artists: (table, column) = ("libraryArtist WHERE", "nameSort")
+        case .artists: (table, column) = ("libraryArtist WHERE \(Self.hasMusic) AND", "nameSort")
         case .songs(.dateAdded), .songs(.duration), .albums(.dateAdded): return []
         }
         return try read("library.sections") { db in

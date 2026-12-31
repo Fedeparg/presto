@@ -48,8 +48,26 @@ import Testing
         #expect(TextKey.searchable("AC/DC") == "ac dc acdc")
         #expect(TextKey.searchable("L’amour") == "l amour lamour")
         #expect(TextKey.searchable("¡Ñu!") == "nu")
-        #expect(TextKey.searchable("…") == "")
         #expect(TextKey.searchTerms("  Don't \"stop\" * ") == ["don", "t", "stop"])
-        #expect(TextKey.searchTerms("\"*:()^-") == [])
+        #expect(TextKey.searchable("") == "" && TextKey.searchTerms("  ") == [])
+    }
+
+    /// Un título de signos se puede buscar, pero junto a otras palabras no estorban.
+    @Test func signs() {
+        #expect(TextKey.searchable("÷") == "\u{E001}0000f7")
+        #expect(TextKey.searchable("!!! (Deluxe)") == "\u{E001}000021000021000021 deluxe")
+        #expect(TextKey.searchTerms("!!") == ["\u{E001}000021000021"])
+        #expect(TextKey.searchTerms("Simon & Garfunkel") == ["simon", "garfunkel"])
+        // Nada de lo que se escriba llega como sintaxis: solo la marca, letras y cifras.
+        #expect(TextKey.searchTerms("\"*:()^-").allSatisfy { $0.dropFirst().allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } })
+    }
+
+    @Test func textsWithoutSpaces() {
+        #expect(TextKey.searchable("夜に駆ける") == "夜 に 駆 け る")
+        #expect(TextKey.searchTerms("駆ける YOASOBI") == ["駆 け る", "yoasobi"])
+        #expect(TextKey.searchable("宇多田ヒカルsings") == "宇 多 田 ヒ カ ル sings")
+        #expect(TextKey.searchable("君の・名は") == "君 の 名 は")
+        // El coreano y el ruso sí separan las palabras.
+        #expect(TextKey.searchable("봄날 Кино") == "봄날 кино")
     }
 }

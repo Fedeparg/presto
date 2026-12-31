@@ -34,10 +34,6 @@ struct PlayableMapperTests {
         // La fila de la playlist se sigue marcando como «sonando».
         #expect(PlayableMapper.rowIDs(of: track) == ["1440857781", "a.1440857781"])
         // Lo que no tiene exactamente esa forma no se toca.
-        #expect(PlayableMapper.catalogID(fromPlaylistID: "a.") == nil)
-        #expect(PlayableMapper.catalogID(fromPlaylistID: "a.12x") == nil)
-        #expect(PlayableMapper.catalogID(fromPlaylistID: "i.123") == nil)
-        #expect(PlayableMapper.catalogID(fromPlaylistID: "123") == nil)
         #expect(PlayableMapper.track(row("a.12x"))?.id == "a.12x")
     }
 
