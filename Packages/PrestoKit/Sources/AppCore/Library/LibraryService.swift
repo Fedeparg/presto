@@ -67,12 +67,23 @@ final class LibraryService {
     /// Antes de cada vuelta de la sincronización, con la cuenta ya comprobada: el momento de poner al
     /// día lo que es de la cuenta y no está en la biblioteca local.
     var onRound: (@MainActor () -> Void)?
+    /// Antes de cada sincronización, la pida quien la pida: el momento de guardar lo que no se pudo.
+    var beforeSync: (@MainActor () -> Void)?
+    /// La comprobación de la cuenta que está en marcha.
+    private var checking: Task<Void, any Error>?
+    private let sleep: @Sendable (Duration) async throws -> Void
 
-    /// - Parameter window: tiempo mínimo entre dos avisos a las pantallas.
-    init(store: LibraryStore, transport: some LibraryTransport, tokens: UserTokenWatch = UserTokenWatch(), window: Duration = .milliseconds(500)) {
+    /// - Parameters:
+    ///   - window: tiempo mínimo entre dos avisos a las pantallas.
+    ///   - sleep: cómo se espera para `syncSoon(after:)`; lo cambian las pruebas.
+    init(
+        store: LibraryStore, transport: some LibraryTransport, tokens: UserTokenWatch = UserTokenWatch(), window: Duration = .milliseconds(500),
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
         self.store = store
         self.tokens = tokens
         self.window = window
+        self.sleep = sleep
         self.transport = CountingTransport(base: transport)
         synchronizer = LibrarySynchronizer(library: store, transport: self.transport)
         let events = synchronizer.events()
@@ -105,10 +116,12 @@ final class LibraryService {
     func stop() {
         keepingUpdated?.cancel()
         keepingUpdated = nil
+        checking?.cancel()
     }
 
     private func prepareSync() async throws {
-        try await verifyAccount()
+        beforeSync?()
+        try await checkAccount()
         onRound?()
         // Se apunta aquí y no al recibir `.started`: el aviso puede llegar con peticiones ya hechas.
         requestsBeforeSync = transport.count
@@ -124,16 +137,19 @@ final class LibraryService {
 
     /// Comprueba los cambios porque lo ha pedido el usuario: si no se puede, lanza el error.
     func sync() async throws {
-        try await verifyAccount()
+        beforeSync?()
+        try await checkAccount()
         try await synchronizer.sync()
     }
 
     /// Comprueba los cambios sin esperar a la próxima vuelta, por ejemplo tras añadir algo, para
     /// traer sus identificadores de verdad. Sin la sincronización en marcha, no hace nada.
-    func syncSoon() {
+    /// - Parameter delay: cuánto se espera antes.
+    func syncSoon(after delay: Duration = .zero) {
         guard keepingUpdated != nil else { return }
-        Task(priority: .utility) { [weak self] in
-            guard let self else { return }
+        Task(priority: .utility) { [weak self, sleep] in
+            if delay > .zero { try? await sleep(delay) }
+            guard let self, keepingUpdated != nil else { return }
             // Sin saber de quién es la cuenta no se sincroniza.
             guard (try? await prepareSync()) != nil else { return }
             _ = try? await synchronizer.sync()
@@ -141,6 +157,20 @@ final class LibraryService {
     }
 
     // MARK: Cuenta
+
+    /// `verifyAccount`, sin repetirla si ya está en marcha: la sincronización y las órdenes del usuario
+    /// llegan a la vez, y cada una borraría la caché y volvería a montar la interfaz por su cuenta.
+    func checkAccount() async throws {
+        // Quien se suma a una puede encontrarse con que el token ha cambiado después de que preguntase.
+        repeat {
+            let current = checking ?? Task {
+                defer { checking = nil }
+                try await verifyAccount()
+            }
+            checking = current
+            try await current.value
+        } while verifiedTokens != tokens.changes
+    }
 
     /// Comprueba de quién es la cuenta: una petición por arranque, y otra si el sistema cambia de
     /// token. Si es distinta de la guardada, vacía la biblioteca. Si no se puede preguntar, lanza un

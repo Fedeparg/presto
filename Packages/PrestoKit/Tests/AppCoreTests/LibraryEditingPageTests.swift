@@ -133,7 +133,9 @@ struct LibraryEditingPageTests {
         let app = try await App { _ in failure.reply }
         let notices = app.pages.libraryNotices()
         let before = try app.snapshot()
-        for (command, target) in everyCommand {
+        // Si lo que se quita ya no está, no ha fallado nada: `quitarLoQueYaNoEstáNoEsUnFallo`.
+        let commands = everyCommand.filter { failure != .notFound || ![.removeFromLibrary, .removeFromPlaylist].contains($0.0) }
+        for (command, target) in commands {
             let sent = app.writes.count
             app.pages.editLibrary(command, on: target)
             #expect(try app.snapshot() != before, "\(command): no se ve al momento")
@@ -143,7 +145,24 @@ struct LibraryEditingPageTests {
         }
         #expect(app.store.library.pendingEditCount == 0)
         let received = await collect(notices, turns: 30) { _ in false }
-        #expect(received.count == everyCommand.count)
+        #expect(received.count == commands.count)
+        // Si la orden salió y Apple contesta que no puede, quizá la haya hecho.
+        let unconfirmed = received.count { $0.message == Strings.text("edit.unconfirmed") }
+        #expect(unconfirmed == ([.serverError, .unavailable].contains(failure) ? commands.count : 0))
+    }
+
+    /// Lo han quitado en otro dispositivo y aquí aún salía: queda quitado, sin avisar de nada.
+    @Test func quitarLoQueYaNoEstáNoEsUnFallo() async throws {
+        for (command, target) in everyCommand where [.removeFromLibrary, .removeFromPlaylist].contains(command) {
+            let app = try await App { _ in Failure.notFound.reply }
+            let notices = app.pages.libraryNotices()
+            let before = try app.snapshot()
+            app.pages.editLibrary(command, on: target)
+            await app.editor.idle()
+            #expect(try app.snapshot() != before, "\(command)")
+            #expect(app.writes == ["DELETE"] && app.store.library.pendingEditCount == 0)
+            #expect(await collect(notices, turns: 10) { _ in false }.isEmpty)
+        }
     }
 
     @Test func conTodoBienCadaOrdenSeQuedaYSeEnvíaUnaVez() async throws {

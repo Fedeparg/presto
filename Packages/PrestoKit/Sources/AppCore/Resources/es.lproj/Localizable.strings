@@ -61,3 +61,6 @@
 "edit.removeTrack" = "No se ha podido quitar la canción de la playlist.";
 "edit.repeated" = "Esta canción está repetida en la playlist y quitarla desde Presto eliminaría todas las copias. Quítala desde Música.";
 "edit.notYet" = "Apple Music aún no lo muestra en tu biblioteca. Inténtalo dentro de un momento.";
+
+/* Cambios cuyo resultado no se sabe */
+"edit.unconfirmed" = "Apple Music no ha confirmado el cambio: puede que se haya hecho. Mira tu biblioteca antes de repetirlo.";

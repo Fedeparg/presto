@@ -79,6 +79,8 @@ final class Gate: Sendable {
         }
         waiting.forEach { $0() }
     }
+
+    func wait() async { await withCheckedContinuation { waiting in whenOpen { waiting.resume() } } }
 }
 
 final class StubProtocol: URLProtocol, @unchecked Sendable {

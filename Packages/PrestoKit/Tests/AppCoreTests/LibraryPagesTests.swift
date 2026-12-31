@@ -397,6 +397,47 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(fixture.music.requestCount == 2)
         #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("dos")))
     }
+
+    /// La sincronización y una orden del usuario llegan a la vez con la cuenta por comprobar.
+    @Test func comprobarLaCuentaALaVezLaOlvidaUnaSolaVez() async throws {
+        let fixture = try Fixture(content(station: stationID("uno")))
+        fixture.tokens.note("primero")
+        try await fixture.service.checkAccount()
+        let forgotten = Shared(0)
+        fixture.service.willForgetAccount = { _ in forgotten.withLock { $0 += 1 } }
+        _ = fixture.music.takeRequests()
+        fixture.tokens.note("segundo")
+        fixture.music.change { $0.stationID = stationID("dos") }
+        let service = fixture.service
+        async let one: Void = service.checkAccount()
+        async let other: Void = service.checkAccount()
+        _ = try await (one, other)
+        #expect(forgotten.withLock { $0 } == 1)
+        #expect(fixture.music.takeRequests().count == 1)
+        #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("dos")))
+    }
+
+    /// El token cambia cuando la comprobación en marcha ya ha preguntado: quien se había sumado a ella
+    /// no puede darla por buena.
+    @Test func quienSeSumaAUnaComprobaciónNoHeredaUnaCuentaVieja() async throws {
+        let fixture = try Fixture(content(station: stationID("uno")))
+        fixture.tokens.note("primero")
+        try await fixture.service.checkAccount()
+        let (tokens, music) = (fixture.tokens, fixture.music)
+        let changes = Shared(0)
+        fixture.service.willForgetAccount = { _ in
+            guard changes.withLock({ $0 += 1; return $0 }) == 1 else { return }
+            music.change { $0.stationID = stationID("tres") }
+            tokens.note("tercero")
+        }
+        fixture.tokens.note("segundo")
+        fixture.music.change { $0.stationID = stationID("dos") }
+        let service = fixture.service
+        async let one: Void = service.checkAccount()
+        async let other: Void = service.checkAccount()
+        _ = try await (one, other)
+        #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("tres")))
+    }
 }
 
 /// ⌘R en las páginas de la biblioteca.
