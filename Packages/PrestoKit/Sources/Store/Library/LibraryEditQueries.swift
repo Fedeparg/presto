@@ -90,6 +90,11 @@ extension LibraryStore {
         }
     }
 
+    /// Los identificadores de todas las canciones de la biblioteca, sin las que solo están en playlists.
+    public func librarySongIDs() throws -> Set<String> {
+        try connection.read { try String.fetchSet($0, sql: "SELECT id FROM librarySong WHERE isInLibrary = 1") }
+    }
+
     /// El número de catálogo de una canción, esté en la biblioteca o solo en playlists.
     public func catalogID(ofSong id: String) throws -> String? {
         try connection.read { try String.fetchOne($0, sql: "SELECT catalogID FROM librarySong WHERE id = ?", arguments: [id]) }

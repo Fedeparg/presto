@@ -56,23 +56,13 @@ struct SelectionMenuState: Equatable {
                 if canFavorite, canUnfavorite { break }
             }
         }
-        if route.listsLibrarySongs { canRemove = true }
         let known = source.librarySelection(of: tracks, in: route)
         (canSuggestLess, canUndoSuggestLess) = (known.canSuggestLess, known.hasSuggestedLess)
-        if !route.listsLibrarySongs { (canAdd, canRemove) = (known.canAdd, !known.removable.isEmpty) }
+        // Lo dice cada canción y no la página: la de un álbum que se acaba de quitar sigue ahí, con las del catálogo.
+        (canAdd, canRemove) = (known.canAdd, !known.removable.isEmpty)
         if canFavorite {
             canUnfavorite = canUnfavorite || known.hasFavorite
             canFavorite = known.canFavorite
-        }
-    }
-}
-
-extension Route {
-    /// Todas las canciones de su lista están en la biblioteca: no hay ninguna que añadir.
-    public var listsLibrarySongs: Bool {
-        switch self {
-        case .librarySongs, .album(_, library: true): true
-        default: false
         }
     }
 }

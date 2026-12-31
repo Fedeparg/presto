@@ -381,6 +381,14 @@ struct LibraryEditingPageTests {
         // Desde ahí se puede volver a añadir, y es el del catálogo.
         #expect(app.pages.libraryMenu(for: libraryAlbum)?.membership == .canAdd)
         #expect(app.pages.links(of: libraryAlbum).address?.lastPathComponent == catalogID)
+        // Eligiendo varias de sus canciones, lo mismo: ya no hay nada que quitar.
+        let rows = page.state.content?.rowList ?? [], album = page.route
+        func offered() -> [MenuCommand] { MenuCommand.groups(forSeveral: SelectionMenuState(tracks: rows, route: album, source: app.pages)).flatMap(\.self) }
+        #expect(app.pages.librarySelection(of: rows, in: album).removable.isEmpty && app.pages.librarySelection(of: rows, in: album).canAdd)
+        #expect(offered().contains(.addToLibrary) && !offered().contains(.removeFromLibrary(isOwnPlaylist: false)))
+        app.pages.editLibrary(.addToLibrary, on: rows, in: album)
+        #expect(!offered().contains(.addToLibrary) && offered().contains(.removeFromLibrary(isOwnPlaylist: false)))
+        app.pages.editLibrary(.removeFromLibrary, on: rows, in: album)
         app.pages.editLibrary(.addToLibrary, on: libraryAlbum)
         #expect(try app.store.library.tracks(ofAlbum: MusicID.local + catalogID).count == 1)
         await app.editor.idle()
@@ -754,6 +762,12 @@ struct SeveralSongsEditingTests {
         }
         // En una lista que ya es de la biblioteca se lee por otro camino.
         for row in inLibrary { #expect(pages.librarySelection(of: [row], in: .librarySongs) == pages.librarySelection(of: [row], in: own), "\(row.id)") }
+        // Y en la página de un álbum, y con alguna que ya no está, también lo dice cada canción.
+        for route in [Route.librarySongs, .album(id: "l.a0", library: true)] {
+            let some = pages.librarySelection(of: [inLibrary[0], new[0]], in: route)
+            #expect(some.removable == [inLibrary[0]] && some.canAdd, "\(route)")
+            #expect(pages.librarySelection(of: inLibrary, in: route).removable == inLibrary && !pages.librarySelection(of: inLibrary, in: route).canAdd, "\(route)")
+        }
         // Una repetida en la lista se quita una vez.
         #expect(pages.librarySelection(of: [inLibrary[0], new[0], inLibrary[1], inLibrary[0]], in: own).removable == [inLibrary[0], inLibrary[1]])
         #expect(app.pages.librarySelection(of: [], in: own) == LibrarySelection())
