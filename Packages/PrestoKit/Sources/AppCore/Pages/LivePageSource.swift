@@ -412,6 +412,10 @@ public final class LivePageSource: PageSource {
         editor?.menu(for: target)
     }
 
+    public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
+        editor?.selection(of: tracks, in: route) ?? LibrarySelection()
+    }
+
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {
         // La página de la que sale, o la de la tarjeta, si está montada: de ella salen la carátula
         // del álbum y sus canciones.

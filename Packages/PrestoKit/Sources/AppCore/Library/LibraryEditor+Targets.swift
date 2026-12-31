@@ -10,7 +10,7 @@ extension LibraryEditor {
         let catalogID: String? = if row.id.hasPrefix("i.") {
             try? store.catalogID(ofSong: row.id)
         } else {
-            PlayableMapper.catalogID(fromPlaylistID: row.id) ?? (!row.id.isEmpty && row.id.allSatisfy(\.isNumber) ? row.id : nil)
+            Self.catalogID(inName: row.id)
         }
         let saved = try? store.song(id: row.id)
         // De lo que no está guardado solo lo sabe la fila.
@@ -35,6 +35,11 @@ extension LibraryEditor {
             catalogID.map { TrackReference(id: $0, type: isVideo ? .musicVideos : .songs) }
         }
         return (LibraryItemKey(id: row.id, catalogID: catalogID), record, reference, isVideo)
+    }
+
+    /// El número de catálogo de una fila que lo lleva en su identificador.
+    private static func catalogID(inName id: String) -> String? {
+        PlayableMapper.catalogID(fromPlaylistID: id) ?? (!id.isEmpty && id.allSatisfy(\.isNumber) ? id : nil)
     }
 
     /// Álbum, playlist o artista de una tarjeta, con sus dos identificadores.
@@ -113,6 +118,33 @@ extension LibraryEditor {
             isFavorite: song.reference != nil ? (try? store.isFavorite(.song, song.key)) ?? false : nil,
             playlists: song.reference != nil ? choices : nil
         )
+    }
+
+    /// Lo mismo que `trackMenu` de varias, con una lectura para todas y no varias por canción.
+    ///
+    /// La barra de menús lo pide con cada cambio de lo elegido. Con 3.000 canciones son 9 ms, y en una lista que
+    /// ya es de la biblioteca, donde solo falta saber cuáles son favoritas, menos de uno.
+    func selection(of rows: [TrackRow], in route: Route) -> LibrarySelection {
+        var selection = LibrarySelection(), seen: Set<String> = []
+        guard isEnabled else { return selection }
+        if route.listsLibrarySongs {
+            guard let favorites = try? store.favoriteSongIDs() else { return selection }
+            selection.removable = rows.filter { !$0.isVideo }
+            selection.hasFavorite = selection.removable.contains { favorites.contains($0.id) }
+            selection.canFavorite = selection.removable.contains { !favorites.contains($0.id) }
+            return selection
+        }
+        let items = rows.map { LibraryItemKey(id: $0.id, catalogID: $0.id.hasPrefix("i.") ? nil : Self.catalogID(inName: $0.id)) }
+        guard let songs = try? store.savedSongs(items), let favorites = try? store.favorites(.song) else { return selection }
+        for (row, song) in zip(rows, songs) where !row.isVideo && !song.isVideo {
+            if let member = song.memberID {
+                if seen.insert(member).inserted { selection.removable.append(row) }
+            } else if song.catalogID != nil {
+                selection.canAdd = true
+            }
+            if favorites.contains(song.catalogID ?? row.id) { selection.hasFavorite = true } else if song.catalogID != nil || row.id.hasPrefix("i.") { selection.canFavorite = true }
+        }
+        return selection
     }
 
     // MARK: Órdenes

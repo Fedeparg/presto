@@ -452,6 +452,8 @@ public protocol PageSource: AnyObject {
     var canEditLibrary: Bool { get }
     /// Qué se puede hacer con esto ahora. Se pregunta al abrir el menú: no puede tocar la red.
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState?
+    /// Lo mismo de varias canciones de una página, por muchas que sean: tiene que volver en milisegundos.
+    func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection
     /// Pide una orden. El cambio tiene que verse al volver; lo que tarde Apple va aparte.
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget)
     /// La misma orden para varias canciones elegidas en una página, en este orden. Tiene que volver
@@ -500,6 +502,22 @@ extension PageSource {
     public func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
     public var canEditLibrary: Bool { false }
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
+    /// Preguntando por cada una: vale para una fuente que lo tenga todo en memoria.
+    public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
+        tracks.reduce(into: LibrarySelection()) { selection, track in
+            guard !track.isVideo, let state = libraryMenu(for: .track(track, route: route)) else { return }
+            switch state.membership {
+            case .canRemove: if !selection.removable.contains(where: { $0.id == track.id }) { selection.removable.append(track) }
+            case .canAdd: selection.canAdd = true
+            case nil: break
+            }
+            switch state.isFavorite {
+            case true?: selection.hasFavorite = true
+            case false?: selection.canFavorite = true
+            case nil: break
+            }
+        }
+    }
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}
     public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {}
     public var libraryRevision: LibraryRevision? { nil }

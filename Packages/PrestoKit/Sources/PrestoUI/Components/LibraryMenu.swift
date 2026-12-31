@@ -196,7 +196,7 @@ struct LibraryDialogs: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var editing = root.editing
         content
-            .alert(title(editing.prompt), isPresented: Binding { editing.prompt != nil } set: { if !$0 { editing.prompt = nil } }, presenting: editing.prompt) { prompt in
+            .alert(Self.title(editing.prompt), isPresented: Binding { editing.prompt != nil } set: { if !$0 { editing.prompt = nil } }, presenting: editing.prompt) { prompt in
                 switch prompt {
                 case .newPlaylist, .rename, .newPlaylistWith:
                     TextField(L10n.playlistName.text, text: $editing.draft)
@@ -233,12 +233,13 @@ struct LibraryDialogs: ViewModifier {
         if case .rename = prompt { true } else { false }
     }
 
-    private func title(_ prompt: LibraryPrompt?) -> String {
+    static func title(_ prompt: LibraryPrompt?) -> String {
         switch prompt {
         case .newPlaylist: L10n.newPlaylistTitle.text
         case .rename: L10n.renameTitle.text
         case .remove(_, let name, let isOwnPlaylist): (isOwnPlaylist ? L10n.confirmDeletePlaylist : .confirmRemove).text(name)
         case .newPlaylistWith: L10n.newPlaylistTitle.text
+        case .removeTracks(let tracks, _) where tracks.count == 1: L10n.confirmRemove.text(tracks[0].title)
         case .removeTracks(let tracks, _): L10n.confirmRemoveSeveral.text(tracks.count.formatted(.number.locale(L10n.locale)))
         case nil: ""
         }

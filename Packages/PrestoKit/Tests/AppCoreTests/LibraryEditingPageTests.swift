@@ -582,6 +582,28 @@ struct SeveralSongsEditingTests {
         #expect(await collect(notices) { $0.message == "fin" }.count == 2, "se dice una vez, no una por copia")
     }
 
+    // MARK: Lo que se sabe de varias
+
+    /// De una lectura tiene que salir lo mismo que del menú de cada una.
+    @Test func loQueSeSabeDeVariasEsLoDeCadaUna() async throws {
+        let app = try await App(), pages = app.pages, inLibrary = app.rows(.librarySongs), new = catalogRows(3)
+        app.pages.editLibrary(.addToLibrary, on: [new[1]], in: .librarySongs)
+        app.pages.editLibrary(.setFavorite(true), on: [inLibrary[4], new[2]], in: .librarySongs)
+        await app.editor.idle()
+        let video = TrackRow(id: "900", title: "Vídeo", artist: "Ana", isVideo: true), unknown = TrackRow(id: "x", title: "?", artist: "?")
+        let onlyInPlaylist = app.rows(own).filter { row in !inLibrary.contains { $0.id == row.id } }
+        for row in inLibrary + new + onlyInPlaylist + [video, unknown] {
+            let one = pages.libraryMenu(for: .track(row, route: own)), many = pages.librarySelection(of: [row], in: own)
+            #expect(many.removable == (one?.membership == .canRemove ? [row] : []), "\(row.id)")
+            #expect(many.canAdd == (one?.membership == .canAdd) && many.hasFavorite == (one?.isFavorite == true) && many.canFavorite == (one?.isFavorite == false), "\(row.id)")
+        }
+        // En una lista que ya es de la biblioteca se lee por otro camino.
+        for row in inLibrary { #expect(pages.librarySelection(of: [row], in: .librarySongs) == pages.librarySelection(of: [row], in: own), "\(row.id)") }
+        // Una repetida en la lista se quita una vez.
+        #expect(pages.librarySelection(of: [inLibrary[0], new[0], inLibrary[1], inLibrary[0]], in: own).removable == [inLibrary[0], inLibrary[1]])
+        #expect(app.pages.librarySelection(of: [], in: own) == LibrarySelection())
+    }
+
     // MARK: La puerta de la edición
 
     @Test func apagadaNoSeEnvíaNiCambiaNada() async throws {

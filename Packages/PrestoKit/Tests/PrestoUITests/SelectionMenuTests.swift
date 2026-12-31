@@ -12,6 +12,8 @@ private final class Source: PageSource, SearchSource {
     /// Lo que admite cada canción. Por defecto, está en la biblioteca.
     var state: (TrackRow) -> LibraryMenuState? = { _ in LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p.1", name: "Una")]) }
     private(set) var asked: [String] = []
+    /// Lo que sabe de varias a la vez. `nil`: lo que admita cada una.
+    var known: LibrarySelection?
     /// Canciones por cuyos enlaces se ha preguntado: solo lo hace la fila que los lleva.
     var linked: [String] = []
     private(set) var log: [String] = []
@@ -39,6 +41,15 @@ private final class Source: PageSource, SearchSource {
         guard let track = target.track else { return MusicLinks() }
         linked.append(track.id)
         return MusicLinks(album: track.albumRoute, artists: track.artists)
+    }
+
+    func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
+        if let known { return known }
+        let states = tracks.filter { !$0.isVideo }.map { ($0, state($0)) }
+        return LibrarySelection(
+            removable: states.filter { $0.1?.membership == .canRemove }.map(\.0), canAdd: states.contains { $0.1?.membership == .canAdd },
+            hasFavorite: states.contains { $0.1?.isFavorite == true }, canFavorite: states.contains { $0.1?.isFavorite == false }
+        )
     }
 
     func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent {
@@ -157,8 +168,24 @@ struct SelectionMenuTests {
         _ = groups(many)
         #expect(source.asked == ["1"], "todas están en la biblioteca: basta una para saber las playlists")
         _ = groups(many, in: catalogAlbum)
-        #expect(source.asked.count == 1 + SelectionMenuState.inspected)
-        #expect(groups(many, in: catalogAlbum)[1].contains(.addToLibrary), "de las que no se miran se ofrece todo")
+        #expect(source.asked.count == 2, "lo demás se pregunta de una vez")
+    }
+
+    /// Antes, con más de diez de fuera de la biblioteca se ofrecía quitarlas aunque no hubiera ninguna.
+    @Test func quitarSoloSeOfreceSiHayAlgunaQueQuitar() {
+        let many = (1...12).map { song($0) }
+        source.state = { _ in LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: []) }
+        #expect(groups(many, in: catalogAlbum) == [[.play, .playNext, .addToQueue], [.addToLibrary, .addToPlaylist([]), .favorite(true)]])
+        source.state = { LibraryMenuState(membership: $0.id == "12" ? .canRemove : .canAdd, isFavorite: false, playlists: []) }
+        #expect(groups(many, in: catalogAlbum).last == [.removeFromLibrary(isOwnPlaylist: false)])
+    }
+
+    /// Solo tienen marca las que se han visto: de las de más abajo lo sabe la biblioteca.
+    @Test func seSabeQueHayFavoritasAunqueNoSeHayanVisto() {
+        source.known = LibrarySelection(hasFavorite: true, canFavorite: true)
+        #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(true), .favorite(false)])
+        source.known = LibrarySelection(hasFavorite: true, canFavorite: false)
+        #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(false)], "todas lo son ya")
     }
 
     // MARK: Qué hace cada una
@@ -189,6 +216,20 @@ struct SelectionMenuTests {
         #expect(source.log == ["removeFromLibrary 1,2"])
         root.editing.confirm(prompt, in: root)
         #expect(source.log.count == 1, "el botón de un diálogo que se está yendo ya no hace nada")
+    }
+
+    /// La pregunta dice cuántas se van a quitar, que no son siempre las elegidas.
+    @Test func laPreguntaCuentaSoloLasQueEstánEnLaBiblioteca() {
+        let (root, _) = root(catalogAlbum), chosen = (1...12).map { song($0) } + [song(13, isVideo: true)]
+        source.state = { LibraryMenuState(membership: $0.id == "5" ? .canRemove : .canAdd) }
+        root.perform(.removeFromLibrary(isOwnPlaylist: false), on: chosen, in: catalogAlbum)
+        #expect(root.editing.prompt == .removeTracks([song(5)], route: catalogAlbum))
+        #expect(LibraryDialogs.title(root.editing.prompt) == L10n.confirmRemove.text("Canción 5"), "de una sola, su nombre")
+        #expect(LibraryDialogs.title(.removeTracks([song(5), song(6)], route: catalogAlbum)) == L10n.confirmRemoveSeveral.text("2"))
+        root.editing.reset()
+        source.state = { _ in LibraryMenuState(membership: .canAdd) }
+        root.perform(.removeFromLibrary(isOwnPlaylist: false), on: chosen, in: catalogAlbum)
+        #expect(root.editing.prompt == nil, "no hay ninguna: no hay nada que preguntar")
     }
 
     @Test func unaPlaylistNuevaConTodas() throws {

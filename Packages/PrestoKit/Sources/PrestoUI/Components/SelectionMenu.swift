@@ -22,8 +22,7 @@ struct SelectionMenuState: Equatable {
     /// La lista es una playlist que se puede editar: se pueden quitar de ella.
     var canRemoveFromPlaylist = false
 
-    /// Cuántas canciones se miran una a una. Saber qué admite cada una son varias consultas a la biblioteca
-    /// (medio milisegundo), y el menú tiene que abrirse en el acto aunque estén elegidas miles.
+    /// En cuántas canciones se busca alguna que se pueda meter en una playlist: casi siempre basta la primera.
     static let inspected = 10
 
     init() {}
@@ -39,32 +38,37 @@ struct SelectionMenuState: Equatable {
         guard source.canEditLibrary else { return }
         // Los vídeos solo se meten en playlists y se quitan de ellas.
         let hasSongs = tracks.contains { !$0.isVideo }
-        if hasSongs, route.listsLibrarySongs { canRemove = true }
         for track in tracks.prefix(Self.inspected) {
-            // Las playlists son las mismas para todas.
-            if playlists != nil, !hasSongs || canRemove && (canAdd || route.listsLibrarySongs) { break }
             guard let state = source.libraryMenu(for: .track(track, route: route)) else { continue }
-            switch state.membership {
-            case .canAdd: canAdd = true
-            case .canRemove: canRemove = true
-            case nil: break
-            }
-            playlists = playlists ?? state.playlists
             if state.canRemoveFromPlaylist { canRemoveFromPlaylist = true }
+            // Las playlists son las mismas para todas.
+            playlists = state.playlists
+            if playlists != nil { break }
         }
-        if hasSongs, tracks.count > Self.inspected, !route.listsLibrarySongs { (canAdd, canRemove) = (true, true) }
-        // Las marcas se saben sin preguntar, y leerlas avisa al menú si cambian.
-        guard let favorites = source.favorites else { return }
-        for track in tracks where !track.isVideo {
-            if favorites.isFavorite(track: track.id) { canUnfavorite = true } else { canFavorite = true }
-            if canFavorite, canUnfavorite { break }
+        guard hasSongs else { return }
+        // Leer las marcas avisa al menú si cambian. Solo las hay de lo que se ha visto: con las demás no basta.
+        if let favorites = source.favorites {
+            for track in tracks where !track.isVideo {
+                if favorites.isFavorite(track: track.id) { canUnfavorite = true } else { canFavorite = true }
+                if canFavorite, canUnfavorite { break }
+            }
+        }
+        if route.listsLibrarySongs {
+            canRemove = true
+            if canUnfavorite || !canFavorite { return }
+        }
+        let known = source.librarySelection(of: tracks, in: route)
+        if !route.listsLibrarySongs { (canAdd, canRemove) = (known.canAdd, !known.removable.isEmpty) }
+        if canFavorite {
+            canUnfavorite = canUnfavorite || known.hasFavorite
+            canFavorite = known.canFavorite
         }
     }
 }
 
 extension Route {
     /// Todas las canciones de su lista están en la biblioteca: no hay ninguna que añadir.
-    var listsLibrarySongs: Bool {
+    public var listsLibrarySongs: Bool {
         switch self {
         case .librarySongs, .album(_, library: true): true
         default: false
@@ -106,7 +110,10 @@ extension RootModel {
         case .addToLibrary: source.editLibrary(.addToLibrary, on: tracks, in: route)
         case .favorite(let value): source.editLibrary(.setFavorite(value), on: tracks, in: route)
         case .removeFromPlaylist: source.editLibrary(.removeFromPlaylist, on: tracks, in: route)
-        case .removeFromLibrary: editing.ask(.removeTracks(tracks, route: route))
+        case .removeFromLibrary:
+            // Solo las que están: la pregunta dice cuántas son.
+            let removable = source.librarySelection(of: tracks, in: route).removable
+            if !removable.isEmpty { editing.ask(.removeTracks(removable, route: route)) }
         // Se elige en su submenú.
         case .addToPlaylist: break
         // Son de una sola: el menú de varias no las ofrece.
