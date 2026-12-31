@@ -28,9 +28,10 @@ struct SidebarView: View {
 
             Section {
                 row(.libraryPlaylists, .allPlaylists, "square.grid.3x3")
+                    .contextMenu { NewFolderItem(root: root) }
                 ForEach(root.sidebar.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
             } header: {
-                header(.playlists)
+                header(.playlists).contextMenu { NewFolderItem(root: root) }
             }
         }
         .listStyle(.sidebar)
@@ -184,7 +185,8 @@ private struct SidebarPins: View {
             ForEach(root.sidebar.pins) { pin in
                 SidebarLabel(title: pin.title, symbol: pin.shape.placeholder, artwork: pin.artwork, isCircle: pin.shape == .circle)
                     .modifier(SidebarItemRow(item: .pin(id: pin.id), route: pin.route, root: root))
-                    .modifier(LibrarySidebarMenu(card: MediaCard(id: pin.id, title: pin.title, artwork: pin.artwork, shape: pin.shape, route: pin.route), root: root))
+                    .modifier(LibrarySidebarMenu(target: pin.target, root: root, isPinRow: true))
+                    .modifier(PinActions(pin: pin, root: root))
             }
         } label: {
             // El sistema da por cabecera lo que se despliega; en VoiceOver solo lo son «Biblioteca» y «Playlists».
@@ -193,6 +195,25 @@ private struct SidebarPins: View {
         .accessibilityRemoveTraits(.isHeader)
         .accessibilityAddTraits(.isStaticText)
         .tag(SidebarItem.section(.pins))
+    }
+}
+
+/// Mover y desfijar como acciones de VoiceOver: lo que con el ratón se hace arrastrando.
+private struct PinActions: ViewModifier {
+    let pin: SidebarPin
+    let root: RootModel
+
+    func body(content: Content) -> some View {
+        content.accessibilityActions {
+            if root.source.canEditLibrary, let index = root.sidebar.pins.firstIndex(where: { $0.id == pin.id }) {
+                ForEach(LibraryMoves(at: index, of: root.sidebar.pins.count).each, id: \.self) { button(.movePin($0)) }
+                button(.unpin(PinKind(pin.target)))
+            }
+        }
+    }
+
+    private func button(_ command: MenuCommand) -> some View {
+        Button(command.title.text) { root.perform(command, on: pin.target) }
     }
 }
 
@@ -250,32 +271,47 @@ private struct SidebarPlaylistRow: View {
             DisclosureGroup(isExpanded: $isExpanded) {
                 ForEach(playlist.children) { SidebarPlaylistRow(playlist: $0, root: root) }
             } label: {
-                SidebarLabel(title: playlist.name, symbol: "folder")
+                folder
             }
             .accessibilityRemoveTraits(.isHeader)
             .accessibilityAddTraits(.isStaticText)
             .tag(SidebarItem.folder(id: playlist.id))
         } else if let route = playlist.route {
             SidebarRow(title: playlist.name, symbol: playlist.isFavorites ? "star.square" : "music.note.list", route: route, root: root, artwork: playlist.isFavorites ? nil : playlist.artwork)
-                .modifier(LibrarySidebarMenu(card: MediaCard(id: playlist.id, title: playlist.name, route: route), root: root))
+                .modifier(LibrarySidebarMenu(target: .card(MediaCard(id: playlist.id, title: playlist.name, route: route)), root: root))
         } else {
-            SidebarLabel(title: playlist.name, symbol: "folder")
-                .tag(SidebarItem.folder(id: playlist.id))
+            folder.tag(SidebarItem.folder(id: playlist.id))
         }
+    }
+
+    private var folder: some View {
+        SidebarLabel(title: playlist.name, symbol: "folder")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .contextMenu { FolderMenuItems(folder: playlist, root: root) }
     }
 }
 
 /// El menú de lo que hay en la barra lateral: el de su tarjeta. Con la edición apagada queda lo demás:
 /// reproducir, ir y compartir.
 private struct LibrarySidebarMenu: ViewModifier {
-    let card: MediaCard
+    let target: LibraryTarget
     let root: RootModel
+    var isPinRow = false
+
+    /// De una canción fijada, la suya: la fila abre su álbum.
+    private var card: MediaCard {
+        switch target {
+        case .card(let card): card
+        case .track(let track, _): MediaCard(id: track.id, title: track.title, playable: .track(track))
+        }
+    }
 
     func body(content: Content) -> some View {
         if card.hasMenu {
             content
-                .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
-                .modifier(MenuAccessibility(target: .card(card), root: root))
+                .contextMenu { LibraryMenuItems(target: target, root: root, isPinRow: isPinRow) }
+                .modifier(MenuAccessibility(target: target, root: root))
                 .modifier(CardFavoriteLoad(card: card))
         } else {
             content

@@ -298,6 +298,31 @@ enum L10n: String, CaseIterable {
     case infoYes = "info.yes"
     case infoNo = "info.no"
 
+    // Barra lateral: fijados, carpetas y arrastrar.
+    case pinSong = "menu.pin.song"
+    case pinAlbum = "menu.pin.album"
+    case pinPlaylist = "menu.pin.playlist"
+    case pinArtist = "menu.pin.artist"
+    case pinVideo = "menu.pin.video"
+    case unpinSong = "menu.unpin.song"
+    case unpinAlbum = "menu.unpin.album"
+    case unpinPlaylist = "menu.unpin.playlist"
+    case unpinArtist = "menu.unpin.artist"
+    case unpinVideo = "menu.unpin.video"
+    case moveToFolder = "menu.moveToFolder"
+    case newFolder = "menu.newFolder"
+    case newFolderInside = "menu.newFolderInside"
+    case outOfFolder = "menu.outOfFolder"
+    case deleteFolder = "menu.deleteFolder"
+    case folderNotEmpty = "menu.folderNotEmpty"
+    case newPlaylistFolder = "menu.newPlaylistFolder"
+    case sidebarItem = "menu.sidebarItem"
+    case newFolderTitle = "dialog.newFolderTitle"
+    case renameFolderTitle = "dialog.renameFolderTitle"
+    case folderName = "dialog.folderName"
+    case confirmDeleteFolder = "dialog.confirmDeleteFolder"
+    case draggedSongs = "drag.songs"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

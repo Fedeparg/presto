@@ -71,6 +71,15 @@ public struct LibraryMoves: OptionSet, Hashable, Sendable {
         if index > 0 { insert(.up) }
         if index < count - 1 { insert(.down) }
     }
+
+    /// Lo que pueden hacer juntos varios puestos de una lista. Separados, el primer paso es juntarlos.
+    init(of places: IndexSet, in count: Int) {
+        self = []
+        guard let first = places.first, let last = places.last, places.count < count else { return }
+        let isTogether = last - first + 1 == places.count
+        if first > 0 || !isTogether { insert(.up) }
+        if last < count - 1 || !isTogether { insert(.down) }
+    }
 }
 
 /// Lo que se sabe de varias canciones a la vez, para ofrecer solo las órdenes que valgan para alguna.
