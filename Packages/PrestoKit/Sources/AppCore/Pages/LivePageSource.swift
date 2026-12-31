@@ -478,12 +478,19 @@ public final class LivePageSource: PageSource {
             MediaCard(id: "station:\(track.id)", title: track.title, subtitle: track.artist, artwork: track.artwork ?? PlayableMapper.rows(in: loaders[route]?.cachedState()?.content).artwork)
         case .card(let card): MediaCard(id: "station:\(card.id)", title: card.title, subtitle: card.subtitle, artwork: card.artwork)
         }
+        createStation(showing: shown) { [weak self] in try await self?.station(from: seed) }
+    }
+
+    /// - Parameter load: la pide a Apple. `nil`: no la tiene. Cancelar no siempre llega a tiempo de pararla: si ya
+    ///   había contestado, lo que devuelve no se usa.
+    func createStation(showing shown: MediaCard, load: @escaping @MainActor () async throws -> MediaCard?) {
+        guard let player else { return }
         player.showLoading(shown)
         player.cardTask?.cancel()
         player.cardTask = Task { [weak self] in
             var problem = Strings.text("error.noStation")
             do {
-                if let card = try await self?.station(from: seed) {
+                if let card = try await load() {
                     guard !Task.isCancelled, let self else { return }
                     player.playStation(card)
                     return notices.send(.stationPlaying(card.title))

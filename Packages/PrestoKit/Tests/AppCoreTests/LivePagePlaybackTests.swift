@@ -359,6 +359,26 @@ struct LivePagePlaybackTests {
         #expect(bar.nowPlaying?.trackIDs.first == "77")
     }
 
+    /// La respuesta puede estar ya aquí cuando se pone otra cosa: entonces cancelar no la para.
+    @Test("Ni si Apple ya había contestado al poner otra cosa, y de su fallo tampoco se avisa", arguments: [true, false])
+    func stationAnsweredBeforeTheOtherOrder(exists: Bool) async {
+        let messages = messages(), (answer, arrive) = AsyncStream<Void>.makeStream()
+        var hasArrived = false
+        source.createStation(showing: MediaCard(id: "s", title: "Emisora")) {
+            // En una tarea suya, que no se entera de la cancelación.
+            await Task { for await _ in answer {} }.value
+            hasArrived = true
+            return exists ? Self.station : nil
+        }
+        source.play(row("77"), in: .home)
+        await wait("suena") { bar.nowPlaying?.isLoading == false }
+        arrive.finish()
+        await wait("ha llegado") { hasArrived }
+        for _ in 0..<50 { await turn() }
+        #expect(bar.nowPlaying?.trackIDs.first == "77" && bar.nowPlaying?.isPlaying == true)
+        #expect(messages.all.isEmpty)
+    }
+
     @Test("Un vídeo, un álbum o lo que no está en el catálogo no tienen emisora")
     func withoutStation() {
         var video = row("11")
