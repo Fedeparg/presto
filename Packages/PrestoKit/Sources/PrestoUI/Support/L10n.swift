@@ -153,6 +153,7 @@ enum L10n: String, CaseIterable {
     case debugAudio = "debug.audio"
     case debugTotal = "debug.total"
     case debugNoSamples = "debug.noSamples"
+    case debugFailures = "debug.failures"
 
     case searchPrompt = "search.prompt"
     case searchClear = "search.clear"

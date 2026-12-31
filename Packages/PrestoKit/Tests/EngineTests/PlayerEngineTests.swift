@@ -635,6 +635,23 @@ struct PlayerEngineTests {
         #expect(!backend.log.contains { $0.hasPrefix("cola") || $0 == "pausa" })
     }
 
+    /// Lo que queda apuntado basta para saber qué ha pasado, y no lleva el título ni el número de la canción.
+    @Test func elRegistroDiceElErrorYNoLaCancion() async throws {
+        // Los fallos son de todo el proceso, donde corren también otras pruebas: solo esta usa una de estas.
+        let song = PlayableTrack(id: "4815162342", kind: .librarySong, playParams: .init(id: "4815162342", kind: "song", isLibrary: true), title: "Título secreto", artist: "Artista secreto", duration: 200)
+        backend.mismatches = .max
+        engine.play([song])
+        await settle(3000)
+        #expect(engine.failureCount == 1)
+        let lines = Metrics.failures.filter { $0.detail.contains("library-songs sin catálogo") }
+        #expect(lines.map(\.name) == ["player.recovered", "player.error"])
+        for line in lines.map(\.detail) {
+            #expect(line.contains("notPrepared [MPMusicPlayerControllerErrorDomain 6, entrada inesperada]"))
+            #expect(!line.contains("secreto") && !line.contains("4815162342"))
+        }
+        #expect(try #require(lines.last).detail.contains("al pedirla · clic (repetida)"))
+    }
+
     /// La orden se acepta pero la canción no llega a sonar: no se queda «cargando» para siempre.
     @Test func siNoLlegaASonarSeAvisa() async {
         backend.neverSounds = true

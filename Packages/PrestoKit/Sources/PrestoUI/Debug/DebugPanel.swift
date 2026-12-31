@@ -27,11 +27,13 @@ struct DebugPanel: View {
     static let memoryLimitMB = 150.0
 
     @State private var samples: [Metrics.Sample] = []
+    @State private var failures: [Metrics.Sample] = []
     @State private var memory: MemoryProbe.Reading?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let memory { memoryView(memory) }
+            if !failures.isEmpty { failuresView }
             samplesView
         }
         .padding(12)
@@ -39,6 +41,7 @@ struct DebugPanel: View {
         .task {
             while !Task.isCancelled {
                 samples = Metrics.recent.suffix(60).reversed()
+                failures = Metrics.failures.reversed()
                 // Recorre los procesos del sistema: fuera del hilo principal.
                 memory = await Task.detached(priority: .utility) { MemoryProbe.read() }.value
                 try? await Task.sleep(for: .seconds(1))
@@ -60,6 +63,23 @@ struct DebugPanel: View {
         }
         .formStyle(.columns)
         .font(.subheadline.monospacedDigit())
+    }
+
+    /// Se pueden seleccionar para copiarlos.
+    private var failuresView: some View {
+        GroupBox(L10n.debugFailures.text) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(failures) { failure in
+                        Text(verbatim: "\(failure.date.formatted(date: .omitted, time: .standard))  \(failure.detail)")
+                    }
+                }
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 96)
+            .font(.caption.monospaced())
+        }
     }
 
     private var samplesView: some View {

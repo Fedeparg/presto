@@ -107,6 +107,8 @@ public final class PlayerEngine {
         let retries: Retries
         /// Mueve la posición dentro de la canción cargada.
         let isSeek: Bool
+        /// Cuándo se ha pedido.
+        let at: ContinuousClock.Instant
         /// Ya se le ha dicho al sistema.
         var isSent = false
     }
@@ -227,7 +229,7 @@ public final class PlayerEngine {
     public func play(_ tracks: [PlayableTrack], startingAt index: Int = 0) {
         guard tracks.indices.contains(index) else { return }
         let target = tracks[index]
-        guard target.isPlayable else { return fail(.notPlayable(title: target.title)) }
+        guard target.isPlayable else { return fail(.notPlayable(title: target.title), step: "sin pedirla") }
         // Hay un salto sin mandar: el sistema sigue en la canción de antes y no valen los atajos.
         if hasUnsentJump { isWindowSent = false }
         let playable = tracks.filter(\.isPlayable)
@@ -708,7 +710,8 @@ public final class PlayerEngine {
         cancelOrder()
         reconcileTask?.cancel()
         orderCount += 1
-        let order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, retries: retries, isSeek: isSeek)
+        let start = clock.now
+        let order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, retries: retries, isSeek: isSeek, at: start)
         self.order = order
         orderPosition = base
         reading = nil
@@ -718,7 +721,6 @@ public final class PlayerEngine {
         isEnding = false
         skippedLast = nil
         status = playing ? .loading : .paused
-        let start = clock.now
         let title = currentTrack?.title ?? ""
         orderTask = Task { [weak self, backend, clock] in
             // Hablar con el reproductor del sistema ocupa el hilo principal (la primera vez, más
@@ -754,8 +756,8 @@ public final class PlayerEngine {
                 // Puede haberse quejado y estar sonando: entonces, como cualquier otra.
                 let isSounding = failure.isTransient && playing && !order.isSeek && backend.isPlaying && self.systemIndex == order.index
                 if !isSounding {
-                    if failure.isTransient, order.retries.preparation { return self.prepareAgain(order, playing: playing) }
-                    return self.fail(failure)
+                    if failure.isTransient, order.retries.preparation { return self.prepareAgain(order, playing: playing, after: failure, cause: error) }
+                    return self.fail(failure, cause: error, step: "al pedirla")
                 }
             }
             guard let self, self.order?.id == order.id else {
@@ -822,7 +824,7 @@ public final class PlayerEngine {
                 // mientras tanto la actual aparece en la posición 0.
                 if let sound = detector.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) {
                     // Si no reconoce la pedida, el sistema puede haber arrancado con la de al lado.
-                    if isNeighbor(at: index, of: order) { return fail(.notPlayable(title: title)) }
+                    if isNeighbor(at: index, of: order) { return fail(.notPlayable(title: title), step: "suena la de al lado") }
                     reading = Reading(position: sample.position, at: sample.at, isRunning: true)
                     return finish(order, metric, sound)
                 }
@@ -845,7 +847,7 @@ public final class PlayerEngine {
                 // No se repite sola: así se ve también, sin ningún código, la cuenta sonando en otro dispositivo.
                 let problem = await backend.accountProblem()
                 guard self.order?.id == order.id else { return }
-                return fail(problem ?? .timedOut(title: title))
+                return fail(problem ?? .timedOut(title: title), step: "esperando a que suene")
             }
             try? await clock.sleep(for: .milliseconds(15))
         }
@@ -866,14 +868,14 @@ public final class PlayerEngine {
     private func rebuild(_ order: Order) {
         Metrics.event("player.serviceLost", order.name)
         isWindowSent = false
-        guard order.retries.service else { return fail(.serviceInterrupted) }
+        guard order.retries.service else { return fail(.serviceInterrupted, step: "el servicio no contesta") }
         startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
     }
 
     /// El sistema no ha reconocido la canción que acababa de poner, pero la está cargando: se le pide otra vez, una sola, y
     /// mientras tanto se sigue viendo que carga.
-    private func prepareAgain(_ order: Order, playing: Bool) {
-        Metrics.event("player.preparedAgain", order.name)
+    private func prepareAgain(_ order: Order, playing: Bool, after failure: PlayerError, cause: any Error) {
+        PlayerLog.recovery(describe(failure, cause: cause, step: "se pide otra vez"), cause: cause)
         isWindowSent = false
         startFresh(order.name + " (repetida)", playing: playing, retries: Retries(service: order.retries.service, preparation: false), from: order.base, after: Self.retryDelay)
     }
@@ -920,14 +922,27 @@ public final class PlayerEngine {
         scheduleSync()
     }
 
-    private func fail(_ error: PlayerError) {
+    /// - Parameters:
+    ///   - cause: el error del sistema, si ha dado alguno.
+    ///   - step: en qué paso, para el registro.
+    private func fail(_ error: PlayerError, cause: (any Error)? = nil, step: String) {
+        PlayerLog.failure(describe(error, cause: cause, step: step), cause: cause)
         heldPosition = order?.base ?? position
         cancelOrder()
         silence()
         lastError = error
         failureCount += 1
         status = queue.current == nil ? .stopped : .paused
-        Metrics.event("player.error", "\(error)")
+    }
+
+    /// La línea del registro: error, paso, orden, segundos desde que se pidió, tipo de pista y cómo está el sistema. Sin
+    /// títulos ni identificadores.
+    private func describe(_ error: PlayerError, cause: (any Error)?, step: String) -> String {
+        var parts = [PlayerLog.describe(error, cause: cause), step]
+        if let order { parts.append("\(order.name), \(String(format: "%.2f", (clock.now - order.at).seconds)) s") }
+        if let track = currentTrack { parts.append(track.kind.rawValue + (track.kind.isLibrary && track.playParams?.catalogID == nil ? " sin catálogo" : "")) }
+        parts.append("\(backend.isPlaying ? "suena" : "no suena") la \(backend.currentIndex.map { "\($0 + 1)" } ?? "—") de \(backend.entryCount), esperada la \(window.index + 1) de \(window.slots.count)")
+        return parts.joined(separator: " · ")
     }
 
     private func silence() {
@@ -989,7 +1004,7 @@ public final class PlayerEngine {
             return Metrics.event("player.error", "la cola del sistema no coincide")
         }
         for slot in missing {
-            Metrics.event("player.rejected", slot.track.title)
+            PlayerLog.recovery("rejected · el sistema la ha quitado de la cola · \(slot.track.kind.rawValue)", cause: nil)
             if let id = slot.item { queue.remove(id) }
         }
         scheduleReconcile()
@@ -1033,13 +1048,14 @@ public final class PlayerEngine {
         if backend.hasLostQueue {
             // No se reanuda solo: el sistema tarda unos segundos en soltar la conexión rota y
             // al hacerlo pausa lo que haya.
+            let line = describe(.serviceInterrupted, cause: nil, step: "sin ninguna orden")
             isWindowSent = false
             heldPosition = min(self.reading?.position(at: clock.now) ?? 0, duration ?? .infinity)
-            Metrics.event("player.serviceLost")
             // En pausa no se ha cortado nada: macOS cierra el servicio cuando no se usa, y al reanudar va con cola nueva. El
             // sistema puede decir primero que se ha parado, y luego que se ha cerrado.
             let hasJustStopped = stoppedAt.map { clock.now - $0 < Self.silenceTime } ?? false
-            guard status == .playing || hasJustStopped else { return }
+            guard status == .playing || hasJustStopped else { return PlayerLog.recovery(line, cause: nil) }
+            PlayerLog.failure(line, cause: nil)
             lastError = .serviceInterrupted
             failureCount += 1
             status = .paused
