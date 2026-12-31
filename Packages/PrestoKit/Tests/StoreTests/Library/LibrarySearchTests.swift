@@ -63,6 +63,50 @@ import Testing
         #expect(try library.search("la ult").songs.map(\.id) == ["i.2"])
     }
 
+    /// Los que empiezan por lo escrito van delante también con el artículo o con números, que la clave de
+    /// orden guarda de otra manera.
+    @Test func startingWithAnArticleOrANumber() async throws {
+        try await library.write {
+            try $0.save((0..<25).map { song("i.a\($0)", "Canción \($0 + 10) (1995 Remaster)") })
+            try $0.save([song("i.1989", "1989"), song("i.19", "19 días y 500 noches"), song("i.nada", "Año 19")])
+            try $0.save([
+                LibraryArtistRecord(id: "r.1", name: "Weekend at the Beach"), LibraryArtistRecord(id: "r.2", name: "The Weeknd"), LibraryArtistRecord(id: "r.3", name: "All the Weeks"),
+            ])
+        }
+        #expect(try songs("19").prefix(2) == ["i.19", "i.1989"])
+        #expect(try songs("1989") == ["i.1989"])
+        #expect(try library.search("the we").artists.map(\.id) == ["r.2", "r.3", "r.1"])
+        #expect(try library.search("the week").artists.first?.id == "r.2")
+    }
+
+    @Test func titlesMadeOfSigns() async throws {
+        try await library.write {
+            try $0.save([
+                song("i.1", "÷", artist: "Ed"), song("i.2", "÷ (Deluxe)", artist: "Ed"), song("i.3", "…", artist: "!!!"), song("i.4", "Nada - Remasterizada", artist: "Uno & Dos"),
+            ])
+            try $0.save([LibraryArtistRecord(id: "r.1", name: "!!!")])
+        }
+        #expect(try songs("÷") == ["i.2", "i.1"])
+        #expect(try songs("÷ deluxe") == ["i.2"])
+        #expect(try songs("!!!") == ["i.3"] && songs("!") == ["i.3"])
+        #expect(try library.search("!!!").artists.map(\.id) == ["r.1"])
+        #expect(try songs("uno & dos") == ["i.4"] && songs("uno dos") == ["i.4"])
+        #expect(try songs("¿?").isEmpty)
+    }
+
+    /// En japonés y en chino no hay espacios: se encuentra por cualquier parte.
+    @Test func titlesWithoutSpaces() async throws {
+        try await library.write {
+            try $0.save([
+                song("i.1", "夜に駆ける", artist: "YOASOBI"), song("i.2", "駆ける馬", artist: "Otra"), song("i.3", "ける駆", artist: "Otra"), song("i.4", "月亮代表我的心", artist: "鄧麗君"),
+            ])
+        }
+        #expect(try songs("駆ける") == ["i.2", "i.1"], "delante, la que empieza así; los caracteres tienen que ir seguidos")
+        #expect(try songs("駆") == ["i.2", "i.3", "i.1"])
+        #expect(try songs("夜に駆ける") == ["i.1"] && songs("yoaso 駆け") == ["i.1"])
+        #expect(try songs("代表") == ["i.4"] && songs("麗君") == ["i.4"])
+    }
+
     /// Lo que escriba el usuario nunca se interpreta como sintaxis de FTS5.
     @Test(arguments: ["", "   ", "\"", "*", "(", "a OR b", "title:canc", "NOT", "NEAR(a b)", "canc*", "'; DROP TABLE librarySong; --", "^a", "-", "\0", "🎵", "हिन्दी", "a\u{301}"])
     func strangeInputIsHarmless(_ text: String) async throws {

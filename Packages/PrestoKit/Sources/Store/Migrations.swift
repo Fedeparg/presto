@@ -80,6 +80,9 @@ enum Migrations {
             try db.execute(sql: "ALTER TABLE libraryInfo ADD COLUMN fullSyncAt REAL")
         }
 
+        // Han cambiado las reglas de `TextKey.searchable`: los títulos de signos y los que no llevan espacios.
+        migrator.registerMigration("v7-library-search-words", migrate: LibrarySchema.rebuildSearch)
+
         return migrator
     }
 }

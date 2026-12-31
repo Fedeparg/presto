@@ -193,4 +193,32 @@ enum LibrarySchema {
         ("librarySong", "title, artist, album"), ("libraryAlbum", "title, artist"),
         ("libraryArtist", "title"), ("libraryPlaylist", "title"),
     ]
+
+    /// Rehace la entrada del índice de búsqueda de las filas de `table` que cumplan `condition`. Los
+    /// borrados ya los atiende un disparador.
+    static func index(_ table: String, where condition: String, _ arguments: StatementArguments = [], in db: Database) throws {
+        let columns: [String]
+        switch table {
+        case "librarySong": columns = ["title", "artist", "album"]
+        case "libraryAlbum": columns = ["title", "artist"]
+        case "libraryArtist", "libraryPlaylist": columns = ["name"]
+        default: return
+        }
+        let indexed = columns == ["name"] ? ["title"] : columns
+        let insert = try db.cachedStatement(sql: """
+            INSERT OR REPLACE INTO \(table)Search (rowid, \(indexed.joined(separator: ", "))) VALUES (?\(String(repeating: ", ?", count: indexed.count)))
+            """)
+        for row in try Row.fetchAll(db, sql: "SELECT key, \(columns.joined(separator: ", ")) FROM \(table) WHERE \(condition)", arguments: arguments) {
+            let texts = columns.indices.map { TextKey.searchable((row[$0 + 1] as String?) ?? "") }
+            try insert.execute(arguments: StatementArguments([row[0] as Int64]) + StatementArguments(texts))
+        }
+    }
+
+    /// Vuelve a indexar toda la biblioteca. Hace falta cuando cambia `TextKey.searchable`.
+    static func rebuildSearch(_ db: Database) throws {
+        for (table, _) in searchTables {
+            try db.execute(sql: "INSERT INTO \(table)Search (\(table)Search) VALUES ('delete-all')")
+            try index(table, where: "1", in: db)
+        }
+    }
 }

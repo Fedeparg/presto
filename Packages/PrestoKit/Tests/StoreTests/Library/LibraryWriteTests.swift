@@ -310,10 +310,10 @@ import Testing
             before = try await pool.write { db in
                 try db.execute(sql: """
                     INSERT INTO libraryAlbum (key, id, title, artist, isExplicit, dateAdded, catalogID, titleSort, artistSort)
-                        VALUES (1, 'l.1', 'Álbum', 'Ana', 0, 5, '100', 'album', 'ana');
+                        VALUES (1, 'l.1', 'Álbum ÷', 'Ana', 0, 5, '100', 'album', 'ana');
                     INSERT INTO librarySong (key, id, isInLibrary, title, artist, albumID, isExplicit, addedOrder, titleSort, artistSort, albumSort)
-                        VALUES (1, 'i.1', 1, 'Canción', 'Ana', 'l.1', 0, 7, 'cancion', 'ana', 'album');
-                    INSERT INTO librarySongSearch (rowid, title, artist, album) VALUES (1, 'cancion', 'ana', 'album');
+                        VALUES (1, 'i.1', 1, 'Canción', 'Ana', 'l.1', 0, 7, 'cancion', 'ana', 'album'), (2, 'i.2', 1, '夜に駆ける', 'Ana', 'l.1', 0, 8, '{夜に駆ける', 'ana', 'album');
+                    INSERT INTO librarySongSearch (rowid, title, artist, album) VALUES (1, 'cancion', 'ana', 'album'), (2, '夜に駆ける', 'ana', 'album');
                     INSERT INTO libraryPlaylist (key, id, name, canEdit, nameSort, trackCount) VALUES (1, 'p.1', 'Mía', 1, 'mia', 1);
                     INSERT INTO libraryPlaylistTrack VALUES (1, 0, 1);
                     INSERT INTO librarySync (kind, total, isComplete) VALUES ('songs', 1, 1);
@@ -341,6 +341,10 @@ import Testing
         // Y se lee como siempre.
         #expect(try store.library.accountID() == "uno")
         #expect(try store.library.search("cancion").songs.map(\.id) == ["i.1"])
+        // La v7 cambia cómo se indexa: lo que ya estaba se encuentra con las reglas nuevas.
+        #expect(try store.library.search("駆ける").songs.map(\.id) == ["i.2"])
+        #expect(try store.library.search("÷").albums.map(\.id) == ["l.1"])
+        #expect(try store.library.search("mia").playlists.map(\.id) == ["p.1"])
         #expect(try store.library.favorites(.album) == (hasFavorites ? ["100"] : []))
         #expect(try store.library.count(of: .albums(.title)) == 1)
     }

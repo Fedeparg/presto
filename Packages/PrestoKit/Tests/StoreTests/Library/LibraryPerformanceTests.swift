@@ -74,6 +74,10 @@ import Testing
         let replace = ContinuousClock.now
         try await store.library.write { try $0.replaceTracks(ofPlaylist: long.record.id, with: long.tracks.reversed()) }
         report("reemplazar las pistas de una playlist de \(long.tracks.count)", String(format: "%.1f ms", replace.elapsedMilliseconds))
+        // Lo hace una vez la migración que cambia las reglas de búsqueda, al abrir la app.
+        let rebuild = ContinuousClock.now
+        try await store.connection.writeAsync { try LibrarySchema.rebuildSearch($0) }
+        report("volver a indexar toda la búsqueda", String(format: "%.1f ms", rebuild.elapsedMilliseconds))
     }
 
     /// Nombre, filas que tiene que devolver, si se saben, lo que trabaja SQLite para ello y la lectura.
