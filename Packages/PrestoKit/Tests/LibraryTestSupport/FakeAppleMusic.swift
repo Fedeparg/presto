@@ -231,7 +231,8 @@ package final class FakeAppleMusic: LibraryTransport {
         return ["id": playlist.id, "type": "library-playlists", "attributes": attributes]
     }
 
-    private static func catalogID(_ id: String) -> String { "9" + id.filter(\.isNumber) }
+    /// Las que solo están en una playlist lo llevan en su identificador: `a.<número>`.
+    private static func catalogID(_ id: String) -> String { (id.hasPrefix("a.") ? "" : "9") + id.filter(\.isNumber) }
 }
 
 extension FakeAppleMusic.Content {

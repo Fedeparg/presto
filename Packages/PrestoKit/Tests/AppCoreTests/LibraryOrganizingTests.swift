@@ -225,6 +225,17 @@ private struct Fixture {
 private struct LibraryPinPlace: Equatable { var id: String }
 
 private let firstSong = "i.s1000000"
+/// Una canción que solo está en una playlist, como la llama Apple.
+private let outsider = "a.1500000004"
+
+extension LibraryTestSupport.FakeAppleMusic.Content {
+    fileprivate mutating func addOutsider(toPlaylist id: String, isVideo: Bool = false) {
+        var song = Self.song(0, album: 900, artist: 900)
+        song.id = isVideo ? "i.v1500000004" : outsider
+        song.isVideo = isVideo
+        edit(playlist: id) { $0.tracks.append(song) }
+    }
+}
 
 @MainActor
 @Suite("Organizar la biblioteca")
@@ -588,6 +599,21 @@ struct LibraryOrganizingTests {
         await fixture.editor.idle()
         #expect(try fixture.tree().contains("p.2"))
         #expect(await messages(notices, fixture) == texts("edit.unconfirmed"))
+    }
+
+    /// Una canción que no está en la biblioteca se quita con su número de catálogo, pero Apple la da como `a.<número>`.
+    @Test(arguments: [false, true])
+    func unaCanciónDeFueraDeLaBibliotecaTambiénSeMira(isStillThere: Bool) async throws {
+        let fixture = try await Fixture { $0.addOutsider(toPlaylist: "p.1") }, notices = fixture.editor.notices()
+        #expect(try fixture.library.tracks(ofPlaylist: "p.1").last?.song.id == outsider)
+        fixture.account.fail("DELETE", FakeAccount.unableToDelete)
+        if !isStillThere { fixture.server.change { $0.edit(playlist: "p.1") { $0.tracks.removeLast() } } }
+        fixture.editor.perform(.removeFromPlaylist, on: track(outsider), content: nil)
+        #expect(try fixture.tracks("p.1").count == 4)
+        await fixture.editor.idle()
+        #expect(fixture.account.writes.count == 1)
+        #expect(try fixture.tracks("p.1").count == (isStillThere ? 5 : 4))
+        #expect(await messages(notices, fixture) == (isStillThere ? texts("edit.unconfirmed") : []))
     }
 
     /// Si se corta la conexión no se pregunta: la orden puede estar aún de camino.

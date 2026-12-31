@@ -435,7 +435,8 @@ final class LibraryEditor {
         enqueue([.removeTrack(playlist: id, item)], subject: "playlist:\(id)", changes: [.playlists, .playlist(id: id)], failure: "edit.removeTrack") { editor in
             let real = try editor.existingPlaylist(id)
             try await editor.delete(.removeTrack(fromPlaylist: real, track.reference)) {
-                try await editor.appleTracks(ofPlaylist: real)?.contains { $0.reference == track.reference } == false
+                // Una que no está en la biblioteca se quita por su número de catálogo, y Apple la enseña como `a.<número>`.
+                try await editor.appleTracks(ofPlaylist: real)?.contains { $0.reference.id == item.id || $0.identity == item.catalogID } == false
             }
             return nil
         }
