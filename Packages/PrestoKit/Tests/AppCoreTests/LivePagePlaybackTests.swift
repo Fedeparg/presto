@@ -1,5 +1,5 @@
 import Foundation
-import PrestoUI
+@testable import PrestoUI
 import Store
 import Testing
 
@@ -90,12 +90,12 @@ struct LivePagePlaybackTests {
     @Test("Una lista ordenada suena en el orden en que se ve, desde la que se pulsa")
     func arrangedList() async {
         let rows = await loadAlbum(), last = TrackRow(id: "99", title: "Última", artist: "Ana")
-        source.play([last, rows[1], rows[0]], from: rows[1], shuffled: false, in: album)
+        source.play([last, rows[1], rows[0]], from: rows[1], shuffled: false, in: album, as: ListArrangement())
         #expect(bar.nowPlaying?.trackIDs == ["i.2"] && bar.queue.history.map(\.title) == ["Última"] && bar.queue.sourceTitle == "Disco")
         #expect(bar.queue.upcoming.map(\.title) == [rows[0].title])
-        source.play([last, rows[1]], from: nil, shuffled: false, in: album)
+        source.play([last, rows[1]], from: nil, shuffled: false, in: album, as: ListArrangement())
         #expect(bar.nowPlaying?.title == "Última" && bar.queue.upcoming.count == 1)
-        source.play([last, rows[1], rows[0]], from: nil, shuffled: true, in: album)
+        source.play([last, rows[1], rows[0]], from: nil, shuffled: true, in: album, as: ListArrangement())
         #expect(bar.nowPlaying?.isShuffled == true && bar.queue.upcoming.count == 2)
     }
 

@@ -14,7 +14,7 @@ private final class Source: PageSource {
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
     func play(_ track: TrackRow, in route: Route) { orders.append((nil, track.id, false)) }
     func playAll(in route: Route, shuffled: Bool) { orders.append((nil, nil, shuffled)) }
-    func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route) { orders.append((tracks.map(\.id), track?.id, shuffled)) }
+    func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route, as arrangement: ListArrangement) { orders.append((tracks.map(\.id), track?.id, shuffled)) }
 }
 
 private func song(_ id: String, _ title: String, _ artist: String = "Ana", _ album: String = "Disco", _ place: AlbumPlace? = nil, ms: Int? = nil) -> TrackRow {

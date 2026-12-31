@@ -202,9 +202,51 @@ public struct PlaybackQueue: Sendable, Equatable {
     /// justo a continuación sigue delante.
     public mutating func appendRest(_ tracks: [PlayableTrack], using rng: inout some RandomNumberGenerator) {
         guard isShuffled else { return append(tracks) }
-        var items = tracks.map { makeItem($0) }
+        let items = tracks.map { makeItem($0) }
         originalOrder.append(contentsOf: items)
-        items.shuffle(using: &rng)
+        mix(items, using: &rng)
+    }
+
+    /// Una canción de una lista que ha acabado de llegar.
+    public struct Arrival: Sendable {
+        public let track: PlayableTrack
+        /// Faltaba al poner la lista.
+        public let isNew: Bool
+
+        public init(track: PlayableTrack, isNew: Bool) { (self.track, self.isNew) = (track, isNew) }
+    }
+
+    /// Lo mismo con una lista que suena en otro orden que el de llegada: `list` es toda ella, en ese orden, y cada
+    /// una de las que faltaban entra delante de la que le sigue. Las que irían antes de la que suena quedan por
+    /// detrás, como al empezar por en medio. Con el aleatorio puesto se mezclan, y ese es su sitio al quitarlo.
+    public mutating func appendRest(of list: [Arrival], using rng: inout some RandomNumberGenerator) {
+        let loaded = (isShuffled ? originalOrder : previous + [current].compactMap(\.self) + upcoming).filter { loadedIDs.contains($0.id.rawValue) }
+        // La misma canción puede salir varias veces: se van gastando por orden.
+        var known = Dictionary(grouping: loaded.reversed(), by: \.track.id)
+        var before: [QueueItem.ID: [QueueItem]] = [:], waiting: [QueueItem] = [], added: [QueueItem] = []
+        for arrival in list {
+            if arrival.isNew {
+                let item = makeItem(arrival.track)
+                waiting.append(item)
+                added.append(item)
+            } else if let next = known[arrival.track.id]?.popLast() {
+                before[next.id] = waiting
+                waiting = []
+            }
+        }
+        func filled(_ items: [QueueItem]) -> [QueueItem] { items.flatMap { (before[$0.id] ?? []) + [$0] } }
+        if isShuffled {
+            originalOrder = filled(originalOrder) + waiting
+            mix(added, using: &rng)
+        } else {
+            previous = filled(previous) + (current.flatMap { before[$0.id] } ?? [])
+            upcoming = filled(upcoming) + waiting
+        }
+    }
+
+    /// Reparte al azar entre lo pendiente de la lista.
+    private mutating func mix(_ items: [QueueItem], using rng: inout some RandomNumberGenerator) {
+        let items = items.shuffled(using: &rng)
         let first = upcoming.firstIndex { loadedIDs.contains($0.id.rawValue) } ?? upcoming.count
         // Lo que ya estaba conserva su orden: solo se decide al azar en qué huecos entra lo nuevo.
         var isNew = Array(repeating: false, count: upcoming.count - first) + Array(repeating: true, count: items.count)

@@ -33,6 +33,23 @@ struct ListRequest: Equatable, Sendable {
     var isPlain: Bool { sort == nil && !isFiltering }
 }
 
+/// El orden y lo buscado con los que se ve una lista, para poner igual lo que falte por llegar de ella.
+public struct ListArrangement: Sendable {
+    var request = ListRequest()
+    var natural: ListSort?
+    /// Lo que se ve es la lista entera.
+    public internal(set) var isWhole = true
+
+    /// Solo se ha buscado en ella: lo que llegue va detrás de lo que hay.
+    public var keepsOrder: Bool { request.sort == nil }
+
+    @concurrent
+    public func applied(to content: PageContent) async -> PageContent {
+        var index = ListIndex(content, natural: natural)
+        return index.list(request)
+    }
+}
+
 /// Qué se le puede pedir a la lista de cada página.
 struct ListAbilities: Equatable, Sendable {
     /// Por qué se puede ordenar. Vacío: por nada.

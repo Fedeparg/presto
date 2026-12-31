@@ -18,6 +18,12 @@ final class PageModel {
     /// El orden y lo escrito en el campo de la página.
     private(set) var request = ListRequest()
     let abilities: ListAbilities
+    /// Con qué se hizo lo que se pinta, que mientras se ordena no es lo último que se ha pedido, y si faltaba parte.
+    @ObservationIgnored private var shownAs = (request: ListRequest(), isPartial: false)
+    /// Cómo se ve la lista, si no es como viene.
+    var arrangement: ListArrangement? {
+        shownAs.request.isPlain ? nil : ListArrangement(request: shownAs.request, natural: abilities.natural, isWhole: !shownAs.isPartial)
+    }
     /// Cuántas veces se ha vuelto a colocar la lista porque lo ha pedido el usuario: entonces la página enseña lo
     /// elegido o, si no hay nada, el principio.
     private(set) var arrangements = 0
@@ -131,6 +137,7 @@ final class PageModel {
         guard merged != state else { return }
         let contentChanged = merged.content != state.content
         state = merged
+        if !contentChanged, listing == nil { shownAs.isPartial = state.isPartial }
         if contentChanged { relist() } else if released != nil, let shown { recover(in: shown) }
     }
 
@@ -193,6 +200,7 @@ final class PageModel {
 
     /// Si la lista cambia, la selección sigue a las canciones, no a las filas.
     private func show(_ new: PageContent?, isNewRequest: Bool = false) {
+        shownAs = (request, state.isPartial)
         guard new != shown else { return }
         if released != nil {
             if let new { recover(in: new) }

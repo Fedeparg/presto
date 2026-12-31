@@ -61,8 +61,9 @@ public protocol PlaybackOrders: AnyObject {
     /// (`next`) o al final de la cola.
     func enqueue(_ card: MediaCard, next: Bool)
     /// Reproduce la lista de una página tal como se ve, ordenada o filtrada por el usuario: la cola es ella, en
-    /// ese orden, y empieza por `track`. Sin él, por la primera o, con `shuffled`, barajada.
-    func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route)
+    /// ese orden, y empieza por `track`. Sin él, por la primera o, con `shuffled`, barajada. Si aún no ha llegado
+    /// entera, lo que falte también tiene que acabar en la cola, puesto según `arrangement`.
+    func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route, as arrangement: ListArrangement)
     /// Reproduce varias canciones elegidas en una página, en este orden: la cola son ellas y nada más.
     func play(_ tracks: [TrackRow], in route: Route)
     /// Pone en la cola varias canciones elegidas en una página, en este orden: después de la que

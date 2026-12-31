@@ -166,8 +166,8 @@ final class RootModel {
 
     func play(_ track: TrackRow, in route: Route) {
         guard track.isPlayable else { return }
-        if let tracks = arrangedTracks(of: route), !track.isVideo {
-            source.play(tracks, from: track, shuffled: false, in: route)
+        if let (tracks, arrangement) = arrangedTracks(of: route), !track.isVideo {
+            source.play(tracks, from: track, shuffled: false, in: route, as: arrangement)
         } else {
             source.play(track, in: route)
         }
@@ -175,8 +175,8 @@ final class RootModel {
 
     /// Los botones de la cabecera de un álbum o de una playlist.
     func playAll(in route: Route, shuffled: Bool) {
-        if let tracks = arrangedTracks(of: route) {
-            source.play(tracks, from: nil, shuffled: shuffled, in: route)
+        if let (tracks, arrangement) = arrangedTracks(of: route) {
+            source.play(tracks, from: nil, shuffled: shuffled, in: route, as: arrangement)
         } else {
             source.playAll(in: route, shuffled: shuffled)
         }
@@ -184,10 +184,10 @@ final class RootModel {
 
     /// La lista que se ve, si el usuario la ha ordenado o está buscando en ella: entonces suena esa. `nil` si es
     /// la de la página, que la fuente ya conoce, también lo que aún no ha llegado de ella.
-    private func arrangedTracks(of route: Route) -> [TrackRow]? {
+    private func arrangedTracks(of route: Route) -> (tracks: [TrackRow], arrangement: ListArrangement)? {
         let page = page(for: navigation.current)
-        guard page.route == route, !page.request.isPlain, let tracks = page.shown?.tracks, !tracks.isEmpty else { return nil }
-        return tracks
+        guard page.route == route, let arrangement = page.arrangement, let tracks = page.shown?.tracks, !tracks.isEmpty else { return nil }
+        return (tracks, arrangement)
     }
 
     /// Botón de una fila: si es la que suena, pausa o reanuda; si no, la reproduce.

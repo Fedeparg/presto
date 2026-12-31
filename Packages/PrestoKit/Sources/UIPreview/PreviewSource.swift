@@ -171,7 +171,7 @@ final class PreviewSource: PageSource {
     func playLast(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: false) }
 
     /// La lista tal como se ve: la cola es ella.
-    func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route) {
+    func play(_ tracks: [TrackRow], from track: TrackRow?, shuffled: Bool, in route: Route, as arrangement: ListArrangement) {
         let playable = tracks.filter(\.isPlayable), start = track.flatMap { track in playable.firstIndex { $0.id == track.id && $0.occurrence == track.occurrence } } ?? 0
         guard !playable.isEmpty else { return }
         let queue = shuffled ? playable.shuffled() : playable

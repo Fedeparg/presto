@@ -1,11 +1,11 @@
 import Foundation
 import LibrarySync
 import LibraryTestSupport
-import PrestoUI
 import Store
 import Testing
 
 @testable import AppCore
+@testable import PrestoUI
 @testable import Engine
 @testable import EngineTestSupport
 
@@ -189,6 +189,73 @@ struct PartialPagePlaybackTests {
         gate.open()
         await wait("están todas") { queued == 4 }
         watching.cancel()
+    }
+
+    // MARK: Ordenada o buscando en ella
+
+    /// La ventana en esa página, con `change` ya hecho sobre las dos primeras.
+    private func window(over source: LivePageSource, _ change: (PageModel) -> Void) async -> (root: RootModel, page: PageModel) {
+        let root = RootModel(source: source, initialRoute: Self.catalog, isDebugPanelVisible: false, defaults: UserDefaults(suiteName: "presto.tests.\(UUID().uuidString)")!)
+        let page = root.page(for: root.navigation.current)
+        page.say = { _ in }
+        page.activate(paint: nil)
+        await wait("se ven las primeras") { page.shown?.tracks.count == 2 }
+        change(page)
+        return (root, page)
+    }
+
+    @Test("Ordenada, «Reproducir» espera a tenerlas todas: la primera puede ser de las que faltan", arguments: [false, true])
+    func sortedPageWaits(shuffled: Bool) async {
+        let (root, page) = await window(over: source) { $0.sort(by: ListSort(.title, reversed: true)) }
+        #expect(page.shown?.tracks.map(\.title) == ["Canción 2", "Canción 1"])
+        root.playAll(in: Self.catalog, shuffled: shuffled)
+        #expect(bar.nowPlaying?.title == "Del catálogo" && bar.nowPlaying?.isLoading == true && bar.queue.current == nil)
+        gate.open()
+        await wait("suenan todas") { queued == 4 }
+        #expect(bar.nowPlaying?.isShuffled == shuffled && bar.queue.sourceTitle == "Del catálogo")
+        if shuffled { #expect(titles.sorted() == (1...4).map { "Canción \($0)" }) } else { #expect(titles == (1...4).reversed().map { "Canción \($0)" }) }
+    }
+
+    @Test("Ordenada, una fila suena en el acto, y lo que llega después entra en su sitio")
+    func sortedRowIsCompleted() async {
+        let (root, page) = await window(over: source) { $0.sort(by: ListSort(.title, reversed: true)) }
+        root.play(page.shown!.tracks[0], in: Self.catalog)
+        #expect(titles == ["Canción 2", "Canción 1"], "no espera a las demás")
+        gate.open()
+        await wait("llegan las demás") { bar.queue.history.count == 2 }
+        // Son la 4 y la 3: van antes que la pulsada.
+        #expect(bar.queue.history.map(\.title) == ["Canción 4", "Canción 3"] && titles == ["Canción 2", "Canción 1"])
+    }
+
+    @Test("Buscando en ella suenan en el acto las que se ven, y luego las que falten de lo buscado")
+    func filteredPageIsCompleted() async {
+        let (root, _) = await window(over: source) { $0.filter("canción") }
+        root.playAll(in: Self.catalog, shuffled: false)
+        #expect(titles == ["Canción 1", "Canción 2"])
+        gate.open()
+        await wait("llegan las demás") { queued == 4 }
+        #expect(titles == (1...4).map { "Canción \($0)" })
+    }
+
+    @Test("Ordenada y sin red, suena lo que hay y se dice que faltan", arguments: [false, true])
+    func sortedMissingSongsAreAnnounced(row: Bool) async {
+        let (source, player, messages) = await relaunched(offline: true)
+        let (root, page) = await window(over: source) { $0.sort(by: ListSort(.title, reversed: true)) }
+        if row { root.play(page.shown!.tracks[0], in: Self.catalog) } else { root.playAll(in: Self.catalog, shuffled: false) }
+        await wait("avisa") { !messages.withLock { $0 }.isEmpty }
+        #expect(count(player) == 2 && messages.withLock { $0 } == [Strings.text("error.incomplete")])
+    }
+
+    @Test("Con la lista ya entera no se espera nada")
+    func sortedWholePage() async {
+        gate.open()
+        let root = RootModel(source: source, initialRoute: Self.catalog, isDebugPanelVisible: false, defaults: UserDefaults(suiteName: "presto.tests.\(UUID().uuidString)")!)
+        let page = root.page(for: root.navigation.current)
+        page.activate(paint: nil)
+        await wait("llega entera") { page.shown?.tracks.count == 4 && !page.state.isPartial }
+        page.sort(by: ListSort(.title, reversed: true))
+        root.playAll(in: Self.catalog, shuffled: false)
+        #expect(titles == (1...4).reversed().map { "Canción \($0)" })
     }
 
     /// La app abierta otra vez con solo la primera parte en disco. El resto llega, o no hay red.
