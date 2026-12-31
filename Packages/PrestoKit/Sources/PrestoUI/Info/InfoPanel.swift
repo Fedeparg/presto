@@ -13,8 +13,6 @@ struct InfoPanel: View {
             Form {
                 Section { InfoHeader(info: info) }
                 ForEach(sections) { section in
-                    // Antes que la edición y el enlace: es lo que más se busca de una canción.
-                    if section.id == sections.first(where: { $0.kind == .release || $0.kind == .link })?.id { InfoCredits(model: model) }
                     Section {
                         ForEach(section.fields) { InfoRow(field: $0) }
                         if section.kind == .link {
@@ -23,8 +21,9 @@ struct InfoPanel: View {
                     } header: {
                         if let title = section.title { Text(verbatim: title).prestoFont(.headline).accessibilityAddTraits(.isHeader) }
                     }
+                    // Justo tras los datos: más abajo no asomarían al abrir la hoja, y nadie sabría que están.
+                    if section.kind == .details { InfoCredits(model: model) }
                 }
-                if !sections.contains(where: { $0.kind == .release || $0.kind == .link }) { InfoCredits(model: model) }
             }
             .formStyle(.grouped)
             .scrollBounceBehavior(.basedOnSize)

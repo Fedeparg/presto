@@ -67,6 +67,8 @@ extension PreviewSource {
 /// - `PRESTO_INFO=page`: del álbum o la playlist de la página, como desde su menú «…».
 /// - `PRESTO_APPEARANCE`, `PRESTO_SNAPSHOT_SIZE` y el argumento `-textSizePercent 200`, como siempre.
 ///
+/// - `PRESTO_INFO_SCROLL=300`: con el contenido desplazado esos puntos, para ver lo que no cabe.
+///
 /// Guarda la ventana con la hoja puesta; con `PRESTO_INFO_ONLY=1`, solo la hoja.
 @MainActor
 enum InfoSnapshot {
@@ -98,6 +100,11 @@ enum InfoSnapshot {
         await UIAutomation.waitForArtwork()
         try? await Task.sleep(for: .milliseconds(900))
         guard let sheet = main.attachedSheet else { print("la hoja no se ha abierto: \(UIAutomation.infoRows)"); exit(1) }
+        if let points = environment["PRESTO_INFO_SCROLL"].flatMap(Double.init), let content = sheet.contentView, let scroll = scrollView(in: content) {
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: scroll.contentView.bounds.minY + points))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            try? await Task.sleep(for: .milliseconds(400))
+        }
         do {
             let panel = try WindowSnapshot.png(of: sheet)
             try (environment["PRESTO_INFO_ONLY"] == "1" ? panel : stacked(panel, of: sheet, over: main)).write(to: snapshot.file)
@@ -108,6 +115,8 @@ enum InfoSnapshot {
         print("\(snapshot.file.lastPathComponent): hoja de \(Int(sheet.frame.width))×\(Int(sheet.frame.height)); \(UIAutomation.infoRows.joined(separator: " | "))")
         exit(0)
     }
+
+    private static func scrollView(in view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(scrollView).first }
 
     /// La hoja es otra ventana y no sale en la captura de la que la abre: se pinta encima, en su sitio.
     private static func stacked(_ panel: Data, of sheet: NSWindow, over main: NSWindow) throws -> Data {
