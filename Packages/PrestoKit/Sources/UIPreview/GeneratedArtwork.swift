@@ -19,12 +19,15 @@ enum GeneratedArtwork {
         case portrait(Int)
         /// Portada de una mezcla o una playlist.
         case mix(Int)
+        /// Lisa, del 0 (negra) al 100 (blanca): los dos extremos con los que se mira si algo se lee encima.
+        case blank(Int)
 
         var path: String {
             switch self {
             case .cover(let number): "cover/\(number)"
             case .portrait(let number): "portrait/\(number)"
             case .mix(let number): "mix/\(number)"
+            case .blank(let number): "blank/\(number)"
             }
         }
 
@@ -34,6 +37,7 @@ enum GeneratedArtwork {
             case "cover": self = .cover(number)
             case "portrait": self = .portrait(number)
             case "mix": self = .mix(number)
+            case "blank": self = .blank(number)
             default: return nil
             }
         }
@@ -67,6 +71,7 @@ enum GeneratedArtwork {
         case .cover(let number): drawCover(number, on: canvas)
         case .portrait(let number): drawPortrait(number, on: canvas)
         case .mix(let number): drawMix(number, on: canvas)
+        case .blank: canvas.fill(CGRect(origin: .zero, size: canvas.size), canvas.palette.background)
         }
         guard let image = context.makeImage() else { return nil }
         return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
@@ -99,6 +104,9 @@ enum GeneratedArtwork {
             return palettes[(Showcase.albums[number % count].palette + number / count * 3) % palettes.count]
         case .portrait(let number): return palettes[number * 3 % palettes.count]
         case .mix(let number): return palettes[(number * 7 + 2) % palettes.count]
+        case .blank(let number):
+            let channel = String(min(number, 100) * 255 / 100, radix: 16), gray = String(repeating: channel.count == 1 ? "0" + channel : channel, count: 3)
+            return Palette(background: gray, deep: gray, vivid: gray, warm: gray, light: gray)
         }
     }
 
