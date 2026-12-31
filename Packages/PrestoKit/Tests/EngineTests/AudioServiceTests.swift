@@ -203,6 +203,27 @@ struct AudioServiceTests {
         #expect(moves.isEmpty)
     }
 
+    // MARK: Agrupar solo lo que es un mismo gesto
+
+    @Test("«Anterior» y un salto en otra canción no esperan a nada, aunque se acabe de mover la barra")
+    func onlyTheSameGestureIsGrouped() async {
+        await start()
+        engine.seek(to: 60)
+        await clock.advance(milliseconds: 100)
+        engine.skipToPrevious()
+        await clock.advance(milliseconds: 20)
+        #expect(moves == ["mover A 60", "mover A 0"])
+        await settle()
+        engine.seek(to: 60)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 120)
+        engine.seek(to: 70)
+        await clock.advance(milliseconds: 20)
+        #expect(moves.last == "mover B 70")
+        await settle()
+        expect("B", 70...74, playing: true)
+    }
+
     // MARK: El servicio no contesta
 
     @Test("Mover la posición con el servicio callado: si vuelve, se rehace solo")

@@ -176,8 +176,8 @@ public final class PlayerEngine {
     @ObservationIgnored private var isEnding = false
     /// La última canción, si se ha pedido pasar de ella y no había llegado con qué seguir.
     @ObservationIgnored private var skippedLast: QueueItem.ID?
-    /// Cuándo se ha pedido el último salto dentro de la canción.
-    @ObservationIgnored private var lastSeek: ContinuousClock.Instant?
+    /// El último salto dentro de una canción pedido con `seek(to:)`: en cuál y cuándo.
+    @ObservationIgnored private var lastSeek: (item: QueueItem.ID, at: ContinuousClock.Instant)?
     /// Cuándo se ha pausado el sistema desde aquí por última vez.
     @ObservationIgnored private var silencedAt: ContinuousClock.Instant?
     @ObservationIgnored private var rng = SystemRandomNumberGenerator()
@@ -352,7 +352,7 @@ public final class PlayerEngine {
     /// Vuelve al principio de la pista si lleva más de 3 segundos; si no, va a la anterior.
     public func skipToPrevious() {
         guard queue.current != nil else { return }
-        guard position <= 3, queue.goBack() else { return seek(to: 0) }
+        guard position <= 3, queue.goBack() else { return seek(to: 0, after: .zero) }
         goToCurrent("anterior")
     }
 
@@ -363,6 +363,13 @@ public final class PlayerEngine {
     }
 
     public func seek(to seconds: TimeInterval) {
+        guard let item = queue.current?.id else { return }
+        let isRepeated = lastSeek.map { $0.item == item && clock.now - $0.at < Self.seekGap } ?? false
+        lastSeek = (item, clock.now)
+        seek(to: seconds, after: isRepeated ? Self.seekGap : .zero)
+    }
+
+    private func seek(to seconds: TimeInterval, after wait: Duration) {
         guard !isStation, !window.isEmpty, queue.current != nil else { return }
         let target = min(max(seconds, 0), max((duration ?? .infinity) - 0.5, 0))
         if hasUnsentJump { isWindowSent = false }
@@ -379,9 +386,7 @@ public final class PlayerEngine {
         if order == nil, window.preparedIndex != nil, isPreparationRisky(at: target), canJump, backend.currentIndex == window.index {
             apply(window.edits(for: queue, prepared: nil))
         }
-        let isRepeated = lastSeek.map { clock.now - $0 < Self.seekGap } ?? false
-        lastSeek = clock.now
-        move(to: target, "salto", playing: status == .playing || status == .loading, after: isRepeated ? Self.seekGap : .zero)
+        move(to: target, "salto", playing: status == .playing || status == .loading, after: wait)
     }
 
     /// Mueve la posición dentro de la canción que ya tiene el sistema.
