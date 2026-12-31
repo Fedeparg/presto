@@ -156,7 +156,7 @@ La pila es la misma que la del informe. O sea que poner en fila nuestras lectura
 - Las funciones asíncronas de MusicKit pasan por `onMainThread`, que las ejecuta en el principal con un ejecutor propio (`MainThreadExecutor`).
 - `PlayerBackend.swift` importa MusicKit sin `@preconcurrency`: con eso el compilador rechaza leer la posición desde otra tarea y llamar a `player.play()` sin `onMainThread` (comprobado con los dos). Una prueba impide quitar esa protección, y `Scripts/queue-check.sh` da por fallida la pasada si algo toca el reproductor desde otro hilo.
 
-**El precio.** Leer la posición guardada cuesta casi siempre menos de 0,2 ms; lo que tarda es preguntarla cuando una orden la acaba de borrar. Pero el servicio la manda sin que se la pidan, y tarda lo mismo: 2 ms tras mover la posición, de 4 a 8 al pausar, de 10 a 37 al empezar a sonar y 88 al cambiar de canción. Así que `PositionReader` espera a que llegue, sin ocupar el hilo, y nunca la pregunta: a los 300 ms da la última que se sabe. Para saber si ha llegado se mira `serverTimeSnapshot`, que es interna. Si Apple la quita, le cambia el tipo o la deja siempre vacía, se nota y se lee sin mirar: todo funciona igual, pero se para lo que dice la columna de en medio.
+**El precio.** Leer la posición guardada cuesta casi siempre menos de 0,2 ms; lo que tarda es preguntarla cuando una orden la acaba de borrar. Pero el servicio la manda sin que se la pidan, y tarda lo mismo: 2 ms tras mover la posición, de 4 a 8 al pausar, de 10 a 37 al empezar a sonar y 88 al cambiar de canción. Así que `PositionReader` espera a que llegue, sin ocupar el hilo, y nunca la pregunta: a los 300 ms da la última que se sabe. Para saber si ha llegado se mira `serverTimeSnapshot`, que es interna. Si Apple la quita, le cambia el tipo o la deja siempre vacía, se nota y se lee sin mirar: todo funciona igual, pero se para lo que dice la columna de en medio. Si solo tardaba (quizá una emisora, siendo lo primero que suena), en cuanto se ve una vez se vuelve a esperar.
 
 | Lo que para el hilo principal cada llamada, como mucho | Antes | Todo en el principal, sin más | Ahora |
 | --- | --- | --- | --- |
@@ -174,7 +174,7 @@ La pila es la misma que la del informe. O sea que poner en fila nuestras lectura
 
 La segunda de «ahora» no repite los mismos pasos: salta desde fuera, funde, mueve la posición en pausa y deja acabar la lista. Son pocas pasadas y con otras compilaciones en marcha: valen para ver que no ha empeorado, no para decir que ha mejorado.
 
-**Lo que queda, y es a propósito: al soltar la barra con música, la ventana se para unos 60 ms** (unos cuatro fotogramas), una vez. También al volver al principio con «anterior». MediaPlayer espera ahí la respuesta del servicio. Antes no se notaba porque iba en otro hilo, que es lo que podía cerrar la app. Con una flecha pulsada en la barra no se suma: el primer salto sale en el acto y, de los que van detrás a menos de 250 ms, solo el último (`PlayerEngine.seekGap`).
+**Lo que queda, y es a propósito: al soltar la barra con música, la ventana se para unos 60 ms** (unos cuatro fotogramas), una vez. También al volver al principio con «anterior». MediaPlayer espera ahí la respuesta del servicio. Antes no se notaba porque iba en otro hilo, que es lo que podía cerrar la app. Con una flecha pulsada en la barra no se suma: el primer salto sale en el acto y, de los que van detrás a menos de 250 ms en la misma canción, solo el último (`PlayerEngine.seekGap`). Ese sale hacia donde ha llegado la barra mientras se esperaba, para que no dé un paso atrás.
 
 **Sin probar:** «anterior» en los tres primeros segundos (`skipToPreviousEntry`, que usa el mismo camino que «siguiente»), la canción preparada al pasar el ratón y las emisoras.
 
@@ -192,17 +192,42 @@ Preparar una cola y cambiarla son asíncronas de verdad, y MediaPlayer se rinde 
 
 - **Leer no pregunta nunca** (`PositionReader`). La espera de 300 ms es una por orden, no por lectura: una emisora que no mandara posición no la paga cada vez. Si no llega nada, actúan los plazos del motor (1,5 s para un salto, 12 para una canción).
 - `isPlaying` y `hasLostQueue` tampoco preguntan: `playbackStatus` y `currentEntry` son valores que MusicKit guarda y pone al día con cada aviso. En las pasadas de la prueba se leyeron cientos de veces, y MediaPlayer solo recibió entre 5 y 11 preguntas.
-- **Mover la posición e ir a una fila que no es la siguiente** esperan antes, sin parar el hilo, a tener noticias del servicio desde la orden anterior. A los 4 s sin ellas no se piden: sale el error de que el servicio se ha cerrado, y al reanudar va con una cola nueva desde ese segundo. En pausa no sale error; solo se recuerda el sitio.
+- **Mover la posición e ir a una fila que no es la siguiente** esperan antes, sin parar el hilo, a tener noticias del servicio desde la orden anterior. A los 4 s sin ellas no se piden: se prueba una vez con una cola nueva desde ese segundo, y si tampoco, sale el error. En pausa solo se recuerda el sitio. Mientras esperan no se dan por mandadas: pausar, mover o pulsar otra canción entretanto parte de lo que se ha pedido, no de lo que lleva el sistema.
 
 **Lo que sigue pudiendo colgar la app**, si el servicio se queda callado (no si se cierra, que eso se nota):
 
-1. Que se calle justo entre su último aviso y un salto en la barra, «anterior» o el clic en una fila lejana de la cola. Con una canción sonando tranquila el último aviso puede ser de hace minutos, así que un servicio que se hubiera colgado entretanto no se detecta.
+1. Que se calle justo entre su último aviso y un salto en la barra, «anterior» o el clic en una fila lejana de la cola. Con una canción sonando tranquila el último aviso puede ser de hace minutos, así que un servicio que se hubiera colgado entretanto no se detecta. **Con una cola recién puesta pasa lo mismo**: ponerla no borra la posición guardada, y la de la canción anterior cuenta como noticia. Desde que se pulsa una canción hasta que se le manda sonar (o hasta que acaba de prepararse, si empieza a mitad o en pausa), mover la barra o elegir otra fila no espera a nada. No se distingue a propósito: el servicio no siempre manda otra al recibir la cola, y se esperarían 4 s en balde.
 2. **MusicKit pregunta por su cuenta**, en el hilo principal y con cada cambio de estado, el modo de repetir y el aleatorio (medido el primero: hasta 38 ms). Es justo después de un aviso, y Presto no lo puede evitar.
 3. La primera orden que abre la conexión, al arrancar el motor o tras una caída, también espera (medido: 149–207 ms al poner el volumen). Que ahí no haya rescate está leído en el código de MediaPlayer, no probado.
 
 Ninguno se ha visto pasar. Hacerlo desde otro hilo lo evitaría, y es lo que cerraba la app. La única función pública que mueve la posición sin esperar es `restartCurrentEntry()`, que solo sirve para volver al principio: quitaría los 60 ms y el riesgo de «anterior», pero hay que oírla antes, también en pausa.
 
-**Por comprobar con música:** que un salto justo después de otra orden (pausar y mover la barra, «siguiente» dos veces y una fila lejana) siga saliendo en el acto y no a los 4 s, lo que querría decir que el servicio no siempre avisa; mantener pulsada una flecha en la barra; una emisora; y reanudar tras una caída del servicio.
+### La pasada con música que falta
+
+```
+Scripts/queue-check.sh --con-mi-cuenta saltos
+```
+
+Con el Mac silenciado y Presto cerrado. **Recorre once casos y dice BIEN o MAL en cada uno**, y acaba con error si hay alguno mal. En cada caso, el motor, la barra y el reproductor del sistema tienen que decir la misma canción, el mismo estado y el mismo segundo:
+
+1. pulsar la primera canción y mover la barra antes de que suene;
+2. pausar y mover la barra enseguida (en menos de 1,5 s);
+3. pausar, «siguiente», mover y sonar;
+4. «anterior» pasados los tres segundos, y 5. en los tres primeros;
+6. «siguiente» dos veces muy rápido y pausar, y luego sonar;
+7. «siguiente» y una fila lejana;
+8. pausar dos veces, una desde fuera, otra más desde fuera, y mover (en menos de 1,5 s);
+9. una flecha pulsada tres segundos: al sistema le llegan dos saltos y la barra no retrocede;
+10. una flecha pulsada mientras se acaba la canción, pausar y sonar;
+11. pulsar una canción sin cargar y mover la barra antes de que suene.
+
+Y cuatro de toda la pasada: que se vea cuándo llega la posición (`player.positionBlind`), que nadie se la pregunte al servicio, que nada toque el reproductor en OTRO HILO y que las llamadas se hayan apuntado de verdad.
+
+Con el reproductor de mentira dura 28 s; con el de verdad se calcula algo menos de un minuto, más lo que tarde en compilar. **Pone siete canciones, las últimas del historial**, de la más antigua a la más nueva, todas a volumen cero: cinco, varios segundos, y dos (la cuarta y la sexta), un instante. El orden del historial puede cambiar en una o dos, porque hay casos que vuelven a la anterior. No pone emisoras. Al primer error de reproducción se para y lo que falte sale MAL.
+
+Está en `JumpCheck.swift`, y `JumpCheckTests` la recorre con un reproductor de mentira: sale bien con el motor como está, y MAL si el sistema no hace caso a los saltos o a las pausas, si suena otra canción o si el servicio se calla.
+
+**Aparte, a mano:** una emisora, y reanudar tras una caída del servicio.
 
 ### Archivos de las pruebas en `~/Library/Preferences`
 
