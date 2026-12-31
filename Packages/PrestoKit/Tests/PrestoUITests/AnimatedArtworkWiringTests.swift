@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import PreferencesTestSupport
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -134,7 +135,7 @@ struct AnimatedArtworkWiringTests {
 
     @Test("El interruptor de Ajustes vale para una carátula que ya está puesta, y se recuerda")
     func settingsSwitch() async throws {
-        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let name = ScratchPreferences.name(), defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         func opened(_ environment: [String: String] = [:]) -> MotionSettings { MotionSettings(environment: environment, defaults: defaults, readLowPower: { false }) }
         let settings = opened()

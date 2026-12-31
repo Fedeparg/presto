@@ -1,4 +1,5 @@
 import AppKit
+import PreferencesTestSupport
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -33,7 +34,7 @@ struct TextSizeTests {
     }
 
     @Test func isRememberedBetweenLaunches() throws {
-        let name = "presto.tests.\(UUID().uuidString)"
+        let name = ScratchPreferences.name()
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(TextSize.percent(in: defaults) == 100)
@@ -56,7 +57,7 @@ struct TextSizeTests {
 
     /// El tamaño guardado llega a las vistas de dentro.
     @MainActor @Test func theChosenSizeReachesTheViews() async throws {
-        let name = "presto.tests.\(UUID().uuidString)"
+        let name = ScratchPreferences.name()
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(150, forKey: TextSize.key)

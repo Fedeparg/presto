@@ -1,6 +1,7 @@
 import Foundation
 import LibrarySync
 import LibraryTestSupport
+import PreferencesTestSupport
 import Store
 import Testing
 
@@ -194,7 +195,7 @@ struct PartialPagePlaybackTests {
 
     /// La ventana en esa página, con `change` ya hecho sobre las dos primeras.
     private func window(over source: LivePageSource, _ change: (PageModel) -> Void) async -> (root: RootModel, page: PageModel) {
-        let root = RootModel(source: source, initialRoute: Self.catalog, isDebugPanelVisible: false, defaults: UserDefaults(suiteName: "presto.tests.\(UUID().uuidString)")!)
+        let root = RootModel(source: source, initialRoute: Self.catalog, isDebugPanelVisible: false, defaults: UserDefaults(suiteName: ScratchPreferences.name())!)
         let page = root.page(for: root.navigation.current)
         page.say = { _ in }
         page.activate(paint: nil)
@@ -248,7 +249,7 @@ struct PartialPagePlaybackTests {
     @Test("Con la lista ya entera no se espera nada")
     func sortedWholePage() async {
         gate.open()
-        let root = RootModel(source: source, initialRoute: Self.catalog, isDebugPanelVisible: false, defaults: UserDefaults(suiteName: "presto.tests.\(UUID().uuidString)")!)
+        let root = RootModel(source: source, initialRoute: Self.catalog, isDebugPanelVisible: false, defaults: UserDefaults(suiteName: ScratchPreferences.name())!)
         let page = root.page(for: root.navigation.current)
         page.activate(paint: nil)
         await wait("llega entera") { page.shown?.tracks.count == 4 && !page.state.isPartial }

@@ -1,6 +1,7 @@
 import Foundation
 import LibraryTestSupport
 import MusicAPI
+import PreferencesTestSupport
 import Store
 import Testing
 import VideoEngine
@@ -53,7 +54,7 @@ private final class Rig {
     let userTokens: any UserTokenProviding
     let player: PlayerCoordinator
     /// La sesión tal como la lleva Ajustes, con sus propias preferencias.
-    let preferences = "presto.tests.\(UUID().uuidString)"
+    let preferences = ScratchPreferences.name()
     let sessionHere: AccountSession
     let access: APIAccess
     let service: LibraryService

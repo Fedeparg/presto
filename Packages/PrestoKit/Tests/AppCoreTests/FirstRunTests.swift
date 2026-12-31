@@ -4,6 +4,7 @@ import LibrarySync
 import LibraryTestSupport
 import MusicAPI
 import MusicKit
+import PreferencesTestSupport
 import Store
 import Synchronization
 import Testing
@@ -58,7 +59,7 @@ private final class Rig {
     let session: AccountSession
     let userTokens: WatchedUserTokens
 
-    private let preferences = "presto.tests.firstrun.\(UUID().uuidString)"
+    private let preferences = ScratchPreferences.name()
 
     init(
         userTokens: any UserTokenProviding = AnyUserToken(), developerTokens: any DeveloperTokenProviding = FixedAppToken(),

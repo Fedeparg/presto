@@ -1,4 +1,5 @@
 import Foundation
+import PreferencesTestSupport
 import Synchronization
 import Testing
 @testable import PrestoUI
@@ -27,7 +28,7 @@ private final class Mac {
     /// Mientras esté, conectar no acaba.
     var isHeld = false
 
-    private let name = "presto.tests.firstrun.\(UUID().uuidString)"
+    private let name = ScratchPreferences.name()
     private(set) lazy var session = AccountSession(defaults: UserDefaults(suiteName: name)!)
 
     deinit { UserDefaults.standard.removePersistentDomain(forName: name) }

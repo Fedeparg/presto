@@ -1,5 +1,6 @@
 import Foundation
 import Lyrics
+import PreferencesTestSupport
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -112,7 +113,7 @@ extension MountedTests {
 
         @Test("Al encenderla sale debajo de su línea, que crece")
         func rows() async throws {
-            let name = "LyricsExtras-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+            let name = ScratchPreferences.name(), defaults = try #require(UserDefaults(suiteName: name))
             defer { defaults.removePersistentDomain(forName: name) }
             let player = player(try sample(translations: ["es"])), root = RootModel(source: NoSource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
             let mounted = Mounted(LyricsContent(player: player, root: root, style: .panel).defaultAppStorage(defaults), size: CGSize(width: 400, height: 600), isAccessible: true)

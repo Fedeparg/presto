@@ -1,4 +1,5 @@
 import AppKit
+import PreferencesTestSupport
 import SwiftUI
 import Testing
 @testable import PrestoUI
@@ -29,7 +30,7 @@ struct FirstRunLayoutTests {
 
     @Test(arguments: [FirstRunStep.welcome, .permissionDenied, .noSession], [1.0, 2.0] as [CGFloat])
     func losBotonesSeVenEnLaVentanaMásBaja(step: FirstRunStep, textScale: CGFloat) async {
-        let defaults = "presto.tests.firstrun.\(UUID().uuidString)"
+        let defaults = ScratchPreferences.name()
         defer { UserDefaults.standard.removePersistentDomain(forName: defaults) }
         let model = FirstRunModel(session: AccountSession(defaults: UserDefaults(suiteName: defaults)!), probes: FirstRunProbes(
             permission: { .denied }, requestPermission: { .denied }, hasConnected: { false }, connect: { nil }, canPlayCatalog: { true }
@@ -48,7 +49,7 @@ struct FirstRunLayoutTests {
 
     /// El aviso va en la barra de herramientas de la ventana: dentro del contenido tapaba el título de la página.
     @Test func elAvisoDeSincronizaciónVaEnLaBarraDeHerramientasYNoTapaLaPágina() async throws {
-        let defaults = "presto.tests.firstrun.\(UUID().uuidString)"
+        let defaults = ScratchPreferences.name()
         defer { UserDefaults.standard.removePersistentDomain(forName: defaults) }
         var retries = 0
         let model = FirstRunModel(session: AccountSession(defaults: UserDefaults(suiteName: defaults)!), probes: FirstRunProbes(

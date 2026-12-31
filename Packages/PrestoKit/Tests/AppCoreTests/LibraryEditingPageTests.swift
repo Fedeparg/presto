@@ -3,6 +3,7 @@ import LibrarySync
 import LibraryTestSupport
 import MusicAPI
 import Observation
+import PreferencesTestSupport
 @testable import PrestoUI
 import Store
 import Testing
@@ -182,7 +183,7 @@ struct LibraryEditingPageTests {
     // MARK: Interruptor de Ajustes
 
     private func withSwitch(_ environment: [String: String] = [:], saved: Bool? = nil, _ body: (App, SwitchSetting) async throws -> Void) async throws {
-        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let name = ScratchPreferences.name(), defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         if let saved { defaults.set(saved, forKey: SwitchSetting.libraryEditingKey) }
         let editing = LibraryEditor.editing(environment, defaults: defaults)
