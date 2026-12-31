@@ -67,9 +67,11 @@ Un videoclip de la biblioteca, con escucha privada: ventana en 148 ms, avanza a 
 | Traducción o pronunciación igual que el original | Arreglado |
 | Con la lista acabada, mover la barra la dejaba en el sitio nuevo, y al reproducir sonaba el principio | Arreglado: vuelve al principio |
 | La prueba de edición daba por malo borrar una playlist: preguntaba por su identificador, que sigue respondiendo un rato | Arreglado: mira la lista |
-| **La ventana se queda parada entre 0,6 y 1,6 s al pasar sola a la siguiente canción, si se ha abierto la cola** | **Sin arreglar** |
+| **La ventana se queda parada entre 0,6 y 1,6 s al pasar sola a la siguiente canción, si se ha abierto la cola** | **Causa encontrada; sin arreglar**: lo que lo resuelve cambia lo que se ve |
+| Con Presto delante, la ventana se para entre 0,3 y 1 s al cambiar de canción, también sin la cola | Sin arreglar |
+| **La app se cerró sola una vez, al leer la posición** (`MusicKitBackend.sampleTime()`) | **Sin arreglar** |
 | Cada prueba deja un archivo vacío en `~/Library/Preferences` | Sin arreglar |
-| `UIPreview` y las pruebas guardan carátulas en la caché de la app de verdad | Sin arreglar |
+| `UIPreview` y las pruebas guardan carátulas en la caché de la app de verdad | Arreglado |
 
 ### La ventana se para al cambiar de canción con la cola abierta
 
@@ -83,9 +85,49 @@ Un videoclip de la biblioteca, con escucha privada: ventana en 148 ms, avanza a 
 | Cola abierta, botón «siguiente» | 0,18 s |
 | Cola abierta, pasa sola, **sin ninguna animación** | 0,13–0,23 s |
 
-La música no se corta y la app se recupera sola. No es trabajo de Presto: el hilo principal está parado dentro de `CA::Context::commit_transaction`, esperando un candado y al compositor. Tampoco depende de las carátulas animadas ni de la página. Quitando las animaciones de una en una (título, cola, botones, desenfoque) sigue igual; solo desaparece quitándolas todas. La ventana estaba a la vista, pero detrás de otras apps: **con Presto delante no se ha podido medir**, y es lo primero que hay que mirar.
+La música no se corta y la app se recupera sola. Esa tabla es de la primera prueba; lo que sigue, de la segunda (rama `trabajo/fase-9-paron-cola`), que buscó la causa.
 
-Está en la interfaz (`PrestoUI/Queue` y `PrestoUI/Player`), que otra rama está cambiando, y no hay un arreglo pequeño a la vista. Una pista: con «siguiente» la canción pasa por «cargando» y no ocurre; al cambiar sola pasa de sonar a sonar.
+**Hacen falta dos cosas a la vez, y solo una es de Presto:**
+
+1. **Tras cada cambio de canción, el servidor de ventanas de macOS va muy lento entre dos y tres segundos.** Un programa aparte, con una ventana de 40 puntos que no hace nada más, tarda entonces unos 0,1 s en pintar cada vez. No es por lo que pinta Presto: con la barra y la cola congeladas ocurre igual (seis cambios de seis), y cambiando la barra y la cola sin que cambie la música no ocurre (tres de tres). Quien más trabaja de más en esos segundos, aparte del propio servidor, es `MediaRemoteUIService`, la parte del sistema que enseña «Ahora suena»: del 16 al 39 % de un núcleo. Que sea el culpable es una sospecha, no está demostrado.
+2. **Al avanzar la cola, AppKit recalcula por qué zona se puede arrastrar la ventana, y espera al servidor.** `RootView` esconde el fondo de la barra de herramientas, y eso pone `titlebarAppearsTransparent`. Con la barra de título transparente, AppKit tiene en cuenta también las vistas de debajo: cada fila de la cola que se mueve o se quita lanza `-[NSWindow _resetDragMargins]`, que ata lo siguiente que se pinta a una respuesta del servidor. Con el servidor libre no se nota; con el servidor lento, el hilo principal se queda esperando.
+
+Lo que lo demuestra, con el peor parón de cada cambio de canción, en milisegundos y con Presto detrás de otras apps (carga del Mac de 4 a 49):
+
+| Caso | Peor parón de cada cambio |
+| --- | --- |
+| Cola abierta, sin tocar nada (nueve pasadas) | 1062, 1127, 1050, 1243 · 234, 759, 1172, 1710 · 977, 1296, 328, 655 · 1497, 345, 328, 474 · 1225, 1088, 1580, 1223 · 1656, 315, 1736 · 1126, 975, 1346 · 1516, 165, 154 · 984, 1571, 1462 |
+| Anulando `_resetDragMargins` (solo para probar) | 155, 143, 149, 152 · 137, 158, 137, 133 |
+| Sin esconder el fondo de la barra de herramientas | 134, 154, 158, 140 · 147, 155, 150, 126 · 144, 148, 141, 130 |
+| La lista de la cola cambia 3 s después que la barra | 150, 145, 178 |
+| La lista de la cola cambia 0,7 s después | 312, 319, 623, 299 · 312, 336, 307, 333 |
+| Con la música de verdad, el mismo cambio de barra y cola hecho a mano 0,3 s después de cambiar la canción | 797, 1064 · 276, 206 |
+| Ese mismo cambio, 4 s después | menos de 100 · menos de 100 |
+
+Sin tocar nada, 24 de 32 cambios pasan de 0,6 s. Con cualquiera de las tres primeras pruebas, ninguno de 23 pasa de 0,18 s.
+
+Encaja con lo que no se entendía: con «siguiente» la interfaz cambia antes de que el servidor se atasque, y en `UIPreview` no se reproduce porque no suena nada.
+
+**Con Presto delante** solo hay dos pasadas en las que consta que lo estaba, y son pocas:
+
+| Presto delante | Peor parón de cada cambio |
+| --- | --- |
+| Cola abierta | 189, 788, 347, 386 |
+| Cola sin abrir | 344, 965, 711, 466 |
+
+O sea que delante también se para, pero ahí no hace falta la cola. En otra pasada igual sin cola (451, 484, 332, 306), en la que no se apuntó si estaba delante, los hilos dicen qué pasa: la app espera al servidor mientras otros hilos le mandan los fotogramas de las carátulas animadas. Sin ellas y sin cola, 151, 131, 145, 140; sin ellas y con cola, 1033, 308, 1081, 1036. Esas dos se lanzaron también para verlas delante, pero justo después de que un aviso del sistema se quedara con el foco: lo más probable es que Presto estuviera detrás. Las soluciones de arriba no se han podido medir delante por lo mismo.
+
+**No se ha cambiado nada en la interfaz**, porque lo que funciona cambia lo que se ve. Para elegir:
+
+- **Dejar el fondo de la barra de herramientas** (quitar una línea de `RootView`). Lo resuelve, pero sale una franja gris con una línea debajo en lo alto de la página.
+- **Que la lista de la cola avance tres segundos después que la barra.** Lo resuelve sin quitar ninguna animación, pero durante ese rato la cola enseña la canción anterior.
+- **Probar antes sin «Ahora suena» en la barra de menús** (Ajustes del Sistema). Si el servidor deja de atascarse, el fallo es de macOS y no compensa cambiar Presto. No se ha probado: es un ajuste del dueño.
+
+Descartado: poner `titlebarAppearsTransparent = false` desde AppKit, `.toolbarBackground(.clear)` y `.scrollEdgeEffectHidden` (o sale la franja, o no lo resuelve), y anular el método de AppKit, que es privado. No hay prueba automática: sin música de verdad no ocurre.
+
+### La app se cerró sola al leer la posición
+
+Una vez en unas cuarenta pasadas, a los 12 segundos de abrirla y con el Mac muy cargado: `EXC_BAD_ACCESS` en `-[MPMusicPlayerApplicationController _snapshot]`, llamado por `currentPlaybackTime` desde `MusicKitBackend.sampleTime()`, que lee la posición fuera del hilo principal. El comentario de `PlayerBackend.swift` ya avisaba de que eso era una suposición «sin que se haya visto un fallo»: ya se ha visto uno. Era la app sin ningún cambio en el reproductor, solo con el vigilante de parones. La prueba de la cola lee la posición cada 50 ms, mucho más a menudo que la app en uso normal, así que ahí debería ser bastante más raro. No se ha tocado: leerla en el hilo principal probablemente lo evitaría, pero esa lectura espera al servicio de audio y puede parar la ventana.
 
 ### Archivos de las pruebas en `~/Library/Preferences`
 
@@ -93,7 +135,11 @@ Las pruebas crean `UserDefaults(suiteName: "presto.tests.<UUID>")` y los vacían
 
 ### `UIPreview` escribe en la caché de la app de verdad
 
-`UIPreviewApp` llama a `ArtworkPipeline.configure()` sin carpeta, y sin ella se usa `~/Library/Caches/app.presto.Presto/Artwork`, la misma de la app. No se ve en pantalla, pero ocupa parte de sus 300 MB. Bastaría con darle una carpeta propia.
+`UIPreviewApp` llamaba a `ArtworkPipeline.configure()` sin carpeta, y sin ella se usaba `~/Library/Caches/app.presto.Presto/Artwork`, la misma de la app. Lo mismo hacía cualquier prueba de `swift test` que tocara la canalización sin configurarla antes. No se veía en pantalla, pero ocupaba parte de sus 300 MB.
+
+**Arreglado:** sin carpeta no se guarda nada en disco (la app siempre da la suya), y `UIPreview` usa `~/Library/Caches/app.presto.UIPreview`. Lo que ya hubiera en la de la app sigue ahí; se irá solo al llegar al tope.
+
+**Al fusionar con `trabajo/fase-9-reproductor`** choca una línea de `UIPreviewApp.swift`: hay que quedarse con lo que añade esa rama y con el `configure` de esta, el que lleva carpeta. El resto entra solo.
 
 ## 7. La compilación de publicación
 
@@ -105,7 +151,7 @@ Las pruebas crean `UserDefaults(suiteName: "presto.tests.<UUID>")` y los vacían
 
 - **Nada se ha oído.** Si el fundido suena bien, con 6, 1 y 12 segundos, y entre canciones de un mismo disco.
 - **La reproducción automática**: pondría emisoras, con música que el dueño no ha elegido.
-- La ventana parada al cambiar de canción, con Presto delante.
+- Las soluciones para la ventana parada, con Presto delante; y si el atasco del servidor de ventanas desaparece sin «Ahora suena» en la barra de menús.
 - La tecla multimedia con la ventana de vídeo, y VoiceOver.
 - Marcar favoritas y añadir canciones sueltas con esta versión: por la huella que dejan.
 - El diálogo de permiso en un Mac limpio.
@@ -115,6 +161,6 @@ Un detalle que no es de Presto: la cuenta tiene seis canciones guardadas dos vec
 
 ## 9. Lo que queda para las próximas veces
 
-`Scripts/queue-check.sh` recorre una cola entera en la app real con un guion de pasos, y compara el motor, la barra y el reproductor del sistema cada 50 ms. `Scripts/edit-check.sh` prueba varias canciones a la vez. Todo dentro de `#if !PRESTO_PUBLICA`.
+`Scripts/queue-check.sh` recorre una cola entera en la app real con un guion de pasos, y compara el motor, la barra y el reproductor del sistema cada 50 ms. Con `PRESTO_QUEUE_THREADS=/ruta.txt` apunta qué hacía cada hilo de la app en cada parón de la ventana (`StallWatcher`). `Scripts/edit-check.sh` prueba varias canciones a la vez. Todo dentro de `#if !PRESTO_PUBLICA`.
 
 Para deshacerlo: cada cosa va en su commit. `git revert` de los de `QueueCheck` y `EditCheck` quita las pruebas sin tocar la app.
