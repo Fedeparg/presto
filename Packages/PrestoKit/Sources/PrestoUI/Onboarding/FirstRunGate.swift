@@ -62,16 +62,26 @@ private struct FirstRunWatch: ViewModifier {
     }
 }
 
+/// Lo que hay en la ventana la ocupa entera y de la barra de herramientas solo deja lo suyo: la letra a
+/// pantalla completa.
+struct CoversToolbar: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 /// Pone el aviso en la barra de herramientas mientras hay algo que contar. Como modificador, cada avance
 /// lo repinta a él y no vuelve a construir la app.
 private struct LibrarySyncToolbar: ViewModifier {
     let model: FirstRunModel
     let announce: (String) -> Void
 
+    @State private var isCovered = false
+
     func body(content: Content) -> some View {
         content
+            .onPreferenceChange(CoversToolbar.self) { isCovered = $0 }
             .toolbar {
-                if model.sync != nil {
+                if model.sync != nil, !isCovered {
                     ToolbarItem(placement: .primaryAction) { LibrarySyncNotice(model: model) }
                 }
             }

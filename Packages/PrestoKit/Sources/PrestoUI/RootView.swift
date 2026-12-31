@@ -63,6 +63,7 @@ public struct RootView: View {
                 if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root).transition(Motion.fade) }
             }
         }
+        .preference(key: CoversToolbar.self, value: root.isLyricsFullScreen)
         .modifier(LibraryDialogs(root: root))
         .background { EscapeKey(model: root) }
         .modifier(TextSizing())

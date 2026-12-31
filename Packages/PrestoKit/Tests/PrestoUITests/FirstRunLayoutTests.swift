@@ -66,6 +66,9 @@ struct FirstRunLayoutTests {
             size: CGSize(width: 900, height: 600), styleMask: [.titled, .fullSizeContentView], isAccessible: true
         )
         defer { mounted.close() }
+        mounted.window.contentView?.layoutSubtreeIfNeeded()
+        // Sin esperar a nada desde que ha aparecido: otra prueba que vaya a la vez puede montar la suya.
+        let root = try #require(UIAutomation.root)
         await mounted.settle(20)
         // La barra de herramientas está en el marco de la ventana, no en su contenido.
         let frame = try #require(mounted.window.contentView?.superview)
@@ -77,6 +80,12 @@ struct FirstRunLayoutTests {
         #expect(position.minY >= mounted.window.frame.maxY - toolbarHeight, "por debajo de la barra: \(position), \(mounted.window.frame)")
         button.press()
         #expect(await mounted.until { retries == 1 })
+
+        // La letra a pantalla completa esconde el resto de la barra: el aviso no se queda encima.
+        root.toggleLyricsFullScreen()
+        #expect(await mounted.until { retry() == nil })
+        root.toggleLyricsFullScreen()
+        #expect(await mounted.until { retry() != nil })
 
         model.sync = nil
         #expect(await mounted.until { retry() == nil })
