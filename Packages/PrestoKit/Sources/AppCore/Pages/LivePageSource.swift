@@ -423,6 +423,7 @@ public final class LivePageSource: PageSource {
     /// pidió con la cuenta anterior ya no se puede guardar, aunque llegue después (`ResponseCache.Ticket`).
     private func willForgetAccount(_ change: LibraryService.AccountChange) async {
         if change == .closed { access.forget() }
+        // Si no se puede borrar, el almacén lo apunta y crea la base de nuevo en el próximo arranque.
         _ = try? await cache.removeAll(withPrefix: "/v1/me/")
         // Las imágenes no llevan nombre: se borran todas. En una cuenta sin emisora la duda se repite en cada
         // arranque, y entonces habría que bajarlas siempre otra vez.

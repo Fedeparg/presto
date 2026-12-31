@@ -199,21 +199,19 @@ public final class ResponseCache: Sendable {
         }
     }
 
-    /// Elimina las respuestas cuya clave empieza por `prefix`, distinguiendo mayúsculas.
-    /// Devuelve cuántas. Con un prefijo vacío las elimina todas.
+    /// Elimina las respuestas cuya clave empieza por `prefix`, distinguiendo mayúsculas, sin dejar rastro en
+    /// el fichero. Devuelve cuántas. Con un prefijo vacío las elimina todas.
     @discardableResult
     public func removeAll(withPrefix prefix: String) async throws -> Int {
         noteRemoval(prefix: prefix)
-        return try await connection.writeAsync { db in
+        return try await connection.eraseAsync { db in
             // `key >= ?` deja que el índice salte hasta el prefijo; `substr` descarta el resto
             // sin tener que escapar comodines, como pasaría con LIKE o GLOB.
             try db.execute(
                 sql: "DELETE FROM response WHERE key >= ?1 AND substr(key, 1, length(?1)) = ?1",
                 arguments: [prefix]
             )
-            let removed = db.changesCount
-            if removed > 0 { try StoreConnection.returnFreeSpace(db) }
-            return removed
+            return db.changesCount
         }
     }
 

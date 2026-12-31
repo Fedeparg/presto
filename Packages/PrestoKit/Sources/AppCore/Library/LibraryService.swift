@@ -193,6 +193,7 @@ final class LibraryService {
                 await previous?.value
                 Metrics.event("library.account", "closed")
                 await willForgetAccount?(.closed)
+                // Si no se puede borrar, el almacén lo apunta y crea la base de nuevo en el próximo arranque.
                 try? await synchronizer.forgetAccount()
                 await didForgetAccount?(.closed)
             }
