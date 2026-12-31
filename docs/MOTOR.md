@@ -2,7 +2,7 @@
 
 Documento de referencia sobre cómo suena una canción en Presto, dónde se va el tiempo, qué interruptores tiene el motor de Apple y qué otros motores podríamos usar. Fecha de las mediciones: 29-12-2026, en un M1 Pro con macOS 27.3 y 17 ms de ping a los servidores de Apple.
 
-Los experimentos están en `../spikes/runner/exp/` y sus registros en `../spikes/runner/logs/`.
+Los experimentos están en `../spikes/runner/exp/`. Sus registros no se publican.
 
 ## Cómo leer los tiempos
 
