@@ -112,9 +112,12 @@ struct VideoCoordinatorTests {
         var engines: [FakeVideo] = []
         var refreshes: [Bool] = []
         var sessionError: (any Error)?
+        /// Con valor, los permisos no llegan hasta que avisa.
+        var sessionGate: AsyncStream<Void>?
     }
 
     private let box = Box()
+    private let clock = ManualClock()
     private let store = LocalStore.inMemory()
     private let server: StubServer
     private let player: PlayerCoordinator
@@ -131,12 +134,13 @@ struct VideoCoordinatorTests {
             default: .init()
             }
         }
-        let box = box, backend = FakeBackend()
-        player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: backend) }
+        let box = box
+        player = PlayerCoordinatorTests.makeCoordinator(backend: FakeBackend(clock: clock), store: store, box: .init(), clock: clock)
         videos = VideoCoordinator(
             player: player, access: makeAccess(server, store: store), state: store.state,
             session: { forced in
                 box.refreshes.append(forced)
+                if let gate = box.sessionGate { for await _ in gate { break } }
                 if let error = box.sessionError { throw error }
                 return VideoSession(developerToken: "app", userToken: forced ? "nuevo" : "user", storefront: "es")
             },
@@ -150,8 +154,7 @@ struct VideoCoordinatorTests {
     private var model: VideoPlayerModel { videos.video }
 
     private func wait(_ what: Comment, until condition: () -> Bool) async {
-        let limit = ContinuousClock.now + .seconds(5)
-        while !condition(), ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(5)) }
+        await clock.wait(until: condition)
         #expect(condition(), what)
     }
 
@@ -186,10 +189,14 @@ struct VideoCoordinatorTests {
 
     @Test("Cerrar mientras se carga no deja nada detrás")
     func closingWhileLoading() async throws {
-        videos.open(VideoItem(id: "i.1", title: "Vídeo"))
+        let (gate, answer) = AsyncStream<Void>.makeStream()
+        box.sessionGate = gate
+        videos.open(VideoItem(id: "42", title: "Vídeo"))
         let engine = try #require(box.engines.first)
+        await wait("se han pedido los permisos") { !box.refreshes.isEmpty }
         model.actions.close()
-        try? await Task.sleep(for: .milliseconds(200))
+        answer.yield()
+        await clock.advance(milliseconds: 200)
         #expect(engine.loads.isEmpty && !videos.isOpen)
     }
 
@@ -217,7 +224,7 @@ struct VideoCoordinatorTests {
         model.togglePlayPause()
         #expect(engine.log.last == "play")
         #expect(player.bar.nowPlaying?.isPlaying == false)
-        try? await Task.sleep(for: .milliseconds(100))
+        await clock.advance(milliseconds: 100)
         #expect(model.phase == .playing)
     }
 
@@ -317,6 +324,74 @@ struct VideoCoordinatorTests {
         #expect(model.phase == .paused)
         engine.say(.playing)
         #expect(model.phase == .paused && engine.log.last == "pause")
+    }
+
+    @Test("Un vídeo pausado desde fuera no arranca al poner música ni al abrirlo en Música", arguments: [true, false])
+    func pausedFromOutside(opensInMusic: Bool) async throws {
+        let engine = try await open()
+        engine.say(.playing, at: 10)
+        // Tecla multimedia o auriculares: Presto no lo ha pedido.
+        engine.say(.paused, at: 11)
+        #expect(model.phase == .paused)
+        if opensInMusic {
+            #expect(model.actions.openInMusic() != nil)
+        } else {
+            player.play(song, in: nil, routeName: "test")
+            await wait("se le dice que pare") { engine.log.last == "pause" }
+            #expect(player.bar.nowPlaying?.isPlaying == true, "la música recién pedida sigue")
+        }
+        await clock.advance(milliseconds: 100)
+        #expect(!engine.log.contains("play"))
+        #expect(model.phase == .paused)
+    }
+
+    @Test("Pausado con el botón, reanudarlo desde fuera vale y calla la música")
+    func resumedFromOutside() async throws {
+        let engine = try await open()
+        engine.say(.playing, at: 10)
+        model.togglePlayPause()
+        // Un aviso de antes de la pausa que llega tarde no la deshace.
+        engine.say(.playing, at: 10)
+        #expect(model.phase == .paused && engine.log.last == "pause")
+        engine.say(.paused, at: 10)
+        // Pausar otra vez algo que ya está parado no cambia nada.
+        model.pause()
+        player.play(song, in: nil, routeName: "test")
+        #expect(player.bar.nowPlaying?.isPlaying == true)
+        let pauses = engine.log.count { $0 == "pause" }
+        engine.say(.playing, at: 10)
+        #expect(model.phase == .playing)
+        #expect(engine.log.count { $0 == "pause" } == pauses, "no se vuelve a pausar")
+        #expect(player.bar.nowPlaying?.isPlaying == false)
+        // Y desde ahí el botón lo pausa, también con un aviso atrasado: la pausa de antes ya no cuenta.
+        model.togglePlayPause()
+        engine.say(.playing, at: 11)
+        #expect(model.phase == .paused && engine.log.last == "pause")
+    }
+
+    @Test("Un vídeo en pausa que se recarga solo tras un fallo sigue en pausa y no calla la música", arguments: [VideoError.unauthorized, .needsEquivalent])
+    func reloadedWhilePaused(error: VideoError) async throws {
+        let engine = try await open(VideoItem(id: "200", title: "Vídeo"))
+        engine.say(.playing, at: 10)
+        model.togglePlayPause()
+        engine.say(.paused, at: 10)
+        player.play(song, in: nil, routeName: "test")
+        engine.say(.failed(error))
+        await wait("se recarga") { engine.loads.count == 2 }
+        engine.say(.loading)
+        engine.say(.playing)
+        #expect(model.phase == .paused && engine.log.last == "pause")
+        #expect(player.bar.nowPlaying?.isPlaying == true)
+    }
+
+    @Test("Volver a verlo desde fuera cuando ya había acabado")
+    func replayedFromOutside() async throws {
+        let engine = try await open()
+        engine.say(.playing, at: 199)
+        engine.say(.ended, at: 200)
+        #expect(model.phase == .ended)
+        engine.say(.playing, at: 0)
+        #expect(model.phase == .playing && engine.log.last != "pause")
     }
 
     @Test("El número de catálogo: el que ya se sabe, el de las playlists o el que diga Apple", arguments: [

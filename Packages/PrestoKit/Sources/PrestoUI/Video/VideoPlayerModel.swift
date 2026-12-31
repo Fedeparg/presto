@@ -115,14 +115,21 @@ public final class VideoPlayerModel {
     public func togglePlayPause() {
         guard canControl else { return }
         if phase.isRunning {
-            // El botón cambia en el acto; si Apple dice otra cosa, se corrige con su aviso.
-            show(.paused)
-            actions.pause()
+            pause()
         } else {
             if phase == .ended { seek(toSeconds: 0) }
             show(.playing)
             actions.play()
         }
+    }
+
+    /// Para el vídeo, esté como esté. Es lo que tiene que usar quien no viene del botón: si ya lo han pausado
+    /// desde fuera, alternar lo pondría en marcha.
+    public func pause() {
+        guard canControl else { return }
+        // El botón cambia en el acto; si Apple dice otra cosa, se corrige con su aviso.
+        if phase.isRunning { show(.paused) }
+        actions.pause()
     }
 
     public func seek(toSeconds seconds: Double) {

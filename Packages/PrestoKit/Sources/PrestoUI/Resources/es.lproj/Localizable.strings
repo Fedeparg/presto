@@ -272,3 +272,6 @@
 "info.link" = "Enlace";
 "info.yes" = "Sí";
 "info.no" = "No";
+
+/* Fase 9: seguir al acabarse la cola */
+"queue.autoplay" = "Reproducción automática";

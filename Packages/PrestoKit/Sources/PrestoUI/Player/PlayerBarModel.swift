@@ -92,6 +92,8 @@ public struct PlayerBarActions {
     public var moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)?
     /// Vacía «a continuación». Lo que suena sigue sonando.
     public var clearUpcoming: Action?
+    /// Seguir o no con música parecida al acabarse la cola. Sin ella no hay botón.
+    public var toggleAutoplay: Action?
     /// La letra está a la vista: hay que poner en `PlayerBarModel.lyrics` la de lo que suena.
     /// Se llama al abrirla y en cada cambio de canción mientras siga abierta.
     public var showLyrics: Action?
@@ -100,7 +102,7 @@ public struct PlayerBarActions {
     /// Elegir por dónde suena. Sin ella no hay botón.
     public var showOutput: Action?
 
-    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, showLyrics: Action? = nil, hideLyrics: Action? = nil, showOutput: Action? = nil) {
+    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, toggleAutoplay: Action? = nil, showLyrics: Action? = nil, hideLyrics: Action? = nil, showOutput: Action? = nil) {
         self.togglePlayPause = togglePlayPause
         self.next = next
         self.previous = previous
@@ -112,6 +114,7 @@ public struct PlayerBarActions {
         self.removeEntry = removeEntry
         self.moveEntry = moveEntry
         self.clearUpcoming = clearUpcoming
+        self.toggleAutoplay = toggleAutoplay
         self.showLyrics = showLyrics
         self.hideLyrics = hideLyrics
         self.showOutput = showOutput
@@ -138,6 +141,8 @@ public final class PlayerBarModel {
     /// Cambia cuando la cola es otra o se ha barajado: su panel rehace entonces las filas en vez
     /// de moverlas una a una.
     private(set) var queueArrangement = 0
+    /// Al acabarse la cola se sigue con música parecida.
+    public var isAutoplayOn = false
     /// Cambia cuando se olvida la cuenta: lo que hay abierto con su música se cierra. El minirreproductor no
     /// tiene otra forma de saberlo, porque la ventana principal puede estar cerrada.
     private(set) var forgottenAccounts = 0

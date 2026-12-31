@@ -91,7 +91,8 @@ enum PlayableMapper {
     }
 
     /// Cola para reproducir `row` dentro de su página: todas las reproducibles de la página,
-    /// empezando por la pulsada. Si la fila no está en la página, suena ella sola.
+    /// empezando por la pulsada, que en una playlist puede no ser la primera vez que sale esa canción.
+    /// Si la fila no está en la página, suena ella sola.
     static func queue(startingAt row: TrackRow, in content: PageContent?) -> (tracks: [PlayableTrack], start: Int) {
         let page = rows(in: content)
         var tracks: [PlayableTrack] = []
@@ -99,7 +100,7 @@ enum PlayableMapper {
         tracks.reserveCapacity(page.rows.count)
         for candidate in page.rows {
             guard let track = track(candidate, fallbackArtwork: page.artwork) else { continue }
-            if start == nil, candidate.id == row.id { start = tracks.count }
+            if candidate.id == row.id, start == nil || row.occurrence > 0 && candidate.occurrence == row.occurrence { start = tracks.count }
             tracks.append(track)
         }
         if let start { return (tracks, start) }

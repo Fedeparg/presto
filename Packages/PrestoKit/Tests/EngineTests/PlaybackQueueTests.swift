@@ -221,6 +221,118 @@ struct PlaybackQueueTests {
         #expect(q.text == "AB|C|")
     }
 
+    @Test mutating func conRepetirTodoLaAnteriorALaPrimeraEsLaUltima() {
+        var q = queue("ABC", at: 2)
+        q.repeatMode = .all
+        q.advance()
+        #expect(q.text == "|A|BC")
+        #expect(q.goBack() == true)
+        #expect(q.text == "AB|C|")
+        #expect(q.goBack() == true)
+        #expect(q.text == "A|B|C")
+        var single = queue("A")
+        single.repeatMode = .all
+        #expect(single.goBack() == false)
+    }
+
+    // MARK: Lista acabada: se actúa sobre lo que se enseña (la primera como actual y el resto pendiente)
+
+    private mutating func finished(_ ids: String) -> PlaybackQueue {
+        var q = queue(ids, at: ids.count - 1)
+        q.finish()
+        return q
+    }
+
+    @Test mutating func borrarConLaListaAcabada() {
+        var q = finished("ABCD")
+        q.clearUpcoming()
+        #expect(q.text == "|-|A")
+        #expect(q.advance() == true)
+        #expect(q.text == "|A|")
+    }
+
+    @Test mutating func moverConLaListaAcabada() throws {
+        var q = finished("ABCD")
+        let d = q.previous[3].id, first = q.previous[0].id
+        #expect(q.moveUpcoming(d, to: 0) == true)
+        #expect(q.text == "|-|ADBC")
+        #expect(q.moveUpcoming(d, to: 2) == true)
+        #expect(q.text == "|-|ABCD")
+        #expect(q.moveUpcoming(first, to: 2) == false, "la que se enseña como actual no se mueve")
+    }
+
+    @Test mutating func barajarConLaListaAcabada() {
+        var q = finished("ABCDEFGH")
+        q.setShuffled(true, using: &rng)
+        #expect(q.upcoming.ids != "ABCDEFGH")
+        #expect(String(q.upcoming.ids.sorted()) == "ABCDEFGH")
+        q.setShuffled(false, using: &rng)
+        #expect(q.text == "|-|ABCDEFGH")
+    }
+
+    @Test mutating func loAnadidoTrasAcabarNoSeMezclaConLoAnterior() {
+        var q = finished("AB")
+        q.append(tracks("XYZ"))
+        q.moveUpcoming(q.upcoming[2].id, to: 0)
+        #expect(q.text == "AB|-|XZY")
+        q.clearUpcoming()
+        #expect(q.text == "AB|-|X")
+    }
+
+    // MARK: Seguir con una emisora
+
+    private static let station = PlayableTrack(id: "∞", kind: .station, playParams: .init(id: "∞", kind: "radioStation"), title: "Emisora")
+
+    /// La lista queda por detrás, y la emisora se va al dejarla: no puede quedar entre canciones.
+    @Test(arguments: [false, true]) func seguirConUnaEmisora(isShuffled: Bool) throws {
+        var rng = SeededRNG(state: 3)
+        var q = PlaybackQueue()
+        q.load(tracks("ABC"), startingAt: 0, using: &rng)
+        q.setShuffled(isShuffled, using: &rng)
+        q.jump(to: try #require(q.upcoming.last).id)
+        q.markCurrentHeard()
+        let order = (q.previous + [q.current].compactMap(\.self)).ids
+        q.follow(with: Self.station)
+        #expect(q.text == "\(order)|∞|" && q.history.ids == String(order.suffix(1)))
+        let listed = q
+
+        #expect(q.goBack() == true)
+        #expect(q.text == "\(order.prefix(2))|\(order.suffix(1))|")
+
+        q = listed
+        #expect(q.jump(to: q.previous[0].id) == true)
+        #expect(q.text == "|\(order.prefix(1))|\(order.suffix(2))")
+
+        q = listed
+        q.append(tracks("D"))
+        #expect(q.advance() == true)
+        #expect(q.text == "\(order)|D|")
+        q.setShuffled(false, using: &rng)
+        #expect(!(q.previous + q.upcoming).ids.contains("∞") && q.current?.track.id == "D")
+
+        q = listed
+        q.repeatMode = .all
+        #expect(q.advance() == true)
+        #expect(q.text == "|\(order.prefix(1))|\(order.suffix(2))")
+
+        // Con el aleatorio puesto y quitado encima de la emisora tampoco vuelve.
+        q = listed
+        q.setShuffled(!isShuffled, using: &rng)
+        q.goBack()
+        q.setShuffled(isShuffled, using: &rng)
+        #expect((q.previous + [q.current].compactMap(\.self) + q.upcoming).count == 3)
+    }
+
+    @Test func unaEmisoraSolaSeRepite() {
+        var rng = SeededRNG(state: 3)
+        var q = PlaybackQueue()
+        q.load([Self.station], startingAt: 0, using: &rng)
+        #expect(q.goBack() == false && q.advance() == false)
+        q.repeatMode = .all
+        #expect(q.advance() == true)
+        #expect(q.text == "|∞|")
+    }
+
     /// Operaciones al azar: nunca se pierde ni se duplica ninguna pista.
     @Test(arguments: 1...40) func operacionesAlAzarConservanLasPistas(seed: Int) throws {
         var rng = SeededRNG(state: UInt64(seed))

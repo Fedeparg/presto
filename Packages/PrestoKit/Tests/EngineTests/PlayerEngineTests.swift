@@ -7,15 +7,19 @@ import Testing
 @MainActor
 @Suite("Motor")
 struct PlayerEngineTests {
-    let backend = FakeBackend()
+    let clock = ManualClock()
+    let backend: FakeBackend
     let engine: PlayerEngine
 
-    init() { engine = PlayerEngine(backend: backend) }
+    init() {
+        backend = FakeBackend(clock: clock)
+        engine = PlayerEngine(backend: backend, clock: clock.engineClock)
+    }
 
-    /// Deja pasar los avisos agrupados y la espera entre ediciones de la cola.
+    /// Deja pasar la orden en curso, los avisos agrupados y la espera entre ediciones de la cola.
     private func settle(_ ms: Int = 500) async {
-        await engine.waitForPendingOrder()
-        try? await Task.sleep(for: .milliseconds(ms))
+        await clock.finishOrder(of: engine)
+        await clock.advance(milliseconds: ms)
     }
 
     @Test func reproducirDaSoloUnaVentana() async {
@@ -116,7 +120,7 @@ struct PlayerEngineTests {
     @Test func pausarMientrasCargaNoArranca() async {
         backend.loadDelay = .milliseconds(200)
         engine.play(tracks("AB"))
-        try? await Task.sleep(for: .milliseconds(50))
+        await clock.advance(milliseconds: 50)
         engine.pause()
         await settle(400)
         #expect(engine.status == .paused)
@@ -156,7 +160,7 @@ struct PlayerEngineTests {
     @Test func prepararVariasSeguidasSoloPreparaLaUltima() async {
         for id in "MNOP" {
             engine.prepare(track(String(id)))
-            try? await Task.sleep(for: .milliseconds(20))
+            await clock.advance(milliseconds: 20)
         }
         await settle(300)
         #expect(backend.log == ["cola P", "preparar"])
@@ -214,7 +218,7 @@ struct PlayerEngineTests {
         engine.prepare(track("X"))
         await settle()
         backend.externalMove(to: 1)
-        try? await Task.sleep(for: .milliseconds(100))
+        await clock.advance(milliseconds: 100)
         await settle()
         #expect(engine.currentTrack?.id == "B")
         #expect(backend.currentTitle?.title == "B")
@@ -224,10 +228,10 @@ struct PlayerEngineTests {
         engine.play(tracks("ABC"))
         await settle()
         engine.prepare(track("X"))
-        try? await Task.sleep(for: .milliseconds(200))
+        await clock.advance(milliseconds: 200)
         backend.clearLog()
         engine.play([track("X")])
-        try? await Task.sleep(for: .milliseconds(50))
+        await clock.advance(milliseconds: 50)
         #expect(backend.log.isEmpty, "saltar antes de que el servicio asimile el cambio falla")
         await settle()
         #expect(backend.log.first == "siguiente")
@@ -298,6 +302,146 @@ struct PlayerEngineTests {
         #expect(engine.status == .paused)
     }
 
+    /// Al final de la lista el sistema también se para: solo cuenta como final si vuelve al segundo 0.
+    @Test func pausaExternaEnLaUltimaNoAcabaLaLista() async {
+        engine.play(tracks("AB"), startingAt: 1)
+        await settle()
+        backend.setTime(30)
+        backend.pause()
+        await settle()
+        #expect(engine.status == .paused)
+        #expect(engine.currentTrack?.id == "B")
+        #expect(engine.position == 30)
+    }
+
+    /// Elegir la preparada deja detrás, en el sistema, lo que sonaba de la otra lista.
+    @Test func volverDesdeFueraALaListaDeAntesNoDesencajaLaCola() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.prepare(track("X"))
+        await settle()
+        engine.play(tracks("WXY"), startingAt: 1)
+        await settle()
+        #expect(backend.text == "AW[X]Y")
+        backend.externalMove(to: 0)
+        await settle()
+        #expect(engine.queue.text == "W|X|Y")
+        #expect(backend.currentTitle?.title == "X", "suena lo que se enseña")
+        #expect(engine.status == .playing)
+    }
+
+    /// Pulsar otra vez lo que ya suena rebobina, sin cola nueva.
+    @Test func pulsarLaQueSuenaVuelveAlPrincipio() async {
+        engine.play(tracks("ABC"), startingAt: 1)
+        await settle()
+        backend.setTime(90)
+        backend.clearLog()
+        engine.play(tracks("ABC"), startingAt: 1)
+        #expect(engine.position == 0)
+        await settle()
+        #expect(backend.log.first == "posición 0")
+        #expect(!backend.log.contains { $0.hasPrefix("cola") })
+        #expect(engine.position < 3)
+        #expect(engine.queue.text == "A|B|C")
+    }
+
+    /// Mientras el sistema no aclara dónde está se reintenta, pero no para siempre.
+    @Test func siLaColaDelSistemaNoCuadraSeDejaDeInsistir() async {
+        engine.play(tracks("ABC"))
+        await settle(2000)
+        backend.currentIndex = 1
+        backend.clearLog()
+        engine.append(tracks("D"))
+        engine.playNext(tracks("E"))
+        await clock.advance(by: .seconds(4))
+        #expect(clock.pendingSleeps == 1, "sigue intentándolo")
+        await clock.advance(by: .seconds(4))
+        #expect(clock.pendingSleeps == 0, "se ha rendido")
+        #expect(backend.log.isEmpty)
+        engine.skipToNext()
+        await settle()
+        #expect(backend.currentTitle?.title == "E", "la siguiente orden lo arregla con una cola nueva")
+        #expect(engine.lastError == nil)
+    }
+
+    // MARK: Emisoras
+
+    // MARK: Seguir al acabarse la cola
+
+    @Test func alAcabarseLaColaSigueConLoQueLeDen() async {
+        var asked: [String] = []
+        engine.onQueueEnd = { [station] in asked.append($0.id); return station }
+        engine.play(tracks("AB"))
+        await settle()
+        backend.reachEnd()
+        await settle()
+        #expect(asked.isEmpty && engine.currentTrack?.id == "B", "aún queda una")
+        backend.reachEnd()
+        await settle()
+        #expect(asked == ["B"])
+        #expect(engine.queue.text == "AB|ra.1|" && engine.queue.history.ids == "AB")
+        #expect(engine.status == .playing && backend.text == "[ra.1]")
+
+        // «Anterior» vuelve a la última canción, sin la emisora por detrás en el sistema.
+        engine.skipToPrevious()
+        await settle()
+        #expect(engine.queue.text == "A|B|" && backend.text == "A[B]" && engine.status == .playing)
+    }
+
+    @Test func siNoHayConQueSeguirSePuedeDarDespués() async {
+        engine.onQueueEnd = { _ in nil }
+        engine.play(tracks("AB"), startingAt: 1)
+        await settle()
+        // Antes de acabar no hace nada.
+        engine.continueAfterEnd(with: station)
+        #expect(engine.currentTrack?.id == "B")
+        backend.reachEnd()
+        await settle()
+        #expect(engine.status == .stopped)
+        engine.continueAfterEnd(with: station)
+        await settle()
+        #expect(engine.queue.text == "AB|ra.1|" && engine.status == .playing && backend.text == "[ra.1]")
+    }
+
+    @Test func trasPararOVolverAEmpezarYaNoSeSigue() async {
+        engine.play(tracks("A"))
+        await settle()
+        backend.reachEnd()
+        await settle()
+        engine.resume()
+        engine.continueAfterEnd(with: station)
+        #expect(engine.currentTrack?.id == "A")
+        engine.stop()
+        engine.continueAfterEnd(with: station)
+        #expect(engine.queue.isEmpty && engine.status == .stopped)
+    }
+
+    private let station = PlayableTrack(id: "ra.1", kind: .station, playParams: .init(id: "ra.1", kind: "radioStation"), title: "Emisora")
+
+    @Test func emisora() async {
+        engine.play([station])
+        await settle()
+        #expect(engine.status == .playing)
+        #expect(engine.stationNowPlaying == "Emisora")
+        #expect(engine.position == 0)
+        backend.clearLog()
+        engine.seek(to: 30)
+        engine.prepare(track("X"))
+        await settle()
+        #expect(backend.log.isEmpty, "ni saltar dentro ni preparar nada: cortaría la emisora")
+        backend.pause()
+        await settle()
+        #expect(engine.status == .paused)
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing)
+        engine.play(tracks("AB"))
+        #expect(engine.stationNowPlaying == nil)
+        await settle()
+        #expect(backend.text == "[A]B")
+        #expect(engine.position > 0)
+    }
+
     // MARK: Volumen y errores
 
     @Test func elVolumenSeAcotaYSeReaplica() async {
@@ -355,6 +499,45 @@ struct PlayerEngineTests {
         #expect(engine.currentTrack?.id == "B")
     }
 
+    /// El servicio se cierra mientras carga: se rehace la cola una vez, y si vuelve a pasar se avisa.
+    @Test(arguments: [1, 2]) func siElServicioSeCierraMientrasCarga(times: Int) async {
+        backend.loadDelay = .milliseconds(200)
+        backend.ignoresCancellation = true
+        engine.play(tracks("AB"))
+        for _ in 0..<times {
+            await clock.advance(milliseconds: 100)
+            backend.crash()
+            await clock.advance(milliseconds: 150)
+        }
+        await settle()
+        #expect(backend.log.count { $0.hasPrefix("cola") } == 2)
+        #expect(engine.lastError == (times == 1 ? nil : .serviceInterrupted))
+        #expect(engine.status == (times == 1 ? .playing : .paused))
+        #expect(engine.currentTrack?.id == "A")
+    }
+
+    /// El servicio no reconoce la pedida, la quita y arranca con la de al lado.
+    @Test func siArrancaOtraPistaSeAvisa() async {
+        backend.loadDelay = .milliseconds(200)
+        backend.unknown = ["B"]
+        engine.play(tracks("ABC"), startingAt: 1)
+        await settle()
+        #expect(engine.lastError == .notPlayable(title: "B"))
+        #expect(engine.status == .paused)
+        #expect(!backend.isPlaying)
+    }
+
+    /// La orden se acepta pero la canción no llega a sonar: no se queda «cargando» para siempre.
+    @Test func siNoLlegaASonarSeAvisa() async {
+        backend.neverSounds = true
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(11))
+        #expect(engine.status == .loading)
+        await clock.advance(by: .seconds(2))
+        #expect(engine.lastError == .timedOut(title: "A"))
+        #expect(engine.status == .paused)
+    }
+
     @Test func trasUnErrorSiguienteVuelveASonar() async {
         backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
         engine.play(tracks("AB"))
@@ -408,6 +591,493 @@ struct PlayerEngineTests {
         await settle(50)
         #expect(engine.position == 199.5, "no se pasa del final")
         #expect(engine.status == .paused)
+    }
+
+    /// Quedan menos segundos de los que hacen falta para confirmar que suena: antes, 12 s con la
+    /// barra parada al final y un error, con la siguiente sonando por debajo.
+    @Test func arrastrarHastaElFinalPasaALaSiguiente() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.seek(to: 200)
+        await clock.advance(milliseconds: 100)
+        #expect(engine.status == .playing)
+        #expect(!engine.hasPendingOrder)
+        await clock.advance(milliseconds: 400)
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.currentTrack?.id == "B")
+        #expect(engine.status == .playing)
+        await clock.advance(by: .seconds(15))
+        #expect(engine.lastError == nil)
+        #expect(engine.currentTrack?.id == "B")
+        #expect(engine.queue.history.ids == "A")
+    }
+
+    @Test func arrastrarHastaElFinalDeLaUltimaAcabaLaLista() async {
+        engine.play(tracks("AB"), startingAt: 1)
+        await settle()
+        engine.seek(to: 200)
+        await clock.advance(milliseconds: 500)
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.status == .stopped)
+        #expect(engine.currentTrack == nil)
+        #expect(engine.lastError == nil)
+    }
+
+    /// El sistema puede decir que está en pausa un momento al reanudar: el final cuenta igual.
+    @Test func reanudarEnElUltimoSegundoAcabaLaLista() async {
+        engine.play(tracks("AB"), startingAt: 1)
+        await settle()
+        engine.pause()
+        backend.setTime(199.2)
+        engine.resume()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.status == .playing)
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.status == .stopped)
+        #expect(engine.lastError == nil)
+    }
+
+    /// Con el ratón sobre una fila, la preparada va justo detrás de la actual.
+    @Test func arrastrarHastaElFinalNoHaceSonarLaPreparada() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.prepare(track("X"))
+        await settle()
+        #expect(backend.text == "[A]XBC")
+        engine.seek(to: 200)
+        // Antes de mover nada: saltar puede tardar más de lo que le queda a la canción.
+        #expect(backend.text == "[A]BC")
+        await clock.advance(milliseconds: 100)
+        #expect(backend.text == "[A]BC")
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.currentTrack?.id == "B")
+        #expect(backend.currentTitle?.title == "B")
+        #expect(backend.log.count { $0.hasPrefix("cola") } == 1, "sin rehacer la cola")
+    }
+
+    /// Un salto aplazado (la cola se acaba de editar) y, antes de que salga, una pausa: el sistema
+    /// sigue en la canción de antes.
+    @Test func pausarUnSaltoQueNoHaSalidoNoLoDeshace() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.prepare(track("X"))
+        await clock.advance(milliseconds: 200)
+        #expect(backend.text == "[A]XBC")
+        backend.clearLog()
+        engine.play(tracks("WXYZ"), startingAt: 1)
+        await clock.advance(milliseconds: 50)
+        #expect(engine.hasPendingOrder)
+        engine.pause()
+        await settle()
+        #expect(!backend.log.contains("siguiente"))
+        #expect(engine.currentTrack?.id == "X")
+        #expect(engine.queue.text == "W|X|YZ")
+        #expect(engine.position == 0, "no la de la canción de antes")
+        engine.resume()
+        await settle()
+        #expect(engine.lastError == nil)
+        #expect(engine.status == .playing)
+        #expect(backend.currentTitle?.title == "X")
+    }
+
+    /// Lo mismo con «siguiente»: la canción de antes está en la misma lista, y se volvería a ella.
+    @Test func pausarUnSiguienteQueNoHaSalidoNoLoDeshace() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.skipToNext()
+        engine.pause()
+        await settle()
+        #expect(engine.queue.text == "A|B|C" && engine.status == .paused && engine.position == 0)
+        engine.resume()
+        await settle()
+        #expect(backend.currentTitle?.title == "B" && engine.status == .playing)
+    }
+
+    /// Lo mismo moviendo la posición en vez de pausar.
+    @Test func moverLaPosicionDeUnSaltoQueNoHaSalido() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.prepare(track("X"))
+        await clock.advance(milliseconds: 200)
+        engine.play([track("X")])
+        await clock.advance(milliseconds: 50)
+        engine.seek(to: 90)
+        #expect(engine.position == 90)
+        await settle()
+        #expect(engine.lastError == nil)
+        #expect(engine.status == .playing)
+        #expect(backend.currentTitle?.title == "X")
+        #expect(engine.position > 90 && engine.position < 95)
+    }
+
+    @Test func pausarAntesDeQueSalgaLaColaNueva() async {
+        engine.play(tracks("AB"))
+        await settle()
+        engine.play(tracks("MN"))
+        engine.pause()
+        await settle()
+        #expect(engine.queue.text == "|M|N")
+        engine.resume()
+        await settle()
+        #expect(backend.currentTitle?.title == "M")
+        #expect(engine.status == .playing)
+    }
+
+    @Test func trasUnErrorLaMismaCancionLlevaColaNueva() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        engine.play(tracks("AB"))
+        await settle()
+        #expect(engine.lastError != nil)
+        backend.playError = nil
+        backend.clearLog()
+        engine.play(tracks("AB"))
+        await settle()
+        #expect(backend.log.first == "cola AB", "esa misma cola podría volver a fallar")
+        #expect(engine.status == .playing)
+    }
+
+    /// Lo que se reanuda tras un fallo sigue por donde iba, no desde el principio.
+    @Test func reanudarTrasUnErrorSiguePorDondeIba() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        engine.seek(to: 60)
+        await settle()
+        #expect(engine.status == .paused)
+        #expect(engine.position == 60)
+        backend.playError = nil
+        engine.seek(to: 70)
+        #expect(engine.position == 70, "en pausa se puede elegir otro sitio")
+        engine.resume()
+        await settle()
+        #expect(engine.lastError == nil)
+        #expect(engine.position > 70 && engine.position < 75)
+    }
+
+    /// No está comprobado que el sistema haga caso a la posición de una cola recién puesta.
+    @Test func siLaColaNuevaEmpiezaDesdeElPrincipioSeSaltaDespues() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        engine.seek(to: 60)
+        await settle()
+        backend.playError = nil
+        backend.ignoredSeeks = 1
+        engine.resume()
+        await settle()
+        #expect(engine.lastError == nil)
+        #expect(engine.status == .playing)
+        #expect(engine.position > 60 && engine.position < 65)
+    }
+
+    // MARK: Órdenes de fuera a mitad de una carga
+
+    /// Tecla multimedia o auriculares antes de que la orden se dé por buena.
+    @Test(arguments: [true, false]) func pausaExternaMientrasSeConfirma(isJump: Bool) async {
+        engine.play(tracks("ABC"))
+        if isJump {
+            await settle()
+            engine.skipToNext()
+        }
+        await clock.advance(milliseconds: 400)
+        #expect(engine.hasPendingOrder)
+        backend.clearLog()
+        backend.pause()
+        await clock.advance(by: .seconds(1))
+        #expect(engine.status == .paused)
+        await clock.advance(by: .seconds(15))
+        #expect(engine.status == .paused)
+        #expect(!backend.isPlaying, "no vuelve a sonar sola")
+        #expect(engine.lastError == nil, "ni es un error")
+        #expect(engine.currentTrack?.id == (isJump ? "B" : "A"))
+        #expect(!backend.log.contains { $0.hasPrefix("cola") || $0 == "play" })
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing)
+    }
+
+    @Test func siguienteExternoMientrasSeConfirmaUnaColaNueva() async {
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 400)
+        #expect(engine.hasPendingOrder)
+        backend.externalMove(to: 1)
+        await settle()
+        #expect(engine.lastError == nil, "antes, «no se puede reproducir»")
+        #expect(engine.currentTrack?.id == "B")
+        #expect(engine.status == .playing)
+        #expect(engine.queue.history.ids == "A")
+    }
+
+    /// Una canción de menos de un segundo se acaba antes de poder darla por buena.
+    @Test func unaPistaMuyCortaAcabaSinError() async {
+        engine.play([track("A", duration: 0.6)])
+        await clock.advance(milliseconds: 600)
+        backend.reachEnd()
+        await clock.advance(by: .seconds(1))
+        #expect(engine.status == .stopped)
+        #expect(engine.lastError == nil)
+    }
+
+    // MARK: La tecla de reproducir cuando el sistema tiene otra cosa
+
+    @Test func reproducirDesdeFueraTrasUnErrorSeRecoge() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        engine.seek(to: 60)
+        await settle()
+        #expect(engine.lastError != nil)
+        backend.playError = nil
+        await clock.advance(by: .seconds(2))
+        backend.externalPlay()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.lastError == nil)
+        #expect(engine.status == .playing, "suena: la barra no puede decir que está en pausa")
+        #expect(engine.failureCount == 1)
+    }
+
+    /// El sistema sigue diciendo un instante que suena después de pausarlo.
+    @Test func recienPausadoNoSeTomaPorUnaOrdenDeFuera() async {
+        engine.play(tracks("AB"))
+        await settle()
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        engine.seek(to: 60)
+        await clock.advance(milliseconds: 100)
+        backend.playError = nil
+        backend.externalPlay()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.lastError != nil)
+        backend.pause()
+        await clock.advance(by: .seconds(3))
+        #expect(engine.lastError != nil)
+        #expect(engine.status == .paused)
+    }
+
+    @Test func reproducirDesdeFueraConLaListaAcabadaLaVuelveAEmpezar() async {
+        engine.play(tracks("AB"), startingAt: 1)
+        await settle()
+        backend.reachEnd()
+        await clock.advance(by: .seconds(2))
+        #expect(engine.status == .stopped)
+        backend.externalPlay()
+        await settle()
+        #expect(engine.status == .playing)
+        #expect(engine.currentTrack?.id == "A")
+        #expect(backend.currentTitle?.title == "A")
+    }
+
+    @Test func reproducirDesdeFueraLoQueNoSeHabiaMandado() async {
+        engine.play(tracks("AB"))
+        await settle()
+        engine.play(tracks("MN"))
+        engine.pause()
+        await clock.advance(by: .seconds(2))
+        backend.externalPlay()
+        await settle()
+        #expect(backend.currentTitle?.title == "M", "la que se ve, no la de antes")
+        #expect(engine.status == .playing)
+    }
+
+    @Test func laPreparadaNoSuenaSinHaberlaPulsado() async {
+        engine.prepare(track("X"))
+        await clock.advance(by: .seconds(2))
+        backend.externalPlay()
+        await settle()
+        #expect(!backend.isPlaying)
+        #expect(engine.status == .stopped)
+        #expect(engine.queue.isEmpty)
+    }
+
+    @Test func siguienteConLaListaAcabadaVaALaSegunda() async {
+        engine.play(tracks("ABC"), startingAt: 2)
+        await settle()
+        backend.reachEnd()
+        await settle()
+        engine.skipToNext()
+        await settle()
+        #expect(engine.queue.text == "A|B|C")
+        #expect(engine.status == .paused, "no estaba sonando nada")
+        engine.resume()
+        await settle()
+        #expect(backend.currentTitle?.title == "B")
+    }
+
+    @Test func siguienteConUnaSolaYLaListaAcabadaNoHaceNada() async {
+        engine.play(tracks("A"))
+        await settle()
+        backend.reachEnd()
+        await settle()
+        engine.skipToNext()
+        #expect(engine.status == .stopped)
+        #expect(engine.queue.text == "A|-|")
+    }
+
+    @Test func anteriorConRepetirTodoVuelveALaQueAcabaDeSonar() async {
+        engine.setRepeatMode(.all)
+        engine.play(tracks("ABC"), startingAt: 2)
+        await settle()
+        backend.reachEnd()
+        await settle()
+        #expect(engine.queue.text == "|A|BC")
+        engine.skipToPrevious()
+        await settle()
+        #expect(engine.queue.text == "AB|C|")
+        #expect(backend.currentTitle?.title == "C")
+        #expect(engine.status == .playing)
+    }
+
+    // MARK: La posición, leída de verdad
+
+    /// Con una pista sin cargar, el sistema adelanta su reloj y lo rebobina al arrancar el audio.
+    @Test func alDarsePorBuenaSeVuelveALeerLaPosicion() async {
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 500)
+        #expect(engine.status == .playing)
+        let early = engine.position, count = engine.readingCount
+        #expect(early > 0.4)
+        backend.setTime(0)
+        await clock.advance(milliseconds: 100)
+        #expect(engine.readingCount == count, "todavía no se sabe si suena")
+        await clock.finishOrder(of: engine)
+        #expect(engine.readingCount > count)
+        #expect(engine.position < 1.1, "la de verdad, sin el adelanto")
+    }
+
+    @Test func alDarLaVueltaConUnaSolaCancionSeAvisa() async {
+        engine.setRepeatMode(.all)
+        engine.play(tracks("A"))
+        await settle(3000)
+        backend.setTime(199)
+        await settle()
+        let count = engine.readingCount
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.readingCount > count)
+        #expect(engine.position < 1)
+        let again = engine.readingCount
+        await clock.advance(by: .seconds(2))
+        #expect(engine.readingCount > again, "otra vez cuando el reloj ya es de fiar")
+    }
+
+    @Test func releerLaPosicionTrasUnSaltoDeFueraSinAviso() async {
+        engine.play(tracks("AB"))
+        await settle(3000)
+        backend.setTime(120)
+        let count = engine.readingCount
+        engine.refreshPosition()
+        await clock.advance(milliseconds: 50)
+        #expect(engine.readingCount == count + 1)
+        #expect(engine.position > 120 && engine.position < 121)
+        let reads = backend.blockingReads
+        _ = engine.position
+        #expect(backend.blockingReads == reads, "recién leída, no se vuelve a preguntar")
+    }
+
+    @Test func enReposoNoSeLeeNada() async {
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(5))
+        let count = engine.readingCount
+        #expect(clock.pendingSleeps == 0)
+        await clock.advance(by: .seconds(60))
+        #expect(engine.readingCount == count)
+    }
+
+    @Test func siElServicioSeCierraSeReanudaPorDondeIba() async {
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(40))
+        backend.crash()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.lastError == .serviceInterrupted)
+        #expect(engine.position > 39 && engine.position < 41)
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing)
+        #expect(engine.position > 39 && engine.position < 43)
+    }
+
+    /// La cola nueva se prepara, se mueve y suena: pausada antes de moverse, el sistema está al principio.
+    @Test(arguments: [100, 3000]) func pausarMientrasSeRecuperaNoPierdeLaPosicion(wait: Int) async {
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(40))
+        backend.crash()
+        await clock.advance(milliseconds: 100)
+        let position = engine.position
+        #expect(position > 39)
+        backend.loadDelay = .milliseconds(800)
+        engine.resume()
+        await clock.advance(milliseconds: 200)
+        engine.pause()
+        #expect(engine.position == position)
+        await clock.advance(milliseconds: wait)
+        #expect(engine.position == position && engine.status == .paused && !backend.isPlaying)
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing)
+        #expect(backend.time >= position && backend.time < position + 3)
+    }
+
+    /// Si ya ha empezado, vale lo que diga el sistema: ni retrocede ni hace falta cargarla otra vez.
+    @Test func pausarRecienRecuperadaSigueConLaMismaCola() async {
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(40))
+        backend.crash()
+        await clock.advance(milliseconds: 100)
+        engine.resume()
+        await clock.advance(milliseconds: 500)
+        #expect(engine.status == .playing && engine.hasPendingOrder)
+        engine.pause()
+        backend.clearLog()
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing && !backend.log.contains { $0.hasPrefix("cola") })
+        #expect(backend.time > 40)
+    }
+
+    // MARK: Órdenes que se quedan a medias
+
+    /// Antes la orden se quedaba puesta: «cargando» para siempre, y al pasar el ratón por otra
+    /// canción el hilo principal se quedaba dando vueltas.
+    @Test func unaInterrupcionSueltaLaOrden() async {
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 2)
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 100)
+        #expect(!engine.hasPendingOrder)
+        #expect(engine.status == .paused)
+        #expect(engine.lastError == nil)
+        backend.playError = nil
+        engine.prepare(track("X"))
+        await settle()
+        #expect(backend.text == "[A]XB")
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing)
+    }
+
+    @Test func pararMientrasArrancaNoDejaNadaSonando() async {
+        backend.loadDelay = .milliseconds(300)
+        backend.ignoresCancellation = true
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 100)
+        engine.stop()
+        await clock.advance(by: .seconds(1))
+        #expect(engine.status == .stopped)
+        #expect(!backend.isPlaying)
+    }
+
+    @Test func pararBorraElError() async {
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        engine.play(tracks("A"))
+        await settle()
+        #expect(engine.lastError != nil)
+        engine.stop()
+        #expect(engine.lastError == nil)
+        #expect(engine.failureCount == 1)
     }
 
     @Test func pararVaciaLaCola() async {

@@ -8,27 +8,26 @@ import Testing
 @MainActor
 @Suite("Fundido entre canciones")
 struct CrossfadeEngineTests {
-    let backend = FakeBackend()
+    let clock = ManualClock()
+    let backend: FakeBackend
     let engine: PlayerEngine
 
-    init() { engine = PlayerEngine(backend: backend) }
+    init() {
+        backend = FakeBackend(clock: clock)
+        engine = PlayerEngine(backend: backend, clock: clock.engineClock)
+    }
 
-    /// Espera a que se cumpla. No hay plazo que ajustar: con el Mac cargado solo tarda más.
     private func until(_ condition: () -> Bool) async -> Bool {
-        let limit = ContinuousClock.now + .seconds(30)
-        while !condition() {
-            guard ContinuousClock.now < limit else { return false }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return true
+        await clock.wait(until: condition)
+        return condition()
     }
 
     /// Suena `id` y el sistema ya ha asimilado la cola: desde aquí un «siguiente» puede saltar
     /// dentro de la ventana. La espera es un mínimo, no un plazo.
     private func playing(_ id: String, window: String) async {
         #expect(await until { engine.status == .playing && engine.currentTrack?.id == id && backend.text == window }, "\(backend.text) \(backend.log)")
-        await engine.waitForPendingOrder()
-        try? await Task.sleep(for: PlayerEngine.queueSettleTime + .milliseconds(50))
+        await clock.finishOrder(of: engine)
+        await clock.advance(by: PlayerEngine.queueSettleTime + .milliseconds(50))
     }
 
     private var queues: [String] { backend.log.filter { $0.hasPrefix("cola") } }
@@ -321,7 +320,7 @@ struct CrossfadeEngineTests {
         await playing("A", window: "[A]B")
         engine.pause()
         #expect(await until { engine.status == .paused && !backend.isPlaying })
-        try? await Task.sleep(for: PlayerEngine.queueSettleTime + .milliseconds(50))
+        await clock.advance(by: PlayerEngine.queueSettleTime + .milliseconds(50))
 
         backend.setTime(10)
         engine.prepare(track("X"))
@@ -333,6 +332,19 @@ struct CrossfadeEngineTests {
         // El primer cambio de la cola: esperar a que quede sin Y no vale, porque la preparada caduca sola.
         #expect(await until { backend.log.contains("editar") })
         #expect(backend.text == (crossfade == nil ? "[A]YB" : "[A]B"))
+    }
+
+    /// Lo mismo al arrastrar la barra: si va a caer donde la preparada podría entrar, se quita antes de mover nada.
+    @Test("Al arrastrar a 23 s del final con fundido se quita antes la preparada; sin él, aún no hace falta", arguments: [nil, 12.0] as [Double?])
+    func seekingKeepsClearOfTheOverlap(crossfade: Double?) async {
+        engine.crossfade = crossfade
+        engine.play([track("A", duration: 100), track("B")])
+        await playing("A", window: "[A]B")
+        engine.prepare(track("X"))
+        #expect(await until { backend.text == "[A]XB" })
+        await clock.advance(by: PlayerEngine.queueSettleTime + .milliseconds(50))
+        engine.seek(to: 77)
+        #expect(backend.text == (crossfade == nil ? "[A]XB" : "[A]B"), "nada más pedirlo: \(backend.log)")
     }
 }
 

@@ -412,7 +412,14 @@ enum PlayerSelfTest {
         SelfTest.check("cerrarla y volver a abrirla enseguida la deja abierta", await settles { isPanelOpen } && UIAutomation.isQueueVisible)
         await SelfTest.pause(300)
 
-        SelfTest.click(x: 1294, y: 68)
+        // El infinito: seguir con música parecida al acabarse la cola. Se queda encendido.
+        for isOn in [true, false] {
+            SelfTest.click(x: 1294, y: 68)
+            await SelfTest.pause(200)
+            SelfTest.check("reproducción automática \(isOn ? "encendida" : "apagada")", player.log.last == "autoplay \(isOn)" && model.isAutoplayOn == isOn && UIAutomation.isQueueVisible)
+            if isOn { SelfTest.shot("cola-reproduccion-automatica") }
+        }
+        SelfTest.click(x: 1250, y: 68)
         await SelfTest.pause(200)
         SelfTest.check("vaciar", player.log.last == "clear" && model.queue.upcoming.isEmpty && now != nil)
         SelfTest.shot("cola-vacia")

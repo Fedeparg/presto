@@ -272,3 +272,6 @@
 "info.link" = "Link";
 "info.yes" = "Yes";
 "info.no" = "No";
+
+/* Phase 9: keep playing when the queue ends */
+"queue.autoplay" = "Autoplay";

@@ -106,6 +106,7 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | `MiniPlayer/WindowLevelSetter.swift` | Mantener el minirreproductor delante |
 | `Snapshot/WindowSnapshot.swift` | Las capturas |
 | `AppCore/PrestoScene.swift` (`PrestoAppDelegate`) | El delegado de la app: capturas y mediciones, cerrar la última ventana y volver a abrirla. `App/PrestoApp.swift` solo lo conecta |
+| `AppCore/Player/AppPresence.swift` (fase 9) | Saber si se ve alguna ventana y cuándo despierta el Mac, para corregir la posición. No dibuja nada; el motivo, en [fase-9-motor.md](fase-9-motor.md#appkit) |
 | `AppCore/Measure/*` | Herramientas de medida: buscan la ventana, la minimizan y cambian de app. No corren en el uso normal |
 
 ## Verificación

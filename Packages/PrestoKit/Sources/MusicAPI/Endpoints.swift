@@ -196,6 +196,11 @@ extension APIRequest where Response == Page<Station> {
         Self(path: APIPath.catalog("stations", id))
     }
 
+    /// Emisora que sale de una canción del catálogo.
+    public static func catalogSongStation(id: String) -> Self {
+        Self(path: APIPath.catalog("songs", id, "station"))
+    }
+
     /// Emisora personal del usuario. Está en el catálogo, pero necesita su token.
     public static var personalStation: Self {
         Self(path: APIPath.catalog("stations"), parameters: ["filter[identity]": "personal"])

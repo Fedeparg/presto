@@ -44,6 +44,12 @@ final class FakeBackend: PlayerBackend {
     var problem: PlayerError?
     /// Simula un salto que el servicio ignora.
     var ignoresJumps = false
+    /// Una carga empezada llega a sonar aunque se cancele la orden.
+    var ignoresCancellation = false
+    /// Acepta la orden de sonar, pero no arranca.
+    var neverSounds = false
+    /// Cambios de posición a los que el servicio no hará caso.
+    var ignoredSeeks = 0
     var isVolumeControlAvailable = true
     private(set) var volumes: [Double] = []
     /// El sistema tiene la función del fundido entre canciones.
@@ -52,23 +58,35 @@ final class FakeBackend: PlayerBackend {
     private(set) var crossfades: [Double?] = []
     private(set) var log: [String] = []
 
-    private var startedAt: Date?
+    private var startedAt: ContinuousClock.Instant?
     private var offset: TimeInterval = 0
+    private let clock: EngineClock
+
+    /// - Parameter clock: el mismo que use el motor. Sin él, tiempo real.
+    init(clock: ManualClock? = nil) { self.clock = clock?.engineClock ?? EngineClock() }
 
     var isPlaying: Bool { startedAt != nil }
     var entryCount: Int { entries.count }
     var entryNames: [(id: String?, title: String)] { entries.map { ($0.id, $0.title) } }
     /// Pistas que el servicio no reconoce: las quita de su cola al poco de recibirlas.
     var unknown: Set<String> = []
-    var time: TimeInterval { offset + (startedAt.map { Date().timeIntervalSince($0) } ?? 0) }
-    func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (time, .now) }
+    var time: TimeInterval {
+        blockingReads += 1
+        return elapsed
+    }
+    /// Veces que se ha preguntado la posición desde el hilo principal: en el de verdad, justo después de
+    /// un cambio lo bloquea.
+    private(set) var blockingReads = 0
+    private var elapsed: TimeInterval { offset + (startedAt.map { (clock.now - $0).seconds } ?? 0) }
+    func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (elapsed, clock.now) }
     func seek(to seconds: TimeInterval) async {
         log.append("posición \(Int(seconds))")
+        if ignoredSeeks > 0 { return ignoredSeeks -= 1 }
         setTime(seconds)
     }
     func setTime(_ seconds: TimeInterval) {
         offset = seconds
-        if startedAt != nil { startedAt = Date() }
+        if startedAt != nil { startedAt = clock.now }
     }
 
     var hasLostQueue = false
@@ -86,7 +104,7 @@ final class FakeBackend: PlayerBackend {
     private func move(to index: Int, playing: Bool) {
         currentIndex = index
         offset = 0
-        startedAt = playing ? Date() : nil
+        startedAt = playing ? clock.now : nil
         onChange?()
     }
 
@@ -112,7 +130,7 @@ final class FakeBackend: PlayerBackend {
     private func rejectUnknown() {
         guard entries.contains(where: { unknown.contains($0.id) }) else { return }
         Task {
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await clock.sleep(for: .milliseconds(100))
             for i in entries.indices.reversed() where unknown.contains(entries[i].id) {
                 entries.remove(at: i)
                 if let current = currentIndex, i < current { currentIndex = current - 1 }
@@ -123,7 +141,7 @@ final class FakeBackend: PlayerBackend {
 
     func prepare() async throws {
         log.append("preparar")
-        try await Task.sleep(for: loadDelay)
+        try await clock.sleep(for: loadDelay)
         if let playError { throw playError }
         if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
     }
@@ -132,15 +150,16 @@ final class FakeBackend: PlayerBackend {
         log.append("play")
         if let playError { throw playError }
         if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
-        guard startedAt == nil else { return }
-        try await Task.sleep(for: loadDelay)
-        startedAt = Date()
+        guard startedAt == nil, !neverSounds else { return }
+        // El servicio puede acabar de arrancar aunque a quien lo pidió ya no le interese.
+        if ignoresCancellation { await Task { try? await clock.sleep(for: loadDelay) }.value } else { try await clock.sleep(for: loadDelay) }
+        startedAt = clock.now
         onChange?()
     }
 
     func pause() {
         log.append("pausa")
-        offset = time
+        offset = elapsed
         startedAt = nil
         onChange?()
     }
@@ -164,5 +183,10 @@ final class FakeBackend: PlayerBackend {
 
     /// Orden desde fuera de la app (teclas multimedia, Centro de Control).
     func externalMove(to index: Int) { move(to: index, playing: isPlaying) }
+    func externalPlay() {
+        guard currentIndex != nil, startedAt == nil else { return }
+        startedAt = clock.now
+        onChange?()
+    }
     func clearLog() { log = [] }
 }

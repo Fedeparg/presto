@@ -92,23 +92,29 @@ public struct PlaybackQueue: Sendable, Equatable {
     public mutating func advance() -> Bool {
         if upcoming.isEmpty {
             guard repeatMode == .all, let last = current else { return false }
-            upcoming = previous + [last]
+            upcoming = previous.isEmpty || last.track.kind != .station ? previous + [last] : previous
             previous = []
             leaveCurrent()
-        } else if let leaving = current {
-            previous.append(leaving)
-            leaveCurrent()
+        } else {
+            previous += setCurrentAside()
         }
         current = upcoming.removeFirst()
         return true
     }
 
-    /// Vuelve a la anterior de la lista. Devuelve `false` si la actual es la primera.
+    /// Vuelve a la anterior de la lista. Con «repetir todo», de la primera se va a la última: es la
+    /// que acaba de sonar al dar la vuelta. Devuelve `false` si no hay adónde volver.
     @discardableResult
     public mutating func goBack() -> Bool {
+        if previous.isEmpty, repeatMode == .all, let leaving = current, let last = upcoming.popLast() {
+            previous = [leaving] + upcoming
+            upcoming = []
+            leaveCurrent()
+            current = last
+            return true
+        }
         guard let target = previous.popLast() else { return false }
-        if let leaving = current { upcoming.insert(leaving, at: 0) }
-        leaveCurrent()
+        upcoming.insert(contentsOf: setCurrentAside(), at: 0)
         current = target
         return true
     }
@@ -118,16 +124,14 @@ public struct PlaybackQueue: Sendable, Equatable {
     public mutating func jump(to id: QueueItem.ID) -> Bool {
         if current?.id == id { return true }
         if let i = upcoming.firstIndex(where: { $0.id == id }) {
-            if let current { previous.append(current) }
-            leaveCurrent()
+            previous += setCurrentAside()
             previous.append(contentsOf: upcoming[..<i])
             current = upcoming[i]
             upcoming.removeSubrange(...i)
             return true
         }
         if let i = previous.firstIndex(where: { $0.id == id }) {
-            let between = previous[(i + 1)...] + [current].compactMap(\.self)
-            leaveCurrent()
+            let between = previous[(i + 1)...] + setCurrentAside()
             current = previous[i]
             upcoming.insert(contentsOf: between, at: 0)
             previous.removeSubrange(i...)
@@ -142,6 +146,21 @@ public struct PlaybackQueue: Sendable, Equatable {
         leaveCurrent()
         previous += upcoming
         upcoming = []
+    }
+
+    /// La lista se ha acabado y sigue con otra pista. Lo que había queda por detrás, para poder volver.
+    public mutating func follow(with track: PlayableTrack) {
+        finish()
+        current = makeItem(track)
+    }
+
+    /// Con la lista acabada, deja todo pendiente otra vez, listo para sonar desde la primera. Es lo que
+    /// ya se enseña; hace falta antes de tocar ese orden. Si se ha añadido algo después de acabar,
+    /// lo pendiente es eso y no cambia nada.
+    public mutating func rewind() {
+        guard current == nil, upcoming.isEmpty else { return }
+        upcoming = previous
+        previous = []
     }
 
     /// Vuelve al principio de la lista.
@@ -185,19 +204,25 @@ public struct PlaybackQueue: Sendable, Equatable {
         return previous.count + upcoming.count != before
     }
 
-    /// Mueve una pista pendiente. `index` es su posición final dentro de `upcoming`.
+    /// Mueve una pista pendiente. `index` es su posición final dentro de `upcoming`, sin contar, con
+    /// la lista acabada, la primera: esa se enseña como la actual.
     @discardableResult
     public mutating func moveUpcoming(_ id: QueueItem.ID, to index: Int) -> Bool {
-        guard let from = upcoming.firstIndex(where: { $0.id == id }) else { return false }
+        rewind()
+        let first = current == nil ? 1 : 0
+        guard let from = upcoming.firstIndex(where: { $0.id == id }), from >= first else { return false }
         let item = upcoming.remove(at: from)
-        let target = min(max(index, 0), upcoming.count)
+        let target = min(max(index, 0) + first, upcoming.count)
         upcoming.insert(item, at: target)
         return target != from
     }
 
+    /// Con la lista acabada se queda la primera, que se enseña como la actual.
     public mutating func clearUpcoming() {
-        let gone = Set(upcoming.map(\.id))
-        upcoming = []
+        rewind()
+        let kept = upcoming.prefix(current == nil ? 1 : 0)
+        let gone = Set(upcoming.dropFirst(kept.count).map(\.id))
+        upcoming = Array(kept)
         originalOrder.removeAll { gone.contains($0.id) }
     }
 
@@ -209,6 +234,8 @@ public struct PlaybackQueue: Sendable, Equatable {
     public mutating func setShuffled(_ on: Bool, using rng: inout some RandomNumberGenerator) {
         guard on != isShuffled else { return }
         isShuffled = on
+        // Con la lista acabada no quedaba nada que barajar, y volvía a sonar en el orden de siempre.
+        rewind()
         if on {
             originalOrder = previous + [current].compactMap(\.self) + upcoming
             upcoming.shuffle(using: &rng)
@@ -231,6 +258,16 @@ public struct PlaybackQueue: Sendable, Equatable {
     private mutating func makeItem(_ track: PlayableTrack) -> QueueItem {
         nextID += 1
         return QueueItem(id: .init(rawValue: nextID), track: track)
+    }
+
+    /// Deja la actual para poner otra. Devuelve lo que hay que guardar en la lista: una emisora no se guarda,
+    /// que ni se acaba ni puede ir en el sistema entre canciones.
+    private mutating func setCurrentAside() -> [QueueItem] {
+        guard let leaving = current else { return [] }
+        leaveCurrent()
+        guard leaving.track.kind == .station else { return [leaving] }
+        originalOrder.removeAll { $0.id == leaving.id }
+        return []
     }
 
     private mutating func leaveCurrent() {

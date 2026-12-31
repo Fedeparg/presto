@@ -13,24 +13,24 @@ import Testing
 struct LivePagePlaybackTests {
     let music = FakeAppleMusic()
     let store = LocalStore.inMemory()
-    let backend = FakeBackend()
+    let clock = ManualClock()
+    let backend: FakeBackend
     let source: LivePageSource
     let player: PlayerCoordinator
     let album = Route.album(id: "l.1", library: true)
 
     init() {
-        let backend = backend
+        backend = FakeBackend(clock: clock)
         let access = makeAccess(music.server, store: store)
         source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access))
-        player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: backend) }
+        player = PlayerCoordinatorTests.makeCoordinator(backend: backend, store: store, box: .init(), clock: clock)
         source.player = player
     }
 
     private var bar: PlayerBarModel { player.bar }
 
-    private func wait(_ what: Comment, timeout: Duration = .seconds(5), until condition: () -> Bool) async {
-        let start = ContinuousClock.now
-        while !condition(), start.duration(to: .now) < timeout { try? await Task.sleep(for: .milliseconds(10)) }
+    private func wait(_ what: Comment, until condition: () -> Bool) async {
+        await clock.wait(until: condition)
         #expect(condition(), what)
     }
 
@@ -116,10 +116,12 @@ struct LivePagePlaybackTests {
     func rowBeatsPendingCard() async throws {
         let rows = await loadAlbum()
         try #require(rows.count == 2)
-        source.play(MediaCard(id: "c", title: "Lenta", route: .album(id: "l.404", library: true)))
+        let missing = Route.album(id: "l.404", library: true)
+        source.play(MediaCard(id: "c", title: "Lenta", route: missing))
         source.play(rows[1], in: album)
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
-        try? await Task.sleep(for: .milliseconds(300))
+        for await state in source.states(for: missing) where state.errorMessage != nil { break }
+        await clock.advance(milliseconds: 300)
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
     }
 
@@ -184,13 +186,15 @@ struct LivePagePlaybackTests {
         #expect(bar.nowPlaying?.trackIDs.first == "i.1")
     }
 
-    @Test("Con la cola vacía, añadir una canción la pone, y la tarjeta ya no la quita")
-    func enqueueingOnAnEmptyQueueBeatsPendingCard() async {
-        source.play(MediaCard(id: "c", title: "Lenta", route: album))
-        source.playNext(TrackRow(id: "77", title: "Suelta", artist: "Ana"), in: .home)
-        await loadAlbum()
-        for _ in 0..<50 { await Task.yield() }
-        #expect(bar.nowPlaying?.trackIDs.first == "77")
+    @Test("Con la cola vacía, añadir una canción no quita la tarjeta que se está cargando: va detrás; y si no trae nada, suena ella", arguments: [true, false])
+    func enqueueingOnAnEmptyQueueWaitsForThePendingCard(exists: Bool) async {
+        source.play(MediaCard(id: "c", title: "Lenta", route: exists ? album : .album(id: "l.404", library: true)))
+        source.playLast(TrackRow(id: "77", title: "Suelta", artist: "Ana"), in: .home)
+        #expect(bar.nowPlaying?.title == "Lenta" && order.isEmpty)
+        await wait("está todo") { !order.isEmpty }
+        #expect(order == (exists ? ["i.1", "i.2", "77"] : ["77"]))
+        await wait("suena") { backend.isPlaying }
+        #expect(bar.nowPlaying?.trackIDs.first == order.first)
     }
 
     /// Ordenar la cola no cambia lo que suena: la tarjeta sigue su curso, y la barra la sigue enseñando.
@@ -205,6 +209,92 @@ struct LivePagePlaybackTests {
         await loadAlbum()
         for _ in 0..<50 { await Task.yield() }
         #expect(bar.nowPlaying?.trackIDs.first.map(["i.1", "i.2"].contains) == true)
+    }
+
+    // MARK: Añadir a la cola lo que hay que pedir
+
+    private static let late = Route.album(id: "l.1", library: true)
+    private static let cached = Route.album(id: "l.2", library: true)
+    private func card(_ route: Route) -> MediaCard { MediaCard(id: "c", title: "Disco", route: route) }
+    private func row(_ id: String) -> TrackRow { TrackRow(id: id, title: "Canción \(id)", artist: "Ana") }
+    /// Lo que suena y lo que viene, por sus identificadores.
+    private var order: [String] { ([player.engine?.queue.current].compactMap(\.self) + (player.engine?.queue.upcoming ?? [])).map(\.track.id) }
+
+    @Test("Lo que se añade a la cola queda en el orden en que se ha pulsado, aunque lo primero tarde", arguments: [true, false])
+    func additionsKeepTheirOrder(next: Bool) async {
+        await loadAlbum(Self.cached)
+        source.play(card(Self.cached))
+        source.enqueue(card(Self.late), next: next)
+        source.enqueue(card(Self.cached), next: next)
+        if next { source.playNext(row("77"), in: .home) } else { source.playLast(row("77"), in: .home) }
+        #expect(order == ["i.21", "i.22"], "el primero aún se está pidiendo")
+        await wait("está todo") { order.count == 7 }
+        // «A continuación» va siempre justo detrás de la que suena, así que lo último que se pulsa es lo primero.
+        #expect(order == (next ? ["i.21", "77", "i.21", "i.22", "i.1", "i.2", "i.22"] : ["i.21", "i.22", "i.1", "i.2", "i.21", "i.22", "77"]))
+    }
+
+    @Test("Si lo primero no llega, se avisa y lo demás entra igual")
+    func failedAdditionDoesNotBlockTheRest() async {
+        let messages = messages()
+        await loadAlbum(Self.cached)
+        source.play(card(Self.cached))
+        source.enqueue(card(.album(id: "l.404", library: true)), next: false)
+        source.enqueue(card(Self.late), next: false)
+        await wait("está lo que sí ha llegado") { order.count == 4 }
+        #expect(order == ["i.21", "i.22", "i.1", "i.2"] && messages.all.count == 1)
+    }
+
+    @Test("Con la cola vacía suena al llegar; si entretanto se ha abierto un vídeo, queda lista sin sonar", arguments: [true, false])
+    func lateAdditionOnAnEmptyQueue(opensVideo: Bool) async {
+        source.enqueue(card(Self.late), next: true)
+        // Lo que hace un vídeo al abrirse.
+        if opensVideo { player.cancelLoading() }
+        await wait("ha llegado") { bar.nowPlaying != nil }
+        #expect(order.count == 2 && bar.nowPlaying?.trackIDs.first == "i.1")
+        #expect(bar.queue.sourceTitle == "Disco" && bar.queue.upcoming.count == 1)
+        #expect(bar.nowPlaying?.isPlaying == !opensVideo)
+        await clock.advance(milliseconds: 500)
+        #expect(backend.isPlaying == !opensVideo)
+        guard opensVideo else { return }
+        bar.actions.togglePlayPause?()
+        await wait("suena al pulsar reproducir") { backend.isPlaying }
+        #expect(bar.nowPlaying?.trackIDs.first == "i.1")
+    }
+
+    @Test("Lo que se añade con una tarjeta cargando va detrás de sus canciones")
+    func additionsWaitForThePendingCard() async {
+        await loadAlbum(Self.cached)
+        source.play(card(Self.cached))
+        source.play(card(Self.late))
+        source.playNext(row("77"), in: .home)
+        source.enqueue(card(Self.cached), next: false)
+        #expect(order == ["i.21", "i.22"])
+        await wait("suena la tarjeta") { order.first == "i.1" }
+        #expect(order == ["i.1", "77", "i.2", "i.21", "i.22"])
+    }
+
+    @Test("Si la tarjeta no llega a sonar, va a la cola que había")
+    func additionsSurviveACancelledCard() async {
+        await loadAlbum(Self.cached)
+        source.play(card(Self.cached))
+        source.play(card(Self.late))
+        source.playNext(row("77"), in: .home)
+        // Pausar mientras carga la descarta.
+        bar.actions.togglePlayPause?()
+        #expect(order == ["i.21", "77", "i.22"])
+        #expect(bar.queue.upcoming.first?.title == "Canción 77")
+    }
+
+    @Test("Al cambiar de cuenta no llega nada de lo que se había pedido", arguments: [true, false])
+    func accountChangeDropsAdditions(another: Bool) async {
+        source.enqueue(card(Self.late), next: true)
+        if another { player.forgetAccount() } else { player.cancelAdditions() }
+        await loadAlbum()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(order.isEmpty && bar.nowPlaying == nil)
+        // Y lo siguiente ya no espera a nadie.
+        source.enqueue(card(Self.late), next: true)
+        #expect(order == ["i.1", "i.2"])
     }
 
     @Test("Pulsar una fila que no se puede reproducir no deja la tarjeta cargando para siempre")
@@ -260,7 +350,7 @@ struct LivePagePlaybackTests {
         backend.refused = ["ra.a-1", "11"]
         source.play(Self.station, orElse: [Self.songs])
         await wait("avisa") { !messages.all.isEmpty }
-        try? await Task.sleep(for: .milliseconds(200))
+        await clock.advance(milliseconds: 200)
         #expect(messages.all == [Strings.text("error.playback")])
         #expect(bar.nowPlaying?.isPlaying == false && bar.nowPlaying?.trackIDs.first == "11")
     }
@@ -282,7 +372,7 @@ struct LivePagePlaybackTests {
         backend.refused = ["i.2"]
         source.play(rows[1], in: album)
         await wait("falla") { bar.nowPlaying?.isPlaying == false }
-        try? await Task.sleep(for: .milliseconds(200))
+        await clock.advance(milliseconds: 200)
         #expect(bar.nowPlaying?.trackIDs == ["i.2"])
     }
 

@@ -16,18 +16,28 @@ struct PlayerCoordinatorTests {
         var created = 0
     }
 
-    let backend = FakeBackend()
+    /// Si se ve la app, según la prueba.
+    @MainActor final class Presence {
+        var isVisible = true
+        private(set) lazy var app = AppPresence { self.isVisible }
+    }
+
+    let clock = ManualClock()
+    let backend: FakeBackend
     let store = LocalStore.inMemory()
     let box = Box()
+    let presence = Presence()
     let coordinator: PlayerCoordinator
 
     init() {
-        coordinator = Self.makeCoordinator(backend: backend, store: store, box: box)
+        backend = FakeBackend(clock: clock)
+        coordinator = Self.makeCoordinator(backend: backend, store: store, box: box, clock: clock, presence: presence)
     }
 
-    static func makeCoordinator(backend: FakeBackend, store: LocalStore, box: Box) -> PlayerCoordinator {
-        PlayerCoordinator(state: store.state) {
-            let engine = PlayerEngine(backend: backend)
+    /// Motor, reproductor de mentira y coordinador con el mismo reloj, que solo avanza en `settle`.
+    static func makeCoordinator(backend: FakeBackend, store: LocalStore, box: Box, clock: ManualClock, presence: Presence = Presence()) -> PlayerCoordinator {
+        PlayerCoordinator(state: store.state, now: { clock.date }, sleep: { try await clock.sleep(for: $0) }, presence: presence.app) {
+            let engine = PlayerEngine(backend: backend, clock: clock.engineClock)
             box.engine = engine
             box.created += 1
             return engine
@@ -51,8 +61,8 @@ struct PlayerCoordinatorTests {
 
     /// Deja pasar la orden en curso, los avisos agrupados y la espera entre ediciones de la cola.
     private func settle(_ ms: Int = 500) async {
-        await box.engine?.waitForPendingOrder()
-        try? await Task.sleep(for: .milliseconds(ms))
+        if let engine = box.engine { await clock.finishOrder(of: engine) }
+        await clock.advance(milliseconds: ms)
     }
 
     private var queueText: String {
@@ -146,7 +156,7 @@ struct PlayerCoordinatorTests {
         #expect(paused.position < before.position + 2)
         #expect(backend.log.contains("pausa"))
         // Parada, la posición no avanza.
-        #expect(paused.elapsed(at: .now.addingTimeInterval(30)) == paused.position)
+        #expect(paused.elapsed(at: clock.date.addingTimeInterval(30)) == paused.position)
 
         bar.actions.togglePlayPause?()
         #expect(bar.nowPlaying?.isPlaying == true)
@@ -258,7 +268,7 @@ struct PlayerCoordinatorTests {
         backend.clearLog()
         // Lo que hace la interfaz al soltar la barra de progreso.
         bar.nowPlaying?.position = 100
-        bar.nowPlaying?.positionDate = .now
+        bar.nowPlaying?.positionDate = clock.date
         bar.actions.seek?(0.5)
         #expect(bar.nowPlaying?.position == 100)
         #expect(bar.nowPlaying?.isLoading == false)
@@ -266,7 +276,7 @@ struct PlayerCoordinatorTests {
         #expect(backend.log.contains("posición 100"))
         let shown = try #require(bar.nowPlaying)
         #expect(shown.isPlaying)
-        #expect(abs(shown.elapsed(at: .now) - backend.time) < 0.5)
+        #expect(abs(shown.elapsed(at: clock.date) - backend.time) < 0.02)
     }
 
     // MARK: Volumen
@@ -281,14 +291,14 @@ struct PlayerCoordinatorTests {
             bar.volume = 1 - Double(step) / 100
             bar.actions.setVolume?(1 - Double(step) / 100)
         }
-        try? await Task.sleep(for: .milliseconds(150))
+        await clock.advance(milliseconds: 150)
         #expect(backend.volumes.last == 0.6)
         #expect(backend.volumes.count - before < 10)
         #expect(store.state.value(for: .playerVolume) == 0.6)
 
         // Otro arranque con los mismos datos.
-        let secondBackend = FakeBackend()
-        let second = Self.makeCoordinator(backend: secondBackend, store: store, box: Box())
+        let secondBackend = FakeBackend(clock: clock)
+        let second = Self.makeCoordinator(backend: secondBackend, store: store, box: Box(), clock: clock)
         #expect(second.bar.volume == 0.6)
         second.play(rows("A")[0], in: album("A"), routeName: "album")
         #expect(second.bar.volume == 0.6)
@@ -297,26 +307,22 @@ struct PlayerCoordinatorTests {
 
     @Test("Antes de que suene nada el volumen ya se puede cambiar, sin arrancar el motor, y vale para la primera canción")
     func volumeBeforePlaying() async {
-        let backend = FakeBackend()
-        var engines = 0
-        let coordinator = PlayerCoordinator(state: store.state) {
-            engines += 1
-            return PlayerEngine(backend: backend)
-        }
+        let backend = FakeBackend(clock: clock), box = Box()
+        let coordinator = Self.makeCoordinator(backend: backend, store: store, box: box, clock: clock)
         #expect(coordinator.bar.volume == 1)
         coordinator.bar.volume = 0.3
         coordinator.bar.actions.setVolume?(0.3)
-        try? await Task.sleep(for: .milliseconds(80))
-        #expect(engines == 0 && store.state.value(for: .playerVolume) == 0.3)
+        await clock.advance(milliseconds: 80)
+        #expect(box.created == 0 && store.state.value(for: .playerVolume) == 0.3)
         coordinator.play(rows("A")[0], in: album("A"), routeName: "album")
-        #expect(engines == 1 && coordinator.bar.volume == 0.3 && backend.volumes.last == 0.3)
+        #expect(box.created == 1 && coordinator.bar.volume == 0.3 && backend.volumes.last == 0.3)
     }
 
     @Test("Un volumen fuera de rango se recorta")
     func volumeClamped() async {
         play("A", in: "A")
         bar.actions.setVolume?(7)
-        try? await Task.sleep(for: .milliseconds(100))
+        await clock.advance(milliseconds: 100)
         #expect(backend.volumes.last == 1)
         #expect(store.state.value(for: .playerVolume) == 1)
     }
@@ -551,17 +557,315 @@ struct PlayerCoordinatorTests {
     }
 }
 
+/// La posición que se enseña la calcula la interfaz con el reloj: estas son las veces que deja de valer.
+extension PlayerCoordinatorTests {
+    /// Lo que enseña la barra ahora mismo frente a lo que dice el sistema.
+    private var drift: Double { (bar.nowPlaying?.elapsed(at: clock.date) ?? -1) - backend.time }
+
+    @Test("Con «repetir una», cada vuelta empieza de cero en la barra aunque el sistema no diga nada", arguments: [true, false])
+    func repeatOneRestartsTheClock(notifies: Bool) async {
+        play("A", in: "AB")
+        await settle()
+        bar.actions.cycleRepeat?()
+        bar.actions.cycleRepeat?()
+        for _ in 0..<2 {
+            await clock.advance(by: .seconds(200 - backend.time))
+            if notifies { backend.reachEnd() } else { backend.setTime(0) }
+            await clock.advance(by: .seconds(1))
+            #expect(abs(drift) < 0.1)
+            #expect((bar.nowPlaying?.elapsed(at: clock.date) ?? 200) < 2)
+            #expect(bar.nowPlaying?.isPlaying == true)
+        }
+    }
+
+    @Test("«Repetir todo» con una sola canción también empieza de cero")
+    func repeatAllWithOneSong() async {
+        play("A", in: "A")
+        await settle()
+        bar.actions.cycleRepeat?()
+        await settle()
+        await clock.advance(by: .seconds(200 - backend.time))
+        backend.reachEnd()
+        await clock.advance(milliseconds: 200)
+        #expect(abs(drift) < 0.1)
+        #expect((bar.nowPlaying?.elapsed(at: clock.date) ?? 200) < 2)
+    }
+
+    @Test("Si el sistema rebobina el reloj que había adelantado, la barra lo sigue al darse por buena la canción")
+    func falseStart() async {
+        play("A", in: "AB")
+        await clock.advance(milliseconds: 450)
+        #expect(bar.nowPlaying?.isLoading == false)
+        backend.setTime(0)
+        await settle()
+        #expect(abs(drift) < 0.1)
+    }
+
+    @Test("Un salto desde el Centro de Control se ve a los pocos segundos, y en pausa al volver a la app")
+    func externalSeek() async {
+        play("A", in: "AB")
+        await settle()
+        backend.setTime(120)
+        await clock.advance(by: .seconds(6))
+        #expect(abs(drift) < 0.1)
+        bar.actions.togglePlayPause?()
+        await settle()
+        backend.setTime(30)
+        await clock.advance(by: .seconds(60))
+        #expect(bar.nowPlaying?.position != 30, "en pausa no se vigila nada")
+        presence.app.changed()
+        await settle()
+        #expect(bar.nowPlaying?.position == 30)
+    }
+
+    /// El aviso de la pausa puede llegar al despertar, con el reloj ya muy por delante.
+    @Test("Una pausa de fuera que se sabe tarde enseña la posición de verdad")
+    func lateExternalPause() async {
+        presence.isVisible = false
+        play("A", in: "AB")
+        await settle()
+        let onChange = backend.onChange
+        backend.onChange = nil
+        backend.pause()
+        let real = backend.time
+        await clock.advance(by: .seconds(100))
+        onChange?()
+        await settle()
+        #expect(bar.nowPlaying?.isPlaying == false)
+        #expect(abs((bar.nowPlaying?.position ?? 0) - real) < 0.1)
+    }
+
+    @Test("Tapada, en pausa o sin nada, no queda nada en marcha; y la posición no se reescribe si es la buena")
+    func positionWatchCostsNothing() async throws {
+        play("A", in: "AB")
+        await clock.advance(by: .seconds(3))
+        let shown = try #require(bar.nowPlaying)
+        #expect(clock.pendingSleeps == 1)
+        await clock.advance(by: .seconds(60))
+        #expect(bar.nowPlaying == shown, "sin repintar la barra")
+        presence.isVisible = false
+        presence.app.changed()
+        await settle()
+        #expect(clock.pendingSleeps == 0)
+        presence.isVisible = true
+        presence.app.changed()
+        await settle()
+        #expect(clock.pendingSleeps == 1)
+        bar.actions.togglePlayPause?()
+        await clock.advance(by: .seconds(3))
+        #expect(clock.pendingSleeps == 0)
+    }
+
+    // MARK: Pausar con una tarjeta cargando
+
+    private var card: MediaCard { MediaCard(id: "c1", title: "Tarjeta", route: .album(id: "1", library: false)) }
+
+    @Test("Con una tarjeta cargando, pausar la cancela y para lo que sonaba", arguments: [true, false])
+    func pauseWhileACardLoads(fromOutside: Bool) async throws {
+        play("A", in: "AB")
+        await settle(3000)
+        let arrived = Shared(false)
+        coordinator.showLoading(card)
+        coordinator.cardTask = Task {
+            try? await clock.sleep(for: .seconds(5))
+            if !Task.isCancelled { arrived.withLock { $0 = true } }
+        }
+        await settle()
+        #expect(bar.nowPlaying?.title == "Tarjeta")
+        if fromOutside { backend.pause() } else { bar.actions.togglePlayPause?() }
+        if !fromOutside { #expect(bar.nowPlaying?.isPlaying == false, "en la misma llamada") }
+        await settle()
+        let shown = try #require(bar.nowPlaying)
+        #expect(shown.title == "A")
+        #expect(!shown.isPlaying && !shown.isLoading)
+        #expect(abs(shown.position - backend.time) < 0.1)
+        #expect(!backend.isPlaying)
+        await clock.advance(by: .seconds(10))
+        #expect(!arrived.withLock { $0 })
+        #expect(coordinator.cardTask == nil)
+        bar.actions.togglePlayPause?()
+        await settle()
+        #expect(backend.isPlaying && backend.currentTitle?.title == "A")
+    }
+
+    @Test("Si no sonaba nada, pausar la tarjeta la quita sin poner a sonar lo que había")
+    func pauseACardWithNothingPlaying() async {
+        coordinator.showLoading(card)
+        bar.actions.togglePlayPause?()
+        #expect(bar.nowPlaying == nil)
+        play("A", in: "AB")
+        await settle()
+        bar.actions.togglePlayPause?()
+        coordinator.showLoading(card)
+        bar.actions.togglePlayPause?()
+        await settle()
+        #expect(bar.nowPlaying?.title == "A")
+        #expect(bar.nowPlaying?.isPlaying == false)
+        #expect(!backend.isPlaying)
+    }
+
+    // MARK: Avisos
+
+    @Test("De cada fallo se avisa una vez, aunque después se toque la cola; y al irse la cuenta, ninguna")
+    func failuresAreReportedOnce() async {
+        var errors: [PlayerError] = []
+        coordinator.onError = { errors.append($0) }
+        backend.playError = NSError(domain: PlayerError.playerDomain, code: 6)
+        play("A", in: "ABC")
+        await settle()
+        #expect(errors == [.notPlayable(title: "A")])
+        bar.actions.toggleShuffle?()
+        await settle()
+        bar.actions.cycleRepeat?()
+        coordinator.enqueue(rows("X")[0], in: nil, next: true)
+        await settle()
+        #expect(errors.count == 1)
+        bar.actions.togglePlayPause?()
+        await settle()
+        #expect(errors.count == 2, "el mismo fallo otra vez sí es otro aviso")
+        coordinator.forgetAccount()
+        await settle()
+        #expect(errors.count == 2)
+        #expect(engine.lastError == nil)
+    }
+
+    // MARK: Cola
+
+    @Test("Con una emisora, añadir a la cola pone la canción en su lugar: detrás no sonaría nunca", arguments: [true, false])
+    func enqueueWhileAStationPlays(next: Bool) async {
+        coordinator.playStation(MediaCard(id: "s", title: "Radio", route: .station(id: "ra.1")))
+        await settle()
+        if next { coordinator.enqueue(rows("X")[0], in: nil, next: true) } else { coordinator.enqueueAll(in: album("XY"), next: false) }
+        #expect(bar.nowPlaying?.title == "X")
+        #expect(bar.nowPlaying?.isLive == false)
+        await settle()
+        #expect(backend.currentTitle?.title == "X" && backend.isPlaying)
+    }
+
+    private var radio: MediaCard { MediaCard(id: "s", title: "Radio", route: .station(id: "ra.1")) }
+    /// La tarjeta se pulsa ahora y sus canciones llegan a los 2 segundos.
+    private func playSlowCard(_ ids: String) {
+        coordinator.showLoading(card)
+        coordinator.cardTask = Task {
+            try? await clock.sleep(for: .seconds(2))
+            if !Task.isCancelled { coordinator.playAll(in: album(ids), shuffled: false, from: card, routeName: "album") }
+        }
+    }
+
+    @Test("Con una emisora, lo que se añade mientras carga una tarjeta también va detrás de sus canciones")
+    func enqueueWhileACardLoadsOverAStation() async {
+        coordinator.playStation(radio)
+        await settle()
+        playSlowCard("ABC")
+        await clock.advance(milliseconds: 200)
+        coordinator.enqueue(rows("X")[0], in: nil, next: false)
+        #expect(bar.nowPlaying?.title == "Tarjeta" && coordinator.cardTask != nil)
+        await settle(3000)
+        #expect(queueText == "|A|BCX" && backend.currentTitle?.title == "A" && backend.isPlaying)
+
+        // Y si la tarjeta se descarta pausando, queda lista en el sitio de la emisora, sin sonar.
+        coordinator.playStation(radio)
+        await settle()
+        playSlowCard("ABC")
+        coordinator.enqueue(rows("X")[0], in: nil, next: false)
+        bar.actions.togglePlayPause?()
+        await settle(3000)
+        #expect(bar.nowPlaying?.title == "X" && bar.nowPlaying?.isPlaying == false && !backend.isPlaying)
+    }
+
+    enum Meanwhile: CaseIterable { case nothing, pauses, pausesAndResumes, choosesAnotherStation }
+
+    /// Detrás de una emisora se vería como lo siguiente, pero no sonaría nunca.
+    @Test("Lo que llega tarde con una emisora ocupa su sitio, en pausa si está en pausa; y no quita la que se elige después", arguments: Meanwhile.allCases)
+    func lateAdditionOverAStation(meanwhile: Meanwhile) async {
+        coordinator.playStation(radio)
+        await settle()
+        coordinator.enqueueAll(next: true) {
+            try? await clock.sleep(for: .seconds(2))
+            return album("XY")
+        }
+        await clock.advance(milliseconds: 200)
+        switch meanwhile {
+        case .nothing: break
+        case .pauses: bar.actions.togglePlayPause?()
+        case .pausesAndResumes:
+            bar.actions.togglePlayPause?()
+            await settle(100)
+            bar.actions.togglePlayPause?()
+        case .choosesAnotherStation: coordinator.playStation(MediaCard(id: "t", title: "Otra", route: .station(id: "ra.2")))
+        }
+        await settle(3000)
+        guard meanwhile != .choosesAnotherStation else {
+            #expect(queueText == "|Otra|" && backend.isPlaying)
+            return
+        }
+        #expect(queueText.hasSuffix("|X|Y") && bar.queue.sourceTitle == "Álbum de prueba")
+        #expect(bar.nowPlaying?.isLive == false && bar.nowPlaying?.isPlaying == (meanwhile != .pauses))
+        #expect(backend.isPlaying == (meanwhile != .pauses))
+        if meanwhile == .pauses { bar.actions.togglePlayPause?() }
+        await settle()
+        #expect(backend.currentTitle?.title == "X" && backend.isPlaying)
+    }
+
+    @Test("Con la lista acabada, mover y vaciar hacen lo que se ve, y «siguiente» va a la segunda")
+    func finishedList() async throws {
+        play("D", in: "ABCD")
+        await settle()
+        backend.reachEnd()
+        await settle()
+        #expect(queueText == "|A|BCD")
+        let d = try #require(bar.queue.upcoming.last), b = try #require(bar.queue.upcoming.first)
+        _ = bar.queue.move(d.id, before: b.id)
+        bar.actions.moveEntry?(d.id, b.id)
+        #expect(queueText == "|A|DBC")
+        bar.actions.moveEntry?(d.id, nil)
+        #expect(queueText == "|A|BCD")
+        bar.actions.next?()
+        #expect(queueText == "A|B|CD")
+        #expect(bar.nowPlaying?.isPlaying == false)
+        await settle()
+        bar.actions.playEntry?(try #require(bar.queue.upcoming.last).id)
+        await settle()
+        backend.reachEnd()
+        await settle()
+        #expect(queueText == "|A|BCD")
+        bar.actions.clearUpcoming?()
+        #expect(queueText == "|A|")
+        bar.actions.togglePlayPause?()
+        await settle()
+        #expect(backend.currentTitle?.title == "A" && backend.isPlaying)
+    }
+
+    /// Con 3.000 canciones, traducirla otra vez en cada pausa es trabajo para nada.
+    @Test("Pausar, reanudar o saltar dentro de la canción no vuelve a traducir la cola")
+    func queueIsNotTranslatedForNothing() async throws {
+        play("A", in: "ABC")
+        await settle()
+        let marker = try #require(bar.queue.upcoming.last)
+        _ = bar.queue.remove(marker.id)
+        bar.actions.togglePlayPause?()
+        bar.actions.togglePlayPause?()
+        bar.actions.seek?(0.5)
+        await settle()
+        #expect(queueText == "|A|B", "se habría corregido al traducirla")
+        bar.actions.toggleShuffle?()
+        #expect(bar.queue.upcoming.count == 2)
+    }
+}
+
 /// Preparar una canción con el ratón encima.
 @MainActor
 @Suite("Coordinador: preparar por adelantado")
 struct PlayerCoordinatorPreparationTests {
-    let backend = FakeBackend()
+    let clock = ManualClock()
+    let backend: FakeBackend
     let store = LocalStore.inMemory()
     let box = PlayerCoordinatorTests.Box()
     let coordinator: PlayerCoordinator
 
     init() {
-        coordinator = PlayerCoordinatorTests.makeCoordinator(backend: backend, store: store, box: box)
+        backend = FakeBackend(clock: clock)
+        coordinator = PlayerCoordinatorTests.makeCoordinator(backend: backend, store: store, box: box, clock: clock)
     }
 
     private func rows(_ ids: String) -> [TrackRow] {
@@ -569,19 +873,12 @@ struct PlayerCoordinatorPreparationTests {
     }
 
     private func settle(_ ms: Int = 500) async {
-        await box.engine?.waitForPendingOrder()
-        try? await Task.sleep(for: .milliseconds(ms))
+        if let engine = box.engine { await clock.finishOrder(of: engine) }
+        await clock.advance(milliseconds: ms)
     }
 
-    /// Espera a que la preparación llegue al reproductor del sistema. Con todas las pruebas a la
-    /// vez el hilo principal va cargado y un tiempo fijo no basta.
-    private func prepared(timeout: Duration = .seconds(10)) async {
-        let deadline = ContinuousClock.now + timeout
-        while !backend.log.contains("preparar"), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        await settle(100)
-    }
+    /// Espera a que la preparación llegue al reproductor del sistema.
+    private func prepared() async { await settle(300) }
 
     @Test func elRatonEncimaPreparaSinCambiarLaBarraNiLaCola() async {
         coordinator.prepare(rows("X")[0])
@@ -619,7 +916,7 @@ struct PlayerCoordinatorPreparationTests {
     @Test func pasarPorVariasFilasSoloPreparaLaUltima() async {
         for row in rows("MNOP") {
             coordinator.prepare(row)
-            try? await Task.sleep(for: .milliseconds(20))
+            await clock.advance(milliseconds: 20)
         }
         await prepared()
         #expect(backend.log == ["cola P", "preparar"])
@@ -669,7 +966,7 @@ extension PlayerCoordinatorTests {
         #expect(bar.actions.showLyrics == nil && bar.actions.hideLyrics == nil)
 
         let other = Box()
-        let connected = Self.makeCoordinator(backend: FakeBackend(), store: store, box: other)
+        let connected = Self.makeCoordinator(backend: FakeBackend(clock: clock), store: store, box: other, clock: clock)
         let server = StubServer { _, _ in .offline }
         let access = APIAccess(state: store.state) { makeClient(server, context: $0) }
         connected.lyrics = LyricsService(bar: connected.bar, repository: LyricsRepository(access: access, cache: store.responses))

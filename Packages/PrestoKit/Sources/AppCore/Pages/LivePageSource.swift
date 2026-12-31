@@ -172,14 +172,15 @@ public final class LivePageSource: PageSource {
     public func enqueue(_ card: MediaCard, next: Bool) {
         guard let player, let route = card.route else { return }
         if let state = cachedState(for: route), !state.isRefreshing, player.enqueueAll(in: state.content, next: next) { return }
-        Task { [weak self] in
-            guard let self else { return }
+        player.enqueueAll(next: next) { [weak self] in
+            guard let self else { return nil }
             var last: PageState?
             for await state in self.states(for: route) {
                 last = state
                 if !state.isRefreshing || state.errorMessage != nil { break }
             }
-            if !player.enqueueAll(in: last?.content, next: next) { self.notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
+            if !Task.isCancelled, PlayableMapper.tracks(in: last?.content).isEmpty { self.notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
+            return last?.content
         }
     }
 
@@ -381,7 +382,7 @@ public final class LivePageSource: PageSource {
                 if message != nil || (state.content != nil && !state.isRefreshing) { break }
             }
             guard !Task.isCancelled, !fallback() else { return }
-            player.cancelLoading()
+            player.cardFailed()
             self.notices.send(message ?? Strings.text("error.playback"))
         }
     }
@@ -529,7 +530,9 @@ public final class LivePageSource: PageSource {
             player?.forgetAccount()
             videos?.close()
         // Puede ser la de siempre con el token renovado, por ejemplo al caducar el del vídeo que se está viendo.
-        case .unknown: player?.cancelLoading()
+        case .unknown:
+            player?.cancelAdditions()
+            player?.cancelLoading()
         }
         sidebar.reset(change)
         // Después de vaciar la biblioteca: antes volvería a leer de ella las estrellas de la anterior.
