@@ -54,6 +54,20 @@ struct TestVariablesInCodeTests {
         }
         #expect(files > 100, "no se ha mirado el código: \(files) archivos")
     }
+
+    /// Una prueba que crea la app entera tiene que darle su carpeta. Con `PRESTO_DATA_DIR` valdría aquí, pero en la
+    /// compilación de publicación abriría, y cambiaría, la biblioteca de quien pasa las pruebas.
+    @Test func noTestOpensTheRealData() throws {
+        let tests = URL(filePath: #filePath).deletingLastPathComponent()
+        var created = 0
+        for case let file as URL in FileManager.default.enumerator(at: tests, includingPropertiesForKeys: nil) ?? .init() where file.pathExtension == "swift" {
+            for call in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "= AppEnvironment" + "(").dropFirst() {
+                created += 1
+                #expect(call.hasPrefix("folder:"), "\(file.lastPathComponent): \(call.prefix(60))")
+            }
+        }
+        #expect(created >= 2, "no se ha mirado el código: \(created)")
+    }
 }
 
 /// Los argumentos con los que se abre la app entran en `UserDefaults` por delante de lo guardado. Las claves son

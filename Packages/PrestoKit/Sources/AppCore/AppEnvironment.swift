@@ -26,11 +26,14 @@ public final class AppEnvironment {
     let library: LibraryService
     private let memoryPressure: MemoryPressureWatcher
 
+    /// - Parameter folder: solo para las pruebas: su carpeta de datos. No basta con darles `PRESTO_DATA_DIR`, que en la
+    ///   compilación de publicación no existe: abrirían los datos de verdad.
     /// - Parameter environment: variables de entorno. En la compilación de publicación no cambian nada.
     /// - Parameter crossfade: el ajuste del fundido. Las pruebas dan uno que no toca las preferencias.
     /// - Parameter configureArtwork: solo para las pruebas, que comparten la canalización de carátulas.
     /// - Parameter makeEngine: crea el motor con la primera reproducción. Las pruebas dan uno que no suena.
     init(
+        folder: URL? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         crossfade: CrossfadeSetting = .live(),
         configureArtwork: (ArtworkPipeline.Configuration) -> Void = { ArtworkPipeline.configure($0) },
@@ -39,7 +42,7 @@ public final class AppEnvironment {
         }
     ) {
         let interval = Metrics.begin("launch.environment")
-        paths = Self.paths(environment: environment)
+        paths = folder.map(AppPaths.inside) ?? Self.paths(environment: environment)
         store = LocalStore.open(at: paths.database)
         let developerTokens = WebDeveloperTokenProvider(cacheFile: paths.developerToken)
         let tokenWatch = UserTokenWatch()
@@ -99,10 +102,7 @@ public final class AppEnvironment {
     static func customPaths(_ environment: [String: String]) -> AppPaths? {
 #if !PRESTO_PUBLICA
         if let custom = environment["PRESTO_DATA_DIR"], !custom.isEmpty {
-            let root = URL(fileURLWithPath: custom, isDirectory: true)
-            let paths = AppPaths(support: root, caches: root.appendingPathComponent("Caches", isDirectory: true))
-            try? FileManager.default.createDirectory(at: paths.caches, withIntermediateDirectories: true)
-            return paths
+            return .inside(URL(fileURLWithPath: custom, isDirectory: true))
         }
 #endif
         return nil

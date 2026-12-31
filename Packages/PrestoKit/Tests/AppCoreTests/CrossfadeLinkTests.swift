@@ -92,7 +92,7 @@ struct CrossfadeLinkTests {
     private func withApp(_ setting: CrossfadeSetting, created: Counter = Counter(), _ body: (PlayerCoordinator) async -> Void) async {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("presto-fundido-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let app = AppEnvironment(environment: ["PRESTO_DATA_DIR": folder.path], crossfade: setting, configureArtwork: { _ in }, makeEngine: { [backend] _ in
+        let app = AppEnvironment(folder: folder, environment: [:], crossfade: setting, configureArtwork: { _ in }, makeEngine: { [backend] _ in
             created.value += 1
             return PlayerEngine(backend: backend)
         })

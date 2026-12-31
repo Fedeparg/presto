@@ -15,6 +15,13 @@ public struct AppPaths: Sendable {
         self.caches = caches
     }
 
+    /// Todo dentro de una carpeta cualquiera, que se crea si no existe.
+    static func inside(_ root: URL) -> AppPaths {
+        let paths = AppPaths(support: root, caches: root.appendingPathComponent("Caches", isDirectory: true))
+        try? FileManager.default.createDirectory(at: paths.caches, withIntermediateDirectories: true)
+        return paths
+    }
+
     /// Rutas reales del usuario. Crea las carpetas si no existen.
     public static func standard(fileManager: FileManager = .default) throws -> AppPaths {
         let support = try fileManager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
