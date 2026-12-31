@@ -43,6 +43,10 @@ final class PreviewPlayer {
             removeEntry: { [unowned self] in log.append("remove \($0)") },
             moveEntry: { [unowned self] id, target in log.append("move \(id) \(target ?? "end")") },
             clearUpcoming: { [unowned self] in log.append("clear") },
+            toggleAutoplay: { [unowned self] in
+                model.isAutoplayOn.toggle()
+                log.append("autoplay \(model.isAutoplayOn)")
+            },
             showLyrics: { [unowned self] in lyrics.show() },
             hideLyrics: { [unowned self] in lyrics.hide() }
         )

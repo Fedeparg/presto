@@ -275,16 +275,27 @@ private struct QueueHeader: View {
                 titles
                 Spacer(minLength: 8)
                 clear
+                autoplay
             }
             VStack(alignment: .leading, spacing: 2) {
                 titles
-                clear
+                HStack(alignment: .firstTextBaseline) {
+                    clear
+                    autoplay
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
         .frame(minHeight: 48)
+    }
+
+    /// Seguir con música parecida al acabarse la cola: el infinito, como en Música.
+    @ViewBuilder private var autoplay: some View {
+        if let toggle = player.actions.toggleAutoplay {
+            PlayerButton(label: .autoplay, symbol: "infinity", size: 14, isOn: player.isAutoplayOn, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(player.isAutoplayOn), action: toggle)
+        }
     }
 
     @ViewBuilder private var clear: some View {

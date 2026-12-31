@@ -44,6 +44,10 @@ public final class PlayerEngine {
 
     public var isVolumeControlAvailable: Bool { backend.isVolumeControlAvailable }
 
+    /// Se acaba la lista sola, con la última canción. Si da una pista, se sigue con ella; si no, se para
+    /// ahí, y todavía se puede seguir más tarde con `continueAfterEnd(with:)`.
+    @ObservationIgnored public var onQueueEnd: (@MainActor (PlayableTrack) -> PlayableTrack?)?
+
     /// Sube cada vez que se ha leído la posición de verdad: al darse por buena una orden, al dar la
     /// vuelta con «repetir», tras un salto desde fuera… Quien la extrapole tiene que volver a mirarla.
     public private(set) var readingCount = 0
@@ -863,6 +867,7 @@ public final class PlayerEngine {
     }
 
     private func finishQueue() {
+        if let last = currentTrack, let next = onQueueEnd?(last), next.isPlayable { return follow(with: next) }
         silence()
         queue.finish()
         window = QueueWindow()
@@ -870,6 +875,17 @@ public final class PlayerEngine {
         wantsToPlay = false
         isEnding = false
         status = .stopped
+    }
+
+    /// Sigue con esta pista, si la lista se había acabado y no ha pasado nada más.
+    public func continueAfterEnd(with track: PlayableTrack) {
+        guard status == .stopped, queue.current == nil, !queue.isEmpty, track.isPlayable else { return }
+        follow(with: track)
+    }
+
+    private func follow(with track: PlayableTrack) {
+        queue.follow(with: track)
+        startFresh("al acabar la cola")
     }
 
     /// Espera a que la orden en curso acabe, bien o mal. Para pruebas y mediciones.

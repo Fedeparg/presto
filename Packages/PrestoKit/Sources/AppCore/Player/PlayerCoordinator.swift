@@ -67,6 +67,8 @@ public final class PlayerCoordinator {
     private var watched: Anchor?
     private var pendingVolume: Double?
     private var volumeTask: Task<Void, Never>?
+    /// Quien sabe con qué seguir al acabarse la cola. Sin él no hay botón.
+    private var autoplay: Autoplay?
     /// Quien da la letra de lo que suena. Sin él, el botón de la letra sale desactivado.
     var lyrics: LyricsService?
 
@@ -92,6 +94,14 @@ public final class PlayerCoordinator {
         // El volumen es de la app, no de la canción: se puede cambiar antes de que suene nada.
         bar.volume = min(max(state?.value(for: .playerVolume) ?? 1, 0), 1)
         bar.actions.setVolume = { [weak self] volume in self?.setVolume(volume) }
+    }
+
+    /// Pone el botón de seguir con una emisora al acabarse la cola, como lo dejó el usuario.
+    func connectAutoplay(_ source: @escaping Autoplay.Source) {
+        autoplay = Autoplay(source: source)
+        bar.isAutoplayOn = state?.value(for: .playerAutoplay) ?? false
+        // Se puede elegir antes de que suene nada.
+        bar.actions.toggleAutoplay = { [weak self] in self?.toggleAutoplay() }
     }
 
     /// Estado del motor, para las comprobaciones: la barra se adelanta al motor a propósito, así
@@ -266,6 +276,7 @@ public final class PlayerCoordinator {
     func forgetAccount() {
         cancelAdditions()
         cancelLoading()
+        autoplay?.forget()
         (sourceTitle, sourceMark, explicit, hovered) = (nil, nil, [], nil)
         bar.accountForgotten()
         guard engine != nil else { return }
@@ -326,6 +337,8 @@ public final class PlayerCoordinator {
         actions.removeEntry = { [weak self] id in self?.removeEntry(id) }
         actions.moveEntry = { [weak self] id, before in self?.move(id, before: before) }
         actions.clearUpcoming = { [weak self] in self?.clearUpcoming() }
+        actions.toggleAutoplay = bar.actions.toggleAutoplay
+        engine.onQueueEnd = { [weak self] in self?.whatFollows($0) }
         if let lyrics {
             actions.showLyrics = { lyrics.show() }
             actions.hideLyrics = { lyrics.hide() }
@@ -462,6 +475,35 @@ public final class PlayerCoordinator {
         }
     }
 
+    // MARK: Al acabarse la cola
+
+    private func toggleAutoplay() {
+        bar.isAutoplayOn.toggle()
+        try? state?.set(bar.isAutoplayOn, for: .playerAutoplay)
+        if bar.isAutoplayOn { prepareAutoplay() } else { autoplay?.forget() }
+    }
+
+    /// Si lo que suena es lo último, se va pidiendo con qué seguir.
+    private func prepareAutoplay() {
+        guard bar.isAutoplayOn, let autoplay, let engine, engine.status == .playing else { return }
+        guard engine.repeatMode == .off, engine.queue.upcoming.isEmpty, let last = engine.currentTrack, last.kind != .station else { return }
+        autoplay.prepare(after: last)
+    }
+
+    /// Se ha acabado la cola con esta canción. Una tarjeta que se está cargando es lo que va a sonar.
+    private func whatFollows(_ last: PlayableTrack) -> PlayableTrack? {
+        guard bar.isAutoplayOn, !isShowingCard, let autoplay else { return nil }
+        let station = autoplay.station(after: last) { [weak self, choices] station in
+            // Ha tardado: solo si desde entonces no se ha elegido otra cosa, ni se ha quitado.
+            guard let self, choices == self.choices, bar.isAutoplayOn else { return }
+            sourceMark = nil
+            run { $0.continueAfterEnd(with: station) }
+        }
+        // Ya no es lo que se puso con esa tarjeta.
+        if station != nil { sourceMark = nil }
+        return station
+    }
+
     // MARK: Del motor a la interfaz
 
     /// Avisa cada vez que cambia algo del motor que la interfaz enseña: fin de canción, teclas
@@ -515,11 +557,14 @@ public final class PlayerCoordinator {
             lastStatus = engine.status
             lastReading = engine.readingCount
             watchPosition()
+            prepareAutoplay()
             interval.end("\(engine.status)")
         }
         if queueChanged || lastQueue != engine.queue {
             lastQueue = engine.queue
-            let queue = PlayableMapper.queue(engine.queue, sourceTitle: sourceTitle, explicit: explicit)
+            // Una emisora no sale del álbum que se ha acabado, aunque se pueda volver a él.
+            let title = engine.currentTrack?.kind == .station ? nil : sourceTitle
+            let queue = PlayableMapper.queue(engine.queue, sourceTitle: title, explicit: explicit)
             if queue != bar.queue { bar.queue = queue }
         }
         guard !isShowingCard else { return }
