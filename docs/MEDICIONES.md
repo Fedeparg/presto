@@ -27,7 +27,7 @@ Velocidad y memoria tras cada cambio relevante. Máquina: MacBook Pro M1 Pro, ma
 
 ## Registro
 
-Cada fila la añade `Scripts/measure.sh "qué ha cambiado"`. Compila en Release, abre la app tres veces con una carpeta de datos de prueba (una sin nada guardado y dos con caché) y recorre siempre el mismo guion: Inicio, primera visita a Añadido recientemente, Álbumes, Canciones y Artistas, vuelta por todas, y abrir un álbum, volver y abrirlo otra vez. El detalle de cada medición queda en `docs/mediciones/`. En esos archivos, el tamaño de la biblioteca (`sync`: canciones, álbumes, artistas, playlists y pistas) está redondeado a mano; todo lo demás es lo medido.
+Cada fila la añade `Scripts/measure.sh --con-mi-cuenta "qué ha cambiado"`. Compila en Release, abre la app tres veces con una carpeta de datos de prueba (una sin nada guardado y dos con caché) y recorre siempre el mismo guion: Inicio, primera visita a Añadido recientemente, Álbumes, Canciones y Artistas, vuelta por todas, y abrir un álbum, volver y abrirlo otra vez. El detalle de cada medición queda en `docs/mediciones/`. En esos archivos, el tamaño de la biblioteca (`sync`: canciones, álbumes, artistas, playlists y pistas) está redondeado a mano; todo lo demás es lo medido.
 
 Cómo leer las columnas:
 

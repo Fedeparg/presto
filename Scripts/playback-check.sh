@@ -1,13 +1,17 @@
 #!/bin/zsh
 # Prueba la reproducción dentro de la app real y enseña los tiempos y la memoria.
 #
-# Uso: Scripts/playback-check.sh
+# Uso: Scripts/playback-check.sh --con-mi-cuenta [--prepared [ms] | --lyrics]
 #
 # Reproduce unos cuatro segundos la canción más reciente del historial de escucha (no añade
 # nada nuevo al historial), pausa, reanuda y salta a la mitad. No apunta nada en docs/.
+# Usa tu cuenta de Apple Music de verdad y cuenta como un dispositivo sonando: por eso hay que pedirlo.
 # Por defecto solo se ejecuta con el Mac silenciado; con PRESTO_ALLOW_SOUND=1 suena de verdad.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+[[ "${1:-}" == "--con-mi-cuenta" ]] || { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+shift
 
 if [[ "${PRESTO_ALLOW_SOUND:-0}" != "1" ]]; then
   MUTED=$(osascript -e 'output muted of (get volume settings)')

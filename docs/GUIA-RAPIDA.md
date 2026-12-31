@@ -40,13 +40,13 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 
 | Qué | Cómo |
 | --- | --- |
-| Arranque, navegación y memoria de la app real | `Scripts/measure.sh "qué ha cambiado"` (añade una fila a [MEDICIONES.md](MEDICIONES.md)) |
-| Lo mismo sin apuntarlo | `PRESTO_MEASURE_DRY=1 Scripts/measure.sh` |
-| Clic → suena, pausa, memoria sonando | `Scripts/playback-check.sh` (reproduce 4 s la última canción del historial; exige el Mac silenciado) |
+| Arranque, navegación y memoria de la app real | `Scripts/measure.sh --con-mi-cuenta "qué ha cambiado"` (añade una fila a [MEDICIONES.md](MEDICIONES.md)) |
+| Lo mismo sin apuntarlo | `PRESTO_MEASURE_DRY=1 Scripts/measure.sh --con-mi-cuenta` |
+| Clic → suena, pausa, memoria sonando | `Scripts/playback-check.sh --con-mi-cuenta` (reproduce 4 s la última canción del historial; exige el Mac silenciado) |
 | Un videoclip en la app real: avance, calidad y memoria (cuenta como un dispositivo sonando) | `Scripts/video-check.sh --con-mi-cuenta` |
 | La ventana de vídeo con un vídeo de mentira | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=video swift run -c release UIPreview` |
-| Clic → suena con la canción preparada | `Scripts/playback-check.sh --prepared` |
-| La letra real de la canción que suena (tipo y tiempos, no el texto) | `Scripts/playback-check.sh --lyrics` |
+| Clic → suena con la canción preparada | `Scripts/playback-check.sh --con-mi-cuenta --prepared` |
+| La letra real de la canción que suena (tipo y tiempos, no el texto) | `Scripts/playback-check.sh --con-mi-cuenta --lyrics` |
 | Una cola entera: avanzar sola, fundido, saltos cerca del final, vídeo y vuelta, y si la ventana se queda parada | `Scripts/queue-check.sh --con-mi-cuenta "play:0,wait:3,tail:15,changes:25"` (los pasos, en `QueueCheck.swift`; con fundido, `PRESTO_CROSSFADE=6` delante) |
 | Los saltos y las pausas que se cruzan, con BIEN o MAL en cada caso | `Scripts/queue-check.sh --con-mi-cuenta saltos` |
 | La edición contra la cuenta real (**escribe en la cuenta** y lo deshace; `--ensayo` solo lee; `--con-huella` prueba también lo que no se puede dejar exactamente igual) | `Scripts/edit-check.sh --contra-mi-cuenta` |
