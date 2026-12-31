@@ -159,6 +159,30 @@ struct LibraryWriteTests {
         )
     }
 
+    @Test func carpetas() async throws {
+        let parent = #"{"data":[{"id":"p.f","type":"library-playlist-folders"}]}"#
+        try await expectSent(.createPlaylistFolder(name: "Viajes"), "POST", "/v1/me/library/playlist-folders", body: #"{"attributes":{"name":"Viajes"}}"#)
+        try await expectSent(
+            .createPlaylistFolder(name: "Viajes", inFolder: "p.f"), "POST", "/v1/me/library/playlist-folders",
+            body: #"{"attributes":{"name":"Viajes"},"relationships":{"parent":\#(parent)}}"#
+        )
+        try await expectSent(
+            .createPlaylist(name: "Mar", inFolder: "p.f"), "POST", "/v1/me/library/playlists",
+            body: #"{"attributes":{"isPublic":false,"name":"Mar"},"relationships":{"parent":\#(parent)}}"#
+        )
+        try await expectSent(
+            .createPlaylist(name: "Mar", tracks: [.init(id: "11", type: .songs)], inFolder: "p.f"), "POST", "/v1/me/library/playlists",
+            body: #"{"attributes":{"isPublic":false,"name":"Mar"},"relationships":{"parent":\#(parent),"tracks":{"data":[{"id":"11","type":"songs"}]}}}"#
+        )
+        try await expectSent(.movePlaylist(id: "p.c", toFolder: "p.f"), "PUT", "/v1/me/library/playlists/p.c/parent", body: parent)
+        try await expectSent(
+            .movePlaylist(id: "p.c", toFolder: PlaylistFolder.rootID), "PUT", "/v1/me/library/playlists/p.c/parent",
+            body: #"{"data":[{"id":"p.playlistsroot","type":"library-playlist-folders"}]}"#
+        )
+        let created = try APIWriteRequest.createPlaylistFolder(name: "x").decode(Data(#"{"data":[{"id":"p.f","type":"library-playlist-folders","attributes":{"name":"x","canEdit":false}}]}"#.utf8))
+        #expect(created.data.map(\.id) == ["p.f"] && created.data.first?.name == "x")
+    }
+
     @Test func laConsultaDeLoRecienAñadidoLlevaElTokenDeUsuario() async throws {
         let server = StubServer { _, _ in .init(body: Data(#"{"data":[{"id":"l.z","type":"library-albums"}]}"#.utf8)) }
         let answer = try await client(server).fetch(.libraryCounterpart(.albums, catalogID: "33"))
@@ -182,6 +206,8 @@ struct LibraryWriteTests {
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.removeRating(.songs, id: "1")) }
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.pin(id: "l.b")) }
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.unpin(id: "l.b")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.createPlaylistFolder(name: "x")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.movePlaylist(id: "p.c", toFolder: "p.f")) }
         #expect(server.received.isEmpty)
     }
 

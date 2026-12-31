@@ -142,7 +142,7 @@ extension APIRequest where Response == Page<Resource> {
     }
 
     /// Playlists y carpetas que hay dentro de una carpeta. Por defecto, la raíz.
-    public static func libraryPlaylistFolderChildren(id: String = "p.playlistsroot", limit: Int? = nil, offset: Int? = nil) -> Self {
+    public static func libraryPlaylistFolderChildren(id: String = PlaylistFolder.rootID, limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: APIPath.library("playlist-folders", id, "children"), parameters: page(limit: limit, offset: offset))
     }
 
