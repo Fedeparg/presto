@@ -79,7 +79,11 @@ enum ArtistsSelfTest {
         check("cuarenta flechas seguidas bajan cuarenta (\(UIAutomation.shownArtist?.name ?? "-")) y la elegida se ve", UIAutomation.shownArtist == artist(46) && isVisible(row: 47))
         arrow(NSUpArrowFunctionKey, 126)
         await SelfTest.pause(300)
-        for _ in 0..<20 { arrow(NSUpArrowFunctionKey, 126) }
+        // Al ritmo de una tecla mantenida: con todas en el mismo instante, SwiftUI se salta a veces el último desplazamiento.
+        for _ in 0..<20 {
+            arrow(NSUpArrowFunctionKey, 126)
+            await SelfTest.pause(30)
+        }
         await SelfTest.pause(300)
         check("y subiendo también se ve", UIAutomation.shownArtist == artist(25) && isVisible(row: 26))
         for _ in 0..<20 { arrow(NSDownArrowFunctionKey, 125) }
