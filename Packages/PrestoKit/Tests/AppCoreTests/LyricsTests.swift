@@ -95,6 +95,15 @@ struct LyricsRepositoryTests {
         #expect(query["extend"] == "ttmlLocalizations" && query["l[lyrics]"] == testContext.language && query["l[script]"] == "en-Latn", "\(query)")
     }
 
+    @Test("Si no se admite pedir la traducción, la letra llega sin ella")
+    func rejectedLocalizations() async throws {
+        let server = StubServer { url, _ in url.query()?.contains("ttmlLocalizations") == true ? StubServer.Reply(status: 400) : lyricsBody() }
+        let repository = makeRepository(server, store: store)
+        #expect(text(try await repository.load(.catalog("11"))) == "uno dos")
+        #expect(text(repository.cached(.catalog("11"))) == "uno dos")
+        #expect(server.received.map(\.path) == [syllablesPath, syllablesPath])
+    }
+
     @Test("Que no hay letra también se recuerda")
     func absent() async throws {
         let server = StubServer { _, _ in notFound }

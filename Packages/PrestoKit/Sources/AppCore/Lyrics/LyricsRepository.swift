@@ -72,7 +72,7 @@ final class LyricsRepository {
         let request = RawRequest(.syllableLyrics(songID: catalogID, language: ready.context.language), context: ready.context)
         let body: Data
         do {
-            if let syllables = try await Self.body(request, client: ready.client) {
+            if let syllables = try await syllables(request, songID: catalogID, ready) {
                 body = syllables
             } else {
                 body = try await Self.body(RawRequest(.lyrics(songID: catalogID), context: ready.context), client: ready.client) ?? Self.empty
@@ -87,6 +87,15 @@ final class LyricsRepository {
         guard let result else { throw MusicAPIError.decoding("letra ilegible") }
         await store(body, forKey: request.cacheKey)
         return result
+    }
+
+    /// Si Apple no admite los parámetros de la traducción, la letra se pide sin ella: es lo que importa.
+    private func syllables(_ request: RawRequest, songID: String, _ ready: APIAccess.Ready) async throws -> Data? {
+        do {
+            return try await Self.body(request, client: ready.client)
+        } catch MusicAPIError.http(status: 400, detail: _) where ready.context.language != nil {
+            return try await Self.body(RawRequest(.syllableLyrics(songID: songID), context: ready.context), client: ready.client)
+        }
     }
 
     private func lookUp(librarySong id: String, _ ready: APIAccess.Ready) async throws -> String? {
