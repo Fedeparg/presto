@@ -9,6 +9,8 @@ public enum LibraryChange: Sendable, Hashable {
     case playlists
     /// Las pistas de una playlist.
     case playlist(id: String)
+    /// Los fijados. No los trae la sincronización: solo cambian así cuando los toca el usuario.
+    case pins
 }
 
 /// Avance de la lectura inicial: «sincronizando 1.200 de 3.050».

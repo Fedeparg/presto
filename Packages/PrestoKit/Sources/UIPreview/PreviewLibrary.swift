@@ -120,7 +120,7 @@ final class PreviewLibrary {
         case .createPlaylist(let name): playlists.append(.init(id: "p.\(UUID().uuidString)", name: name))
         case .renamePlaylist(let name):
             if let index = playlists.firstIndex(where: { $0.id == id }) { playlists[index].name = name }
-        case .addToPlaylist, .removeFromPlaylist: break
+        case .addToPlaylist, .removeFromPlaylist, .pin, .unpin, .movePin, .moveInPlaylist: break
         }
     }
 }

@@ -73,31 +73,39 @@ extension LibraryEditor {
         switch target {
         case .track(let row, let route):
             var menu = trackMenu(row)
-            if case .playlist(let id, true) = route, (try? store.playlist(id: id))?.canEdit == true { menu.canRemoveFromPlaylist = true }
+            if case .playlist(let id, true) = route, (try? store.playlist(id: id))?.canEdit == true {
+                menu.canRemoveFromPlaylist = true
+                if let tracks = reorderable(playlist: id), let place = place(of: row, in: tracks) { menu.moves = LibraryMoves(at: place, of: tracks.count) }
+            }
             return menu
         case .card(let card):
             if case .track(let row) = card.playable, card.route == nil { return trackMenu(row) }
             switch collection(card) {
             case .album(let key):
-                let isMember = (try? store.membership(ofAlbum: key)) != nil
+                let member = try? store.membership(ofAlbum: key), isMember = member != nil
                 let canIdentify = key.catalogID != nil || key.id.hasPrefix(MusicID.album)
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
                     isFavorite: canIdentify ? (try? store.isFavorite(.album, key)) ?? false : nil,
                     // Solo de los álbumes cuyas canciones se conocen.
-                    playlists: (try? store.tracks(ofAlbum: key.id))?.isEmpty == false ? choices : nil
+                    playlists: (try? store.tracks(ofAlbum: key.id))?.isEmpty == false ? choices : nil,
+                    pin: pinState(member?.id ?? key.id, prefix: MusicID.album, canPin: isMember)
                 )
             case .playlist(let key):
                 let saved = try? store.playlist(id: key.id)
-                let isMember = (try? store.membership(ofPlaylist: key)) != nil
+                let member = try? store.membership(ofPlaylist: key), isMember = member != nil
                 let isOwn = saved?.canEdit == true
                 return LibraryMenuState(
                     membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil,
                     isFavorite: key.catalogID != nil || key.id.hasPrefix(MusicID.playlist) ? (try? store.isFavorite(.playlist, key)) ?? false : nil,
-                    canRename: isOwn, isOwnPlaylist: isOwn
+                    canRename: isOwn, isOwnPlaylist: isOwn, pin: pinState(member?.id ?? key.id, prefix: MusicID.playlist, canPin: isMember)
                 )
             // Un artista no se añade a la biblioteca: está si lo está algo suyo.
-            case .artist(let key): return LibraryMenuState(isFavorite: (try? store.isFavorite(.artist, key)) ?? false)
+            case .artist(let key):
+                return LibraryMenuState(
+                    isFavorite: (try? store.isFavorite(.artist, key)) ?? false,
+                    pin: pinState(key.id, prefix: MusicID.artist, canPin: (try? store.albums(ofArtist: key.id))?.isEmpty == false)
+                )
             case nil: return nil
             }
         }
@@ -106,13 +114,84 @@ extension LibraryEditor {
     /// Un vídeo solo se mete en playlists: añadirlo, quitarlo y marcarlo son órdenes de canciones.
     private func trackMenu(_ row: TrackRow) -> LibraryMenuState {
         let song = song(row, content: nil)
-        if song.isVideo { return LibraryMenuState(playlists: song.reference != nil ? choices : nil) }
-        let isMember = (try? store.membership(ofSong: song.key)) != nil
+        // Uno fijado con otra app se puede desfijar y mover. Fijarlos desde aquí no se ha probado.
+        if song.isVideo { return LibraryMenuState(playlists: song.reference != nil ? choices : nil, pin: pinState(row.id, prefix: MusicID.song, canPin: false)) }
+        let member = try? store.membership(ofSong: song.key), isMember = member != nil
         return LibraryMenuState(
             membership: isMember ? .canRemove : song.key.catalogID != nil ? .canAdd : nil,
             isFavorite: song.reference != nil ? (try? store.isFavorite(.song, song.key)) ?? false : nil,
-            playlists: song.reference != nil ? choices : nil
+            playlists: song.reference != nil ? choices : nil,
+            // Una canción fijada abre su álbum: sin él no se puede enseñar.
+            pin: pinState(member?.id ?? row.id, prefix: MusicID.song, canPin: member.flatMap { try? store.song(id: $0.id)?.albumID } != nil)
         )
+    }
+
+    /// - Parameters:
+    ///   - id: el de biblioteca.
+    ///   - prefix: por dónde empieza, si Apple ya se lo ha dado. Sin él no se puede fijar.
+    private func pinState(_ id: String, prefix: String, canPin: Bool) -> LibraryPinState? {
+        guard id.hasPrefix(prefix), let pinned = pinned() else { return nil }
+        if let index = pinned.firstIndex(of: id) { return .pinned(moves: LibraryMoves(at: index, of: pinned.count)) }
+        return canPin && pinned.count < PinLimitReached.maximum ? .canPin : nil
+    }
+
+    /// Lo que hay que saber para fijar esto. `nil` si no está en la biblioteca.
+    private func pinRecord(for target: LibraryTarget) -> LibraryPinRecord? {
+        func song(_ row: TrackRow) -> LibraryPinRecord? {
+            let key = self.song(row, content: nil).key
+            guard let id = (try? store.membership(ofSong: key))?.id, let song = try? store.song(id: id) else { return nil }
+            return LibraryPinRecord(id: id, kind: .song, title: song.title, subtitle: song.artist, artwork: song.artwork, albumID: song.albumID)
+        }
+        switch target {
+        case .track(let row, _): return song(row)
+        case .card(let card):
+            if case .track(let row) = card.playable, card.route == nil { return song(row) }
+            switch collection(card) {
+            case .album(let key):
+                guard let id = (try? store.membership(ofAlbum: key))?.id, let album = try? store.album(id: id) else { return nil }
+                return LibraryPinRecord(id: id, kind: .album, title: album.title, subtitle: album.artist, artwork: album.artwork)
+            case .playlist(let key):
+                guard let id = (try? store.membership(ofPlaylist: key))?.id, let playlist = try? store.playlist(id: id) else { return nil }
+                return LibraryPinRecord(id: id, kind: .playlist, title: playlist.name, artwork: playlist.artwork)
+            case .artist(let key):
+                guard let artist = try? store.artist(id: key.id) else { return nil }
+                return LibraryPinRecord(id: artist.id, kind: .artist, title: artist.name, artwork: artist.artwork ?? card.artwork.map(LibraryArtwork.init))
+            case nil: return nil
+            }
+        }
+    }
+
+    /// Las órdenes de los fijados son las mismas para todo. Devuelve si era una de ellas.
+    private func performPin(_ command: LibraryCommand, on target: LibraryTarget) -> Bool {
+        switch command {
+        case .pin:
+            if let record = pinRecord(for: target) { pin(record) }
+        case .unpin:
+            if let id = pinnedID(target) { unpin(id: id) }
+        case .movePin(let direction):
+            guard let id = pinnedID(target), let pinned = pinned(), let index = pinned.firstIndex(of: id) else { break }
+            // Detrás del que tiene dos por delante, o del siguiente.
+            if direction == .up, index > 0 { movePin(id: id, after: index > 1 ? pinned[index - 2] : nil) }
+            if direction == .down, index < pinned.count - 1 { movePin(id: id, after: pinned[index + 1]) }
+        default: return false
+        }
+        return true
+    }
+
+    /// Con qué identificador está fijado esto.
+    private func pinnedID(_ target: LibraryTarget) -> String? {
+        guard let pinned = pinned() else { return nil }
+        let id: String? = switch target {
+        case .track(let row, _): row.id
+        case .card(let card): if case .track(let row) = card.playable, card.route == nil { row.id } else { card.id }
+        }
+        // Lo que se ve en el catálogo puede ser lo mismo con otro identificador.
+        return [id, pinRecord(for: target)?.id].compactMap(\.self).first(where: pinned.contains)
+    }
+
+    /// El puesto de una fila en su playlist. Repetida, el de esa aparición.
+    private func place(of row: TrackRow, in tracks: [LibraryPlaylistTrack]) -> Int? {
+        tracks.indices.filter { tracks[$0].song.id == row.id }.dropFirst(row.occurrence).first
     }
 
     /// Lo mismo que `trackMenu` de varias, con una lectura para todas y no varias por canción.
@@ -146,7 +225,7 @@ extension LibraryEditor {
 
     /// - Parameter content: la página de la que sale la fila, o la de la tarjeta, si está montada.
     func perform(_ command: LibraryCommand, on target: LibraryTarget, content: PageContent?) {
-        guard isEnabled else { return }
+        guard isEnabled, !performPin(command, on: target) else { return }
         switch target {
         case .track(let row, let route):
             perform(command, onTrack: row, route: route, content: content)
@@ -198,7 +277,10 @@ extension LibraryEditor {
         case .createPlaylist(let name): createPlaylist(name: name, tracks: track.map { [$0] } ?? [])
         case .removeFromPlaylist:
             if case .playlist(let id, true) = route, let track { removeTrack(track, fromPlaylist: id) }
-        case .renamePlaylist: break
+        case .moveInPlaylist(let direction):
+            guard case .playlist(let id, true) = route, let tracks = reorderable(playlist: id), let place = place(of: row, in: tracks) else { break }
+            moveTracks(at: [place], to: direction == .up ? max(0, place - 1) : min(tracks.count, place + 2), inPlaylist: id)
+        case .renamePlaylist, .pin, .unpin, .movePin: break
         }
     }
 

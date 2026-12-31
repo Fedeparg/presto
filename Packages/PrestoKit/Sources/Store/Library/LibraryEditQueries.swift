@@ -17,7 +17,35 @@ public struct LibrarySavedSong: Sendable, Hashable {
     public var isVideo: Bool
 }
 
+/// Dónde está una playlist o una carpeta en la barra lateral.
+public struct LibrarySidebarPlace: Sendable, Hashable {
+    public var id: String
+    public var name: String
+    public var isFolder: Bool
+    /// La carpeta en la que está. `nil` si está suelta.
+    public var folder: String?
+}
+
 extension LibraryStore {
+    /// `nil` si no hay ninguna playlist ni carpeta que se llame así.
+    public func sidebarPlace(id: String) throws -> LibrarySidebarPlace? {
+        let id = edits.canonical(id)
+        return try connection.read { db in
+            try Row.fetchOne(db, sql: """
+                SELECT id, name, 0, parentID FROM libraryPlaylist WHERE id = ? UNION ALL SELECT id, name, 1, parentID FROM libraryPlaylistFolder WHERE id = ?
+                """, arguments: [id, id]).map { LibrarySidebarPlace(id: $0[0], name: $0[1], isFolder: $0[2], folder: $0[3]) }
+        }
+    }
+
+    public func isFolderEmpty(id: String) throws -> Bool {
+        try connection.read { [edits] in try LocalChangeRecorder.isEmpty(folder: edits.canonical(id), in: $0) }
+    }
+
+    /// Si una carpeta es esta o está dentro de ella, a cualquier profundidad.
+    public func isFolder(_ folder: String, inside container: String) throws -> Bool {
+        try connection.read { [edits] in try LocalChangeRecorder.isFolder(edits.canonical(folder), inside: edits.canonical(container), in: $0) }
+    }
+
     /// La canción, si está en la biblioteca, por su identificador de biblioteca o de catálogo.
     public func membership(ofSong item: LibraryItemKey) throws -> LibraryMembership? {
         try membership("librarySong", item, "AND isInLibrary = 1")

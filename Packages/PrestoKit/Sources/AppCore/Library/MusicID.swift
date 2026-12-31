@@ -4,6 +4,7 @@ enum MusicID {
     static let song = "i."
     static let album = "l."
     static let playlist = "p."
+    static let artist = "r."
     /// Una playlist del catálogo. Las demás cosas del catálogo son un número.
     static let catalogPlaylist = "pl."
     /// Una canción de una playlist que no está en la biblioteca: esto y su número de catálogo.

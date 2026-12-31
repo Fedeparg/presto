@@ -154,10 +154,31 @@ enum LibraryMapper {
         }
     }
 
+    /// Algo que se acaba de fijar, mientras no lo manda Apple.
+    static func pin(_ pin: LibraryPinRecord) -> SidebarPin? {
+        let card = card(pin)
+        guard let route = card.route ?? pin.albumID.map({ .album(id: $0, library: true) }) else { return nil }
+        var track: TrackRow?
+        if case .track(let row) = card.playable { track = row }
+        return SidebarPin(id: pin.id, title: pin.title, artwork: card.artwork, shape: card.shape, route: route, track: track)
+    }
+
+    static func card(_ pin: LibraryPinRecord) -> MediaCard {
+        let route: Route? = switch pin.kind {
+        case .song: nil
+        case .album: .album(id: pin.id, library: true)
+        case .playlist: .playlist(id: pin.id, library: true)
+        case .artist: .artist(id: pin.id, library: true)
+        }
+        let artwork = artwork(pin.artwork)
+        let track = TrackRow(id: pin.id, title: pin.title, artist: pin.subtitle ?? "", artwork: artwork, albumRoute: pin.albumID.map { .album(id: $0, library: true) })
+        return MediaCard(id: pin.id, title: pin.title, subtitle: pin.subtitle, artwork: artwork, shape: pin.kind == .artist ? .circle : .square, route: route, playable: pin.kind == .song ? .track(track) : nil)
+    }
+
     static func sidebar(_ nodes: [LibraryPlaylistNode]) -> [SidebarPlaylist] {
         nodes.map { node in
             switch node {
-            case .playlist(let playlist): SidebarPlaylist(id: playlist.id, name: playlist.name, route: playlistRoute(playlist.id, catalogID: playlist.catalogID), artwork: artwork(playlist.artwork))
+            case .playlist(let playlist): SidebarPlaylist(id: playlist.id, name: playlist.name, route: playlistRoute(playlist.id, catalogID: playlist.catalogID), artwork: artwork(playlist.artwork), canEdit: playlist.canEdit)
             case .folder(let id, let name, let children): SidebarPlaylist(id: id, name: name, children: sidebar(children))
             }
         }

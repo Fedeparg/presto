@@ -124,6 +124,19 @@ extension LibraryStore {
     /// El identificador con el que está guardada una playlist, o una carpeta, que se creó con uno provisional.
     public func canonicalPlaylistID(_ id: String) -> String { edits.canonical(id) }
 
+    /// Se acaba de mover o de borrar desde aquí, y Apple aún puede enseñarla donde estaba.
+    public func hasJustLeft(playlistOrFolder id: String) -> Bool {
+        edits.journal.withLock { journal in
+            journal.entries.contains { entry in
+                switch entry.change {
+                case .movePlaylist(let moved, _), .moveFolder(let moved, _), .removeFolder(let moved): moved == id
+                case .removePlaylist(let item): item.id == id
+                default: false
+                }
+            }
+        }
+    }
+
     /// Cambios que aún se aplican encima de lo que dice el servidor.
     public var pendingEditCount: Int { edits.journal.withLock { $0.entries.count { $0.confirmedAt == nil } } }
 

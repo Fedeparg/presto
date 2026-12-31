@@ -16,7 +16,7 @@ extension LibrarySongRecord {
     }
 
     /// Pista de una playlist. `nil` si no es una canción ni un vídeo, o si llegó sin datos.
-    init?(playlistTrack resource: Resource) {
+    package init?(playlistTrack resource: Resource) {
         switch resource {
         case .song(let song) where !song.isReference:
             self.init(librarySong: song, addedOrder: nil)
