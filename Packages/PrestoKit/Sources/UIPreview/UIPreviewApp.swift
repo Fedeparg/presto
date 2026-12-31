@@ -47,7 +47,7 @@ struct UIPreviewApp: App {
         .defaultSize(width: 1326, height: 826)
         .defaultLaunchBehavior(AppDelegate.showsOnlyMiniPlayer ? .suppressed : .presented)
         .keyboardShortcut("0", modifiers: .command)
-        .commands { PrestoCommands() }
+        .commands { PrestoCommands(settings: PreviewSettings.shared.model) }
         MiniPlayerScene(player: player, opensAtLaunch: AppDelegate.showsOnlyMiniPlayer)
         DebugPanelScene()
         VideoScene(video: PreviewVideo.shared.model)

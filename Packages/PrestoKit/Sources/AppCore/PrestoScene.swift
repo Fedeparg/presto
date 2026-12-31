@@ -26,7 +26,7 @@ public struct PrestoScene: Scene {
         .defaultLaunchBehavior(.presented)
         // Como en Música: ⌘0 trae la ventana de vuelta si se ha cerrado.
         .keyboardShortcut("0", modifiers: .command)
-        .commands { PrestoCommands() }
+        .commands { PrestoCommands(settings: AppEnvironment.shared.settings) }
         MiniPlayerScene(player: AppEnvironment.shared.player.bar)
         DebugPanelScene()
         VideoScene(video: AppEnvironment.shared.videos.video)

@@ -7,6 +7,8 @@ import SwiftUI
 /// Los atajos con letra de las órdenes de este archivo y de «Controles».
 enum MenuShortcut {
     static let goToCurrentSong: KeyEquivalent = "l"
+    static let stop: KeyEquivalent = "."
+    static let newPlaylist: KeyEquivalent = "n"
     /// Con ⇧⌘.
     static let playlistFromSelection: KeyEquivalent = "n"
 }
@@ -102,19 +104,21 @@ struct NowPlayingSongMenu: View {
     }
 }
 
-/// «Archivo › Nueva», como en Música: una playlist con las canciones elegidas o una carpeta. Y debajo, lo que se
-/// puede hacer con la fila marcada en la barra lateral.
+/// «Archivo › Nueva», como en Música: una playlist vacía o con las canciones elegidas, o una carpeta.
 struct NewPlaylistMenu: View {
     let root: RootModel?
 
     var body: some View {
+        let canCreate = root?.source.canEditLibrary == true && root?.isLyricsFullScreen == false
         Menu(L10n.newMenu.text) {
+            Button(L10n.newPlaylistItem.text) { root?.editing.ask(.newEmptyPlaylist) }
+                .keyboardShortcut(MenuShortcut.newPlaylist, modifiers: .command)
+                .disabled(!canCreate)
             Button(L10n.playlistFromSelection.text) { root?.newPlaylistFromSelection() }
                 .keyboardShortcut(MenuShortcut.playlistFromSelection, modifiers: [.command, .shift])
                 .disabled(root?.newPlaylistPrompt == nil)
             Button(L10n.newPlaylistFolder.text) { root?.editing.ask(.newFolder(parent: nil, containing: nil)) }
-                .disabled(root?.source.canEditLibrary != true || root?.isLyricsFullScreen == true)
+                .disabled(!canCreate)
         }
-        SidebarItemMenu(root: root)
     }
 }

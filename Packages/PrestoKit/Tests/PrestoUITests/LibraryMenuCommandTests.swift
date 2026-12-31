@@ -45,7 +45,7 @@ struct LibraryMenuCommandTests {
     @Test func enUnaPlaylistPropiaEstánTodasYEnSuOrden() {
         let state = LibraryMenuState(membership: .canRemove, isFavorite: true, playlists: [], canRemoveFromPlaylist: true)
         #expect(groups(.track(row, route: playlist), on: playlist, whole, state) == [
-            [.addToPlaylist([])], [.play, .playNext, .addToQueue], [.favorite(false)], [.goToAlbum(album), .goToArtist([ana]), .getInfo], [share],
+            [.addToPlaylist([])], [.play, .playNext, .addToQueue], [.favorite(false)], [.getInfo], [.goToAlbum(album), .goToArtist([ana])], [share],
             [.removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false)],
         ])
     }
@@ -86,18 +86,18 @@ struct LibraryMenuCommandTests {
 
     @Test func noDisponibleYSinEdición() {
         let missing = TrackRow(id: "5", title: "Faro", artist: "Ana", isPlayable: false)
-        #expect(groups(.track(missing, route: playlist), on: playlist) == [[.goToAlbum(album), .goToArtist([ana]), .getInfo], [share]])
+        #expect(groups(.track(missing, route: playlist), on: playlist) == [[.getInfo], [.goToAlbum(album), .goToArtist([ana])], [share]])
         source.canEditLibrary = false
         source.known = whole
         let root = RootModel(source: source, initialRoute: playlist, isDebugPanelVisible: false)
-        #expect(root.menuCommands(for: .track(row, route: playlist)) == [[.play, .playNext, .addToQueue], [.goToAlbum(album), .goToArtist([ana]), .getInfo], [share]])
+        #expect(root.menuCommands(for: .track(row, route: playlist)) == [[.play, .playNext, .addToQueue], [.getInfo], [.goToAlbum(album), .goToArtist([ana])], [share]])
     }
 
     @Test func lasTarjetas() {
         let state = LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: [])
         let links = MusicLinks(artists: [ana], address: address)
         #expect(groups(.card(MediaCard(id: "70", title: "Disco", route: album)), on: .home, links, state) == [
-            [.addToLibrary, .addToPlaylist([])], [.play, .shuffle, .playNext, .addToQueue], [.favorite(true)], [.goToArtist([ana]), .getInfo], [.share(address, .shareAlbum)],
+            [.addToLibrary, .addToPlaylist([])], [.play, .shuffle, .playNext, .addToQueue], [.favorite(true)], [.getInfo], [.goToArtist([ana])], [.share(address, .shareAlbum)],
         ])
         let own = LibraryMenuState(membership: .canRemove, canRename: true, isOwnPlaylist: true)
         #expect(groups(.card(MediaCard(id: "p.1", title: "Mía", route: playlist)), on: .home, MusicLinks(), own) == [
@@ -188,7 +188,7 @@ struct LibraryMenuCommandTests {
     @Test func losSímbolosExisten() {
         let all: [MenuCommand] = [
             .play, .shuffle, .playNext, .addToQueue, .addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false), .suggestLess(true), .suggestLess(false), .createStation(.song("1")), .rename, .goToAlbum(nil), .goToArtist([]),
-            .showInLibrary(album), .showInCatalog(album), .getInfo, share, .removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false),
+            .showInLibrary(album), .showInCatalog(album), .showArtistInLibrary(album), .showInPlaylist([]), .getInfo, share, .removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false),
         ]
         for symbol in all.compactMap(\.kind.symbol) + ["link", "music.note.list", "ellipsis"] {
             #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(symbol)")

@@ -241,7 +241,7 @@
 "selection.confirmRemove" = "Delete %@ songs from your library?";
 
 /* Obtener información */
-"info.get" = "Get Info";
+"info.get" = "Get Info…";
 "info.done" = "OK";
 "info.linkCopied" = "Link copied";
 "info.kind" = "Kind";
@@ -359,7 +359,7 @@
 "list.descending" = "Descending";
 "list.playlistOrder" = "Playlist Order";
 "list.name" = "Name";
-"list.find" = "Find in Page";
+"list.find" = "Find";
 "list.findIn" = "Find in %@";
 "list.findInAlbum" = "Find in Album";
 "list.findInPlaylist" = "Find in Playlist";
@@ -377,3 +377,21 @@
 /* Phase 9: player, queue and MiniPlayer */
 "player.volume.hint" = "Shows or hides the slider";
 "queue.alreadyPlayed" = "Already played";
+
+/* Fase 10: la barra de menús */
+"menu.showArtistInLibrary" = "Show Artist in Library";
+"menu.showInPlaylist" = "Show in Playlist";
+"menu.showInNamedPlaylist" = "Show in “%@”";
+"menu.newPlaylistItem" = "Playlist…";
+"menu.stop" = "Stop";
+"menu.nextTrack" = "Next Track";
+"menu.previousTrack" = "Previous Track";
+"menu.shuffle.on" = "On";
+"menu.showQueue" = "Show Playing Next";
+"menu.hideQueue" = "Hide Playing Next";
+"menu.showLyrics" = "Show Lyrics";
+"menu.hideLyrics" = "Hide Lyrics";
+"menu.account" = "Account";
+"menu.accountSettings" = "Account Settings…";
+"menu.help" = "Presto Help";
+"menu.keyboardShortcuts" = "Keyboard Shortcuts";

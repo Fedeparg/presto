@@ -70,9 +70,9 @@ struct SelectionMenuState: Equatable {
 extension MenuCommand {
     /// Las órdenes de varias canciones a la vez, por grupos y en el mismo orden que las de una. Las
     /// que solo tienen sentido para una (ir al álbum, ir al artista, compartir) no están.
-    ///
-    /// - Parameter showsInfo: en la barra de menús, «Obtener información» también está, apagada: es de una sola.
-    static func groups(forSeveral state: SelectionMenuState, showsInfo: Bool = false) -> [[MenuCommand]] {
+    static func groups(forSeveral state: SelectionMenuState) -> [[MenuCommand]] { arranged(offered(forSeveral: state)) }
+
+    static func offered(forSeveral state: SelectionMenuState) -> [MenuCommand] {
         var offered: [MenuCommand] = []
         if state.canPlay { offered += state.canQueue ? [.play, .playNext, .addToQueue] : [.play] }
         if state.canAdd { offered.append(.addToLibrary) }
@@ -84,8 +84,7 @@ extension MenuCommand {
         offered += state.moves.each.map(MenuCommand.moveTrack)
         if state.canRemoveFromPlaylist { offered.append(.removeFromPlaylist) }
         if state.canRemove { offered.append(.removeFromLibrary(isOwnPlaylist: false)) }
-        if showsInfo { offered.append(.getInfo) }
-        return arranged(offered)
+        return offered
     }
 }
 
@@ -118,7 +117,7 @@ extension RootModel {
             guard let places = places(of: tracks, in: route), let first = places.first, let last = places.last, let shown = shownList?.tracks else { break }
             _ = source.moveTracks(at: places, to: direction == .up ? max(0, first - 1) : min(last + 2, shown.count), of: shown, in: route)
         // Son de una sola: el menú de varias no las ofrece.
-        case .rename, .pin, .unpin, .movePin, .moveToFolder, .goToAlbum, .goToArtist, .showInLibrary, .showInCatalog, .getInfo, .share, .createStation, .shuffle: break
+        case .rename, .pin, .unpin, .movePin, .moveToFolder, .goToAlbum, .goToArtist, .showArtistInLibrary, .showInLibrary, .showInCatalog, .showInPlaylist, .getInfo, .share, .createStation, .shuffle: break
         }
     }
 
@@ -149,31 +148,40 @@ struct TrackPlace: Hashable {
     init(_ track: TrackRow) { (id, occurrence) = (track.id, track.occurrence) }
 }
 
-/// El menú de varias canciones elegidas a la vez: el mismo con el clic derecho, con «…» y en la
-/// barra de menús.
+extension SelectionMenuState {
+    /// - Parameter tracks: en el orden de su lista.
+    @MainActor
+    init(_ tracks: [TrackRow], in route: Route, of root: RootModel) {
+        self.init(tracks: tracks, route: route, source: root.source)
+        moves = root.moves(of: tracks, in: route)
+    }
+}
+
+/// El menú de varias canciones elegidas a la vez: el mismo con el clic derecho y con «…».
 struct SelectionMenuItems: View {
     /// En el orden de su lista.
     let tracks: [TrackRow]
     let route: Route
     let root: RootModel
-    /// En la barra de menús, donde las órdenes llevan su atajo.
-    var hasShortcuts = false
 
     var body: some View {
         let _ = BodyCount.add("SelectionMenuItems")
-        // El de la barra de menús está siempre hecho: así se entera de lo que cambia la biblioteca.
         let _ = root.source.libraryRevision?.value
-        MenuSections(groups: MenuCommand.groups(forSeveral: state, showsInfo: hasShortcuts)) { item($0) }.labelStyle(.titleAndIcon)
+        let state = SelectionMenuState(tracks, in: route, of: root)
+        MenuSections(groups: MenuCommand.groups(forSeveral: state)) { SelectionCommandItem(command: $0, tracks: tracks, route: route, root: root) }.labelStyle(.titleAndIcon)
     }
+}
 
-    private var state: SelectionMenuState {
-        var state = SelectionMenuState(tracks: tracks, route: route, source: root.source)
-        state.moves = root.moves(of: tracks, in: route)
-        return state
-    }
+/// Una orden del menú de varias.
+struct SelectionCommandItem: View {
+    let command: MenuCommand
+    let tracks: [TrackRow]
+    let route: Route
+    let root: RootModel
+    var isInBar = false
 
-    @ViewBuilder private func item(_ command: MenuCommand) -> some View {
-        let label = MenuLabel(title: command.title.text, kind: command.kind)
+    var body: some View {
+        let label = MenuLabel(title: command.title.text, kind: command.kind, isInBar: isInBar)
         switch command {
         case .addToPlaylist(let playlists):
             Menu {
@@ -183,8 +191,6 @@ struct SelectionMenuItems: View {
                     Button(playlist.name, systemImage: "music.note.list") { root.source.editLibrary(.addToPlaylist(id: playlist.id), on: tracks, in: route) }
                 }
             } label: { label }
-        // De varias no hay: sale apagada, para que se sepa que está.
-        case .getInfo: InfoMenuItem(target: root.infoTarget, root: root, hasShortcut: true)
         case .removeFromLibrary:
             Button(role: .destructive) { root.perform(command, on: tracks, in: route) } label: { label }
         default:

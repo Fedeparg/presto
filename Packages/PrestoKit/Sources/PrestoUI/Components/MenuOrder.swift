@@ -6,7 +6,8 @@ enum MenuKind: Hashable, CaseIterable {
     case addToLibrary, addToPlaylist, rename, newFolderInside, moveToFolder, moveTrack, moveInQueue
     case play, shuffle, playNext, addToQueue, createStation
     case favorite, suggestLess
-    case goToAlbum, goToArtist, showInLibrary, showInCatalog, getInfo
+    case getInfo
+    case goToAlbum, goToArtist, showArtistInLibrary, showInLibrary, showInCatalog, showInPlaylist
     case share
     case removeFromPlaylist, removeFromQueue, removeFromLibrary, deleteFolder
 
@@ -21,8 +22,10 @@ enum MenuKind: Hashable, CaseIterable {
         [.play, .shuffle, .playNext, .addToQueue, .createStation],
         // Si gusta.
         [.favorite, .suggestLess],
+        // Va antes de los «Mostrar», como en el menú «Canción».
+        [.getInfo],
         // Verlo en otro sitio.
-        [.goToAlbum, .goToArtist, .showInLibrary, .showInCatalog, .getInfo],
+        [.goToAlbum, .goToArtist, .showArtistInLibrary, .showInLibrary, .showInCatalog, .showInPlaylist],
         [.share],
         // Quitarlo: siempre lo último.
         [.removeFromPlaylist, .removeFromQueue, .removeFromLibrary, .deleteFolder],
@@ -30,7 +33,7 @@ enum MenuKind: Hashable, CaseIterable {
 
     /// Pone en su orden y en sus grupos lo que se ofrece, venga como venga. Un grupo sin nada no sale. Lo que es de la
     /// misma clase, como subir y bajar, se queda como estaba.
-    static func arranged<Item>(_ offered: [Item], by kind: (Item) -> MenuKind) -> [[Item]] {
+    static func arranged<Item>(_ offered: [Item], in order: [[MenuKind]] = order, by kind: (Item) -> MenuKind) -> [[Item]] {
         order.map { group in group.flatMap { wanted in offered.filter { kind($0) == wanted } } }.filter { !$0.isEmpty }
     }
 
@@ -44,7 +47,7 @@ enum MenuKind: Hashable, CaseIterable {
         case .createStation: "dot.radiowaves.left.and.right"
         case .share: "square.and.arrow.up"
         case .pin, .unpin, .movePin, .addToLibrary, .addToPlaylist, .rename, .newFolderInside, .moveToFolder, .moveTrack, .moveInQueue, .favorite, .suggestLess,
-             .goToAlbum, .goToArtist, .showInLibrary, .showInCatalog, .getInfo, .removeFromPlaylist, .removeFromQueue, .removeFromLibrary, .deleteFolder: nil
+             .goToAlbum, .goToArtist, .showArtistInLibrary, .showInLibrary, .showInCatalog, .showInPlaylist, .getInfo, .removeFromPlaylist, .removeFromQueue, .removeFromLibrary, .deleteFolder: nil
         }
     }
 }
@@ -66,8 +69,10 @@ struct MenuSections<Item: Hashable, Row: View>: View {
 struct MenuLabel: View {
     let title: String
     let kind: MenuKind
+    /// En la barra de menús los iconos son otros: ver `SongBar`.
+    var isInBar = false
 
     var body: some View {
-        if let symbol = kind.symbol { Label(title, systemImage: symbol) } else { Text(verbatim: title) }
+        if let symbol = isInBar ? SongBar.symbol(kind) : kind.symbol { Label(title, systemImage: symbol) } else { Text(verbatim: title) }
     }
 }

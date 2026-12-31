@@ -4,6 +4,8 @@ import SwiftUI
 /// Lo que hace falta preguntar antes de dar una orden: un nombre o una confirmación.
 enum LibraryPrompt: Hashable {
     case newPlaylist(LibraryTarget)
+    /// Sin canciones.
+    case newEmptyPlaylist
     case rename(LibraryTarget, current: String)
     case remove(LibraryTarget, name: String, isOwnPlaylist: Bool)
     // Varias canciones elegidas a la vez en una lista (ver `SelectionMenu.swift`).
@@ -69,6 +71,8 @@ final class LibraryEditingModel {
         switch prompt {
         case .newPlaylist(let target):
             if !name.isEmpty { root.source.editLibrary(.createPlaylist(name: name), on: target) }
+        case .newEmptyPlaylist:
+            if !name.isEmpty { root.source.organizeSidebar(.createPlaylist(name: name)) }
         case .rename(let target, _):
             if !name.isEmpty { root.source.editLibrary(.renamePlaylist(name: name), on: target) }
         case .remove(let target, _, let isOwnPlaylist):
@@ -277,7 +281,7 @@ struct LibraryDialogs: ViewModifier {
         content
             .alert(Self.title(editing.prompt), isPresented: Binding { editing.prompt != nil } set: { if !$0 { editing.prompt = nil } }, presenting: editing.prompt) { prompt in
                 switch prompt {
-                case .newPlaylist, .rename, .newPlaylistWith, .newFolder, .renameFolder:
+                case .newPlaylist, .newEmptyPlaylist, .rename, .newPlaylistWith, .newFolder, .renameFolder:
                     TextField((isFolder(prompt) ? L10n.folderName : .playlistName).text, text: $editing.draft)
                     Button(isRename(prompt) ? L10n.rename.text : L10n.create.text) { editing.confirm(prompt, in: root) }
                 case .remove, .removeTracks, .removeFolder:
@@ -308,7 +312,7 @@ struct LibraryDialogs: ViewModifier {
 
     static func title(_ prompt: LibraryPrompt?) -> String {
         switch prompt {
-        case .newPlaylist: L10n.newPlaylistTitle.text
+        case .newPlaylist, .newEmptyPlaylist: L10n.newPlaylistTitle.text
         case .rename: L10n.renameTitle.text
         case .remove(_, let name, let isOwnPlaylist): (isOwnPlaylist ? L10n.confirmDeletePlaylist : .confirmRemove).text(name)
         case .newPlaylistWith: L10n.newPlaylistTitle.text

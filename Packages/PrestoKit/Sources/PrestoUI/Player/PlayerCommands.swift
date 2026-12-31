@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Contenido del menú «Controles». Solo se rehace al empezar o dejar de sonar, no con cada canción.
+/// Lo primero del menú «Controles». Solo se rehace al empezar o dejar de sonar, no con cada canción.
 struct PlayerMenu: View {
     let player: PlayerBarModel?
     /// Sin ventana principal activa no hay adónde ir.
@@ -12,22 +12,38 @@ struct PlayerMenu: View {
         Button((player?.summary.isPlaying == true ? L10n.pause : .play).text) { player?.togglePlayPause() }
             .keyboardShortcut(.space, modifiers: [])
             .disabled(player?.canTogglePlayPause != true)
-        Button(L10n.next.text) { player?.next() }
+        Button(L10n.stop.text) { player?.stop() }
+            .keyboardShortcut(MenuShortcut.stop, modifiers: .command)
+            .disabled(player?.canStop != true)
+        Button(L10n.nextTrack.text) { player?.next() }
             .keyboardShortcut(.rightArrow, modifiers: .command)
             .disabled(player?.canGoNext != true)
-        Button(L10n.previous.text) { player?.previous() }
+        Button(L10n.previousTrack.text) { player?.previous() }
             .keyboardShortcut(.leftArrow, modifiers: .command)
             .disabled(player?.canGoPrevious != true)
+        // Aquí va «Genius aleatorio» (⌥Espacio), como en Música.
         Button(L10n.goToCurrentSong.text) { root?.goToCurrentSong() }
             .keyboardShortcut(MenuShortcut.goToCurrentSong, modifiers: .command)
             .disabled(root?.canGoToCurrentSong != true)
-        Divider()
+    }
+}
+
+/// El volumen, aparte de la canción: no cambia con ella.
+struct VolumeMenu: View {
+    let player: PlayerBarModel?
+
+    var body: some View {
         Button(L10n.volumeUp.text) { player?.changeVolume(steps: 1) }
             .keyboardShortcut(.upArrow, modifiers: .command)
             .disabled(player?.canChangeVolume != true)
         Button(L10n.volumeDown.text) { player?.changeVolume(steps: -1) }
             .keyboardShortcut(.downArrow, modifiers: .command)
             .disabled(player?.canChangeVolume != true)
+        ForEach(VolumeExtreme.allCases, id: \.self) { extreme in
+            Button(extreme.title.text) { player?.setVolume(extreme.volume) }
+                .keyboardShortcut(extreme.key, modifiers: [.command, .shift])
+                .disabled(player?.canChangeVolume != true)
+        }
     }
 }
 

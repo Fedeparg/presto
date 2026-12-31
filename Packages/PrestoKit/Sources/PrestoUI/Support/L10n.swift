@@ -250,6 +250,25 @@ enum L10n: String, CaseIterable {
     case playlistFromSelection = "menu.playlistFromSelection"
     case nowPlaying = "dock.nowPlaying"
 
+    // La barra de menús, como la de Música.
+    case showArtistInLibrary = "menu.showArtistInLibrary"
+    case showInPlaylist = "menu.showInPlaylist"
+    /// Lleva el nombre de la playlist. Solo lo dice VoiceOver.
+    case showInNamedPlaylist = "menu.showInNamedPlaylist"
+    case newPlaylistItem = "menu.newPlaylistItem"
+    case stop = "menu.stop"
+    case nextTrack = "menu.nextTrack"
+    case previousTrack = "menu.previousTrack"
+    case shuffleOn = "menu.shuffle.on"
+    case showQueue = "menu.showQueue"
+    case hideQueue = "menu.hideQueue"
+    case showLyrics = "menu.showLyrics"
+    case hideLyrics = "menu.hideLyrics"
+    case accountMenu = "menu.account"
+    case accountSettings = "menu.accountSettings"
+    case prestoHelp = "menu.help"
+    case keyboardShortcuts = "menu.keyboardShortcuts"
+
     // Ajustes: fundido entre canciones.
     case settingsPlayback = "settings.playback"
     case crossfade = "settings.playback.crossfade"

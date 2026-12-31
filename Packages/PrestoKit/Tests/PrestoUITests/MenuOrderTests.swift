@@ -36,16 +36,16 @@ struct MenuOrderTests {
         let state = LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [], pin: .canPin)
         #expect(menu(card(catalogAlbum), links, state) == [
             [.pinAlbum], [.addToPlaylist], [.play, .shuffle, .playNext, .playLast], [.addToFavorites],
-            [.goToItsArtist, .showAlbumInLibrary, .showInAppleMusic, .getInfo], [.shareAlbum], [.removeFromLibrary],
+            [.getInfo], [.goToItsArtist, .showAlbumInLibrary, .showInAppleMusic], [.shareAlbum], [.removeFromLibrary],
         ])
         // En una de sus dos páginas, solo se ofrece ir a la otra.
-        #expect(menu(card(libraryAlbum), on: libraryAlbum, links, nil)[1] == [.goToItsArtist, .showInAppleMusic, .getInfo])
-        #expect(menu(card(catalogAlbum), on: catalogAlbum, links, nil)[1] == [.goToItsArtist, .showAlbumInLibrary, .getInfo])
+        #expect(menu(card(libraryAlbum), on: libraryAlbum, links, nil)[2] == [.goToItsArtist, .showInAppleMusic])
+        #expect(menu(card(catalogAlbum), on: catalogAlbum, links, nil)[2] == [.goToItsArtist, .showAlbumInLibrary])
     }
 
     @Test func unÁlbumQueNoEstá() {
         #expect(menu(card(catalogAlbum), MusicLinks(artists: [ana], address: address), LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: [])) == [
-            [.addToLibrary, .addToPlaylist], [.play, .shuffle, .playNext, .playLast], [.addToFavorites], [.goToItsArtist, .getInfo], [.shareAlbum],
+            [.addToLibrary, .addToPlaylist], [.play, .shuffle, .playNext, .playLast], [.addToFavorites], [.getInfo], [.goToItsArtist], [.shareAlbum],
         ])
     }
 
@@ -75,15 +75,17 @@ struct MenuOrderTests {
     /// Deducido: no hay captura.
     @Test func unaCanción() {
         let row = LibraryTarget.track(TrackRow(id: "5", title: "Faro", artist: "Ana"), route: own)
-        let links = MusicLinks(album: catalogAlbum, artists: [ana], address: address, station: .song("5"), libraryAlbum: libraryAlbum, catalogPage: catalogAlbum)
+        let lists = [LibraryPlaylistChoice(id: "p.1", name: "Esta"), LibraryPlaylistChoice(id: "p.2", name: "Otra")]
+        let links = MusicLinks(album: catalogAlbum, artists: [ana], address: address, station: .song("5"), libraryAlbum: libraryAlbum, catalogPage: catalogAlbum, libraryArtist: .artist(id: "r.1", library: true), playlists: lists)
         let state = LibraryMenuState(membership: .canRemove, isFavorite: false, isSuggestedLess: false, playlists: [], canRemoveFromPlaylist: true, pin: .canPin, moves: [.up, .down])
         #expect(menu(row, on: own, links, state) == [
             [.pinSong], [.addToPlaylist, .moveUp, .moveDown], [.play, .playNext, .playLast, .createStation], [.addToFavorites, .suggestLess],
-            [.goToAlbum, .goToItsArtist, .showAlbumInLibrary, .getInfo], [.shareSong], [.removeFromPlaylist, .removeFromLibrary],
+            [.getInfo], [.goToAlbum, .goToItsArtist, .showArtistInLibrary, .showAlbumInLibrary, .showInPlaylist], [.shareSong], [.removeFromPlaylist, .removeFromLibrary],
         ], "«Ir al álbum» ya lleva al del catálogo")
+        #expect(MenuCommand.groups(for: row, on: own, links: links, library: nil).joined().contains(.showInPlaylist([lists[1]])), "en la que se está, no se ofrece")
         var saved = links
-        saved.album = libraryAlbum
-        #expect(menu(row, on: own, saved, nil)[1] == [.goToAlbum, .goToItsArtist, .showInAppleMusic, .getInfo], "y aquí, al de la biblioteca")
+        (saved.album, saved.libraryArtist, saved.playlists) = (libraryAlbum, ana.route, [lists[0]])
+        #expect(menu(row, on: own, saved, nil)[2] == [.goToAlbum, .goToItsArtist, .showInAppleMusic], "y aquí, al de la biblioteca")
     }
 
     /// Deducido: no hay captura.
@@ -98,18 +100,17 @@ struct MenuOrderTests {
     @Test func unVideoclip() {
         let video = LibraryTarget.card(MediaCard(id: "v", title: "Faro", playable: .video(VideoItem(id: "v", title: "Faro", artist: "Ana"))))
         #expect(menu(video, MusicLinks(artists: [ana], address: address), LibraryMenuState(membership: .canRemove, playlists: [])) == [
-            [.addToPlaylist], [.play], [.goToItsArtist, .getInfo], [.shareVideo], [.removeFromLibrary],
+            [.addToPlaylist], [.play], [.getInfo], [.goToItsArtist], [.shareVideo], [.removeFromLibrary],
         ])
     }
 
-    /// Deducido: no hay captura. En la barra de menús lleva además ⌘I, apagada.
+    /// Deducido: no hay captura.
     @Test func variasElegidas() {
         var state = SelectionMenuState()
         (state.canPlay, state.canQueue, state.canAdd, state.canRemove, state.canFavorite, state.canUnfavorite, state.canSuggestLess, state.canRemoveFromPlaylist) = (true, true, true, true, true, true, true, true)
         (state.playlists, state.moves) = ([], [.up, .down])
         let menu = [[L10n.addToLibrary, .addToPlaylist, .moveUp, .moveDown], [.play, .playNext, .playLast], [.addToFavorites, .removeFromFavorites, .suggestLess], [.removeFromPlaylist, .removeFromLibrary]]
         #expect(MenuCommand.groups(forSeveral: state).map { $0.map(\.title) } == menu)
-        #expect(MenuCommand.groups(forSeveral: state, showsInfo: true).map { $0.map(\.title) } == menu.prefix(3) + [[.getInfo]] + menu.suffix(1))
         #expect(MenuCommand.groups(forSeveral: SelectionMenuState()).isEmpty)
     }
 
@@ -124,7 +125,7 @@ struct MenuOrderTests {
         let lines = menu.items.map { $0.isSeparatorItem ? "—" : ($0.image == nil ? "" : "(i) ") + $0.title }
         let wanted: [(L10n?, Bool)] = [
             (.pinAlbum, false), (nil, false), (.addToPlaylist, false), (nil, false), (.play, true), (.shuffle, true), (.playNext, true), (.playLast, true), (nil, false),
-            (.addToFavorites, false), (nil, false), (.goToItsArtist, false), (.showAlbumInLibrary, false), (.showInAppleMusic, false), (.getInfo, false), (nil, false),
+            (.addToFavorites, false), (nil, false), (.getInfo, false), (nil, false), (.goToItsArtist, false), (.showAlbumInLibrary, false), (.showInAppleMusic, false), (nil, false),
             (.shareAlbum, true), (nil, false), (.removeFromLibrary, false),
         ]
         #expect(lines == wanted.map { title, hasIcon in title.map { (hasIcon ? "(i) " : "") + $0.text } ?? "—" })
@@ -137,6 +138,8 @@ struct MenuOrderTests {
         #expect(source.shuffled.map(\.route) == [catalogAlbum] && source.played.isEmpty)
         root.perform(.showInLibrary(libraryAlbum), on: album)
         #expect(root.navigation.current.route == libraryAlbum)
+        root.perform(.showArtistInLibrary(ana.route), on: album)
+        #expect(root.navigation.current.route == ana.route)
         root.perform(.showInCatalog(catalogAlbum), on: album)
         #expect(root.navigation.current.route == catalogAlbum)
         root.perform(.getInfo, on: album)

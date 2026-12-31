@@ -242,7 +242,7 @@ Cada excepción nueva explica su porqué en el código.
 | Obtener información | `PrestoUI/Info/`, `AppCore/Pages/InfoMapper.swift` |
 | La búsqueda | `PrestoUI/Search/`, `AppCore/Search/`, `Store/Library/LibrarySearch.swift` |
 | La letra | `Lyrics/`, `PrestoUI/Lyrics/`, `AppCore/Lyrics/` |
-| Menús y atajos | `PrestoCommands` en `PrestoUI/RootView.swift`, `PrestoUI/Player/PlayerCommands.swift` |
+| Menús y atajos | Barra de menús: `PrestoCommands` en `PrestoUI/RootView.swift`, `PrestoUI/Support/MenuBar.swift` y `PrestoUI/Components/SongBar.swift`. Clic derecho y «…»: `PrestoUI/Components/MenuOrder.swift` (el orden) y `MenuCommand.swift`. La lista de atajos para el usuario está en [ATAJOS.md](ATAJOS.md) y [SHORTCUTS.md](SHORTCUTS.md): si cambia uno, cámbialo ahí |
 | Los Ajustes | `PrestoUI/Settings/` |
 | La primera ejecución | `PrestoUI/Onboarding/`, `AppCore/Account/FirstRunLive.swift` |
 | Los videoclips | `VideoEngine/`, `PrestoUI/Video/`, `AppCore/Video/` |

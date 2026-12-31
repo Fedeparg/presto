@@ -199,6 +199,8 @@ final class RecordingSource: PageSource, SearchSource {
     }
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { menu }
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { orders.append((command, target)) }
+    private(set) var organized: [SidebarCommand] = []
+    func organizeSidebar(_ command: SidebarCommand) { organized.append(command) }
     /// Quienes siguen los avisos. Para mandarles uno a todos, `tell`.
     private(set) var listeners: [AsyncStream<LibraryNotice>.Continuation] = []
     func libraryNotices() -> AsyncStream<LibraryNotice> {

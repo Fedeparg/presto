@@ -39,7 +39,7 @@ struct ContextMenuTests {
         source.known = MusicLinks(artists: [ArtistLink(name: "Ana", route: .artist(id: "9", library: false))], address: URL(string: "https://music.apple.com/es/music-video/77"))
         let mounted = await mount(MediaCardView(card: video, side: 160))
         defer { mounted.close() }
-        #expect(mounted.menu(x: 60, y: 40) == [L10n.play, .goToItsArtist, .getInfo, .shareVideo, .removeFromLibrary].map(\.text))
+        #expect(mounted.menu(x: 60, y: 40) == [L10n.play, .getInfo, .goToItsArtist, .shareVideo, .removeFromLibrary].map(\.text))
         #expect(source.linked.last == .track(TrackRow(id: "77", title: "Faro", artist: "Ana", isVideo: true), route: .libraryMusicVideos), "se pregunta por el vídeo, no por la tarjeta")
         let actions = Set(mounted.elements.flatMap { $0.actions.map(\.name) })
         #expect(actions == [L10n.play.text], "ni se marca ni va a la cola")
@@ -50,7 +50,7 @@ struct ContextMenuTests {
         let playlists = [LibraryPlaylistChoice(id: "p.1", name: "Mía")]
         source.menu = LibraryMenuState(membership: .canAdd, isFavorite: false, isSuggestedLess: false, playlists: playlists, canRemoveFromPlaylist: true)
         let artists = [ArtistLink(name: "Ana", route: .artist(id: "9", library: false)), ArtistLink(name: "Eva", route: .artist(id: "8", library: false))]
-        source.known = MusicLinks(album: .album(id: "70", library: false), artists: artists, address: URL(string: "https://music.apple.com/es/song/5"), station: .song("5"))
+        source.known = MusicLinks(album: .album(id: "70", library: false), artists: artists, address: URL(string: "https://music.apple.com/es/song/5"), station: .song("5"), playlists: playlists + [LibraryPlaylistChoice(id: "p.2", name: "Verano")])
         let track = TrackRow(id: "5", title: "Faro", artist: "Ana"), route = Route.playlist(id: "p.1", library: true)
         let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
         var copied: [String] = [], said: [String] = []
@@ -66,7 +66,7 @@ struct ContextMenuTests {
         defer { for mounted in [row, card] { mounted.close() } }
         let common = [
             L10n.addToLibrary.text, L10n.addToPlaylist.text, L10n.playNext.text, L10n.playLast.text, L10n.createStation.text, L10n.addToFavorites.text, L10n.suggestLess.text,
-            L10n.goToAlbum.text, L10n.goToArtist.text("Ana"), L10n.goToArtist.text("Eva"), L10n.getInfo.text, L10n.copyLink.text, L10n.removeFromPlaylist.text,
+            L10n.getInfo.text, L10n.goToAlbum.text, L10n.goToArtist.text("Ana"), L10n.goToArtist.text("Eva"), L10n.showInNamedPlaylist.text("Verano"), L10n.copyLink.text, L10n.removeFromPlaylist.text,
         ]
         #expect(Set(row.elements.flatMap { $0.actions.map(\.name) }) == Set(common + [L10n.selectionAdd.text]), "activarla ya la reproduce")
         #expect(Set(card.elements.flatMap { $0.actions.map(\.name) }) == Set(common + [L10n.play.text]))

@@ -45,6 +45,8 @@ struct MenuActions: View {
             ForEach(move.folders.reversed()) { folder in Button(L10n.moveToNamedFolder.text(folder.name)) { root.move(move, to: folder) } }
             if move.current != nil { Button(L10n.outOfFolder.text) { root.move(move, to: nil) } }
             Button(L10n.newFolder.text) { root.askNewFolder(for: move) }
+        case .showInPlaylist(let playlists):
+            ForEach(playlists.reversed()) { playlist in Button(L10n.showInNamedPlaylist.text(playlist.name)) { root.open(.playlist(id: playlist.id, library: true)) } }
         case .share(let address, _):
             Button(L10n.copyLink.text) { root.info.copy(address) }
         default:

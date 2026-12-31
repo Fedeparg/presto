@@ -26,13 +26,14 @@ enum MenuBarSelfTest {
         Order("Search", "Buscar", "⌘F"), Order("Home", "Inicio", "⌥⌘1"), Order("New", "Novedades", "⌥⌘2"), Order("Radio", "Radio", "⌥⌘3"),
         Order("Recently Added", "Añadido recientemente", "⌃⌘1"), Order("Artists", "Artistas", "⌃⌘2"), Order("Albums", "Álbumes", "⌃⌘3"),
         Order("Songs", "Canciones", "⌃⌘4"), Order("Music Videos", "Videoclips", "⌃⌘7"),
-        Order("Pause", "Pausa", "Espacio"), Order("Play", "Reproducir", "Espacio"), Order("Next", "Siguiente", "⌘→"), Order("Previous", "Anterior", "⌘←"),
+        Order("Pause", "Pausa", "Espacio"), Order("Play", "Reproducir", "Espacio"), Order("Next Track", "Siguiente", "⌘→"), Order("Previous Track", "Anterior", "⌘←"), Order("Stop", "Detener", "⌘."),
         Order("Go to Current Song", "Ir a la canción actual", "⌘L"), Order("Increase Volume", "Aumentar volumen", "⌘↑"),
         Order("Decrease Volume", "Reducir volumen", "⌘↓"), Order("Set Volume to Maximum", "Ajustar volumen al máximo", "⇧⌘↑"),
         Order("Set Volume to Minimum", "Ajustar volumen al mínimo", "⇧⌘↓"), Order("Forward 10 Seconds", "Avanzar 10 segundos", "⌥⌘→"),
         Order("Back 10 Seconds", "Retroceder 10 segundos", "⌥⌘←"),
-        Order("Playlist from Selection…", "Playlist a partir de la selección…", "⇧⌘N"),
-        Order("Lyrics", "Letra", "⌃⌘U"), Order("Playing Next", "A continuación", "⌥⌘U"), Order("Full-Screen Lyrics", "Letra a pantalla completa", "⇧⌘F"),
+        Order("Playlist…", "Playlist…", "⌘N"), Order("Playlist from Selection…", "Playlist a partir de la selección…", "⇧⌘N"),
+        Order("Show Lyrics", "Mostrar letra", "⌃⌘U"), Order("Show Playing Next", "Mostrar a continuación", "⌥⌘U"), Order("Now Playing", "Ahora suena", "⇧⌘F"),
+        Order("Find", "Buscar", "⌥⌘F"), Order("Get Info…", "Obtener información…", "⌘I"), Order("Presto Help", "Ayuda de Presto", "⌘?", "⇧⌘?", "⇧⌘/", "⇧⌘'"),
         Order("Increase Text Size", "Aumentar tamaño del texto", "⌘+"), Order("Decrease Text Size", "Reducir tamaño del texto", "⌘-"),
         Order("Actual Size", "Tamaño real", "⇧⌘0"), Order("Performance Panel", "Panel de rendimiento", "⇧⌘D"),
         Order("MiniPlayer", "Minirreproductor", "⌥⌘M"), Order("Switch to MiniPlayer", "Cambiar a minirreproductor", "⇧⌘M"),
@@ -49,11 +50,13 @@ enum MenuBarSelfTest {
         let lines = outline(NSApp.mainMenu, depth: 0)
         print("Barra de menús:")
         for line in lines {
+            guard !line.item.isSeparatorItem else { print(String(repeating: "  ", count: line.depth) + "—"); continue }
             let flags = [line.item.isHidden ? "oculta" : nil, line.item.isAlternate ? "alternativa" : nil, line.item.isEnabled ? nil : "apagada"].compactMap(\.self)
             print(String(repeating: "  ", count: line.depth) + line.item.title + (line.shortcut.isEmpty ? "" : "  [\(line.shortcut)]") + (flags.isEmpty ? "" : "  (\(flags.joined(separator: ", ")))"))
         }
         checkOrders(lines)
         checkDuplicates(lines)
+        checkSeparators(NSApp.mainMenu)
         await dock()
         await currentSong()
         await currentSongOfArtist(source)
@@ -84,6 +87,15 @@ enum MenuBarSelfTest {
         let used = lines.filter { !$0.shortcut.isEmpty && !$0.item.isHidden && !$0.item.isAlternate }
         let repeated = Dictionary(grouping: used, by: \.shortcut).filter { $0.value.count > 1 }.mapValues { $0.map(\.item.title) }
         SelfTest.check("ningún atajo repetido \(repeated.isEmpty ? "" : "\(repeated)")", repeated.isEmpty)
+    }
+
+    /// Los de cada menú son nuestros y del sistema: ninguno al principio, al final ni dos seguidos.
+    private static func checkSeparators(_ bar: NSMenu?) {
+        let wrong = (bar?.items.compactMap(\.submenu) ?? []).filter { menu in
+            let shown = menu.items.filter { !$0.isHidden }.map(\.isSeparatorItem)
+            return shown.first == true || shown.last == true || zip(shown, shown.dropFirst()).contains { $0 && $1 }
+        }
+        SelfTest.check("ningún separador suelto \(wrong.map(\.title))", wrong.isEmpty)
     }
 
     /// Se pide como lo pide el sistema, al delegado de la app.
@@ -176,7 +188,7 @@ enum MenuBarSelfTest {
         guard let menu else { return [] }
         // Es lo que hace el sistema antes de abrirlo: sin esto SwiftUI no pone al día sus órdenes.
         menu.delegate?.menuNeedsUpdate?(menu)
-        return menu.items.filter { !$0.isSeparatorItem }.flatMap { [Line(depth: depth, item: $0)] + outline($0.submenu, depth: depth + 1) }
+        return menu.items.flatMap { [Line(depth: depth, item: $0)] + outline($0.submenu, depth: depth + 1) }
     }
 
     private static func shortcut(_ item: NSMenuItem) -> String {
