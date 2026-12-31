@@ -11,8 +11,7 @@ Aquí está en qué se trabaja en Presto, qué podría venir después y qué no 
 
 | Etiqueta | Qué significa |
 | --- | --- |
-| **En curso** | Se está construyendo en una rama aparte, aún sin fusionar. Puede cambiar o no llegar |
-| **Siguiente** | Lo más útil que se puede hacer después. En mucho de esto se puede echar una mano |
+| **Siguiente** | Lo más útil que se puede hacer ahora. En mucho de esto se puede echar una mano |
 | **Más adelante** | Merece la pena, pero nadie está con ello |
 | **No previsto** | No se va a hacer, o no se puede tal como están las cosas. Se dice por qué |
 
@@ -26,60 +25,44 @@ parte de ello puedes ayudar sin escribir código.
 - **Parte de la API no está documentada.** Apple puede cambiarla, o cambiar el token de la web, en cualquier momento, y Presto
   dejaría de funcionar. Apple no ha aprobado este uso.
 - **El sonido lo pone el reproductor de Apple**, a través de MusicKit. Presto solo puede reproducir lo que ese reproductor ofrece.
-- **Se ha probado en un solo Mac** (Apple silicon, macOS 27.3). Mucho de ello solo ha funcionado con datos inventados.
+- **Se ha probado en un solo Mac** (Apple silicon, macOS 27.3) y con una sola cuenta. Una parte solo ha funcionado con datos inventados.
 
 ## Reproducción
 
 **Siguiente**
 
-- Comprobar con sonido real la cola, siguiente y anterior, el aleatorio, las emisoras, las teclas multimedia y el Centro de
-  control, también en sesiones largas y escuchando por AirPlay.
-- Comprobar que un álbum suena sin cortes audibles entre pistas.
-- Empezar antes: una canción pulsada sin más tarda entre 1,3 y 1,5 segundos. Con el ratón un rato encima tarda 0,1, así que el
-  botón de reproducir de un álbum o una playlist podría preparar también la primera canción.
-- Crear una emisora a partir de una canción o de un artista.
-
-**Más adelante**
-
-- Seguir con música parecida cuando se acaba la cola, como la reproducción automática de Música.
-- Estudiar un botón de AirPlay. Hoy la salida se elige en el Centro de control.
-- Fundir una canción con la siguiente. MusicKit marca su ajuste de fundido como no disponible en macOS. Un experimento lo ha
-  conseguido con una función privada del sistema, que cualquier actualización de macOS puede romper, y no se ha juzgado de oído.
+- Arreglar que la ventana se quede parada cuando una canción da paso a la siguiente. Puede llegar a 1,7 segundos, sobre todo si se ha
+  abierto la cola; la música no se corta. La causa se conoce: mitad de Presto y mitad de macOS.
+- Comprobar de oído que un álbum suena sin cortes y cómo suena el fundido con distintas duraciones. Hasta ahora se ha comprobado
+  por lo que dice el reproductor del sistema.
+- Comprobar la reproducción automática y las emisoras creadas a partir de una canción o un artista: nunca han sonado con una cuenta real.
+- Comprobar las teclas multimedia con la ventana de vídeo, las sesiones largas y la escucha por AirPlay.
+- Empezar antes: una canción pulsada sin más tarda más de un segundo. Dejar antes el ratón encima ahorra casi toda la espera, así
+  que el botón de reproducir de un álbum o una playlist podría preparar también la primera canción.
 
 **No previsto**
 
+- **Un botón de AirPlay.** En el Mac, el botón de Apple solo dirige el sonido que reproduce la propia app, no el que reproduce MusicKit. La
+  salida se elige en el Centro de control.
 - **Sin pérdida, Hi-Res, Dolby Atmos y AutoMix.** El reproductor que Apple ofrece a otras apps no los da. El sonido es AAC a
   unos 256 kbps.
 - **Apple Music Sing y SharePlay.** Apple no los ofrece a una app como esta.
 
 ## Biblioteca
 
-**En curso**
-
-- Tratar mejor las carátulas que subiste a tus propias playlists: hoy pueden dejar de cargar a las 24 horas.
-
 **Siguiente**
 
-- Seleccionar varias canciones a la vez.
-- Una ventana de «Obtener información».
-- Arrastrar canciones a una playlist o a la cola.
-- Ordenar la lista de Canciones pulsando las cabeceras de sus columnas.
-- Buscar dentro de la página que estás viendo.
-- Reordenar las canciones de una playlist. Apple acepta el cambio; falta la interfaz.
-- «Sugerir menos», junto a los favoritos.
-- Cuando añades una canción a una playlist y Apple la añade también a tu biblioteca, enseñarla allí al momento.
-- Cuando quitas algo que estaba fijado, sacarlo de la barra lateral al momento.
-- Comprobar con datos reales las carpetas de playlists, los artistas y canciones fijados y las bibliotecas muy grandes.
+- Comprobar desde Presto, con una cuenta real: fijar canciones, álbumes y artistas, las carpetas de playlists, arrastrar y soltar,
+  «Sugerir menos» y añadir videoclips.
 - Comprobar el cierre de sesión y el cambio de cuenta con cuentas reales.
+- Reordenar playlists de más de 100 canciones, o con canciones que no están en tu biblioteca. Hoy Presto no lo ofrece, porque una
+  canción que Apple rechazara se perdería.
+- Comprobar bibliotecas muy grandes: la mayor que se ha probado tiene unas 3.000 canciones.
 
 **Más adelante**
 
-- Una vista de artistas de la biblioteca en dos columnas: a un lado los artistas y al otro sus álbumes y canciones.
-- Fijar y desfijar desde Presto, y crear carpetas de playlists y meter playlists en ellas. Apple documenta crear una carpeta,
-  pero no fijar ni mover, así que eso hay que probarlo antes con cuidado.
 - Una página para cada carpeta de playlists.
-- Añadir videoclips a la biblioteca, marcarlos como favoritos y quitarlos.
-- Enseñar los créditos de una canción.
+- Marcar videoclips como favoritos, y fijarlos.
 
 **No previsto**
 
@@ -90,56 +73,41 @@ parte de ello puedes ayudar sin escribir código.
 
 **Siguiente**
 
-- Comprobar en la app real la escritura y ⌘F.
 - Comprobar las tiendas de otros países: solo se ha probado una.
-
-**Más adelante**
-
-- Una disposición más parecida a la de otras apps de Mac: el título encima del campo, o el campo en la barra de herramientas.
-- Las categorías como fichas de color, para que no parezcan álbumes.
-- Fichas más pequeñas para los mejores resultados, y un solo estilo de «Ver todo».
 
 ## Letra
 
 **Siguiente**
 
 - Comprobar que la letra sincronizada va a tiempo con el sonido. No se ha juzgado de oído.
-- Letra a ventana completa: añadir el volumen, el cambio entre letra y cola, los favoritos y el minirreproductor, y no dejar solo
-  el botón de cerrar.
-- Desactivar el botón de la letra cuando la canción no tiene.
 
 **Más adelante**
 
-- Enseñar la traducción y la pronunciación cuando Apple las da.
-- Leer mejor en el panel lateral, con menos desenfoque en las líneas que no suenan.
-- Un fondo a ventana completa más cercano a los colores de la carátula, sin perder contraste.
-- Comprobar los idiomas que se escriben de derecha a izquierda y las canciones con más de dos cantantes.
+- Comprobar con canciones reales los idiomas que se escriben de derecha a izquierda, las canciones con más de dos cantantes y la
+  pronunciación con tiempos por sílaba.
 
 ## Videoclips
 
 **Siguiente**
 
-- Comprobar la reproducción, los saltos y la ventana de vídeo con más vídeos y cuentas.
-
-**Más adelante**
-
-- Las órdenes de biblioteca para vídeos (ver [Biblioteca](#biblioteca)).
-- Imagen en imagen y AirPlay en los videoclips.
+- Comprobar la reproducción, los saltos y la ventana de vídeo con más vídeos y cuentas: en la app solo se ha reproducido uno.
 
 **No previsto**
 
 - **Canciones y vídeos en la misma cola.** MusicKit no tiene vídeo en el Mac, así que los vídeos usan otro reproductor.
 - **Elegir más calidad de la que Apple manda.** Algunos vídeos solo llegan a 640 × 360.
+- **Imagen en imagen.** En el Mac, Apple no deja que una app la encienda en la vista web que reproduce los vídeos. A cambio, la ventana de
+  vídeo se puede quedar delante de las demás.
 
 ## Descargas y sin conexión
 
-Todavía no hay código de esto. La investigación está en [docs/DESCARGAS.md](docs/DESCARGAS.md).
+No hay código de esto. La investigación está en [docs/DESCARGAS.md](docs/DESCARGAS.md).
 
 **Siguiente**
 
 - Una prueba que decide el camino: si Presto puede reproducir, sin red, canciones que descargaste con Música. Necesita un pequeño
   modo de prueba que aún no existe, y hay que pasarla a mano, con la red cortada.
-- Comprobar qué enseña la app cuando arranca sin red.
+- Comprobar qué enseña la app cuando arranca sin red, con una cuenta real.
 
 **Más adelante**
 
@@ -154,83 +122,47 @@ Todavía no hay código de esto. La investigación está en [docs/DESCARGAS.md](
 
 ## Accesibilidad
 
-Hay etiquetas, control con el teclado, tamaño de texto ajustable y Reducir movimiento. Estos son los principales huecos que se
-conocen.
+Hay etiquetas, acciones, control con el teclado, tamaño de texto ajustable y Reducir movimiento. Lo que Presto le da a VoiceOver está comprobado; cómo suena, no.
 
 **Siguiente**
 
-- Con la letra a ventana completa, que el teclado y VoiceOver no lleguen a lo que hay detrás.
-- Las acciones de VoiceOver que faltan en las filas: añadir a la biblioteca, añadir a una playlist, eliminar y compartir.
-- Anunciar lo que cambia: la fila elegida al moverse con las flechas, los resultados de la búsqueda, las páginas que terminan de
-  cargar y las órdenes de la cola.
-- Que se vea dónde está el foco del teclado en listas y resultados.
-- Reordenar la cola con el teclado.
-- Respetar Reducir movimiento en la cola.
-- Que el tabulador no caiga en lo oculto de Buscar.
-- Poder mostrar los controles del minirreproductor solo con el teclado.
-- Más contraste en el texto sobre carátulas y fotos, y en la letra a ventana completa con carátulas claras.
-- Comprobar con VoiceOver de viva voz, y con Aumentar contraste, Reducir transparencia y la navegación con teclado activados. En
-  particular, comprobar si Espacio pausa la música cuando debería pulsar el botón enfocado.
+- Comprobar con VoiceOver de oído, y con Aumentar contraste, Reducir transparencia y la navegación con teclado activados.
+- Con el texto muy grande en una ventana pequeña, que los títulos no se partan a media palabra.
 
 **Más adelante**
 
-- Con el texto grande, dejar que los títulos usen dos líneas y poder leer las descripciones largas sin ratón.
-- Decir el álbum y el número de pista en las filas, y que una entrada de la cola ya ha sonado.
-- Colores de selección legibles con cualquier color de énfasis, y una estrella de favorito más grande.
 - Que los iconos de la barra lateral y del reproductor crezcan con el texto.
 
 ## Rendimiento y estabilidad
 
-Las cifras actuales están en el [README](README.es.md#rendimiento).
+Las cifras de esta versión están [por medir](README.es.md#rendimiento).
 
 **Siguiente**
 
-- Gastar menos procesador con la app en reposo. En Inicio casi todo es reproducir las carátulas animadas; una opción es pararlas
-  tras un rato sin actividad.
-- Volver a medir con la interfaz actual y con la pantalla encendida.
-- Enseñar antes Inicio al abrir: 446 ms, con un objetivo de 400.
-- Volver antes a una página ya visitada: 73 ms, con un objetivo de 50.
-- Compararse con Música. Hasta entonces, Presto no dice que sea más rápido.
-- Evitar un cierre poco frecuente que puede ocurrir al retirar una lista de la ventana, visto una vez en la app de pruebas.
+- Volver a medir con la interfaz actual, y compararla con Música. Hasta entonces, Presto no dice que sea más rápido.
+- Gastar menos procesador con Inicio a la vista y sin tocar nada. Casi todo es reproducir las ilustraciones dinámicas; una opción es
+  pararlas tras un rato sin actividad.
+- Enseñar Inicio antes de 400 ms desde que se abre, y volver a una página ya visitada en menos de 50 ms. Las medidas hechas antes de
+  la interfaz actual no llegaban a ninguno de los dos objetivos.
 
 **Más adelante**
 
 - Abaratar en procesador las animaciones, como la de la letra sincronizada.
-- Medir el gasto de batería de las carátulas animadas.
-- Responder antes a la primera letra que se escribe en Buscar.
+- Medir el gasto de batería de las ilustraciones dinámicas.
 
 ## Interfaz, menús y ventanas
 
-**En curso**
-
-- Una primera ejecución que explique qué está pasando: permiso, cuenta, red y suscripción.
-- Menús y atajos de teclado más parecidos a los de Música, con menú en el Dock.
-
 **Siguiente**
 
-- Arreglar las ventanas pequeñas con la cola o la letra abiertas, donde los títulos se quedan en unas letras.
-- Que el botón «…» de cada canción se encuentre mejor.
-- Comprobar a mano los menús y los atajos, con la app delante.
+- Comprobar a mano los menús, los atajos y el arrastre, con la app delante.
+- Comprobar la primera ejecución en un Mac que nunca haya abierto Presto: el permiso, sin cuenta y sin suscripción.
 
 **Más adelante**
 
-- Compartir, buscar y ordenar en la barra de herramientas.
-- Que la barra del reproductor no tape los paneles de la cola y la letra.
-- Un tinte más vivo en álbumes y playlists en modo claro, una cabecera de artista más alta y tarjetas de Inicio con más información.
 - Volver a abrir en la sección en la que estabas.
-- Un control del tamaño del texto más sencillo en Ajustes.
-- Separar por discos los álbumes que tienen varios, y marcar el contenido explícito junto al título del álbum.
-- Minirreproductor: un fondo que siga a la carátula, búsqueda, más órdenes sobre la canción y cambiar de tamaño con la
-  ilustración grande.
+- Minirreproductor: búsqueda, y cambiar de tamaño con la ilustración grande.
 
 ## Distribución y seguridad
-
-**En curso**
-
-- Dejar los modos de prueba automáticos fuera de la app que se publica.
-- Endurecer la app que se publica (runtime reforzado, y más cuidado con el token de la cuenta y con la vista web de los vídeos).
-- Que cerrar la sesión borre también tu emisora personal y las letras guardadas.
-- Una vía privada para avisar de fallos de seguridad.
 
 **Siguiente**
 
@@ -245,7 +177,7 @@ Las cifras actuales están en el [README](README.es.md#rendimiento).
 **No previsto**
 
 - **Notarización y un token de desarrollador oficial**, salvo que el proyecto llegue a tener una cuenta de Apple Developer de pago.
-- **Otras plataformas.** Presto es una app de Mac hecha con las bibliotecas de Apple; ser multiplataforma se descartó desde el
+- **Otras plataformas.** Presto es una app de Mac hecha con los frameworks de Apple; ser multiplataforma se descartó desde el
   principio.
 
 ## Para quien quiera contribuir
@@ -254,12 +186,8 @@ Trabajo que no se ve al usar la app, pero que facilita lo demás. Lee antes [CON
 
 **Siguiente**
 
-- Pruebas que no dependan del reloj real, para que un Mac ocupado no las haga fallar.
-- Que la prueba automática de la interfaz diga lo que se ha saltado, en vez de decir que todo ha ido bien.
-
-**Más adelante**
-
-- Juntar las reglas y ayudas de prueba que están escritas más de una vez, y quitar el código que no se usa.
+- Unas pocas pruebas siguen dependiendo del reloj real y pueden fallar con el Mac ocupado.
+- La prueba automática de la interfaz, en segundo plano, deja sin probar los atajos y los clics en la barra lateral. Lo dice, pero acaba como si todo hubiera ido bien.
 
 ## Cómo proponer algo
 

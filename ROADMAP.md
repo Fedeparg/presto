@@ -11,8 +11,7 @@ There are **no dates and no promises**, and the order inside each list is not a 
 
 | Label | What it means |
 | --- | --- |
-| **In progress** | Being built on a separate branch, not merged yet. It may change or not arrive |
-| **Next** | The most useful things to do after that. Many are good places to help |
+| **Next** | The most useful things to do now. Many are good places to help |
 | **Later** | Worth doing, with no one on it |
 | **Not planned** | Will not be done, or cannot be done as things stand. The reason is given |
 
@@ -26,60 +25,44 @@ You can help with many of them without writing code.
 - **Part of the API is undocumented.** Apple can change it, or the web token, at any time, and Presto would stop working.
   Apple has not approved this use.
 - **Sound comes from Apple's own player**, through MusicKit. Presto can only play what that player offers.
-- **It has been tested on one Mac** (Apple silicon, macOS 27.3). Much of it has only run against made-up data.
+- **It has been tested on one Mac** (Apple silicon, macOS 27.3) with one account. Part of it has only run against made-up data.
 
 ## Playback
 
 **Next**
 
-- Check the queue, next and previous, shuffle, radio stations, media keys and Control Center with real sound, including long
-  sessions and listening through AirPlay.
-- Check that an album plays without audible gaps between tracks.
-- Start faster: a song you click straight away takes 1.3 to 1.5 seconds. It takes 0.1 seconds after resting the pointer on it,
-  so the Play button of albums and playlists could prepare the first song too.
-- Create a station from a song or an artist.
-
-**Later**
-
-- Keep playing similar music when the queue ends, like autoplay in Music.
-- Look into an AirPlay button. Today you choose the output in Control Center.
-- Crossfade between songs. MusicKit marks its crossfade setting as unavailable on macOS. An experiment got it working through a
-  private function of the system, which any macOS update could break, and it has not been judged by ear.
+- Fix the window freeze when one song gives way to the next. It can reach 1.7 seconds, mostly if the queue has been opened; the music
+  does not stop. The cause is known, and it is half Presto and half macOS.
+- Check by ear: that an album plays without gaps, and how the crossfade sounds with different lengths. So far it has been
+  checked by what the system's player reports.
+- Check autoplay and the stations created from a song or an artist: they have never played with a real account.
+- Check media keys with the video window, long sessions, and listening through AirPlay.
+- Start faster: a song you click straight away takes more than a second. Resting the pointer on it first avoids most of the wait, so the
+  Play button of albums and playlists could prepare the first song too.
 
 **Not planned**
 
+- **An AirPlay button.** On the Mac, Apple's button only directs sound that an app plays itself, not what MusicKit plays. Choose the
+  output in Control Center.
 - **Lossless, Hi-Res, Dolby Atmos and AutoMix.** The player that Apple offers to other apps does not provide them. Sound is
   AAC at about 256 kbps.
 - **Apple Music Sing and SharePlay.** Apple does not offer them to an app like this one.
 
 ## Library
 
-**In progress**
-
-- Better handling of the covers you uploaded to your own playlists: today they can stop loading after 24 hours.
-
 **Next**
 
-- Selecting several songs at once.
-- A “Get Info” window.
-- Drag songs onto a playlist or onto the queue.
-- Sort the Songs list by clicking its column headers.
-- Search inside the page you are looking at.
-- Reorder the songs of a playlist. Apple accepts the change; the interface for it is missing.
-- “Suggest Less”, next to favorites.
-- When you add a song to a playlist and Apple also adds it to your library, show it there at once.
-- When you remove something that was pinned, take it out of the sidebar at once.
-- Check playlist folders, pinned artists and songs, and very large libraries with real data.
+- Check from Presto, with a real account: pinning songs, albums and artists, playlist folders, drag and drop, “Suggest Less” and
+  adding music videos.
 - Check signing out and switching accounts with real accounts.
+- Reorder playlists with more than 100 songs, or with songs that are not in your library. Today Presto does not offer it, because a song
+  that Apple rejected would be lost.
+- Check very large libraries: the largest one tried has about 3,000 songs.
 
 **Later**
 
-- An artist view in your library with two columns: artists on one side, their albums and songs on the other.
-- Pin and unpin from Presto, and create playlist folders and move playlists into them. Apple documents creating a folder, but not
-  pinning or moving, so those need careful testing first.
 - A page for each playlist folder.
-- Add music videos to the library, mark them as favorites and remove them.
-- Show song credits.
+- Mark music videos as favorites, and pin them.
 
 **Not planned**
 
@@ -90,56 +73,40 @@ You can help with many of them without writing code.
 
 **Next**
 
-- Check typing and ⌘F in the real app.
 - Check stores in other countries: only one has been tried.
-
-**Later**
-
-- A layout closer to other Mac apps: the title above the search field, or the field in the toolbar.
-- Categories drawn as colored tiles instead of looking like albums.
-- Smaller cards for the top results, and one single style for “See All”.
 
 ## Lyrics
 
 **Next**
 
 - Check that synced lyrics stay in time with the sound. This has not been judged by ear.
-- Full-window lyrics: add volume, the lyrics and queue switch, favorite and the mini player, and do not leave the close button on
-  its own.
-- Disable the lyrics button when a song has no lyrics.
 
 **Later**
 
-- Show translations and pronunciation when Apple provides them.
-- Easier reading in the side panel, with less blur on the lines that are not playing.
-- A full-window background closer to the colors of the cover, without losing contrast.
-- Check right-to-left languages and songs with more than two singers.
+- Check right-to-left languages, songs with more than two singers, and pronunciation timed by syllable, with real songs.
 
 ## Music videos
 
 **Next**
 
-- Check playback, seeking and the video window with more videos and accounts.
-
-**Later**
-
-- Library actions for videos (see [Library](#library)).
-- Picture in picture and AirPlay for videos.
+- Check playback, seeking and the video window with more videos and accounts: only one has been played in the app.
 
 **Not planned**
 
 - **Songs and videos in the same queue.** MusicKit has no video on the Mac, so videos use a separate player.
 - **Choosing a higher quality than Apple sends.** Some videos only arrive at 640 × 360.
+- **Picture in picture.** On the Mac, Apple does not let an app turn it on for the web view that plays the videos. The video window can stay
+  in front of the others instead.
 
 ## Downloads and offline
 
-No code exists for this yet. The research is in [docs/DESCARGAS.md](docs/DESCARGAS.md) (in Spanish).
+No code exists for this. The research is in [docs/DESCARGAS.md](docs/DESCARGAS.md) (in Spanish).
 
 **Next**
 
 - A test that decides the way forward: whether Presto can play, with the network off, songs that you downloaded with Music. It
   needs a small test mode that does not exist yet, and it has to be run by hand with the network off.
-- Check what the app shows when it starts without a network.
+- Check what the app shows when it starts without a network, with a real account.
 
 **Later**
 
@@ -153,80 +120,47 @@ No code exists for this yet. The research is in [docs/DESCARGAS.md](docs/DESCARG
 
 ## Accessibility
 
-Labels, keyboard control, adjustable text size and Reduce Motion are there. These are the main known gaps.
+Labels, actions, keyboard control, adjustable text size and Reduce Motion are there. What Presto gives VoiceOver has been checked; how it sounds has not.
 
 **Next**
 
-- While full-window lyrics are open, keep the keyboard and VoiceOver from reaching what is behind them.
-- Add the missing VoiceOver actions on song rows: add to library, add to a playlist, delete and share.
-- Announce what changes: the selected row when you use the arrows, search results, pages that finish loading, and queue actions.
-- Make keyboard focus visible in lists and results.
-- Reorder the queue with the keyboard.
-- Honor Reduce Motion in the queue.
-- Keep Tab away from hidden items in Search.
-- Show the mini player controls with the keyboard alone.
-- Better contrast for text over covers and photos, and in full-window lyrics with bright covers.
-- Check with VoiceOver by ear, and with Increase Contrast, Reduce Transparency and full keyboard navigation turned on. In
-  particular, check whether Space pauses the music when it should press the focused button.
+- Check with VoiceOver by ear, and with Increase Contrast, Reduce Transparency and full keyboard navigation turned on.
+- With very large text in a small window, keep titles from breaking in the middle of a word.
 
 **Later**
 
-- With large text, let titles use two lines, and read long album descriptions without a mouse.
-- Say the album and track number in song rows, and that an entry in the queue has already played.
-- Selection colors that stay readable with every accent color, and a larger favorite star.
 - Make sidebar and player icons grow with the text size.
 
 ## Performance and stability
 
-The current figures are in the [README](README.md#performance).
+The figures for this version are [still to be measured](README.md#performance).
 
 **Next**
 
-- Use less processor time when the app is idle. Almost all of it on Home is playing animated artwork; one option is to pause it
+- Measure again with the current interface, and compare it with Music. Until then, Presto does not claim to be faster.
+- Use less processor time when Home is in view and idle. Almost all of it is playing moving artwork; one option is to pause it
   after a while without activity.
-- Measure again with the current interface, with the screen on.
-- Show Home sooner after launch: 446 ms, with a goal of 400 ms.
-- Return faster to a page already visited: 73 ms, with a goal of 50 ms.
-- A comparison with Music. Until then, Presto does not claim to be faster.
-- Avoid a rare crash that can happen when a list is removed from the window, seen once in the test app.
+- Show Home within 400 ms of launch, and return to a page already visited within 50 ms. The measurements made before the
+  current interface did not reach either goal.
 
 **Later**
 
 - Lower the processor cost of animations such as synced lyrics.
-- Measure battery use with animated artwork.
-- Respond faster to the first letter typed in Search.
+- Measure battery use with moving artwork.
 
 ## Interface, menus and windows
 
-**In progress**
-
-- A first launch that explains what is happening: permission, account, network and subscription.
-- Menus and keyboard shortcuts closer to those of Music, including a Dock menu.
-
 **Next**
 
-- Fix small windows with the queue or lyrics open, where titles get cut to a few letters.
-- Make the “…” button of each song easier to find.
-- Check menus and shortcuts by hand, with the app in front.
+- Check menus, shortcuts and dragging by hand, with the app in front.
+- Check the first launch on a Mac that has never opened Presto: the permission, no account, no subscription.
 
 **Later**
 
-- Share, search and sort in the toolbar.
-- Keep the player bar clear of the queue and lyrics panels.
-- A stronger album and playlist tint in light mode, a taller artist header and richer cards on Home.
 - Reopen on the section you were in.
-- A simpler text size control in Settings.
-- Show disc headings in albums with several discs, and the explicit mark next to the album title.
-- Mini player: a background that follows the cover, search, more song actions and resizing with large artwork.
+- Mini player: search, and resizing with large artwork.
 
 ## Distribution and security
-
-**In progress**
-
-- Leaving the automated test modes out of the app that gets published.
-- Hardening the published app (hardened runtime, and stricter handling of the account token and of the video web view).
-- Making signing out also remove your personal station and saved lyrics.
-- A private way to report security problems.
 
 **Next**
 
@@ -249,12 +183,8 @@ Work that users do not see, but that makes the rest easier. Read [CONTRIBUTING.m
 
 **Next**
 
-- Tests that do not depend on the real clock, so that a busy machine cannot make them fail.
-- The automated interface test should report what it skipped instead of saying that everything passed.
-
-**Later**
-
-- Join rules and test helpers that are written more than once, and remove unused code.
+- A few tests still depend on the real clock and can fail on a busy machine.
+- The automated interface test, run in the background, leaves shortcuts and sidebar clicks untested. It says so, but still exits as a success.
 
 ## How to suggest something
 
