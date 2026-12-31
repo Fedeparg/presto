@@ -296,15 +296,15 @@ struct SelectionMountedTests {
 
     /// Elegirlas todas en una lista de miles solo repinta las que se ven, y no hace en cada una los botones de la
     /// fila señalada (la estrella, los enlaces y «…»), que eran la mitad de lo que tardaba. Ni rehace la
-    /// estrella y la carátula, que no dependen de lo elegido.
+    /// estrella, la carátula ni lo demás de la fila, que no dependen de lo elegido.
     @Test func seleccionarTodoSoloRepintaLasQueSeVen() async {
         let source = Source((0..<5000).map { TrackRow(id: "\($0)", title: "Canción \($0)", artist: "Ana", album: "Disco", artists: [ArtistLink(name: "Ana", route: .artist(id: "9", library: false))]) })
         let (mounted, page) = await mount(source)
         defer { mounted.close() }
         func isRight(_ counts: [String: Int]) -> Bool {
             func count(_ view: String) -> Int { counts[view] ?? 0 }
-            return (6..<60).contains(count("TrackRowView")) && count("TracksPage") == 0 && count("TrackMoreButton") <= 1
-                && count("FavoriteStar") <= 1 && count("TrackFavoriteStar") <= 1 && count("TrackLeadingCell") == 0
+            return (6..<60).contains(count("TrackRowView")) && count("TracksPage") == 0 && count("TrackMoreButton") == 0 && count("TrackRowContent") == 0
+                && count("FavoriteStar") == 0 && count("TrackFavoriteStar") == 0 && count("TrackLeadingCell") == 0
         }
         let counts = await counts(mounted, page, until: isRight) {
             source.linked = []
@@ -314,11 +314,11 @@ struct SelectionMountedTests {
         #expect(Set(source.linked).count <= 1, "\(source.linked)")
     }
 
-    /// Un clic rehace la fila que se elige y la que se suelta, no todas las que se ven.
+    /// Un clic repinta la fila que se elige y la que se suelta, no todas las que se ven.
     @Test func unClicSoloRehaceLasFilasQueCambian() async {
         let (mounted, page) = await mount(Source((0..<5000).map { song($0) }))
         defer { mounted.close() }
-        func isRight(_ counts: [String: Int]) -> Bool { counts["TrackRowView"] == 2 && counts["TrackFavoriteStar"] == 2 }
+        func isRight(_ counts: [String: Int]) -> Bool { counts["TrackRowView"] == 2 && counts["TrackRowContent"] == 2 && counts["TrackFavoriteStar"] == 2 }
         let counts = await counts(mounted, page, until: isRight) { page.click(4) }
         #expect(isRight(counts), "\(counts)")
     }

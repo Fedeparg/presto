@@ -211,7 +211,7 @@ private struct TopSongCell: View {
         let selection = page.selection
         let isSelected = selection.contains(index)
         HStack(spacing: 12) {
-            TrackLeadingCell(track: track, index: index, leading: .artwork, width: ArtistHighlightsLayout.songSide, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
+            TrackLeadingCell(track: track, index: index, leading: .artwork, width: ArtistHighlightsLayout.songSide, route: page.route, isHovering: isHovering || UIAutomation.simulatesHover)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(verbatim: track.title)
@@ -245,13 +245,12 @@ private struct TopSongCell: View {
         }
         .overlay(alignment: .leading) {
             TrackFavoriteStar(track: track, index: index, route: page.route, isActive: selection.focused == index || isHovering || UIAutomation.simulatesHover)
-                .environment(\.isRowSelected, isSelected)
                 .padding(.leading, 2)
         }
         .contentShape(Rectangle())
         .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
         .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.click(index, $0) } doubleTap: { root.play(track, in: page.route) }
-        .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected) { page.click(index, .toggle) })
+        .modifier(TrackAccessibility(track: track, route: page.route) { page.click(index, .toggle) })
         .overlay(alignment: .trailing) {
             // Siempre a la vista, como en la web de Apple. Para VoiceOver, solo en la elegida.
             TrackMoreButton(track: track, index: index, page: page)
@@ -264,6 +263,7 @@ private struct TopSongCell: View {
             guard track.isPlayable else { return }
             if inside { root.source.prepare(track, in: page.route) } else { root.source.cancelPreparation(of: track) }
         }
+        .environment(\.isRowSelected, isSelected)
     }
 
     private func secondary(_ isSelected: Bool) -> AnyShapeStyle {

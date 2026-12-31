@@ -17,6 +17,9 @@ struct TrackSelection: Equatable {
     private(set) var cursor: Int?
     /// Lo último no lleva la lista a ninguna parte: elegirlas todas, o quitar una con ⌘.
     private var staysPut = false
+    /// La que mandaba al elegirlas todas: sigue mandando, aunque las flechas sigan desde la última. Quitarle sus
+    /// botones para hacerlos en otra era un tercio de lo que tardaba ⌘A.
+    private var lead: Int?
 
     init() {}
 
@@ -41,8 +44,9 @@ struct TrackSelection: Equatable {
     func contains(_ row: Int) -> Bool { row >= 0 && rows.contains(row) }
 
     /// La fila que manda cuando hace falta una sola: la última tocada si sigue elegida y, si no, la
-    /// primera. `nil` sin nada elegido.
+    /// primera. Elegirlas todas no la cambia. `nil` sin nada elegido.
     var focused: Int? {
+        if let lead, contains(lead) { return lead }
         if let cursor, contains(cursor) { return cursor }
         return rows.first
     }
@@ -56,6 +60,7 @@ struct TrackSelection: Equatable {
     /// ⌘clic: la añade o la quita. Desde ella se extiende después; si se ha quitado, desde la última
     /// de las que quedan.
     mutating func toggle(_ row: Int) {
+        lead = nil
         staysPut = rows.contains(row)
         if staysPut {
             rows.remove(row)
@@ -75,12 +80,14 @@ struct TrackSelection: Equatable {
         rows.insert(integersIn: span)
         anchor = start
         cursor = row
+        lead = nil
         staysPut = false
     }
 
     /// ⌘A: todas, de la primera a la última.
     mutating func selectAll(count: Int) {
         guard count > 0 else { return clear() }
+        lead = focused
         rows = IndexSet(integersIn: 0..<count)
         anchor = 0
         cursor = count - 1
@@ -121,6 +128,7 @@ struct TrackSelection: Equatable {
         }
         var selection = TrackSelection(rows: found, anchor: moved(anchor), cursor: moved(cursor))
         selection.staysPut = staysPut
+        selection.lead = moved(lead)
         return selection
     }
 }

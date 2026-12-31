@@ -72,7 +72,9 @@ struct TrackRowView: View {
 
     var body: some View {
         // Se lee del modelo para que un cambio de selección solo llegue a las filas visibles.
-        TrackRowContent(track: track, index: index, style: style, page: page, isLast: isLast, selection: RowSelection(page.selection, row: index))
+        let selection = RowSelection(page.selection, row: index)
+        TrackRowContent(track: track, index: index, style: style, page: page, isFocused: selection.isFocused)
+            .modifier(TrackRowLook(selection: selection, style: style, isLast: isLast))
     }
 }
 
@@ -94,29 +96,71 @@ struct RowSelection: Equatable {
     }
 }
 
+/// Lo que cambia en una fila al elegirla: el fondo, los colores y la raya de debajo.
+///
+/// Aparte de lo que hay en ella, que así no se rehace: con todas elegidas, volver a hacer los textos, los
+/// gestos y las acciones de VoiceOver de cada fila que se ve no cabía en un fotograma. Los de dentro no se
+/// enteran: su color (`RowInk`) sale de `isRowSelected`, y quien necesita más también lo mira ahí.
+private struct TrackRowLook: ViewModifier {
+    let selection: RowSelection
+    let style: TrackRowStyle
+    let isLast: Bool
+
+    func body(content: Content) -> some View {
+        let _ = BodyCount.add("TrackRowView")
+        let isSelected = selection.isSelected
+        content
+            .environment(\.isRowSelected, isSelected)
+            .background {
+                if isSelected { SelectionBackground(joinsAbove: selection.joinsAbove, joinsBelow: selection.joinsBelow) }
+            }
+            .overlay(alignment: .bottom) {
+                if !isSelected && !isLast {
+                    Rectangle().fill(.separator).frame(height: 0.5)
+                        .padding(.leading, TrackColumns.inset + (style.leading == .nothing ? 0 : style.leadingWidth + 12))
+                        .padding(.trailing, TrackColumns.inset)
+                        .allowsHitTesting(false)
+                }
+            }
+            .padding(.horizontal, style.margin)
+    }
+}
+
+/// El color de lo que hay en una fila, según esté elegida o no.
+private enum RowInk: ShapeStyle {
+    /// El título y los botones.
+    case main
+    /// El artista, el álbum, el número y la duración.
+    case detail
+
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        switch self {
+        case .main: environment.isRowSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)
+        case .detail: environment.isRowSelected ? AnyShapeStyle(.white.opacity(environment.colorSchemeContrast == .increased ? 1 : 0.85)) : AnyShapeStyle(.secondary)
+        }
+    }
+}
+
 private struct TrackRowContent: View {
     let track: TrackRow
     let index: Int
     let style: TrackRowStyle
     let page: PageModel
-    let isLast: Bool
-    let selection: RowSelection
+    /// Es la última que se ha tocado.
+    let isFocused: Bool
 
     @Environment(RootModel.self) private var root
-    @Environment(\.colorSchemeContrast) private var contrast
     @State private var isHovering = false
 
     var body: some View {
-        let _ = BodyCount.add("TrackRowView")
-        let isSelected = selection.isSelected
+        let _ = BodyCount.add("TrackRowContent")
         // La fila señalada: el ratón está encima o es la última que se ha tocado. Solo ella lleva los
         // botones (la estrella, los enlaces y «…»): con todas elegidas, hacerlos en cada una costaba más
         // que pintarlas.
-        let isActive = selection.isFocused || isHovering || UIAutomation.simulatesHover
+        let isActive = isFocused || isHovering || UIAutomation.simulatesHover
         HStack(spacing: 12) {
             if style.leading != .nothing {
-                // Elegida solo cambia el color del número: con carátula no hay nada que rehacer.
-                TrackLeadingCell(track: track, index: index, leading: style.leading, width: style.leadingWidth, route: page.route, isSelected: isSelected && style.leading == .number, isHovering: isHovering || UIAutomation.simulatesHover)
+                TrackLeadingCell(track: track, index: index, leading: style.leading, width: style.leadingWidth, route: page.route, isHovering: isHovering || UIAutomation.simulatesHover)
             }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
@@ -125,53 +169,42 @@ private struct TrackRowContent: View {
                 }
                 .allowsHitTesting(false)
                 if style.artistBelow, track.artist != style.impliedArtist {
-                    TrackArtistName(track: track, route: page.route, isActive: isActive).prestoFont(.subheadline).foregroundStyle(secondary(isSelected))
+                    TrackArtistName(track: track, route: page.route, isActive: isActive).prestoFont(.subheadline).foregroundStyle(RowInk.detail)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if style.artistColumn { column(TrackArtistName(track: track, route: page.route, isActive: isActive), isSelected) }
-            if style.albumColumn { column(TrackAlbumName(track: track, route: page.route, isActive: isActive), isSelected) }
+            if style.artistColumn { column(TrackArtistName(track: track, route: page.route, isActive: isActive)) }
+            if style.albumColumn { column(TrackAlbumName(track: track, route: page.route, isActive: isActive)) }
             // El hueco de «…», que va encima: la duración no se mueve al aparecer.
             Color.clear.frame(width: TrackColumns.more, height: 1)
             if style.showsTime {
                 Text(verbatim: track.durationMs.map(DurationText.format(milliseconds:)) ?? "")
                     .monospacedDigit()
-                    .foregroundStyle(secondary(isSelected))
+                    .foregroundStyle(RowInk.detail)
                     .frame(width: style.timeWidth, alignment: .trailing)
                     .allowsHitTesting(false)
             }
         }
         .prestoFont(.body)
         .lineLimit(1)
-        .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+        .foregroundStyle(RowInk.main)
         .opacity(track.isPlayable ? 1 : 0.4)
         .padding(.horizontal, TrackColumns.inset)
         .frame(height: style.height)
-        .background {
-            if isSelected { SelectionBackground(joinsAbove: selection.joinsAbove, joinsBelow: selection.joinsBelow) }
-        }
-        .overlay(alignment: .bottom) {
-            if !isSelected && !isLast {
-                Rectangle().fill(.separator).frame(height: 0.5)
-                    .padding(.leading, TrackColumns.inset + (style.leading == .nothing ? 0 : style.leadingWidth + 12))
-                    .padding(.trailing, TrackColumns.inset)
-            }
-        }
         .overlay(alignment: .leading) {
             TrackFavoriteStar(track: track, index: index, route: page.route, isActive: isActive)
-                .environment(\.isRowSelected, isSelected)
                 .padding(.leading, 3)
         }
         .contentShape(Rectangle())
         .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.click(index, $0) } doubleTap: { root.play(track, in: page.route) }
         .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
-        .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected) { page.click(index, .toggle) })
+        .modifier(TrackAccessibility(track: track, route: page.route) { page.click(index, .toggle) })
         // Encima de la fila y no dentro: pulsarlo no la selecciona ni cuenta para el doble clic, y
         // Control por voz y el teclado lo encuentran aunque la fila sea un solo elemento.
         .overlay(alignment: .trailing) {
             if isActive {
                 TrackMoreButton(track: track, index: index, page: page)
-                    .foregroundStyle(secondary(isSelected))
+                    .foregroundStyle(RowInk.detail)
                     .padding(.trailing, TrackColumns.inset + (style.showsTime ? style.timeWidth + 12 : 0))
             }
         }
@@ -181,15 +214,10 @@ private struct TrackRowContent: View {
             // Con el ratón encima se deja lista: si se pulsa, suena casi al instante.
             if inside { root.source.prepare(track, in: page.route) } else { root.source.cancelPreparation(of: track) }
         }
-        .padding(.horizontal, style.margin)
     }
 
-    private func secondary(_ isSelected: Bool) -> AnyShapeStyle {
-        isSelected ? AnyShapeStyle(.white.opacity(contrast == .increased ? 1 : 0.85)) : AnyShapeStyle(.secondary)
-    }
-
-    private func column(_ text: some View, _ isSelected: Bool) -> some View {
-        text.foregroundStyle(secondary(isSelected)).frame(maxWidth: .infinity, alignment: .leading)
+    private func column(_ text: some View) -> some View {
+        text.foregroundStyle(RowInk.detail).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -203,7 +231,6 @@ struct TrackLeadingCell: View {
     let leading: TrackRowStyle.Leading
     let width: CGFloat
     let route: Route
-    let isSelected: Bool
     let isHovering: Bool
 
     @Environment(RootModel.self) private var root
@@ -220,10 +247,10 @@ struct TrackLeadingCell: View {
                 if showsButton {
                     playButton(mark).transition(.opacity)
                 } else if let mark {
-                    EqualizerIcon(mark: mark, color: isSelected ? .white : .accentColor).transition(.opacity)
+                    NumberEqualizer(mark: mark).transition(.opacity)
                 } else {
                     Text(verbatim: "\(track.number ?? index + 1)").monospacedDigit()
-                        .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(RowInk.detail)
                         .transition(.opacity)
                 }
             }
@@ -262,6 +289,14 @@ struct TrackLeadingCell: View {
         .buttonStyle(.plain)
         .animation(.snappy, value: isPlaying)
     }
+}
+
+/// Las barritas en el sitio del número: van sobre el fondo de la fila.
+private struct NumberEqualizer: View {
+    let mark: TrackMark
+    @Environment(\.isRowSelected) private var isSelected
+
+    var body: some View { EqualizerIcon(mark: mark, color: isSelected ? .white : .accentColor) }
 }
 
 /// Dónde se pulsa. Con la canción: si la lista cambia entre los dos clics, el segundo es en otra.

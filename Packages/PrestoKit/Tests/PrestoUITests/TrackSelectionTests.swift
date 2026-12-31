@@ -108,9 +108,14 @@ struct TrackSelectionTests {
         selection.toggle(6)
         #expect(selection.focused == 5 && selection.revealed == nil, "ya no está elegida: la última que queda, sin moverse hasta ella")
         selection.selectAll(count: 20)
-        #expect(selection.focused == 19 && selection.revealed == nil, "⌘A no mueve la lista")
+        #expect(selection.focused == 5 && selection.revealed == nil, "⌘A no mueve la lista ni cambia la que manda")
+        #expect(selection.cursor == 19, "pero las flechas siguen desde la última")
+        #expect(selection.relocated(from: Array(0..<20), to: Array(-1..<20)).focused == 6)
         selection.extend(to: 18)
-        #expect(selection.revealed == 18)
+        #expect(selection.focused == 18 && selection.revealed == 18)
+        selection.clear()
+        selection.selectAll(count: 20)
+        #expect(selection.focused == 19, "sin ninguna antes, la última")
     }
 
     // MARK: Cuando la lista cambia

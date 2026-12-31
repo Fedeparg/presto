@@ -129,18 +129,21 @@ enum SelectionSelfTest {
         print("  elegir una más: la que menos \(format(clicks.min() ?? 0)), máximo \(format(clicks.max() ?? 0))")
         SelfTest.checkFewBodies("TrackRowView", atMost: 2, "elegir una más solo rehace las filas que cambian")
         for (name, count) in [("elegir las 3.000", 3000), ("soltarlas", 0)] {
-            var times: [Double] = []
-            for _ in 0..<20 {
+            var times: [Bool: [Double]] = [:]
+            for turn in 0..<40 {
+                let isWarm = turn % 2 == 0
                 if count == 0 { select(3000) } else { select(1) }
                 await SelfTest.pause(60)
                 BodyCount.reset()
-                times.append(select(count))
+                if isWarm { warmUp() }
+                times[isWarm, default: []].append(select(count))
                 await SelfTest.pause(60)
             }
-            times.sort()
-            print("  \(name): la que menos \(format(times[0])), mediana \(format(times[10])), máximo \(format(times[19]))")
-            // La que menos: es la que no nota lo que esté haciendo el Mac a la vez.
-            check("\(name) cabe en un fotograma de 60 Hz (\(format(times[0])))", times[0] < 16.7)
+            let warm = times[true]!.sorted(), cold = times[false]!.sorted()
+            for (state, times) in [("despierto", warm), ("recién salido del reposo", cold)] {
+                print("  \(name), con el procesador \(state): la que menos \(format(times[0])), mediana \(format(times[10])), máximo \(format(times[19]))")
+            }
+            check("\(name) cabe normalmente en un fotograma de 60 Hz (mediana de \(format(warm[10])))", warm[10] < 16.7)
             SelfTest.checkFewBodies("TrackRowView", atMost: 60, "\(name) solo repinta las que se ven")
             if count == 0 { SelfTest.escape() } else { SelfTest.command("a", code: 0) }
             await SelfTest.pause(300)
@@ -166,6 +169,13 @@ enum SelectionSelfTest {
         SelfTest.window.displayIfNeeded()
         CATransaction.flush()
         return threadTime - start
+    }
+
+    /// Le da trabajo al procesador un momento. Tras una pausa, a una app en segundo plano le toca un núcleo lento o
+    /// a medio gas: lo mismo tarda entre 11 y 29 ms según la vez, y no se sabe qué se está midiendo.
+    private static func warmUp() {
+        let start = threadTime
+        while threadTime - start < 40 {}
     }
 
     /// Milisegundos de procesador que lleva gastados este hilo.
