@@ -84,7 +84,7 @@ enum MotionSelfTest {
         if still.isEmpty || moving.isEmpty {
             SelfTest.skip("VoiceOver con las carátulas animadas", "la ventana está en otro escritorio y el sistema no la enseña")
         } else {
-            let artworks = moving.filter { $0.hasPrefix("AXImage") && ($0.contains("Artwork for") || $0.contains("Carátula de")) }
+            let artworks = moving.filter { $0.hasPrefix("AXImage") && ($0.contains("Artwork for") || $0.contains("Ilustración de")) }
             SelfTest.check("VoiceOver encuentra una sola carátula, con su nombre (\(moving.count) elementos)", artworks.count == 1)
             SelfTest.check("el vídeo no añade elementos (\(still.count) sin él, \(moving.count) con él)", still.count == moving.count)
         }

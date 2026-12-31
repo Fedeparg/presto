@@ -135,9 +135,11 @@ struct InfoFieldsTests {
             [.link],
         ])
         #expect(value(.kind, of: song) == L10n.infoSong.text)
-        #expect(value(.track, of: song) == L10n.infoPositionOf.text("3", "12"))
+        #expect(value(.track, of: song) == L10n.positionOf.text("3", "12"))
         #expect(value(.disc, of: song) == "1")
         #expect(value(.duration, of: song) == "4:07")
+        let duration = InfoFields.sections(for: song, locale: english).flatMap(\.fields).first { $0.key == .duration }
+        #expect(duration?.spoken == TrackSpeech.spoken(milliseconds: 247_000), "VoiceOver no la lee como una hora")
         #expect(value(.released, of: song) == "November 7, 2025")
         #expect(value(.rating, of: song) == L10n.explicit.text)
         #expect(value(.inLibrary, of: song) == L10n.infoYes.text && value(.favorite, of: song) == L10n.infoNo.text)
@@ -191,7 +193,7 @@ struct InfoFieldsTests {
         #expect(InfoFields.position(3, of: nil, locale: english) == "3")
         #expect(InfoFields.position(3, of: 2, locale: english) == "3", "un total menor que el puesto no se cree")
         #expect(InfoFields.position(nil, of: 12, locale: english) == nil)
-        #expect(InfoFields.position(1200, of: 1500, locale: english) == L10n.infoPositionOf.text("1200", "1500"), "sin separador de millares")
+        #expect(InfoFields.position(1200, of: 1500, locale: english) == L10n.positionOf.text("1200", "1500"), "sin separador de millares")
     }
 
     @Test func laFechaDePublicación() {
@@ -493,7 +495,7 @@ struct InfoPanelTests {
         let fields = InfoFields.sections(for: full).flatMap(\.fields)
         #expect(fields.count == 11)
         // Como texto: sin decir qué son, VoiceOver los da por algo desconocido.
-        func isRead(_ field: InfoField) -> Bool { mounted.elements.contains { $0.label == field.label && $0.value == field.value && $0.role == "AXStaticText" } }
+        func isRead(_ field: InfoField) -> Bool { mounted.elements.contains { $0.label == field.label && $0.value == field.spoken ?? field.value && $0.role == "AXStaticText" } }
         _ = await mounted.until { fields.allSatisfy(isRead) }
         let missing = fields.filter { !isRead($0) }.map(\.label)
         #expect(missing.isEmpty, "\(missing)")

@@ -89,8 +89,7 @@ enum L10n: String, CaseIterable {
     case off = "accessibility.off"
     case repeatAll = "accessibility.repeatAll"
     case repeatOne = "accessibility.repeatOne"
-    case nothingPlaying = "accessibility.nothingPlaying"
-    /// Lleva el tiempo transcurrido y la duración.
+    /// «3 de 12». Lleva dónde se está y el total: el puesto de una canción, o el tiempo transcurrido.
     case positionOf = "accessibility.positionOf"
 
     case loading = "status.loading"
@@ -175,8 +174,6 @@ enum L10n: String, CaseIterable {
 
     /// Nombre de la ventana de vídeo.
     case video = "video.window"
-    case videoBack = "video.back"
-    case videoForward = "video.forward"
     case videoStaysOnTop = "video.staysOnTop"
     case videoFullScreen = "video.fullScreen"
     case videoExitFullScreen = "video.exitFullScreen"
@@ -184,6 +181,7 @@ enum L10n: String, CaseIterable {
     case openInMusic = "video.openInMusic"
 
     // Ajustes.
+    case settingsText = "settings.text"
     case settingsTextSize = "settings.textSize"
     case settingsTextShortcuts = "settings.textSize.shortcuts"
     case settingsArtwork = "settings.artwork"
@@ -217,7 +215,6 @@ enum L10n: String, CaseIterable {
     case firstRunDeniedMessage = "firstRun.denied.message"
     case firstRunRestrictedTitle = "firstRun.restricted.title"
     case firstRunRestrictedMessage = "firstRun.restricted.message"
-    case firstRunSignedOutTitle = "firstRun.signedOut.title"
     case firstRunSignedOutMessage = "firstRun.signedOut.message"
     case firstRunNoSessionTitle = "firstRun.noSession.title"
     case firstRunNoSessionMessage = "firstRun.noSession.message"
@@ -276,8 +273,6 @@ enum L10n: String, CaseIterable {
     case infoCurator = "info.curator"
     case infoTrack = "info.track"
     case infoDisc = "info.disc"
-    /// Lleva el puesto y cuántas hay.
-    case infoPositionOf = "info.positionOf"
     case infoDuration = "info.duration"
     case infoGenre = "info.genre"
     case infoReleased = "info.released"
@@ -384,12 +379,26 @@ enum L10n: String, CaseIterable {
 
     var text: String { Self.localized.localizedString(forKey: rawValue, value: nil, table: nil) }
 
-    /// El idioma de los textos, para que las cifras y las duraciones vayan en el mismo.
-    static let locale = Locale(identifier: localized.bundleURL.pathExtension == "lproj" ? localized.bundleURL.deletingPathExtension().lastPathComponent : "en")
+    static let language = localized.bundleURL.pathExtension == "lproj" ? localized.bundleURL.deletingPathExtension().lastPathComponent : "en"
+    /// Para las cifras, las fechas y las duraciones.
+    static let locale = TextLocale.locale(for: language)
+
+    /// «50 %» o «50%», según el idioma de los textos.
+    static func percent(_ fraction: Double) -> String { fraction.formatted(.percent.precision(.fractionLength(0)).locale(locale)) }
 
     /// Textos con un hueco (`%@`).
     func text(_ argument: String) -> String { String(format: text, argument) }
 
     /// Textos con dos huecos (`%1$@`, `%2$@`).
     func text(_ first: String, _ second: String) -> String { String(format: text, first, second) }
+}
+
+/// Cómo se escriben las cifras, las fechas y las duraciones que van dentro de los textos.
+public enum TextLocale {
+    /// El idioma de los textos, con la región del usuario si es también el suyo: en inglés y en España, «1.240
+    /// songs». En otro idioma, su región no dice nada de este. Una sola regla para toda la app: con dos, la misma
+    /// cantidad salía de dos maneras.
+    public static func locale(for language: String, current: Locale = .current) -> Locale {
+        current.language.languageCode?.identifier == language ? current : Locale(identifier: language)
+    }
 }

@@ -11,8 +11,8 @@ La cuenta de la barra lateral, «Ajustes…» del menú de la app y ⌘, abren l
 | Sección | Control | Preferencia | Efecto |
 | --- | --- | --- | --- |
 | Cuenta | Nombre, foto y «Cerrar sesión…» o «Iniciar sesión» | `account.signedOut` (nueva) | Apartado 3 |
-| Tamaño del texto | Reducir, porcentaje, ampliar y «Tamaño real» | `textSizePercent` (la de siempre) | Las mismas órdenes que ⌘+, ⌘− y ⇧⌘0 |
-| Carátulas | Carátulas animadas | `artwork.animated` (nueva; encendida) | Al apagarlas se sueltan los vídeos y no se piden más. Al encenderlas se vuelven a pedir en la página que se ve |
+| Texto | Menú con el tamaño, del 100 al 200 % (antes, tres botones: [fase-9-textos.md](fase-9-textos.md)) | `textSizePercent` (la de siempre) | Las mismas órdenes que ⌘+, ⌘− y ⇧⌘0 |
+| Ilustración | Ilustraciones dinámicas | `artwork.animated` (nueva; encendida) | Al apagarlas se sueltan los vídeos y no se piden más. Al encenderlas se vuelven a pedir en la página que se ve |
 | Reproducción | Fundido entre canciones y su duración | `playback.crossfade`, `playback.crossfade.seconds` (nuevas; apagado, 6 segundos) | Añadido después: [fase-8-fundido.md](fase-8-fundido.md). No sale si el sistema no tiene la función |
 | Biblioteca | Permitir cambios en la biblioteca | `library.editing` (nueva; encendida) | Quita o devuelve las órdenes de edición de los menús y de VoiceOver, sin reiniciar |
 | Ventanas | Mantener delante el minirreproductor y el vídeo | `miniPlayer.staysOnTop`, `video.staysOnTop` (las de siempre) | Los mismos valores que cambian los menús de esas ventanas |

@@ -57,7 +57,7 @@ struct QueueRow: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         // Un solo elemento: se activa para reproducir y lleva el menú como acciones.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(PlayerSpeech.entry(entry))
+        .accessibilityLabel(Text(entry, format: QueueEntryFormat()))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { player.playEntry(entry.id) }
         .accessibilityActions { QueueEntryMenu(id: entry.id, player: player) }

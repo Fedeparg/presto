@@ -202,6 +202,8 @@ import Testing
         #expect(Strings.footnote(songs: 1, milliseconds: 60_000) == Strings.count("count.songs", 1) + ", " + Strings.count("count.minutes", 1))
         #expect(Strings.footnote(songs: 12, milliseconds: 43 * 60_000) == Strings.count("count.songs", 12) + ", " + Strings.count("count.minutes", 43))
         #expect(Strings.count("count.songs", 1) != Strings.count("count.songs", 2))
+        #expect(Strings.count("count.songs", 1240, locale: Locale(identifier: "en")).hasPrefix("1,240 "), "con los millares separados")
+        #expect(Strings.count("count.songs", 12_345, locale: Locale(identifier: "es")).hasPrefix("12.345 "))
     }
 
     @Test func footnoteSplitsHoursAndMinutes() {
@@ -213,7 +215,7 @@ import Testing
     }
 
     @Test func everyKeyIsTranslatedInBothLanguages() throws {
-        let keys = ["page.search", "page.home", "page.browse", "page.radio", "page.recentlyAdded", "page.artists", "page.albums", "page.songs", "page.allPlaylists", "page.pins", "page.madeForYou", "page.musicVideos", "page.station", "placeholder.later", "count.songs.one", "count.songs.other", "count.minutes.one", "count.minutes.other", "count.hours.one", "count.hours.other", "error.offline", "error.access", "error.subscription", "error.notFound", "error.generic", "shelf.ownStations", "search.topResults", "search.artists", "search.albums", "search.songs", "search.playlists", "search.stations", "search.music-videos", "search.empty", "page.removed", "kind.song", "kind.album", "kind.artist", "kind.playlist", "kind.station", "kind.musicVideo"]
+        let keys = ["page.search", "page.home", "page.browse", "page.radio", "page.recentlyAdded", "page.artists", "page.albums", "page.songs", "page.allPlaylists", "page.pins", "page.madeForYou", "page.musicVideos", "placeholder.later", "count.songs.one", "count.songs.other", "count.minutes.one", "count.minutes.other", "count.hours.one", "count.hours.other", "error.offline", "error.access", "error.subscription", "error.notFound", "error.generic", "shelf.ownStations", "search.topResults", "search.playlists", "search.stations", "search.empty", "page.removed", "kind.song", "kind.album", "kind.artist", "kind.playlist", "kind.station", "kind.musicVideo"]
         for language in ["en", "es"] {
             let path = try #require(Bundle.module.path(forResource: language, ofType: "lproj"), "Falta \(language).lproj")
             let bundle = try #require(Bundle(path: path))

@@ -25,13 +25,13 @@ struct VideoControls: View {
             HStack(spacing: 14) {
                 VideoVolume(video: video)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                button(.videoBack, "10.arrow.trianglehead.counterclockwise") { video.skip(-VideoPlayerModel.skipSeconds) }
+                button(.seekBackward, "10.arrow.trianglehead.counterclockwise") { video.skip(-VideoPlayerModel.skipSeconds) }
                     .disabled(!video.canSeek)
                 button(video.phase.isRunning ? .pause : .play, video.phase.isRunning ? "pause.fill" : "play.fill") { video.togglePlayPause() }
                     .prestoFont(.title)
                     .symbolReplaceTransition()
                     .frame(minWidth: playWidth)
-                button(.videoForward, "10.arrow.trianglehead.clockwise") { video.skip(VideoPlayerModel.skipSeconds) }
+                button(.seekForward, "10.arrow.trianglehead.clockwise") { video.skip(VideoPlayerModel.skipSeconds) }
                     .disabled(!video.canSeek)
                 HStack(spacing: 14) {
                     Toggle(isOn: $staysOnTop) {
@@ -126,10 +126,10 @@ struct VideoMenu: View {
         Button((video.phase.isRunning ? L10n.pause : .play).text) { video.togglePlayPause() }
             .keyboardShortcut(.space, modifiers: [])
             .disabled(!video.canControl)
-        Button(L10n.videoForward.text) { video.skip(VideoPlayerModel.skipSeconds) }
+        Button(L10n.seekForward.text) { video.skip(VideoPlayerModel.skipSeconds) }
             .keyboardShortcut(.rightArrow, modifiers: .command)
             .disabled(!video.canSeek)
-        Button(L10n.videoBack.text) { video.skip(-VideoPlayerModel.skipSeconds) }
+        Button(L10n.seekBackward.text) { video.skip(-VideoPlayerModel.skipSeconds) }
             .keyboardShortcut(.leftArrow, modifiers: .command)
             .disabled(!video.canSeek)
         Divider()

@@ -12,6 +12,8 @@ struct InfoField: Hashable, Identifiable {
     let key: Key
     let label: String
     let value: String
+    /// Lo que se oye, si leído tal cual se entendería otra cosa.
+    var spoken: String?
     var id: Key { key }
 }
 
@@ -29,9 +31,9 @@ struct InfoSection: Hashable, Identifiable {
 enum InfoFields {
     static func sections(for info: ItemInfo, locale: Locale = L10n.locale, timeZone: TimeZone = .current) -> [InfoSection] {
         var details: [InfoField] = [], library: [InfoField] = [], release: [InfoField] = [], link: [InfoField] = []
-        func add(_ key: InfoField.Key, _ label: L10n, _ value: String?, to fields: inout [InfoField]) {
+        func add(_ key: InfoField.Key, _ label: L10n, _ value: String?, spoken: String? = nil, to fields: inout [InfoField]) {
             guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return }
-            fields.append(InfoField(key: key, label: label.text, value: value))
+            fields.append(InfoField(key: key, label: label.text, value: value, spoken: spoken))
         }
 
         add(.kind, .infoKind, kind(of: info).text, to: &details)
@@ -49,7 +51,9 @@ enum InfoFields {
         } else {
             add(.trackCount, .songs, info.trackCount.flatMap { $0 > 0 ? number($0, locale) : nil }, to: &details)
         }
-        add(.duration, .infoDuration, info.durationMs.flatMap { $0 > 0 ? DurationText.format(milliseconds: $0) : nil }, to: &details)
+        let duration = info.durationMs.flatMap { $0 > 0 ? $0 : nil }
+        // «4:07» se leería como una hora.
+        add(.duration, .infoDuration, duration.map(DurationText.format(milliseconds:)), spoken: duration.map(TrackSpeech.spoken(milliseconds:)), to: &details)
         add(.genre, .infoGenre, info.genre, to: &details)
         add(.released, .infoReleased, info.releaseDate.flatMap { releaseDate($0, locale: locale) }, to: &details)
         // Solo si lo es: de lo que no lleva la marca no se sabe si es apto o si nadie lo ha clasificado.
@@ -90,7 +94,7 @@ enum InfoFields {
     static func position(_ number: Int?, of count: Int?, locale: Locale) -> String? {
         guard let number, number > 0 else { return nil }
         guard let count, count >= number else { return self.number(number, locale) }
-        return L10n.infoPositionOf.text(self.number(number, locale), self.number(count, locale))
+        return L10n.positionOf.text(self.number(number, locale), self.number(count, locale))
     }
 
     /// `2025-11-07` como «7 de noviembre de 2025»; `2025`, tal cual. `nil` si no es una fecha.

@@ -142,7 +142,7 @@ enum PreviewData {
             return MediaCard(id: "catalog-\(row.id)", title: row.title, subtitle: row.artist, artwork: row.artwork, playable: .track(row))
         }
         return .shelves(title: term, [
-            Shelf(id: "topResults", title: "Mejores resultados", style: .compact, items: [
+            Shelf(id: "topResults", title: "Resultados principales", style: .compact, items: [
                 topResult(artistCard(3), PreviewText.artist), topResult(album(70), PreviewText.album),
                 topResult(MediaCard(id: "top-song", title: songs[0].title, subtitle: songs[0].subtitle, artwork: songs[0].artwork, isExplicit: true, playable: songs[0].playable), PreviewText.song),
                 topResult(album(71), PreviewText.album),
@@ -186,8 +186,8 @@ enum PreviewData {
             .init(heading: "Último lanzamiento", card: album(90 + index), date: "24 sept 2026", detail: "16 canciones")
         }
         return ArtistHighlights(
-            release: release, title: "Canciones más populares", songs: songs, details: songs.enumerated().map { "\($1.album ?? "") · \(2026 - $0)" },
-            seeAll: songs.count < 24 ? nil : .shelf(id: "top-songs", title: "Canciones más populares")
+            release: release, title: "Top canciones", songs: songs, details: songs.enumerated().map { "\($1.album ?? "") · \(2026 - $0)" },
+            seeAll: songs.count < 24 ? nil : .shelf(id: "top-songs", title: "Top canciones")
         )
     }
 
@@ -288,7 +288,7 @@ enum PreviewText {
     static let albums = isSpanish ? "Álbumes" : "Albums"
     static let songs = isSpanish ? "Canciones" : "Songs"
     static let pins = isSpanish ? "Fijados" : "Pins"
-    static let musicVideos = isSpanish ? "Vídeos musicales" : "Music Videos"
+    static let musicVideos = isSpanish ? "Videoclips" : "Music Videos"
     static let madeForYou = isSpanish ? "Hecho para ti" : "Made for You"
     static let browseCategories = isSpanish ? "Explorar categorías" : "Browse Categories"
     static let artist = isSpanish ? "Artista" : "Artist"

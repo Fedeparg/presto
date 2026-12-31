@@ -9,9 +9,9 @@
 "section.songs" = "Canciones";
 "section.playlists" = "Playlists";
 "section.allPlaylists" = "Todas las playlists";
-"section.musicVideos" = "Vídeos musicales";
+"section.musicVideos" = "Videoclips";
 "account.unnamed" = "Cuenta";
-"account.opensSettings" = "Abre los ajustes";
+"account.opensSettings" = "Abre Ajustes";
 "section.madeForYou" = "Hecho para ti";
 "section.pins" = "Fijados";
 
@@ -22,7 +22,7 @@
 "controls.menu" = "Controles";
 
 "action.play" = "Reproducir";
-"action.pause" = "Pausar";
+"action.pause" = "Pausa";
 "action.shuffle" = "Aleatorio";
 "action.repeat" = "Repetir";
 "action.previous" = "Anterior";
@@ -32,10 +32,10 @@
 "action.queue" = "A continuación";
 "action.output" = "Salida de audio";
 "action.volume" = "Volumen";
-"action.volumeUp" = "Subir volumen";
-"action.volumeDown" = "Bajar volumen";
-"action.volumeMaximum" = "Volumen al máximo";
-"action.volumeMinimum" = "Volumen al mínimo";
+"action.volumeUp" = "Aumentar volumen";
+"action.volumeDown" = "Reducir volumen";
+"action.volumeMaximum" = "Ajustar volumen al máximo";
+"action.volumeMinimum" = "Ajustar volumen al mínimo";
 "action.playNext" = "Reproducir a continuación";
 "action.playLast" = "Añadir a la cola";
 "action.addToFavorites" = "Añadir a favoritos";
@@ -54,7 +54,7 @@
 "queue.history" = "Historial";
 "queue.from" = "De %@";
 "queue.empty" = "No hay nada a continuación";
-"queue.clear" = "Vaciar";
+"queue.clear" = "Borrar";
 "queue.remove" = "Quitar de la cola";
 "queue.moveUp" = "Mover arriba";
 "queue.moveDown" = "Mover abajo";
@@ -63,24 +63,23 @@
 "accessibility.off" = "Desactivado";
 "accessibility.repeatAll" = "Todas las canciones";
 "accessibility.repeatOne" = "Una canción";
-"accessibility.nothingPlaying" = "No suena nada";
 "accessibility.positionOf" = "%1$@ de %2$@";
 
 "status.loading" = "Cargando";
 "status.loadFailed" = "No se ha podido cargar esta página";
 "status.updating" = "Actualizando";
-"status.showingSaved" = "No se ha podido actualizar. Se muestra lo guardado.";
-"status.empty" = "Aquí todavía no hay nada.";
-"status.explicit" = "Explícito";
+"status.showingSaved" = "No se ha podido actualizar. Se muestra el contenido guardado.";
+"status.empty" = "Aquí todavía no hay nada";
+"status.explicit" = "Contenido explícito";
 "status.playbackPosition" = "Posición de reproducción";
-"status.playing" = "Sonando";
+"status.playing" = "Reproduciendo";
 "status.paused" = "En pausa";
 "status.favorite" = "Favorito";
 "status.addedToFavorites" = "Añadido a favoritos";
-"status.removedFromFavorites" = "Quitado de favoritos";
+"status.removedFromFavorites" = "Eliminado de favoritos";
 "status.unavailable" = "No disponible";
 "status.inLibrary" = "En tu biblioteca";
-"status.live" = "EN DIRECTO";
+"status.live" = "En directo";
 
 "debug.panel" = "Panel de rendimiento";
 "debug.sample" = "Medida";
@@ -116,7 +115,7 @@
 "search.prompt" = "Artistas, álbumes, canciones y playlists";
 "search.clear" = "Borrar la búsqueda";
 "search.suggestions" = "Sugerencias";
-"search.suggestionsFailed" = "No se han podido pedir sugerencias";
+"search.suggestionsFailed" = "Las sugerencias no están disponibles";
 "search.scope" = "Buscar en";
 "search.yourLibrary" = "Tu biblioteca";
 "search.libraryPrompt" = "Busca en tu biblioteca";
@@ -127,9 +126,9 @@
 "search.failed" = "No se ha podido buscar en Apple Music";
 "search.noResults" = "No hay resultados para «%@»";
 "search.noResultsHint" = "Revisa la ortografía o prueba con otras palabras.";
-"lyrics.unavailable" = "Sin letra";
+"lyrics.unavailable" = "La letra no está disponible";
 "lyrics.failed" = "No se ha podido cargar la letra";
-"lyrics.writtenBy" = "Escrita por %@";
+"lyrics.writtenBy" = "Autoría: %@";
 "lyrics.fullScreen" = "Letra a pantalla completa";
 "lyrics.closeFullScreen" = "Cerrar la letra a pantalla completa";
 
@@ -143,15 +142,13 @@
 "accessibility.goToLine" = "Reproduce desde esta línea";
 "accessibility.currentLine" = "Línea actual";
 
-"artwork.of" = "Carátula de %@";
+"artwork.of" = "Ilustración de %@";
 
 "video.window" = "Vídeo";
-"video.back" = "Retroceder 10 segundos";
-"video.forward" = "Avanzar 10 segundos";
-"video.staysOnTop" = "Mantener siempre encima";
+"video.staysOnTop" = "Mantener siempre delante";
 "video.fullScreen" = "Pantalla completa";
 "video.exitFullScreen" = "Salir de pantalla completa";
-"video.failed" = "No se puede ver el vídeo";
+"video.failed" = "No se puede reproducir este vídeo";
 "video.openInMusic" = "Abrir en Música";
 
 "miniPlayer.title" = "Minirreproductor";
@@ -160,16 +157,16 @@
 "miniPlayer.onTop" = "Mantener el minirreproductor delante del resto de las ventanas";
 "miniPlayer.showArtwork" = "Mostrar ilustración grande";
 "miniPlayer.hideArtwork" = "Ocultar ilustración grande";
-"miniPlayer.notPlaying" = "No se está reproduciendo nada";
+"miniPlayer.notPlaying" = "No se reproduce nada";
 
 /* Ajustes */
 "settings.textSize" = "Tamaño del texto";
-"settings.textSize.shortcuts" = "También con ⌘+ y ⌘−. Con ⇧⌘0 vuelve al tamaño real.";
-"settings.artwork" = "Carátulas";
-"settings.artwork.animated" = "Carátulas animadas";
-"settings.artwork.footer" = "Algunos álbumes, artistas y mezclas tienen una carátula en movimiento. Tampoco se mueven con «Reducir movimiento» o el modo de bajo consumo del sistema.";
+"settings.textSize.shortcuts" = "También con ⌘+ y ⌘−. Con ⇧⌘0 vuelve al tamaño real (%@).";
+"settings.artwork" = "Ilustración";
+"settings.artwork.animated" = "Ilustraciones dinámicas";
+"settings.artwork.footer" = "Algunos álbumes, artistas y mezclas tienen una ilustración dinámica. Se queda quieta si está activado «Reducir movimiento» o el modo de bajo consumo.";
 "settings.library.editing" = "Permitir cambios en la biblioteca";
-"settings.library.footer" = "Añadir, quitar, marcar como favorito y editar playlists. Los cambios se hacen en tu cuenta de Apple Music y se ven en todos tus dispositivos. Apagado, Presto solo lee la biblioteca.";
+"settings.library.footer" = "Añadir, eliminar, marcar como favorito y editar playlists. Los cambios se hacen en tu cuenta de Apple Music y se ven en todos tus dispositivos. Si lo desactivas, Presto solo lee la biblioteca.";
 "settings.windows" = "Ventanas";
 "settings.windows.videoOnTop" = "Mantener la ventana de vídeo delante del resto de las ventanas";
 "settings.lock.variable" = "No se puede cambiar ahora: Presto se ha abierto con la variable de entorno %@.";
@@ -195,7 +192,6 @@
 "firstRun.denied.message" = "Activa Presto en Ajustes del Sistema › Privacidad y seguridad › Multimedia y Apple Music. Si no cambia nada, sal de Presto y vuelve a abrirlo.";
 "firstRun.restricted.title" = "Apple Music está restringido en este Mac";
 "firstRun.restricted.message" = "Una restricción, como Tiempo de Uso o un perfil de gestión, no deja que las apps usen Apple Music. Puede cambiarlo quien administre este Mac.";
-"firstRun.signedOut.title" = "Has cerrado la sesión en Presto";
 "firstRun.signedOut.message" = "Presto no está usando tu cuenta de Apple Music. La cuenta de este Mac sigue igual.";
 "firstRun.noSession.title" = "No hay cuenta de Apple Music";
 "firstRun.noSession.message" = "Inicia sesión con tu cuenta de Apple en Ajustes del Sistema o en la app Música y vuelve a intentarlo. Presto nunca pide tu contraseña.";
@@ -204,7 +200,7 @@
 "firstRun.offline.title" = "No se puede conectar con Apple Music";
 "firstRun.offline.message" = "Comprueba la conexión a internet y vuelve a intentarlo.";
 "firstRun.unavailable.title" = "Apple Music no ha respondido";
-"firstRun.unavailable.message" = "Presto no ha podido obtener de Apple lo que necesita. Vuelve a intentarlo en un momento. Si sigue pasando, mira si hay una versión más nueva de Presto.";
+"firstRun.unavailable.message" = "Presto no ha podido obtener de Apple lo que necesita. Vuelve a intentarlo dentro de un momento. Si sigue pasando, mira si hay una versión más nueva de Presto.";
 "firstRun.noSubscription.title" = "Sin suscripción a Apple Music";
 "firstRun.noSubscription.message" = "Para reproducir música de Apple Music hace falta una suscripción. Sin ella puedes explorar el catálogo y buscar en él.";
 "firstRun.noSubscription.noStoreMessage" = "Esta cuenta no tiene una suscripción activa a Apple Music. Puedes continuar, pero sin ella no se puede reproducir música de Apple Music, y puede que el catálogo, la búsqueda y tu biblioteca no carguen.";
@@ -217,7 +213,7 @@
 "menu.repeat.all" = "Todo";
 "menu.repeat.one" = "Una";
 "menu.goToCurrentSong" = "Ir a la canción actual";
-"menu.nowPlayingSong" = "Canción que suena";
+"menu.nowPlayingSong" = "Canción actual";
 "menu.new" = "Nueva";
 "menu.playlistFromSelection" = "Playlist a partir de la selección…";
 "dock.nowPlaying" = "Ahora suena";
@@ -242,7 +238,7 @@
 "info.linkCopied" = "Enlace copiado";
 "info.kind" = "Tipo";
 "info.kind.song" = "Canción";
-"info.kind.musicVideo" = "Vídeo musical";
+"info.kind.musicVideo" = "Videoclip";
 "info.kind.album" = "Álbum";
 "info.kind.single" = "Sencillo";
 "info.kind.compilation" = "Recopilación";
@@ -250,21 +246,20 @@
 "info.curator" = "Creada por";
 "info.track" = "Pista";
 "info.disc" = "Disco";
-"info.positionOf" = "%1$@ de %2$@";
 "info.duration" = "Duración";
 "info.genre" = "Género";
-"info.released" = "Publicación";
-"info.rating" = "Clasificación";
+"info.released" = "Fecha de lanzamiento";
+"info.rating" = "Calificación del contenido";
 "info.audio" = "Calidad de audio";
 "info.audio.atmos" = "Dolby Atmos";
 "info.audio.spatial" = "Audio espacial";
 "info.audio.lossless" = "Sin pérdida";
-"info.audio.hiResLossless" = "Sin pérdida de alta resolución";
-"info.added" = "Fecha de adición";
-"info.modified" = "Última modificación";
+"info.audio.hiResLossless" = "Alta resolución sin pérdida";
+"info.added" = "Fecha de inclusión";
+"info.modified" = "Fecha de modificación";
 "info.release" = "Edición";
-"info.label" = "Sello";
-"info.copyright" = "Copyright";
+"info.label" = "Discográfica";
+"info.copyright" = "Derechos de autor";
 "info.upc" = "UPC";
 "info.appleMusic" = "Apple Music";
 "info.link" = "Enlace";
@@ -275,7 +270,7 @@
 "queue.autoplay" = "Reproducción automática";
 
 /* Botones de una página que no se ha podido cargar. */
-"action.openPrestoSettings" = "Abrir los ajustes de Presto";
+"action.openPrestoSettings" = "Abrir Ajustes de Presto";
 "action.openSystemSettings" = "Abrir Ajustes del Sistema";
 "action.openMusic" = "Abrir Música";
 
@@ -289,12 +284,12 @@
 "menu.pin.album" = "Fijar álbum";
 "menu.pin.playlist" = "Fijar playlist";
 "menu.pin.artist" = "Fijar artista";
-"menu.pin.video" = "Fijar vídeo musical";
+"menu.pin.video" = "Fijar videoclip";
 "menu.unpin.song" = "Desfijar canción";
 "menu.unpin.album" = "Desfijar álbum";
 "menu.unpin.playlist" = "Desfijar playlist";
 "menu.unpin.artist" = "Desfijar artista";
-"menu.unpin.video" = "Desfijar vídeo musical";
+"menu.unpin.video" = "Desfijar videoclip";
 "menu.moveToFolder" = "Trasladar a carpeta";
 "menu.moveToNamedFolder" = "Trasladar a la carpeta «%@»";
 "menu.newFolder" = "Nueva carpeta…";
@@ -312,12 +307,12 @@
 
 /* Fase 9: acciones de los menús */
 "action.suggestLess" = "Sugerir menos";
-"action.undoSuggestLess" = "Deshacer “Sugerir menos”";
+"action.undoSuggestLess" = "Deshacer «Sugerir menos»";
 "status.suggestedLess" = "Se sugiere menos";
 "status.suggestLessOn" = "Apple Music sugerirá menos música como esta";
-"status.suggestLessOff" = "“Sugerir menos” deshecho";
+"status.suggestLessOff" = "«Sugerir menos» deshecho";
 "action.createStation" = "Crear emisora";
-"status.stationPlaying" = "Suena %@";
+"status.stationPlaying" = "Reproduciendo %@";
 "info.composer" = "Compositor";
 "info.credits" = "Créditos";
 "info.credits.performers" = "Artistas intérpretes";
@@ -326,10 +321,10 @@
 "info.credits.empty" = "Apple Music no tiene los créditos de esta canción.";
 "status.addedToLibrary" = "Añadido a la biblioteca";
 "status.removedFromLibrary" = "Eliminado de la biblioteca";
-"status.addedToPlaylist" = "Añadido a “%@”";
-"status.removedFromPlaylist" = "Eliminado de “%@”";
-"status.playlistCreated" = "Playlist “%@” creada";
-"status.playlistRenamed" = "La playlist ahora se llama “%@”";
+"status.addedToPlaylist" = "Añadido a «%@»";
+"status.removedFromPlaylist" = "Eliminado de «%@»";
+"status.playlistCreated" = "Playlist «%@» creada";
+"status.playlistRenamed" = "La playlist ahora se llama «%@»";
 "status.pinned" = "Fijado";
 "status.unpinned" = "Desfijado";
 "status.folderCreated" = "Carpeta «%@» creada";
@@ -341,8 +336,11 @@
 "status.queuedSeveralNext" = "%@ canciones se reproducirán a continuación";
 "status.queuedSeveralLast" = "%@ canciones añadidas al final de la cola";
 "status.queuePosition" = "Puesto %1$@ de %2$@";
-"status.removedFromQueue" = "Eliminada de la cola";
-"status.queueCleared" = "Cola vacía";
+"status.removedFromQueue" = "Quitada de la cola";
+"status.queueCleared" = "Cola borrada";
 
 /* Fase 9: artistas */
 "artists.all" = "Todos los artistas";
+
+/* Fase 9: la sección del texto en Ajustes */
+"settings.text" = "Texto";

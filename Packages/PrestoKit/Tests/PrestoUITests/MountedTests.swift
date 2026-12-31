@@ -355,7 +355,7 @@ import Testing
             defer { mounted.close() }
             func slider() -> Mounted.Element? { mounted.element(L10n.playbackPosition.text) }
             #expect(await mounted.until { slider() != nil })
-            #expect(slider()?.value == L10n.positionOf.text("1:00", "3:20"))
+            #expect(slider()?.value == PlayerSpeech.position(elapsed: 60, duration: 200))
             try #require(slider()).increment()
             #expect(position == 65, "de cinco en cinco segundos")
             try #require(slider()).decrement()

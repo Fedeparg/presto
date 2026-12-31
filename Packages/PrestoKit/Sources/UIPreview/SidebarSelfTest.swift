@@ -125,7 +125,7 @@ enum SidebarSelfTest {
         SelfTest.check("y la lista se queda con el teclado", SelfTest.window.firstResponder === SelfTest.sidebarTable)
         SelfTest.key("\u{F700}", code: 126)
         await SelfTest.pause(700)
-        SelfTest.check("flecha arriba pasa a Vídeos musicales y la abre", SelfTest.sidebarTable?.selectedRow == Row.musicVideos && UIAutomation.currentRoute == .libraryMusicVideos)
+        SelfTest.check("flecha arriba pasa a Videoclips y la abre", SelfTest.sidebarTable?.selectedRow == Row.musicVideos && UIAutomation.currentRoute == .libraryMusicVideos)
         SelfTest.key("\u{F701}", code: 125)
         await SelfTest.pause(900)
         SelfTest.check("flecha abajo vuelve", UIAutomation.currentRoute == .madeForYou)

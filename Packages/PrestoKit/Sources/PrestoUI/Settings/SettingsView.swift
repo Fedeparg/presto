@@ -45,7 +45,7 @@ struct SettingsView: View {
     static func width(textScale: CGFloat) -> CGFloat { (500 * (1 + (textScale - 1) / 2)).rounded() }
     /// Cabe entera al 100 %, con la sección del fundido o sin ella. Ampliada se desplaza: en un portátil no
     /// cabría una ventana más alta.
-    static func idealHeight(hasCrossfade: Bool) -> CGFloat { hasCrossfade ? 860 : 700 }
+    static func idealHeight(hasCrossfade: Bool) -> CGFloat { hasCrossfade ? 900 : 740 }
     /// Con cuánto se abre la ventana en una pantalla con ese alto libre. El sistema no la acorta solo: la
     /// abriría con el final por debajo del borde y, como cabe entera en la ventana, sin desplazamiento.
     static func openingSize(ideal: CGSize, displayHeight: CGFloat) -> CGSize { CGSize(width: ideal.width, height: min(ideal.height, displayHeight)) }
@@ -155,47 +155,61 @@ private struct PlaybackSection: View {
     }
 }
 
-/// Las mismas órdenes que en el menú Visualización, con el tamaño que hay puesto.
-private struct TextSizeSection: View {
+/// El tamaño del texto, entre los mismos pasos que recorren ⌘+ y ⌘−. Con un botón para cada orden, al 100 %
+/// salían apagados el de reducir y el de volver, y parecía que el control no funcionaba.
+struct TextSizeSection: View {
     @AppStorage(TextSize.key) private var percent = TextSize.standard
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.textScale) private var textScale
-    /// Las dos letras miden distinto: sin un sitio común, cada botón tendría su alto.
-    @TextScaled private var symbolSide = 16.0
-
-    private var value: String { (Double(TextSize.normalized(percent)) / 100).formatted(.percent.precision(.fractionLength(0)).locale(L10n.locale)) }
+    @TextScaled private var indicatorSide = 20.0
 
     var body: some View {
         Section {
             LabeledContent {
-                HStack(spacing: 8) {
-                    button(.decrease, symbol: "textformat.size.smaller")
-                    Text(verbatim: value)
-                        .prestoFont(.body.monospacedDigit())
-                        .contentTransition(.numericText(value: Double(percent)))
-                        .animation(reduceMotion ? nil : .snappy, value: percent)
-                    button(.increase, symbol: "textformat.size.larger")
-                    button(.actual)
+                Menu {
+                    TextSizePicker()
+                } label: {
+                    // El dibujo del menú de un formulario. En el del sistema la letra no crece, ni con `Picker` ni con
+                    // `Menu`: al 200 % diría «200 %» en pequeño.
+                    HStack(spacing: 8) {
+                        Text(verbatim: TextSize.name(percent)).monospacedDigit()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .imageScale(.small)
+                            .fontWeight(.semibold)
+                            .frame(width: indicatorSide, height: indicatorSide)
+                            .background(.quaternary, in: .circle)
+                    }
+                    .prestoFont(.body)
+                    // El formulario pone los valores en gris, y en un control el gris parece apagado.
+                    .foregroundStyle(Color.primary)
+                    .contentShape(.rect)
                 }
-                .controlSize(textScale < 1.5 ? .regular : .large)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(L10n.settingsTextSize.text)
+                .accessibilityValue(TextSize.name(percent))
             } label: {
                 SettingsLabel(L10n.settingsTextSize.text)
             }
+        } header: {
+            SettingsHeader(.settingsText)
         } footer: {
-            SettingsFooter(L10n.settingsTextShortcuts.text)
+            SettingsFooter(L10n.settingsTextShortcuts.text(TextSize.name(TextSize.standard)))
         }
     }
+}
 
-    private func button(_ command: TextSizeCommand, symbol: String? = nil) -> some View {
-        Button { command.perform() } label: {
-            if let symbol {
-                Label(command.title.text, systemImage: symbol).labelStyle(.iconOnly).prestoFont(.body).frame(width: symbolSide, height: symbolSide)
-            } else {
-                SettingsLabel(command.title.text)
-            }
+/// La lista del menú del tamaño. Lee y guarda ella la preferencia: así se prueba montada tal cual, sin abrir el menú.
+struct TextSizePicker: View {
+    @AppStorage(TextSize.key) private var percent = TextSize.standard
+
+    var body: some View {
+        // Lo guardado puede no ser uno de los pasos: sin redondear, no saldría ninguno marcado.
+        Picker(L10n.settingsTextSize.text, selection: Binding { TextSize.normalized(percent) } set: { percent = $0 }) {
+            ForEach(TextSize.steps, id: \.self) { Text(verbatim: TextSize.name($0)).tag($0) }
         }
-        .help(command.title.text)
-        .disabled(command.target(from: percent) == nil)
+        .pickerStyle(.inline)
+        .labelsHidden()
     }
 }
 

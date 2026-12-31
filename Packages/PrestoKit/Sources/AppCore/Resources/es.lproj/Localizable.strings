@@ -7,25 +7,20 @@
 "page.albums" = "Álbumes";
 "page.songs" = "Canciones";
 "page.allPlaylists" = "Todas las playlists";
-"page.musicVideos" = "Vídeos musicales";
+"page.musicVideos" = "Videoclips";
 "page.madeForYou" = "Hecho para ti";
 "page.pins" = "Fijados";
-"page.station" = "Emisora";
 
-"placeholder.later" = "Esta sección llega en una fase posterior.";
+"placeholder.later" = "Presto todavía no puede mostrar esta página.";
 
-"artist.topSongs" = "Canciones más populares";
+"artist.topSongs" = "Top canciones";
 "artist.upcomingRelease" = "Próximo lanzamiento";
 
 "shelf.ownStations" = "Tus emisoras";
 
-"search.topResults" = "Mejores resultados";
-"search.artists" = "Artistas";
-"search.albums" = "Álbumes";
-"search.songs" = "Canciones";
+"search.topResults" = "Resultados principales";
 "search.playlists" = "Playlists";
 "search.stations" = "Emisoras";
-"search.music-videos" = "Vídeos musicales";
 "search.empty" = "No hay resultados.";
 
 "kind.song" = "Canción";
@@ -33,14 +28,14 @@
 "kind.artist" = "Artista";
 "kind.playlist" = "Playlist";
 "kind.station" = "Emisora";
-"kind.musicVideo" = "Vídeo musical";
+"kind.musicVideo" = "Videoclip";
 
-"count.songs.one" = "%d canción";
-"count.songs.other" = "%d canciones";
-"count.minutes.one" = "%d minuto";
-"count.minutes.other" = "%d minutos";
-"count.hours.one" = "%d hora";
-"count.hours.other" = "%d horas";
+"count.songs.one" = "%@ canción";
+"count.songs.other" = "%@ canciones";
+"count.minutes.one" = "%@ minuto";
+"count.minutes.other" = "%@ minutos";
+"count.hours.one" = "%@ hora";
+"count.hours.other" = "%@ horas";
 
 "error.offline" = "No se ha podido conectar con Apple Music.";
 "error.access" = "Presto necesita permiso para usar Apple Music. Concédelo en Ajustes del Sistema › Privacidad y seguridad › Multimedia y Apple Music.";
@@ -49,20 +44,20 @@
 "error.subscription" = "Hace falta una suscripción a Apple Music.";
 "error.notFound" = "Este contenido ya no está disponible.";
 "error.generic" = "Apple Music no ha respondido como se esperaba.";
-"error.playback" = "No se ha podido reproducir. Inténtalo de nuevo dentro de un momento.";
+"error.playback" = "No se ha podido reproducir. Vuelve a intentarlo dentro de un momento.";
 "error.incomplete" = "Faltan canciones: no se ha podido cargar la lista entera.";
-"error.videoRestricted" = "Este vídeo no se puede ver con esta cuenta o en este país.";
+"error.videoRestricted" = "Este vídeo no se puede reproducir con esta cuenta o en este país.";
 "error.deviceLimit" = "Apple Music ya suena en otros dispositivos con esta cuenta. Páralo allí, espera un momento y vuelve a intentarlo.";
 
 "edit.add" = "No se ha podido añadir a la biblioteca.";
 "edit.remove" = "No se ha podido eliminar de la biblioteca.";
-"edit.favorite" = "No se ha podido cambiar la favorita.";
+"edit.favorite" = "No se han podido actualizar los favoritos.";
 "edit.createPlaylist" = "No se ha podido crear la playlist.";
 "edit.rename" = "No se ha podido cambiar el nombre de la playlist.";
 "edit.addTracks" = "No se han podido añadir las canciones a la playlist.";
-"edit.removeTrack" = "No se ha podido quitar la canción de la playlist.";
-"edit.repeated" = "Esta canción está repetida en la playlist y quitarla desde Presto eliminaría todas las copias. Quítala desde Música.";
-"edit.notYet" = "Apple Music aún no lo muestra en tu biblioteca. Inténtalo dentro de un momento.";
+"edit.removeTrack" = "No se ha podido eliminar la canción de la playlist.";
+"edit.repeated" = "Esta canción está repetida en la playlist y eliminarla desde Presto borraría todas las copias. Elimínala desde la app Música.";
+"edit.notYet" = "Apple Music aún no lo muestra en tu biblioteca. Vuelve a intentarlo dentro de un momento.";
 
 /* Cambios cuyo resultado no se sabe */
 "edit.unconfirmed" = "Apple Music no ha confirmado el cambio: puede que se haya hecho. Mira tu biblioteca antes de repetirlo.";
@@ -83,9 +78,9 @@
 "edit.createFolder" = "No se ha podido crear la carpeta.";
 "edit.renameFolder" = "No se ha podido cambiar el nombre de la carpeta.";
 "edit.removeFolder" = "No se ha podido eliminar la carpeta.";
-"edit.moveFolder" = "No se ha podido mover la carpeta.";
-"edit.movePlaylist" = "No se ha podido mover la playlist.";
-"edit.folderNotEmpty" = "Esta carpeta no está vacía. Mueve a otro sitio lo que tiene dentro antes de eliminarla.";
+"edit.moveFolder" = "No se ha podido trasladar la carpeta.";
+"edit.movePlaylist" = "No se ha podido trasladar la playlist.";
+"edit.folderNotEmpty" = "Esta carpeta no está vacía. Traslada a otro sitio lo que tiene dentro antes de eliminarla.";
 "edit.folderNotEmptyAtApple" = "No se ha eliminado la carpeta: en Apple Music aún tiene algo dentro. Si la acabas de vaciar, inténtalo dentro de un momento.";
 "edit.moveTracks" = "No se ha podido cambiar el orden de las canciones.";
 "edit.playlistChanged" = "La playlist no está igual en Apple Music que aquí, así que el cambio no se ha hecho. Presto la está actualizando.";
@@ -93,14 +88,14 @@
 "edit.tracksLost" = "Al cambiar el orden faltan canciones en la playlist y Presto no ha podido volver a añadirlas:";
 
 /* Fase 9: acciones de los menús */
-"edit.suggestLess" = "No se ha podido cambiar “Sugerir menos”.";
-"edit.favoriteLost" = "No se ha podido cambiar “Sugerir menos”, y puede que la canción ya no sea favorita.";
-"edit.suggestLessLost" = "No se ha podido cambiar la favorita, y puede que la canción ya no tenga “Sugerir menos”.";
+"edit.suggestLess" = "No se ha podido cambiar «Sugerir menos».";
+"edit.favoriteLost" = "No se ha podido cambiar «Sugerir menos», y puede que la canción ya no sea favorita.";
+"edit.suggestLessLost" = "No se han podido actualizar los favoritos, y puede que la canción ya no tenga «Sugerir menos».";
 "error.station" = "No se ha podido crear la emisora.";
 "error.noStation" = "Apple Music no tiene ninguna emisora para esto.";
 
 /* Fase 9: Buscar y los artistas de la biblioteca */
 "search.browseCategories" = "Explorar categorías";
-"count.albums.one" = "%d álbum";
-"count.albums.other" = "%d álbumes";
+"count.albums.one" = "%@ álbum";
+"count.albums.other" = "%@ álbumes";
 "artist.otherSongs" = "Otras canciones";

@@ -148,6 +148,28 @@ struct MountedMenuTests {
         #expect(!items(menu(nil)).map(\.title).contains(L10n.addToFavorites.text), "sin ventana principal")
     }
 
+    /// El menú del tamaño del texto en Ajustes: elegir un paso lo guarda, y la marca está en el que hay. 137 no es
+    /// un paso: lo pudo guardar otra versión.
+    @Test(arguments: [100, 137, 200], TextSize.steps)
+    func elegirUnTamañoDelTextoLoGuarda(_ saved: Int, _ chosen: Int) throws {
+        let defaults = UserDefaults.temporary()
+        defaults.set(saved, forKey: TextSize.key)
+        func opened() -> NSMenu { NSHostingMenu(rootView: TextSizePicker().defaultAppStorage(defaults)) }
+        func marked(_ menu: NSMenu) -> [String] { items(menu).filter { $0.state == .on }.map(\.title) }
+        let menu = opened()
+        #expect(marked(menu) == [TextSize.name(saved)])
+        let item = try #require(items(menu).first { $0.title == TextSize.name(chosen) }), owner = try #require(item.menu)
+        owner.performActionForItem(at: owner.index(of: item))
+        // Elegir el que ya está marcado puede no escribir nada; el tamaño es el mismo.
+        #expect(TextSize.percent(in: defaults) == chosen)
+        #expect(marked(opened()) == [TextSize.name(chosen)])
+    }
+
+    /// Abrirlo pararía la prueba. El tipo ya dice que la lista de Ajustes es esa.
+    @Test func elMenúDeAjustesLlevaLaListaDeTamaños() {
+        #expect(String(reflecting: TextSizeSection.Body.self).contains("PrestoUI.TextSizePicker"))
+    }
+
     @Test func losExtremosDelVolumen() {
         let menu = NSHostingMenu(rootView: VolumeExtremesMenu(player: player))
         expect([Order(.volumeMaximum, .upArrow, [.command, .shift]), Order(.volumeMinimum, .downArrow, [.command, .shift])], in: menu)

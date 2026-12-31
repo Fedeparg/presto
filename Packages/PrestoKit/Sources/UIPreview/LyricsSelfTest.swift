@@ -562,9 +562,9 @@ enum LyricsSelfTest {
         await movement("a pantalla completa")
         await fullScreenSweep()
         await extras()
-        // Lo que oye alguien con VoiceOver en la línea de progreso: por dónde va y cuánto dura, como en la barra.
+        // Lo que oye alguien con VoiceOver en la línea de progreso: por dónde va y cuánto dura, con palabras, como en la barra.
         let spoken = SelfTest.accessibleElements().filter { $0.role == kAXSliderRole && $0.frame.minY > 600 }.map(\.value)
-        SelfTest.check("la línea de progreso dice por dónde va (\(spoken))", spoken.contains { $0.wholeMatch(of: /\d+:\d\d \D+ \d+:\d\d/) != nil })
+        SelfTest.check("la línea de progreso dice por dónde va (\(spoken))", spoken.contains { !$0.contains(":") && $0.contains(/^\d+ (minut|se[cg]).* (of|de) \d+ minut/) })
 
         // Esc.
         SelfTest.key("\u{1B}", code: 53)

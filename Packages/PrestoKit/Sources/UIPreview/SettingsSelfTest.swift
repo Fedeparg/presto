@@ -58,7 +58,7 @@ enum SettingsSelfTest {
         check("y también la abre", window != nil)
         window?.orderBack(nil)
         // El resto, con la altura que tienen donde caben.
-        if let window { window.setFrame(CGRect(origin: window.frame.origin, size: CGSize(width: window.frame.width, height: 860)), display: true) }
+        if let window { window.setFrame(CGRect(origin: window.frame.origin, size: CGSize(width: window.frame.width, height: 900)), display: true) }
         await SelfTest.pause(300)
     }
 
@@ -67,22 +67,19 @@ enum SettingsSelfTest {
         print("    " + switches.map(\.description).joined(separator: "\n    "))
         check("hay cinco interruptores, todos con nombre (\(switches.map(\.name)))", switches.count == 5 && switches.allSatisfy { !$0.name.isEmpty })
         let buttons = buttons()
-        check("y cuatro botones, todos con nombre (\(buttons.map(\.name)))", buttons.count == 4 && buttons.allSatisfy { !$0.name.isEmpty })
+        check("y un botón, con nombre (\(buttons.map(\.name)))", buttons.count == 1 && buttons.allSatisfy { !$0.name.isEmpty })
+        check("y el menú del tamaño del texto (\(textSizeMenu.map { "\($0.title), \($0.value)" } ?? "-"))", textSizeMenu?.value.contains("100") == true)
         SelfTest.shot("ajustes", of: window)
     }
 
+    /// Pulsar el menú lo abriría de verdad y pararía la prueba: se cambia el valor desde fuera, como ⌘+, y se mira
+    /// que aquí se vea.
     private static func textSize() async {
-        func press(_ names: [String]) async { await self.press(names) }
-        let larger = ["Increase Text Size", "Aumentar tamaño del texto"], smaller = ["Decrease Text Size", "Reducir tamaño del texto"], actual = ["Actual Size", "Tamaño real"]
         let width = window?.frame.width ?? 0
-        await press(larger)
-        await press(larger)
-        check("ampliar dos veces deja el texto al 125 % (\(UIAutomation.textSize)) y lo dice", UIAutomation.textSize == 125 && shows("125"))
+        UIAutomation.textSize = 125
+        await SelfTest.pause(700)
+        check("al 125 %, el menú lo dice (\(textSizeMenu?.value ?? "-"))", textSizeMenu?.value.contains("125") == true)
         check("la propia ventana crece con él", (window?.frame.width ?? 0) > width)
-        await press(smaller)
-        check("reducir baja un paso (\(UIAutomation.textSize))", UIAutomation.textSize == 110 && shows("110"))
-        await press(actual)
-        check("«Tamaño real» vuelve al 100 % (\(UIAutomation.textSize))", UIAutomation.textSize == 100 && shows("100"))
         for percent in [150, 200] {
             UIAutomation.textSize = percent
             await SelfTest.pause(700)
@@ -110,7 +107,7 @@ enum SettingsSelfTest {
         await wait { settings.videos.first?.isPlaying == true }
         check("encendidas, la carátula del álbum se mueve", settings.videos.count == 1)
 
-        await flip(["Animated Artwork", "Carátulas animadas"])
+        await flip(["Moving Artwork", "Ilustraciones dinámicas"])
         await wait { settings.videos.isEmpty }
         check("apagarlas en Ajustes suelta el vídeo que había y se guarda", settings.videos.isEmpty && !settings.isEnabled && saved(SwitchSetting.animatedArtworkKey) == false)
         let requests = source.motionRequests
@@ -120,7 +117,7 @@ enum SettingsSelfTest {
         await SelfTest.pause(1500)
         check("apagadas, no se pide ningún vídeo más (\(source.motionRequests - requests))", source.motionRequests == requests && settings.videos.isEmpty)
 
-        await flip(["Animated Artwork", "Carátulas animadas"])
+        await flip(["Moving Artwork", "Ilustraciones dinámicas"])
         await wait { settings.videos.first?.isPlaying == true }
         check("encenderlas las vuelve a pedir en la página que se ve", source.motionRequests > requests && settings.videos.count == 1 && saved(SwitchSetting.animatedArtworkKey) == true)
         UIAutomation.goBack()
@@ -227,7 +224,10 @@ enum SettingsSelfTest {
 
     private static func switches() -> [Control] { controls(in: window).filter { ["AXCheckBox", "AXSwitch"].contains($0.role) } }
     private static func buttons() -> [Control] { controls(in: window).filter { $0.role == "AXButton" } }
-    private static func shows(_ text: String) -> Bool { controls(in: window).contains { $0.value.contains(text) || $0.name.contains(text) } }
+    /// Los menús llevan el nombre en el título.
+    private static var textSizeMenu: AccessibleElement? {
+        window.flatMap { AccessibleElement.find(in: $0) { $0.role != "AXStaticText" && ["Text Size", "Tamaño del texto"].contains($0.title) }.first }
+    }
     private static func saved(_ key: String) -> Bool? { UserDefaults.standard.object(forKey: key) as? Bool }
 
     private static func press(_ names: [String]) async {

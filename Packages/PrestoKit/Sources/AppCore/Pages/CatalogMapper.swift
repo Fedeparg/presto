@@ -259,7 +259,7 @@ extension DisplayMapper {
             let isMixed = section.id == "topResults"
             let items = section.page.data.compactMap { isMixed ? cardWithKind($0) : card($0) }
             guard !items.isEmpty else { return nil }
-            let title = Strings.text("search." + section.id)
+            let title = Strings.searchSection(section.id)
             let seeAll = section.page.next == nil || isMixed ? nil : ShelfSource.searchType(ResourceType(rawValue: section.id), term: term).route(title: title)
             return Shelf(id: section.id, title: title, style: isMixed ? .compact : .cards, items: items, seeAll: seeAll)
         }

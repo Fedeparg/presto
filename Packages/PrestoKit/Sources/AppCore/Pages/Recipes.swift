@@ -92,7 +92,7 @@ enum Recipes {
             return ArtistRecipe(id: id, isLibrary: false, freshness: catalogFreshness)
         case .station:
             // Una emisora no tiene página: se reproduce. La ruta dice cuál es y `MediaCard.playable`, cómo.
-            return placeholder(Strings.text("page.station"))
+            return placeholder(Strings.text("kind.station"))
         case .shelf(let id, let title):
             return ShelfSource(id: id).map { recipe(for: $0, title: title) } ?? placeholder(title)
         }

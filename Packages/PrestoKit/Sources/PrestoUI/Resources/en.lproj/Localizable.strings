@@ -63,14 +63,13 @@
 "accessibility.off" = "Off";
 "accessibility.repeatAll" = "All songs";
 "accessibility.repeatOne" = "One song";
-"accessibility.nothingPlaying" = "Nothing Playing";
 "accessibility.positionOf" = "%1$@ of %2$@";
 
 "status.loading" = "Loading";
 "status.loadFailed" = "Couldn’t Load This Page";
 "status.updating" = "Updating";
 "status.showingSaved" = "Couldn’t update. Showing saved content.";
-"status.empty" = "Nothing here yet.";
+"status.empty" = "Nothing Here Yet";
 "status.explicit" = "Explicit";
 "status.playbackPosition" = "Playback Position";
 "status.playing" = "Playing";
@@ -80,7 +79,7 @@
 "status.removedFromFavorites" = "Removed from Favorites";
 "status.unavailable" = "Not available";
 "status.inLibrary" = "In Your Library";
-"status.live" = "LIVE";
+"status.live" = "Live";
 
 "debug.panel" = "Performance Panel";
 "debug.sample" = "Measurement";
@@ -111,9 +110,9 @@
 "dialog.rename" = "Rename";
 "dialog.delete" = "Delete";
 "dialog.cancel" = "Cancel";
-"dialog.confirmRemove" = "Remove “%@” from your library?";
+"dialog.confirmRemove" = "Delete “%@” from your library?";
 "dialog.confirmDeletePlaylist" = "Delete the playlist “%@”? This can’t be undone.";
-"search.prompt" = "Artists, albums, songs and playlists";
+"search.prompt" = "Artists, albums, songs, and playlists";
 "search.clear" = "Clear Search";
 "search.suggestions" = "Suggestions";
 "search.suggestionsFailed" = "Suggestions are unavailable";
@@ -125,11 +124,11 @@
 "search.catalog" = "Apple Music";
 "search.seeAll" = "See All";
 "search.failed" = "Couldn’t search Apple Music";
-"search.noResults" = "No results for “%@”";
+"search.noResults" = "No Results for “%@”";
 "search.noResultsHint" = "Check the spelling or try other words.";
 "lyrics.unavailable" = "Lyrics Aren’t Available";
 "lyrics.failed" = "Couldn’t Load the Lyrics";
-"lyrics.writtenBy" = "Written By %@";
+"lyrics.writtenBy" = "Written By: %@";
 "lyrics.fullScreen" = "Full-Screen Lyrics";
 "lyrics.closeFullScreen" = "Close Full-Screen Lyrics";
 
@@ -146,8 +145,6 @@
 "artwork.of" = "Artwork for %@";
 
 "video.window" = "Video";
-"video.back" = "Go Back 10 Seconds";
-"video.forward" = "Skip Ahead 10 Seconds";
 "video.staysOnTop" = "Keep on Top";
 "video.fullScreen" = "Full Screen";
 "video.exitFullScreen" = "Exit Full Screen";
@@ -164,12 +161,12 @@
 
 /* Settings */
 "settings.textSize" = "Text Size";
-"settings.textSize.shortcuts" = "You can also press ⌘+ and ⌘−. Press ⇧⌘0 to return to actual size.";
+"settings.textSize.shortcuts" = "You can also press ⌘+ and ⌘−. Press ⇧⌘0 to return to actual size (%@).";
 "settings.artwork" = "Artwork";
-"settings.artwork.animated" = "Animated Artwork";
-"settings.artwork.footer" = "Some albums, artists, and mixes have moving artwork. It also stays still when Reduce Motion or Low Power Mode is on.";
+"settings.artwork.animated" = "Moving Artwork";
+"settings.artwork.footer" = "Some albums, artists, and mixes have moving artwork. It stays still when Reduce Motion or Low Power Mode is on.";
 "settings.library.editing" = "Allow Library Changes";
-"settings.library.footer" = "Add, remove, favorite, and edit playlists. Changes are made in your Apple Music account and appear on all your devices. When off, Presto only reads your library.";
+"settings.library.footer" = "Add, delete, favorite, and edit playlists. Changes are made in your Apple Music account and appear on all your devices. When off, Presto only reads your library.";
 "settings.windows" = "Windows";
 "settings.windows.videoOnTop" = "Keep Video Window on Top of All Other Windows";
 "settings.lock.variable" = "This can’t be changed now: Presto was opened with the environment variable %@.";
@@ -190,24 +187,23 @@
 "firstRun.checkAgain" = "Check Again";
 "firstRun.connecting" = "Connecting to Apple Music…";
 "firstRun.welcome.title" = "Welcome to Presto";
-"firstRun.welcome.message" = "Presto is an Apple Music player for your Mac, not made by Apple.\n\nTo show your library and play music it needs your permission to use Apple Music. macOS asks for it next. Presto never asks for or sees your password.";
+"firstRun.welcome.message" = "Presto is an Apple Music player for your Mac, not made by Apple.\n\nTo show your library and play music, it needs your permission to use Apple Music. macOS asks for it next. Presto never asks for or sees your password.";
 "firstRun.denied.title" = "Presto Can’t Use Apple Music";
 "firstRun.denied.message" = "Turn on Presto in System Settings › Privacy & Security › Media & Apple Music. If nothing changes, quit Presto and open it again.";
 "firstRun.restricted.title" = "Apple Music Is Restricted on This Mac";
 "firstRun.restricted.message" = "A restriction, such as Screen Time or a management profile, doesn’t let apps use Apple Music. Whoever manages this Mac can change it.";
-"firstRun.signedOut.title" = "Signed Out of Presto";
 "firstRun.signedOut.message" = "Presto isn’t using your Apple Music account. The account on this Mac hasn’t changed.";
 "firstRun.noSession.title" = "No Apple Music Account";
 "firstRun.noSession.message" = "Sign in with your Apple Account in System Settings or in the Music app, then try again. Presto never asks for your password.";
 "firstRun.privacy.title" = "Finish Setting Up Apple Music";
-"firstRun.privacy.message" = "Open the Music app, accept the Apple Music privacy notice and come back.";
+"firstRun.privacy.message" = "Open the Music app, accept the Apple Music privacy notice, and come back.";
 "firstRun.offline.title" = "Can’t Connect to Apple Music";
 "firstRun.offline.message" = "Check your internet connection and try again.";
 "firstRun.unavailable.title" = "Apple Music Didn’t Respond";
 "firstRun.unavailable.message" = "Presto couldn’t get what it needs from Apple. Try again in a moment. If it keeps happening, look for a newer version of Presto.";
 "firstRun.noSubscription.title" = "No Apple Music Subscription";
 "firstRun.noSubscription.message" = "Playing music from Apple Music needs a subscription. Without one you can still browse and search the catalog.";
-"firstRun.noSubscription.noStoreMessage" = "This account has no active Apple Music subscription. You can continue, but without one no Apple Music can be played, and the catalog, search and your library may not load.";
+"firstRun.noSubscription.noStoreMessage" = "This account has no active Apple Music subscription. You can continue, but without one, no Apple Music can be played, and the catalog, search, and your library may not load.";
 "librarySync.title" = "Syncing Your Library";
 "librarySync.detail" = "%1$@: %2$@ of %3$@";
 "librarySync.paused" = "Library sync paused";
@@ -234,7 +230,7 @@
 "selection.none" = "No songs selected";
 "selection.add" = "Add to Selection";
 "selection.remove" = "Remove from Selection";
-"selection.confirmRemove" = "Remove %@ songs from your library?";
+"selection.confirmRemove" = "Delete %@ songs from your library?";
 
 /* Obtener información */
 "info.get" = "Get Info";
@@ -250,18 +246,17 @@
 "info.curator" = "Created By";
 "info.track" = "Track";
 "info.disc" = "Disc";
-"info.positionOf" = "%1$@ of %2$@";
 "info.duration" = "Duration";
 "info.genre" = "Genre";
-"info.released" = "Released";
-"info.rating" = "Rating";
+"info.released" = "Release Date";
+"info.rating" = "Content Rating";
 "info.audio" = "Audio Quality";
 "info.audio.atmos" = "Dolby Atmos";
 "info.audio.spatial" = "Spatial Audio";
 "info.audio.lossless" = "Lossless";
 "info.audio.hiResLossless" = "Hi-Res Lossless";
 "info.added" = "Date Added";
-"info.modified" = "Last Modified";
+"info.modified" = "Date Modified";
 "info.release" = "Release";
 "info.label" = "Record Label";
 "info.copyright" = "Copyright";
@@ -324,8 +319,8 @@
 "info.credits.writers" = "Composition & Lyrics";
 "info.credits.production" = "Production & Engineering";
 "info.credits.empty" = "Apple Music doesn’t have credits for this song.";
-"status.addedToLibrary" = "Added to library";
-"status.removedFromLibrary" = "Removed from library";
+"status.addedToLibrary" = "Added to Library";
+"status.removedFromLibrary" = "Deleted from Library";
 "status.addedToPlaylist" = "Added to “%@”";
 "status.removedFromPlaylist" = "Removed from “%@”";
 "status.playlistCreated" = "Playlist “%@” created";
@@ -346,3 +341,6 @@
 
 /* Phase 9: artists */
 "artists.all" = "All Artists";
+
+/* Phase 9: the text section in Settings */
+"settings.text" = "Text";

@@ -20,6 +20,9 @@ enum TextSize {
         steps.min { abs($0 - percent) < abs($1 - percent) } ?? standard
     }
 
+    /// «125 %».
+    static func name(_ percent: Int) -> String { L10n.percent(Double(normalized(percent)) / 100) }
+
     static func scale(_ percent: Int) -> CGFloat { CGFloat(normalized(percent)) / 100 }
 
     static func larger(than percent: Int) -> Int? { steps.first { $0 > normalized(percent) } }
@@ -86,9 +89,7 @@ struct TextSizing: ViewModifier {
             }
     }
 
-    static func announcement(_ percent: Int) -> String {
-        L10n.textSizeAnnouncement.text((Double(TextSize.normalized(percent)) / 100).formatted(.percent.precision(.fractionLength(0))))
-    }
+    static func announcement(_ percent: Int) -> String { L10n.textSizeAnnouncement.text(TextSize.name(percent)) }
 }
 
 /// Cada ventana se entera del cambio por su cuenta, pero hay que decirlo una sola vez: lo dice la primera. Lo

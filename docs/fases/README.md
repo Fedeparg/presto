@@ -35,6 +35,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 9. Fijados, carpetas y arrastrar | `trabajo/fase-9-barra-lateral` | [fase-9-barra.md](fase-9-barra.md) |
 | 9. Acciones que faltaban en los menús | `trabajo/fase-9-acciones` | [fase-9-acciones.md](fase-9-acciones.md) |
 | 9. Inicio, Buscar, artista y Artistas de la biblioteca | `trabajo/fase-9-portada` | [fase-9-portada.md](fase-9-portada.md) |
+| 9. Los textos en los dos idiomas, y Ajustes | `trabajo/fase-9-textos` | [fase-9-textos.md](fase-9-textos.md) |
 | 9. Integración de las doce ramas | `trabajo/fase-9-integracion` | [fase-9-integracion.md](fase-9-integracion.md) |
 | 9. Limpieza de pruebas, autotest y restos | `trabajo/fase-9-calidad` | [fase-9-calidad.md](fase-9-calidad.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |

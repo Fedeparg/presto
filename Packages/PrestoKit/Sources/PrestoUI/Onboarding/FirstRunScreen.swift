@@ -43,7 +43,7 @@ extension FirstRunStep {
         case .welcome: .firstRunWelcomeTitle
         case .permissionDenied: .firstRunDeniedTitle
         case .permissionRestricted: .firstRunRestrictedTitle
-        case .signedOut: .firstRunSignedOutTitle
+        case .signedOut: .signedOut
         case .connecting: .firstRunConnecting
         case .noSession: .firstRunNoSessionTitle
         case .privacy: .firstRunPrivacyTitle

@@ -110,6 +110,6 @@ private struct InfoRow: View {
         // Sin decir qué es, VoiceOver lo da por algo desconocido.
         .accessibilityAddTraits(.isStaticText)
         .accessibilityLabel(field.label)
-        .accessibilityValue(field.value)
+        .accessibilityValue(field.spoken ?? field.value)
     }
 }

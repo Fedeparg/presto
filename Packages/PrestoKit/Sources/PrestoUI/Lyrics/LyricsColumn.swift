@@ -150,7 +150,7 @@ private struct LyricsScroller: View {
                             }
                         }
                         if !follower.lyrics.songwriters.isEmpty {
-                            Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and))))
+                            Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and).locale(L10n.locale))))
                                 .prestoFont(.callout)
                                 .foregroundStyle(.secondary)
                                 .modifier(Glides(glide: follower.glides[follower.lyrics.lines.count]))
