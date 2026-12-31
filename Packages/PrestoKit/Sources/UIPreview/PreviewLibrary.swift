@@ -100,12 +100,22 @@ final class PreviewLibrary {
         )
     }
 
+    private(set) var sidebarCommands: [SidebarCommand] = []
+
+    /// Apunta una orden de la barra lateral. Devuelve si se puede hacer.
+    func accepts(_ command: SidebarCommand) -> Bool {
+        sidebarCommands.append(command)
+        return succeeds()
+    }
+
+    private func succeeds() -> Bool {
+        if fails { listener?.yield(LibraryNotice(message: "No se ha podido cambiar la biblioteca (fallo de mentira).")) }
+        return !fails
+    }
+
     func perform(_ command: LibraryCommand, on target: LibraryTarget) {
         commands.append(command)
-        guard !fails else {
-            listener?.yield(LibraryNotice(message: "No se ha podido cambiar la biblioteca (fallo de mentira)."))
-            return
-        }
+        guard succeeds() else { return }
         let id = identifier(target)
         defer { revision.bump() }
         switch command {
@@ -120,6 +130,7 @@ final class PreviewLibrary {
         case .createPlaylist(let name): playlists.append(.init(id: "p.\(UUID().uuidString)", name: name))
         case .renamePlaylist(let name):
             if let index = playlists.firstIndex(where: { $0.id == id }) { playlists[index].name = name }
+        // Lo de la barra lateral y el orden de las canciones lo hace `PreviewSource`.
         case .addToPlaylist, .removeFromPlaylist, .pin, .unpin, .movePin, .moveInPlaylist: break
         }
     }
@@ -137,8 +148,29 @@ extension PreviewSource {
 
     func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) { library.load(card) }
 
-    func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { library.menu(for: target) }
-    func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { library.perform(command, on: target) }
+    func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? {
+        guard var menu = library.menu(for: target) else { return nil }
+        menu.pin = sidebar.state(of: target)
+        if menu.playlists != nil { menu.playlists! += sidebar.editable }
+        if case .track(let track, let route) = target, let place = place(of: track, in: route) { menu.moves = LibraryMoves(at: place.index, of: place.count) }
+        return menu
+    }
+
+    func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {
+        library.perform(command, on: target)
+        guard !library.fails else { return }
+        if sidebar.perform(command, on: target) { showSidebar() }
+        if case .moveInPlaylist(let direction) = command, case .track(let track, let route) = target, let place = place(of: track, in: route) {
+            _ = moveTracks(at: [place.index], to: direction == .up ? max(0, place.index - 1) : min(place.count, place.index + 2), in: route)
+        }
+    }
+
+    func organizeSidebar(_ command: SidebarCommand) {
+        guard library.accepts(command) else { return }
+        sidebar.organize(command)
+        showSidebar()
+        library.revision.bump()
+    }
 
     /// Una a una, menos crear una playlist, que es una sola.
     func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {
