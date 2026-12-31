@@ -497,8 +497,8 @@ enum PlayerSelfTest {
         player.fillQueue(1990)
         await SelfTest.pause(150)
         UIAutomation.toggleQueue()
-        await SelfTest.pause(200)
-        SelfTest.check("al volver a abrirla empieza por lo siguiente", top() == 0)
+        // Con el Mac ocupado, la tabla recoloca las filas después del salto y se corrige un poco más tarde.
+        SelfTest.check("al volver a abrirla empieza por lo siguiente", await settles { top() == 0 })
         // El aviso de reentrada solo salía en parte de las barajadas: hacen falta varias.
         for _ in 0..<20 {
             model.actions.toggleShuffle?()
