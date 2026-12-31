@@ -6,13 +6,13 @@ import Testing
 
 /// Antetítulos de Inicio, fichas de Buscar y lo que ofrece el menú de un artista.
 @Suite struct HomeAndSearchCardTests {
-    private func recommendations(display: String) throws -> [Recommendation] {
+    private func recommendations(display: String, decorations: [String] = []) throws -> [Recommendation] {
         let json = """
-        {"data": [{"id": "r", "type": "personal-recommendation", "attributes": {"title": {"stringForDisplay": "Para ti"}, "display": {"kind": "\(display)"}, "hasSeeAll": false}, "relationships": {"contents": {"data": [
-            {"id": "pl.pm-1", "type": "playlists", "attributes": {"name": "Mix", "playlistType": "personal-mix"}},
+        {"data": [{"id": "r", "type": "personal-recommendation", "attributes": {"title": {"stringForDisplay": "Para ti"}, "display": {"kind": "\(display)", "decorations": \(decorations)}, "hasSeeAll": false}, "relationships": {"contents": {"data": [
+            {"id": "pl.pm-1", "type": "playlists", "attributes": {"name": "Mix", "playlistType": "personal-mix"}, "meta": {"reason": {"stringForDisplay": "Porque sí"}}},
             {"id": "pl.2", "type": "playlists", "attributes": {"name": "Lista de Apple", "playlistType": "editorial"}},
-            {"id": "ra.u-3", "type": "stations", "attributes": {"name": "Emisora de Ana", "kind": "user"}},
-            {"id": "ra.4", "type": "stations", "attributes": {"name": "Marta y similares", "kind": "artistSeeded"}},
+            {"id": "ra.u-3", "type": "stations", "attributes": {"name": "Emisora de Ana", "kind": "user", "playParams": {"id": "ra.u-3", "kind": "radioStation"}}},
+            {"id": "ra.4", "type": "stations", "attributes": {"name": "Marta y similares", "kind": "artistSeeded", "playParams": {"id": "ra.4", "kind": "radioStation"}}},
             {"id": "5", "type": "albums", "attributes": {"name": "Azotea", "artistName": "Ana"}}
         ]}}}]}
         """
@@ -85,6 +85,16 @@ import Testing
         guard case .shelves(_, let shelves) = DisplayMapper.home(try recommendations(display: "MusicNotesHeroShelf"), title: "Inicio") else { return #expect(Bool(false)) }
         #expect(shelves[0].style == .largeCards && shelves[0].items.count == 5)
         #expect(shelves[0].items.allSatisfy { $0.badge == nil && $0.showsTitle && !$0.title.isEmpty })
+    }
+
+    /// Apple manda el motivo también donde no quiere que se enseñe: lo dice la fila.
+    @Test func theReasonIsShownOnlyWhereAppleAsksForIt() throws {
+        func badges(_ decorations: [String]) throws -> [String?] {
+            guard case .shelves(_, let shelves) = DisplayMapper.home(try recommendations(display: "MusicNotesHeroShelf", decorations: decorations), title: "") else { return [] }
+            return shelves[0].items.map(\.badge)
+        }
+        #expect(try badges(["explanation"]) == ["Porque sí", nil, nil, nil, nil])
+        #expect(try badges([]).allSatisfy { $0 == nil })
     }
 
     @Test func theOrdinaryOnesDoNot() throws {
