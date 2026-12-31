@@ -1,0 +1,22 @@
+{
+ "data": [
+  {
+   "id": "p.FAKEGONE",
+   "type": "library-playlists",
+   "href": "/v1/me/library/playlists/p.FAKEGONE",
+   "attributes": {
+    "canDelete": false,
+    "canEdit": false,
+    "hasCatalog": false,
+    "hasCollaboration": false,
+    "isPublic": false,
+    "lastModifiedDate": "2026-01-02T03:04:05Z",
+    "playParams": {
+     "id": "p.FAKEGONE",
+     "isLibrary": true,
+     "kind": "playlist"
+    }
+   }
+  }
+ ]
+}
