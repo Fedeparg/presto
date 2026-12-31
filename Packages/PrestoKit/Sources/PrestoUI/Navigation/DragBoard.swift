@@ -1,0 +1,190 @@
+import CoreTransferable
+import SwiftUI
+
+/// Lo que se arrastra dentro de Presto.
+enum DragContent: Hashable {
+    /// Canciones de una lista, en su orden, y sus puestos en ella.
+    case tracks([TrackRow], places: IndexSet, route: Route)
+    case card(MediaCard)
+    case pin(SidebarPin)
+    /// Una playlist o una carpeta de la barra lateral.
+    case playlist(SidebarPlaylist)
+
+    /// Sobre qué se daría una orden, si es una sola cosa. Una carpeta no tiene.
+    var target: LibraryTarget? {
+        switch self {
+        case .tracks(let tracks, _, let route): tracks.count == 1 ? .track(tracks[0], route: route) : nil
+        case .card(let card): .card(card)
+        case .pin(let pin): pin.target
+        case .playlist(let playlist): playlist.target
+        }
+    }
+}
+
+/// Lo que va en el portapapeles del arrastre: solo de qué arrastre es. Las canciones se quedan en la app, y otra app
+/// no recibe nada.
+struct DragToken: Codable, Transferable {
+    let id: UUID
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json).visibility(.ownProcess)
+    }
+}
+
+/// Lo que se está arrastrando.
+@MainActor
+final class DragBoard {
+    private var last: (id: UUID, content: DragContent)?
+    private var isActive = false
+    /// Lo que ya se ha mirado en este arrastre: se pregunta con cada movimiento del ratón.
+    private var answers: [DropSpot: DropAction?] = [:]
+
+    /// `nil` si no hay ninguno en marcha.
+    var current: DragContent? { isActive ? last?.content : nil }
+
+    func begin(_ content: DragContent) -> DragToken {
+        let id = UUID()
+        last = (id, content)
+        isActive = true
+        answers = [:]
+        return DragToken(id: id)
+    }
+
+    /// Lo soltado llega después de acabar: se guarda hasta el siguiente.
+    func end() {
+        isActive = false
+        answers = [:]
+    }
+
+    /// `nil` si no es del último arrastre.
+    func content(of tokens: [DragToken]) -> DragContent? {
+        last.flatMap { last in tokens.contains { $0.id == last.id } ? last.content : nil }
+    }
+
+    func answer(for spot: DropSpot, _ decide: (DragContent) -> DropAction?) -> DropAction? {
+        guard let current else { return nil }
+        if let known = answers[spot] { return known }
+        let answer = decide(current)
+        answers[spot] = .some(answer)
+        return answer
+    }
+}
+
+/// Dónde se puede soltar algo.
+enum DropSpot: Hashable {
+    /// La fila de una playlist o de una carpeta.
+    case playlist(id: String)
+    /// «Todas las playlists»: fuera de las carpetas.
+    case playlists
+    /// «Fijados».
+    case pins
+    case pin(id: String)
+    /// Encima o debajo de una canción de la página que se ve.
+    case track(Int, isBelow: Bool, route: Route)
+    /// La página.
+    case page
+}
+
+/// Lo que pasa al soltarlo. Todo tiene su orden en un menú.
+enum DropAction: Hashable {
+    case addToPlaylist(id: String)
+    case move(id: String, folder: String?)
+    case pin
+    case unpin
+    case movePin(id: String, after: String?)
+    /// Delante de la canción que está en ese puesto.
+    case moveTracks(IndexSet, to: Int, route: Route)
+
+    var operation: DropOperation {
+        switch self {
+        case .addToPlaylist, .pin: .copy
+        case .move, .movePin, .moveTracks: .move
+        case .unpin: .delete
+        }
+    }
+}
+
+extension RootModel {
+    /// Lo que se arrastra desde una fila: todas las elegidas si es una de ellas, como en su menú.
+    func dragged(_ track: TrackRow, at row: Int, in page: PageModel) -> DragContent {
+        if let tracks = selectedTracks(around: row, in: page) { return .tracks(tracks, places: page.selection.rows, route: page.route) }
+        return .tracks([track], places: [row], route: page.route)
+    }
+
+    /// Qué pasaría al soltarlo ahí. `nil`: nada.
+    func dropAction(_ content: DragContent, on spot: DropSpot) -> DropAction? {
+        guard source.canEditLibrary else { return nil }
+        switch spot {
+        case .playlist(let id):
+            guard let place = sidebar.playlists.find(id)?.item else { return nil }
+            if place.isFolder { return move(of: content).flatMap { move in move.folders.contains { $0.id == id } ? .move(id: move.id, folder: id) : nil } }
+            return place.canEdit && canAdd(content, toPlaylist: id) ? .addToPlaylist(id: id) : nil
+        case .playlists:
+            guard let move = move(of: content), move.current != nil else { return nil }
+            return .move(id: move.id, folder: nil)
+        case .pins:
+            return canPin(content) ? .pin : nil
+        case .pin(let id):
+            if case .pin(let moved) = content { return movePin(moved.id, to: id) }
+            if case .playlist(let playlist, library: true) = sidebar.pins.first(where: { $0.id == id })?.route, canAdd(content, toPlaylist: playlist) { return .addToPlaylist(id: playlist) }
+            return canPin(content) ? .pin : nil
+        case .track(let row, let isBelow, let route):
+            if case .pin = content { return .unpin }
+            guard case .tracks(_, let places, route) = content, let first = places.first, let last = places.last, source.canReorderTracks(in: route) else { return nil }
+            let destination = isBelow ? row + 1 : row
+            // Donde ya están.
+            if last - first + 1 == places.count, (first...last + 1).contains(destination) { return nil }
+            return .moveTracks(places, to: destination, route: route)
+        case .page:
+            if case .pin = content { return .unpin }
+            return nil
+        }
+    }
+
+    /// Lo que se está arrastrando, sobre ese sitio.
+    func dropAction(on spot: DropSpot) -> DropAction? { drags.answer(for: spot) { dropAction($0, on: spot) } }
+
+    func drop(_ tokens: [DragToken], on spot: DropSpot) {
+        guard let content = drags.content(of: tokens), let action = dropAction(content, on: spot) else { return }
+        switch action {
+        case .addToPlaylist(let id): edit(.addToPlaylist(id: id), on: content)
+        case .pin: edit(.pin, on: content)
+        case .unpin: edit(.unpin, on: content)
+        case .move(let id, let folder): source.organizeSidebar(.move(id: id, folder: folder))
+        case .movePin(let id, let previous): source.organizeSidebar(.movePin(id: id, after: previous))
+        case .moveTracks(let places, let destination, let route): _ = source.moveTracks(at: places, to: destination, in: route)
+        }
+    }
+
+    private func edit(_ command: LibraryCommand, on content: DragContent) {
+        if let target = content.target {
+            source.editLibrary(command, on: target)
+        } else if case .tracks(let tracks, _, let route) = content {
+            source.editLibrary(command, on: tracks, in: route)
+        }
+    }
+
+    /// Lo mismo que ofrece el menú: con varias canciones, basta con que se pueda meter alguna.
+    private func canAdd(_ content: DragContent, toPlaylist id: String) -> Bool {
+        let targets: [LibraryTarget] = if case .tracks(let tracks, _, let route) = content {
+            tracks.prefix(SelectionMenuState.inspected).map { .track($0, route: route) }
+        } else {
+            content.target.map { [$0] } ?? []
+        }
+        return targets.contains { source.libraryMenu(for: $0)?.playlists?.contains { $0.id == id } == true }
+    }
+
+    private func canPin(_ content: DragContent) -> Bool { content.target.flatMap(source.libraryMenu)?.pin == .canPin }
+
+    private func move(of content: DragContent) -> FolderMove? {
+        if case .playlist(let playlist) = content { return sidebar.playlists.folderMove(of: playlist.id) }
+        return content.target.flatMap(folderMove)
+    }
+
+    /// Ocupa el puesto del otro: bajando, detrás de él; subiendo, delante.
+    private func movePin(_ id: String, to other: String) -> DropAction? {
+        let pins = sidebar.pins.map(\.id)
+        guard let from = pins.firstIndex(of: id), let to = pins.firstIndex(of: other), from != to else { return nil }
+        return .movePin(id: id, after: from < to ? other : to == 0 ? nil : pins[to - 1])
+    }
+}

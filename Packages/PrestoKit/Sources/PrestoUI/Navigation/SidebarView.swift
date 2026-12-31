@@ -29,6 +29,7 @@ struct SidebarView: View {
             Section {
                 row(.libraryPlaylists, .allPlaylists, "square.grid.3x3")
                     .contextMenu { NewFolderItem(root: root) }
+                    .modifier(DropTarget(spot: .playlists, root: root))
                 ForEach(root.sidebar.playlists) { SidebarPlaylistRow(playlist: $0, root: root) }
             } header: {
                 header(.playlists).contextMenu { NewFolderItem(root: root) }
@@ -187,10 +188,12 @@ private struct SidebarPins: View {
                     .modifier(SidebarItemRow(item: .pin(id: pin.id), route: pin.route, root: root))
                     .modifier(LibrarySidebarMenu(target: pin.target, root: root, isPinRow: true))
                     .modifier(PinActions(pin: pin, root: root))
+                    .modifier(DragSource(root: root) { .pin(pin) })
+                    .modifier(DropTarget(spot: .pin(id: pin.id), root: root))
             }
         } label: {
             // El sistema da por cabecera lo que se despliega; en VoiceOver solo lo son «Biblioteca» y «Playlists».
-            SidebarRow(title: L10n.pins.text, symbol: "pin", route: .pins, root: root)
+            SidebarRow(title: L10n.pins.text, symbol: "pin", route: .pins, root: root).modifier(DropTarget(spot: .pins, root: root))
         }
         .accessibilityRemoveTraits(.isHeader)
         .accessibilityAddTraits(.isStaticText)
@@ -279,6 +282,8 @@ private struct SidebarPlaylistRow: View {
         } else if let route = playlist.route {
             SidebarRow(title: playlist.name, symbol: playlist.isFavorites ? "star.square" : "music.note.list", route: route, root: root, artwork: playlist.isFavorites ? nil : playlist.artwork)
                 .modifier(LibrarySidebarMenu(target: .card(MediaCard(id: playlist.id, title: playlist.name, route: route)), root: root))
+                .modifier(DragSource(root: root) { .playlist(playlist) })
+                .modifier(DropTarget(spot: .playlist(id: playlist.id), root: root))
         } else {
             folder.tag(SidebarItem.folder(id: playlist.id))
         }
@@ -289,6 +294,8 @@ private struct SidebarPlaylistRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .contextMenu { FolderMenuItems(folder: playlist, root: root) }
+            .modifier(DragSource(root: root) { .playlist(playlist) })
+            .modifier(DropTarget(spot: .playlist(id: playlist.id), root: root))
     }
 }
 

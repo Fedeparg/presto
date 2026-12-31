@@ -11,6 +11,9 @@ final class PageModel {
     private(set) var state: PageState
     /// Cambia cada vez que cambia el contenido; más barato de comparar que el contenido.
     private(set) var contentVersion = 0
+    /// Es una playlist del usuario y se puede cambiar el orden de sus canciones. Se mira al cambiar la lista y no al
+    /// pintarla.
+    private(set) var canReorderTracks = false
     /// El usuario ha pedido actualizarla y aún no hay respuesta.
     private(set) var isReloading = false
     /// Las filas elegidas de la lista de canciones. Se cambia con los gestos de más abajo.
@@ -49,6 +52,14 @@ final class PageModel {
         let cached = source.cachedState(for: route)
         state = cached ?? PageState(isRefreshing: true)
         origin = cached?.content == nil ? .waited : .cache
+        checkReordering()
+    }
+
+    /// También si se enciende o se apaga la edición con la página delante.
+    func checkReordering() {
+        guard case .playlist(_, library: true) = route, state.content != nil else { return }
+        let can = source.canEditLibrary && source.canReorderTracks(in: route)
+        if can != canReorderTracks { canReorderTracks = can }
     }
 
     // MARK: Ciclo de vida
@@ -62,6 +73,7 @@ final class PageModel {
             recover(in: cached)
             state = cached
             contentVersion += 1
+            checkReordering()
             origin = .cache
         }
         if subscribes { subscribe() }
@@ -112,7 +124,10 @@ final class PageModel {
         // Si la lista cambia, la selección sigue a las canciones, no a las filas.
         if released != nil { recover(in: merged) } else if contentChanged, !selection.isEmpty { adopt(selection, from: state.content?.tracks ?? [], to: merged.content?.tracks ?? []) }
         state = merged
-        if contentChanged { contentVersion += 1 }
+        if contentChanged {
+            contentVersion += 1
+            checkReordering()
+        }
     }
 
     // MARK: Selección

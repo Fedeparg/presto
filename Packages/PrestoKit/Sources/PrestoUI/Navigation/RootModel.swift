@@ -48,6 +48,7 @@ final class RootModel {
     @ObservationIgnored let source: any PageSource
     /// Preguntas y avisos de la edición de la biblioteca.
     @ObservationIgnored let editing = LibraryEditingModel()
+    @ObservationIgnored let drags = DragBoard()
     /// El panel de «Obtener información».
     @ObservationIgnored let info = InfoModel()
     @ObservationIgnored let player: PlayerBarModel?
