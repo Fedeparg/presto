@@ -94,6 +94,15 @@ final class LibraryVideos {
         return (key, isKnown || listed != nil)
     }
 
+    /// Con qué identificador hay que quitarlo, al ir a enviar la orden. Si se acaba de añadir es el que ha dado
+    /// Apple al hacerlo, que no se sabía al pulsar; `nil` si no lo ha dicho.
+    func libraryID(removedBy id: UUID) -> String? {
+        guard let index = edits.firstIndex(where: { $0.id == id }) else { return nil }
+        let key = edits[index].key
+        guard let before = edits[..<index].last(where: { $0.key.matches(key) }), before.card != nil else { return key.libraryID }
+        return before.key.libraryID
+    }
+
     /// Lo que ha contestado Apple con lo hecho en Presto encima.
     ///
     /// - Parameter isWhole: es la página de los vídeos, y lo añadido va en ella, por título.
@@ -169,7 +178,8 @@ extension LibraryEditor {
             id: catalogID, title: row.title, subtitle: row.artist.isEmpty ? nil : row.artist, artwork: row.artwork, shape: .wide, isExplicit: row.isExplicit,
             playable: .video(VideoItem(id: catalogID, catalogID: catalogID, title: row.title, artist: row.artist))
         )
-        let edit = videos.add(new, key)
+        // El `i.…` que tuviera antes, o el de una playlist, no es el que le va a dar Apple.
+        let edit = videos.add(new, VideoKey(catalogID: catalogID))
         enqueueVideo(edit, "video:\(catalogID)", creates: true, failure: "edit.add", spoken: .libraryChanged(added: true)) { editor in
             editor.videos.confirm(edit, libraryID: try await editor.addToLibrary(.musicVideos, catalogID: catalogID))
         }
@@ -180,7 +190,7 @@ extension LibraryEditor {
         guard isEnabled, isMember, let anyID = key.catalogID ?? key.libraryID else { return }
         let edit = videos.remove(key)
         enqueueVideo(edit, "video:\(anyID)", failure: "edit.remove", spoken: .libraryChanged(added: false)) { editor in
-            let id = try await editor.libraryID(.musicVideos, id: key.libraryID, catalogID: key.catalogID, prefix: MusicID.song)
+            let id = try await editor.libraryID(.musicVideos, id: editor.videos.libraryID(removedBy: edit), catalogID: key.catalogID, prefix: MusicID.song)
             do {
                 try await editor.write(.removeFromLibrary(.musicVideos, id: id))
             } catch let error as Unconfirmed {

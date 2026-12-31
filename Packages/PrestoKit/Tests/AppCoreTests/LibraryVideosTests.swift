@@ -252,5 +252,21 @@ struct LibraryVideosTests {
         #expect(menus() == [.canRemove, .canAdd])
         await app.editor.idle()
         #expect(app.writes.last == "POST /v1/me/library ids[music-videos]=12")
+        app.pages.editLibrary(.removeFromLibrary, on: .track(rows[0], route: route))
+        await app.editor.idle()
+        #expect(app.writes.last == "DELETE /v1/me/library/music-videos/i.nuevo")
+    }
+
+    /// Lo que se quita la segunda vez es lo que Apple acaba de añadir, aunque al pulsar no se supiera cuál era.
+    @Test func quitarAñadirYQuitarSinEsperar() async throws {
+        let app = try await App(), gate = Gate()
+        app.videos.state.withLock { $0.gate = gate }
+        await app.load()
+        for command in [LibraryCommand.removeFromLibrary, .addToLibrary, .removeFromLibrary] { app.pages.editLibrary(command, on: found("11", "Ana")) }
+        #expect(app.titles == ["Eva"])
+        gate.open()
+        await app.editor.idle()
+        #expect(app.writes == ["DELETE /v1/me/library/music-videos/i.ana", "POST /v1/me/library ids[music-videos]=11", "DELETE /v1/me/library/music-videos/i.nuevo"])
+        #expect(app.titles == ["Eva"])
     }
 }
