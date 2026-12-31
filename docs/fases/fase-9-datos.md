@@ -70,6 +70,7 @@ La primera columna es el número del hallazgo en la revisión.
 
 - **estados 7, Vídeos musicales:** no hace falta. Quitar un vídeo desde Presto no hace nada
   (`LibraryEditor+Targets.swift`: `removeFromLibrary where song.isVideo: break`), y su menú no lo ofrece.
+  Ya se puede: ver [fase-9-acciones.md](fase-9-acciones.md).
 - **rendimiento 1:** el arreglo propuesto (leer en segundo plano) rompía `lasPáginasYLaBarraLateralCambianEnElActo`: al volver
   a una página se habría visto lo de antes. Se marca y se lee al pedirla.
 - **calidad 31:** dos de las seis copias se quedan. `LibraryRouteLoader` y `SidebarFeed` guardan además una tarea por oyente.
