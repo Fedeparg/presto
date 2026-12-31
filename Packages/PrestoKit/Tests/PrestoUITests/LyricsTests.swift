@@ -496,11 +496,12 @@ struct LyricsEffectsTests {
 
     @Test("Una letra sin tiempos se recorre con las teclas de cualquier texto")
     func keys() {
-        func target(_ key: KeyEquivalent, shift: Bool = false, from offset: CGFloat = 100) -> CGFloat? {
-            LyricsKeys.target(key, isShiftDown: shift, from: offset, height: 500)
+        func target(_ key: KeyEquivalent, from offset: CGFloat = 100) -> CGFloat? {
+            LyricsKeys.target(key, from: offset, height: 500)
         }
         #expect(target(.downArrow) == 160 && target(.upArrow) == 40 && target(.upArrow, from: 20) == 0)
-        #expect(target(.pageDown) == 540 && target(.space) == 540 && target(.space, shift: true, from: 600) == 160)
+        #expect(target(.pageDown) == 540 && target(.pageUp, from: 600) == 160)
+        #expect(!LyricsKeys.all.contains(.space) && target(.space) == nil, "el espacio pausa, como en toda la app")
         #expect(target(.home) == 0 && target(.end) == .infinity && target(.return) == nil)
     }
 

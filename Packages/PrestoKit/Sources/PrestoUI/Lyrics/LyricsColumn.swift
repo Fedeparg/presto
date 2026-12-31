@@ -251,7 +251,7 @@ private struct FollowsLyrics: ViewModifier {
             .scrollPosition($position)
             .focusable(scrollsWithKeys, interactions: .activate)
             .onKeyPress(keys: LyricsKeys.all, phases: [.down, .repeat]) { press in
-                guard scrollsWithKeys, let target = LyricsKeys.target(press.key, isShiftDown: press.modifiers.contains(.shift), from: follower.contentOffset, height: follower.viewport.height) else { return .ignored }
+                guard scrollsWithKeys, let target = LyricsKeys.target(press.key, from: follower.contentOffset, height: follower.viewport.height) else { return .ignored }
                 follower.userScrollBegan()
                 follower.scrollEnded()
                 withAnimation(effects.scroll) {
@@ -278,13 +278,14 @@ private struct FollowsLyrics: ViewModifier {
     }
 }
 
-/// Las teclas con las que se recorre una letra sin tiempos, como en cualquier texto del sistema.
+/// Las teclas con las que se recorre una letra sin tiempos, como en cualquier texto del sistema. El espacio no:
+/// en toda la app reproduce y pausa, y el menú se lo queda antes de que llegue aquí.
 enum LyricsKeys {
-    static let all: Set<KeyEquivalent> = [.upArrow, .downArrow, .pageUp, .pageDown, .space, .home, .end]
+    static let all: Set<KeyEquivalent> = [.upArrow, .downArrow, .pageUp, .pageDown, .home, .end]
     private static let step: CGFloat = 60
 
     /// Adónde va la lista; infinito, al final. `nil` si la tecla no la mueve.
-    static func target(_ key: KeyEquivalent, isShiftDown: Bool, from offset: CGFloat, height: CGFloat) -> CGFloat? {
+    static func target(_ key: KeyEquivalent, from offset: CGFloat, height: CGFloat) -> CGFloat? {
         // Al pasar página se repite un poco, para no perder el hilo.
         let page = max(step, height - step)
         return switch key {
@@ -292,7 +293,6 @@ enum LyricsKeys {
         case .downArrow: offset + step
         case .pageUp: max(0, offset - page)
         case .pageDown: offset + page
-        case .space: isShiftDown ? max(0, offset - page) : offset + page
         case .home: 0
         case .end: .infinity
         default: nil
