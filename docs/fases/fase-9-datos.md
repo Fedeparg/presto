@@ -30,7 +30,7 @@ La primera columna es el número del hallazgo en la revisión.
 | datos 0, 4 | Lo que se añade lleva una marca (`isLocal`) hasta que llega la fila de Apple; antes se daba por conocida y no se pedía | `ab9f1a1` |
 | datos 1 | En Artistas y en la búsqueda salen los que tienen algo en la biblioteca, igual que ya hacían los álbumes | `d52296d` |
 | datos 2 | El bucle lee la biblioteca entera cuando hace una semana de la última vez | `888b237` |
-| datos 3, red 3 | Un fallo de una sola playlist o carpeta se apunta y se sigue. Se prueba otra vez a los 5 minutos, doblando hasta un día, o en cuanto cambie | `3961186` |
+| datos 3, red 3 | Un fallo de una sola playlist o carpeta se apunta y se sigue. Se prueba otra vez a los 5 minutos, doblando hasta un día, o en cuanto cambie. La espera entre vueltas solo crece si falla Apple: sin red o sin sesión sigue en 30 segundos | `3961186`, `be404ba` |
 | datos 5 | Un total que no cuadra por lo que acaba de hacer el usuario no obliga a releer la lista | `c9d8443` |
 | datos 6 | La descripción o la carátula borradas en otro dispositivo se borran aquí | `0e51e4d` |
 | datos 7, 8, 9 | Artículos, números, signos y títulos sin espacios en la búsqueda | `9d56f26` |
@@ -51,10 +51,10 @@ La primera columna es el número del hallazgo en la revisión.
 
 | | Qué | Commit |
 | --- | --- | --- |
-| estados 0 | Tarjeta, cabecera o fila de una página a medio llegar: suena lo que hay y se añade lo que falta. Aleatorio espera a tenerlo todo | `f41120c` |
+| estados 0 | Tarjeta, cabecera o fila de una página a medio llegar: suena lo que hay y se añade lo que falta. El botón «Aleatorio» espera a tenerlo todo; con el aleatorio de la barra ya puesto, suena en el acto y lo que llega se reparte al azar entre lo pendiente | `f41120c`, `2ba19b1` |
 | estados 2 | Lo quitado de la biblioteca con su página abierta pasa a su versión del catálogo, desde donde se puede volver a añadir. Si no la hay, «Ya no está en tu biblioteca» | `56ef86d` |
 | estados 4 | Lo que se quita durante un ⌘R desaparece en el acto | `676a28c` |
-| estados 7 | Fijados y Hechos para ti dejan de enseñar lo quitado, y preguntan a Apple en la próxima visita | `ac8cde5` |
+| estados 7 | Fijados y Hechos para ti dejan de enseñar lo quitado, y preguntan a Apple en la próxima visita, también tras reabrir la app. A la vista, preguntan una vez por sincronización, al acabar | `ac8cde5`, `ce3fe4c`, `ecf9b5d` |
 | rendimiento 1 | Tras una orden solo se relee la página visible; las demás, al pedirlas | `a92065d` |
 
 ### Código y pruebas
@@ -99,7 +99,7 @@ El ahorro de rendimiento 1 no se ha medido en milisegundos: la prueba cuenta lec
 
 ## Pruebas
 
-`swift test`: 1.368 pruebas, todas bien. Cada cambio de comportamiento se ha visto fallar quitando el arreglo, salvo
+`swift test`: 1.375 pruebas, todas bien. Cada cambio de comportamiento se ha visto fallar quitando el arreglo, salvo
 calidad 36, que solo escribe en el registro, y las pruebas que cubren algo que ya funcionaba, que se han visto fallar
 estropeando el código que vigilan.
 
