@@ -46,8 +46,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private var didReadCache = false
     private var freshUntil: ContinuousClock.Instant?
     private var task: Task<Void, Never>?
-    private var subscribers: [Int: AsyncStream<PageState>.Continuation] = [:]
-    private var nextSubscriber = 0
+    private let subscribers = Broadcast<PageState>()
 
     init(name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache) {
         self.name = name
@@ -56,7 +55,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         self.cache = cache
     }
 
-    var isBusy: Bool { isLoading || !subscribers.isEmpty }
+    var isBusy: Bool { isLoading || !subscribers.isIdle }
     var isLoading: Bool { task != nil }
 
     func cachedState() -> PageState? {
@@ -66,18 +65,11 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
 
     func subscribe() -> AsyncStream<PageState> {
         readCacheIfNeeded()
-        let id = nextSubscriber
-        nextSubscriber += 1
-        let (stream, continuation) = AsyncStream<PageState>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        subscribers[id] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { @MainActor in self?.subscribers[id] = nil }
-        }
         let needsRefresh = isStale
-        if let state {
+        let stream = subscribers.stream(startingWith: state.map {
             // Al reintentar tras un fallo, el aviso de error desaparece mientras se vuelve a pedir.
-            continuation.yield(PageState(content: state.content, isRefreshing: needsRefresh || task != nil, errorMessage: needsRefresh ? nil : state.errorMessage))
-        }
+            PageState(content: $0.content, isRefreshing: needsRefresh || task != nil, errorMessage: needsRefresh ? nil : $0.errorMessage)
+        })
         if needsRefresh { refresh() }
         return stream
     }
@@ -97,8 +89,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     func cancel() {
         task?.cancel()
         task = nil
-        subscribers.values.forEach { $0.finish() }
-        subscribers = [:]
+        subscribers.finish()
     }
 
     func invalidate() {
@@ -106,7 +97,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         task = nil
         state = nil
         freshUntil = nil
-        if !subscribers.isEmpty { refresh() }
+        if !subscribers.isIdle { refresh() }
     }
 
     /// Lo que sale de la API no depende de la biblioteca local.
@@ -167,6 +158,6 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
 
     private func publish(_ new: PageState) {
         state = new
-        subscribers.values.forEach { $0.yield(new) }
+        subscribers.send(new)
     }
 }

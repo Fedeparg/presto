@@ -248,7 +248,7 @@ func eventually(turns: Int = 500, _ condition: @Sendable () async -> Bool) async
     return await condition()
 }
 
-private func turn() async {
+func turn() async {
     try? await Task.sleep(for: .milliseconds(10))
     // Sin esperar a la tarea, que le subiría la prioridad.
     await withCheckedContinuation { turn in Task.detached(priority: .background) { turn.resume() } }

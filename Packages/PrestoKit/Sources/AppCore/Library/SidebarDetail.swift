@@ -24,8 +24,7 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     private var failures = 0
     private var retryAt: Date?
     private let now: () -> Date
-    private var subscribers: [Int: AsyncStream<Recipe.Output>.Continuation] = [:]
-    private var nextSubscriber = 0
+    private let subscribers = Broadcast<Recipe.Output>()
 
     /// Avisa de cada valor nuevo que llega de la red.
     var onChange: (() -> Void)?
@@ -52,17 +51,7 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
     }
 
     /// Primero lo guardado, si hay; después, cada cambio.
-    func subscribe() -> AsyncStream<Recipe.Output> {
-        let id = nextSubscriber
-        nextSubscriber += 1
-        let (stream, continuation) = AsyncStream<Recipe.Output>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        subscribers[id] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { @MainActor in self?.subscribers[id] = nil }
-        }
-        if let value = current() { continuation.yield(value) }
-        return stream
-    }
+    func subscribe() -> AsyncStream<Recipe.Output> { subscribers.stream(startingWith: current()) }
 
     /// Lo pide a Apple si lo que hay ha caducado. Si falla, se sigue viendo lo guardado y no se insiste
     /// en cada vuelta: se espera cada vez más.
@@ -99,7 +88,7 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
         savedAt = nil
         (failures, retryAt) = (0, nil)
         isCacheRead = false
-        subscribers.values.forEach { $0.yield(empty) }
+        subscribers.send(empty)
     }
 
     private var isStale: Bool {
@@ -120,7 +109,7 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
             failures += 1
             retryAt = now().addingTimeInterval(wait(afterFailures: failures))
         }
-        if value == nil { subscribers.values.forEach { $0.yield(empty) } }
+        if value == nil { subscribers.send(empty) }
     }
 
     /// `false` sin conexión, o si el sistema no ha dado un token porque no hay sesión.
@@ -139,7 +128,7 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
         isCacheRead = true
         guard output != value else { return }
         value = output
-        subscribers.values.forEach { $0.yield(output) }
+        subscribers.send(output)
         onChange?()
     }
 }

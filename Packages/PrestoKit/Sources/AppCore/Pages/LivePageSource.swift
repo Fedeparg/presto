@@ -42,7 +42,7 @@ public final class LivePageSource: PageSource {
     /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
     var forgetArtwork: @MainActor () async -> Void = {}
     /// A quién avisar de que lo que hay en pantalla ya no vale.
-    private var resetListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
+    private let resets = Broadcast<Void>()
     /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
     private var wasClosed = false
 
@@ -103,21 +103,13 @@ public final class LivePageSource: PageSource {
         }
     }
 
-    public func pageResets() -> AsyncStream<Void> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        resetListeners[id] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { @MainActor in self?.resetListeners[id] = nil }
-        }
-        return stream
-    }
+    public func pageResets() -> AsyncStream<Void> { resets.stream() }
 
     public private(set) var pageGeneration = 0
 
     private func resetPages() {
         pageGeneration += 1
-        resetListeners.values.forEach { $0.yield() }
+        resets.send(())
     }
 
     /// Se sabe la tienda de la cuenta: Apple solo la da con la sesión abierta, y al cerrarse se olvida

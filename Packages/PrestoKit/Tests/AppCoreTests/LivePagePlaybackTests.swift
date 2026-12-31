@@ -28,9 +28,9 @@ struct LivePagePlaybackTests {
 
     private var bar: PlayerBarModel { player.bar }
 
-    private func wait(_ what: Comment, timeout: Duration = .seconds(5), until condition: () -> Bool) async {
-        let start = ContinuousClock.now
-        while !condition(), start.duration(to: .now) < timeout { try? await Task.sleep(for: .milliseconds(10)) }
+    /// Por turnos y no por reloj, como `eventually`: con el Mac ocupado, cinco segundos no son nada.
+    private func wait(_ what: Comment, until condition: () -> Bool) async {
+        for _ in 0..<500 where !condition() { await turn() }
         #expect(condition(), what)
     }
 
