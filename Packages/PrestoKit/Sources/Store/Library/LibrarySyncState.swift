@@ -45,6 +45,9 @@ package struct LibraryPlaylistSyncState: Sendable, Equatable {
 
     /// Nunca se han pedido, o la playlist ha cambiado desde entonces.
     package var needsTracks: Bool { trackCount == nil || lastModified != tracksRevision }
+    /// Nunca se han pedido. Si se pidieron y Apple no las tiene, se siguen pidiendo, pero ya no es una
+    /// lectura a medias.
+    package var isUnread: Bool { trackCount == nil && tracksRevision == nil }
 }
 
 extension LibraryStore {

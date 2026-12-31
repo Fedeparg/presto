@@ -139,6 +139,7 @@ struct ShelvesPage: View {
             LazyVStack(alignment: .leading, spacing: 26) {
                 PageTitle(title: title).padding(.bottom, -6)
                 ForEach(uniqueItems(shelves)) { ShelfView(shelf: $0.value, page: page) }
+                if shelves.isEmpty { EmptyPageNotice() }
             }
         }
     }
@@ -166,9 +167,7 @@ struct GridPage: View {
                         }
                     }
                     .padding(.horizontal, PageLayout.margin)
-                    if cards.isEmpty {
-                        ContentUnavailableView(L10n.emptyPage.text, systemImage: "music.note").frame(maxWidth: .infinity, minHeight: 300)
-                    }
+                    if cards.isEmpty { EmptyPageNotice() }
                 }
             }
             // Con el teclado en una tarjeta, las flechas recorren la rejilla.
@@ -204,7 +203,7 @@ struct TracksPage: View {
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 0) {
                     PageTitle(title: title).padding(.bottom, 14)
-                    TrackColumnHeader(style: style)
+                    if tracks.isEmpty { EmptyPageNotice() } else { TrackColumnHeader(style: style) }
                     LazyVStack(spacing: 0) {
                         ForEach(items) { item in
                             TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1)
@@ -214,6 +213,13 @@ struct TracksPage: View {
             }
             .modifier(TrackKeyboard(page: page) { reader.scrollTo(items[$0].id) })
         }
+    }
+}
+
+/// Una página sin nada dentro: la biblioteca de quien aún no ha añadido nada.
+private struct EmptyPageNotice: View {
+    var body: some View {
+        ContentUnavailableView(L10n.emptyPage.text, systemImage: "music.note").frame(maxWidth: .infinity, minHeight: 300)
     }
 }
 

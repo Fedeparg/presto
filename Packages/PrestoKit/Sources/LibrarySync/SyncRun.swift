@@ -33,7 +33,7 @@ struct SyncRun: Sendable {
     @concurrent
     func callAsFunction() async throws -> LibrarySyncSummary {
         // Las pistas de las playlists son lo último que se lee: si faltan, la lectura inicial se quedó ahí.
-        let isInitial = try !library.isComplete(Set(LibraryKind.allCases)) || library.playlistSyncStates().contains { $0.trackCount == nil }
+        let isInitial = try !library.isComplete(Set(LibraryKind.allCases)) || library.playlistSyncStates().contains(where: \.isUnread)
         send(.started(isInitial: isInitial))
         if mode == .full {
             try await library.write(ifEpoch: epoch) { transaction in
@@ -375,9 +375,13 @@ struct SyncRun: Sendable {
         let pending = states.filter { mode == .full || $0.needsTracks }.map(\.id)
         var changes: Set<LibraryChange> = []
         var completed = states.count - pending.count
-        try await forEachConcurrently(pending, width: Self.concurrentPlaylists) { [refreshPlaylist] id in
-            // Se ha borrado mientras tanto: la próxima comprobación la quitará.
-            do { return try await refreshPlaylist(id) } catch MusicAPIError.http(status: 404, _) { return false }
+        try await forEachConcurrently(pending, width: Self.concurrentPlaylists) { [refreshPlaylist, library, epoch] id in
+            do { return try await refreshPlaylist(id) } catch MusicAPIError.http(status: 404, _) {
+                // Se ha borrado mientras tanto: la próxima comprobación la quitará. Si sigue en la lista, se
+                // vuelve a pedir en cada una, pero sin dar la biblioteca por no leída.
+                try await library.write(ifEpoch: epoch) { try $0.noteMissingTracks(ofPlaylist: id) }
+                return false
+            }
         } deliver: { id, changed in
             completed += 1
             if changed { changes.insert(.playlist(id: id)) }

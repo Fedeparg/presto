@@ -49,6 +49,8 @@ final class UserTokenWatch: Sendable {
 
     /// Cuántas veces ha cambiado.
     var changes: Int { state.withLock { $0.changes } }
+    /// El último intento de pedir token ha dado con que no hay sesión.
+    var isClosed: Bool { state.withLock { $0.isClosed } }
 
     /// A quién avisar. El primer token del arranque no es un cambio.
     func onChange(_ body: @escaping @Sendable (Change) -> Void) { state.withLock { $0.onChange = body } }

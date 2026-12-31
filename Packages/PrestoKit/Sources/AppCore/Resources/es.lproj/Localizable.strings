@@ -43,7 +43,7 @@
 "count.hours.other" = "%d horas";
 
 "error.offline" = "No se ha podido conectar con Apple Music.";
-"error.access" = "Presto necesita permiso para usar Apple Music. Concédelo en Ajustes del Sistema › Privacidad y seguridad › Contenido multimedia y Apple Music.";
+"error.access" = "Presto necesita permiso para usar Apple Music. Concédelo en Ajustes del Sistema › Privacidad y seguridad › Multimedia y Apple Music.";
 "error.session" = "Presto no tiene ninguna sesión de Apple Music. Iníciala en la app Música o, si la cerraste en Presto, en Ajustes.";
 "error.subscription" = "Hace falta una suscripción a Apple Music.";
 "error.notFound" = "Este contenido ya no está disponible.";

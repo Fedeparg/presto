@@ -6,18 +6,6 @@ import PrestoUI
 import Store
 import VideoEngine
 
-/// Token de usuario que da el sistema, pidiendo antes el permiso de Apple Music si hace falta.
-struct SystemUserTokens: UserTokenProviding {
-    let session = MusicSession()
-
-    func userToken(developerToken: String, forceRefresh: Bool) async throws -> String {
-        var access = session.access
-        if access == .notDetermined { access = await session.requestAccess() }
-        guard access == .authorized else { throw MusicAccessDenied() }
-        return try await session.userToken(developerToken: developerToken, forceRefresh: forceRefresh)
-    }
-}
-
 /// Todo lo que vive mientras la app está abierta: rutas, base de datos, cliente, biblioteca y fuente de páginas.
 @MainActor
 public final class AppEnvironment {
@@ -31,6 +19,8 @@ public final class AppEnvironment {
     public let videos: VideoCoordinator
     /// Lo que enseña la ventana de Ajustes.
     public let settings: SettingsModel
+    /// Permiso, cuenta y primera sincronización: lo que se enseña mientras no se puede entrar.
+    public let firstRun: FirstRunModel
     let access: APIAccess
     /// No sincroniza hasta que se llama a `start()`: lo hace el arranque, con la primera página ya pintada.
     let library: LibraryService
@@ -70,6 +60,7 @@ public final class AppEnvironment {
         let session = AccountSession()
         session.connect(tokens: userTokens, library: library)
         settings = SettingsModel(source: pages, libraryEditing: editing, session: session)
+        firstRun = .live(session: session, developerTokens: developerTokens, userTokens: userTokens, access: access, library: library)
         let libraryStore = library.store
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {
             (try? libraryStore.song(id: $0))?.catalogID

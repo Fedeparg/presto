@@ -9,13 +9,15 @@ public struct PrestoScene: Scene {
 
     public var body: some Scene {
         Window("Presto", id: MiniPlayerScene.mainWindowID) {
-            RootView(
-                source: AppEnvironment.shared.pages,
-                initialRoute: LaunchOptions.current.route ?? .home,
-                player: AppEnvironment.shared.player.bar,
-                search: AppEnvironment.shared.search,
-                showsDebugPanel: LaunchOptions.current.showsDebugPanel
-            )
+            FirstRunGate(model: AppEnvironment.shared.firstRun) {
+                RootView(
+                    source: AppEnvironment.shared.pages,
+                    initialRoute: LaunchOptions.current.route ?? .home,
+                    player: AppEnvironment.shared.player.bar,
+                    search: AppEnvironment.shared.search,
+                    showsDebugPanel: LaunchOptions.current.showsDebugPanel
+                )
+            }
             .onAppear { AppBootstrap.markWindowVisible() }
             .opensVideos(of: AppEnvironment.shared.videos.video)
         }

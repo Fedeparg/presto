@@ -20,6 +20,10 @@ final class PreviewSource: PageSource {
     /// Biblioteca de mentira para los menús de edición.
     let library = PreviewLibrary()
     private var cache: [Route: PageContent] = [:]
+    /// Como la de quien aún no ha añadido nada: ni canciones ni nada en Inicio.
+    var isLibraryEmpty = ProcessInfo.processInfo.environment["PRESTO_LIBRARY_EMPTY"] == "1" {
+        didSet { cache = [:] }
+    }
     /// Simula una red de unos 400 ms.
     var latency: Duration = .milliseconds(400)
 
@@ -49,7 +53,7 @@ final class PreviewSource: PageSource {
                     return
                 default: try await Task.sleep(for: latency)
                 }
-                if route == .librarySongs, cache[route] == nil {
+                if route == .librarySongs, cache[route] == nil, !isLibraryEmpty {
                     // La biblioteca llega por partes.
                     for count in [100, 1000] {
                         continuation.yield(PageState(content: PreviewData.songs(count), isRefreshing: true))
@@ -180,7 +184,9 @@ final class PreviewSource: PageSource {
     }
 
     private func content(for route: Route) -> PageContent {
-        switch route {
+        if isLibraryEmpty, route == .librarySongs { return .tracks(title: PreviewText.songs, []) }
+        if isLibraryEmpty, route == .home { return .shelves(title: PreviewText.home, []) }
+        return switch route {
         case .home: PreviewData.home
         case .browse: .shelves(title: PreviewText.browse, (20..<30).map { PreviewData.shelf($0, title: "Selección \($0 - 19)") })
         case .radio: .shelves(title: PreviewText.radio, [Shelf(id: "stations", title: "Emisoras", items: (0..<12).map(PreviewData.station))])

@@ -1,0 +1,2 @@
+/* Lo que dice el diálogo del sistema al pedir permiso. La misma frase que en project.yml. */
+"NSAppleMusicUsageDescription" = "Presto uses your Apple Music account to show your library and play music.";
