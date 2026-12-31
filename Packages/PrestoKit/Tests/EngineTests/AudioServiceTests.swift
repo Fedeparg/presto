@@ -255,6 +255,47 @@ struct AudioServiceTests {
         #expect(engine.position > 60 && !service.log.contains { $0.hasPrefix("cola") }, "\(service.log)")
     }
 
+    /// Lo que tarda en volver la orden de pasar a la siguiente son 200 ms. Si al volver se callara, faltaría un «sonar».
+    @Test("«Siguiente», pausar y reanudar antes de que el salto acabe: suena la siguiente", arguments: [5, 30, 60, 120], [true, false])
+    func resumeWhileGoingToTheNext(_ milliseconds: Int, pausesOnNext: Bool) async {
+        await start()
+        engine.seek(to: 100)
+        await clock.advance(by: .seconds(3))
+        (service.nextTime, service.pausesOnNext) = (.milliseconds(200), pausesOnNext)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 20)
+        engine.pause()
+        await clock.advance(milliseconds: milliseconds)
+        engine.resume()
+        await clock.advance(by: .seconds(4))
+        expect("B", 2...4.1, playing: true)
+    }
+
+    @Test("Pulsar otra canción y mover la barra antes de que el salto acabe: no se oye el principio de la nueva")
+    func anotherSongWhileGoingToTheNext() async {
+        await start()
+        service.nextTime = .milliseconds(200)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 50)
+        engine.play(tracks("XYZ"))
+        engine.seek(to: 60)
+        await clock.advance(milliseconds: 1000)
+        #expect(service.log == ["siguiente", "cola XYZ", "preparar"])
+        await settle()
+        #expect(engine.lastError == nil && engine.currentTrack?.id == "X" && engine.position > 60)
+    }
+
+    @Test("Parar mientras el sistema va a la siguiente: no vuelve a sonar")
+    func stopWhileGoingToTheNext() async {
+        await start()
+        service.nextTime = .milliseconds(200)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 50)
+        engine.stop()
+        await clock.advance(by: .seconds(3))
+        #expect(!service.log.contains("sonar") && !service.isSounding && engine.status == .stopped)
+    }
+
     @Test("Pausar mientras el sistema va a la siguiente: no se le manda sonar después")
     func pauseWhileGoingToTheNext() async {
         await start()

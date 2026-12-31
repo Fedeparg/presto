@@ -595,10 +595,17 @@ public final class PlayerEngine {
             } else {
                 try await backend.skipToPrevious()
             }
-            // Sin esto, el salto puede dejar el reproductor en pausa. Si lo han pausado mientras saltaba, no se lanza un
-            // error: al volver, `begin` se asegura de que esté callado.
-            if playing, !Task.isCancelled { try await backend.play() }
+            // Sin esto, el salto puede dejar el reproductor en pausa. Vale lo que se quiera ahora, no al pedirlo: han podido
+            // pausar mientras saltaba, o pausar y reanudar, y ese «sonar» ha salido antes de que el salto acabara.
+            if self?.shouldSound == true { try await backend.play() }
         }
+    }
+
+    /// Tiene que estar sonando lo que hay en el sistema. Con una cola nueva de camino hacia la mitad de una canción, no:
+    /// se oiría el principio, y ya lo pide ella.
+    private var shouldSound: Bool {
+        guard status == .playing || status == .loading else { return false }
+        return order.map { !$0.isFresh || $0.base == 0 } ?? true
     }
 
     /// El sistema ha llegado antes a la canción pedida. No se vigila que arranque, porque no empieza ahora: con fundido

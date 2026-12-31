@@ -26,6 +26,8 @@ final class FakeService: PositionedPlayer {
     var changeTime = Duration.milliseconds(88)
     /// Lo que tarda en volver la orden de pasar a la siguiente.
     var nextTime = Duration.zero
+    /// El salto deja el reproductor en pausa: sin otro «sonar» detrás, no suena.
+    var pausesOnNext = false
     /// Averías, para comprobar que las pruebas las ven.
     var ignoresSeeks = false, ignoresPauses = false
     /// Con la cola sin cargar no hay dónde mover la posición: no hace caso, y no lo dice.
@@ -144,7 +146,11 @@ final class FakeService: PositionedPlayer {
     func sendNext() async throws {
         log.append("siguiente")
         snapshot = nil
+        let queue = queueCount
         if nextTime > .zero { await Task { try? await clock.sleep(for: nextTime) }.value }
+        // El salto era en la cola de antes.
+        guard queue == queueCount else { return }
+        if pausesOnNext { set(elapsed, playing: false) }
         go(to: currentIndex! + 1)
     }
     func sendPrevious() async throws {
