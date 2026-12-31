@@ -76,7 +76,7 @@ Un botón con el infinito en la cabecera de la cola, como en Música. **Apagada 
 1. Con una emisora sonando, «añadir a la cola» pone la canción en su lugar. La otra opción era esperar a un final que no llega.
 2. La tecla de reproducir con la lista acabada la empieza de nuevo. La otra opción, vaciar la cola del sistema al acabar, no se puede comprobar sin reproducir.
 3. Al volver a empezar una lista barajada se conserva el orden que se ve. Música podría barajarla otra vez; no se ha comprobado.
-4. La posición se relee cada 5 segundos mientras se ve la app. La lectura va fuera del hilo principal.
+4. La posición se relee cada 5 segundos mientras se ve la app. La lectura iba fuera del hilo principal; ya no, porque cerraba la app: ver [fase-9-prueba-real.md](fase-9-prueba-real.md#la-app-se-cerró-sola-al-leer-la-posición).
 5. Lo que se pidió añadir y llega tarde no se pierde aunque entretanto se haya puesto otra cosa: va a la cola nueva. La excepción es una emisora elegida después: no tiene cola, y se descarta.
 6. Añadir algo con la cola vacía y una tarjeta cargando ya no lo pone a sonar en el acto: espera a la tarjeta, que es lo primero que se pidió.
 

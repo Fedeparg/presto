@@ -69,7 +69,7 @@ Un videoclip de la biblioteca, con escucha privada: ventana en 148 ms, avanza a 
 | La prueba de edición daba por malo borrar una playlist: preguntaba por su identificador, que sigue respondiendo un rato | Arreglado: mira la lista |
 | **La ventana se queda parada entre 0,6 y 1,6 s al pasar sola a la siguiente canción, si se ha abierto la cola** | **Causa encontrada; sin arreglar**: lo que lo resuelve cambia lo que se ve |
 | Con Presto delante, la ventana se para entre 0,3 y 1 s al cambiar de canción, también sin la cola | Sin arreglar |
-| **La app se cerró sola una vez, al leer la posición** (`MusicKitBackend.sampleTime()`) | **Sin arreglar** |
+| **La app se cerró sola una vez, al leer la posición** (`MusicKitBackend.sampleTime()`) | Arreglado: el reproductor solo se toca desde el hilo principal |
 | Cada prueba deja un archivo vacío en `~/Library/Preferences` | Sin arreglar |
 | `UIPreview` y las pruebas guardan carátulas en la caché de la app de verdad | Arreglado |
 
@@ -127,7 +127,56 @@ Descartado: poner `titlebarAppearsTransparent = false` desde AppKit, `.toolbarBa
 
 ### La app se cerró sola al leer la posición
 
-Una vez en unas cuarenta pasadas, a los 12 segundos de abrirla y con el Mac muy cargado: `EXC_BAD_ACCESS` en `-[MPMusicPlayerApplicationController _snapshot]`, llamado por `currentPlaybackTime` desde `MusicKitBackend.sampleTime()`, que lee la posición fuera del hilo principal. El comentario de `PlayerBackend.swift` ya avisaba de que eso era una suposición «sin que se haya visto un fallo»: ya se ha visto uno. Era la app sin ningún cambio en el reproductor, solo con el vigilante de parones. La prueba de la cola lee la posición cada 50 ms, mucho más a menudo que la app en uso normal, así que ahí debería ser bastante más raro. No se ha tocado: leerla en el hilo principal probablemente lo evitaría, pero esa lectura espera al servicio de audio y puede parar la ventana.
+Una vez en unas cuarenta pasadas, a los 12 segundos de abrirla y con el Mac muy cargado: `EXC_BAD_ACCESS` en `objc_retain`, desde `-[MPMusicPlayerApplicationController _snapshot]`, desde `MusicKitBackend.sampleTime()`, que leía la posición en otro hilo. El hilo principal estaba ocioso. Arreglado en la rama `trabajo/fase-9-cierre-posicion`.
+
+**La causa.** Debajo de MusicKit hay un objeto de MediaPlayer que guarda la última posición que le ha dado el servicio de audio (`_serverTimeSnapshot`) y la extrapola con el reloj. No la protege ningún candado: quien la lee coge el puntero y lo retiene después, y si entretanto otro hilo la cambia, retiene memoria liberada. Desensamblando MediaPlayer se ve quién la escribe:
+
+- **el sistema, en el hilo principal**, con cada aviso del servicio (más de cien en 40 segundos de prueba);
+- **cada orden** (sonar, pausar, saltar, mover la posición), que la borra en el hilo en que se da;
+- **la propia lectura**, si no hay posición guardada: la pregunta, espera la respuesta y la guarda.
+
+Y una cosa que no se sabía: `await player.play()`, `prepareToPlay()` y `skipToNextEntry()` no se quedan en el hilo de quien llama. MusicKit las ejecuta en otro, así que las órdenes de Presto también borraban la posición fuera del principal.
+
+**Demostrado** con `spikes/carrera-posicion/carrera.m`, que usa el código de MediaPlayer con un servicio de mentira, sin cuenta ni sonido. Tres pasadas de 10 segundos, siempre igual:
+
+| Caso | Resultado |
+| --- | --- |
+| Todo en el hilo principal: lecturas, avisos y órdenes | Aguanta: 30 millones de lecturas, 270.000 avisos, 600.000 órdenes |
+| Seis lecturas a la vez fuera, sin que nadie escriba | Aguanta: 26 millones |
+| Seis lecturas a la vez justo después de una orden | Se cierra en 1 ms |
+| **Una sola** lectura fuera y los avisos del sistema | Se cierra en 1 ms |
+| Lecturas fuera, **en fila**, y los avisos | Se cierra en menos de 10 ms |
+| Una lectura fuera y órdenes en el principal | Se cierra en 30–40 ms |
+
+La pila es la misma que la del informe. O sea que poner en fila nuestras lecturas no habría servido. **Lo que no se sabe es cuál de los que escriben coincidió aquella vez**: el informe solo enseña al que lee.
+
+**El arreglo.** Quien escribe es el sistema y lo hace en el hilo principal, así que todo va ahí:
+
+- La posición se lee y se escribe en el hilo principal.
+- Las funciones asíncronas de MusicKit pasan por `onMainThread`, que las ejecuta en el principal con un ejecutor propio (`MainThreadExecutor`).
+- `PlayerBackend.swift` importa MusicKit sin `@preconcurrency`: con eso el compilador rechaza leer la posición desde otra tarea y llamar a `player.play()` sin `onMainThread` (comprobado con los dos). Una prueba impide quitar esa protección, y `Scripts/queue-check.sh` da por fallida la pasada si algo toca el reproductor desde otro hilo.
+
+**El precio.** Leer la posición guardada cuesta casi siempre menos de 0,2 ms; lo que tarda es preguntarla cuando una orden la acaba de borrar. Pero el servicio la manda sin que se la pidan, y tarda lo mismo: 2 ms tras mover la posición, de 4 a 8 al pausar, de 10 a 37 al empezar a sonar y 88 al cambiar de canción. Así que `sampleTime()` espera a que llegue, sin ocupar el hilo, y nunca la pregunta (a los 300 ms sí, por si no llegara; no ha pasado). Para saber si ha llegado se mira `serverTimeSnapshot`, que es interna; si Apple la quita, todo funciona igual pero se para lo que dice la columna de en medio.
+
+| Lo que para el hilo principal cada llamada, como mucho | Antes | Todo en el principal, sin más | Ahora |
+| --- | --- | --- | --- |
+| Leer la posición | 0,1 ms (y 88 en otro hilo) | **81 ms** | 0,1–1,6 ms |
+| Preparar / sonar / siguiente | en otro hilo | 7 / 2 / 3 ms | 12 / 3 / 5 ms |
+| Mover la posición, sonando | 0 (67–72 ms en otro hilo) | 57–68 ms | **54–68 ms** |
+| Mover la posición, en pausa | — | — | 5 ms |
+
+| La pasada entera | Antes (2 pasadas) | Ahora (2 pasadas) |
+| --- | --- | --- |
+| Clic → suena | 1.340 y 1.403 ms | 1.305 y 1.339 ms |
+| Siguiente → suena | 258 y 264 ms | 249 y 254 ms |
+| Mover la posición → suena | 94–99 ms | 78–92 ms |
+| La barra frente al sistema: mediana / lo más | 0 / 234 y 265 ms | 0 / 178 y 200 ms |
+
+La segunda de «ahora» no repite los mismos pasos: salta desde fuera, funde, mueve la posición en pausa y deja acabar la lista. Son pocas pasadas y con otras compilaciones en marcha: valen para ver que no ha empeorado, no para decir que ha mejorado.
+
+**Lo que queda, y es a propósito: al soltar la barra con música, la ventana se para unos 60 ms** (unos cuatro fotogramas), una vez. También al volver al principio con «anterior». MediaPlayer espera ahí la respuesta del servicio y no hay otra función pública que no lo haga. Antes no se notaba porque iba en otro hilo, que es lo que podía cerrar la app. Si algún día el servicio se quedara colgado en ese momento, la ventana esperaría con él.
+
+**Sin probar:** «anterior» en los tres primeros segundos (`skipToPreviousEntry`, que usa el mismo camino que «siguiente»), la canción preparada al pasar el ratón y las emisoras.
 
 ### Archivos de las pruebas en `~/Library/Preferences`
 
@@ -161,6 +210,6 @@ Un detalle que no es de Presto: la cuenta tiene seis canciones guardadas dos vec
 
 ## 9. Lo que queda para las próximas veces
 
-`Scripts/queue-check.sh` recorre una cola entera en la app real con un guion de pasos, y compara el motor, la barra y el reproductor del sistema cada 50 ms. Con `PRESTO_QUEUE_THREADS=/ruta.txt` apunta qué hacía cada hilo de la app en cada parón de la ventana (`StallWatcher`). `Scripts/edit-check.sh` prueba varias canciones a la vez. Todo dentro de `#if !PRESTO_PUBLICA`.
+`Scripts/queue-check.sh` recorre una cola entera en la app real con un guion de pasos, y compara el motor, la barra y el reproductor del sistema cada 50 ms. Al acabar dice desde qué hilo se ha tocado el reproductor de MediaPlayer y cuánto ha tardado cada llamada (`PlayerTrace`). Con `PRESTO_QUEUE_STALL=20` apunta los parones desde 20 ms y no desde 100. Con `PRESTO_QUEUE_THREADS=/ruta.txt` apunta qué hacía cada hilo de la app en cada parón de la ventana (`StallWatcher`). `Scripts/edit-check.sh` prueba varias canciones a la vez. Todo dentro de `#if !PRESTO_PUBLICA`.
 
 Para deshacerlo: cada cosa va en su commit. `git revert` de los de `QueueCheck` y `EditCheck` quita las pruebas sin tocar la app.
