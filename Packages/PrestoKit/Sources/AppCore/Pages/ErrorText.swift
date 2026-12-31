@@ -1,6 +1,7 @@
 import Engine
 import Foundation
 import MusicAPI
+import PrestoUI
 
 /// No se ha concedido a Presto el permiso de Apple Music.
 struct MusicAccessDenied: Error {}
@@ -23,7 +24,9 @@ enum ErrorText {
             switch error {
             case .transport: return "error.offline"
             case .unauthorized(.subscription, _): return "error.subscription"
-            case .unauthorized(.userToken, _): return "error.access"
+            // Hay permiso y el sistema ha dado un token: es la cuenta lo que Apple no acepta.
+            case .unauthorized(.userToken, _): return "error.account"
+            case .rateLimited: return "error.rateLimited"
             case .userTokenUnavailable(let underlying): 
                 switch underlying {
                 case is MusicAccessDenied: return "error.access"
@@ -31,7 +34,9 @@ enum ErrorText {
                 default: return "error.generic"
                 }
             case .http(status: 404, _): return "error.notFound"
-            case .developerTokenUnavailable(let underlying): return underlying is URLError ? "error.offline" : "error.generic"
+            case .developerTokenUnavailable(let underlying):
+                if case DeveloperTokenError.transport = underlying { return "error.offline" }
+                return underlying is URLError ? "error.offline" : "error.generic"
             default: return "error.generic"
             }
         case let error as PlayerError:
@@ -45,5 +50,17 @@ enum ErrorText {
         default:
             return "error.generic"
         }
+    }
+}
+
+extension PageState {
+    /// Una página que no se ha podido cargar: qué decir y, si reintentar no basta, dónde se arregla.
+    init(content: PageContent?, failure: any Error) {
+        let fix: PageErrorFix? = switch ErrorText.key(for: failure) {
+        case "error.session": .prestoSettings
+        case "error.access": .musicPrivacy
+        default: nil
+        }
+        self.init(content: content, errorMessage: ErrorText.describe(failure), errorFix: fix)
     }
 }

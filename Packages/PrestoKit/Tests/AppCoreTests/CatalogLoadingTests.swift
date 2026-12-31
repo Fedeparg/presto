@@ -85,7 +85,7 @@ private func catalogServer(account: Bool = true, fails: @escaping @Sendable (URL
         let source = try makeSource(catalogServer { $0.path.contains("/editorial/") }, LocalStore.inMemory())
         #expect(await load(.radio, source) == PageState(errorMessage: Strings.text("error.offline")))
         #expect(await load(.browse, source)?.errorMessage == Strings.text("error.offline"))
-        #expect(await load(.artist(id: "r.2", library: true), source)?.errorMessage == Strings.text("error.access"))
+        #expect(await load(.artist(id: "r.2", library: true), source)?.errorMessage == Strings.text("error.account"))
     }
 
     @Test func aRoomWithoutItsSecondPageIsPartial() async throws {

@@ -352,7 +352,7 @@ struct VideoCoordinatorTests {
         await wait("prueba con otro") { engine.loads.count == 2 }
         #expect(engine.loads.last == "load 42 es nuevo 1.0" && box.refreshes == [false, true])
         engine.say(.failed(.unauthorized))
-        #expect(isFailed("error.access"))
+        #expect(isFailed("error.account"))
     }
 
     @Test("Cada fallo con su frase, y Reintentar vuelve a empezar")

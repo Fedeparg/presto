@@ -255,7 +255,7 @@ enum VideoErrorText {
         guard let error = error as? VideoError else { return ErrorText.key(for: error) }
         return switch error {
         case .notFound, .needsEquivalent: "error.notFound"
-        case .unauthorized: "error.access"
+        case .unauthorized: "error.account"
         case .subscriptionRequired: "error.subscription"
         case .restricted: "error.videoRestricted"
         case .deviceLimit: "error.deviceLimit"

@@ -61,3 +61,7 @@
 "edit.removeTrack" = "No se ha podido quitar la canción de la playlist.";
 "edit.repeated" = "Esta canción está repetida en la playlist y quitarla desde Presto eliminaría todas las copias. Quítala desde Música.";
 "edit.notYet" = "Apple Music aún no lo muestra en tu biblioteca. Inténtalo dentro de un momento.";
+
+/* Apple contesta, pero no acepta la cuenta o pide esperar. */
+"error.account" = "Apple Music no ha aceptado la cuenta de este Mac. Comprueba en la app Música que la sesión está iniciada.";
+"error.rateLimited" = "Apple Music pide ir más despacio. Vuelve a intentarlo dentro de un momento.";

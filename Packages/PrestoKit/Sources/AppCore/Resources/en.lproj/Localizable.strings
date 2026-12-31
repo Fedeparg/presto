@@ -61,3 +61,7 @@
 "edit.removeTrack" = "Couldn’t remove the song from the playlist.";
 "edit.repeated" = "This song appears more than once in the playlist, and removing it from Presto would delete every copy. Remove it in Music.";
 "edit.notYet" = "Apple Music doesn’t show it in your library yet. Try again in a moment.";
+
+/* Apple contesta, pero no acepta la cuenta o pide esperar. */
+"error.account" = "Apple Music didn’t accept this Mac’s account. Check that you’re signed in using the Music app.";
+"error.rateLimited" = "Apple Music is asking Presto to slow down. Try again in a moment.";

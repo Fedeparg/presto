@@ -30,7 +30,7 @@ struct PageStateView: View {
                     // Entero desde el primer fotograma: lo que se funde es el esqueleto, por encima.
                     .transition(.identity)
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {
-                PageErrorView(message: message) { page.reload() }
+                PageErrorView(message: message, fix: page.state.errorFix) { page.reload() }
                     .onAppear { page.errorAppeared() }
             } else {
                 PageSkeletonView(route: page.route)
@@ -234,7 +234,11 @@ struct PlaceholderPage: View {
 
 struct PageErrorView: View {
     let message: String
+    var fix: PageErrorFix?
     let retry: () -> Void
+
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ContentUnavailableView {
@@ -243,9 +247,18 @@ struct PageErrorView: View {
             Text(verbatim: message).prestoFont(.unavailable)
         } actions: {
             // La letra va en el texto: a la de un botón del sistema no le llega la de fuera.
+            // Reintentar sigue ahí para cuando ya se haya arreglado.
+            if let fix {
+                Button { open(fix) } label: { Text(verbatim: fix.title.text).prestoFont(.body) }.buttonStyle(.borderedProminent)
+            }
             Button(action: retry) { Text(verbatim: L10n.retry.text).prestoFont(.body) }
         }
         .centeredAbovePlayer()
+    }
+
+    private func open(_ fix: PageErrorFix) {
+        if let pane = fix.systemPane { return openURL(pane) }
+        if let instead = UIAutomation.openSettings { instead() } else { openSettings() }
     }
 }
 

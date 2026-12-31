@@ -184,3 +184,7 @@
 "settings.account.signOut.confirm" = "Cerrar sesión";
 "settings.account.signOut.title" = "¿Cerrar la sesión en Presto?";
 "settings.account.signOut.message" = "La música se parará, y se borrarán de este Mac la copia local de la biblioteca, las imágenes y los datos guardados de tu cuenta. En Apple Music no se borra nada, y la app Música sigue con la sesión iniciada.";
+
+/* Botones de una página que no se ha podido cargar. */
+"action.openPrestoSettings" = "Abrir los ajustes de Presto";
+"action.openSystemSettings" = "Abrir Ajustes del Sistema";

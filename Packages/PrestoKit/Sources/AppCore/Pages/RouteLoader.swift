@@ -79,7 +79,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         let needsRefresh = isStale
         if let state {
             // Al reintentar tras un fallo, el aviso de error desaparece mientras se vuelve a pedir.
-            continuation.yield(PageState(content: state.content, isRefreshing: needsRefresh || task != nil, errorMessage: needsRefresh ? nil : state.errorMessage))
+            continuation.yield(PageState(content: state.content, isRefreshing: needsRefresh || task != nil, errorMessage: needsRefresh ? nil : state.errorMessage, errorFix: needsRefresh ? nil : state.errorFix))
         }
         if needsRefresh { refresh() }
         return stream
@@ -166,7 +166,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             interval.end("error")
             // Ya hay otra carga en su lugar, o es de otra cuenta.
             guard !Task.isCancelled else { return }
-            publish(PageState(content: state?.content, errorMessage: ErrorText.describe(error)))
+            publish(PageState(content: state?.content, failure: error))
         }
         task = nil
     }

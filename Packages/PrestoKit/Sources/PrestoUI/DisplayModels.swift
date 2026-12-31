@@ -299,11 +299,37 @@ public struct PageState: Sendable, Hashable {
     public var content: PageContent?
     public var isRefreshing: Bool
     public var errorMessage: String?
+    /// Dónde se arregla, si no basta con reintentar.
+    public var errorFix: PageErrorFix?
 
-    public init(content: PageContent? = nil, isRefreshing: Bool = false, errorMessage: String? = nil) {
+    public init(content: PageContent? = nil, isRefreshing: Bool = false, errorMessage: String? = nil, errorFix: PageErrorFix? = nil) {
         self.content = content
         self.isRefreshing = isRefreshing
         self.errorMessage = errorMessage
+        self.errorFix = errorFix
+    }
+}
+
+/// Lo que hay que abrir para que una página pueda cargarse.
+public enum PageErrorFix: Sendable, Hashable {
+    /// La sesión está cerrada en Presto.
+    case prestoSettings
+    /// Falta el permiso de Apple Music, que solo se da en los Ajustes del Sistema.
+    case musicPrivacy
+
+    var title: L10n {
+        switch self {
+        case .prestoSettings: .openPrestoSettings
+        case .musicPrivacy: .openSystemSettings
+        }
+    }
+
+    /// Panel de los Ajustes del Sistema. `nil`: los de la app.
+    var systemPane: URL? {
+        switch self {
+        case .prestoSettings: nil
+        case .musicPrivacy: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Media")
+        }
     }
 }
 

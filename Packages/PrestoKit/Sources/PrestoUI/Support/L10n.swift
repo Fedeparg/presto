@@ -52,6 +52,8 @@ enum L10n: String, CaseIterable {
     case songMenu = "menu.song"
     case playNamed = "action.playNamed"
     case retry = "action.retry"
+    case openPrestoSettings = "action.openPrestoSettings"
+    case openSystemSettings = "action.openSystemSettings"
     case scrollLeft = "action.scrollLeft"
     case scrollRight = "action.scrollRight"
 

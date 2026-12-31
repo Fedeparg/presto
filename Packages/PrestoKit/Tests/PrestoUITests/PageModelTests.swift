@@ -164,6 +164,7 @@ struct PageStateMergeTests {
     @Test func errorsKeepTheVisibleContent() {
         let merged = PageState(content: tracks(["a"]), isRefreshing: true).merged(with: PageState(errorMessage: "sin red"))
         #expect(merged == PageState(content: tracks(["a"]), isRefreshing: false, errorMessage: "sin red"))
+        #expect(PageErrorFix.musicPrivacy.systemPane?.query() == "Privacy_Media" && PageErrorFix.prestoSettings.systemPane == nil)
     }
 
     @Test func partialReloadsDoNotShrinkTheList() {
