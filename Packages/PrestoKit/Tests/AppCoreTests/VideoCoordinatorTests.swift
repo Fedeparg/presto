@@ -356,9 +356,25 @@ struct VideoCoordinatorTests {
         #expect(model.phase == .playing)
         #expect(engine.log.count { $0 == "pause" } == pauses, "no se vuelve a pausar")
         #expect(player.bar.nowPlaying?.isPlaying == false)
-        // Y desde ahí el botón lo pausa.
+        // Y desde ahí el botón lo pausa, también con un aviso atrasado: la pausa de antes ya no cuenta.
         model.togglePlayPause()
+        engine.say(.playing, at: 11)
         #expect(model.phase == .paused && engine.log.last == "pause")
+    }
+
+    @Test("Un vídeo en pausa que se recarga solo tras un fallo sigue en pausa y no calla la música", arguments: [VideoError.unauthorized, .needsEquivalent])
+    func reloadedWhilePaused(error: VideoError) async throws {
+        let engine = try await open(VideoItem(id: "200", title: "Vídeo"))
+        engine.say(.playing, at: 10)
+        model.togglePlayPause()
+        engine.say(.paused, at: 10)
+        player.play(song, in: nil, routeName: "test")
+        engine.say(.failed(error))
+        await wait("se recarga") { engine.loads.count == 2 }
+        engine.say(.loading)
+        engine.say(.playing)
+        #expect(model.phase == .paused && engine.log.last == "pause")
+        #expect(player.bar.nowPlaying?.isPlaying == true)
     }
 
     @Test("Volver a verlo desde fuera cuando ya había acabado")

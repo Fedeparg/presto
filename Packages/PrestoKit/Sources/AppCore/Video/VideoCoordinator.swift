@@ -77,8 +77,6 @@ public final class VideoCoordinator {
     private func start(_ item: VideoItem) {
         triedEquivalent = false
         triedFreshTokens = false
-        isPauseConfirmed = false
-        isEngineStopped = false
         catalogID = VideoResolver.knownCatalogID(of: item)
         wantsPlayback = true
         silenceMusic()
@@ -92,6 +90,9 @@ public final class VideoCoordinator {
 
     private func load(_ item: VideoItem, on engine: any VideoPlaying, freshTokens: Bool) {
         loading?.cancel()
+        // También al recargar el mismo tras un fallo: si estaba en pausa, que empiece no es que lo hayan reanudado.
+        isPauseConfirmed = false
+        isEngineStopped = false
         loading = Task { [weak self, session, resolver] in
             do {
                 let session = try await session(freshTokens)
