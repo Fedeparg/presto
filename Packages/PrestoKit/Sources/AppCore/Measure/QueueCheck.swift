@@ -71,9 +71,8 @@ enum QueueCheck {
         var columns = QueueCheck.columns
         /// Segundo, memoria de la app, la del servicio de audio y procesador gastado (ms), cada diez segundos.
         var memory: [[Double]] = []
-        /// El rato más largo con el hilo principal ocupado, y cuándo.
-        var longestStallMs = 0.0
-        var longestStallAt = 0.0
+        /// Cada rato de más de 100 ms seguidos con el hilo principal ocupado: cuándo empieza y cuántos milisegundos.
+        var stalls: [[Double]] = []
         var failures: [String] = []
         var notes: [String] = []
     }
@@ -117,6 +116,7 @@ enum QueueCheck {
 
         start = .now
         let sampler = Task { await sample() }
+        watchForStalls()
         for step in options.steps {
             heartbeat.withLock { $0.step = "\(step.name):\(step.value)" }
             let began = elapsed
@@ -156,9 +156,21 @@ enum QueueCheck {
         case "sounds": return await sounds(within: step.number)
         case "wait":
             try? await Task.sleep(for: .seconds(step.number))
+        // Como `wait`, y cuenta los repintados. Con el muestreador en marcha si se ha pedido
+        // (`PRESTO_PROFILE_METRICS=queue.watch`).
+        case "watch":
+            BodyCount.countsInRelease = true
+            BodyCount.reset()
+            let interval = Metrics.begin("queue.watch")
+            try? await Task.sleep(for: .seconds(step.number))
+            interval.end()
+            return BodyCount.counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
         case "toggle": bar.actions.togglePlayPause?()
         case "next":
             bar.actions.next?()
+        // Como el Centro de Control: el motor se entera por los avisos del sistema.
+        case "outsidenext":
+            do { try await PlayerProbe.skipFromOutside() } catch { return "error" }
         case "previous": bar.actions.previous?()
         case "seek": seek(to: step.number * (bar.nowPlaying?.duration ?? 0))
         // A tantos segundos del final, como al soltar la barra allí.
@@ -189,9 +201,17 @@ enum QueueCheck {
             return UIAutomation.isQueueVisible ? "abierta" : "cerrada"
         case "lyrics": UIAutomation.toggleLyrics()
         case "lyricsfull": UIAutomation.toggleLyricsFullScreen()
+        // Sin animaciones, para saber si lo que se nota viene de ellas.
+        case "still": UIAutomation.disablesAnimations = step.number > 0
+        // El primer videoclip de la biblioteca, sin sonido y con escucha privada, tantos segundos; y se cierra.
+        case "video": return await playVideo(for: step.number)
         case "route":
             guard let route = Route(name: step.value) else { return "no existe" }
             UIAutomation.select(section: route)
+        // Una ventana tapada se compone más despacio: los tiempos de lo que se anima no valen igual.
+        case "seen":
+            let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
+            return "a la vista: \(window?.occlusionState.contains(.visible) == true); app delante: \(NSApp.isActive); pantalla bloqueada: \(PrestoAppDelegate.isScreenLocked)"
         case "snapshot":
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return "sin ventana" }
             let file = options.output.deletingPathExtension().appendingPathExtension("\(step.value).png")
@@ -208,6 +228,24 @@ enum QueueCheck {
         (now.position, now.positionDate) = (target, .now)
         bar.nowPlaying = now
         bar.actions.seek?(target / duration)
+    }
+
+    private static func playVideo(for seconds: Double) async -> String {
+        let videos = AppEnvironment.shared.videos, video = videos.video
+        guard let page = try? await AppEnvironment.shared.access.ready().client.fetch(.libraryMusicVideos(limit: 25)),
+              let item = page.data.lazy.compactMap({ if case .video(let item)? = DisplayMapper.playable($0), item.catalogID != nil { item } else { nil } }).first else { return "no hay vídeos" }
+        let began = elapsed
+        videos.open(item, volume: 0)
+        guard await wait(30, until: { video.phase == .playing && video.position > 0.5 }) else {
+            videos.close()
+            return "NO empieza"
+        }
+        let started = elapsed - began
+        try? await Task.sleep(for: .seconds(seconds))
+        let music = player.engineStatus.map { "\($0)" } ?? "sin motor"
+        video.surface?.window?.performClose(nil)
+        let closed = await wait(3) { !videos.isOpen }
+        return String(format: "avanza a los %.2f s; mientras, la música: \(music); motor suelto al cerrar: \(closed)", started)
     }
 
     private static func sounds(within seconds: Double) async -> String {
@@ -228,10 +266,8 @@ enum QueueCheck {
     // MARK: Lo que se apunta
 
     private static func sample() async {
-        var nextMemory = 0.0, expected = ContinuousClock.now, failureCount = 0
+        var nextMemory = 0.0, failureCount = 0
         while !Task.isCancelled {
-            let late = ms(ContinuousClock.now - expected)
-            if late > report.longestStallMs { (report.longestStallMs, report.longestStallAt) = (late, elapsed) }
             heartbeat.withLock { $0.at = .now }
             if !isMuted() {
                 player.engine?.pause()
@@ -259,7 +295,6 @@ enum QueueCheck {
                 let row: [Double] = [elapsed, reading.appMB, reading.audioServiceMB, MemoryProbe.cpuMilliseconds()]
                 report.memory.append(row.map { ($0 * 10).rounded() / 10 })
             }
-            expected = .now + options.period
             try? await Task.sleep(for: options.period)
         }
     }
@@ -313,11 +348,27 @@ enum QueueCheck {
         }
     }
 
-    private static func ms(_ duration: Duration) -> Double {
+    /// Le pide algo al hilo principal cada 20 ms desde fuera y mide lo que tarda en contestar. Las lecturas de
+    /// `sample` no sirven para esto: esperan al servicio de audio sin ocuparlo.
+    private static func watchForStalls() {
+        Task.detached(priority: .high) {
+            while true {
+                try? await Task.sleep(for: .milliseconds(20))
+                let asked = ContinuousClock.now
+                await MainActor.run {
+                    let late = ms(ContinuousClock.now - asked)
+                    if late > 100 { report.stalls.append([elapsed - late / 1000, late].map { ($0 * 1000).rounded() / 1000 }) }
+                }
+            }
+        }
+    }
+
+    private nonisolated static func ms(_ duration: Duration) -> Double {
         Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
     }
 
     private static func finish(code: Int32) -> Never {
+        MainThreadProfiler.writeReport()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         try? encoder.encode(report).write(to: options.output, options: .atomic)

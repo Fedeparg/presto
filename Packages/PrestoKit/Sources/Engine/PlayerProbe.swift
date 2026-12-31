@@ -13,6 +13,13 @@ public struct PlayerProbe: Sendable {
     public var count: Int
     public var position: TimeInterval
 
+    /// Pasa a la siguiente sin que el motor lo sepa, como el Centro de Control o una tecla multimedia.
+    @MainActor
+    public static func skipFromOutside() async throws {
+        nonisolated(unsafe) let player = ApplicationMusicPlayer.shared
+        try await player.skipToNextEntry()
+    }
+
     /// Crearlo arranca el servicio de audio: hay que llamarlo con el motor ya en marcha.
     @MainActor
     public static func read() async -> PlayerProbe {

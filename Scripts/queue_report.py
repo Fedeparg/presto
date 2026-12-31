@@ -22,7 +22,7 @@ gaps = [(abs(s["posiciónBarra"] - s["posiciónSistema"]), s["t"]) for s in rows
 if gaps:
     values = sorted(g for g, _ in gaps)
     print(f"Barra frente a sistema: mediana {values[len(values) // 2]:.3f} s, máximo {max(gaps)[0]:.3f} s en {max(gaps)[1]:.2f}; {len(gaps)} muestras")
-print(f"Hilo principal ocupado: {r['longestStallMs']:.0f} ms como mucho, en {r['longestStallAt']:.2f}")
+print("Hilo principal ocupado más de 100 ms seguidos:", *(f"{at:.2f} ({ms:.0f} ms)" for at, ms in r["stalls"]) if r["stalls"] else ["nunca"])
 for at, app, audio, cpu in r["memory"]:
     print(f"Memoria {at:6.0f} s: app {app:.0f} MB, audio {audio:.0f} MB, procesador {cpu / 1000:.1f} s")
 for f in r["failures"]: print("FALLO:", f)
