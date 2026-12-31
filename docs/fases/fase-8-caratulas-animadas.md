@@ -339,7 +339,7 @@ open -n -W build/Build/Products/Release/Presto.app --env PRESTO_ROUTE=home --env
 
 - **El acabado del frenado en movimiento.** Se han visto capturas muy seguidas y tiempos, no la animación.
 - Con otra ventana de Presto delante, la principal también deja de estar activa y debería frenar igual.
-- Una tarjeta con imagen vertical en la app real: no había ninguna en la cuenta de prueba.
+- Una tarjeta con imagen vertical en la app real: no había ninguna en la cuenta usada.
 - Más de 15 vídeos a la vez en la app real, y el tope de 72 en un monitor grande.
 - Cómo se ven tantas a la vez en movimiento, y el arranque escalonado: hay capturas y tiempos.
 - La batería.

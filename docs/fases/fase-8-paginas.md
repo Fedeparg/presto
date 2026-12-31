@@ -132,7 +132,7 @@ Segunda ronda, con lo que encontró una revisión independiente y dos decisiones
 | Comprobación | Resultado |
 | --- | --- |
 | Catálogo sin token de usuario, con `extend=inFavorites` o `fields[artists]=…,inFavorites` | 200 y no llega. Un `extend` inventado también da 200: que lo acepte no dice nada |
-| Respuestas de la cuenta ya guardadas por la app, sin pedirlo | No está en ninguna de las 1.824 `library-songs` |
+| Respuestas de la cuenta ya guardadas por la app, sin pedirlo | No está en ninguna `library-songs` |
 | Pedirlo con el token de usuario | **Sin comprobar**: el token solo lo consigue la app firmada, y en esta ronda no se podía abrir |
 
 Se deja `ratings`, que funciona con canciones en una cuenta real. Cambiarlo a ciegas podría apagar las estrellas sin dar ningún error. Además, las páginas del catálogo se piden hoy sin token de usuario: para que llegara habría que mandarlo en ellas. Queda por hacer, con la app firmada y solo lectura:

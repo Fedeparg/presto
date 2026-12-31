@@ -15,7 +15,7 @@ enum PlayableMapper {
         guard row.isPlayable, !row.isVideo else { return nil }
         let isLibrary = row.id.hasPrefix(MusicID.song)
         // Una canción de una playlist que no está en la biblioteca llega como `a.` más su número
-        // de catálogo (más de la mitad de las canciones de playlists de la cuenta de prueba). Se pide
+        // de catálogo (puede ser más de la mitad de las canciones de las playlists). Se pide
         // por ese número, que es el camino ya probado de las canciones de catálogo.
         let id = MusicID.catalogNumber(row.id) ?? row.id
         return PlayableTrack(

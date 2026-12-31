@@ -36,7 +36,7 @@ enum LibrarySchema {
                 titleSort TEXT NOT NULL,
                 artistSort TEXT NOT NULL,
                 -- Reseña del catálogo. Va la última para que recorrer la lista no pase por ella: la
-                -- tienen uno de cada cinco álbumes de la biblioteca medida, y alguna pasa de 1 KB.
+                -- tienen algunos álbumes, y puede pasar de 1 KB.
                 notes TEXT
             );
             CREATE INDEX libraryAlbumByTitle ON libraryAlbum(titleSort, artistSort);

@@ -42,7 +42,7 @@ final class LibraryEditor {
         "PRESTO_VIDEO_CHECK", "PRESTO_QUEUE_CHECK", "PRESTO_PROFILE", "PRESTO_SELFTEST",
     ]
 #endif
-    /// La edición viene encendida desde el 30-12-2026, tras probarla contra la cuenta real.
+    /// La edición viene encendida desde que se probó contra una cuenta real.
     /// `PRESTO_ALLOW_LIBRARY_WRITES=0` la apaga. En los modos automáticos viene apagada y solo la
     /// enciende un `1` expreso.
     ///

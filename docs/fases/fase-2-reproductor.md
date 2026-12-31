@@ -110,7 +110,7 @@ Lo que queda mal: la primera canción tras abrir la app tarda 1,4 s porque hay q
 
 ### Cómo se une con la interfaz
 
-- `PlayableMapper` convierte una fila de la interfaz en una pista reproducible sin guardar nada más: en las 399 canciones de las respuestas reales revisadas, el identificador de reproducción coincide con el de la canción. La cola es la página entera, empezando por la fila pulsada.
+- `PlayableMapper` convierte una fila de la interfaz en una pista reproducible sin guardar nada más: en las respuestas reales revisadas, el identificador de reproducción coincide con el de la canción. La cola es la página entera, empezando por la fila pulsada.
 - `PlayerCoordinator` crea el motor con la primera reproducción (no al arrancar: mirar la biblioteca no debe pagar el arranque del audio).
 - **Una sola regla:** se le da la orden al motor y, en la misma llamada, se copia a la interfaz lo que el motor ya sabe. La cola y el estado del motor cambian en el acto; lo que tarda es el sistema en sonar. Así no hay dos versiones de la cola que puedan discrepar, y si la interfaz se adelanta con algo que el motor no acepta, se corrige sola.
 - **La posición no se escribe de forma periódica.** Solo al empezar a sonar, pausar, saltar y cambiar de canción; entre medias la interfaz la calcula con el reloj.

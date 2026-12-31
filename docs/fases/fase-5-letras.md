@@ -171,7 +171,7 @@ Las no documentadas salen de lo que hace la web de Apple Music.
 
 ### Lo que tarda el cambio local
 
-Biblioteca inventada del tamaño de la real (unas 3.000 canciones), base en disco, Release, hilo principal:
+Biblioteca inventada de unas 3.000 canciones, base en disco, Release, hilo principal:
 
 | Orden | ms |
 | --- | --- |
@@ -181,7 +181,7 @@ Biblioteca inventada del tamaño de la real (unas 3.000 canciones), base en disc
 | Añadir canción | 0,70–0,80 |
 | Crear playlist | 0,73–0,80 |
 | Añadir álbum (12 canciones) | 1,6–1,7 |
-| Borrar playlist (2.853 pistas) | 2,0–2,1 |
+| Borrar playlist (unas 2.800 pistas) | 2,0–2,1 |
 | Quitar canción releyendo la página de unas 3.000 abierta | 4,3–4,9 |
 
 Todo cabe de sobra en un fotograma (16 ms). No incluye el pintado de SwiftUI.

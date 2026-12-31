@@ -52,7 +52,7 @@ Unas 3.000 canciones usan unas 800 carátulas distintas; se guardan una vez en s
 
 ## Mediciones
 
-Release, fichero real en disco, biblioteca inventada del tamaño de la real (unas 3.000 canciones, 800 álbumes, 400 artistas y varias decenas de playlists con miles de pistas):
+Release, fichero real en disco, biblioteca inventada (unas 3.000 canciones, 800 álbumes, 400 artistas y varias decenas de playlists con miles de pistas):
 
 | Lectura | Mediana | Antes (decodificar la respuesta guardada) |
 | --- | --- | --- |
