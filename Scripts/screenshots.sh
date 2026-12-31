@@ -39,7 +39,9 @@ SHOTS=(
   "lyrics-full   PRESTO_ROUTE=album:0 PRESTO_PLAYER_PANEL=lyrics-full ONLY=dark"
   "queue         PRESTO_ROUTE=playlist:0 PRESTO_PLAYER_PANEL=queue"
   "mini          PRESTO_MINI=1 PRESTO_MINI_PANEL=lyrics ONLY=dark"
-  "settings      PRESTO_SETTINGS=1"
+  # La de Ajustes sale bien, pero el sistema titula esa ventana con el nombre del ejecutable («UIPreviewPublica
+  # Settings»): hay que resolverlo antes de publicarla.
+  # "settings      PRESTO_SETTINGS=1"
 )
 
 echo "Compilando UIPreview…"
