@@ -84,6 +84,7 @@ enum Showcase {
             let title = songTitle(album: index, number: 2), artist = albums[index].artistName
             return MediaCard(id: "video-\(index)", title: title, subtitle: artist, artwork: GeneratedArtwork.spec(.portrait(albums[index].artist)), shape: .wide, playable: .video(VideoItem(id: "video-\(index)", title: title, artist: artist)))
         })
+        case .concert(let id): PreviewConcerts.page(id)
         case .madeForYou: .grid(title: PreviewText.madeForYou, mixes)
         case .album(let id, _): albumPage(Int(id) ?? 0)
         case .playlist(let id, _): playlistPage(Int(id) ?? 0)

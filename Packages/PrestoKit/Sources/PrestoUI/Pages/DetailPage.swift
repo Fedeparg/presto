@@ -177,7 +177,7 @@ private struct HeaderWordLink: View {
 }
 
 /// El artista de un álbum: parece texto, como en Música, y se subraya con el ratón encima.
-private struct HeaderLink: View {
+struct HeaderLink: View {
     let title: String
     /// El artista al que lleva, que es lo que se anuncia: `title` puede ser la firma entera.
     let name: String

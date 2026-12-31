@@ -22,6 +22,8 @@ protocol RouteLoading: AnyObject {
     func cancel()
     /// Lo que hay es de otra cuenta: lo olvida y, si alguien está mirando, lo vuelve a pedir.
     func invalidate()
+    /// Lo que pide su receta ya no es lo mismo: se queda con lo que siga valiendo y pide el resto.
+    func recipeChanged()
     /// La página del catálogo que está enseñando en lugar de la suya, que se ha quitado de la biblioteca.
     var shownInstead: Route? { get }
     /// Ha cambiado algo en la biblioteca local.
@@ -38,6 +40,7 @@ extension RouteLoading {
     var shownInstead: Route? { nil }
     func librarySettled() {}
     func videosEdited() {}
+    func recipeChanged() {}
     var isAskingApple: Bool { isLoading }
     func libraryEdited(_ changes: Set<LibraryChange>) { libraryChanged(changes) }
 }
@@ -142,6 +145,19 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         (saved, removed) = ([], [])
         freshUntil = nil
         isOutdated = false
+        if !subscribers.isIdle { refresh() }
+    }
+
+    /// Lo que hay montado puede llevar una parte de antes. Se vuelve a montar con lo guardado, donde lo de antes ya
+    /// no entra; la carga en marcha, que también era para antes, se deja.
+    func recipeChanged() {
+        task?.cancel()
+        task = nil
+        freshUntil = nil
+        let hit = access.context.flatMap { RecipeRunner.cached(recipe, context: $0, cache: cache) }
+        guard state != nil || hit != nil else { return }
+        // Sin nada guardado, lo que se ve menos lo que ha cambiado: Inicio no se queda en blanco.
+        publish(PageState(content: hit?.output ?? state?.content?.withoutConcerts, isRefreshing: !subscribers.isIdle, isPartial: hit.map { !$0.isComplete } ?? false))
         if !subscribers.isIdle { refresh() }
     }
 

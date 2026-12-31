@@ -65,7 +65,7 @@ enum PreviewData {
         // Una mezcla puede estar en una fila normal.
         recent.items[1].route = .playlist(id: PreviewMotion.smallMix, library: false)
         recent.items[1].motion = MotionSource(kind: .playlist, id: PreviewMotion.smallMix)
-        return .shelves(title: PreviewText.home, [Shelf(id: "picks", title: "Recomendaciones", style: .largeCards, items: picks), recent]
+        return .shelves(title: PreviewText.home, [Shelf(id: "picks", title: "Recomendaciones", style: .largeCards, items: picks), recent, PreviewConcerts.shelf]
             + (2..<14).map { shelf($0, title: ["Novedades para ti", "Más de Los Faros", "Para concentrarse", "Porque escuchas jazz"][$0 % 4], seeAll: $0 % 3 != 0) })
     }
 
@@ -300,7 +300,7 @@ enum PreviewData {
 
 /// Títulos de página en el idioma del sistema, como los daría la app real.
 enum PreviewText {
-    private static let isSpanish = Bundle.preferredLocalizations(from: ["en", "es"], forPreferences: Locale.preferredLanguages).first == "es"
+    static let isSpanish = Bundle.preferredLocalizations(from: ["en", "es"], forPreferences: Locale.preferredLanguages).first == "es"
     static let home = isSpanish ? "Inicio" : "Home"
     static let browse = isSpanish ? "Novedades" : "New"
     static let radio = "Radio"

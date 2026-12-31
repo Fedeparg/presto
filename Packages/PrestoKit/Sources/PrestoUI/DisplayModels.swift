@@ -67,6 +67,7 @@ public enum Route: Hashable, Sendable, Codable {
     case libraryMusicVideos
     /// Las playlists que Apple hace para el usuario y tiene en su biblioteca.
     case madeForYou
+    case concert(id: String)
 }
 
 /// Lo que suena al pulsar algo que no abre página.
@@ -108,8 +109,10 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     public var showsTitle: Bool
     /// Cuándo se emite algo con hora. Mientras dura, la tarjeta grande dice que está en directo (`isLive(at:)`).
     public var airing: DateInterval?
+    /// Cuándo y dónde, si es un concierto: su tarjeta es otra (`ConcertCardView`).
+    public var concert: ConcertSummary?
 
-    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil, motion: MotionSource? = nil, showsTitle: Bool = true, airing: DateInterval? = nil) {
+    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil, motion: MotionSource? = nil, showsTitle: Bool = true, airing: DateInterval? = nil, concert: ConcertSummary? = nil) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -122,6 +125,7 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
         self.motion = motion
         self.showsTitle = showsTitle
         self.airing = airing
+        self.concert = concert
     }
 
     /// Se está emitiendo. Se mira al dibujar: la página guardada puede ser de antes o de después.
@@ -143,6 +147,8 @@ public struct Shelf: Identifiable, Hashable, Sendable {
         case tiles
         /// Fichas bajas, con la imagen a un lado y el texto al otro, en rejilla: los mejores resultados.
         case compact
+        /// Conciertos: la foto del artista con el día encima, y la sala y la ciudad debajo.
+        case concerts
 
         /// Todas a la vista, sin desplazarse hacia los lados.
         var isGrid: Bool { self == .tiles || self == .compact }
@@ -393,6 +399,7 @@ public enum PageContent: Hashable, Sendable {
     case artist(ArtistHeader, [Shelf])
     /// Lo de un artista en la biblioteca.
     case libraryArtist(SavedArtist)
+    case concert(ConcertDetail)
     /// Sin nada que enseñar, y por qué: una sección que aún no existe, algo que ya no está.
     case placeholder(title: String, message: String, symbol: String = "hammer")
 }

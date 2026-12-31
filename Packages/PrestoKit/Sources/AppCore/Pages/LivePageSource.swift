@@ -18,6 +18,7 @@ public final class LivePageSource: PageSource {
     private let account: SidebarDetail<ListRecipe<SocialProfile, SidebarAccount>>
     private let recipes: (Route) -> any PageRecipe<PageContent>
     private let motionVideos: MotionVideoRepository
+    private let concerts: ConcertSearchBox
     private var loaders: [Route: any RouteLoading] = [:]
     /// Rutas por orden de uso, la más reciente al final.
     private var recency: [Route] = []
@@ -66,7 +67,9 @@ public final class LivePageSource: PageSource {
     /// Lo que hay montado es de cuando no había sesión: errores, sobre todo.
     private var wasClosed = false
 
-    init(access: APIAccess, cache: ResponseCache, library: LibraryService, capacity: Int = 24, recipes: @escaping (Route) -> any PageRecipe<PageContent> = Recipes.recipe(for:)) {
+    init(access: APIAccess, cache: ResponseCache, library: LibraryService, capacity: Int = 24, recipes: ((Route) -> any PageRecipe<PageContent>)? = nil) {
+        let concerts = ConcertSearchBox()
+        self.concerts = concerts
         self.access = access
         self.cache = cache
         self.library = library
@@ -76,7 +79,7 @@ public final class LivePageSource: PageSource {
         pinPresenter = PinPresenter(library: library.store)
         account = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: cache)
         self.capacity = capacity
-        self.recipes = recipes
+        self.recipes = recipes ?? { Recipes.recipe(for: $0) { concerts.current } }
         motionVideos = MotionVideoRepository(access: access, cache: cache)
         pins.present = { [weak self, pinPresenter] in
             let pins = pinPresenter.pins($0)
@@ -111,6 +114,22 @@ public final class LivePageSource: PageSource {
     }
 
     nonisolated static let maximumPrefetches = 4
+
+    // MARK: Conciertos
+
+    /// Dónde buscar conciertos. Al cambiar, los de antes dejan de verse ya, aunque los nuevos tarden o no lleguen.
+    func searchConcerts(_ search: ConcertSearch?) {
+        guard search != concerts.current else { return }
+        concerts.current = search
+        for (route, loader) in loaders where route == .home || ShelfSource.isConcerts(route) { loader.recipeChanged() }
+        Task { await forgetOtherConcerts() }
+    }
+
+    /// Borra lo guardado de otros sitios, y las fichas, que también dicen dónde son.
+    func forgetOtherConcerts() async {
+        _ = try? await cache.removeAll(withPrefix: RawRequest.concertsPrefix, except: concerts.current.map(RawRequest.concertsPrefix))
+        if let storefront = access.context?.storefront { _ = try? await cache.removeAll(withPrefix: "/v1/catalog/\(storefront)/concerts/") }
+    }
 
     public func cachedSidebar() -> SidebarContents {
         SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? (hasSession ? .unnamed : nil))

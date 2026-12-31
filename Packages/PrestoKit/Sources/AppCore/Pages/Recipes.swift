@@ -28,11 +28,18 @@ enum Recipes {
     static let maximumSeeAll = 500
     static let maximumViewItems = 200
 
-    static func recipe(for route: Route) -> any PageRecipe<PageContent> {
+    static func recipe(for route: Route) -> any PageRecipe<PageContent> { recipe(for: route) { nil } }
+
+    /// - Parameter concerts: dónde buscar conciertos ahora mismo. `nil`: en ningún sitio.
+    static func recipe(for route: Route, concerts: @escaping @Sendable () -> ConcertSearch?) -> any PageRecipe<PageContent> {
         switch route {
         case .home:
-            let title = Strings.text("page.home")
-            return ListRecipe(first: .home(), formerFirst: .recommendations(), freshness: homeFreshness) { DisplayMapper.home($0, title: title) }
+            return HomeRecipe(search: concerts, title: Strings.text("page.home"))
+        case .concert(let id):
+            return SingleRecipe(request: .catalogConcert(id: id), freshness: catalogFreshness) {
+                guard let concert = $0.data.first(where: { !$0.isReference }) else { throw RecipeError.notFound }
+                return DisplayMapper.concert(concert)
+            }
         case .recentlyAdded:
             let title = Strings.text("page.recentlyAdded")
             // Apple no da el total y solo deja pedir 25 de cada vez, así que van de una en una.
@@ -94,7 +101,7 @@ enum Recipes {
             // Una emisora no tiene página: se reproduce. La ruta dice cuál es y `MediaCard.playable`, cómo.
             return placeholder(Strings.text("kind.station"))
         case .shelf(let id, let title):
-            return ShelfSource(id: id).map { recipe(for: $0, title: title) } ?? placeholder(title)
+            return ShelfSource(id: id).map { recipe(for: $0, title: title, concerts: concerts) } ?? placeholder(title)
         }
     }
 
@@ -109,8 +116,10 @@ enum Recipes {
         SidebarAccount(name: profiles.first?.name ?? "", artwork: DisplayMapper.artwork(profiles.first?.artwork))
     }
 
-    private static func recipe(for source: ShelfSource, title: String) -> any PageRecipe<PageContent> {
+    private static func recipe(for source: ShelfSource, title: String, concerts: @escaping @Sendable () -> ConcertSearch?) -> any PageRecipe<PageContent> {
         switch source {
+        case .concerts:
+            return ConcertListRecipe(search: concerts, title: title)
         case .recommendation(let id):
             return CollectionRecipe<Recommendation>(
                 head: .recommendationSeeAll(id: id), maximumTracks: maximumSeeAll, freshness: homeFreshness,

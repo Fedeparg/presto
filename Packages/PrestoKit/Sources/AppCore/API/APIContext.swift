@@ -36,6 +36,11 @@ struct RawRequest: Sendable {
         formerKey = resolved["timezone"] == nil ? nil : prefix + resolved.updatingTimeZone(timeZone(), date: now()).cacheKey
         fetch = { try await $0.data(for: resolved.updatingTimeZone(timeZone(), date: now())) }
     }
+
+    init(cacheKey: String, fetch: @escaping @Sendable (MusicAPIClient) async throws -> Data) {
+        self.cacheKey = cacheKey
+        self.fetch = fetch
+    }
 }
 
 /// Elige el idioma de los textos que manda Apple (títulos de las filas de Inicio, géneros…).

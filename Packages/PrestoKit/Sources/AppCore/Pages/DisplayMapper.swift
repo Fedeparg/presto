@@ -102,8 +102,12 @@ enum DisplayMapper {
     // MARK: Páginas
 
     /// Inicio: una fila por recomendación, en el orden de Apple. Las que llegan vacías no se pintan.
-    static func home(_ recommendations: [Recommendation], title: String) -> PageContent {
-        let shelves = recommendations.compactMap { recommendation -> Shelf? in
+    ///
+    /// - Parameter concerts: la fila de Conciertos, que se pide aparte. Va donde Apple deja su hueco.
+    static func home(_ recommendations: [Recommendation], concerts: ConcertRow? = nil, title: String) -> PageContent {
+        let concerts = concerts.flatMap(shelf)
+        var shelves = recommendations.compactMap { recommendation -> Shelf? in
+            if recommendation.isConcertRow { return concerts }
             let items = (recommendation.contents?.data ?? []).compactMap { card($0, in: recommendation) }
             guard !items.isEmpty else { return nil }
             // La fila de una sola cosa no tiene título: Apple pone la frase de su tarjeta, «Exclusive DJ Mix».
@@ -117,6 +121,8 @@ enum DisplayMapper {
                 seeAll: recommendation.hasSeeAll ? ShelfSource.recommendation(id: recommendation.id).route(title: shelfTitle) : nil
             )
         }
+        // Sin hueco, al final: no hay otro sitio que sea suyo.
+        if let concerts, !recommendations.contains(where: \.isConcertRow) { shelves.append(concerts) }
         return .shelves(title: title, shelves)
     }
 

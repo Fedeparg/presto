@@ -11,9 +11,12 @@ final class PreviewSettings {
     /// `PRESTO_CROSSFADE_MISSING=1` la enseña como en un sistema que no la tiene.
     let crossfade = CrossfadeSetting(isAvailable: ProcessInfo.processInfo.environment["PRESTO_CROSSFADE_MISSING"] != "1")
     let model: SettingsModel
+    /// Con una ciudad puesta. Nada de aquí mira dónde está el Mac ni escribe en las preferencias.
+    /// `PRESTO_CONCERTS=ubicacion|negada|sin-preguntar|buscando|vacia`: en qué está la ubicación.
+    let concerts = PreviewConcerts.location(ProcessInfo.processInfo.environment["PRESTO_CONCERTS"])
 
     private init() {
-        model = SettingsModel(source: PreviewSource.shared, crossfade: crossfade, libraryEditing: PreviewSource.shared.library.editing, session: session)
+        model = SettingsModel(source: PreviewSource.shared, crossfade: crossfade, libraryEditing: PreviewSource.shared.library.editing, concerts: concerts, session: session)
         session.onChange = { PreviewSource.shared.changeAccount($0 ? nil : PreviewData.account) }
     }
 
@@ -41,6 +44,7 @@ final class PreviewSettings {
 /// - `PRESTO_SETTINGS_BOTTOM=1`: desplazada hasta el final.
 /// - `PRESTO_SETTINGS_CONFIRM=1`: la pregunta de cerrar la sesión, sola.
 /// - `PRESTO_CROSSFADE_MISSING=1`: sin la sección «Reproducción».
+/// - `PRESTO_CONCERTS`: en qué está la ubicación (`PreviewSettings.concerts`).
 /// - `PRESTO_LIBRARY_READONLY=1`: con la edición fijada por una variable.
 /// - `PRESTO_APPEARANCE`, como siempre, y el argumento `-textSizePercent 200`.
 @MainActor

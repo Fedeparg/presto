@@ -166,7 +166,7 @@ struct ListIndex: Sendable {
             if request.isFiltering { header.footnote = nil }
             return .detail(header, tracks: arranged(tracks, request), more: request.isFiltering ? [] : more)
         case .grid(let title, let cards): return .grid(title: title, arranged(cards, request))
-        case .shelves, .artist, .libraryArtist, .placeholder: return content
+        case .shelves, .artist, .libraryArtist, .concert, .placeholder: return content
         }
     }
 

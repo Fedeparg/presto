@@ -54,6 +54,7 @@ extension PageContent {
         case .detail(let header, _, _): header.title
         case .artist(let header, _): header.name
         case .libraryArtist(let artist): artist.card.title
+        case .concert(let concert): concert.title
         }
     }
 }
@@ -78,6 +79,7 @@ private struct PageContentView: View {
             case .detail(let header, let tracks, let more): DetailPage(header: header, tracks: tracks, more: more, page: page)
             case .artist(let header, let shelves): ArtistPage(header: header, shelves: shelves, page: page)
             case .libraryArtist(let artist): LibraryArtistPage(artist: artist, page: page)
+            case .concert(let concert): ConcertPage(concert: concert, page: page)
             case .placeholder(let title, let message, let symbol): PlaceholderPage(title: title, message: message, symbol: symbol)
             }
         }
@@ -118,7 +120,7 @@ enum ArtworkForecast {
         func add(_ artwork: ArtworkSpec?, _ side: CGFloat) { add(artwork, CGSize(width: side, height: side)) }
         func add(_ shelves: [Shelf]) {
             // Lo que se ve de cada fila y una pantalla más hacia la derecha.
-            for shelf in shelves where shelf.style == .cards {
+            for shelf in shelves where shelf.style == .cards || shelf.style == .concerts {
                 for card in shelf.items.prefix(layout.columns * 2) { add(card.artwork, layout.cardSide) }
             }
         }
@@ -137,7 +139,7 @@ enum ArtworkForecast {
             for track in header.highlights?.songs ?? [] { add(track.artwork, ArtistHighlightsLayout.songSide) }
             add(shelves)
         case .libraryArtist(let artist): for album in artist.albums.prefix(limit) { add(album.card.artwork, LibraryArtistPage.coverSide) }
-        case .placeholder: break
+        case .concert, .placeholder: break
         }
         return requests
     }
@@ -175,7 +177,7 @@ struct GridPage: View {
                     PageTitle(title: title).id(ListTop.id)
                     LazyVGrid(columns: layout.gridColumns, alignment: .leading, spacing: 22) {
                         ForEach(items) { item in
-                            MediaCardView(card: item.value, side: layout.cardSide)
+                            GridCard(card: item.value, side: layout.cardSide)
                                 .focused($focusedItem, equals: item.id)
                                 .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: cards))
                         }
@@ -193,6 +195,15 @@ struct GridPage: View {
             }
             .modifier(ArrangementReveal(page: page, reader: reader) { _ -> String? in nil })
         }
+    }
+}
+
+private struct GridCard: View {
+    let card: MediaCard
+    let side: CGFloat
+
+    var body: some View {
+        if let concert = card.concert { ConcertCardView(card: card, concert: concert, side: side) } else { MediaCardView(card: card, side: side) }
     }
 }
 

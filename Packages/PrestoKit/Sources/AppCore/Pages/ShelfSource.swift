@@ -9,6 +9,8 @@ import PrestoUI
 enum ShelfSource: Hashable, Sendable {
     /// Fila de Inicio.
     case recommendation(id: String)
+    /// Los conciertos que hay cerca. No dice cerca de dónde: la ruta sale en las medidas.
+    case concerts
     /// Sala editorial.
     case room(id: String)
     /// Evento con sus propias filas.
@@ -30,9 +32,12 @@ enum ShelfSource: Hashable, Sendable {
 
     func route(title: String) -> Route { .shelf(id: id, title: title) }
 
+    static func isConcerts(_ route: Route) -> Bool { if case .shelf(let id, _) = route { Self(id: id) == .concerts } else { false } }
+
     var id: String {
         switch self {
         case .recommendation(let id): "home:" + id
+        case .concerts: "concerts:"
         case .room(let id): "room:" + id
         case .multiroom(let id): "multiroom:" + id
         case .editorialPage(let id): "editorial:" + id
@@ -50,6 +55,10 @@ enum ShelfSource: Hashable, Sendable {
         guard let (kind, value) = Self.split(text) else { return nil }
         if kind == "charts" {
             self = .charts(genre: value.nilIfEmpty)
+            return
+        }
+        if kind == "concerts" {
+            self = .concerts
             return
         }
         guard !value.isEmpty else { return nil }

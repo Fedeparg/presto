@@ -24,6 +24,7 @@ extension Route {
         case .pins: "pins"
         case .libraryMusicVideos: "library-music-videos"
         case .madeForYou: "made-for-you"
+        case .concert(let id): "concert:" + id
         }
     }
 
@@ -48,6 +49,7 @@ extension Route {
         case "artist": self = .artist(id: id, library: false)
         case "library-artist": self = .artist(id: id, library: true)
         case "station": self = .station(id: id)
+        case "concert": self = .concert(id: id)
         case "shelf": self = .shelf(id: id, title: id)
         default: return nil
         }

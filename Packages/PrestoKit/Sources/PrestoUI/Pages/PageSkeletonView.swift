@@ -22,7 +22,7 @@ struct PageSkeletonView: View {
         case .libraryArtists: .artistList
         case .libraryMusicVideos: .grid(.wide)
         case .librarySongs: .tracks
-        case .album, .playlist: .detail
+        case .album, .playlist, .concert: .detail
         }
     }
 
@@ -310,7 +310,7 @@ extension Route {
         case .pins: L10n.pins.text
         case .libraryMusicVideos: L10n.musicVideos.text
         case .madeForYou: L10n.madeForYou.text
-        case .album, .playlist, .artist, .station: nil
+        case .album, .playlist, .artist, .station, .concert: nil
         }
     }
 }
