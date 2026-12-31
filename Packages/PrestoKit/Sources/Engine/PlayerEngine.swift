@@ -959,7 +959,7 @@ public final class PlayerEngine {
     }
 
     /// Hay una orden de la que todavía no se sabe si ha salido bien.
-    var hasPendingOrder: Bool { order != nil }
+    package var hasPendingOrder: Bool { order != nil }
 }
 
 extension Duration {

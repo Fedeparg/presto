@@ -63,6 +63,8 @@ struct LaunchOptions {
     let motionCheckOutput: URL?
     /// Con `PRESTO_VIDEO_CHECK=/ruta.json`, abre un videoclip sin sonido, mide y sale.
     let videoCheck: VideoCheck.Options?
+    /// Con `PRESTO_QUEUE_CHECK=/ruta.json` y `PRESTO_QUEUE_STEPS`, recorre una cola de verdad en silencio y sale.
+    let queueCheck: QueueCheck.Options?
 #endif
 
     init(environment: [String: String]) {
@@ -79,6 +81,7 @@ struct LaunchOptions {
         apiProbeOutput = environment["PRESTO_API_PROBE"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         motionCheckOutput = environment["PRESTO_MOTION_CHECK"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         videoCheck = VideoCheck.Options(environment: environment)
+        queueCheck = QueueCheck.Options(environment: environment)
 #endif
     }
 
@@ -106,7 +109,7 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
     /// El modo de prueba o de medida que se haya pedido al abrir la app, si se ha pedido alguno.
     private func runRequestedMode() {
         let options = LaunchOptions.current
-        guard options.snapshot != nil || options.measureOutput != nil || options.playbackCheckOutput != nil || options.editCheckOutput != nil || options.apiProbeOutput != nil || options.motionCheckOutput != nil || options.videoCheck != nil else { return }
+        guard options.snapshot != nil || options.measureOutput != nil || options.playbackCheckOutput != nil || options.editCheckOutput != nil || options.apiProbeOutput != nil || options.motionCheckOutput != nil || options.videoCheck != nil || options.queueCheck != nil else { return }
         // Con la pantalla bloqueada el sistema lanza la app sin ventana. Pedirle que «se reabra»
         // es lo mismo que hace un clic en su icono del Dock.
         if Self.isScreenLocked { Self.reopen() }
@@ -125,6 +128,8 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
             Task { await MotionCheck.run(output: output) }
         } else if let check = options.videoCheck {
             Task { await VideoCheck.run(check) }
+        } else if let check = options.queueCheck {
+            Task { await QueueCheck.run(check) }
         }
     }
 

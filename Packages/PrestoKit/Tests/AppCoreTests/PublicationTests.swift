@@ -109,7 +109,7 @@ struct LaunchArgumentTests {
 private let hostile = [
     "PRESTO_SNAPSHOT": "/tmp/x.png", "PRESTO_ROUTE": "library-albums", "PRESTO_DEBUG_PANEL": "1", "PRESTO_MEASURE": "/tmp/x.json",
     "PRESTO_PLAYBACK_CHECK": "/tmp/x.json", "PRESTO_EDIT_CHECK": "/tmp/x.json", "PRESTO_MOTION_CHECK": "/tmp/x.json",
-    "PRESTO_VIDEO_CHECK": "/tmp/x.json", "PRESTO_PROFILE": "/tmp/x.txt", "PRESTO_DATA_DIR": "/tmp/presto-ajena", "PRESTO_SELFTEST": "1",
+    "PRESTO_VIDEO_CHECK": "/tmp/x.json", "PRESTO_QUEUE_CHECK": "/tmp/x.json", "PRESTO_PROFILE": "/tmp/x.txt", "PRESTO_DATA_DIR": "/tmp/presto-ajena", "PRESTO_SELFTEST": "1",
     "PRESTO_ALLOW_LIBRARY_WRITES": "0", "PRESTO_ANIMATED_ARTWORK": "0", "PRESTO_MOTION_MAXIMUM": "1", "PRESTO_MOTION_BRAKE": "cut",
     "PRESTO_BODY_COUNT": "1",
 ]

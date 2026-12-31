@@ -1,0 +1,29 @@
+"""Resume el informe de Scripts/queue-check.sh: los pasos y lo que ha pasado en cada cambio de canción."""
+import json
+import sys
+
+r = json.load(open(sys.argv[1]))
+if r.get("hung"):
+    sys.exit(f"LA APP SE HA QUEDADO COLGADA en el paso «{r['step']}»")
+print("Duraciones:", *(f"{d:.1f}" for d in r["durations"]), "· de la biblioteca:", *("sí" if v else "no" for v in r["fromLibrary"]))
+events = [(m["at"], "paso ", m["what"]) for m in r["steps"]] + [(m["at"], "motor", m["what"]) for m in r["engine"]]
+rows = [dict(zip(r["columns"], s)) for s in r["samples"]]
+last = {}
+for s in rows:
+    # Lo que cambia: qué canción enseña cada uno y si suena.
+    for key in ("canciónSistema", "canciónMotor", "canciónBarra", "suenaSistema", "motor", "entradasSistema", "pendientes"):
+        if key in last and last[key] != s[key]:
+            events.append((s["t"], "  ···", f"{key} {last[key]:g} → {s[key]:g} (sistema {s['posiciónSistema']:.2f}, motor {s['posiciónMotor']:.2f}, barra {s['posiciónBarra']:.2f})"))
+        last[key] = s[key]
+for at, kind, what in sorted(events):
+    print(f"{at:8.2f}  {kind}  {what}")
+# Con los tres de acuerdo en la canción y sonando, cuánto se separa la barra de lo que suena.
+gaps = [(abs(s["posiciónBarra"] - s["posiciónSistema"]), s["t"]) for s in rows if s["motor"] == 2 and s["suenaSistema"] and s["canciónBarra"] == s["canciónSistema"] == s["canciónMotor"]]
+if gaps:
+    values = sorted(g for g, _ in gaps)
+    print(f"Barra frente a sistema: mediana {values[len(values) // 2]:.3f} s, máximo {max(gaps)[0]:.3f} s en {max(gaps)[1]:.2f}; {len(gaps)} muestras")
+print(f"Hilo principal ocupado: {r['longestStallMs']:.0f} ms como mucho, en {r['longestStallAt']:.2f}")
+for at, app, audio, cpu in r["memory"]:
+    print(f"Memoria {at:6.0f} s: app {app:.0f} MB, audio {audio:.0f} MB, procesador {cpu / 1000:.1f} s")
+for f in r["failures"]: print("FALLO:", f)
+for n in r["notes"]: print("Nota:", n)
