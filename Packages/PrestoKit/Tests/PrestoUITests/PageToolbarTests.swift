@@ -63,6 +63,27 @@ struct PageToolbarTests {
         #expect(page.selection.rows == [0] && page.shown?.tracks.first?.id == "b" && said == [L10n.findResults.text("1"), "b, Ana"])
     }
 
+    /// Con miles, lo que se ve al pulsar Intro es todavía la lista de antes: ni se elige ni se dice su primera.
+    @Test func introEsperaALoBuscado() async {
+        let many = (0..<ListIndex.inlineLimit + 200).map { TrackRow(id: "\($0)", title: "Tema \($0)", artist: "Ana") }
+        let page = current(root(.librarySongs, .tracks(title: "Canciones", many)))
+        var said: [String] = []
+        page.say = { said.append($0) }
+        page.filter("499")
+        page.selectFirstFound()
+        #expect(page.selection.isEmpty && said.isEmpty)
+        for _ in 0..<1000 where page.selection.isEmpty { try? await Task.sleep(for: .milliseconds(2)) }
+        #expect(page.selection.rows == [0] && page.shown?.tracks.map(\.id) == ["499"] && said == [L10n.findResults.text("1"), "Tema 499, Ana"])
+
+        // Si después se elige otra cosa, o se sigue escribiendo, ese Intro ya no cuenta.
+        page.filter("49")
+        page.selectFirstFound()
+        page.filter("48")
+        await page.listing?.value
+        for _ in 0..<20 { await Task.yield() }
+        #expect(page.selection.isEmpty && page.shown?.tracks.first?.id == "48")
+    }
+
     /// Cambiarla a la vez que la página hacía tardar el doble en ver la página.
     @Test func laBarraCambiaCuandoLaPáginaYaSeHaVisto() {
         let root = root(.librarySongs, songs), first = current(root)

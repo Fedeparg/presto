@@ -162,8 +162,19 @@ struct PageFindField: View {
 }
 
 extension PageModel {
+    /// En una lista larga, lo buscado puede no estar todavía: lo que se ve es lo de antes, y se espera.
     func selectFirstFound() {
-        guard request.isFiltering, let track = shown?.tracks.first else { return }
+        guard request.isFiltering else { return }
+        guard let listing else { return selectFirst() }
+        Task { [weak self, request, touches] in
+            await listing.value
+            // Mientras tanto se puede haber escrito otra letra o elegido otra cosa.
+            if let self, self.request == request, self.touches == touches { selectFirst() }
+        }
+    }
+
+    private func selectFirst() {
+        guard let track = shown?.tracks.first else { return }
         click(0)
         say(TrackSpeech.label(track))
     }
