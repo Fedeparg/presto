@@ -50,6 +50,10 @@ final class RootModel {
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
     @ObservationIgnored private var queuePaint: Metrics.Interval?
     @ObservationIgnored private var queueUnload: Task<Void, Never>?
+    /// La de lo que hay en pantalla y en el historial (`PageSource.pageGeneration`).
+    @ObservationIgnored private var generation: Int
+    /// La ventana está abierta y pendiente de la barra lateral.
+    @ObservationIgnored private(set) var isFollowingSidebar = false
     @ObservationIgnored private var newSidebar: SidebarContents
     @ObservationIgnored private var sidebarDelivery: Task<Void, Never>?
 
@@ -67,6 +71,7 @@ final class RootModel {
         let sidebar = source.cachedSidebar()
         self.sidebar = sidebar
         newSidebar = sidebar
+        generation = source.pageGeneration
         self.player = player
         self.isDebugPanelVisible = isDebugPanelVisible
         navigation = NavigationModel(section: initialRoute)
@@ -248,6 +253,8 @@ final class RootModel {
     /// Activa la página inicial. Se puede llamar más de una vez.
     func start() {
         guard active == nil else { return }
+        // Antes de enseñar nada: la ventana puede reabrirse con otra cuenta.
+        forgetIfNeeded()
         UIAutomation.root = self
         keyGuard.start()
         activateCurrentPage()
@@ -265,6 +272,9 @@ final class RootModel {
     /// Mantiene al día la barra lateral, y suelta las páginas si cambia la cuenta, hasta que se cancele la tarea.
     func followSidebar() async {
         let pageResets = source.pageResets()
+        forgetIfNeeded()
+        isFollowingSidebar = true
+        defer { isFollowingSidebar = false }
         let (allPlaylists, allPins, accounts) = (source.sidebarPlaylists(), source.sidebarPins(), source.sidebarAccount())
         async let playlists: Void = follow(allPlaylists) { $0.playlists = $1 }
         async let pins: Void = follow(allPins) { $0.pins = $1 }
@@ -274,23 +284,36 @@ final class RootModel {
     }
 
     private func followResets(_ resets: AsyncStream<Void>) async {
-        for await _ in resets {
-            // El historial y lo buscado también son de la otra cuenta. Se sigue en la misma sección si es
-            // de las fijas.
-            let section: Route = switch navigation.section {
-            case .album, .artist, .playlist: .home
-            case let fixed: fixed
-            }
-            selectedPin = nil
-            selectedFolder = nil
-            pages = [:]
-            search.reset()
-            editing.reset()
-            closeEmptyPanels()
-            navigation.restart(section: section)
-            // Sin página activa aún no se ha enseñado nada, o ya se ha cerrado la ventana.
-            if active != nil { activateCurrentPage() }
+        for await _ in resets { forgetPages() }
+    }
+
+    /// La cuenta ha cambiado con la ventana cerrada: el sistema cancela entonces la tarea de la vista, así
+    /// que el aviso no llegó, y el modelo se conserva hasta que se vuelva a abrir. Ya nadie va a decir que lo
+    /// de la barra lateral no vale, porque sin sesión no hay nada nuevo que enseñar.
+    private func forgetIfNeeded() {
+        guard source.pageGeneration != generation else { return }
+        newSidebar = source.cachedSidebar()
+        sidebar = newSidebar
+        forgetPages()
+    }
+
+    private func forgetPages() {
+        generation = source.pageGeneration
+        // El historial y lo buscado también son de la otra cuenta. Se sigue en la misma sección si es
+        // de las fijas.
+        let section: Route = switch navigation.section {
+        case .album, .artist, .playlist: .home
+        case let fixed: fixed
         }
+        selectedPin = nil
+        selectedFolder = nil
+        pages = [:]
+        search.reset()
+        editing.reset()
+        closeEmptyPanels()
+        navigation.restart(section: section)
+        // Sin página activa aún no se ha enseñado nada, o ya se ha cerrado la ventana.
+        if active != nil { activateCurrentPage() }
     }
 
     private func follow<Value: Sendable>(_ updates: AsyncStream<Value>, _ change: (inout SidebarContents, Value) -> Void) async {

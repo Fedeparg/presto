@@ -407,6 +407,8 @@ public protocol PageSource: AnyObject {
     /// Nada de lo que hay en pantalla vale: la cuenta es otra o se ha cerrado la sesión. La página abierta
     /// se monta de cero, en vez de conservar lo que se ve hasta que llegue lo nuevo.
     func pageResets() -> AsyncStream<Void>
+    /// Cuántas veces ha pasado eso. Quien no estaba escuchando, porque tenía la ventana cerrada, lo nota al volver.
+    var pageGeneration: Int { get }
 
     // Reproducción. Todas deben volver enseguida, con `PlayerBarModel` ya cambiado a
     // «cargando» (o la cola actualizada): lo que tarde el motor va aparte.
@@ -475,6 +477,7 @@ extension PageSource {
     public func sidebarAccount() -> AsyncStream<SidebarAccount?> { AsyncStream { $0.finish() } }
     public func motionVideo(for source: MotionSource) async -> URL? { nil }
     public func pageResets() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+    public var pageGeneration: Int { 0 }
     public func prepare(_ track: TrackRow, in route: Route) {}
     public func cancelPreparation(of track: TrackRow) {}
     public func playAll(in route: Route, shuffled: Bool) {}

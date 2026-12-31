@@ -79,6 +79,8 @@ public enum UIAutomation {
     public static var hasNoSearchResults: Bool { root?.search.hasNoResults == true }
     /// La ruta que se ve.
     public static var currentRoute: Route? { root?.navigation.current.route }
+    /// La ventana principal escucha los cambios de la barra lateral y de la cuenta. Cerrada, no.
+    public static var isFollowingSidebar: Bool { root?.isFollowingSidebar == true }
     /// Como pulsar el botón de la cola.
     public static func toggleQueue() { root?.toggleQueue() }
     /// Como pulsar el altavoz.

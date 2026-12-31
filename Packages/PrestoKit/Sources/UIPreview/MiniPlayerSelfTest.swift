@@ -298,8 +298,10 @@ enum MiniPlayerSelfTest {
         let entry = now?.id
         UIAutomation.toggleMiniPlayerPanel("lyrics")
         await SelfTest.pause(500)
+        let wasFollowing = UIAutomation.isFollowingSidebar
         main?.close()
         await SelfTest.pause(900)
+        check("cerrada, la principal deja de escuchar si cambia la cuenta: lo mira al reabrirse", wasFollowing && !UIAutomation.isFollowingSidebar)
         check("cerrar la principal no cierra el minirreproductor ni la app", main == nil && mini != nil)
         check("ni para la música", now?.id == entry && now?.isPlaying == true)
         check("ni quita la letra de aquí", model.lyrics.entryID == entry)
@@ -320,6 +322,7 @@ enum MiniPlayerSelfTest {
         _ = try? event.sendEvent(options: .noReply, timeout: 1)
         await SelfTest.pause(900)
         check("un clic en el Dock trae la principal", main != nil)
+        check("y vuelve a escuchar", UIAutomation.isFollowingSidebar)
         main?.close()
         await SelfTest.pause(500)
         await choose(menuItem { $0.keyEquivalent == "0" && $0.keyEquivalentModifierMask.intersection([.command, .shift]) == .command })

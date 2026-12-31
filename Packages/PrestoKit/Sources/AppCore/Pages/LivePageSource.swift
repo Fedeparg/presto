@@ -113,7 +113,12 @@ public final class LivePageSource: PageSource {
         return stream
     }
 
-    private func resetPages() { resetListeners.values.forEach { $0.yield() } }
+    public private(set) var pageGeneration = 0
+
+    private func resetPages() {
+        pageGeneration += 1
+        resetListeners.values.forEach { $0.yield() }
+    }
 
     /// Se sabe la tienda de la cuenta: Apple solo la da con la sesión abierta, y al cerrarse se olvida
     /// (`willForgetAccount`). Si se cerró con la app cerrada, se nota con la primera petición.
