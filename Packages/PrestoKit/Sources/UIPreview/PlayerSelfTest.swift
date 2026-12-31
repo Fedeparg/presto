@@ -661,18 +661,39 @@ enum PlayerSelfTest {
         }
         func height(_ bar: CALayer) -> CGFloat { (bar.presentation()?.value(forKeyPath: "transform.scale.y") as? CGFloat) ?? -1 }
         let rest = bars.map { $0.value(forKeyPath: "transform.scale.y") as? CGFloat ?? -1 }
-        /// Alturas de las tres barras cada pocos milisegundos durante algo más de un segundo.
-        func record(_ change: () -> Void) async -> [(time: Double, heights: [CGFloat])] {
+        /// Alturas de las tres barras cada pocos milisegundos durante algo más de un segundo, desde que lo que se ve sigue la
+        /// rampa, y si la rampa sale de donde iban las barras.
+        func record(_ change: () -> Void) async -> (samples: [(time: Double, heights: [CGFloat])], joins: Bool) {
+            func ramps() -> [CAKeyframeAnimation] { bars.compactMap { $0.animation(forKey: "ramp") as? CAKeyframeAnimation } }
+            var before = (time: CACurrentMediaTime(), heights: bars.map(height))
             change()
             // SwiftUI lo aplica en la siguiente vuelta: hasta entonces siguen bailando.
-            for _ in 0..<100 where !bars.allSatisfy({ $0.animation(forKey: "ramp") != nil }) { await SelfTest.pause(2) }
-            let start = CACurrentMediaTime()
-            var samples = [(0.0, bars.map(height))]
+            for _ in 0..<100 where ramps().count < bars.count {
+                before = (CACurrentMediaTime(), bars.map(height))
+                await SelfTest.pause(2)
+            }
+            let ramps = ramps(), start = CACurrentMediaTime()
+            var samples = [(time: 0.0, heights: bars.map(height))]
             while CACurrentMediaTime() - start < 1.25 {
                 await SelfTest.pause(12)
                 samples.append((CACurrentMediaTime() - start, bars.map(height)))
             }
-            return samples
+            guard ramps.count == bars.count else { return (samples, false) }
+            /// Dónde pone la rampa a esa barra.
+            func planned(_ bar: Int, at time: Double) -> CGFloat {
+                let ramp = ramps[bar], values = ramp.values as? [CGFloat] ?? []
+                let place = min(max((time - bars[bar].convertTime(ramp.beginTime, to: nil)) / ramp.duration, 0), 1) * Double(values.count - 1)
+                let index = min(Int(place), values.count - 2)
+                return values[index] + (values[index + 1] - values[index]) * (place - Double(index))
+            }
+            // La capa que se ve puede tardar un fotograma en coger la rampa: hasta entonces enseña el baile de antes, y pasar
+            // de uno a otra parece un salto. Se quita lo leído hasta ahí, y un salto de verdad se busca en la unión.
+            let late = samples.lastIndex { sample in sample.time < 0.1 && bars.indices.contains { abs(sample.heights[$0] - planned($0, at: start + sample.time)) > 0.002 } }
+            let joins = bars.indices.allSatisfy { bar in
+                let began = bars[bar].convertTime(ramps[bar].beginTime, to: nil)
+                return abs(planned(bar, at: began) - before.heights[bar]) < 0.01 + 3.2 * abs(began - before.time)
+            }
+            return (Array(samples.dropFirst(late.map { $0 + 1 } ?? 0)), joins)
         }
         func speeds(_ samples: [(time: Double, heights: [CGFloat])], _ bar: Int) -> [CGFloat] {
             zip(samples, samples.dropFirst()).map { abs($1.heights[bar] - $0.heights[bar]) / max($1.time - $0.time, 0.012) }
@@ -683,22 +704,22 @@ enum PlayerSelfTest {
         ]
         for (name, stop, resume) in changes {
             await SelfTest.pause(1500)
-            let braking = await record(stop)
+            let (braking, brakesFromDance) = await record(stop)
             let goesStraight = (0..<3).allSatisfy { bar in
                 let distances = braking.map { abs($0.heights[bar] - rest[bar]) }
                 return zip(distances, distances.dropFirst()).allSatisfy { $0 >= $1 - 0.002 } && distances.last! < 0.001
             }
             // Lo más deprisa que van bailando es 2,4 alturas por segundo.
-            let brakes = goesStraight && (0..<3).allSatisfy { speeds(braking, $0).max()! < 3.2 }
+            let brakes = brakesFromDance && goesStraight && (0..<3).allSatisfy { speeds(braking, $0).max()! < 3.2 }
             print("  frenado (\(name)), \(braking.count) lecturas: \(stride(from: 0, to: braking.count, by: max(braking.count / 10, 1)).map { braking[$0].heights.map { String(format: "%.2f", $0) }.joined(separator: "/") }.joined(separator: " "))")
             SelfTest.check("\(name): las barras frenan hasta su reposo sin saltos ni volver atrás, y ahí se quedan", brakes && bars.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
-            let starting = await record(resume)
+            let (starting, startsFromRest) = await record(resume)
             print("  arranque (\(name)): \(stride(from: 0, to: starting.count, by: max(starting.count / 10, 1)).map { starting[$0].heights.map { String(format: "%.2f", $0) }.joined(separator: "/") }.joined(separator: " "))")
             let starts = (0..<3).allSatisfy { bar in
                 let early = starting.filter { $0.time < 0.15 }.map { abs($0.heights[bar] - rest[bar]) }.max() ?? 0
                 return early < 0.06 && speeds(starting, bar).max()! < 3.2 && speeds(starting, bar).max()! > 0.8
             }
-            SelfTest.check("\(name): al volver arrancan despacio desde el reposo, sin saltos", starts)
+            SelfTest.check("\(name): al volver arrancan despacio desde el reposo, sin saltos", startsFromRest && starts)
         }
         await burst("frenado") { UIAutomation.isAppActive = false }
         await burst("arranque") { UIAutomation.isAppActive = true }
