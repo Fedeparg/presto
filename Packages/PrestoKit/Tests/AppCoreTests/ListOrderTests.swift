@@ -1,3 +1,4 @@
+import Foundation
 import LibrarySync
 import LibraryTestSupport
 @testable import Store
@@ -25,6 +26,28 @@ import Testing
         }
         // Los títulos, con las mismas claves.
         #expect(rows.map(\.title).sorted { ListText.sortKey($0) < ListText.sortKey($1) } == rows.map(\.title))
+    }
+
+    /// Con el orden recordado de otro día, lo primero que se ve ya es lo definitivo: ni las cien primeras por el
+    /// título, que es lo que la biblioteca da antes, ni el esqueleto al volver a entrar.
+    @MainActor @Test func conUnOrdenRecordadoNoSeVenLasCienPrimeras() async throws {
+        let store = LocalStore.inMemory(), music = LibraryTestSupport.FakeAppleMusic(.small(songs: 450, albums: 30, artists: 12))
+        try await LibrarySynchronizer(library: store.library, transport: music).sync()
+        let source = LivePageSource(access: makeAccess(StubServer { _, _ in .offline }, store: store), cache: store.responses, library: LibraryService(store: store.library, transport: music))
+        let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        ListSortMemory(defaults: defaults).remember(ListSort(.title, reversed: true), for: ListAbilities(.librarySongs))
+
+        let root = RootModel(source: source, initialRoute: .librarySongs, isDebugPanelVisible: false, defaults: defaults), page = root.page(for: root.navigation.current)
+        page.say = { _ in }
+        #expect(page.state.content?.tracks.count == 100 && page.shown == nil)
+        page.activate(paint: nil)
+        #expect(await eventually { @MainActor in page.shown != nil })
+        #expect(page.shown?.tracks.map(\.id) == (try store.library.songs(by: .title, reversed: true).map(\.id)) && page.shown?.tracks.count == 450)
+
+        root.select(section: .home)
+        root.select(section: .librarySongs)
+        #expect(root.page(for: root.navigation.current).shown?.tracks.count == 450, "desde el primer fotograma")
     }
 
     @Test(arguments: ["The Beatles", "Ñandú", "Núñez", "Vol. 10", "AC/DC", "¿Dónde está?", "1999", "夜に駆ける", "", "MØ", "La La Land", "L’amour toujours", "Señor 007"])

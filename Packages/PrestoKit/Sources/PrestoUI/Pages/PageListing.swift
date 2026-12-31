@@ -110,6 +110,31 @@ struct ListSortMemory {
     }
 }
 
+/// Lo ya ordenado de las secciones que recuerdan su orden, para no rehacerlo en cada visita: cada una es una
+/// página nueva, y con miles de canciones se vería el esqueleto mientras se ordenan otra vez.
+@MainActor
+final class ListShelf {
+    private struct Kept {
+        var index: ListIndex
+        var sort: ListSort
+        var list: PageContent
+    }
+
+    private var kept: [Route: Kept] = [:]
+
+    /// Lo calculado para ese contenido, si no ha cambiado.
+    func index(of content: PageContent, for route: Route) -> ListIndex? { kept[route].flatMap { $0.index.content == content ? $0.index : nil } }
+
+    /// Ese contenido en ese orden, si es el último que se le dio.
+    func list(of content: PageContent, by sort: ListSort?, for route: Route) -> PageContent? {
+        kept[route].flatMap { $0.sort == sort && $0.index.content == content ? $0.list : nil }
+    }
+
+    func keep(_ list: PageContent, by sort: ListSort, index: ListIndex, for route: Route) { kept[route] = Kept(index: index, sort: sort, list: list) }
+
+    func clear() { kept = [:] }
+}
+
 /// Una página lista para ordenarse y filtrarse.
 ///
 /// Lo caro es poner los textos en claves que se puedan comparar; se hace una vez y se guarda, así que cambiar de

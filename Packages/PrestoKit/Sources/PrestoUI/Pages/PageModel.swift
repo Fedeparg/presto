@@ -48,6 +48,7 @@ final class PageModel {
 
     @ObservationIgnored private let source: any PageSource
     @ObservationIgnored private let memory: ListSortMemory
+    @ObservationIgnored private let lists: ListShelf
     /// La lista de `state`, con lo que ya se ha calculado para ordenarla.
     @ObservationIgnored private var index: ListIndex?
     /// Ordenando o filtrando fuera del hilo principal. Mientras tanto se ve lo de antes.
@@ -66,8 +67,9 @@ final class PageModel {
         case waited
     }
 
-    init(route: Route, source: any PageSource, defaults: UserDefaults = .standard) {
+    init(route: Route, source: any PageSource, defaults: UserDefaults = .standard, lists: ListShelf = ListShelf()) {
         self.route = route
+        self.lists = lists
         self.source = source
         memory = ListSortMemory(defaults: defaults)
         abilities = ListAbilities(route)
@@ -138,7 +140,8 @@ final class PageModel {
         let contentChanged = merged.content != state.content
         state = merged
         if !contentChanged, listing == nil { shownAs.isPartial = state.isPartial }
-        if contentChanged { relist() } else if released != nil, let shown { recover(in: shown) }
+        // O se esperaba a que llegara entera.
+        if contentChanged || (shown == nil && listing == nil) { relist() } else if released != nil, let shown { recover(in: shown) }
     }
 
     // MARK: Ordenar y filtrar
@@ -165,7 +168,8 @@ final class PageModel {
 
     /// Vuelve a hacer lo que se pinta. Lo que cabe de sobra en un fotograma, en el acto; una lista larga, fuera
     /// del hilo principal, y hasta que llega se sigue viendo la de antes. Sin ninguna antes, el esqueleto: no se
-    /// enseña en un orden que no es el pedido.
+    /// enseña en un orden que no es el pedido, ni las cien primeras por el título puestas por el artista, que
+    /// saltarían al llegar las demás.
     private func relist(isNewRequest: Bool = false) {
         listing?.cancel()
         listing = nil
@@ -174,19 +178,26 @@ final class PageModel {
             return show(nil)
         }
         guard !request.isPlain else { return show(content, isNewRequest: isNewRequest) }
-        var index = index?.content == content ? index! : ListIndex(content, natural: abilities.natural)
+        if shown == nil, request.sort != nil, state.isPartial, state.errorMessage == nil { return }
+        if !request.isFiltering, let known = lists.list(of: content, by: request.sort, for: route) { return show(known, isNewRequest: isNewRequest) }
+        var index = (index?.content == content ? index : lists.index(of: content, for: route)) ?? ListIndex(content, natural: abilities.natural)
         if content.elementCount <= ListIndex.inlineLimit {
             let result = index.list(request)
-            self.index = index
+            keep(result, index)
             return show(result, isNewRequest: isNewRequest)
         }
         listing = Task { [request, index] in
             let (list, index) = await Self.list(index, request)
             guard !Task.isCancelled else { return }
-            self.index = index
+            keep(list, index)
             listing = nil
             show(list, isNewRequest: isNewRequest)
         }
+    }
+
+    private func keep(_ list: PageContent, _ index: ListIndex) {
+        self.index = index
+        if abilities.memory != nil, !request.isFiltering, !state.isPartial, let sort = request.sort { lists.keep(list, by: sort, index: index, for: route) }
     }
 
     @concurrent

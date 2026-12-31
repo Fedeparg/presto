@@ -222,6 +222,58 @@ struct PageListingTests {
         #expect(ids(again.shown) == expected)
     }
 
+    /// La biblioteca da primero las cien primeras por el título: puestas por otro orden saltarían al llegar las demás.
+    @Test func conUnOrdenRecordadoSeEsperaATenerlaEntera() {
+        page().press(.artist)
+        source.cached = PageState(content: .tracks(title: "Canciones", Array(songs.prefix(2))), isRefreshing: true, isPartial: true)
+        let page = PageModel(route: .librarySongs, source: source, defaults: defaults)
+        #expect(page.shown == nil && page.state.content != nil)
+        page.apply(PageState(content: .tracks(title: "Canciones", songs)))
+        #expect(ids(page.shown) == ["d", "b", "c", "a"])
+
+        // Era todo lo que había: el contenido no cambia, pero ya se sabe entero.
+        let short = PageModel(route: .librarySongs, source: source, defaults: defaults)
+        short.apply(PageState(content: .tracks(title: "Canciones", Array(songs.prefix(2)))))
+        #expect(ids(short.shown) == ["b", "a"])
+        // Lo que falta no va a llegar: mejor lo que hay que nada.
+        let offline = PageModel(route: .librarySongs, source: source, defaults: defaults)
+        offline.apply(PageState(content: .tracks(title: "Canciones", Array(songs.prefix(2))), errorMessage: "Sin red", isPartial: true))
+        #expect(ids(offline.shown) == ["b", "a"])
+        // En su orden no hay nada que esperar.
+        page.sort(by: nil)
+        #expect(ids(PageModel(route: .librarySongs, source: source, defaults: defaults).shown) == ["a", "b"])
+    }
+
+    /// Ordenada ya con la página a la vista, lo que llega se va poniendo en su sitio.
+    @Test func siYaSeVeíaNoSeQuita() {
+        let route = Route.playlist(id: "p", library: false)
+        source.cached = PageState(content: .tracks(title: "Lista", Array(songs.prefix(2))), isRefreshing: true, isPartial: true)
+        let page = PageModel(route: route, source: source, defaults: defaults)
+        page.press(.artist)
+        #expect(ids(page.shown) == ["b", "a"] && page.arrangement?.isWhole == false)
+        page.apply(PageState(content: .tracks(title: "Lista", songs)))
+        #expect(ids(page.shown) == ["d", "b", "c", "a"] && page.arrangement?.isWhole == true)
+    }
+
+    @Test func alVolverAEntrarSaleYaOrdenada() async {
+        let many = (0..<ListIndex.inlineLimit + 50).map { song("\($0)", "Título \($0)", "Artista \(($0 * 7) % 50)") }
+        let (root, first) = root(.tracks(title: "Canciones", many), route: .librarySongs)
+        first.press(.artist)
+        await first.listing?.value
+        root.select(section: .home)
+        root.select(section: .librarySongs)
+        let second = root.page(for: root.navigation.current)
+        #expect(second !== first && second.listing == nil && second.shown != nil && second.shown == first.shown)
+        // Con algo nuevo no vale lo de antes.
+        source.cached = PageState(content: .tracks(title: "Canciones", many + [song("x", "Nueva", "Ana")]))
+        root.select(section: .home)
+        root.select(section: .librarySongs)
+        let third = root.page(for: root.navigation.current)
+        #expect(third.shown == nil)
+        await third.listing?.value
+        #expect(ids(third.shown).first == "x")
+    }
+
     // MARK: Lo que suena
 
     @Test func suenaLaListaQueSeVe() {

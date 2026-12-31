@@ -68,6 +68,7 @@ final class RootModel {
     @ObservationIgnored let player: PlayerBarModel?
     @ObservationIgnored let search: SearchModel
     @ObservationIgnored let prefetcher: HoverPrefetcher
+    @ObservationIgnored private let lists = ListShelf()
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
@@ -112,7 +113,7 @@ final class RootModel {
     /// Página de una entrada del historial. Se crea la primera vez que se pide.
     func page(for entry: NavigationModel.Entry) -> PageModel {
         if let page = pages[entry.id] { return page }
-        let page = PageModel(route: entry.route, source: source, defaults: defaults)
+        let page = PageModel(route: entry.route, source: source, defaults: defaults, lists: lists)
         pages[entry.id] = page
         return page
     }
@@ -362,6 +363,7 @@ final class RootModel {
         selectedPin = nil
         selectedFolder = nil
         pages = [:]
+        lists.clear()
         search.reset()
         editing.reset()
         info.close()
