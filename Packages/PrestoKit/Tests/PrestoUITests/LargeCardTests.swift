@@ -3,6 +3,79 @@ import SwiftUI
 import Testing
 @testable import PrestoUI
 
+/// La imagen de una tarjeta grande: cómo se prolonga una carátula cuadrada y qué se sabe de ella para el texto.
+@Suite("Imagen de las tarjetas grandes")
+struct CardBackdropTests {
+    /// Dibujada con el origen arriba, como se ve.
+    private func image(_ width: Int, _ height: Int, _ draw: (CGContext) -> Void) throws -> CGImage {
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        draw(context)
+        return try #require(context.makeImage())
+    }
+
+    private func pixel(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
+        let context = try #require(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let data = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        return (0..<4).map { Int(data[(y * image.width + x) * 4 + $0]) }
+    }
+
+    /// Verde arriba, azul en medio y rojo en el quinto de abajo.
+    private func bands() throws -> CGImage {
+        try image(300, 300) { context in
+            for (color, y, height) in [(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1), 0, 150), (CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1), 150, 90), (CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), 240, 60)] {
+                context.setFillColor(color)
+                context.fill(CGRect(x: 0, y: y, width: 300, height: height))
+            }
+        }
+    }
+
+    @Test("Una cuadrada sigue por debajo con su reflejo: primero lo de abajo, después lo que había encima, y arriba se funde")
+    func reflects() throws {
+        let strip = try #require(CardBackdrop(bands(), isTall: false)?.reflection)
+        // Un tercio del lado más lo que sube sobre la carátula.
+        #expect(abs(Double(strip.height) / Double(strip.width) - (1.0 / 3 + CardBackdrop.overlap)) < 0.02)
+        let middle = strip.width / 2, seam = Int((Double(strip.width) * CardBackdrop.overlap).rounded())
+        let first = try pixel(strip, middle, seam), last = try pixel(strip, middle, strip.height - 1)
+        #expect(first[0] > 200 && first[2] < 60 && first[3] == 255, "junto a la carátula, su mismo color: \(first)")
+        #expect(last[2] > 150 && last[0] < 100 && last[3] == 255, "abajo, lo de más arriba: \(last)")
+        #expect(try pixel(strip, middle, 0)[3] < 60, "y por arriba se va")
+    }
+
+    @Test("Una vertical llena la tarjeta y no se prolonga")
+    func tall() throws {
+        #expect(try #require(CardBackdrop(bands(), isTall: true)).reflection == nil)
+        #expect(ArtworkSpec(urlTemplate: "", width: 1680, height: 2240).isTall && !ArtworkSpec(urlTemplate: "", width: 1000, height: 1000).isTall)
+        #expect(!ArtworkSpec(urlTemplate: "", width: 4320, height: 1080).isTall && !ArtworkSpec(urlTemplate: "").isTall)
+    }
+
+    @Test("Los tonos se cuentan por alturas: lo claro de arriba no oscurece el texto de abajo")
+    func tones() throws {
+        let picture = try image(300, 400) { context in
+            context.setFillColor(gray: 1, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+            context.setFillColor(gray: 0.1, alpha: 1)
+            context.fill(CGRect(x: 0, y: 200, width: 300, height: 200))
+        }
+        let tone = try #require(CardBackdrop(picture, isTall: true)?.tone)
+        #expect(tone.behind(0.35).lightest.luminance < 0.05 && tone.behind(1).lightest.luminance > 0.95)
+        #expect(CardInk(behind: tone.behind(0.35), contrast: .standard).veil == 0 && CardInk(behind: tone.behind(1), contrast: .standard).veil > 0.4)
+    }
+
+    @Test("Una mancha clara detrás del texto cuenta aunque lo demás sea oscuro")
+    func spot() throws {
+        let picture = try image(300, 400) { context in
+            context.setFillColor(gray: 0, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 400))
+            context.setFillColor(gray: 1, alpha: 1)
+            context.fill(CGRect(x: 100, y: 330, width: 60, height: 50))
+        }
+        #expect(try #require(CardBackdrop(picture, isTall: true)?.tone).behind(0.35).lightest.luminance > 0.9)
+    }
+}
+
 @MainActor
 @Suite("Tarjetas grandes")
 struct LargeCardTests {
@@ -20,24 +93,92 @@ struct LargeCardTests {
         return gray
     }
 
+    private func card(_ title: String, _ subtitle: String?, badge: String? = nil) -> MediaCard {
+        MediaCard(id: "1", title: title, subtitle: subtitle, artwork: ArtworkSpec(urlTemplate: "https://example.com/{w}x{h}.jpg", width: 1000, height: 1000, backgroundHex: "202020"), route: .album(id: "1", library: false), badge: badge)
+    }
+
     /// En qué filas de la tarjeta se ve el texto: las que cambian al quitarlo.
-    private func textRows(title: String, subtitle: String?, width: CGFloat, textScale: CGFloat) throws -> (rows: [Int], size: CGSize) {
+    private func textRows(_ shown: MediaCard, width: CGFloat, textScale: CGFloat = 1) throws -> (rows: [Int], size: CGSize) {
         let layout = PageLayout(width: width, textScale: textScale), size = CGSize(width: layout.largeCardWidth, height: layout.largeCardHeight)
-        let artwork = ArtworkSpec(urlTemplate: "https://example.com/{w}x{h}.jpg", width: 1000, height: 1000, backgroundHex: "202020")
-        func card(_ title: String, _ subtitle: String?) -> MediaCard { MediaCard(id: "1", title: title, subtitle: subtitle, artwork: artwork, route: .album(id: "1", library: false)) }
-        let with = try pixels(card(title, subtitle), size, textScale: textScale), without = try pixels(card("", nil), size, textScale: textScale)
+        let with = try pixels(shown, size, textScale: textScale), without = try pixels(card("", nil), size, textScale: textScale)
         let wide = Int(size.width)
         return ((0..<Int(size.height)).filter { y in (y * wide..<(y + 1) * wide).contains { abs(Int(with[$0]) - Int(without[$0])) > 40 } }, size)
     }
 
-    /// En la ventana mínima con la cola abierta, en la mínima sin ella y en la de referencia.
-    @Test(arguments: [252, 522, 1088] as [CGFloat], [1, 1.5, 2] as [CGFloat])
-    func elTextoVaDebajoDeLaCarátula(width: CGFloat, textScale: CGFloat) throws {
-        let (rows, size) = try textRows(title: "Marta Quiroga y artistas similares de siempre", subtitle: "Los Faros, Hotel Norte, DJ Persiana, Óscar Lindes, Violeta & The Fuses y más", width: width, textScale: textScale)
+    private static let long = (title: "Marta Quiroga y artistas similares de siempre", subtitle: "Los Faros, Hotel Norte, DJ Persiana, Óscar Lindes, Violeta & The Fuses, Papaya Motel, Olga Fern, Kobo Lane y muchos más de los de siempre")
+
+    /// En la ventana mínima con la cola abierta, en la mínima sin ella, en la de referencia y en una muy ancha.
+    @Test(arguments: [252, 522, 1088, 1990] as [CGFloat], [1, 1.5, 2] as [CGFloat])
+    func elTextoCabeEnteroAbajo(width: CGFloat, textScale: CGFloat) throws {
+        let (rows, size) = try textRows(card(Self.long.title, Self.long.subtitle, badge: "Hecho para ti"), width: width, textScale: textScale)
         let (first, last) = (try #require(rows.first), try #require(rows.last))
-        #expect(CGFloat(first) >= size.width, "empieza en \(first), y la carátula acaba en \(size.width)")
+        #expect(CGFloat(first) >= size.height / 4 - 2, "arriba se sigue viendo la imagen: empieza en \(first)")
         #expect(CGFloat(last) <= size.height - 12)
-        // Dos líneas de título y al menos una de subtítulo.
+        // Antetítulo, título y al menos una línea de subtítulo.
         #expect(CGFloat(last - first) > 40 * textScale)
+    }
+
+    @Test("Sin título escrito, el subtítulo tiene hasta tres líneas y no queda un hueco")
+    func withoutTitle() throws {
+        func height(_ card: MediaCard) throws -> Int {
+            let rows = try textRows(card, width: 1303).rows
+            return try #require(rows.last) - #require(rows.first)
+        }
+        var hidden = card(Self.long.title, Self.long.subtitle)
+        hidden.showsTitle = false
+        let untitled = card("", Self.long.subtitle)
+        #expect(try height(hidden) == height(untitled), "ocultarlo es como no tenerlo")
+        #expect(try (34...46).contains(height(untitled)), "tres líneas")
+        #expect(try height(card(Self.long.title, Self.long.subtitle)) > height(untitled) + 12)
+        #expect(CardHelp.text(hidden).hasPrefix(Self.long.title), "la ayuda lo dice")
+    }
+}
+
+extension LargeCardTests {
+    @Test("Lo que está en directo lo dice encima del texto; lo que ya ha acabado, no")
+    func live() throws {
+        func height(_ airing: DateInterval?) throws -> Int {
+            var card = card("Emisora", "Los Faros", badge: "Emisora")
+            card.airing = airing
+            let rows = try textRows(card, width: 1303).rows
+            return try #require(rows.last) - #require(rows.first)
+        }
+        let usual = try height(nil)
+        #expect(try (20...32).contains(height(DateInterval(start: .now - 3600, duration: 7200)) - usual))
+        #expect(try height(DateInterval(start: .now - 7200, duration: 3600)) == usual && height(DateInterval(start: .now + 3600, duration: 3600)) == usual)
+    }
+
+    @Test("Se repinta al empezar y al acabar, y sin hora no se espera a nada")
+    func airingWakesTwiceAtMost() {
+        let start = Date(timeIntervalSince1970: 1_000_000), airing = DateInterval(start: start, duration: 600)
+        #expect(LargeCardView.changes(of: nil, after: start).isEmpty)
+        #expect(LargeCardView.changes(of: airing, after: start - 60) == [61, 600])
+        #expect(LargeCardView.changes(of: airing, after: start + 60) == [541])
+        #expect(LargeCardView.changes(of: airing, after: start + 601).isEmpty)
+    }
+}
+
+extension MountedTests {
+    @MainActor struct LargeCardAccessTests {
+        @Test("VoiceOver dice que está en directo")
+        func spokenLive() async {
+            let card = MediaCard(id: "1", title: "Fin de año", route: .station(id: "1"), airing: DateInterval(start: .now - 3600, duration: 7200))
+            let root = RootModel(source: RecordingSource(), initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+            let mounted = Mounted(LargeCardView(card: card, size: CGSize(width: 240, height: 320)).environment(root), size: CGSize(width: 300, height: 400), isAccessible: true)
+            defer { mounted.close() }
+            await mounted.settle()
+            #expect(mounted.elements.contains { $0.role == "AXButton" && $0.label == "\(L10n.live.text), Fin de año" })
+        }
+
+        @Test("VoiceOver dice el nombre aunque no esté escrito")
+        func spoken() async {
+            var card = MediaCard(id: "1", title: "Heavy Rotation", subtitle: "Los Faros y Hotel Norte", route: .playlist(id: "pl.pm-1", library: false), badge: "Hecho para ti")
+            card.showsTitle = false
+            let root = RootModel(source: RecordingSource(), initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+            let mounted = Mounted(LargeCardView(card: card, size: CGSize(width: 240, height: 320)).environment(root), size: CGSize(width: 300, height: 400), isAccessible: true)
+            defer { mounted.close() }
+            await mounted.settle()
+            #expect(mounted.elements.contains { $0.role == "AXButton" && $0.label == "Hecho para ti, Heavy Rotation, Los Faros y Hotel Norte" })
+        }
     }
 }

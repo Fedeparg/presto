@@ -16,6 +16,8 @@ final class MotionPlayer {
     private(set) var player: AVPlayer?
     /// Ya hay un fotograma en pantalla: puede tapar la carátula fija.
     private(set) var isShowing = false
+    /// El vídeo no es vertical. Se sabe al llegar el primer fotograma.
+    private(set) var isSquare = false
     /// Cambia cuando le toca un sitio que estaba esperando: hay que volver a arrancarlo.
     private(set) var turn = 0
     /// La capa ha pintado algo, aunque ahora esté fundiéndose.
@@ -160,6 +162,7 @@ final class MotionPlayer {
     func becameReady() {
         guard let player, !hasFrame else { return }
         hasFrame = true
+        isSquare = status.map { $0.size.height < $0.size.width * 1.15 } ?? false
         // Con fundidos, parado es con la carátula fija.
         if !isResting || brakeStyle != .fade { fadeIn() }
         if resumePosition != nil {

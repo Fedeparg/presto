@@ -128,7 +128,7 @@ struct PageSkeletonView: View {
             HStack(alignment: .top, spacing: isLarge ? layout.largeCardSpacing : layout.cardSpacing) {
                 ForEach(0..<(isLarge ? layout.largeColumns : layout.columns + 1), id: \.self) { _ in
                     if isLarge {
-                        SkeletonBlock(width: layout.largeCardWidth, height: layout.largeCardHeight, cornerRadius: 9)
+                        SkeletonBlock(width: layout.largeCardWidth, height: layout.largeCardHeight, cornerRadius: LargeCardView.cornerRadius)
                     } else {
                         SkeletonCard(side: layout.cardSide, shape: .square)
                     }

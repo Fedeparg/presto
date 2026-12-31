@@ -51,12 +51,14 @@ enum PreviewData {
 
     static var home: PageContent {
         let picks = (0..<8).map { index in
+            // Como en la portada de verdad: una mezcla lleva su nombre en la imagen, y una emisora puede estar en directo.
             MediaCard(
                 id: "pick-\(index)", title: ["Hecho para ti", "Energía", "Marta Quiroga y artistas similares", "Lo mejor de 2026"][index % 4],
                 subtitle: ["Los Faros, Hotel Norte, DJ Persiana, Óscar Lindes, Violeta & The Fuses y más", "No bajes el ritmo.", nil, "Las canciones del año."][index % 4],
                 artwork: artwork(index * 3 + 1), route: .playlist(id: PreviewMotion.mixPrefix + "\(index)", library: false),
                 badge: ["Mix personal", "Para tu estado de ánimo", "Emisora", nil][index % 4],
-                motion: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix + "\(index)")
+                motion: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix + "\(index)"),
+                showsTitle: index % 4 != 0, airing: index == 2 ? DateInterval(start: .now - 3600, duration: 86400) : nil
             )
         }
         // La primera fila repite elementos a propósito: la API real también lo hace.

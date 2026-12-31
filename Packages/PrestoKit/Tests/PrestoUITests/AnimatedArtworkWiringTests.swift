@@ -204,7 +204,8 @@ struct AnimatedArtworkWiringTests {
         let tall = ArtworkSpec(urlTemplate: "https://example.invalid/{w}x{h}.{f}", width: 600, height: 800)
         let size = CGSize(width: 200, height: 270)
         #expect(await asked(by: MediaCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), side: 160)) == [mix])
-        #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), size: size)) == [mix])
+        // También con la carátula cuadrada: la tarjeta es vertical.
+        #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: square, motion: mix), size: size)) == [MotionSource(kind: .playlist, id: "pl.pm-1", isTall: true)])
         #expect(await asked(by: LargeCardView(card: MediaCard(id: "1", title: "Mezcla", artwork: tall, motion: mix), size: size)) == [MotionSource(kind: .playlist, id: "pl.pm-1", isTall: true)])
         #expect(await asked(by: MediaCardView(card: MediaCard(id: "1", title: "Emisora", artwork: square), side: 160)).isEmpty)
     }
