@@ -31,11 +31,11 @@ struct PlayerBarView: View {
     let root: RootModel
 
     /// Con el tamaño de texto normal; crece con él.
-    static let height: CGFloat = 52
+    nonisolated static let height: CGFloat = 52
 
     /// Crecen los títulos, que son dos líneas; los iconos se quedan como están, que si no la cápsula no
     /// cabría en una ventana pequeña.
-    static func height(textScale: CGFloat) -> CGFloat { (height + 32 * (textScale - 1)).rounded() }
+    nonisolated static func height(textScale: CGFloat) -> CGFloat { (height + 32 * (textScale - 1)).rounded() }
 
     @Environment(\.textScale) private var textScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

@@ -240,8 +240,8 @@ struct FullScreenGroup<Content: View>: View {
 /// Cerrar y pasar al minirreproductor.
 private struct WindowControls: View {
     let root: RootModel
-    let close: () -> Void
-    let swap: () -> Void
+    let close: @MainActor @Sendable () -> Void
+    let swap: @MainActor @Sendable () -> Void
 
     var body: some View {
         FullScreenGroup {
