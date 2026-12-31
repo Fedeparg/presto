@@ -91,6 +91,36 @@ final class JumpCheck {
             bar.actions.previous?()
             await expect(song: 0, at: 0, playing: true)
         }
+        await check("«Siguiente» justo cuando la canción se acaba: no se salta una") {
+            seek(to: 1 - 1.2 / max(duration, 2))
+            let deadline = world.now() + .seconds(20)
+            // El motor tarda unas centésimas en saber que el sistema ha pasado solo a la siguiente: hay que pulsar antes.
+            while world.system().song == 0, world.now() < deadline, !world.mustStop() { await wait(5) }
+            guard world.system().song == 1, world.song(player.engine?.currentTrack?.title) == 0 else {
+                return problems.append("no se ha pulsado a tiempo: no se ha podido probar")
+            }
+            let asked = world.now()
+            bar.actions.next?()
+            // Si se la saltara, el motor lo arreglaría al segundo y medio: hay que mirar mientras.
+            for _ in 0..<50 where problems.isEmpty {
+                await wait(20)
+                if let song = world.system().song, song != 1 { problems.append("el sistema se ha ido a la canción \(song)") }
+            }
+            await expect(song: 1, at: 0, playing: true, since: asked)
+        }
+        await check("Pulsar una canción, pausar mientras carga y mover la barra: no arranca sola") {
+            world.play(0)
+            await wait(500)
+            toggle()
+            await wait(300)
+            let target = seek(to: 0.3)
+            // Lo que tardaría en cargar y arrancar.
+            await wait(3000)
+            // El sitio lo recuerda el motor: el sistema puede no haberse movido.
+            await expect(song: 0, at: target, playing: false, within: 0.5, system: false)
+            toggle()
+            await expect(song: 0, at: target, playing: true)
+        }
         await check("«Siguiente» dos veces muy rápido y pausar") {
             bar.actions.next?()
             await wait(40)
