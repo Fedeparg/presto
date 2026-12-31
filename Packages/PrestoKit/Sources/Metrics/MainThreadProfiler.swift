@@ -30,7 +30,7 @@ public enum MainThreadProfiler {
     private static let active = Atomic<Int>(0)
     private static let state = OSAllocatedUnfairLock<Session?>(initialState: nil)
 
-    private struct Session: @unchecked Sendable {
+    private struct Session: Sendable {
         let output: URL
         let names: Set<String>
         let sampler: Sampler
@@ -120,6 +120,9 @@ public enum MainThreadProfiler {
     }
 
     /// Hilo que copia la pila del principal.
+    ///
+    /// `@unchecked`: `storage` y `used` solo los toca ese hilo mientras está en marcha, y quien los lee
+    /// (`samples()`) llama antes a `stop()`, que espera en el semáforo a que termine. Lo demás no cambia o es atómico.
     private final class Sampler: @unchecked Sendable {
         struct Sample {
             let time: UInt64
