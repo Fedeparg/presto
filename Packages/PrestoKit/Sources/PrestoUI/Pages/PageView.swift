@@ -242,7 +242,7 @@ struct PageErrorView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label { Text(verbatim: L10n.loadFailed.text).prestoFont(.unavailable) } icon: { Image(systemName: "wifi.exclamationmark") }
+            Label { Text(verbatim: L10n.loadFailed.text).prestoFont(.unavailable) } icon: { Image(systemName: fix == nil ? "wifi.exclamationmark" : "person.crop.circle.badge.exclamationmark") }
         } description: {
             Text(verbatim: message).prestoFont(.unavailable)
         } actions: {

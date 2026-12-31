@@ -5,7 +5,7 @@ import PrestoUI
 /// siguientes salen de la caché y se revalidan.
 ///
 /// Identificadores especiales para probar estados: `album:slow` tarda 60 s, `album:error`
-/// falla y `album:stale` tiene caché pero no se puede actualizar.
+/// falla, `album:error-settings` falla y ofrece ir a Ajustes, y `album:stale` tiene caché pero no se puede actualizar.
 @MainActor
 final class PreviewSource: PageSource {
     static let shared = PreviewSource()
@@ -45,6 +45,11 @@ final class PreviewSource: PageSource {
                 case .album("error", _), .album("stale", _):
                     try await Task.sleep(for: latency)
                     continuation.yield(PageState(errorMessage: "The Internet connection appears to be offline."))
+                    continuation.finish()
+                    return
+                case .album("error-settings", _):
+                    try await Task.sleep(for: latency)
+                    continuation.yield(PageState(errorMessage: "You’re signed out of Presto. Sign in from Settings.", errorFix: .prestoSettings))
                     continuation.finish()
                     return
                 default: try await Task.sleep(for: latency)

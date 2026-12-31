@@ -62,7 +62,7 @@ Lo que hay que saber al conectarlas:
 ## 4. Sin comprobar
 
 - Un 403 o un 429 de verdad, y que el sistema dé un token distinto al renovarlo.
-- Que los botones de la página de error abran los ajustes que dicen, y cómo se ve esa página.
+- Que los botones de la página de error abran los ajustes que dicen. Cómo se ve la página sí se ha mirado, con datos inventados: `PRESTO_ROUTE=album:error-settings` en `UIPreview`.
 - Las llamadas nuevas desde Presto. Las sondas enviaron las mismas rutas y cuerpos, pero con su propio código.
 - Marcar como favorito un vídeo.
 
