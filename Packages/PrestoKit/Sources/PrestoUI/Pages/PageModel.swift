@@ -123,8 +123,9 @@ final class PageModel {
         }
     }
 
-    /// Una flecha: la selección pasa a esa fila o, con ⇧, se extiende hasta ella.
-    func moveSelection(to row: Int, extending: Bool) { click(row, extending ? .extend : .plain) }
+    /// Una flecha: la selección pasa a esa fila o, con ⇧, se extiende hasta ella. Sin nada elegido no hay
+    /// qué extender: ⇧↑ elige la última y no la lista entera.
+    func moveSelection(to row: Int, extending: Bool) { click(row, extending && !selection.isEmpty ? .extend : .plain) }
 
     /// ⌘A. La página no siempre sabe cuántas filas tiene su lista: lo dice quien la pinta.
     func selectAll(count: Int) { change { $0.selectAll(count: count) } }

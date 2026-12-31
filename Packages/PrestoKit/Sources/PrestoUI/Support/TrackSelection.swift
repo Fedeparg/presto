@@ -2,7 +2,8 @@ import Foundation
 
 /// Las filas elegidas de una lista de canciones, con el comportamiento de cualquier lista del Mac:
 /// un clic elige una, ⌘ añade o quita, ⇧ extiende desde donde se empezó, y las flechas siguen desde
-/// la última fila tocada.
+/// la última fila tocada. Los casos raros (extender tras quitar una, dos tramos que se tocan) están
+/// copiados de lo que hace una `NSTableView` de verdad.
 ///
 /// Guarda posiciones y no canciones: elegir todas las de una lista de miles es apuntar un solo
 /// tramo, y preguntar por una fila no recorre nada.
@@ -11,10 +12,11 @@ struct TrackSelection: Equatable {
     private(set) var rows = IndexSet()
     /// Desde dónde se extiende con ⇧.
     private(set) var anchor: Int?
-    /// La última fila tocada: desde ella se mueven las flechas. Con ⌘ puede no estar elegida.
+    /// La última fila tocada: desde ella se mueven las flechas. Solo si no queda ninguna elegida puede
+    /// ser una que no lo está.
     private(set) var cursor: Int?
-    /// Lo último ha sido elegirlas todas.
-    private var isWhole = false
+    /// Lo último no lleva la lista a ninguna parte: elegirlas todas, o quitar una con ⌘.
+    private var staysPut = false
 
     init() {}
 
@@ -45,29 +47,35 @@ struct TrackSelection: Equatable {
         return rows.first
     }
 
-    /// La que tiene que quedar a la vista: la última tocada. Elegirlas todas no mueve la lista.
-    var revealed: Int? { isWhole ? nil : focused }
+    /// La que tiene que quedar a la vista: la última tocada. Elegirlas todas, o quitar una, no mueve la lista.
+    var revealed: Int? { staysPut ? nil : focused }
 
     /// Clic, o una flecha: solo esa.
     mutating func select(_ row: Int) { self = TrackSelection(row) }
 
-    /// ⌘clic: la añade o la quita. Desde ella se extiende después.
+    /// ⌘clic: la añade o la quita. Desde ella se extiende después; si se ha quitado, desde la última
+    /// de las que quedan.
     mutating func toggle(_ row: Int) {
-        if rows.contains(row) { rows.remove(row) } else { rows.insert(row) }
-        anchor = row
-        cursor = row
-        isWhole = false
+        staysPut = rows.contains(row)
+        if staysPut {
+            rows.remove(row)
+            anchor = rows.last
+        } else {
+            rows.insert(row)
+            anchor = row
+        }
+        cursor = anchor ?? row
     }
 
-    /// ⇧clic o ⇧flecha: desde donde se empezó hasta esa. El tramo que se había extendido antes
-    /// desde el mismo sitio se suelta: así ⇧↓ y luego ⇧↑ encoge. Lo añadido con ⌘ fuera de ese
-    /// tramo se queda.
+    /// ⇧clic o ⇧flecha: desde donde se empezó hasta esa, o desde la primera si no hay ninguna elegida.
+    /// Los tramos ya elegidos que pise se sueltan: así ⇧↓ y luego ⇧↑ encoge. Los demás se quedan.
     mutating func extend(to row: Int) {
-        guard let anchor else { return select(row) }
-        if let cursor { rows.remove(integersIn: Self.span(anchor, cursor)) }
-        rows.insert(integersIn: Self.span(anchor, row))
+        let start = anchor ?? 0, span = min(start, row)..<max(start, row) + 1
+        for block in rows.rangeView.filter({ $0.overlaps(span) }) { rows.remove(integersIn: block) }
+        rows.insert(integersIn: span)
+        anchor = start
         cursor = row
-        isWhole = false
+        staysPut = false
     }
 
     /// ⌘A: todas, de la primera a la última.
@@ -76,13 +84,11 @@ struct TrackSelection: Equatable {
         rows = IndexSet(integersIn: 0..<count)
         anchor = 0
         cursor = count - 1
-        isWhole = true
+        staysPut = true
     }
 
     /// Escape: ninguna.
     mutating func clear() { self = TrackSelection() }
-
-    private static func span(_ one: Int, _ other: Int) -> ClosedRange<Int> { min(one, other)...max(one, other) }
 
     /// La misma selección cuando la lista cambia: sigue a las canciones, no a las filas. Las que ya
     /// no están se sueltan. Con una canción repetida se elige la copia que estaba elegida, si sigue
@@ -111,12 +117,10 @@ struct TrackSelection: Equatable {
         }
         func moved(_ row: Int?) -> Int? {
             guard let row, old.indices.contains(row) else { return nil }
-            if isInPlace(row), found.contains(row) || !rows.contains(row) { return row }
-            let id = old[row]
-            return found.first { new[$0] == id } ?? (rows.contains(row) ? nil : new.firstIndex(of: id))
+            return isInPlace(row) && found.contains(row) ? row : found.first { new[$0] == old[row] }
         }
         var selection = TrackSelection(rows: found, anchor: moved(anchor), cursor: moved(cursor))
-        selection.isWhole = isWhole
+        selection.staysPut = staysPut
         return selection
     }
 }

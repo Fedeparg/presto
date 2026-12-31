@@ -30,8 +30,8 @@ struct DoubleTapDetector {
         return DoubleTapDetector.kind(shift: event.modifierFlags.contains(.shift), command: event.modifierFlags.contains(.command))
     }
 
-    /// ⇧ manda sobre ⌘, como en las listas del sistema.
-    static func kind(shift: Bool, command: Bool) -> TrackClick { shift ? .extend : command ? .toggle : .plain }
+    /// ⌘ manda sobre ⇧, como en las listas del sistema.
+    static func kind(shift: Bool, command: Bool) -> TrackClick { command ? .toggle : shift ? .extend : .plain }
 
     private var last: (target: AnyHashable, time: TimeInterval)?
 

@@ -40,12 +40,47 @@ struct TrackSelectionTests {
         #expect(rows { $0.select(3); $0.extend(to: 1) } == [1, 2, 3])
         #expect(rows { $0.select(3); $0.extend(to: 6); $0.extend(to: 4) } == [3, 4], "el tramo de antes se suelta")
         #expect(rows { $0.select(3); $0.extend(to: 6); $0.extend(to: 1) } == [1, 2, 3], "y al otro lado, igual")
-        #expect(rows { $0.extend(to: 4) } == [4], "sin nada desde donde extender, es un clic")
+        #expect(rows { $0.extend(to: 4) } == [0, 1, 2, 3, 4], "sin nada elegido, desde la primera")
     }
 
     @Test func extenderNoSueltaLoAñadidoAparte() {
         #expect(rows { $0.select(0); $0.toggle(5); $0.extend(to: 7) } == [0, 5, 6, 7])
         #expect(rows { $0.select(0); $0.toggle(5); $0.extend(to: 7); $0.extend(to: 6) } == [0, 5, 6])
+    }
+
+    /// Lo que hace una `NSTableView` de macOS 27 con los mismos clics: se comprobó con una de verdad, cinco
+    /// veces cada caso.
+    @Test func losCasosRarosSonLosDeUnaTablaDelSistema() {
+        func after(_ steps: String) -> [Int] {
+            rows { selection in
+                for step in steps.split(separator: " ") {
+                    let row = Int(step.trimmingCharacters(in: ["⌘", "⇧"]))!
+                    if step.hasPrefix("⌘") { selection.toggle(row) } else if step.hasPrefix("⇧") { selection.extend(to: row) } else { selection.select(row) }
+                }
+            }
+        }
+        // Tras quitar una con ⌘ se extiende desde la última de las que quedan.
+        #expect(after("1 ⌘3 ⌘1 ⇧6") == [3, 4, 5, 6])
+        #expect(after("2 ⌘5 ⌘8 ⌘5 ⇧4") == [2, 4, 5, 6, 7, 8])
+        #expect(after("2 ⌘5 ⌘8 ⌘5 ⇧10") == [2, 8, 9, 10])
+        #expect(after("2 ⌘5 ⌘8 ⌘5 ⇧0") == [0, 1, 2, 3, 4, 5, 6, 7, 8])
+        #expect(after("3 ⇧6 ⌘4 ⇧8") == [3, 6, 7, 8])
+        #expect(after("3 ⇧6 ⌘4 ⇧1") == [1, 2, 3, 4, 5, 6])
+        // Los tramos que se pisan se sueltan enteros; los que solo se tocan, no.
+        #expect(after("3 ⌘5 ⌘4 ⇧7") == [4, 5, 6, 7])
+        #expect(after("3 ⇧6 ⌘8 ⇧5") == [5, 6, 7, 8])
+        #expect(after("0 ⌘3 ⇧1") == [0, 1, 2, 3])
+        #expect(after("0 ⌘3 ⇧1 ⇧2") == [2, 3])
+        #expect(after("⇧4 ⇧2") == [0, 1, 2])
+    }
+
+    @Test func quitarConComandoDejaElMandoEnLaÚltimaQueQueda() {
+        var selection = TrackSelection(2)
+        for row in [5, 8, 5] { selection.toggle(row) }
+        #expect(selection.cursor == 8 && selection.anchor == 8)
+        selection.toggle(8)
+        selection.toggle(2)
+        #expect(selection.isEmpty && selection.cursor == 2, "sin ninguna, las flechas siguen desde donde se estaba")
     }
 
     @Test func elegirlasTodasYNinguna() {
@@ -71,7 +106,7 @@ struct TrackSelectionTests {
         selection.extend(to: 6)
         #expect(selection.focused == 6 && selection.revealed == 6)
         selection.toggle(6)
-        #expect(selection.focused == 3, "ya no está elegida: la primera")
+        #expect(selection.focused == 5 && selection.revealed == nil, "ya no está elegida: la última que queda, sin moverse hasta ella")
         selection.selectAll(count: 20)
         #expect(selection.focused == 19 && selection.revealed == nil, "⌘A no mueve la lista")
         selection.extend(to: 18)
@@ -115,7 +150,7 @@ struct TrackSelectionTests {
         #expect(DoubleTapDetector.kind(shift: false, command: false) == .plain)
         #expect(DoubleTapDetector.kind(shift: false, command: true) == .toggle)
         #expect(DoubleTapDetector.kind(shift: true, command: false) == .extend)
-        #expect(DoubleTapDetector.kind(shift: true, command: true) == .extend)
+        #expect(DoubleTapDetector.kind(shift: true, command: true) == .toggle)
     }
 
     /// Solo dos clics sin teclas reproducen.
@@ -208,6 +243,12 @@ struct PageSelectionTests {
         page.clearSelection()
         #expect(page.selection.isEmpty)
         #expect(said() == [L10n.selectionMany.text("3"), L10n.selectionMany.text("4"), L10n.selectionOne.text, L10n.selectionMany.text("2"), L10n.selectionMany.text("6"), L10n.selectionNone.text])
+    }
+
+    @Test func mayúsculasFlechaSinNadaElegidoEligeUna() {
+        let (page, _) = page("abcdef")
+        page.moveSelection(to: 5, extending: true)
+        #expect(page.selection.rows == [5])
     }
 
     /// Al quitar canciones de una playlist se van de la lista: no lo ha pedido la selección.
