@@ -306,6 +306,7 @@ private struct LoadingVeil: View {
 private struct LiveBadge: View {
     var body: some View {
         Text(verbatim: L10n.live.text)
+            .textCase(.uppercase)
             .prestoFont(.caption2.weight(.bold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5)

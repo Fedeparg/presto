@@ -21,7 +21,7 @@ enum PlayerSpeech {
 
     static func status(isPlaying: Bool, isLoading: Bool, isLive: Bool) -> String {
         let status = !isPlaying ? L10n.paused : isLoading ? .loading : .playing
-        return list([status.text, isLive ? L10n.live.text.localizedLowercase : nil])
+        return list([status.text, isLive ? L10n.live.text : nil])
     }
 
     /// «1 minuto y 23 segundos de 3 minutos y 45 segundos». Leído tal cual, «1:23» parece una hora.

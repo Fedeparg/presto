@@ -79,7 +79,7 @@
 "status.removedFromFavorites" = "Removed from Favorites";
 "status.unavailable" = "Not available";
 "status.inLibrary" = "In Your Library";
-"status.live" = "LIVE";
+"status.live" = "Live";
 
 "debug.panel" = "Performance Panel";
 "debug.sample" = "Measurement";

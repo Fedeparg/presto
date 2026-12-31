@@ -60,6 +60,17 @@ struct LocalizationTests {
         }
     }
 
+    /// Las mayúsculas las pone el distintivo: la misma palabra va dentro de frases y la lee VoiceOver.
+    @Test func ningúnTextoVaEnMayúsculas() throws {
+        for module in ["AppCore", "PrestoUI"] {
+            for language in ["en", "es"] {
+                for (key, text) in try texts(module, language) where !["info.upc", "info.done"].contains(key) {
+                    #expect(text != text.uppercased() || text == text.lowercased(), "\(key)")
+                }
+            }
+        }
+    }
+
     @Test func noSobraNiFaltaNingunaClave() throws {
         for module in ["AppCore", "PrestoUI"] { #expect(try Set(texts(module, "es").keys) == Set(texts(module, "en").keys)) }
         #expect(try Set(texts("PrestoUI", "es").keys) == Set(L10n.allCases.map(\.rawValue)))
