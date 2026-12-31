@@ -43,6 +43,7 @@ enum PlayerSelfTest {
         await SelfTest.pause(900)
         await empty()
         await rows()
+        await longWait()
         await transport()
         await scrubbing()
         await scrubbingAcrossSongs()
@@ -194,6 +195,36 @@ enum PlayerSelfTest {
         SelfTest.click(x: 598, y: 304)
         await SelfTest.pause(60)
         SelfTest.check("el botón aleatorio del álbum reproduce barajado", now?.isShuffled == true && model.queue.upcoming.count == 12)
+        SelfTest.click(x: 693, y: 304)
+        await SelfTest.pause(600)
+    }
+
+    /// Con las animaciones puestas, que es como se iba quedando el indicador con la canción ya sonando.
+    private static func longWait() async {
+        UIAutomation.disablesAnimations = false
+        let usual = player.loadTime
+        defer {
+            UIAutomation.disablesAnimations = true
+            player.loadTime = usual
+        }
+        func spins() -> Bool { !SelfTest.window.contentView!.descendants(of: NSProgressIndicator.self).filter { !$0.isHiddenOrHasHiddenAncestor && $0.isIndeterminate }.isEmpty }
+        player.loadTime = .seconds(600)
+        model.actions.next?()
+        await SelfTest.pause(700)
+        SelfTest.check("recién pulsada: la canción nueva, sin señal de carga y con la posición quieta", now?.isLoading == true && !spins() && now?.elapsed(at: .now) == 0)
+        SelfTest.shot("carga-1-recien-pulsada")
+        SelfTest.check("si se alarga, sale la señal", await settles { spins() })
+        await SelfTest.pause(500)
+        SelfTest.check("y la posición sigue quieta", now?.elapsed(at: .now) == 0)
+        SelfTest.shot("carga-2-espera-larga")
+        model.nowPlaying?.positionDate = .now
+        model.nowPlaying?.isLoading = false
+        await SelfTest.pause(60)
+        SelfTest.check("en cuanto suena, se va", !spins())
+        await SelfTest.pause(600)
+        SelfTest.shot("carga-3-sonando")
+        player.loadTime = usual
+        // Deja puesta la primera del álbum, como estaba.
         SelfTest.click(x: 693, y: 304)
         await SelfTest.pause(600)
     }
