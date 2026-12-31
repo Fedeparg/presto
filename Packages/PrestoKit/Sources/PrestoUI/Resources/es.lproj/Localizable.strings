@@ -24,6 +24,8 @@
 "action.play" = "Reproducir";
 "action.pause" = "Pausa";
 "action.shuffle" = "Aleatorio";
+"action.libraryMix" = "Mezcla de tu biblioteca";
+"action.libraryMix.help" = "Reproduce canciones de tu biblioteca que pegan entre sí";
 "action.repeat" = "Repetir";
 "action.previous" = "Anterior";
 "action.next" = "Siguiente";

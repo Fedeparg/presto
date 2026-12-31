@@ -30,6 +30,8 @@ enum L10n: String, CaseIterable {
     case repeatMode = "action.repeat"
     case previous = "action.previous"
     case next = "action.next"
+    case libraryMix = "action.libraryMix"
+    case libraryMixHelp = "action.libraryMix.help"
     case more = "action.more"
     case lyrics = "action.lyrics"
     case queue = "action.queue"

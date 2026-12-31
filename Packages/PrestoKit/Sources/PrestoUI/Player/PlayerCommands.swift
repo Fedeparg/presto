@@ -18,6 +18,9 @@ struct PlayerMenu: View {
         Button(L10n.previous.text) { player?.previous() }
             .keyboardShortcut(.leftArrow, modifiers: .command)
             .disabled(player?.canGoPrevious != true)
+        Button(L10n.libraryMix.text) { player?.actions.playLibraryMix?() }
+            .keyboardShortcut(.space, modifiers: .option)
+            .disabled(player?.actions.playLibraryMix == nil)
         Button(L10n.goToCurrentSong.text) { root?.goToCurrentSong() }
             .keyboardShortcut(MenuShortcut.goToCurrentSong, modifiers: .command)
             .disabled(root?.canGoToCurrentSong != true)
@@ -57,11 +60,11 @@ final class PlayerKeyGuard {
         monitor = nil
     }
 
-    /// Espacio solo, ⌘ con una flecha, o ⇧⌘ con las del volumen.
+    /// Espacio solo o con ⌥, ⌘ con una flecha, o ⇧⌘ con las del volumen.
     static func isPlayerShortcut(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
         let pressed = modifiers.intersection([.command, .option, .control, .shift])
         switch keyCode {
-        case 49: return pressed.isEmpty
+        case 49: return pressed.isEmpty || pressed == .option
         case 123, 124: return pressed == .command
         case 125, 126: return pressed == .command || pressed == [.command, .shift]
         default: return false

@@ -47,6 +47,10 @@ final class PreviewPlayer {
                 model.isAutoplayOn.toggle()
                 log.append("autoplay \(model.isAutoplayOn)")
             },
+            playLibraryMix: { [unowned self] in
+                log.append("mix")
+                start((0..<3000).shuffled().prefix(40).map { PreviewData.track($0) }, at: 0, from: DetailHeader(title: PreviewText.libraryMix))
+            },
             showLyrics: { [unowned self] in lyrics.show() },
             hideLyrics: { [unowned self] in lyrics.hide() }
         )

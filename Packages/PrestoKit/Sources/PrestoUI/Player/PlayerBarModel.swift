@@ -97,6 +97,8 @@ public struct PlayerBarActions {
     public var clearUpcoming: Action?
     /// Seguir o no con música parecida al acabarse la cola. Sin ella no hay botón.
     public var toggleAutoplay: Action?
+    /// Elige una canción de la biblioteca y sigue con otras que pegan con ella. Sin ella no hay botón.
+    public var playLibraryMix: Action?
     /// La letra está a la vista: hay que poner en `PlayerBarModel.lyrics` la de lo que suena.
     /// Se llama al abrirla y en cada cambio de canción mientras siga abierta.
     public var showLyrics: Action?
@@ -105,7 +107,7 @@ public struct PlayerBarActions {
     /// Elegir por dónde suena. Sin ella no hay botón.
     public var showOutput: Action?
 
-    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, toggleAutoplay: Action? = nil, showLyrics: Action? = nil, hideLyrics: Action? = nil, showOutput: Action? = nil) {
+    public init(togglePlayPause: Action? = nil, next: Action? = nil, previous: Action? = nil, toggleShuffle: Action? = nil, cycleRepeat: Action? = nil, seek: (@MainActor (Double) -> Void)? = nil, setVolume: (@MainActor (Double) -> Void)? = nil, playEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, removeEntry: (@MainActor (QueueEntry.ID) -> Void)? = nil, moveEntry: (@MainActor (QueueEntry.ID, _ before: QueueEntry.ID?) -> Void)? = nil, clearUpcoming: Action? = nil, toggleAutoplay: Action? = nil, playLibraryMix: Action? = nil, showLyrics: Action? = nil, hideLyrics: Action? = nil, showOutput: Action? = nil) {
         self.togglePlayPause = togglePlayPause
         self.next = next
         self.previous = previous
@@ -118,6 +120,7 @@ public struct PlayerBarActions {
         self.moveEntry = moveEntry
         self.clearUpcoming = clearUpcoming
         self.toggleAutoplay = toggleAutoplay
+        self.playLibraryMix = playLibraryMix
         self.showLyrics = showLyrics
         self.hideLyrics = hideLyrics
         self.showOutput = showOutput

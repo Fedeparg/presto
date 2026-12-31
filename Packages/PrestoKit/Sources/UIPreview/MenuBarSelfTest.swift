@@ -27,6 +27,7 @@ enum MenuBarSelfTest {
         Order("Recently Added", "Añadido recientemente", "⌃⌘1"), Order("Artists", "Artistas", "⌃⌘2"), Order("Albums", "Álbumes", "⌃⌘3"),
         Order("Songs", "Canciones", "⌃⌘4"), Order("Music Videos", "Videoclips", "⌃⌘7"),
         Order("Pause", "Pausa", "Espacio"), Order("Play", "Reproducir", "Espacio"), Order("Next", "Siguiente", "⌘→"), Order("Previous", "Anterior", "⌘←"),
+        Order("Library Mix", "Mezcla de tu biblioteca", "⌥Espacio"),
         Order("Go to Current Song", "Ir a la canción actual", "⌘L"), Order("Increase Volume", "Aumentar volumen", "⌘↑"),
         Order("Decrease Volume", "Reducir volumen", "⌘↓"), Order("Set Volume to Maximum", "Ajustar volumen al máximo", "⇧⌘↑"),
         Order("Set Volume to Minimum", "Ajustar volumen al mínimo", "⇧⌘↓"), Order("Forward 10 Seconds", "Avanzar 10 segundos", "⌥⌘→"),
