@@ -2,7 +2,8 @@
 
 Cómo se compara Presto con Música, el cliente de Apple, y qué ha salido. El banco está en [`Scripts/bench/`](../Scripts/bench/).
 
-**Todavía no hay resultados.** La tabla de abajo está vacía a propósito: se rellenará con una medida hecha en las condiciones que se describen aquí.
+<!-- CIFRAS-0.1: rellenar las tres tablas de «Resultados» y quitar este aviso -->
+**Todavía no hay resultados: están pendientes.** Las tablas de abajo están vacías a propósito. Se rellenarán con una medida de la versión final, hecha en las condiciones que se describen aquí.
 
 ## Reglas
 
@@ -12,6 +13,8 @@ Cómo se compara Presto con Música, el cliente de Apple, y qué ha salido. El b
 - **Se descarta por reglas fijadas antes.** Una pasada se marca como contaminada si el resto del Mac ocupaba más de un núcleo, si alguien tocó el ratón o el teclado durante el reposo, si el Mac iba con batería, en bajo consumo, caliente o con la pantalla bloqueada, o si la app no enseñó su ventana. Las marcadas no entran en la tabla, sean de la app que sean, y el resumen dice cuántas hubo y por qué.
 
 ## Resultados
+
+**Pendiente de medir.** Una celda vacía es una medida sin hacer, no un cero.
 
 | | |
 | --- | --- |
@@ -131,13 +134,15 @@ El clic y los fotogramas usan el mismo reloj, así que el retardo entre uno y ot
 
 ### La medida
 
+Las variables `PRESTO_…` solo existen en la variante de desarrollo, así que se mide la de `Scripts/build.sh Release` (`build/Build/Products/Release/Presto.app`). La que se publica es el mismo código sin los modos de prueba y con el runtime reforzado.
+
 ```bash
 Scripts/bench/prueba.sh        # comprueba el banco con una app testigo, unos dos minutos; con --sin-ventanas no abre nada
 
 Scripts/bench/compare.sh \
   --a /System/Applications/Music.app --a-nombre Música \
   --a-ayudantes '^AMP[A-Z].*Agent$' \
-  --b /ruta/Presto.app --b-ayudantes '^RemotePlayerService$' \
+  --b "$PWD/build/Build/Products/Release/Presto.app" --b-ayudantes '^RemotePlayerService$' \
   --b-env PRESTO_DATA_DIR=/ruta/datos-de-prueba \
   --b-env PRESTO_ALLOW_LIBRARY_WRITES=0 \
   --b-env PRESTO_ROUTE=library-albums

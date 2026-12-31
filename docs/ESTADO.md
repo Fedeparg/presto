@@ -7,15 +7,19 @@ Versión 0.1.0, en desarrollo temprano. Aquí está qué funciona, qué no y qu�
 | Parte | Qué hay |
 | --- | --- |
 | Catálogo | Inicio, Novedades, Radio, «Ver todo» y páginas de álbum, playlist y artista |
-| Biblioteca | Canciones, álbumes, artistas y playlists en una base de datos local, sincronizada en segundo plano |
+| Biblioteca | Canciones, álbumes, artistas en dos columnas, playlists, carpetas, fijados y videoclips, en una base de datos local sincronizada en segundo plano |
+| Listas | Ordenar, buscar en la página, elegir varias canciones y arrastrarlas |
 | Búsqueda | En Apple Music, con sugerencias, o en la biblioteca, sin red |
-| Reproductor | Cola con historial, reordenar y quitar, aleatorio, repetir, volumen, teclas multimedia y radio en directo |
-| Letra | Sincronizada, con relleno progresivo; en panel, a ventana completa y en el minirreproductor |
-| Edición | Favoritos, añadir y quitar música, y crear, renombrar y borrar playlists |
-| Vídeo | Videoclips en su propia ventana y carátulas animadas |
-| Ventanas | Minirreproductor con letra y cola, y Ajustes: cuenta, tamaño del texto, carátulas animadas, edición de la biblioteca y ventanas siempre delante |
-| Accesibilidad | Etiquetas de VoiceOver, teclado, texto del 100 al 200 % y Reducir movimiento |
+| Reproductor | Cola con historial, reordenar y quitar, aleatorio, repetir, volumen, teclas multimedia y radio en directo. Reproducción automática y fundido entre canciones (experimental), apagados de serie |
+| Letra | Sincronizada, con relleno progresivo, y traducción y pronunciación si Apple las da; en panel, a ventana completa y en el minirreproductor |
+| Edición | Favoritos, «Sugerir menos», añadir y quitar música y videoclips, fijar, carpetas, y crear, renombrar, reordenar y borrar playlists. Viene encendida |
+| Información | «Obtener información» de canciones, álbumes, playlists y videoclips, con créditos; emisoras a partir de una canción o un artista |
+| Vídeo | Videoclips en su propia ventana e ilustraciones dinámicas |
+| Ventanas | Primera ejecución, minirreproductor con letra y cola, y Ajustes: cuenta, tamaño del texto, ilustraciones dinámicas, fundido, cambios en la biblioteca y ventanas siempre delante |
+| Accesibilidad | Etiquetas y acciones de VoiceOver, teclado, texto del 100 al 200 % y Reducir movimiento |
 | Idiomas | Español e inglés |
+
+Que esté en la tabla no quiere decir que se haya probado con una cuenta: ver [Sin comprobar](#sin-comprobar).
 
 ## Qué no hace
 
@@ -26,46 +30,56 @@ Versión 0.1.0, en desarrollo temprano. Aquí está qué funciona, qué no y qu�
 
 ## Limitaciones conocidas
 
+- **La ventana puede quedarse parada hasta 1,7 segundos cuando una canción da paso a la siguiente**, sobre todo si se ha abierto la cola. La música no se corta. La causa está en [fase-9-prueba-real.md](fases/fase-9-prueba-real.md).
 - Una canción repetida en una playlist no se puede quitar: la API no distingue cuál de las dos es.
-- Las carátulas que alguien ha subido a sus propias playlists pueden dejar de cargar a las 24 horas, hasta que se abre la playlist.
+- Solo se reordenan playlists de hasta 100 canciones, y si todas están en la biblioteca.
+- Las carpetas de playlists no tienen página propia, y solo se borran vacías.
 - Los videoclips y las canciones no se mezclan en una misma cola, y algunos vídeos solo llegan a 640 × 360.
-- En una ventana muy pequeña con el texto muy grande, los títulos de las tarjetas se quedan en unas letras.
+- En una ventana muy pequeña con el texto muy grande, algunos títulos se parten a media palabra.
 - Los iconos de la barra lateral y de la cápsula del reproductor no crecen con el tamaño del texto.
 - La app no está notarizada: macOS la bloquea la primera vez y hay que autorizarla a mano.
 - Depende del token público de la web de Apple Music y de una API que en parte no está documentada. **Puede dejar de funcionar en cualquier momento.**
 
 ## Rendimiento
 
-Última medición completa: 30-12-2026, commit `caecf79`, en un M1 Pro con macOS 27.3 y la pantalla bloqueada. **Es anterior a la interfaz actual** (fase 8), así que hay que repetirla. El método y el histórico están en [MEDICIONES.md](MEDICIONES.md).
+<!-- CIFRAS-0.1: rellenar con la medida de la versión publicada -->
 
-| Medida | Objetivo | Medido | |
-| --- | --- | --- | --- |
-| Arranque con caché hasta Inicio pintado | < 400 ms | 446 ms | No cumple |
-| Volver a una sección ya visitada | < 50 ms | 73 ms (máx. 106) | No cumple |
-| Primera visita a una sección | | 85 ms | |
-| Abrir un álbum | | 65 ms | |
-| Del clic a que suena, canción sin preparar | | 1,3–1,5 s | |
-| Del clic a que suena, tras un rato con el ratón encima | | 0,10 s | |
-| Pausa / reanudar | | 4 ms / 52–63 ms | |
-| Memoria en reposo | | 45 MB | |
-| Memoria con una canción sonando | < 150 MB | 111 MB (app 43 + servicio de audio 68) | Cumplía |
+**Cifras de la 0.1: pendientes.** Se medirán sobre la versión final. Las de [MEDICIONES.md](MEDICIONES.md) son todas anteriores a la interfaz actual y no describen esta versión.
 
-Los 150 MB fueron un tope hasta la fase 8. Las carátulas animadas gastan más y se decidió medir la memoria sin que bloquee: una cuadrícula con 15 a la vez son unos 96 MB más ([detalle](fases/fase-8-caratulas-animadas.md)). Se apagan en Ajustes.
+| Medida | Objetivo | 0.1 |
+| --- | --- | --- |
+| Arranque con caché hasta Inicio pintado | < 400 ms | *pendiente* |
+| Volver a una sección ya visitada | < 50 ms | *pendiente* |
+| Primera visita a una sección | | *pendiente* |
+| Abrir un álbum | | *pendiente* |
+| Del clic a que suena, canción sin preparar | | *pendiente* |
+| Del clic a que suena, tras un rato con el ratón encima | < 250 ms | *pendiente* |
+| Pausa / reanudar | | *pendiente* |
+| Memoria en reposo | | *pendiente* |
+| Memoria con una canción sonando (app + servicio de audio) | 150 MB, como referencia | *pendiente* |
 
-No hay una comparación publicada con la app Música.
+Los 150 MB fueron un tope hasta la fase 8. Las ilustraciones dinámicas gastan más y se decidió medir la memoria sin que bloquee ([detalle](fases/fase-8-caratulas-animadas.md)). Se apagan en Ajustes.
+
+La comparación con la app Música también está pendiente: el método y las tablas vacías están en [COMPARATIVA.md](COMPARATIVA.md).
 
 ## Sin comprobar
 
+Con una cuenta real se ha probado, el 31-12-2026, lo que cuenta [fase-9-prueba-real.md](fases/fase-9-prueba-real.md). Falta:
+
+- **Nada se ha oído:** el fundido, los cortes entre canciones y si la letra va a tiempo se han comprobado por lo que dice el reproductor del sistema.
+- **Solo con datos inventados o sin probar desde la app:** reproducción automática, emisoras creadas, créditos, «Sugerir menos», fijados, carpetas, arrastrar, reordenar playlists, añadir videoclips y las carátulas subidas a playlists cuando caduca su dirección.
+- **Favoritos y añadir canciones sueltas**, con esta versión: se probaron con una anterior.
+- **Cerrar sesión y cambiar de cuenta** con cuentas reales, y una cuenta sin suscripción.
+- **La primera ejecución en un Mac limpio**, y pulsar reproducir en la variante pública.
 - **macOS 26.** Es el mínimo con el que se compila, pero solo se ha probado en macOS 27.3.
-- **VoiceOver de viva voz.** Se comprueba lo que la app le ofrece, no cómo se oye.
+- **VoiceOver de oído.** Se comprueba lo que la app le ofrece, no cómo se oye.
 - **Los ajustes de accesibilidad del sistema** (contraste, transparencia, Reducir movimiento) activados de verdad: se prueban simulados.
-- **Bibliotecas muy grandes.** La velocidad se ha medido con unas 3.000 canciones.
-- **Cerrar sesión y cambiar de cuenta** con cuentas reales: probado con datos inventados.
-- **El coste de la interfaz actual** en procesador y memoria, con el Mac en reposo.
+- **Bibliotecas muy grandes.** La mayor probada tiene unas 3.000 canciones.
+- **El coste de la interfaz actual** en procesador y memoria.
 
 ## Qué viene
 
-1. Repetir las mediciones con la interfaz actual y optimizar el arranque, la vuelta a una sección y las animaciones.
-2. Probar en macOS 26.
-3. Conservar las carátulas subidas a playlists cuando caduca su dirección.
-4. Lo que se proponga en las [incidencias del repositorio](https://github.com/Fedeparg/presto/issues). Está abierto a sugerencias.
+1. Medir la versión final y compararla con Música.
+2. Que la ventana no se pare al cambiar de canción.
+3. Probar lo que falta de la lista de arriba, y macOS 26.
+4. Lo demás está en la [hoja de ruta](../ROADMAP.es.md), abierta a sugerencias en las [incidencias del repositorio](https://github.com/Fedeparg/presto/issues).

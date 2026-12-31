@@ -187,7 +187,7 @@ Se lanza con `swift test --filter languageFallsBackToTheStorefront`. Una prueba 
 
 **Medidas.** Cronometra con `Metrics.begin`; el panel de depuración (⇧⌘D) lista las muestras. `BodyCount` cuenta los repintados de las vistas y `Scripts/measure.sh` mide la app.
 
-`Scripts/measure.sh`, `Scripts/api-probe.sh` y los `*-check.sh` usan una cuenta real: léelos antes. Dos escriben en ella: `edit-check.sh --contra-mi-cuenta`, que deshace lo que hace, y `api-probe.sh`. Envían sus peticiones directamente, sin pasar por `LibraryEditor`.
+`Scripts/measure.sh`, `Scripts/api-probe.sh` y los `*-check.sh` usan una cuenta real: léelos antes. Dos escriben en ella: `edit-check.sh --contra-mi-cuenta`, que deshace lo que hace, y `api-probe.sh`. El primero pasa casi siempre por `LibraryEditor`, pero deshace algunas cosas con peticiones directas; el segundo las envía todas directamente.
 
 ## Reglas de la casa
 

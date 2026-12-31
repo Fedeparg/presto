@@ -187,7 +187,7 @@ Run it with `swift test --filter languageFallsBackToTheStorefront`. A test must 
 
 **Measurements.** Time work with `Metrics.begin`; the debug panel (⇧⌘D) lists the samples. `BodyCount` counts view updates, and `Scripts/measure.sh` measures the app.
 
-`Scripts/measure.sh`, `Scripts/api-probe.sh` and the `*-check.sh` scripts use a real account: read them first. Two of them write to it: `edit-check.sh --contra-mi-cuenta`, which undoes what it does, and `api-probe.sh`. They send their requests directly, without going through `LibraryEditor`.
+`Scripts/measure.sh`, `Scripts/api-probe.sh` and the `*-check.sh` scripts use a real account: read them first. Two of them write to it: `edit-check.sh --contra-mi-cuenta`, which undoes what it does, and `api-probe.sh`. The first one mostly goes through `LibraryEditor`, but it undoes some things with direct requests; the second one sends them all directly.
 
 ## House rules
 

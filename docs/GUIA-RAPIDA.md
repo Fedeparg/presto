@@ -68,6 +68,8 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 
 ## Variables de entorno de la app
 
+Solo existen en la variante de desarrollo (`Scripts/build.sh Release`); la que se publica no las tiene ([por qué](fases/fase-7-seguridad-binario.md)).
+
 Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app detrás de lo que estés usando, sin quitarte el foco; quítala si quieres verla delante.
 
 | Variable | Para qué |
@@ -108,8 +110,12 @@ Cada fase se hizo en su rama. `main` es la suma de todas las fases, unidas con c
 | `fase-4-catalogo` | Novedades, Radio, artista, búsqueda |
 | `fase-5-letras` | Letras y edición de la biblioteca |
 | `fase-6-rendimiento` | Preparar con el ratón encima, avisos de memoria, muestreador |
+| `fase-7-publicacion` | README, licencia, avisos y guiones para publicar |
+| `fase-8-interfaz` | Rediseño de la interfaz, icono e investigación de las descargas |
+| `trabajo/fase-9-integracion-final` | Las piezas de la fase 9, juntas |
+| `trabajo/fase-9-publicacion` | La documentación de la 0.1 sobre ese código |
 | `experimento/fase-6-paginas-vivas` | Experimento descartado, con sus cifras |
-| `trabajo/…` | Cada pieza antes de fusionarse en su fase |
+| `trabajo/…` | Cada pieza antes de fusionarse en su fase. La lista, en el [diario por fases](fases/README.md) |
 
 Para ver qué aportó una fase: `git log --oneline --first-parent main` y, de cada fusión, `git log <fusión>^1..<fusión>^2`.
 

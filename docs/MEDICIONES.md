@@ -40,6 +40,9 @@ Cómo leer las columnas:
 
 Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descripción indica que la medición se hizo con la pantalla bloqueada: el sistema no compone las ventanas y los tiempos de pintado pueden salir distintos de los reales; sirven para comparar entre sí.
 
+<!-- CIFRAS-0.1: falta la fila de la versión publicada -->
+**Ninguna fila es de la 0.1.** La última, `caecf79`, es de la fase 6, anterior a la interfaz actual. La de la versión publicada está pendiente.
+
 | Fecha | Commit | Cambio | Sin caché: contenido | Ventana | Contenido | Primera visita | Ya visitada | Álbum | App | Total |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 30-12 01:16 | `1b16958+cambios` | Fase 1: app integrada, sin optimizar 🔒 | 1381 ms | 233 ms | 402 ms | 157 ms (máx. 212 ms) | 78 ms (máx. 296 ms) | 131 ms (máx. 192 ms) | 79 MB | 162 MB |

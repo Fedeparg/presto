@@ -70,7 +70,7 @@ Un videoclip de la biblioteca, con escucha privada: ventana en 148 ms, avanza a 
 | **La ventana se queda parada entre 0,6 y 1,6 s al pasar sola a la siguiente canción, si se ha abierto la cola** | **Causa encontrada; sin arreglar**: lo que lo resuelve cambia lo que se ve |
 | Con Presto delante, la ventana se para entre 0,3 y 1 s al cambiar de canción, también sin la cola | Sin arreglar |
 | **La app se cerró sola una vez, al leer la posición** (`MusicKitBackend.sampleTime()`) | Arreglado: el reproductor solo se toca desde el hilo principal |
-| Cada prueba deja un archivo vacío en `~/Library/Preferences` | Sin arreglar |
+| Cada prueba deja un archivo vacío en `~/Library/Preferences` | Arreglado después, en `trabajo/fase-9-publicacion` |
 | `UIPreview` y las pruebas guardan carátulas en la caché de la app de verdad | Arreglado |
 
 ### La ventana se para al cambiar de canción con la cola abierta
@@ -231,7 +231,9 @@ Está en `JumpCheck.swift`, y `JumpCheckTests` la recorre con un reproductor de 
 
 ### Archivos de las pruebas en `~/Library/Preferences`
 
-Las pruebas crean `UserDefaults(suiteName: "presto.tests.<UUID>")` y los vacían, pero el archivo queda: 42 bytes cada uno, unos cuarenta por pasada, más de nueve mil en este Mac. No afectan a la app. No se han borrado.
+Las pruebas creaban `UserDefaults(suiteName: "presto.tests.<UUID>")` y los vaciaban, pero el archivo quedaba: 42 bytes cada uno, unos cuarenta por pasada. No afectan a la app.
+
+**Arreglado:** `ScratchPreferences`, en `PreferencesTestSupport`, da a cada prueba un almacén en una carpeta temporal y lo borra al acabar. `noTestLeavesPreferencesBehind` falla si una prueba vuelve a usar un nombre suelto. Los que ya hubiera se pueden borrar a mano: `~/Library/Preferences/presto.tests.*.plist`.
 
 ### `UIPreview` escribe en la caché de la app de verdad
 
