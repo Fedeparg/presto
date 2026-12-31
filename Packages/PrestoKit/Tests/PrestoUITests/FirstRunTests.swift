@@ -23,7 +23,7 @@ private final class Mac {
     var hasConnected = false
     var problem: ConnectionProblem?
     var canPlay: Bool? = true
-    var permissionRequests = 0, connections = 0, readies = 0, syncRetries = 0
+    var permissionRequests = 0, connections = 0, readies = 0
     /// Mientras esté, conectar no acaba.
     var isHeld = false
 
@@ -53,8 +53,7 @@ private final class Mac {
                 return self.problem
             },
             canPlayCatalog: { self.canPlay },
-            becameReady: { self.readies += 1 },
-            retrySync: { self.syncRetries += 1 }
+            becameReady: { self.readies += 1 }
         ))
     }
 

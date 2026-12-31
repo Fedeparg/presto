@@ -53,7 +53,10 @@ struct FirstRunLayoutTests {
         var retries = 0
         let model = FirstRunModel(session: AccountSession(defaults: UserDefaults(suiteName: defaults)!), probes: FirstRunProbes(
             permission: { .authorized }, requestPermission: { .authorized }, hasConnected: { true }, connect: { nil }, canPlayCatalog: { true },
-            retrySync: { retries += 1 }
+            retrySync: {
+                retries += 1
+                return true
+            }
         ))
         // Ya puesto al montar: un cambio se anuncia, y los anuncios son de todo el proceso, donde otras
         // pruebas que van a la vez los oyen.

@@ -57,6 +57,8 @@ private struct FirstRunWatch: ViewModifier {
             .onChange(of: model.isSignedOut) { _, isSignedOut in model.signedOutChanged(isSignedOut) }
             // Con VoiceOver, que se sepa que la pantalla ha cambiado.
             .onChange(of: model.step) { _, step in if let step { announce(step.title.text) } }
+            // Ni que se ha vuelto a mirar y sigue igual: se dice otra vez lo que pasa.
+            .onChange(of: model.failedRetries) { if let step = model.step { announce(step.title.text) } }
     }
 }
 
@@ -75,6 +77,7 @@ private struct LibrarySyncToolbar: ViewModifier {
             }
             .onChange(of: model.sync == nil) { _, isDone in if !isDone { announce(L10n.librarySyncing.text) } }
             .onChange(of: model.sync == .paused) { _, isPaused in if isPaused { announce(L10n.librarySyncPaused.text) } }
+            .onChange(of: model.failedSyncRetries) { announce(L10n.librarySyncPaused.text) }
     }
 }
 

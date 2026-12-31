@@ -109,7 +109,10 @@ extension FirstRunModel {
             },
             canPlayCatalog: { await system.canPlayCatalog() },
             becameReady: { [weak library] in library?.syncSoon() },
-            retrySync: { [weak library] in Task { try? await library?.sync() } }
+            retrySync: { [weak library] in
+                do { try await library?.sync() } catch { return false }
+                return true
+            }
         ))
         library.onSyncStatus = { [weak model] in model?.sync = $0 }
         library.onSession = { [weak model] change in

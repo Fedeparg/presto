@@ -30,18 +30,24 @@ struct FirstRunGateTests {
         /// oirían las pruebas que van a la vez.
         @ObservationIgnored var heard: [String] = []
         @ObservationIgnored var hasConnected = true
+        @ObservationIgnored var problem: ConnectionProblem?
+        @ObservationIgnored var canSync = false
         @ObservationIgnored var connections = 0
         @ObservationIgnored var builds = 0
         @ObservationIgnored let session = AccountSession(defaults: .temporary())
-        @ObservationIgnored private(set) lazy var model = FirstRunModel(session: session, probes: FirstRunProbes(
+        @ObservationIgnored private(set) lazy var model: FirstRunModel = FirstRunModel(session: session, probes: FirstRunProbes(
             permission: { [system] in system.check() },
             requestPermission: { .authorized }, hasConnected: { self.hasConnected },
             connect: {
                 self.connections += 1
-                self.hasConnected = true
-                return nil
+                if self.problem == nil { self.hasConnected = true }
+                return self.problem
             },
-            canPlayCatalog: { true }
+            canPlayCatalog: { true },
+            retrySync: {
+                if self.canSync { self.model.sync = nil }
+                return self.canSync
+            }
         ))
     }
 
@@ -98,6 +104,51 @@ struct FirstRunGateTests {
         scene.hasConnected = false
         scene.session.signIn()
         #expect(await window.until { scene.connections == 1 && scene.model.step == nil }, "y al volver a entrar se conecta")
+    }
+
+    /// En pantalla no cambia nada, así que con VoiceOver hay que decirlo. Volver a la ventana no es pedirlo.
+    @Test func reintentarSinÉxitoSeDiceOtraVez() async {
+        let scene = Scene()
+        scene.hasConnected = false
+        scene.problem = .offline
+        let window = Mounted(Window(scene: scene))
+        defer { window.close() }
+        let offline = FirstRunStep.offline.title.text
+        #expect(await window.until { scene.heard == [offline] })
+        scene.isActive = true
+        #expect(await window.until { scene.connections == 2 })
+        await scene.model.settle()
+        await window.settle()
+        #expect(scene.heard == [offline])
+
+        FirstRunAction.retry.perform(scene.model, open: OpenURLAction { _ in .handled })
+        #expect(await window.until { scene.heard == [offline, offline] })
+
+        // Sin permiso no se llega a conectar.
+        scene.system.set(.denied)
+        FirstRunAction.retry.perform(scene.model, open: OpenURLAction { _ in .handled })
+        let denied = FirstRunStep.permissionDenied.title.text
+        #expect(await window.until { scene.heard.last == denied })
+        await scene.model.settle()
+        FirstRunAction.checkAgain.perform(scene.model, open: OpenURLAction { _ in .handled })
+        #expect(await window.until { scene.heard == [offline, offline, denied, denied] })
+    }
+
+    @Test func reintentarLaSincronizaciónSinÉxitoTambién() async {
+        let scene = Scene(), window = await mounted(scene)
+        defer { window.close() }
+        let paused = L10n.librarySyncPaused.text
+        scene.model.sync = .paused
+        #expect(await window.until { scene.heard.last == paused })
+        let before = scene.heard
+        scene.model.retrySync()
+        #expect(await window.until { scene.heard == before + [paused] })
+
+        scene.canSync = true
+        scene.model.retrySync()
+        #expect(await window.until { scene.model.sync == nil })
+        await window.settle()
+        #expect(scene.heard == before + [paused])
     }
 
     /// Construir la app crea sus modelos y lee la barra lateral del disco.

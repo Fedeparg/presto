@@ -47,13 +47,14 @@ public struct FirstRunProbes {
     public var canPlayCatalog: @MainActor () async -> Bool?
     /// Se pasa de una pantalla a la app: el momento de ponerse a sincronizar.
     public var becameReady: @MainActor () -> Void
-    public var retrySync: @MainActor () -> Void
+    /// Vuelve cuando acaba. Devuelve si ha podido.
+    public var retrySync: @MainActor () async -> Bool
 
     public init(
         permission: @escaping @Sendable () -> FirstRunPermission, requestPermission: @escaping @MainActor () async -> FirstRunPermission,
         hasConnected: @escaping @MainActor () -> Bool, connect: @escaping @MainActor () async -> ConnectionProblem?,
         canPlayCatalog: @escaping @MainActor () async -> Bool?, becameReady: @escaping @MainActor () -> Void = {},
-        retrySync: @escaping @MainActor () -> Void = {}
+        retrySync: @escaping @MainActor () async -> Bool = { true }
     ) {
         self.permission = permission
         self.requestPermission = requestPermission
@@ -80,6 +81,8 @@ public final class FirstRunModel {
     private var blocker: FirstRunStep?
     /// Cuántas veces ha pedido el usuario comprobarlo otra vez y todo sigue igual: en pantalla no cambia nada.
     private(set) var failedRetries = 0
+    /// Lo mismo con la sincronización en pausa.
+    private(set) var failedSyncRetries = 0
     @ObservationIgnored private let probes: FirstRunProbes
     private let session: AccountSession
     /// Ya ha leído que no tiene suscripción: no se le vuelve a poner delante.
@@ -192,7 +195,11 @@ public final class FirstRunModel {
         enter()
     }
 
-    public func retrySync() { probes.retrySync() }
+    public func retrySync() {
+        Task {
+            if await !probes.retrySync(), sync == .paused { failedSyncRetries += 1 }
+        }
+    }
 
     /// Espera a que acabe lo que haya en marcha. Para las pruebas.
     public func settle() async {

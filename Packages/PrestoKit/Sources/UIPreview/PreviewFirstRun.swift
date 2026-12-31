@@ -91,7 +91,10 @@ final class PreviewFirstRun {
             },
             canPlayCatalog: { [unowned self] in canPlay },
             becameReady: { [unowned self] in readies += 1 },
-            retrySync: { [unowned self] in syncRetries += 1 }
+            retrySync: { [unowned self] in
+                syncRetries += 1
+                return true
+            }
         )
     }
 }
