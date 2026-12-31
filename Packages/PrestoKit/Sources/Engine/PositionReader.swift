@@ -26,7 +26,8 @@ final class PositionReader {
     private var hasBeenSaved = false
     /// El servicio ha contestado a algo después de la última orden.
     private var hasAnswered = false
-    /// Suena y nunca se ha visto guardada: Apple ha dejado de usar esa propiedad y no sirve para saber nada.
+    /// Suena y nunca se ha visto guardada: Apple ha dejado de usar esa propiedad, y se lee sin mirarla. En cuanto se vea
+    /// una vez, sí la usa: solo tardaba, y no se vuelve a dudar.
     private(set) var isBlind = false
 
     /// - Parameters:
@@ -47,7 +48,7 @@ final class PositionReader {
 
     /// La de verdad: después de una orden, espera a que llegue.
     func sample() async -> (position: TimeInterval, at: ContinuousClock.Instant) {
-        await waitUntilKnown(for: Self.patience)
+        await wait(for: Self.patience) { isKnown }
         return (time, clock.now)
     }
 
@@ -64,31 +65,33 @@ final class PositionReader {
     /// Antes de una orden que para el hilo principal hasta que el servicio conteste: espera a tener noticias suyas
     /// desde la orden anterior. Lanza `serviceInterrupted` si no contesta, y entonces la orden no se puede dar.
     func waitForService() async throws {
-        if !hasAnswered { await waitUntilKnown(for: hasBeenSaved ? Self.serviceTimeout : Self.patience) }
+        await wait(for: hasBeenSaved ? Self.serviceTimeout : Self.patience) { isKnown || hasAnswered }
         try Task.checkCancellation()
         // Si no se ha visto nunca, que falte no dice nada del servicio.
         guard isKnown || hasAnswered || !hasBeenSaved else { throw PlayerError.serviceInterrupted }
     }
 
     private var isKnown: Bool {
-        if isBlind { return true }
-        guard isSaved() else { return false }
-        hasBeenSaved = true
-        missingSince = nil
+        guard isSaved() else { return isBlind }
+        (hasBeenSaved, isBlind, missingSince) = (true, false, nil)
+        // Aunque luego la borre una orden de fuera, que puede no traer otra: pausar lo que ya está en pausa.
+        hasAnswered = true
         return true
     }
 
-    private func waitUntilKnown(for limit: Duration) async {
-        while !isKnown {
+    private func wait(for limit: Duration, until isDone: () -> Bool) async {
+        while !isDone() {
             let now = clock.now, since = missingSince ?? now
             missingSince = since
-            guard now - since < limit else { break }
+            guard now - since < limit else { return giveUp() }
             do { try await clock.sleep(for: .milliseconds(3)) } catch { return }
         }
+    }
+
+    private func giveUp() {
         // MusicKit no dice que suena hasta que le llega la posición: tendría que haberse visto.
-        if !hasBeenSaved, !isBlind, isPlaying() {
-            isBlind = true
-            Metrics.event("player.positionBlind")
-        }
+        guard !hasBeenSaved, isPlaying() else { return }
+        isBlind = true
+        Metrics.event("player.positionBlind")
     }
 }

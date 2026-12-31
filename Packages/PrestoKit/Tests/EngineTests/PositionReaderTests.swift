@@ -189,6 +189,71 @@ struct PositionReaderTests {
         #expect(next.value == 11 && outcome(seek) == "sale", "ya no se espera a nada")
     }
 
+    /// Una emisora en directo que tarde en mandar la posición, siendo lo primero que suena.
+    @Test("Si al final aparece, se vuelve a esperar a que llegue y no se pregunta más")
+    func blindnessIsNotForever() async {
+        (service.isSaved, service.isPlaying) = (false, true)
+        _ = startSampling()
+        await clock.advance(milliseconds: 310)
+        #expect(reader.isBlind)
+        service.isSaved = true
+        #expect(reader.time == 10 && !reader.isBlind)
+        reader.willOrder()
+        service.isSaved = false
+        service.questions = 0
+        let next = startSampling()
+        await clock.advance(milliseconds: 1000)
+        #expect(next.value == 10 && !reader.isBlind && service.questions == 0)
+    }
+
+    @Test("La hora de la lectura es la de cuando ha llegado, no la de cuando se ha pedido")
+    func sampleIsStampedOnArrival() async {
+        _ = reader.time
+        reader.willOrder()
+        service.isSaved = false
+        let task = Task { await reader.sample().at }
+        await clock.advance(milliseconds: 80)
+        let arrival = clock.now
+        service.isSaved = true
+        await clock.advance(milliseconds: 5)
+        let at = await task.value
+        #expect(at >= arrival)
+    }
+
+    @Test("Si el servicio contesta a otra cosa mientras se espera, la orden sale ya")
+    func anAnswerEndsTheWait() async {
+        _ = reader.time
+        reader.willOrder()
+        service.isSaved = false
+        let seek = order()
+        await clock.advance(milliseconds: 100)
+        #expect(outcome(seek) == "espera")
+        reader.serviceAnswered()
+        await clock.advance(milliseconds: 5)
+        #expect(outcome(seek) == "sale")
+    }
+
+    @Test("Lo que se contestó antes de una orden no vale para la siguiente")
+    func oldAnswersDoNotCount() async {
+        _ = reader.time
+        reader.serviceAnswered()
+        reader.willOrder()
+        service.isSaved = false
+        let seek = order()
+        await clock.advance(milliseconds: 100)
+        #expect(outcome(seek) == "espera")
+        await clock.advance(milliseconds: 4000)
+        #expect(outcome(seek) == "no contesta")
+    }
+
+    @Test("Una orden cancelada no sale, se sepa lo que se sepa del servicio", arguments: [true, false])
+    func cancelledOrdersDoNotLeave(isSaved: Bool) async {
+        service.isSaved = isSaved
+        let task = Task { try await reader.waitForService() }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
     @Test("Que falte una vez, habiéndola visto, no quiere decir que no sirva")
     func seenOnceIsEnough() async {
         service.isPlaying = true
