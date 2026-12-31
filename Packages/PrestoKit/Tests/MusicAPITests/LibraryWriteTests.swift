@@ -179,6 +179,9 @@ struct LibraryWriteTests {
             .movePlaylist(id: "p.c", toFolder: PlaylistFolder.rootID), "PUT", "/v1/me/library/playlists/p.c/parent",
             body: #"{"data":[{"id":"p.playlistsroot","type":"library-playlist-folders"}]}"#
         )
+        try await expectSent(.moveFolder(id: "p.h", toFolder: "p.f"), "PUT", "/v1/me/library/playlist-folders/p.h/parent", body: parent)
+        try await expectSent(.renameFolder(id: "p.f", name: "Mar"), "PATCH", "/v1/me/library/playlist-folders/p.f", body: #"{"attributes":{"name":"Mar"}}"#)
+        try await expectSent(.removeFolder(id: "p.f"), "DELETE", "/v1/me/library/playlist-folders/p.f")
         let created = try APIWriteRequest.createPlaylistFolder(name: "x").decode(Data(#"{"data":[{"id":"p.f","type":"library-playlist-folders","attributes":{"name":"x","canEdit":false}}]}"#.utf8))
         #expect(created.data.map(\.id) == ["p.f"] && created.data.first?.name == "x")
     }
