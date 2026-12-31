@@ -777,11 +777,11 @@ struct RootPlayerTests {
 
     @Test func theQueuePanelStaysLoadedForAWhile() {
         let root = RootModel(source: Source(), initialRoute: .home, isDebugPanelVisible: false)
-        #expect(!root.isQueueLoaded)
+        #expect(!root.queueMount.isLoaded)
         root.toggleQueue()
-        #expect(root.isQueueVisible && root.isQueueLoaded)
+        #expect(root.isQueueVisible && root.queueMount.phase == .loaded)
         root.toggleQueue()
-        #expect(!root.isQueueVisible && root.isQueueLoaded)
+        #expect(!root.isQueueVisible && root.queueMount.phase == .loaded)
     }
 
     // MARK: Escape

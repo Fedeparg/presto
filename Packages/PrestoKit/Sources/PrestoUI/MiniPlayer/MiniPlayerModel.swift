@@ -8,6 +8,10 @@ import Observation
 final class MiniPlayerModel {
     @ObservationIgnored let player: PlayerBarModel
     private(set) var panel: MiniPlayerPanel?
+    /// La lista de la cola no se quita de golpe.
+    let queueMount = QueueMount()
+    /// Lo que se pinta: al irse la cola, su lista vacía durante un fotograma más.
+    var shownPanel: MiniPlayerPanel? { queueMount.phase == .draining ? .queue : panel }
     var isVolumeExpanded = false
 
     /// La vista de la letra pide el estado de una ventana (`RootModel`) para saber si se ve. Este no
@@ -60,6 +64,7 @@ final class MiniPlayerModel {
         let old = panel
         guard new != old else { return }
         panel = new
+        if new == .queue { queueMount.load() } else if old == .queue { queueMount.unload() }
         lyricsWatch += 1
         if new == .lyrics {
             player.setLyricsPresented(true)

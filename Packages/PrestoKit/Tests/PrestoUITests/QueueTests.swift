@@ -67,6 +67,48 @@ extension MountedTests {
             #expect(await mounted.until { player.isAutoplayOn && button()?.value != off })
         }
 
+        // MARK: Quitarla
+
+        /// La lista se desmonta sin filas. Se guarda la tabla para mirar cómo estaba al quitarla.
+        @Test func theListIsEmptiedBeforeItGoes() async throws {
+            let player = player(history: 5, upcoming: 30)
+            let root = RootModel(source: RecordingSource(), initialRoute: .home, player: player, isDebugPanelVisible: false, defaults: .temporary(), queueRetention: .milliseconds(20))
+            let mounted = Mounted(QueuePanelOverlay(player: player, root: root), size: CGSize(width: 270, height: 500))
+            defer { mounted.close() }
+            root.toggleQueue()
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 36 })
+            let table = try #require(mounted.views(NSTableView.self).first)
+            root.toggleQueue()
+            #expect(await mounted.until { !root.queueMount.isLoaded && table.window == nil })
+            #expect(table.numberOfRows == 0)
+        }
+
+        @Test func openingItAgainKeepsIt() async {
+            let mount = QueueMount()
+            mount.unload()
+            #expect(mount.phase == .none, "no hay nada que quitar")
+            mount.load()
+            mount.unload()
+            #expect(mount.phase == .draining)
+            mount.load()
+            try? await Task.sleep(for: .milliseconds(50))
+            #expect(mount.phase == .loaded)
+        }
+
+        @Test func theMiniPlayerEmptiesItToo() async throws {
+            let player = player(history: 5, upcoming: 30)
+            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            let mounted = Mounted(MiniPlayerView(model: model), size: CGSize(width: 300, height: 620))
+            defer { mounted.close() }
+            model.toggle(.queue)
+            #expect(await mounted.until { mounted.views(NSTableView.self).first?.numberOfRows == 36 })
+            let table = try #require(mounted.views(NSTableView.self).first)
+            model.toggle(.queue)
+            #expect(model.panel == nil && model.shownPanel == .queue)
+            #expect(await mounted.until { model.shownPanel == nil && table.window == nil })
+            #expect(table.numberOfRows == 0)
+        }
+
         // MARK: Teclado
 
         private func press(_ code: UInt16, _ character: Int, _ modifiers: NSEvent.ModifierFlags, in mounted: Mounted) {

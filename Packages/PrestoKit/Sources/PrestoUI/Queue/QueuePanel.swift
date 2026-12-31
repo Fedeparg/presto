@@ -9,8 +9,8 @@ struct QueuePanelOverlay: View {
     var body: some View {
         let isVisible = root.isQueueVisible
         ZStack {
-            if root.isQueueLoaded {
-                QueuePanel(player: player, isVisible: isVisible)
+            if root.queueMount.isLoaded {
+                QueuePanel(player: player, isVisible: isVisible, mount: root.queueMount)
                     // Entra entero: lo que cambie dentro mientras tanto va con el panel.
                     .geometryGroup()
                     // Cerrado sigue creado un rato, transparente.
@@ -29,6 +29,8 @@ struct QueuePanelOverlay: View {
 struct QueuePanel: View {
     let player: PlayerBarModel
     let isVisible: Bool
+    /// Quien la quita. Antes, la lista se queda sin filas.
+    var mount: QueueMount?
 
     @State private var isShowingHistory = false
 
@@ -39,7 +41,8 @@ struct QueuePanel: View {
             if let toggle = player.actions.toggleAutoplay { AutoplayButton(isOn: player.isAutoplayOn, toggle: toggle) }
             QueueHeader(player: player, isShowingHistory: isShowingHistory)
             Divider()
-            QueueList(player: player, isVisible: isVisible, isShowingHistory: $isShowingHistory)
+            QueueList(player: player, isVisible: isVisible, isEmptied: mount?.isEmptied == true, isShowingHistory: $isShowingHistory)
+                .onChange(of: mount?.isEmptied) { mount?.emptied() }
         }
         .frame(maxWidth: .infinity)
         // En la ventana, hasta el borde de arriba: en la columna del panel la barra de título no tiene nada.
@@ -55,6 +58,7 @@ struct QueuePanel: View {
 private struct QueueList: View {
     let player: PlayerBarModel
     let isVisible: Bool
+    let isEmptied: Bool
     @Binding var isShowingHistory: Bool
 
     @State private var selection = QueueSelection()
@@ -95,9 +99,10 @@ private struct QueueList: View {
         return max(playerClearance, height - CGFloat(queue.upcoming.count) * rowHeight)
     }
 
-    init(player: PlayerBarModel, isVisible: Bool, isShowingHistory: Binding<Bool>) {
+    init(player: PlayerBarModel, isVisible: Bool, isEmptied: Bool, isShowingHistory: Binding<Bool>) {
         self.player = player
         self.isVisible = isVisible
+        self.isEmptied = isEmptied
         _isShowingHistory = isShowingHistory
         _arrangement = State(initialValue: player.queueArrangement)
     }
@@ -113,10 +118,10 @@ private struct QueueList: View {
         // continuación» se vacía y se llena en dos pasos, seguidos y antes de pintar.
         // Poner el número de `queueArrangement` como `id` de la lista o del `ForEach` no vale: con
         // 2.000 entradas da el aviso igual, o deja la app parada.
-        let upcoming = arrangement == player.queueArrangement ? [player.queueArrangement] : []
+        let upcoming = arrangement == player.queueArrangement && !isEmptied ? [player.queueArrangement] : []
         ScrollViewReader { reader in
             List(selection: $selection.entry) {
-                if !queue.history.isEmpty {
+                if !queue.history.isEmpty, !isEmptied {
                     ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player) }
                     Text(verbatim: L10n.queue.text)
                         .prestoFont(.headline)

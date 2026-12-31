@@ -17,7 +17,7 @@ final class RootModel {
     private var selectedFolder: String?
     private(set) var isQueueVisible = false
     /// El panel está creado, se vea o no.
-    private(set) var isQueueLoaded = false
+    let queueMount = QueueMount()
     var isVolumeExpanded = false {
         didSet { if isVolumeExpanded, !oldValue { isVolumeNewest = true } }
     }
@@ -61,7 +61,6 @@ final class RootModel {
     @ObservationIgnored private var active: PageModel?
     @ObservationIgnored private let keyGuard = PlayerKeyGuard()
     @ObservationIgnored private var queuePaint: Metrics.Interval?
-    @ObservationIgnored private var queueUnload: Task<Void, Never>?
     /// La de lo que hay en pantalla y en el historial (`PageSource.pageGeneration`).
     @ObservationIgnored private var generation: Int
     /// La ventana está abierta y pendiente de la barra lateral.
@@ -76,10 +75,11 @@ final class RootModel {
     private static let sidebarWindow = Duration.milliseconds(100)
     /// Crear el panel de la cola cuesta más de un fotograma; volver a enseñarlo, no. Se conserva
     /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
-    private static let queueRetention = Duration.seconds(60)
+    @ObservationIgnored private let queueRetention: Duration
 
-    init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool, defaults: UserDefaults = .standard) {
+    init(source: any PageSource, initialRoute: Route, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, isDebugPanelVisible: Bool, defaults: UserDefaults = .standard, queueRetention: Duration = .seconds(60)) {
         self.source = source
+        self.queueRetention = queueRetention
         let sidebar = source.cachedSidebar()
         self.sidebar = sidebar
         newSidebar = sidebar
@@ -180,16 +180,11 @@ final class RootModel {
         if !isQueueVisible, isLyricsVisible { toggleLyrics() }
         if !isQueueVisible { queuePaint = Metrics.begin("queue.paint", "\(player?.queue.upcoming.count ?? 0)") }
         isQueueVisible.toggle()
-        queueUnload?.cancel()
-        queueUnload = nil
         if isQueueVisible {
             isVolumeNewest = false
-            isQueueLoaded = true
+            queueMount.load()
         } else {
-            queueUnload = Task { [weak self] in
-                try? await Task.sleep(for: Self.queueRetention)
-                if !Task.isCancelled { self?.isQueueLoaded = false }
-            }
+            queueMount.unload(after: queueRetention)
         }
         makeRoomForPanel()
     }

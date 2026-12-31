@@ -16,7 +16,7 @@ struct MiniPlayerView: View {
             case .artwork: MiniPlayerArtwork(model: model, side: metrics.width)
             case .compact: MiniPlayerCompact(model: model, metrics: metrics)
             }
-            if let panel = model.panel {
+            if let panel = model.shownPanel {
                 MiniPlayerPanelView(model: model, panel: panel)
                     .frame(minHeight: metrics.panelMinHeight, idealHeight: metrics.panelIdealHeight, maxHeight: MiniPlayerMetrics.panelMaxHeight)
             }
@@ -195,7 +195,7 @@ private struct MiniPlayerPanelView: View {
         ZStack {
             switch panel {
             case .queue:
-                QueuePanel(player: model.player, isVisible: true)
+                QueuePanel(player: model.player, isVisible: true, mount: model.queueMount)
                     // La línea que lo separa de la página, a su izquierda: aquí no hay página.
                     .mask { Rectangle().padding(.leading, 1) }
             case .lyrics:
