@@ -216,7 +216,7 @@ final class RootModel {
     /// Lo que dice el sistema de la barra lateral: porque la han enseñado u ocultado con el menú, o al acabar una
     /// animación que puede ser ya de otra orden.
     func sidebarReported(_ visibility: NavigationSplitViewVisibility) {
-        guard (visibility != .detailOnly) != isSidebarShown else { return }
+        guard (visibility != .detailOnly) != isSidebarShown else { return panelRoom.confirm() }
         let wanted = sidebarVisibility
         sidebarVisibility = visibility
         switch panelRoom.report(isShown: isSidebarShown) {

@@ -79,29 +79,70 @@ struct PanelRoomTests {
         #expect(room.report(isShown: true, now: start + .seconds(5)) == .takesPanelPlace, "han sacado la barra: el panel le deja el sitio")
         #expect(ask(true, panel: nil, isGone: true) == nil, "ya no está plegada por eso")
     }
+
+    @Test("En cuanto el sistema contesta, lo siguiente es una orden; si se han cruzado dos peticiones, no se sabe a cuál contesta")
+    func answered() {
+        let start = ContinuousClock.now
+        var room = PanelRoom()
+        func ask(_ isShown: Bool, panel: CGFloat?, at time: Duration) -> Bool? {
+            room.showsSidebar(isShown: isShown, window: 800, sidebar: 237, panel: panel, isPanelGone: panel == nil, now: start + time)
+        }
+        #expect(ask(true, panel: 270, at: .zero) == false)
+        room.confirm()
+        #expect(ask(false, panel: nil, at: .milliseconds(500)) == true)
+        room.confirm()
+        #expect(room.report(isShown: false, now: start + .milliseconds(600)) == .chosen)
+        #expect(ask(true, panel: 270, at: .milliseconds(700)) == false)
+        #expect(ask(false, panel: nil, at: .milliseconds(800)) == true)
+        room.confirm()
+        #expect(room.report(isShown: false, now: start + .milliseconds(900)) == .outdated)
+    }
 }
 
 extension MountedTests {
     /// La cápsula se centra en la página y no pasa por encima del panel.
     @MainActor struct CapsulePlaceTests {
-        @Test(arguments: [(1326, 826), (900, 600), (760, 480)] as [(CGFloat, CGFloat)])
-        func staysOverThePage(width: CGFloat, height: CGFloat) async throws {
+        private func mount(width: CGFloat, height: CGFloat) async throws -> (Mounted, RootModel) {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", trackIDs: ["1"], title: "Uno", artist: "Alguien", isPlaying: false, duration: 200))
             player.queue = PlaybackQueue(upcoming: (1...30).map { QueueEntry(id: "e\($0)", title: "Canción \($0)", artist: "Alguien") })
             let mounted = Mounted(
                 RootView(source: RecordingSource(), player: player).defaultAppStorage(.temporary()), size: CGSize(width: width, height: height), isAccessible: true
             )
-            defer { mounted.close() }
             #expect(await mounted.until { UIAutomation.root?.player === player })
-            let root = try #require(UIAutomation.root)
-            /// Los extremos de la cápsula, por sus botones, contados desde la izquierda de la ventana.
-            func capsule() -> ClosedRange<CGFloat>? {
-                guard let first = mounted.element(L10n.shuffle.text)?.frame, let last = mounted.element(L10n.volume.text)?.frame, last.maxX > first.minX else { return nil }
-                return (first.minX - 12 - mounted.window.frame.minX)...(last.maxX + 12 - mounted.window.frame.minX)
-            }
-            func isCentered(between left: CGFloat, and right: CGFloat) -> Bool {
-                capsule().map { $0.lowerBound >= left && $0.upperBound <= right && abs(($0.lowerBound - left) - (right - $0.upperBound)) <= 2 } ?? false
-            }
+            return (mounted, try #require(UIAutomation.root))
+        }
+
+        /// Los extremos de la cápsula, por sus botones, contados desde la izquierda de la ventana.
+        private func capsule(in mounted: Mounted) -> ClosedRange<CGFloat>? {
+            guard let first = mounted.element(L10n.shuffle.text)?.frame, let last = mounted.element(L10n.volume.text)?.frame, last.maxX > first.minX else { return nil }
+            return (first.minX - 12 - mounted.window.frame.minX)...(last.maxX + 12 - mounted.window.frame.minX)
+        }
+
+        private func isCentered(in mounted: Mounted, between left: CGFloat, and right: CGFloat) -> Bool {
+            capsule(in: mounted).map { $0.lowerBound >= left && $0.upperBound <= right && abs(($0.lowerBound - left) - (right - $0.upperBound)) <= 2 } ?? false
+        }
+
+        /// Nada más volver la barra lateral, ocultarla con el menú es una orden, no una respuesta atrasada del sistema.
+        @Test func theSidebarCanBeHiddenAsSoonAsItIsBack() async throws {
+            let (mounted, root) = try await mount(width: 760, height: 480)
+            defer { mounted.close() }
+            func isPlaced(sidebar: Bool) -> Bool { root.isSidebarShown == sidebar && isCentered(in: mounted, between: sidebar ? root.sidebarWidth : 0, and: 760) }
+            #expect(await mounted.until { root.sidebarWidth > 0 && isPlaced(sidebar: true) })
+            let sidebar = try #require(mounted.views(NSSplitView.self).lazy.compactMap { $0.delegate as? NSSplitViewController }.first { $0.splitViewItems.first?.behavior == .sidebar })
+            root.toggleQueue()
+            #expect(await mounted.until { isCentered(in: mounted, between: 0, and: 760 - QueuePanel.width) })
+            root.toggleQueue()
+            #expect(await mounted.until { isPlaced(sidebar: true) })
+            sidebar.toggleSidebar(nil)
+            #expect(await mounted.until { isPlaced(sidebar: false) }, "\(String(describing: capsule(in: mounted)))")
+        }
+
+        @Test(arguments: [(1326, 826), (900, 600), (760, 480)] as [(CGFloat, CGFloat)])
+        func staysOverThePage(width: CGFloat, height: CGFloat) async throws {
+            let (mounted, root) = try await mount(width: width, height: height)
+            defer { mounted.close() }
+            func capsule() -> ClosedRange<CGFloat>? { self.capsule(in: mounted) }
+            func isCentered(between left: CGFloat, and right: CGFloat) -> Bool { self.isCentered(in: mounted, between: left, and: right) }
             #expect(await mounted.until { root.sidebarWidth > 0 && isCentered(between: root.sidebarWidth, and: width) }, "\(String(describing: capsule()))")
             root.toggleQueue()
             let left = root.isSidebarShown ? root.sidebarWidth : 0
