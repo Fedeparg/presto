@@ -28,13 +28,17 @@ struct AccessibleElement {
     var description: String { "[\(role)] «\(label)», «\(value)», acciones: \(actions.map(\.name))" }
 
     static func find(in window: NSWindow, _ matches: (AccessibleElement) -> Bool) -> [AccessibleElement] {
+        window.contentView.map { find(in: $0, matches) } ?? []
+    }
+
+    static func find(in view: NSView, _ matches: (AccessibleElement) -> Bool) -> [AccessibleElement] {
         var found: [AccessibleElement] = []
         func visit(_ element: AccessibleElement, _ depth: Int) {
             guard depth < 60 else { return }
             if matches(element) { found.append(element) }
             for child in element.children { visit(child, depth + 1) }
         }
-        if let view = window.contentView { visit(AccessibleElement(object: view), 0) }
+        visit(AccessibleElement(object: view), 0)
         return found
     }
 
@@ -49,4 +53,18 @@ struct AccessibleElement {
     }
 
     private func string(_ name: String) -> String { read(name).map { "\($0)" } ?? "" }
+}
+
+/// El mismo árbol por la API que usan las tecnologías de asistencia, que es por donde lo lee VoiceOver.
+extension AXUIElement {
+    func value(_ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(self, name as CFString, &value) == .success ? value : nil
+    }
+
+    /// Él y lo que cuelga de él, en orden de lectura. Con `visit` a `false` no se baja a sus hijos.
+    func walk(depth: Int = 0, _ visit: (AXUIElement) -> Bool) {
+        guard depth < 60, visit(self) else { return }
+        for child in value(kAXChildrenAttribute) as? [AXUIElement] ?? [] { child.walk(depth: depth + 1, visit) }
+    }
 }

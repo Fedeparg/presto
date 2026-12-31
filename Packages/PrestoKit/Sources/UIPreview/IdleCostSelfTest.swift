@@ -87,8 +87,7 @@ enum IdleCostSelfTest {
         SelfTest.scrollPage(to: 0)
         await SelfTest.pause(1000)
         // La fila de recomendaciones, hacia la derecha: las primeras tarjetas quedan bajo la barra lateral.
-        func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        let shelf = all(SelfTest.window.contentView!).first { $0.frame.height > 200 && $0.frame.height < 600 && $0.frame.width > 600 }
+        let shelf = SelfTest.window.contentView!.descendants(of: NSScrollView.self).first { $0.frame.height > 200 && $0.frame.height < 600 && $0.frame.width > 600 }
         SelfTest.check("se encuentra la fila de recomendaciones", shelf != nil)
         if let shelf {
             for offset in [600.0, 900] {
@@ -362,8 +361,7 @@ enum IdleCostSelfTest {
 
     private static func videoLayers() -> [VideoLayer] {
         let content = SelfTest.window.contentView!
-        func all(_ view: NSView) -> [NSView] { (view.layer is AVPlayerLayer ? [view] : []) + view.subviews.flatMap(all) }
-        return all(content).map { view in
+        return content.descendants(of: NSView.self).filter { $0.layer is AVPlayerLayer }.map { view in
             var frame = view.convert(view.bounds, to: content)
             if !content.isFlipped { frame.origin.y = content.bounds.height - frame.maxY }
             return VideoLayer(frame: frame.integral, isPlaying: (view.layer as? AVPlayerLayer)?.player.map { $0.rate != 0 } == true)
@@ -404,8 +402,7 @@ enum IdleCostSelfTest {
     }
 
     private static func splitViews() -> [NSSplitView] {
-        func all(_ view: NSView) -> [NSSplitView] { ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        return all(SelfTest.window.contentView!)
+        return SelfTest.window.contentView!.descendants(of: NSSplitView.self)
     }
 
     private static var sidebarController: NSSplitViewController? { splitViews().compactMap { $0.delegate as? NSSplitViewController }.first }

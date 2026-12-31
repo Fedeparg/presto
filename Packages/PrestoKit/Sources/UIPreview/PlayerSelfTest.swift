@@ -72,8 +72,7 @@ enum PlayerSelfTest {
 
     /// La columna lateral, abierta del todo.
     private static var isPanelOpen: Bool {
-        func splits(_ view: NSView) -> [NSSplitView] { ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(splits) }
-        return splits(SelfTest.window.contentView!).contains { split in
+        return SelfTest.window.contentView!.descendants(of: NSSplitView.self).contains { split in
             guard let panel = split.arrangedSubviews.last, panel !== split.arrangedSubviews.first else { return false }
             return !panel.isHidden && abs(panel.frame.width - 270) < 1
         }
@@ -859,15 +858,14 @@ enum PlayerSelfTest {
 
     // MARK: Ayudas
 
-    private static func elements(in element: AXUIElement, depth: Int = 0) -> [(element: AXUIElement, role: String, label: String)] {
-        func attribute(_ name: String) -> CFTypeRef? {
-            var value: CFTypeRef?
-            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    private static func elements(in root: AXUIElement) -> [(element: AXUIElement, role: String, label: String)] {
+        var found: [(element: AXUIElement, role: String, label: String)] = []
+        root.walk { element in
+            let text = [element.value("AXDescription"), element.value("AXValue"), element.value("AXTitle")].compactMap { $0 as? String }.first { !$0.isEmpty }
+            found.append((element, element.value("AXRole") as? String ?? "", text ?? ""))
+            return true
         }
-        let text = [attribute("AXDescription"), attribute("AXValue"), attribute("AXTitle")].compactMap { $0 as? String }.first { !$0.isEmpty }
-        let own = (element, attribute("AXRole") as? String ?? "", text ?? "")
-        guard depth < 40, let children = attribute("AXChildren") as? [AXUIElement] else { return [own] }
-        return [own] + children.flatMap { elements(in: $0, depth: depth + 1) }
+        return found
     }
 
     /// Abrir y cerrar deprisa: el sistema avisa tarde de que ha cerrado la columna, y ese aviso no
@@ -909,8 +907,7 @@ enum PlayerSelfTest {
     static var equalizerBars: [CALayer] { views(named: "EqualizerView").first?.layer?.sublayers ?? [] }
 
     private static func views(named name: String) -> [NSView] {
-        func all(_ view: NSView) -> [NSView] { (String(describing: type(of: view)) == name ? [view] : []) + view.subviews.flatMap(all) }
-        return all(SelfTest.window.contentView!)
+        SelfTest.window.contentView!.descendants(of: NSView.self).filter { String(describing: type(of: $0)) == name }
     }
 
     /// Filas del álbum en las que se ven las barritas de «sonando».
@@ -959,8 +956,7 @@ enum PlayerSelfTest {
     }
 
     private static func scrollQueue() async {
-        func scrolls(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
-        guard let scroll = scrolls(SelfTest.window.contentView!).first(where: { abs($0.frame.width - 270) < 2 }) else { return SelfTest.check("se encuentra la lista de la cola", false) }
+        guard let scroll = SelfTest.window.contentView!.descendants(of: NSScrollView.self).first(where: { abs($0.frame.width - 270) < 2 }) else { return SelfTest.check("se encuentra la lista de la cola", false) }
         let height = scroll.documentView?.frame.height ?? 0
         var times: [Double] = []
         for y in stride(from: 0, to: height - scroll.frame.height, by: 200) {

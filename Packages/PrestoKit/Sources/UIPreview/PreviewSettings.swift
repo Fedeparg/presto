@@ -74,8 +74,7 @@ enum SettingsSnapshot {
     }
 
     static func scrollToEnd(_ window: NSWindow) {
-        func scrolls(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
-        for scroll in window.contentView.map(scrolls) ?? [] {
+        for scroll in window.contentView?.descendants(of: NSScrollView.self) ?? [] {
             guard let content = scroll.documentView else { continue }
             scroll.contentView.scroll(to: CGPoint(x: 0, y: content.frame.height - scroll.contentView.bounds.height + scroll.contentInsets.bottom))
             scroll.reflectScrolledClipView(scroll.contentView)

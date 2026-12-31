@@ -166,14 +166,7 @@ enum FirstRunSelfTest {
 
     /// En toda la ventana, barra de herramientas incluida: esa no está en su contenido.
     private static func inWindow(_ matches: (AccessibleElement) -> Bool) -> [AccessibleElement] {
-        var found: [AccessibleElement] = []
-        func visit(_ element: AccessibleElement, _ depth: Int) {
-            guard depth < 60 else { return }
-            if matches(element) { found.append(element) }
-            for child in element.children { visit(child, depth + 1) }
-        }
-        if let frame = SelfTest.window.contentView?.superview { visit(AccessibleElement(object: frame), 0) }
-        return found
+        SelfTest.window.contentView?.superview.map { AccessibleElement.find(in: $0, matches) } ?? []
     }
 
     private static func show(_ step: FirstRunStep?) async {

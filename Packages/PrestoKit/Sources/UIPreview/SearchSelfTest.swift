@@ -199,8 +199,7 @@ enum SearchSelfTest {
 
     /// Un clic en el selector de ámbito, donde esté.
     private static func clickScope(library: Bool) {
-        func all(_ view: NSView) -> [NSSegmentedControl] { ((view as? NSSegmentedControl).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        guard let content = SelfTest.window.contentView, let control = all(content).first(where: { $0.segmentCount == 2 && !$0.isHiddenOrHasHiddenAncestor }) else {
+        guard let content = SelfTest.window.contentView, let control = content.descendants(of: NSSegmentedControl.self).first(where: { $0.segmentCount == 2 && !$0.isHiddenOrHasHiddenAncestor }) else {
             return SelfTest.check("hay un selector de ámbito", false)
         }
         let frame = control.convert(control.bounds, to: nil)
@@ -272,8 +271,7 @@ enum SearchSelfTest {
 
     /// El scroll vertical de la página.
     private static func scroll(to offset: CGFloat) {
-        func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        let pages = all(SelfTest.window.contentView!).filter { $0.frame.height > 500 && $0.frame.width > 700 }
+        let pages = SelfTest.window.contentView!.descendants(of: NSScrollView.self).filter { $0.frame.height > 500 && $0.frame.width > 700 }
         // En Buscar hay varias montadas a la vez: la que se ve es la que tiene más contenido. El
         // ancho descarta el panel de la cola, que sigue montado un rato después de cerrarlo.
         guard let scroll = pages.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { return }

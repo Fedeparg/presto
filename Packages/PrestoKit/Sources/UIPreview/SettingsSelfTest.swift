@@ -246,15 +246,12 @@ enum SettingsSelfTest {
 
     /// La confirmación es una alerta del sistema, con botones de AppKit.
     private static func pressInDialog(_ names: [String]) {
-        func buttons(_ view: NSView) -> [NSButton] { ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons) }
-        let all = window?.attachedSheet?.contentView.map(buttons) ?? []
+        let all = window?.attachedSheet?.contentView?.descendants(of: NSButton.self) ?? []
         guard let button = all.first(where: { names.contains($0.title) }) else { return check("la pregunta tiene «\(names[1])» (\(all.map(\.title)))", false) }
         button.performClick(nil)
     }
 
-    private static func dialogTexts(_ view: NSView) -> [String] {
-        ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(dialogTexts)
-    }
+    private static func dialogTexts(_ view: NSView) -> [String] { view.descendants(of: NSTextField.self).map(\.stringValue) }
 
     private static var accountInSidebar: Bool {
         SidebarElement.all(in: SelfTest.window as Any).contains { $0.role == "AXButton" && $0.name == PreviewData.account.name }

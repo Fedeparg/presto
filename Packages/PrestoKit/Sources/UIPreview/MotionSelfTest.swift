@@ -306,22 +306,18 @@ enum MotionSelfTest {
 
     /// Papel y descripción de lo que la app ofrece a VoiceOver, leído con la misma API que usa él.
     private static func accessibilityElements() -> [String] {
-        func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-            var value: CFTypeRef?
-            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
-        }
         var found: [String] = []
-        func visit(_ element: AXUIElement, depth: Int) {
-            guard depth < 60 else { return }
-            // Entre los botones de la ventana aparece a veces uno del sistema que no se deja leer.
-            guard let role = value(element, kAXRoleAttribute) as? String else { return }
-            found.append("\(role) \(value(element, kAXDescriptionAttribute) as? String ?? "")")
-            for child in value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { visit(child, depth: depth + 1) }
-        }
         // Con la ventana en otro escritorio el sistema da a veces la propia app en su lugar, que se
         // contiene a sí misma: eso no es la ventana y no se lee.
-        for window in value(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute) as? [AXUIElement] ?? []
-        where value(window, kAXRoleAttribute) as? String == kAXWindowRole { visit(window, depth: 0) }
+        for window in AXUIElementCreateApplication(getpid()).value(kAXWindowsAttribute) as? [AXUIElement] ?? []
+        where window.value(kAXRoleAttribute) as? String == kAXWindowRole {
+            window.walk { element in
+                // Entre los botones de la ventana aparece a veces uno del sistema que no se deja leer.
+                guard let role = element.value(kAXRoleAttribute) as? String else { return false }
+                found.append("\(role) \(element.value(kAXDescriptionAttribute) as? String ?? "")")
+                return true
+            }
+        }
         return found
     }
 

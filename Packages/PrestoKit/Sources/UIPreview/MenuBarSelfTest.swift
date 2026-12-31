@@ -168,8 +168,7 @@ enum MenuBarSelfTest {
     }
 
     private static var pageScroll: NSScrollView? {
-        func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        let scrolls = all(SelfTest.window.contentView!).filter { $0.frame.height > 300 && $0.frame.width > 400 }
+        let scrolls = SelfTest.window.contentView!.descendants(of: NSScrollView.self).filter { $0.frame.height > 300 && $0.frame.width > 400 }
         return scrolls.max { $0.frame.width < $1.frame.width }
     }
 

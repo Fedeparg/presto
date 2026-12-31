@@ -469,8 +469,7 @@ enum SelfTest {
 
     /// El panel lateral, medido en la columna del sistema: puede decir una cosa el modelo y verse otra.
     static var panelWidth: CGFloat {
-        func all(_ view: NSView) -> [NSSplitView] { ((view as? NSSplitView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        let columns = all(window.contentView!).flatMap(\.arrangedSubviews).filter { !$0.isHiddenOrHasHiddenAncestor && $0.frame.height > 300 }
+        let columns = window.contentView!.descendants(of: NSSplitView.self).flatMap(\.arrangedSubviews).filter { !$0.isHiddenOrHasHiddenAncestor && $0.frame.height > 300 }
         let edge = window.contentView!.bounds.maxX
         return columns.map { $0.convert($0.bounds, to: nil) }
             .filter { abs($0.maxX - edge) < 2 && $0.width < 500 && $0.width > 1 }.map(\.width).max() ?? 0
@@ -611,31 +610,15 @@ enum SelfTest {
     /// se pide por primera vez, SwiftUI mantiene ese árbol al día y todo cuesta más: hay que hacerlo
     /// después de medir.
     static func accessibleElements() -> [Element] {
-        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-            var value: CFTypeRef?
-            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
-        }
         func point(_ element: AXUIElement) -> CGPoint {
             var point = CGPoint.zero
-            if let value = attribute(element, kAXPositionAttribute) { AXValueGetValue(value as! AXValue, .cgPoint, &point) }
+            if let value = element.value(kAXPositionAttribute) { AXValueGetValue(value as! AXValue, .cgPoint, &point) }
             return point
         }
         func size(_ element: AXUIElement) -> CGSize {
             var size = CGSize.zero
-            if let value = attribute(element, kAXSizeAttribute) { AXValueGetValue(value as! AXValue, .cgSize, &size) }
+            if let value = element.value(kAXSizeAttribute) { AXValueGetValue(value as! AXValue, .cgSize, &size) }
             return size
-        }
-        var found: [Element] = []
-        func walk(_ element: AXUIElement, in origin: CGPoint, depth: Int) {
-            guard depth < 60 else { return }
-            let position = point(element), extent = size(element)
-            found.append(Element(
-                role: attribute(element, kAXRoleAttribute) as? String ?? "",
-                label: [attribute(element, kAXDescriptionAttribute), attribute(element, kAXTitleAttribute)].compactMap { $0 as? String }.first { !$0.isEmpty } ?? "",
-                value: (attribute(element, kAXValueDescriptionAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 } ?? attribute(element, kAXValueAttribute).map { "\($0)" } ?? "",
-                frame: CGRect(x: (position.x - origin.x).rounded(), y: (position.y - origin.y).rounded(), width: extent.width.rounded(), height: extent.height.rounded())
-            ))
-            for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child, in: origin, depth: depth + 1) }
         }
         var list: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute as CFString, &list)
@@ -644,7 +627,20 @@ enum SelfTest {
             // Sin esto, cero elementos parecen un fallo de la interfaz.
             print("  (accesibilidad: la ventana de la prueba, de \(Int(self.window.frame.width)) puntos, no está entre las \(windows.count) que da el sistema (error \(error.rawValue)): \(windows.map { Int(size($0).width) }))")
         }
-        for window in windows where size(window).width == self.window.frame.width { walk(window, in: point(window), depth: 0) }
+        var found: [Element] = []
+        for window in windows where size(window).width == self.window.frame.width {
+            let origin = point(window)
+            window.walk { element in
+                let position = point(element), extent = size(element)
+                found.append(Element(
+                    role: element.value(kAXRoleAttribute) as? String ?? "",
+                    label: [element.value(kAXDescriptionAttribute), element.value(kAXTitleAttribute)].compactMap { $0 as? String }.first { !$0.isEmpty } ?? "",
+                    value: (element.value(kAXValueDescriptionAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 } ?? element.value(kAXValueAttribute).map { "\($0)" } ?? "",
+                    frame: CGRect(x: (position.x - origin.x).rounded(), y: (position.y - origin.y).rounded(), width: extent.width.rounded(), height: extent.height.rounded())
+                ))
+                return true
+            }
+        }
         return found
     }
 
@@ -685,8 +681,7 @@ enum SelfTest {
 
     /// Los que son tan altos como la ventana y más anchos que la barra lateral.
     private static var pageScrollViews: [NSScrollView] {
-        func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        return all(window.contentView!).filter { $0.frame.height > 700 && $0.frame.width > 400 }
+        return window.contentView!.descendants(of: NSScrollView.self).filter { $0.frame.height > 700 && $0.frame.width > 400 }
     }
 
     private static var pageOffset: CGFloat {
