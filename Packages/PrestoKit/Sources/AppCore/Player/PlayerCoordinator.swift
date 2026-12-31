@@ -29,7 +29,7 @@ public final class PlayerCoordinator {
     private let presence: AppPresence
     /// El motor se crea con la primera reproducción: crearlo arranca el servicio de audio del
     /// sistema, y no tiene sentido pagar ese arranque si solo se va a mirar la biblioteca.
-    private var engine: PlayerEngine?
+    private(set) var engine: PlayerEngine?
     /// Fila con el ratón encima, si se ha pedido prepararla.
     private var hovered: TrackRow.ID?
     /// Interruptor de la preparación con el ratón encima. Apagarlo deja «clic → suena» como antes
@@ -48,6 +48,11 @@ public final class PlayerCoordinator {
     /// Las canciones de esa tarjeta, que se están pidiendo: al llegar, suenan. La cancela cualquier orden que
     /// cambie lo que suena, venga de una página, de la barra, de la cola o de un vídeo.
     var cardTask: Task<Void, Never>?
+    /// Lo que se ha pedido añadir a la cola y aún no está en ella, por orden: cada una espera a la anterior.
+    private var additions: [Addition] = []
+    /// Cuántas veces se ha elegido otra cosa que oír o ver, o se ha pausado. Lo que llega tarde solo se pone a
+    /// sonar si no ha cambiado.
+    private var choices = 0
     /// Un fallo del que hay que avisar.
     var onError: (@MainActor (PlayerError) -> Void)?
     /// Qué probar si lo último que se ha puesto no llega a sonar. Devuelve `false` si no queda nada.
@@ -155,36 +160,91 @@ public final class PlayerCoordinator {
     func enqueue(_ row: TrackRow, in content: PageContent?, next: Bool) {
         let page = PlayableMapper.rows(in: content)
         guard let track = PlayableMapper.track(row, fallbackArtwork: page.artwork) else { return }
-        guard hasQueue else {
-            return start(title: nil, rows: [row]) { $0.play([track]) }
-        }
-        if row.isExplicit { explicit.insert(row.id) }
-        run { engine in
-            if next { engine.playNext([track]) } else { engine.append([track]) }
-        }
+        add(Songs(tracks: [track], rows: [row]), next: next)
     }
 
     /// Lo mismo con todas las canciones de una página. Devuelve `false` si no hay ninguna que se
     /// pueda reproducir.
     @discardableResult
     func enqueueAll(in content: PageContent?, next: Bool) -> Bool {
-        let tracks = PlayableMapper.tracks(in: content)
-        guard !tracks.isEmpty else { return false }
-        let page = PlayableMapper.rows(in: content)
-        guard hasQueue else {
-            start(title: page.title, rows: page.rows) { $0.play(tracks) }
-            return true
-        }
-        explicit.formUnion(page.rows.lazy.filter(\.isExplicit).map(\.id))
-        run { engine in
-            if next { engine.playNext(tracks) } else { engine.append(tracks) }
-        }
+        guard let songs = Songs(content) else { return false }
+        add(songs, next: next)
         return true
+    }
+
+    /// Lo mismo con una página que hay que pedir. Guarda su turno: lo que se añada mientras llega va detrás,
+    /// que si no quedaría en el orden contrario al que se ha pulsado.
+    func enqueueAll(next: Bool, loading load: @escaping @MainActor () async -> PageContent?) {
+        let id = (additions.last?.id ?? 0) + 1
+        additions.append(Addition(id: id, next: next, choices: choices, task: Task { [weak self] in
+            let content = await load()
+            guard !Task.isCancelled, let self, let index = additions.firstIndex(where: { $0.id == id }) else { return }
+            if let songs = Songs(content) { additions[index].songs = songs } else { additions.remove(at: index) }
+            flushAdditions()
+        }))
+    }
+
+    /// Canciones para la cola, con lo que hay que saber de la página de donde salen.
+    private struct Songs {
+        var tracks: [PlayableTrack]
+        var rows: [TrackRow]
+        var title: String?
+
+        init(tracks: [PlayableTrack], rows: [TrackRow]) { (self.tracks, self.rows) = (tracks, rows) }
+
+        init?(_ content: PageContent?) {
+            tracks = PlayableMapper.tracks(in: content)
+            guard !tracks.isEmpty else { return nil }
+            let page = PlayableMapper.rows(in: content)
+            (rows, title) = (page.rows, page.title)
+        }
+    }
+
+    private struct Addition {
+        let id: Int
+        let next: Bool
+        /// Cuántas elecciones se habían hecho al pedirla.
+        let choices: Int
+        /// `nil`: se están pidiendo.
+        var songs: Songs?
+        var task: Task<Void, Never>?
+    }
+
+    private func add(_ songs: Songs, next: Bool) {
+        additions.append(Addition(id: (additions.last?.id ?? 0) + 1, next: next, choices: choices, songs: songs))
+        flushAdditions()
+    }
+
+    /// Mete en la cola, por orden, lo que ya ha llegado.
+    private func flushAdditions() {
+        while let addition = additions.first, let songs = addition.songs {
+            let isLatest = addition.choices == choices
+            // Las canciones de la tarjeta que se está cargando van a sustituir a las que hay: se perdería.
+            if isShowingCard, hasQueue || !isLatest { return }
+            additions.removeFirst()
+            if !hasQueue, isLatest {
+                start(title: songs.title, rows: songs.rows) { $0.play(songs.tracks) }
+                continue
+            }
+            // La cola sigue vacía, pero entretanto se ha abierto un vídeo o se ha pausado: queda lista, sin sonar.
+            if engine?.queue.isEmpty != false { (sourceTitle, sourceMark, explicit) = (songs.title, nil, []) }
+            explicit.formUnion(songs.rows.lazy.filter(\.isExplicit).map(\.id))
+            run { engine in
+                if addition.next { engine.playNext(songs.tracks) } else { engine.append(songs.tracks) }
+            }
+        }
+    }
+
+    /// Deja de pedir lo que se iba a añadir a la cola: era de otra cuenta.
+    func cancelAdditions() {
+        for addition in additions { addition.task?.cancel() }
+        additions = []
     }
 
     /// La barra enseña ya la tarjeta pulsada, cargando, mientras se piden sus canciones.
     func showLoading(_ card: MediaCard) {
         _ = activeEngine()
+        choices += 1
         isShowingCard = true
         bar.nowPlaying = NowPlaying(id: "card:\(card.id)", title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true)
     }
@@ -194,14 +254,17 @@ public final class PlayerCoordinator {
     func cancelLoading() {
         cardTask?.cancel()
         cardTask = nil
+        choices += 1
         guard isShowingCard else { return }
         isShowingCard = false
         fallback = nil
         if let engine { sync(with: engine) }
+        flushAdditions()
     }
 
     /// La cuenta ya no es la que era: deja de sonar y no queda nada de ella, tampoco en el historial.
     func forgetAccount() {
+        cancelAdditions()
         cancelLoading()
         (sourceTitle, sourceMark, explicit, hovered) = (nil, nil, [], nil)
         bar.accountForgotten()
@@ -216,11 +279,14 @@ public final class PlayerCoordinator {
         // Si es la propia tarjeta la que empieza, su tarea ya ha acabado: cancelarla no cambia nada.
         cardTask?.cancel()
         cardTask = nil
+        choices += 1
         isShowingCard = false
         sourceTitle = title
         sourceMark = card?.markID
         explicit = Set(rows.lazy.filter(\.isExplicit).map(\.id))
         run(changesQueue: true, order)
+        // Lo que esperaba a la tarjeta va detrás de sus canciones.
+        flushAdditions()
     }
 
     /// Da una orden al motor y copia a la interfaz cómo ha quedado, sin esperar a que suene.
