@@ -46,12 +46,13 @@ private struct StarToggleStyle: ToggleStyle {
 /// La estrella de una fila, a la izquierda, como en Música: siempre a la vista en las favoritas; en
 /// las demás, con el ratón encima o recién elegida, para poder marcarla.
 ///
-/// Es una vista aparte para que un cambio de favorita no repinte la fila.
+/// Es una vista aparte para que un cambio de favorita no repinte la fila. No sabe si la fila está elegida,
+/// que solo cambia su color: lo mira la estrella, si la hay (`isRowSelected`). Así elegir miles no rehace esta
+/// vista en cada fila que se ve.
 struct TrackFavoriteStar: View {
     let track: TrackRow
     let index: Int
     let route: Route
-    let isSelected: Bool
     /// La fila es la señalada: tiene el ratón encima o es la última elegida. Con miles elegidas a la vez,
     /// un botón en cada una costaba más que todo lo demás de la fila.
     let isActive: Bool
@@ -72,7 +73,7 @@ struct TrackFavoriteStar: View {
                     source.editLibrary(.setFavorite($0), on: .track(track, route: route))
                 }
                 .font(.caption.scaled(by: TrackColumns.starScale(textScale)))
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
+                .modifier(RowStarColor(isFavorite: isFavorite))
                 .transition(.opacity)
             }
         }
@@ -80,4 +81,18 @@ struct TrackFavoriteStar: View {
         .animation(.snappy, value: isShown)
         .onAppear { source.loadFavorite(of: track, at: index, in: route) }
     }
+}
+
+private struct RowStarColor: ViewModifier {
+    let isFavorite: Bool
+    @Environment(\.isRowSelected) private var isSelected
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(isSelected ? AnyShapeStyle(.white) : isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
+    }
+}
+
+extension EnvironmentValues {
+    /// La fila de canción en la que está la vista está elegida: su fondo es el color de énfasis.
+    @Entry var isRowSelected = false
 }

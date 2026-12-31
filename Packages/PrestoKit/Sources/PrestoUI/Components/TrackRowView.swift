@@ -116,7 +116,8 @@ private struct TrackRowContent: View {
         let isActive = selection.isFocused || isHovering || UIAutomation.simulatesHover
         HStack(spacing: 12) {
             if style.leading != .nothing {
-                TrackLeadingCell(track: track, index: index, leading: style.leading, width: style.leadingWidth, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
+                // Elegida solo cambia el color del número: con carátula no hay nada que rehacer.
+                TrackLeadingCell(track: track, index: index, leading: style.leading, width: style.leadingWidth, route: page.route, isSelected: isSelected && style.leading == .number, isHovering: isHovering || UIAutomation.simulatesHover)
             }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
@@ -158,7 +159,8 @@ private struct TrackRowContent: View {
             }
         }
         .overlay(alignment: .leading) {
-            TrackFavoriteStar(track: track, index: index, route: page.route, isSelected: isSelected, isActive: isActive)
+            TrackFavoriteStar(track: track, index: index, route: page.route, isActive: isActive)
+                .environment(\.isRowSelected, isSelected)
                 .padding(.leading, 3)
         }
         .contentShape(Rectangle())

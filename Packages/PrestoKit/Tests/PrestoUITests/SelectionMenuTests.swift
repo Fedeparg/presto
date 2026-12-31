@@ -265,6 +265,19 @@ struct SelectionMountedTests {
         #expect(BodyCount.counts["TrackFavoriteStar"] == 2, "la señalada, y solo ella, ofrece marcarla")
     }
 
+    /// La estrella y la carátula no dependen de lo elegido: con miles elegidas, no se rehacen en cada fila.
+    @Test func elegirlasTodasNoRehaceLaEstrellaNiLaCarátula() async {
+        let (mounted, page) = await mount(Source((0..<5000).map { song($0) }))
+        defer { mounted.close() }
+        page.click(1)
+        await mounted.settle(3)
+        BodyCount.reset()
+        page.selectAll(count: 5000)
+        #expect(await mounted.until { (BodyCount.counts["TrackRowView"] ?? 0) > 1 })
+        await mounted.settle(3)
+        #expect((BodyCount.counts["TrackFavoriteStar"] ?? 0) <= 1 && BodyCount.counts["TrackLeadingCell"] == nil, "\(BodyCount.counts)")
+    }
+
     /// El clic derecho de verdad: el de una fila elegida es el de varias, y el de otra, el de siempre.
     @Test func elClicDerechoSobreLoElegidoEsParaTodas() async throws {
         let artist = ArtistLink(name: "Ana", route: .artist(id: "9", library: false))

@@ -10,7 +10,7 @@ struct FavoriteStarSizeTests {
         source.canEditLibrary = false
         source.favorites?.set(track: "1", true)
         let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
-        let star = TrackFavoriteStar(track: TrackRow(id: "1", title: "Una", artist: "Ana"), index: 0, route: .librarySongs, isSelected: false, isActive: false)
+        let star = TrackFavoriteStar(track: TrackRow(id: "1", title: "Una", artist: "Ana"), index: 0, route: .librarySongs, isActive: false)
         let renderer = ImageRenderer(content: star.padding(20).environment(root).environment(\.textScale, textScale))
         renderer.scale = 4
         let image = try #require(renderer.cgImage)
