@@ -597,7 +597,10 @@ public final class PlayerEngine {
             }
             // Sin esto, el salto puede dejar el reproductor en pausa. Vale lo que se quiera ahora, no al pedirlo: han podido
             // pausar mientras saltaba, o pausar y reanudar, y ese «sonar» ha salido antes de que el salto acabara.
-            if self?.shouldSound == true { try await backend.play() }
+            guard let self, shouldSound else { return }
+            try await backend.play()
+            // De un salto pedido en pausa `begin` no espera que suene nada: si lo han vuelto a pausar, se calla aquí.
+            if !playing, status == .paused { silence() }
         }
     }
 
@@ -740,8 +743,9 @@ public final class PlayerEngine {
             guard let self, self.order?.id == order.id else {
                 guard let self else { return }
                 // La han pausado mientras arrancaba: el sistema puede haber empezado igual. También si detrás espera
-                // otra orden en pausa (mover la barra, «siguiente»), que no lo callaría.
-                if self.status == .paused { self.silence() }
+                // otra orden en pausa (mover la barra, «siguiente»), que no lo callaría. Si esta no iba a sonar, a esa otra no
+                // se la toca: callar borra la noticia del servicio que está esperando.
+                if self.status == .paused, playing || self.order == nil { self.silence() }
                 // O se ha cerrado la sesión: no puede quedar sonando algo que ya no se ve.
                 if self.order == nil, self.status == .stopped { backend.stop() }
                 return

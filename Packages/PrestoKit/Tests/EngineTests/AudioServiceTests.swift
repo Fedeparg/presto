@@ -323,6 +323,45 @@ struct AudioServiceTests {
         #expect(engine.lastError == nil && engine.currentTrack?.id == "X" && engine.position > 60)
     }
 
+    /// La cola se prepara en pausa, y que acabe es justo la noticia que espera la segunda orden.
+    @Test("«Siguiente» en pausa mientras se prepara otra cola en pausa: no se queda esperando al servicio")
+    func nextWhilePreparingInPause() async {
+        await start()
+        engine.pause()
+        await clock.advance(by: .seconds(1))
+        engine.play(tracks("VWXYZ"))
+        // Pausar lo pausado borra la posición, y el servicio no manda otra.
+        engine.pause()
+        engine.skipToNext()
+        await clock.advance(milliseconds: 500)
+        #expect(service.log.last == "preparar")
+        engine.skipToNext()
+        await clock.advance(milliseconds: 500)
+        #expect(engine.hasPendingOrder && !service.log.contains("elegir X"), "sin noticias, espera")
+        await clock.advance(milliseconds: 500)
+        #expect(!engine.hasPendingOrder && service.log.contains("elegir X"))
+        expect("X", 0...0, playing: false)
+    }
+
+    @Test("«Siguiente» en pausa, reanudar, pausar y mover mientras el salto acaba: no arranca sola")
+    func pauseAfterResumingAPausedNext() async {
+        await start()
+        engine.pause()
+        await clock.advance(by: .seconds(1))
+        service.nextTime = .milliseconds(200)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 50)
+        (service.playTime, service.pushTime) = (.milliseconds(500), .milliseconds(300))
+        engine.resume()
+        await clock.advance(milliseconds: 560)
+        engine.pause()
+        engine.seek(to: 60)
+        await clock.advance(milliseconds: 50)
+        #expect(engine.hasPendingOrder, "el salto espera noticias, y el segundo «sonar» aún no ha vuelto")
+        await clock.advance(by: .seconds(4))
+        #expect(!service.isSounding && engine.status == .paused && !engine.hasPendingOrder && engine.position == 60)
+    }
+
     @Test("Parar mientras el sistema va a la siguiente: no vuelve a sonar")
     func stopWhileGoingToTheNext() async {
         await start()

@@ -26,6 +26,8 @@ final class FakeService: PositionedPlayer {
     var changeTime = Duration.milliseconds(88)
     /// Lo que tarda en volver la orden de pasar a la siguiente.
     var nextTime = Duration.zero
+    /// Lo que tarda en arrancar una canción ya cargada.
+    var playTime = Duration.zero
     /// El salto deja el reproductor en pausa: sin otro «sonar» detrás, no suena.
     var pausesOnNext = false
     /// Averías, para comprobar que las pruebas las ven.
@@ -129,6 +131,7 @@ final class FakeService: PositionedPlayer {
         log.append("sonar")
         snapshot = nil
         if !isLoaded { try await load() }
+        if playTime > .zero { await Task { try? await clock.sleep(for: playTime) }.value }
         guard !isSilent, !isSounding else { return push(after: pushTime) }
         set(offset, playing: true)
         push(after: pushTime)
