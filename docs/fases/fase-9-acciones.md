@@ -53,7 +53,7 @@ Su «…» da órdenes con la ventana principal cerrada, que es la que enseñaba
 ## 3. Decisiones por validar
 
 1. Quitar el favorito al sugerir menos, y al revés, con dos órdenes. Si la segunda falla, reponer lo quitado son una o dos órdenes más.
-2. El minirreproductor solo ofrece lo que se hace sin preguntar ni abrir una página: emisora, biblioteca, favorito y sugerir menos.
+2. El minirreproductor solo ofrece lo que se hace sin preguntar ni abrir una página: emisora, biblioteca, favorito, sugerir menos y, desde la [integración](fase-9-integracion-2.md#tras-la-verificación), fijar y desfijar.
 3. En los vídeos no se ofrecen favoritos: no se ha comprobado que Apple los admita.
 4. Los créditos van justo tras los datos y antes de «Biblioteca». Más abajo no se veían al abrir la hoja.
 5. Los textos nuevos, en el bloque «Fase 9: acciones de los menús» de cada `Localizable.strings`.

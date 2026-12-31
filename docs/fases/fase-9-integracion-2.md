@@ -81,10 +81,33 @@ El autotest completo ha salido entero **a la séptima**. Estos fallos eran de la
 - **El ratón de mentira no se notaba.** Mientras alguien teclea en otra app, el sistema esconde el puntero y SwiftUI no atiende a ningún ratón. Ahora se espera a que vuelva (`3a926e3`; el mensaje del commit anterior a ese da otra causa, que no era).
 - **Con el dueño en otro escritorio,** el sistema no deja leer la ventana del vídeo (`b644e19`).
 
-Dos salieron una vez y no se han tocado:
+Dos salieron una vez y entonces no se tocaron:
 
-- **«Cada tecla enseña la biblioteca enseguida»:** 20,9 ms en una pasada; en las otras seis y en cuatro a solas, menos de 16. Sigue justo.
+- **«Cada tecla enseña la biblioteca enseguida»:** 20,9 ms en una pasada; en las otras seis y en cuatro a solas, menos de 16. Arreglado [después](#tras-la-verificación).
 - **«Y quietas y en pausa no se evalúa nada»:** en la pasada en que la letra se quedó abierta por lo del ratón. Parece arrastre de aquello, sin confirmar.
+
+## Tras la verificación
+
+Otro agente repasó la fusión y encontró tres cosas. Las tres eran ciertas:
+
+- **«Ir al álbum» sacaba del artista elegido** (`358cc19`). En Artistas a dos columnas, con una canción cuyo álbum hay que preguntar a Apple, si se elegía otro artista antes de la respuesta se abría igualmente el álbum del anterior. Ahora se queda donde está. Se compara el artista elegido, no la página que se ve: esa cambia también al abrir un panel que deja una sola columna. Prueba: `whoeverChoosesAnotherArtistIsNotTakenAway`.
+- **El minirreproductor no ofrecía «Fijar canción»** ni «Desfijar canción» (`f243626`), y cumplen su regla: no preguntan nada ni llevan a otra página. Queda [por validar](fase-9-acciones.md#3-decisiones-por-validar). Prueba: `elMinirreproductorTieneÓrdenesParaLaCanción`.
+- **«Cada tecla enseña la biblioteca enseguida» fallaba sin motivo** (`a77e39c`).
+  - **No es de la fusión.** Alternando tres pasadas de `556b929` y tres de la rama, la mediana es la misma (de 10,0 a 11,1 ms), y cada palabra cuesta lo mismo: de 461 a 466 millones de instrucciones en la base y de 463 a 472 aquí.
+  - Lo que sobra lo pone el Mac: hay palabras enteras a 200 ms por letra con las mismas instrucciones.
+  - Ahora de cada letra vale su mejor vez, y aparte se vigilan las instrucciones, que no dependen de la carga. El tope sigue en 16 ms. Con las medidas guardadas de las quince pasadas anteriores, catorce habrían pasado con las tres primeras palabras; la otra habría seguido hasta nueve.
+  - Con mucha carga, una espera de 10 ms metida a propósito salió «sin comprobar» y no como fallo.
+
+| Qué, en `a77e39c` | Resultado |
+| --- | --- |
+| `swift test` entero | 2.055 pruebas, todas pasan |
+| Autotest completo en Release | 707 comprobaciones, ningún fallo. Sin comprobar, las dos de antes |
+| `Scripts/build.sh Release` | Compila sin avisos de Swift. La de publicar no se ha repetido |
+
+Midiendo salieron dos fallos más de la parte `search`, una vez cada uno. Dependen de esperas fijas y no se han tocado:
+
+- «teclear seguido pide sugerencias una sola vez», con una compilación a la vez;
+- «sin resultados mientras se escribe, en Apple Music».
 
 ## Pendiente
 
