@@ -100,11 +100,23 @@ extension MountedTests {
             func hasSidebar() -> Bool { mounted.elements.contains { $0.role == "AXOutline" } }
             #expect(await mounted.until { hasSidebar() && isReachable(L10n.miniPlayer.text) })
             let list = try #require(mounted.views(NSTableView.self).first)
+            /// Por dónde pasa el tabulador en una vuelta entera, según el sitio de cada parada en la ventana.
+            func tabStops() -> Set<CGRect> {
+                mounted.window.selectKeyView(following: mounted.window.contentView!)
+                return Set((0..<40).compactMap { _ in
+                    mounted.window.selectNextKeyView(nil)
+                    return (mounted.window.firstResponder as? NSView).map { $0.convert($0.bounds, to: nil) }
+                })
+            }
+            let below = tabStops(), listFrame = list.convert(list.bounds, to: nil)
+            #expect(below.contains(listFrame) && below.count > 2, "la lista y los botones de la barra: \(below)")
             #expect(mounted.window.makeFirstResponder(list))
             root.toggleLyricsFullScreen()
             #expect(await mounted.until { !hasSidebar() && !isReachable(L10n.miniPlayer.text) })
             #expect(await mounted.until { isReachable(PlayerSpeech.song(title: "Uno", artist: "Alguien", album: nil)) }, "la canción sí se lee")
             #expect(await mounted.until { mounted.window.firstResponder !== list }, "si no, las flechas seguirían moviendo la lista")
+            let above = tabStops()
+            #expect(!above.isEmpty && above.isDisjoint(with: below), "el tabulador llega a lo tapado: \(above.intersection(below))")
             root.toggleLyricsFullScreen()
             #expect(await mounted.until { hasSidebar() && mounted.window.firstResponder === list })
         }

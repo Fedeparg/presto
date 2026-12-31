@@ -11,6 +11,9 @@ struct Covered: ViewModifier {
 }
 
 /// Suelta el foco del teclado de lo que se tapa y lo devuelve al destaparlo.
+///
+/// Con AppKit: una `List` desactivada sigue siendo una parada del tabulador (comprobado), y con las flechas
+/// se cambiaría de sección. Y SwiftUI no dice qué tiene el foco, para poder devolvérselo.
 struct CoveredFocus: NSViewRepresentable {
     let isCovered: Bool
 
@@ -19,6 +22,8 @@ struct CoveredFocus: NSViewRepresentable {
 
     final class Keeper: NSView {
         private weak var saved: NSResponder?
+        /// Las listas que había al taparla. La cola de la pantalla completa se crea después, y sí lo admite.
+        private var lists: [NSTableView] = []
 
         var isCovered = false {
             didSet {
@@ -26,10 +31,17 @@ struct CoveredFocus: NSViewRepresentable {
                 if isCovered {
                     let focused = window.firstResponder
                     saved = focused === window ? nil : focused
+                    lists = window.contentView.map(Self.lists) ?? []
                 }
+                for list in lists { list.refusesFirstResponder = isCovered }
+                if !isCovered { lists = [] }
                 // Fuera de la actualización de SwiftUI, que mueve el foco por su cuenta.
                 DispatchQueue.main.async { [weak self] in self?.move(in: window) }
             }
+        }
+
+        private static func lists(in view: NSView) -> [NSTableView] {
+            ((view as? NSTableView).map { [$0] } ?? []).filter { !$0.refusesFirstResponder } + view.subviews.flatMap(lists)
         }
 
         private func move(in window: NSWindow) {
