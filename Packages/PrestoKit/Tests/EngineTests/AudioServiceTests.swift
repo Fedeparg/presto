@@ -224,6 +224,24 @@ struct AudioServiceTests {
         expect("B", 70...74, playing: true)
     }
 
+    @Test("Al soltar la flecha se sigue por donde ha llegado la barra mientras se esperaba, sin pasar del final ni comerse el principio", arguments: [100.0, 0, 199.5])
+    func theBarDoesNotStepBack(_ target: Double) async {
+        await start("AB")
+        engine.seek(to: 30)
+        await clock.advance(milliseconds: 80)
+        engine.seek(to: target)
+        await clock.advance(milliseconds: 251)
+        let expected = target == 100 ? 100.25 : target
+        #expect(abs(service.elapsed - expected) < 0.02, "\(service.elapsed)")
+        // En pausa no corre nada.
+        engine.pause()
+        await clock.advance(by: .seconds(1))
+        engine.seek(to: 30)
+        engine.seek(to: 50)
+        await clock.advance(by: .seconds(1))
+        expect("A", 50...50, playing: false)
+    }
+
     // MARK: El servicio no contesta
 
     @Test("Mover la posición con el servicio callado: si vuelve, se rehace solo")

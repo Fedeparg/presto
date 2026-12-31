@@ -391,13 +391,16 @@ public final class PlayerEngine {
 
     /// Mueve la posición dentro de la canción que ya tiene el sistema.
     private func move(to target: TimeInterval, _ name: String, metric: String = "player.seek", playing: Bool, after wait: Duration = .zero) {
-        let index = window.index
-        begin(name, metric: metric, at: index, base: target, after: wait, isSeek: true, waitsForService: true, playing: playing) { [weak self] backend in
+        let index = window.index, asked = clock.now
+        begin(name, metric: metric, at: index, base: target, after: wait, isSeek: true, waitsForService: true, playing: playing) { [weak self, clock, duration = duration] backend in
             // La canción ha podido acabar entretanto: el sistema ya está en la siguiente.
             if let self, backend.entryCount == window.slots.count, let now = backend.currentIndex, now != index {
                 return startFresh(name, playing: playing, from: target)
             }
-            backend.seek(to: target)
+            // Mientras se esperaba a que no hubiera más saltos, la barra ha seguido: si no, daría un paso atrás. Al
+            // principio no, que se comería el arranque de la canción.
+            let hasRun = playing && wait > .zero && target > 0
+            backend.seek(to: hasRun ? min(target + (clock.now - asked).seconds, max(target, (duration ?? .infinity) - 0.5)) : target)
             if playing { try await backend.play() }
         }
     }
