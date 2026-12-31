@@ -48,61 +48,6 @@ struct LyricsFullScreen: View {
     }
 }
 
-/// Fondo con los colores de la carátula: un degradado entre los de sus cuatro cuartos. No usa
-/// ningún filtro de desenfoque, que costaría memoria del tamaño de la ventana.
-private struct ArtworkBackdrop: View {
-    let artwork: ArtworkSpec?
-
-    @State private var colors: [Color] = []
-
-    /// Cuánto de la carátula se deja ver sobre el negro, para que la letra se lea.
-    private static let strength = 0.45
-
-    var body: some View {
-        ZStack {
-            Color.black
-            if colors.count == 4 {
-                // En diagonal: arriba a la izquierda, arriba a la derecha, abajo a la derecha y
-                // abajo a la izquierda. Un degradado de malla costaba 22 MB más.
-                LinearGradient(colors: [colors[0], colors[1], colors[3], colors[2]], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .opacity(Self.strength)
-            } else if let color = HexColor(artwork?.backgroundHex) {
-                color.color.opacity(Self.strength)
-            }
-        }
-        .ignoresSafeArea()
-        .task(id: artwork) { await load() }
-    }
-
-    private func load() async {
-        guard let request = ArtworkRequest(artwork, size: CGSize(width: 16, height: 16), scale: 2),
-              let image = try? await request.load(), !Task.isCancelled else {
-            colors = []
-            return
-        }
-        colors = Self.quadrants(of: image)
-    }
-
-    /// Color medio de cada cuarto, de izquierda a derecha y de arriba abajo.
-    static func quadrants(of image: NSImage) -> [Color] {
-        var pixels = [UInt8](repeating: 0, count: 2 * 2 * 4)
-        let drawn = pixels.withUnsafeMutableBytes { buffer in
-            guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                  let context = CGContext(
-                      data: buffer.baseAddress, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8,
-                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                  ) else { return false }
-            context.interpolationQuality = .medium
-            context.draw(source, in: CGRect(x: 0, y: 0, width: 2, height: 2))
-            return true
-        }
-        guard drawn else { return [] }
-        return stride(from: 0, to: pixels.count, by: 4).map {
-            Color(.sRGB, red: Double(pixels[$0]) / 255, green: Double(pixels[$0 + 1]) / 255, blue: Double(pixels[$0 + 2]) / 255)
-        }
-    }
-}
-
 private struct NowPlayingColumn: View {
     let player: PlayerBarModel
     let root: RootModel
