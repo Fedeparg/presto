@@ -11,6 +11,9 @@ struct MiniPlayerText: View {
 
     @Environment(\.textScale) private var textScale
     @TextScaled private var fullHeight = 48
+    @State private var isWaitLong = false
+
+    private var isLoading: Bool { now?.isLoading == true && now?.isPlaying == true }
 
     var body: some View {
         let _ = BodyCount.add("MiniPlayerText")
@@ -21,7 +24,7 @@ struct MiniPlayerText: View {
                     .foregroundStyle(now == nil ? .secondary : .primary)
                     .lineLimit(textScale > 1 ? 2 : 1)
                     .multilineTextAlignment(alignment == .center ? .center : .leading)
-                if now?.isLoading == true, now?.isPlaying == true { MiniPlayerLoading() }
+                if isLoading, isWaitLong { LoadingSign() }
             }
             Text(verbatim: now.map { $0.isLive ? Self.joined([$0.artist, L10n.live.text]) : $0.artist } ?? " ")
                 .prestoFont(.subheadline)
@@ -33,6 +36,9 @@ struct MiniPlayerText: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
         .accessibilityLabel(Self.spoken(now))
+        // Que es en directo ya va en el nombre.
+        .accessibilityValue(now.map { PlayerSpeech.status(isPlaying: $0.isPlaying, isLoading: $0.isLoading, isLive: false) } ?? "")
+        .noticesLongWait(isLoading, isLong: $isWaitLong)
     }
 
     private static func joined(_ parts: [String?]) -> String {
@@ -43,21 +49,6 @@ struct MiniPlayerText: View {
     static func spoken(_ now: NowPlaying?) -> String {
         guard let now else { return L10n.notPlaying.text }
         return [now.title, now.artist, now.album, now.isLive ? L10n.live.text : nil].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-}
-
-/// Solo aparece si la espera se nota.
-private struct MiniPlayerLoading: View {
-    @State private var isSlow = false
-
-    var body: some View {
-        ZStack {
-            if isSlow { ProgressView().controlSize(.mini) }
-        }
-        .task {
-            try? await Task.sleep(for: .milliseconds(250))
-            if !Task.isCancelled { isSlow = true }
-        }
     }
 }
 
