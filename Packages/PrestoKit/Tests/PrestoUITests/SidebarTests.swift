@@ -153,6 +153,20 @@ struct SidebarTests {
         }
     }
 
+    /// «Obtener información» dice de una canción cuándo se añadió o si es favorita: también es de la otra cuenta.
+    @Test func anotherAccountClosesTheInfoPanel() async {
+        let source = FakeSidebar(), root = root(source)
+        let following = Task { await root.followSidebar() }
+        defer { following.cancel() }
+        root.open(.album(id: "1", library: true))
+        root.showInfo(of: .track(TrackRow(id: "5", title: "Faro", artist: "Ana", album: "Costa"), route: .album(id: "1", library: true)))
+        #expect(root.info.isPresented)
+        let entry = root.navigation.current
+        source.resets.continuation.yield()
+        for _ in 0..<400 where root.navigation.current == entry { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(root.navigation.current != entry && !root.info.isPresented)
+    }
+
     /// Lo elegido se quita en otro dispositivo con su página abierta: se marca una fila que exista.
     @Test func aRowThatDisappearsLeavesAnotherMarked() async {
         let source = FakeSidebar()

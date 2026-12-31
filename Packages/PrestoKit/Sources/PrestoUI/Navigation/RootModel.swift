@@ -327,6 +327,7 @@ final class RootModel {
         pages = [:]
         search.reset()
         editing.reset()
+        info.close()
         closeEmptyPanels()
         navigation.restart(section: section)
         // Sin página activa aún no se ha enseñado nada, o ya se ha cerrado la ventana.
