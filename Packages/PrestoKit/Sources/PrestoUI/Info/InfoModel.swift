@@ -10,7 +10,7 @@ final class InfoModel {
     private(set) var isPresented = false
     /// Lo que la fuente está terminando de averiguar.
     @ObservationIgnored private(set) var completion: Task<Void, Never>?
-    /// Cómo se copia el enlace. Las pruebas no tocan el portapapeles de nadie.
+    /// Cómo se copia el enlace: con AppKit, porque SwiftUI no escribe en el portapapeles desde un botón. Las pruebas no tocan el portapapeles de nadie.
     @ObservationIgnored var copy: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)

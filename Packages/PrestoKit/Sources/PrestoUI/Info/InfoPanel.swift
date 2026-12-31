@@ -39,7 +39,7 @@ struct InfoPanel: View {
     /// Crece la mitad que el texto, como Ajustes: los valores largos pasan a otra línea.
     static func width(textScale: CGFloat) -> CGFloat { (460 * (1 + (textScale - 1) / 2)).rounded() }
 
-    /// Con la barra del botón son 654: cabe en la pantalla más baja, la de 800 puntos.
+    /// Con la barra del botón, la hoja mide 665 al 100 % y 680 al 200 %: cabe en la pantalla más baja, la de 800 puntos.
     static let maximumHeight: CGFloat = 600
 
     /// Lo que mide el formulario, con las medidas tomadas de una captura, para que la hoja nazca a su tamaño: una

@@ -54,7 +54,9 @@ El UPC y la calidad de audio ya llegaban con la página de cada álbum, pero no 
 
 ## Componentes
 
-Todo SwiftUI del sistema: `.sheet`, `Form` agrupado, `LabeledContent`, texto con `textSelection` y `ToolbarItem(placement: .confirmationAction)`. Lo único propio es la altura inicial de la hoja: una hoja no pregunta cuánto mide el contenido de un formulario, así que se calcula a partir del número de filas, con un tope de 600 puntos (654 con la barra del botón) para que quepa en una pantalla de 800. Si no cabe, se desplaza.
+La interfaz, toda SwiftUI del sistema: `.sheet`, `Form` agrupado, `LabeledContent`, texto con `textSelection` y `ToolbarItem(placement: .confirmationAction)`. Lo único propio de la vista es la altura inicial de la hoja: una hoja no pregunta cuánto mide el contenido de un formulario, así que se calcula a partir del número de filas, con un tope de 600 puntos para que quepa en una pantalla de 800. Con la barra del botón, la hoja mide como mucho 665 puntos al 100 % y 680 al 200 % (medido en las capturas). Si no cabe, se desplaza.
+
+**AppKit:** solo `NSPasteboard`, en `InfoModel`, para «Copiar enlace». SwiftUI no tiene cómo escribir en el portapapeles desde un botón cualquiera, y es lo mismo que ya hace el «Copiar enlace» de `MenuCommand.swift`.
 
 Sin usar no cuesta nada: la hoja se crea al abrirla, y hasta entonces solo hay un modelo vacío.
 
