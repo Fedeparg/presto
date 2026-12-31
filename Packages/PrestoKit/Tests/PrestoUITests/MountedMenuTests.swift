@@ -157,7 +157,8 @@ struct MountedMenuTests {
         #expect(item(.addToLibrary, in: menu) != nil && item(.removeFromLibrary, in: menu) == nil)
         source.menu = LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p", name: "Recién creada")])
         source.libraryRevision?.bump()
-        #expect(await until { item(.removeFromLibrary, in: menu) != nil && item(.addToLibrary, in: menu) == nil })
+        // SwiftUI pone al día el menú en la vuelta siguiente.
+        #expect(await eventually { item(.removeFromLibrary, in: menu) != nil && item(.addToLibrary, in: menu) == nil })
         #expect(items(menu).contains { $0.title == "Recién creada" })
     }
 
@@ -170,14 +171,5 @@ struct MountedMenuTests {
         #expect(item(.playlistFromSelection, in: menu)?.isEnabled == true)
         try choose(.playlistFromSelection, in: menu)
         #expect(root.editing.prompt == root.selectedTarget.map { .newPlaylist($0) } && root.editing.prompt != nil)
-    }
-
-    /// SwiftUI pone al día el menú en la vuelta siguiente.
-    private func until(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<500 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
     }
 }

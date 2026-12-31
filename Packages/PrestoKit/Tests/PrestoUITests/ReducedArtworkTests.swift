@@ -601,12 +601,3 @@ extension ArtworkPipelineTests {
         #expect(server.started == 6 && stored(in: directory).isEmpty)
     }
 }
-
-/// Espera a que se cumpla algo que pasa en otro hilo, sin depender de cuánto tarde.
-@MainActor private func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<2_000 {
-        if condition() { return true }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-    return condition()
-}

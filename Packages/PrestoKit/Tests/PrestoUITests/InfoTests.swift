@@ -530,12 +530,10 @@ struct InfoPanelTests {
         window.contentView = NSHostingView(rootView: Color.clear.modifier(LibraryDialogs(root: root)))
         defer { window.contentView = nil }
         func until(_ condition: () -> Bool) async -> Bool {
-            let limit = ContinuousClock.now + .seconds(5)
-            while !condition(), ContinuousClock.now < limit {
+            await eventually {
                 window.contentView?.layoutSubtreeIfNeeded()
-                try? await Task.sleep(for: .milliseconds(10))
+                return condition()
             }
-            return condition()
         }
         window.contentView?.layoutSubtreeIfNeeded()
         #expect(window.caught.isEmpty, "no se abre sola")

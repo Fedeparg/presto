@@ -22,15 +22,6 @@ struct CrossfadeLinkTests {
     private let defaults = MemoryDefaults()
     private let backend = FakeBackend()
 
-    private func until(_ condition: () -> Bool) async -> Bool {
-        let limit = ContinuousClock.now + .seconds(30)
-        while !condition() {
-            guard ContinuousClock.now < limit else { return false }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return true
-    }
-
     private func rows(_ ids: String) -> [TrackRow] {
         ids.map { TrackRow(id: String($0), title: String($0), artist: "Artista", album: "Álbum", durationMs: 200_000) }
     }
@@ -112,7 +103,7 @@ struct CrossfadeLinkTests {
 
             coordinator.play(rows("B")[0], in: album("ABC"), routeName: "album")
             #expect(created.value == 1)
-            #expect(await until { coordinator.engineStatus == .playing }, "\(backend.log)")
+            #expect(await eventuallyOnMain { coordinator.engineStatus == .playing }, "\(backend.log)")
             #expect(Array(backend.log.prefix(2)) == ["fundido 5", "cola ABC"], "\(backend.log)")
 
             // Se apaga con música sonando: nada hasta la siguiente cola, que lo quita.
@@ -120,7 +111,7 @@ struct CrossfadeLinkTests {
             setting.isOn = false
             #expect(backend.log.isEmpty && backend.isPlaying)
             coordinator.play(rows("Y")[0], in: album("XYZ"), routeName: "album")
-            #expect(await until { coordinator.engineStatus == .playing && backend.text == "X[Y]Z" }, "\(backend.text) \(backend.log)")
+            #expect(await eventuallyOnMain { coordinator.engineStatus == .playing && backend.text == "X[Y]Z" }, "\(backend.text) \(backend.log)")
             #expect(Array(backend.log.prefix(2)) == ["fundido no", "cola XYZ"], "\(backend.log)")
             #expect(backend.crossfades == [5, nil])
         }
@@ -130,9 +121,9 @@ struct CrossfadeLinkTests {
     func neverCalledWhenOff() async {
         await withApp(CrossfadeSetting(isAvailable: true, defaults: defaults)) { coordinator in
             coordinator.play(rows("A")[0], in: album("ABC"), routeName: "album")
-            #expect(await until { coordinator.engineStatus == .playing && backend.text == "[A]BC" })
+            #expect(await eventuallyOnMain { coordinator.engineStatus == .playing && backend.text == "[A]BC" })
             coordinator.play(rows("Z")[0], in: album("XYZ"), routeName: "album")
-            #expect(await until { coordinator.engineStatus == .playing && backend.text == "Y[Z]" })
+            #expect(await eventuallyOnMain { coordinator.engineStatus == .playing && backend.text == "Y[Z]" })
             #expect(backend.crossfades.isEmpty)
         }
     }
