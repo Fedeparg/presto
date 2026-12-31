@@ -63,7 +63,10 @@ final class MusicKitBackend: PlayerBackend {
     var onChange: (() -> Void)?
 
     // MusicKit no marca su reproductor como `Sendable`, pero sus métodos asíncronos no están
-    // atados al hilo principal. Aquí solo se toca desde el hilo principal.
+    // atados al hilo principal. Aquí se toca desde el principal, menos `playbackTime`: `sampleTime()`
+    // lo lee y `seek(to:)` lo escribe desde otro hilo, para no bloquear la interfaz. Que eso se
+    // pueda hacer no consta en la documentación de Apple: es una suposición, sostenida solo en que
+    // se hace así desde la primera versión del motor sin que se haya visto un fallo.
     private nonisolated(unsafe) let player = ApplicationMusicPlayer.shared
     private let volumeControl = RelativeVolumeControl()
     private var stateObserver: AnyCancellable?
