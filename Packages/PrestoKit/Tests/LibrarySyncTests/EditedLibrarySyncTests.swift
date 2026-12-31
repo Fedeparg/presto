@@ -91,4 +91,56 @@ import Testing
         #expect(try fixture.library.notes(ofAlbum: album.id)?.contains(album.title) == true)
         try fixture.checkMatchesServer()
     }
+
+    // MARK: Las listas de Apple van unos segundos por detrás
+
+    /// Apple ya ha aceptado los cambios, pero sus listas siguen como antes. Releerlas enteras no traería nada.
+    @Test func loQueAppleAunNoEnseñaNoProvocaReleerNada() async throws {
+        let fixture = try await synced()
+        let library = fixture.library
+        let song = Fake.song(500, album: 2_000, artist: 2_000, prefix: "n")
+        try add(song, to: fixture)
+        let album = LibraryAlbumRecord(id: "l.a3000", title: "Disco", artist: "Artista 1", dateAdded: Date(), catalogID: "93000")
+        try library.confirmEdit(library.applyEdit(.addAlbum(album, songs: [])))
+        for id in ["i.s1000000", "i.s1000200"] { try library.confirmEdit(library.applyEdit(.removeSong(.init(id: id)))) }
+        for _ in 0..<2 {
+            #expect(try await fixture.sync.sync().changes.isEmpty)
+            #expect(fixture.server.takeRequests().count == 4)
+        }
+        #expect(try library.song(id: song.id) != nil && library.album(id: "l.a3000") != nil)
+        #expect(try library.count(of: .songs(.title)) == 249)
+
+        // Cuando por fin se entera, se recoge todo. Lo último que ha hecho el usuario no se pierde.
+        fixture.server.change { content in
+            content.albums.insert(.init(id: "l.a3000", title: "Disco", artist: "Artista 1", added: 9), at: 0)
+            content.songs.removeAll { ["i.s1000000", "i.s1000200"].contains($0.id) }
+            var first = song
+            first.albumID = "l.a3000"
+            first.artistIDs = ["r.1"]
+            content.songs.insert(first, at: 0)
+        }
+        #expect(try await fixture.sync.sync().changes == [.albums, .songs])
+        try fixture.checkMatchesServer()
+    }
+
+    /// Solo se da por explicado lo que cuadra con esos cambios: una baja hecha en otro sitio se nota.
+    @Test func unaBajaDeFueraSeNotaAunqueHayaCambiosRecientes() async throws {
+        let fixture = try await synced()
+        try add(Fake.song(500, album: 3, artist: 3, prefix: "n"), to: fixture)
+        fixture.server.change { $0.songs.remove(at: 120) }
+        try await fixture.sync.sync()
+        #expect(relists(fixture, "songs") > 0)
+        #expect(try fixture.library.count(of: .songs(.title)) == 250, "249 de Apple y la añadida")
+    }
+
+    /// Releer una lista que está igual no obliga a releer también los artistas porque haya algo recién añadido.
+    @Test func releerLasCancionesNoArrastraALosArtistas() async throws {
+        let fixture = try await synced()
+        try add(Fake.song(500, album: 3, artist: 3, prefix: "n"), to: fixture)
+        try await fixture.library.write { try $0.updateSyncState(.songs) { $0.needsRelist = true } }
+        try await fixture.sync.sync()
+        let requests = fixture.server.takeRequests()
+        #expect(requests.contains { $0.contains("library/songs?") && $0.contains("offset=200") })
+        #expect(!requests.contains { $0.contains("library/artists?") })
+    }
 }

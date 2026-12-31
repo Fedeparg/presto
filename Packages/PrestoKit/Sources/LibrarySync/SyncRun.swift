@@ -184,7 +184,7 @@ struct SyncRun: Sendable {
                 return false
             }
             let isNewestKnown = if let newestID { try await !received(kind, among: [newestID]).isEmpty } else { true }
-            if total > expected || !isNewestKnown { changed = try await readAdditions(listing) }
+            if !isNewestKnown || total > max(expected, state.explainedCounts.upperBound + state.discrepancy) { changed = try await readAdditions(listing) }
             state = try library.syncState(kind)
             if !state.needsRelist, state.storedCount + state.discrepancy == total {
                 try await library.write(ifEpoch: epoch) {
@@ -196,6 +196,11 @@ struct SyncRun: Sendable {
                 }
                 return changed
             }
+            // La diferencia es la de lo que el usuario acaba de añadir o quitar, y lo más reciente ya está
+            // aquí: las listas de Apple aún no se han enterado. No se apunta nada, para volver a mirar en la
+            // próxima vuelta; releerlas serían decenas de peticiones para traer lo mismo. Si al caducar el
+            // diario sigue sin cuadrar, ya no hay nada que lo explique y se releen.
+            if !state.needsRelist, state.explainedCounts.contains(total - state.discrepancy) { return changed }
         }
         return try await relist(listing) || changed
     }
@@ -246,8 +251,11 @@ struct SyncRun: Sendable {
     /// apuntado para la próxima vez.
     private func relist<Item>(_ listing: Listing<Item>) async throws -> Bool {
         let kind = listing.kind, size = LibrarySyncLimits.pageSize
-        try await library.write(ifEpoch: epoch) { try $0.updateSyncState(kind) { $0.needsRelist = true } }
-        let storedCount = try library.syncState(kind).storedCount
+        // El recuento, sin los cambios del usuario encima, como el del final: así se comparan dos iguales.
+        let storedCount = try await library.write(ifEpoch: epoch) {
+            try $0.updateSyncState(kind) { $0.needsRelist = true }
+            return try $0.syncState(kind).storedCount
+        }
         var changed = false
         var previous: [String]?
 

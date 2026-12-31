@@ -24,14 +24,26 @@ struct LibraryEditJournal: Sendable {
         var undo: [UndoStep]
         /// Cuándo lo confirmó Apple. Se sigue aplicando un tiempo: sus listas tardan en enterarse.
         var confirmedAt: Date?
-        /// Cuántas filas de más (o de menos) deja en cada lista. Vacío si ya está confirmado.
-        var surplus: [LibraryKind: Int] = [:]
+        /// Cuántas filas de más (o de menos) deja en cada lista sobre lo que ha dicho Apple. Cero cuando la
+        /// sincronización ya lo ha traído.
+        var difference: [LibraryKind: Int] = [:]
     }
 
     var entries: [Entry] = []
     var lastNumber = 0
 
-    func surplus(_ kind: LibraryKind) -> Int { entries.reduce(0) { $0 + $1.surplus[kind, default: 0] } }
+    /// Lo que los cambios sin confirmar suman al recuento.
+    func surplus(_ kind: LibraryKind) -> Int {
+        entries.reduce(0) { $1.confirmedAt == nil ? $0 + $1.difference[kind, default: 0] : $0 }
+    }
+
+    /// Lo que restan todos los que quitan algo y lo que suman todos los que añaden, estén confirmados o no.
+    func differences(_ kind: LibraryKind) -> (removed: Int, added: Int) {
+        entries.reduce(into: (0, 0)) { sum, entry in
+            let difference = entry.difference[kind, default: 0]
+            if difference < 0 { sum.0 += difference } else { sum.1 += difference }
+        }
+    }
 }
 
 final class LibraryEditState: Sendable {
@@ -53,7 +65,8 @@ extension LibraryStore {
             journal.lastNumber += 1
             let token = LibraryEditToken(number: journal.lastNumber)
             var entry = LibraryEditJournal.Entry(token: token, change: change, undo: [])
-            try Self.apply(&entry, in: db)
+            var counts = try Self.counts(db)
+            try Self.apply(&entry, in: db, counts: &counts)
             journal.entries.append(entry)
             return token
         }
@@ -75,9 +88,6 @@ extension LibraryStore {
             if let replacement {
                 journal.entries[index].change = replacement
                 try Self.reapply(&journal, in: db)
-            } else {
-                // Lo confirmado ya cuenta en Apple.
-                journal.entries[index].surplus = [:]
             }
         }
     }
@@ -129,13 +139,16 @@ extension LibraryStore {
     }
 
     static func reapply(_ journal: inout LibraryEditJournal, in db: Database) throws {
-        for index in journal.entries.indices { try apply(&journal.entries[index], in: db) }
+        var counts = try counts(db)
+        for index in journal.entries.indices { try apply(&journal.entries[index], in: db, counts: &counts) }
     }
 
-    private static func apply(_ entry: inout LibraryEditJournal.Entry, in db: Database) throws {
-        let before = try entry.confirmedAt == nil ? counts(db) : [:]
+    /// - Parameter counts: los recuentos de antes del cambio; al volver, los de después.
+    private static func apply(_ entry: inout LibraryEditJournal.Entry, in db: Database, counts: inout [LibraryKind: Int]) throws {
         entry.undo = try LocalChangeRecorder.apply(entry.change, to: db)
-        entry.surplus = try entry.confirmedAt == nil ? counts(db).reduce(into: [:]) { $0[$1.key] = $1.value - before[$1.key, default: 0] } : [:]
+        let after = try Self.counts(db)
+        entry.difference = after.reduce(into: [:]) { $0[$1.key] = $1.value - counts[$1.key, default: 0] }
+        counts = after
     }
 
     private static func counts(_ db: Database) throws -> [LibraryKind: Int] {
