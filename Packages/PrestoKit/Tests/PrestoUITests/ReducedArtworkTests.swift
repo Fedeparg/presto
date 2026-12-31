@@ -208,6 +208,29 @@ extension ArtworkPipelineTests {
         #expect(server.requests.count == 1)
     }
 
+    @Test("Una copia dañada en disco se vuelve a bajar, una vez", arguments: [0, 7, 100, 60_000])
+    func replacesADamagedCopy(length: Int) async throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // En JPEG, que cortado se sigue decodificando: se vería a medias.
+        let server = FakeUploads(image: noise(300, 300, type: .jpeg))
+        configure(server, directory: directory)
+        _ = try await request(signed("a"), side: 40).load()
+        let whole = try #require(stored(in: directory).first)
+        #expect(whole > 60_000)
+        let file = try #require(try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            .first { !$0.lastPathComponent.hasPrefix(".") })
+        try Data(contentsOf: file).prefix(length).write(to: file)
+
+        // Como al volver a abrir la app.
+        configure(server, directory: directory)
+        #expect(width(try await request(signed("a"), side: 40).load()) == 80)
+        #expect(server.requests.count == 2 && stored(in: directory) == [whole])
+        ArtworkPipeline.purgeMemoryCache()
+        #expect(width(try await request(signed("a"), side: 40).load()) == 80)
+        #expect(server.requests.count == 2)
+    }
+
     @Test("Dos tamaños pedidos a la vez comparten la descarga")
     func sharesTheDownloadBetweenSizes() async throws {
         let directory = temporary()

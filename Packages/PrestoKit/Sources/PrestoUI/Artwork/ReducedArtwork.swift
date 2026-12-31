@@ -100,15 +100,32 @@ final class ReducedArtworkStore: Sendable {
         // Se pidió antes de cerrar la sesión y le ha tocado el turno después.
         guard generation == self.generation else { throw CancellationError() }
         let key = Self.key(resource, side: side)
-        if let data = disk?.cachedData(for: key) { return data }
+        if let stored = disk?.cachedData(for: key) {
+            if let data = Self.unsealed(stored) { return data }
+            // Se quedó a medio escribir: fuera, y como si no estuviera.
+            disk?.removeData(for: key)
+        }
         let original = try await original(from: url, generation: generation)
         guard let small = await reducer.reduce(original, side: side) else { throw URLError(.cannotDecodeContentData) }
         try state.withLock { state in
             // La sesión se ha cerrado mientras se bajaba: es de la cuenta anterior.
             guard state.generation == generation else { throw CancellationError() }
-            disk?.storeData(small, for: key)
+            disk?.storeData(Self.sealed(small), for: key)
         }
         return small
+    }
+
+    /// Lo que se guarda en disco: la imagen y, detrás, cuántos bytes tiene. `DataCache` no escribe de forma
+    /// atómica y se calla los errores: con el disco lleno deja el archivo vacío o cortado, e ImageIO da por
+    /// buena una imagen cortada.
+    static func sealed(_ image: Data) -> Data { image + seal(image.count) }
+
+    private static func seal(_ count: Int) -> Data { withUnsafeBytes(of: UInt64(count).littleEndian) { Data($0) } }
+
+    /// La imagen de un archivo guardado con `sealed`. `nil` si no está entera.
+    static func unsealed(_ stored: Data) -> Data? {
+        let image = stored.dropLast(MemoryLayout<UInt64>.size)
+        return !image.isEmpty && stored.suffix(MemoryLayout<UInt64>.size) == seal(image.count) ? image : nil
     }
 
     /// Antes de borrar el disco: nada de lo que esté en marcha debe volver a escribir en él.
