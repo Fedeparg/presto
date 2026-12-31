@@ -68,7 +68,7 @@ struct MiniPlayerContents: Equatable {
 /// Cuándo se ven los controles encima de la ilustración.
 struct MiniPlayerReveal: Equatable {
     var isHovering = false
-    /// El foco del teclado está en uno de ellos.
+    /// El foco del teclado está en uno de ellos, o en la ilustración, que es por donde se llega.
     var hasFocus = false
     /// VoiceOver o Control por botón: no hay ratón que ponga encima.
     var usesAssistiveControl = false
@@ -76,6 +76,11 @@ struct MiniPlayerReveal: Equatable {
     var hasContent = true
 
     var showsControls: Bool { isHovering || hasFocus || usesAssistiveControl || !hasContent }
+
+    /// Lo que escribe el tabulador con las mayúsculas.
+    static let backTab = KeyEquivalent("\u{19}")
+
+    static func isTab(_ event: NSEvent?) -> Bool { event?.type == .keyDown && event?.keyCode == 48 }
 }
 
 /// Medidas de la ventana. Crecen con el texto, pero la mitad: los controles se recolocan.

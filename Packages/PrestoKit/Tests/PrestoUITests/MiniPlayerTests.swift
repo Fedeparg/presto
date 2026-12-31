@@ -200,6 +200,31 @@ extension MountedTests {
             return Mounted(MiniPlayerView(model: model), size: CGSize(width: 300, height: 300), styleMask: [.titled], isAccessible: true)
         }
 
+        private func press(_ characters: String, code: UInt16, in window: NSWindow) throws {
+            window.sendEvent(try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            )))
+        }
+
+        @Test("El tabulador saca los controles, y que el sistema dé el foco al abrir la ventana, no", .enabled(if: NSApplication.shared.isFullKeyboardAccessEnabled))
+        func tabRevealsTheControls() async throws {
+            player.actions.togglePlayPause = {}
+            let mounted = mounted()
+            defer { mounted.close() }
+            func hasControls() -> Bool { mounted.element(L10n.play.text) != nil }
+            await mounted.settle()
+            mounted.window.selectKeyView(following: try #require(mounted.window.contentView))
+            #expect(await mounted.until { mounted.window.firstResponder !== mounted.window })
+            await mounted.settle()
+            #expect(!hasControls())
+            try press("\t", code: 48, in: mounted.window)
+            #expect(await mounted.until { hasControls() })
+            try press("\t", code: 48, in: mounted.window)
+            await mounted.settle()
+            #expect(hasControls(), "al pasar a ellos no se esconden")
+        }
+
         @Test("Aleatorio y repetir están a los lados del transporte, y dicen cómo están")
         func playbackOrder() async throws {
             var calls: [String] = []

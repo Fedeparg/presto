@@ -35,6 +35,7 @@ enum MiniPlayerSelfTest {
         await fromTheBar()
         menuShortcuts()
         await opening()
+        await keyboard()
         await controls()
         await sizes()
         await onTop()
@@ -114,6 +115,24 @@ enum MiniPlayerSelfTest {
         check("sin el ratón encima no hay controles ni relojes", BodyCount.counts["MiniPlayerProgress"] == nil && BodyCount.counts["MiniPlayerTransport"] == nil)
         check("el menú lo marca como abierto", item(.option)?.state == .on)
         SelfTest.shot("mini-ilustracion", of: mini)
+    }
+
+    /// Solo con el teclado: los controles no existen hasta que se ven, así que el tabulador tiene que sacarlos.
+    private static func keyboard() async {
+        guard NSApp.isFullKeyboardAccessEnabled else { return print("  (sin «Navegación con teclado» en el sistema: no se prueba el tabulador)") }
+        check("sin tocar nada no hay controles", transportButtons().isEmpty)
+        // Lo que hace el sistema al abrirla con la app delante: darle el foco a lo primero que lo admite.
+        if let mini, let content = mini.contentView { mini.selectKeyView(following: content) }
+        await SelfTest.pause(400)
+        check("ni porque el sistema dé el foco a la ilustración", transportButtons().isEmpty)
+        var path: [Int] = []
+        for _ in 0..<4 {
+            if let mini { SelfTest.inWindow(mini) { SelfTest.key("\t", code: 48) } }
+            await SelfTest.pause(400)
+            path.append(transportButtons().count)
+        }
+        check("el tabulador saca los controles, y siguen ahí al recorrerlos (\(path))", path == [3, 3, 3, 3])
+        SelfTest.shot("mini-tabulador", of: mini)
     }
 
     private static func controls() async {

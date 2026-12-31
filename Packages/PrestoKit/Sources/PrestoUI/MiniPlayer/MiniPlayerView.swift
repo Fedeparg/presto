@@ -57,6 +57,27 @@ struct HoverReader: ViewModifier {
     func body(content: Content) -> some View { content.onHover { [$isHovering] in $isHovering.wrappedValue = $0 } }
 }
 
+/// La ilustración recibe el foco del teclado y dice si ha sido con el tabulador. Solo se llega con «Navegación con
+/// teclado», como a cualquier botón. Aparte, por lo mismo que `HoverReader`.
+private struct TabReader: ViewModifier {
+    let isFocused: FocusState<Bool>.Binding
+    @Binding var isTabbing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable(interactions: .activate)
+            .focused(isFocused)
+            .onChange(of: isFocused.wrappedValue) { [$isTabbing] _, isFocused in
+                $isTabbing.wrappedValue = isFocused && MiniPlayerReveal.isTab(NSApp.currentEvent)
+            }
+            // Si ya tenía el foco, el tabulador no se lo cambia: no hay otro sitio adonde ir hasta que salen.
+            .onKeyPress(keys: [.tab, MiniPlayerReveal.backTab]) { [$isTabbing] _ in
+                $isTabbing.wrappedValue = true
+                return .ignored
+            }
+    }
+}
+
 extension View {
     /// Los botones de cerrar y minimizar, que salen con los controles, como en Música. Escondidos,
     /// ⌘W y ⌘M siguen funcionando.
@@ -77,6 +98,10 @@ private struct MiniPlayerArtwork: View {
 
     @State private var isHovering = false
     @FocusState private var focus: MiniPlayerControl?
+    /// Los controles no existen hasta que se ven: el tabulador llega antes a la ilustración, y ella los saca.
+    @FocusState private var isArtworkFocused: Bool
+    /// Se ha llegado con el tabulador, y no porque el sistema le dé el foco al abrir la ventana.
+    @State private var isTabbing = false
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
 
@@ -84,11 +109,12 @@ private struct MiniPlayerArtwork: View {
         let _ = BodyCount.add("MiniPlayerArtwork")
         let now = model.player.nowPlaying
         let isRevealed = MiniPlayerReveal(
-            isHovering: isHovering || UIAutomation.simulatesHover, hasFocus: focus != nil,
+            isHovering: isHovering || UIAutomation.simulatesHover, hasFocus: focus != nil || (isArtworkFocused && isTabbing),
             usesAssistiveControl: usesVoiceOver || usesSwitchControl, hasContent: now != nil
         ).showsControls
         ArtworkView(now?.artwork, side: side, cornerRadius: 0, hasBorder: false)
             .gesture(WindowDragGesture())
+            .modifier(TabReader(isFocused: $isArtworkFocused, isTabbing: $isTabbing))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isImage)
             .accessibilityLabel(MiniPlayerText.spoken(now))
