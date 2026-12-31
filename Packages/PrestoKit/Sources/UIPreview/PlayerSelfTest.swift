@@ -875,6 +875,12 @@ enum PlayerSelfTest {
         func settled() async -> String {
             await SelfTest.pause(1300)
             for _ in 0..<20 where UIAutomation.isQueueVisible != (SelfTest.panelWidth > 0) { await SelfTest.pause(100) }
+            // Y si la está volviendo a abrir, a que acabe: cuenta dónde se queda.
+            var width = -1.0
+            for _ in 0..<20 where width != SelfTest.panelWidth {
+                width = SelfTest.panelWidth
+                await SelfTest.pause(100)
+            }
             return "\(UIAutomation.isQueueVisible) \(Int(SelfTest.panelWidth))"
         }
         for interval in [60, 100] {
