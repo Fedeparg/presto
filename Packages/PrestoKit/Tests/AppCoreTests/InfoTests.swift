@@ -39,7 +39,7 @@ struct InfoTests {
     // MARK: Lo guardado, inventado
 
     private func track(_ id: String, _ number: Int, disc: Int) -> [String: Any] {
-        ["id": id, "type": "songs", "attributes": ["name": "Pista \(id)", "artistName": "Ana", "trackNumber": number, "discNumber": disc, "durationInMillis": 100_000]]
+        ["id": id, "type": "songs", "attributes": ["name": "Pista \(id)", "artistName": "Ana", "trackNumber": number, "discNumber": disc, "durationInMillis": 100_000, "composerName": "Autora \(id)"]]
     }
 
     private func album(_ id: String = "70", extra: [String: Any] = [:], missing: Int = 0, next: String? = nil) -> [String: Any] {
@@ -93,6 +93,19 @@ struct InfoTests {
         #expect(info.albumReleaseDate == "2025-11-07" && info.recordLabel == "Discos Inventados" && info.copyright == "℗ 2025 Discos Inventados")
         #expect(info.trackCount == 1, "la única del segundo disco, no las cuatro del álbum")
         #expect(info.upc == nil && info.audioTraits.isEmpty, "el código y la calidad son del álbum: de la canción no se sabe")
+    }
+
+    /// El compositor sale de la página guardada donde esté la canción: la de su álbum o la de la playlist en que se ha visto.
+    @Test func elCompositor() async throws {
+        #expect(try await info(song("903", album: .album(id: "70", library: false))).composer == nil)
+        let page = Sample.page([["id": "pl.1", "type": "playlists", "attributes": ["name": "Tarde", "curatorName": "Apple Music", "trackCount": 1], "relationships": ["tracks": Sample.page([track("950", 1, disc: 1)])]]])
+        try await save(page, as: APIRequest<Page<Playlist>>.catalogPlaylistPage(id: "pl.1"))
+        let seen = try await info(.track(TrackRow(id: "950", title: "Suelta", artist: "Eva"), route: .playlist(id: "pl.1", library: false)))
+        #expect(seen.composer == "Autora 950" && seen.trackCount == nil && seen.artist == "Eva", "de la playlist, solo eso")
+        try await save(album(), as: APIRequest<Page<Album>>.catalogAlbumPage(id: "70"))
+        #expect(try await info(song("903", album: .album(id: "70", library: false))).composer == "Autora 903")
+        #expect(try await info(song("i.1")).composer == "Autora 901", "también la de la biblioteca")
+        #expect(try await info(card(.album(id: "70", library: false))).composer == nil)
     }
 
     @Test func unaDelCatálogo() async throws {

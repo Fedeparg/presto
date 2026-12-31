@@ -380,10 +380,31 @@ public final class LivePageSource: PageSource {
         if let album, let page = await InfoMapper.saved(APIRequest<Page<Album>>.catalogAlbumPage(id: album), context: context, in: cache) {
             info = InfoMapper.adding(page, to: info, trackID: trackID)
         }
+        // El compositor también viene en la página de la playlist en la que se ha visto.
+        if info.composer == nil, trackID != nil, case .track(_, .playlist(let id, false)) = target { playlist = id }
         if let playlist, let page = await InfoMapper.saved(APIRequest<Page<Playlist>>.catalogPlaylistPage(id: playlist), context: context, in: cache) {
-            info = InfoMapper.adding(page, to: info)
+            info = InfoMapper.adding(page, to: info, trackID: trackID)
         }
         return info
+    }
+
+    /// Los de una canción del catálogo. Se guardan un día: no cambian, y sin red valen los de la última vez.
+    public func credits(of target: LibraryTarget) -> CreditsRequest? {
+        // Lo que puede dar una emisora es lo mismo: una canción que está en el catálogo.
+        guard case .song(let id) = links(of: target).station else { return nil }
+        return { [access, cache] in
+            let recipe = ListRecipe(first: .songCredits(catalogID: id), freshness: .seconds(86_400), render: InfoMapper.credits)
+            let saved = access.context.flatMap { RecipeRunner.cached(recipe, context: $0, cache: cache) }
+            if let saved, saved.isComplete, .seconds(saved.age) < recipe.freshness { return .found(saved.output) }
+            do {
+                let ready = try await access.ready()
+                return .found(try await RecipeRunner.load(recipe, client: ready.client, context: ready.context, cache: cache) ?? [])
+            } catch MusicAPIError.http(status: 404, _) {
+                return .found([])
+            } catch {
+                return saved.map { .found($0.output) } ?? .failed(ErrorText.describe(error))
+            }
+        }
     }
 
     // MARK: Reproducir tarjetas

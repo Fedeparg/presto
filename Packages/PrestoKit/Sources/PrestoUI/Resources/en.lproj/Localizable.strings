@@ -292,3 +292,9 @@
 "status.suggestLessOff" = "Suggest Less undone";
 "action.createStation" = "Create Station";
 "status.stationPlaying" = "Playing %@";
+"info.composer" = "Composer";
+"info.credits" = "Credits";
+"info.credits.performers" = "Performing Artists";
+"info.credits.writers" = "Composition & Lyrics";
+"info.credits.production" = "Production & Engineering";
+"info.credits.empty" = "Apple Music doesn’t have credits for this song.";

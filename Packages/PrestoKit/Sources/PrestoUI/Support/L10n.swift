@@ -311,6 +311,14 @@ enum L10n: String, CaseIterable {
     /// Lleva su nombre: «Emisora de …». Solo lo dice VoiceOver.
     case stationPlaying = "status.stationPlaying"
 
+    // Créditos de una canción, en «Obtener información».
+    case infoComposer = "info.composer"
+    case credits = "info.credits"
+    case creditsPerformers = "info.credits.performers"
+    case creditsWriters = "info.credits.writers"
+    case creditsProduction = "info.credits.production"
+    case creditsEmpty = "info.credits.empty"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

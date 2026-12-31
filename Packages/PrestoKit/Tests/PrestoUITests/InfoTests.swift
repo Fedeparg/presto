@@ -407,6 +407,67 @@ struct InfoPanelTests {
 
     // MARK: La vista de verdad
 
+    private static let credits = [
+        CreditSection(id: "1", kind: .performers, people: [.init(name: "Ana", roles: ["Voz", "Piano"])]),
+        CreditSection(id: "2", kind: .other("IMAGEN"), people: [.init(name: "Eva")]),
+    ]
+
+    /// Silueta mientras llegan; después los grupos, que no se los puede tener, o por qué no se han podido traer.
+    @Test func losCréditosDeUnaCanción() async throws {
+        let model = InfoModel()
+        var answers: [CreditsAnswer] = [.failed("Sin conexión"), .found([]), .found(Self.credits)]
+        var waiting: CheckedContinuation<Void, Never>?
+        model.show(ItemInfo(id: "song:5", kind: .song, title: "Faro", link: link), credits: {
+            await withCheckedContinuation { waiting = $0 }
+            return answers.removeFirst()
+        }) { $0 }
+        let mounted = Mounted(InfoPanel(model: model), size: CGSize(width: 700, height: 900), isAccessible: true)
+        defer { mounted.close() }
+        func labels() -> [String] { mounted.elements.map(\.label) }
+        func answer() async {
+            while waiting == nil { await Task.yield() }
+            waiting?.resume()
+            waiting = nil
+            await model.creditsLoad?.value
+            await mounted.settle(20)
+        }
+        await mounted.settle(12)
+        #expect(model.credits == .loading)
+        #expect(labels().contains("\(L10n.credits.text), \(L10n.loading.text)") && !labels().contains("Nombre"), "la silueta no se lee")
+        await answer()
+        #expect(mounted.elements.contains { $0.label == "Sin conexión" || $0.value == "Sin conexión" })
+        try #require(mounted.element(L10n.retry.text)).press()
+        #expect(model.credits == .loading)
+        await answer()
+        #expect(mounted.elements.contains { $0.label == L10n.creditsEmpty.text || $0.value == L10n.creditsEmpty.text } && mounted.element(L10n.retry.text) == nil)
+        model.loadCredits()
+        await answer()
+        #expect(mounted.element("Ana")?.value == "Voz, Piano" && mounted.element("Eva") != nil)
+        #expect(labels().contains(L10n.creditsPerformers.text) || mounted.elements.contains { $0.value == L10n.creditsPerformers.text })
+        #expect(Self.credits[1].title == "Imagen", "Apple lo da en mayúsculas")
+    }
+
+    /// Los de la anterior no salen en la siguiente, ni salen donde no los puede haber.
+    @Test func losCréditosSonDeLoQueSeEnseña() async {
+        let model = InfoModel()
+        let credits = Self.credits
+        model.show(ItemInfo(id: "song:5", kind: .song, title: "Faro"), credits: { .found(credits) }) { $0 }
+        let first = model.creditsLoad
+        model.show(ItemInfo(id: "album:7", kind: .album, title: "Costa")) { $0 }
+        await first?.value
+        #expect(model.credits == .none)
+        model.loadCredits()
+        #expect(model.credits == .none)
+        // La hoja cuenta con ellos desde el principio: no crece al llegar.
+        let without = InfoPanel.idealHeight(rows: 4, sections: 2, textScale: 1)
+        #expect(InfoPanel.idealHeight(rows: 4, sections: 2, hasCredits: true, textScale: 1) > without)
+    }
+
+    @Test func elCompositorVaTrasElArtista() {
+        #expect(keys(ItemInfo(id: "song:5", kind: .song, title: "Faro", artist: "Ana", album: "Costa", composer: "Eva")) == [[.kind, .artist, .composer, .album]])
+        #expect(keys(ItemInfo(id: "album:5", kind: .album, title: "Faro", composer: "Eva")) == [[.kind]])
+    }
+
     private func mount(_ info: ItemInfo, textScale: CGFloat = 1) async -> (Mounted, InfoModel, () -> [String]) {
         let model = InfoModel()
         let box = Box()

@@ -513,6 +513,8 @@ public protocol PageSource: AnyObject {
     /// Completa lo que ya se sabe de algo, para «Obtener información», con lo que haya guardado de ello.
     /// Puede leer del disco, pero no le pide nada a Apple.
     func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo
+    /// Cómo pedirle a Apple los créditos de una canción. `nil` si no puede tenerlos.
+    func credits(of target: LibraryTarget) -> CreditsRequest?
 
     // Edición de la biblioteca. Ver `LibraryEditing.swift`.
 
@@ -571,6 +573,7 @@ extension PageSource {
     }
     public func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
     public func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo { info }
+    public func credits(of target: LibraryTarget) -> CreditsRequest? { nil }
     public var canEditLibrary: Bool { false }
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
     /// Preguntando por cada una: vale para una fuente que lo tenga todo en memoria.

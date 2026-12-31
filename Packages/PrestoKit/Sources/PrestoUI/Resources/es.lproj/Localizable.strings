@@ -292,3 +292,9 @@
 "status.suggestLessOff" = "“Sugerir menos” deshecho";
 "action.createStation" = "Crear emisora";
 "status.stationPlaying" = "Suena %@";
+"info.composer" = "Compositor";
+"info.credits" = "Créditos";
+"info.credits.performers" = "Artistas intérpretes";
+"info.credits.writers" = "Composición y letra";
+"info.credits.production" = "Producción e ingeniería";
+"info.credits.empty" = "Apple Music no tiene los créditos de esta canción.";

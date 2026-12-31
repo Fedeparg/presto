@@ -31,6 +31,16 @@ extension UIAutomation {
     }
     /// Ha contestado la fuente: lo que se ve ya es todo lo que se sabe.
     public static func infoCompleted() async { await root?.info.completion?.value }
+    /// Los créditos que enseña, «nombre: papeles», o el mensaje que hay en su lugar.
+    public static var infoCredits: [String] {
+        guard let root, root.info.isPresented, case .answered(let answer) = root.info.credits else { return [] }
+        switch answer {
+        case .found(let sections): return sections.flatMap(\.people).map { "\($0.name): \($0.roles.joined(separator: ", "))" }
+        case .failed(let reason): return [reason]
+        }
+    }
+    public static var areInfoCreditsLoading: Bool { root?.info.credits == .loading }
+    public static func infoCreditsLoaded() async { await root?.info.creditsLoad?.value }
     /// Como llama el menú a la orden.
     public static var getInfoTitle: String { L10n.getInfo.text }
     /// La página que se ve ha terminado de pintarse, para capturarla. `false` si se agota el plazo.

@@ -12,6 +12,7 @@ extension PreviewSource {
         info.genre = info.genre ?? PreviewData.genres[index % PreviewData.genres.count]
         switch known.kind {
         case .song, .musicVideo:
+            info.composer = "Compositora Inventada"
             info.discNumber = info.discNumber ?? 1
             info.trackCount = info.trackCount ?? 14
             info.albumReleaseDate = "\(year)-03-\(10 + index % 18)"
@@ -34,6 +35,27 @@ extension PreviewSource {
             if case .card(let card) = target, case .playlist(_, true) = card.route { info.dateAdded = Date(timeIntervalSince1970: 1_700_000_000 + Double(index) * 86_400) }
         }
         return info
+    }
+
+    /// `PRESTO_CREDITS=empty`, `offline` o `loading`, para ver los demás estados. El de sin red se arregla al repetir.
+    func credits(of target: LibraryTarget) -> CreditsRequest? {
+        guard case .song = links(of: target).station else { return nil }
+        var mode = ProcessInfo.processInfo.environment["PRESTO_CREDITS"]
+        return {
+            try? await Task.sleep(for: mode == "loading" ? .seconds(600) : .milliseconds(400))
+            switch mode {
+            case "empty": return .found([])
+            case "offline":
+                mode = nil
+                return .failed("No se ha podido conectar con Apple Music.")
+            default:
+                return .found([
+                    CreditSection(id: "1", kind: .performers, people: [.init(name: "Intérprete Inventada", roles: ["Voz"]), .init(name: "Guitarrista Inventado", roles: ["Guitarra", "Coros", "Palmas", "Bajo"])]),
+                    CreditSection(id: "2", kind: .writers, people: [.init(name: "Compositora Inventada", roles: ["Composición", "Letra"])]),
+                    CreditSection(id: "3", kind: .production, people: [.init(name: "Productora Inventada", roles: ["Producción", "Mezcla"]), .init(name: "Alguien sin papel")]),
+                ])
+            }
+        }
     }
 }
 
@@ -71,6 +93,7 @@ enum InfoSnapshot {
         }
         guard isShown else { print("no hay de qué dar información en \(snapshot.route.map { "\($0)" } ?? "la página")"); exit(1) }
         await UIAutomation.infoCompleted()
+        if environment["PRESTO_CREDITS"] != "loading" { await UIAutomation.infoCreditsLoaded() }
         for _ in 0..<120 where main.attachedSheet == nil { try? await Task.sleep(for: .milliseconds(25)) }
         await UIAutomation.waitForArtwork()
         try? await Task.sleep(for: .milliseconds(900))
@@ -127,6 +150,10 @@ enum InfoSelfTest {
         await UIAutomation.infoCompleted()
         await waitForSheet(main, isShown: true)
         let song = UIAutomation.infoRows
+        await UIAutomation.infoCreditsLoaded()
+        await SelfTest.pause(300)
+        let credits = UIAutomation.infoCredits
+        SelfTest.check("con los créditos de la canción (\(credits.count))", credits.count == 5)
         print("  canción: " + song.joined(separator: " | "))
         SelfTest.check("es una hoja de la ventana", main.attachedSheet != nil)
         SelfTest.check("y se completa con lo guardado (\(first.count) → \(song.count) datos)", song.count > first.count)
