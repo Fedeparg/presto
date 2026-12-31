@@ -183,6 +183,21 @@ extension APIRequest where Response == Page<Station> {
         Self(path: APIPath.catalog("stations", id))
     }
 
+    /// Emisora que parte de una canción del catálogo. Solo lectura.
+    public static func songStation(catalogID: String) -> Self {
+        Self(path: APIPath.catalog("songs", catalogID, "station"))
+    }
+
+    /// Emisora que parte de un artista del catálogo. Solo lectura.
+    public static func artistStation(catalogID: String) -> Self {
+        Self(path: APIPath.catalog("artists", catalogID, "station"))
+    }
+
+    /// La misma emisora sin pasar por la canción o el artista, por si esa petición falla: su
+    /// identificador es `ra.` y el de catálogo. Así fue en las tres canciones y los tres artistas
+    /// en que se miró.
+    public static func seededStation(catalogID: String) -> Self { catalogStation(id: "ra." + catalogID) }
+
     /// Emisora personal del usuario. Está en el catálogo, pero necesita su token.
     public static var personalStation: Self {
         Self(path: APIPath.catalog("stations"), parameters: ["filter[identity]": "personal"])
