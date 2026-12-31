@@ -59,7 +59,7 @@ enum SelfTest {
             window.orderBack(nil)
             print("Ventana aparcada en \(Int(window.frame.minX)),\(Int(window.frame.minY)) (\(Int(window.frame.width))×\(Int(window.frame.height)); pantalla \(Int(window.screen?.frame.width ?? 0))×\(Int(window.screen?.frame.height ?? 0))), en pantalla: \(window.screen != nil), visible para el sistema: \(window.occlusionState.contains(.visible))")
             for _ in 0..<40 where !window.isOnActiveSpace { try? await Task.sleep(for: .milliseconds(50)) }
-            guard window.isOnActiveSpace || isScreenLocked else {
+            guard window.isOnActiveSpace || ScreenLock.isLocked else {
                 print("✗ FALLO: la ventana de la prueba está en otro espacio (¿una app a pantalla completa?): el sistema no la pinta ni la da a la accesibilidad, y casi todo fallaría sin motivo. No se ha probado nada.")
                 exit(2)
             }
@@ -408,8 +408,7 @@ enum SelfTest {
                 value ^= value << 17
             }
             if value == 0 { print("") }
-            let elapsed = start.duration(to: .now)
-            return Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+            return start.duration(to: .now).milliseconds
         }
         func onThread(_ quality: QualityOfService) async -> Double {
             await withCheckedContinuation { continuation in
@@ -558,12 +557,8 @@ enum SelfTest {
 
     static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
 
-    private static var isScreenLocked: Bool {
-        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
-    }
-
     private static func watchVisibility() {
-        guard let window, window.isVisible, !isScreenLocked else { return }
+        guard let window, window.isVisible, !ScreenLock.isLocked else { return }
         timesLooked += 1
         let isAway = !window.isOnActiveSpace, isHidden = isAway || !window.occlusionState.contains(.visible)
         if isHidden { timesHidden += 1 }
