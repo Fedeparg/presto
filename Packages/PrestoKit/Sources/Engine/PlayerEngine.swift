@@ -224,7 +224,7 @@ public final class PlayerEngine {
             window.slots[window.index] = slot(for: queue.current!)
             forgetPreparation()
             return begin("desde el principio", at: window.index) { backend in
-                await backend.seek(to: 0)
+                try await backend.seek(to: 0)
                 try await backend.play()
             }
         }
@@ -365,7 +365,7 @@ public final class PlayerEngine {
         }
         let shouldPlay = status == .playing || status == .loading
         begin("salto", metric: "player.seek", at: window.index, base: target, playing: shouldPlay) { backend in
-            await backend.seek(to: target)
+            try await backend.seek(to: target)
             if shouldPlay { try await backend.play() }
         }
     }
@@ -524,7 +524,7 @@ public final class PlayerEngine {
             switch step {
             case 1: try await backend.skipToNext()
             case -1: try await backend.skipToPrevious()
-            default: backend.select(index)
+            default: try await backend.select(index)
             }
             // Sin esto, el salto puede dejar el reproductor en pausa.
             if playing { try await backend.play() }
@@ -558,7 +558,7 @@ public final class PlayerEngine {
             }
             // Cargarla primero: con la cola recién puesta no hay todavía dónde mover la posición.
             if seconds > 0 || !playing { try await backend.prepare() }
-            if seconds > 0 { await backend.seek(to: seconds) }
+            if seconds > 0 { try await backend.seek(to: seconds) }
             if playing { try await backend.play() }
         }
     }
@@ -615,6 +615,11 @@ public final class PlayerEngine {
                     self.cancelOrder()
                     self.status = .paused
                     return self.scheduleSync()
+                }
+                // En pausa no hay nada que se tenga que oír: se recuerda el sitio y, al reanudar, va con cola nueva.
+                if !playing, error as? PlayerError == .serviceInterrupted {
+                    self.heldPosition = order.base
+                    return self.cancelOrder()
                 }
                 let problem = await backend.accountProblem()
                 guard self.order?.id == order.id else { return }
@@ -689,7 +694,10 @@ public final class PlayerEngine {
                 }
                 if fromStart?.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) != nil {
                     fromStart = nil
-                    await backend.seek(to: order.base)
+                    do { try await backend.seek(to: order.base) } catch {
+                        guard self.order?.id == order.id else { return }
+                        return fail(PlayerError(error, title: title))
+                    }
                     continue
                 }
                 if detector.hasAdvanced { orderPosition = sample.position }

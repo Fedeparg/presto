@@ -50,4 +50,18 @@ struct PlayerThreadTests {
             #expect(!text.contains("@preconcurrency import MusicKit") && !text.contains("nonisolated(unsafe)") && !text.contains("Task.detached"), "\(file.lastPathComponent)")
         }
     }
+
+    /// `MusicKitBackend` no se puede crear en una prueba, porque arranca el servicio de audio: se mira que use lo probado.
+    @Test("La posición del sistema solo se lee por PositionReader, y lo que para el hilo principal pregunta antes")
+    func theBackendNeverAsks() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/Engine/PlayerBackend.swift").standardizedFileURL
+        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.hasPrefix("//") }
+        let position = lines.filter { $0.contains("player.playbackTime") }
+        #expect(position.count == 2 && position[0].contains("read: { [player] in player.playbackTime }") && position[1] == "player.playbackTime = seconds")
+        #expect(lines.contains("var time: TimeInterval { position.time }") && lines.contains { $0.hasPrefix("func sampleTime()") && $0.hasSuffix("{ await position.sample() }") })
+        for blocking in ["player.playbackTime = seconds", "player.queue.currentEntry = entries[index]"] {
+            let index = try #require(lines.firstIndex(of: blocking)), start = try #require(lines[..<index].lastIndex { $0.contains("func ") })
+            #expect(lines[start..<index].contains("try await position.waitForService()"), "\(blocking)")
+        }
+    }
 }

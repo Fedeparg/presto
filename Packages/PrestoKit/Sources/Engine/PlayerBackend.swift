@@ -13,11 +13,12 @@ protocol PlayerBackend: AnyObject {
     /// Posición extrapolada por el sistema, sin esperar nunca: justo después de una orden, la que se espera de
     /// ella. 0 en una emisora en directo.
     var time: TimeInterval { get }
-    /// La posición de verdad: justo después de una orden espera, sin bloquear, a que el sistema la sepa (medido: de 2
-    /// a 37 ms, y 88 al cambiar de canción).
+    /// La posición de verdad: justo después de una orden espera, sin bloquear, a que el sistema la sepa. Si no llega,
+    /// la última que se sabe (`PositionReader`).
     func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant)
-    /// Cambia la posición. Para el hilo principal mientras contesta el servicio de audio (medido: 55–73 ms sonando).
-    func seek(to seconds: TimeInterval) async
+    /// Cambia la posición. Para el hilo principal mientras contesta el servicio de audio (medido: 54–73 ms sonando), así
+    /// que antes espera a saber que contesta. Lanza `serviceInterrupted` si no, y no hace nada si se cancela.
+    func seek(to seconds: TimeInterval) async throws
     /// El servicio de audio se ha cerrado y ha perdido la cola.
     var hasLostQueue: Bool { get }
     var entryCount: Int { get }
@@ -37,7 +38,8 @@ protocol PlayerBackend: AnyObject {
     func stop()
     func skipToNext() async throws
     func skipToPrevious() async throws
-    func select(_ index: Int)
+    /// Pasa a una entrada cualquiera. También para el hilo principal hasta que contesta el servicio: como `seek(to:)`.
+    func select(_ index: Int) async throws
 
     var isVolumeControlAvailable: Bool { get }
     func setVolume(_ volume: Double)
@@ -66,9 +68,7 @@ final class MusicKitBackend: PlayerBackend {
     ///
     /// Este archivo importa MusicKit sin `@preconcurrency` a propósito: así el compilador no deja sacarlo de aquí.
     private let player = ApplicationMusicPlayer.shared
-    private let savedPosition: SavedPosition
-    /// Lo último que se sabe de la posición, para `time` mientras el sistema no la tenga.
-    private var lastTime: TimeInterval = 0
+    private let position: PositionReader
     private let volumeControl = RelativeVolumeControl()
     private let crossfadeControl = CrossfadeControl()
     private var stateObserver: AnyCancellable?
@@ -78,7 +78,8 @@ final class MusicKitBackend: PlayerBackend {
     init(developerToken: @escaping @Sendable () async throws -> String) {
         ExternalTokenProvider.install(developerToken)
         // `player` ya existe: es el valor inicial de su propiedad.
-        savedPosition = SavedPosition()
+        let saved = SavedPosition()
+        position = PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime })
         stateObserver = player.state.objectWillChange.sink { [weak self] in self?.notify() }
     }
 
@@ -87,32 +88,18 @@ final class MusicKitBackend: PlayerBackend {
         Task { @MainActor [weak self] in self?.onChange?() }
     }
 
+    // `playbackStatus` y `currentEntry` no preguntan: MusicKit los guarda y los pone al día con cada aviso.
     var isPlaying: Bool { player.state.playbackStatus == .playing }
 
-    /// Lo que se espera a que el sistema mande la posición. Si no llega se le pregunta, aunque pare el hilo principal:
-    /// no se ha visto pasar con una canción cargada.
-    private static let positionTimeout = Duration.milliseconds(300)
+    var time: TimeInterval { position.time }
+    func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { await position.sample() }
 
-    var time: TimeInterval {
-        savedPosition.isKnown ? readTime() : lastTime
-    }
-
-    func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) {
-        let deadline = ContinuousClock.now + Self.positionTimeout
-        while !savedPosition.isKnown, ContinuousClock.now < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(3)) }
-        return (Task.isCancelled ? time : readTime(), .now)
-    }
-
-    private func readTime() -> TimeInterval {
-        let time = player.playbackTime
-        // En las emisoras en directo es NaN.
-        lastTime = time.isFinite ? time : 0
-        return lastTime
-    }
-
-    func seek(to seconds: TimeInterval) async {
+    func seek(to seconds: TimeInterval) async throws {
+        try await position.waitForService()
+        position.willOrder(from: seconds)
         player.playbackTime = seconds
-        lastTime = seconds
+        // Ha vuelto, así que ha contestado.
+        position.serviceAnswered()
     }
 
     // Comprobado provocando el cierre: queda en `stopped` y sin entrada actual. En uso normal
@@ -141,8 +128,8 @@ final class MusicKitBackend: PlayerBackend {
 
     func setQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {
         let entries = try tracks.map { try entry(for: $0) }
+        position.willOrder(from: 0)
         player.queue = ApplicationMusicPlayer.Queue(entries, startingAt: entries[index])
-        lastTime = 0
         // `queue` es un objeto nuevo en cada cambio: hay que volver a suscribirse.
         queueObserver = player.queue.objectWillChange.sink { [weak self] in self?.notify() }
     }
@@ -155,33 +142,38 @@ final class MusicKitBackend: PlayerBackend {
         player.queue.entries = entries
     }
 
-    func prepare() async throws { try await player.onMainThread { try await $0.prepareToPlay() } }
+    func prepare() async throws {
+        try await player.onMainThread { try await $0.prepareToPlay() }
+        position.serviceAnswered()
+    }
     func play() async throws {
-        lastTime = time
+        position.willOrder()
         try await player.onMainThread { try await $0.play() }
     }
     func pause() {
-        lastTime = time
+        position.willOrder()
         player.pause()
     }
     func stop() {
+        position.willOrder(from: 0)
         player.stop()
-        lastTime = 0
     }
     func skipToNext() async throws {
-        lastTime = 0
+        position.willOrder(from: 0)
         try await player.onMainThread { try await $0.skipToNextEntry() }
     }
     func skipToPrevious() async throws {
-        lastTime = 0
+        position.willOrder(from: 0)
         try await player.onMainThread { try await $0.skipToPreviousEntry() }
     }
 
-    func select(_ index: Int) {
+    func select(_ index: Int) async throws {
+        try await position.waitForService()
         let entries = player.queue.entries
         guard entries.indices.contains(index) else { return }
+        position.willOrder(from: 0)
         player.queue.currentEntry = entries[index]
-        lastTime = 0
+        position.serviceAnswered()
     }
 
     var isVolumeControlAvailable: Bool { volumeControl.isAvailable }

@@ -79,7 +79,17 @@ final class FakeBackend: PlayerBackend {
     private(set) var blockingReads = 0
     private var elapsed: TimeInterval { offset + (startedAt.map { (clock.now - $0).seconds } ?? 0) }
     func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (elapsed, clock.now) }
-    func seek(to seconds: TimeInterval) async {
+    /// El servicio de audio no contesta: lo que hay que esperar de él, no llega.
+    var isSilent = false
+    /// Lo que se espera antes de dar por callado al servicio: como el de verdad.
+    private func waitForService() async throws {
+        guard isSilent else { return }
+        try await clock.sleep(for: PositionReader.serviceTimeout)
+        throw PlayerError.serviceInterrupted
+    }
+
+    func seek(to seconds: TimeInterval) async throws {
+        try await waitForService()
         log.append("posición \(Int(seconds))")
         if ignoredSeeks > 0 { return ignoredSeeks -= 1 }
         setTime(seconds)
@@ -167,7 +177,7 @@ final class FakeBackend: PlayerBackend {
     func stop() { log.append("parar"); pause() }
     func skipToNext() async throws { log.append("siguiente"); if !ignoresJumps { move(to: currentIndex! + 1, playing: isPlaying) } }
     func skipToPrevious() async throws { log.append("anterior"); if !ignoresJumps { move(to: currentIndex! - 1, playing: isPlaying) } }
-    func select(_ index: Int) { log.append("elegir \(index)"); if !ignoresJumps { move(to: index, playing: isPlaying) } }
+    func select(_ index: Int) async throws { try await waitForService(); log.append("elegir \(index)"); if !ignoresJumps { move(to: index, playing: isPlaying) } }
     func setVolume(_ volume: Double) { volumes.append(volume) }
     func setCrossfade(_ seconds: Double?) {
         log.append("fundido " + (seconds.map { $0 == $0.rounded() ? "\(Int($0))" : "\($0)" } ?? "no"))
