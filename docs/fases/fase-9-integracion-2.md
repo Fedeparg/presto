@@ -79,7 +79,7 @@ El autotest completo ha salido entero **a la séptima**. Estos fallos eran de la
 - **El paso de VoiceOver** en la línea de progreso se daba por fijo, y con una canción larga es mayor (`e71a53a`).
 - **La cola se medía a medio abrir** (`4dd4b5e`).
 - **El ratón de mentira no se notaba.** Mientras alguien teclea en otra app, el sistema esconde el puntero y SwiftUI no atiende a ningún ratón. Ahora se espera a que vuelva (`3a926e3`; el mensaje del commit anterior a ese da otra causa, que no era).
-- **Con el dueño en otro escritorio,** el sistema no deja leer la ventana del vídeo (`b644e19`).
+- **Con la ventana en otro escritorio,** el sistema no deja leer la del vídeo (`b644e19`).
 
 Dos salieron una vez y entonces no se tocaron:
 
