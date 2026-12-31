@@ -31,6 +31,13 @@ struct CoverPalette: Equatable {
     /// Ese texto: el principal del sistema ya cubre un 85 %.
     static let secondary = Color.primary.opacity(secondaryOpacity / 0.85)
 
+    /// Lo que tiene que destacar un dibujo sobre el color, según la WCAG.
+    static let minimumMarkContrast = 3.0
+    /// Con qué se pinta una marca que lleva su propio color: ese, si se ve sobre el de la página, o el del texto.
+    func mark(_ color: HexColor) -> HexColor {
+        color.contrast(with: background) >= Self.minimumMarkContrast ? color : scheme == .dark ? .white : .black
+    }
+
     /// Cuánto hay que acercar el color al negro (o al blanco) para que se lea el texto de ese modo.
     private static func mix(for scheme: ColorScheme, over cover: HexColor) -> Double {
         let end = scheme == .dark ? HexColor.black : .white

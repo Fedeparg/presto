@@ -289,11 +289,12 @@ struct TrackLeadingCell: View {
 /// Las barritas en el sitio del número: van sobre el fondo de la fila.
 private struct NumberEqualizer: View {
     let mark: TrackMark
-    @Environment(\.isRowSelected) private var isSelected
+    /// Entero, que hace falta para saber cuál es el color de énfasis. Solo lo lleva la fila que suena.
+    @Environment(\.self) private var environment
 
-    @Environment(\.isSelectionEmphasized) private var isEmphasized
-
-    var body: some View { EqualizerIcon(mark: mark, color: isSelected && isEmphasized ? .white : .accentColor) }
+    var body: some View {
+        EqualizerIcon(mark: mark, color: environment.isRowSelected && environment.isSelectionEmphasized ? .white : PageMark.playing.color(in: environment))
+    }
 }
 
 /// Dónde se pulsa. Con la canción: si la lista cambia entre los dos clics, el segundo es en otra.

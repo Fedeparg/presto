@@ -89,7 +89,7 @@ private struct RowStarColor: ViewModifier {
     @Environment(\.isSelectionEmphasized) private var isEmphasized
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(isSelected && isEmphasized ? AnyShapeStyle(SelectionInk.main) : isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
+        content.foregroundStyle(isSelected && isEmphasized ? AnyShapeStyle(SelectionInk.main) : isFavorite ? AnyShapeStyle(PageMark.favorite) : AnyShapeStyle(PageInk.secondary))
     }
 }
 

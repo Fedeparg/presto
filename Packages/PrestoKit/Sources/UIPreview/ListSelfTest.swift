@@ -173,5 +173,13 @@ enum ListSelfTest {
         let columns = AccessibleElement.find(in: SelfTest.window) { $0.role == "AXButton" && ($0.label.hasPrefix("Sort By ") || $0.label.hasPrefix("Ordenar por ")) }
         check("y no tiene columnas que ordenar", columns.isEmpty)
         SelfTest.shot("album-doble")
+        UIAutomation.selectRow(1)
+        await SelfTest.pause(200)
+        SelfTest.key("\r", code: 36)
+        await SelfTest.pause(600)
+        UIAutomation.deselectTrack()
+        await SelfTest.pause(300)
+        // Las barritas, la estrella y lo encendido de la cápsula, sobre un color claro.
+        SelfTest.shot("album-doble-sonando")
     }
 }

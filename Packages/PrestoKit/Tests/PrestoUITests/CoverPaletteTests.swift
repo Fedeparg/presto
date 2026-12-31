@@ -33,6 +33,25 @@ struct CoverPaletteTests {
         #expect(FloatingScheme.over(light, window: .dark, contrast: .increased) == nil, "la página no lleva color")
     }
 
+    /// Los colores de énfasis del sistema, y el amarillo de la estrella.
+    @Test(arguments: ["007aff", "af52de", "ff2d55", "ff3b30", "ff9500", "ffcc00", "28cd41", "8e8e93"])
+    func lasMarcasSeVenSobreCualquierColor(_ hex: String) throws {
+        let mark = try #require(HexColor(hex))
+        for cover in Self.covers {
+            let palette = try #require(CoverPalette(HexColor(cover)))
+            #expect(palette.mark(mark).contrast(with: palette.background) >= 3, "\(hex) sobre \(cover)")
+        }
+    }
+
+    @Test func soloCambianDeColorSiHaceFalta() throws {
+        var environment = EnvironmentValues()
+        #expect(PageMark.favorite.color(in: environment) == .yellow && PageMark.playing.color(in: environment) == .accentColor)
+        environment.coverPalette = CoverPalette(HexColor("2f0d16"))
+        #expect(PageMark.favorite.color(in: environment) == .yellow)
+        environment.coverPalette = CoverPalette(HexColor("f16e70"))
+        #expect(PageMark.favorite.color(in: environment) == HexColor.black.color && PageMark.playing.color(in: environment) == HexColor.black.color)
+    }
+
     @Test(arguments: ["000000", "ffffff", "808080", "31332d", "484e4e", "242630", "928f84", "c8b3b1"])
     func enBlancoYNegroNoSeTiñe(_ hex: String) { #expect(CoverPalette(HexColor(hex)) == nil) }
 
