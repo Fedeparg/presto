@@ -6,7 +6,7 @@ struct LibraryArtistPage: View {
     let artist: SavedArtist
     let page: PageModel
 
-    static let coverSide: CGFloat = 118
+    nonisolated static let coverSide: CGFloat = 118
     /// El texto queda a la altura del número de las canciones.
     private static let rowMargin = PageLayout.margin - TrackColumns.inset
 

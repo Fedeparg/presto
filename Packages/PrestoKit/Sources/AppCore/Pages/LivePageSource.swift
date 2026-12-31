@@ -482,7 +482,7 @@ public final class LivePageSource: PageSource {
     // MARK: Emisoras
 
     public func createStation(from seed: MusicLinks.StationSeed, of target: LibraryTarget) {
-        guard let player else { return }
+        guard player != nil else { return }
         // Mientras llega se ve ya de quién es, como al pulsar una tarjeta.
         let shown = switch target {
         case .track(let track, let route):

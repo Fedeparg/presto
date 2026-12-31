@@ -113,7 +113,8 @@ enum LibraryMapper {
         }
         // Las que Apple da sin decir de qué álbum son: contarlas y no enseñarlas sería peor.
         let known = Set(saved.map(\.id)), loose = songs.filter { !known.contains($0.albumID ?? "") }
-        for title in loose.map({ $0.album ?? "" }).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } } {
+        let titles = loose.map { $0.album ?? "" }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        for title in titles {
             let tracks = loose.filter { ($0.album ?? "") == title }
             let card = MediaCard(id: "sin-album:" + title, title: title.nilIfEmpty ?? Strings.text("artist.otherSongs"), artwork: artwork(tracks.first?.artwork))
             albums.append(.init(card: card, tracks: rows(tracks)))
