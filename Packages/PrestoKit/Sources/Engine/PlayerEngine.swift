@@ -629,10 +629,11 @@ public final class PlayerEngine {
                 if self.status == .stopped { backend.stop() }
                 return
             }
-            if playing, base > 0, let duration = self.duration, duration - base < Self.unconfirmableTail {
+            // Con fundido, la siguiente entra esos segundos antes.
+            if playing, base > 0, let duration = self.duration, duration - base < Self.unconfirmableTail + (self.systemCrossfade ?? 0) {
                 // Se da por buena: lo que venga ahora (la siguiente, o el final de la lista) lo
                 // recoge `sync()` como cualquier otro final de pista.
-                self.isEnding = true
+                self.isEnding = duration - base < Self.unconfirmableTail
                 self.status = .playing
                 self.queue.markCurrentHeard()
                 self.finishOrder(order)

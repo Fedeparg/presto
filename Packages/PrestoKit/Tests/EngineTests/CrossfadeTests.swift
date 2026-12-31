@@ -346,6 +346,59 @@ struct CrossfadeEngineTests {
         engine.seek(to: 77)
         #expect(backend.text == (crossfade == nil ? "[A]XB" : "[A]B"), "nada más pedirlo: \(backend.log)")
     }
+
+    // MARK: Arrastrar dentro del solape
+
+    /// Con fundido la siguiente entra antes del final, así que el sistema puede cambiar de canción nada más
+    /// recibir el salto, cuando aún no se ha visto sonar la de antes. Sin contar con ello, 12 s con la canción
+    /// anterior en pantalla, un error y la música parada.
+    @Test("Arrastrar la barra dentro del solape pasa a la siguiente, tarde lo que tarde el sistema en cambiar", arguments: [0, 15, 30, 150, 600, 1000])
+    func seekingIntoTheOverlap(delay: Int) async {
+        engine.crossfade = 6
+        engine.play(tracks("ABC"))
+        await playing("A", window: "[A]BC")
+        backend.clearLog()
+        engine.seek(to: 197.5)
+        for _ in 0..<100 where !backend.log.contains("posición 197") { await clock.advance(milliseconds: 1) }
+        await clock.advance(milliseconds: delay)
+        backend.externalMove(to: 1)
+        // Más de lo que dura el plazo de una orden.
+        for wait in [Duration.seconds(1), .seconds(15)] {
+            await clock.advance(by: wait)
+            #expect(engine.currentTrack?.id == "B" && engine.status == .playing && engine.lastError == nil, "\(engine.status) \(engine.lastError as Any)")
+        }
+        #expect(backend.isPlaying && queues.isEmpty && !backend.log.contains("pausa"), "\(backend.log)")
+    }
+
+    /// Tras la última no hay solape: parada desde fuera a unos segundos del final, no ha acabado.
+    @Test("En la última, pausar desde fuera cerca del final y volver al principio no acaba la lista")
+    func pausingTheLastSongNearTheEnd() async {
+        engine.crossfade = 6
+        engine.play(tracks("AB"), startingAt: 1)
+        await playing("B", window: "A[B]")
+        engine.seek(to: 195)
+        await clock.advance(milliseconds: 500)
+        backend.pause()
+        #expect(await until { engine.status == .paused })
+        backend.setTime(0)
+        engine.refreshPosition()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.status == .paused && engine.currentTrack?.id == "B" && engine.position == 0)
+    }
+
+    @Test("Sin dar tiempo a comprobar que suena solo se queda el solape: antes, un salto se comprueba", arguments: [
+        (nil, 197.0, true), (nil, 199.0, false), (6, 191.0, true), (6, 193.0, false), (12, 185.0, true), (12, 187.0, false),
+    ] as [(Double?, Double, Bool)])
+    func seekingBeforeTheOverlapIsConfirmed(crossfade: Double?, target: Double, isConfirmed: Bool) async {
+        engine.crossfade = crossfade
+        engine.play(tracks("ABC"))
+        await playing("A", window: "[A]BC")
+        engine.seek(to: target)
+        await clock.advance(milliseconds: 100)
+        #expect(engine.hasPendingOrder == isConfirmed)
+        await clock.finishOrder(of: engine)
+        #expect(engine.currentTrack?.id == "A" && engine.status == .playing && engine.lastError == nil)
+    }
 }
 
 // MARK: - La función interna
