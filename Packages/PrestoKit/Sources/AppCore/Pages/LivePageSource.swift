@@ -40,9 +40,11 @@ public final class LivePageSource: PageSource {
             editor?.onChange = { [weak self] in self?.libraryEdited($0) }
             editor?.onAnswer = { [weak self] in self?.libraryChanged($0) }
             editor?.onFavoriteChange = { [weak self] in self?.favoriteFeed.edited($0, $1) }
-            editor?.videos.listed = { [weak self] in
-                guard case .grid(_, let cards) = self?.loader(for: .libraryMusicVideos).cachedState()?.content else { return [] }
-                return cards
+            editor?.videos.page = { [weak self] in
+                guard let loader = self?.loader(for: .libraryMusicVideos) else { return nil }
+                let state = loader.cachedState()
+                if state?.content == nil { loader.prefetch() }
+                return state
             }
             editor?.videos.onChange = { [weak self] in
                 guard let self else { return }

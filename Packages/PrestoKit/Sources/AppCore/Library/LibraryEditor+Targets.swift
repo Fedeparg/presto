@@ -119,7 +119,7 @@ extension LibraryEditor {
         let song = song(row, content: nil)
         if song.isVideo {
             let (key, isMember) = video(row, card)
-            return LibraryMenuState(membership: isMember ? .canRemove : key.catalogID != nil ? .canAdd : nil, playlists: song.reference != nil ? choices : nil)
+            return LibraryMenuState(membership: isMember == true ? .canRemove : isMember == false && key.catalogID != nil ? .canAdd : nil, playlists: song.reference != nil ? choices : nil)
         }
         let isMember = (try? store.membership(ofSong: song.key)) != nil
         return LibraryMenuState(
@@ -137,11 +137,11 @@ extension LibraryEditor {
     func selection(of rows: [TrackRow], in route: Route) -> LibrarySelection {
         var selection = LibrarySelection(), seen: Set<String> = []
         guard isEnabled else { return selection }
-        lazy var page = LibraryVideos.Listed(videos.listed())
+        lazy var page = LibraryVideos.Listed(videos.page())
         if route.listsLibrarySongs {
             guard let favorites = try? store.favoriteSongIDs(), let less = try? store.suggestedLessSongIDs() else { return selection }
             let songs = rows.filter { !$0.isVideo }
-            selection.removable = songs.count == rows.count ? rows : rows.filter { !$0.isVideo || videos.status(of: VideoKey($0), isKnown: true, page: page).isMember }
+            selection.removable = songs.count == rows.count ? rows : rows.filter { !$0.isVideo || videos.status(of: VideoKey($0), isKnown: true, page: page).isMember == true }
             selection.hasFavorite = songs.contains { favorites.contains($0.id) }
             selection.canFavorite = songs.contains { !favorites.contains($0.id) }
             selection.hasSuggestedLess = songs.contains { less.contains($0.id) }
@@ -154,11 +154,11 @@ extension LibraryEditor {
             if row.isVideo || song.isVideo {
                 var key = VideoKey(row)
                 key.catalogID = song.catalogID
-                let isMember: Bool
+                let isMember: Bool?
                 (key, isMember) = videos.status(of: key, isKnown: song.memberID != nil, page: page)
-                if isMember {
+                if isMember == true {
                     if seen.insert(key.libraryID ?? row.id).inserted { selection.removable.append(row) }
-                } else if key.catalogID != nil {
+                } else if isMember == false, key.catalogID != nil {
                     selection.canAdd = true
                 }
                 continue

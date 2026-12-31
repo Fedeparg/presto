@@ -97,6 +97,12 @@ private final class App {
         return []
     }
 
+    /// Sin pedir nada más, espera a lo que ya se esté pidiendo.
+    func settled() async {
+        while pages.isLoading { await turn() }
+        await editor.idle()
+    }
+
     func card(_ title: String) throws -> LibraryTarget {
         guard case .grid(_, let cards) = pages.cachedState(for: .libraryMusicVideos)?.content else { throw CancellationError() }
         return .card(try #require(cards.first { $0.title == title }))
@@ -210,9 +216,9 @@ struct LibraryVideosTests {
     @Test func alCambiarDeCuentaNoQuedaNada() {
         let videos = LibraryVideos()
         _ = videos.remove(VideoKey(libraryID: "i.ana"))
-        #expect(!videos.status(of: VideoKey(libraryID: "i.ana"), isKnown: true).isMember)
+        #expect(videos.status(of: VideoKey(libraryID: "i.ana"), isKnown: true).isMember == false)
         videos.reset()
-        #expect(videos.status(of: VideoKey(libraryID: "i.ana"), isKnown: true).isMember)
+        #expect(videos.status(of: VideoKey(libraryID: "i.ana"), isKnown: true).isMember == true)
     }
 
     /// La tarjeta trae sus dos identificadores: no hace falta haber abierto «Vídeos musicales».
@@ -239,10 +245,15 @@ struct LibraryVideosTests {
                 )
             })
         }
-        await app.load()
         let route = Route.playlist(id: "p.1", library: true)
         let rows = ["i.solo", "i.otro"].map { TrackRow(id: $0, title: $0, artist: "Artista", isVideo: true) }
         func menus() -> [LibraryMenuState.Membership?] { rows.map { app.pages.libraryMenu(for: .track($0, route: route))?.membership } }
+        // Sin haberla cargado nunca no se sabe, y no se ofrece ni lo uno ni lo otro. Al preguntar se pide.
+        #expect(menus() == [nil, nil])
+        #expect(app.pages.librarySelection(of: rows, in: route) == LibrarySelection())
+        for command in [LibraryCommand.addToLibrary, .removeFromLibrary] { app.pages.editLibrary(command, on: rows, in: route) }
+        await app.settled()
+        #expect(app.writes.isEmpty && app.stub.count(path: "/v1/me/library/music-videos") == 1)
         #expect(menus() == [.canAdd, .canRemove])
         #expect(app.pages.librarySelection(of: rows, in: route) == LibrarySelection(removable: [rows[1]], canAdd: true))
         app.pages.editLibrary(.removeFromLibrary, on: rows, in: route)

@@ -532,14 +532,18 @@ struct LibraryEditingPageTests {
         #expect(app.stub.bodies.allSatisfy { $0.contains(#""type":"music-videos""#) && !$0.contains(#""songs""#) }, "\(app.stub.bodies)")
     }
 
-    /// Uno ya guardado se quita con su propia petición, y no se marca.
+    /// Uno de una playlist que ya está guardado se quita con su propia petición, y no se marca.
     @Test func unVídeoGuardadoSeQuitaComoVídeo() async throws {
         var content = LibraryTestSupport.FakeAppleMusic.Content.small(songs: 6, albums: 2, artists: 2)
         for index in content.playlists.indices {
             for track in content.playlists[index].tracks.indices where content.playlists[index].tracks[track].id == secondSong { content.playlists[index].tracks[track].isVideo = true }
         }
         for index in content.songs.indices where content.songs[index].id == secondSong { content.songs[index].isVideo = true }
-        let app = try await App(content), video = libraryTarget(secondSong, route: .playlist(id: "p.1", library: true))
+        let videos = ["id": secondSong, "type": "library-music-videos", "attributes": ["name": "x", "artistName": "y", "playParams": ["id": secondSong, "kind": "musicVideo", "isLibrary": true]]] as [String: Any]
+        let page = StubServer.Reply.json(Sample.page([videos]))
+        let app = try await App(content) { $0.path == "/v1/me/library/music-videos" ? page : .init(status: 204, body: Data()) }
+        let video = libraryTarget(secondSong, route: .playlist(id: "p.1", library: true))
+        for await state in app.pages.states(for: .libraryMusicVideos) where !state.isRefreshing { break }
         let menu = try #require(app.pages.libraryMenu(for: video))
         #expect(menu.membership == .canRemove && menu.isFavorite == nil && menu.playlists != nil && menu.canRemoveFromPlaylist)
         app.pages.editLibrary(.removeFromLibrary, on: video)

@@ -49,11 +49,16 @@ final class LibraryVideos {
         var confirmedAt: Date?
     }
 
-    /// Los de una página, para encontrarlos sin recorrerla.
+    /// Los de su página, para encontrarlos sin recorrerla.
     struct Listed {
+        /// Están todos: el que falta no está en la biblioteca.
+        let isWhole: Bool
         private var known: [String: VideoKey] = [:]
 
-        init(_ cards: [MediaCard]) {
+        /// - Parameter state: `nil` si aún no se ha cargado nunca.
+        init(_ state: PageState?) {
+            isWhole = state?.content != nil && state?.isPartial == false
+            guard case .grid(_, let cards) = state?.content else { return }
             for key in cards.lazy.compactMap(VideoKey.init) {
                 for id in [key.libraryID, key.catalogID].compactMap(\.self) { known[id] = key }
             }
@@ -65,8 +70,8 @@ final class LibraryVideos {
     /// Por orden: de lo que se haya hecho con un vídeo, vale lo último.
     private(set) var edits: [Edit] = []
     private let now: () -> Date
-    /// Los que trae la página de Apple, si está guardada.
-    var listed: () -> [MediaCard] = { [] }
+    /// La página de Apple. Si aún no la hay, la pide: así la próxima vez ya se sabe.
+    var page: () -> PageState? = { nil }
     /// Ha cambiado algo de lo que se ve.
     var onChange: () -> Void = {}
 
@@ -76,31 +81,36 @@ final class LibraryVideos {
 
     /// El vídeo, con lo que se sabe de él, y si está en la biblioteca.
     ///
-    /// Tener un `i.…` no basta: también lo llevan las pistas de una playlist, que pueden no estar en ella.
+    /// Tener un `i.…` no basta: también lo llevan las pistas de una playlist, que pueden no estar en ella. De esas, sin
+    /// haber cargado su página, no se sabe (`nil`). De uno del catálogo se da por hecho que no está.
     ///
     /// - Parameters:
     ///   - isKnown: lo dice el sitio del que sale. Vale mientras no se haya cambiado desde Presto.
     ///   - page: los de su página. Quien pregunta por varios los lee una sola vez.
-    func status(of key: VideoKey, isKnown: Bool, page: Listed? = nil) -> (key: VideoKey, isMember: Bool) {
+    func status(of key: VideoKey, isKnown: Bool, page: Listed? = nil) -> (key: VideoKey, isMember: Bool?) {
+        let isInPlaylist = key.libraryID != nil, page = page ?? Listed(self.page())
         var key = key
         if let known = current.last(where: { $0.key.matches(key) })?.key { key.complete(with: known) }
-        let listed = (page ?? Listed(listed())).find(key)
+        let listed = page.find(key)
         if let listed {
             key.complete(with: listed)
             // Para quitarlo vale el de su página, y no el que tenga en una playlist.
             key.libraryID = listed.libraryID ?? key.libraryID
         }
         if let last = current.last(where: { $0.key.matches(key) }) { return (key, last.card != nil) }
-        return (key, isKnown || listed != nil)
+        if isKnown || listed != nil { return (key, true) }
+        return (key, isInPlaylist && !page.isWhole ? nil : false)
     }
 
-    /// Con qué identificador hay que quitarlo, al ir a enviar la orden. Si se acaba de añadir es el que ha dado
-    /// Apple al hacerlo, que no se sabía al pulsar; `nil` si no lo ha dicho.
-    func libraryID(removedBy id: UUID) -> String? {
+    /// Cómo se llama lo que quita esta orden, al ir a enviarla. Si se acaba de añadir, con el identificador que ha dado
+    /// Apple al hacerlo, que no se sabía al pulsar; sin ninguno, si no lo ha dicho.
+    ///
+    /// `nil` si ya no está apuntada: al saberse de quién es la cuenta se olvida lo de antes.
+    func key(removedBy id: UUID) -> VideoKey? {
         guard let index = edits.firstIndex(where: { $0.id == id }) else { return nil }
         let key = edits[index].key
-        guard let before = edits[..<index].last(where: { $0.key.matches(key) }), before.card != nil else { return key.libraryID }
-        return before.key.libraryID
+        guard let before = edits[..<index].last(where: { $0.key.matches(key) }), before.card != nil else { return key }
+        return before.key
     }
 
     /// Lo que ha contestado Apple con lo hecho en Presto encima.
@@ -164,7 +174,7 @@ extension LibraryEditor {
     /// Un vídeo de una fila o de una tarjeta, y si está en la biblioteca.
     ///
     /// - Parameter card: la tarjeta, si sale de una: con un `i.…`, es de la biblioteca.
-    func video(_ row: TrackRow, _ card: MediaCard?) -> (key: VideoKey, isMember: Bool) {
+    func video(_ row: TrackRow, _ card: MediaCard?) -> (key: VideoKey, isMember: Bool?) {
         if let key = card.flatMap(VideoKey.init) { return videos.status(of: key, isKnown: key.libraryID != nil) }
         var key = VideoKey(row)
         if key.catalogID == nil { key.catalogID = try? store.catalogID(ofSong: row.id) }
@@ -173,7 +183,7 @@ extension LibraryEditor {
 
     func addVideo(_ row: TrackRow, _ card: MediaCard?) {
         let (key, isMember) = video(row, card)
-        guard isEnabled, let catalogID = key.catalogID, !isMember else { return }
+        guard isEnabled, let catalogID = key.catalogID, isMember == false else { return }
         let new = MediaCard(
             id: catalogID, title: row.title, subtitle: row.artist.isEmpty ? nil : row.artist, artwork: row.artwork, shape: .wide, isExplicit: row.isExplicit,
             playable: .video(VideoItem(id: catalogID, catalogID: catalogID, title: row.title, artist: row.artist))
@@ -187,10 +197,10 @@ extension LibraryEditor {
 
     func removeVideo(_ row: TrackRow, _ card: MediaCard?) {
         let (key, isMember) = video(row, card)
-        guard isEnabled, isMember, let anyID = key.catalogID ?? key.libraryID else { return }
+        guard isEnabled, isMember == true, let anyID = key.catalogID ?? key.libraryID else { return }
         let edit = videos.remove(key)
         enqueueVideo(edit, "video:\(anyID)", failure: "edit.remove", spoken: .libraryChanged(added: false)) { editor in
-            let id = try await editor.libraryID(.musicVideos, id: editor.videos.libraryID(removedBy: edit), catalogID: key.catalogID, prefix: MusicID.song)
+            let id = try await editor.libraryID(.musicVideos, id: (editor.videos.key(removedBy: edit) ?? key).libraryID, catalogID: key.catalogID, prefix: MusicID.song)
             do {
                 try await editor.write(.removeFromLibrary(.musicVideos, id: id))
             } catch let error as Unconfirmed {
