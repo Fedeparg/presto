@@ -26,7 +26,7 @@ struct PageStateView: View {
                 PageContentView(content: content, page: page)
                     .onAppear { page.contentAppeared() }
                     // Abajo, encima de la cápsula: arriba taparía el título y la carátula.
-                    .overlay(alignment: .bottom) { PageNotice(page: page) }
+                    .overlay(alignment: .bottom) { PageNotice(page: page).floats(over: page) }
                     // Entero desde el primer fotograma: lo que se funde es el esqueleto, por encima.
                     .transition(.identity)
             } else if let message = page.state.errorMessage, !page.state.isRefreshing {

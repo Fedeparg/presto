@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// El color de una página de álbum o de playlist y con qué texto se lee encima.
@@ -64,9 +65,96 @@ extension HexColor {
     }
 }
 
+extension PageModel {
+    /// El color de la página, si es de un álbum o de una playlist que lo tiene.
+    var coverPalette: CoverPalette? {
+        guard case .detail(let header, _, _) = shown else { return nil }
+        return CoverPalette(HexColor(header.artwork?.backgroundHex))
+    }
+}
+
+/// Con qué modo se pinta lo que flota sobre la página: la cápsula, la barra de herramientas y los avisos.
+///
+/// El cristal claro se lee encima de cualquier color, porque lo aclara. El oscuro casi no lo cambia: sobre una
+/// página clara, sus iconos blancos desaparecían. Así que en modo oscuro, sobre una de esas, va en claro.
+enum FloatingScheme {
+    /// `nil`: el de la ventana.
+    static func over(_ palette: CoverPalette?, window: ColorScheme, contrast: ColorSchemeContrast) -> ColorScheme? {
+        window == .dark && contrast == .standard && palette?.scheme == .light ? .light : nil
+    }
+}
+
+extension View {
+    /// La cápsula del reproductor, que flota sobre la página que se ve.
+    func floatsOverPage(of root: RootModel) -> some View {
+        BodyCount.add("PlayerOverPage")
+        return modifier(FloatsOverPage(page: root.page(for: root.navigation.current)))
+    }
+    func floats(over page: PageModel) -> some View { modifier(FloatsOverPage(page: page)) }
+    /// La barra de herramientas de la ventana, que no hereda el modo de lo que tiene debajo.
+    func toolbarFloatsOverPage(of root: RootModel) -> some View { modifier(ToolbarOverPage(root: root)) }
+}
+
+private struct FloatsOverPage: ViewModifier {
+    let page: PageModel
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let palette = page.coverPalette, floating = FloatingScheme.over(palette, window: scheme, contrast: contrast) ?? scheme
+        content
+            .environment(\.colorScheme, floating)
+            .environment(\.isOnTintedGlass, floating == .light && contrast == .standard && palette != nil)
+    }
+}
+
+private struct ToolbarOverPage: ViewModifier {
+    let root: RootModel
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        // Con la letra a pantalla completa, la página está debajo.
+        let palette = root.isLyricsFullScreen ? nil : root.page(for: root.navigation.current).coverPalette
+        let floating = FloatingScheme.over(palette, window: scheme, contrast: contrast)
+        content
+            .toolbarColorScheme(floating, for: .windowToolbar)
+            .background { TitlebarAppearance(scheme: floating) }
+    }
+}
+
+/// El modo de la barra de título, con la de herramientas dentro. `nil`: el de la ventana.
+///
+/// Con AppKit: `toolbarColorScheme` solo cambia los iconos. El cristal en el que van y el campo de buscar seguían
+/// en oscuro, y con un panel abierto el campo cae mitad sobre la página y mitad sobre él.
+struct TitlebarAppearance: NSViewRepresentable {
+    let scheme: ColorScheme?
+
+    func makeNSView(context: Context) -> Holder { Holder() }
+    func updateNSView(_ view: Holder, context: Context) { view.scheme = scheme }
+    static func dismantleNSView(_ view: Holder, coordinator: ()) { view.scheme = nil }
+
+    final class Holder: NSView {
+        var scheme: ColorScheme? { didSet { if scheme != oldValue { apply() } } }
+
+        override func viewDidMoveToWindow() { apply() }
+
+        private func apply() {
+            // Los semáforos van en la barra, y la barra, en lo que ocupa todo el ancho.
+            guard let bar = window?.standardWindowButton(.closeButton)?.superview?.superview, bar !== window?.contentView else { return }
+            bar.appearance = scheme.flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }
+        }
+    }
+}
+
 extension EnvironmentValues {
-    /// El texto secundario de una página teñida. `nil`: el del sistema.
-    @Entry var tintedSecondary: Color?
+    /// El color de la página sobre la que está la vista. `nil`: el fondo de siempre.
+    @Entry var coverPalette: CoverPalette?
+    /// Va en un cristal claro con el color de la página debajo, que queda en un tono medio: el color de énfasis no se
+    /// distingue de él.
+    @Entry var isOnTintedGlass = false
     /// El modo de la ventana, para lo que se abre desde una página teñida y no va sobre su color.
     @Entry var windowColorScheme = ColorScheme.light
 }

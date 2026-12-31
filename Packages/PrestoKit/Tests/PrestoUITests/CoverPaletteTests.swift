@@ -24,6 +24,15 @@ struct CoverPaletteTests {
         #expect(CoverPalette(HexColor("2f0d16"))?.background == HexColor("2f0d16"), "si ya se lee, no se toca")
     }
 
+    /// El cristal claro se lee encima de todo; el oscuro, sobre un color claro, no.
+    @Test func loQueFlotaVaEnClaroSobreUnaPáginaClara() throws {
+        let light = try #require(CoverPalette(HexColor("f16e70"))), dark = try #require(CoverPalette(HexColor("2f0d16")))
+        #expect(FloatingScheme.over(light, window: .dark, contrast: .standard) == .light)
+        #expect(FloatingScheme.over(dark, window: .dark, contrast: .standard) == nil && FloatingScheme.over(nil, window: .dark, contrast: .standard) == nil)
+        #expect(FloatingScheme.over(light, window: .light, contrast: .standard) == nil && FloatingScheme.over(dark, window: .light, contrast: .standard) == nil)
+        #expect(FloatingScheme.over(light, window: .dark, contrast: .increased) == nil, "la página no lleva color")
+    }
+
     @Test(arguments: ["000000", "ffffff", "808080", "31332d", "484e4e", "242630", "928f84", "c8b3b1"])
     func enBlancoYNegroNoSeTiñe(_ hex: String) { #expect(CoverPalette(HexColor(hex)) == nil) }
 

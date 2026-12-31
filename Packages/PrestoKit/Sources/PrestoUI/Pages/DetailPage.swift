@@ -19,7 +19,7 @@ struct DetailPage: View {
         let style = TrackRowStyle.detail(header, tracks: all, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
         let items = uniqueItems(tracks), discs = DiscHeadings(tracks, of: all, in: page)
         // Con «Aumentar contraste», el fondo de siempre: el texto secundario se lee peor sobre un color.
-        let palette = contrast == .increased ? nil : CoverPalette(HexColor(header.artwork?.backgroundHex))
+        let palette = contrast == .increased ? nil : page.coverPalette
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -57,7 +57,7 @@ struct DetailPage: View {
             .modifier(TrackReveal(page: page) { if items.indices.contains($0) { reader.scrollTo(items[$0].id) } })
             .modifier(ArrangementReveal(page: page, reader: reader) { items.indices.contains($0) ? items[$0].id : nil })
         }
-        .environment(\.tintedSecondary, palette == nil ? nil : CoverPalette.secondary)
+        .environment(\.coverPalette, palette)
         .environment(\.colorScheme, palette?.scheme ?? colorScheme)
         .environment(\.windowColorScheme, colorScheme)
         .background {

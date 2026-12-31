@@ -31,7 +31,7 @@ enum SelectionInk: ShapeStyle {
 enum PageInk: ShapeStyle {
     case secondary
 
-    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle { environment.tintedSecondary.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary) }
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle { environment.coverPalette == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(CoverPalette.secondary) }
 }
 
 /// El color de lo que hay en una fila, según esté elegida o no.

@@ -57,6 +57,17 @@ final class Mounted {
         return window.contentView.map(all) ?? []
     }
 
+    /// Lo que se pinta, sin el cristal: uno de cada nueve puntos, que mirarlos todos tarda segundos.
+    func pixels() throws -> [HexColor] {
+        guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        return stride(from: 0, to: bitmap.pixelsHigh, by: 3).flatMap { y in
+            stride(from: 0, to: bitmap.pixelsWide, by: 3).compactMap { x in
+                bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map { HexColor(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent) }
+            }
+        }
+    }
+
     var elements: [Element] { window.contentView.map(elements) ?? [] }
 
     func elements(in view: NSView) -> [Element] {
