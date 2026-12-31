@@ -125,12 +125,12 @@ private struct PlayerOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let _ = BodyCount.add("PlayerOverlay")
         // Ancho cero: no hay que apartarse de ningún panel.
         PlayerBarOverlay(player: player, root: root, width: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.leading, root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth)
             .animation(Motion.shift(reduceMotion: reduceMotion), value: root.sidebarVisibility)
+        let _ = BodyCount.add("PlayerOverlay")
     }
 }
 
