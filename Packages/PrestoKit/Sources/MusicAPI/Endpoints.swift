@@ -106,7 +106,7 @@ extension APIRequest where Response == Page<Recommendation> {
         let parameters = [
             "platform": "desktop",
             "name": "listen-now",
-            "timezone": offsetText(timeZone.secondsFromGMT(for: date)),
+            "timezone": APIParameter.offset(of: timeZone, at: date),
             // Solo lo que Presto sabe pintar. Con `concerts` tampoco llegan: piden además la ubicación del usuario.
             "types": "albums,apple-curators,artists,editorial-items,music-videos,playlists,songs,stations",
             "extend": "plainEditorialCard,plainEditorialNotes",
@@ -132,7 +132,7 @@ extension APIRequest where Response == Page<Recommendation> {
         // Sin `name` Apple responde 200, pero solo con los elementos que ya se ven en Inicio.
         let parameters = [
             "name": "listen-now",
-            "timezone": offsetText(timeZone.secondsFromGMT(for: date)),
+            "timezone": APIParameter.offset(of: timeZone, at: date),
             "types": "albums,artists,editorial-items,library-albums,library-playlists,playlists,stations",
             "with": "library",
             "limit[contents]": "100",
@@ -140,12 +140,6 @@ extension APIRequest where Response == Page<Recommendation> {
             "include[personal-recommendation]": "contents",
         ]
         return Self(path: APIPath.recommendation(id, "view", "see-all"), parameters: merge(web, FieldSet.cards, parameters))
-    }
-
-    /// Desfase como `+01:00`.
-    private static func offsetText(_ seconds: Int) -> String {
-        let minutes = abs(seconds) / 60
-        return (seconds < 0 ? "-" : "+") + String(format: "%02d:%02d", minutes / 60, minutes % 60)
     }
 }
 

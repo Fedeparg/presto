@@ -251,6 +251,27 @@ final class FakeAppleMusic: Sendable {
         #expect(Set(zones.map { RawRequest(APIRequest.home(timeZone: $0), context: context).cacheKey }).count == 1)
     }
 
+    /// La página sigue montada durante un viaje: el desfase es el de cuando se pide, no el de cuando se montó.
+    @Test func theTimeZoneIsTheOneOfTheMomentOfAsking() async throws {
+        let server = StubServer { _, _ in .json(Sample.page([])) }, zone = Shared(TimeZone.gmt)
+        let request = RawRequest(APIRequest.home(), context: testContext, timeZone: { zone.withLock { $0 } })
+        zone.withLock { $0 = TimeZone(secondsFromGMT: 9 * 3600)! }
+        _ = try await request.fetch(makeClient(server))
+        let asked = try #require(server.received.first.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems })
+        #expect(asked.first { $0.name == "timezone" }?.value == "+09:00")
+    }
+
+    /// La 0.1 guardaba «Ver todo» con el desfase horario en la clave.
+    @Test func whatTheFirstVersionSavedOfASeeAllIsStillShown() async throws {
+        let music = FakeAppleMusic(), store = try LocalStore.temporary()
+        try store.state.set(testContext, for: .apiContext)
+        let request = APIRequest.recommendationSeeAll(id: "rec-2")
+        let old = Sample.page([Sample.recommendation("rec-2", title: "Recently Played", contents: [Sample.album("90", library: false)])])
+        try await store.responses.store(Sample.data(old), forKey: request.resolved(storefront: "es", language: "en-GB").cacheKey)
+        let source = makeSource(music, store: store)
+        #expect(source.cachedState(for: ShelfSource.recommendation(id: "rec-2").route(title: "Recently Played"))?.content?.cardTitles == ["Álbum 90"])
+    }
+
     @Test func staleCacheIsShownAtOnceAndReplacedWhenTheNetworkAnswers() async throws {
         let music = FakeAppleMusic()
         let store = try LocalStore.temporary()

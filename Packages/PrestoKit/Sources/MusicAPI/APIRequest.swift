@@ -74,6 +74,11 @@ public struct APIRequest<Response: Decodable & Sendable>: Hashable, Sendable {
         return Self(path: path, normalizing: all)
     }
 
+    /// Copia con el desfase horario de esa fecha, si la petición lleva uno.
+    public func updatingTimeZone(_ timeZone: TimeZone = .current, date: Date = Date()) -> Self {
+        self["timezone"] == nil ? self : setting("timezone", to: APIParameter.offset(of: timeZone, at: date))
+    }
+
     /// Copia que empieza en otro elemento. Con `Page.total` permite pedir varias páginas a la vez.
     public func at(offset: Int) -> Self { setting("offset", to: String(offset)) }
 
@@ -145,6 +150,12 @@ extension APIRequest {
 public struct APIParameter: Hashable, Sendable {
     public let name: String
     public let value: String
+
+    /// Desfase horario como lo quiere Apple: `+01:00`.
+    static func offset(of timeZone: TimeZone, at date: Date) -> String {
+        let seconds = timeZone.secondsFromGMT(for: date), minutes = abs(seconds) / 60
+        return (seconds < 0 ? "-" : "+") + String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
 
     /// Nombre sin lo que va entre corchetes: `include[songs]` → `include`.
     private static func base(_ name: String) -> Substring { name.prefix { $0 != "[" } }

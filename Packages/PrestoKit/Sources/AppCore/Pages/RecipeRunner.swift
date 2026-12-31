@@ -27,7 +27,7 @@ enum RecipeRunner {
             }
             var absorbed = 0
             for step in steps {
-                guard let hit = try? cache.response(forKey: step.request.cacheKey) else { continue }
+                guard let hit = saved(step.request, in: cache) else { continue }
                 guard (try? recipe.absorb(hit.body, step: step.id, into: &progress)) != nil else { continue }
                 absorbed += 1
                 oldest = max(oldest, hit.age)
@@ -36,6 +36,11 @@ enum RecipeRunner {
         }
         guard let output = recipe.output(from: progress) else { return nil }
         return CacheHit(output: output, age: oldest, isComplete: isComplete)
+    }
+
+    private static func saved(_ request: RawRequest, in cache: ResponseCache) -> CachedResponse? {
+        if let hit = try? cache.response(forKey: request.cacheKey) { return hit }
+        return request.formerKey.flatMap { try? cache.response(forKey: $0) }
     }
 
     /// Pide a la red todo lo que necesita la receta, con hasta `concurrency` peticiones a la vez,
@@ -86,8 +91,7 @@ enum RecipeRunner {
                         save(body, forKey: done.step.request.cacheKey, in: cache, ticket: ticket)
                     } catch where done.step.isOptional {
                         // Mejor lo de la última vez que nada.
-                        let saved = try? cache.response(forKey: done.step.request.cacheKey)
-                        if saved.flatMap({ try? recipe.absorb($0.body, step: done.step.id, into: &progress) }) == nil {
+                        if saved(done.step.request, in: cache).flatMap({ try? recipe.absorb($0.body, step: done.step.id, into: &progress) }) == nil {
                             recipe.skip(done.step.id, in: &progress)
                         }
                     }
