@@ -205,6 +205,23 @@ struct AudioServiceTests {
 
     // MARK: El servicio no contesta
 
+    @Test("Mover la posición con el servicio callado: si vuelve, se rehace solo")
+    func silenceThatEnds() async {
+        await start()
+        engine.pause()
+        service.isSilent = true
+        await clock.advance(milliseconds: 100)
+        engine.seek(to: 60)
+        engine.resume()
+        await clock.advance(by: .seconds(3))
+        #expect(moves.isEmpty && engine.lastError == nil && engine.status == .loading && engine.position == 60)
+        service.isSilent = false
+        await clock.advance(by: .seconds(2))
+        await settle()
+        #expect(service.log.contains { $0.hasPrefix("cola") })
+        expect("A", 60...64, playing: true)
+    }
+
     @Test("Si no vuelve, acaba en un error, y se puede reanudar desde ahí")
     func silence() async {
         await start()

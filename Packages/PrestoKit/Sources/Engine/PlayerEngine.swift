@@ -651,8 +651,9 @@ public final class PlayerEngine {
                     self.status = .paused
                     return self.scheduleSync()
                 }
-                // En pausa no hay nada que se tenga que oír: se recuerda el sitio y, al reanudar, va con cola nueva.
-                if !playing, error as? PlayerError == .serviceInterrupted {
+                if error as? PlayerError == .serviceInterrupted {
+                    if playing { return self.rebuild(order) }
+                    // No hay nada que se tenga que oír: se recuerda el sitio y, al reanudar, va con cola nueva.
                     self.heldPosition = order.base
                     return self.cancelOrder()
                 }
@@ -698,9 +699,7 @@ public final class PlayerEngine {
             guard self.order?.id == order.id else { return }
             let elapsed = (sample.at - start).seconds
             if backend.hasLostQueue {
-                Metrics.event("player.serviceLost", order.name)
-                isWindowSent = false
-                return order.canRetry ? startFresh(order.name + " (rehecha)", canRetry: false, from: order.base) : fail(.serviceInterrupted)
+                return rebuild(order)
             }
             if isStation {
                 // Una emisora no tiene posición fiable: basta con que el sistema diga que suena.
@@ -744,6 +743,13 @@ public final class PlayerEngine {
             if elapsed > Self.orderTimeout { return fail(.timedOut(title: title)) }
             try? await clock.sleep(for: .milliseconds(15))
         }
+    }
+
+    /// El servicio de audio se ha cerrado o no contesta: lo mismo con una cola nueva, una vez.
+    private func rebuild(_ order: Order) {
+        Metrics.event("player.serviceLost", order.name)
+        isWindowSent = false
+        if order.canRetry { startFresh(order.name + " (rehecha)", canRetry: false, from: order.base) } else { fail(.serviceInterrupted) }
     }
 
     /// Lo pedido ya no suena, o el sistema está en otra pista de la misma ventana.
