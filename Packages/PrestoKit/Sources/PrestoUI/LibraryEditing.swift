@@ -31,10 +31,14 @@ public struct LibraryMenuState: Hashable, Sendable {
     public var canRename: Bool
     /// Es una playlist del usuario: quitarla de la biblioteca es borrarla.
     public var isOwnPlaylist: Bool
+    /// `nil` si no se puede fijar ni desfijar.
+    public var pin: LibraryPinState?
+    /// Hacia dónde se puede mover la canción dentro de su playlist.
+    public var moves: LibraryMoves
 
     public init(
         membership: Membership? = nil, isFavorite: Bool? = nil, playlists: [LibraryPlaylistChoice]? = nil,
-        canRemoveFromPlaylist: Bool = false, canRename: Bool = false, isOwnPlaylist: Bool = false
+        canRemoveFromPlaylist: Bool = false, canRename: Bool = false, isOwnPlaylist: Bool = false, pin: LibraryPinState? = nil, moves: LibraryMoves = []
     ) {
         self.membership = membership
         self.isFavorite = isFavorite
@@ -42,6 +46,39 @@ public struct LibraryMenuState: Hashable, Sendable {
         self.canRemoveFromPlaylist = canRemoveFromPlaylist
         self.canRename = canRename
         self.isOwnPlaylist = isOwnPlaylist
+        self.pin = pin
+        self.moves = moves
+    }
+}
+
+/// Si algo está fijado en la barra lateral.
+public enum LibraryPinState: Hashable, Sendable {
+    case canPin
+    case pinned(moves: LibraryMoves)
+}
+
+/// Un puesto arriba o abajo en su lista: lo que con el ratón se hace arrastrando.
+public struct LibraryMoves: OptionSet, Hashable, Sendable {
+    public var rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+
+    public static let up = Self(rawValue: 1)
+    public static let down = Self(rawValue: 2)
+
+    /// Lo que puede hacer lo que está en este puesto de una lista.
+    public init(at index: Int, of count: Int) {
+        self = []
+        if index > 0 { insert(.up) }
+        if index < count - 1 { insert(.down) }
+    }
+
+    /// Lo que pueden hacer juntos varios puestos de una lista. Separados, el primer paso es juntarlos.
+    init(of places: IndexSet, in count: Int) {
+        self = []
+        guard let first = places.first, let last = places.last, places.count < count else { return }
+        let isTogether = last - first + 1 == places.count
+        if first > 0 || !isTogether { insert(.up) }
+        if last < count - 1 || !isTogether { insert(.down) }
     }
 }
 
@@ -74,6 +111,12 @@ public enum LibraryCommand: Hashable, Sendable {
     /// Quita la fila de la playlist en la que está.
     case removeFromPlaylist
     case renamePlaylist(name: String)
+    case pin
+    case unpin
+    /// Un puesto arriba o abajo entre los fijados.
+    case movePin(LibraryMoves)
+    /// Un puesto arriba o abajo en la playlist en la que está la fila.
+    case moveInPlaylist(LibraryMoves)
 }
 
 /// Algo que el usuario tiene que saber: casi siempre, que una orden no ha podido hacerse.

@@ -61,4 +61,15 @@ struct ProbedShapesTests {
         let gone = try #require(try MusicAPIDecoder.decode(Page<Playlist>.self, from: try fixture("me-library-deleted-playlist")).data.first)
         #expect(gone.id == "p.FAKEGONE" && gone.name.isEmpty && gone.canEdit != true)
     }
+
+    /// Es como se sabe si sigue ahí: el código de la respuesta es el mismo.
+    @Test func loQueNoTraeNombreYaNoEstáEnLaBiblioteca() throws {
+        let request = APIRequest.libraryPresence(.playlists, id: "p.FAKEGONE")
+        #expect(request.cacheKey == "/v1/me/library/playlists/p.FAKEGONE")
+        #expect(try !request.decode(try fixture("me-library-deleted-playlist")).exists)
+        let folder = APIRequest.folderPresence(id: "p.FAKEFOLDER")
+        #expect(folder.cacheKey == "/v1/me/library/playlist-folders/p.FAKEFOLDER")
+        #expect(try folder.decode(try fixture("me-library-folder-created")).exists)
+        #expect(try !folder.decode(Data(#"{"data":[]}"#.utf8)).exists)
+    }
 }

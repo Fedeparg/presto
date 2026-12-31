@@ -73,3 +73,21 @@
 /* Apple contesta, pero no acepta la cuenta o pide esperar. */
 "error.account" = "Apple Music no ha aceptado la cuenta de este Mac. Comprueba en la app Música que la sesión está iniciada.";
 "error.rateLimited" = "Apple Music pide ir más despacio. Vuelve a intentarlo dentro de un momento.";
+
+// MARK: Barra lateral: fijados, carpetas y orden de las canciones
+"edit.pin" = "No se ha podido fijar.";
+"edit.unpin" = "No se ha podido desfijar.";
+"edit.movePin" = "No se ha podido mover el fijado.";
+"edit.pinLimit" = "Apple Music admite 6 fijados como mucho. Desfija algo antes.";
+"edit.pinsChanged" = "No se ha podido mover el fijado porque los fijados han cambiado en otro dispositivo.";
+"edit.createFolder" = "No se ha podido crear la carpeta.";
+"edit.renameFolder" = "No se ha podido cambiar el nombre de la carpeta.";
+"edit.removeFolder" = "No se ha podido eliminar la carpeta.";
+"edit.moveFolder" = "No se ha podido mover la carpeta.";
+"edit.movePlaylist" = "No se ha podido mover la playlist.";
+"edit.folderNotEmpty" = "Esta carpeta no está vacía. Mueve a otro sitio lo que tiene dentro antes de eliminarla.";
+"edit.folderNotEmptyAtApple" = "No se ha eliminado la carpeta: en Apple Music aún tiene algo dentro. Si la acabas de vaciar, inténtalo dentro de un momento.";
+"edit.moveTracks" = "No se ha podido cambiar el orden de las canciones.";
+"edit.playlistChanged" = "La playlist no está igual en Apple Music que aquí, así que el cambio no se ha hecho. Presto la está actualizando.";
+"edit.tracksRestored" = "Al cambiar el orden faltaban canciones y se han vuelto a añadir al final de la playlist.";
+"edit.tracksLost" = "Al cambiar el orden faltan canciones en la playlist y Presto no ha podido volver a añadirlas:";

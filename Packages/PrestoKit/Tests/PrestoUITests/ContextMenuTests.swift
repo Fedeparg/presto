@@ -110,8 +110,9 @@ struct ContextMenuTests {
         defer { mounted.close() }
         await mounted.settle(20)
         let artist: [L10n] = canEdit ? [.addToFavorites, .goToItsArtist, .removeFromLibrary] : [.goToItsArtist]
-        let playlist: [L10n] = [.play, .playNext, .playLast] + (canEdit ? [.addToFavorites, .removeFromLibrary] : []) + [.getInfo]
-        #expect(mounted.menus(x: 120) == [artist.map(\.text), playlist.map(\.text)])
+        let playlist: [L10n] = [.play, .playNext, .playLast] + (canEdit ? [.addToFavorites, .moveToFolder, .removeFromLibrary] : []) + [.getInfo]
+        // «Todas las playlists» y su cabecera solo sirven para hacer carpetas.
+        #expect(mounted.menus(x: 120) == [artist.map(\.text)] + (canEdit ? [[L10n.newFolder.text]] : []) + [playlist.map(\.text)])
         #expect(Set(source.asked.map(\.id)) == (canEdit ? ["9", "p.1"] : []), "sin edición no se enseña si es favorita: no se pregunta")
     }
 

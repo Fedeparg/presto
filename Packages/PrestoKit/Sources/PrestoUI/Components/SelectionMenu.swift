@@ -21,6 +21,8 @@ struct SelectionMenuState: Equatable {
     var playlists: [LibraryPlaylistChoice]?
     /// La lista es una playlist que se puede editar: se pueden quitar de ella.
     var canRemoveFromPlaylist = false
+    /// Hacia dónde se pueden mover juntas dentro de su playlist.
+    var moves: LibraryMoves = []
 
     /// En cuántas canciones se busca alguna que se pueda meter en una playlist: casi siempre basta la primera.
     static let inspected = 10
@@ -86,9 +88,10 @@ extension MenuCommand {
         if let playlists = state.playlists { edit.append(.addToPlaylist(playlists)) }
         if state.canFavorite { edit.append(.favorite(true)) }
         if state.canUnfavorite { edit.append(.favorite(false)) }
+        let organize = state.moves.each.map(MenuCommand.moveTrack)
         if state.canRemoveFromPlaylist { remove.append(.removeFromPlaylist) }
         if state.canRemove { remove.append(.removeFromLibrary(isOwnPlaylist: false)) }
-        return [play, edit, remove].filter { !$0.isEmpty }
+        return [play, edit, organize, remove].filter { !$0.isEmpty }
     }
 }
 
@@ -116,10 +119,35 @@ extension RootModel {
             if !removable.isEmpty { editing.ask(.removeTracks(removable, route: route)) }
         // Se elige en su submenú.
         case .addToPlaylist: break
+        case .moveTrack(let direction):
+            guard let places = places(of: tracks, in: route), let first = places.first, let last = places.last else { break }
+            _ = source.moveTracks(at: places, to: direction == .up ? max(0, first - 1) : min(last + 2, shownList?.tracks.count ?? 0), in: route)
         // Son de una sola: el menú de varias no las ofrece.
-        case .rename, .goToAlbum, .goToArtist, .share: break
+        case .rename, .pin, .unpin, .movePin, .moveToFolder, .goToAlbum, .goToArtist, .share: break
         }
     }
+
+    /// Hacia dónde se pueden mover juntas estas canciones de una playlist.
+    func moves(of tracks: [TrackRow], in route: Route) -> LibraryMoves {
+        guard case .playlist(_, library: true) = route, source.canReorderTracks(in: route), let places = places(of: tracks, in: route) else { return [] }
+        return LibraryMoves(of: places, in: shownList?.tracks.count ?? 0)
+    }
+
+    /// Los puestos de estas canciones en la lista que se ve. `nil` si no es la suya, o si falta alguna.
+    func places(of tracks: [TrackRow], in route: Route) -> IndexSet? {
+        guard let list = shownList, list.page.route == route else { return nil }
+        let wanted = Set(tracks.map(TrackPlace.init))
+        let places = IndexSet(list.tracks.indices.filter { wanted.contains(TrackPlace(list.tracks[$0])) })
+        return places.count == tracks.count ? places : nil
+    }
+}
+
+/// Una aparición de una canción en su lista, donde puede estar repetida.
+private struct TrackPlace: Hashable {
+    let id: TrackRow.ID
+    let occurrence: Int
+
+    init(_ track: TrackRow) { (id, occurrence) = (track.id, track.occurrence) }
 }
 
 /// El menú de varias canciones elegidas a la vez: el mismo con el clic derecho, con «…» y en la
@@ -134,7 +162,7 @@ struct SelectionMenuItems: View {
         let _ = BodyCount.add("SelectionMenuItems")
         // El de la barra de menús está siempre hecho: así se entera de lo que cambia la biblioteca.
         let _ = root.source.libraryRevision?.value
-        let groups = MenuCommand.groups(forSeveral: SelectionMenuState(tracks: tracks, route: route, source: root.source))
+        let groups = MenuCommand.groups(forSeveral: state)
         Group {
             ForEach(groups.indices, id: \.self) { index in
                 if index > 0 { Divider() }
@@ -142,6 +170,12 @@ struct SelectionMenuItems: View {
             }
         }
         .labelStyle(.titleAndIcon)
+    }
+
+    private var state: SelectionMenuState {
+        var state = SelectionMenuState(tracks: tracks, route: route, source: root.source)
+        state.moves = root.moves(of: tracks, in: route)
+        return state
     }
 
     @ViewBuilder private func item(_ command: MenuCommand) -> some View {

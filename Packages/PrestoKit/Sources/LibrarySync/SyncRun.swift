@@ -360,7 +360,7 @@ struct SyncRun: Sendable {
         return changed
     }
 
-    private static let rootFolder = "p.playlistsroot"
+    private static let rootFolder = PlaylistFolder.rootID
 
     /// Contenido de cada carpeta, empezando por la raíz. Una petición por carpeta. `nil` si Apple no sabe
     /// dar una; si es la raíz, no sale ninguna.

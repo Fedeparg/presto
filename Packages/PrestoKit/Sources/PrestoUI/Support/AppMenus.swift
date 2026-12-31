@@ -102,8 +102,8 @@ struct NowPlayingSongMenu: View {
     }
 }
 
-/// «Archivo › Nueva», como en Música. De lo que allí hay, Presto solo puede hacer una playlist a
-/// partir de las canciones elegidas.
+/// «Archivo › Nueva», como en Música: una playlist con las canciones elegidas o una carpeta. Y debajo, lo que se
+/// puede hacer con la fila marcada en la barra lateral.
 struct NewPlaylistMenu: View {
     let root: RootModel?
 
@@ -112,6 +112,9 @@ struct NewPlaylistMenu: View {
             Button(L10n.playlistFromSelection.text) { root?.newPlaylistFromSelection() }
                 .keyboardShortcut(MenuShortcut.playlistFromSelection, modifiers: [.command, .shift])
                 .disabled(root?.newPlaylistPrompt == nil)
+            Button(L10n.newPlaylistFolder.text) { root?.editing.ask(.newFolder(parent: nil, containing: nil)) }
+                .disabled(root?.source.canEditLibrary != true || root?.isLyricsFullScreen == true)
         }
+        SidebarItemMenu(root: root)
     }
 }

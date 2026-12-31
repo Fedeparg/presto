@@ -14,6 +14,13 @@ enum MenuCommand: Hashable {
     /// Lo marca (`true`) o lo desmarca.
     case favorite(Bool)
     case rename
+    case pin(PinKind)
+    case unpin(PinKind)
+    /// Un puesto arriba o abajo entre los fijados.
+    case movePin(LibraryMoves)
+    /// Un puesto arriba o abajo en su playlist.
+    case moveTrack(LibraryMoves)
+    case moveToFolder(FolderMove)
     /// `nil`: hay que preguntarle a Apple cuál es.
     case goToAlbum(Route?)
     /// Con varios, un submenú. Vacío: hay que preguntarle a Apple quiénes son.
@@ -31,6 +38,10 @@ enum MenuCommand: Hashable {
         case .addToPlaylist: .addToPlaylist
         case .favorite(let value): value ? .addToFavorites : .removeFromFavorites
         case .rename: .renamePlaylist
+        case .pin(let kind): kind.pin
+        case .unpin(let kind): kind.unpin
+        case .movePin(let direction), .moveTrack(let direction): direction == .up ? .moveUp : .moveDown
+        case .moveToFolder: .moveToFolder
         case .goToAlbum: .goToAlbum
         case .goToArtist: .goToItsArtist
         case .share: .share
@@ -48,6 +59,10 @@ enum MenuCommand: Hashable {
         case .addToPlaylist: "text.badge.plus"
         case .favorite(let value): value ? "star" : "star.slash"
         case .rename: "pencil"
+        case .pin: "pin"
+        case .unpin: "pin.slash"
+        case .movePin(let direction), .moveTrack(let direction): direction == .up ? "arrow.up" : "arrow.down"
+        case .moveToFolder: "folder"
         case .goToAlbum: "square.stack"
         case .goToArtist: "music.microphone"
         case .share: "square.and.arrow.up"
@@ -61,14 +76,25 @@ enum MenuCommand: Hashable {
     /// - Parameters:
     ///   - page: la página en la que está: no se ofrece ir a ella.
     ///   - library: `nil` si la biblioteca no se puede editar.
-    static func groups(for target: LibraryTarget, on page: Route, links: MusicLinks, library: LibraryMenuState?) -> [[MenuCommand]] {
-        var play: [MenuCommand] = [], edit: [MenuCommand] = [], go: [MenuCommand] = [], share: [MenuCommand] = [], remove: [MenuCommand] = []
+    ///   - folder: adónde se puede llevar, si es una playlist de la barra lateral.
+    ///   - isPinRow: es una fila de «Fijados», donde se ve en qué orden están. En las demás, moverlo no se notaría.
+    static func groups(for target: LibraryTarget, on page: Route, links: MusicLinks, library: LibraryMenuState?, folder: FolderMove? = nil, isPinRow: Bool = false) -> [[MenuCommand]] {
+        var play: [MenuCommand] = [], edit: [MenuCommand] = [], organize: [MenuCommand] = [], go: [MenuCommand] = [], share: [MenuCommand] = [], remove: [MenuCommand] = []
         if target.isPlayable { play = target.isQueueable ? [.play, .playNext, .addToQueue] : [.play] }
         if let library {
             if library.membership == .canAdd { edit.append(.addToLibrary) }
             if let playlists = library.playlists { edit.append(.addToPlaylist(playlists)) }
             if let isFavorite = library.isFavorite { edit.append(.favorite(!isFavorite)) }
             if library.canRename { edit.append(.rename) }
+            switch library.pin {
+            case .canPin: organize.append(.pin(PinKind(target)))
+            case .pinned(let moves):
+                organize.append(.unpin(PinKind(target)))
+                if isPinRow || page == .pins { organize += moves.each.map(MenuCommand.movePin) }
+            case nil: break
+            }
+            organize += library.moves.each.map(MenuCommand.moveTrack)
+            if let folder { organize.append(.moveToFolder(folder)) }
             if library.canRemoveFromPlaylist { remove.append(.removeFromPlaylist) }
             if library.membership == .canRemove { remove.append(.removeFromLibrary(isOwnPlaylist: library.isOwnPlaylist)) }
         }
@@ -87,8 +113,42 @@ enum MenuCommand: Hashable {
             } else if !others.isEmpty || (links.artists.isEmpty && links.canFindMore && !page.isArtist) { go.append(.goToArtist(others)) }
         }
         if let address = links.address { share.append(.share(address)) }
-        return [play, edit, go, share, remove].filter { !$0.isEmpty }
+        return [play, edit, organize, go, share, remove].filter { !$0.isEmpty }
     }
+}
+
+/// Qué se fija: Música lo dice en la orden.
+enum PinKind: Hashable {
+    case song, video, album, playlist, artist
+
+    init(_ target: LibraryTarget) {
+        if target.isVideo { self = .video } else if target.track != nil { self = .song } else if target.artist != nil { self = .artist } else { self = target.isPlaylist ? .playlist : .album }
+    }
+
+    var pin: L10n {
+        switch self {
+        case .song: .pinSong
+        case .video: .pinVideo
+        case .album: .pinAlbum
+        case .playlist: .pinPlaylist
+        case .artist: .pinArtist
+        }
+    }
+
+    var unpin: L10n {
+        switch self {
+        case .song: .unpinSong
+        case .video: .unpinVideo
+        case .album: .unpinAlbum
+        case .playlist: .unpinPlaylist
+        case .artist: .unpinArtist
+        }
+    }
+}
+
+extension LibraryMoves {
+    /// Una a una, en el orden del menú.
+    var each: [LibraryMoves] { [.up, .down].filter(contains) }
 }
 
 extension LibraryTarget {
@@ -143,9 +203,10 @@ extension Route {
 }
 
 extension RootModel {
-    func menuCommands(for target: LibraryTarget) -> [[MenuCommand]] {
+    func menuCommands(for target: LibraryTarget, isPinRow: Bool = false) -> [[MenuCommand]] {
         let page = if case .track(_, let route) = target { route } else { navigation.current.route }
-        return MenuCommand.groups(for: target, on: page, links: source.links(of: target.linked), library: source.canEditLibrary ? source.libraryMenu(for: target) : nil)
+        let library = source.canEditLibrary ? source.libraryMenu(for: target) : nil
+        return MenuCommand.groups(for: target, on: page, links: source.links(of: target.linked), library: library, folder: folderMove(of: target), isPinRow: isPinRow)
     }
 
     func perform(_ command: MenuCommand, on target: LibraryTarget) {
@@ -162,6 +223,12 @@ extension RootModel {
         case .addToPlaylist: break
         case .favorite(let value): source.editLibrary(.setFavorite(value), on: target)
         case .rename: editing.ask(.rename(target, current: target.name))
+        case .pin: source.editLibrary(.pin, on: target)
+        case .unpin: source.editLibrary(.unpin, on: target)
+        case .movePin(let direction): source.editLibrary(.movePin(direction), on: target)
+        case .moveTrack(let direction): source.editLibrary(.moveInPlaylist(direction), on: target)
+        // Se elige en su submenú.
+        case .moveToFolder: break
         case .goToAlbum(let route):
             if let route { open(route) } else { openWhenFound(target, orSay: .songAlbumNotFound) { $0.album } }
         case .goToArtist(let artists):
@@ -203,13 +270,15 @@ struct LibraryMenuItems: View {
     let root: RootModel
     /// En la barra de menús, donde las órdenes llevan su atajo.
     var hasShortcuts = false
+    /// Es una fila de «Fijados».
+    var isPinRow = false
 
     var body: some View {
         let _ = BodyCount.add("LibraryMenuItems")
         // Lo que se ofrece depende de lo que ya está en la biblioteca y de sus playlists: así se entera de que han
         // cambiado un menú que sigue montado, como los de la barra.
         let _ = root.source.libraryRevision?.value
-        let groups = root.menuCommands(for: target)
+        let groups = root.menuCommands(for: target, isPinRow: isPinRow)
         Group {
             ForEach(groups.indices, id: \.self) { index in
                 if index > 0 { Divider() }
@@ -232,6 +301,7 @@ struct LibraryMenuItems: View {
                     Button(playlist.name, systemImage: "music.note.list") { root.source.editLibrary(.addToPlaylist(id: playlist.id), on: target) }
                 }
             } label: { label }
+        case .moveToFolder(let move): MoveToFolderMenu(move: move, root: root)
         case .goToArtist(let artists) where artists.count > 1:
             Menu {
                 ForEach(artists, id: \.self) { artist in Button(artist.name, systemImage: command.symbol) { root.open(artist.route) } }

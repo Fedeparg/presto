@@ -73,6 +73,11 @@ final class Mounted {
     /// Lo que ofrece el clic derecho en un punto, contado desde arriba a la izquierda, sin enseñarlo.
     /// Vacío si no hay menú.
     func menu(x: CGFloat, y: CGFloat) -> [String] {
+        // Lo que no lleva símbolo se nota: todas las órdenes tienen el suyo.
+        menuItems(x: x, y: y).map { ($0.image == nil ? "(sin símbolo) " : "") + $0.title }
+    }
+
+    func menuItems(x: CGFloat, y: CGFloat) -> [NSMenuItem] {
         guard let content = window.contentView, let event = NSEvent.mouseEvent(
             with: .rightMouseDown, location: CGPoint(x: x, y: content.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
@@ -81,8 +86,7 @@ final class Mounted {
         while let current = view {
             if let menu = current.menu(for: event) {
                 menu.update()
-                // Lo que no lleva símbolo se nota: todas las órdenes tienen el suyo.
-                return menu.items.filter { !$0.isSeparatorItem }.map { ($0.image == nil ? "(sin símbolo) " : "") + $0.title }
+                return menu.items.filter { !$0.isSeparatorItem }
             }
             view = current.superview
         }

@@ -55,7 +55,7 @@ struct LibraryEditJournal: Sendable {
 
 final class LibraryEditState: Sendable {
     let journal = Mutex(LibraryEditJournal())
-    /// Identificadores provisionales de playlists recién creadas y el que les dio Apple: quien tenga
+    /// Identificadores provisionales de playlists y carpetas recién creadas y el que les dio Apple: quien tenga
     /// abierta la página con el provisional la sigue viendo.
     let aliases = Mutex<[String: String]>([:])
 
@@ -113,7 +113,7 @@ extension LibraryStore {
         }
     }
 
-    /// Cambia el identificador de una playlist recién creada en los cambios que quedan.
+    /// Cambia el identificador de una playlist o de una carpeta recién creada en los cambios que quedan.
     public func renameEditedPlaylist(from old: String, to new: String) throws {
         edits.aliases.withLock { $0[old] = new }
         try rebase { journal in
@@ -121,8 +121,21 @@ extension LibraryStore {
         }
     }
 
-    /// El identificador con el que está guardada una playlist que se creó con uno provisional.
+    /// El identificador con el que está guardada una playlist, o una carpeta, que se creó con uno provisional.
     public func canonicalPlaylistID(_ id: String) -> String { edits.canonical(id) }
+
+    /// Se acaba de mover o de borrar desde aquí, y Apple aún puede enseñarla donde estaba.
+    public func hasJustLeft(playlistOrFolder id: String) -> Bool {
+        edits.journal.withLock { journal in
+            journal.entries.contains { entry in
+                switch entry.change {
+                case .movePlaylist(let moved, _), .moveFolder(let moved, _), .removeFolder(let moved): moved == id
+                case .removePlaylist(let item): item.id == id
+                default: false
+                }
+            }
+        }
+    }
 
     /// Cambios que aún se aplican encima de lo que dice el servidor.
     public var pendingEditCount: Int { edits.journal.withLock { $0.entries.count { $0.confirmedAt == nil } } }
@@ -193,6 +206,17 @@ extension LibraryLocalChange {
         case .renamePlaylist(let id, let name): return .renamePlaylist(id: moved(id), name: name)
         case .addTracks(let playlist, let additions): return .addTracks(playlist: moved(playlist), additions)
         case .removeTrack(let playlist, let item): return .removeTrack(playlist: moved(playlist), item)
+        case .orderTracks(let playlist, let order): return .orderTracks(playlist: moved(playlist), order)
+        case .addFolder(let id, let name, let parent): return .addFolder(id: moved(id), name: name, parent: parent.map(moved))
+        case .renameFolder(let id, let name): return .renameFolder(id: moved(id), name: name)
+        case .removeFolder(let id): return .removeFolder(id: moved(id))
+        case .movePlaylist(let id, let folder): return .movePlaylist(id: moved(id), folder: folder.map(moved))
+        case .moveFolder(let id, let folder): return .moveFolder(id: moved(id), folder: folder.map(moved))
+        case .pin(var pin):
+            pin.id = moved(pin.id)
+            return .pin(pin)
+        case .unpin(let id): return .unpin(id: moved(id))
+        case .movePin(let id, let previous): return .movePin(id: moved(id), after: previous.map(moved))
         case .addSong, .addAlbum, .removeSong, .removeAlbum: return self
         }
     }

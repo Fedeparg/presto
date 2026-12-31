@@ -128,6 +128,22 @@ extension APIWriteRequest where Response == NoContent {
         Self(.put, path: APIPath.library("playlists", id, "parent"), body: FolderBody(folder))
     }
 
+    /// Lo mismo con una carpeta y todo lo que lleva dentro.
+    public static func moveFolder(id: String, toFolder folder: String) -> Self {
+        Self(.put, path: APIPath.library("playlist-folders", id, "parent"), body: FolderBody(folder))
+    }
+
+    /// Las carpetas llegan con `canEdit: false`, pero Apple deja cambiarles el nombre.
+    public static func renameFolder(id: String, name: String) -> Self {
+        Self(.patch, path: APIPath.library("playlist-folders", id), body: PlaylistBody(attributes: .init(name: name)))
+    }
+
+    /// Borra una carpeta **vacía**. Con algo dentro no se ha probado, y según Apple se borra también: quien la
+    /// use tiene que mirar antes su contenido (`libraryPlaylistFolderChildren`).
+    public static func removeFolder(id: String) -> Self {
+        Self(.delete, path: APIPath.library("playlist-folders", id))
+    }
+
     /// Quita una canción de una playlist. Con `mode=all` se supone que salen todas sus
     /// apariciones: por eso no se ofrece quitar una canción repetida.
     public static func removeTrack(fromPlaylist id: String, _ track: TrackReference) -> Self {
@@ -153,6 +169,30 @@ extension APIWriteRequest where Response == Page<PlaylistFolder> {
             attributes: .init(name: name), relationships: folder.map { .init(parent: FolderBody($0)) }
         ))
     }
+}
+
+/// Si algo sigue estando en la biblioteca. Lo borrado sigue contestando 200, pero sin nombre: el código de la
+/// respuesta no basta.
+public struct LibraryPresence: Decodable, Sendable, Hashable {
+    public let exists: Bool
+
+    private struct Item: Decodable, Sendable {
+        let name: String?
+
+        init(from decoder: any Decoder) throws {
+            name = Fields(container: try decoder.container(keyedBy: JSONKey.self)).nested("attributes").text("name")
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        exists = try Page<Item>(from: decoder).data.contains { $0.name != nil }
+    }
+}
+
+extension APIRequest where Response == LibraryPresence {
+    /// Un 404 también quiere decir que no está.
+    public static func libraryPresence(_ type: LibraryItemType, id: String) -> Self { Self(path: APIPath.library(type.rawValue, id)) }
+    public static func folderPresence(id: String) -> Self { Self(path: APIPath.library("playlist-folders", id)) }
 }
 
 extension APIRequest where Response == ResourceReferences {

@@ -8,7 +8,7 @@ struct LibraryEditTests {
     /// Todas las filas de todas las tablas de la biblioteca.
     private func dump(_ library: LibraryStore) throws -> [String] {
         try library.connection.read { db in
-            try ["libraryAlbum", "librarySong", "librarySongExtraArtist", "libraryArtist", "libraryPlaylist", "libraryPlaylistTrack", "libraryArtwork", "libraryFavorite", "libraryAwaitedAlbum"].flatMap { table in
+            try ["libraryAlbum", "librarySong", "librarySongExtraArtist", "libraryArtist", "libraryPlaylist", "libraryPlaylistFolder", "libraryPlaylistTrack", "libraryArtwork", "libraryFavorite", "libraryAwaitedAlbum"].flatMap { table in
                 try Row.fetchAll(db, sql: "SELECT * FROM \(table) ORDER BY 1, 2").map { "\(table) \($0.description)" }
             }
         }
@@ -31,6 +31,10 @@ struct LibraryEditTests {
             try t.save([first, song("i.2", "Dos", albumID: "l.1", track: 2, added: 0)])
             try t.save([LibraryPlaylistRecord(id: "p.1", name: "Mía", canEdit: true)])
             try t.replaceTracks(ofPlaylist: "p.1", with: [first, song("i.2", "Dos"), song("i.3", "Solo en playlist", inLibrary: false)])
+            try t.arrangePlaylists([
+                .folder(id: "f.1", name: "Viajes", children: []), .playlist(id: "p.1"), .folder(id: "f.2", name: "Trabajo", children: []),
+                .folder(id: "f.3", name: "Vacía", children: []),
+            ])
         }
         return store
     }
@@ -46,6 +50,12 @@ struct LibraryEditTests {
             .removeAlbum(.init(id: "l.1")),
             .removeTrack(playlist: "p.1", .init(id: "i.2")),
             .renamePlaylist(id: "p.1", name: "Otro nombre"),
+            .orderTracks(playlist: "p.1", ["i.3", "1"]),
+            .addFolder(id: "local.f", name: "Recién hecha", parent: "f.1"),
+            .movePlaylist(id: "p.1", folder: "local.f"),
+            .renameFolder(id: "f.1", name: "Otra carpeta"),
+            .moveFolder(id: "f.2", folder: "f.1"),
+            .removeFolder(id: "f.3"),
             .setFavorite(.song, .init(id: "i.2"), true),
             .removePlaylist(.init(id: "p.1")),
         ]

@@ -9,6 +9,7 @@ struct DetailPage: View {
 
     @Environment(\.pageBreakpoints) private var breakpoints
     @Environment(\.textScale) private var textScale
+    @Environment(RootModel.self) private var root
 
     var body: some View {
         let _ = BodyCount.add("DetailPage")
@@ -19,7 +20,8 @@ struct DetailPage: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     DetailHeaderView(header: header, tracks: tracks, page: page)
                     ForEach(items) { item in
-                        TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1)
+                        let row = TrackRowView(track: item.value, index: item.index, style: style, page: page, isLast: item.index == items.count - 1)
+                        if page.canReorderTracks { row.modifier(TrackDropTarget(row: item.index, track: item.value, page: page, root: root)) } else { row }
                     }
                     if let footnote = header.footnote {
                         Text(verbatim: footnote)
@@ -34,6 +36,7 @@ struct DetailPage: View {
                 }
             }
             .modifier(TrackKeyboard(page: page) { reader.scrollTo(items[$0].id) })
+            .onChange(of: root.source.canEditLibrary) { page.checkReordering() }
             .modifier(TrackReveal(page: page) { if items.indices.contains($0) { reader.scrollTo(items[$0].id) } })
         }
         .background { DetailTint(hex: header.artwork?.backgroundHex) }

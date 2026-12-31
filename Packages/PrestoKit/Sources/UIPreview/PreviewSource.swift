@@ -70,10 +70,11 @@ final class PreviewSource: PageSource {
                         try await Task.sleep(for: .milliseconds(150))
                     }
                 }
-                let content = content(for: route)
+                // Una playlist propia se queda como la haya dejado quien la ha ordenado.
+                let content = canReorderTracks(in: route) ? cache[route] ?? content(for: route) : content(for: route)
                 cache[route] = content
                 continuation.yield(PageState(content: content))
-                continuation.finish()
+                if canReorderTracks(in: route) { openPlaylists[route] = continuation } else { continuation.finish() }
             }
             continuation.onTermination = { _ in task.cancel() }
         }
@@ -108,7 +109,7 @@ final class PreviewSource: PageSource {
     private var accountListeners: [UUID: AsyncStream<SidebarAccount?>.Continuation] = [:]
     private var account: SidebarAccount? = AccountSession(defaults: .standard).isSignedOut ? nil : PreviewData.account
 
-    func cachedSidebar() -> SidebarContents { SidebarContents(playlists: PreviewData.playlists, pins: PreviewData.sidebarPins, account: account) }
+    func cachedSidebar() -> SidebarContents { SidebarContents(playlists: sidebar.playlists, pins: sidebar.pins, account: account) }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { playlistUpdates.stream }
     func sidebarPins() -> AsyncStream<[SidebarPin]> { pinUpdates.stream }
     func sidebarAccount() -> AsyncStream<SidebarAccount?> {
@@ -122,10 +123,42 @@ final class PreviewSource: PageSource {
         accountListeners.values.forEach { $0.yield(account) }
     }
 
+    /// La que se organiza desde la interfaz.
+    let sidebar = PreviewSidebar()
+
     /// Como si la sincronización trajera cambios.
     func changeSidebar(playlists: [SidebarPlaylist], pins: [SidebarPin]) {
-        playlistUpdates.continuation.yield(playlists)
-        pinUpdates.continuation.yield(pins)
+        (sidebar.playlists, sidebar.pins) = (playlists, pins)
+        showSidebar()
+    }
+
+    func showSidebar() {
+        playlistUpdates.continuation.yield(sidebar.playlists)
+        pinUpdates.continuation.yield(sidebar.pins)
+    }
+
+    // MARK: Orden de las canciones
+
+    /// Las páginas abiertas de playlists propias, para enseñarles los cambios.
+    private var openPlaylists: [Route: AsyncStream<PageState>.Continuation] = [:]
+
+    func canReorderTracks(in route: Route) -> Bool { sidebar.isEditable(route) }
+
+    func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool {
+        guard canReorderTracks(in: route), case .detail(let header, var tracks, let more) = cache[route] ?? content(for: route) else { return false }
+        let moved = places.map { tracks[$0] }
+        for place in places.reversed() { tracks.remove(at: place) }
+        tracks.insert(contentsOf: moved, at: destination - places.count { $0 < destination })
+        let content = PageContent.detail(header, tracks: tracks.countingRepeats(), more: more)
+        cache[route] = content
+        openPlaylists[route]?.yield(PageState(content: content))
+        return true
+    }
+
+    /// El puesto de una fila en su playlist, si se puede ordenar.
+    func place(of track: TrackRow, in route: Route) -> (index: Int, count: Int)? {
+        guard canReorderTracks(in: route), case .detail(_, let tracks, _) = cache[route] ?? content(for: route) else { return nil }
+        return tracks.firstIndex { $0.id == track.id && $0.occurrence == track.occurrence }.map { ($0, tracks.count) }
     }
 
     // MARK: Reproducción

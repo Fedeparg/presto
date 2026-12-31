@@ -73,3 +73,21 @@
 /* Apple contesta, pero no acepta la cuenta o pide esperar. */
 "error.account" = "Apple Music didn’t accept this Mac’s account. Check that you’re signed in using the Music app.";
 "error.rateLimited" = "Apple Music is asking Presto to slow down. Try again in a moment.";
+
+// MARK: Barra lateral: fijados, carpetas y orden de las canciones
+"edit.pin" = "Couldn’t pin it.";
+"edit.unpin" = "Couldn’t unpin it.";
+"edit.movePin" = "Couldn’t move the pin.";
+"edit.pinLimit" = "Apple Music allows up to 6 pins. Unpin something first.";
+"edit.pinsChanged" = "Couldn’t move the pin because your pins have changed on another device.";
+"edit.createFolder" = "Couldn’t create the folder.";
+"edit.renameFolder" = "Couldn’t rename the folder.";
+"edit.removeFolder" = "Couldn’t delete the folder.";
+"edit.moveFolder" = "Couldn’t move the folder.";
+"edit.movePlaylist" = "Couldn’t move the playlist.";
+"edit.folderNotEmpty" = "This folder isn’t empty. Move what’s inside somewhere else before deleting it.";
+"edit.folderNotEmptyAtApple" = "The folder hasn’t been deleted: in Apple Music there’s still something inside. If you’ve just emptied it, try again in a moment.";
+"edit.moveTracks" = "Couldn’t change the order of the songs.";
+"edit.playlistChanged" = "The playlist isn’t the same in Apple Music as here, so the change hasn’t been made. Presto is updating it.";
+"edit.tracksRestored" = "Some songs were missing after changing the order and have been added back at the end of the playlist.";
+"edit.tracksLost" = "Some songs are missing from the playlist after changing the order, and Presto couldn’t add them back:";

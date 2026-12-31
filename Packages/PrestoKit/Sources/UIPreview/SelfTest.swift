@@ -7,7 +7,7 @@ import Synchronization
 /// no mueve el ratón del usuario ni necesita permisos. Imprime el resultado de cada paso
 /// y los tiempos medidos, y termina con código 1 si algo falla. Con
 /// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra (`lyrics-full`, solo a pantalla completa);
-/// con `motion`, las carátulas animadas.
+/// con `motion`, las carátulas animadas, y con `drag`, arrastrar y los menús de la barra lateral.
 @MainActor
 enum SelfTest {
     private static var failures = 0
@@ -116,6 +116,10 @@ enum SelfTest {
             await SidebarSelfTest.run(source: source, isActive: isActive)
             await SidebarSelfTest.accessibility(source: source)
             if isActive { await SidebarSelfTest.front(source: source) }
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "drag" {
+            await DragSelfTest.run(source: source)
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "video" {
@@ -265,6 +269,7 @@ enum SelfTest {
         // Antes que las páginas, que ya leen el árbol de accesibilidad: aquí se mide. Con él puesto, cada tecla de
         // Buscar pasa de 11 a 20 ms.
         await SelectionSelfTest.lists(source: source)
+        await DragSelfTest.run(source: source)
         await SearchSelfTest.run(source: source)
         await PagesSelfTest.run(source: source)
         await SelectionSelfTest.search()

@@ -21,6 +21,24 @@ public enum LibraryLocalChange: Sendable, Hashable {
     case addTracks(playlist: String, [LibraryPlaylistAddition])
     /// Todas las apariciones de una canción.
     case removeTrack(playlist: String, LibraryItemKey)
+    /// Las pistas, en el orden de estas claves (`trackIdentity`). Las que haya de más van detrás, como estaban.
+    case orderTracks(playlist: String, [String])
+
+    // Carpetas de playlists. Sin carpeta es `nil`: suelta en la barra lateral.
+    case addFolder(id: String, name: String, parent: String?)
+    case renameFolder(id: String, name: String)
+    /// Solo si está vacía: con algo dentro no hace nada.
+    case removeFolder(id: String)
+    /// Al final de su nueva carpeta, si no estaba ya en ella.
+    case movePlaylist(id: String, folder: String?)
+    /// Lo mismo, con lo que lleva dentro. Una carpeta no puede ir dentro de sí misma: entonces no hace nada.
+    case moveFolder(id: String, folder: String?)
+
+    // Fijados. No están en la base: se ponen encima de la lista de Apple (`LibraryPins.swift`).
+    case pin(LibraryPinRecord)
+    case unpin(id: String)
+    /// Detrás de otro fijado, o el primero si es `nil`.
+    case movePin(id: String, after: String?)
 }
 
 /// Algo de la biblioteca, por cualquiera de sus dos identificadores.
@@ -32,6 +50,12 @@ public struct LibraryItemKey: Sendable, Hashable {
         self.id = id
         self.catalogID = catalogID
     }
+}
+
+extension LibraryItemKey {
+    /// Lo que dice qué canción es en una playlist. El de catálogo si se sabe: el otro cambia cuando la
+    /// sincronización trae el de Apple.
+    public static func trackIdentity(id: String, catalogID: String?) -> String { catalogID ?? id }
 }
 
 public struct LibraryPlaylistAddition: Sendable, Hashable {
@@ -199,7 +223,64 @@ struct LocalChangeRecorder {
             try addTracks(to: playlist, additions)
         case .removeTrack(let playlist, let item):
             try removeTrack(from: playlist, item)
+        case .orderTracks(let playlist, let order):
+            try orderTracks(of: playlist, order)
+        case .addFolder(let id, let name, let parent):
+            guard try Self.folder(id, in: db) == nil else { return }
+            try remember("libraryPlaylistFolder", [("id", id.databaseValue)])
+            try db.execute(
+                sql: "INSERT INTO libraryPlaylistFolder (id, name, parentID, position) VALUES (?, ?, ?, ?)", arguments: [id, name, parent, try lastPosition(in: parent)]
+            )
+        case .renameFolder(let id, let name):
+            try updateFolder(id, set: "name = ?", [name])
+        case .removeFolder(let id):
+            guard try Self.isEmpty(folder: id, in: db) else { return }
+            try delete("libraryPlaylistFolder", [("id", id.databaseValue)])
+        case .movePlaylist(let id, let folder):
+            guard let row = try Row.fetchOne(db, sql: "SELECT key, parentID FROM libraryPlaylist WHERE id = ?", arguments: [id]), row[1] as String? != folder else { return }
+            try update("libraryPlaylist", key: row[0], set: ["parentID": folder, "position": try lastPosition(in: folder)])
+        case .moveFolder(let id, let folder):
+            guard let row = try Self.folder(id, in: db), row["parentID"] as String? != folder, try !Self.isFolder(folder, inside: id, in: db) else { return }
+            try updateFolder(id, set: "parentID = ?, position = ?", [folder, try lastPosition(in: folder)])
+        // No tocan la base: `LibraryPins.swift`.
+        case .pin, .unpin, .movePin: break
         }
+    }
+
+    // MARK: Carpetas
+
+    private static func folder(_ id: String, in db: Database) throws -> Row? {
+        try Row.fetchOne(db, sql: "SELECT * FROM libraryPlaylistFolder WHERE id = ?", arguments: [id])
+    }
+
+    static func isEmpty(folder id: String, in db: Database) throws -> Bool {
+        try Row.fetchOne(db, sql: """
+            SELECT 1 FROM libraryPlaylist WHERE parentID = ? UNION ALL SELECT 1 FROM libraryPlaylistFolder WHERE parentID = ? LIMIT 1
+            """, arguments: [id, id]) == nil
+    }
+
+    /// Si una carpeta es esta o está dentro de ella, a cualquier profundidad.
+    static func isFolder(_ folder: String?, inside container: String, in db: Database) throws -> Bool {
+        var current = folder, seen: Set<String> = []
+        while let id = current, seen.insert(id).inserted {
+            if id == container { return true }
+            current = try String.fetchOne(db, sql: "SELECT parentID FROM libraryPlaylistFolder WHERE id = ?", arguments: [id])
+        }
+        return false
+    }
+
+    /// El sitio detrás de todo lo que hay en una carpeta, o suelto.
+    private func lastPosition(in folder: String?) throws -> Int {
+        try Int.fetchOne(db, sql: """
+            SELECT IFNULL(MAX(position), -1) + 1 FROM (
+                SELECT position FROM libraryPlaylist WHERE parentID IS ? UNION ALL SELECT position FROM libraryPlaylistFolder WHERE parentID IS ?
+            )
+            """, arguments: [folder, folder])!
+    }
+
+    private mutating func updateFolder(_ id: String, set assignments: String, _ values: [(any DatabaseValueConvertible)?]) throws {
+        try remember("libraryPlaylistFolder", [("id", id.databaseValue)])
+        try db.execute(sql: "UPDATE libraryPlaylistFolder SET \(assignments) WHERE id = ?", arguments: StatementArguments(values) + [id])
     }
 
     /// Filas que son este elemento, por cualquiera de sus identificadores.
@@ -334,6 +415,24 @@ struct LocalChangeRecorder {
             try db.execute(sql: "UPDATE libraryPlaylistTrack SET position = -position WHERE playlistKey = ? AND position > ?", arguments: [playlist, position])
             try db.execute(sql: "UPDATE libraryPlaylistTrack SET position = -position - 1 WHERE playlistKey = ? AND position < 0", arguments: [playlist])
         }
+        try countTracks(of: playlist)
+    }
+
+    private mutating func orderTracks(of id: String, _ order: [String]) throws {
+        guard let playlist = try Int64.fetchOne(db, sql: "SELECT key FROM libraryPlaylist WHERE id = ?", arguments: [id]) else { return }
+        let tracks = try Row.fetchAll(db, sql: """
+            SELECT position, songKey, IFNULL(catalogID, librarySong.id) FROM libraryPlaylistTrack JOIN librarySong ON librarySong.key = songKey
+            WHERE playlistKey = ? ORDER BY position
+            """, arguments: [playlist])
+        // Los puestos de cada canción, del último al primero: una repetida tiene varios.
+        var places: [String: [Int]] = [:]
+        for (place, identity) in order.enumerated().reversed() { places[identity, default: []].append(place) }
+        let sorted = tracks.enumerated().map { (place: places[$1[2]]?.popLast() ?? order.count + $0, song: $1[1] as Int64) }.sorted { $0.place < $1.place }
+        let moved = zip(tracks, sorted).filter { $0[1] != $1.song }
+        guard let first = moved.first else { return }
+        try rememberTracks(of: playlist, from: first.0[0])
+        let statement = try db.cachedStatement(sql: "UPDATE libraryPlaylistTrack SET songKey = ? WHERE playlistKey = ? AND position = ?")
+        for (track, new) in moved { try statement.execute(arguments: [new.song, playlist, track[0] as Int]) }
         try countTracks(of: playlist)
     }
 

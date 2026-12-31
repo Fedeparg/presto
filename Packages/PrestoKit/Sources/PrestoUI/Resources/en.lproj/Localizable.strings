@@ -283,3 +283,28 @@
 "lyrics.extras" = "Translation and Pronunciation";
 "lyrics.showTranslation" = "Show Translation";
 "lyrics.showPronunciation" = "Show Pronunciation";
+
+/* Barra lateral: fijados, carpetas y arrastrar */
+"menu.pin.song" = "Pin Song";
+"menu.pin.album" = "Pin Album";
+"menu.pin.playlist" = "Pin Playlist";
+"menu.pin.artist" = "Pin Artist";
+"menu.pin.video" = "Pin Music Video";
+"menu.unpin.song" = "Unpin Song";
+"menu.unpin.album" = "Unpin Album";
+"menu.unpin.playlist" = "Unpin Playlist";
+"menu.unpin.artist" = "Unpin Artist";
+"menu.unpin.video" = "Unpin Music Video";
+"menu.moveToFolder" = "Move to Folder";
+"menu.newFolder" = "New Folder…";
+"menu.newFolderInside" = "New Folder Inside…";
+"menu.outOfFolder" = "Out of Folder";
+"menu.deleteFolder" = "Delete Folder";
+"menu.folderNotEmpty" = "Move what’s inside out first";
+"menu.newPlaylistFolder" = "Playlist Folder…";
+"menu.sidebarItem" = "Sidebar Item";
+"dialog.newFolderTitle" = "New Playlist Folder";
+"dialog.renameFolderTitle" = "Rename Folder";
+"dialog.folderName" = "Folder Name";
+"dialog.confirmDeleteFolder" = "Delete the folder “%@”?";
+"drag.songs" = "%@ songs";

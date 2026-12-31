@@ -783,3 +783,134 @@ struct SeveralSongsEditingTests {
         #expect(app.writes.count == LibraryEditor.batchSize && app.rows(.librarySongs).count == 30 - LibraryEditor.batchSize)
     }
 }
+
+// MARK: - Organizar la barra lateral
+
+@MainActor
+@Suite("La barra lateral, organizada desde la interfaz")
+struct SidebarEditingTests {
+    private nonisolated static let pinsPath = "/v1/me/library/pins"
+
+    /// - Parameters:
+    ///   - pinned: los que da Apple.
+    ///   - held: si hay una puerta, la siguiente vez que se pidan contesta con los de ese momento, pero no llegan hasta abrirla.
+    private func app(pinned: Shared<[String]>, held: Shared<Gate?> = Shared(nil), write: @escaping @Sendable (URL) -> StubServer.Reply = { _ in .init(status: 204, body: Data()) }) async throws -> App {
+        let app = try await App { url in
+            guard url.path == Self.pinsPath else { return write(url) }
+            var reply = StubServer.Reply.json(Sample.page(pinned.withLock { $0 }.map { $0.hasPrefix("l.") ? Sample.album($0, name: $0) : Sample.playlist($0, name: $0) }))
+            reply.gate = held.withLock { gate in defer { gate = nil }; return gate }
+            return reply
+        }
+        _ = try await app.access.ready()
+        try await app.service.verifyAccount()
+        app.pages.refreshSidebar()
+        #expect(await eventually { @MainActor in app.pages.cachedSidebar().pins.count == pinned.withLock { $0 }.count })
+        return app
+    }
+
+    private func titles(_ app: App) -> [String] { app.pages.cachedSidebar().pins.map(\.title) }
+
+    /// Se fija en el acto, en la barra y en su página, y sigue ahí cuando Apple manda la lista de verdad.
+    @Test func loQueSeFijaSeVeEnLaBarraYEnSuPágina() async throws {
+        let pinned = Shared(["p.1"])
+        let app = try await app(pinned: pinned) { url in
+            if url.path == Self.pinsPath + "/l.a0" { pinned.withLock { $0.append("l.a0") } }
+            return .init(status: 202, body: Data())
+        }
+        let page = PageModel(route: .pins, source: app.pages)
+        page.activate(paint: nil)
+        #expect(await eventually { await page.state.content?.cardTitles == ["p.1"] })
+        var sidebar = app.pages.sidebarPins().makeAsyncIterator()
+        #expect(await sidebar.next()?.map(\.id) == ["p.1"])
+        app.pages.editLibrary(.pin, on: libraryAlbum)
+        #expect(titles(app) == ["p.1", "Álbum 0"] && app.pages.cachedState(for: .pins)?.content?.cardTitles == ["p.1", "Álbum 0"])
+        #expect(await sidebar.next()?.map(\.id) == ["p.1", "l.a0"])
+        #expect(app.pages.cachedSidebar().pins.last?.artwork != nil)
+        // Al aceptarlo se vuelve a pedir la lista, y vale la de Apple.
+        #expect(await eventually { @MainActor in titles(app) == ["p.1", "l.a0"] && page.state.content?.cardTitles == ["p.1", "l.a0"] })
+        app.pages.organizeSidebar(.movePin(id: "l.a0", after: nil))
+        #expect(titles(app) == ["l.a0", "p.1"])
+        page.deactivate()
+        await app.editor.idle()
+    }
+
+    /// La página se estaba cargando al fijar: lo que llega es de antes, y hay que pedirlo otra vez.
+    @Test func siLaPáginaDeFijadosSeEstabaCargandoSeVuelveAPedir() async throws {
+        let pinned = Shared(["p.1"]), held = Shared<Gate?>(nil), gate = Gate()
+        let app = try await app(pinned: pinned, held: held) { url in
+            if url.path == Self.pinsPath + "/l.a0" { pinned.withLock { $0.append("l.a0") } }
+            return .init(status: 202, body: Data())
+        }
+        held.withLock { $0 = gate }
+        let page = PageModel(route: .pins, source: app.pages)
+        page.activate(paint: nil)
+        #expect(await eventually { held.withLock { $0 == nil } })
+        app.pages.editLibrary(.pin, on: libraryAlbum)
+        await app.editor.idle()
+        gate.open()
+        #expect(await eventually { await page.state.content?.cardTitles == ["p.1", "l.a0"] })
+        page.deactivate()
+    }
+
+    /// Con el cliente de verdad: el 40000 de Apple al fijar, y no el de otra petición.
+    @Test func siNoCabenMásLoDiceYNoSeQuedaFijado() async throws {
+        let app = try await app(pinned: Shared(["p.1"])) { _ in
+            .init(status: 400, body: Data(#"{"errors":[{"id":"X","title":"Bad Request","detail":"x","status":"400","code":"40000"}]}"#.utf8))
+        }
+        let notices = app.pages.libraryNotices(), before = app.stub.count(path: Self.pinsPath)
+        app.pages.editLibrary(.pin, on: libraryAlbum)
+        await app.editor.idle()
+        #expect(await collect(notices) { _ in true }.map(\.message) == [Strings.text("edit.pinLimit")])
+        #expect(titles(app) == ["p.1"])
+        #expect(await eventually { app.stub.count(path: Self.pinsPath) == before + 1 }, "lo que se creía fijado no era todo")
+    }
+
+    /// Apple puede seguir mandando un fijado que ya no está en la biblioteca.
+    @Test func alQuitarDeLaBibliotecaAlgoFijadoSuFilaDesaparece() async throws {
+        let refuses = Shared(true)
+        // El último lo acaban de fijar en otro sitio y aún no se ha leído: sale.
+        let app = try await app(pinned: Shared(["p.1", "l.a0", "p.nueva"])) { _ in .init(status: refuses.withLock { $0 } ? 403 : 204, body: Data()) }
+        app.pages.editLibrary(.removeFromLibrary, on: ownPlaylist)
+        #expect(titles(app) == ["l.a0", "p.nueva"])
+        await app.editor.idle()
+        #expect(titles(app) == ["p.1", "l.a0", "p.nueva"], "Apple no lo ha aceptado")
+        refuses.withLock { $0 = false }
+        app.pages.editLibrary(.removeFromLibrary, on: ownPlaylist)
+        app.pages.editLibrary(.removeFromLibrary, on: libraryAlbum)
+        await app.editor.idle()
+        #expect(titles(app) == ["p.nueva"])
+        // Y ya no cuenta para los seis que caben.
+        #expect(app.editor.pinned() == ["p.nueva"])
+    }
+
+    /// La fila de una canción fijada abre su álbum, pero lo fijado es la canción: quitarla no es quitar el álbum.
+    @Test func elMenúDeUnaCanciónFijadaEsElSuyo() async throws {
+        let app = try await app(pinned: Shared(["p.1"]))
+        app.pages.editLibrary(.pin, on: libraryTarget(firstSong))
+        let pin = try #require(app.pages.cachedSidebar().pins.last)
+        #expect(pin.track?.id == firstSong && pin.route == .album(id: "l.a0", library: true))
+        await app.editor.idle()
+        #expect(app.writes == ["POST"])
+        let loose = try MusicAPIDecoder.decode(Song.self, from: JSONSerialization.data(withJSONObject: Sample.song("i.9")))
+        #expect(DisplayMapper.pin(.song(loose)) == nil, "sin álbum no tiene página")
+    }
+
+    @Test func cambiarElOrdenSeVeEnLaPágina() async throws {
+        let app = try await App(), own = Route.playlist(id: "p.1", library: true)
+        #expect(app.pages.canReorderTracks(in: own) && !app.pages.canReorderTracks(in: .playlist(id: "p.2", library: true)) && !app.pages.canReorderTracks(in: .librarySongs))
+        let before = app.rows(own).map(\.id)
+        #expect(app.pages.moveTracks(at: [0], to: 3, in: own))
+        #expect(app.rows(own).map(\.id) == [before[1], before[2], before[0], before[3]])
+        #expect(!app.pages.moveTracks(at: [0], to: 3, in: .librarySongs))
+        await app.editor.idle()
+    }
+
+    /// Las carpetas salen de la base local: se ven al volver.
+    @Test func lasCarpetasSeVenAlMomento() async throws {
+        let app = try await App()
+        app.pages.organizeSidebar(.createFolder(name: "Viajes", containing: "p.1"))
+        let folder = try #require(app.pages.cachedSidebar().playlists.first { $0.isFolder })
+        #expect(folder.name == "Viajes" && folder.children.map(\.id) == ["p.1"] && folder.children.first?.canEdit == true)
+        await app.editor.idle()
+    }
+}

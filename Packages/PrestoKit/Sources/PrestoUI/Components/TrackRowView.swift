@@ -199,6 +199,7 @@ private struct TrackRowContent: View {
         .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.click(index, $0) } doubleTap: { root.play(track, in: page.route) }
         .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
         .modifier(TrackAccessibility(track: track, route: page.route) { page.click(index, .toggle) })
+        .modifier(DragSource(root: root) { root.dragged(track, at: index, in: page) })
         // Encima de la fila y no dentro: pulsarlo no la selecciona ni cuenta para el doble clic, y
         // Control por voz y el teclado lo encuentran aunque la fila sea un solo elemento.
         .overlay(alignment: .trailing) {

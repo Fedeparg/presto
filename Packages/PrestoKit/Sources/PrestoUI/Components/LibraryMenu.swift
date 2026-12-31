@@ -9,6 +9,10 @@ enum LibraryPrompt: Hashable {
     // Varias canciones elegidas a la vez en una lista (ver `SelectionMenu.swift`).
     case newPlaylistWith([TrackRow], route: Route)
     case removeTracks([TrackRow], route: Route)
+    // Carpetas de la barra lateral (ver `Navigation/FolderMenu.swift`).
+    case newFolder(parent: String?, containing: String?)
+    case renameFolder(id: String, current: String)
+    case removeFolder(id: String, name: String)
 }
 
 /// Preguntas y avisos de la edición de la biblioteca en una ventana.
@@ -28,7 +32,10 @@ final class LibraryEditingModel {
     private static let noticeDuration = Duration.seconds(6)
 
     func ask(_ prompt: LibraryPrompt) {
-        draft = if case .rename(_, let current) = prompt { current } else { "" }
+        draft = switch prompt {
+        case .rename(_, let current), .renameFolder(_, let current): current
+        default: ""
+        }
         self.prompt = prompt
         asked = prompt
     }
@@ -62,6 +69,11 @@ final class LibraryEditingModel {
             if !name.isEmpty { root.source.editLibrary(.createPlaylist(name: name), on: tracks, in: route) }
         case .removeTracks(let tracks, let route):
             root.source.editLibrary(.removeFromLibrary, on: tracks, in: route)
+        case .newFolder(let parent, let content):
+            if !name.isEmpty { root.source.organizeSidebar(.createFolder(name: name, parent: parent, containing: content)) }
+        case .renameFolder(let id, _):
+            if !name.isEmpty { root.source.organizeSidebar(.renameFolder(id: id, name: name)) }
+        case .removeFolder(let id, _): root.source.organizeSidebar(.removeFolder(id: id))
         }
     }
 
@@ -123,6 +135,7 @@ struct LibraryCardMenu: ViewModifier {
             content
                 .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
                 .modifier(MenuAccessibility(target: .card(card), root: root))
+                .modifier(DragSource(root: root) { .card(card) })
         } else {
             content
         }
@@ -198,10 +211,10 @@ struct LibraryDialogs: ViewModifier {
         content
             .alert(Self.title(editing.prompt), isPresented: Binding { editing.prompt != nil } set: { if !$0 { editing.prompt = nil } }, presenting: editing.prompt) { prompt in
                 switch prompt {
-                case .newPlaylist, .rename, .newPlaylistWith:
-                    TextField(L10n.playlistName.text, text: $editing.draft)
+                case .newPlaylist, .rename, .newPlaylistWith, .newFolder, .renameFolder:
+                    TextField((isFolder(prompt) ? L10n.folderName : .playlistName).text, text: $editing.draft)
                     Button(isRename(prompt) ? L10n.rename.text : L10n.create.text) { editing.confirm(prompt, in: root) }
-                case .remove, .removeTracks:
+                case .remove, .removeTracks, .removeFolder:
                     Button(L10n.delete.text, role: .destructive) { editing.confirm(prompt, in: root) }
                 }
                 Button(L10n.cancel.text, role: .cancel) {}
@@ -232,7 +245,17 @@ struct LibraryDialogs: ViewModifier {
     }
 
     private func isRename(_ prompt: LibraryPrompt) -> Bool {
-        if case .rename = prompt { true } else { false }
+        switch prompt {
+        case .rename, .renameFolder: true
+        default: false
+        }
+    }
+
+    private func isFolder(_ prompt: LibraryPrompt) -> Bool {
+        switch prompt {
+        case .newFolder, .renameFolder: true
+        default: false
+        }
     }
 
     static func title(_ prompt: LibraryPrompt?) -> String {
@@ -243,6 +266,9 @@ struct LibraryDialogs: ViewModifier {
         case .newPlaylistWith: L10n.newPlaylistTitle.text
         case .removeTracks(let tracks, _) where tracks.count == 1: L10n.confirmRemove.text(tracks[0].title)
         case .removeTracks(let tracks, _): L10n.confirmRemoveSeveral.text(tracks.count.formatted(.number.locale(L10n.locale)))
+        case .newFolder: L10n.newFolderTitle.text
+        case .renameFolder: L10n.renameFolderTitle.text
+        case .removeFolder(_, let name): L10n.confirmDeleteFolder.text(name)
         case nil: ""
         }
     }

@@ -283,3 +283,28 @@
 "lyrics.extras" = "Traducción y pronunciación";
 "lyrics.showTranslation" = "Mostrar traducción";
 "lyrics.showPronunciation" = "Mostrar pronunciación";
+
+/* Barra lateral: fijados, carpetas y arrastrar */
+"menu.pin.song" = "Fijar canción";
+"menu.pin.album" = "Fijar álbum";
+"menu.pin.playlist" = "Fijar playlist";
+"menu.pin.artist" = "Fijar artista";
+"menu.pin.video" = "Fijar vídeo musical";
+"menu.unpin.song" = "Desfijar canción";
+"menu.unpin.album" = "Desfijar álbum";
+"menu.unpin.playlist" = "Desfijar playlist";
+"menu.unpin.artist" = "Desfijar artista";
+"menu.unpin.video" = "Desfijar vídeo musical";
+"menu.moveToFolder" = "Trasladar a carpeta";
+"menu.newFolder" = "Nueva carpeta…";
+"menu.newFolderInside" = "Nueva carpeta dentro…";
+"menu.outOfFolder" = "Fuera de la carpeta";
+"menu.deleteFolder" = "Eliminar carpeta";
+"menu.folderNotEmpty" = "Antes hay que sacar lo que tiene dentro";
+"menu.newPlaylistFolder" = "Carpeta de playlists…";
+"menu.sidebarItem" = "Elemento de la barra lateral";
+"dialog.newFolderTitle" = "Nueva carpeta de playlists";
+"dialog.renameFolderTitle" = "Cambiar el nombre de la carpeta";
+"dialog.folderName" = "Nombre de la carpeta";
+"dialog.confirmDeleteFolder" = "¿Eliminar la carpeta «%@»?";
+"drag.songs" = "%@ canciones";

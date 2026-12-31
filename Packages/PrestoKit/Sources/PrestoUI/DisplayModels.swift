@@ -377,14 +377,20 @@ public struct SidebarPlaylist: Identifiable, Hashable, Sendable {
     public var artwork: ArtworkSpec?
     /// «Canciones favoritas»: va la primera y con su propio icono.
     public var isFavorites: Bool
+    /// Es del usuario: se le pueden meter canciones.
+    public var canEdit: Bool
 
-    public init(id: String, name: String, route: Route? = nil, children: [SidebarPlaylist] = [], artwork: ArtworkSpec? = nil, isFavorites: Bool = false) {
+    /// Una carpeta no tiene página.
+    public var isFolder: Bool { route == nil }
+
+    public init(id: String, name: String, route: Route? = nil, children: [SidebarPlaylist] = [], artwork: ArtworkSpec? = nil, isFavorites: Bool = false, canEdit: Bool = false) {
         self.id = id
         self.name = name
         self.route = route
         self.children = children
         self.artwork = artwork
         self.isFavorites = isFavorites
+        self.canEdit = canEdit
     }
 }
 
@@ -396,13 +402,16 @@ public struct SidebarPin: Identifiable, Hashable, Sendable {
     public var shape: MediaCard.Shape
     /// Página que abre. Una canción abre su álbum.
     public var route: Route
+    /// La canción o el vídeo, si es eso lo fijado: su menú es el suyo y no el del álbum que abre.
+    public var track: TrackRow?
 
-    public init(id: String, title: String, artwork: ArtworkSpec? = nil, shape: MediaCard.Shape = .square, route: Route) {
+    public init(id: String, title: String, artwork: ArtworkSpec? = nil, shape: MediaCard.Shape = .square, route: Route, track: TrackRow? = nil) {
         self.id = id
         self.title = title
         self.artwork = artwork
         self.shape = shape
         self.route = route
+        self.track = track
     }
 }
 
@@ -523,6 +532,14 @@ public protocol PageSource: AnyObject {
     /// La misma orden para varias canciones elegidas en una página, en este orden. Tiene que volver
     /// enseguida aunque sean miles.
     func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route)
+    /// Pide una orden sobre la barra lateral: carpetas y sitio de los fijados. Se ve al volver, como las demás.
+    func organizeSidebar(_ command: SidebarCommand)
+    /// Lleva unas canciones de una playlist propia delante de la que ocupa ese puesto, contando todas; si es el
+    /// total, al final. `false` si esa página no se puede ordenar: entonces no hace nada.
+    @discardableResult
+    func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool
+    /// Si las canciones de esta página se pueden cambiar de orden.
+    func canReorderTracks(in route: Route) -> Bool
     /// Leerlo desde el `body` de una vista la suscribe a los cambios de la biblioteca: lo que enseñe de
     /// `libraryMenu(for:)` se vuelve a preguntar. `nil` si esta fuente no los tiene.
     var libraryRevision: LibraryRevision? { get }
@@ -567,6 +584,9 @@ extension PageSource {
     public func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
     public func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo { info }
     public var canEditLibrary: Bool { false }
+    public func organizeSidebar(_ command: SidebarCommand) {}
+    public func moveTracks(at places: IndexSet, to destination: Int, in route: Route) -> Bool { false }
+    public func canReorderTracks(in route: Route) -> Bool { false }
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
     /// Preguntando por cada una: vale para una fuente que lo tenga todo en memoria.
     public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {

@@ -191,14 +191,16 @@ enum PreviewData {
     }
 
     static let account = SidebarAccount(name: "Laura Ejemplo")
+    /// Como en la biblioteca de verdad, cada playlist se llama igual aquí que en su ruta. Del usuario es una de cada tres.
     static let playlists: [SidebarPlaylist] = [
-        SidebarPlaylist(id: "p0", name: "Canciones favoritas", route: .playlist(id: "20", library: true), artwork: artwork(20), isFavorites: true),
+        SidebarPlaylist(id: "20", name: "Canciones favoritas", route: .playlist(id: "20", library: true), artwork: artwork(20), isFavorites: true),
         SidebarPlaylist(id: "f1", name: "Trabajo", children: [
-            SidebarPlaylist(id: "p1", name: "Concentración", route: .playlist(id: "21", library: true), artwork: artwork(21)),
-            SidebarPlaylist(id: "f2", name: "Reuniones", children: [SidebarPlaylist(id: "p2", name: "Espera telefónica", route: .playlist(id: "22", library: true))]),
+            SidebarPlaylist(id: "21", name: "Concentración", route: .playlist(id: "21", library: true), artwork: artwork(21)),
+            SidebarPlaylist(id: "f2", name: "Reuniones", children: [SidebarPlaylist(id: "22", name: "Espera telefónica", route: .playlist(id: "22", library: true))]),
         ]),
-        SidebarPlaylist(id: "p3", name: "Una playlist con un nombre demasiado largo para la barra", route: .playlist(id: "23", library: true)),
-    ] + (4..<30).map { SidebarPlaylist(id: "p\($0)", name: "\(titles[$0 % titles.count].prefix(18))", route: .playlist(id: "\(20 + $0)", library: true), artwork: $0 % 5 == 0 ? nil : artwork(20 + $0)) }
+        SidebarPlaylist(id: "23", name: "Una playlist con un nombre demasiado largo para la barra", route: .playlist(id: "23", library: true), canEdit: true),
+    ] + (4..<30).map { SidebarPlaylist(id: "\(20 + $0)", name: "\(titles[$0 % titles.count].prefix(18))", route: .playlist(id: "\(20 + $0)", library: true), artwork: $0 % 5 == 0 ? nil : artwork(20 + $0), canEdit: $0 % 3 == 0) }
+        + [SidebarPlaylist(id: "f3", name: "Carpeta vacía")]
 
     // MARK: Imágenes públicas del catálogo
 
