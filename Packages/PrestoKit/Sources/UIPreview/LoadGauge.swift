@@ -26,6 +26,15 @@ enum LoadGauge {
         return samples.sorted()[samples.count / 2] / min(best, calm)
     }
 
+    /// Lo que lleva hecho la app, en instrucciones. Repetir lo mismo cuesta las mismas con el Mac tranquilo o cargado.
+    static func instructions() -> Double {
+        var info = rusage_info_v4()
+        _ = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+        }
+        return Double(info.ri_instructions)
+    }
+
     private static func work() async -> Double {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInteractive).async {

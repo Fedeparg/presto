@@ -79,31 +79,43 @@ enum SearchSelfTest {
         print("  primera vez, por tecla: \(keyLatencies.map(format).joined(separator: ", "))")
         SelfTest.key("\u{1B}", code: 53)
         await SelfTest.pause(600)
-        // Tres veces: cada letra cuesta lo suyo, de 6 a 22 ms, y con cinco la mediana baila de 8 a 16.
-        var latencies: [Double] = [], load: [Double] = []
-        for round in 0..<3 {
-            if round > 0 {
+        // Lo que se le suma a una tecla por estar el Mac ocupado va y viene, y a veces coge una palabra entera: de 70 a
+        // 300 ms por letra. De cada letra vale su mejor vez, porque si la lenta es la app, lo es en todas. Tres
+        // palabras y, si no basta, hasta nueve.
+        let word = "marea"
+        var words: [[Double]] = [], work: [Double] = [], load: [Double] = [], tries = 0
+        func best() -> [Double] { words.isEmpty ? [] : (0..<word.count).map { letter in words.map { $0[letter] }.min()! }.sorted() }
+        // La primera letra crea las filas y pasa algo de un fotograma; las demás tienen que caber.
+        func isQuick(_ slowdown: Double = 1) -> Bool {
+            let best = best()
+            return !best.isEmpty && best[best.count / 2] < 16 * slowdown && best[best.count - 1] < 80 * slowdown
+        }
+        while tries < 3 || (tries < 9 && !isQuick()) {
+            if tries > 0 {
                 SelfTest.key("\u{1B}", code: 53)
                 await SelfTest.pause(600)
             }
+            tries += 1
             // No entre letra y letra: es trabajo para todos los núcleos, y las frenaría.
             load += await LoadGauge.samples(4)
             await SelfTest.pause(100)
-            await type("marea")
-            latencies += keyLatencies
+            let before = LoadGauge.instructions()
+            await type(word)
+            work.append((LoadGauge.instructions() - before) / 1e6)
+            print("  por tecla: \(keyLatencies.map(format).joined(separator: ", ")); en toda la palabra, \(Int(work[work.count - 1])) millones de instrucciones")
+            // Si falta alguna, no se sabe de qué letra es cada medida.
+            if keyLatencies.count == word.count { words.append(keyLatencies) }
             load += await LoadGauge.samples(4)
         }
-        let sorted = latencies.sorted(), slowdown = LoadGauge.slowdown(load)
-        let worst = sorted.last ?? .infinity
-        print("  por tecla: \(latencies.map(format).joined(separator: ", "))")
-        print("  tecla → resultados de biblioteca pintados: mediana \(format(sorted[sorted.count / 2])), máximo \(format(worst)) (\(sorted.count) teclas)")
+        let slowdown = LoadGauge.slowdown(load), fastest = best(), usual = work.sorted()[work.count / 2]
+        print("  tecla → resultados de biblioteca pintados, la mejor vez de cada letra: \(fastest.map(format).joined(separator: ", ")) (\(tries) palabras)")
         print("  un trabajo fijo, a la vez: \(slowdown.formatted(.number.precision(.fractionLength(2)))) veces lo normal")
-        // La primera tecla crea las filas y pasa algo de un fotograma; las demás tienen que caber.
-        let name = "cada tecla enseña la biblioteca enseguida (mediana bajo 16 ms)", isComplete = sorted.count == 15
-        func isQuick(_ slowdown: Double) -> Bool { isComplete && sorted[sorted.count / 2] < 16 * slowdown && worst < 80 * slowdown }
+        let name = "cada tecla enseña la biblioteca enseguida (la mediana de las letras, bajo 16 ms)"
         // El tope es para el Mac tranquilo. Si se pasa solo por lo despacio que va, no se sabe: ni bien ni mal. Si se
         // pasa por más que eso, es la app.
-        if !isQuick(1), slowdown >= LoadGauge.limit, isQuick(slowdown) { SelfTest.skip(name, "sin medir por carga") } else { SelfTest.check(name, isQuick(1)) }
+        if !isQuick(), slowdown >= LoadGauge.limit, isQuick(slowdown) { SelfTest.skip(name, "sin medir por carga") } else { SelfTest.check(name, isQuick()) }
+        // Esto no depende de lo ocupado que esté el Mac, así que el margen puede ser justo: son de 440 a 485.
+        SelfTest.check("y no le cuesta más trabajo que antes (\(Int(usual)) millones de instrucciones por palabra)", usual < 550)
         print("  de eso, buscar en la biblioteca de mentira: \(Metrics.recent.filter { $0.name == "search.query" }.map { format($0.milliseconds) }.joined(separator: ", "))")
 
         SelfTest.key(down, code: 125)
