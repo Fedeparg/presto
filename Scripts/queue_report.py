@@ -30,3 +30,14 @@ for at, app, audio, cpu in r["memory"]:
     print(f"Memoria {at:6.0f} s: app {app:.0f} MB, audio {audio:.0f} MB, procesador {cpu / 1000:.1f} s")
 for f in r["failures"]: print("FALLO:", f)
 for n in r["notes"]: print("Nota:", n)
+# Los casos del paso «saltos». Una lista vacía es que la pasada no ha llegado al final.
+cases = r.get("cases")
+if cases is not None:
+    print()
+    for c in cases:
+        print("BIEN " if not c["problems"] else "MAL  ", c["name"])
+        for p in c["problems"]: print("        ", p)
+    wrong = sum(bool(c["problems"]) for c in cases)
+    if not cases: sys.exit("MAL: no se ha recorrido entera")
+    if wrong: sys.exit(f"{wrong} MAL de {len(cases)}")
+    print(f"TODO BIEN: {len(cases)} de {len(cases)}")

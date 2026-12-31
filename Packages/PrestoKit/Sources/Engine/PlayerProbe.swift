@@ -20,6 +20,10 @@ public struct PlayerProbe: Sendable {
         try await ApplicationMusicPlayer.shared.onMainThread { try await $0.skipToNextEntry() }
     }
 
+    /// Pausa sin que el motor lo sepa, también si ya lo está.
+    @MainActor
+    public static func pauseFromOutside() { ApplicationMusicPlayer.shared.pause() }
+
     /// Crearlo arranca el servicio de audio: hay que llamarlo con el motor ya en marcha.
     @MainActor
     public static func read() -> PlayerProbe {

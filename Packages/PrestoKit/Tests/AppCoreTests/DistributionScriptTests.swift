@@ -3,7 +3,7 @@ import Testing
 
 /// Ejecuta un programa y espera sin ocupar un hilo: los de las pruebas son pocos, y las demás, que van a la vez, se
 /// quedarían sin tiempo mientras se compila o se firma.
-private func run(_ tool: String, _ arguments: [String], environment: [String: String]? = nil) async throws -> (status: Int32, output: String) {
+func runTool(_ tool: String, _ arguments: [String], environment: [String: String]? = nil) async throws -> (status: Int32, output: String) {
     let file = FileManager.default.temporaryDirectory.appending(path: "presto-run-\(UUID().uuidString).txt")
     try Data().write(to: file)
     defer { try? FileManager.default.removeItem(at: file) }
@@ -29,7 +29,7 @@ private func run(_ tool: String, _ arguments: [String], environment: [String: St
 /// una carpeta aparte y se ejecuta con `xcodebuild`, `xcodegen` y `codesign` de mentira.
 @Suite("Guiones de compilación y reparto")
 struct DistributionScriptTests {
-    private static let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
+    static let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
 
     private struct Run {
         var status: Int32
@@ -67,7 +67,7 @@ struct DistributionScriptTests {
 
         // Sin la carpeta personal ni el `PATH` de quien pasa las pruebas: ni sus ajustes de zsh ni su XcodeGen.
         let environment = ["PATH": root.appending(path: "bin").path + ":/usr/bin:/bin", "HOME": root.path, "STUB_LOG": log.path]
-        let (status, output) = try await run("/bin/zsh", [root.appending(path: "Scripts/build.sh").path] + arguments, environment: environment)
+        let (status, output) = try await runTool("/bin/zsh", [root.appending(path: "Scripts/build.sh").path] + arguments, environment: environment)
         let calls = (try? String(contentsOf: log, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
         return Run(status: status, output: output, calls: calls)
     }
@@ -192,7 +192,7 @@ struct PublicationCheckTests {
 
         let source = root.appending(path: "main.c")
         try Data("\(defect?.code ?? "")\nint main(void) { return 0; }\n".utf8).write(to: source)
-        let compiled = try await run("/usr/bin/xcrun", ["clang", "-O1", source.path, "-o", binary.path])
+        let compiled = try await runTool("/usr/bin/xcrun", ["clang", "-O1", source.path, "-o", binary.path])
         try #require(compiled.status == 0, "\(compiled.output)")
 
         var options = ["--force", "--sign", "-"]
@@ -202,12 +202,12 @@ struct PublicationCheckTests {
             try PropertyListSerialization.data(fromPropertyList: Dictionary(uniqueKeysWithValues: entitlements.map { ($0, true) }), format: .xml, options: 0).write(to: file)
             options += ["--entitlements", file.path]
         }
-        let signed = try await run("/usr/bin/codesign", options + [app.path])
+        let signed = try await runTool("/usr/bin/codesign", options + [app.path])
         try #require(signed.status == 0, "\(signed.output)")
         if defect == .brokenSignature { try Data("otra cosa".utf8).write(to: note) }
 
         let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
-        return try await run("/bin/zsh", ["-f", repository.appending(path: "Scripts/comprueba-publicacion.sh").path, app.path])
+        return try await runTool("/bin/zsh", ["-f", repository.appending(path: "Scripts/comprueba-publicacion.sh").path, app.path])
     }
 
     @Test func aCleanAppPasses() async throws {

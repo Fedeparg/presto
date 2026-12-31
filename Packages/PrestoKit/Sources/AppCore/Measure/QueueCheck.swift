@@ -37,7 +37,8 @@ enum QueueCheck {
             guard let path = environment["PRESTO_QUEUE_CHECK"], !path.isEmpty else { return nil }
             output = URL(fileURLWithPath: path)
             steps = Step.parse(environment["PRESTO_QUEUE_STEPS"] ?? "")
-            songs = environment["PRESTO_QUEUE_SONGS"].flatMap(Int.init) ?? 5
+            let asked = environment["PRESTO_QUEUE_SONGS"].flatMap(Int.init) ?? 5
+            songs = steps.contains { $0.name == "saltos" } ? max(asked, JumpCheck.songs) : asked
             usesLibrary = environment["PRESTO_QUEUE_LIBRARY"] == "1"
             period = .milliseconds(environment["PRESTO_QUEUE_PERIOD"].flatMap(Int.init) ?? 50)
             threads = environment["PRESTO_QUEUE_THREADS"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
@@ -85,6 +86,8 @@ enum QueueCheck {
         /// La hora del segundo cero, para situar esas llamadas.
         var startDate = 0.0
         var failures: [String] = []
+        /// Los casos del paso «saltos», y si ha salido cada uno. `nil`: no se ha pedido. Vacío: no ha llegado a acabar.
+        var cases: [JumpCheck.Result]?
         var notes: [String] = []
     }
 
@@ -117,7 +120,9 @@ enum QueueCheck {
             report.notes.append("No se pudo leer el historial de escucha.")
             finish(code: 1)
         }
-        guard rows.count > 1 else {
+        let isJumping = options.steps.contains { $0.name == "saltos" }
+        if isJumping { report.cases = [] }
+        guard rows.count >= (isJumping ? JumpCheck.songs : 2) else {
             report.notes.append("No hay bastantes canciones en el historial.")
             finish(code: 1)
         }
@@ -151,7 +156,8 @@ enum QueueCheck {
         report.calls = PlayerTrace.report
         // Es una carrera que cierra la app: ver `MusicKitBackend.player`.
         report.failures += report.calls.filter { !$0.isMain }.map { "\($0.method): \($0.count) veces fuera del hilo principal" }
-        finish(code: report.failures.isEmpty ? 0 : 1)
+        if let cases = report.cases, !cases.isEmpty { report.cases = cases + JumpCheck.overall(events: report.engine.map(\.what), calls: report.calls) }
+        finish(code: report.failures.isEmpty && report.cases?.contains { !$0.problems.isEmpty } != true ? 0 : 1)
     }
 
     /// Las canciones más recientes del historial, distintas y con duración, de la más antigua a la más nueva.
@@ -176,6 +182,22 @@ enum QueueCheck {
         case "play":
             player.play(rows[min(max(Int(step.number), 0), rows.count - 1)], in: .tracks(title: "", rows), routeName: "queue-check")
             return await sounds(within: 20)
+        // Todos los casos de `JumpCheck`, con su resultado.
+        case "saltos":
+            let check = JumpCheck(player: player, world: .init(
+                play: { player.play(rows[$0], in: .tracks(title: "", rows), routeName: "queue-check") },
+                song: { title in rows.firstIndex { $0.title == title } },
+                system: {
+                    let system = PlayerProbe.read()
+                    return .init(isPlaying: system.isPlaying, song: rows.firstIndex { $0.title == system.title }, position: system.position)
+                },
+                pauseOutside: { PlayerProbe.pauseFromOutside() },
+                movesSent: { PlayerTrace.report.filter { $0.method == "setCurrentPlaybackTime:" }.reduce(0) { $0 + $1.count } },
+                mustStop: { !report.failures.isEmpty }
+            ))
+            await check.run()
+            report.cases = check.results
+            return "\(check.results.count { $0.problems.isEmpty }) bien de \(check.results.count)"
         case "sounds": return await sounds(within: step.number)
         case "wait":
             try? await Task.sleep(for: .seconds(step.number))

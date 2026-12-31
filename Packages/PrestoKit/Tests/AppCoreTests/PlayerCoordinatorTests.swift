@@ -35,7 +35,7 @@ struct PlayerCoordinatorTests {
     }
 
     /// Motor, reproductor de mentira y coordinador con el mismo reloj, que solo avanza en `settle`.
-    static func makeCoordinator(backend: FakeBackend, store: LocalStore, box: Box, clock: ManualClock, presence: Presence = Presence()) -> PlayerCoordinator {
+    static func makeCoordinator(backend: any PlayerBackend, store: LocalStore, box: Box, clock: ManualClock, presence: Presence = Presence()) -> PlayerCoordinator {
         PlayerCoordinator(state: store.state, now: { clock.date }, sleep: { try await clock.sleep(for: $0) }, presence: presence.app) {
             let engine = PlayerEngine(backend: backend, clock: clock.engineClock)
             box.engine = engine

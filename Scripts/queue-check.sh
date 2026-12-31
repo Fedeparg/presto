@@ -3,6 +3,9 @@
 #
 # Uso: Scripts/queue-check.sh --con-mi-cuenta "play:0,wait:3,tail:15,changes:25" [canciones]
 #
+# Los saltos y las pausas que se cruzan, con BIEN o MAL en cada caso (acaba con error si hay alguno mal):
+#      Scripts/queue-check.sh --con-mi-cuenta saltos
+#
 # Usa las canciones más recientes del historial (5 si no se dice), de la más antigua a la más nueva: si llega al
 # final, el historial queda en el mismo orden. Los pasos están en Sources/AppCore/Measure/QueueCheck.swift. Con el
 # Mac silenciado y el volumen de Presto a cero: no suena nada, pero CUENTA COMO UN DISPOSITIVO SONANDO.
@@ -14,7 +17,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[[ "${1:-}" == "--con-mi-cuenta" && -n "${2:-}" ]] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ "${1:-}" == "--con-mi-cuenta" && -n "${2:-}" ]] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 [[ $(osascript -e 'output muted of (get volume settings)') == "true" ]] || { echo "El Mac no está silenciado." >&2; exit 1; }
 
 APP=${PRESTO_APP:-$(Scripts/build.sh Release | tail -1)}
