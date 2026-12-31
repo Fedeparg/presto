@@ -50,6 +50,27 @@ import Testing
         #expect(recipe.output(from: recipe.start()) == nil)
     }
 
+    /// Un elemento ilegible también ocupa sitio: contando solo los buenos, se pedirían páginas movidas.
+    @Test(arguments: ["/v1/me/library/albums?offset=3", "/v1/me/library/albums"]) func unreadableItemsStillCount(next: String) throws {
+        let recipe = ListRecipe<Album, [String]>(first: .libraryAlbums(limit: 3), freshness: .seconds(60)) { $0.map(\.id) }
+        var progress = recipe.start()
+        let head: [String: Any] = Sample.page([Sample.album("a"), ["sin": "nada"], Sample.album("c")], next: next, total: 8)
+        try recipe.absorb(Sample.data(head), step: 0, into: &progress)
+        let keys = recipe.pendingSteps(after: progress, context: testContext).map(\.request.cacheKey)
+        #expect(keys.count == 2 && keys[0].contains("offset=3") && keys[1].contains("offset=6"))
+        #expect(keys.allSatisfy { $0.contains("limit=3") })
+    }
+
+    /// Apple da páginas más pequeñas de lo que se le pide.
+    @Test func shorterPagesAreAskedForWithTheirSize() throws {
+        let recipe = ListRecipe<Album, [String]>(first: .libraryAlbums(limit: 100), freshness: .seconds(60)) { $0.map(\.id) }
+        var progress = recipe.start()
+        try recipe.absorb(body(["a", "b"], next: "/v1/me/library/albums?offset=2", total: 5), step: 0, into: &progress)
+        let keys = recipe.pendingSteps(after: progress, context: testContext).map(\.request.cacheKey)
+        #expect(keys.count == 2 && keys[0].contains("offset=2") && keys[1].contains("offset=4"))
+        #expect(keys.allSatisfy { $0.contains("limit=2") && !$0.contains("limit=100") })
+    }
+
     @Test func withTotalAsksForAllRemainingPagesAtOnce() throws {
         var progress = recipe.start()
         try recipe.absorb(body(["a", "b"], next: "/v1/me/library/albums?offset=2", total: 7), step: 0, into: &progress)

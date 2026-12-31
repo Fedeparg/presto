@@ -80,14 +80,26 @@ struct ListRecipe<Element: Decodable & Sendable, Output: Sendable>: PageRecipe {
 
     /// Número de páginas cuando se pueden pedir por posición: hace falta el total y que haya más de una.
     private func offsetPageCount(_ head: Page<Element>) -> Int? {
-        guard let total = head.total, head.next != nil, !head.data.isEmpty else { return nil }
-        return (min(total, maximumItems) + head.data.count - 1) / head.data.count
+        guard let total = head.total, let size = pageSize(head) else { return nil }
+        return (min(total, maximumItems) + size - 1) / size
+    }
+
+    /// Cuántas posiciones ocupa cada página. Lo dice Apple en `next`; si no, son los elementos que han llegado,
+    /// contando los que no se han podido leer: sin ellos, las páginas siguientes se pisarían.
+    private func pageSize(_ head: Page<Element>) -> Int? {
+        guard head.next != nil, !head.data.isEmpty else { return nil }
+        if let offset = first.following(head.next)?["offset"].flatMap({ Int($0) }), offset > 0 { return offset }
+        return head.data.count + head.droppedCount
     }
 
     private func request(for step: Int, in progress: Progress) -> APIRequest<Page<Element>>? {
         if step == 0 { return first }
         guard let head = progress.pages[0] else { return nil }
-        if offsetPageCount(head) != nil { return first.at(offset: step * head.data.count) }
+        if offsetPageCount(head) != nil, let size = pageSize(head) {
+            // Si Apple da menos de lo pedido, se pide eso: con el tamaño de antes se repetirían elementos.
+            let page = first["limit"].flatMap { Int($0) } == size ? first : first.setting("limit", to: String(size))
+            return page.at(offset: step * size)
+        }
         guard let previous = progress.requests[step - 1], let page = progress.pages[step - 1] else { return nil }
         return previous.next(after: page)
     }
