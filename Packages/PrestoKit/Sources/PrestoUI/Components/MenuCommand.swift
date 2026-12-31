@@ -13,6 +13,8 @@ enum MenuCommand: Hashable {
     case addToPlaylist([LibraryPlaylistChoice])
     /// Lo marca (`true`) o lo desmarca.
     case favorite(Bool)
+    /// Lo pone (`true`) o lo deshace.
+    case suggestLess(Bool)
     case rename
     /// `nil`: hay que preguntarle a Apple cuál es.
     case goToAlbum(Route?)
@@ -30,6 +32,7 @@ enum MenuCommand: Hashable {
         case .addToLibrary: .addToLibrary
         case .addToPlaylist: .addToPlaylist
         case .favorite(let value): value ? .addToFavorites : .removeFromFavorites
+        case .suggestLess(let value): value ? .suggestLess : .undoSuggestLess
         case .rename: .renamePlaylist
         case .goToAlbum: .goToAlbum
         case .goToArtist: .goToItsArtist
@@ -47,6 +50,7 @@ enum MenuCommand: Hashable {
         case .addToLibrary: "plus"
         case .addToPlaylist: "text.badge.plus"
         case .favorite(let value): value ? "star" : "star.slash"
+        case .suggestLess(let value): value ? "hand.thumbsdown" : "hand.thumbsdown.slash"
         case .rename: "pencil"
         case .goToAlbum: "square.stack"
         case .goToArtist: "music.microphone"
@@ -68,6 +72,7 @@ enum MenuCommand: Hashable {
             if library.membership == .canAdd { edit.append(.addToLibrary) }
             if let playlists = library.playlists { edit.append(.addToPlaylist(playlists)) }
             if let isFavorite = library.isFavorite { edit.append(.favorite(!isFavorite)) }
+            if let isLess = library.isSuggestedLess { edit.append(.suggestLess(!isLess)) }
             if library.canRename { edit.append(.rename) }
             if library.canRemoveFromPlaylist { remove.append(.removeFromPlaylist) }
             if library.membership == .canRemove { remove.append(.removeFromLibrary(isOwnPlaylist: library.isOwnPlaylist)) }
@@ -161,6 +166,7 @@ extension RootModel {
         // Se elige en su submenú.
         case .addToPlaylist: break
         case .favorite(let value): source.editLibrary(.setFavorite(value), on: target)
+        case .suggestLess(let value): source.editLibrary(.suggestLess(value), on: target)
         case .rename: editing.ask(.rename(target, current: target.name))
         case .goToAlbum(let route):
             if let route { open(route) } else { openWhenFound(target, orSay: .songAlbumNotFound) { $0.album } }

@@ -34,8 +34,13 @@ struct LibraryEditJournal: Sendable {
 
     /// Apple los ha aceptado.
     mutating func confirm(_ tokens: Set<LibraryEditToken>, at date: Date) {
-        // Las favoritas no vienen en la sincronización: no hay nada de lo que protegerlas.
-        entries.removeAll { if case .setFavorite = $0.change { tokens.contains($0.token) } else { false } }
+        // Las valoraciones no vienen en la sincronización: no hay nada de lo que protegerlas.
+        entries.removeAll { entry in
+            switch entry.change {
+            case .setFavorite, .suggestLess: tokens.contains(entry.token)
+            default: false
+            }
+        }
         for index in entries.indices where tokens.contains(entries[index].token) { entries[index].confirmedAt = date }
     }
 
@@ -193,7 +198,7 @@ extension LibraryLocalChange {
         case .renamePlaylist(let id, let name): return .renamePlaylist(id: moved(id), name: name)
         case .addTracks(let playlist, let additions): return .addTracks(playlist: moved(playlist), additions)
         case .removeTrack(let playlist, let item): return .removeTrack(playlist: moved(playlist), item)
-        case .addSong, .addAlbum, .removeSong, .removeAlbum: return self
+        case .addSong, .addAlbum, .removeSong, .removeAlbum, .suggestLess: return self
         }
     }
 }

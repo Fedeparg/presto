@@ -111,6 +111,7 @@ extension LibraryEditor {
         return LibraryMenuState(
             membership: isMember ? .canRemove : song.key.catalogID != nil ? .canAdd : nil,
             isFavorite: song.reference != nil ? (try? store.isFavorite(.song, song.key)) ?? false : nil,
+            isSuggestedLess: song.key.catalogID != nil ? (try? store.isSuggestedLess(song.key)) ?? false : nil,
             playlists: song.reference != nil ? choices : nil
         )
     }
@@ -123,14 +124,16 @@ extension LibraryEditor {
         var selection = LibrarySelection(), seen: Set<String> = []
         guard isEnabled else { return selection }
         if route.listsLibrarySongs {
-            guard let favorites = try? store.favoriteSongIDs() else { return selection }
+            guard let favorites = try? store.favoriteSongIDs(), let less = try? store.suggestedLessSongIDs() else { return selection }
             selection.removable = rows.filter { !$0.isVideo }
             selection.hasFavorite = selection.removable.contains { favorites.contains($0.id) }
             selection.canFavorite = selection.removable.contains { !favorites.contains($0.id) }
+            selection.hasSuggestedLess = selection.removable.contains { less.contains($0.id) }
+            selection.canSuggestLess = selection.removable.contains { !less.contains($0.id) }
             return selection
         }
         let items = rows.map { LibraryItemKey(id: $0.id, catalogID: MusicID.catalogNumber($0.id)) }
-        guard let songs = try? store.savedSongs(items), let favorites = try? store.favorites(.song) else { return selection }
+        guard let songs = try? store.savedSongs(items), let favorites = try? store.favorites(.song), let less = try? store.suggestedLess() else { return selection }
         for (row, song) in zip(rows, songs) where !row.isVideo && !song.isVideo {
             if let member = song.memberID {
                 if seen.insert(member).inserted { selection.removable.append(row) }
@@ -138,6 +141,9 @@ extension LibraryEditor {
                 selection.canAdd = true
             }
             if favorites.contains(song.catalogID ?? row.id) { selection.hasFavorite = true } else if song.catalogID != nil || row.id.hasPrefix(MusicID.song) { selection.canFavorite = true }
+            if let catalogID = song.catalogID {
+                if less.contains(catalogID) { selection.hasSuggestedLess = true } else { selection.canSuggestLess = true }
+            }
         }
         return selection
     }
@@ -190,10 +196,11 @@ extension LibraryEditor {
         let song = song(row, content: content)
         let track = song.reference.map { Track(song: song.record, reference: $0) }
         switch command {
-        case .addToLibrary where song.isVideo, .removeFromLibrary where song.isVideo, .setFavorite where song.isVideo: break
+        case .addToLibrary where song.isVideo, .removeFromLibrary where song.isVideo, .setFavorite where song.isVideo, .suggestLess where song.isVideo: break
         case .addToLibrary: add(song.record)
         case .removeFromLibrary: removeSong(song.key)
         case .setFavorite(let value): setFavorite(.song, song.key, value)
+        case .suggestLess(let value): suggestLess(song.key, value)
         case .addToPlaylist(let id): track.map { addTracks([$0], toPlaylist: id) }
         case .createPlaylist(let name): createPlaylist(name: name, tracks: track.map { [$0] } ?? [])
         case .removeFromPlaylist:

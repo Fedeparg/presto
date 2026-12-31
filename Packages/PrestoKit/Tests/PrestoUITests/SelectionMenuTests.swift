@@ -186,6 +186,10 @@ struct SelectionMenuTests {
         #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(true), .favorite(false)])
         source.known = LibrarySelection(hasFavorite: true, canFavorite: false)
         #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(false)], "todas lo son ya")
+        source.known = LibrarySelection(hasFavorite: false, canFavorite: true, hasSuggestedLess: true, canSuggestLess: true)
+        #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(true), .suggestLess(true), .suggestLess(false)])
+        root().root.perform(.suggestLess(true), on: [song(1), song(2)], in: playlist)
+        #expect(source.log == ["suggestLess(true) 1,2"])
     }
 
     // MARK: Qué hace cada una

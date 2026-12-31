@@ -298,6 +298,14 @@ enum L10n: String, CaseIterable {
     case infoYes = "info.yes"
     case infoNo = "info.no"
 
+    // «Sugerir menos».
+    case suggestLess = "action.suggestLess"
+    case undoSuggestLess = "action.undoSuggestLess"
+    case isSuggestedLess = "status.suggestedLess"
+    /// Lo que VoiceOver dice cuando Apple lo acepta.
+    case suggestLessOn = "status.suggestLessOn"
+    case suggestLessOff = "status.suggestLessOff"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

@@ -7,6 +7,7 @@ import PrestoUI
 final class PreviewLibrary {
     var members: Set<String> = []
     var favorites: Set<String> = []
+    var suggestedLess: Set<String> = []
     let marks = FavoriteMarks()
     let revision = LibraryRevision()
     /// El interruptor de Ajustes. `PRESTO_LIBRARY_READONLY=1` lo deja apagado y sin poder cambiarse.
@@ -83,19 +84,20 @@ final class PreviewLibrary {
             if case .video = card.playable { return nil }
         }
         let id = identifier(target)
-        var isPlaylist = false, inPlaylist = false, hasTracks = false
+        var isPlaylist = false, inPlaylist = false, hasTracks = false, isSong = false
         switch target {
         case .track(let row, let route):
             if case .playlist = route { inPlaylist = true }
             if row.isVideo { return LibraryMenuState(playlists: playlists, canRemoveFromPlaylist: inPlaylist) }
-            hasTracks = true
+            (hasTracks, isSong) = (true, true)
         case .card(let card):
+            if case .track = card.playable, card.route == nil { isSong = true }
             if case .playlist = card.route { isPlaylist = true } else { hasTracks = true }
         }
         let isOwn = isPlaylist && playlists.contains { $0.id == id }
         return LibraryMenuState(
             membership: members.contains(id) || isOwn ? .canRemove : .canAdd,
-            isFavorite: favorites.contains(id), playlists: hasTracks ? playlists : nil,
+            isFavorite: favorites.contains(id), isSuggestedLess: isSong ? suggestedLess.contains(id) : nil, playlists: hasTracks ? playlists : nil,
             canRemoveFromPlaylist: inPlaylist, canRename: isOwn, isOwnPlaylist: isOwn
         )
     }
@@ -116,7 +118,13 @@ final class PreviewLibrary {
         case .setFavorite(let value):
             if value { favorites.insert(id) } else { favorites.remove(id) }
             mark(target, value)
+            if value, suggestedLess.remove(id) != nil { marks.setSuggestedLess(track: id, false) }
             listener?.yield(.favoriteChanged(value))
+        case .suggestLess(let value):
+            if value { suggestedLess.insert(id) } else { suggestedLess.remove(id) }
+            marks.setSuggestedLess(track: id, value)
+            if value, favorites.remove(id) != nil { mark(target, false) }
+            listener?.yield(.suggestLessChanged(value))
         case .createPlaylist(let name): playlists.append(.init(id: "p.\(UUID().uuidString)", name: name))
         case .renamePlaylist(let name):
             if let index = playlists.firstIndex(where: { $0.id == id }) { playlists[index].name = name }

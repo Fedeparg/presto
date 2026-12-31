@@ -13,6 +13,7 @@ enum TrackSpeech {
         if let duration = track.durationMs { parts.append(spoken(milliseconds: duration)) }
         if track.isExplicit { parts.append(L10n.explicit.text) }
         if track.isFavorite { parts.append(L10n.isFavorite.text) }
+        if track.isSuggestedLess { parts.append(L10n.isSuggestedLess.text) }
         if let mark = track.mark { parts.append((mark == .paused ? L10n.paused : mark == .loading ? .loading : .playing).text) }
         if !track.isPlayable { parts.append(L10n.unavailable.text) }
         return parts.joined(separator: ", ")
@@ -29,12 +30,12 @@ enum TrackSpeech {
 struct TrackSpeechFormat: FormatStyle {
     struct Input: Hashable {
         var durationMs: Int?
-        var isExplicit, isPlayable, isFavorite: Bool
+        var isExplicit, isPlayable, isFavorite, isSuggestedLess: Bool
         var mark: TrackMark?
 
-        init(_ track: TrackRow, isFavorite: Bool, mark: TrackMark?) {
+        init(_ track: TrackRow, isFavorite: Bool, isSuggestedLess: Bool = false, mark: TrackMark?) {
             (durationMs, isExplicit, isPlayable) = (track.durationMs, track.isExplicit, track.isPlayable)
-            (self.isFavorite, self.mark) = (isFavorite, mark)
+            (self.isFavorite, self.isSuggestedLess, self.mark) = (isFavorite, isSuggestedLess, mark)
         }
     }
 
@@ -61,11 +62,11 @@ struct TrackAccessibility: ViewModifier {
 
     func body(content: Content) -> some View {
         let source = root.source
-        let isFavorite = source.favorites?.isFavorite(track: track.id) == true
+        let isFavorite = source.favorites?.isFavorite(track: track.id) == true, isSuggestedLess = source.favorites?.isSuggestedLess(track: track.id) == true
         content
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: TrackSpeech.label(track)))
-            .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
+            .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, isSuggestedLess: isSuggestedLess, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
             // Control por voz: basta con decir el título.
             .accessibilityInputLabels([Text(verbatim: track.title)])
             .modifier(SelectedTrait())

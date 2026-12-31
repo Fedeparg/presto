@@ -733,13 +733,16 @@ struct SeveralSongsEditingTests {
         let app = try await App(), pages = app.pages, inLibrary = app.rows(.librarySongs), new = catalogRows(3)
         app.pages.editLibrary(.addToLibrary, on: [new[1]], in: .librarySongs)
         app.pages.editLibrary(.setFavorite(true), on: [inLibrary[4], new[2]], in: .librarySongs)
+        app.pages.editLibrary(.suggestLess(true), on: [inLibrary[3], new[0]], in: .librarySongs)
         await app.editor.idle()
+        #expect(pages.libraryMenu(for: .track(inLibrary[3], route: own))?.isSuggestedLess == true && pages.libraryMenu(for: .track(new[0], route: own))?.isSuggestedLess == true)
         let video = TrackRow(id: "900", title: "Vídeo", artist: "Ana", isVideo: true), unknown = TrackRow(id: "x", title: "?", artist: "?")
         let onlyInPlaylist = app.rows(own).filter { row in !inLibrary.contains { $0.id == row.id } }
         for row in inLibrary + new + onlyInPlaylist + [video, unknown] {
             let one = pages.libraryMenu(for: .track(row, route: own)), many = pages.librarySelection(of: [row], in: own)
             #expect(many.removable == (one?.membership == .canRemove ? [row] : []), "\(row.id)")
             #expect(many.canAdd == (one?.membership == .canAdd) && many.hasFavorite == (one?.isFavorite == true) && many.canFavorite == (one?.isFavorite == false), "\(row.id)")
+            #expect(many.hasSuggestedLess == (one?.isSuggestedLess == true) && many.canSuggestLess == (one?.isSuggestedLess == false), "\(row.id)")
         }
         // En una lista que ya es de la biblioteca se lee por otro camino.
         for row in inLibrary { #expect(pages.librarySelection(of: [row], in: .librarySongs) == pages.librarySelection(of: [row], in: own), "\(row.id)") }

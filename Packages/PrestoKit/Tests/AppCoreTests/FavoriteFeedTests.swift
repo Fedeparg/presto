@@ -33,7 +33,7 @@ private final class FakeRatings: Sendable {
         state.withLock { state in
             // Una playlist recién creada: Apple contesta con el identificador que le da.
             if url.path == "/v1/me/library/playlists" { return .json(["data": [["id": "p.nueva", "type": "library-playlists"]]]) }
-            guard url.path.hasPrefix("/v1/me/ratings/") else {
+            guard url.path.hasPrefix("/v1/me/ratings/"), !ids(url).isEmpty else {
                 return .init(status: state.nextWrites.isEmpty ? state.writeStatus : state.nextWrites.removeFirst(), body: Data(), delay: state.writeDelay)
             }
             guard state.status == 200 else { return .init(status: state.status, delay: state.delay) }
@@ -85,7 +85,7 @@ private struct App {
 
     var feed: FavoriteFeed { pages.favoriteFeed }
     var marks: FavoriteMarks { feed.marks }
-    var asked: [URL] { stub.received.filter { $0.path.hasPrefix("/v1/me/ratings/") } }
+    var asked: [URL] { stub.received.filter { $0.path.hasPrefix("/v1/me/ratings/") && !ids($0).isEmpty } }
     var writes: [String] {
         zip(stub.methods, stub.received).filter { $0.0 != "GET" }.map { method, url in
             let ids = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name.hasPrefix("ids") }
@@ -167,6 +167,77 @@ struct FavoriteFeedTests {
         let app = try await App(ratings)
         await app.show("500")
         #expect(app.asked.count == 1 && !app.marks.isFavorite(track: "500"))
+        // Pero se sabe, se guarda y el menú lo dice.
+        #expect(app.marks.isSuggestedLess(track: "500") && !app.marks.isSuggestedLess(track: "501"))
+        #expect(app.pages.libraryMenu(for: song("500"))?.isSuggestedLess == true && app.pages.libraryMenu(for: song("500"))?.isFavorite == false)
+        // Deshecho en otro sitio, deja de serlo.
+        try await app.store.library.write { try $0.saveFavorites(.song, checked: ["500"], favorites: []) }
+        #expect(try app.store.library.suggestedLess().isEmpty)
+    }
+
+    /// Solo se puede en lo que está en el catálogo, y nunca en un vídeo.
+    @Test func sugerirMenosSoloSeOfreceEnCancionesDelCatálogo() async throws {
+        let app = try await App(FakeRatings())
+        #expect(app.pages.libraryMenu(for: song("i.s1000000"))?.isSuggestedLess == false)
+        #expect(app.pages.libraryMenu(for: song("i.subida"))?.isSuggestedLess == nil)
+        #expect(app.pages.libraryMenu(for: .card(album("90")))?.isSuggestedLess == nil && app.pages.libraryMenu(for: artist("7"))?.isSuggestedLess == nil)
+        var video = row("500")
+        video.isVideo = true
+        #expect(app.pages.libraryMenu(for: .track(video, route: .search))?.isSuggestedLess == nil)
+        app.pages.editLibrary(.suggestLess(true), on: .track(video, route: .search))
+        app.pages.editLibrary(.suggestLess(true), on: .card(album("90")))
+        await app.editor.idle()
+        #expect(app.writes.isEmpty)
+    }
+
+    @Test func sugerirMenosYFavoritaSeExcluyen() async throws {
+        let app = try await App(FakeRatings(songs: ["91000000"]))
+        try await app.claim()
+        await app.show("i.s1000000")
+        let notices = app.pages.libraryNotices()
+        func marks() -> [Bool] { [app.marks.isFavorite(track: "i.s1000000"), app.marks.isSuggestedLess(track: "i.s1000000")] }
+        app.pages.editLibrary(.suggestLess(true), on: song("i.s1000000"))
+        #expect(marks() == [false, true], "se ve al volver")
+        await app.editor.idle()
+        app.pages.editLibrary(.setFavorite(true), on: song("i.s1000000"))
+        #expect(marks() == [true, false])
+        await app.editor.idle()
+        // Lo que había se quita antes: qué hace Apple con una sobre la otra no está comprobado.
+        #expect(app.writes == [
+            "DELETE /v1/me/favorites ids[songs]=91000000", "PUT /v1/me/ratings/songs/91000000 =", "DELETE /v1/me/ratings/songs/91000000 =", "POST /v1/me/favorites ids[songs]=91000000",
+        ])
+        // De cada orden, una sola cosa.
+        #expect(await collect(notices, turns: 30) { _ in false }.map(\.message) == [LibraryNotice.suggestLessChanged(true), .favoriteChanged(true)].map(\.message))
+        #expect(marks() == [true, false])
+    }
+
+    /// Si Apple acepta quitar la estrella pero no lo otro, queda lo que Apple tiene; si no acepta nada, lo de antes.
+    @Test(arguments: [([202, 403, 403], [false, false]), ([403, 403], [true, false])])
+    func sugerirMenosRechazado(_ codes: [Int], _ expected: [Bool]) async throws {
+        let app = try await App(FakeRatings(songs: ["500"]))
+        try await app.claim()
+        await app.show("500")
+        app.ratings.state.withLock { $0.nextWrites = codes }
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.suggestLess(true), on: song("500"))
+        await app.editor.idle()
+        #expect([app.marks.isFavorite(track: "500"), app.marks.isSuggestedLess(track: "500")] == expected)
+        let heard = await collect(notices, turns: 30) { _ in false }
+        #expect(heard.count == 1 && heard.first?.isSpokenOnly == false, "un aviso, no dos")
+        // Si no se ha podido quitar la estrella, lo otro ni se pide.
+        #expect(app.writes.contains { $0.hasPrefix("PUT") } == !expected[0])
+    }
+
+    @Test func deshacerSugerirMenos() async throws {
+        let ratings = FakeRatings()
+        ratings.state.withLock { $0.disliked = ["500"] }
+        let app = try await App(ratings)
+        try await app.claim()
+        await app.show("500")
+        app.pages.editLibrary(.suggestLess(false), on: song("500"))
+        #expect(!app.marks.isSuggestedLess(track: "500"))
+        await app.editor.idle()
+        #expect(app.writes == ["DELETE /v1/me/ratings/songs/500 ="] && !app.marks.isFavorite(track: "500"))
     }
 
     @Test func deUnVídeoNoSePregunta() async throws {

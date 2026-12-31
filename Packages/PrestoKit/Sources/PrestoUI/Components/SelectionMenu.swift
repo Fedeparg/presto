@@ -17,6 +17,10 @@ struct SelectionMenuState: Equatable {
     var canFavorite = false
     /// Alguna lo es y se puede desmarcar.
     var canUnfavorite = false
+    /// A alguna se le puede poner «Sugerir menos».
+    var canSuggestLess = false
+    /// Alguna lo tiene y se le puede quitar.
+    var canUndoSuggestLess = false
     /// Playlists a las que se pueden añadir. `nil` si no se puede añadir ninguna.
     var playlists: [LibraryPlaylistChoice]?
     /// La lista es una playlist que se puede editar: se pueden quitar de ella.
@@ -53,11 +57,9 @@ struct SelectionMenuState: Equatable {
                 if canFavorite, canUnfavorite { break }
             }
         }
-        if route.listsLibrarySongs {
-            canRemove = true
-            if canUnfavorite || !canFavorite { return }
-        }
+        if route.listsLibrarySongs { canRemove = true }
         let known = source.librarySelection(of: tracks, in: route)
+        (canSuggestLess, canUndoSuggestLess) = (known.canSuggestLess, known.hasSuggestedLess)
         if !route.listsLibrarySongs { (canAdd, canRemove) = (known.canAdd, !known.removable.isEmpty) }
         if canFavorite {
             canUnfavorite = canUnfavorite || known.hasFavorite
@@ -86,6 +88,8 @@ extension MenuCommand {
         if let playlists = state.playlists { edit.append(.addToPlaylist(playlists)) }
         if state.canFavorite { edit.append(.favorite(true)) }
         if state.canUnfavorite { edit.append(.favorite(false)) }
+        if state.canSuggestLess { edit.append(.suggestLess(true)) }
+        if state.canUndoSuggestLess { edit.append(.suggestLess(false)) }
         if state.canRemoveFromPlaylist { remove.append(.removeFromPlaylist) }
         if state.canRemove { remove.append(.removeFromLibrary(isOwnPlaylist: false)) }
         return [play, edit, remove].filter { !$0.isEmpty }
@@ -109,6 +113,7 @@ extension RootModel {
         case .addToQueue: if !songs.isEmpty { source.enqueue(songs, in: route, next: false) }
         case .addToLibrary: source.editLibrary(.addToLibrary, on: tracks, in: route)
         case .favorite(let value): source.editLibrary(.setFavorite(value), on: tracks, in: route)
+        case .suggestLess(let value): source.editLibrary(.suggestLess(value), on: tracks, in: route)
         case .removeFromPlaylist: source.editLibrary(.removeFromPlaylist, on: tracks, in: route)
         case .removeFromLibrary:
             // Solo las que están: la pregunta dice cuántas son.

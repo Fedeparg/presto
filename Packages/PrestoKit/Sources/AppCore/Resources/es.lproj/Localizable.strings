@@ -73,3 +73,6 @@
 /* Apple contesta, pero no acepta la cuenta o pide esperar. */
 "error.account" = "Apple Music no ha aceptado la cuenta de este Mac. Comprueba en la app Música que la sesión está iniciada.";
 "error.rateLimited" = "Apple Music pide ir más despacio. Vuelve a intentarlo dentro de un momento.";
+
+/* Fase 9: acciones de los menús */
+"edit.suggestLess" = "No se ha podido cambiar “Sugerir menos”.";

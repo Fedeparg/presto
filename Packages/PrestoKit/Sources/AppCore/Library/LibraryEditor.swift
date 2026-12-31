@@ -83,18 +83,19 @@ final class LibraryEditor {
         var epoch: Int
         var changes: Set<LibraryChange>
         var failure: String
-        /// El favorito que cambia, si es una de esas órdenes.
+        /// De qué cambia la valoración, si es una de esas órdenes.
         var favorite: Favorite?
+        /// Lo que se le dice a VoiceOver cuando Apple la acepta.
+        var spoken: LibraryNotice?
         /// De qué orden para varias canciones es parte: de todas ellas se avisa una vez.
         var batch: UUID?
         /// Envía la orden. Devuelve el cambio con los identificadores de Apple, si los ha dado.
         var send: @MainActor () async throws -> LibraryLocalChange?
     }
 
-    private struct Favorite {
+    struct Favorite {
         var kind: LibraryFavoriteKind
         var item: LibraryItemKey
-        var isFavorite: Bool
     }
 
     private enum Outcome { case accepted, refused, inDoubt }
@@ -118,7 +119,7 @@ final class LibraryEditor {
         }
     }
 
-    private struct NotYetInLibrary: Error {}
+    struct NotYetInLibrary: Error {}
 
     /// La orden salió y no se sabe qué ha hecho Apple con ella.
     private struct Unconfirmed: Error {}
@@ -141,7 +142,7 @@ final class LibraryEditor {
     /// Las órdenes para varias canciones que aún se están repartiendo.
     private var batches: [UUID: Task<Void, Never>] = [:]
     /// La que se está atendiendo ahora mismo, con lo que ha cambiado.
-    private var current: (batch: UUID, changes: Set<LibraryChange>)?
+    private(set) var current: (batch: UUID, changes: Set<LibraryChange>)?
     /// Lo que ya se ha dicho de cada una.
     private var told: [UUID: Set<String>] = [:]
     /// Identificadores de biblioteca que Apple ha dado al añadir, por `tipo:catálogo`.
@@ -323,8 +324,13 @@ final class LibraryEditor {
 
     func setFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, _ isFavorite: Bool) {
         guard isEnabled, (try? store.isFavorite(kind, item)) != isFavorite else { return }
-        let type = kind.itemType
-        enqueue([.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite", favorite: Favorite(kind: kind, item: item, isFavorite: isFavorite)) { editor in
+        let type = kind.itemType, batch = current?.batch ?? UUID()
+        let first = kind == .song && isFavorite ? clearSuggestLess(item, batch: batch, failure: "edit.favorite") : nil
+        enqueue(
+            [.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite",
+            favorite: Favorite(kind: kind, item: item), spoken: .favoriteChanged(isFavorite), batch: batch
+        ) { editor in
+            try first?.check()
             let id = item.catalogID ?? editor.store.canonicalPlaylistID(item.id)
             guard !id.hasPrefix(MusicID.local) else { throw NotYetInLibrary() }
             let isLibraryID = item.catalogID == nil
@@ -438,16 +444,19 @@ final class LibraryEditor {
     /// Lo que ha cambiado la biblioteca hasta ahora.
     var revision: LibraryRevision { library.revision }
 
-    private func enqueue(
+    /// - Parameters:
+    ///   - spoken: lo que se dice al aceptarla Apple.
+    ///   - batch: de qué orden es parte. Sin decirlo, de la que se está atendiendo.
+    func enqueue(
         _ local: [LibraryLocalChange], subject: String, creates: Bool = false, changes: Set<LibraryChange>, failure: String, favorite: Favorite? = nil,
-        send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
+        spoken: LibraryNotice? = nil, batch: UUID? = nil, send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
     ) {
         let interval = Metrics.begin("library.edit", subject.prefix { $0 != ":" }.description)
         var tokens: [LibraryEditToken] = []
         do {
             let epoch = try store.epoch()
             for change in local { tokens.append(try store.applyEdit(change)) }
-            queue.append(Order(tokens: tokens, subject: subject, creates: creates, epoch: epoch, changes: changes, failure: failure, favorite: favorite, batch: current?.batch) { [unowned self] in
+            queue.append(Order(tokens: tokens, subject: subject, creates: creates, epoch: epoch, changes: changes, failure: failure, favorite: favorite, spoken: spoken, batch: batch ?? current?.batch) { [unowned self] in
                 try await send(self)
             })
         } catch {
@@ -466,7 +475,7 @@ final class LibraryEditor {
 
     /// Todas las escrituras salen por aquí, que es donde se decide qué quiere decir cada fallo.
     @discardableResult
-    private func write<Response>(_ request: APIWriteRequest<Response>) async throws -> Data {
+    func write<Response>(_ request: APIWriteRequest<Response>) async throws -> Data {
         do {
             return try await transport.send(request)
         } catch MusicAPIError.http(status: 404, _) where request.method == .delete {
@@ -549,14 +558,16 @@ final class LibraryEditor {
                     answer { $0.confirmed.insert(token) }
                 }
             }
-            if let favorite = order.favorite {
-                onFavoriteChange?(favorite.kind, favorite.item)
-                // Hasta ahora podía deshacerse: decirlo al pulsar era mentir si Apple no lo aceptaba.
-                tell(.favoriteChanged(favorite.isFavorite), batch: order.batch)
-            }
+            if let favorite = order.favorite { onFavoriteChange?(favorite.kind, favorite.item) }
+            // Hasta ahora podía deshacerse: decirlo al pulsar era mentir si Apple no lo aceptaba.
+            if let spoken = order.spoken { tell(spoken, batch: order.batch) }
             return .accepted
         } catch _ where !isCurrent(order) {
             // Era de otra cuenta: no hay nada que deshacer ni a quién avisar.
+            return .refused
+        } catch is FirstHalf.Refused {
+            // Ya se ha avisado de la primera, y de las dos se dice una sola cosa.
+            undo(order)
             return .refused
         } catch is CreatedWithoutID {
             if undo(order) { notify(Strings.text("edit.notYet"), batch: order.batch) }

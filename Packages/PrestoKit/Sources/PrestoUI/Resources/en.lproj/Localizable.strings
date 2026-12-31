@@ -283,3 +283,10 @@
 "lyrics.extras" = "Translation and Pronunciation";
 "lyrics.showTranslation" = "Show Translation";
 "lyrics.showPronunciation" = "Show Pronunciation";
+
+/* Fase 9: acciones de los menús */
+"action.suggestLess" = "Suggest Less";
+"action.undoSuggestLess" = "Undo Suggest Less";
+"status.suggestedLess" = "Suggested less";
+"status.suggestLessOn" = "Apple Music will suggest less like this";
+"status.suggestLessOff" = "Suggest Less undone";

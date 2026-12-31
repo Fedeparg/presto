@@ -78,24 +78,40 @@ extension LibraryStore {
 
     /// Identificadores de todos los favoritos conocidos de una clase: el de catálogo si lo tienen.
     public func favorites(_ kind: LibraryFavoriteKind) throws -> Set<String> {
-        try connection.read { try String.fetchSet($0, sql: "SELECT id FROM libraryFavorite WHERE kind = ?", arguments: [kind.rawValue]) }
+        try marked(kind.rawValue)
+    }
+
+    /// Las canciones con «Sugerir menos» que se conocen, por su número de catálogo.
+    public func suggestedLess() throws -> Set<String> { try marked(LibraryFavoriteKind.suggestedLess) }
+
+    private func marked(_ kind: String) throws -> Set<String> {
+        try connection.read { try String.fetchSet($0, sql: "SELECT id FROM libraryFavorite WHERE kind = ?", arguments: [kind]) }
     }
 
     /// Las canciones favoritas, con su identificador de catálogo y con el de la biblioteca.
-    public func favoriteSongIDs() throws -> Set<String> {
+    public func favoriteSongIDs() throws -> Set<String> { try markedSongIDs(LibraryFavoriteKind.song.rawValue) }
+
+    /// Lo mismo con las que tienen «Sugerir menos».
+    public func suggestedLessSongIDs() throws -> Set<String> { try markedSongIDs(LibraryFavoriteKind.suggestedLess) }
+
+    private func markedSongIDs(_ kind: String) throws -> Set<String> {
         try connection.read { db in
             try String.fetchSet(db, sql: """
-                SELECT id FROM libraryFavorite WHERE kind = 'song'
-                UNION ALL SELECT librarySong.id FROM libraryFavorite JOIN librarySong ON catalogID = libraryFavorite.id WHERE kind = 'song'
-                """)
+                SELECT id FROM libraryFavorite WHERE kind = :kind
+                UNION ALL SELECT librarySong.id FROM libraryFavorite JOIN librarySong ON catalogID = libraryFavorite.id WHERE kind = :kind
+                """, arguments: ["kind": kind])
         }
     }
 
-    public func isFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey) throws -> Bool {
+    public func isFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey) throws -> Bool { try isMarked(kind.rawValue, item) }
+
+    public func isSuggestedLess(_ song: LibraryItemKey) throws -> Bool { try isMarked(LibraryFavoriteKind.suggestedLess, song) }
+
+    private func isMarked(_ kind: String, _ item: LibraryItemKey) throws -> Bool {
         try connection.read { db in
             try Row.fetchOne(
                 db.cachedStatement(sql: "SELECT 1 FROM libraryFavorite WHERE kind = ? AND id = ?"),
-                arguments: [kind.rawValue, item.catalogID ?? item.id]
+                arguments: [kind, item.catalogID ?? item.id]
             ) != nil
         }
     }

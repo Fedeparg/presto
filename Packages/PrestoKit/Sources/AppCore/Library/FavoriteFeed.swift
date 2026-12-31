@@ -109,7 +109,7 @@ final class FavoriteFeed {
         if kind == .playlist {
             for row in items.keys.filter({ $0.kind == .playlist && store.canonicalPlaylistID($0.id) == key.id }) { register(row, item) }
         }
-        paint(item, (try? store.isFavorite(kind, key)) ?? false)
+        paint(item, (try? store.isFavorite(kind, key)) ?? false, isLess: kind == .song && (try? store.isSuggestedLess(key)) == true)
     }
 
     /// Otra cuenta u otra tienda.
@@ -156,7 +156,7 @@ final class FavoriteFeed {
         let saved = await Self.saved(in: store)
         guard generation == current else { return }
         let all = Set(resolved.values)
-        for item in all { paint(item, saved[item.kind]?.contains(item.id) == true) }
+        for item in all { paint(item, saved.favorites[item.kind]?.contains(item.id) == true, isLess: item.kind == .song && saved.less.contains(item.id)) }
 
         let stale = all.filter(isStale)
         // El orden no importa a Apple; ordenado, la petición es siempre la misma.
@@ -194,9 +194,9 @@ final class FavoriteFeed {
             }
             // Lo que se ha cambiado desde Presto mientras tanto manda sobre esta respuesta.
             let answered = batch.filter { edited[$0].map { $0 < start } ?? true }
-            let favorites = Set(ratings.filter(\.isFavorite).map(\.id))
+            let favorites = Set(ratings.filter(\.isFavorite).map(\.id)), less = Set(ratings.filter(\.isSuggestedLess).map(\.id))
             let ids = answered.map(\.id)
-            let result = try await store.write(ifEpoch: epoch) { try $0.saveFavorites(kind, checked: ids, favorites: favorites) }
+            let result = try await store.write(ifEpoch: epoch) { try $0.saveFavorites(kind, checked: ids, favorites: favorites, suggestedLess: less) }
             guard generation == current else {
                 interval.end("descartada")
                 return
@@ -204,8 +204,8 @@ final class FavoriteFeed {
             interval.end("\(result.count) favoritos")
             for item in batch { fresh[item] = .now + lifetime }
             // Se lee otra vez lo guardado: encima de la respuesta van los cambios aún sin confirmar.
-            let saved = (try? store.favorites(kind)) ?? favorites
-            for item in batch { paint(item, saved.contains(item.id)) }
+            let saved = (try? store.favorites(kind)) ?? favorites, savedLess = kind == .song ? (try? store.suggestedLess()) ?? less : []
+            for item in batch { paint(item, saved.contains(item.id), isLess: savedLess.contains(item.id)) }
         } catch {
             interval.end("error")
             guard generation == current else { return }
@@ -219,10 +219,12 @@ final class FavoriteFeed {
         rows[item, default: []].insert(row)
     }
 
-    private func paint(_ item: Item, _ isFavorite: Bool) {
+    private func paint(_ item: Item, _ isFavorite: Bool, isLess: Bool) {
         for row in rows[item] ?? [] {
             switch row.kind {
-            case .song: marks.set(track: row.id, isFavorite)
+            case .song:
+                marks.set(track: row.id, isFavorite)
+                marks.setSuggestedLess(track: row.id, isLess)
             case .album: marks.set(album: row.id, isFavorite)
             case .playlist: marks.set(playlist: row.id, isFavorite)
             case .artist: marks.set(artist: row.id, isFavorite)
@@ -266,8 +268,8 @@ final class FavoriteFeed {
         }
     }
 
-    @concurrent private nonisolated static func saved(in store: LibraryStore) async -> [LibraryFavoriteKind: Set<String>] {
-        [LibraryFavoriteKind.song, .album, .playlist, .artist].reduce(into: [:]) { $0[$1] = (try? store.favorites($1)) ?? [] }
+    @concurrent private nonisolated static func saved(in store: LibraryStore) async -> (favorites: [LibraryFavoriteKind: Set<String>], less: Set<String>) {
+        ([LibraryFavoriteKind.song, .album, .playlist, .artist].reduce(into: [:]) { $0[$1] = (try? store.favorites($1)) ?? [] }, (try? store.suggestedLess()) ?? [])
     }
 }
 

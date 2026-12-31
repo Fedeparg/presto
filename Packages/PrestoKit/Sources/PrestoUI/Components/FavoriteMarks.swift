@@ -34,6 +34,10 @@ public final class FavoriteMarks {
         }
     }
 
+    /// Una canción con «Sugerir menos». Nunca es a la vez favorita.
+    public func isSuggestedLess(track id: String) -> Bool { isFavorite(track: Self.key(suggestedLess: id)) }
+    public func setSuggestedLess(track id: String, _ isLess: Bool) { set(track: Self.key(suggestedLess: id), isLess) }
+
     public func set(track id: String, _ isFavorite: Bool) {
         let slot = slot(for: id)
         guard slot.ids.contains(id) != isFavorite else { return }
@@ -51,6 +55,7 @@ public final class FavoriteMarks {
     private static func key(artist id: String) -> String { "artist:" + id }
     private static func key(album id: String) -> String { "album:" + id }
     private static func key(playlist id: String) -> String { "playlist:" + id }
+    private static func key(suggestedLess id: String) -> String { "less:" + id }
 
     private func slot(for id: String) -> Slot {
         let index = Int(UInt(bitPattern: id.hashValue) % UInt(Self.count))

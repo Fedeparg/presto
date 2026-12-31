@@ -582,6 +582,11 @@ extension PageSource {
             case false?: selection.canFavorite = true
             case nil: break
             }
+            switch state.isSuggestedLess {
+            case true?: selection.hasSuggestedLess = true
+            case false?: selection.canSuggestLess = true
+            case nil: break
+            }
         }
     }
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}

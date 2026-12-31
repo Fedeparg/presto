@@ -15,7 +15,10 @@ public enum LibraryLocalChange: Sendable, Hashable {
     /// Quita el álbum y sus canciones, como hace Apple.
     case removeAlbum(LibraryItemKey)
     case removePlaylist(LibraryItemKey)
+    /// Marcar como favorita una canción quita el «Sugerir menos», y al revés: son la misma valoración.
     case setFavorite(LibraryFavoriteKind, LibraryItemKey, Bool)
+    /// «Sugerir menos» una canción, o dejar de hacerlo.
+    case suggestLess(LibraryItemKey, Bool)
     case renamePlaylist(id: String, name: String)
     /// Al final de la playlist, hasta que cada canción esté al menos las veces que dice `copies`.
     case addTracks(playlist: String, [LibraryPlaylistAddition])
@@ -46,6 +49,9 @@ public struct LibraryPlaylistAddition: Sendable, Hashable {
 
 public enum LibraryFavoriteKind: String, Sendable, Hashable {
     case song, album, playlist, artist
+
+    /// Con qué nombre se guardan, en la misma tabla, las canciones con «Sugerir menos».
+    static let suggestedLess = "song.less"
 }
 
 // MARK: - Aplicar y deshacer
@@ -190,7 +196,11 @@ struct LocalChangeRecorder {
                 try delete("libraryPlaylist", [("key", key.databaseValue)])
             }
         case .setFavorite(let kind, let item, let isFavorite):
-            try setFavorite(kind, item, isFavorite)
+            try mark(kind.rawValue, item, isFavorite)
+            if kind == .song, isFavorite { try mark(LibraryFavoriteKind.suggestedLess, item, false) }
+        case .suggestLess(let item, let isLess):
+            try mark(LibraryFavoriteKind.suggestedLess, item, isLess)
+            if isLess { try mark(LibraryFavoriteKind.song.rawValue, item, false) }
         case .renamePlaylist(let id, let name):
             for key in try keys("libraryPlaylist", LibraryItemKey(id: id)) {
                 try update("libraryPlaylist", key: key, set: ["name": name, "nameSort": TextKey.sort(name)])
@@ -280,12 +290,12 @@ struct LocalChangeRecorder {
         ])
     }
 
-    private mutating func setFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, _ isFavorite: Bool) throws {
+    private mutating func mark(_ kind: String, _ item: LibraryItemKey, _ isMarked: Bool) throws {
         let id = item.catalogID ?? item.id
-        let key: [(String, DatabaseValue)] = [("kind", kind.rawValue.databaseValue), ("id", id.databaseValue)]
-        if isFavorite {
+        let key: [(String, DatabaseValue)] = [("kind", kind.databaseValue), ("id", id.databaseValue)]
+        if isMarked {
             try remember("libraryFavorite", key)
-            try db.execute(sql: "INSERT OR IGNORE INTO libraryFavorite (kind, id) VALUES (?, ?)", arguments: [kind.rawValue, id])
+            try db.execute(sql: "INSERT OR IGNORE INTO libraryFavorite (kind, id) VALUES (?, ?)", arguments: [kind, id])
         } else {
             try delete("libraryFavorite", key)
         }

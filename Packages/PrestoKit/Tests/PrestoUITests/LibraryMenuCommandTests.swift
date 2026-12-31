@@ -161,9 +161,21 @@ struct LibraryMenuCommandTests {
         #expect(root.navigation.current.route == .home)
     }
 
+    /// El menú enseña lo que hay, y ofrece lo contrario.
+    @Test func sugerirMenosYDeshacerlo() {
+        func edit(_ isLess: Bool?) -> [MenuCommand] {
+            groups(.track(row, route: .home), on: .home, whole, LibraryMenuState(isFavorite: false, isSuggestedLess: isLess))[1]
+        }
+        #expect(edit(false) == [.favorite(true), .suggestLess(true)] && edit(true) == [.favorite(true), .suggestLess(false)])
+        #expect(edit(nil) == [.favorite(true)], "donde no está comprobado no se ofrece")
+        let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
+        root.perform(.suggestLess(true), on: .track(row, route: .home))
+        #expect(source.log == ["\(LibraryCommand.suggestLess(true))"])
+    }
+
     @Test func losSímbolosExisten() {
         let all: [MenuCommand] = [
-            .play, .playNext, .addToQueue, .addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false), .rename, .goToAlbum(nil), .goToArtist([]),
+            .play, .playNext, .addToQueue, .addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false), .suggestLess(true), .suggestLess(false), .rename, .goToAlbum(nil), .goToArtist([]),
             .share(address), .removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false),
         ]
         for symbol in all.map(\.symbol) + ["link", "music.note.list", "ellipsis"] {
