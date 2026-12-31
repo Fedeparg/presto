@@ -2,22 +2,25 @@ import Darwin
 import Testing
 @testable import Metrics
 
+/// El búfer de medidas es de todo el proceso, donde corren también las pruebas de los demás: cada una busca las
+/// suyas por un nombre que no usa nadie más, y ninguna lo vacía.
 @Suite(.serialized) struct MetricsTests {
+    private func last(_ name: String) throws -> Metrics.Sample {
+        try #require(Metrics.recent.last { $0.name == name })
+    }
+
     @Test func intervalIsRecorded() async throws {
-        Metrics.reset()
-        let interval = Metrics.begin("prueba", "detalle")
+        let interval = Metrics.begin("prueba.intervalo", "detalle")
         try await Task.sleep(for: .milliseconds(5))
         let ms = interval.end("extra")
         #expect(ms >= 4)
-        let last = try #require(Metrics.recent.last)
-        #expect(last.name == "prueba")
-        #expect(last.detail == "detalle · extra")
+        let sample = try last("prueba.intervalo")
+        #expect(sample.detail == "detalle · extra")
     }
 
     @Test func cpuTimeOfTheSameThread() throws {
-        Metrics.reset()
-        Metrics.begin("prueba").end()
-        #expect(try #require(Metrics.recent.last?.cpuMilliseconds) >= 0)
+        Metrics.begin("prueba.cpu").end()
+        #expect(try #require(try last("prueba.cpu").cpuMilliseconds) >= 0)
     }
 
     @Test func aClockBehindGivesNothing() throws {
@@ -29,11 +32,10 @@ import Testing
         #expect(ThreadCPUTime(thread: 2, nanoseconds: 5_000_000).milliseconds(since: start) == nil)
 
         // Y en una medida de verdad, cuyo reloj de salida va muy por delante.
-        Metrics.reset()
-        var interval = Metrics.begin("prueba")
+        var interval = Metrics.begin("prueba.reloj")
         interval.cpuStart = ThreadCPUTime(thread: try #require(ThreadCPUTime.now()).thread, nanoseconds: .max)
         interval.end()
-        #expect(try #require(Metrics.recent.last).cpuMilliseconds == nil)
+        #expect(try last("prueba.reloj").cpuMilliseconds == nil)
     }
 
     /// El fallo que cerraba la app: la medida empieza en un hilo que acaba, y la termina otro que
@@ -42,19 +44,18 @@ import Testing
     @Test(arguments: [false, true]) func aThreadWithAReusedAddressIsAnotherThread(isAhead: Bool) throws {
         /// Gasta procesador hasta que el reloj del hilo pasa de ahí.
         func spend(_ nanoseconds: UInt64) { while clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) < nanoseconds {} }
-        Metrics.reset()
         var hasReused = false
         for _ in 0..<500 where !hasReused {
             let (interval, first) = onANewThread {
                 spend(1_000_000)
-                return (Metrics.begin("prueba"), UInt(bitPattern: pthread_self()))
+                return (Metrics.begin("prueba.hilo"), UInt(bitPattern: pthread_self()))
             }
             hasReused = onANewThread {
                 if isAhead { spend(5_000_000) }
                 interval.end()
                 return UInt(bitPattern: pthread_self()) == first
             }
-            #expect(try #require(Metrics.recent.last).cpuMilliseconds == nil)
+            #expect(try last("prueba.hilo").cpuMilliseconds == nil)
         }
         try #require(hasReused, "ningún hilo ha heredado la dirección del anterior: no se ha probado nada")
     }
@@ -74,10 +75,12 @@ import Testing
     }
 
     @Test func bufferIsBounded() {
-        Metrics.reset()
-        for i in 0..<400 { Metrics.record(name: "n", detail: "\(i)", milliseconds: 1) }
-        #expect(Metrics.recent.count == 300)
-        #expect(Metrics.recent.last?.detail == "399")
+        var buffer = Metrics.Buffer(capacity: 3)
+        for i in 0..<5 { buffer.append(name: "n", detail: "\(i)", milliseconds: 1, cpuMilliseconds: nil) }
+        #expect(buffer.samples.map(\.detail) == ["2", "3", "4"])
+        #expect(buffer.samples.map(\.id) == [3, 4, 5])
+        buffer.removeAll()
+        #expect(buffer.samples.isEmpty)
     }
 
     @Test func ownFootprintIsPositive() {
