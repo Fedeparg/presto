@@ -283,3 +283,25 @@
 "lyrics.extras" = "Translation and Pronunciation";
 "lyrics.showTranslation" = "Show Translation";
 "lyrics.showPronunciation" = "Show Pronunciation";
+
+/* Album and playlist pages, and library lists (phase 9) */
+"list.sortBy" = "Sort By";
+"list.ascending" = "Ascending";
+"list.descending" = "Descending";
+"list.playlistOrder" = "Playlist Order";
+"list.name" = "Name";
+"list.find" = "Find in Page";
+"list.findIn" = "Find in %@";
+"list.findInAlbum" = "Find in Album";
+"list.findInPlaylist" = "Find in Playlist";
+"list.results" = "Results: %@";
+"detail.more" = "MORE";
+"detail.showAll" = "Read full description";
+"detail.disc" = "Disc %@";
+"detail.trackNumber" = "Number";
+"status.emptySongs" = "No songs in your library yet";
+"status.emptyAlbums" = "No albums in your library yet";
+"status.emptyArtists" = "No artists in your library yet";
+"status.emptyPlaylist" = "This playlist is empty";
+"status.emptyPlaylistHint" = "To add a song, Control-click it and choose “Add to Playlist”.";
+"status.emptyLibraryHint" = "Anything you add from Apple Music will appear here.";
