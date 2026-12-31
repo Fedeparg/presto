@@ -44,6 +44,8 @@ final class FakeBackend: PlayerBackend {
     var problem: PlayerError?
     /// Simula un salto que el servicio ignora.
     var ignoresJumps = false
+    /// Una carga empezada llega a sonar aunque se cancele la orden.
+    var ignoresCancellation = false
     /// Cambios de posición a los que el servicio no hará caso.
     var ignoredSeeks = 0
     var isVolumeControlAvailable = true
@@ -136,7 +138,8 @@ final class FakeBackend: PlayerBackend {
         if let playError { throw playError }
         if let currentIndex, refused.contains(entries[currentIndex].id) { throw Refused() }
         guard startedAt == nil else { return }
-        try await clock.sleep(for: loadDelay)
+        // El servicio puede acabar de arrancar aunque a quien lo pidió ya no le interese.
+        if ignoresCancellation { await Task { try? await clock.sleep(for: loadDelay) }.value } else { try await clock.sleep(for: loadDelay) }
         startedAt = clock.now
         onChange?()
     }
@@ -163,5 +166,10 @@ final class FakeBackend: PlayerBackend {
 
     /// Orden desde fuera de la app (teclas multimedia, Centro de Control).
     func externalMove(to index: Int) { move(to: index, playing: isPlaying) }
+    func externalPlay() {
+        guard currentIndex != nil, startedAt == nil else { return }
+        startedAt = clock.now
+        onChange?()
+    }
     func clearLog() { log = [] }
 }

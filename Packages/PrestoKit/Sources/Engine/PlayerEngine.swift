@@ -24,6 +24,8 @@ public final class PlayerEngine {
     public private(set) var status: Status = .stopped
     public private(set) var queue = PlaybackQueue()
     public private(set) var lastError: PlayerError?
+    /// Cuántos fallos ha habido: distingue uno nuevo, aunque sea igual, del que ya se ha contado.
+    public private(set) var failureCount = 0
     /// Qué suena según el sistema cuando es una emisora (en directo, el programa o la canción).
     public private(set) var stationNowPlaying: String?
 
@@ -86,6 +88,8 @@ public final class PlayerEngine {
     static let orderTimeout = 12.0
     /// Pasado este tiempo sin que el salto surta efecto, se carga la pista con una cola nueva.
     static let jumpTimeout = 1.5
+    /// Lo que puede tardar el sistema en callarse.
+    static let silenceTime = Duration.seconds(1)
     /// Lo que tiene que durar una pausa a mitad de una orden para creérsela.
     static let leavingTime = 0.5
     /// Segundos sin los que no da tiempo a comprobar que una pista suena: se acaba antes.
@@ -104,12 +108,15 @@ public final class PlayerEngine {
     @ObservationIgnored private var orderCount = 0
     @ObservationIgnored private var orderPosition: TimeInterval = 0
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var recheckTask: Task<Void, Never>?
     @ObservationIgnored private var reconcileTask: Task<Void, Never>?
     @ObservationIgnored private var lastEdit: ContinuousClock.Instant?
     /// El usuario quiere que suene algo, aunque ahora mismo no suene por un error.
     @ObservationIgnored private var wantsToPlay = false
     /// Se ha mandado sonar con la pista a punto de acabar: que se pare es que ha acabado.
     @ObservationIgnored private var isEnding = false
+    /// Cuándo se ha pausado el sistema desde aquí por última vez.
+    @ObservationIgnored private var silencedAt: ContinuousClock.Instant?
     @ObservationIgnored private var rng = SystemRandomNumberGenerator()
 
     /// Canción preparada, por si se pulsa. Vive en la ventana, nunca en `queue`.
@@ -191,7 +198,7 @@ public final class PlayerEngine {
         cancelOrder()
         wantsToPlay = false
         isEnding = false
-        backend.pause()
+        silence()
         status = .paused
         Metrics.event("player.pause")
         scheduleReconcile()
@@ -220,8 +227,12 @@ public final class PlayerEngine {
         cancelOrder()
         forgetPreparation()
         backend.stop()
+        silencedAt = clock.now
         queue.clear()
         window = QueueWindow()
+        isWindowSent = false
+        heldPosition = nil
+        lastError = nil
         wantsToPlay = false
         status = .stopped
         stationNowPlaying = nil
@@ -494,7 +505,15 @@ public final class PlayerEngine {
             do {
                 try await action(backend)
             } catch {
-                guard let self, self.order?.id == order.id, !PlayerError.isInterruption(error) else { return }
+                guard let self, self.order?.id == order.id else { return }
+                // La ha interrumpido otra cola que no es de una orden posterior: se suelta, que si no
+                // se quedaría «cargando» para siempre, y se recoge lo que haya hecho el sistema.
+                if PlayerError.isInterruption(error) {
+                    Metrics.event("player.interrupted", order.name)
+                    self.cancelOrder()
+                    self.status = .paused
+                    return self.scheduleSync()
+                }
                 let problem = await backend.accountProblem()
                 guard self.order?.id == order.id else { return }
                 self.fail(problem ?? PlayerError(error, title: title))
@@ -502,7 +521,10 @@ public final class PlayerEngine {
             }
             guard let self, self.order?.id == order.id else {
                 // La han pausado mientras arrancaba: el sistema puede haber empezado igual.
-                if let self, self.order == nil, self.status == .paused { backend.pause() }
+                guard let self, self.order == nil else { return }
+                if self.status == .paused { self.silence() }
+                // O se ha cerrado la sesión: no puede quedar sonando algo que ya no se ve.
+                if self.status == .stopped { backend.stop() }
                 return
             }
             if playing, base > 0, let duration = self.duration, duration - base < Self.unconfirmableTail {
@@ -621,10 +643,16 @@ public final class PlayerEngine {
     private func fail(_ error: PlayerError) {
         heldPosition = order?.base ?? position
         cancelOrder()
-        backend.pause()
+        silence()
         lastError = error
+        failureCount += 1
         status = queue.current == nil ? .stopped : .paused
         Metrics.event("player.error", "\(error)")
+    }
+
+    private func silence() {
+        silencedAt = clock.now
+        backend.pause()
     }
 
     // MARK: Reflejar la cola en el sistema
@@ -700,16 +728,30 @@ public final class PlayerEngine {
         }
     }
 
+    /// Vuelve a mirar dentro de un rato, aunque el sistema no avise.
+    private func scheduleRecheck(after delay: Duration) {
+        recheckTask?.cancel()
+        recheckTask = Task { [weak self, clock] in
+            try? await clock.sleep(for: delay)
+            if !Task.isCancelled { self?.scheduleSync() }
+        }
+    }
+
     /// Recoge lo que ha pasado sin que lo pidamos: fin de pista, teclas multimedia, Centro de Control.
     private func sync() {
-        guard order == nil, !isPreparedAlone, queue.current != nil, lastError == nil, heldPosition == nil else { return }
+        guard order == nil else { return }
         let isPlaying = backend.isPlaying
-        if isWindowSent, backend.hasLostQueue {
+        if isPreparedAlone || queue.current == nil || !isWindowSent || lastError != nil || heldPosition != nil {
+            if isPlaying { adoptExternalPlay() }
+            return
+        }
+        if backend.hasLostQueue {
             // No se reanuda solo: el sistema tarda unos segundos en soltar la conexión rota y
             // al hacerlo pausa lo que haya.
             isWindowSent = false
             Metrics.event("player.serviceLost")
             lastError = .serviceInterrupted
+            failureCount += 1
             status = .paused
             return
         }
@@ -742,10 +784,30 @@ public final class PlayerEngine {
         wantsToPlay = isPlaying
     }
 
+    /// La tecla de reproducir (o el Centro de Control) también funciona cuando el sistema no tiene lo que enseña
+    /// la interfaz: la lista se ha acabado, la última orden ha fallado o se ha pausado sin llegar a
+    /// salir. Se entiende como si se hubiera pulsado aquí, y nunca suena algo que no se vea.
+    private func adoptExternalPlay() {
+        // Recién pausado desde aquí, el sistema puede tardar en dejar de decir que suena.
+        if let silencedAt, clock.now - silencedAt < Self.silenceTime {
+            return scheduleRecheck(after: Self.silenceTime - (clock.now - silencedAt))
+        }
+        Metrics.event("player.externalPlay")
+        if queue.current != nil, isWindowSent, backend.entryCount == window.slots.count {
+            // La orden falló, pero la canción sigue cargada y ha arrancado.
+            lastError = nil
+            heldPosition = nil
+            return sync()
+        }
+        // Sin nada en la cola, lo que ha arrancado es la preparada con el ratón encima.
+        if queue.isEmpty { silence() } else { resume() }
+    }
+
     private func finishQueue() {
-        backend.pause()
+        silence()
         queue.finish()
         window = QueueWindow()
+        isWindowSent = false
         wantsToPlay = false
         isEnding = false
         status = .stopped
@@ -753,7 +815,12 @@ public final class PlayerEngine {
 
     /// Espera a que la orden en curso acabe, bien o mal. Para pruebas y mediciones.
     public func waitForPendingOrder() async {
-        while let task = orderTask, order != nil { await task.value }
+        var awaited: Task<Void, Never>?
+        // Esperar otra vez a una tarea acabada no cede el hilo principal: sería un bucle sin fin.
+        while order != nil, let task = orderTask, task != awaited {
+            await task.value
+            awaited = task
+        }
     }
 
     /// Hay una orden de la que todavía no se sabe si ha salido bien.
