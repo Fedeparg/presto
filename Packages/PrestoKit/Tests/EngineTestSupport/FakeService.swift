@@ -28,6 +28,8 @@ final class FakeService: PositionedPlayer {
     var nextTime = Duration.zero
     /// Averías, para comprobar que las pruebas las ven.
     var ignoresSeeks = false, ignoresPauses = false
+    /// Con la cola sin cargar no hay dónde mover la posición: no hace caso, y no lo dice.
+    var ignoresSeeksWhileLoading = false
     /// Al ponerle una cola, arranca con la siguiente a la pedida (con la de antes, si es la última).
     var startsAtNext = false
 
@@ -37,6 +39,7 @@ final class FakeService: PositionedPlayer {
     private var offset: TimeInterval = 0
     private var startedAt: ContinuousClock.Instant?
     private var isLoaded = false
+    private var queueCount = 0
     private var changesUntil: ContinuousClock.Instant?
     /// Cambia cuando llega la posición, como `playbackStatus`.
     private(set) var isPlaying = false
@@ -85,9 +88,10 @@ final class FakeService: PositionedPlayer {
 
     /// Lo empezado acaba aunque se cancele la orden.
     private func load() async throws {
+        let queue = queueCount
         await Task { try? await clock.sleep(for: isSilent ? .seconds(9) : loadTime) }.value
         if isSilent { throw NSError(domain: PlayerError.playerDomain, code: 6) }
-        isLoaded = true
+        if queue == queueCount { isLoaded = true }
     }
 
     private func go(to index: Int) {
@@ -105,6 +109,7 @@ final class FakeService: PositionedPlayer {
         log.append("cola " + tracks.map(\.id).joined())
         let index = startsAtNext ? (index + 1 < tracks.count ? index + 1 : index - 1) : index
         (entries, currentIndex, isLoaded, hasLostQueue) = (tracks, index, false, false)
+        queueCount += 1
         set(0, playing: false)
         onChange?()
     }
@@ -156,7 +161,7 @@ final class FakeService: PositionedPlayer {
         log.append("mover \(currentTitle?.title ?? "-") \(Int(seconds))")
         if isSilent { hangs.append("mover") }
         snapshot = nil
-        if !ignoresSeeks { set(seconds, playing: isSounding) }
+        if !ignoresSeeks, isLoaded || !ignoresSeeksWhileLoading { set(seconds, playing: isSounding) }
         push(after: .milliseconds(2))
     }
 

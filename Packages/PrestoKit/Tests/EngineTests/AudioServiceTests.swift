@@ -180,6 +180,81 @@ struct AudioServiceTests {
         expect(song, place...place + 4, playing: true)
     }
 
+    enum SeekWhileLoading: CaseIterable { case playing, prepared, resumed, twice, replaced, paused, thenPaused, preparedAndPaused }
+
+    @Test("Mover la barra antes de que la cola esté cargada, si el sistema no hace caso: acaba en el sitio pedido", arguments: SeekWhileLoading.allCases, [true, false])
+    func seekWhileLoading(_ gesture: SeekWhileLoading, isFirst: Bool) async {
+        if !isFirst { await start("VWXYZ") }
+        service.ignoresSeeksWhileLoading = true
+        if gesture == .prepared || gesture == .preparedAndPaused {
+            engine.stop()
+            engine.prepare(track("A"))
+            await clock.advance(milliseconds: 200)
+        }
+        if gesture == .replaced {
+            // Lo que cargue esta no dice nada de la siguiente.
+            engine.play(tracks("MNO"))
+            await clock.advance(milliseconds: 800)
+        }
+        engine.play(tracks("ABCDE"))
+        await clock.advance(milliseconds: gesture == .replaced ? 700 : 300)
+        if [.paused, .resumed, .replaced, .preparedAndPaused].contains(gesture) {
+            engine.pause()
+            await clock.advance(milliseconds: 100)
+        }
+        if gesture == .resumed {
+            engine.resume()
+            await clock.advance(milliseconds: 20)
+        }
+        if gesture == .twice {
+            engine.seek(to: 30)
+            await clock.advance(milliseconds: 100)
+        }
+        engine.seek(to: 60)
+        #expect(engine.position == 60)
+        if gesture == .thenPaused {
+            await clock.advance(milliseconds: 100)
+            engine.pause()
+        }
+        await clock.advance(by: .seconds(6))
+        #expect(engine.lastError == nil)
+        if [.paused, .thenPaused, .replaced, .preparedAndPaused].contains(gesture) {
+            #expect(engine.status == .paused && !service.isSounding && engine.position == 60)
+            engine.resume()
+            await settle()
+        }
+        expect("A", 60...66, playing: true)
+    }
+
+    /// Lo que cuesta recordar el sitio es otra cola al reanudar: solo si de verdad estaba cargando.
+    @Test("En pausa, con la canción ya cargada, mover la barra no pide otra cola")
+    func seekInPauseOnceLoaded() async {
+        engine.play(tracks("ABCDE"))
+        await clock.advance(milliseconds: 1500)
+        #expect(engine.hasPendingOrder && service.isSounding, "cargada y sin confirmar")
+        engine.pause()
+        await clock.advance(milliseconds: 100)
+        engine.seek(to: 60)
+        await clock.advance(by: .seconds(1))
+        expect("A", 60...60, playing: false)
+        engine.resume()
+        await settle()
+        expect("A", 60...64, playing: true)
+        #expect(service.log.count { $0.hasPrefix("cola") } == 1)
+        // Lo mismo con una cola que se carga ya en pausa.
+        engine.play(tracks("MNO"))
+        engine.pause()
+        engine.skipToNext()
+        await clock.advance(by: .seconds(3))
+        #expect(service.log.last == "preparar" && !service.isSounding)
+        service.clearLog()
+        engine.seek(to: 60)
+        await clock.advance(by: .seconds(1))
+        engine.resume()
+        await settle()
+        #expect(engine.position > 60 && !service.log.contains { $0.hasPrefix("cola") }, "\(service.log)")
+    }
+
     @Test("Pausar mientras el sistema va a la siguiente: no se le manda sonar después")
     func pauseWhileGoingToTheNext() async {
         await start()

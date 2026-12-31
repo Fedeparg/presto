@@ -101,7 +101,7 @@ public final class PlayerEngine {
         let base: Double
         /// Es un salto dentro de la ventana, no una cola nueva.
         let isJump: Bool
-        /// Lleva una cola nueva.
+        /// Lleva una cola nueva, o mueve la posición de una que no se sabe si ha acabado de cargar.
         let isFresh: Bool
         /// Si no sale bien, se intenta otra vez con una cola nueva.
         let canRetry: Bool
@@ -164,6 +164,9 @@ public final class PlayerEngine {
     @ObservationIgnored private var orderTask: Task<Void, Never>?
     @ObservationIgnored private var orderCount = 0
     @ObservationIgnored private var orderPosition: TimeInterval = 0
+    /// La orden que puso la cola que el sistema está cargando, aunque ya se haya cancelado. Hasta que acabe no hay dónde
+    /// mover la posición, y el sistema puede no hacer caso sin decirlo. `nil`, cargada.
+    @ObservationIgnored private var loadingOrder: Int?
     /// La última posición leída de la pista actual.
     @ObservationIgnored private var reading: Reading?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
@@ -226,7 +229,13 @@ public final class PlayerEngine {
             window.index = 0
             isWindowSent = true
             forgetPreparation()
-            return begin("preparada", at: 0) { try await $0.play() }
+            return begin("preparada", at: 0, isFresh: true) { [weak self] backend in
+                // Puede que todavía se esté preparando.
+                let id = self?.order?.id
+                self?.loadingOrder = id
+                try await backend.play()
+                self?.finishLoading(id)
+            }
         }
         // Es la misma que ya está sonando o en pausa: basta con volver al principio.
         if canReuse, canJump, window.slots[window.index].track.isSameRecording(as: target) {
@@ -391,10 +400,18 @@ public final class PlayerEngine {
         move(to: target, "salto", playing: status == .playing || status == .loading, after: wait)
     }
 
-    /// Mueve la posición dentro de la canción que ya tiene el sistema.
+    /// Mueve la posición dentro de la canción que ya tiene el sistema. Con la cola cargando puede no hacer caso: sonando,
+    /// `confirm` lo ve y la vuelve a mover; en pausa no hay quien lo vea, y se recuerda el sitio para cuando se reanude.
     private func move(to target: TimeInterval, _ name: String, metric: String = "player.seek", playing: Bool, after wait: Duration = .zero) {
+        let isLoading = loadingOrder != nil
+        if isLoading, !playing {
+            cancelOrder()
+            heldPosition = target
+            return
+        }
         let index = window.index, asked = clock.now
-        begin(name, metric: metric, at: index, base: target, after: wait, isSeek: true, waitsForService: { true }, playing: playing) { [weak self, clock, duration = duration] backend in
+        let isFresh = isLoading || order?.isFresh ?? false
+        begin(name, metric: metric, at: index, base: target, after: wait, isSeek: true, waitsForService: { true }, isFresh: isFresh, playing: playing) { [weak self, clock, duration = duration] backend in
             // La canción ha podido acabar entretanto: el sistema ya está en la siguiente.
             if let self, let now = systemIndex, now != index {
                 return startFresh(name, playing: playing, from: target)
@@ -615,20 +632,33 @@ public final class PlayerEngine {
             try backend.setQueue(tracks, startingAt: index)
             self?.lastEdit = self?.clock.now
             self?.isWindowSent = true
+            let id = self?.order?.id
+            self?.loadingOrder = id
             // El volumen se conserva entre canciones y colas, pero no si el servicio se reinicia.
             if let self {
                 backend.setVolume(volume)
                 backend.repeatsCurrent = queue.repeatMode == .one
             }
             // Cargarla primero: con la cola recién puesta no hay todavía dónde mover la posición.
-            if seconds > 0 || !playing { try await backend.prepare() }
+            if seconds > 0 || !playing {
+                try await backend.prepare()
+                self?.finishLoading(id)
+            }
             if seconds > 0 {
                 // Cargar acaba aunque entretanto se haya pedido otra cosa. Y sin `waitForService()`: ha contestado.
                 try Task.checkCancellation()
                 backend.seek(to: seconds)
             }
-            if playing { try await backend.play() }
+            if playing {
+                try await backend.play()
+                self?.finishLoading(id)
+            }
         }
+    }
+
+    /// Ha cargado la cola que puso esa orden. Si entretanto se ha puesto otra, no dice nada de ella.
+    private func finishLoading(_ id: Int?) {
+        if loadingOrder == id { loadingOrder = nil }
     }
 
     /// Antes de cada cola nueva. Encendido se repite en todas, porque el servicio puede haberse
@@ -983,6 +1013,7 @@ public final class PlayerEngine {
             scheduleReconcile()
         }
         status = isPlaying ? .playing : .paused
+        if isPlaying { loadingOrder = nil }
         wantsToPlay = isPlaying
         self.reading = reading
         readingCount += 1
