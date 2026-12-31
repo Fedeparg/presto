@@ -49,7 +49,7 @@ Todo sale de la respuesta. No se compara ningún nombre.
 En `MediaCard` hay dos campos nuevos, los dos con valor por defecto:
 
 - `showsTitle` (`true`). `title` lleva siempre el nombre, para VoiceOver y la ayuda.
-- `airing` (`nil`): cuándo se emite. `isLive(at:)` dice si es ahora. **Todavía no lo pinta nadie.**
+- `airing` (`nil`): cuándo se emite. `isLive(at:)` dice si es ahora, para la chapa, e `isOffAir(at:)` si no lo es. Fuera de su hora la tarjeta no sale ni se puede poner.
 
 El **color del antetítulo** no viene en los datos. Medido en las capturas, el punto más claro es amarillento (255, 255, 194) sobre una imagen naranja y gris (182, 166, 167) sobre una casi negra. Eso cuadra con un texto secundario con vibrancia, que toma el color de lo que tiene debajo. Es una deducción: propuesta, usar el estilo secundario del sistema sobre material y no un color calculado.
 
@@ -60,6 +60,8 @@ En «Recently Played», una emisora sin subtítulo dice ahora «Emisora»: con e
 | Qué | Por qué |
 | --- | --- |
 | **Conciertos** | Sin ubicación, la fila trae solo un enlace a la web para elegirla. Con `geoHashLocation` (cuatro caracteres, unos 20–40 km) e `include[concerts]=venues,artists` llegaron 20 conciertos en una prueba con un punto neutro. Falta pedir permiso de ubicación, o elegir ciudad en Ajustes, y una página de concierto: lo decide el dueño |
+| **El directo de vídeo** | La primera tarjeta de «Top Picks» era una emisión de vídeo (`mediaKind: video`). El motor pone emisoras de audio y no consta que pueda con ella: ofrecerla sería un botón que falla |
+| **Lo que no llevaría a ningún sitio** | Enlaces sin nombre, videoclips que no se pueden ver o subidos por el artista, emisoras sin parámetros para sonar |
 | **La tarjeta «Replay» del año** | Abre `replay.music.apple.com` en el navegador. Las playlists de Replay sí salen |
 | **Mixes con amigos** | No ha llegado ninguno, y no se pide `with=friendsMix`: la forma de esa respuesta no se ha visto |
 | **Álbumes de la biblioteca en «Recently Played»** | La app pide `with=library`. Aquí llegan los mismos discos como álbumes de catálogo, igual que antes, y pesa menos |
@@ -82,7 +84,8 @@ Cinco lecturas de cada una, alternadas, con la misma app y la misma red:
 Con cinco lecturas, la diferencia de tiempo de red no significa nada: vale como «no empeora». Pesa menos porque se piden solo los campos que se pintan. La reseña de cada álbum era lo que más ocupaba y Inicio no la usa.
 
 - **La caché de antes se sigue abriendo.** La petición nueva tiene otra clave, y sin más la primera vez tras actualizar saldría vacía. `PageRecipe.former` dice cómo se pedía antes: si no hay nada con la nueva, se pinta lo guardado con la vieja y se pide lo nuevo, aunque lo viejo sea reciente. Sin motivos ni artistas, esas tarjetas enseñan su nombre como hasta ahora.
-- **El desfase horario no cuenta en la clave de caché** (`RawRequest`). Con el cambio de hora o en un viaje, Inicio habría salido en blanco.
+- **El desfase horario no cuenta en la clave de caché** (`RawRequest`). Con el cambio de hora o en un viaje, Inicio habría salido en blanco. Se mira cada vez que se pide, y lo que la 0.1 guardó de «Ver todo» con el desfase en la clave se sigue encontrando.
+- **Si Apple rechaza la petición nueva** (un 4xx que no sea de sesión ni de límite), se hace la de la 0.1 en vez de enseñar el error: esos parámetros no están documentados.
 
 ## 6. Pruebas
 
@@ -94,7 +97,7 @@ En la app real, con la cuenta y una carpeta de datos vacía, Inicio abre con «T
 
 ## 7. Sin comprobar
 
-- **Que suene** algo de lo nuevo: las emisoras de estado de ánimo, el directo y el mix exclusivo. No se ha reproducido nada. El directo podría ser de vídeo.
+- **Que suene** algo de lo nuevo: las emisoras de estado de ánimo y el mix exclusivo. No se ha reproducido nada.
 - **De la cuarta fila de Música hacia abajo**: no hay capturas para comparar.
 - En la app real, de la cuarta fila hacia abajo: se ha comprobado con la respuesta real pasada por el mismo código, no en pantalla.
 - **La actualización desde la 0.1 con su caché de verdad**: solo en una prueba con datos inventados.
