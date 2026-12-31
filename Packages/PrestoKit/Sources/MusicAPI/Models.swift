@@ -27,6 +27,8 @@ public struct ResourceType: RawRepresentable, Hashable, Sendable {
     public static let multirooms = Self(rawValue: "multirooms")
     public static let rooms = Self(rawValue: "rooms")
     public static let personalRecommendation = Self(rawValue: "personal-recommendation")
+    public static let concerts = Self(rawValue: "concerts")
+    public static let venues = Self(rawValue: "venues")
 
     public var isLibrary: Bool { rawValue.hasPrefix("library-") }
 }

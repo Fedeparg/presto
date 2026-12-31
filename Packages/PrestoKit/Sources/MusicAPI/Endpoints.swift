@@ -107,7 +107,7 @@ extension APIRequest where Response == Page<Recommendation> {
             "platform": "desktop",
             "name": "listen-now",
             "timezone": APIParameter.offset(of: timeZone, at: date),
-            // Solo lo que Presto sabe pintar. Con `concerts` tampoco llegan: piden además la ubicación del usuario.
+            // Solo lo que Presto sabe pintar. Los conciertos van aparte (`homeConcerts`): aquí solo llega su sitio, vacío.
             "types": "albums,apple-curators,artists,editorial-items,music-videos,playlists,songs,stations",
             "extend": "plainEditorialCard,plainEditorialNotes",
             "extend[playlists]": "artistNames",
