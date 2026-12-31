@@ -347,8 +347,11 @@ enum OpenPanel: CaseIterable {
         rig.sessionHere.signOut()
         #expect(await rig.until { $0.sidebar == SidebarContents() && $0.texts.isEmpty && (try? $0.store.library.accountID()) == .some(nil) })
         #expect(rig.saved(Rig.accountKey) == "nada" && rig.saved(Rig.pinsKey) == "nada" && rig.store.state.value(for: .apiContext) == nil)
+        let asked = rig.music.requestCount
         rig.round()
-        try await Task.sleep(for: .milliseconds(200))
+        // La vuelta ha preguntado, y sin sesión no hay respuesta que traiga nada de vuelta.
+        #expect(await eventually { rig.music.requestCount > asked })
+        await drain()
         #expect(rig.sidebar == SidebarContents() && rig.texts.isEmpty)
         #expect(UserDefaults(suiteName: rig.preferences)!.bool(forKey: AccountSession.key), "se recuerda al volver a abrir la app")
         // Se cerró aquí, y no en el Mac: la página abierta lleva a los ajustes de Presto.
@@ -384,7 +387,8 @@ enum OpenPanel: CaseIterable {
             rig.root.select(.section(.madeForYou))
             #expect(await rig.showsEverythingOf("Nueva"))
         } else {
-            try await Task.sleep(for: .milliseconds(200))
+            #expect(await rig.until { $0.root.isFollowingSidebar })
+            await drain()
             #expect(rig.sidebar == SidebarContents() && rig.texts.isEmpty)
         }
     }
@@ -521,9 +525,18 @@ enum OpenPanel: CaseIterable {
         rig.round()
         #expect(await rig.showsEverythingOf("Vieja"))
         rig.session.isBroken.withLock { $0 = true }
+        let rounds = Shared(0), onRound = rig.service.onRound
+        rig.service.onRound = {
+            onRound?()
+            rounds.withLock { $0 += 1 }
+        }
         rig.source.refreshSidebar()
         rig.round()
-        try await Task.sleep(for: .milliseconds(200))
+        // Una petición que necesita el token, para que el fallo ocurra seguro.
+        await #expect(throws: (any Error).self) { try await rig.access.ready().client.fetch(.userStorefront) }
+        #expect(await eventually { rounds.withLock { $0 } > 0 })
+        await drain()
+        #expect(rig.session.refusals.withLock { $0 } > 0)
         #expect(await rig.showsEverythingOf("Vieja"))
         #expect(try rig.store.library.accountID() != nil)
     }
@@ -561,13 +574,17 @@ enum OpenPanel: CaseIterable {
         let rig = try Rig()
         defer { rig.stop() }
         try await rig.service.verifyAccount()
-        rig.delays.withLock { $0 = ["/v1/me/social/profile": 0.3, "/v1/me/library/pins": 0.3] }
+        let paths = ["/v1/me/social/profile", "/v1/me/library/pins"], old = Gate()
+        rig.gates.withLock { $0 = [paths[0]: old, paths[1]: old] }
         rig.source.refreshSidebar()
-        #expect(await eventually { rig.server.count(path: "/v1/me/social/profile") == 1 && rig.server.count(path: "/v1/me/library/pins") == 1 })
+        #expect(await eventually { paths.allSatisfy { rig.server.count(path: $0) == 1 } })
         rig.signIn(owner: "Nueva", token: "dos", station: "ra.u-dos")
         rig.tokens.note("dos")
         try await rig.service.verifyAccount()
-        try await Task.sleep(for: .milliseconds(500))
+        // Las de la cuenta anterior llegan ahora.
+        old.open()
+        #expect(await eventually { paths.allSatisfy { rig.server.hasSettled($0) } })
+        await drain()
         #expect(rig.saved(Rig.accountKey) == "nada" && rig.saved(Rig.pinsKey) == "nada")
         #expect(rig.sidebar.account == .unnamed && rig.sidebar.pins.isEmpty)
     }
@@ -590,7 +607,8 @@ enum OpenPanel: CaseIterable {
         // Lo de antes ya se ha soltado, y la tienda aún no ha contestado: ahora llega la respuesta vieja.
         #expect(await eventually { rig.server.count(path: "/v1/me/storefront") == asked + 1 })
         old.open()
-        try await Task.sleep(for: .milliseconds(200))
+        #expect(await eventually { rig.server.hasSettled("/v1/me/library/pins") })
+        await drain()
         #expect(!rig.saved(Rig.pinsKey).contains("Vieja"))
         #expect(rig.source.cachedState(for: .pins)?.content == nil)
         rig.gates.withLock { $0 = [:] }
@@ -605,12 +623,15 @@ enum OpenPanel: CaseIterable {
         let rig = try Rig(route: .home)
         defer { rig.stop() }
         let ready = try await rig.access.ready(), cache = rig.store.responses
-        rig.delays.withLock { $0 = ["/v1/me/library/pins": 0.2] }
+        let held = Gate()
+        rig.gates.withLock { $0 = ["/v1/me/library/pins": held] }
         async let old = RecipeRunner.load(Recipes.pins, client: ready.client, context: ready.context, cache: cache)
         #expect(await eventually { rig.server.count(path: "/v1/me/library/pins") == 1 })
         try await cache.removeAll(withPrefix: "/v1/me/")
+        rig.gates.withLock { $0 = [:] }
+        held.open()
         #expect(try await old?.count == 1)
-        try await Task.sleep(for: .milliseconds(100))
+        await drain()
         #expect(rig.saved(Rig.pinsKey) == "nada")
 
         _ = try await RecipeRunner.load(Recipes.pins, client: ready.client, context: ready.context, cache: cache)
@@ -623,18 +644,27 @@ enum OpenPanel: CaseIterable {
         let rig = try Rig()
         defer { rig.stop() }
         try await rig.service.verifyAccount()
-        let forget = rig.service.willForgetAccount
-        let hasForgotten = Shared(false)
+        let forget = rig.service.willForgetAccount, didForget = rig.service.didForgetAccount
+        let hasForgotten = Shared(false), isFinished = Shared(false), held = Gate()
         rig.service.willForgetAccount = { change in
             await forget?(change)
             hasForgotten.withLock { $0 = true }
-            if change == .closed { try? await Task.sleep(for: .milliseconds(200)) }
+            if change == .closed { await held.wait() }
+        }
+        rig.service.didForgetAccount = { change in
+            await didForget?(change)
+            if change == .closed { isFinished.withLock { $0 = true } }
         }
         rig.tokens.noteClosed()
         #expect(await rig.until { _ in hasForgotten.withLock { $0 } })
         rig.tokens.note("uno")
-        try await rig.service.verifyAccount()
-        try await Task.sleep(for: .milliseconds(300))
+        let service = rig.service
+        let back = Task { try await service.verifyAccount() }
+        // Ha podido adelantarse al borrado, que sigue a medias.
+        await drain()
+        held.open()
+        try await back.value
+        #expect(await eventually { isFinished.withLock { $0 } })
         #expect(try rig.store.library.accountID() != nil)
     }
 
@@ -657,7 +687,8 @@ enum OpenPanel: CaseIterable {
         #expect(await eventually { shown.withLock { $0.contains("Lista Nueva") } })
         // La de la cuenta anterior llega ahora, con la nueva ya en pantalla.
         old.open()
-        try await Task.sleep(for: .milliseconds(400))
+        #expect(await eventually { rig.server.hasSettled(Rig.childrenPath) })
+        await drain()
         #expect(!shown.withLock { $0.contains("Lista Vieja") })
         #expect(rig.source.cachedSidebar().playlists.map(\.name) == ["Lista Nueva"])
     }

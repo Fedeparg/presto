@@ -94,13 +94,7 @@ private final class Rig {
 
 /// Espera a una condición en vez de a un plazo.
 @MainActor
-private func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<2000 {
-        if condition() { return true }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-    return false
-}
+private func eventually(_ condition: () -> Bool) async -> Bool { await eventuallyOnMain(turns: 1000, condition) }
 
 @MainActor
 @Suite("Primera ejecución: la app de verdad")

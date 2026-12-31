@@ -239,7 +239,7 @@ struct LyricsServiceTests {
     }
 
     private func settle(_ condition: () -> Bool) async {
-        for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+        _ = await eventuallyOnMain(condition)
     }
 
     private func open() { bar.setLyricsPresented(true) }
@@ -250,9 +250,11 @@ struct LyricsServiceTests {
         let service = connect(server)
         bar.nowPlaying = song("1", ["11"])
         bar.nowPlaying = song("2", ["12"])
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(server.received.isEmpty)
         #expect(bar.lyrics.entryID == nil)
+        // Al abrirlo se pide la que suena. De las de antes no se había pedido nada, o estaría aquí.
+        open()
+        await settle { shown == "uno dos" }
+        #expect(server.received.map(\.path) == ["/v1/catalog/es/songs/12/syllable-lyrics"])
         _ = service
     }
 
@@ -284,9 +286,10 @@ struct LyricsServiceTests {
 
     @Test("La respuesta de una canción que ya no suena no se pinta")
     func late() async {
+        let held = Gate()
         let server = StubServer { url, _ in
             var reply = lyricsBody(url.path.contains("/11/") ? "once" : "doce")
-            if url.path.contains("/11/") { reply.delay = 0.2 }
+            if url.path.contains("/11/") { reply.gate = held }
             return reply
         }
         _ = connect(server)
@@ -295,22 +298,28 @@ struct LyricsServiceTests {
         await settle { server.received.count == 1 }
         bar.nowPlaying = song("2", ["12"])
         await settle { shown == "doce" }
-        try? await Task.sleep(for: .milliseconds(300))
+        held.open()
+        await settle { server.received.allSatisfy { server.hasSettled($0.path) } }
+        await drain()
         #expect(shown == "doce" && bar.lyrics.entryID == "2")
     }
 
     @Test("Cerrar el panel suelta la letra y lo que llegue después se ignora")
     func close() async {
+        let held = Gate()
         let server = StubServer { _, _ in
             var reply = lyricsBody()
-            reply.delay = 0.1
+            reply.gate = held
             return reply
         }
         _ = connect(server)
         bar.nowPlaying = song("1", ["11"])
         open()
+        await settle { server.received.count == 1 }
         bar.setLyricsPresented(false)
-        try? await Task.sleep(for: .milliseconds(250))
+        held.open()
+        await settle { server.received.allSatisfy { server.hasSettled($0.path) } }
+        await drain()
         #expect(shown == "cargando" && bar.lyrics.entryID == nil)
         // Al volver a abrirlo, funciona.
         open()

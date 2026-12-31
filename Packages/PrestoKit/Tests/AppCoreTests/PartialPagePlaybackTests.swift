@@ -57,12 +57,11 @@ struct PartialPagePlaybackTests {
     private var queued: Int { titles.count }
 
     private func wait(_ what: Comment, until condition: () -> Bool) async {
-        for _ in 0..<500 where !condition() { await turn() }
-        #expect(condition(), what)
+        #expect(await eventuallyOnMain(condition), what)
     }
 
     /// Para cuando lo que se comprueba es que no pasa nada.
-    private func settle() async { for _ in 0..<20 { await turn() } }
+    private func settle() async { await drain() }
 
     /// Abre la página del catálogo y espera a que se vean las primeras.
     private func openCatalog() async -> Task<Void, Never> {
