@@ -209,7 +209,7 @@ enum FrontSelfTest {
         func has(_ key: String) -> Bool { !bars.isEmpty && bars.allSatisfy { $0.animation(forKey: key) != nil } }
         SelfTest.check("delante y sonando, las barras se mueven (\(bars.count))", has("dance"))
         // Otra app se pone delante, y al cerrarse vuelve esta: la ruta es la de `PRESTO_OTHER_APP`.
-        guard let path = ProcessInfo.processInfo.environment["PRESTO_OTHER_APP"] else { return print("  (sin PRESTO_OTHER_APP: sin probar el paso a segundo plano)") }
+        guard let path = ProcessInfo.processInfo.environment["PRESTO_OTHER_APP"] else { return SelfTest.skip("el paso a segundo plano", "sin PRESTO_OTHER_APP") }
         let options = NSWorkspace.OpenConfiguration()
         options.createsNewApplicationInstance = true
         let other = try? await NSWorkspace.shared.openApplication(at: URL(filePath: path), configuration: options)

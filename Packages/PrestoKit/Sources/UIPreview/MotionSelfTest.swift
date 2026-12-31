@@ -82,7 +82,7 @@ enum MotionSelfTest {
         SelfTest.check("vuelve a empezar sola (\(wraps) vez en 4 s; dura \(text(PreviewMotion.seconds)) s)", wraps >= 1 && video?.isPlaying == true)
         let moving = accessibilityElements()
         if still.isEmpty || moving.isEmpty {
-            print("  sin comprobar VoiceOver: la ventana está en otro escritorio y el sistema no la enseña")
+            SelfTest.skip("VoiceOver con las carátulas animadas", "la ventana está en otro escritorio y el sistema no la enseña")
         } else {
             let artworks = moving.filter { $0.hasPrefix("AXImage") && ($0.contains("Artwork for") || $0.contains("Carátula de")) }
             SelfTest.check("VoiceOver encuentra una sola carátula, con su nombre (\(moving.count) elementos)", artworks.count == 1)

@@ -551,7 +551,7 @@ enum PlayerSelfTest {
             await SelfTest.pause(150)
             SelfTest.check("y ya fuera, cierra la cola", !UIAutomation.isQueueVisible)
         } else {
-            print("  (el campo de Buscar no ha tomado el foco: sin probar Escape en él)")
+            SelfTest.skip("Escape en el campo de Buscar", "no ha tomado el foco")
             UIAutomation.toggleQueue()
         }
         if let route, route != .search { UIAutomation.goBack() }
@@ -723,7 +723,7 @@ enum PlayerSelfTest {
             await SelfTest.pause(100)
             SelfTest.check("«Añadir a la cola»", model.queue.upcoming.count == upcoming + 2 && model.queue.upcoming.last?.title == "Cassette")
         } else {
-            print("  (el sistema no ha dado el menú contextual: sin probar)")
+            SelfTest.skip("el menú contextual de la canción", "el sistema no lo ha dado")
         }
         let controls = controlsSubmenu
         let items = controlsMenu
@@ -732,7 +732,7 @@ enum PlayerSelfTest {
 
         // Actúan sobre la ventana activa: con la app detrás, el sistema las tiene desactivadas.
         guard NSApp.isActive, SelfTest.window.isKeyWindow else {
-            return print("  (app en segundo plano: sin elegir las órdenes del menú; su contenido lo cubren las pruebas de PrestoUI)")
+            return SelfTest.skip("elegir las órdenes del menú (su contenido lo cubren las pruebas de PrestoUI)", "app en segundo plano")
         }
         /// Elige la orden que tenga ese atajo, como si se pulsara.
         func choose(_ key: Int, _ modifiers: NSEvent.ModifierFlags) async -> [String] {
@@ -813,7 +813,7 @@ enum PlayerSelfTest {
             await SelfTest.pause(100)
             SelfTest.check("el menú de una entrada de la cola la quita al momento, sin reproducir nada", player.log.last == "remove \(removed)" && now?.id == entry)
         } else {
-            print("  (el sistema no ha dado el menú de la cola: sin probar)")
+            SelfTest.skip("el menú de la cola", "el sistema no lo ha dado")
         }
         UIAutomation.toggleQueue()
         UIAutomation.simulatesHover = false

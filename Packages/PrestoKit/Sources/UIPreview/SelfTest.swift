@@ -123,7 +123,7 @@ enum SelfTest {
         }
         await pause(1500)
         let isActive = NSApp.isActive && window.isKeyWindow
-        if !isActive { print("La app está en segundo plano (o la pantalla, bloqueada): sin probar los atajos ni los clics en la barra lateral. Con PRESTO_SELFTEST_FRONT=1 se pone delante y los prueba.") }
+        if !isActive { skip("los atajos y los clics en la barra lateral", "la app está en segundo plano (o la pantalla, bloqueada); con PRESTO_SELFTEST_FRONT=1 se pone delante") }
         if wantsFront {
             // Un ejecutable suelto no siempre consigue ponerse delante: hay que abrirlo con `open`, en un .app.
             check("la app está delante, como se ha pedido", isActive)
@@ -395,8 +395,8 @@ enum SelfTest {
         check("el sistema no ha avisado de cambios en una lista a mitad de otro (\(reentrant) avisos)", reentrant == 0)
         MainThreadProfiler.writeReport()
         if wantsFront { check("ha seguido delante toda la prueba (\(timesLooked - timesBehind) de \(timesLooked) veces)", timesBehind == 0 && timesLooked > 0) }
-        print(failures == 0 ? "\nTodo correcto" : "\nFallos: \(failures)")
-        if skipped > 0 { print("Sin comprobar: \(skipped). Hay que repetir la pasada con el Mac tranquilo.") }
+        print(failures > 0 ? "\nFallos: \(failures)" : skipped > 0 ? "\nSin fallos, pero no está todo probado" : "\nTodo correcto")
+        if skipped > 0 { print("Sin comprobar: \(skipped). Cada una está arriba, con su motivo.") }
         if timesHidden > 0 { print("La ventana no se veía en \(timesHidden) de \(timesLooked) miradas.\(failures == 0 ? "" : " Los fallos de esta pasada pueden venir de ahí: hay que repetirla.")") }
         exit(failures == 0 ? 0 : 1)
     }
