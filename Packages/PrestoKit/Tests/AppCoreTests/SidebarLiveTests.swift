@@ -148,6 +148,40 @@ private final class LiveSidebar {
         #expect(live.server.stub.count(path: path) == 2)
     }
 
+    /// Y cuando ya se sabía que no la había, y se está preguntando otra vez por un cambio anterior.
+    @Test func theFavoritesPlaylistIsFoundEvenIfItAppearsWhileBeingAskedForAgain() async throws {
+        let held = Gate(), path = "/v1/me/library/playlists"
+        let live = try LiveSidebar { $0.tags.withLock { $0 = ["p.1": [], "p.2": []] } }
+        defer { live.stop() }
+        func add(_ id: String) {
+            live.music.change {
+                $0.playlists.append(LiveSidebar.playlist(id, "Nueva \(id)"))
+                $0.folders["p.playlistsroot"]?.append(.playlist(id))
+            }
+            live.service.syncSoon()
+        }
+        live.service.start()
+        #expect(await eventually { await live.service.lastSync != nil })
+        #expect(await live.shows { $0.playlists.count == 2 })
+        // Ya se sabe que no hay ninguna.
+        #expect(await eventually { (try? live.store.responses.response(forKey: SidebarFavoritesTests.key)) != nil })
+        await drain()
+        let asked = live.server.stub.count(path: path)
+
+        live.server.gates.withLock { $0 = [path: held] }
+        add("p.3")
+        #expect(await eventually { live.server.stub.count(path: path) == asked + 1 })
+        #expect(await live.shows { $0.playlists.count == 3 })
+
+        live.server.tags.withLock { $0["p.4"] = ["favorited"] }
+        live.server.gates.withLock { $0 = [:] }
+        add("p.4")
+        #expect(await live.shows { $0.playlists.count == 4 })
+        held.open()
+        #expect(await live.shows { $0.playlists.first?.id == "p.4" && $0.playlists[0].isFavorites })
+        #expect(live.server.stub.count(path: path) == asked + 2)
+    }
+
     /// Una sincronización a medias puede haber leído las playlists antes del cambio: la que se pide entonces no
     /// puede darse por hecha con ella. Es lo que dejaba inestable a la primera de las dos de arriba.
     @Test func aSyncAskedForWhileAnotherRunsReadsAgain() async throws {
