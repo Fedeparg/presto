@@ -69,8 +69,13 @@ final class SidebarFeed {
 
     func libraryChanged(_ changes: Set<LibraryChange>) {
         guard changes.contains(.playlists), !subscribers.isEmpty else { return }
-        // Apple crea la playlist de favoritas al marcar la primera canción.
-        if favorites.current()?.isEmpty == true { favorites.refresh(force: true) }
+        // Apple crea la playlist de favoritas al marcar la primera canción. Si se está preguntando por ella, la
+        // pregunta salió antes de este cambio y puede volver sin verla.
+        switch favorites.current()?.isEmpty {
+        case true?: favorites.refresh(force: true)
+        case nil: favorites.askAgainIfDownloading()
+        case false?: break
+        }
         let playlists = read()
         for id in Array(subscribers.keys) {
             if let playlists {

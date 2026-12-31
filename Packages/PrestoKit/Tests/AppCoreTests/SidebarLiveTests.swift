@@ -120,6 +120,34 @@ private final class LiveSidebar {
         #expect(await live.shows { $0.playlists.map(\.id) == ["p.3", "p.1", "p.2"] && $0.playlists[0].isFavorites })
     }
 
+    /// Lo mismo cuando la playlist se crea con la pregunta anterior aún de camino, que volverá sin verla: antes
+    /// no se volvía a preguntar y no salía la primera hasta el día siguiente.
+    @Test func theFavoritesPlaylistIsFoundEvenIfItAppearsWhileBeingAskedFor() async throws {
+        let held = Gate(), path = "/v1/me/library/playlists"
+        let live = try LiveSidebar {
+            $0.tags.withLock { $0 = ["p.1": [], "p.2": []] }
+            $0.gates.withLock { $0 = [path: held] }
+        }
+        defer { live.stop() }
+        live.service.start()
+        // La primera sincronización, entera: si no, la de después puede juntarse con ella y no ver la nueva.
+        #expect(await eventually { await live.service.lastSync != nil })
+        #expect(await live.shows { $0.playlists.count == 2 })
+        #expect(await eventually { live.server.stub.count(path: path) == 1 })
+
+        live.server.tags.withLock { $0["p.3"] = ["favorited"] }
+        live.server.gates.withLock { $0 = [:] }
+        live.music.change {
+            $0.playlists.append(LiveSidebar.playlist("p.3", "Favoritas"))
+            $0.folders["p.playlistsroot"]?.append(.playlist("p.3"))
+        }
+        live.service.syncSoon()
+        #expect(await live.shows { $0.playlists.count == 3 })
+        held.open()
+        #expect(await live.shows { $0.playlists.map(\.id) == ["p.3", "p.1", "p.2"] && $0.playlists[0].isFavorites })
+        #expect(live.server.stub.count(path: path) == 2)
+    }
+
     /// La fila de la cuenta está siempre que haya sesión, aunque el perfil falle.
     @Test func theAccountRowIsThereEvenIfAppleDoesNotAnswer() async throws {
         let live = try LiveSidebar { $0.hasProfile.withLock { $0 = false } }
