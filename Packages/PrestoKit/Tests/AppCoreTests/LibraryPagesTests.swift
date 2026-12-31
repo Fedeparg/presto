@@ -201,6 +201,8 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         case "/v1/me/library/artists/r.0": .json(Sample.page([["id": "r.0", "type": "library-artists", "attributes": ["name": "Artista API"], "relationships": ["albums": ["data": [Sample.album("l.api")]]]]]))
         case "/v1/me/library/playlist-folders/p.playlistsroot/children": .json(Sample.page([Sample.playlist("p.api", name: "De la API")]))
         case "/v1/me/library/playlists/p.1": .json(Sample.page([Sample.playlist("p.1", name: "Corta", relationships: ["tracks": ["data": [Sample.song("i.api")]]])]))
+        case "/v1/me/library/artists/r.vacio": .json(Sample.page([]))
+        case "/v1/me/library/artists/r.sinnombre": .json(Sample.page([["id": "r.sinnombre", "type": "library-artists"]]))
         default: .offline
         }
     }
@@ -384,6 +386,14 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         guard case .libraryArtist(let artist) = states.last?.content else { Issue.record("Falta el artista"); return }
         #expect(artist.card.title == "Artista API")
         #expect(artist.albums.map(\.card.id) == ["l.api"] && artist.tracks.isEmpty)
+        #expect(artist.summary == Strings.count("count.albums", 1))
+    }
+
+    /// Si Apple contesta sin el artista se dice, en vez de enseñar una página sin nombre con «0 álbumes».
+    @Test(arguments: ["r.vacio", "r.sinnombre"]) func aLibraryArtistMissingFromTheAnswerSaysSo(_ id: String) async throws {
+        let fixture = try Fixture(api: Self.api)
+        let states = await collect(fixture.pages.states(for: .artist(id: id, library: true))) { ($0.content != nil || $0.errorMessage != nil) && !$0.isRefreshing }
+        #expect(states.last?.content == nil && states.last?.errorMessage == Strings.text("error.notFound"))
     }
 
     // MARK: Búsqueda

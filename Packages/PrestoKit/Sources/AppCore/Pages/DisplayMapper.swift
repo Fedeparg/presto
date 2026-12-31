@@ -230,10 +230,10 @@ enum DisplayMapper {
             .joined(separator: "\n")
     }
 
-    /// Lo de un artista en la biblioteca según la API, que no da las canciones con los álbumes.
-    static func libraryArtist(_ artist: Artist?, id: String) -> PageContent {
-        let albums = (artist?.albums?.data ?? []).compactMap { album in card(.album(album)).map { SavedArtist.Album(card: $0) } }
-        let person = artist.flatMap { card(.artist($0)) } ?? MediaCard(id: id, title: "", shape: .circle, route: .artist(id: id, library: true))
+    /// Lo de un artista en la biblioteca según la API, que no da las canciones con los álbumes. `nil` si no trae ni el nombre.
+    static func libraryArtist(_ artist: Artist) -> PageContent? {
+        guard let person = card(.artist(artist)) else { return nil }
+        let albums = (artist.albums?.data ?? []).compactMap { album in card(.album(album)).map { SavedArtist.Album(card: $0) } }
         return .libraryArtist(SavedArtist(card: person, summary: LibraryMapper.summary(albums), albums: albums))
     }
 
