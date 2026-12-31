@@ -28,6 +28,7 @@
 "kind.artist" = "Artista";
 "kind.playlist" = "Playlist";
 "kind.station" = "Emisora";
+"card.radioStation" = "Emisora";
 "kind.musicVideo" = "Videoclip";
 
 "count.songs.one" = "%@ canción";

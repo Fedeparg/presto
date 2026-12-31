@@ -19,12 +19,72 @@ import Testing
         return try MusicAPIDecoder.decode(Page<Recommendation>.self, from: Data(json.utf8)).data
     }
 
-    @Test func theLargeCardsOfHomeSayWhatTheyAre() throws {
+    private func home() throws -> [Shelf] {
+        let rows = try MusicAPIDecoder.decode(Page<Recommendation>.self, from: try fixture("me-home")).data
+        guard case .shelves(_, let shelves) = DisplayMapper.home(rows, title: "Inicio") else { return [] }
+        return shelves
+    }
+
+    @Test func homeKeepsTheOrderOfAppleAndSkipsWhatPrestoCannotOpen() throws {
+        let shelves = try home()
+        // Sin «Concerts»: lo único que trae sin ubicación es un enlace a la web para elegirla.
+        #expect(shelves.map(\.title) == ["Top Picks for You", "Recently Played", "Playlists Made for You", "Exclusive DJ Mix", "Replay: Your Top Music"])
+        #expect(shelves.map(\.style) == [.largeCards, .cards, .largeCards, .largeCards, .largeCards])
+        #expect(shelves.map { $0.seeAll != nil } == [false, true, false, false, false])
+        // Del Replay, sus playlists y el enlace que lleva a una sala; su web, no.
+        #expect(shelves[4].items.map(\.title) == ["Replay 2026", "Fiesta"])
+        #expect(shelves[4].items[1].route == ShelfSource.room(id: "6800001").route(title: "Fiesta"))
+        #expect(shelves.flatMap(\.items).allSatisfy { $0.route != nil || $0.playable != nil })
+    }
+
+    @Test func theLargeCardsSayWhyTheyAreThereWithTheWordsOfApple() throws {
+        let shelves = try home()
+        #expect(shelves[0].items.map(\.badge) == ["We Recommend", "Mood for You", "Made for You", "New Release", "Featuring Kobo Lane", "Trending"])
+        // «Playlists Made for You» ya lo dice en su título, y Apple no pide el motivo.
+        #expect(shelves[2].items.allSatisfy { $0.badge == nil })
+        #expect(shelves[3].items.map(\.badge) == [nil])
+    }
+
+    @Test func personalMixesShowTheirArtistsInsteadOfTheirName() throws {
+        let shelves = try home()
+        #expect(shelves[0].items.map(\.showsTitle) == [true, true, false, true, true, true])
+        #expect(shelves[0].items.map(\.subtitle) == [
+            "DJ sets, live from the studio.", "Music to stay in the zone.", "Night Tram, Kobo Lane and more", "Ana Ruiz", nil, "The tracks that made our year.",
+        ])
+        // El nombre sigue en la tarjeta, para VoiceOver y la ayuda.
+        #expect(shelves[0].items[2].title == "Heavy Rotation")
+        // También las listas de éxitos y los Replay.
+        #expect(shelves[2].items.map(\.showsTitle) == [false, false])
+        #expect(shelves[4].items[0].showsTitle == false && shelves[4].items[0].subtitle == "Ana Ruiz, Kobo Lane and more")
+    }
+
+    @Test func whatIsOnAirSaysWhen() throws {
+        let live = try #require(try home().first?.items.first)
+        let during = try #require(APIDate.timestamp("2026-06-15T12:00:00Z")), after = try #require(APIDate.timestamp("2026-06-15T18:00:01Z")), before = try #require(APIDate.timestamp("2026-06-15T07:59:59Z"))
+        #expect(live.isLive(at: during) && !live.isLive(at: after) && !live.isLive(at: before))
+        #expect(live.playable == .station(id: "ra.900", isLive: true))
+        #expect(live.artwork?.urlTemplate.contains("fin-tall") == true && live.artwork?.height == 2240)
+        // Una emisora que está siempre en antena no lo anuncia.
+        #expect(try home()[1].items.allSatisfy { !$0.isLive(at: during) })
+    }
+
+    @Test func theExclusiveMixBringsItsOwnImageAndSentence() throws {
+        let card = try #require(try home()[3].items.first)
+        #expect(card.title == "Año nuevo (DJ Mix)" && card.showsTitle && card.isExplicit)
+        #expect(card.subtitle == "A colossal mix.")
+        #expect(card.artwork?.urlTemplate.contains("mix-tall") == true)
+        #expect(card.route == .album(id: "102", library: false))
+    }
+
+    @Test func aRecentStationIsNotMistakenForAnArtist() throws {
+        #expect(try home()[1].items.map(\.subtitle) == ["Night Tram", Strings.text("card.radioStation"), "Apple Music"])
+    }
+
+    /// Lo que guardó una versión anterior no trae ni motivos ni artistas: no se inventan, y se queda el nombre.
+    @Test func anOldAnswerStillOpens() throws {
         guard case .shelves(_, let shelves) = DisplayMapper.home(try recommendations(display: "MusicNotesHeroShelf"), title: "Inicio") else { return #expect(Bool(false)) }
-        let mine = Strings.text("page.madeForYou")
-        #expect(shelves[0].style == .largeCards)
-        // De una playlist de Apple o de un álbum no se sabe por qué están ahí: no se inventa.
-        #expect(shelves[0].items.map(\.badge) == [mine, nil, mine, Strings.text("kind.station"), nil])
+        #expect(shelves[0].style == .largeCards && shelves[0].items.count == 5)
+        #expect(shelves[0].items.allSatisfy { $0.badge == nil && $0.showsTitle && !$0.title.isEmpty })
     }
 
     @Test func theOrdinaryOnesDoNot() throws {

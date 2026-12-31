@@ -103,8 +103,13 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     public var badge: String?
     /// De dónde sacar la carátula en movimiento. `nil` si no se anima.
     public var motion: MotionSource?
+    /// `false` en una tarjeta grande que no escribe su nombre porque ya está en la imagen, como los mixes
+    /// personales. VoiceOver y la ayuda lo dicen siempre.
+    public var showsTitle: Bool
+    /// Cuándo se emite algo con hora. Mientras dura, la tarjeta grande dice que está en directo (`isLive(at:)`).
+    public var airing: DateInterval?
 
-    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil, motion: MotionSource? = nil) {
+    public init(id: String, title: String, subtitle: String? = nil, artwork: ArtworkSpec? = nil, shape: Shape = .square, isExplicit: Bool = false, route: Route? = nil, playable: Playable? = nil, badge: String? = nil, motion: MotionSource? = nil, showsTitle: Bool = true, airing: DateInterval? = nil) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -115,7 +120,12 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
         self.playable = playable
         self.badge = badge
         self.motion = motion
+        self.showsTitle = showsTitle
+        self.airing = airing
     }
+
+    /// Se está emitiendo. Se mira al dibujar: la página guardada puede ser de antes o de después.
+    public func isLive(at date: Date = .now) -> Bool { airing?.contains(date) == true }
 
     /// Lo que añade a `NowPlaying.trackIDs` quien reproduce esta tarjeta, para que su botón sepa que
     /// lo que suena salió de ella: las canciones de un álbum no llevan el identificador del álbum.
