@@ -100,6 +100,23 @@ enum PreviewData {
         )
     }
 
+    /// Un artista de la biblioteca, con de uno a siete álbumes. Uno de cada cinco no está en el catálogo.
+    static func savedArtist(_ id: String) -> PageContent {
+        let index = Int(id) ?? 0, name = "\(artist(index)) \(index)"
+        let albums = (0..<1 + index % 7).map { place in
+            let number = index * 7 + place
+            var card = album(number, library: true)
+            card.subtitle = name
+            let songs = (0..<[14, 5, 1][place % 3]).map { track(number * 14 + $0, number: $0 + 1, artist: $0 == 4 ? "\(name) y \(artist(number + 1))" : name, artists: [index], album: "\(number)") }
+            return SavedArtist.Album(card: card, caption: "\(genres[number % genres.count]) · \(2026 - place * 2)", tracks: songs)
+        }
+        let songs = albums.reduce(0) { $0 + $1.tracks.count }
+        return .libraryArtist(SavedArtist(
+            card: MediaCard(id: id, title: name, artwork: artwork(index), shape: .circle, route: .artist(id: id, library: index % 5 == 4)),
+            summary: "\(albums.count) \(albums.count == 1 ? "álbum" : "álbumes"), \(songs) canciones", albums: albums
+        ))
+    }
+
     static func playlistPage(_ id: String) -> PageContent {
         let index = Int(id) ?? 0
         return .detail(

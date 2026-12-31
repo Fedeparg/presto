@@ -311,6 +311,39 @@ public struct ArtistHighlights: Hashable, Sendable {
     }
 }
 
+/// Lo que hay de un artista en la biblioteca: sus álbumes, cada uno con sus canciones debajo.
+public struct SavedArtist: Hashable, Sendable {
+    public struct Album: Hashable, Sendable {
+        /// Título, carátula y adónde lleva. Sin página, si Apple no dice de qué álbum son esas canciones.
+        public var card: MediaCard
+        /// «Pop · 2024».
+        public var caption: String?
+        /// Vacío si aún no han llegado.
+        public var tracks: [TrackRow]
+
+        public init(card: MediaCard, caption: String? = nil, tracks: [TrackRow] = []) {
+            self.card = card
+            self.caption = caption
+            self.tracks = tracks
+        }
+    }
+
+    /// El artista en una tarjeta. Con su página del catálogo, si se sabe cuál es.
+    public var card: MediaCard
+    /// «19 álbumes, 207 canciones».
+    public var summary: String?
+    public var albums: [Album]
+
+    public init(card: MediaCard, summary: String? = nil, albums: [Album]) {
+        self.card = card
+        self.summary = summary
+        self.albums = albums
+    }
+
+    /// Todas sus canciones, como se ven: es también la cola de cualquiera de ellas.
+    public var tracks: [TrackRow] { albums.flatMap(\.tracks) }
+}
+
 /// Lo que puede pintar una página.
 public enum PageContent: Hashable, Sendable {
     /// Filas de tarjetas: Inicio, Novedades, Radio.
@@ -323,6 +356,8 @@ public enum PageContent: Hashable, Sendable {
     case detail(DetailHeader, tracks: [TrackRow], more: [Shelf])
     /// Artista: cabecera, grande si tiene foto, y filas.
     case artist(ArtistHeader, [Shelf])
+    /// Lo de un artista en la biblioteca.
+    case libraryArtist(SavedArtist)
     /// Sin nada que enseñar, y por qué: una sección que aún no existe, algo que ya no está.
     case placeholder(title: String, message: String, symbol: String = "hammer")
 }

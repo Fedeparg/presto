@@ -153,6 +153,10 @@ enum SelfTest {
             await reload(source: source)
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "artists" {
+            await ArtistsSelfTest.run(source: source)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "front" {
             await FrontSelfTest.run()
             finish()
@@ -267,6 +271,7 @@ enum SelfTest {
         await SelectionSelfTest.lists(source: source)
         await SearchSelfTest.run(source: source)
         await PagesSelfTest.run(source: source)
+        await ArtistsSelfTest.run(source: source)
         await SelectionSelfTest.search()
         await InfoSelfTest.run(source: source)
         await LyricsSelfTest.run()
@@ -684,12 +689,14 @@ enum SelfTest {
     private static var pageScrollView: NSScrollView? { pageScrollViews.max { $0.frame.width < $1.frame.width } }
 
     /// Los que son tan altos como la ventana y más anchos que la barra lateral.
-    private static var pageScrollViews: [NSScrollView] {
+    private static var pageScrollViews: [NSScrollView] { pageScrollViews(minimumWidth: 400) }
+
+    static func pageScrollViews(minimumWidth: CGFloat) -> [NSScrollView] {
         func all(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
-        return all(window.contentView!).filter { $0.frame.height > 700 && $0.frame.width > 400 }
+        return all(window.contentView!).filter { $0.frame.height > window.frame.height - 130 && $0.frame.width > minimumWidth }
     }
 
-    private static var pageOffset: CGFloat {
+    static var pageOffset: CGFloat {
         guard let scroll = pageScrollView else { return -1 }
         return scroll.contentView.bounds.minY + scroll.contentInsets.top
     }

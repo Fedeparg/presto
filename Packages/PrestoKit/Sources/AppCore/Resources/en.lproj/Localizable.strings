@@ -74,5 +74,8 @@
 "error.account" = "Apple Music didn’t accept this Mac’s account. Check that you’re signed in using the Music app.";
 "error.rateLimited" = "Apple Music is asking Presto to slow down. Try again in a moment.";
 
-/* Phase 9: Search */
+/* Phase 9: Search and library artists */
 "search.browseCategories" = "Browse Categories";
+"count.albums.one" = "%d album";
+"count.albums.other" = "%d albums";
+"artist.otherSongs" = "Other Songs";

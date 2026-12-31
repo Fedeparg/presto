@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Scroll vertical de una página. Al volver a crearse aparece donde se dejó.
 struct PageScrollView<Content: View>: View {
-    let page: PageModel
+    /// Dónde se guarda por dónde va. No se observa: solo se lee al volver a crear la vista.
+    let offset: Binding<CGFloat>
     let content: Content
 
     @State private var position: ScrollPosition
@@ -10,11 +11,15 @@ struct PageScrollView<Content: View>: View {
     @PlayerClearance private var playerClearance
 
     init(page: PageModel, @ViewBuilder content: () -> Content) {
-        self.page = page
+        self.init(offset: Binding { page.scrollOffset } set: { page.scrollOffset = $0 }, content: content)
+    }
+
+    init(offset: Binding<CGFloat>, @ViewBuilder content: () -> Content) {
+        self.offset = offset
         self.content = content()
-        let offset = page.scrollOffset
-        _position = State(initialValue: offset > 0 ? ScrollPosition(y: offset) : ScrollPosition())
-        _isTracking = State(initialValue: offset <= 0)
+        let start = offset.wrappedValue
+        _position = State(initialValue: start > 0 ? ScrollPosition(y: start) : ScrollPosition())
+        _isTracking = State(initialValue: start <= 0)
     }
 
     var body: some View {
@@ -24,9 +29,9 @@ struct PageScrollView<Content: View>: View {
         .contentMargins(.bottom, playerClearance, for: .scrollContent)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .scrollPosition($position)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, new in
             // Las primeras medidas llegan antes de recuperar la posición y la pisarían.
-            if isTracking { page.scrollOffset = max(0, offset) }
+            if isTracking { offset.wrappedValue = max(0, new) }
             MotionSettings.shared.scrolled()
         }
         .onAppear {

@@ -45,6 +45,15 @@ struct PlayableMapperTests {
         #expect(queue.start == 1)
     }
 
+    @Test("La cola de un artista de la biblioteca sigue con sus otros álbumes")
+    func libraryArtistQueue() {
+        let rows = [row("i.a"), row("i.b"), row("i.c")]
+        let artist = SavedArtist(card: MediaCard(id: "r.1", title: "Artista"), albums: [.init(card: MediaCard(id: "l.1", title: "Uno"), tracks: Array(rows.prefix(2))), .init(card: MediaCard(id: "l.2", title: "Dos"), tracks: [rows[2]])])
+        let queue = PlayableMapper.queue(startingAt: rows[1], in: .libraryArtist(artist))
+        #expect(queue.tracks.map(\.id) == ["i.a", "i.b", "i.c"])
+        #expect(queue.start == 1)
+    }
+
     @Test("Una canción de la biblioteca se reconoce por su identificador")
     func librarySong() throws {
         let track = try #require(PlayableMapper.track(row("i.abc123")))

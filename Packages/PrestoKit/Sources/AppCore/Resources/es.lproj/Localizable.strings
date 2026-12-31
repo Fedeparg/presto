@@ -74,5 +74,8 @@
 "error.account" = "Apple Music no ha aceptado la cuenta de este Mac. Comprueba en la app Música que la sesión está iniciada.";
 "error.rateLimited" = "Apple Music pide ir más despacio. Vuelve a intentarlo dentro de un momento.";
 
-/* Fase 9: Buscar */
+/* Fase 9: Buscar y los artistas de la biblioteca */
 "search.browseCategories" = "Explorar categorías";
+"count.albums.one" = "%d álbum";
+"count.albums.other" = "%d álbumes";
+"artist.otherSongs" = "Otras canciones";

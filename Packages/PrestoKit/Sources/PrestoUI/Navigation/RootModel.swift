@@ -52,6 +52,8 @@ final class RootModel {
     @ObservationIgnored let info = InfoModel()
     @ObservationIgnored let player: PlayerBarModel?
     @ObservationIgnored let search: SearchModel
+    /// Lo elegido en Artistas.
+    @ObservationIgnored let artists: LibraryArtistsModel
     @ObservationIgnored let prefetcher: HoverPrefetcher
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
@@ -85,6 +87,7 @@ final class RootModel {
         navigation = NavigationModel(section: initialRoute)
         let searchModel = SearchModel(source: search, pages: source, defaults: defaults)
         self.search = searchModel
+        artists = LibraryArtistsModel(source: source)
         prefetcher = HoverPrefetcher { [weak source] route in
             if route == .search, searchModel.isLibraryOnly { return }
             source?.prefetch(route)
@@ -169,6 +172,9 @@ final class RootModel {
             search.reload()
         } else {
             page(for: navigation.current).reload()
+            // Recargar una lista de la biblioteca es preguntar a Apple si ha cambiado algo de ella, y lo del artista
+            // elegido llega con eso. Si no se había podido cargar, hay que volver a pedirlo.
+            if let detail = shownArtist, detail.state.content == nil || detail.state.errorMessage != nil { detail.reload() }
         }
     }
 
@@ -326,6 +332,7 @@ final class RootModel {
         selectedFolder = nil
         pages = [:]
         search.reset()
+        artists.reset()
         editing.reset()
         info.close()
         closeEmptyPanels()

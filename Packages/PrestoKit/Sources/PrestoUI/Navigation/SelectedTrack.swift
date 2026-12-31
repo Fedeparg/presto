@@ -1,12 +1,15 @@
 import SwiftUI
 
 extension RootModel {
+    /// En Artistas, a dos columnas, la página del elegido.
+    var shownArtist: PageModel? { navigation.current.route == .libraryArtists ? artists.detail : nil }
+
     /// La página cuya lista de canciones se ve y esa lista, en su orden: en Buscar, la de los
-    /// resultados; en las demás, la de la página abierta.
+    /// resultados; en Artistas, la del elegido; en las demás, la de la página abierta.
     var shownList: (page: PageModel, tracks: [TrackRow])? {
         let entry = navigation.current
         if entry.route == .search { return search.resultsPage.map { ($0, search.songRows) } }
-        let page = page(for: entry)
+        let page = shownArtist ?? page(for: entry)
         return (page, page.state.content?.tracks ?? [])
     }
 

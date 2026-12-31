@@ -55,6 +55,8 @@ struct ArtistMoreButton: View {
     let card: MediaCard
     var station: MediaCard?
     let side: CGFloat
+    /// Sobre una foto. Si no, el fondo de los botones de un álbum.
+    var isFloating = true
 
     @Environment(RootModel.self) private var root
 
@@ -68,7 +70,7 @@ struct ArtistMoreButton: View {
         } label: {
             Label(L10n.more.text, systemImage: "ellipsis")
                 .labelStyle(.iconOnly)
-                .prestoFont(.title3.weight(.semibold))
+                .prestoFont((isFloating ? Font.title3 : .body).weight(.semibold))
                 .frame(width: side, height: side)
                 .contentShape(.circle)
         }
@@ -76,7 +78,7 @@ struct ArtistMoreButton: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .floatingGlass(.circle, isInteractive: true)
+        .modifier(ArtistButtonBackground(isFloating: isFloating, isInteractive: true))
         .help(L10n.more.text)
         .accessibilityLabel(L10n.more.text)
     }
@@ -89,6 +91,7 @@ struct ArtistFavoriteStar: View {
     var isLibrary = false
     let name: String
     let side: CGFloat
+    var isFloating = true
 
     @Environment(RootModel.self) private var root
 
@@ -102,14 +105,24 @@ struct ArtistFavoriteStar: View {
                 FavoriteStar(isFavorite: isFavorite, canEdit: canEdit) {
                     source.editLibrary(.setFavorite($0), on: .card(MediaCard(id: id, title: name, shape: .circle, route: .artist(id: id, library: isLibrary))))
                 }
-                .prestoFont(.title3.weight(.semibold))
+                .prestoFont((isFloating ? Font.title3 : .body).weight(.semibold))
                 .frame(width: side, height: side)
-                .floatingGlass(.circle, isInteractive: canEdit)
+                .modifier(ArtistButtonBackground(isFloating: isFloating, isInteractive: canEdit))
                 .transition(.opacity)
             }
         }
         .animation(.snappy, value: isFavorite)
         .onAppear { source.loadFavorite(ofArtist: id) }
+    }
+}
+
+/// Cristal sobre una foto; en una página, el mismo gris que los botones de un álbum.
+struct ArtistButtonBackground: ViewModifier {
+    let isFloating: Bool
+    let isInteractive: Bool
+
+    func body(content: Content) -> some View {
+        if isFloating { content.floatingGlass(.circle, isInteractive: isInteractive) } else { content.background(.quaternary, in: .circle) }
     }
 }
 

@@ -10,15 +10,16 @@ struct PageSkeletonView: View {
     @TextScaled private var shelfTitleHeight = 19
     @Environment(\.textScale) private var textScale
 
-    enum Shape { case shelves, grid(MediaCard.Shape), tiles, tracks, detail, artist }
+    enum Shape { case shelves, grid(MediaCard.Shape), tiles, tracks, detail, artist, artistList, savedArtist }
 
     static func shape(for route: Route) -> Shape {
         switch route {
-        case .home, .browse, .radio, .artist(_, library: true), .station: .shelves
+        case .home, .browse, .radio, .station: .shelves
+        case .artist(_, library: true): .savedArtist
         case .artist(_, library: false): .artist
         case .search: .tiles
         case .recentlyAdded, .libraryAlbums, .shelf, .libraryPlaylists, .pins, .madeForYou: .grid(.square)
-        case .libraryArtists: .grid(.circle)
+        case .libraryArtists: .artistList
         case .libraryMusicVideos: .grid(.wide)
         case .librarySongs: .tracks
         case .album, .playlist: .detail
@@ -43,6 +44,8 @@ struct PageSkeletonView: View {
                 case .tracks: tracks
                 case .detail: detail
                 case .artist: artist(pageHeight: pageHeight)
+                case .artistList: artistList
+                case .savedArtist: savedArtist
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,6 +162,50 @@ struct PageSkeletonView: View {
                 }
             }
             .padding(.horizontal, PageLayout.margin)
+        }
+    }
+
+    /// La lista de Artistas y, a la derecha, los álbumes de todos. Sin sitio, la rejilla.
+    @ViewBuilder private var artistList: some View {
+        if let listWidth = LibraryArtistsLayout.listWidth(in: layout.width, textScale: textScale) {
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
+                    title.padding(.horizontal, 20 - PageLayout.margin)
+                    VStack(spacing: 0) {
+                        ForEach(0..<16, id: \.self) { row in
+                            HStack(spacing: 10) {
+                                SkeletonBlock(width: LibraryArtistsLayout.avatar, height: LibraryArtistsLayout.avatar, cornerRadius: LibraryArtistsLayout.avatar / 2)
+                                SkeletonBar(width: [110, 80, 100][row % 3], height: 11)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: LibraryArtistsLayout.rowHeight(textScale: textScale), alignment: .leading)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .frame(width: listWidth)
+                Divider()
+                PageSkeletonView(route: .libraryAlbums).environment(\.pageLayout, PageLayout(width: layout.width - listWidth - 1, textScale: textScale))
+            }
+        } else {
+            grid(.circle)
+        }
+    }
+
+    /// Un artista de la biblioteca, como en `LibraryArtistPage`.
+    private var savedArtist: some View {
+        let style = TrackRowStyle(leading: .number, artistBelow: false, artistColumn: false, albumColumn: false, margin: PageLayout.margin - TrackColumns.inset, textScale: textScale, showsTime: TrackRowStyle.showsTime(width: layout.width, textScale: textScale))
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                SkeletonBar(width: 200, height: 22).frame(height: 36 * textScale)
+                Divider()
+                SkeletonBar(width: 130, height: 10)
+                SkeletonBlock(width: LibraryArtistPage.coverSide, height: LibraryArtistPage.coverSide, cornerRadius: 8).padding(.top, 14)
+                SkeletonBar(width: 170, height: 15)
+                SkeletonBar(width: 100, height: 10)
+            }
+            .padding(.horizontal, PageLayout.margin)
+            .padding(.bottom, 12)
+            rows(style: style, count: 14)
         }
     }
 

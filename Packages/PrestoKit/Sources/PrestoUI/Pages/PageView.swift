@@ -53,6 +53,7 @@ extension PageContent {
         case .shelves(let title, _), .grid(let title, _), .tracks(let title, _), .placeholder(let title, _, _): title
         case .detail(let header, _, _): header.title
         case .artist(let header, _): header.name
+        case .libraryArtist(let artist): artist.card.title
         }
     }
 }
@@ -70,10 +71,12 @@ private struct PageContentView: View {
         Group {
             switch content {
             case .shelves(let title, let shelves): ShelvesPage(title: title, shelves: shelves, page: page)
+            case .grid(let title, let cards) where page.route == .libraryArtists: LibraryArtistsPage(title: title, cards: cards, page: page)
             case .grid(let title, let cards): GridPage(title: title, cards: cards, page: page)
             case .tracks(let title, let tracks): TracksPage(title: title, tracks: tracks, page: page)
             case .detail(let header, let tracks, let more): DetailPage(header: header, tracks: tracks, more: more, page: page)
             case .artist(let header, let shelves): ArtistPage(header: header, shelves: shelves, page: page)
+            case .libraryArtist(let artist): LibraryArtistPage(artist: artist, page: page)
             case .placeholder(let title, let message, let symbol): PlaceholderPage(title: title, message: message, symbol: symbol)
             }
         }
@@ -123,6 +126,7 @@ enum ArtworkForecast {
             add(header.highlights?.release?.card.artwork, ArtistHighlightsLayout.releaseSide)
             for track in header.highlights?.songs ?? [] { add(track.artwork, ArtistHighlightsLayout.songSide) }
             add(shelves)
+        case .libraryArtist(let artist): for album in artist.albums.prefix(limit) { add(album.card.artwork, LibraryArtistPage.coverSide) }
         case .placeholder: break
         }
         return requests

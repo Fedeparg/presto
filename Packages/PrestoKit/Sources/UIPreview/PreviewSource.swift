@@ -204,6 +204,7 @@ final class PreviewSource: PageSource {
         case .detail(let header, let tracks, _): (tracks.filter(\.isPlayable), header)
         case .shelves(_, let shelves): (shelves.filter { $0.id == "songs" }.flatMap(\.items).compactMap { if case .track(let row) = $0.playable { row } else { nil } }, nil)
         case .artist(let header, _): (header.highlights?.songs.filter(\.isPlayable) ?? [], nil)
+        case .libraryArtist(let artist): (artist.tracks.filter(\.isPlayable), nil)
         default: ([], nil)
         }
     }
@@ -227,7 +228,7 @@ final class PreviewSource: PageSource {
         case .album(let id, _): PreviewData.albumPage(id)
         case .playlist(let id, _): PreviewData.playlistPage(id)
         case .artist(let id, library: false): PreviewData.artistPage(id)
-        case .artist(let id, library: true): .grid(title: PreviewData.artist(Int(id) ?? 0), (0..<12).map { PreviewData.album((Int(id) ?? 0) * 7 + $0, library: true) })
+        case .artist(let id, library: true): PreviewData.savedArtist(id)
         case .station: .placeholder(title: "Emisora", message: "Las emisoras llegan en la fase 6.")
         case .shelf(let id, let title) where id.hasPrefix(PreviewSearch.librarySearchPrefix):
             .tracks(title: title, PreviewSearch.shared.librarySongs(String(id.dropFirst(PreviewSearch.librarySearchPrefix.count))))

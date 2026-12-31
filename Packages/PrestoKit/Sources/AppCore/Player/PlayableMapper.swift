@@ -68,6 +68,7 @@ enum PlayableMapper {
         case .shelves(let title, let shelves): PageTracks(rows: songs(in: shelves), title: title)
         // Las canciones populares de un artista.
         case .artist(let header, _): PageTracks(rows: header.highlights?.songs ?? [], title: header.name)
+        case .libraryArtist(let artist): PageTracks(rows: artist.tracks, title: artist.card.title)
         default: PageTracks()
         }
     }
