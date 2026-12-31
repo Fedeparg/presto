@@ -21,7 +21,7 @@ enum DragContent: Hashable {
     }
 }
 
-/// Lo que va en el portapapeles del arrastre: solo de qué arrastre es. Las canciones se quedan en la app, y otra app
+/// Lo que va en el portapapeles del arrastre: solo de qué vista ha salido. Las canciones se quedan en la app, y otra app
 /// no recibe nada.
 struct DragToken: Codable, Transferable {
     let id: UUID
@@ -42,12 +42,13 @@ final class DragBoard {
     /// `nil` si no hay ninguno en marcha.
     var current: DragContent? { isActive ? last?.content : nil }
 
-    func begin(_ content: DragContent) -> DragToken {
-        let id = UUID()
-        last = (id, content)
+    /// - Parameter source: la vista de la que sale. Es siempre el mismo para ella: SwiftUI pide el testigo varias veces
+    ///   en un arrastre, y en otras reutiliza el del anterior.
+    @discardableResult func begin(_ content: DragContent, from source: UUID = UUID()) -> DragToken {
+        last = (source, content)
         isActive = true
         answers = [:]
-        return DragToken(id: id)
+        return DragToken(id: source)
     }
 
     /// Lo soltado llega después de acabar: se guarda hasta el siguiente.
@@ -145,7 +146,10 @@ extension RootModel {
     func dropAction(on spot: DropSpot) -> DropAction? { drags.answer(for: spot) { dropAction($0, on: spot) } }
 
     func drop(_ tokens: [DragToken], on spot: DropSpot) {
-        guard let content = drags.content(of: tokens), let action = dropAction(content, on: spot) else { return }
+        guard let content = drags.content(of: tokens) else { return }
+        // Las filas de una lista no avisan de que el arrastre ha acabado.
+        drags.end()
+        guard let action = dropAction(content, on: spot) else { return }
         switch action {
         case .addToPlaylist(let id): edit(.addToPlaylist(id: id), on: content)
         case .pin: edit(.pin, on: content)

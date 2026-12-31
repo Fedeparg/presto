@@ -6,11 +6,23 @@ struct DragSource: ViewModifier {
     let root: RootModel
     let content: () -> DragContent
 
+    @State private var id = UUID()
+
+    /// Fuera de Presto no hay nada que hacer con ello: sin esto, en el Finder dejaría un archivo.
+    private static let configuration = DragConfiguration(operationsWithinApp: .init(allowMove: true, allowDelete: true), operationsOutsideApp: .init(allowCopy: false))
+
     func body(content view: Content) -> some View {
         view
-            .draggable(root.drags.begin(content())) { DragPreview(content: content) }
-            .dragConfiguration(DragConfiguration(allowMove: true, allowDelete: true))
-            .onDragSessionUpdated { if case .ended = $0.phase { root.drags.end() } }
+            .draggable(root.drags.begin(content(), from: id)) { DragPreview(content: content) }
+            .dragConfiguration(Self.configuration)
+            .onDragSessionUpdated {
+                switch $0.phase {
+                // Al arrastrar lo mismo por segunda vez, SwiftUI no vuelve a pedir el testigo, y lo elegido puede ser otra cosa.
+                case .initial: root.drags.begin(content(), from: id)
+                case .ended: root.drags.end()
+                default: break
+                }
+            }
     }
 }
 

@@ -131,6 +131,19 @@ struct SidebarOrganizingTests {
         #expect(root.dragged(tracks[0], at: 0, in: page) == .tracks([tracks[0]], places: [0], route: own), "la que no está elegida va sola")
     }
 
+    /// SwiftUI reutiliza el testigo si se arrastra dos veces lo mismo, aunque lo elegido ya sea otra cosa.
+    @Test func elTestigoDeUnaVistaValeEnSuSiguienteArrastre() {
+        let root = root(), view = UUID()
+        let token = root.drags.begin(.card(album), from: view)
+        root.drop([token], on: .pins)
+        #expect(root.drags.current == nil, "al soltar se acaba, aunque la lista no avise")
+        root.drags.begin(.playlist(playlist("suelta")))
+        root.drags.end()
+        root.drags.begin(.playlist(playlist("mía")), from: view)
+        root.drop([token], on: .playlist(id: "p.Vacía"))
+        #expect(source.log.count == 2 && source.log.last == #"move(id: "p.mía", folder: Optional("p.Vacía"))"#)
+    }
+
     /// Lo que viene de otra app, o de un arrastre anterior, no hace nada.
     @Test func soloValeElArrastreEnMarcha() {
         let root = root()
