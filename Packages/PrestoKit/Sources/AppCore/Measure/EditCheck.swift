@@ -15,6 +15,10 @@ import Store
 /// - nunca quita nada que estuviera en esa lista;
 /// - al acabar vuelve a pedirlos y los compara; lo que sobre y sea de la prueba, lo borra.
 ///
+/// Lo que no se puede dejar exactamente como estaba solo se prueba con `PRESTO_EDIT_CHECK_LASTING=1`: marcar
+/// una favorita cambia para siempre la fecha de la playlist de favoritas, y añadir una canción suelta de
+/// fuera de la biblioteca puede dejar su álbum vacío al quitarla.
+///
 /// Las órdenes salen por el mismo camino que los menús (`LivePageSource.editLibrary`). El informe
 /// no guarda nombres ni identificadores de la cuenta. Junto a él deja un `.state.json` con lo que
 /// ha tocado; con `PRESTO_EDIT_CHECK_RESUME=/ruta.state.json` solo limpia y compara.
@@ -104,6 +108,8 @@ enum EditCheck {
     private static var lastModified: String?
     private static var addedID: String?
     private static var isResuming = false
+    /// Probar también lo que puede dejar huella en la cuenta.
+    private static let isLasting = ProcessInfo.processInfo.environment["PRESTO_EDIT_CHECK_LASTING"] == "1"
     /// Playlists cuya fecha de cambio se sabe que la prueba mueve sin remedio.
     private static var expectedDates: Set<String> = []
 
@@ -182,7 +188,9 @@ enum EditCheck {
             finish(code: 0)
         }
 
+        if !isLasting { report.notes.append("Sin probar lo que puede dejar huella: la favorita y las canciones sueltas de fuera de la biblioteca.") }
         await playlistSteps()
+        await severalSongsSteps()
         await librarySteps()
         await restore()
         report.localAfter = localCounts()
@@ -204,7 +212,7 @@ enum EditCheck {
         // La misma canción, vista como fila del catálogo.
         var secondCatalogRow = secondRow
         secondCatalogRow.id = secondID
-        let outsider = await outsiderSongs(1).first
+        let outsider = isLasting ? await outsiderSongs(1).first : nil
 
         let name = "Prueba Presto \(state.token)"
         guard await step("Crear una playlist vacía", act: { editor.createPlaylist(name: name) }, verify: {
@@ -264,7 +272,7 @@ enum EditCheck {
             } catch {
                 report.notes.append("No se ha podido preguntar si la canción de fuera ha entrado en la biblioteca.")
             }
-        } else {
+        } else if isLasting {
             report.notes.append("Sin canción de fuera de la biblioteca: ese caso no se prueba.")
         }
 
@@ -334,11 +342,7 @@ enum EditCheck {
 
         await step("Borrar la playlist", act: {
             pages.editLibrary(.removeFromLibrary, on: .card(try card(id)))
-        }, verify: {
-            let gone = try await playlist(id) == nil
-            let localGone = try store.playlist(id: id) == nil
-            return (gone && localGone, (gone ? "Apple responde 404" : "Apple aún la devuelve") + "; fuera de la base local: \(localGone)")
-        })
+        }, verify: { try await isGone(id) })
         playlistID = nil
 
         // Lo que hace de verdad el menú «Nueva playlist…»: crearla con la canción dentro.
@@ -353,11 +357,66 @@ enum EditCheck {
         }), let second = playlistID {
             await step("Borrar esa playlist", act: {
                 pages.editLibrary(.removeFromLibrary, on: .card(try card(second)))
-            }, verify: {
-                let gone = try await playlist(second) == nil
-                return (gone, gone ? "Apple responde 404" : "Apple aún la devuelve")
-            })
+            }, verify: { try await isGone(second) })
         }
+        playlistID = nil
+    }
+
+    /// Varias canciones a la vez, como desde una selección: más de cien, que son dos peticiones. Todas son ya de
+    /// la biblioteca y la playlist es de la prueba.
+    private static func severalSongsSteps() async {
+        var seen: Set<String> = []
+        let own = ((try? store.songs(by: .title, limit: 1000)) ?? [])
+            .filter { $0.isInLibrary && $0.isPlayable && $0.playParameters?.kind == "song" && $0.catalogID.map { seen.insert($0).inserted } == true }.prefix(130)
+        guard own.count == 130 else {
+            report.notes.append("La biblioteca local no tiene 130 canciones distintas: no se prueban varias a la vez.")
+            return
+        }
+        let rows = own.map { LibraryMapper.track($0, showsArtwork: true, showsNumber: false) }
+        let ids = own.compactMap(\.catalogID)
+        let name = "Prueba Presto \(state.token) varias"
+
+        guard await step("Varias: crear una playlist con 120 canciones", act: {
+            pages.editLibrary(.createPlaylist(name: name), on: Array(rows[..<120]), in: .librarySongs)
+        }, verify: {
+            guard let local = try store.editablePlaylists().first(where: { $0.name == name }), local.id.hasPrefix(MusicID.playlist) else { return (false, "la base local no tiene aún el identificador de Apple") }
+            playlistID = local.id
+            let remote = try await tracks(local.id)
+            return (remote.map(\.catalogID) == Array(ids[..<120]), "\(remote.count) pistas, en su orden: \(remote.map(\.catalogID) == Array(ids[..<120]))")
+        }), let id = playlistID else {
+            playlistID = nil
+            return
+        }
+
+        await step("Varias: añadirle 10 a la vez", act: {
+            pages.editLibrary(.addToPlaylist(id: id), on: Array(rows[120...]), in: .librarySongs)
+        }, verify: {
+            let remote = try await tracks(id)
+            return (remote.map(\.catalogID) == ids, "\(remote.count) pistas, en su orden: \(remote.map(\.catalogID) == ids)")
+        })
+
+        // Una petición por canción, seguidas.
+        let removed = Set(ids[10..<40]), kept = ids.filter { !removed.contains($0) }
+        await step("Varias: quitar 30 de la playlist a la vez", act: {
+            try await environment.library.refreshPlaylist(id: id)
+            let saved = try store.tracks(ofPlaylist: id).filter { $0.song.catalogID.map(removed.contains) == true }
+            guard saved.count == removed.count else { throw Failure("en la base local hay \(saved.count) de las \(removed.count) que se quitan") }
+            pages.editLibrary(.removeFromPlaylist, on: saved.map { LibraryMapper.track($0.song, showsArtwork: true, showsNumber: false) }, in: .playlist(id: id, library: true))
+        }, verify: {
+            let remote = try await tracks(id)
+            return (remote.map(\.catalogID) == kept, "\(remote.count) pistas, las que tocan y en su orden: \(remote.map(\.catalogID) == kept)")
+        })
+
+        await step("Varias: la base local, tras refrescar la playlist", act: {
+            try await environment.library.refreshPlaylist(id: id)
+        }, verify: {
+            let local = try store.tracks(ofPlaylist: id).map(\.song.catalogID)
+            return (local == kept, "\(local.count) pistas")
+        })
+
+        await step("Varias: borrar la playlist", act: {
+            pages.editLibrary(.removeFromLibrary, on: .card(try card(id)))
+        }, verify: { try await isGone(id) })
         playlistID = nil
     }
 
@@ -366,7 +425,9 @@ enum EditCheck {
     private static func librarySteps() async {
         guard let editor = pages.editor else { return }
 
-        if let song = await outsiderSongs(2).last, let row = DisplayMapper.track(.song(song), showsArtwork: true, showsNumber: false) {
+        if !isLasting {
+            // Ya queda dicho en las notas.
+        } else if let song = await outsiderSongs(2).last, let row = DisplayMapper.track(.song(song), showsArtwork: true, showsNumber: false) {
             state.songs.insert(song.id)
             save()
             addedID = nil
@@ -703,9 +764,21 @@ enum EditCheck {
         return attributes(item)
     }
 
+    /// Borrada: fuera de la base local y de la lista de Apple, que sigue respondiendo por su identificador un rato.
+    private static func isGone(_ id: String) async throws -> (Bool, String) {
+        let gone = try await !list("playlists").contains { $0["id"] as? String == id }
+        let localGone = try store.playlist(id: id) == nil
+        return (gone && localGone, "fuera de la lista de Apple: \(gone); fuera de la base local: \(localGone)")
+    }
+
     /// Pistas de una playlist, en su orden. Vacía, Apple responde 404.
     private static func tracks(_ playlist: String) async throws -> [RemoteTrack] {
-        items(try await json("/v1/me/library/playlists/\(playlist)/tracks", ["limit": "100"])).compactMap { item in
+        var all: [[String: Any]] = []
+        while let page = try await json("/v1/me/library/playlists/\(playlist)/tracks", ["limit": "100", "offset": String(all.count)]) {
+            all += items(page)
+            if items(page).isEmpty || page["next"] == nil { break }
+        }
+        return all.compactMap { item in
             guard let id = item["id"] as? String, let type = item["type"] as? String else { return nil }
             return RemoteTrack(id: id, type: type, catalogID: (attributes(item)["playParams"] as? [String: Any])?["catalogId"] as? String)
         }
@@ -765,6 +838,10 @@ enum EditCheck {
             tried += 1
             guard let album = try? await client.fetch(.catalogAlbum(id: listed.id, include: ["tracks"])).data.first,
                   let tracks = album.tracks?.data, !tracks.isEmpty, tracks.allSatisfy({ !known.contains($0.id) && !state.songs.contains($0.id) }) else { continue }
+            // La misma canción puede estar guardada con otro número: al quitar el álbum se iría con él.
+            var isClean = true
+            for track in tracks where isClean { isClean = await isOutside(.songs, track.id) }
+            guard isClean else { continue }
             if tracks.count <= 8 { return album }
             fallback = fallback ?? album
         }
