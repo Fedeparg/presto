@@ -183,6 +183,8 @@ final class RecordingSource: PageSource, SearchSource {
     var suggested: [SearchSuggestion] = []
     func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent { foundInLibrary }
     func suggestions(for text: String) async throws -> [SearchSuggestion] { suggested }
-    func results(for text: String) -> Route? { nil }
+    /// Con ella, Intro en Buscar abre los resultados del catálogo.
+    var resultsRoute: Route?
+    func results(for text: String) -> Route? { resultsRoute }
     func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) { asked.append(card) }
 }

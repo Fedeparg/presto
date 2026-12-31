@@ -39,13 +39,22 @@ struct PageScrollView<Content: View>: View {
 struct PageTitle: View {
     let title: String
 
+    @Environment(\.hidesPageTitle) private var isHidden
+
     var body: some View {
-        Text(verbatim: title)
-            // Como el de Música: más grande que `.largeTitle`, que en macOS se queda en 26 puntos.
-            .prestoFont(.system(size: 34, weight: .bold))
-            .prestoLineLimit(1)
-            .frame(minHeight: 41)
-            .padding(.horizontal, PageLayout.margin)
-            .accessibilityAddTraits(.isHeader)
+        if !isHidden {
+            Text(verbatim: title)
+                // Como el de Música: más grande que `.largeTitle`, que en macOS se queda en 26 puntos.
+                .prestoFont(.system(size: 34, weight: .bold))
+                .prestoLineLimit(1)
+                .frame(minHeight: 41)
+                .padding(.horizontal, PageLayout.margin)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
+}
+
+extension EnvironmentValues {
+    /// La página va dentro de otra que ya enseña su título: las categorías, en Buscar.
+    @Entry var hidesPageTitle = false
 }

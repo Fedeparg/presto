@@ -18,6 +18,8 @@ struct SearchResultsView: View {
                 PageErrorView(message: message, fix: page.state.errorFix) { page.reload() }
             } else {
                 list
+                    // Lo del catálogo que ya se veía sigue ahí si al repetir la búsqueda no contesta nadie, o tarda.
+                    .overlay(alignment: .bottom) { if search.scope == .appleMusic { PageNotice(page: page) } }
             }
         }
     }
@@ -98,7 +100,7 @@ private struct SongID: Hashable {
     let index: Int
 }
 
-/// Las primeras canciones encontradas, como en cualquier lista, con «Ver todo» si hay más.
+/// Las primeras canciones encontradas, como en cualquier lista, con el título que lleva a la lista entera si hay más.
 private struct SongList: View {
     let title: String
     let tracks: [TrackRow]
@@ -106,21 +108,13 @@ private struct SongList: View {
     let seeAll: Route?
 
     @Environment(\.pageBreakpoints) private var breakpoints
-    @Environment(RootModel.self) private var root
     @Environment(\.textScale) private var textScale
 
     var body: some View {
         let style = TrackRowStyle.songs(tracks, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
         let items = uniqueItems(tracks)
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(verbatim: title).prestoFont(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                if let seeAll {
-                    SeeAllButton(title: title) { root.open(seeAll) }
-                        .onHover { root.prefetcher.hover(seeAll, isInside: $0) }
-                }
-            }
+            SectionTitle(title: title, seeAll: seeAll)
             .padding(.horizontal, PageLayout.margin)
             .padding(.bottom, 6)
             ForEach(items) { item in

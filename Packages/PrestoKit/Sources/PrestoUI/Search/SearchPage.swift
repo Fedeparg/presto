@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// La página Buscar: el campo arriba y, debajo, las categorías, lo que se ofrece mientras se
-/// escribe o los resultados.
+/// La página Buscar: el título donde en las demás, el campo y, debajo, las categorías, lo que se ofrece
+/// mientras se escribe o los resultados. El título y el campo se quedan siempre a la vista.
 struct SearchPage: View {
     let landing: PageModel
     let search: SearchModel
@@ -12,10 +12,11 @@ struct SearchPage: View {
     var body: some View {
         let _ = BodyCount.add("SearchPage")
         VStack(spacing: 0) {
+            PageTitle(title: L10n.search.text).frame(maxWidth: .infinity, alignment: .leading)
             SearchHeader(search: search, isFocused: $isFieldFocused)
                 .padding(.horizontal, PageLayout.margin)
-                .padding(.top, 2)
-                .padding(.bottom, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 16)
             ZStack {
                 // La lista de mientras se escribe está montada desde el principio: así la primera
                 // letra solo crea filas, no la vista entera.
@@ -23,13 +24,17 @@ struct SearchPage: View {
                     // Lo que sale al escribir se ve con la letra; el fundido es para dejar de verlo.
                     .animation(search.mode == .typing ? nil : Motion.replace) { $0.opacity(search.mode == .typing ? 1 : 0) }
                     .allowsHitTesting(search.mode == .typing)
+                    // Transparente no es lo mismo que quitada: sin esto, el tabulador se paraba en lo que no se ve.
+                    .disabled(search.mode != .typing)
                     .accessibilityHidden(search.mode != .typing)
                 if search.isLibraryOnly {
                     if search.mode == .landing { LibraryLandingView() }
                 } else {
                     PageStateView(page: landing)
+                        .environment(\.hidesPageTitle, true)
                         .animation(search.mode == .typing ? nil : Motion.replace) { $0.opacity(search.mode == .landing ? 1 : 0) }
                         .allowsHitTesting(search.mode == .landing)
+                        .disabled(search.mode != .landing)
                         .accessibilityHidden(search.mode != .landing)
                 }
                 switch search.mode {
@@ -56,6 +61,7 @@ struct SearchPage: View {
             if isCovered { isFieldFocused = false }
         }
         .modifier(SearchAnnouncements(search: search))
+        .modifier(SearchFreshness(search: search, revision: root.source.libraryRevision))
     }
 
     private func focusField() {
@@ -78,13 +84,16 @@ private struct SearchAnnouncements: ViewModifier {
             .onChange(of: search.selectedTitle) { _, title in
                 if let title { Announcer.post(title) }
             }
-            .onChange(of: Outcome(scope: search.scopeAnnouncement, isEmpty: search.hasNoResults)) { old, new in
-                // El anuncio del ámbito ya dice si no hay nada.
+            .onChange(of: Outcome(scope: search.scopeAnnouncement, isEmpty: search.hasNoResults, answer: search.catalogAnswer)) { old, new in
+                // El anuncio del ámbito ya dice si no hay nada, y cuánto hay.
                 if let scope = new.scope {
                     Announcer.post(scope)
                     search.scopeAnnounced()
                 } else if new.isEmpty, !old.isEmpty {
                     Announcer.post(L10n.searchNoResults.text(search.text))
+                } else if let answer = new.answer, answer != old.answer, let summary = search.resultSummary {
+                    // Tardan lo que tarde la red: sin esto, tras Intro no se oía nada.
+                    Announcer.post(summary)
                 }
             }
     }
@@ -92,11 +101,29 @@ private struct SearchAnnouncements: ViewModifier {
     private struct Outcome: Equatable {
         let scope: String?
         let isEmpty: Bool
+        let answer: SearchModel.CatalogAnswer?
     }
 }
 
-/// El campo y, a su derecha como en Música, dónde se busca. En una ventana estrecha, debajo.
+/// Lo encontrado en la biblioteca es una foto de cuando se buscó: se vuelve a buscar si la biblioteca cambia con
+/// la página a la vista y, si ha cambiado mientras no se veía, al volver a ella. Va aparte para no evaluar la
+/// página con cada cambio.
+private struct SearchFreshness: ViewModifier {
+    let search: SearchModel
+    let revision: LibraryRevision?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { search.refreshLibrary() }
+            .onChange(of: revision?.value) { search.refreshLibrary() }
+    }
+}
+
+/// El campo y, a su derecha como en Música, dónde se busca. En una ventana estrecha, debajo. El campo no se estira
+/// con la página: mide lo que hace falta para lo que se escribe en él.
 private struct SearchHeader: View {
+    static let fieldWidth: CGFloat = 480
+
     let search: SearchModel
     var isFocused: FocusState<Bool>.Binding
 
@@ -107,9 +134,10 @@ private struct SearchHeader: View {
         let isStacked = layout.width < 620 * textScale
         let arrangement = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
         arrangement {
-            SearchField(search: search, isFocused: isFocused)
+            SearchField(search: search, isFocused: isFocused).frame(maxWidth: Self.fieldWidth * textScale)
             ScopePicker(scope: Binding { search.scope } set: { search.setScope($0) }, room: layout.width - 2 * PageLayout.margin)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -440,36 +468,19 @@ private struct SearchRowMenu: ViewModifier {
     }
 }
 
+/// El título de un grupo mientras se escribe. Si hay más de lo que se ve, pulsarlo lleva a la lista entera, como
+/// en las filas de cualquier página (`SectionTitle`), con la letra que toca aquí.
 private struct SearchGroupTitle: View {
     let title: String
     var seeAll: Route?
     var open: (Route) -> Void = { _ in }
 
     var body: some View {
-        HStack {
-            Text(verbatim: title)
-                .prestoFont(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            if let seeAll { SeeAllButton(title: title) { open(seeAll) } }
-        }
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
-    }
-}
-
-/// «Ver todo» de un grupo de resultados. VoiceOver dice de cuál.
-struct SeeAllButton: View {
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) { Text(verbatim: L10n.searchSeeAll.text) }
-            .buttonStyle(.plain)
-            .prestoFont(.callout.weight(.medium))
-            .foregroundStyle(Color.accentColor)
-            .accessibilityLabel("\(L10n.searchSeeAll.text), \(title)")
+        SectionTitle(title: title, seeAll: seeAll, font: .subheadline.weight(.semibold), open: open)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
     }
 }
 

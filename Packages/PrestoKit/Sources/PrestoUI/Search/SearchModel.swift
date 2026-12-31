@@ -98,6 +98,8 @@ final class SearchModel {
     /// Cambia con cada búsqueda nueva: una respuesta de una generación anterior se descarta.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private(set) var suggestionTask: Task<Void, Never>?
+    /// Cuántas veces había cambiado la biblioteca (`LibraryRevision`) al buscar en ella.
+    @ObservationIgnored private var librarySearched: Int?
 
     /// - Parameter defaults: dónde se recuerda el ámbito. En las preferencias y no en el estado de
     ///   la ventana, que el sistema tira al salir si no se le pide restaurar ventanas.
@@ -135,7 +137,24 @@ final class SearchModel {
 
     func scopeAnnounced() { isScopeUnannounced = false }
 
-    private var resultSummary: String? {
+    /// Lo que ha contestado el catálogo a la página de resultados que se ve, para decirlo una sola vez. `nil` hasta
+    /// que conteste, y también si no hay nada: eso ya se dice aparte.
+    struct CatalogAnswer: Equatable {
+        let route: Route
+        let hasFailed: Bool
+    }
+
+    var catalogAnswer: CatalogAnswer? {
+        guard scope == .appleMusic, case .results(let route) = mode else { return nil }
+        switch catalog {
+        case .loaded: return CatalogAnswer(route: route, hasFailed: false)
+        case .failed: return CatalogAnswer(route: route, hasFailed: true)
+        case .loading, .empty: return nil
+        }
+    }
+
+    /// Cuánto hay, o qué ha fallado, dicho para VoiceOver. `nil` si aún no se sabe.
+    var resultSummary: String? {
         if hasNoResults { return L10n.searchNoResults.text(text) }
         let count: Int
         var hasMore = false
@@ -203,6 +222,7 @@ final class SearchModel {
     }
 
     private func searchLibrary(in source: any SearchSource) {
+        librarySearched = pages.libraryRevision?.value
         let query = Metrics.begin("search.query")
         library = source.searchLibrary(term, limitPerKind: Self.libraryLimit)
         query.end()
@@ -410,6 +430,12 @@ final class SearchModel {
         case .appleMusic:
             resultsPage?.reload()
         }
+    }
+
+    /// Repite la búsqueda en la biblioteca si ha cambiado desde que se hizo. Lo elegido sigue elegido.
+    func refreshLibrary() {
+        guard scope == .library, mode != .landing, let now = pages.libraryRevision?.value, now != librarySearched else { return }
+        reload()
     }
 
     private func closeResults() {

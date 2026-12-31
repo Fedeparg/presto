@@ -292,7 +292,7 @@ private struct CenteredAbovePlayer: ViewModifier {
 
 /// Avisos discretos sobre lo que se ve: se está actualizando porque lo ha pedido el usuario, o no se
 /// ha podido y es lo guardado.
-private struct PageNotice: View {
+struct PageNotice: View {
     let page: PageModel
 
     /// Lo que tarda la recarga en merecer un aviso: casi todas acaban antes.
@@ -307,7 +307,7 @@ private struct PageNotice: View {
         let isUpdating = page.isReloading && isSlow, isStale = page.state.errorMessage != nil
         ZStack {
             if isStale {
-                NoticeLabel(text: L10n.showingSaved.text) { Image(systemName: "wifi.exclamationmark") }
+                NoticeLabel(text: L10n.showingSaved.text, retry: page.reload) { Image(systemName: "wifi.exclamationmark") }
                     .transition(.notice(from: .bottom, reduceMotion: reduceMotion))
             } else if isUpdating {
                 NoticeLabel(text: L10n.updating.text) { ProgressView().controlSize(.small) }
@@ -328,17 +328,21 @@ private struct PageNotice: View {
 
 private struct NoticeLabel<Icon: View>: View {
     let text: String
+    /// Vuelve a intentarlo. `nil`: solo informa.
+    var retry: (() -> Void)?
     @ViewBuilder let icon: Icon
 
     var body: some View {
-        Label { Text(verbatim: text) } icon: { icon }
+        HStack(spacing: 10) {
+            Label { Text(verbatim: text) } icon: { icon }.foregroundStyle(.secondary).accessibilityElement(children: .combine)
+            if let retry { Button(L10n.retry.text, action: retry).buttonStyle(.plain).foregroundStyle(Color.accentColor) }
+        }
             .prestoFont(.subheadline)
-            .foregroundStyle(.secondary)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
             .padding(.horizontal, 12)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
             .onAppear { Announcer.post(text) }
     }
 }
