@@ -167,6 +167,12 @@ struct PageStateMergeTests {
         #expect(PageErrorFix.musicPrivacy.systemPane?.query() == "Privacy_Media" && PageErrorFix.prestoSettings.systemPane == nil)
     }
 
+    /// El botón que lleva a donde se arregla no se pierde por seguir enseñando lo que había.
+    @Test func theFixComesWithTheError() {
+        let merged = PageState(content: tracks(["a"])).merged(with: PageState(errorMessage: "sin permiso", errorFix: .musicPrivacy))
+        #expect(merged == PageState(content: tracks(["a"]), errorMessage: "sin permiso", errorFix: .musicPrivacy))
+    }
+
     @Test func partialReloadsDoNotShrinkTheList() {
         let full = PageState(content: tracks(["a", "b", "c"]))
         #expect(full.merged(with: PageState(content: tracks(["a"]), isRefreshing: true, isPartial: true)) == PageState(content: full.content, isRefreshing: true))

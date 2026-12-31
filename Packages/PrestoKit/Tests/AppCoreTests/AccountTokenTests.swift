@@ -37,15 +37,17 @@ private struct AccountRig {
     let refusal = Shared<String?>(nil)
     let station = Shared("ra.u-uno")
     let gate = Shared<Gate?>(nil)
+    /// La de lo demás: la sincronización.
+    let syncGate = Shared<Gate?>(nil)
     let forgotten = Shared<[LibraryService.AccountChange]>([])
     let server: StubServer
     let service: LibraryService
 
     init(remembers: Bool = true) throws {
         base = RenewingTokens(remembers: remembers)
-        let refusal = refusal, station = station, gate = gate, forgotten = forgotten
+        let refusal = refusal, station = station, gate = gate, syncGate = syncGate, forgotten = forgotten
         server = StubServer { url, _ in
-            guard url.path == Self.path else { return .init() }
+            guard url.path == Self.path else { return .init(gate: syncGate.withLock { $0 }) }
             var reply: StubServer.Reply = if let detail = refusal.withLock({ $0 }) {
                 .json(["errors": [["code": "40300", "title": "Forbidden", "detail": detail]]])
             } else {
@@ -132,6 +134,27 @@ struct RefusedAccountTests {
         await #expect(throws: MusicAPIError.self) { try await old.value }
         try await new.value
         #expect(rig.asked == 2)
+    }
+
+    /// Pedirla muchas veces seguidas no las acumula, y si hay otra pedida en marcha se espera a que acabe.
+    @Test func requestedSyncsDoNotPileUp() async throws {
+        let rig = try AccountRig(), service = rig.service, rounds = Shared(0), gate = Gate()
+        defer { service.stop() }
+        service.onRound = { rounds.withLock { $0 += 1 } }
+        service.start()
+        #expect(await eventually { await service.lastSync != nil })
+        #expect(rounds.withLock { $0 } == 1)
+        rig.syncGate.withLock { $0 = gate }
+        for _ in 0..<5 { service.syncSoon() }
+        #expect(await eventually { rounds.withLock { $0 } == 2 })
+        for _ in 0..<5 { service.syncSoon() }
+        for _ in 0..<20 { await turn() }
+        #expect(rounds.withLock { $0 } == 2, "la primera no ha acabado")
+        rig.syncGate.withLock { $0 = nil }
+        gate.open()
+        #expect(await eventually { rounds.withLock { $0 } == 3 })
+        for _ in 0..<30 { await turn() }
+        #expect(rounds.withLock { $0 } == 3)
     }
 
     private func known(_ rig: AccountRig) async throws {
