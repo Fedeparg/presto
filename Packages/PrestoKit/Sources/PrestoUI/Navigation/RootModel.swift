@@ -38,6 +38,8 @@ final class RootModel {
     var isWindowFullScreen = false
     /// Para pruebas: si Presto cuenta como en primer plano. `nil`, lo que diga el sistema.
     var simulatedActivity: Bool?
+    /// Para medir: las piezas de la ventana que se quitan, para saber cuánto pone cada una.
+    var removedPieces: Set<UIAutomation.WindowPiece> = []
 
     @ObservationIgnored let source: any PageSource
     /// Preguntas y avisos de la edición de la biblioteca.

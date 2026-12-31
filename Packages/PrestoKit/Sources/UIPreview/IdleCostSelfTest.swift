@@ -22,7 +22,12 @@ enum IdleCostSelfTest {
     private static var isQuick = false
     private static var rounds = 3
     private static var seconds = 5
+    /// Los decodificadores de vídeo que ya había al abrir la app: son de otras. Se apuntan entonces y no al
+    /// llegar aquí, que en la prueba entera las partes de antes ya han abierto los suyos.
     private static var otherDecoders: Set<pid_t> = []
+
+    /// Al abrir la app, antes de que mueva ningún vídeo.
+    static func noteOtherDecoders() { otherDecoders = Set(MemoryProbe.pids(named: "VTDecoderXPCService")) }
 
     static func run(quick: Bool = false) async {
         let environment = ProcessInfo.processInfo.environment
@@ -49,7 +54,6 @@ enum IdleCostSelfTest {
         _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.id))
         _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix))
         _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.smallMix))
-        otherDecoders = Set(MemoryProbe.pids(named: "VTDecoderXPCService"))
 
         let cases = environment["PRESTO_IDLE_CASES"].map { Set($0.split(separator: ",").map(String.init)) }
         func wants(_ name: String) -> Bool { cases?.contains(name) ?? true }
@@ -100,7 +104,10 @@ enum IdleCostSelfTest {
         // Que los topes a cero de abajo no pasen porque nadie cuente.
         BodyCount.reset()
         await goHome()
-        if BodyCount.isEnabled { SelfTest.check("el recuento de la barra lateral funciona: cambiar de sección la evalúa (\(BodyCount.counts.filter { $0.key.hasPrefix("Sidebar") }))", BodyCount.counts.keys.contains { $0.hasPrefix("Sidebar") }) }
+        if BodyCount.isEnabled {
+            let watched = ["SidebarView", "ContentArea", "AnimatedArtwork"], missing = watched.filter { BodyCount.counts[$0] == nil }
+            SelfTest.check("el recuento funciona: cambiar de sección evalúa la barra lateral, la página y las carátulas (faltan: \(missing))", missing.isEmpty)
+        }
         // Cuatro mezclas en la fila grande y una en la normal.
         if settings.isEnabled {
             await wait(8000) { settings.videos.count >= 5 && settings.videos.allSatisfy(\.isPlaying) }
@@ -108,12 +115,15 @@ enum IdleCostSelfTest {
         await SelfTest.pause(isQuick ? 1500 : 3000)
         let count = settings.videos.count(where: \.isPlaying)
         let moving = await measure("Inicio, carátulas en marcha, en pausa")
-        if settings.isEnabled { SelfTest.check("se ha medido con las carátulas en marcha (\(count))", count >= 5) }
+        if settings.isEnabled {
+            SelfTest.check("se ha medido con las carátulas en marcha (\(count))", count >= 5)
+            SelfTest.check("y se ve lo que gasta su decodificador (\(text(moving.decoder)) ms/s)", moving.decoder > 5)
+        }
         play(true)
         rewind()
         await SelfTest.pause(1500)
         let sounding = await measure("Inicio, carátulas en marcha, sonando")
-        if !isQuick { await withoutSidebar(before: rewind) }
+        if !isQuick { await piecemeal(before: rewind) }
         play(false)
 
         settings.lowPowerOverride = true
@@ -203,7 +213,7 @@ enum IdleCostSelfTest {
         let isDancing = PlayerSelfTest.equalizerBars.first?.animation(forKey: "dance") != nil
         SelfTest.check("las barras de «sonando» están en marcha", isDancing)
         let playing = await measure("Álbum sin vídeo, barras de «sonando» en marcha")
-        if !isQuick { await withoutSidebar(before: rewind) }
+        if !isQuick { await piecemeal(before: rewind) }
         checkQuiet("con las barras de «sonando» en marcha, solo la línea de progreso", playing, besides: ["PlaybackLine"])
     }
 
@@ -224,7 +234,7 @@ enum IdleCostSelfTest {
         // El relleno solo se apunta cuando se cuenta.
         if BodyCount.isEnabled { SelfTest.check("se ha medido con la letra rellenándose", singing.draws > 0) }
         if !isQuick {
-            await withoutSidebar(before: rewind)
+            await piecemeal(before: rewind)
             UIAutomation.toggleLyricsFullScreen()
             await SelfTest.pause(1500)
             rewind()
@@ -239,8 +249,27 @@ enum IdleCostSelfTest {
         checkQuiet("con la letra cantando solo se evalúa lo que canta", singing, besides: sung)
     }
 
-    /// La misma medida con la barra lateral oculta, para saber cuánto pone ella.
-    private static func withoutSidebar(before: () -> Void = {}) async {
+    /// La misma medida quitando una pieza de la ventana cada vez, para saber cuánto pone cada una.
+    private static func piecemeal(before: () -> Void) async {
+        let videos = settings.videos.count
+        await withoutSidebar(before: before)
+        for (name, pieces) in [("la cápsula", [.capsule]), ("la página", [.page]), ("la cápsula ni la página", [.capsule, .page])] as [(String, Set<UIAutomation.WindowPiece>)] {
+            UIAutomation.removedPieces = pieces
+            // Con la página se van sus vídeos, que se sueltan a los dos segundos.
+            await SelfTest.pause(3000)
+            before()
+            await SelfTest.pause(1000)
+            let reading = await measure("  lo mismo, sin \(name)")
+            if BodyCount.isEnabled, pieces.contains(.capsule) { SelfTest.check("se ha medido sin la cápsula", reading.bodies["PlaybackLine"] == nil) }
+            if pieces.contains(.page) { SelfTest.check("se ha medido sin la página", settings.videos.isEmpty && PlayerSelfTest.equalizerBars.isEmpty) }
+        }
+        UIAutomation.removedPieces = []
+        await wait(8000) { settings.videos.count >= videos }
+        await SelfTest.pause(1500)
+    }
+
+    /// Lo mismo con la barra lateral oculta. La página se ensancha y puede asomar otro vídeo: la fila dice cuántos hay.
+    private static func withoutSidebar(before: () -> Void) async {
         toggleSidebar()
         await SelfTest.pause(1500)
         // Sin esto, la fila «sin la barra lateral» podría salir con ella puesta y parecer que no cuesta nada.
@@ -262,6 +291,8 @@ enum IdleCostSelfTest {
         var bodies: [String: Int]
         /// Veces que se ha movido el relleno de la letra.
         var draws: Int
+        /// Milisegundos por segundo de los decodificadores.
+        var decoder: Double
     }
 
     private static func measure(_ name: String) async -> Reading {
@@ -281,11 +312,12 @@ enum IdleCostSelfTest {
             main.append((mainThread() - mainBefore) / elapsed)
             decoder.append(max(0, decoderCPU() - decoderBefore) / elapsed)
         }
-        let reading = Reading(bodies: BodyCount.counts, draws: LyricsDrawing.count)
+        let reading = Reading(bodies: BodyCount.counts, draws: LyricsDrawing.count, decoder: median(decoder))
         let total = Double(rounds * seconds)
         let counts = reading.bodies.sorted { $0.key < $1.key }.map { "\($0.key) \((Double($0.value) / total).formatted(.number.precision(.fractionLength(0...1))))/s" }.joined(separator: ", ")
+        let videos = settings.videos.count(where: \.isPlaying)
         let fill = reading.draws == 0 ? "" : ", relleno \(Int(Double(reading.draws) / total))/s"
-        print("  \(name.padding(toLength: 50, withPad: " ", startingAt: 0)) \(text(median(instructions))) M instr/s (\(text(instructions.min() ?? 0))–\(text(instructions.max() ?? 0))), app \(text(median(cpu))) ms/s (hilo principal \(text(median(main)))), decodificador \(text(median(decoder))) ms/s, \(text(MemoryProbe.footprintMB())) MB\(counts.isEmpty ? "" : "  [\(counts)]")\(fill)")
+        print("  \(name.padding(toLength: 50, withPad: " ", startingAt: 0)) \(text(median(instructions))) M instr/s (\(text(instructions.min() ?? 0))–\(text(instructions.max() ?? 0))), app \(text(median(cpu))) ms/s (hilo principal \(text(median(main)))), decodificador \(text(reading.decoder)) ms/s\(videos == 0 ? "" : ", vídeos \(videos)"), \(text(MemoryProbe.footprintMB())) MB\(counts.isEmpty ? "" : "  [\(counts)]")\(fill)")
         return reading
     }
 
@@ -315,7 +347,7 @@ enum IdleCostSelfTest {
     /// Lo que ha gastado el hilo principal. Solo vale llamado desde él.
     private static func mainThread() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
 
-    /// Los decodificadores que no estaban al empezar. Con otras apps poniendo vídeo a la vez, orientativo.
+    /// Los decodificadores que no estaban al abrir la app. Con otras apps poniendo vídeo a la vez, orientativo.
     private static func decoderCPU() -> Double {
         MemoryProbe.pids(named: "VTDecoderXPCService").filter { !otherDecoders.contains($0) }.reduce(0) { $0 + MemoryProbe.cpuMilliseconds(pid: $1) }
     }

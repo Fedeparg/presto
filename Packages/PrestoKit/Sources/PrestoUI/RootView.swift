@@ -54,7 +54,7 @@ public struct RootView: View {
         // En la ventana y no en la columna de contenido, que cambia de ancho mientras se abre el
         // panel: la barra se movería debajo del ratón.
         .overlay {
-            if let player {
+            if let player, !root.removedPieces.contains(.capsule) {
                 PlayerOverlay(player: player, root: root)
                     .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
             }
@@ -91,13 +91,15 @@ private struct ContentArea: View {
         let entry = root.navigation.current
         GeometryReader { proxy in
             let page = root.page(for: entry)
-            PageView(page: page)
-                .id(entry.id)
-                .environment(\.pageLayout, PageLayout(width: proxy.size.width, textScale: textScale))
-                .environment(\.pageBreakpoints, PageBreakpoints(width: proxy.size.width, textScale: textScale))
-                // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
-                // ve entera en el primer fotograma y la anterior se suelta en ese momento.
-                .transition(.identity)
+            if !root.removedPieces.contains(.page) {
+                PageView(page: page)
+                    .id(entry.id)
+                    .environment(\.pageLayout, PageLayout(width: proxy.size.width, textScale: textScale))
+                    .environment(\.pageBreakpoints, PageBreakpoints(width: proxy.size.width, textScale: textScale))
+                    // Instantáneo, como hace el sistema al cambiar de sección o de página: la nueva se
+                    // ve entera en el primer fotograma y la anterior se suelta en ese momento.
+                    .transition(.identity)
+            }
         }
     }
 }
