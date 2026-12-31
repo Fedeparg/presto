@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Resultados de una búsqueda, en la biblioteca o en el catálogo.
@@ -40,9 +39,7 @@ struct SearchResultsView: View {
                 // Con ⌘ son del menú Controles; con ⇧ extienden lo elegido en la lista de canciones.
                 press.modifiers.contains(.command) ? .ignored : move(press.key == .downArrow ? 1 : -1, extending: press.modifiers.contains(.shift), reader)
             }
-            // ⌘A: por «Seleccionar todo» del menú Edición o, si ese menú no lo atiende, por la tecla.
-            .onCommand(#selector(NSResponder.selectAll(_:))) { search.selectAllSongs() }
-            .onKeyPress(keys: ["a"]) { TrackKeys.isSelectAll($0.modifiers) && search.selectAllSongs() ? .handled : .ignored }
+            .onSelectAll { search.selectAllSongs() }
             .onKeyPress(.return) {
                 search.submit()
                 return .handled

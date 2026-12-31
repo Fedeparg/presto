@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Cuándo una lista de canciones pide el foco del teclado al cambiar su selección.
@@ -26,5 +27,16 @@ struct SelectionFocus: View {
             .onChange(of: page.selectedTrack) { _, new in
                 ListFocus.follow(selection: new, isFocused: isFocused.wrappedValue) { isFocused.wrappedValue = true }
             }
+    }
+}
+
+extension View {
+    /// ⌘A en una lista que tiene el teclado. Llega por «Seleccionar todo» del menú Edición y, si ese menú no lo
+    /// atiende, por la tecla. SwiftUI no tiene nombre para esa orden: es la de `NSResponder`.
+    ///
+    /// - Parameter action: devuelve `false` si no hay nada que elegir.
+    func onSelectAll(_ action: @escaping () -> Bool) -> some View {
+        onCommand(#selector(NSResponder.selectAll(_:))) { _ = action() }
+            .onKeyPress(keys: ["a"]) { TrackKeys.isSelectAll($0.modifiers) && action() ? .handled : .ignored }
     }
 }

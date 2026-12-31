@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Cómo se pinta una lista de canciones.
@@ -436,12 +435,9 @@ struct TrackKeyboard: ViewModifier {
                 root.play(track, in: page.route)
                 return .handled
             }
-            // ⌘A llega por «Seleccionar todo» del menú Edición; si ese menú no lo atiende, por la tecla.
-            .onCommand(#selector(NSResponder.selectAll(_:))) { page.selectAll(count: tracks.count) }
-            .onKeyPress(keys: ["a"]) { press in
-                guard TrackKeys.isSelectAll(press.modifiers) else { return .ignored }
+            .onSelectAll {
                 page.selectAll(count: tracks.count)
-                return .handled
+                return true
             }
             .background(SelectionFocus(page: page, isFocused: $isFocused))
     }
