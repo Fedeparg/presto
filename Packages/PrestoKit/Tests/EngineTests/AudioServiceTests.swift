@@ -192,6 +192,82 @@ struct AudioServiceTests {
         expect("A", 100...104, playing: true)
     }
 
+    /// El motor tarda unas centésimas en enterarse. Con fundido, la nueva va ya por el segundo 3.
+    @Test("«Siguiente» justo cuando la canción se acaba: suena la siguiente, no la de después", arguments: [0, 15], [0, 3.05])
+    func nextAsTheSongEnds(_ milliseconds: Int, position: Double) async {
+        await start()
+        service.endSong(nextAt: position)
+        await clock.advance(milliseconds: milliseconds)
+        engine.skipToNext()
+        #expect(engine.currentTrack?.id == "B")
+        await clock.advance(by: .seconds(4))
+        expect("B", position + 3.9...position + 4.1, playing: true)
+        #expect(service.heard == ["B"])
+        // Y todo sigue en su sitio.
+        engine.skipToNext()
+        await settle()
+        expect("C", 0...4, playing: true)
+    }
+
+    /// Las dos órdenes de fuera ya están hechas, y el motor aún no lo sabe.
+    @Test("Un «siguiente» de fuera seguido de otro en la app lleva a la que se ve después", arguments: [1, 2])
+    func nextAfterOneFromOutside(_ times: Int) async {
+        await start()
+        service.changeOutside(by: times)
+        service.clearLog()
+        engine.skipToNext()
+        await clock.advance(by: .seconds(4))
+        expect("B", 0...4.1, playing: true)
+        // Si el sistema iba por otra, se nombra la entrada: un paso llevaría a la de al lado.
+        #expect(service.heard == (times == 1 ? [] : ["B"]) && service.log.contains("elegir B") == (times == 2))
+    }
+
+    @Test("Reanudar o mover la barra mientras se espera para nombrar la entrada: manda la canción pedida", arguments: [Gesture.pauseAndPlay, .seek])
+    func gestureWhileNamingTheEntry(_ gesture: Gesture) async {
+        await start()
+        service.changeOutside(by: 2)
+        service.pushTime = .milliseconds(200)
+        engine.pause()
+        engine.skipToNext()
+        await clock.advance(milliseconds: 50)
+        #expect(engine.hasPendingOrder && !service.log.contains("elegir B"), "sin noticias desde la pausa, espera")
+        if gesture == .seek { engine.seek(to: 60) }
+        engine.resume()
+        await clock.advance(by: .seconds(5))
+        expect("B", gesture == .seek ? 60...65 : 0...5, playing: true)
+        #expect(service.heard == ["C", "B"], "la C, solo la de fuera")
+    }
+
+    @Test("«Anterior» justo cuando la canción se acaba: vuelve al principio de la que se oía", arguments: [0, 15])
+    func previousAsTheSongEnds(_ milliseconds: Int) async {
+        await start()
+        engine.skipToNext()
+        await clock.advance(by: .seconds(6))
+        service.endSong()
+        await clock.advance(milliseconds: milliseconds)
+        service.clearLog()
+        engine.skipToPrevious()
+        await clock.advance(by: .seconds(4))
+        expect("B", 0...4, playing: true)
+        #expect(service.heard == ["B"])
+    }
+
+    @Test("Un «anterior» de fuera seguido de otro en la app no retrocede dos")
+    func previousAfterOneFromOutside() async {
+        await start()
+        engine.skipToNext()
+        await clock.advance(by: .seconds(3))
+        engine.skipToNext()
+        await clock.advance(milliseconds: 1800)
+        #expect(engine.currentTrack?.id == "C" && !engine.hasPendingOrder && engine.position < 3)
+        service.changeOutside(by: -1)
+        service.clearLog()
+        engine.skipToPrevious()
+        await clock.advance(by: .seconds(4))
+        expect("B", 0...4.1, playing: true)
+        #expect(service.heard.isEmpty)
+    }
+
     @Test("Con una flecha pulsada, la canción se acaba y se pausa: no queda la siguiente en el segundo de esta")
     func pauseAfterTheSongEndedHoldingAKey() async {
         await start()

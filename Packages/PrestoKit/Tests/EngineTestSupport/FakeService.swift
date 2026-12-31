@@ -60,9 +60,14 @@ final class FakeService: PositionedPlayer {
     var currentTitle: (title: String, subtitle: String?)? { currentIndex.map { (entries[$0].title, nil) } }
     var entryCount: Int { entries.count }
     var entryNames: [(id: String?, title: String)] { entries.map { ($0.id, $0.title) } }
-    func clearLog() { log = [] }
+    /// Las canciones que han llegado a sonar, por orden.
+    private(set) var heard: [String] = []
+    func clearLog() { (log, heard) = ([], []) }
 
-    private func set(_ seconds: TimeInterval, playing: Bool) { (offset, startedAt) = (seconds, playing ? clock.now : nil) }
+    private func set(_ seconds: TimeInterval, playing: Bool) {
+        (offset, startedAt) = (seconds, playing ? clock.now : nil)
+        if playing, let title = currentTitle?.title, heard.last != title { heard.append(title) }
+    }
 
     private func push(after delay: Duration) {
         // Al cambiar de canción no la manda hasta que la tiene, aunque entretanto le llegue otra orden.
@@ -154,11 +159,13 @@ final class FakeService: PositionedPlayer {
 
     // MARK: Desde fuera
 
-    /// La canción se acaba y el sistema pasa solo a la siguiente.
-    func endSong() {
-        currentIndex! += 1
-        set(0, playing: isSounding)
-        snapshot = (0, clock.now, isSounding)
+    /// La canción se acaba y el sistema pasa solo a la siguiente. Con fundido, cuando lo dice ya va por el segundo 3.
+    func endSong(nextAt seconds: TimeInterval = 0) { changeOutside(by: 1, at: seconds) }
+    /// «Siguiente» o «anterior» del Centro de Control, ya hechos.
+    func changeOutside(by step: Int, at seconds: TimeInterval = 0) {
+        currentIndex! += step
+        set(seconds, playing: isSounding)
+        snapshot = (seconds, clock.now, isSounding)
         onChange?()
     }
     /// Si ha llegado al final, pasa a la siguiente.
