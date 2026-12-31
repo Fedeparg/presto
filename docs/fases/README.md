@@ -17,6 +17,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 8. Canciones, álbum y artista | `trabajo/fase-8-paginas` | [fase-8-paginas.md](fase-8-paginas.md) |
 | 8. Barra lateral | `trabajo/fase-8-barra-lateral` | [fase-8-barra-lateral.md](fase-8-barra-lateral.md) |
 | 8. Carátulas animadas | `trabajo/fase-8-caratulas` | [fase-8-caratulas-animadas.md](fase-8-caratulas-animadas.md) |
+| 8. Lo que gasta delante y en reposo | `trabajo/fase-8-dieta-reposo` | [fase-8-dieta-reposo.md](fase-8-dieta-reposo.md) |
 | 8. Lo destacado del artista y el menú de las canciones | `trabajo/fase-8-artista` | [fase-8-artista.md](fase-8-artista.md) |
 | 8. La letra: relleno, desplazamiento, brillo y desenfoque | `trabajo/fase-8-letra-relleno` | [fase-8-letra-relleno.md](fase-8-letra-relleno.md) |
 | 8. Ámbito de la búsqueda y ⇧⌘0 | `trabajo/fase-8-busqueda-ambito` | [fase-8-auditoria.md](fase-8-auditoria.md) |

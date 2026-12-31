@@ -131,7 +131,7 @@ Medido apagando una cosa cada vez, en tandas de 5 segundos con la ventana detrá
 
 ### El suelo
 
-> Una medida posterior da otro reparto (la barra lateral, nada por fotograma; la cápsula, unos 63 M): ver [lo que gasta en reposo](fase-8-dieta-reposo.md#una-animación-de-swiftui-en-la-ventana).
+> Medido otra vez después: la barra lateral no cuesta nada por fotograma, y no se sabe por qué antes salían 60. La cápsula, entre 3 y 11 M con otra cosa animándose en el panel, y unos 80 con la letra cantando. Ver [lo que gasta en reposo](fase-8-dieta-reposo.md#una-animación-de-swiftui-en-la-ventana).
 
 Mientras haya **una sola animación viva en la ventana**, la que sea, SwiftUI trabaja 120 veces por segundo:
 
