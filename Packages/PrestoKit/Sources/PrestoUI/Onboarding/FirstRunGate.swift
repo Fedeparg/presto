@@ -5,13 +5,19 @@ import SwiftUI
 /// Mientras hay una pantalla, la app no se monta: no pide nada ni saca ningún diálogo del sistema.
 public struct FirstRunGate<Content: View>: View {
     private let model: FirstRunModel
+    private let announce: (String) -> Void
     private let content: () -> Content
 
-    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(model: FirstRunModel, @ViewBuilder content: @escaping () -> Content) {
+        self.init(model: model, announce: { Announcer.post($0) }, content: content)
+    }
+
+    /// - Parameter announce: lo que hay que decir con VoiceOver.
+    init(model: FirstRunModel, announce: @escaping (String) -> Void, @ViewBuilder content: @escaping () -> Content) {
         self.model = model
+        self.announce = announce
         self.content = content
     }
 
@@ -27,16 +33,30 @@ public struct FirstRunGate<Content: View>: View {
                     .modifier(TextSizing())
                     .background { TextSizeAlternateKey() }
             } else {
-                content().modifier(LibrarySyncToolbar(model: model))
+                content().modifier(LibrarySyncToolbar(model: model, announce: announce))
             }
         }
-        // Con el primer fotograma ya pintado: abrir no espera a lo que tarde el sistema en contestar.
-        .onAppear { AfterCommit.run { [model] in model.start() } }
-        // Al volver de Ajustes del Sistema o de Música.
-        .onChange(of: appearsActive) { _, isActive in if isActive { model.refresh() } }
-        .onChange(of: model.isSignedOut) { _, isSignedOut in model.signedOutChanged(isSignedOut) }
-        // Con VoiceOver, que se sepa que la pantalla ha cambiado.
-        .onChange(of: model.step) { _, step in if let step { Announcer.post(step.title.text) } }
+        .modifier(FirstRunWatch(model: model, announce: announce))
+    }
+}
+
+/// Lo que pasa alrededor de la ventana y el modelo tiene que saber. Como modificador, volver a la ventana lo
+/// repasa a él y no vuelve a construir la app, que lee la barra lateral del disco.
+private struct FirstRunWatch: ViewModifier {
+    let model: FirstRunModel
+    let announce: (String) -> Void
+
+    @Environment(\.appearsActive) private var appearsActive
+
+    func body(content: Content) -> some View {
+        content
+            // Con el primer fotograma ya pintado: abrir no espera a lo que tarde el sistema en contestar.
+            .onAppear { AfterCommit.run { [model] in model.start() } }
+            // Al volver de Ajustes del Sistema o de Música.
+            .onChange(of: appearsActive) { _, isActive in if isActive { model.refresh() } }
+            .onChange(of: model.isSignedOut) { _, isSignedOut in model.signedOutChanged(isSignedOut) }
+            // Con VoiceOver, que se sepa que la pantalla ha cambiado.
+            .onChange(of: model.step) { _, step in if let step { announce(step.title.text) } }
     }
 }
 
@@ -44,6 +64,7 @@ public struct FirstRunGate<Content: View>: View {
 /// lo repinta a él y no vuelve a construir la app.
 private struct LibrarySyncToolbar: ViewModifier {
     let model: FirstRunModel
+    let announce: (String) -> Void
 
     func body(content: Content) -> some View {
         content
@@ -52,8 +73,8 @@ private struct LibrarySyncToolbar: ViewModifier {
                     ToolbarItem(placement: .primaryAction) { LibrarySyncNotice(model: model) }
                 }
             }
-            .onChange(of: model.sync == nil) { _, isDone in if !isDone { Announcer.post(L10n.librarySyncing.text) } }
-            .onChange(of: model.sync == .paused) { _, isPaused in if isPaused { Announcer.post(L10n.librarySyncPaused.text) } }
+            .onChange(of: model.sync == nil) { _, isDone in if !isDone { announce(L10n.librarySyncing.text) } }
+            .onChange(of: model.sync == .paused) { _, isPaused in if isPaused { announce(L10n.librarySyncPaused.text) } }
     }
 }
 

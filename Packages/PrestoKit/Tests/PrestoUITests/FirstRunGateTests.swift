@@ -1,0 +1,117 @@
+import SwiftUI
+import Synchronization
+import Testing
+@testable import PrestoUI
+
+/// Lo que une la ventana con el modelo de la primera ejecución, en una ventana que no se llega a enseñar.
+@MainActor
+@Suite("Primera ejecución: lo que nota la ventana")
+struct FirstRunGateTests {
+    /// Lo que se sabe del permiso, que se pregunta desde otro hilo.
+    final class System: Sendable {
+        private let state = Mutex((permission: FirstRunPermission.authorized, checks: 0))
+        var checks: Int { state.withLock { $0.checks } }
+        func set(_ permission: FirstRunPermission) { state.withLock { $0.permission = permission } }
+        func check() -> FirstRunPermission {
+            state.withLock {
+                $0.checks += 1
+                return $0.permission
+            }
+        }
+    }
+
+    /// La ventana y el Mac de mentira, que se cambian desde fuera como lo haría el sistema.
+    @MainActor
+    @Observable
+    final class Scene {
+        var isActive = false
+        @ObservationIgnored let system = System()
+        /// Lo que habría dicho VoiceOver. Se apunta aquí: los avisos de verdad son de todo el proceso, y los
+        /// oirían las pruebas que van a la vez.
+        @ObservationIgnored var heard: [String] = []
+        @ObservationIgnored var hasConnected = true
+        @ObservationIgnored var connections = 0
+        @ObservationIgnored var builds = 0
+        @ObservationIgnored let session = AccountSession(defaults: .temporary())
+        @ObservationIgnored private(set) lazy var model = FirstRunModel(session: session, probes: FirstRunProbes(
+            permission: { [system] in system.check() },
+            requestPermission: { .authorized }, hasConnected: { self.hasConnected },
+            connect: {
+                self.connections += 1
+                self.hasConnected = true
+                return nil
+            },
+            canPlayCatalog: { true }
+        ))
+    }
+
+    private struct Window: View {
+        let scene: Scene
+
+        var body: some View {
+            FirstRunGate(model: scene.model, announce: { scene.heard.append($0) }) { content }.modifier(Activation(scene: scene))
+        }
+
+        private var content: some View {
+            scene.builds += 1
+            return Text(verbatim: "La app")
+        }
+    }
+
+    /// Aparte, como lo cambia el sistema: sin repasar la ventana entera.
+    private struct Activation: ViewModifier {
+        let scene: Scene
+        func body(content: Content) -> some View { content.environment(\.appearsActive, scene.isActive) }
+    }
+
+    private func mounted(_ scene: Scene) async -> Mounted {
+        let mounted = Mounted(Window(scene: scene))
+        // Lo que se mira al abrir, ya mirado: lo siguiente es de lo que haga la prueba.
+        #expect(await mounted.until { scene.system.checks == 1 })
+        await scene.model.settle()
+        return mounted
+    }
+
+    @Test func alVolverALaVentanaSeCompruebaSolo() async {
+        let scene = Scene(), window = await mounted(scene)
+        defer { window.close() }
+        #expect(scene.model.step == nil)
+        scene.system.set(.denied)
+        scene.isActive = true
+        #expect(await window.until { scene.model.step == .permissionDenied })
+
+        scene.isActive = false
+        await window.settle()
+        scene.system.set(.authorized)
+        scene.isActive = true
+        #expect(await window.until { scene.model.step == nil })
+    }
+
+    @Test func cerrarYAbrirLaSesiónDesdeAjustesLlegaAlModelo() async {
+        let scene = Scene(), window = await mounted(scene)
+        defer { window.close() }
+        scene.model.sync = .paused
+        scene.session.signOut()
+        #expect(await window.until { scene.model.sync == nil }, "lo de la sesión cerrada se olvida")
+        #expect(scene.model.step == .signedOut)
+
+        scene.hasConnected = false
+        scene.session.signIn()
+        #expect(await window.until { scene.connections == 1 && scene.model.step == nil }, "y al volver a entrar se conecta")
+    }
+
+    /// Construir la app crea sus modelos y lee la barra lateral del disco.
+    @Test func irYVolverALaVentanaNoVuelveAConstruirLaApp() async {
+        let scene = Scene(), window = await mounted(scene)
+        defer { window.close() }
+        let before = scene.builds
+        for round in 2...6 {
+            scene.isActive = true
+            #expect(await window.until { scene.system.checks == round }, "se ha notado que ha vuelto")
+            await scene.model.settle()
+            scene.isActive = false
+            await window.settle(2)
+        }
+        #expect(before > 0 && scene.builds == before)
+    }
+}
