@@ -130,6 +130,8 @@ private final class Library: PageSource {
         let list = try #require(root.shownList)
         #expect(list.page === root.artists.detail)
         #expect(list.tracks.map(\.id) == ["i.200", "i.201", "i.202", "i.210", "i.211", "i.212"])
+        // Lo que se elige se anuncia, y otras pruebas escuchan a la vez.
+        list.page.say = { _ in }
         list.page.click(4)
         #expect(root.escapeTarget == .selection)
         root.escape()
