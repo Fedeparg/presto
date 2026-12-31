@@ -66,6 +66,8 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private var freshUntil: ContinuousClock.Instant?
     /// La sincronización ha visto cambios después de pedirse lo que hay.
     private var isOutdated = false
+    /// Se ha pedido otra vez mientras contestaba, y ha cambiado algo desde entonces: puede ser la respuesta de antes.
+    private var mustRepeat = false
     private var task: Task<Void, Never>?
     private let subscribers = Broadcast<PageState>()
 
@@ -109,6 +111,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     func reload() {
         readCacheIfNeeded()
         freshUntil = nil
+        if isLoading, isOutdated { mustRepeat = true }
         if let state { publish(PageState(content: state.content, isRefreshing: true, isPartial: state.isPartial)) }
         refresh()
     }
@@ -209,7 +212,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     }
 
     private func load() async {
-        isOutdated = false
+        (isOutdated, mustRepeat) = (false, false)
         let interval = Metrics.begin("page.fromNetwork", name)
         // Si ya hay algo pintado, las páginas parciales no lo sustituyen: se cambia de una vez al final.
         let hadContent = state?.content != nil
@@ -235,6 +238,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             publish(PageState(content: state?.content, failure: error, isPartial: state?.isPartial == true))
         }
         task = nil
+        if mustRepeat { refresh() }
     }
 
     private func publish(_ new: PageState) {

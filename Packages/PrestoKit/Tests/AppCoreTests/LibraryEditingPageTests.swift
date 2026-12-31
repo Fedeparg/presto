@@ -791,11 +791,15 @@ struct SeveralSongsEditingTests {
 struct SidebarEditingTests {
     private nonisolated static let pinsPath = "/v1/me/library/pins"
 
-    /// - Parameter pinned: los que da Apple.
-    private func app(pinned: Shared<[String]>, write: @escaping @Sendable (URL) -> StubServer.Reply = { _ in .init(status: 204, body: Data()) }) async throws -> App {
+    /// - Parameters:
+    ///   - pinned: los que da Apple.
+    ///   - held: si hay una puerta, la siguiente vez que se pidan contesta con los de ese momento, pero no llegan hasta abrirla.
+    private func app(pinned: Shared<[String]>, held: Shared<Gate?> = Shared(nil), write: @escaping @Sendable (URL) -> StubServer.Reply = { _ in .init(status: 204, body: Data()) }) async throws -> App {
         let app = try await App { url in
             guard url.path == Self.pinsPath else { return write(url) }
-            return .json(Sample.page(pinned.withLock { $0 }.map { $0.hasPrefix("l.") ? Sample.album($0, name: $0) : Sample.playlist($0, name: $0) }))
+            var reply = StubServer.Reply.json(Sample.page(pinned.withLock { $0 }.map { $0.hasPrefix("l.") ? Sample.album($0, name: $0) : Sample.playlist($0, name: $0) }))
+            reply.gate = held.withLock { gate in defer { gate = nil }; return gate }
+            return reply
         }
         _ = try await app.access.ready()
         try await app.service.verifyAccount()
@@ -828,6 +832,24 @@ struct SidebarEditingTests {
         #expect(titles(app) == ["l.a0", "p.1"])
         page.deactivate()
         await app.editor.idle()
+    }
+
+    /// La página se estaba cargando al fijar: lo que llega es de antes, y hay que pedirlo otra vez.
+    @Test func siLaPáginaDeFijadosSeEstabaCargandoSeVuelveAPedir() async throws {
+        let pinned = Shared(["p.1"]), held = Shared<Gate?>(nil), gate = Gate()
+        let app = try await app(pinned: pinned, held: held) { url in
+            if url.path == Self.pinsPath + "/l.a0" { pinned.withLock { $0.append("l.a0") } }
+            return .init(status: 202, body: Data())
+        }
+        held.withLock { $0 = gate }
+        let page = PageModel(route: .pins, source: app.pages)
+        page.activate(paint: nil)
+        #expect(await eventually { held.withLock { $0 == nil } })
+        app.pages.editLibrary(.pin, on: libraryAlbum)
+        await app.editor.idle()
+        gate.open()
+        #expect(await eventually { await page.state.content?.cardTitles == ["p.1", "l.a0"] })
+        page.deactivate()
     }
 
     /// Con el cliente de verdad: el 40000 de Apple al fijar, y no el de otra petición.
