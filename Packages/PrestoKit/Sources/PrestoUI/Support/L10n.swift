@@ -89,7 +89,6 @@ enum L10n: String, CaseIterable {
     case off = "accessibility.off"
     case repeatAll = "accessibility.repeatAll"
     case repeatOne = "accessibility.repeatOne"
-    case nothingPlaying = "accessibility.nothingPlaying"
     /// Lleva el tiempo transcurrido y la duración.
     case positionOf = "accessibility.positionOf"
 

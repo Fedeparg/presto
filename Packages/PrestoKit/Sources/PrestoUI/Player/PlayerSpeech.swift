@@ -13,7 +13,7 @@ enum PlayerSpeech {
 
     /// «Título, artista, álbum», o que no hay nada.
     static func song(title: String?, artist: String? = nil, album: String? = nil) -> String {
-        guard let title else { return L10n.nothingPlaying.text }
+        guard let title else { return L10n.notPlaying.text }
         return list([title, artist, album])
     }
 

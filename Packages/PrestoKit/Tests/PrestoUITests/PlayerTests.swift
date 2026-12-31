@@ -656,7 +656,7 @@ struct PlayerAccessibilityTests {
     @Test func theSongIsReadInOneGo() {
         #expect(PlayerSpeech.song(title: "T", artist: "A", album: "D") == "T, A, D")
         #expect(PlayerSpeech.song(title: "T", artist: "", album: nil) == "T")
-        #expect(PlayerSpeech.song(title: nil) == L10n.nothingPlaying.text)
+        #expect(PlayerSpeech.song(title: nil) == L10n.notPlaying.text)
     }
 
     @Test func theStatusSaysWhatTheIconsShow() {
