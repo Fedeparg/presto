@@ -8,13 +8,19 @@ Rama `trabajo/fase-8-atajos-menus`, desde `9c86002`. Objetivo: que la barra de m
 | --- | --- |
 | «Ir a la canción actual» (⌘L) | Controles |
 | «Vídeos musicales» (⌃⌘7) | Ir |
-| Repetir es un submenú: Desactivado, Todo, Una | Controles |
+| Repetir es un submenú: Desactivado, Todo, Una | Controles y el «…» del minirreproductor |
 | «Canción que suena»: favorito, biblioteca, playlist, álbum, artista y compartir | Canción |
 | «Nueva › Playlist a partir de la selección…» (⇧⌘N) | Archivo |
 | Menú del Dock: la canción, pausa, siguiente y anterior | Icono del Dock |
 | Con la letra a pantalla completa, Atrás, Adelante, Buscar, Recargar y las secciones se apagan, y «Ir al álbum» e «Ir al artista» no se ofrecen | Ir, Canción |
 
-**⌘L** selecciona la canción en la lista que se ve (también en los resultados de Buscar y en las populares de un artista) y la lleva a la vista. Si no está en ella, abre su álbum. Música vuelve a la lista desde la que se puso; Presto no la guarda. El desplazamiento está en `TrackKeyboard` (`Components/TrackRowView.swift`), en `Search/SearchResultsView.swift` y, para el artista, en `Pages/ArtistPage.swift`.
+**⌘L** selecciona la canción en la lista que se ve (también en los resultados de Buscar y en las populares de un artista) y la lleva a la vista. Si no está en ella, abre su álbum. Música vuelve a la lista desde la que se puso; Presto no la guarda. En un artista funciona con cualquier ancho de ventana, también cuando el lanzamiento va encima de las canciones. Se apaga sin nada que suene, en directo y mientras carga una tarjeta, que aún no tiene canción.
+
+El desplazamiento lo hace `TrackReveal` (`Components/TrackRowView.swift`), siempre sobre el scroll de la página: lo que está dentro de una pila perezosa no se entera de la petición mientras está fuera de la vista.
+
+**Repetir y Aleatorio** se ven y se eligen también mientras carga una tarjeta: la barra enseña los modos del motor (`PlayerCoordinator.showOrder`).
+
+**«Canción» y «Canción que suena»** se rehacen cuando cambia la biblioteca (`LibraryMenuItems`): al añadir la canción pasan a ofrecer quitarla, y una playlist nueva sale en su submenú.
 
 **Silenciar** no tiene orden propia: Música tampoco. Es «Volumen al mínimo» (⇧⌘↓).
 
@@ -45,10 +51,10 @@ Las rutas cuelgan de `Packages/PrestoKit/Sources/`. Los nombres son los de la in
 | Controles | Ir a la canción actual | ⌘L | `PrestoUI/Player/PlayerCommands.swift:21` |
 | Controles | Subir y bajar volumen | ⌘↑, ⌘↓ | `PrestoUI/Player/PlayerCommands.swift:25`, `:28` |
 | Controles | Volumen al máximo y al mínimo | ⇧⌘↑, ⇧⌘↓ | `PrestoUI/Support/PlaybackMenu.swift:30` |
-| Controles | Avanzar y retroceder 10 segundos | ⌥⌘→, ⌥⌘← | `PrestoUI/Support/PlaybackMenu.swift:46` |
-| Controles | Aleatorio, Repetir ▸ | — | `PrestoUI/Support/PlaybackMenu.swift:51`, `:54` |
+| Controles | Avanzar y retroceder 10 segundos | ⌥⌘→, ⌥⌘← | `PrestoUI/Support/PlaybackMenu.swift:45` |
+| Controles | Aleatorio, Repetir ▸ | — | `PrestoUI/Support/PlaybackMenu.swift:60`, `:63` |
 | Controles (vídeo delante) | Reproducir, ±10 s, volumen, delante del resto, abrir en Música | Espacio, ⌘→, ⌘←, ⌘↑, ⌘↓ | `PrestoUI/Video/VideoControls.swift:127`–`141` |
-| Canción | La seleccionada: reproducir, cola, biblioteca, playlist, favorito, ir a, compartir, quitar | — | `PrestoUI/Components/MenuCommand.swift:250` |
+| Canción | La seleccionada: reproducir, cola, biblioteca, playlist, favorito, ir a, compartir, quitar | — | `PrestoUI/Components/MenuCommand.swift:255` |
 | Canción | Canción que suena ▸ | — | `PrestoUI/Support/AppMenus.swift`, `NowPlayingSongMenu` |
 | Ventana | Minirreproductor y cambiar a él | ⌥⌘M, ⇧⌘M | `PrestoUI/MiniPlayer/MiniPlayerCommands.swift:61`, `:63` |
 | Ventana | Mantener el minirreproductor delante | — | `PrestoUI/MiniPlayer/MiniPlayerCommands.swift:66` |
@@ -131,22 +137,35 @@ Cada orden nueva es un elemento de menú del sistema, así que se alcanza con el
 ## Pruebas
 
 - `MenuCommandsTests`: cuándo se ofrece cada orden y qué hace, incluido el menú del Dock.
-- `MenuScrollTests`: ⌘L baja hasta la canción en una lista, en los resultados de Buscar y en la página de un artista, mirado en la vista del sistema.
+- `MountedMenuTests`: las órdenes tal como las recibe AppKit (`NSHostingMenu`). Con qué atajo salen, cuándo se encienden y qué hacen al elegirlas, en Controles, «Canción que suena», «Nueva» y el «…» del minirreproductor. También, que la barra lleve cada menú.
+- `MenuScrollTests`: ⌘L baja hasta la canción en una lista, en los resultados de Buscar y en la página de un artista, ancha y estrecha, con lanzamiento y sin él, mirado en la vista del sistema.
 - `NavigationMenuTests`: las órdenes de «Ir», montadas, se apagan con la letra a pantalla completa.
 - `DockMenuDelegateTests`: el delegado de la app da el menú del Dock.
-- `PRESTO_SELFTEST_ONLY=menubar`: la barra que monta SwiftUI (cada atajo, ninguno repetido), el menú del Dock pedido al delegado y ⌘L hasta ver la fila.
+- `PlayerCoordinatorTests.orderWhileACardLoads`: elegir Repetir mientras carga una tarjeta deja lo elegido.
+- `PRESTO_SELFTEST_ONLY=menubar`: la barra que monta SwiftUI (cada atajo, ninguno repetido), el menú del Dock pedido al delegado y ⌘L hasta ver la fila, en un álbum y en un artista a 1326, 900 y 760 puntos de ancho.
 
-En segundo plano el sistema apaga en la barra todo lo que actúa sobre la ventana activa: el autotest no puede ver cómo se encienden.
+En segundo plano el sistema apaga en la barra todo lo que actúa sobre la ventana activa: el autotest no puede ver cómo se encienden. Eso lo cubre `MountedMenuTests`.
 
-## Sin comprobar
+### Autotest del 31-12-2026
 
-Con la pantalla apagada el autotest no vale. Queda pasarlo, también su comprobación nueva del segundo ⌘L, con la pantalla encendida (desde `Packages/PrestoKit`, con el ejecutable copiado con otro nombre):
+En Release, en segundo plano y con la pantalla encendida, sobre la rama con los arreglos de la segunda revisión.
+
+| Parte | Resultado |
+| --- | --- |
+| `menubar`, `pages`, `keys`, `text`, `mini`, `menu` | Todo correcto |
+| `player` | Un fallo fijo: el «…» de la cápsula aparece dos veces. Viene de la base y lo corrige `trabajo/fase-8-cierre` (`5efc193`) |
+
+En cuatro pasadas de `player` salieron además dos fallos sueltos, una vez cada uno: «solo cambian los iconos de dos filas» (5 evaluaciones, se admiten 4) y «al avanzar la sigue», en la cola.
+
+Para repetirlo, desde `Packages/PrestoKit` y con el ejecutable copiado con otro nombre:
 
 ```sh
 swift build -c release --product UIPreview
 B=.build/out/Products/Release && cp -f $B/UIPreview $B/UIPreviewAtajos
 for p in menubar keys text mini pages menu player; do PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=$p $B/UIPreviewAtajos; done
 ```
+
+## Sin comprobar
 
 Con la app delante: pulsar cada atajo nuevo, que las órdenes se enciendan y apaguen en la barra, las marcas de Repetir, el submenú «Canción que suena» relleno y el diálogo de ⇧⌘N desde el menú. Con la app real: el menú del Dock (se ha pedido al delegado de UIPreview, que no sale en el Dock) y ⌘L contra la cuenta.
 
