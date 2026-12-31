@@ -59,6 +59,7 @@ public final class LivePageSource: PageSource {
         motionVideos = MotionVideoRepository(access: access, cache: cache)
         access.onContextChange = { [weak self] in self?.reset() }
         library.onChange = { [weak self] in self?.libraryChanged($0) }
+        library.onSettled = { [weak self] in self?.loaders.values.forEach { $0.librarySettled() } }
         library.willForgetAccount = { [weak self] in await self?.willForgetAccount($0) }
         library.didForgetAccount = { [weak self] in await self?.didForgetAccount($0) }
         library.onRound = { [weak self] in self?.roundStarted() }

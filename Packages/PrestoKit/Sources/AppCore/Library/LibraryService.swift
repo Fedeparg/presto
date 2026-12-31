@@ -59,6 +59,9 @@ final class LibraryService {
     let revision = LibraryRevision()
     /// Avisos de cambio ya agrupados.
     var onChange: (@MainActor (Set<LibraryChange>) -> Void)?
+    /// Ya se ha avisado de todo y no hay ninguna sincronización en marcha: el momento de lo que no conviene
+    /// repetir con cada aviso.
+    var onSettled: (@MainActor () -> Void)?
     /// Hay que olvidar la cuenta. Se espera a que termine antes de vaciar la biblioteca y de apuntar la
     /// nueva: es el momento de borrar lo guardado de la anterior.
     var willForgetAccount: (@MainActor (AccountChange) async -> Void)?
@@ -251,6 +254,7 @@ final class LibraryService {
             isInitial: running.isInitial, outcome: outcome, milliseconds: Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15,
             finishedAt: AppBootstrap.millisecondsSinceProcessStart(), requests: transport.count - requestsBeforeSync, changedParts: changedParts
         )
+        settleIfIdle()
     }
 
     /// El primer aviso sale enseguida; los siguientes se juntan hasta que pase `window` desde el
@@ -268,7 +272,12 @@ final class LibraryService {
             lastDelivery = .now
             revision.bump()
             onChange?(changes)
+            settleIfIdle()
         }
+    }
+
+    private func settleIfIdle() {
+        if running == nil, delivery == nil { onSettled?() }
     }
 }
 

@@ -150,6 +150,47 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         #expect(fixture.service.lastSync?.isInitial == true)
     }
 
+    /// Fijados y Hechos para ti los hace Apple con lo que hay en la biblioteca: se le pregunta al acabar, y no
+    /// con cada página que se guarda.
+    @Test func aFullReadAsksAppleOnceForThePagesItMakes() async throws {
+        let path = "/v1/me/library/playlists"
+        // La barra lateral usa la misma dirección para otra cosa.
+        let asked = Shared(0)
+        let api = StubServer { url, _ in
+            if url.path == path, url.query()?.contains("made-for-you") == true { asked.withLock { $0 += 1 } }
+            return url.path == path ? .json(Sample.page([Sample.playlist("p.1", name: "Corta")])) : .offline
+        }
+        let fixture = try Fixture(window: .zero, api: api)
+        // Saber de quién es la cuenta ya vuelve a pedir las páginas: se hace antes.
+        _ = try await fixture.access.ready()
+        try await fixture.service.checkAccount()
+        let page = PageModel(route: .madeForYou, source: fixture.pages)
+        page.activate(paint: nil)
+        #expect(await eventually { @MainActor in page.state.content?.cardTitles == ["Corta"] && !page.state.isRefreshing })
+
+        // Entre una página y la siguiente da tiempo a avisar y a que Apple conteste.
+        fixture.music.intercept { _, _ in
+            await turn()
+            await turn()
+            return nil
+        }
+        let deliveries = Shared(0), during = Shared(0)
+        let forward = fixture.service.onChange
+        fixture.service.onChange = { changes in
+            deliveries.withLock { $0 += 1 }
+            forward?(changes)
+            if fixture.service.lastSync == nil { let count = asked.withLock { $0 }; during.withLock { $0 = count } }
+        }
+        try await fixture.sync()
+        #expect(deliveries.withLock { $0 } > 5)
+        #expect(during.withLock { $0 } == 1, "mientras se lee no se pregunta nada")
+        #expect(await eventually { asked.withLock { $0 } == 2 }, "al acabar, sí")
+        #expect(await eventually { await !page.state.isRefreshing })
+        for _ in 0..<10 { await turn() }
+        #expect(asked.withLock { $0 } == 2)
+        page.deactivate()
+    }
+
     // MARK: Primer arranque
 
     /// API con una lista de álbumes de una página, un álbum con pistas y un artista.

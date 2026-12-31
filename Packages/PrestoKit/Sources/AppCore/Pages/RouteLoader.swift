@@ -23,12 +23,15 @@ protocol RouteLoading: AnyObject {
     var shownInstead: Route? { get }
     /// Ha cambiado algo en la biblioteca local.
     func libraryChanged(_ changes: Set<LibraryChange>)
+    /// La sincronización ha terminado y ya se ha avisado de todos sus cambios.
+    func librarySettled()
     /// Lo ha cambiado el usuario: tiene que verse ya, sin esperar a una lectura en segundo plano.
     func libraryEdited(_ changes: Set<LibraryChange>)
 }
 
 extension RouteLoading {
     var shownInstead: Route? { nil }
+    func librarySettled() {}
     func libraryEdited(_ changes: Set<LibraryChange>) { libraryChanged(changes) }
 }
 
@@ -54,6 +57,8 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private var removed: Set<MediaCard.ID> = []
     private var didReadCache = false
     private var freshUntil: ContinuousClock.Instant?
+    /// La sincronización ha visto cambios después de pedirse lo que hay.
+    private var isOutdated = false
     private var task: Task<Void, Never>?
     private let subscribers = Broadcast<PageState>()
 
@@ -109,15 +114,20 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         state = nil
         (saved, removed) = ([], [])
         freshUntil = nil
+        isOutdated = false
         if !subscribers.isIdle { refresh() }
     }
 
     // MARK: Biblioteca
 
-    /// Con casi todo lo que sale de la API no tiene nada que ver.
+    /// Con casi todo lo que sale de la API no tiene nada que ver. Una lectura inicial avisa docenas de veces:
+    /// a Apple se le pregunta una sola, al acabar.
     func libraryChanged(_ changes: Set<LibraryChange>) {
-        guard notice(changes) else { return }
-        if !subscribers.isIdle { refresh() }
+        if notice(changes) { isOutdated = true }
+    }
+
+    func librarySettled() {
+        if isOutdated, !subscribers.isIdle { refresh() }
     }
 
     /// Apple aún no lo sabe: preguntarle ahora traería lo de antes. Se le pregunta al volver a la página.
@@ -185,6 +195,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     }
 
     private func load() async {
+        isOutdated = false
         let interval = Metrics.begin("page.fromNetwork", name)
         // Si ya hay algo pintado, las páginas parciales no lo sustituyen: se cambia de una vez al final.
         let hadContent = state?.content != nil
@@ -196,7 +207,8 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             }
             guard let content else { throw RecipeError.notFound }
             guard !Task.isCancelled else { return }
-            freshUntil = clock.now + recipe.freshness
+            // Si ha cambiado algo mientras contestaba, puede ser la respuesta de antes.
+            if !isOutdated { freshUntil = clock.now + recipe.freshness }
             publish(PageState(content: content))
             interval.end("ok")
         } catch is CancellationError {
