@@ -54,6 +54,8 @@ final class LyricsFollower {
     }
 
     @ObservationIgnored let lyrics: Lyrics
+    /// Lo que trae además del original.
+    @ObservationIgnored let extras: LyricsExtras
     /// Líneas precedidas por una pausa que merece enseñarse.
     @ObservationIgnored let interludes: Set<Int>
     /// Cuántas veces se ha consultado la letra: cada una es un despertar.
@@ -78,6 +80,7 @@ final class LyricsFollower {
 
     init(lyrics: Lyrics, clock: PlaybackClock? = nil, now: @escaping () -> Date = { Date.now }, sleep: @escaping @MainActor (Int) async -> Void = LyricsFollower.sleep) {
         self.lyrics = lyrics
+        extras = LyricsExtras(lyrics)
         self.now = now
         self.sleep = sleep
         states = lyrics.lines.map { _ in LyricLineState() }

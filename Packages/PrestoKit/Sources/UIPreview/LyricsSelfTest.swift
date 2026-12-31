@@ -366,6 +366,49 @@ enum LyricsSelfTest {
         await SelfTest.pause(900)
     }
 
+    /// Traducción y pronunciación: al encenderlas la línea que suena no se va de su sitio, y en pausa no gastan.
+    private static func extras() async {
+        let forced = player.lyrics.forced, keys = ["lyrics.translation", "lyrics.pronunciation"], defaults = UserDefaults.standard
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer {
+            zip(keys, saved).forEach { defaults.set($1, forKey: $0) }
+            player.lyrics.forced = forced
+        }
+        keys.forEach { defaults.set(false, forKey: $0) }
+        player.lyrics.forced = .foreign
+        model.actions.showLyrics?()
+        await SelfTest.pause(700)
+        func lineHeights() -> [CGFloat] { SelfTest.accessibleElements().filter { $0.label.contains("いち") && $0.frame.height > 20 }.map(\.frame.height) }
+        /// El punto de la línea que va siempre a la misma altura: a tres décimas de su principio.
+        func current() -> CGFloat? {
+            guard let lines, let position = now?.elapsed(at: .now), let line = lines.last(where: { Double($0.start) / 1000 <= position }) else { return nil }
+            return SelfTest.accessibleElements().first { $0.label.hasPrefix(line.text) && $0.frame.minY > 0 && $0.frame.minY < 700 }.map { $0.frame.minY + $0.frame.height * 0.3 }
+        }
+        seek(to: 60.5)
+        if now?.isPlaying == true { model.actions.togglePlayPause?() }
+        await SelfTest.pause(900)
+        let plain = lineHeights().max() ?? 0, before = current()
+        keys.forEach { defaults.set(true, forKey: $0) }
+        await SelfTest.pause(900)
+        let whole = lineHeights().max() ?? 0, after = current()
+        SelfTest.check("traducción y pronunciación salen debajo de cada línea (\(Int(plain)) → \(Int(whole)) puntos)", plain > 0 && whole > plain + 30)
+        SelfTest.check("y la que suena sigue en su sitio (\(before.map { "\(Int($0))" } ?? "-") → \(after.map { "\(Int($0))" } ?? "-"))", before != nil && after != nil && abs(before! - after!) < 4)
+        SelfTest.shot("pantalla-completa-traducida")
+        BodyCount.reset()
+        LyricsDrawing.reset()
+        print("  procesador traducida, en pausa: \(await processor(during: 5))")
+        if BodyCount.isEnabled { SelfTest.check("en pausa tampoco se repinta nada \(BodyCount.counts), \(LyricsDrawing.count) dibujos", BodyCount.counts.isEmpty && LyricsDrawing.count == 0) }
+        model.actions.togglePlayPause?()
+        await SelfTest.pause(500)
+        print("  procesador traducida: \(await processor(during: 10))")
+        keys.forEach { defaults.set(false, forKey: $0) }
+        await SelfTest.pause(500)
+        print("  procesador, la misma sin traducir: \(await processor(during: 10))")
+        player.lyrics.forced = forced
+        model.actions.showLyrics?()
+        await SelfTest.pause(500)
+    }
+
     private static func seconds(_ item: PreviewLyrics.Case, _ offset: Int) -> TimeInterval { Double(PreviewLyrics.caseStarts[item]! + offset) / 1000 }
 
     /// Pone la canción en un caso y espera a que la lista llegue: la captura cae `settle` después.
@@ -522,6 +565,7 @@ enum LyricsSelfTest {
         await SelfTest.pause(300)
         await movement("a pantalla completa")
         await fullScreenSweep()
+        await extras()
         // Lo que oye alguien con VoiceOver en la línea de progreso: por dónde va y cuánto dura, como en la barra.
         let spoken = SelfTest.accessibleElements().filter { $0.role == kAXSliderRole && $0.frame.minY > 600 }.map(\.value)
         SelfTest.check("la línea de progreso dice por dónde va (\(spoken))", spoken.contains { $0.wholeMatch(of: /\d+:\d\d \D+ \d+:\d\d/) != nil })

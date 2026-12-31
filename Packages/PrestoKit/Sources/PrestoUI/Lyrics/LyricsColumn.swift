@@ -36,6 +36,10 @@ struct LyricsContent: View {
     let style: LyricsStyle
 
     @Environment(\.textScale) private var textScale
+    // Aquí y no en la lista: allí, cada vuelta de la lista evaluaba otra vez todas las filas (152 al abrirla en
+    // vez de 76, medido).
+    @AppStorage(LyricsExtras.translationKey) private var showsTranslation = false
+    @AppStorage(LyricsExtras.pronunciationKey) private var showsPronunciation = false
 
     var body: some View {
         let _ = BodyCount.add("LyricsContent")
@@ -51,7 +55,7 @@ struct LyricsContent: View {
                     Button { player.actions.showLyrics?() } label: { Text(verbatim: L10n.retry.text).prestoFont(.body) }
                 }
             case .ready(let lyrics):
-                LyricsScroller(player: player, root: root, lyrics: lyrics, style: style.scaled(by: textScale))
+                LyricsScroller(player: player, root: root, lyrics: lyrics, style: style.scaled(by: textScale), showsTranslation: showsTranslation, showsPronunciation: showsPronunciation)
                     // Otra canción empieza con su propio scroll.
                     .id(model.entryID)
                     .transition(Motion.fade)
@@ -114,27 +118,25 @@ private struct LyricsScroller: View {
     let player: PlayerBarModel
     let root: RootModel
     let style: LyricsStyle
+    let showsTranslation: Bool
+    let showsPronunciation: Bool
     @State private var follower: LyricsFollower
-    /// Lo que trae la letra además del original. No cambia mientras dure.
-    private let available: LyricsExtras
-    @AppStorage(LyricsExtras.translationKey) private var showsTranslation = false
-    @AppStorage(LyricsExtras.pronunciationKey) private var showsPronunciation = false
     @PlayerClearance private var playerClearance
 
     nonisolated fileprivate static let top: CGFloat = 24
 
-    init(player: PlayerBarModel, root: RootModel, lyrics: Lyrics, style: LyricsStyle) {
+    init(player: PlayerBarModel, root: RootModel, lyrics: Lyrics, style: LyricsStyle, showsTranslation: Bool, showsPronunciation: Bool) {
         self.player = player
         self.root = root
         self.style = style
-        available = LyricsExtras(lyrics)
+        self.showsTranslation = showsTranslation
+        self.showsPronunciation = showsPronunciation
         _follower = State(initialValue: LyricsFollower(lyrics: lyrics, clock: player.nowPlaying?.clock))
     }
 
     var body: some View {
         let _ = BodyCount.add("LyricsScroller")
         let isSynced = follower.lyrics.timing != .unsynced
-        let extras = available.shown(translation: showsTranslation, pronunciation: showsPronunciation)
         GeometryReader { proxy in
             ScrollViewReader { scroller in
                 ScrollView {
@@ -143,7 +145,7 @@ private struct LyricsScroller: View {
                     // Son unas decenas de textos.
                     LyricsStack(spacing: style.spacing, follower: follower) {
                         ForEach(follower.lyrics.lines) { line in
-                            LyricRow(line: line, extras: extras, follower: follower, style: style, canSeek: isSynced && player.actions.seek != nil) {
+                            LyricRow(line: line, follower: follower, style: style, showsTranslation: showsTranslation, showsPronunciation: showsPronunciation, canSeek: isSynced && player.actions.seek != nil) {
                                 seek(to: line.index)
                             }
                         }
@@ -301,9 +303,10 @@ enum LyricsKeys {
 /// Una línea, con la pausa instrumental que la preceda y la separación de estrofa.
 private struct LyricRow: View {
     let line: Lyrics.Line
-    let extras: LyricsExtras
     let follower: LyricsFollower
     let style: LyricsStyle
+    let showsTranslation: Bool
+    let showsPronunciation: Bool
     let canSeek: Bool
     let action: () -> Void
 
@@ -347,6 +350,8 @@ private struct LyricRow: View {
         .modifier(DistanceBlur(look: look, effects: effects, style: style))
         .modifier(Glides(glide: follower.glides[line.index]))
     }
+
+    private var extras: LyricsExtras { follower.extras.shown(translation: showsTranslation, pronunciation: showsPronunciation) }
 
     private var startsSection: Bool {
         line.index > 0 && follower.lyrics.lines[line.index - 1].section != line.section
