@@ -130,7 +130,6 @@ enum QueueCheck {
         start = .now
         report.startDate = Date.now.timeIntervalSince1970
         let sampler = Task { await sample() }
-        // Las lecturas de `sample` no sirven para esto: esperan al servicio de audio sin ocupar el hilo principal.
         let watcher = StallWatcher(threshold: options.stall, snapshotsAfter: options.threads == nil ? nil : 250)
         let offset = elapsed
         for step in options.steps {
@@ -150,6 +149,8 @@ enum QueueCheck {
         try? await Task.sleep(for: .milliseconds(500))
         collectMetrics()
         report.calls = PlayerTrace.report
+        // Es una carrera que cierra la app: ver `MusicKitBackend.player`.
+        report.failures += report.calls.filter { !$0.isMain }.map { "\($0.method): \($0.count) veces fuera del hilo principal" }
         finish(code: report.failures.isEmpty ? 0 : 1)
     }
 
@@ -301,12 +302,12 @@ enum QueueCheck {
                     failureCount = engine.failureCount
                     report.failures.append(anonymous(engine.lastError.map { "\($0)" } ?? "sin detalle"))
                 }
-                let system = await PlayerProbe.read()
+                let system = PlayerProbe.read()
                 let shown = bar.nowPlaying
                 let status: Double = switch engine.status { case .stopped: 0; case .loading: 1; case .playing: 2; case .paused: 3 }
                 var row: [Double] = [elapsed, status, song(engine.currentTrack?.title), engine.position]
                 row += [song(shown?.title), shown.map(position) ?? -1]
-                row += [system.isPlaying ? 1 : 0, song(system.title), system.position, Double(system.index ?? -1), Double(system.count)]
+                row += [system.isPlaying ? 1 : 0, song(system.title), system.position ?? -1, Double(system.index ?? -1), Double(system.count)]
                 row.append(Double(bar.queue.upcoming.count))
                 report.samples.append(row.map { ($0 * 1000).rounded() / 1000 })
             }

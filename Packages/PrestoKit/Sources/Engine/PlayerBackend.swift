@@ -1,6 +1,6 @@
 import Combine
 import Foundation
-@preconcurrency import MusicKit
+import MusicKit
 
 /// Lo que `PlayerEngine` necesita del reproductor del sistema. Está separado para poder
 /// probar el motor con uno de mentira.
@@ -10,12 +10,13 @@ protocol PlayerBackend: AnyObject {
     var onChange: (() -> Void)? { get set }
 
     var isPlaying: Bool { get }
-    /// Posición extrapolada por el sistema. 0 en una emisora en directo.
+    /// Posición extrapolada por el sistema, sin esperar nunca: justo después de una orden, la que se espera de
+    /// ella. 0 en una emisora en directo.
     var time: TimeInterval { get }
-    /// Lo mismo sin bloquear el hilo principal: justo después de un cambio, leer la posición
-    /// espera al servicio de audio (medido: 30–50 ms).
+    /// La posición de verdad: justo después de una orden espera, sin bloquear, a que el sistema la sepa (medido: de 2
+    /// a 37 ms, y 88 al cambiar de canción).
     func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant)
-    /// Cambia la posición sin bloquear el hilo principal (medido: 60–70 ms).
+    /// Cambia la posición. Para el hilo principal mientras contesta el servicio de audio (medido: 55–73 ms sonando).
     func seek(to seconds: TimeInterval) async
     /// El servicio de audio se ha cerrado y ha perdido la cola.
     var hasLostQueue: Bool { get }
@@ -51,29 +52,23 @@ protocol PlayerBackend: AnyObject {
     func accountProblem() async -> PlayerError?
 }
 
-/// Token de app para MusicKit. Sin cuenta de desarrollador el framework no puede pedir el
-/// suyo, así que se le da el mismo que usa nuestro cliente de la API.
-private final class ExternalTokenProvider: MusicUserTokenProvider, MusicDeveloperTokenProvider, @unchecked Sendable {
-    private let token: @Sendable () async throws -> String
-
-    init(_ token: @escaping @Sendable () async throws -> String) {
-        self.token = token
-        super.init()
-    }
-
-    func developerToken(options: MusicTokenRequestOptions) async throws -> String { try await token() }
-}
-
 @MainActor
 final class MusicKitBackend: PlayerBackend {
     var onChange: (() -> Void)?
 
-    // MusicKit no marca su reproductor como `Sendable`, pero sus métodos asíncronos no están
-    // atados al hilo principal. Aquí se toca desde el principal, menos `playbackTime`: `sampleTime()`
-    // lo lee y `seek(to:)` lo escribe desde otro hilo, para no bloquear la interfaz. Que eso se
-    // pueda hacer no consta en la documentación de Apple: es una suposición, sostenida solo en que
-    // se hace así desde la primera versión del motor sin que se haya visto un fallo.
-    private nonisolated(unsafe) let player = ApplicationMusicPlayer.shared
+    /// Se toca SOLO desde el hilo principal, también sus funciones asíncronas (`onMainThread`).
+    ///
+    /// Debajo hay un objeto de MediaPlayer que guarda la última posición sin ningún candado: el sistema la cambia desde
+    /// el hilo principal cuando le llega un aviso, y cada orden la borra desde el hilo en que se da. Leerla o dar una
+    /// orden desde otro hilo es una carrera, y cerró la app (31-12-2026, `EXC_BAD_ACCESS` en `_snapshot`). Poner en
+    /// fila nuestras lecturas no basta, porque quien escribe es el sistema. Está demostrado y medido en
+    /// `docs/fases/fase-9-prueba-real.md`.
+    ///
+    /// Este archivo importa MusicKit sin `@preconcurrency` a propósito: así el compilador no deja sacarlo de aquí.
+    private let player = ApplicationMusicPlayer.shared
+    private let savedPosition: SavedPosition
+    /// Lo último que se sabe de la posición, para `time` mientras el sistema no la tenga.
+    private var lastTime: TimeInterval = 0
     private let volumeControl = RelativeVolumeControl()
     private let crossfadeControl = CrossfadeControl()
     private var stateObserver: AnyCancellable?
@@ -81,7 +76,9 @@ final class MusicKitBackend: PlayerBackend {
     private let decoder = JSONDecoder()
 
     init(developerToken: @escaping @Sendable () async throws -> String) {
-        MusicDataRequest.tokenProvider = ExternalTokenProvider(developerToken)
+        ExternalTokenProvider.install(developerToken)
+        // `player` ya existe: es el valor inicial de su propiedad.
+        savedPosition = SavedPosition()
         stateObserver = player.state.objectWillChange.sink { [weak self] in self?.notify() }
     }
 
@@ -92,18 +89,30 @@ final class MusicKitBackend: PlayerBackend {
 
     var isPlaying: Bool { player.state.playbackStatus == .playing }
 
-    // En las emisoras en directo la posición es NaN.
+    /// Lo que se espera a que el sistema mande la posición. Si no llega se le pregunta, aunque pare el hilo principal:
+    /// no se ha visto pasar con una canción cargada.
+    private static let positionTimeout = Duration.milliseconds(300)
+
     var time: TimeInterval {
-        let time = player.playbackTime
-        return time.isFinite ? time : 0
+        savedPosition.isKnown ? readTime() : lastTime
     }
 
     func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) {
-        await Task.detached(priority: .userInitiated) { [player] in (player.playbackTime, .now) }.value
+        let deadline = ContinuousClock.now + Self.positionTimeout
+        while !savedPosition.isKnown, ContinuousClock.now < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(3)) }
+        return (Task.isCancelled ? time : readTime(), .now)
+    }
+
+    private func readTime() -> TimeInterval {
+        let time = player.playbackTime
+        // En las emisoras en directo es NaN.
+        lastTime = time.isFinite ? time : 0
+        return lastTime
     }
 
     func seek(to seconds: TimeInterval) async {
-        await Task.detached(priority: .userInitiated) { [player] in player.playbackTime = seconds }.value
+        player.playbackTime = seconds
+        lastTime = seconds
     }
 
     // Comprobado provocando el cierre: queda en `stopped` y sin entrada actual. En uso normal
@@ -133,6 +142,7 @@ final class MusicKitBackend: PlayerBackend {
     func setQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {
         let entries = try tracks.map { try entry(for: $0) }
         player.queue = ApplicationMusicPlayer.Queue(entries, startingAt: entries[index])
+        lastTime = 0
         // `queue` es un objeto nuevo en cada cambio: hay que volver a suscribirse.
         queueObserver = player.queue.objectWillChange.sink { [weak self] in self?.notify() }
     }
@@ -145,17 +155,33 @@ final class MusicKitBackend: PlayerBackend {
         player.queue.entries = entries
     }
 
-    func prepare() async throws { try await player.prepareToPlay() }
-    func play() async throws { try await player.play() }
-    func pause() { player.pause() }
-    func stop() { player.stop() }
-    func skipToNext() async throws { try await player.skipToNextEntry() }
-    func skipToPrevious() async throws { try await player.skipToPreviousEntry() }
+    func prepare() async throws { try await player.onMainThread { try await $0.prepareToPlay() } }
+    func play() async throws {
+        lastTime = time
+        try await player.onMainThread { try await $0.play() }
+    }
+    func pause() {
+        lastTime = time
+        player.pause()
+    }
+    func stop() {
+        player.stop()
+        lastTime = 0
+    }
+    func skipToNext() async throws {
+        lastTime = 0
+        try await player.onMainThread { try await $0.skipToNextEntry() }
+    }
+    func skipToPrevious() async throws {
+        lastTime = 0
+        try await player.onMainThread { try await $0.skipToPreviousEntry() }
+    }
 
     func select(_ index: Int) {
         let entries = player.queue.entries
         guard entries.indices.contains(index) else { return }
         player.queue.currentEntry = entries[index]
+        lastTime = 0
     }
 
     var isVolumeControlAvailable: Bool { volumeControl.isAvailable }

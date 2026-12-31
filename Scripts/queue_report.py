@@ -17,8 +17,8 @@ for s in rows:
         last[key] = s[key]
 for at, kind, what in sorted(events):
     print(f"{at:8.2f}  {kind}  {what}")
-# Con los tres de acuerdo en la canción y sonando, cuánto se separa la barra de lo que suena.
-gaps = [(abs(s["posiciónBarra"] - s["posiciónSistema"]), s["t"]) for s in rows if s["motor"] == 2 and s["suenaSistema"] and s["canciónBarra"] == s["canciónSistema"] == s["canciónMotor"]]
+# Con los tres de acuerdo en la canción y sonando (-1: el sistema aún no sabe la posición), cuánto se separa la barra de lo que suena.
+gaps = [(abs(s["posiciónBarra"] - s["posiciónSistema"]), s["t"]) for s in rows if s["motor"] == 2 and s["suenaSistema"] and s["posiciónSistema"] >= 0 and s["canciónBarra"] == s["canciónSistema"] == s["canciónMotor"]]
 if gaps:
     values = sorted(g for g, _ in gaps)
     print(f"Barra frente a sistema: mediana {values[len(values) // 2]:.3f} s, máximo {max(gaps)[0]:.3f} s en {max(gaps)[1]:.2f}; {len(gaps)} muestras")

@@ -76,11 +76,11 @@ public final class PlayerEngine {
     /// Segundo actual. No es observable a propósito: la interfaz lo consulta mientras se vea.
     /// Leerlo no sale del proceso (el reproductor lo extrapola).
     public var position: TimeInterval {
-        // Con una orden a medias, leer la posición puede bloquear: se usa la última muestra.
+        // Con una orden a medias el sistema puede no saber aún la posición: se usa la última muestra.
         if order != nil { return orderPosition }
         guard status != .stopped, !isStation else { return 0 }
         if let heldPosition { return heldPosition }
-        // Justo después de un cambio preguntar bloquea, y es cuando ya se acaba de leer.
+        // Justo después de un cambio el sistema puede no saberla, y es cuando ya se acaba de leer.
         if let reading, reading.isRunning == (status == .playing), clock.now - reading.at < Self.readingLifetime {
             return reading.position(at: clock.now)
         }
@@ -109,7 +109,7 @@ public final class PlayerEngine {
         var isSent = false
     }
 
-    /// La posición, leída fuera del hilo principal.
+    /// La posición, leída cuando el sistema ya la sabía.
     private struct Reading {
         var position: TimeInterval
         var at: ContinuousClock.Instant
