@@ -700,7 +700,7 @@ struct PlayerAccessibilityTests {
         let track = QueueEntry(id: "1", track: TrackRow(id: "t", title: "T", artist: "A", isExplicit: true), artwork: nil)
         #expect(PlayerSpeech.entry(track) == "T, \(L10n.explicit.text), A")
         #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A")) == "T, A")
-        #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A", durationMs: 225_000)) == "T, A, 3:45")
+        #expect(PlayerSpeech.entry(QueueEntry(id: "1", title: "T", artist: "A", durationMs: 225_000)) == "T, A", "lo que dura va aparte")
     }
 
     @Test func entriesMoveWithoutDragging() {

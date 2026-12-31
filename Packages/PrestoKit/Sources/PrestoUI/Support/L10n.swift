@@ -300,6 +300,7 @@ enum L10n: String, CaseIterable {
 
     // Reproductor, cola y minirreproductor de la fase 9.
     case volumeHint = "player.volume.hint"
+    case alreadyPlayed = "queue.alreadyPlayed"
 
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }

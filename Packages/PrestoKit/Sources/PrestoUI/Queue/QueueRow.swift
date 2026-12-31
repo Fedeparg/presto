@@ -1,14 +1,11 @@
 import SwiftUI
 
-/// Fila del panel de la cola.
+/// Fila del panel de la cola. Como en Música, a la derecha lleva siempre su «…», y la duración va en la ayuda.
 struct QueueRow: View {
     let entry: QueueEntry
     /// Del historial: ya ha sonado.
     let isPast: Bool
     let player: PlayerBarModel
-    let selection: QueueSelection
-
-    @State private var isHovering = false
 
     /// Con el tamaño de texto normal; crece con él.
     nonisolated static let height: CGFloat = 50
@@ -20,55 +17,41 @@ struct QueueRow: View {
         (height + 36 * (textScale - 1) + (isTall(textScale: textScale) ? 18 * textScale : 0)).rounded()
     }
 
-    /// Con el texto muy ampliado, en una línea solo caben unas pocas letras: el título ocupa dos y la duración
-    /// baja a la del artista. Todas las filas miden lo mismo, que es con lo que cuenta `QueueViewport`.
+    /// Con el texto muy ampliado, en una línea solo caben unas pocas letras: el título ocupa dos. Todas las filas
+    /// miden lo mismo, que es con lo que cuenta `QueueViewport`.
     nonisolated static func isTall(textScale: CGFloat) -> Bool { textScale >= 1.5 }
 
     var body: some View {
         let _ = BodyCount.add("QueueRow")
-        let isTall = Self.isTall(textScale: textScale)
-        let showsMenu = isHovering || selection.entry == entry.id || UIAutomation.simulatesHover
         HStack(spacing: 8) {
             ArtworkView(entry.artwork, side: 36, cornerRadius: 4).opacity(isPast ? 0.6 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    Text(verbatim: entry.title).foregroundStyle(isPast ? .secondary : .primary).lineLimit(isTall ? 2 : 1)
+                    Text(verbatim: entry.title).foregroundStyle(isPast ? .secondary : .primary).lineLimit(Self.isTall(textScale: textScale) ? 2 : 1)
                     if entry.isExplicit { ExplicitBadge() }
                 }
                 .prestoFont(.body)
-                HStack(spacing: 8) {
-                    Text(verbatim: [entry.artist, entry.album].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " — "))
-                        .prestoFont(.callout)
-                        .foregroundStyle(isPast ? .tertiary : .secondary)
-                        .frame(maxWidth: isTall ? .infinity : nil, alignment: .leading)
-                    if isTall { duration.layoutPriority(1) }
-                }
+                Text(verbatim: PlayerSpeech.byline(entry))
+                    .prestoFont(.callout)
+                    .foregroundStyle(isPast ? .tertiary : .secondary)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             .padding(.leading, 4)
-            if showsMenu { menu }
-            if !isTall { duration }
+            menu
         }
         .frame(height: Self.height(textScale: textScale))
         .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
+        .help(PlayerSpeech.help(entry))
         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         // Un solo elemento: se activa para reproducir y lleva el menú como acciones.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(PlayerSpeech.entry(entry))
+        .accessibilityValue(Text(QueueEntrySpeech.Input(durationMs: entry.durationMs, isPast: isPast), format: QueueEntrySpeech()))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { player.playEntry(entry.id) }
         .accessibilityActions { QueueEntryMenu(id: entry.id, player: player) }
-    }
-
-    @ViewBuilder private var duration: some View {
-        if let duration = entry.durationMs {
-            Text(verbatim: DurationText.format(milliseconds: duration))
-                .prestoFont(.callout.monospacedDigit())
-                .foregroundStyle(isPast ? .tertiary : .secondary)
-        }
     }
 
     private var menu: some View {
@@ -86,10 +69,25 @@ struct QueueRow: View {
     }
 }
 
+/// Lo que VoiceOver dice de una entrada además del título: lo que dura y si ya ha sonado, que a la vista solo es un
+/// tono más apagado. Es un formato para que SwiftUI no lo componga hasta que alguien lo lea.
+struct QueueEntrySpeech: FormatStyle {
+    struct Input: Hashable {
+        var durationMs: Int?
+        var isPast = false
+    }
+
+    func format(_ input: Input) -> String {
+        [input.durationMs.map(TrackSpeech.spoken(milliseconds:)), input.isPast ? L10n.alreadyPlayed.text : nil].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
 /// Lo que se puede hacer con una entrada: en su botón «…» y en el menú contextual.
 struct QueueEntryMenu: View {
     let id: QueueEntry.ID
     let player: PlayerBarModel
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(L10n.play.text, systemImage: "play") { player.playEntry(id) }
@@ -103,12 +101,12 @@ struct QueueEntryMenu: View {
         }
         if player.actions.removeEntry != nil, player.queue.upcoming.contains(where: { $0.id == id }) {
             Button(L10n.removeFromQueue.text, systemImage: "minus.circle") {
-                withAnimation(PlayerMotion.control) { player.removeEntry(id) }
+                withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { player.removeEntry(id) }
             }
         }
     }
 
     private func move(by step: Int) {
-        withAnimation(PlayerMotion.control) { player.moveEntry(id, by: step) }
+        withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { player.moveEntry(id, by: step) }
     }
 }

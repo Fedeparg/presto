@@ -18,11 +18,21 @@ struct ReduceMotionTests {
     /// No hay forma de preguntarle a una vista ya montada qué transición lleva, así que se mira el código: el
     /// efecto del sistema no puede ponerse sin mirar antes «Reducir movimiento».
     @Test func symbolsAreNeverReplacedUnconditionally() throws {
+        #expect(try files(with: ".contentTransition(.symbolEffect").isEmpty)
+    }
+
+    /// Lo mismo con las filas de la cola, que se desplazan al quitar, mover o vaciar.
+    @Test func thePlayerNeverMovesThingsUnconditionally() throws {
+        #expect(try files(with: "withAnimation(PlayerMotion.moving(").contains("QueuePanel.swift"))
+        for animation in ["panel", "song", "control"] { #expect(try files(with: "withAnimation(PlayerMotion.\(animation))").isEmpty) }
+        #expect(PlayerMotion.moving(.smooth, reduceMotion: true) == nil && PlayerMotion.moving(.smooth, reduceMotion: false) != nil)
+    }
+
+    private func files(with text: String) throws -> [String] {
         let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/PrestoUI").standardizedFileURL
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         #expect(files.count > 50)
-        let unconditional = try files.filter { try String(contentsOf: $0, encoding: .utf8).contains(".contentTransition(.symbolEffect") }
-        #expect(unconditional.map(\.lastPathComponent).isEmpty)
+        return try files.filter { try String(contentsOf: $0, encoding: .utf8).contains(text) }.map(\.lastPathComponent)
     }
 
     @Test func whatChangesPlaceJumps() {

@@ -286,3 +286,4 @@
 
 /* Fase 9: reproductor, cola y minirreproductor */
 "player.volume.hint" = "Muestra u oculta el deslizador";
+"queue.alreadyPlayed" = "Ya ha sonado";

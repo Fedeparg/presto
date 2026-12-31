@@ -36,11 +36,14 @@ struct QueuePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let toggle = player.actions.toggleAutoplay { AutoplayButton(isOn: player.isAutoplayOn, toggle: toggle) }
             QueueHeader(player: player, isShowingHistory: isShowingHistory)
             Divider()
             QueueList(player: player, isVisible: isVisible, isShowingHistory: $isShowingHistory)
         }
         .frame(maxWidth: .infinity)
+        // En la ventana, hasta el borde de arriba: en la columna del panel la barra de título no tiene nada.
+        .ignoresSafeArea(edges: .top)
         .panelMaterial()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.queue.text)
@@ -114,7 +117,7 @@ private struct QueueList: View {
         ScrollViewReader { reader in
             List(selection: $selection.entry) {
                 if !queue.history.isEmpty {
-                    ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player, selection: selection) }
+                    ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player) }
                     Text(verbatim: L10n.queue.text)
                         .prestoFont(.headline)
                         .accessibilityAddTraits(.isHeader)
@@ -135,7 +138,7 @@ private struct QueueList: View {
                     }
                 }
                 ForEach(upcoming, id: \.self) { _ in
-                    ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player, selection: selection) }
+                    ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player) }
                         .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: $0, to: $1) })
                         .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: $0) })
                 }
@@ -155,7 +158,7 @@ private struct QueueList: View {
             }
             .onDeleteCommand {
                 guard let entry = selection.entry else { return }
-                withAnimation(PlayerMotion.control) { selection.entry = player.removeEntryAndSelectNext(entry) }
+                withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { selection.entry = player.removeEntryAndSelectNext(entry) }
             }
             .onScrollGeometryChange(for: Position.self) { [rowHeight] in
                 Position(
@@ -249,12 +252,35 @@ final class QueueSelection {
     var entry: QueueEntry.ID?
 }
 
+/// Seguir con música parecida al acabarse la cola: el infinito, en una cápsula arriba del todo, como en Música.
+private struct AutoplayButton: View {
+    let isOn: Bool
+    let toggle: PlayerBarActions.Action
+
+    /// Lo que mide la barra de título de la ventana: así el título del panel queda donde empieza la página.
+    private static let height: CGFloat = 52
+
+    var body: some View {
+        Toggle(isOn: Binding { isOn } set: { _ in toggle() }) {
+            Image(systemName: "infinity").prestoFont(.body.weight(.medium)).frame(maxWidth: .infinity)
+        }
+        .toggleStyle(.button)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .help(L10n.autoplay.text)
+        .accessibilityLabel(L10n.autoplay.text)
+        .padding(.horizontal, 12)
+        .frame(minHeight: Self.height)
+    }
+}
+
 /// Título fijo del panel. Mientras se mira el historial, lo dice.
 private struct QueueHeader: View {
     let player: PlayerBarModel
     let isShowingHistory: Bool
 
-    @Environment(\.textScale) private var textScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let sourceTitle = player.queue.sourceTitle
@@ -277,14 +303,10 @@ private struct QueueHeader: View {
                 titles
                 Spacer(minLength: 8)
                 clear
-                autoplay
             }
             VStack(alignment: .leading, spacing: 2) {
                 titles
-                HStack(alignment: .firstTextBaseline) {
-                    clear
-                    autoplay
-                }
+                clear
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -293,19 +315,17 @@ private struct QueueHeader: View {
         .frame(minHeight: 48)
     }
 
-    /// Seguir con música parecida al acabarse la cola: el infinito, como en Música.
-    @ViewBuilder private var autoplay: some View {
-        if let toggle = player.actions.toggleAutoplay {
-            // Crece con el texto de al lado hasta donde cabe en el botón.
-            PlayerButton(label: .autoplay, symbol: "infinity", size: min(14 * textScale, 20), isOn: player.isAutoplayOn, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(player.isAutoplayOn), action: toggle)
-        }
-    }
-
     @ViewBuilder private var clear: some View {
         if player.actions.clearUpcoming != nil {
-            Button { withAnimation(PlayerMotion.control) { player.clearUpcoming() } } label: { Text(verbatim: L10n.clearQueue.text).prestoFont(.body) }
-                .buttonStyle(.link)
-                .disabled(player.queue.upcoming.isEmpty)
+            let isEmpty = player.queue.upcoming.isEmpty
+            Button {
+                withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { player.clearUpcoming() }
+            } label: {
+                // En rojo, como en Música: se lleva lo que hay.
+                Text(verbatim: L10n.clearQueue.text).prestoFont(.body).foregroundStyle(isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.red))
+            }
+            .buttonStyle(.borderless)
+            .disabled(isEmpty)
         }
     }
 }

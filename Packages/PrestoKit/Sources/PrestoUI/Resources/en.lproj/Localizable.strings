@@ -286,3 +286,4 @@
 
 /* Phase 9: player, queue and MiniPlayer */
 "player.volume.hint" = "Shows or hides the slider";
+"queue.alreadyPlayed" = "Already Played";

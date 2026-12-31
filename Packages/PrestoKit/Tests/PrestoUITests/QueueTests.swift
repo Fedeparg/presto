@@ -1,0 +1,70 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+private func entries(_ name: String, _ count: Int) -> [QueueEntry] {
+    (0..<count).map { QueueEntry(id: "\(name)\($0)", title: "Canción \(name)\($0)", artist: "Alguien", album: "Disco", durationMs: 187_000) }
+}
+
+@Suite("Lo que se dice de la cola")
+struct QueueSpeechTests {
+    /// «3:07» se lee como una hora, y lo ya oído solo se distinguía por el tono.
+    @Test func durationsAreWordsAndTheHistorySaysSo() {
+        let speech = QueueEntrySpeech()
+        #expect(speech.format(.init(durationMs: 187_000)) == TrackSpeech.spoken(milliseconds: 187_000))
+        #expect(!speech.format(.init(durationMs: 187_000)).contains(":"))
+        #expect(speech.format(.init(durationMs: 187_000, isPast: true)) == "\(TrackSpeech.spoken(milliseconds: 187_000)), \(L10n.alreadyPlayed.text)")
+        #expect(speech.format(.init()) == "" && speech.format(.init(isPast: true)) == L10n.alreadyPlayed.text)
+    }
+
+    /// Lo que ya no está en la fila, o sale cortado.
+    @Test func theHelpHasEverything() {
+        #expect(PlayerSpeech.help(entries("u", 1)[0]) == "Canción u0\nAlguien — Disco\n3:07")
+        #expect(PlayerSpeech.help(QueueEntry(id: "1", title: "T", artist: "A")) == "T\nA")
+    }
+}
+
+extension MountedTests {
+    @MainActor struct QueuePanelTests {
+        private func player(history: Int = 0, upcoming: Int = 6) -> PlayerBarModel {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
+            player.queue = PlaybackQueue(history: entries("h", history), upcoming: entries("u", upcoming), sourceTitle: "Disco")
+            return player
+        }
+
+        private func panel(_ player: PlayerBarModel, isAccessible: Bool = false) -> Mounted {
+            Mounted(QueuePanel(player: player, isVisible: true), size: CGSize(width: 270, height: 500), isAccessible: isAccessible)
+        }
+
+        /// La tabla no da sus filas al recorrerla entera: se mira dentro de cada una.
+        private func rows(_ mounted: Mounted) -> [Mounted.Element] { mounted.views(NSTableRowView.self).flatMap(mounted.elements) }
+
+        @Test func whatHasPlayedSaysSo() async {
+            let mounted = panel(player(history: 2, upcoming: 2), isAccessible: true)
+            defer { mounted.close() }
+            func value(_ id: String) -> String? { rows(mounted).first { $0.label.hasPrefix("Canción \(id),") }?.value }
+            #expect(await mounted.until { value("u0") == TrackSpeech.spoken(milliseconds: 187_000) }, "\(value("u0") ?? "no está")")
+            // El historial está más arriba.
+            let list = mounted.views(NSTableView.self).first?.enclosingScrollView
+            list?.contentView.scroll(to: .zero)
+            #expect(await mounted.until { value("h1")?.hasSuffix(L10n.alreadyPlayed.text) == true }, "\(value("h1") ?? "no está")")
+        }
+
+        @Test func autoplayIsASwitchAtTheTop() async throws {
+            let player = player()
+            player.actions.toggleAutoplay = { player.isAutoplayOn.toggle() }
+            player.actions.clearUpcoming = {}
+            let mounted = panel(player, isAccessible: true)
+            defer { mounted.close() }
+            func button() -> Mounted.Element? { mounted.element(L10n.autoplay.text) }
+            #expect(await mounted.until { button() != nil && mounted.element(L10n.clearQueue.text) != nil })
+            let frame = try #require(button()?.frame), clear = try #require(mounted.element(L10n.clearQueue.text)?.frame)
+            // Coordenadas de la pantalla: hacia arriba.
+            #expect(frame.width > 230 && frame.minY > clear.maxY, "\(frame), \(clear)")
+            let off = button()?.value
+            button()?.press()
+            #expect(await mounted.until { player.isAutoplayOn && button()?.value != off })
+        }
+    }
+}

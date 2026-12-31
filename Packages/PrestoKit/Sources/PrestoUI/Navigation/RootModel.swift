@@ -1,3 +1,4 @@
+import AppKit
 import Metrics
 import Observation
 import SwiftUI
@@ -209,7 +210,8 @@ final class RootModel {
     private func makeRoomForPanel(isPanelGone: Bool = false) {
         let panel = isPanelVisible ? panelWidth(textScale: TextSize.scale(TextSize.percent())) : nil
         guard windowWidth > 0, let isShown = panelRoom.showsSidebar(isShown: isSidebarShown, window: windowWidth, sidebar: sidebarWidth, panel: panel, isPanelGone: isPanelGone) else { return }
-        withAnimation(PlayerMotion.panel) { sidebarVisibility = isShown ? .automatic : .detailOnly }
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion)) { sidebarVisibility = isShown ? .automatic : .detailOnly }
     }
 
     /// La columna del panel ha acabado de irse.
