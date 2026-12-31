@@ -155,7 +155,7 @@ struct VideoTests {
         await wait("a la vista, una vez por segundo", in: window) { BodyCount.counts["VideoTimeline"] ?? 0 >= 2 }
     }
 
-    @Test("«Mantener siempre encima» vale en el acto, con la ventana ya abierta")
+    @Test("«Mantener siempre delante» vale en el acto, con la ventana ya abierta")
     func staysOnTop() async throws {
         // De verdad y no en memoria: SwiftUI tiene que enterarse de los cambios.
         let name = "presto.tests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))

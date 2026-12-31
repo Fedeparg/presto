@@ -11,7 +11,7 @@
 "section.allPlaylists" = "Todas las playlists";
 "section.musicVideos" = "Videoclips";
 "account.unnamed" = "Cuenta";
-"account.opensSettings" = "Abre los ajustes";
+"account.opensSettings" = "Abre Ajustes";
 "section.madeForYou" = "Hecho para ti";
 "section.pins" = "Fijados";
 
@@ -68,7 +68,7 @@
 "status.loading" = "Cargando";
 "status.loadFailed" = "No se ha podido cargar esta página";
 "status.updating" = "Actualizando";
-"status.showingSaved" = "No se ha podido actualizar. Se muestra lo guardado.";
+"status.showingSaved" = "No se ha podido actualizar. Se muestra el contenido guardado.";
 "status.empty" = "Aquí todavía no hay nada.";
 "status.explicit" = "Contenido explícito";
 "status.playbackPosition" = "Posición de reproducción";
@@ -115,7 +115,7 @@
 "search.prompt" = "Artistas, álbumes, canciones y playlists";
 "search.clear" = "Borrar la búsqueda";
 "search.suggestions" = "Sugerencias";
-"search.suggestionsFailed" = "No se han podido pedir sugerencias";
+"search.suggestionsFailed" = "Las sugerencias no están disponibles";
 "search.scope" = "Buscar en";
 "search.yourLibrary" = "Tu biblioteca";
 "search.libraryPrompt" = "Busca en tu biblioteca";
@@ -147,10 +147,10 @@
 "video.window" = "Vídeo";
 "video.back" = "Retroceder 10 segundos";
 "video.forward" = "Avanzar 10 segundos";
-"video.staysOnTop" = "Mantener siempre encima";
+"video.staysOnTop" = "Mantener siempre delante";
 "video.fullScreen" = "Pantalla completa";
 "video.exitFullScreen" = "Salir de pantalla completa";
-"video.failed" = "No se puede ver el vídeo";
+"video.failed" = "No se puede reproducir este vídeo";
 "video.openInMusic" = "Abrir en Música";
 
 "miniPlayer.title" = "Minirreproductor";
@@ -203,7 +203,7 @@
 "firstRun.offline.title" = "No se puede conectar con Apple Music";
 "firstRun.offline.message" = "Comprueba la conexión a internet y vuelve a intentarlo.";
 "firstRun.unavailable.title" = "Apple Music no ha respondido";
-"firstRun.unavailable.message" = "Presto no ha podido obtener de Apple lo que necesita. Vuelve a intentarlo en un momento. Si sigue pasando, mira si hay una versión más nueva de Presto.";
+"firstRun.unavailable.message" = "Presto no ha podido obtener de Apple lo que necesita. Vuelve a intentarlo dentro de un momento. Si sigue pasando, mira si hay una versión más nueva de Presto.";
 "firstRun.noSubscription.title" = "Sin suscripción a Apple Music";
 "firstRun.noSubscription.message" = "Para reproducir música de Apple Music hace falta una suscripción. Sin ella puedes explorar el catálogo y buscar en él.";
 "firstRun.noSubscription.noStoreMessage" = "Esta cuenta no tiene una suscripción activa a Apple Music. Puedes continuar, pero sin ella no se puede reproducir música de Apple Music, y puede que el catálogo, la búsqueda y tu biblioteca no carguen.";
@@ -274,7 +274,7 @@
 "queue.autoplay" = "Reproducción automática";
 
 /* Botones de una página que no se ha podido cargar. */
-"action.openPrestoSettings" = "Abrir los ajustes de Presto";
+"action.openPrestoSettings" = "Abrir Ajustes de Presto";
 "action.openSystemSettings" = "Abrir Ajustes del Sistema";
 "action.openMusic" = "Abrir Música";
 

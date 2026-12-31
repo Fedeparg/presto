@@ -113,7 +113,7 @@ enum VideoSelfTest {
         for isOnTop in [false, true, false] {
             UIAutomation.videoStaysOnTop = isOnTop
             await SelfTest.pause(300)
-            SelfTest.check("«Mantener siempre encima» \(isOnTop ? "encendido" : "apagado") con el vídeo abierto (nivel \(window.level.rawValue))", window.level == (isOnTop ? .floating : .normal))
+            SelfTest.check("«Mantener siempre delante» \(isOnTop ? "encendido" : "apagado") con el vídeo abierto (nivel \(window.level.rawValue))", window.level == (isOnTop ? .floating : .normal))
         }
         window.orderBack(nil)
     }

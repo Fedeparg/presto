@@ -12,7 +12,7 @@
 "page.pins" = "Pins";
 "page.station" = "Station";
 
-"placeholder.later" = "This section arrives in a later phase.";
+"placeholder.later" = "Presto can’t show this page yet.";
 
 "artist.topSongs" = "Top Songs";
 "artist.upcomingRelease" = "Upcoming Release";
