@@ -47,6 +47,37 @@ import Testing
         #expect(try library.albums().map(\.id).contains("l.2"))
     }
 
+    /// Apple solo dice qué artistas hay al releer la lista entera, y quitar algo no la relee.
+    @Test func unArtistaDelQueNoQuedaNadaNoSaleNiCuenta() async throws {
+        try await save(
+            songs: [
+                song("i.1", "Una", artist: "Ana", albumID: "l.1", artistIDs: ["r.ana", "r.bea"]), song("i.2", "Dos", artist: "Carla", albumID: "l.2", artistIDs: ["r.carla"]),
+                song("i.3", "En playlist", artist: "Eva", inLibrary: false, artistIDs: ["r.eva"]),
+            ],
+            albums: [album("l.1", "Primero", artist: "Ana"), album("l.2", "Segundo", artist: "Diana")],
+            artists: ["Ana", "Bea", "Carla", "Diana", "Eva"].map { LibraryArtistRecord(id: "r.\($0.lowercased())", name: $0) }
+        )
+        func shown() throws -> [String] {
+            let names = try library.artists().map(\.name)
+            #expect(try library.count(of: .artists) == names.count && library.artists(reversed: true).map(\.name) == names.reversed())
+            #expect(try library.sections(of: .artists).map(\.letter) == names.map { String($0.prefix(1)) })
+            #expect(try ["ana", "bea", "carla", "diana", "eva"].flatMap { try library.search($0).artists.map(\.name) } == names)
+            return names
+        }
+        // Sin haber leído todas las canciones no se sabe quién sobra.
+        #expect(try shown() == ["Ana", "Bea", "Carla", "Diana", "Eva"])
+        try await library.write { try $0.updateSyncState(.songs) { $0.isComplete = true } }
+        // «Bea» sale por segunda artista de una canción y «Diana», por firmar un álbum.
+        #expect(try shown() == ["Ana", "Bea", "Carla", "Diana"])
+
+        let album = try library.applyEdit(.removeAlbum(.init(id: "l.2")))
+        #expect(try shown() == ["Ana", "Bea"])
+        try library.revertEdits([album])
+        #expect(try shown() == ["Ana", "Bea", "Carla", "Diana"])
+        try library.confirmEdit(library.applyEdit(.removeSong(.init(id: "i.1"))))
+        #expect(try shown() == ["Carla", "Diana"])
+    }
+
     /// La espera acaba al llegar sus canciones, o si una lectura completa dice que sigue vacío cuando
     /// a Apple ya le ha dado tiempo a enterarse.
     @Test func unÁlbumAñadidoDejaDeEsperarSusCanciones() async throws {

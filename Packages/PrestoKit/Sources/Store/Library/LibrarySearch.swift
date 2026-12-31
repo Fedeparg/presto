@@ -16,7 +16,7 @@ extension LibraryStore {
             LibrarySearchResults(
                 songs: try query.matches(db, "librarySong", sort: "titleSort", filter: includingPlaylistOnlySongs ? nil : "isInLibrary = 1", limit, Self.songs),
                 albums: try query.matches(db, "libraryAlbum", sort: "titleSort", filter: Self.hasSongs, limit, Self.albums),
-                artists: try query.matches(db, "libraryArtist", sort: "nameSort", hasOtherColumns: false, limit, Self.artists),
+                artists: try query.matches(db, "libraryArtist", sort: "nameSort", filter: Self.hasMusic, hasOtherColumns: false, limit, Self.artists),
                 playlists: try query.matches(db, "libraryPlaylist", sort: "nameSort", hasOtherColumns: false, limit) { db, clauses, arguments in
                     try Self.playlists(db, clauses, arguments).map(\.playlist)
                 }
