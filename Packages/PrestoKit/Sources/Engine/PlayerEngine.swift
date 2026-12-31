@@ -830,7 +830,9 @@ public final class PlayerEngine {
             }
             window.index = index
             // Al dar la vuelta con «repetir todo», la siguiente todavía no está en `upcoming`.
-            if queue.next(1).first?.id == id { queue.advance() } else { queue.jump(to: id) }
+            let isKnown = queue.next(1).first?.id == id ? queue.advance() : queue.jump(to: id)
+            // Una entrada de la lista de antes, que se quedó por detrás en la ventana: manda la cola.
+            guard isKnown else { return startFresh("corrección", playing: isPlaying) }
             if isPlaying { queue.markCurrentHeard() }
             Metrics.event("player.trackChange")
             scheduleReconcile()
