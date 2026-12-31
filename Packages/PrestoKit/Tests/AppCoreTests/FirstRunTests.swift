@@ -193,6 +193,21 @@ struct FirstRunLiveTests {
         #expect(seen.isEmpty, "lo que ya está leído no se vuelve a contar")
     }
 
+    /// Con la biblioteca ya leída, el aviso no vuelve a salir en cada vuelta por una playlist que Apple
+    /// tiene en la lista y no encuentra.
+    @Test func unaPlaylistQueNoExisteNoHaceSalirElAvisoEnCadaVuelta() async throws {
+        let rig = Rig()
+        rig.music.intercept { request, _ in if request.contains("playlists/p.1") { throw MusicAPIError.http(status: 404, detail: nil) } else { nil } }
+        try await rig.library.sync()
+        #expect(await eventually { rig.library.lastSync?.isInitial == true && rig.model.sync == nil })
+
+        var seen: [LibrarySyncStatus?] = []
+        rig.library.onSyncStatus = { seen.append($0) }
+        try await rig.library.sync()
+        #expect(await eventually { rig.library.lastSync?.isInitial == false })
+        #expect(seen.isEmpty, "\(seen)")
+    }
+
     @Test func siLaPrimeraLecturaSeCortaQuedaEnPausaYSeRetoma() async throws {
         let rig = Rig()
         let isCut = Mutex(true)

@@ -277,4 +277,20 @@ private let offline = MusicAPIError.transport(URLError(.notConnectedToInternet))
         #expect(try fixture.library.playlist(id: "p.1")?.trackCount == nil)
         #expect(try fixture.library.playlist(id: "p.2")?.trackCount == 230)
     }
+
+    /// Una que está en la lista y nunca contesta no deja la biblioteca por leer para siempre. Se sigue
+    /// pidiendo, por si vuelve.
+    @Test func playlistThatIsListedButNeverFound() async throws {
+        let fixture = SyncFixture(.small())
+        fixture.server.intercept { request, _ in if request.contains("playlists/p.1") { throw MusicAPIError.http(status: 404, detail: nil) } else { nil } }
+        #expect(try await fixture.sync.sync().isInitial)
+        for _ in 0..<2 {
+            _ = fixture.server.takeRequests()
+            #expect(try await !fixture.sync.sync().isInitial)
+            #expect(fixture.server.takeRequests().contains { $0.contains("playlists/p.1") })
+        }
+        fixture.server.intercept(nil)
+        try await fixture.sync.sync()
+        try fixture.checkMatchesServer()
+    }
 }

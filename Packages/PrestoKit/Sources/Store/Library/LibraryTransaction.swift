@@ -245,6 +245,12 @@ public struct LibraryTransaction {
         return old != new || changedSongs > 0
     }
 
+    /// Apunta que se han pedido las pistas de una playlist y Apple dice que no existe. No cambia nada de lo
+    /// que se ve, y si ya había pistas guardadas no toca nada.
+    package func noteMissingTracks(ofPlaylist id: String) throws {
+        try db.execute(sql: "UPDATE libraryPlaylist SET tracksRevision = COALESCE(lastModified, '') WHERE id = ? AND trackCount IS NULL", arguments: [id])
+    }
+
     // MARK: - Borrar
 
     /// Borra de la biblioteca todo lo de un tipo que no esté en `ids`. Una canción que siga en
