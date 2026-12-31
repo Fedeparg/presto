@@ -19,9 +19,8 @@ enum LyricsTuning {
     /// Radio que se añade por cada línea de distancia, y su tope. En partes del tamaño de la letra.
     static let blurPerLine: CGFloat = 0.03
     static let blurLimit: CGFloat = 0.13
-    /// Líneas que pueden estar a la vista por encima y por debajo de la actual. Las demás no se tocan.
-    static let linesAbove = 7
-    static let linesBelow = 16
+    /// Líneas de distancia a partir de las cuales el desenfoque ya no crece.
+    static let farthest = Int((blurLimit / blurPerLine).rounded(.up))
     /// Lo que tarda en quitarse al desplazar a mano.
     static let sharpenDuration = 0.25
 
@@ -90,8 +89,8 @@ struct LyricsEffectsReader: DynamicProperty {
 final class LyricLineState {
     struct Look: Equatable {
         var isHighlighted = false
-        /// Líneas que la separan de la actual. 0 también en las que no están a la vista y mientras el
-        /// usuario desplaza: nítidas.
+        /// Líneas que la separan de la actual, hasta `LyricsTuning.farthest`. 0 también mientras el usuario
+        /// desplaza: todas nítidas.
         var distance = 0
         /// Si `distance` ha cambiado porque el usuario desplaza, y no porque la canción avance.
         var isManual = false

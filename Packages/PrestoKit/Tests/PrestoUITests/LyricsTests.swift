@@ -186,8 +186,13 @@ struct LyricsFollowerTests {
         let lyrics = try! LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(lines)</div></body></tt>".utf8))
         let follower = LyricsFollower(lyrics: lyrics, clock: clock(21.5, duration: 90), now: { epoch })
         #expect(follower.highlighted == [20])
-        let blurred = follower.states.indices.filter { follower.states[$0].look.distance > 0 }
-        #expect(blurred.first == 20 - LyricsTuning.linesAbove && blurred.last == 20 + LyricsTuning.linesBelow)
+        #expect(distances(follower) == (0..<60).map { min(abs($0 - 20), LyricsTuning.farthest) })
+        let effects = LyricsEffects(reduceMotion: false, reduceTransparency: false, contrast: .standard, colorScheme: .dark)
+        #expect(effects.blur(distance: LyricsTuning.farthest, fontSize: 20) == LyricsTuning.blurLimit * 20, "de la última en adelante ya no crece")
+        let before = follower.states.map(\.look)
+        move(follower, to: 22.5)
+        let changed = follower.states.indices.filter { follower.states[$0].look != before[$0] }
+        #expect(changed.first == 21 - LyricsTuning.farthest && changed.last == 20 + LyricsTuning.farthest, "\(changed)")
     }
 
     @Test("En cascada solo al pasar a la línea siguiente")

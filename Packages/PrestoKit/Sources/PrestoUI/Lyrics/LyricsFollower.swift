@@ -258,15 +258,15 @@ final class LyricsFollower {
 
     /// Reparte entre las líneas lo que le toca a cada una. Solo escribe en las que cambian.
     private func updateLooks(isManual: Bool = false) {
-        let near = focus.map { $0 - LyricsTuning.linesAbove...$0 + LyricsTuning.linesBelow }
         for (index, state) in states.enumerated() {
             var look = state.look
             look.isHighlighted = highlighted.contains(index)
             look.isManual = isManual
-            if let focus, let near, near.contains(index) {
+            if let focus, isFollowing {
                 // Con dos voces a la vez hay dos líneas actuales.
                 let distance = highlighted.map { abs($0 - index) }.min() ?? abs(focus - index)
-                look.distance = isFollowing ? distance : 0
+                // Las lejanas quedan todas iguales: al avanzar, solo se repintan las que están cerca.
+                look.distance = min(distance, LyricsTuning.farthest)
             } else {
                 look.distance = 0
             }
