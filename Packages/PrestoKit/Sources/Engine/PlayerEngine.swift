@@ -225,6 +225,9 @@ public final class PlayerEngine {
         if let order, !order.isSent {
             isWindowSent = false
             heldPosition = order.base
+        } else if let order, order.isFresh, order.base > 0, status == .loading {
+            // La cola nueva está cargando y puede que aún no se haya movido hasta ahí.
+            heldPosition = order.base
         }
         cancelOrder()
         wantsToPlay = false

@@ -1001,6 +1001,44 @@ struct PlayerEngineTests {
         #expect(engine.position > 39 && engine.position < 43)
     }
 
+    /// La cola nueva se prepara, se mueve y suena: pausada antes de moverse, el sistema está al principio.
+    @Test(arguments: [100, 3000]) func pausarMientrasSeRecuperaNoPierdeLaPosicion(wait: Int) async {
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(40))
+        backend.crash()
+        await clock.advance(milliseconds: 100)
+        let position = engine.position
+        #expect(position > 39)
+        backend.loadDelay = .milliseconds(800)
+        engine.resume()
+        await clock.advance(milliseconds: 200)
+        engine.pause()
+        #expect(engine.position == position)
+        await clock.advance(milliseconds: wait)
+        #expect(engine.position == position && engine.status == .paused && !backend.isPlaying)
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing)
+        #expect(backend.time >= position && backend.time < position + 3)
+    }
+
+    /// Si ya ha empezado, vale lo que diga el sistema: ni retrocede ni hace falta cargarla otra vez.
+    @Test func pausarRecienRecuperadaSigueConLaMismaCola() async {
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(40))
+        backend.crash()
+        await clock.advance(milliseconds: 100)
+        engine.resume()
+        await clock.advance(milliseconds: 500)
+        #expect(engine.status == .playing && engine.hasPendingOrder)
+        engine.pause()
+        backend.clearLog()
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing && !backend.log.contains { $0.hasPrefix("cola") })
+        #expect(backend.time > 40)
+    }
+
     // MARK: Órdenes que se quedan a medias
 
     /// Antes la orden se quedaba puesta: «cargando» para siempre, y al pasar el ratón por otra
