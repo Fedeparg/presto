@@ -131,7 +131,7 @@ final class LibraryService {
     func refreshPlaylist(id: String) async throws {
         let id = store.canonicalPlaylistID(id)
         // Aún no existe en Apple: no hay nada que pedir.
-        guard !id.hasPrefix(LibraryEditor.localPrefix) else { return }
+        guard !id.hasPrefix(MusicID.local) else { return }
         try await synchronizer.refreshPlaylist(id: id)
     }
 

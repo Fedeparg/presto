@@ -32,8 +32,6 @@ extension MusicAPIClient: LibraryWriteTransport {}
 final class LibraryEditor {
     /// Variable de entorno que enciende (`1`) o apaga (`0`) las escrituras.
     static let environmentKey = "PRESTO_ALLOW_LIBRARY_WRITES"
-    /// Empieza por aquí el identificador de lo que aún no tiene uno de Apple.
-    nonisolated static let localPrefix = "local."
 
     /// Modos en los que la app se maneja sola (capturas, mediciones, pruebas): ahí nadie ha
     /// pedido cambiar nada en la cuenta. Una prueba busca en el código los que la app reconoce: si
@@ -173,18 +171,18 @@ final class LibraryEditor {
 
     func removeSong(_ item: LibraryItemKey) {
         guard isEnabled, let member = try? store.membership(ofSong: item) else { return }
-        remove(.songs, member, prefix: "i.", subject: "song", change: .removeSong(.init(id: member.id, catalogID: member.catalogID)), changes: [.songs])
+        remove(.songs, member, prefix: MusicID.song, subject: "song", change: .removeSong(.init(id: member.id, catalogID: member.catalogID)), changes: [.songs])
     }
 
     func removeAlbum(_ item: LibraryItemKey) {
         guard isEnabled, let member = try? store.membership(ofAlbum: item) else { return }
-        remove(.albums, member, prefix: "l.", subject: "album", change: .removeAlbum(.init(id: member.id, catalogID: member.catalogID)), changes: [.albums, .songs])
+        remove(.albums, member, prefix: MusicID.album, subject: "album", change: .removeAlbum(.init(id: member.id, catalogID: member.catalogID)), changes: [.albums, .songs])
     }
 
     /// Quitar de la biblioteca una playlist propia es borrarla.
     func removePlaylist(_ item: LibraryItemKey) {
         guard isEnabled, let member = try? store.membership(ofPlaylist: .init(id: store.canonicalPlaylistID(item.id), catalogID: item.catalogID)) else { return }
-        remove(.playlists, member, prefix: "p.", subject: "playlist", change: .removePlaylist(.init(id: member.id, catalogID: member.catalogID)), changes: [.playlists, .playlist(id: member.id)])
+        remove(.playlists, member, prefix: MusicID.playlist, subject: "playlist", change: .removePlaylist(.init(id: member.id, catalogID: member.catalogID)), changes: [.playlists, .playlist(id: member.id)])
     }
 
     /// - Parameter prefix: por dónde empiezan los identificadores de biblioteca de este tipo.
@@ -231,7 +229,7 @@ final class LibraryEditor {
         let type = kind.itemType
         enqueue([.setFavorite(kind, item, isFavorite)], subject: "favorite:\(kind.rawValue):\(item.catalogID ?? item.id)", changes: [], failure: "edit.favorite", favorite: Favorite(kind: kind, item: item, isFavorite: isFavorite)) { editor in
             let id = item.catalogID ?? editor.store.canonicalPlaylistID(item.id)
-            guard !id.hasPrefix(Self.localPrefix) else { throw NotYetInLibrary() }
+            guard !id.hasPrefix(MusicID.local) else { throw NotYetInLibrary() }
             let isLibraryID = item.catalogID == nil
             try await editor.write(isFavorite
                 ? .addFavorite(type, id: id, isLibraryID: isLibraryID)
@@ -251,7 +249,7 @@ final class LibraryEditor {
     func createPlaylist(name: String, tracks: [Track] = [], date: Date = Date()) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isEnabled, !name.isEmpty else { return }
-        let id = Self.localPrefix + UUID().uuidString
+        let id = MusicID.local + UUID().uuidString
         let record = LibraryPlaylistRecord(
             id: id, name: name, canEdit: true, dateAdded: date,
             playParameters: LibraryPlayParameters(id: id, kind: "playlist", isLibrary: true)
@@ -322,7 +320,7 @@ final class LibraryEditor {
 
     private func existingPlaylist(_ id: String) throws -> String {
         let real = store.canonicalPlaylistID(id)
-        guard !real.hasPrefix(Self.localPrefix) else { throw NotYetInLibrary() }
+        guard !real.hasPrefix(MusicID.local) else { throw NotYetInLibrary() }
         return real
     }
 

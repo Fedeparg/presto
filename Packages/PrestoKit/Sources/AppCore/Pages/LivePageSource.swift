@@ -219,7 +219,7 @@ public final class LivePageSource: PageSource {
     private func links(of track: TrackRow) -> MusicLinks {
         let store = library.store
         let saved = (try? store.song(id: track.id)) ?? nil
-        guard let catalogID = catalogID(of: track) ?? saved?.catalogID else {
+        guard let catalogID = MusicID.catalogNumber(track.id) ?? saved?.catalogID else {
             return MusicLinks(album: track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) }, artists: track.artists + signers(of: track, saved: saved))
         }
         let answer = found[catalogID]
@@ -238,11 +238,6 @@ public final class LivePageSource: PageSource {
     private func signers(of track: TrackRow, saved: LibrarySong?) -> [ArtistLink] {
         guard let saved, let artists = try? library.store.artists(ofSong: saved.id) else { return [] }
         return (try? LibraryMapper.artists(signing: saved.artist, among: artists, in: library.store)) ?? []
-    }
-
-    private func catalogID(of track: TrackRow) -> String? {
-        if let id = PlayableMapper.catalogID(fromPlaylistID: track.id) { return id }
-        return !track.id.isEmpty && track.id.allSatisfy { $0.isASCII && $0.isNumber } ? track.id : nil
     }
 
     /// `music.apple.com/es/song/1848167528` lleva a la página de verdad, con el nombre incluido.

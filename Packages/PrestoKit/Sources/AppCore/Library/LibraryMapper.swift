@@ -9,12 +9,12 @@ enum LibraryMapper {
     /// Lo recién añadido desde Presto aún no tiene identificador de biblioteca (empieza por
     /// `local.`): hasta que la sincronización lo traiga, su página es la del catálogo.
     private static func albumRoute(_ id: String, catalogID: String?) -> Route {
-        if id.hasPrefix(LibraryEditor.localPrefix), let catalogID { return .album(id: catalogID, library: false) }
+        if id.hasPrefix(MusicID.local), let catalogID { return .album(id: catalogID, library: false) }
         return .album(id: id, library: true)
     }
 
     private static func playlistRoute(_ id: String, catalogID: String?) -> Route {
-        if id.hasPrefix(LibraryEditor.localPrefix), let catalogID { return .playlist(id: catalogID, library: false) }
+        if id.hasPrefix(MusicID.local), let catalogID { return .playlist(id: catalogID, library: false) }
         return .playlist(id: id, library: true)
     }
 
