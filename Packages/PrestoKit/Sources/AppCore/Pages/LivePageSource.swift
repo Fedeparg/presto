@@ -127,6 +127,8 @@ public final class LivePageSource: PageSource {
             resetPages()
         }
         refreshSidebar()
+        // El país de la cuenta o el idioma del Mac pueden haber cambiado desde el último arranque.
+        Task { [access] in await access.verifyStorefront() }
     }
 
     /// Pone al día lo de la barra lateral que no trae la sincronización.

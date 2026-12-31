@@ -59,10 +59,7 @@ public final class AppEnvironment {
         pages.player = player
         pages.forgetArtwork = { await ArtworkPipeline.removeAll() }
         videos = VideoCoordinator(player: player, access: access, state: store.state) { [access] forceRefresh in
-            let storefront = try await access.ready().context.storefront
-            let app = try await developerTokens.developerToken(replacing: nil)
-            let user = try await userTokens.userToken(developerToken: app, forceRefresh: forceRefresh)
-            return VideoSession(developerToken: app, userToken: user, storefront: storefront, recordsHistory: LaunchOptions.current.videoCheck == nil)
+            try await access.videoSession(forceRefresh: forceRefresh, developerTokens: developerTokens, userTokens: userTokens, recordsHistory: LaunchOptions.current.videoCheck == nil)
         }
         pages.videos = videos
         let editing = LibraryEditor.editing(environment)

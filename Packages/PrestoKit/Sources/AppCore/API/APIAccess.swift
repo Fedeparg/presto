@@ -79,7 +79,12 @@ final class APIAccess {
     func verifyStorefront(again: Bool = false) async -> Bool {
         guard again || !didVerify, let known = context, let client = current?.client else { return false }
         didVerify = true
-        guard let fresh = try? await Self.context(from: client, preferredLanguages: preferredLanguages), fresh != known, context == known else { return false }
+        guard let fresh = try? await Self.context(from: client, preferredLanguages: preferredLanguages) else {
+            // Sin respuesta no se ha comprobado nada: se vuelve a preguntar en la vuelta siguiente.
+            didVerify = false
+            return false
+        }
+        guard fresh != known, context == known else { return false }
         Metrics.event("api.storefrontChanged")
         adopt(fresh)
         onContextChange?()

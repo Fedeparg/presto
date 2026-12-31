@@ -108,6 +108,45 @@ final class FakeAppleMusic: Sendable {
         #expect(music.server.count(path: "/v1/me/storefront") == 1)
     }
 
+    /// Preguntar sin respuesta no cuenta como haber comprobado.
+    @Test func anUnansweredCheckIsRepeated() async throws {
+        let store = LocalStore.inMemory()
+        try store.state.set(APIContext(storefront: "us", language: "en-US"), for: .apiContext)
+        let server = StubServer { _, previous in previous == 0 ? .offline : .json(Sample.storefront) }
+        let access = makeAccess(server, store: store)
+        _ = try await access.ready()
+        #expect(await access.verifyStorefront() == false)
+        #expect(access.context?.storefront == "us")
+        #expect(await access.verifyStorefront())
+        #expect(access.context?.storefront == "es")
+    }
+
+    /// Un vídeo cuyos tokens ha rechazado la página: el de la app no se renueva solo, porque la página no
+    /// pasa por el cliente.
+    @Test func aRejectedVideoRenewsTheAppToken() async throws {
+        actor AppTokens: DeveloperTokenProviding {
+            private(set) var number = 0
+            func developerToken(replacing rejected: String?) -> String {
+                if rejected == "app-\(number)" { number += 1 }
+                return "app-\(number)"
+            }
+        }
+        struct UserTokens: UserTokenProviding {
+            func userToken(developerToken: String, forceRefresh: Bool) -> String { forceRefresh ? "nuevo" : "viejo" }
+        }
+        let store = LocalStore.inMemory(), app = AppTokens(), user = UserTokens()
+        try store.state.set(testContext, for: .apiContext)
+        // Apple rechaza el primero que se usa.
+        let server = StubServer { _, previous in previous == 0 ? .init(status: 401) : .json(Sample.storefront) }
+        let access = APIAccess(state: store.state, preferredLanguages: ["en-GB"]) { context in
+            MusicAPIClient(developerTokens: app, userTokens: user, storefront: context?.storefront, session: server.session)
+        }
+        let first = try await access.videoSession(forceRefresh: false, developerTokens: app, userTokens: user, recordsHistory: true)
+        #expect(first.developerToken == "app-0" && first.userToken == "viejo" && server.received.isEmpty)
+        let second = try await access.videoSession(forceRefresh: true, developerTokens: app, userTokens: user, recordsHistory: true)
+        #expect(second.developerToken == "app-1" && second.userToken == "nuevo" && second.storefront == "es")
+    }
+
     @Test func unchangedStorefrontChangesNothing() async throws {
         let music = FakeAppleMusic()
         let store = LocalStore.inMemory()
@@ -403,6 +442,24 @@ final class FakeAppleMusic: Sendable {
         let disconnected = makeSource(music, store: store)
         let offline = await collect(disconnected.sidebarPlaylists(), turns: 30) { _ in false }
         #expect(offline.map { $0.map(\.name) } == [["Favoritas"]])
+    }
+
+    /// Con la cuenta de siempre también: si no, un cambio de idioma del Mac no llegaría nunca a los textos de Apple.
+    @Test func everyLaunchChecksTheStorefrontOnce() async throws {
+        let store = LocalStore.inMemory()
+        try store.state.set(APIContext(storefront: "us", language: "en-US"), for: .apiContext)
+        let server = StubServer { url, _ in url.path == "/v1/me/storefront" ? .json(Sample.storefront) : .init() }
+        let access = makeAccess(server, store: store), library = makeLibrary(store, access: access)
+        let source = LivePageSource(access: access, cache: store.responses, library: library)
+        // La cuenta es la guardada: no hay nada que olvidar.
+        library.onRound?()
+        _ = try await access.ready()
+        library.onRound?()
+        #expect(await eventually { await access.context == APIContext(storefront: "es", language: "en-GB") })
+        library.onRound?()
+        #expect(await access.verifyStorefront() == false)
+        #expect(server.count(path: "/v1/me/storefront") == 1)
+        withExtendedLifetime(source) {}
     }
 
     @Test func changingStorefrontDropsEverythingInMemory() async throws {
