@@ -52,16 +52,22 @@ struct PlayerThreadTests {
     }
 
     /// `MusicKitBackend` no se puede crear en una prueba, porque arranca el servicio de audio: se mira que use lo probado.
-    @Test("La posición del sistema solo se lee por PositionReader, y lo que para el hilo principal pregunta antes")
+    /// Lo que rodea a cada orden está en `PositionedPlayer`, que sí se prueba (`FakeService`).
+    @Test("La posición del sistema solo se lee por PositionReader, y las órdenes solo se dan por PositionedPlayer")
     func theBackendNeverAsks() throws {
-        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/Engine/PlayerBackend.swift").standardizedFileURL
-        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.hasPrefix("//") }
-        let position = lines.filter { $0.contains("player.playbackTime") }
-        #expect(position.count == 2 && position[0].contains("read: { [player] in player.playbackTime }") && position[1] == "player.playbackTime = seconds")
-        #expect(lines.contains("var time: TimeInterval { position.time }") && lines.contains { $0.hasPrefix("func sampleTime()") && $0.hasSuffix("{ await position.sample() }") })
-        for blocking in ["player.playbackTime = seconds", "player.queue.currentEntry = entries[index]"] {
-            let index = try #require(lines.firstIndex(of: blocking)), start = try #require(lines[..<index].lastIndex { $0.contains("func ") })
-            #expect(lines[start..<index].contains("try await position.waitForService()"), "\(blocking)")
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/Engine").standardizedFileURL
+        func lines(_ file: String) throws -> [String] {
+            try String(contentsOf: sources.appending(path: file), encoding: .utf8).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.hasPrefix("//") }
+        }
+        let backend = try lines("PlayerBackend.swift"), engine = try lines("PlayerEngine.swift")
+        let position = backend.filter { $0.contains("player.playbackTime") }
+        #expect(position.count == 2 && position[1] == "func sendPosition(_ seconds: TimeInterval) { player.playbackTime = seconds }")
+        #expect(position[0].contains("PositionReader(isSaved: { saved.isKnown }, isPlaying: { [player] in player.state.playbackStatus == .playing }, read: { [player] in player.playbackTime })"))
+        #expect(!engine.contains { $0.contains("backend.send") || $0.contains("position.") && $0.contains("backend") })
+        // Una propia taparía la de `PositionedPlayer`.
+        let own = try #require(backend.firstIndex { $0.hasPrefix("final class MusicKitBackend") })
+        for order in ["setQueue", "prepare", "play", "pause", "stop", "skipToNext", "skipToPrevious", "select", "seek", "sampleTime", "waitForService"] {
+            #expect(!backend[own...].contains { $0.hasPrefix("func \(order)(") }, "\(order)")
         }
     }
 }

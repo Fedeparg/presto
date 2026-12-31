@@ -823,57 +823,6 @@ struct PlayerEngineTests {
         #expect(engine.lastError == nil && engine.position > 40 && engine.position < 45)
     }
 
-    // MARK: El servicio de audio no contesta
-
-    @Test("Mover la posición con el servicio callado acaba en un error, y se puede reanudar desde ahí")
-    func seekingInSilence() async {
-        engine.play(tracks("AB"))
-        await settle()
-        backend.isSilent = true
-        backend.clearLog()
-        engine.seek(to: 60)
-        await clock.advance(by: .seconds(5))
-        #expect(engine.lastError == .serviceInterrupted && engine.status == .paused && engine.position == 60)
-        #expect(!backend.log.contains { $0.hasPrefix("posición") })
-        backend.isSilent = false
-        engine.resume()
-        await settle()
-        #expect(engine.lastError == nil && engine.status == .playing && backend.log.contains("cola AB"))
-        #expect(engine.position > 60 && engine.position < 65)
-    }
-
-    @Test("En pausa no molesta con un error: recuerda el sitio y sigue desde ahí")
-    func seekingInSilenceWhilePaused() async {
-        engine.play(tracks("AB"))
-        await settle()
-        engine.pause()
-        await settle()
-        backend.isSilent = true
-        engine.seek(to: 60)
-        await clock.advance(by: .seconds(5))
-        #expect(engine.lastError == nil && !engine.hasPendingOrder && engine.status == .paused && engine.position == 60)
-        backend.isSilent = false
-        engine.resume()
-        await settle()
-        #expect(engine.lastError == nil && engine.status == .playing && engine.position > 60 && engine.position < 65)
-    }
-
-    @Test("Ir a una fila lejana con el servicio callado tampoco se queda cargando")
-    func selectingInSilence() async {
-        engine.play(tracks("ABC"))
-        await settle()
-        engine.skipToNext()
-        await clock.advance(milliseconds: 5)
-        backend.isSilent = true
-        engine.skipToNext()
-        await clock.advance(by: .seconds(5))
-        #expect(engine.currentTrack?.id == "C" && engine.lastError == .serviceInterrupted && engine.status == .paused)
-        backend.isSilent = false
-        engine.resume()
-        await settle()
-        #expect(engine.status == .playing && backend.currentTitle?.title == "C")
-    }
-
     /// No está comprobado que el sistema haga caso a la posición de una cola recién puesta.
     @Test func siLaColaNuevaEmpiezaDesdeElPrincipioSeSaltaDespues() async {
         engine.play(tracks("AB"))

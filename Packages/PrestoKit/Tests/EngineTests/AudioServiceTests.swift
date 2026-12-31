@@ -1,0 +1,303 @@
+import Foundation
+import Testing
+@testable import Engine
+@testable import EngineTestSupport
+
+/// El motor con un servicio de audio que tarda en decir la posición, y a veces no contesta. Pase lo que pase, nada puede
+/// parar el hilo principal esperándolo.
+@MainActor
+@Suite("El motor y lo que tarda el servicio de audio")
+struct AudioServiceTests {
+    let clock = ManualClock()
+    let service: FakeService
+    let engine: PlayerEngine
+
+    init() {
+        service = FakeService(clock: clock)
+        engine = PlayerEngine(backend: service, clock: clock.engineClock)
+    }
+
+    private func settle() async { await clock.finishOrder(of: engine) }
+
+    /// Suena la primera desde hace unos segundos.
+    private func start(_ list: String = "ABCDE") async {
+        engine.play(tracks(list))
+        await clock.advance(by: .seconds(6))
+        #expect(engine.status == .playing && service.isSounding && service.elapsed > 4)
+        service.clearLog()
+    }
+
+    /// El motor y el servicio dicen lo mismo, y es esto.
+    private func expect(_ song: String, _ range: ClosedRange<Double>, playing: Bool, _ location: SourceLocation = #_sourceLocation) {
+        #expect(engine.lastError == nil && !engine.hasPendingOrder && engine.status == (playing ? .playing : .paused), sourceLocation: location)
+        #expect(engine.currentTrack?.id == song && service.currentTitle?.title == song && service.isSounding == playing, sourceLocation: location)
+        #expect(range.contains(engine.position) && range.contains(service.elapsed), "motor \(engine.position), servicio \(service.elapsed)", sourceLocation: location)
+        #expect(service.hangs.isEmpty, sourceLocation: location)
+    }
+
+    private var moves: [String] { service.log.filter { $0.hasPrefix("mover") } }
+
+    // MARK: Una orden mientras otra espera noticias
+
+    enum Gesture: CaseIterable { case pause, seek, click, pauseAndPlay }
+
+    @Test("«Siguiente» dos veces muy rápido y otra cosa: manda la canción pedida, no la que lleva el sistema", arguments: Gesture.allCases)
+    func nextNextAnd(_ gesture: Gesture) async {
+        await start()
+        engine.skipToNext()
+        await clock.advance(milliseconds: 40)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 20)
+        switch gesture {
+        case .pause: engine.pause()
+        case .seek: engine.seek(to: 60)
+        case .click: engine.play(tracks("CDE"))
+        case .pauseAndPlay:
+            engine.pause()
+            await clock.advance(milliseconds: 20)
+            engine.resume()
+        }
+        await clock.advance(by: .seconds(6))
+        if gesture == .pause {
+            #expect(engine.currentTrack?.id == "C" && engine.status == .paused && !service.isSounding && engine.lastError == nil)
+            engine.resume()
+            await clock.advance(by: .seconds(4))
+        }
+        expect("C", gesture == .seek ? 60...66 : 0...6, playing: true)
+    }
+
+    /// Con 40 ms entre los dos, el primero ya ha salido; a la vez, la entrada hay que nombrarla y se esperan noticias.
+    @Test("En pausa, «siguiente» dos veces y sonar", arguments: [0, 40])
+    func pausedNextNextAndPlay(gap: Int) async {
+        await start()
+        service.pushTime = .milliseconds(200)
+        engine.pause()
+        await clock.advance(milliseconds: gap == 0 ? 0 : 1000)
+        engine.skipToNext()
+        await clock.advance(milliseconds: gap)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 20)
+        engine.resume()
+        await settle()
+        expect("C", 0...4, playing: true)
+    }
+
+    @Test("En pausa, «siguiente» dos veces, mover y sonar")
+    func pausedNextNextSeekAndPlay() async {
+        await start()
+        engine.pause()
+        await clock.advance(by: .seconds(1))
+        engine.skipToNext()
+        await clock.advance(milliseconds: 40)
+        engine.skipToNext()
+        engine.seek(to: 60)
+        #expect(engine.position == 60)
+        await clock.advance(milliseconds: 500)
+        #expect(engine.position == 60 && engine.status == .paused)
+        engine.resume()
+        await settle()
+        expect("C", 60...64, playing: true)
+    }
+
+    @Test("Pausar con el salto esperando noticias: se queda en el sitio pedido y no hace falta otra cola")
+    func pauseWhileASeekWaits() async {
+        await start()
+        engine.pause()
+        await clock.advance(by: .seconds(1))
+        service.pushTime = .milliseconds(200)
+        engine.resume()
+        await clock.advance(milliseconds: 20)
+        engine.seek(to: 60)
+        await clock.advance(milliseconds: 20)
+        #expect(moves.isEmpty, "espera a la respuesta de sonar")
+        engine.pause()
+        #expect(engine.position == 60)
+        await clock.advance(by: .seconds(2))
+        expect("A", 60...60, playing: false)
+        engine.resume()
+        await settle()
+        expect("A", 60...64, playing: true)
+        #expect(!service.log.contains { $0.hasPrefix("cola") })
+    }
+
+    @Test("Un salto que ya ha salido no se repite al pausar")
+    func pauseAfterTheSeekLeft() async {
+        await start()
+        engine.seek(to: 60)
+        await clock.advance(milliseconds: 100)
+        engine.pause()
+        await clock.advance(by: .seconds(1))
+        #expect(moves == ["mover A 60"])
+        expect("A", 60...61, playing: false)
+    }
+
+    /// Una tecla multimedia, o el Centro de Control. Pausar lo pausado borra la posición y no trae otra.
+    @Test("Pausar desde fuera lo que ya está en pausa no deja el salto siguiente esperando")
+    func pausedAgainFromOutside() async {
+        await start()
+        engine.pause()
+        await clock.advance(by: .seconds(1))
+        service.sendPause()
+        #expect(!service.isPositionKnown)
+        engine.seek(to: 60)
+        await clock.advance(milliseconds: 100)
+        #expect(moves == ["mover A 60"])
+        await clock.advance(by: .seconds(1))
+        expect("A", 60...60, playing: false)
+    }
+
+    // MARK: La canción se acaba sola
+
+    @Test("Pulsar otra canción mientras se carga una que empezaba a mitad: la nueva empieza por el principio")
+    func clickWhileLoadingFromTheMiddle() async {
+        await start()
+        engine.play(tracks("XYZ"))
+        engine.seek(to: 100)
+        await clock.advance(milliseconds: 300)
+        #expect(service.log.last == "preparar")
+        engine.play(tracks("MNO"))
+        await settle()
+        expect("M", 0...4, playing: true)
+        #expect(moves.isEmpty)
+    }
+
+    // MARK: El servicio no contesta
+
+    @Test("Si no vuelve, acaba en un error, y se puede reanudar desde ahí")
+    func silence() async {
+        await start()
+        engine.pause()
+        service.isSilent = true
+        await clock.advance(milliseconds: 100)
+        engine.seek(to: 60)
+        engine.resume()
+        await clock.advance(by: .seconds(15))
+        #expect(engine.lastError != nil && engine.status == .paused && engine.position == 60 && service.hangs.isEmpty)
+        service.isSilent = false
+        engine.resume()
+        await settle()
+        expect("A", 60...64, playing: true)
+    }
+
+    @Test("En pausa no molesta con un error: recuerda el sitio y sigue desde ahí")
+    func silenceWhilePaused() async {
+        await start()
+        engine.pause()
+        service.isSilent = true
+        await clock.advance(milliseconds: 100)
+        engine.seek(to: 60)
+        await clock.advance(by: .seconds(5))
+        #expect(engine.lastError == nil && !engine.hasPendingOrder && engine.status == .paused && engine.position == 60 && service.hangs.isEmpty)
+        service.isSilent = false
+        engine.resume()
+        await settle()
+        expect("A", 60...64, playing: true)
+    }
+
+    @Test("Ir a una fila lejana con el servicio callado tampoco se queda cargando")
+    func selectingInSilence() async {
+        await start()
+        engine.skipToNext()
+        await clock.advance(milliseconds: 5)
+        service.isSilent = true
+        engine.skipToNext()
+        await clock.advance(by: .seconds(15))
+        #expect(engine.currentTrack?.id == "C" && engine.lastError != nil && engine.status == .paused && service.hangs.isEmpty)
+        service.isSilent = false
+        engine.resume()
+        await settle()
+        expect("C", 0...4, playing: true)
+    }
+
+    // MARK: Lo que rodea a cada orden
+
+    /// Cada orden, justo después de otra: con la posición sin llegar, y contestada la anterior.
+    @Test("Después de cualquier orden, lo que contestó el servicio antes ya no vale")
+    func everyOrderNeedsNews() async throws {
+        await start()
+        let orders: [(String, () async throws -> Void)] = [
+            ("sonar", { try await service.play() }), ("pausar", { service.pause() }), ("siguiente", { try await service.skipToNext() }),
+            ("anterior", { try await service.skipToPrevious() }), ("parar", { service.stop() }),
+        ]
+        for (name, order) in orders {
+            service.seek(to: 20)
+            try await order()
+            #expect(!service.isPositionKnown)
+            service.isSilent = true
+            let wait = Task { try await service.waitForService() }
+            await clock.advance(by: .seconds(5))
+            await #expect(throws: PlayerError.serviceInterrupted, "\(name)") { try await wait.value }
+            service.isSilent = false
+            service.seek(to: 20)
+            await clock.advance(by: .seconds(1))
+        }
+        // Una cola nueva no borra la posición, pero si no la había, la respuesta de antes tampoco vale.
+        service.seek(to: 20)
+        service.isSilent = true
+        try service.setQueue(tracks("XY"), startingAt: 0)
+        let wait = Task { try await service.waitForService() }
+        await clock.advance(by: .seconds(5))
+        await #expect(throws: PlayerError.serviceInterrupted) { try await wait.value }
+    }
+
+    @Test("Preparar la cola, mover y elegir contestan: lo siguiente no espera")
+    func answersCount() async throws {
+        await start()
+        let answers: [(String, () async throws -> Void)] = [
+            ("mover", { service.seek(to: 20) }), ("elegir", { service.select(1) }),
+            ("preparar", {
+                let load = Task { try await service.prepare() }
+                await clock.advance(by: .seconds(2))
+                try await load.value
+            }),
+        ]
+        for (name, answer) in answers {
+            service.pushTime = .seconds(60)
+            service.pause()
+            try await answer()
+            let asked = clock.now
+            let wait = Task { try await service.waitForService(); return clock.now }
+            await clock.advance(by: .seconds(5))
+            #expect(try await wait.value == asked, "\(name)")
+        }
+    }
+
+    @Test("Mientras no llega la posición se da la que deja cada orden, no la de la canción de antes")
+    func whatEachOrderLeaves() async throws {
+        await start()
+        /// Sonando por el segundo 20 y pico, y sin la posición.
+        func forget() async throws {
+            service.seek(to: 20)
+            await clock.advance(by: .seconds(1))
+            #expect(abs(service.time - 21) < 0.1)
+            try await service.play()
+            #expect(!service.isPositionKnown && abs(service.time - 21) < 0.1, "sonar no la cambia")
+        }
+        try await forget()
+        service.pause()
+        #expect(abs(service.time - 21) < 0.1)
+        try await service.play()
+        try await forget()
+        try await service.skipToNext()
+        #expect(service.time == 0)
+        try await forget()
+        try await service.skipToPrevious()
+        #expect(service.time == 0)
+        try await forget()
+        service.select(1)
+        #expect(service.time == 0)
+        await clock.advance(by: .seconds(1))
+        try await forget()
+        try service.setQueue(tracks("XY"), startingAt: 0)
+        #expect(service.time == 0)
+        let load = Task { try await service.prepare() }
+        await clock.advance(by: .seconds(2))
+        try await load.value
+        try await service.play()
+        service.seek(to: 50)
+        #expect(service.time == 50 && service.hangs.isEmpty)
+        try await forget()
+        service.stop()
+        #expect(service.time == 0)
+    }
+}
