@@ -157,5 +157,29 @@ extension MountedTests {
             line.increment()
             #expect(await mounted.until { seeks == [0.275] }, "\(seeks)")
         }
+
+        /// Decía «activado» o «desactivado», que era si el deslizador estaba abierto.
+        @Test func theSpeakerSaysTheVolume() async throws {
+            let player = PlayerBarModel(volume: 0.6)
+            player.actions.setVolume = { _ in }
+            let mounted = mount(player)
+            defer { mounted.close() }
+            func speaker() -> Mounted.Element? { mounted.elements.first { $0.label == L10n.volume.text && $0.role != "AXSlider" } }
+            #expect(await mounted.until { speaker()?.value == PlayerSpeech.volume(0.6) }, "\(speaker()?.value ?? "no está")")
+            #expect(speaker()?.role == "AXButton")
+            player.setVolume(0.25)
+            #expect(await mounted.until { speaker()?.value == PlayerSpeech.volume(0.25) })
+        }
+    }
+}
+
+@MainActor
+@Suite("Foco del volumen")
+struct VolumeFocusTests {
+    @Test("Al abrir el deslizador pasa a él, al cerrarlo vuelve al altavoz, y con el ratón no se mueve")
+    func moves() {
+        #expect(VolumeControl.focus(from: .button, isExpanded: true) == .slider)
+        #expect(VolumeControl.focus(from: .slider, isExpanded: false) == .button)
+        #expect(VolumeControl.focus(from: nil, isExpanded: true) == nil && VolumeControl.focus(from: nil, isExpanded: false) == nil)
     }
 }

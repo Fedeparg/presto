@@ -298,6 +298,9 @@ enum L10n: String, CaseIterable {
     case infoYes = "info.yes"
     case infoNo = "info.no"
 
+    // Reproductor, cola y minirreproductor de la fase 9.
+    case volumeHint = "player.volume.hint"
+
     /// Paquete con las traducciones de todos los idiomas.
     static var bundle: Bundle { .module }
 

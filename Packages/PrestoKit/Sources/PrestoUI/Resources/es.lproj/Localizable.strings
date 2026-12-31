@@ -283,3 +283,6 @@
 "lyrics.extras" = "Traducción y pronunciación";
 "lyrics.showTranslation" = "Mostrar traducción";
 "lyrics.showPronunciation" = "Mostrar pronunciación";
+
+/* Fase 9: reproductor, cola y minirreproductor */
+"player.volume.hint" = "Muestra u oculta el deslizador";

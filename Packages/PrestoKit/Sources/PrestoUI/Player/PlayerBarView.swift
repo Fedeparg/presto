@@ -86,6 +86,7 @@ struct PlayerButton: View {
     /// Se queda encendido o apagado, y `value` dice cómo está.
     var isToggle = false
     var value = ""
+    var hint = ""
     let action: PlayerBarActions.Action?
 
     static let width: CGFloat = 30
@@ -123,6 +124,7 @@ struct PlayerButton: View {
         .help(label.text)
         .accessibilityLabel(label.text)
         .accessibilityValue(value)
+        .accessibilityHint(hint)
         .accessibilityAddTraits(isToggle ? .isToggle : [])
     }
 }

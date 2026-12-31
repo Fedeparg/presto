@@ -283,3 +283,6 @@
 "lyrics.extras" = "Translation and Pronunciation";
 "lyrics.showTranslation" = "Show Translation";
 "lyrics.showPronunciation" = "Show Pronunciation";
+
+/* Phase 9: player, queue and MiniPlayer */
+"player.volume.hint" = "Shows or hides the slider";
