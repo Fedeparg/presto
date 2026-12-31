@@ -16,6 +16,14 @@ public enum MusicAPIError: Error, Sendable {
     case userTokenUnavailable((any Error)?)
 }
 
+extension MusicAPIError {
+    /// Así dice Apple que en una lista no hay nada, por ejemplo en una carpeta recién creada:
+    /// «No related resources found for children».
+    public var isEmptyList: Bool {
+        if case .http(status: 404, let detail?) = self { detail.code == "40403" } else { false }
+    }
+}
+
 public enum AuthorizationFailure: Sendable, Hashable {
     /// Token de app rechazado (401).
     case developerToken

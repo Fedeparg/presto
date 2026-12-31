@@ -254,6 +254,29 @@ import Testing
         let tree = try #require(recipe.output(from: progress))
         #expect(tree.count == 1)
     }
+
+    /// De una carpeta en la que no hay nada, Apple dice 404: la barra lateral sale entera.
+    @Test func anEmptyFolderDoesNotTakeTheRestDown() async throws {
+        let store = LocalStore.inMemory()
+        let output = try await RecipeRunner.load(recipe, client: makeClient(server(code: "40403")), context: testContext, cache: store.responses)
+        #expect(output?.map(\.name) == ["Vacía", "Suelta"] && output?.first?.children == [])
+        // También se guarda que está vacía: la próxima vez la caché ya está completa.
+        #expect(await eventually { RecipeRunner.cached(recipe, context: testContext, cache: store.responses)?.isComplete == true })
+    }
+
+    /// Cualquier otro 404 sigue siendo un fallo.
+    @Test func aFolderThatIsNotFoundIsAnError() async throws {
+        await #expect(throws: MusicAPIError.self) {
+            _ = try await RecipeRunner.load(recipe, client: makeClient(server(code: "40400")), context: testContext, cache: LocalStore.inMemory().responses)
+        }
+    }
+
+    private func server(code: String) -> StubServer {
+        StubServer { url, _ in
+            url.path.contains("p.f1") ? .init(status: 404, body: Data(#"{"errors":[{"status":"404","code":"\#(code)"}]}"#.utf8))
+                : .json(Sample.page([Sample.folder("p.f1", name: "Vacía"), Sample.playlist("p.1", name: "Suelta")]))
+        }
+    }
 }
 
 @Suite struct RecipeRunnerTests {

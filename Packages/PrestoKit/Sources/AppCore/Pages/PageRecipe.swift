@@ -8,6 +8,8 @@ struct RecipeStep: Sendable {
     let request: RawRequest
     /// Si falla, la página sigue adelante sin él (`PageRecipe.skip`).
     var isOptional = false
+    /// Apple contesta con un 404 cuando la lista está vacía: se toma como una lista sin nada.
+    var canBeEmpty = false
 }
 
 enum RecipeError: Error { case notFound, unexpectedStep }
@@ -203,7 +205,7 @@ struct SidebarRecipe: PageRecipe {
             guard let request = nextRequest(for: folder, in: progress) else { return nil }
             let page = progress.pages[folder]?.count ?? 0
             guard page < Self.pagesPerFolder else { return nil }
-            return RecipeStep(id: index * Self.pagesPerFolder + page, request: RawRequest(request, context: context))
+            return RecipeStep(id: index * Self.pagesPerFolder + page, request: RawRequest(request, context: context), canBeEmpty: index > 0)
         }
     }
 
