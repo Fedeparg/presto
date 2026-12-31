@@ -17,7 +17,7 @@ Rama `trabajo/fase-9-textos`, sobre `556b929`. Probado con `swift test` y con `U
 | Vídeos musicales, Vídeo musical | Videoclips, Videoclip | Música no dice «vídeo musical» ni una vez |
 | Carátula(s), Carátulas animadas; «Animated Artwork» | Ilustración, Ilustraciones dinámicas; «Moving Artwork» | Como Música, y como ya decía el minirreproductor |
 | Quitado de favoritos; No se ha podido quitar la canción | Eliminado de favoritos; … eliminar la canción | El botón ya decía «Eliminar» |
-| «Remove “X” from your library?» | «Delete “X” from your library?» | El menú y el botón ya decían «Delete» |
+| «Remove “X” from your library?» | «Delete “X” from your library?» | El menú y el botón ya decían «Delete». También en el pie de «Allow Library Changes» |
 | No se ha podido cambiar la favorita | No se han podido actualizar los favoritos | Vale también para álbumes, artistas y playlists |
 | No suena nada; No se está reproduciendo nada | No se reproduce nada | Eran dos claves; queda una |
 | Vaciar | Borrar | Cola |
@@ -33,6 +33,7 @@ Rama `trabajo/fase-9-textos`, sobre `556b929`. Probado con `swift test` y con `U
 | Mantener siempre encima | Mantener siempre delante | En Ajustes, lo mismo se decía «delante» |
 | No se han podido pedir sugerencias | Las sugerencias no están disponibles | Contaba la petición, no lo que pasa |
 | Esta sección llega en una fase posterior | Presto todavía no puede mostrar esta página | Hablaba de las fases del proyecto |
+| Aquí todavía no hay nada.; «Nothing here yet.», «No results for “X”» | Aquí todavía no hay nada; «Nothing Here Yet», «No Results for “X”» | Como los demás títulos de pantalla vacía o de error |
 
 **Lo que no cambia, y por qué:**
 - «Quitar de la cola»: es lo que dice Música. «Quitar de la selección» tampoco: ahí no se borra nada.
@@ -44,8 +45,9 @@ Rama `trabajo/fase-9-textos`, sobre `556b929`. Probado con `swift test` y con `U
 
 ## Cifras y duraciones
 
-- **Los millares se separan:** «1,240 songs», «12.345 canciones». En español, 1240 va sin punto: es la norma del idioma, y lo hace el sistema.
-- **Porcentajes, recuento de la búsqueda y lista de autores** van en el idioma de los textos, aunque el sistema esté en otro.
+- **Los millares se separan:** «12,345 songs», «12.345 canciones». En español de España, 1240 va sin punto: es la norma del idioma, y lo hace el sistema.
+- **Una sola regla para cifras, fechas, porcentajes y listas** (`TextLocale`, la usan `PrestoUI` y `AppCore`): el idioma de los textos, con la región del usuario si es también su idioma. Con el Mac en inglés y región España, «12.345 songs» en toda la app; en español de México, «12,345 canciones». Con el Mac en otro idioma, la región no cuenta.
+- **En los textos con número, `%@` y no `%d`:** `%d` no hace caso de la región cuando se elige aparte del idioma en Ajustes del Sistema.
 - **La posición** se lee «1 minuto y 23 segundos de 3 minutos y 45 segundos»; «1:23» parece una hora. Va como formato (`PlayerPositionFormat`, `QueueEntryFormat`): SwiftUI no compone la frase hasta que alguien la lee, y la posición cambia dos veces por segundo.
 
 ## Claves repetidas
@@ -71,9 +73,15 @@ En `AppCoreTests/LocalizationTests.swift`, sobre los archivos de los dos idiomas
 | `loMismoNoSeTraduceDeDosManeras` | Dos traducciones para el mismo texto inglés |
 | `eliminarSeDiceIgualDePrincipioAFin` | Mezclar «Quitar» y «Eliminar», o «Remove» y «Delete» en la biblioteca |
 | `lasIlustracionesTienenUnSoloNombre`, `losVideoclipsSeLlamanComoEnMúsica` | «Carátula» y «Vídeo musical» |
+| `losTítulosDePantallaVaciaOErrorSeEscribenIgual` | Títulos con punto final o, en inglés, sin mayúsculas de título |
+| `losMillaresSiguenLaRegiónDelUsuario`, `lasCifrasSiguenLaMismaReglaEnLosDosMódulos` | Que la misma cantidad se escriba de dos maneras |
 | `ningúnTextoVaEnMayúsculas` | Mayúsculas escritas en el texto |
 
-`swift test`: 1.871 pruebas, todas pasan. Autotest, partes `settings`, `menubar`, `info`, `mini`, `search`, `text`, `sidebar`, `video` y `firstrun` en español y en inglés, y `lyrics`, `motion`, `player` y `pages` en español: sin fallos (`search`, `motion` y `player`, a la segunda: fallaba una comprobación de tiempo, de ventana tapada o de repintados).
+En `PrestoUITests/MountedMenuTests.swift`, `elegirUnTamañoDelTextoLoGuarda` monta la lista del menú (`TextSizePicker`) y elige cada paso.
+
+**`swift test`: 1.877 pruebas.** Ninguna pasada entera ha salido limpia con el Mac cargado, y cada vez ha fallado algo distinto. En la primera, tres de `FirstRunGateTests`; en la segunda, `lateAnswersOfThePreviousAccountAreDropped`. Dependen de plazos de reloj, y repetidas aparte pasan.
+
+**Autotest:** `settings`, `firstrun` y `search`, en los dos idiomas y con el código final, sin fallos. Antes de los últimos retoques: `menubar`, `info`, `mini`, `text`, `sidebar` y `video` en los dos idiomas, y `lyrics`, `motion` y `player` en español (`motion` y `player`, a la segunda). `pages` es inestable: de tres pasadas de la revisión, dos tuvieron un fallo, distinto cada vez.
 
 Quien añada un texto y falle una de ellas, que mire primero cómo lo llama Música.
 
@@ -81,4 +89,5 @@ Quien añada un texto y falle una de ellas, que mire primero cómo lo llama Mús
 
 - **El diálogo del permiso en español.** El texto está en la app compilada; verlo exige abrirla en un Mac que no lo haya concedido.
 - **Cómo pronuncia VoiceOver** las frases: se ha leído el texto que recibe, no se ha oído.
-- **Elegir en el menú del tamaño con el ratón.** Se comprueba lo que enseña y que se pone al día al cambiarlo desde fuera; abrirlo pararía el autotest.
+- **Elegir en el menú del tamaño con el ratón.** Una prueba elige cada paso en la lista montada como menú; abrirlo en la ventana pararía el autotest.
+- **Las cifras con otra región, en pantalla.** Se han probado los textos, no una captura.
