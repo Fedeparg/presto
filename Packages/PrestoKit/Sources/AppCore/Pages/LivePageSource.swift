@@ -348,8 +348,14 @@ public final class LivePageSource: PageSource {
     private func links(of track: TrackRow) -> MusicLinks {
         let store = library.store
         let saved = (try? store.song(id: track.id)) ?? nil
-        guard let catalogID = MusicID.catalogNumber(track.id) ?? saved?.catalogID else {
-            return MusicLinks(album: track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) }, artists: track.artists + signers(of: track, saved: saved))
+        let catalogNumber = MusicID.catalogNumber(track.id) ?? saved?.catalogID
+        let playlists = ((try? store.playlists(containing: LibraryItemKey(id: track.id, catalogID: catalogNumber))) ?? []).map { LibraryPlaylistChoice(id: $0.id, name: $0.name) }
+        guard let catalogID = catalogNumber else {
+            let member = saved?.isInLibrary == true ? saved : nil
+            return MusicLinks(
+                album: track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) }, artists: track.artists + signers(of: track, saved: saved),
+                libraryAlbum: member?.albumID.flatMap { savedAlbum(LibraryItemKey(id: $0)).library }, libraryArtist: member?.artistID.map { .artist(id: $0, library: true) }, playlists: playlists
+            )
         }
         // La fila puede ser la del catálogo de una canción que está en la biblioteca con otro identificador.
         let member = (try? store.membership(ofSong: LibraryItemKey(id: track.id, catalogID: catalogID))).flatMap { try? store.song(id: $0.id) }
@@ -364,7 +370,8 @@ public final class LivePageSource: PageSource {
         return MusicLinks(
             album: album, artists: artists, address: address(isVideo ? "music-video" : "song", catalogID),
             canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty), station: isVideo ? nil : .song(catalogID),
-            libraryAlbum: isVideo ? nil : pages?.library, catalogPage: isVideo ? nil : pages?.catalog
+            libraryAlbum: isVideo ? nil : pages?.library, catalogPage: isVideo ? nil : pages?.catalog,
+            libraryArtist: member?.artistID.map { .artist(id: $0, library: true) }, playlists: playlists
         )
     }
 

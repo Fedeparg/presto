@@ -43,7 +43,7 @@ struct MusicLinksTests {
 
     @Test func lasDeLaBibliotecaSinRed() {
         let links = source.links(of: target("i.1"))
-        #expect(links == MusicLinks(album: .album(id: "l.1", library: true), artists: [ana, eva], address: URL(string: "https://music.apple.com/es/song/11"), station: .song("11")))
+        #expect(links == MusicLinks(album: .album(id: "l.1", library: true), artists: [ana, eva], address: URL(string: "https://music.apple.com/es/song/11"), station: .song("11"), libraryArtist: .artist(id: "r.1", library: true)))
         #expect(source.links(of: target("i.3")) == MusicLinks(), "subida por el usuario: no hay adónde ir ni qué preguntar")
         #expect(stub.received.isEmpty)
     }
@@ -88,6 +88,24 @@ struct MusicLinksTests {
         for route in [Route.playlist(id: "p.1", library: true), .playlist(id: "pl.x", library: false)] { #expect(pages(card(route)) == [nil, .playlist(id: "pl.x", library: false)]) }
         #expect(pages(card(.playlist(id: "p.2", library: true))) == none, "la suya es la única")
         #expect(pages(card(.artist(id: "r.1", library: true))) == [nil, ana.route])
+        #expect(stub.received.isEmpty)
+    }
+
+    /// «Mostrar artista en la biblioteca» y «Mostrar en playlist»: con lo que ya está en el Mac.
+    @Test func elArtistaYLasPlaylistsDeUnaCanción() async throws {
+        try await store.library.write { library in
+            _ = try library.save([LibraryPlaylistRecord(id: "p.1", name: "Verano", canEdit: true), LibraryPlaylistRecord(id: "p.2", name: "Coche", canEdit: false), LibraryPlaylistRecord(id: "p.3", name: "Otra", canEdit: true)])
+            let duo = LibrarySongRecord(id: "i.1", title: "Dúo", artist: "Ana y Eva", album: "Disco", albumID: "l.1", artistIDs: ["r.1", "r.2"], catalogID: "11"), own = LibrarySongRecord(id: "i.3", title: "Subida", artist: "Nadie")
+            for (playlist, songs) in [("p.1", [duo, own, duo]), ("p.2", [duo])] { _ = try library.replaceTracks(ofPlaylist: playlist, with: songs) }
+        }
+        let both = [LibraryPlaylistChoice(id: "p.2", name: "Coche"), LibraryPlaylistChoice(id: "p.1", name: "Verano")]
+        for id in ["i.1", "11"] {
+            let links = source.links(of: target(id))
+            #expect(links.libraryArtist == .artist(id: "r.1", library: true) && links.playlists == both, "\(id)")
+        }
+        #expect(source.links(of: target("i.3")).playlists == [both[1]], "subida por el usuario")
+        let other = source.links(of: target("900"))
+        #expect(other.libraryArtist == nil && other.playlists.isEmpty)
         #expect(stub.received.isEmpty)
     }
 

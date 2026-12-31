@@ -154,6 +154,17 @@ extension LibraryStore {
         try connection.read { try Self.playlists($0, "WHERE canEdit = 1 ORDER BY nameSort, key", []).map(\.playlist) }
     }
 
+    /// Las playlists en las que está una canción, por nombre. Solo las que ya tienen sus canciones descargadas.
+    public func playlists(containing song: LibraryItemKey) throws -> [LibraryPlaylist] {
+        try connection.read { db in
+            try Self.playlists(db, """
+                WHERE key IN (
+                    SELECT playlistKey FROM libraryPlaylistTrack WHERE songKey IN (SELECT librarySong.key FROM librarySong WHERE librarySong.id = ?1 OR librarySong.catalogID = ?2)
+                ) ORDER BY nameSort, key
+                """, [song.id, song.catalogID]).map(\.playlist)
+        }
+    }
+
     /// Cuántas veces está una canción en una playlist.
     public func copies(of song: LibraryItemKey, inPlaylist id: String) throws -> Int {
         try connection.read { db in
