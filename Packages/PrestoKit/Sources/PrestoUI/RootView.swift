@@ -46,6 +46,7 @@ public struct RootView: View {
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+        .modifier(Covered(isCovered: root.isLyricsFullScreen))
         // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen
         // de ella un momento.
         .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
@@ -56,8 +57,10 @@ public struct RootView: View {
             if let player {
                 PlayerOverlay(player: player, root: root)
                     .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
+                    .modifier(Covered(isCovered: root.isLyricsFullScreen))
             }
         }
+        .background { CoveredFocus(isCovered: root.isLyricsFullScreen) }
         .overlay {
             ZStack {
                 if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root).transition(Motion.fade) }
