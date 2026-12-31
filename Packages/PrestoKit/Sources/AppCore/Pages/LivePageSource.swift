@@ -422,17 +422,24 @@ public final class LivePageSource: PageSource {
     /// Primero el disco: si la app se cierra a mitad, al abrirla se vuelve a empezar por aquí. Lo que se
     /// pidió con la cuenta anterior ya no se puede guardar, aunque llegue después (`ResponseCache.Ticket`).
     private func willForgetAccount(_ change: LibraryService.AccountChange) async {
-        // Hasta el 30-12-2026 la emisora personal y la letra se guardaban con su clave de catálogo: también hay que
-        // borrarlas. La letra cuelga de su canción, así que se van además las fichas sueltas de canciones, que se
-        // vuelven a pedir.
-        let oldKeys = access.context.map { context in
-            [APIRequest.personalStation.resolved(storefront: context.storefront, language: context.language).cacheKey, "/v1/catalog/\(context.storefront)/songs/"]
-        } ?? []
+        // La letra es igual para todas las cuentas. En una sin emisora la duda se repite en cada arranque: borrarla
+        // dejaría sin letra, al quedarse sin conexión, a quien la vio ayer. Si el token cambia o la cuenta es otra, se borra.
+        let isUsualDoubt = change == .unknown(isNewToken: false)
+        var lyrics: String?, oldKeys: [String] = []
+        if let context = access.context {
+            // Hasta el 30-12-2026 la emisora personal y la letra se guardaban con su clave de catálogo: también hay
+            // que borrarlas. La letra cuelga de su canción, así que se van además las fichas sueltas de canciones, que
+            // se vuelven a pedir.
+            let songs = "/v1/catalog/\(context.storefront)/songs/"
+            oldKeys = [APIRequest.personalStation.resolved(storefront: context.storefront, language: context.language).cacheKey]
+            if isUsualDoubt { lyrics = RawRequest.personalCatalogPrefix + songs } else { oldKeys.append(songs) }
+        }
         if change == .closed { access.forget() }
-        for prefix in [RawRequest.accountPrefix] + oldKeys { _ = try? await cache.removeAll(withPrefix: prefix) }
-        // Las imágenes no llevan nombre: se borran todas. En una cuenta sin emisora la duda se repite en cada
-        // arranque, y entonces habría que bajarlas siempre otra vez.
-        if change != .unknown(isNewToken: false) { await forgetArtwork() }
+        _ = try? await cache.removeAll(withPrefix: RawRequest.accountPrefix, except: lyrics)
+        for prefix in oldKeys { _ = try? await cache.removeAll(withPrefix: prefix) }
+        // Las imágenes no llevan nombre: se borran todas, salvo en esa misma duda, que obligaría a bajarlas en cada
+        // arranque.
+        if !isUsualDoubt { await forgetArtwork() }
         pins.reset()
         account.reset()
     }

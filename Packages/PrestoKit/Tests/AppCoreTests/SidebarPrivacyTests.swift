@@ -223,6 +223,24 @@ enum OpenPanel: CaseIterable {
         #expect(rig.saved(catalog) == "{}", "lo que es igual para todos se queda")
     }
 
+    /// Una cuenta sin emisora personal se duda en cada arranque con red. La letra vista ayer tiene que seguir ahí al
+    /// quedarse sin conexión; lo demás de la cuenta, no. Si el token cambia con la app abierta, tampoco la letra.
+    @Test func theLyricsSurviveTheDoubtOfEveryLaunch() async throws {
+        let rig = try Rig(station: nil)
+        defer { rig.stop() }
+        let lyrics = RawRequest(APIRequest<Page<LyricsResource>>.syllableLyrics(songID: "11"), context: testContext).cacheKey
+        let station = RawRequest(APIRequest.personalStation, context: testContext).cacheKey
+        let relation = RawRequest(APIRequest<Page<Song>>.librarySongCatalog(id: "i.abc"), context: testContext).cacheKey
+        let song = "/v1/catalog/es/songs/11"
+        for key in [lyrics, station, relation, song] { try await rig.store.responses.store(Data("{}".utf8), forKey: key) }
+
+        try await rig.service.verifyAccount()
+        #expect([lyrics, station, relation, song].map(rig.saved) == ["{}", "nada", "nada", "{}"])
+
+        await rig.service.willForgetAccount?(.unknown(isNewToken: true))
+        #expect([lyrics, song].map(rig.saved) == ["nada", "nada"])
+    }
+
     /// La foto de la cuenta y las carátulas que ha subido su dueño están en la caché de imágenes.
     @Test func signingOutForgetsTheArtwork() async throws {
         let rig = try Rig(), wipes = Shared(0)

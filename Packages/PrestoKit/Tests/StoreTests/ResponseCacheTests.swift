@@ -190,6 +190,24 @@ import Testing
         #expect(try store.connection.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM responseBody") } == 0)
     }
 
+    @Test func removeByPrefixWithAnException() async throws {
+        let cache = try LocalStore.temporary().responses
+        let kept = ["/v1/me/~/songs/1", "/v1/me/~/songs/", "/v1/catalog/1"], removed = ["/v1/me/~/songs", "/v1/me/~/Songs/1", "/v1/me/x"]
+        for key in kept + removed { try await cache.store(Data("x".utf8), forKey: key) }
+        let ticket = cache.ticket()
+        #expect(try await cache.removeAll(withPrefix: "/v1/me/", except: "/v1/me/~/songs/") == removed.count)
+        for key in kept { #expect(try cache.response(forKey: key) != nil, "\(key)") }
+        for key in removed { #expect(try cache.response(forKey: key) == nil, "\(key)") }
+        // Lo que estaba de camino sigue la misma regla.
+        for key in kept + removed { try await cache.store(Data("y".utf8), forKey: key, ticket: ticket) }
+        for key in kept { #expect(try cache.response(forKey: key)?.body == Data("y".utf8), "\(key)") }
+        for key in removed { #expect(try cache.response(forKey: key) == nil, "\(key)") }
+        // Un borrado sin excepción sí las alcanza.
+        try await cache.removeAll(withPrefix: "/v1/me/")
+        try await cache.store(Data("z".utf8), forKey: kept[0], ticket: ticket)
+        #expect(try cache.response(forKey: kept[0]) == nil)
+    }
+
     /// Lo que se pidió antes de borrar no puede volver después; lo demás, sí.
     @Test func anAnswerAskedBeforeRemovingItsKeyIsNotStored() async throws {
         let cache = LocalStore.inMemory().responses

@@ -12,6 +12,8 @@ struct APIContext: Sendable, Hashable, Codable {
 struct RawRequest: Sendable {
     /// Todo lo que se guarda con este principio se borra al cambiar de cuenta.
     static let accountPrefix = "/v1/me/"
+    /// Y dentro de eso, delante de las rutas del catálogo que dependen de quién las pide.
+    static let personalCatalogPrefix = accountPrefix + "~"
 
     let cacheKey: String
     let fetch: @Sendable (MusicAPIClient) async throws -> Data
@@ -21,7 +23,7 @@ struct RawRequest: Sendable {
         // Lo que depende de quién lo pide se guarda con lo demás de la cuenta, aunque su ruta sea del catálogo
         // (la emisora personal, la letra): es lo que se borra al cerrar la sesión. Solo cambia la clave, no la URL.
         let isPersonal = resolved.requiresUserToken && !resolved.path.hasPrefix(Self.accountPrefix)
-        cacheKey = (isPersonal ? Self.accountPrefix + "~" : "") + resolved.cacheKey
+        cacheKey = (isPersonal ? Self.personalCatalogPrefix : "") + resolved.cacheKey
         fetch = { try await $0.data(for: resolved) }
     }
 }
