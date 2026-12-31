@@ -242,6 +242,7 @@ enum SelfTest {
         await PlayerSelfTest.run()
         await PagesSelfTest.run(source: source)
         await SearchSelfTest.run(source: source)
+        await InfoSelfTest.run(source: source)
         await LyricsSelfTest.run()
         await VideoSelfTest.run(source: source, isActive: isActive)
         await MotionSelfTest.run()
