@@ -30,6 +30,10 @@ public final class LivePageSource: PageSource {
             player?.onEnqueue = { [weak self] in self?.notices.send(.queued($0, next: $1)) }
         }
     }
+    /// Quien hace las mezclas de la biblioteca.
+    var mixer: LibraryMixer? {
+        didSet { mixer?.onNotice = { [weak self] in self?.notices.send($0) } }
+    }
     /// Avisos que no son de la edición de la biblioteca: lo que no se ha podido reproducir.
     private let ownNotices = NoticeHub()
     private var notices: NoticeHub { editor?.hub ?? ownNotices }
@@ -751,6 +755,7 @@ public final class LivePageSource: PageSource {
         switch change {
         case .closed, .another:
             player?.forgetAccount()
+            mixer?.forget()
             videos?.close()
         // Puede ser la de siempre con el token renovado, por ejemplo al caducar el del vídeo que se está viendo.
         case .unknown:

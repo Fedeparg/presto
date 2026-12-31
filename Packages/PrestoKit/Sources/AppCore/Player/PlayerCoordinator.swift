@@ -57,6 +57,9 @@ public final class PlayerCoordinator {
     private var stationChoice = 0
     /// Lo que falta por llegar de la página que está sonando. La cancela poner otra cosa o vaciar la cola.
     var restTask: Task<Void, Never>?
+    /// De dónde salen más canciones cuando a lo que suena le quedan pocas, si es una mezcla. `nil` al llegar: no hay más.
+    /// La olvida lo mismo que cancela `restTask`.
+    private var refill: (@MainActor () async -> PageContent?)?
     /// Un fallo del que hay que avisar.
     var onError: (@MainActor (PlayerError) -> Void)?
     /// Se han puesto canciones en la cola sin que empiecen a sonar: cuántas, y si van a continuación. Lo que suena ya se oye.
@@ -158,6 +161,43 @@ public final class PlayerCoordinator {
             if shuffled { engine.playShuffled(tracks) } else { engine.play(tracks) }
         }
         return true
+    }
+
+    /// Reproduce una mezcla: en su orden, que ya es al azar y reparte los artistas. Por eso apaga el aleatorio, que la
+    /// desharía.
+    /// - Parameter refill: da más canciones cuando quedan pocas.
+    @discardableResult
+    func playMix(_ content: PageContent, refill: @escaping @MainActor () async -> PageContent?) -> Bool {
+        let tracks = PlayableMapper.tracks(in: content), page = PlayableMapper.rows(in: content)
+        Metrics.event("player.requested", "mix · \(tracks.count)")
+        guard !tracks.isEmpty else { return false }
+        start(title: page.title, rows: page.rows) { engine in
+            engine.setShuffled(false)
+            engine.play(tracks)
+        }
+        self.refill = refill
+        refillIfNeeded()
+        return true
+    }
+
+    /// Con cuántas canciones pendientes se piden más para la mezcla.
+    static let refillThreshold = 5
+
+    /// Con «Repetir», lo que se ha pedido es dar vueltas a lo que hay.
+    private func refillIfNeeded() {
+        guard let refill, restTask == nil, let engine, engine.repeatMode == .off, engine.queue.upcoming.count <= Self.refillThreshold else { return }
+        restTask = Task { [weak self] in
+            let more = await refill()
+            guard !Task.isCancelled, let self else { return }
+            if more == nil { self.refill = nil }
+            appendRest(of: more, after: nil)
+        }
+    }
+
+    /// Lo que ha sonado desde que se abrió la app, con todos sus identificadores.
+    var heardIDs: Set<String> {
+        guard let queue = engine?.queue else { return [] }
+        return Set((queue.history + [queue.current].compactMap(\.self)).flatMap { PlayableMapper.rowIDs(of: $0.track) })
     }
 
     /// Reproduce la emisora de una tarjeta.
@@ -424,6 +464,7 @@ public final class PlayerCoordinator {
         actions.moveEntry = { [weak self] id, before in self?.move(id, before: before) }
         actions.clearUpcoming = { [weak self] in self?.clearUpcoming() }
         actions.toggleAutoplay = bar.actions.toggleAutoplay
+        actions.playLibraryMix = bar.actions.playLibraryMix
         engine.onQueueEnd = { [weak self] in self?.whatFollows($0) }
         if let lyrics {
             actions.showLyrics = { lyrics.show() }
@@ -494,7 +535,7 @@ public final class PlayerCoordinator {
 
     private func cancelRest() {
         restTask?.cancel()
-        restTask = nil
+        (restTask, refill) = (nil, nil)
     }
 
     private func clearUpcoming() {
@@ -665,6 +706,7 @@ public final class PlayerCoordinator {
             lastStatus = engine.status
             lastReading = engine.readingCount
             watchPosition()
+            refillIfNeeded()
             prepareAutoplay()
             interval.end("\(engine.status)")
         }
