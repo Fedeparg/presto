@@ -659,7 +659,7 @@ extension PlayerCoordinatorTests {
         #expect(server.received.isEmpty)
     }
 
-    @Test("Lo que dice el catálogo de la letra llega a la barra, y lo que se averigua después no se olvida al pausar")
+    @Test("Lo que dice el catálogo de la letra llega a la barra, y si luego resulta que no hay, no se olvida al pausar")
     func hasLyrics() {
         for known in [true, false, nil] as [Bool?] {
             let connected = Self.makeCoordinator(backend: FakeBackend(), store: store, box: Box())
@@ -667,7 +667,7 @@ extension PlayerCoordinatorTests {
             #expect(connected.bar.nowPlaying?.hasLyrics == known)
             connected.bar.nowPlaying?.hasLyrics = false
             connected.bar.actions.togglePlayPause?()
-            #expect(connected.bar.nowPlaying?.hasLyrics == (known ?? false))
+            #expect(connected.bar.nowPlaying?.hasLyrics == false, "el catálogo decía \(String(describing: known))")
         }
     }
 }
