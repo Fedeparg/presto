@@ -84,6 +84,29 @@ struct ProbePermit: Codable, Equatable {
     }
 }
 
+/// Una lectura suelta de la sonda. Siempre es un GET.
+struct ProbeReading: Decodable, Equatable {
+    /// Nombre del archivo donde queda la respuesta.
+    var name: String
+    /// `{storefront}` se cambia por la tienda de la cuenta.
+    var path: String
+    var query: [String: String]
+
+    struct Refused: Error, CustomStringConvertible {
+        var description: String
+    }
+
+    /// Solo rutas de la API y nombres que no salgan de la carpeta del informe.
+    static func list(from data: Data) throws -> [ProbeReading] {
+        let all = try JSONDecoder().decode([ProbeReading].self, from: data)
+        for reading in all {
+            guard reading.name.wholeMatch(of: /[a-z0-9-]+/) != nil else { throw Refused(description: "nombre no válido") }
+            guard reading.path.hasPrefix("/v1/"), !reading.path.contains("?"), !reading.path.contains("..") else { throw Refused(description: "ruta que no es de la API: \(reading.name)") }
+        }
+        return all
+    }
+}
+
 /// Identificadores de lo que hay en la cuenta. Solo se guarda junto al informe, nunca en el repositorio.
 struct ProbeSnapshot: Codable, Equatable {
     struct Counts: Codable, Equatable {

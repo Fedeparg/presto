@@ -21,6 +21,16 @@ struct APIProbeRulesTests {
 
     private static func parent(_ id: String) -> [String: Any] { ["data": [["id": id, "type": "library-playlist-folders"]]] }
 
+    @Test func lasLecturasSueltasSoloSalenHaciaLaAPIYSeGuardanEnSuCarpeta() throws {
+        func list(_ name: String, _ path: String) throws -> [ProbeReading] {
+            try ProbeReading.list(from: Data(#"[{"name":"\#(name)","path":"\#(path)","query":{"name":"listen-now"}}]"#.utf8))
+        }
+        #expect(try list("portada", "/v1/me/recommendations") == [ProbeReading(name: "portada", path: "/v1/me/recommendations", query: ["name": "listen-now"])])
+        for (name, path) in [("../fuera", "/v1/me/recommendations"), ("", "/v1/x"), ("a", "https://example.com/v1/"), ("a", "//example.com"), ("a", "/v1/../otra"), ("a", "/v1/x?y=1")] {
+            #expect(throws: ProbeReading.Refused.self, "\(name) \(path)") { try list(name, path) }
+        }
+    }
+
     @Test func nadaDeLaCuentaSePuedeApuntarComoDeLaPrueba() {
         var permit = ProbePermit(token: "ABC123")
         for id in ["i.suya", "l.suyo", "r.suyo", "i.video", "p.suya", "p.dentro", "p.carpeta", "p.playlistsroot", ""] {
