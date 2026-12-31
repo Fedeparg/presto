@@ -92,6 +92,18 @@ public actor LibrarySynchronizer {
         }
     }
 
+    /// Cada cuánto se vuelve a leer la biblioteca entera. La comprobación de cada vuelta solo ve altas y
+    /// bajas: un título corregido por Apple o una carátula nueva no cambian ni el total ni lo más reciente.
+    /// Son unas 130 peticiones con 3.000 canciones y 30 playlists (17 s en segundo plano, medido).
+    static let fullSyncInterval: TimeInterval = 7 * 86_400
+
+    /// Toca leerlo todo otra vez. Si el reloj ha ido hacia atrás no se sabe cuánto hace, así que también.
+    private func isFullSyncDue() throws -> Bool {
+        guard try library.isComplete(Set(LibraryKind.allCases)) else { return false }
+        guard let last = try library.fullSyncDate() else { return true }
+        return !(0..<Self.fullSyncInterval).contains(now().timeIntervalSince(last))
+    }
+
     /// Sincroniza ahora y cada `interval` hasta que se cancele la tarea. Los fallos se avisan por
     /// `events()` y se reintentan antes: sin red, cada `retryInterval`, porque probar no molesta a nadie y
     /// al volver no hay que esperar cinco minutos; si es Apple la que falla, la espera se dobla cada vez
@@ -106,7 +118,9 @@ public actor LibrarySynchronizer {
             let wait: Duration
             do {
                 try await prepare()
+                // Primero lo nuevo, que es lo que se espera ver al abrir la app.
                 try await sync()
+                if try isFullSyncDue() { try await sync(.full) }
                 wait = interval
                 retry = retryInterval
             } catch MusicAPIError.rateLimited(let seconds) {

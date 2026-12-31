@@ -76,7 +76,7 @@ extension LibraryStore {
             try db.execute(sql: "DELETE FROM \(table)")
             removed += db.changesCount
         }
-        try db.execute(sql: "UPDATE libraryInfo SET epoch = epoch + 1")
+        try db.execute(sql: "UPDATE libraryInfo SET epoch = epoch + 1, fullSyncAt = NULL")
         return removed > 0
     }
 }

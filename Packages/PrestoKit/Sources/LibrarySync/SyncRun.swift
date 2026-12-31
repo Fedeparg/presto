@@ -42,6 +42,7 @@ struct SyncRun: Sendable {
         // Las que Apple no sabe dar no cuentan, o no acabaría nunca.
         let unreadable = failures.ids
         let isInitial = try !library.isComplete(Set(LibraryKind.allCases)) || library.playlistSyncStates().contains { $0.trackCount == nil && !unreadable.contains($0.id) }
+        let readsEverything = try mode == .full || !library.isComplete([.albums, .songs, .artists])
         send(.started(isInitial: isInitial))
         if mode == .full {
             try await library.write(ifEpoch: epoch) { transaction in
@@ -58,6 +59,7 @@ struct SyncRun: Sendable {
         // Los artistas van a remolque de los álbumes y las canciones: aquí ya se sabe si han cambiado.
         if try await synchronize(Self.artists) { changes.insert(.artists) }
         changes.formUnion(try await synchronizePlaylistTracks(isInitial: isInitial))
+        if readsEverything { try await library.write(ifEpoch: epoch) { [now] in try $0.setFullSyncDate(now()) } }
         return LibrarySyncSummary(isInitial: isInitial, changes: changes)
     }
 

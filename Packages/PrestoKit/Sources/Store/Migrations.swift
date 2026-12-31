@@ -75,6 +75,11 @@ enum Migrations {
                 """)
         }
 
+        migrator.registerMigration("v6-library-full-sync") { db in
+            // Cuándo se leyó por última vez la biblioteca entera. NULL: no consta, así que toca.
+            try db.execute(sql: "ALTER TABLE libraryInfo ADD COLUMN fullSyncAt REAL")
+        }
+
         return migrator
     }
 }

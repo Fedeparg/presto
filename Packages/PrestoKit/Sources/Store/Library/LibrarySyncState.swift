@@ -72,6 +72,11 @@ extension LibraryStore {
         }
     }
 
+    /// Cuándo acabó la última lectura de la biblioteca entera. `nil` si no consta.
+    package func fullSyncDate() throws -> Date? {
+        try connection.read { try Double.fetchOne($0, sql: "SELECT fullSyncAt FROM libraryInfo").map(Date.init(timeIntervalSince1970:)) }
+    }
+
     /// Páginas ya guardadas de una lectura inicial a medias.
     package func syncedPages(_ kind: LibraryKind) throws -> Set<Int> {
         try connection.read { try Set(Int.fetchAll($0, sql: "SELECT offset FROM librarySyncPage WHERE kind = ?", arguments: [kind.rawValue])) }
@@ -129,6 +134,10 @@ extension LibraryTransaction {
         var state = try syncState(kind)
         change(&state)
         try setSyncState(state, for: kind)
+    }
+
+    package func setFullSyncDate(_ date: Date) throws {
+        try db.execute(sql: "UPDATE libraryInfo SET fullSyncAt = ?", arguments: [date.timeIntervalSince1970])
     }
 
     package func markPage(_ kind: LibraryKind, offset: Int) throws {
