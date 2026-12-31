@@ -47,6 +47,6 @@ Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](
 
 ## Cómo leer el historial
 
-- Cada fase vive en su rama y se fusiona en `main` al terminar con un commit de fusión. Las ramas no se borran.
+- Cada fase se hizo en su rama y se fusionó en `main` con un commit de fusión.
 - `git log --oneline main..fase-N-nombre` no enseña nada tras la fusión; para ver lo que aportó una fase: `git log --oneline fase-(N-1)-nombre..fase-N-nombre`.
 - Los commits son pequeños y cada uno hace una sola cosa, así que deshacer una decisión suele ser un `git revert <commit>`.

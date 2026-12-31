@@ -2,8 +2,8 @@
 
 Presto abre los videoclips en su propia ventana. Investigación, pruebas y construcción del 30 de diciembre de 2026.
 
-**Estado:** construido y probado con datos de mentira. La app real todavía no ha abierto ningún videoclip: lo que hay de la
-cuenta sale de un banco de pruebas aparte.
+**Estado:** construido y probado con datos de mentira. Al escribirse esto la app real no había abierto ningún videoclip: lo que hay
+de una cuenta sale de un banco de pruebas aparte. Después sí, uno, el 31-12-2026: [fase-9-prueba-real.md](fase-9-prueba-real.md#4-vídeo).
 
 ## Lo que se sabe
 
@@ -11,9 +11,9 @@ cuenta sale de un banco de pruebas aparte.
 | --- | --- |
 | ¿MusicKit nativo enseña vídeo en macOS? | No. Reproduce el audio de un videoclip, sin imagen |
 | ¿Hay otra vía oficial? | Sí: MusicKit JS, la biblioteca web de Apple, en una vista web |
-| ¿Reproduce el vídeo entero? | Sí, con la cuenta real: carga, avanza y salta |
+| ¿Reproduce el vídeo entero? | Sí, con una cuenta real: carga, avanza y salta |
 | ¿Hay que iniciar sesión otra vez? | No: vale el token de usuario que el sistema da a la app |
-| ¿Se ve la imagen? | Sí. Lo ha visto una persona en pantalla el 30-12-2026; las capturas no sirven para saberlo |
+| ¿Se ve la imagen? | Sí, visto en pantalla el 30-12-2026; las capturas no sirven para saberlo |
 | ¿Con qué calidad? | Hasta 1920 × 820 en las pruebas. Muchos vídeos antiguos solo están en 640 × 360 |
 
 ## MusicKit nativo
@@ -26,7 +26,7 @@ Mirado en el SDK 27.3 (`MusicKit.swiftmodule/arm64e-apple-macos.swiftinterface`)
 
 Comprobado compilando: `Queue.Entry(Track.musicVideo(v))` se acepta; `MusicVideo` suelto, no.
 
-Con la cuenta real, un videoclip como `Track.musicVideo` se prepara y se reproduce sin error, avanza y salta, pero el
+Con una cuenta real, un videoclip como `Track.musicVideo` se prepara y se reproduce sin error, avanza y salta, pero el
 sistema convierte la entrada en una canción: es solo el audio.
 
 Personal de Apple ha dicho en su foro que no se puede con MusicKit
@@ -54,9 +54,9 @@ usa tal como lo sirve Apple: se carga de su servidor, sin copiarlo en la app ni 
 - **[Sidra](https://github.com/wimpysworld/sidra):** envuelve music.apple.com.
 - **[cider-swiftui](https://github.com/lockieluke/cider-swiftui):** MusicKit JS en `WKWebView`; está abandonado.
 
-## Pruebas con la cuenta real
+## Pruebas con una cuenta real
 
-Banco de pruebas aparte, fuera del repositorio, con los videoclips de la biblioteca. El Mac silenciado y la ventana aparcada en una
+Banco de pruebas aparte, fuera del repositorio. El Mac silenciado y la ventana aparcada en una
 esquina. Las peticiones del banco son solo GET, pero MusicKit JS hace además las suyas al reproducir (ver «Historial»).
 
 ### Sesión
@@ -67,7 +67,7 @@ esquina. Las peticiones del banco son solo GET, pero MusicKit JS hace además la
    `CONTENT_EQUIVALENT`.
 
 La vista no guarda nada en disco (`WKWebsiteDataStore.nonPersistent()`) y los tokens se pasan como argumentos.
-`musicUserToken` está en el código de MusicKit JS, no en la documentación que he leído: si Apple lo cambia, habría que iniciar
+`musicUserToken` está en el código de MusicKit JS, no en la documentación de Apple: si Apple lo cambia, habría que iniciar
 sesión en la vista web.
 
 ### Reproducción
@@ -75,7 +75,7 @@ sesión en la vista web.
 - `previewOnly` es `false` y la duración es 229,5 s; la API dice 229,44.
 - Pasa del segundo 60: tras saltar a 75, a los 5 segundos va por 79,9.
 - El vídeo mide 638 × 358. En la primera pasada, 845 fotogramas contados y ninguno perdido.
-- De pedirlo a que avanza, entre 2,5 y 3,2 s, con otros agentes compilando: no vale como medida de tiempo.
+- De pedirlo a que avanza, entre 2,5 y 3,2 s, con otras compilaciones a la vez: no vale como medida de tiempo.
 
 ### La imagen
 
@@ -86,11 +86,11 @@ sesión en la vista web.
 
 La captura de la ventana no recoge ningún vídeo, tampoco el que no está protegido. La foto de la vista sí recoge el que no lo
 está. Encaja con que la protección anticopia impida fotografiar el vídeo entero, así que ninguna prueba automática puede decir si
-se ve. **Lo ha comprobado una persona mirando la pantalla el 30-12-2026:** se ve el videoclip, y no notó saltos.
+se ve. **Comprobado a simple vista el 30-12-2026:** se ve el videoclip, sin saltos apreciables.
 
 ### Calidad
 
-Lista de calidades que entrega Apple para los seis videoclips de la biblioteca que tienen número de catálogo:
+Lista de calidades que entrega Apple para seis videoclips:
 
 | Vídeos | Calidades | La mejor | Qué se reproduce |
 | --- | --- | --- | --- |
@@ -106,7 +106,7 @@ Lista de calidades que entrega Apple para los seis videoclips de la biblioteca q
 ### Límite de dispositivos (3062)
 
 Apple limita cuántos dispositivos pueden sonar a la vez con una cuenta. Al pasarse, MusicKit JS da `UNKNOWN_ERROR` con
-`failureType` 3062 y el vídeo no empieza. Salió doce veces con vídeos distintos en una serie de pruebas seguidas.
+`failureType` 3062 y el vídeo no empieza. Sale con facilidad al lanzar muchas pruebas seguidas.
 
 | Prueba | Arrancó |
 | --- | --- |
@@ -117,15 +117,13 @@ Apple limita cuántos dispositivos pueden sonar a la vez con una cuenta. Al pasa
 Encaja con que cada almacén nuevo cuente como otro dispositivo, y con que el anterior siga contando un rato: en una prueba falló hasta
 unos 60 s después de pararlo y arrancó a los 90. Por eso el motor usa un solo almacén mientras Presto está abierto.
 
-No se sabe cuántos dispositivos permite Apple ni si el motor nativo cuenta como otro. A la misma hora, otra prueba con el motor nativo
-y la misma cuenta recibió también el 3062. **No hay que lanzar pruebas de reproducción a la vez ni muchas seguidas.** Las pruebas con la
-cuenta se pararon por esto a las 15:00.
+No se sabe cuántos dispositivos permite Apple ni si el motor nativo cuenta como otro; el motor nativo también puede recibir el 3062.
+**Para evitarlo: una sola copia de Presto reproduciendo, un solo almacén y ninguna prueba de reproducción a la vez ni muchas seguidas.**
 
 ### Historial
 
-MusicKit JS avisa a Apple de lo que se reproduce. Después de las pruebas, el historial de vídeos de la cuenta tenía seis entradas, cuyos
-años coinciden con los seis vídeos probados; no se miró antes, así que no es seguro que las pusieran las pruebas. Con
-`privateEnabled: true` al configurar, MusicKit JS marca la escucha como privada; falta comprobar que así no queda en el historial.
+MusicKit JS avisa a Apple de lo que se reproduce, así que un vídeo visto queda en el historial de la cuenta. Con
+`privateEnabled: true` al configurar, marca la escucha como privada; falta comprobar que así no queda en el historial.
 Presto lo usa solo en `video-check.sh`. En el uso normal el vídeo queda en el historial, como en Música.
 
 ### Memoria

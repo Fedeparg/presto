@@ -23,7 +23,7 @@ Han sonado cinco canciones distintas del historial y un videoclip de la bibliote
 
 Las páginas principales, y un álbum, un artista y una playlist, salen completas y con carátulas. También van «repetir una» (la barra vuelve a cero en menos de una décima), «repetir todo», el aleatorio y saltar desde fuera de la app, como el Centro de Control.
 
-**La migración con la base de una persona:** una copia de la que tenía el dueño, de la versión 3 del esquema, pasa a la 7 entera, `integrity_check` da «ok» y la sincronización siguiente son 5 peticiones.
+**La migración con la base de una persona:** una copia de una que ya se usaba, de la versión 3 del esquema, pasa a la 7 entera, `integrity_check` da «ok» y la sincronización siguiente son 5 peticiones.
 
 ## 2. Fundido y final de canción
 
@@ -121,7 +121,7 @@ O sea que delante también se para, pero ahí no hace falta la cola. En otra pas
 
 - **Dejar el fondo de la barra de herramientas** (quitar una línea de `RootView`). Lo resuelve, pero sale una franja gris con una línea debajo en lo alto de la página.
 - **Que la lista de la cola avance tres segundos después que la barra.** Lo resuelve sin quitar ninguna animación, pero durante ese rato la cola enseña la canción anterior.
-- **Probar antes sin «Ahora suena» en la barra de menús** (Ajustes del Sistema). Si el servidor deja de atascarse, el fallo es de macOS y no compensa cambiar Presto. No se ha probado: es un ajuste del dueño.
+- **Probar antes sin «Ahora suena» en la barra de menús** (Ajustes del Sistema). Si el servidor deja de atascarse, el fallo es de macOS y no compensa cambiar Presto. No se ha probado.
 
 Descartado: poner `titlebarAppearsTransparent = false` desde AppKit, `.toolbarBackground(.clear)` y `.scrollEdgeEffectHidden` (o sale la franja, o no lo resuelve), y anular el método de AppKit, que es privado. No hay prueba automática: sin música de verdad no ocurre.
 
@@ -250,7 +250,7 @@ Las pruebas crean `UserDefaults(suiteName: "presto.tests.<UUID>")` y los vacían
 ## 8. Lo que sigue sin comprobar
 
 - **Nada se ha oído.** Si el fundido suena bien, con 6, 1 y 12 segundos, y entre canciones de un mismo disco.
-- **La reproducción automática**: pondría emisoras, con música que el dueño no ha elegido.
+- **La reproducción automática**: no se ha puesto ninguna emisora.
 - Las soluciones para la ventana parada, con Presto delante; y si el atasco del servidor de ventanas desaparece sin «Ahora suena» en la barra de menús.
 - La tecla multimedia con la ventana de vídeo, y VoiceOver.
 - Marcar favoritas y añadir canciones sueltas con esta versión: por la huella que dejan.

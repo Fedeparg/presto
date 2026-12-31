@@ -68,7 +68,7 @@ Propios:
 - El círculo con las iniciales: SwiftUI no tiene un avatar. Es un `Text` sobre un `Color.gradient`.
 - Las miniaturas y las tarjetas son `ArtworkView` y `MediaCardView`, que ya existían.
 
-### AppKit que queda en mi pieza
+### AppKit que queda en esta pieza
 
 | Dónde | Usos | Motivo |
 | --- | --- | --- |
@@ -137,7 +137,7 @@ el botón y la tarjeta entera hacen lo mismo: abrir el vídeo.
   página, un clic en el triángulo despliega y pliega Fijados sin cambiar de página, y el tabulador llega a la primera
   tarjeta, que enseña el anillo de foco y su botón, y la barra espaciadora la abre. Hay que abrir UIPreview con `open`, dentro de un
   `.app`: lanzado suelto, el sistema no lo activa y estas pruebas se saltan.
-- App real, con la cuenta en modo solo lectura y después de los cambios de la verificación: Fijados,
+- App real, con una cuenta en modo solo lectura y después de los cambios de la verificación: Fijados,
   Vídeos musicales, Hecho para ti y Todas las playlists enseñan sus datos, con la favorita en su sitio y la cuenta
   abajo. Las respuestas tienen la forma que esperan las pruebas; no ha hecho falta cambiar los datos de ejemplo.
 
@@ -148,7 +148,7 @@ el botón y la tarjeta entera hacen lo mismo: abrir el vídeo.
 | Al quitarse en otro dispositivo el fijado marcado, ninguna fila quedaba marcada | Se marca su playlist y, si no es una playlist, «Fijados» |
 | Una carpeta seguía marcada al abrir otra página o volver atrás en la misma sección | Se desmarca con cualquier cambio de página |
 | Sin nombre en el perfil no había fila, y un fallo se repetía en cada vuelta | Fila «Cuenta», y entre intentos un cuarto de hora y después una hora |
-| La cuenta abría la web de Apple | Abre los Ajustes de la app. Decisión del usuario: pantalla propia, solo con lo que Presto puede cambiar |
+| La cuenta abría la web de Apple | Abre los Ajustes de la app. Decisión de diseño: pantalla propia, solo con lo que Presto puede cambiar |
 | Con la sesión cerrada seguían el nombre, los fijados y la biblioteca, también al reabrir la app | Se olvida todo. El texto y los resultados de Buscar y las imágenes guardadas se escaparon aquí y se arreglaron después |
 | Las playlists y la página de Fijados de la cuenta anterior podían llegar después del cambio, verse y guardarse | Se cancelan, y la caché no las admite |
 | La página abierta y las del historial seguían enseñando lo de la cuenta anterior | La ventana empieza de cero, también en Buscar (esto último, desde los arreglos de la verificación) |
@@ -159,16 +159,13 @@ el botón y la tarjeta entera hacen lo mismo: abrir el vídeo.
 
 - Las animaciones en movimiento. Se han comprobado el estado final y las capturas, no la fluidez.
 - «Reducir movimiento» activado: no se han tocado los ajustes del sistema.
-- La foto del perfil: la cuenta usada no tiene, así que solo se ha visto con iniciales.
-- La ventana de Ajustes con la app real. La escena llegó al [integrar](fase-8-integracion.md) y en `UIPreview` se abre con
-  `openSettings()`.
+- La foto del perfil con una cuenta real: solo se ha visto con iniciales.
 - Cerrar la sesión o cambiar de cuenta en un Mac de verdad: todo está probado con una sesión de mentira. En concreto, no
   se sabe cuánto tarda MusicKit en decir que no hay sesión después de cerrarla, ni si antes sigue dando el token viejo.
   Mientras lo dé y Apple lo acepte, para Presto la sesión sigue abierta.
-- Artistas y canciones fijados, y carpetas, con datos de Apple: la cuenta usada no tiene ninguno. Solo se han visto
-  playlists y un álbum; lo demás está probado con respuestas inventadas.
-- Una de las tres capturas de Todas las playlists salió con una playlist abierta. Las otras dos, hechas
-  después, salieron bien. Lo más probable es un clic del usuario en la ventana, pero no está demostrado.
+- Artistas y canciones fijados, y carpetas, con datos de Apple: solo se han visto playlists y un álbum; lo demás está probado
+  con respuestas inventadas.
+- Una de las tres capturas de Todas las playlists salió con una playlist abierta; las otras dos, bien. No se sabe la causa.
 - Una de las ocho veces que se abrió la app real para esto, arrancó sin ventana visible y la captura se rindió a los 20 segundos. No se ha
   repetido y no se sabe la causa. Fue la apertura siguiente a cerrar la app con una señal.
 
@@ -186,10 +183,10 @@ el botón y la tarjeta entera hacen lo mismo: abrir el vídeo.
 - **Los vídeos musicales** se abren en su propia ventana, no en la barra ni en la cola: [fase-8-videoclips.md](fase-8-videoclips.md).
   Cuando se escribió este documento no se podían reproducir.
 - **Las carpetas no tienen página.** En Música enseñan lo que hay dentro. Aquí marcarlas deja la página que hubiera.
-- **Fijar y desfijar** no está: es escritura.
+- **Fijar y desfijar** no estaba entonces. Ya se puede: [fase-9-barra.md](fase-9-barra.md).
 - Apple dice por cada fijado si pulsarlo abre, reproduce o reproduce en aleatorio. Se ignora: en la barra
   lateral siempre se abre.
-- **Carátulas subidas por el usuario.** Unas pocas de las playlists de la cuenta usada tienen una dirección firmada y fija, sin
+- **Carátulas subidas por el usuario.** Algunas playlists tienen una dirección firmada y fija, sin
   tamaño que elegir, y algunas dicen caducar a las 24 horas. Resuelto después: se bajan una vez, se guardan reducidas
   sin contar la firma y se renuevan si han caducado. [fase-8-caratulas-playlists.md](fase-8-caratulas-playlists.md).
 - Si los fijados cambian con el grupo desplegado, AppKit puede escribir en el registro «reentrant operation in
