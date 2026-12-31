@@ -33,6 +33,18 @@ public struct QueueEntry: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Dónde entra en «a continuación» lo que se añade.
+public enum QueuePlace: Hashable, Sendable {
+    /// Justo después de lo que suena.
+    case next
+    /// Al final.
+    case last
+    /// Delante de esta entrada: donde se ha soltado lo que se arrastraba.
+    case before(QueueEntry.ID)
+
+    public init(next: Bool) { self = next ? .next : .last }
+}
+
 /// La cola tal como la pinta su panel.
 public struct PlaybackQueue: Hashable, Sendable {
     /// Lo que ya ha sonado, de lo más antiguo a lo más reciente.
@@ -115,8 +127,17 @@ public struct PlaybackQueue: Hashable, Sendable {
         return kept.isEmpty || zip(kept, kept.dropFirst()).lazy.filter { $0 > $1 }.count > 1
     }
 
-    /// Añade entradas a «a continuación»: justo después de la actual o al final.
-    public mutating func insert(_ entries: [QueueEntry], next: Bool) {
-        upcoming.insert(contentsOf: entries, at: next ? 0 : upcoming.count)
+    /// Añade entradas a «a continuación».
+    public mutating func insert(_ entries: [QueueEntry], at place: QueuePlace) {
+        upcoming.insert(contentsOf: entries, at: index(of: place))
+    }
+
+    /// Si la entrada delante de la que iba ya ha sonado, su sitio es el primero; si se ha quitado, el final.
+    private func index(of place: QueuePlace) -> Int {
+        switch place {
+        case .next: 0
+        case .last: upcoming.count
+        case .before(let id): upcoming.firstIndex { $0.id == id } ?? (current?.id == id || history.contains { $0.id == id } ? 0 : upcoming.count)
+        }
     }
 }

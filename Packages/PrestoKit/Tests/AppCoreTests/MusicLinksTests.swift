@@ -80,10 +80,10 @@ struct MusicLinksTests {
         let rows = ["11", "12"].map { TrackRow(id: $0, title: $0, artist: "Ana") }
         let player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: FakeBackend()) }
         player.playAll(in: .tracks(title: "", [TrackRow(id: "1", title: "1", artist: ""), TrackRow(id: "2", title: "2", artist: "")]), shuffled: false, routeName: "")
-        #expect(player.enqueueAll(in: .tracks(title: "", rows), next: true))
+        #expect(player.enqueueAll(in: .tracks(title: "", rows), at: .next))
         #expect(player.bar.queue.upcoming.map(\.title) == ["11", "12", "2"])
-        #expect(player.enqueueAll(in: .tracks(title: "", rows), next: false))
+        #expect(player.enqueueAll(in: .tracks(title: "", rows), at: .last))
         #expect(player.bar.queue.upcoming.map(\.title) == ["11", "12", "2", "11", "12"])
-        #expect(!player.enqueueAll(in: nil, next: true))
+        #expect(!player.enqueueAll(in: nil, at: .next))
     }
 }

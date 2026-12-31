@@ -490,11 +490,15 @@ public protocol PageSource: AnyObject {
     /// Lo mismo con todas las canciones de un álbum o una playlist: después de la que suena
     /// (`next`) o al final de la cola.
     func enqueue(_ card: MediaCard, next: Bool)
+    /// Lo mismo en el sitio de la cola donde se ha soltado.
+    func enqueue(_ card: MediaCard, at place: QueuePlace)
     /// Reproduce varias canciones elegidas en una página, en este orden: la cola son ellas y nada más.
     func play(_ tracks: [TrackRow], in route: Route)
     /// Pone en la cola varias canciones elegidas en una página, en este orden: después de la que
     /// suena (`next`) o al final.
     func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool)
+    /// Lo mismo en el sitio de la cola donde se han soltado.
+    func enqueue(_ tracks: [TrackRow], in route: Route, at place: QueuePlace)
     /// El ratón está sobre una canción: conviene dejarla lista por si se pulsa. No cambia lo que
     /// suena ni la cola que se ve.
     func prepare(_ track: TrackRow, in route: Route)
@@ -558,8 +562,10 @@ extension PageSource {
     public func playNext(_ track: TrackRow, in route: Route) {}
     public func playLast(_ track: TrackRow, in route: Route) {}
     public func enqueue(_ card: MediaCard, next: Bool) {}
+    public func enqueue(_ card: MediaCard, at place: QueuePlace) { enqueue(card, next: place == .next) }
     public func play(_ tracks: [TrackRow], in route: Route) {}
     public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {}
+    public func enqueue(_ tracks: [TrackRow], in route: Route, at place: QueuePlace) { enqueue(tracks, in: route, next: place == .next) }
     public func links(of target: LibraryTarget) -> MusicLinks {
         guard case .track(let track, _) = target else { return MusicLinks() }
         return MusicLinks(album: track.albumRoute, artists: track.artists)

@@ -69,8 +69,8 @@ struct PlaybackQueueTests {
         #expect(apply(&queue) { $0.clearUpcoming() })
         #expect(!apply(&queue) { $0.clearUpcoming() })
         #expect(queue.current?.id == "3")
-        queue.insert(entries(10...10), next: false)
-        queue.insert(entries(11...12), next: true)
+        queue.insert(entries(10...10), at: .last)
+        queue.insert(entries(11...12), at: .next)
         #expect(ids(queue.upcoming) == ["11", "12", "10"])
     }
 
@@ -245,7 +245,7 @@ struct PlayerBarModelTests {
         #expect(player.summary == PlayerBarModel.Summary())
         player.queue = PlaybackQueue(current: entries(1...1)[0])
         #expect(!player.summary.hasQueue)
-        player.queue.insert(entries(2...3), next: true)
+        player.queue.insert(entries(2...3), at: .next)
         #expect(player.summary.hasQueue)
         // Cambiar de canción no la olvida.
         player.nowPlaying = playing()
@@ -586,7 +586,7 @@ struct QueueEditingTests {
         #expect(!isRearranged { $0.jump(to: "4") } && !isRearranged { $0.jump(to: "8") } && !isRearranged { $0.jump(to: "1") })
         #expect(!isRearranged { $0.remove("6") } && !isRearranged { $0.clearUpcoming() })
         #expect(!isRearranged { $0.move("12", before: "4") } && !isRearranged { $0.move("4", before: nil) })
-        #expect(!isRearranged { $0.insert(entries(20...30), next: true) })
+        #expect(!isRearranged { $0.insert(entries(20...30), at: .next) })
         #expect(isRearranged { $0 = PlaybackQueue(history: $0.history, upcoming: entries(20...30)) })
         #expect(isRearranged { $0 = PlaybackQueue(history: $0.history, upcoming: $0.upcoming.reversed()) })
 

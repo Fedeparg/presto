@@ -158,8 +158,8 @@ final class PreviewSource: PageSource {
         }
     }
 
-    func playNext(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: true) }
-    func playLast(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: false) }
+    func playNext(_ track: TrackRow, in route: Route) { enqueue([track], in: route, at: .next) }
+    func playLast(_ track: TrackRow, in route: Route) { enqueue([track], in: route, at: .last) }
 
     /// Varias elegidas en una lista: la cola son ellas.
     func play(_ tracks: [TrackRow], in route: Route) {
@@ -167,15 +167,18 @@ final class PreviewSource: PageSource {
         player.start(tracks, at: 0, from: playable(in: route).header)
     }
 
-    func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {
-        let artwork = playable(in: route).header?.artwork
-        for track in next ? tracks.reversed() : tracks { player.enqueue(track, artwork: artwork, next: next) }
+    func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) { enqueue(tracks, in: route, at: QueuePlace(next: next)) }
+
+    func enqueue(_ tracks: [TrackRow], in route: Route, at place: QueuePlace) {
+        player.enqueue(tracks, artwork: playable(in: route).header?.artwork, at: place)
     }
 
-    func enqueue(_ card: MediaCard, next: Bool) {
+    func enqueue(_ card: MediaCard, next: Bool) { enqueue(card, at: QueuePlace(next: next)) }
+
+    func enqueue(_ card: MediaCard, at place: QueuePlace) {
         guard let route = card.route else { return }
         let (tracks, header) = playable(in: route)
-        for track in next ? tracks.reversed() : tracks { player.enqueue(track, artwork: header?.artwork, next: next) }
+        player.enqueue(tracks, artwork: header?.artwork, at: place)
     }
 
     func links(of target: LibraryTarget) -> MusicLinks {

@@ -72,14 +72,14 @@ final class PreviewPlayer {
         finishLoadingLater()
     }
 
-    func enqueue(_ track: TrackRow, artwork: ArtworkSpec?, next: Bool) {
-        model.queue.insert([entry(track, artwork: artwork)], next: next)
+    func enqueue(_ tracks: [TrackRow], artwork: ArtworkSpec?, at place: QueuePlace) {
+        model.queue.insert(tracks.map { entry($0, artwork: artwork) }, at: place)
     }
 
     /// Cambia «a continuación» por tantas canciones inventadas.
     func fillQueue(_ count: Int) {
         model.queue.clearUpcoming()
-        model.queue.insert((0..<count).map { entry(PreviewData.track(1000 + $0), artwork: nil) }, next: false)
+        model.queue.insert((0..<count).map { entry(PreviewData.track(1000 + $0), artwork: nil) }, at: .last)
     }
 
     /// Como recién abierta la app: ni canción, ni cola, ni historial.
