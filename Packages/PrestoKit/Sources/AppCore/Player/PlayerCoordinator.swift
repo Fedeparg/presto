@@ -264,7 +264,7 @@ public final class PlayerCoordinator {
             explicit.formUnion(songs.rows.lazy.filter(\.isExplicit).map(\.id))
             run(changesQueue: isFirst) { engine in
                 if isStation { engine.stop() }
-                insert(songs.tracks, at: addition.place, in: engine)
+                insert(songs.tracks, at: isFirst ? .last : addition.place, in: engine)
             }
         }
     }
@@ -275,20 +275,26 @@ public final class PlayerCoordinator {
         switch place {
         case .next: engine.playNext(tracks)
         case .last: engine.append(tracks)
-        case .before(let name):
+        case .before, .bottom:
             let shown = PlayableMapper.displayed(engine.queue)
-            func isIt(_ item: QueueItem) -> Bool { PlayableMapper.entryID(item.id) == name }
-            guard let index = shown.upcoming.enumerated().first(where: { isIt($1) })?.offset else {
-                // Ha tardado en llegar. Si esa entrada ya suena o ha sonado, su sitio es el primero; si se ha quitado, el final.
-                return insert(tracks, at: QueuePlace(next: shown.current.map(isIt) == true || shown.previous.contains(where: isIt)), in: engine)
-            }
             // Con la lista acabada lo pendiente es lo que ya ha sonado, y añadir algo antes de tocarlo lo dejaría detrás.
-            // Moverla a donde ya está la deja otra vez pendiente.
-            engine.moveUpcoming(shown.upcoming[shown.upcoming.startIndex + index].id, to: index)
+            // Al pedir que se mueva la primera, que no se mueve, el motor lo deja todo otra vez pendiente.
+            if engine.queue.current == nil, let first = shown.current { engine.moveUpcoming(first.id, to: 0) }
             let known = engine.queue.upcoming.count
             engine.append(tracks)
+            let index = index(of: place, in: shown)
+            guard index < shown.upcoming.count else { return }
             for (offset, item) in engine.queue.upcoming.dropFirst(known).enumerated() { engine.moveUpcoming(item.id, to: index + offset) }
         }
+    }
+
+    /// El puesto entre lo pendiente que se ve. Si ha tardado en llegar y la entrada de delante ya suena o ha sonado,
+    /// es el primero; si se ha quitado, el final.
+    private func index(of place: QueuePlace, in shown: (previous: ArraySlice<QueueItem>, current: QueueItem?, upcoming: ArraySlice<QueueItem>)) -> Int {
+        guard case .before(let name) = place else { return shown.upcoming.count }
+        func isIt(_ item: QueueItem) -> Bool { PlayableMapper.entryID(item.id) == name }
+        if let index = shown.upcoming.enumerated().first(where: { isIt($1) })?.offset { return index }
+        return shown.current.map(isIt) == true || shown.previous.contains(where: isIt) ? 0 : shown.upcoming.count
     }
 
     /// Deja de pedir lo que se iba a añadir a la cola: era de otra cuenta.

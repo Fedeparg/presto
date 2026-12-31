@@ -39,6 +39,9 @@ public enum QueuePlace: Hashable, Sendable {
     case next
     /// Al final.
     case last
+    /// Debajo de la última que se ve, donde se ha soltado. Con la lista acabada no es lo mismo que `last`: lo que se
+    /// enseña vuelve a estar pendiente, y esto va detrás.
+    case bottom
     /// Delante de esta entrada: donde se ha soltado lo que se arrastraba.
     case before(QueueEntry.ID)
 
@@ -136,7 +139,7 @@ public struct PlaybackQueue: Hashable, Sendable {
     private func index(of place: QueuePlace) -> Int {
         switch place {
         case .next: 0
-        case .last: upcoming.count
+        case .last, .bottom: upcoming.count
         case .before(let id): upcoming.firstIndex { $0.id == id } ?? (current?.id == id || history.contains { $0.id == id } ? 0 : upcoming.count)
         }
     }

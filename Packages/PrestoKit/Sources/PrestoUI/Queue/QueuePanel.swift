@@ -160,14 +160,14 @@ private struct QueueList: View {
                             .listRowSeparator(.hidden)
                             .selectionDisabled()
                     }
-                    .queueDropDestination(in: root, animation: dropAnimation) { _ in .last }
+                    .queueDropDestination(in: root, animation: dropAnimation) { _ in .bottom }
                 }
                 ForEach(upcoming, id: \.self) { _ in
                     ForEach(queue.upcoming) { QueueRow(entry: $0, isPast: false, player: player) }
                         .onMove(perform: player.actions.moveEntry == nil ? nil : { player.moveUpcoming(from: $0, to: $1) })
                         .onDelete(perform: player.actions.removeEntry == nil ? nil : { player.removeUpcoming(at: $0) })
                         .queueDropDestination(in: root, animation: dropAnimation) { index in
-                            queue.upcoming.indices.contains(index) ? .before(queue.upcoming[index].id) : .last
+                            queue.upcoming.indices.contains(index) ? .before(queue.upcoming[index].id) : .bottom
                         }
                 }
             }

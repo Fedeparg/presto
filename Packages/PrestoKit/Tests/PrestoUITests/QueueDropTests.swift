@@ -53,14 +53,14 @@ extension MountedTests {
             return source.log.last
         }
 
-        @Test("Entra delante de la fila que marca la línea, y sin lo que no se puede reproducir", arguments: [(0, 0.1, "before(\"u0\")"), (1, 0.1, "before(\"u1\")"), (1, 0.9, "before(\"u2\")"), (2, 0.9, "last")])
+        @Test("Entra delante de la fila que marca la línea, y sin lo que no se puede reproducir", arguments: [(0, 0.1, "before(\"u0\")"), (1, 0.1, "before(\"u1\")"), (1, 0.9, "before(\"u2\")"), (2, 0.9, "bottom")])
         func betweenTwo(row: Int, fraction: Double, place: String) async throws {
             #expect(try await drop(upcoming: 3, onRow: row, at: fraction) == "ab \(place) album:5")
         }
 
         @Test("Debajo de la última, al final")
         func below() async throws {
-            #expect(try await drop(upcoming: 2, onRow: nil, at: 0.8) == "ab last album:5")
+            #expect(try await drop(upcoming: 2, onRow: nil, at: 0.8) == "ab bottom album:5")
         }
 
         @Test("En el historial, a continuación: lo ya oído no se cambia")
