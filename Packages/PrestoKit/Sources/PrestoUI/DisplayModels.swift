@@ -127,6 +127,9 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     /// Se está emitiendo. Se mira al dibujar: la página guardada puede ser de antes o de después.
     public func isLive(at date: Date = .now) -> Bool { airing?.contains(date) == true }
 
+    /// Tiene hora y no es esta: ha acabado o no ha empezado, y no se puede poner.
+    public func isOffAir(at date: Date = .now) -> Bool { airing != nil && !isLive(at: date) }
+
     /// Lo que añade a `NowPlaying.trackIDs` quien reproduce esta tarjeta, para que su botón sepa que
     /// lo que suena salió de ella: las canciones de un álbum no llevan el identificador del álbum.
     public var markID: String { "card:" + id }
@@ -543,6 +546,7 @@ extension MediaCard.Shape {
 extension MediaCard {
     /// Se puede reproducir sin entrar en ella.
     var isPlayable: Bool {
+        if isOffAir() { return false }
         if playable != nil { return true }
         switch route {
         case .album, .playlist, .station: return true

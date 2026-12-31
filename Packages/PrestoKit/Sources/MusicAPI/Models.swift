@@ -608,6 +608,9 @@ public struct Station: Decodable, Sendable, Hashable, Identifiable {
         }
     }
 
+    /// Emite vídeo. No todas las peticiones traen `mediaKind`; `mediaType` va con los parámetros de reproducción.
+    public var isVideo: Bool { mediaKind == "video" || playParams?.mediaType == 1 }
+
     /// Emisora personal del usuario.
     public var isPersonal: Bool { kind == "user" || id.hasPrefix("ra.u-") }
 }

@@ -46,6 +46,7 @@
 "error.notFound" = "Este contenido ya no está disponible.";
 "error.generic" = "Apple Music no ha respondido como se esperaba.";
 "error.playback" = "No se ha podido reproducir. Vuelve a intentarlo dentro de un momento.";
+"error.offAir" = "Esta emisión no está en antena ahora mismo.";
 "error.incomplete" = "Faltan canciones: no se ha podido cargar la lista entera.";
 "error.videoRestricted" = "Este vídeo no se puede reproducir con esta cuenta o en este país.";
 "error.deviceLimit" = "Apple Music ya suena en otros dispositivos con esta cuenta. Páralo allí, espera un momento y vuelve a intentarlo.";

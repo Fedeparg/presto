@@ -39,7 +39,8 @@ enum DisplayMapper {
             guard !playlist.isReference else { return nil }
             return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary), motion: motion(playlist))
         case .station(let station):
-            guard !station.isReference, station.playParams != nil else { return nil }
+            // Las que emiten vídeo tampoco: el motor pone emisoras de audio, y con estas no consta que funcione.
+            guard !station.isReference, station.playParams != nil, !station.isVideo else { return nil }
             return MediaCard(id: station.id, title: station.name, subtitle: subtitle(of: station), artwork: artwork(station.artwork), isExplicit: station.contentRating == .explicit, route: .station(id: station.id), playable: .station(id: station.id, isLive: station.playback == .live), airing: station.airing)
         case .artist(let artist):
             guard !artist.isReference else { return nil }
@@ -125,6 +126,17 @@ enum DisplayMapper {
         // Entre álbumes y playlists, una emisora con el nombre de un artista no se distingue de él.
         if row.kind == "recently-played", case .station = resource, card.subtitle == nil { card.subtitle = Strings.text("card.radioStation") }
         return card
+    }
+
+    /// Lo que se puede poner a esa hora: sin las emisiones que ya han acabado o que no han empezado. Se mira cada vez
+    /// que se enseña la página, porque la guardada puede ser de antes o de después.
+    static func onAir(_ content: PageContent, at date: Date) -> PageContent {
+        guard case .shelves(let title, let shelves) = content, shelves.contains(where: { $0.items.contains { $0.isOffAir(at: date) } }) else { return content }
+        return .shelves(title: title, shelves.compactMap { shelf in
+            var shelf = shelf
+            shelf.items.removeAll { $0.isOffAir(at: date) }
+            return shelf.items.isEmpty ? nil : shelf
+        })
     }
 
     /// Tarjeta destacada de Inicio, con las reglas del cliente web de Apple:

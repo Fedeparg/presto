@@ -100,6 +100,9 @@ import Testing
         #expect(try card("library-music-videos", ["name": "Faro"]) != nil)
         #expect(try card("stations", ["name": "Faro", "playParams": station]) != nil)
         #expect(try card("stations", ["name": "Faro"]) == nil)
+        // Un directo de vídeo, lo diga donde lo diga.
+        #expect(try card("stations", ["name": "Faro", "mediaKind": "video", "playParams": station]) == nil)
+        #expect(try card("stations", ["name": "Faro", "playParams": station.merging(["mediaType": 1]) { $1 }]) == nil)
         #expect(try card("editorial-items", ["plainEditorialNotes": ["name": "Fiesta"], "link": room]) != nil)
         #expect(try card("editorial-items", ["link": room]) == nil)
     }

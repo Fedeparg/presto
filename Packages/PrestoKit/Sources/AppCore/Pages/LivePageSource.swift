@@ -57,6 +57,8 @@ public final class LivePageSource: PageSource {
         }
     }
     let favoriteFeed: FavoriteFeed
+    /// La hora. Las pruebas la cambian.
+    var now: () -> Date = Date.init
     /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
     var forgetArtwork: @MainActor () async -> Void = {}
     /// A quién avisar de que lo que hay en pantalla ya no vale.
@@ -452,6 +454,11 @@ public final class LivePageSource: PageSource {
 
     /// Reproduce un álbum, una playlist o una emisora desde su tarjeta, sin entrar en ella.
     public func play(_ card: MediaCard, orElse others: [MediaCard]) {
+        // Ha acabado con la página a la vista.
+        if card.isOffAir(at: now()) {
+            notices.send(Strings.text("error.offAir"))
+            return
+        }
         if case .video(let item) = card.playable {
             videos?.open(item)
             return
@@ -601,7 +608,7 @@ public final class LivePageSource: PageSource {
     private func makeLoader<Recipe: PageRecipe<PageContent>>(
         _ recipe: Recipe, name: String, library: LibraryStore?, videos: Videos?, present: @escaping (PageContent) -> PageContent
     ) -> any RouteLoading {
-        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library, videos: videos, present: present)
+        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library, videos: videos, now: { [weak self] in self?.now() ?? Date() }, present: present)
     }
 
     /// Suelta las páginas menos usadas que nadie está mirando.

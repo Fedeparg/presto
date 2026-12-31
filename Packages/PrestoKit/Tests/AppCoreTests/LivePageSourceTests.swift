@@ -260,6 +260,34 @@ final class FakeAppleMusic: Sendable {
         #expect(server.received.contains { $0.path == "/v1/me/recommendations" && $0.query?.contains("name=") != true } == isAskedAgain)
     }
 
+    /// Una emisión con hora solo sale mientras dura, también desde lo guardado, y con la página a la vista no se pone.
+    @Test func whatIsNotOnAirIsNeitherShownNorPlayed() async throws {
+        let store = LocalStore.inMemory(), body = try fixture("me-home")
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in url.path == "/v1/me/storefront" ? .json(Sample.storefront) : .init(body: body) }
+        let access = makeAccess(server, store: store)
+        func source(at time: String) throws -> LivePageSource {
+            let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access)), date = try #require(APIDate.timestamp(time))
+            source.now = { date }
+            return source
+        }
+        func firstRow(_ source: LivePageSource) -> [MediaCard] {
+            if case .shelves(_, let shelves) = source.cachedState(for: .home)?.content { shelves.first?.items ?? [] } else { [] }
+        }
+        let during = try source(at: "2026-06-15T12:00:00Z")
+        _ = await collect(during.states(for: .home)) { !$0.isRefreshing && $0.content != nil }
+        let live = try #require(firstRow(during).first)
+        #expect(live.id == "ra.900" && live.isLive(at: during.now()))
+        #expect(await waitForCache(store, entries: 1))
+        for time in ["2026-06-15T07:59:00Z", "2026-06-15T18:01:00Z"] {
+            let other = try source(at: time), notices = other.libraryNotices()
+            #expect(!firstRow(other).isEmpty && !firstRow(other).contains { $0.airing != nil })
+            other.play(live)
+            #expect(await collect(notices) { _ in true }.map(\.message) == [Strings.text("error.offAir")])
+        }
+        #expect(!live.isPlayable, "ya pasó")
+    }
+
     /// En un viaje o con el cambio de hora la petición es otra, pero lo guardado sigue valiendo.
     @Test func theTimeZoneIsNotPartOfTheCacheKey() throws {
         let context = APIContext(storefront: "es", language: "es-ES")

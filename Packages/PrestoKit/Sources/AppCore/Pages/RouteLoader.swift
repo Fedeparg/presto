@@ -60,6 +60,8 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     /// En las páginas donde salen los videoclips de la biblioteca, lo que Presto ha hecho con ellos.
     private let videos: Videos?
     private let clock = ContinuousClock()
+    /// La hora, para lo que solo se emite un rato.
+    private let now: () -> Date
 
     /// Lo que ha contestado Apple. Lo que se enseña es `shown`.
     private var state: PageState?
@@ -78,10 +80,11 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private let subscribers = Broadcast<PageState>()
 
     init(
-        name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache, library: LibraryStore? = nil, videos: Videos? = nil,
+        name: String, recipe: Recipe, access: APIAccess, cache: ResponseCache, library: LibraryStore? = nil, videos: Videos? = nil, now: @escaping () -> Date = Date.init,
         present: @escaping (PageContent) -> PageContent = { $0 }
     ) {
         self.videos = videos
+        self.now = now
         self.name = name
         self.present = present
         self.library = library
@@ -185,7 +188,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private var shown: PageState? {
         guard var state, var content = state.content else { return state }
         if !removed.isEmpty, case .grid(let title, let cards) = content { content = .grid(title: title, cards.filter { !removed.contains($0.id) }) }
-        content = present(content)
+        content = present(DisplayMapper.onAir(content, at: now()))
         // Con la página a medias, lo añadido puede estar en lo que falta.
         if let videos, let edits = videos.edits(), case .grid(let title, let cards) = content {
             content = .grid(title: title, edits.applied(to: cards, isWhole: videos.areAll && !state.isPartial))
