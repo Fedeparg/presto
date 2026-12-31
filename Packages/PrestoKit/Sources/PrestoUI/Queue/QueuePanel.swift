@@ -254,6 +254,8 @@ private struct QueueHeader: View {
     let player: PlayerBarModel
     let isShowingHistory: Bool
 
+    @Environment(\.textScale) private var textScale
+
     var body: some View {
         let sourceTitle = player.queue.sourceTitle
         let titles = VStack(alignment: .leading, spacing: 2) {
@@ -294,7 +296,8 @@ private struct QueueHeader: View {
     /// Seguir con música parecida al acabarse la cola: el infinito, como en Música.
     @ViewBuilder private var autoplay: some View {
         if let toggle = player.actions.toggleAutoplay {
-            PlayerButton(label: .autoplay, symbol: "infinity", size: 14, isOn: player.isAutoplayOn, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(player.isAutoplayOn), action: toggle)
+            // Crece con el texto de al lado hasta donde cabe en el botón.
+            PlayerButton(label: .autoplay, symbol: "infinity", size: min(14 * textScale, 20), isOn: player.isAutoplayOn, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(player.isAutoplayOn), action: toggle)
         }
     }
 
