@@ -344,7 +344,7 @@ enum LyricsSelfTest {
 
     /// El mismo relleno con la letra grande, y lo que lee VoiceOver mientras tanto.
     private static func fullScreenSweep() async {
-        guard !ScreenLock.isLocked else { return }
+        guard !ScreenLock.isLocked else { return SelfTest.skip("el relleno de la letra a pantalla completa", "pantalla bloqueada: las animaciones no avanzan") }
         player.lyrics.forced = .cases
         model.actions.next?()
         await SelfTest.pause(900)
