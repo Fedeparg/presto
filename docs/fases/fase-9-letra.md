@@ -95,6 +95,8 @@ Con las dos encendidas se rellenan dos textos a la vez, y eso es casi todo el au
 
 ## Sin comprobar
 
+**31-12-2026:** los dos primeros puntos ya se han visto con una cuenta de verdad: Apple acepta la petición. Está en [fase-9-prueba-real.md](fase-9-prueba-real.md).
+
 - **Una traducción y una pronunciación reales.** Los parámetros son los que documenta el analizador; la petición nueva no se ha hecho contra Apple desde aquí. Si la rechazara (error 400), la letra se pide como antes, sin traducción.
 - **`hasLyrics` con canciones de la cuenta.**
 - VoiceOver en marcha: se ha leído el árbol de accesibilidad, no se ha escuchado.

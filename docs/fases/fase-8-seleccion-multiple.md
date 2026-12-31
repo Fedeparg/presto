@@ -145,6 +145,8 @@ La autoprueba hace los clics con ⌘ y ⇧ dentro del propio evento, en una vent
 
 ## 7. Lo que no se ha comprobado
 
+**31-12-2026:** el primer punto, sí: Apple admite cien por petición y no frena treinta seguidas ([fase-9-prueba-real.md](fase-9-prueba-real.md)).
+
 - Ninguna orden de varias contra la cuenta de verdad: ni cuántas canciones admite Apple en una petición, ni si limita el ritmo al quitar cientos seguidas (va una petición por canción).
 - Cómo suena VoiceOver, y Control por voz.
 - El menú Canción de la barra con varias elegidas, abierto con el ratón: sus órdenes son las mismas del clic derecho, que sí se ha probado.

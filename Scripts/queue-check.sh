@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[[ "${1:-}" == "--con-mi-cuenta" && -n "${2:-}" ]] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ "${1:-}" == "--con-mi-cuenta" && -n "${2:-}" ]] || { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 [[ $(osascript -e 'output muted of (get volume settings)') == "true" ]] || { echo "El Mac no está silenciado." >&2; exit 1; }
 
 APP=${PRESTO_APP:-$(Scripts/build.sh Release | tail -1)}

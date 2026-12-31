@@ -111,6 +111,8 @@ esperan por turnos.
 
 ## Sin comprobar
 
+**31-12-2026:** la edición y la migración ya se han probado con una cuenta y una base de verdad: [fase-9-prueba-real.md](fase-9-prueba-real.md).
+
 - **Con la cuenta real:** nada. En particular, que Apple conteste con lo que se supone al pedir algo recién quitado, cuánto
   tarda en reflejar un cambio y si alguna vez manda las playlists sin total.
 - **El aviso «Ya no está en tu biblioteca»:** probado su contenido, no visto en pantalla.

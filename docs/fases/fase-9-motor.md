@@ -92,6 +92,8 @@ Lo que esta rama conecta en `AppEnvironment` es una línea que ninguna prueba mi
 
 ## Sin comprobar
 
+**31-12-2026:** lo que se ha visto ya con el reproductor real está en [fase-9-prueba-real.md](fase-9-prueba-real.md). La reproducción automática sigue sin probarse.
+
 Hace falta reproducir de verdad para saber:
 
 - Que una cola nueva acepte moverse a mitad de la canción antes de sonar (preparar, mover, reproducir). Si no lo acepta, está el segundo intento.
