@@ -158,7 +158,10 @@ struct SelectionMenuTests {
 
     @Test func losVídeosNiALaColaNiFavoritos() {
         source.state = { _ in LibraryMenuState(playlists: []) }
-        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)]) == [[.play], [.addToPlaylist([])]])
+        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)], in: playlist) == [[.play], [.addToPlaylist([])]])
+        // A la biblioteca, sí: con lo que ella sepa de cada uno.
+        source.known = LibrarySelection(removable: [song(1, isVideo: true)], canAdd: true)
+        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)], in: playlist) == [[.play], [.addToLibrary, .addToPlaylist([])], [.removeFromLibrary(isOwnPlaylist: false)]])
         #expect(groups([song(1, isPlayable: false), song(2, isPlayable: false)]).joined().contains(.play) == false)
     }
 

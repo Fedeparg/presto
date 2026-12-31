@@ -1,0 +1,174 @@
+import Foundation
+import MusicAPI
+import PrestoUI
+import Store
+
+/// Cómo se llama un videoclip en la biblioteca (`i.…`) y en el catálogo. Basta con saber uno de los dos.
+struct VideoKey: Hashable {
+    var libraryID: String?
+    var catalogID: String?
+
+    init(libraryID: String? = nil, catalogID: String? = nil) {
+        self.libraryID = libraryID
+        self.catalogID = catalogID
+    }
+
+    init(_ row: TrackRow) {
+        self.init(libraryID: row.id.hasPrefix(MusicID.song) ? row.id : nil, catalogID: MusicID.catalogNumber(row.id))
+    }
+
+    /// `nil` si la tarjeta no es la de un vídeo.
+    init?(_ card: MediaCard) {
+        guard case .video(let item) = card.playable else { return nil }
+        self.init(libraryID: item.id.hasPrefix(MusicID.song) ? item.id : nil, catalogID: item.catalogID ?? MusicID.catalogNumber(item.id))
+    }
+
+    /// Lo que se sabe entre las dos.
+    mutating func complete(with other: VideoKey) {
+        libraryID = libraryID ?? other.libraryID
+        catalogID = catalogID ?? other.catalogID
+    }
+
+    func matches(_ other: VideoKey) -> Bool {
+        (libraryID != nil && libraryID == other.libraryID) || (catalogID != nil && catalogID == other.catalogID)
+    }
+}
+
+/// Los videoclips que se han añadido o quitado desde Presto y que la lista de Apple aún puede no traer.
+///
+/// La biblioteca local no los guarda: su página se le pide a Apple cada vez. Esto es lo mismo que hace el
+/// diario de `LibraryStore` con las canciones, pero encima de esa página: se ve en el acto, si Apple no lo
+/// acepta se deshace, y una vez aceptado se sigue aplicando un rato, porque sus listas tardan en enterarse.
+@MainActor
+final class LibraryVideos {
+    struct Edit {
+        let id: UUID
+        var key: VideoKey
+        /// Lo que se enseña al añadirlo. `nil`: se ha quitado.
+        var card: MediaCard?
+        var confirmedAt: Date?
+    }
+
+    /// Por orden: de lo que se haya hecho con un vídeo, vale lo último.
+    private(set) var edits: [Edit] = []
+    private let now: () -> Date
+    /// Los que trae la página de Apple, si está guardada.
+    var listed: () -> [MediaCard] = { [] }
+    /// Ha cambiado algo de lo que se ve.
+    var onChange: () -> Void = {}
+
+    init(now: @escaping () -> Date = Date.init) { self.now = now }
+
+    // MARK: Qué hay
+
+    func isMember(_ key: VideoKey) -> Bool {
+        let key = completed(key)
+        if let last = current.last(where: { $0.key.matches(key) }) { return last.card != nil }
+        // Un `i.…` es de la biblioteca.
+        return key.libraryID != nil
+    }
+
+    /// Con los dos identificadores, si la página de los vídeos o lo añadido hace poco los dice.
+    func completed(_ key: VideoKey) -> VideoKey {
+        var key = key
+        guard key.libraryID == nil || key.catalogID == nil else { return key }
+        if let known = current.last(where: { $0.key.matches(key) })?.key { key.complete(with: known) }
+        if key.libraryID == nil || key.catalogID == nil, let known = listed().lazy.compactMap(VideoKey.init).first(where: { $0.matches(key) }) { key.complete(with: known) }
+        return key
+    }
+
+    /// Lo que ha contestado Apple con lo hecho en Presto encima.
+    ///
+    /// - Parameter isWhole: es la página de los vídeos, y lo añadido va en ella, por título.
+    func applied(to cards: [MediaCard], isWhole: Bool) -> [MediaCard] {
+        let edits = current
+        guard !edits.isEmpty else { return cards }
+        var cards = cards
+        for edit in edits {
+            guard let new = edit.card else {
+                cards.removeAll { VideoKey($0)?.matches(edit.key) == true }
+                continue
+            }
+            guard isWhole, !cards.contains(where: { VideoKey($0)?.matches(edit.key) == true }) else { continue }
+            cards.insert(new, at: cards.firstIndex { $0.title.localizedStandardCompare(new.title) == .orderedDescending } ?? cards.endIndex)
+        }
+        return cards
+    }
+
+    // MARK: Cambios
+
+    func add(_ card: MediaCard, _ key: VideoKey) -> UUID { append(Edit(id: UUID(), key: key, card: card)) }
+    func remove(_ key: VideoKey) -> UUID { append(Edit(id: UUID(), key: key)) }
+
+    /// - Parameter libraryID: el que le ha dado Apple al añadirlo.
+    func confirm(_ id: UUID, libraryID: String? = nil) {
+        guard let index = edits.firstIndex(where: { $0.id == id }) else { return }
+        edits[index].confirmedAt = now()
+        if let libraryID { edits[index].key.libraryID = libraryID }
+        onChange()
+    }
+
+    func revert(_ id: UUID) {
+        let count = edits.count
+        edits.removeAll { $0.id == id }
+        if edits.count != count { onChange() }
+    }
+
+    /// La cuenta es otra.
+    func reset() { edits = [] }
+
+    private func append(_ edit: Edit) -> UUID {
+        edits = current
+        edits.append(edit)
+        onChange()
+        return edit.id
+    }
+
+    /// Lo que aún cuenta: lo que Apple aceptó hace tiempo ya lo traen sus listas.
+    private var current: [Edit] {
+        let now = now()
+        return edits.filter { edit in edit.confirmedAt.map { now.timeIntervalSince($0) < LibraryStore.confirmedEditLifetime } ?? true }
+    }
+}
+
+// MARK: - Órdenes
+
+/// Añadir y quitar videoclips. Marcarlos como favoritos no se ofrece: no se ha comprobado que Apple lo admita.
+extension LibraryEditor {
+    func addVideo(_ row: TrackRow, artwork: ArtworkSpec?) {
+        let key = videos.completed(VideoKey(row))
+        guard isEnabled, let catalogID = key.catalogID, !videos.isMember(key) else { return }
+        let card = MediaCard(
+            id: catalogID, title: row.title, subtitle: row.artist.isEmpty ? nil : row.artist, artwork: artwork, shape: .wide, isExplicit: row.isExplicit,
+            playable: .video(VideoItem(id: catalogID, catalogID: catalogID, title: row.title, artist: row.artist))
+        )
+        let edit = videos.add(card, key)
+        enqueueVideo(edit, "video:\(catalogID)", creates: true, failure: "edit.add") { editor in
+            editor.videos.confirm(edit, libraryID: try await editor.addToLibrary(.musicVideos, catalogID: catalogID))
+        }
+    }
+
+    func removeVideo(_ row: TrackRow) {
+        let key = videos.completed(VideoKey(row))
+        guard isEnabled, videos.isMember(key), let anyID = key.catalogID ?? key.libraryID else { return }
+        let edit = videos.remove(key)
+        enqueueVideo(edit, "video:\(anyID)", failure: "edit.remove") { editor in
+            let id = try await editor.libraryID(.musicVideos, id: key.libraryID, catalogID: key.catalogID, prefix: MusicID.song)
+            do {
+                try await editor.write(.removeFromLibrary(.musicVideos, id: id))
+            } catch let error as Unconfirmed {
+                // De uno que ya no está, Apple no contesta 404 sino 500: hay que mirar si sigue.
+                guard try await editor.isMissing(.libraryMusicVideo(id: id)) else { throw error }
+            }
+            editor.forgetAdded(.musicVideos, anyID)
+            editor.videos.confirm(edit)
+        }
+    }
+
+    private func enqueueVideo(_ edit: UUID, _ subject: String, creates: Bool = false, failure: String, send: @escaping @MainActor (LibraryEditor) async throws -> Void) {
+        enqueue([], subject: subject, creates: creates, changes: [], failure: failure, undone: { [videos] in videos.revert(edit) }) { editor in
+            try await send(editor)
+            return nil
+        }
+    }
+}

@@ -69,7 +69,7 @@ final class LibraryEditState: Sendable {
 
 extension LibraryStore {
     /// Cuánto se sigue imponiendo un cambio confirmado sobre lo que traiga la sincronización.
-    static let confirmedEditLifetime: TimeInterval = 600
+    public static let confirmedEditLifetime: TimeInterval = 600
 
     /// Aplica un cambio en el acto. Se ve en la siguiente lectura.
     public func applyEdit(_ change: LibraryLocalChange) throws -> LibraryEditToken {

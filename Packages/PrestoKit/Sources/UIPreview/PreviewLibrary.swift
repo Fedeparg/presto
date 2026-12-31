@@ -50,6 +50,7 @@ final class PreviewLibrary {
         case .track(let row, _): return row.id
         case .card(let card):
             if case .track(let row) = card.playable, card.route == nil { return row.id }
+            if case .video(let item) = card.playable { return item.id }
             return card.route.map(Self.name) ?? card.id
         }
     }
@@ -76,19 +77,18 @@ final class PreviewLibrary {
         }
     }
 
-    /// Lo mismo que se puede hacer de verdad: con un artista, marcarlo; con la tarjeta de un vídeo, nada; con su
-    /// fila, solo playlists.
+    /// Lo mismo que se puede hacer de verdad: con un artista, marcarlo; con un vídeo, añadirlo, quitarlo y playlists.
     func menu(for target: LibraryTarget) -> LibraryMenuState? {
         if case .card(let card) = target {
             if case .artist = card.route { return LibraryMenuState(isFavorite: favorites.contains(identifier(target))) }
-            if case .video = card.playable { return nil }
+            if case .video = card.playable { return videoMenu(identifier(target)) }
         }
         let id = identifier(target)
         var isPlaylist = false, inPlaylist = false, hasTracks = false, isSong = false
         switch target {
         case .track(let row, let route):
             if case .playlist = route { inPlaylist = true }
-            if row.isVideo { return LibraryMenuState(playlists: playlists, canRemoveFromPlaylist: inPlaylist) }
+            if row.isVideo { return videoMenu(row.id, inPlaylist: inPlaylist) }
             (hasTracks, isSong) = (true, true)
         case .card(let card):
             if case .track = card.playable, card.route == nil { isSong = true }
@@ -100,6 +100,10 @@ final class PreviewLibrary {
             isFavorite: favorites.contains(id), isSuggestedLess: isSong ? suggestedLess.contains(id) : nil, playlists: hasTracks ? playlists : nil,
             canRemoveFromPlaylist: inPlaylist, canRename: isOwn, isOwnPlaylist: isOwn
         )
+    }
+
+    private func videoMenu(_ id: String, inPlaylist: Bool = false) -> LibraryMenuState {
+        LibraryMenuState(membership: members.contains(id) ? .canRemove : .canAdd, playlists: playlists, canRemoveFromPlaylist: inPlaylist)
     }
 
     func perform(_ command: LibraryCommand, on target: LibraryTarget) {

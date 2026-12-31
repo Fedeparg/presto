@@ -37,6 +37,15 @@ public final class LivePageSource: PageSource {
             editor?.onChange = { [weak self] in self?.libraryEdited($0) }
             editor?.onAnswer = { [weak self] in self?.libraryChanged($0) }
             editor?.onFavoriteChange = { [weak self] in self?.favoriteFeed.edited($0, $1) }
+            editor?.videos.listed = { [weak self] in
+                guard case .grid(_, let cards) = self?.loader(for: .libraryMusicVideos).cachedState()?.content else { return [] }
+                return cards
+            }
+            editor?.videos.onChange = { [weak self] in
+                guard let self else { return }
+                library.revision.bump()
+                loaders.values.forEach { $0.videosEdited() }
+            }
         }
     }
     let favoriteFeed: FavoriteFeed
@@ -463,12 +472,13 @@ public final class LivePageSource: PageSource {
 
     private func apiLoader(for route: Route) -> any RouteLoading {
         let recipe = recipes(route)
-        // Los vídeos no: desde Presto no se quitan de la biblioteca.
-        return makeLoader(recipe, name: route.name, library: route == .pins || route == .madeForYou ? library.store : nil)
+        // Los videoclips no están en la biblioteca local.
+        let videos = route == .libraryMusicVideos || route == .pins ? Videos(areAll: route == .libraryMusicVideos) { [weak self] in self?.editor?.videos } : nil
+        return makeLoader(recipe, name: route.name, library: route == .pins || route == .madeForYou ? library.store : nil, videos: videos)
     }
 
-    private func makeLoader<Recipe: PageRecipe<PageContent>>(_ recipe: Recipe, name: String, library: LibraryStore?) -> any RouteLoading {
-        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library)
+    private func makeLoader<Recipe: PageRecipe<PageContent>>(_ recipe: Recipe, name: String, library: LibraryStore?, videos: Videos?) -> any RouteLoading {
+        RouteLoader(name: name, recipe: recipe, access: access, cache: cache, library: library, videos: videos)
     }
 
     /// Suelta las páginas menos usadas que nadie está mirando.
@@ -590,6 +600,7 @@ public final class LivePageSource: PageSource {
             player?.cancelLoading()
         }
         sidebar.reset(change)
+        editor?.videos.reset()
         // Después de vaciar la biblioteca: antes volvería a leer de ella las estrellas de la anterior.
         favoriteFeed.reset()
         loaders.values.forEach { $0.invalidate() }
@@ -602,6 +613,7 @@ public final class LivePageSource: PageSource {
     /// La cuenta ha cambiado de tienda: nada de lo montado vale.
     private func reset() {
         favoriteFeed.reset()
+        editor?.videos.reset()
         found = [:]
         loaders.values.forEach { $0.cancel() }
         loaders = [:]

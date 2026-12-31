@@ -510,17 +510,17 @@ struct LibraryEditingPageTests {
     // MARK: Vídeos
 
     /// Un vídeo del catálogo en una lista, sin guardar: que lo es solo lo dice la fila.
-    @Test func unVídeoDelCatálogoVaAUnaPlaylistComoVídeoYNadaMás() async throws {
+    @Test func unVídeoDelCatálogoSeAñadeYVaAUnaPlaylistComoVídeo() async throws {
         let app = try await App()
         var row = catalogRow
         row.isVideo = true
         for video in [LibraryTarget.track(row, route: .playlist(id: "pl.x", library: false)), .card(MediaCard(id: "500", title: "x", playable: .track(row)))] {
             let menu = try #require(app.pages.libraryMenu(for: video))
-            #expect(menu.membership == nil && menu.isFavorite == nil && menu.playlists?.count == 3)
+            #expect(menu.membership == .canAdd && menu.isFavorite == nil && menu.isSuggestedLess == nil && menu.playlists?.count == 3)
             let before = try app.snapshot()
-            for command in [LibraryCommand.addToLibrary, .removeFromLibrary, .setFavorite(true)] { app.pages.editLibrary(command, on: video) }
+            for command in [LibraryCommand.removeFromLibrary, .setFavorite(true), .suggestLess(true)] { app.pages.editLibrary(command, on: video) }
             await app.editor.idle()
-            #expect(try app.writes.isEmpty && app.snapshot() == before, "no hay orden de vídeos: se enviaría como canción")
+            #expect(try app.writes.isEmpty && app.snapshot() == before, "no está, y marcarlo se pediría como si fuera una canción")
         }
         let video = LibraryTarget.track(row, route: .playlist(id: "pl.x", library: false))
         app.pages.editLibrary(.addToPlaylist(id: "p.1"), on: video)
@@ -531,8 +531,8 @@ struct LibraryEditingPageTests {
         #expect(app.stub.bodies.allSatisfy { $0.contains(#""type":"music-videos""#) && !$0.contains(#""songs""#) }, "\(app.stub.bodies)")
     }
 
-    /// Uno ya guardado: quitarlo o marcarlo también se pediría como si fuera una canción.
-    @Test func unVídeoGuardadoSoloSeMueveEntrePlaylists() async throws {
+    /// Uno ya guardado se quita con su propia petición, y no se marca.
+    @Test func unVídeoGuardadoSeQuitaComoVídeo() async throws {
         var content = LibraryTestSupport.FakeAppleMusic.Content.small(songs: 6, albums: 2, artists: 2)
         for index in content.playlists.indices {
             for track in content.playlists[index].tracks.indices where content.playlists[index].tracks[track].id == secondSong { content.playlists[index].tracks[track].isVideo = true }
@@ -540,11 +540,11 @@ struct LibraryEditingPageTests {
         for index in content.songs.indices where content.songs[index].id == secondSong { content.songs[index].isVideo = true }
         let app = try await App(content), video = libraryTarget(secondSong, route: .playlist(id: "p.1", library: true))
         let menu = try #require(app.pages.libraryMenu(for: video))
-        #expect(menu.membership == nil && menu.isFavorite == nil && menu.playlists != nil && menu.canRemoveFromPlaylist)
+        #expect(menu.membership == .canRemove && menu.isFavorite == nil && menu.playlists != nil && menu.canRemoveFromPlaylist)
         app.pages.editLibrary(.removeFromLibrary, on: video)
         app.pages.editLibrary(.setFavorite(true), on: video)
         await app.editor.idle()
-        #expect(app.writes.isEmpty)
+        #expect(app.writes == ["DELETE"] && app.stub.received.contains { $0.path == "/v1/me/library/music-videos/\(secondSong)" })
     }
 
     // MARK: Cuánto tarda

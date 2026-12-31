@@ -87,6 +87,8 @@ final class LibraryEditor {
         var favorite: Favorite?
         /// Lo que se le dice a VoiceOver cuando Apple la acepta.
         var spoken: LibraryNotice?
+        /// Lo que hay que deshacer fuera de la biblioteca local.
+        var undone: (@MainActor () -> Void)?
         /// De qué orden para varias canciones es parte: de todas ellas se avisa una vez.
         var batch: UUID?
         /// Envía la orden. Devuelve el cambio con los identificadores de Apple, si los ha dado.
@@ -122,7 +124,7 @@ final class LibraryEditor {
     struct NotYetInLibrary: Error {}
 
     /// La orden salió y no se sabe qué ha hecho Apple con ella.
-    private struct Unconfirmed: Error {}
+    struct Unconfirmed: Error {}
 
     let editing: SwitchSetting
     /// Se puede observar: quien lo lee al pintarse se entera de los cambios.
@@ -131,6 +133,8 @@ final class LibraryEditor {
     private static let logger = Logger(subsystem: "app.presto.Presto", category: "Library")
     private let transport: any LibraryWriteTransport
     private let library: LibraryService
+    /// Los videoclips no están en la biblioteca local: lo que se hace con ellos se apunta aquí.
+    let videos: LibraryVideos
 
     private var queue: [Order] = []
     private var worker: Task<Void, Never>?
@@ -156,7 +160,8 @@ final class LibraryEditor {
     /// Un favorito ha cambiado en local, o Apple lo ha aceptado o rechazado.
     var onFavoriteChange: (@MainActor (LibraryFavoriteKind, LibraryItemKey) -> Void)?
 
-    init(library: LibraryService, transport: some LibraryWriteTransport, editing: SwitchSetting, window: Duration = .seconds(1)) {
+    init(library: LibraryService, transport: some LibraryWriteTransport, editing: SwitchSetting, window: Duration = .seconds(1), now: @escaping () -> Date = Date.init) {
+        videos = LibraryVideos(now: now)
         self.library = library
         store = library.store
         self.transport = transport
@@ -287,14 +292,14 @@ final class LibraryEditor {
     private func remove(_ type: LibraryItemType, _ member: LibraryMembership, prefix: String, subject: String, change: LibraryLocalChange, changes: Set<LibraryChange>) {
         let key = member.catalogID ?? member.id
         enqueue([change], subject: "\(subject):\(key)", changes: changes, failure: "edit.remove") { editor in
-            let id = try await editor.libraryID(type, member, prefix: prefix)
+            let id = try await editor.libraryID(type, id: member.id, catalogID: member.catalogID, prefix: prefix)
             try await editor.write(.removeFromLibrary(type, id: id))
-            editor.added["\(type.rawValue):\(key)"] = nil
+            editor.forgetAdded(type, key)
             return nil
         }
     }
 
-    private func addToLibrary(_ type: LibraryItemType, catalogID: String) async throws -> String? {
+    func addToLibrary(_ type: LibraryItemType, catalogID: String) async throws -> String? {
         let request = APIWriteRequest.addToLibrary(type, catalogIDs: [catalogID])
         let data = try await write(request)
         // Apple puede contestar sin cuerpo: entonces el identificador llega con la sincronización.
@@ -303,13 +308,26 @@ final class LibraryEditor {
         return id
     }
 
-    private func libraryID(_ type: LibraryItemType, _ member: LibraryMembership, prefix: String) async throws -> String {
-        if type == .playlists {
-            let id = store.canonicalPlaylistID(member.id)
+    /// Lo que Apple dijo al añadirlo ya no vale: se ha quitado.
+    func forgetAdded(_ type: LibraryItemType, _ key: String) { added["\(type.rawValue):\(key)"] = nil }
+
+    /// Si Apple dice que no existe.
+    func isMissing<Response>(_ request: APIRequest<Response>) async throws -> Bool {
+        do {
+            _ = try await transport.data(for: request)
+            return false
+        } catch MusicAPIError.http(status: 404, _) {
+            return true
+        }
+    }
+
+    /// El identificador de biblioteca, preguntándoselo a Apple si hace falta.
+    func libraryID(_ type: LibraryItemType, id: String?, catalogID: String?, prefix: String) async throws -> String {
+        if let id {
+            let id = type == .playlists ? store.canonicalPlaylistID(id) : id
             if id.hasPrefix(prefix) { return id }
         }
-        if member.id.hasPrefix(prefix) { return member.id }
-        guard let catalogID = member.catalogID else { throw NotYetInLibrary() }
+        guard let catalogID else { throw NotYetInLibrary() }
         if let id = added["\(type.rawValue):\(catalogID)"] { return id }
         let request = APIRequest.libraryCounterpart(type, catalogID: catalogID)
         do {
@@ -446,17 +464,18 @@ final class LibraryEditor {
 
     /// - Parameters:
     ///   - spoken: lo que se dice al aceptarla Apple.
+    ///   - undone: qué deshacer, además de `local`, si no la acepta.
     ///   - batch: de qué orden es parte. Sin decirlo, de la que se está atendiendo.
     func enqueue(
         _ local: [LibraryLocalChange], subject: String, creates: Bool = false, changes: Set<LibraryChange>, failure: String, favorite: Favorite? = nil,
-        spoken: LibraryNotice? = nil, batch: UUID? = nil, send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
+        spoken: LibraryNotice? = nil, undone: (@MainActor () -> Void)? = nil, batch: UUID? = nil, send: @escaping @MainActor (LibraryEditor) async throws -> LibraryLocalChange?
     ) {
         let interval = Metrics.begin("library.edit", subject.prefix { $0 != ":" }.description)
         var tokens: [LibraryEditToken] = []
         do {
             let epoch = try store.epoch()
             for change in local { tokens.append(try store.applyEdit(change)) }
-            queue.append(Order(tokens: tokens, subject: subject, creates: creates, epoch: epoch, changes: changes, failure: failure, favorite: favorite, spoken: spoken, batch: batch ?? current?.batch) { [unowned self] in
+            queue.append(Order(tokens: tokens, subject: subject, creates: creates, epoch: epoch, changes: changes, failure: failure, favorite: favorite, spoken: spoken, undone: undone, batch: batch ?? current?.batch) { [unowned self] in
                 try await send(self)
             })
         } catch {
@@ -602,6 +621,7 @@ final class LibraryEditor {
                 if let favorite = order.favorite { $0.favorites.append(favorite) }
             }
         }
+        for order in fallen { order.undone?() }
         return fallen.count > 1
     }
 

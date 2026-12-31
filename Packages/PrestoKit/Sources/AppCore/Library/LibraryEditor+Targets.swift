@@ -76,7 +76,7 @@ extension LibraryEditor {
             if case .playlist(let id, true) = route, (try? store.playlist(id: id))?.canEdit == true { menu.canRemoveFromPlaylist = true }
             return menu
         case .card(let card):
-            if case .track(let row) = card.playable, card.route == nil { return trackMenu(row) }
+            if let row = Self.row(card) { return trackMenu(row) }
             switch collection(card) {
             case .album(let key):
                 let isMember = (try? store.membership(ofAlbum: key)) != nil
@@ -103,10 +103,24 @@ extension LibraryEditor {
         }
     }
 
-    /// Un vídeo solo se mete en playlists: añadirlo, quitarlo y marcarlo son órdenes de canciones.
+    /// La canción o el videoclip de una tarjeta que no lleva a ninguna página.
+    private static func row(_ card: MediaCard) -> TrackRow? {
+        guard card.route == nil else { return nil }
+        switch card.playable {
+        case .track(let row): return row
+        case .video(let item):
+            return TrackRow(id: item.catalogID ?? item.id, title: item.title, artist: item.artist, artwork: card.artwork, isExplicit: card.isExplicit, isVideo: true)
+        default: return nil
+        }
+    }
+
+    /// Los videoclips no se marcan: ni como favoritos ni con «Sugerir menos».
     private func trackMenu(_ row: TrackRow) -> LibraryMenuState {
         let song = song(row, content: nil)
-        if song.isVideo { return LibraryMenuState(playlists: song.reference != nil ? choices : nil) }
+        if song.isVideo {
+            let key = videos.completed(VideoKey(row))
+            return LibraryMenuState(membership: videos.isMember(key) ? .canRemove : key.catalogID != nil ? .canAdd : nil, playlists: song.reference != nil ? choices : nil)
+        }
         let isMember = (try? store.membership(ofSong: song.key)) != nil
         return LibraryMenuState(
             membership: isMember ? .canRemove : song.key.catalogID != nil ? .canAdd : nil,
@@ -125,16 +139,26 @@ extension LibraryEditor {
         guard isEnabled else { return selection }
         if route.listsLibrarySongs {
             guard let favorites = try? store.favoriteSongIDs(), let less = try? store.suggestedLessSongIDs() else { return selection }
-            selection.removable = rows.filter { !$0.isVideo }
-            selection.hasFavorite = selection.removable.contains { favorites.contains($0.id) }
-            selection.canFavorite = selection.removable.contains { !favorites.contains($0.id) }
-            selection.hasSuggestedLess = selection.removable.contains { less.contains($0.id) }
-            selection.canSuggestLess = selection.removable.contains { !less.contains($0.id) }
+            let songs = rows.filter { !$0.isVideo }
+            selection.removable = songs.count == rows.count ? rows : rows.filter { !$0.isVideo || videos.isMember(VideoKey($0)) }
+            selection.hasFavorite = songs.contains { favorites.contains($0.id) }
+            selection.canFavorite = songs.contains { !favorites.contains($0.id) }
+            selection.hasSuggestedLess = songs.contains { less.contains($0.id) }
+            selection.canSuggestLess = songs.contains { !less.contains($0.id) }
             return selection
         }
         let items = rows.map { LibraryItemKey(id: $0.id, catalogID: MusicID.catalogNumber($0.id)) }
         guard let songs = try? store.savedSongs(items), let favorites = try? store.favorites(.song), let less = try? store.suggestedLess() else { return selection }
-        for (row, song) in zip(rows, songs) where !row.isVideo && !song.isVideo {
+        for (row, song) in zip(rows, songs) {
+            if row.isVideo || song.isVideo {
+                let key = videos.completed(VideoKey(row))
+                if videos.isMember(key) {
+                    if seen.insert(key.libraryID ?? row.id).inserted { selection.removable.append(row) }
+                } else if key.catalogID != nil {
+                    selection.canAdd = true
+                }
+                continue
+            }
             if let member = song.memberID {
                 if seen.insert(member).inserted { selection.removable.append(row) }
             } else if song.catalogID != nil {
@@ -157,7 +181,7 @@ extension LibraryEditor {
         case .track(let row, let route):
             perform(command, onTrack: row, route: route, content: content)
         case .card(let card):
-            if case .track(let row) = card.playable, card.route == nil {
+            if let row = Self.row(card) {
                 perform(command, onTrack: row, route: .search, content: nil)
             } else {
                 perform(command, onCard: card, content: content)
@@ -196,7 +220,9 @@ extension LibraryEditor {
         let song = song(row, content: content)
         let track = song.reference.map { Track(song: song.record, reference: $0) }
         switch command {
-        case .addToLibrary where song.isVideo, .removeFromLibrary where song.isVideo, .setFavorite where song.isVideo, .suggestLess where song.isVideo: break
+        case .addToLibrary where song.isVideo: addVideo(row, artwork: row.artwork)
+        case .removeFromLibrary where song.isVideo: removeVideo(row)
+        case .setFavorite where song.isVideo, .suggestLess where song.isVideo: break
         case .addToLibrary: add(song.record)
         case .removeFromLibrary: removeSong(song.key)
         case .setFavorite(let value): setFavorite(.song, song.key, value)

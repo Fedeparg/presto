@@ -32,13 +32,13 @@ struct ContextMenuTests {
         #expect(MenuCommand.groups(for: .card(artist), on: .home, links: MusicLinks(), library: nil) == [[.goToArtist([ArtistLink(name: "Ana", route: .artist(id: "9", library: false))])]])
     }
 
-    /// Lo mismo que en una lista: verlo, ir al artista y compartirlo. No se edita.
+    /// Lo mismo que en una lista: verlo, añadirlo o quitarlo, ir al artista y compartirlo.
     @Test func laTarjetaDeUnVídeo() async {
-        source.menu = nil
+        source.menu = LibraryMenuState(membership: .canRemove)
         source.known = MusicLinks(artists: [ArtistLink(name: "Ana", route: .artist(id: "9", library: false))], address: URL(string: "https://music.apple.com/es/music-video/77"))
         let mounted = await mount(MediaCardView(card: video, side: 160))
         defer { mounted.close() }
-        #expect(mounted.menu(x: 60, y: 40) == [L10n.play.text, L10n.goToItsArtist.text, L10n.share.text, L10n.getInfo.text])
+        #expect(mounted.menu(x: 60, y: 40) == [L10n.play.text, L10n.goToItsArtist.text, L10n.share.text, L10n.removeFromLibrary.text, L10n.getInfo.text])
         #expect(source.linked.last == .track(TrackRow(id: "77", title: "Faro", artist: "Ana", isVideo: true), route: .libraryMusicVideos), "se pregunta por el vídeo, no por la tarjeta")
         let actions = Set(mounted.elements.flatMap { $0.actions.map(\.name) })
         #expect(actions == [L10n.play.text], "ni se marca ni va a la cola")

@@ -40,8 +40,6 @@ struct SelectionMenuState: Equatable {
         canPlay = tracks.contains(where: \.isPlayable)
         canQueue = tracks.contains { $0.isPlayable && !$0.isVideo }
         guard source.canEditLibrary else { return }
-        // Los vídeos solo se meten en playlists y se quitan de ellas.
-        let hasSongs = tracks.contains { !$0.isVideo }
         for track in tracks.prefix(Self.inspected) {
             guard let state = source.libraryMenu(for: .track(track, route: route)) else { continue }
             if state.canRemoveFromPlaylist { canRemoveFromPlaylist = true }
@@ -49,7 +47,6 @@ struct SelectionMenuState: Equatable {
             playlists = state.playlists
             if playlists != nil { break }
         }
-        guard hasSongs else { return }
         // Leer las marcas avisa al menú si cambian. Solo las hay de lo que se ha visto: con las demás no basta.
         if let favorites = source.favorites {
             for track in tracks where !track.isVideo {

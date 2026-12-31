@@ -571,7 +571,7 @@ extension PageSource {
     /// Preguntando por cada una: vale para una fuente que lo tenga todo en memoria.
     public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
         tracks.reduce(into: LibrarySelection()) { selection, track in
-            guard !track.isVideo, let state = libraryMenu(for: .track(track, route: route)) else { return }
+            guard let state = libraryMenu(for: .track(track, route: route)) else { return }
             switch state.membership {
             case .canRemove: if !selection.removable.contains(where: { $0.id == track.id }) { selection.removable.append(track) }
             case .canAdd: selection.canAdd = true

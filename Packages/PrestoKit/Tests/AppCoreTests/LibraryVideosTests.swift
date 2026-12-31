@@ -1,0 +1,217 @@
+import Foundation
+import LibrarySync
+import LibraryTestSupport
+import MusicAPI
+import PrestoUI
+import Store
+import Synchronization
+import Testing
+@testable import AppCore
+
+// Todo contra un servidor de mentira: ninguna de estas pruebas sale a la red ni toca una cuenta.
+
+/// La lista de videoclips que tiene Apple y lo que contesta a las órdenes.
+private final class FakeVideos: Sendable {
+    struct State {
+        /// `i.…` y su número de catálogo.
+        var listed = [("i.ana", "11", "Ana"), ("i.eva", "13", "Eva")]
+        var status = 204
+        /// Si el vídeo sigue en la biblioteca cuando se pregunta por él.
+        var isStillThere = true
+        var gate: Gate?
+    }
+
+    let state = Mutex(State())
+
+    func reply(_ url: URL, _ previous: Int) -> StubServer.Reply {
+        state.withLock { state in
+            switch url.path {
+            case "/v1/me/storefront": return .json(Sample.storefront)
+            case "/v1/me/library/music-videos", "/v1/me/library/pins": return .json(Sample.page(state.listed.map { Self.video($0.0, $0.1, $0.2) }))
+            case "/v1/me/library":
+                var reply = state.status < 300 ? StubServer.Reply.json(["data": [["id": "i.nuevo", "type": "library-music-videos"]]]) : .init(status: state.status)
+                reply.gate = state.gate
+                return reply
+            // Primero se quita y después, si ha fallado, se pregunta por él en la misma dirección.
+            case let path where path.hasPrefix("/v1/me/library/music-videos/"):
+                guard previous == 0 else { return .init(status: state.isStillThere ? 200 : 404) }
+                return .init(status: state.status, body: Data(), gate: state.gate)
+            default: return .init(status: 404)
+            }
+        }
+    }
+
+    private static func video(_ id: String, _ catalogID: String, _ name: String) -> [String: Any] {
+        [
+            "id": id, "type": "library-music-videos",
+            "attributes": ["name": name, "artistName": "Artista", "playParams": ["id": id, "kind": "musicVideo", "isLibrary": true, "catalogId": catalogID]],
+            "relationships": ["catalog": ["data": [["id": catalogID, "type": "music-videos", "attributes": ["name": name, "artistName": "Artista"]]]]],
+        ]
+    }
+}
+
+@MainActor
+private final class App {
+    let videos = FakeVideos(), store = LocalStore.inMemory()
+    let stub: StubServer
+    let editor: LibraryEditor
+    let service: LibraryService
+    let access: APIAccess
+    let pages: LivePageSource
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    init() async throws {
+        let videos = videos, stub = StubServer { videos.reply($0, $1) }
+        self.stub = stub
+        try store.state.set(testContext, for: .apiContext)
+        access = APIAccess(state: store.state, preferredLanguages: ["es-ES"]) { context in
+            MusicAPIClient(
+                developerTokens: FakeTokens(), userTokens: FakeTokens(), storefront: context?.storefront, language: context?.language, session: stub.session,
+                retryPolicy: RetryPolicy(rateLimitRetries: 0, transientRetries: 0, baseDelay: 0.01, maximumDelay: 0.05), allowsWrites: true
+            )
+        }
+        service = LibraryService(store: store.library, transport: LibraryTestSupport.FakeAppleMusic(.small(songs: 6, albums: 2, artists: 2)))
+        try await service.verifyAccount()
+        final class Clock { var now: () -> Date = Date.init }
+        let clock = Clock()
+        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), editing: .fixed(true), now: { clock.now() })
+        pages = LivePageSource(access: access, cache: store.responses, library: service)
+        pages.editor = editor
+        clock.now = { [unowned self] in now }
+    }
+
+    var titles: [String] { pages.cachedState(for: .libraryMusicVideos)?.content?.cardTitles ?? [] }
+    var writes: [String] {
+        zip(stub.methods, stub.received).filter { $0.0 != "GET" }.map { method, url in
+            let ids = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name.hasPrefix("ids") }
+            return "\(method) \(url.path)" + (ids.map { " \($0.name)=\($0.value ?? "")" } ?? "")
+        }
+    }
+
+    /// La página, recién pedida a Apple.
+    @discardableResult
+    func load(_ route: Route = .libraryMusicVideos) async -> [MediaCard] {
+        for await state in pages.states(for: route) where !state.isRefreshing {
+            if case .grid(_, let cards) = state.content { return cards }
+        }
+        return []
+    }
+
+    func card(_ title: String) throws -> LibraryTarget {
+        guard case .grid(_, let cards) = pages.cachedState(for: .libraryMusicVideos)?.content else { throw CancellationError() }
+        return .card(try #require(cards.first { $0.title == title }))
+    }
+}
+
+/// El mismo vídeo, visto en el catálogo.
+private func found(_ id: String, _ title: String = "Bea") -> LibraryTarget {
+    .track(TrackRow(id: id, title: title, artist: "Artista", isVideo: true), route: .search)
+}
+
+@MainActor
+@Suite("Videoclips de la biblioteca")
+struct LibraryVideosTests {
+    @Test func quitarUnoSeVeEnElActoYAunqueAppleTardeEnEnterarse() async throws {
+        let app = try await App()
+        await app.load()
+        #expect(app.titles == ["Ana", "Eva"])
+        #expect(app.pages.libraryMenu(for: try app.card("Ana"))?.membership == .canRemove)
+        #expect(app.pages.libraryMenu(for: found("11"))?.membership == .canRemove, "visto en el catálogo es el mismo")
+        let revision = app.service.revision.value
+        app.pages.editLibrary(.removeFromLibrary, on: try app.card("Ana"))
+        #expect(app.titles == ["Eva"] && app.service.revision.value > revision, "sin esperar a Apple, y los menús se enteran")
+        #expect(app.pages.libraryMenu(for: found("11"))?.membership == .canAdd)
+        await app.editor.idle()
+        #expect(app.writes == ["DELETE /v1/me/library/music-videos/i.ana"])
+        // Su lista aún lo trae.
+        #expect(await app.load().map(\.title) == ["Eva"])
+        #expect(await app.load(.pins).map(\.title) == ["Eva"], "tampoco en la página de fijados")
+        // Pasado un rato manda lo que diga ella: se ha vuelto a añadir en otro sitio.
+        app.now += LibraryStore.confirmedEditLifetime + 1
+        #expect(app.titles == ["Ana", "Eva"])
+    }
+
+    @Test func siAppleLoRechazaVuelveYSeAvisa() async throws {
+        let app = try await App()
+        app.videos.state.withLock { $0.status = 403 }
+        await app.load()
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.removeFromLibrary, on: try app.card("Ana"))
+        app.pages.editLibrary(.addToLibrary, on: found("12"))
+        #expect(app.titles == ["Bea", "Eva"])
+        await app.editor.idle()
+        #expect(app.titles == ["Ana", "Eva"])
+        #expect(await collect(notices, turns: 30) { _ in false }.count { !$0.isSpokenOnly } == 2)
+    }
+
+    /// De uno que ya no está Apple contesta 500, no 404: se mira antes de dar la orden por fallida.
+    @Test(arguments: [true, false]) func quitarUnoQueYaNoEstaba(_ isStillThere: Bool) async throws {
+        let app = try await App()
+        app.videos.state.withLock { ($0.status, $0.isStillThere) = (500, isStillThere) }
+        await app.load()
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.removeFromLibrary, on: try app.card("Ana"))
+        await app.editor.idle()
+        #expect(app.titles == (isStillThere ? ["Ana", "Eva"] : ["Eva"]))
+        #expect(await collect(notices, turns: 30) { _ in false }.filter { !$0.isSpokenOnly }.map(\.message) == (isStillThere ? [Strings.text("edit.unconfirmed")] : []))
+    }
+
+    @Test func añadirUnoDelCatálogoYQuitarloEnseguida() async throws {
+        let app = try await App(), gate = Gate()
+        app.videos.state.withLock { $0.gate = gate }
+        await app.load()
+        #expect(app.pages.libraryMenu(for: found("12")) == LibraryMenuState(membership: .canAdd, playlists: []))
+        app.pages.editLibrary(.addToLibrary, on: found("12"))
+        app.pages.editLibrary(.addToLibrary, on: found("12"))
+        #expect(app.titles == ["Ana", "Bea", "Eva"], "por título, y una vez")
+        #expect(app.pages.libraryMenu(for: try app.card("Bea"))?.membership == .canRemove)
+        app.pages.editLibrary(.removeFromLibrary, on: try app.card("Bea"))
+        #expect(app.titles == ["Ana", "Eva"])
+        gate.open()
+        await app.editor.idle()
+        #expect(app.writes == ["POST /v1/me/library ids[music-videos]=12", "DELETE /v1/me/library/music-videos/i.nuevo"], "con el identificador que ha dado Apple")
+        #expect(app.titles == ["Ana", "Eva"])
+    }
+
+    /// Cuando la lista de Apple ya lo trae, no sale dos veces.
+    @Test func loAñadidoNoSaleDosVeces() async throws {
+        let app = try await App()
+        await app.load()
+        app.pages.editLibrary(.addToLibrary, on: found("12"))
+        await app.editor.idle()
+        #expect(await app.load().map(\.id) == ["i.ana", "12", "i.eva"])
+        app.videos.state.withLock { $0.listed.append(("i.nuevo", "12", "Bea")) }
+        app.pages.reload(.libraryMusicVideos)
+        #expect(await app.load().map(\.id) == ["i.ana", "i.eva", "i.nuevo"])
+    }
+
+    @Test func variosALaVez() async throws {
+        let app = try await App()
+        await app.load()
+        let rows = ["11", "12", "13"].map { TrackRow(id: $0, title: $0, artist: "x", isVideo: true) }
+        let selection = app.pages.librarySelection(of: rows, in: .search)
+        #expect(selection == LibrarySelection(removable: [rows[0], rows[2]], canAdd: true))
+        app.pages.editLibrary(.removeFromLibrary, on: rows, in: .search)
+        await app.editor.idle()
+        #expect(app.titles.isEmpty && app.writes.count == 2)
+    }
+
+    /// Lo guardado puede ser de antes de quitarlo: al abrir la app se enseña, pero se vuelve a pedir.
+    @Test func alReabrirLaAppSeVuelveAPedir() async throws {
+        let app = try await App()
+        await app.load()
+        let asked = app.stub.count(path: "/v1/me/library/music-videos")
+        let again = LivePageSource(access: app.access, cache: app.store.responses, library: app.service)
+        #expect(again.cachedState(for: .libraryMusicVideos)?.content != nil)
+        for await state in again.states(for: .libraryMusicVideos) where !state.isRefreshing { break }
+        #expect(app.stub.count(path: "/v1/me/library/music-videos") == asked + 1)
+    }
+
+    @Test func alCambiarDeCuentaNoQuedaNada() {
+        let videos = LibraryVideos()
+        _ = videos.remove(VideoKey(libraryID: "i.ana"))
+        #expect(!videos.isMember(VideoKey(libraryID: "i.ana")))
+        videos.reset()
+        #expect(videos.isMember(VideoKey(libraryID: "i.ana")))
+    }
+}
