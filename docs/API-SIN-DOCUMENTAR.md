@@ -30,7 +30,7 @@ Puede cambiar sin aviso: si algo deja de ir, se repite la sonda.
 | Crear una playlist dentro de una carpeta | `POST /v1/me/library/playlists` | igual, con `parent` | 201, la playlist | 0,4 s | 5 s | DOC |
 | Mover una playlist a una carpeta | `PUT /v1/me/library/playlists/{id}/parent` | `{"data":[{"id":"p.…","type":"library-playlist-folders"}]}` | 204 | 0,3 s | 5–7 s | No doc. |
 | Mover una carpeta a otra | `PUT /v1/me/library/playlist-folders/{id}/parent` | igual | 204 | 0,4–1,6 s | 2–17 s | No doc. |
-| Sacar a la raíz | las dos anteriores | con el id `p.playlistsroot` | 204 | 0,3 s | 5–8 s | No doc. |
+| Sacar a la raíz | las dos anteriores | con el id `p.playlistsroot` | 204 | 0,3–1,6 s | 2–8 s | No doc. |
 | En qué carpeta está | `GET /v1/me/library/playlists/{id}/parent` | | 200; en la raíz, una carpeta sin nombre | 0,5 s | | No doc. |
 | Cambiar el nombre de una carpeta | `PATCH /v1/me/library/playlist-folders/{id}` | `{"attributes":{"name":"…"}}` | 204 | 0,3 s | 0,3 s | No doc. |
 | Borrar una carpeta vacía | `DELETE /v1/me/library/playlist-folders/{id}` | | 204 | 0,3 s | 3–5 s | No doc. |
