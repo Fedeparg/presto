@@ -157,7 +157,7 @@ private struct PlaybackSection: View {
 
 /// El tamaño del texto, entre los mismos pasos que recorren ⌘+ y ⌘−. Con un botón para cada orden, al 100 %
 /// salían apagados el de reducir y el de volver, y parecía que el control no funcionaba.
-private struct TextSizeSection: View {
+struct TextSizeSection: View {
     @AppStorage(TextSize.key) private var percent = TextSize.standard
     @TextScaled private var indicatorSide = 20.0
 
@@ -165,12 +165,7 @@ private struct TextSizeSection: View {
         Section {
             LabeledContent {
                 Menu {
-                    // Lo guardado puede no ser uno de los pasos: sin redondear, no saldría ninguno marcado.
-                    Picker(L10n.settingsTextSize.text, selection: Binding { TextSize.normalized(percent) } set: { percent = $0 }) {
-                        ForEach(TextSize.steps, id: \.self) { Text(verbatim: TextSize.name($0)).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
+                    TextSizePicker()
                 } label: {
                     // El dibujo del menú de un formulario. En el del sistema la letra no crece, ni con `Picker` ni con
                     // `Menu`: al 200 % diría «200 %» en pequeño.
@@ -201,6 +196,20 @@ private struct TextSizeSection: View {
         } footer: {
             SettingsFooter(L10n.settingsTextShortcuts.text)
         }
+    }
+}
+
+/// La lista del menú del tamaño. Lee y guarda ella la preferencia: así se prueba montada tal cual, sin abrir el menú.
+struct TextSizePicker: View {
+    @AppStorage(TextSize.key) private var percent = TextSize.standard
+
+    var body: some View {
+        // Lo guardado puede no ser uno de los pasos: sin redondear, no saldría ninguno marcado.
+        Picker(L10n.settingsTextSize.text, selection: Binding { TextSize.normalized(percent) } set: { percent = $0 }) {
+            ForEach(TextSize.steps, id: \.self) { Text(verbatim: TextSize.name($0)).tag($0) }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
     }
 }
 
