@@ -21,7 +21,8 @@ Todos están en `LyricsTuning` (`Packages/PrestoKit/Sources/PrestoUI/Lyrics/Lyri
 | `scrollDuration`, `scrollBounce` | 0,5 s y 0 | Muelle del cambio de línea | Es `.spring(duration:bounce:)` del sistema con sus valores por defecto. Otros reproductores usan muelles parecidos: [ArchoeraMusic](https://github.com/BetaStudio2/ArchoeraMusic/pull/35), rigidez de 170 a 220 y casi sin rebote |
 | `cascadeStep`, `cascadeLimit` | 40 ms y 8 líneas | Retraso de cada línea respecto a la de encima | 50 ms en [ECHO](https://github.com/xotwodfr/ECHO/pull/3); algo menos, para que la última no llegue tarde |
 | `blurPerLine`, `blurLimit` | 3 % y 13 % del tamaño de la letra | Radio por línea de distancia, y su tope. En el panel (22 pt), 0,7 y 2,9 pt; a pantalla completa (32 pt), 1 y 4,2 | [lyric-player](https://github.com/Ruytha/lyric-player) suma 1 px por línea hasta 5. Aquí es proporcional para que sirva en los dos tamaños |
-| `linesAbove`, `linesBelow` | 7 y 16 | Líneas que se difuminan. Las demás no están a la vista | Las que caben, con margen |
+| `panelBlur` | 40 % | Parte de ese desenfoque que se queda en el panel y en el minirreproductor (fase 9) | A ojo: entero no dejaba leer lo que viene |
+| `farthest` | 5 | Líneas de distancia a partir de las cuales ya no crece (fase 9: antes, las muy lejanas salían nítidas) | De los dos valores de arriba |
 | `sharpenDuration` | 0,25 s | Lo que tarda en verse todo nítido al desplazar | A ojo |
 | `glowRadius`, `glowAtCut`, `glowBehind`, `glowTrail` | 22 % del tamaño, 0,75, 0,25 y 3 tamaños | Radio del brillo, fuerza en la sílaba que suena, fuerza en lo ya cantado y cuánto tarda en pasar de una a otra | A ojo |
 | `quietTime` | 2 s | Lo que hay que estar quieto para que vuelva | Lo pedido: «un par de segundos» |
@@ -79,7 +80,7 @@ Cada fila mira solo su propio estado (`LyricLineState`), que reparte `LyricsFoll
 | Voz de fondo | Se rellena con sus propios tiempos, más pequeña |
 | Segundo cantante | Igual, alineado a la derecha |
 | Árabe y hebreo | Avanza de derecha a izquierda |
-| Japonés y chino | Avanza dentro de cada sílaba: no necesita espacios |
+| Japonés y chino | Avanza dentro de cada sílaba: no necesita espacios. Con «Reducir movimiento», sílaba a sílaba |
 | Varios renglones | Acaba uno antes de empezar el siguiente |
 | Pausa instrumental | Nítida la línea que viene |
 | Pulsar una línea | Salta a ella y vuelve a seguir en el acto |
@@ -90,7 +91,7 @@ Cada fila mira solo su propio estado (`LyricLineState`), que reparte `LyricsFoll
 | Ajuste | Efecto |
 | --- | --- |
 | Reducir movimiento | Sin barrido (cada palabra se enciende de golpe), sin muelle ni cascada, y el desenfoque cambia sin animarse |
-| Reducir transparencia | Sin desenfoque ni brillo. Las líneas atenuadas se ven más (0,5 en vez de 0,32) |
+| Reducir transparencia | Sin desenfoque ni brillo. Las líneas atenuadas se ven más (0,5 en vez de 0,32, o de 0,45 en claro) |
 | Aumentar contraste | Sin desenfoque ni brillo, atenuadas a 0,65 y lo cantado subrayado |
 | Diferenciar sin color | Lo cantado se subraya |
 | VoiceOver | Lee la línea entera, con la voz de fondo detrás, y no cambia mientras se rellena |

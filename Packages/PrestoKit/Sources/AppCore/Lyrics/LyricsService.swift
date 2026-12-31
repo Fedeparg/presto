@@ -28,12 +28,12 @@ final class LyricsService {
             return settle(now.isLoading && now.trackIDs.isEmpty ? .loading : .unavailable, for: now.id)
         }
         if next == song {
-            if case .failed = bar.lyrics.state {} else { return bar.lyrics.show(bar.lyrics.state, for: now.id) }
+            if case .failed = bar.lyrics.state {} else { return show(bar.lyrics.state, for: now.id) }
         }
         task?.cancel()
         task = nil
         song = next
-        if let result = repository.cached(next) { return bar.lyrics.show(Self.state(result), for: now.id) }
+        if let result = repository.cached(next) { return show(Self.state(result), for: now.id) }
         bar.lyrics.show(.loading, for: now.id)
         task = Task { [weak self, repository] in
             let state: LyricsState
@@ -48,8 +48,14 @@ final class LyricsService {
             // Una respuesta que llega tarde, de una canción que ya no suena, no pinta nada.
             guard let self, !Task.isCancelled, self.song == next else { return }
             self.task = nil
-            self.bar.lyrics.show(state, for: self.bar.lyrics.entryID)
+            self.show(state, for: self.bar.lyrics.entryID)
         }
+    }
+
+    /// Si se ha buscado y no hay, el botón de la letra se apaga para lo que queda de canción.
+    private func show(_ state: LyricsState, for entryID: String?) {
+        bar.lyrics.show(state, for: entryID)
+        if case .unavailable = state, let entryID, bar.nowPlaying?.id == entryID { bar.nowPlaying?.hasLyrics = false }
     }
 
     /// El panel se ha cerrado: se olvida la letra y lo que se estuviera pidiendo.

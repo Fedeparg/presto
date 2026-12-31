@@ -28,6 +28,8 @@ final class RootModel {
     private(set) var isLyricsFullScreen = false
     /// Fila que la página tiene que dejar a la vista. La borra quien la atiende.
     var revealRequest: RevealRequest?
+    /// Lo que acompaña a la carátula a pantalla completa. Al abrirla, siempre la letra.
+    var fullScreenPanel = FullScreenPanel.lyrics
     /// La barra del reproductor se centra en lo que deja libre la barra lateral. Con el ancho y no
     /// con la posición: al abrir un panel en una ventana estrecha, el sistema la desliza un momento.
     var sidebarWidth: CGFloat = 0
@@ -140,6 +142,7 @@ final class RootModel {
     /// ⌘F: la página Buscar con el cursor en el campo, se esté donde se esté.
     func showSearch() {
         if navigation.current.route != .search { select(section: .search) }
+        closeFullScreenLyrics()
         search.requestFocus()
     }
 
@@ -205,14 +208,15 @@ final class RootModel {
     /// Lo que ya está abierto siempre se puede cerrar, aunque la música se haya acabado. A pantalla completa
     /// los paneles están debajo.
     var canToggleQueue: Bool { !isLyricsFullScreen && (isQueueVisible || hasContent || player?.summary.hasQueue == true) }
-    var canToggleLyrics: Bool { !isLyricsFullScreen && (isLyricsVisible || hasContent) }
-    var canToggleLyricsFullScreen: Bool { isLyricsFullScreen || hasContent }
+    var canToggleLyrics: Bool { !isLyricsFullScreen && (isLyricsVisible || mayHaveLyrics) }
+    var canToggleLyricsFullScreen: Bool { isLyricsFullScreen || mayHaveLyrics }
+    private var mayHaveLyrics: Bool { player?.summary.mayHaveLyrics == true }
     private var hasContent: Bool { player?.summary.hasContent == true }
 
     /// La cola y la letra se quedan sin nada que enseñar cuando se olvida la cuenta. Si la música sigue, no.
     private func closeEmptyPanels() {
         guard !hasContent else { return }
-        if isLyricsFullScreen { toggleLyricsFullScreen() }
+        closeFullScreenLyrics()
         closePanel()
     }
 
@@ -236,9 +240,16 @@ final class RootModel {
     }
 
     func toggleLyricsFullScreen() {
-        if !isLyricsFullScreen { lyricsPaint = Metrics.begin("lyrics.paint", "full") }
+        if !isLyricsFullScreen {
+            lyricsPaint = Metrics.begin("lyrics.paint", "full")
+            fullScreenPanel = .lyrics
+        }
         isLyricsFullScreen.toggle()
         updateLyricsPresentation()
+    }
+
+    func closeFullScreenLyrics() {
+        if isLyricsFullScreen { toggleLyricsFullScreen() }
     }
 
     /// La letra ya está en pantalla. Mientras solo se vea el indicador de carga no cuenta.
@@ -345,7 +356,10 @@ final class RootModel {
         }
     }
 
+    /// Todo lo que lleva a una página pasa por aquí. La letra a pantalla completa se cierra, también si ya se
+    /// estaba en ella: la taparía, y parecería que la orden no hace nada.
     private func move(_ change: () -> Bool) {
+        closeFullScreenLyrics()
         guard change() else { return }
         selectedFolder = nil
         activateCurrentPage()

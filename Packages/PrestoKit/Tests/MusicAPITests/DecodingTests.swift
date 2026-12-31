@@ -220,3 +220,11 @@ struct PrivateFixtures {
         }
     }
 }
+
+/// «No lo dice» no es «no tiene»: con lo segundo se apaga el botón de la letra.
+@Test func siLaRespuestaNoDiceSiHayLetraNoSeSupone() throws {
+    for (json, expected) in [("", nil), ("\"hasLyrics\":false", false), ("\"hasLyrics\":true", true)] as [(String, Bool?)] {
+        let song = try MusicAPIDecoder.decode(Song.self, from: Data(#"{"id":"1","type":"songs","attributes":{\#(json)}}"#.utf8))
+        #expect(song.hasLyrics == expected)
+    }
+}

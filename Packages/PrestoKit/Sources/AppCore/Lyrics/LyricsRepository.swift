@@ -52,7 +52,7 @@ final class LyricsRepository {
                 catalogID = found
             }
         }
-        let key = RawRequest(.syllableLyrics(songID: catalogID), context: context).cacheKey
+        let key = RawRequest(.syllableLyrics(songID: catalogID, language: context.language), context: context).cacheKey
         guard let hit = try? cache.response(forKey: key), let result = Self.decode(hit.body) else { return nil }
         if case .none = result { return hit.age < Self.absentLifetime ? result : nil }
         return hit.age < Self.lifetime ? result : nil
@@ -69,12 +69,12 @@ final class LyricsRepository {
             guard let found = try await lookUp(librarySong: id, ready) else { return .none }
             catalogID = found
         }
-        let request = RawRequest(.syllableLyrics(songID: catalogID), context: ready.context)
+        let request = RawRequest(.syllableLyrics(songID: catalogID, language: ready.context.language), context: ready.context)
         // Si mientras llega se cambia de cuenta, ya no se guarda.
         let ticket = cache.ticket()
         let body: Data
         do {
-            if let syllables = try await Self.body(request, client: ready.client) {
+            if let syllables = try await syllables(request, songID: catalogID, ready) {
                 body = syllables
             } else {
                 body = try await Self.body(RawRequest(.lyrics(songID: catalogID), context: ready.context), client: ready.client) ?? Self.empty
@@ -89,6 +89,15 @@ final class LyricsRepository {
         guard let result else { throw MusicAPIError.decoding("letra ilegible") }
         await store(body, forKey: request.cacheKey, ticket: ticket)
         return result
+    }
+
+    /// Si Apple no admite los parámetros de la traducción, la letra se pide sin ella: es lo que importa.
+    private func syllables(_ request: RawRequest, songID: String, _ ready: APIAccess.Ready) async throws -> Data? {
+        do {
+            return try await Self.body(request, client: ready.client)
+        } catch MusicAPIError.http(status: 400, detail: _) where ready.context.language != nil {
+            return try await Self.body(RawRequest(.syllableLyrics(songID: songID), context: ready.context), client: ready.client)
+        }
     }
 
     private func lookUp(librarySong id: String, _ ready: APIAccess.Ready) async throws -> String? {

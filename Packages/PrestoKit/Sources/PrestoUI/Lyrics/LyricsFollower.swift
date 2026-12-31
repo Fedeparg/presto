@@ -49,9 +49,13 @@ final class LyricsFollower {
     /// Dónde ha quedado colocada cada fila, dentro de la lista. Lo escribe la vista.
     @ObservationIgnored var frames: [Int: CGRect] = [:]
     /// Alto a la vista y altura, de 0 a 1, a la que queda la línea que suena.
-    @ObservationIgnored var viewport: (height: CGFloat, anchor: CGFloat) = (0, 0)
+    @ObservationIgnored var viewport: (height: CGFloat, anchor: CGFloat) = (0, 0) {
+        didSet { realign() }
+    }
 
     @ObservationIgnored let lyrics: Lyrics
+    /// Lo que trae además del original.
+    @ObservationIgnored let extras: LyricsExtras
     /// Líneas precedidas por una pausa que merece enseñarse.
     @ObservationIgnored let interludes: Set<Int>
     /// Cuántas veces se ha consultado la letra: cada una es un despertar.
@@ -59,6 +63,8 @@ final class LyricsFollower {
 
     /// Línea en la que debe estar el scroll.
     @ObservationIgnored private var focus: Int?
+    /// Posición a la que se ha mandado la lista por última vez.
+    @ObservationIgnored private var aim: CGFloat?
     @ObservationIgnored private var clock: PlaybackClock?
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -74,6 +80,7 @@ final class LyricsFollower {
 
     init(lyrics: Lyrics, clock: PlaybackClock? = nil, now: @escaping () -> Date = { Date.now }, sleep: @escaping @MainActor (Int) async -> Void = LyricsFollower.sleep) {
         self.lyrics = lyrics
+        extras = LyricsExtras(lyrics)
         self.now = now
         self.sleep = sleep
         states = lyrics.lines.map { _ in LyricLineState() }
@@ -161,6 +168,18 @@ final class LyricsFollower {
         frames = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($0.offset, $0.element) })
     }
 
+    /// La línea que suena ya no queda donde se la dejó: ha cambiado el ancho, el alto, el tamaño del texto o
+    /// lo que se enseña debajo de cada línea. No cuenta mientras el usuario desplaza.
+    var isMisplaced: Bool {
+        guard isFollowing, scrollRequest != nil, let focus, let target = offset(of: focus) else { return false }
+        return aim.map { abs($0 - target) > 0.5 } ?? true
+    }
+
+    /// La devuelve a su sitio, sin animación y sin esperar a la línea siguiente.
+    func realign() {
+        if isMisplaced, let focus { scroll(to: focus, animated: false) }
+    }
+
     /// La lista va a pasar de golpe a otra posición: las filas que se ven en el camino lo hacen andando.
     func glide(to target: CGFloat, line: Int, isCascading: Bool) {
         // Si la anterior no ha acabado, aún se están viendo las filas de donde venía.
@@ -174,6 +193,7 @@ final class LyricsFollower {
     }
 
     private func scroll(to line: Int, animated: Bool, isCascading: Bool = false) {
+        aim = offset(of: line)
         scrollRequest = ScrollRequest(number: (scrollRequest?.number ?? 0) + 1, line: line, isAnimated: animated, isCascading: isCascading)
     }
 
@@ -225,23 +245,24 @@ final class LyricsFollower {
             if let gap = moment.gap, let next = moment.upcomingLine, gap.count >= Self.interludeLength {
                 pause = next
                 target = next
-            } else if let previous = (moment.upcomingLine ?? lyrics.lines.count) > 0 ? (moment.upcomingLine ?? lyrics.lines.count) - 1 : nil {
-                // Un respiro entre dos líneas, o ya se ha acabado: sigue la última, entera.
-                lines = [previous]
-                syllables[previous] = Sung(main: .max, background: .max)
-                target = previous
             } else {
-                target = lyrics.lines.isEmpty ? nil : 0
+                // Un respiro entre dos líneas, o ya se ha acabado: sigue la última que sonó, entera.
+                lines = lastToEnd(before: moment.upcomingLine ?? lyrics.lines.count)
+                for line in lines { syllables[line] = Sung(main: .max, background: .max) }
+                target = lines.first ?? (lyrics.lines.isEmpty ? nil : 0)
             }
         }
         let isNewLine = lines != highlighted
+        // De los puntos se pasa a la línea que ya estaba en su sitio. Para volver a seguir cuenta como
+        // cualquier otro cambio; si ya se sigue, no hay nada que mover.
+        let isPauseOver = interlude != nil && !lines.isEmpty
         if isNewLine { highlighted = lines }
         if syllables != sung { sung = syllables }
         if pause != interlude { interlude = pause }
-        if target != focus {
+        let resumes = !isFollowing && isReadyToResume
+        if target != focus || isPauseOver && resumes {
             let previous = focus
             focus = target
-            let resumes = !isFollowing && isReadyToResume
             if resumes {
                 quietSince = nil
                 isFollowing = true
@@ -256,17 +277,25 @@ final class LyricsFollower {
         }
     }
 
+    /// La última línea en callarse de las anteriores a `next`; varias, si acabaron a la vez. No siempre es la
+    /// última en empezar: con dos voces, la corta empieza después y termina antes.
+    private func lastToEnd(before next: Int) -> [Int] {
+        let lines = lyrics.lines[..<next]
+        guard let end = lines.lazy.map(\.end).max() else { return [] }
+        return lines.filter { $0.end == end }.map(\.index)
+    }
+
     /// Reparte entre las líneas lo que le toca a cada una. Solo escribe en las que cambian.
     private func updateLooks(isManual: Bool = false) {
-        let near = focus.map { $0 - LyricsTuning.linesAbove...$0 + LyricsTuning.linesBelow }
         for (index, state) in states.enumerated() {
             var look = state.look
             look.isHighlighted = highlighted.contains(index)
             look.isManual = isManual
-            if let focus, let near, near.contains(index) {
+            if let focus, isFollowing {
                 // Con dos voces a la vez hay dos líneas actuales.
                 let distance = highlighted.map { abs($0 - index) }.min() ?? abs(focus - index)
-                look.distance = isFollowing ? distance : 0
+                // Las lejanas quedan todas iguales: al avanzar, solo se repintan las que están cerca.
+                look.distance = min(distance, LyricsTuning.farthest)
             } else {
                 look.distance = 0
             }

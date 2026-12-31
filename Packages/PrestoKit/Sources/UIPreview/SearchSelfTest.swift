@@ -190,6 +190,11 @@ enum SearchSelfTest {
         SelfTest.check("Esc cierra la letra a pantalla completa y no toca la búsqueda (\(UIAutomation.searchText))", !UIAutomation.isLyricsFullScreen && UIAutomation.searchText == "marea")
         if UIAutomation.isLyricsFullScreen { UIAutomation.toggleLyricsFullScreen() }
         await SelfTest.pause(500)
+        UIAutomation.toggleLyricsFullScreen()
+        await SelfTest.pause(700)
+        UIAutomation.showSearch()
+        await SelfTest.pause(700)
+        SelfTest.check("⌘F también la cierra, y deja el cursor en el campo", !UIAutomation.isLyricsFullScreen && UIAutomation.isSearchFieldFocused)
     }
 
     /// Un clic en el selector de ámbito, donde esté.

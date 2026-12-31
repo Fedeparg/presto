@@ -66,6 +66,9 @@ import Testing
         #expect(APIRequest.recommendations(limit: 5).cacheKey == "/v1/me/recommendations?limit=5")
         #expect(APIRequest.libraryPlaylist(id: "p.1").cacheKey == "/v1/me/library/playlists/p.1?include=catalog,tracks")
         #expect(APIRequest.librarySearch(term: "a", types: [.librarySongs], limit: 5).cacheKey == "/v1/me/library/search?limit=5&term=a&types=library-songs")
+        #expect(APIRequest.syllableLyrics(songID: "1").cacheKey == "/v1/catalog/{storefront}/songs/1/syllable-lyrics")
+        let localized = APIRequest.syllableLyrics(songID: "1", language: "ja")
+        #expect(localized["extend"] == "ttmlLocalizations" && localized["l[lyrics]"] == "ja" && localized["l[script]"] == "ja-Jpan")
         #expect(APIRequest.catalogStation(id: "a/b").cacheKey == "/v1/catalog/{storefront}/stations/a%2Fb")
     }
 

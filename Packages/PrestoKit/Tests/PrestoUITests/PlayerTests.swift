@@ -827,6 +827,26 @@ struct RootPlayerTests {
         #expect(root.canToggleLyricsFullScreen && !root.canToggleLyrics, "a pantalla completa solo se sale de ella")
     }
 
+    /// Lo que no se sabe se ofrece: se averigua al abrirla.
+    @Test func lyricsAreOnlyOfferedWhenTheSongMayHaveThem() {
+        let root = window(), player = root.player!
+        player.actions.showLyrics = {}
+        for (known, isOffered) in [(nil, true), (true, true), (false, false)] as [(Bool?, Bool)] {
+            player.nowPlaying?.hasLyrics = known
+            #expect(player.canOpenLyrics == isOffered && root.canToggleLyrics == isOffered && root.canToggleLyricsFullScreen == isOffered)
+            #expect(MiniPlayerModel(player: player).canShowLyrics == isOffered)
+        }
+        // Si la siguiente no tiene, la que está abierta se puede cerrar.
+        player.nowPlaying?.hasLyrics = nil
+        root.toggleLyrics()
+        player.nowPlaying?.hasLyrics = false
+        #expect(root.canToggleLyrics)
+        root.toggleLyrics()
+        #expect(!root.canToggleLyrics)
+        player.nowPlaying = NowPlaying(id: "ra", title: "Emisora", artist: "", isPlaying: true, isLive: true)
+        #expect(!root.canToggleLyrics, "una emisora en directo no tiene letra")
+    }
+
     @Test func escapeClosesTheNewestFirst() {
         let root = window()
         root.toggleQueue()
@@ -850,18 +870,40 @@ struct RootPlayerTests {
         #expect(root.escapeTarget == .queue)
     }
 
-    @Test func escapeIsLeftToFullScreenAndDialogs() {
+    @Test func escapeClosesFullScreenLyricsFirstAndIsLeftToDialogs() {
         let root = window()
         root.toggleQueue()
         root.toggleLyricsFullScreen()
-        #expect(root.escapeTarget == .other)
+        #expect(root.escapeTarget == .fullScreenLyrics)
         root.escape()
-        #expect(root.isQueueVisible && root.isLyricsFullScreen)
-        root.toggleLyricsFullScreen()
+        #expect(root.isQueueVisible && !root.isLyricsFullScreen)
         root.editing.ask(.newPlaylist(.track(TrackRow(id: "t", title: "", artist: ""), route: .home)))
         #expect(root.escapeTarget == .other)
         root.editing.prompt = nil
         #expect(root.escapeTarget == .queue)
+    }
+
+    /// La taparía, y parecería que la orden no hace nada: «Ir al álbum» está en el «…» de la propia letra.
+    @Test func goingToAPageClosesTheFullScreenLyrics() {
+        let root = window(), album = Route.album(id: "9", library: false)
+        let song = LibraryTarget.track(TrackRow(id: "t", title: "", artist: ""), route: .home)
+        let orders: [(name: String, route: Route, go: () -> Void)] = [
+            ("álbum", album, { root.perform(.goToAlbum(album), on: song) }),
+            ("el mismo álbum", album, { root.open(album) }),
+            ("atrás", .home, { root.goBack() }),
+            ("adelante", album, { root.goForward() }),
+            ("sección", .pins, { root.select(section: .pins) }),
+            ("Buscar", .search, { root.showSearch() }),
+            ("Buscar, ya en ella", .search, { root.showSearch() }),
+        ]
+        root.toggleLyrics()
+        for order in orders {
+            root.toggleLyricsFullScreen()
+            #expect(root.isLyricsFullScreen)
+            order.go()
+            #expect(!root.isLyricsFullScreen && root.navigation.current.route == order.route, "\(order.name)")
+        }
+        #expect(root.isLyricsVisible, "el panel sigue como estaba")
     }
 
     /// En la pantalla completa de macOS, Escape es la tecla de salir: solo se queda para cerrar algo.
@@ -876,8 +918,12 @@ struct RootPlayerTests {
         #expect(!root.isQueueVisible && !root.takesEscape)
         root.isWindowFullScreen = false
         #expect(root.takesEscape)
+        // La letra a pantalla completa también se cierra antes de salir de la del sistema.
+        root.isWindowFullScreen = true
         root.toggleLyricsFullScreen()
-        #expect(!root.takesEscape)
+        #expect(root.takesEscape)
+        root.escape()
+        #expect(!root.isLyricsFullScreen && !root.takesEscape)
     }
 
     @Test func escapeEmptiesTheSearchBeforeClosingThePanel() {

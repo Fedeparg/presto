@@ -122,8 +122,7 @@ Medición de la app con todo (`30-12 05:07`): arranque 438 ms, primera visita 79
 
 - **Probar la edición de la biblioteca.** Está hecha y apagada (ver abajo). **Bloqueo:** probarla modifica la cuenta real, así que necesita permiso expreso.
 - **Procesador con la letra a la vista:** 15–45 ms por segundo en la interfaz de prueba, frente a 1–6 con solo la barra. Es el resaltado por sílabas; sin él medí 7. Falta medirlo con las animaciones de scroll, que con la pantalla bloqueada no avanzan.
-- **Desactivar el botón de letra** cuando la canción no tiene (`hasLyrics` ya llega con la canción).
-- Lo que falta respecto al cliente oficial: relleno progresivo de la sílaba, desenfoque de las líneas lejanas, traducción y pronunciación, y en la pantalla completa volumen, salida de audio y el conmutador letra/cola.
+- ~~Desactivar el botón de letra cuando la canción no tiene.~~ Hecho en [fase-9-letra.md](fase-9-letra.md), como la traducción, la pronunciación y los controles de la pantalla completa. El relleno progresivo y el desenfoque, en [fase-8-letra-relleno.md](fase-8-letra-relleno.md). Sigue faltando la salida de audio.
 
 ## Edición de la biblioteca
 

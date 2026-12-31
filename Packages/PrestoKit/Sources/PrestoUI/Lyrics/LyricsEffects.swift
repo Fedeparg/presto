@@ -19,9 +19,11 @@ enum LyricsTuning {
     /// Radio que se añade por cada línea de distancia, y su tope. En partes del tamaño de la letra.
     static let blurPerLine: CGFloat = 0.03
     static let blurLimit: CGFloat = 0.13
-    /// Líneas que pueden estar a la vista por encima y por debajo de la actual. Las demás no se tocan.
-    static let linesAbove = 7
-    static let linesBelow = 16
+    /// Parte de ese desenfoque que se queda en el panel lateral y en el minirreproductor: con la letra más
+    /// pequeña y en una columna estrecha, entero no dejaba leer lo que viene.
+    static let panelBlur: CGFloat = 0.4
+    /// Líneas de distancia a partir de las cuales el desenfoque ya no crece.
+    static let farthest = Int((blurLimit / blurPerLine).rounded(.up))
     /// Lo que tarda en quitarse al desplazar a mano.
     static let sharpenDuration = 0.25
 
@@ -35,6 +37,11 @@ enum LyricsTuning {
     /// Cuánto tarda en pasar de una a otra, en partes del tamaño de la letra.
     static let glowTrail: CGFloat = 3
 
+    // MARK: Traducción y pronunciación
+
+    /// Su tamaño, en partes del de la línea que acompañan.
+    static let extraSize: CGFloat = 0.62
+
     // MARK: Desplazar a mano
 
     /// Lo que hay que estar quieto para que la letra vuelva sola, en el siguiente cambio de línea.
@@ -47,12 +54,15 @@ struct LyricsEffects: Equatable {
     var isAnimated: Bool
     var isBlurred: Bool
     var isGlowing: Bool
+    /// Cuánto se ven las líneas que no suenan.
+    var dimmed: Double
 
     init(reduceMotion: Bool, reduceTransparency: Bool, contrast: ColorSchemeContrast, colorScheme: ColorScheme) {
         isAnimated = !reduceMotion
         isBlurred = !reduceTransparency && contrast == .standard
         // En claro la letra es negra: un halo oscuro no brilla, ensucia.
         isGlowing = isBlurred && colorScheme == .dark
+        dimmed = LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency, colorScheme: colorScheme)
     }
 
     @MainActor var scroll: Animation? { isAnimated && !UIAutomation.disablesAnimations ? Self.spring : nil }
@@ -65,8 +75,8 @@ struct LyricsEffects: Equatable {
     }
 
     /// Radio del desenfoque a `distance` líneas de la actual.
-    func blur(distance: Int, fontSize: CGFloat) -> CGFloat {
-        isBlurred ? min(CGFloat(distance) * LyricsTuning.blurPerLine, LyricsTuning.blurLimit) * fontSize : 0
+    func blur(distance: Int, style: LyricsStyle) -> CGFloat {
+        isBlurred ? min(CGFloat(distance) * LyricsTuning.blurPerLine, LyricsTuning.blurLimit) * style.fontSize * style.blur : 0
     }
 }
 
@@ -90,8 +100,8 @@ struct LyricsEffectsReader: DynamicProperty {
 final class LyricLineState {
     struct Look: Equatable {
         var isHighlighted = false
-        /// Líneas que la separan de la actual. 0 también en las que no están a la vista y mientras el
-        /// usuario desplaza: nítidas.
+        /// Líneas que la separan de la actual, hasta `LyricsTuning.farthest`. 0 también mientras el usuario
+        /// desplaza: todas nítidas.
         var distance = 0
         /// Si `distance` ha cambiado porque el usuario desplaza, y no porque la canción avance.
         var isManual = false
@@ -162,10 +172,10 @@ struct Glides: ViewModifier {
 struct DistanceBlur: ViewModifier {
     let look: LyricLineState.Look
     let effects: LyricsEffects
-    let fontSize: CGFloat
+    let style: LyricsStyle
 
     func body(content: Content) -> some View {
-        content.animation(animation) { $0.blur(radius: effects.blur(distance: look.distance, fontSize: fontSize)) }
+        content.animation(animation) { $0.blur(radius: effects.blur(distance: look.distance, style: style)) }
     }
 
     private var animation: Animation? {

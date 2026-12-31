@@ -33,17 +33,18 @@ struct HistoryMenu: View {
     var body: some View {
         Button(L10n.back.text) { root?.goBack() }
             .keyboardShortcut("[", modifiers: .command)
-            .disabled(root?.canGoBackFromMenu != true)
+            .disabled(root?.navigation.canGoBack != true)
         Button(L10n.forward.text) { root?.goForward() }
             .keyboardShortcut("]", modifiers: .command)
-            .disabled(root?.canGoForwardFromMenu != true)
+            .disabled(root?.navigation.canGoForward != true)
         Button(L10n.reload.text) { root?.reloadPage() }
             .keyboardShortcut("r", modifiers: .command)
-            .disabled(root?.canNavigate != true)
+            // Con la letra a pantalla completa la página no se ve. Lo demás la cierra.
+            .disabled(root?.isLyricsFullScreen != false)
         Divider()
         Button(L10n.search.text) { root?.showSearch() }
             .keyboardShortcut("f", modifiers: .command)
-            .disabled(root?.canNavigate != true)
+            .disabled(root == nil)
     }
 }
 
@@ -60,7 +61,7 @@ struct SectionMenu: View {
         ForEach(commands, id: \.self) { command in
             Button(command.title.text) { root?.select(section: command.route) }
                 .keyboardShortcut(command.key, modifiers: modifiers)
-                .disabled(root?.canNavigate != true)
+                .disabled(root == nil)
         }
     }
 }

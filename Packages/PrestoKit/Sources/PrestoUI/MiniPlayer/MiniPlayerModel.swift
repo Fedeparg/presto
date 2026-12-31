@@ -30,7 +30,7 @@ final class MiniPlayerModel {
         watchAccount()
     }
 
-    var canShowLyrics: Bool { player.summary.hasContent && player.actions.showLyrics != nil }
+    var canShowLyrics: Bool { player.canOpenLyrics }
 
     func canToggle(_ panel: MiniPlayerPanel) -> Bool {
         // Lo abierto siempre se puede cerrar, aunque ya no suene nada.

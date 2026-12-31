@@ -80,6 +80,9 @@ enum L10n: String, CaseIterable {
     case writtenBy = "lyrics.writtenBy"
     case fullScreenLyrics = "lyrics.fullScreen"
     case closeFullScreen = "lyrics.closeFullScreen"
+    case lyricsExtras = "lyrics.extras"
+    case showTranslation = "lyrics.showTranslation"
+    case showPronunciation = "lyrics.showPronunciation"
 
     /// Lo que solo dice VoiceOver.
     case on = "accessibility.on"

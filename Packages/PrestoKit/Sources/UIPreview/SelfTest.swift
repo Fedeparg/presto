@@ -6,7 +6,7 @@ import Synchronization
 /// Prueba la interfaz de verdad con clics y teclas simulados dentro del propio proceso:
 /// no mueve el ratón del usuario ni necesita permisos. Imprime el resultado de cada paso
 /// y los tiempos medidos, y termina con código 1 si algo falla. Con
-/// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra;
+/// `PRESTO_SELFTEST_ONLY=player` solo se prueba el reproductor y con `lyrics`, la letra (`lyrics-full`, solo a pantalla completa);
 /// con `motion`, las carátulas animadas.
 @MainActor
 enum SelfTest {
@@ -90,6 +90,10 @@ enum SelfTest {
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics" {
             await LyricsSelfTest.run()
+            finish()
+        }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "lyrics-full" {
+            await LyricsSelfTest.runFullScreen()
             finish()
         }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "motion" {

@@ -11,11 +11,12 @@ private final class Source: PageSource {
     func play(_ track: TrackRow, in route: Route) {}
 }
 
-/// Lo que se apaga en el menú «Ir» con la letra a pantalla completa, mirado en las órdenes montadas.
+/// El menú «Ir» con la letra a pantalla completa, mirado en las órdenes montadas: ir a otra página la cierra,
+/// así que solo se apaga recargar la que tapa.
 @MainActor
 @Suite("El menú «Ir» montado")
 struct NavigationMenuEnabledTests {
-    @Test func conLaLetraAPantallaCompletaSeApagaEntero() async {
+    @Test func conLaLetraAPantallaCompletaSoloSeApagaRecargar() async {
         let root = RootModel(source: Source(), initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
         root.open(.libraryAlbums)
         root.open(.librarySongs)
@@ -30,6 +31,6 @@ struct NavigationMenuEnabledTests {
         func enabled() -> [String] { titles.filter { mounted.element($0)?.isEnabled == true } }
         #expect(await mounted.until { enabled() == titles }, "\(enabled())")
         root.toggleLyricsFullScreen()
-        #expect(await mounted.until { titles.allSatisfy { mounted.element($0)?.isEnabled == false } }, "siguen: \(enabled())")
+        #expect(await mounted.until { enabled() == titles.filter { $0 != L10n.reload.text } }, "\(enabled())")
     }
 }

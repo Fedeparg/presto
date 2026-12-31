@@ -145,9 +145,7 @@ extension Route {
 extension RootModel {
     func menuCommands(for target: LibraryTarget) -> [[MenuCommand]] {
         let page = if case .track(_, let route) = target { route } else { navigation.current.route }
-        let groups = MenuCommand.groups(for: target, on: page, links: source.links(of: target.linked), library: source.canEditLibrary ? source.libraryMenu(for: target) : nil)
-        // Con la letra a pantalla completa no se ofrece irse de una página que no se ve.
-        return canNavigate ? groups : groups.map { $0.filter { !$0.leavesThePage } }.filter { !$0.isEmpty }
+        return MenuCommand.groups(for: target, on: page, links: source.links(of: target.linked), library: source.canEditLibrary ? source.libraryMenu(for: target) : nil)
     }
 
     func perform(_ command: MenuCommand, on target: LibraryTarget) {

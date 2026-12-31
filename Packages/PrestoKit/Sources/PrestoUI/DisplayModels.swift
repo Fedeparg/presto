@@ -162,8 +162,10 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
     /// Cuántas veces ha salido ya esta canción en su lista: en una playlist puede estar repetida, y es lo
     /// único que distingue una de otra. 0 en la primera.
     public var occurrence = 0
+    /// Si tiene letra. `nil` si no se sabe.
+    public var hasLyrics: Bool?
 
-    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false) {
+    public init(id: String, number: Int? = nil, title: String, artist: String, album: String? = nil, durationMs: Int? = nil, artwork: ArtworkSpec? = nil, isExplicit: Bool = false, isPlayable: Bool = true, albumRoute: Route? = nil, artists: [ArtistLink] = [], isVideo: Bool = false, hasLyrics: Bool? = nil) {
         self.id = id
         self.number = number
         self.title = title
@@ -176,6 +178,7 @@ public struct TrackRow: Identifiable, Hashable, Sendable {
         self.albumRoute = albumRoute
         self.artists = artists
         self.isVideo = isVideo
+        self.hasLyrics = hasLyrics
     }
 }
 

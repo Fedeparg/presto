@@ -47,6 +47,7 @@ public struct RootView: View {
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+        .modifier(Covered(isCovered: root.isLyricsFullScreen))
         // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen
         // de ella un momento.
         .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
@@ -57,8 +58,10 @@ public struct RootView: View {
             if let player, !root.removedPieces.contains(.capsule) {
                 PlayerOverlay(player: player, root: root)
                     .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
+                    .modifier(Covered(isCovered: root.isLyricsFullScreen))
             }
         }
+        .background { CoveredFocus(isCovered: root.isLyricsFullScreen) }
         .overlay {
             ZStack {
                 if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root).transition(Motion.fade) }
@@ -149,19 +152,9 @@ private struct HistoryToolbar: ToolbarContent {
         ToolbarSpacer(.flexible)
         // Siempre hay un elemento, aunque no se vea, para mantener la altura de la barra: sin ninguno encoge
         // y todo el contenido saltaría 20 puntos al aparecer el botón de volver.
-        if root.isLyricsFullScreen {
-            // En la esquina, a la altura del semáforo. A la izquierda no puede ir: ahí la barra de herramientas
-            // empieza donde acaba la barra lateral, aunque la letra la tape, y quedaba suelta en medio.
-            ToolbarItem(placement: .primaryAction) {
-                Button { root.toggleLyricsFullScreen() } label: { Label(L10n.closeFullScreen.text, systemImage: "xmark") }
-                    .help(L10n.closeFullScreen.text)
-                    .keyboardShortcut(.cancelAction)
-            }
-        } else {
-            // Una herramienta de desarrollo: solo sale si se ha abierto la app con el panel (`PRESTO_DEBUG_PANEL=1`).
-            ToolbarItem(placement: .primaryAction) { DebugPanelButton(isShown: root.isDebugPanelVisible) }
-                .sharedBackgroundVisibility(.hidden)
-        }
+        // Es una herramienta de desarrollo: solo sale si se ha abierto la app con el panel (`PRESTO_DEBUG_PANEL=1`).
+        ToolbarItem(placement: .primaryAction) { DebugPanelButton(isShown: root.isDebugPanelVisible && !root.isLyricsFullScreen) }
+            .sharedBackgroundVisibility(.hidden)
     }
 }
 
@@ -212,6 +205,7 @@ public struct PrestoCommands: Commands {
             Button((root?.isLyricsFullScreen == true ? L10n.closeFullScreen : .fullScreenLyrics).text) { root?.toggleLyricsFullScreen() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(root?.canToggleLyricsFullScreen != true)
+            LyricsExtrasCommands(player: player)
             Divider()
             TextSizeMenu()
             Divider()

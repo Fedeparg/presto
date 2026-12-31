@@ -17,33 +17,22 @@ struct RevealRequest: Equatable {
     let index: Int
 }
 
-extension MenuCommand {
-    /// Las órdenes que se van a otra página.
-    var leavesThePage: Bool {
-        switch self {
-        case .goToAlbum, .goToArtist: true
-        default: false
-        }
-    }
-}
-
 extension RootModel {
-    /// Con la letra a pantalla completa la página no se ve: lo que la cambia no se ofrece.
-    var canNavigate: Bool { !isLyricsFullScreen }
-    var canGoBackFromMenu: Bool { canNavigate && navigation.canGoBack }
-    var canGoForwardFromMenu: Bool { canNavigate && navigation.canGoForward }
-
     /// Solo mira si suena una canción, no cuál: el menú «Controles» no se rehace con cada una.
-    var canGoToCurrentSong: Bool { canNavigate && player?.summary.hasSong == true }
+    var canGoToCurrentSong: Bool { player?.summary.hasSong == true }
 
     /// ⌘L. Si la canción está en la lista que se ve, la selecciona y la enseña; si no, abre su álbum
-    /// y hace lo mismo allí. Presto no sabe desde qué lista se puso.
+    /// y hace lo mismo allí. Presto no sabe desde qué lista se puso. Con la letra a pantalla completa, la
+    /// cierra, como todo lo que lleva a una página.
     ///
     /// Devuelve la tarea que espera al álbum, si hay que esperarlo.
     @discardableResult
     func goToCurrentSong() -> Task<Void, Never>? {
         guard canGoToCurrentSong, let now = player?.nowPlaying, let row = SongMenuItems.row(now, isExplicit: false) else { return nil }
-        if reveal(now.trackIDs) { return nil }
+        if reveal(now.trackIDs) {
+            closeFullScreenLyrics()
+            return nil
+        }
         let origin = navigation.current.id
         let target = LibraryTarget.track(row, route: .home)
         perform(.goToAlbum(source.links(of: target).album), on: target)
@@ -77,9 +66,10 @@ extension RootModel {
         }
     }
 
-    /// La pregunta para hacer una playlist con lo elegido, sea una canción o varias. `nil` si no se puede.
+    /// La pregunta para hacer una playlist con lo elegido, sea una canción o varias. `nil` si no se puede:
+    /// con la letra a pantalla completa, lo elegido no se ve.
     var newPlaylistPrompt: LibraryPrompt? {
-        guard canNavigate, source.canEditLibrary, let (tracks, route) = selectedTracks else { return nil }
+        guard !isLyricsFullScreen, source.canEditLibrary, let (tracks, route) = selectedTracks else { return nil }
         // Como en el menú de varias: casi siempre basta con preguntar por la primera.
         guard tracks.prefix(SelectionMenuState.inspected).contains(where: { source.libraryMenu(for: .track($0, route: route))?.playlists != nil }) else { return nil }
         return tracks.count == 1 ? .newPlaylist(.track(tracks[0], route: route)) : .newPlaylistWith(tracks, route: route)

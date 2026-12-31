@@ -8,8 +8,10 @@ struct LyricsStyle: Equatable {
     var margin: CGFloat
     /// Altura, de 0 a 1, a la que queda la línea que suena.
     var anchor: CGFloat
+    /// Parte del desenfoque de las líneas lejanas que le toca, de 0 a 1.
+    var blur: CGFloat = 1
 
-    static let panel = LyricsStyle(fontSize: 22, spacing: 22, margin: 18, anchor: 0.22)
+    static let panel = LyricsStyle(fontSize: 22, spacing: 22, margin: 18, anchor: 0.22, blur: LyricsTuning.panelBlur)
     static let fullScreen = LyricsStyle(fontSize: 32, spacing: 34, margin: 24, anchor: 0.3)
 
     func scaled(by scale: CGFloat) -> LyricsStyle {
@@ -20,9 +22,10 @@ struct LyricsStyle: Equatable {
     }
 
     /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más; con «Reducir
-    /// transparencia», algo más.
-    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false) -> Double {
-        contrast == .increased ? 0.65 : reduceTransparency ? 0.5 : 0.32
+    /// transparencia», algo más. En claro hace falta más que en oscuro: negro al 32 % sobre blanco se queda en
+    /// 2,2:1, y a una letra de este tamaño se le pide 3:1.
+    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false, colorScheme: ColorScheme) -> Double {
+        contrast == .increased ? 0.65 : reduceTransparency ? 0.5 : colorScheme == .light ? 0.45 : 0.32
     }
 }
 
@@ -33,6 +36,10 @@ struct LyricsContent: View {
     let style: LyricsStyle
 
     @Environment(\.textScale) private var textScale
+    // Aquí y no en la lista: allí, cada vuelta de la lista evaluaba otra vez todas las filas (152 al abrirla en
+    // vez de 76, medido).
+    @AppStorage(LyricsExtras.translationKey) private var showsTranslation = false
+    @AppStorage(LyricsExtras.pronunciationKey) private var showsPronunciation = false
 
     var body: some View {
         let _ = BodyCount.add("LyricsContent")
@@ -48,7 +55,7 @@ struct LyricsContent: View {
                     Button { player.actions.showLyrics?() } label: { Text(verbatim: L10n.retry.text).prestoFont(.body) }
                 }
             case .ready(let lyrics):
-                LyricsScroller(player: player, root: root, lyrics: lyrics, style: style.scaled(by: textScale))
+                LyricsScroller(player: player, root: root, lyrics: lyrics, style: style.scaled(by: textScale), showsTranslation: showsTranslation, showsPronunciation: showsPronunciation)
                     // Otra canción empieza con su propio scroll.
                     .id(model.entryID)
                     .transition(Motion.fade)
@@ -111,15 +118,19 @@ private struct LyricsScroller: View {
     let player: PlayerBarModel
     let root: RootModel
     let style: LyricsStyle
+    let showsTranslation: Bool
+    let showsPronunciation: Bool
     @State private var follower: LyricsFollower
     @PlayerClearance private var playerClearance
 
     nonisolated fileprivate static let top: CGFloat = 24
 
-    init(player: PlayerBarModel, root: RootModel, lyrics: Lyrics, style: LyricsStyle) {
+    init(player: PlayerBarModel, root: RootModel, lyrics: Lyrics, style: LyricsStyle, showsTranslation: Bool, showsPronunciation: Bool) {
         self.player = player
         self.root = root
         self.style = style
+        self.showsTranslation = showsTranslation
+        self.showsPronunciation = showsPronunciation
         _follower = State(initialValue: LyricsFollower(lyrics: lyrics, clock: player.nowPlaying?.clock))
     }
 
@@ -134,7 +145,7 @@ private struct LyricsScroller: View {
                     // Son unas decenas de textos.
                     LyricsStack(spacing: style.spacing, follower: follower) {
                         ForEach(follower.lyrics.lines) { line in
-                            LyricRow(line: line, follower: follower, style: style, canSeek: isSynced && player.actions.seek != nil) {
+                            LyricRow(line: line, follower: follower, style: style, showsTranslation: showsTranslation, showsPronunciation: showsPronunciation, canSeek: isSynced && player.actions.seek != nil) {
                                 seek(to: line.index)
                             }
                         }
@@ -163,7 +174,7 @@ private struct LyricsScroller: View {
                     default: break
                     }
                 }
-                .modifier(FollowsLyrics(follower: follower, scroller: scroller, anchor: style.anchor))
+                .modifier(FollowsLyrics(follower: follower, scroller: scroller, anchor: style.anchor, scrollsWithKeys: !(isSynced && player.actions.seek != nil)))
                 .onAppear { follower.appeared() }
                 .onChange(of: proxy.size.height, initial: true) { _, height in follower.viewport = (height, style.anchor) }
             }
@@ -206,7 +217,18 @@ private struct LyricsStack: Layout {
             frames.append(CGRect(x: 0, y: LyricsScroller.top + y, width: bounds.width, height: size.height))
             y += size.height + spacing
         }
-        MainActor.assumeIsolated { follower.place(frames) }
+        // SwiftUI no promete colocar en el hilo principal.
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { placed(frames) }
+        } else {
+            DispatchQueue.main.async { [frames] in placed(frames) }
+        }
+    }
+
+    @MainActor private func placed(_ frames: [CGRect]) {
+        follower.place(frames)
+        // En mitad de la colocación no se puede cambiar el estado: se corrige al acabar.
+        if follower.isMisplaced { DispatchQueue.main.async { follower.realign() } }
     }
 
     func makeCache(subviews: Subviews) -> [CGSize] { [] }
@@ -218,6 +240,8 @@ private struct FollowsLyrics: ViewModifier {
     let follower: LyricsFollower
     let scroller: ScrollViewProxy
     let anchor: CGFloat
+    /// Sin líneas que pulsar, el tabulador se para en la lista entera y se recorre con las flechas.
+    let scrollsWithKeys: Bool
 
     @LyricsEffectsReader private var effects
     @State private var position = ScrollPosition()
@@ -225,6 +249,16 @@ private struct FollowsLyrics: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
+            .focusable(scrollsWithKeys, interactions: .activate)
+            .onKeyPress(keys: LyricsKeys.all, phases: [.down, .repeat]) { press in
+                guard scrollsWithKeys, let target = LyricsKeys.target(press.key, from: follower.contentOffset, height: follower.viewport.height) else { return .ignored }
+                follower.userScrollBegan()
+                follower.scrollEnded()
+                withAnimation(effects.scroll) {
+                    if target.isFinite { position.scrollTo(y: target) } else { position.scrollTo(edge: .bottom) }
+                }
+                return .handled
+            }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { follower.contentOffset = $1 }
             // Para ir con VoiceOver a la línea que suena. No se anuncia en cada cambio: taparía la música.
             .accessibilityRotor(L10n.currentLine.text) {
@@ -244,16 +278,38 @@ private struct FollowsLyrics: ViewModifier {
     }
 }
 
+/// Las teclas con las que se recorre una letra sin tiempos, como en cualquier texto del sistema. El espacio no:
+/// en toda la app reproduce y pausa, y el menú se lo queda antes de que llegue aquí.
+enum LyricsKeys {
+    static let all: Set<KeyEquivalent> = [.upArrow, .downArrow, .pageUp, .pageDown, .home, .end]
+    private static let step: CGFloat = 60
+
+    /// Adónde va la lista; infinito, al final. `nil` si la tecla no la mueve.
+    static func target(_ key: KeyEquivalent, from offset: CGFloat, height: CGFloat) -> CGFloat? {
+        // Al pasar página se repite un poco, para no perder el hilo.
+        let page = max(step, height - step)
+        return switch key {
+        case .upArrow: max(0, offset - step)
+        case .downArrow: offset + step
+        case .pageUp: max(0, offset - page)
+        case .pageDown: offset + page
+        case .home: 0
+        case .end: .infinity
+        default: nil
+        }
+    }
+}
+
 /// Una línea, con la pausa instrumental que la preceda y la separación de estrofa.
 private struct LyricRow: View {
     let line: Lyrics.Line
     let follower: LyricsFollower
     let style: LyricsStyle
+    let showsTranslation: Bool
+    let showsPronunciation: Bool
     let canSeek: Bool
     let action: () -> Void
 
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @LyricsEffectsReader private var effects
 
     var body: some View {
@@ -268,44 +324,60 @@ private struct LyricRow: View {
                 InterludeDots(isActive: follower.interlude == line.index, size: style.fontSize / 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // Un botón: responde al clic, al teclado y a VoiceOver. En una letra sin tiempos no
-            // hace nada y no recibe el ratón (desactivarlo lo atenuaría).
-            Button(action: action) {
-                VStack(alignment: alignment, spacing: 4) {
-                    if !line.main.text.isEmpty { text(line.main, isActive: isActive, isBackground: false) }
-                    if let background = line.background { text(background, isActive: isActive, isBackground: true) }
+            Group {
+                let texts = VStack(alignment: alignment, spacing: 4) {
+                    if !line.main.text.isEmpty { voice(line.main, isActive: isActive, isBackground: false) }
+                    if let background = line.background { voice(background, isActive: isActive, isBackground: true) }
                 }
                 .multilineTextAlignment(isTrailing ? .trailing : .leading)
                 .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .leading)
                 .contentShape(Rectangle())
+                if canSeek {
+                    // Un botón: responde al clic, al teclado y a VoiceOver.
+                    Button(action: action) { texts }.buttonStyle(.plain).accessibilityHint(L10n.goToLine.text)
+                } else {
+                    // Sin tiempos no lleva a ninguna parte: un botón sería una parada del tabulador por línea.
+                    texts.accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
+                }
             }
-            .buttonStyle(.plain)
-            .allowsHitTesting(canSeek)
             // La línea entera y siempre igual, se esté rellenando o no.
-            .accessibilityLabel(line.spokenText)
-            .accessibilityRemoveTraits(canSeek ? [] : .isButton)
+            .accessibilityLabel(extras.spokenText(line))
             .accessibilityAddTraits(isSynced && isActive ? .isSelected : [])
-            .accessibilityHint(canSeek ? L10n.goToLine.text : "")
         }
         // Las estrofas se separan algo más que las líneas. Lo que se funde al cambiar de línea es
         // solo la opacidad: la lista no se vuelve a montar.
         .padding(.top, startsSection ? style.spacing * 0.6 : 0)
-        .modifier(DistanceBlur(look: look, effects: effects, fontSize: style.fontSize))
+        .modifier(DistanceBlur(look: look, effects: effects, style: style))
         .modifier(Glides(glide: follower.glides[line.index]))
     }
+
+    private var extras: LyricsExtras { follower.extras.shown(translation: showsTranslation, pronunciation: showsPronunciation) }
 
     private var startsSection: Bool {
         line.index > 0 && follower.lyrics.lines[line.index - 1].section != line.section
     }
 
-    private func text(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool) -> some View {
+    /// Una voz y, debajo, cómo se pronuncia y qué quiere decir.
+    @ViewBuilder private func voice(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool) -> some View {
         let size = isBackground ? style.fontSize * 0.68 : style.fontSize
+        let extraSize = max(11, (size * LyricsTuning.extraSize).rounded())
+        text(part, isActive: isActive, isBackground: isBackground, size: size)
+        if let pronunciation = extras.part(extras.pronunciation, line: line, isBackground: isBackground) {
+            // Trae sus propios tiempos y se rellena a la vez. Palabra a palabra no: se cuentan las del original.
+            text(pronunciation, isActive: isActive, isBackground: isBackground, size: extraSize, weight: .semibold, isSweptOnly: true)
+        }
+        if let translation = extras.part(extras.translation, line: line, isBackground: isBackground) {
+            text(translation, isActive: isActive, isBackground: isBackground, size: extraSize, weight: .semibold)
+        }
+    }
+
+    private func text(_ part: Lyrics.Part, isActive: Bool, isBackground: Bool, size: CGFloat, weight: Font.Weight = .bold, isSweptOnly: Bool = false) -> some View {
         // Sin sílabas (letra por líneas, o una línea suelta que no las trae) se enciende entera.
-        let isSung = isActive && !part.syllables.isEmpty
+        let isSung = isActive && !part.syllables.isEmpty && (!isSweptOnly || effects.isAnimated)
         return Text(verbatim: part.text)
             // Lo que se rellena no se funde al encenderse: ya sale atenuado y se va encendiendo.
             .animation(part.syllables.isEmpty ? Motion.replace : nil) {
-                $0.opacity(isSung ? 0 : isActive ? 1 : LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency))
+                $0.opacity(isSung ? 0 : isActive ? 1 : effects.dimmed)
             }
             // Encima y no en su lugar: el tamaño de la línea sigue siendo el de este texto, que no
             // cambia. Si dependiera del que se anima, la lista entera se recolocaría en cada
@@ -316,7 +388,7 @@ private struct LyricRow: View {
                         .transition(.asymmetric(insertion: .identity, removal: Motion.fade))
                 }
             }
-            .font(.system(size: size, weight: .bold))
+            .font(.system(size: size, weight: weight))
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -349,13 +421,13 @@ private struct InterludeDots: View {
     let isActive: Bool
     let size: CGFloat
 
-    @Environment(\.colorSchemeContrast) private var contrast
+    @LyricsEffectsReader private var effects
 
     var body: some View {
         HStack(spacing: size * 0.8) {
             ForEach(0..<3, id: \.self) { _ in Circle().frame(width: size, height: size) }
         }
-        .foregroundStyle(.primary.opacity(isActive ? 1 : LyricsStyle.dimmed(contrast)))
+        .foregroundStyle(.primary.opacity(isActive ? 1 : effects.dimmed))
         .accessibilityHidden(true)
     }
 }

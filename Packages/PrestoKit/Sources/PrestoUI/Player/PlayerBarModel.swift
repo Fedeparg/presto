@@ -30,10 +30,12 @@ public struct NowPlaying: Hashable, Sendable {
     public var duration: TimeInterval?
     /// Emisora en directo: sin progreso, ni salto, ni anterior o siguiente, ni aleatorio o repetir.
     public var isLive: Bool
+    /// Si tiene letra. `nil` si no se sabe: el botón se ofrece igual, y se averigua al abrirla.
+    public var hasLyrics: Bool?
     public var isShuffled: Bool
     public var repeatMode: RepeatMode
 
-    public init(id: String, trackIDs: [String] = [], title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, isPlaying: Bool, isLoading: Bool = false, position: TimeInterval = 0, positionDate: Date = .now, duration: TimeInterval? = nil, isLive: Bool = false, isShuffled: Bool = false, repeatMode: RepeatMode = .off) {
+    public init(id: String, trackIDs: [String] = [], title: String, artist: String, album: String? = nil, artwork: ArtworkSpec? = nil, isPlaying: Bool, isLoading: Bool = false, position: TimeInterval = 0, positionDate: Date = .now, duration: TimeInterval? = nil, isLive: Bool = false, hasLyrics: Bool? = nil, isShuffled: Bool = false, repeatMode: RepeatMode = .off) {
         self.id = id
         self.trackIDs = trackIDs
         self.title = title
@@ -46,6 +48,7 @@ public struct NowPlaying: Hashable, Sendable {
         self.positionDate = positionDate
         self.duration = duration
         self.isLive = isLive
+        self.hasLyrics = hasLyrics
         self.isShuffled = isShuffled
         self.repeatMode = repeatMode
     }
@@ -167,6 +170,8 @@ public final class PlayerBarModel {
         var isLive = false
         /// Es una canción que se puede buscar en una página: ni una emisora en directo ni una tarjeta que aún carga.
         var hasSong = false
+        /// Lo que suena tiene letra, o puede tenerla.
+        var mayHaveLyrics = false
         /// Hay algo que enseñar en el panel de la cola, suene algo o no.
         var hasQueue = false
     }
@@ -192,6 +197,7 @@ public final class PlayerBarModel {
         updated.isPlaying = nowPlaying?.isPlaying == true
         updated.isLive = nowPlaying?.isLive == true
         updated.hasSong = nowPlaying.map { !$0.isLive && !$0.trackIDs.isEmpty } == true
+        updated.mayHaveLyrics = nowPlaying.map { !$0.isLive && $0.hasLyrics != false } ?? false
         if updated != summary { summary = updated }
         marks.update(ids: nowPlaying?.trackIDs ?? [], mark: nowPlaying.map(TrackMark.init))
         if lyrics.isPresented, nowPlaying?.id != old?.id || nowPlaying?.trackIDs != old?.trackIDs { actions.showLyrics?() }
@@ -206,6 +212,8 @@ public final class PlayerBarModel {
 extension PlayerBarModel {
     static let volumeStep = 1.0 / 16
 
+    /// Abrir la letra. Cerrarla se puede siempre.
+    var canOpenLyrics: Bool { summary.mayHaveLyrics && actions.showLyrics != nil }
     var canTogglePlayPause: Bool { summary.hasContent && actions.togglePlayPause != nil }
     var canGoNext: Bool { summary.hasContent && !summary.isLive && actions.next != nil }
     var canGoPrevious: Bool { summary.hasContent && !summary.isLive && actions.previous != nil }

@@ -39,7 +39,8 @@ private func makeRepository(_ server: StubServer, store: LocalStore, local: [Str
 
 /// Guarda una respuesta como si se hubiera pedido hace tiempo.
 private func age(_ store: LocalStore, _ path: String, days: Double, body: Data) async throws {
-    let key = RawRequest(APIRequest<Page<LyricsResource>>(path: path), context: testContext).cacheKey
+    let song = path.split(separator: "/").dropLast().last.map(String.init) ?? ""
+    let key = RawRequest(.syllableLyrics(songID: song, language: testContext.language), context: testContext).cacheKey
     try await store.responses.store(body, forKey: key, fetchedAt: Date(timeIntervalSinceNow: -days * 86400))
 }
 
@@ -83,6 +84,24 @@ struct LyricsRepositoryTests {
         #expect(text(try await repository.load(.catalog("11"))) == "tres")
         #expect(text(repository.cached(.catalog("11"))) == "tres")
         #expect(server.received.map(\.path) == [syllablesPath, plainPath])
+    }
+
+    @Test("Pide también la traducción a su idioma y la pronunciación en su alfabeto")
+    func localizations() async throws {
+        let server = StubServer { _, _ in lyricsBody() }
+        _ = try await makeRepository(server, store: store).load(.catalog("11"))
+        let items = URLComponents(url: try #require(server.received.first), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let query = Dictionary(items.map { ($0.name, $0.value) }, uniquingKeysWith: { $1 })
+        #expect(query["extend"] == "ttmlLocalizations" && query["l[lyrics]"] == testContext.language && query["l[script]"] == "en-Latn", "\(query)")
+    }
+
+    @Test("Si no se admite pedir la traducción, la letra llega sin ella")
+    func rejectedLocalizations() async throws {
+        let server = StubServer { url, _ in url.query()?.contains("ttmlLocalizations") == true ? StubServer.Reply(status: 400) : lyricsBody() }
+        let repository = makeRepository(server, store: store)
+        #expect(text(try await repository.load(.catalog("11"))) == "uno dos")
+        #expect(text(repository.cached(.catalog("11"))) == "uno dos")
+        #expect(server.received.map(\.path) == [syllablesPath, syllablesPath])
     }
 
     @Test("Que no hay letra también se recuerda")
@@ -311,6 +330,22 @@ struct LyricsServiceTests {
         #expect(shown == "cargando")
         await settle { shown == "uno dos" }
         #expect(shown == "uno dos")
+    }
+
+    @Test("Si se busca y no hay, el botón se apaga para esa canción; si falla la red, no")
+    func learnsThereAreNone() async {
+        let server = StubServer { url, _ in url.path.contains("/11/") ? notFound : .offline }
+        _ = connect(server)
+        bar.nowPlaying = song("1", ["11"])
+        open()
+        await settle { shown == "sin letra" }
+        #expect(bar.nowPlaying?.hasLyrics == false)
+        // La misma canción, otra vez en la cola.
+        bar.nowPlaying = song("2", ["11"])
+        #expect(bar.nowPlaying?.hasLyrics == false)
+        bar.nowPlaying = song("3", ["12"])
+        await settle { shown == "error" }
+        #expect(shown == "error" && bar.nowPlaying?.hasLyrics == nil)
     }
 
     @Test("Emisoras y silencio no tienen letra; una tarjeta cargando espera a su canción")

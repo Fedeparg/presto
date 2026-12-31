@@ -94,15 +94,6 @@ struct MountedMenuTests {
         #expect(withoutWindow == [L10n.pause, .next, .previous, .volumeUp, .volumeDown].map(\.text), "sin la ventana principal no hay adónde ir")
     }
 
-    @Test func conLaLetraAPantallaCompletaSeApagaIrALaCanción() async {
-        player.nowPlaying = song()
-        let root = root()
-        let menu = NSHostingMenu(rootView: PlayerMenu(player: player, root: root))
-        #expect(item(.goToCurrentSong, in: menu)?.isEnabled == true)
-        root.toggleLyricsFullScreen()
-        #expect(await until { item(.goToCurrentSong, in: menu)?.isEnabled == false })
-    }
-
     @Test func moverseYElOrden() {
         player.nowPlaying = song()
         let menu = NSHostingMenu(rootView: PlaybackMenu(player: player))

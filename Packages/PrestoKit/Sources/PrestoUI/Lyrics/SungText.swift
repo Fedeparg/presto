@@ -18,14 +18,13 @@ struct SungText: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @LyricsEffectsReader private var effects
 
     var body: some View {
         let _ = BodyCount.add("SungText")
         let look = SungLook(
-            dimmed: LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency), size: size,
+            dimmed: effects.dimmed, size: size,
             isUnderlined: differentiatesWithoutColor || contrast == .increased, isGlowing: effects.isGlowing
         )
         if reduceMotion {
@@ -65,12 +64,13 @@ private struct SungWords: View {
         Text(Self.attributed(part, through: (isBackground ? sung?.background : sung?.main) ?? -1, look: look))
     }
 
-    /// `syllable` es la última que ha empezado: se enciende su palabra entera.
+    /// `syllable` es la última que ha empezado: se enciende su palabra entera. En chino, japonés o tailandés,
+    /// que no separan las palabras, sería la línea entera: va sílaba a sílaba.
     static func attributed(_ part: Lyrics.Part, through syllable: Int, look: SungLook) -> AttributedString {
         let text = part.text
         let syllables = part.syllables
         var last = min(syllable, syllables.count - 1)
-        while last >= 0, last < syllables.count - 1, syllables[last].isJoinedToNext { last += 1 }
+        while last >= 0, last < syllables.count - 1, syllables[last].isJoinedToNext, !text[..<syllables[last].range(in: text).upperBound].endsWithoutWordSpaces { last += 1 }
         let end = last < 0 ? text.startIndex : last == syllables.count - 1 ? text.endIndex : syllables[last].range(in: text).upperBound
         var result = AttributedString(text[..<end])
         result.foregroundColor = .primary
@@ -79,6 +79,18 @@ private struct SungWords: View {
         rest.foregroundColor = .primary.opacity(look.dimmed)
         result.append(rest)
         return result
+    }
+}
+
+extension Substring {
+    /// Acaba en una escritura que no separa las palabras con espacios: han, kana, bopomofo, tailandés, lao,
+    /// birmano o jemer. El coreano sí las separa.
+    var endsWithoutWordSpaces: Bool {
+        guard let scalar = unicodeScalars.last(where: { !$0.properties.isWhitespace }) else { return false }
+        return switch scalar.value {
+        case 0x0E00...0x0EFF, 0x1000...0x109F, 0x1780...0x17FF, 0x3000...0x312F, 0x31F0...0x31FF, 0xFF66...0xFF9F: true
+        default: scalar.properties.isIdeographic
+        }
     }
 }
 
@@ -303,11 +315,13 @@ public enum LyricsDrawing {
 
     public static func reset() { record.withLock { $0 = Record() } }
 
-    /// `cut`: por dónde va el corte de la palabra que se ha movido.
-    static func add(_ cut: Double) {
+    /// `cut`: por dónde va el corte de la palabra que se ha movido. Se calcula solo si se apunta: esto pasa
+    /// por palabra y fotograma.
+    static func add(_ cut: @autoclosure () -> Double) {
         #if !DEBUG
         guard BodyCount.countsInRelease else { return }
         #endif
+        let cut = cut()
         record.withLock {
             $0.count += 1
             if cut > 0.001, cut < 0.999 { $0.cuts.append(cut) }

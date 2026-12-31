@@ -1,0 +1,164 @@
+import Lyrics
+import SwiftUI
+import Testing
+@testable import PrestoUI
+
+@MainActor
+final class NoSource: PageSource {
+    func cachedState(for route: Route) -> PageState? { nil }
+    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+    func prefetch(_ route: Route) {}
+    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+    func play(_ track: TrackRow, in route: Route) {}
+}
+
+/// Letra inventada de 30 líneas de dos segundos, largas para que se partan según el ancho.
+private func sample(synced: Bool = true) throws -> Lyrics {
+    let lines = (1...30).map { "<p\(synced ? " begin=\"\($0 * 2).000\" end=\"\($0 * 2 + 2).000\"" : "")>palabras de relleno para la línea número \($0)</p>" }.joined()
+    return try LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(lines)</div></body></tt>".utf8))
+}
+
+extension MountedTests {
+    /// La letra montada en una ventana que no se ve.
+    @MainActor struct LyricsViews {
+        private func player(_ lyrics: Lyrics) -> PlayerBarModel {
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 41, duration: 200))
+            player.actions.showLyrics = {}
+            player.actions.seek = { _ in }
+            player.setLyricsPresented(true)
+            player.lyrics.show(.ready(lyrics), for: "1")
+            return player
+        }
+
+        private func root(_ player: PlayerBarModel) -> RootModel {
+            RootModel(source: NoSource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+        }
+
+        private func offset(_ mounted: Mounted) -> CGFloat? { mounted.views(NSScrollView.self).first?.contentView.bounds.minY }
+
+        @Test("Al cambiar el tamaño de la ventana, la línea que suena vuelve a su sitio sin esperar a la siguiente")
+        func resizing() async throws {
+            let player = player(try sample()), sizes = [CGSize(width: 500, height: 600), CGSize(width: 260, height: 600)]
+            // Dónde queda si la ventana nace ya con ese tamaño.
+            var expected: [CGFloat] = []
+            for size in sizes {
+                let mounted = Mounted(LyricsContent(player: player, root: root(player), style: .panel), size: size)
+                #expect(await mounted.until { (offset(mounted) ?? 0) > 100 })
+                await mounted.settle(10)
+                expected.append(try #require(offset(mounted)))
+                mounted.close()
+            }
+            #expect(abs(expected[0] - expected[1]) > 100, "si quedara igual, no probaría nada: \(expected)")
+            let mounted = Mounted(LyricsContent(player: player, root: root(player), style: .panel), size: sizes[0])
+            defer { mounted.close() }
+            // Tras pasar de línea con su animación: ahí la lista está en un punto, y no atada a una fila.
+            player.nowPlaying?.position = 45
+            await mounted.settle(10)
+            player.nowPlaying?.position = 41
+            #expect(await mounted.until { abs((offset(mounted) ?? 0) - expected[0]) < 1 })
+            mounted.window.setContentSize(sizes[1])
+            #expect(await mounted.until { abs((offset(mounted) ?? 0) - expected[1]) < 1 }, "\(offset(mounted) ?? -1), y tenía que ser \(expected[1])")
+        }
+
+        @Test("Sin tiempos, cada línea es un texto y no un botón: el tabulador no se para en todas")
+        func unsyncedRows() async throws {
+            for synced in [true, false] {
+                let player = player(try sample(synced: synced))
+                let mounted = Mounted(LyricsContent(player: player, root: root(player), style: .panel), size: CGSize(width: 400, height: 600), isAccessible: true)
+                defer { mounted.close() }
+                // El sistema da un texto por su valor, y un botón por su nombre.
+                func rows() -> [Mounted.Element] { mounted.elements.filter { ($0.label + $0.value).contains("para la línea") } }
+                #expect(await mounted.until { rows().count >= 30 })
+                let rows = rows()
+                #expect(Set(rows.map(\.role)) == [synced ? "AXButton" : "AXStaticText"], "\(Set(rows.map(\.role)))")
+                #expect(rows.count == 30, "una vez cada una: \(rows.count)")
+            }
+        }
+
+        @Test("El botón de ampliar no se ve sin el ratón encima, pero VoiceOver lo tiene siempre")
+        func expandButton() async throws {
+            let player = player(try sample()), root = root(player)
+            root.toggleLyrics()
+            let mounted = Mounted(LyricsPanel(player: player, root: root), size: CGSize(width: 270, height: 600), isAccessible: true)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.element(L10n.fullScreenLyrics.text) != nil })
+            mounted.element(L10n.fullScreenLyrics.text)?.press()
+            #expect(root.isLyricsFullScreen)
+        }
+
+        @Test("A pantalla completa, lo tapado no lo alcanzan ni VoiceOver ni el teclado, y al cerrarla vuelve el foco")
+        func covered() async throws {
+            let player = player(try sample())
+            player.lyrics.show(.ready(try sample()), for: "1")
+            let previous = UIAutomation.root
+            let mounted = Mounted(RootView(source: NoSource(), player: player), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable, .fullSizeContentView], isAccessible: true)
+            defer { mounted.close() }
+            #expect(await mounted.until { UIAutomation.root?.player === player && UIAutomation.root !== previous })
+            let root = try #require(UIAutomation.root)
+            func isReachable(_ label: String) -> Bool { mounted.elements.contains { $0.label == label } }
+            /// La lista de la barra lateral.
+            func hasSidebar() -> Bool { mounted.elements.contains { $0.role == "AXOutline" } }
+            #expect(await mounted.until { hasSidebar() && isReachable(L10n.miniPlayer.text) })
+            let list = try #require(mounted.views(NSTableView.self).first)
+            /// Por dónde pasa el tabulador en una vuelta entera, según el sitio de cada parada en la ventana.
+            func tabStops() -> Set<CGRect> {
+                mounted.window.selectKeyView(following: mounted.window.contentView!)
+                return Set((0..<40).compactMap { _ in
+                    mounted.window.selectNextKeyView(nil)
+                    return (mounted.window.firstResponder as? NSView).map { $0.convert($0.bounds, to: nil) }
+                })
+            }
+            let below = tabStops(), listFrame = list.convert(list.bounds, to: nil)
+            #expect(below.contains(listFrame) && below.count > 2, "la lista y los botones de la barra: \(below)")
+            #expect(mounted.window.makeFirstResponder(list))
+            root.toggleLyricsFullScreen()
+            #expect(await mounted.until { !hasSidebar() && !isReachable(L10n.miniPlayer.text) })
+            #expect(await mounted.until { isReachable(PlayerSpeech.song(title: "Uno", artist: "Alguien", album: nil)) }, "la canción sí se lee")
+            #expect(await mounted.until { mounted.window.firstResponder !== list }, "si no, las flechas seguirían moviendo la lista")
+            let above = tabStops()
+            #expect(!above.isEmpty && above.isDisjoint(with: below), "el tabulador llega a lo tapado: \(above.intersection(below))")
+            root.toggleLyricsFullScreen()
+            #expect(await mounted.until { hasSidebar() && mounted.window.firstResponder === list })
+        }
+
+        @Test("Arriba van cerrar, minirreproductor y volumen, en la barra de título, y se quitan al cerrarla")
+        func titlebar() async throws {
+            let player = player(try sample()), root = root(player)
+            player.volume = 0.5
+            player.actions.setVolume = { _ in }
+            struct Host: View {
+                let player: PlayerBarModel
+                let root: RootModel
+                var body: some View { ZStack { Color.clear; if root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root) } } }
+            }
+            let mounted = Mounted(Host(player: player, root: root), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable, .fullSizeContentView], isAccessible: true)
+            defer { mounted.close() }
+            #expect(mounted.window.titlebarAccessoryViewControllers.isEmpty)
+            root.toggleLyricsFullScreen()
+            #expect(await mounted.until { mounted.window.titlebarAccessoryViewControllers.count == 2 })
+            func element(_ label: L10n) -> Mounted.Element? {
+                mounted.window.titlebarAccessoryViewControllers.lazy.flatMap { mounted.elements(in: $0.view) }.first { $0.label == label.text }
+            }
+            #expect(await mounted.until { element(.closeFullScreen) != nil && element(.switchToMiniPlayer) != nil && element(.volume) != nil })
+            element(.closeFullScreen)?.press()
+            #expect(!root.isLyricsFullScreen)
+            #expect(await mounted.until { mounted.window.titlebarAccessoryViewControllers.isEmpty })
+        }
+
+        @Test("El selector cambia entre letra y cola, y al volver a abrirla sale la letra")
+        func panelSwitch() async throws {
+            let player = player(try sample()), root = root(player)
+            player.queue = PlaybackQueue(upcoming: [QueueEntry(id: "e", title: "La que viene", artist: "Alguien")])
+            root.toggleLyricsFullScreen()
+            let mounted = Mounted(LyricsFullScreen(player: player, root: root), size: CGSize(width: 1000, height: 700), isAccessible: true)
+            defer { mounted.close() }
+            #expect(await mounted.until { mounted.element(L10n.queue.text)?.role == "AXButton" })
+            #expect(mounted.views(NSTableView.self).isEmpty)
+            mounted.element(L10n.queue.text)?.press()
+            #expect(await mounted.until { root.fullScreenPanel == .queue && mounted.views(NSTableView.self).first?.numberOfRows ?? 0 > 0 })
+            root.toggleLyricsFullScreen()
+            root.toggleLyricsFullScreen()
+            #expect(root.fullScreenPanel == .lyrics)
+        }
+    }
+}

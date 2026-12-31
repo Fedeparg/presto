@@ -26,6 +26,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 8. Minirreproductor | `trabajo/fase-8-minirreproductor` | [fase-8-minirreproductor.md](fase-8-minirreproductor.md) |
 | 8. Ajustes | `trabajo/fase-8-ajustes` | [fase-8-ajustes.md](fase-8-ajustes.md) |
 | 8. Cierre: Ajustes y arreglos, juntos | `trabajo/fase-8-cierre` | [fase-8-integracion.md](fase-8-integracion.md#cierre) |
+| 9. La letra: seguimiento, pantalla completa y traducción | `trabajo/fase-9-letra` | [fase-9-letra.md](fase-9-letra.md) |
 | 8. Icono | `diseno/icono` | [../../design/icono/README.md](../../design/icono/README.md) |
 | 8. Descargas (solo la investigación) | `fase-8-interfaz` | [../DESCARGAS.md](../DESCARGAS.md) |
 | 9. Motor, cola y reproducción automática | `trabajo/fase-9-motor` | [fase-9-motor.md](fase-9-motor.md) |

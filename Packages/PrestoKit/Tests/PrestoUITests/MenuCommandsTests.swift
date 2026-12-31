@@ -81,17 +81,6 @@ struct MenuCommandsTests {
         player(playing(isLive: true)) { log.append($0) }.setRepeatMode(.one)
         #expect(log.isEmpty)
     }
-    // MARK: Navegación
-
-    @Test func conLaLetraAPantallaCompletaNoSeNavega() {
-        let root = root()
-        root.open(album)
-        root.open(otherAlbum)
-        root.goBack()
-        #expect(root.canNavigate && root.canGoBackFromMenu && root.canGoForwardFromMenu)
-        root.toggleLyricsFullScreen()
-        #expect(!root.canNavigate && !root.canGoBackFromMenu && !root.canGoForwardFromMenu)
-    }
     // MARK: Ir a la canción actual
 
     @Test func siEstáEnLaListaQueSeVeLaSeleccionaSinMoverse() {
@@ -146,7 +135,7 @@ struct MenuCommandsTests {
         #expect(root.navigation.current.route == third && selected(root) == nil && root.revealRequest == nil)
     }
 
-    @Test func soloConUnaCanciónYConLaPáginaALaVista() {
+    @Test func soloConUnaCanción() {
         #expect(root().canGoToCurrentSong)
         #expect(!root(.home, nil).canGoToCurrentSong, "sin nada que suene")
         #expect(!root(.home, playing(isLive: true)).canGoToCurrentSong, "en directo")
@@ -156,9 +145,15 @@ struct MenuCommandsTests {
         #expect(!loading.canGoToCurrentSong && loading.playingSong == nil, "con una tarjeta cargando")
         loading.player?.nowPlaying = playing()
         #expect(loading.canGoToCurrentSong, "al llegar sus canciones")
-        let full = root(.librarySongs)
-        full.toggleLyricsFullScreen()
-        #expect(!full.canGoToCurrentSong && full.goToCurrentSong() == nil && selected(full) == nil)
+    }
+
+    /// Como todo lo que lleva a una página: debajo de la letra no se vería.
+    @Test(arguments: [Route.librarySongs, .home])
+    func irALaCanciónActualCierraLaLetraAPantallaCompleta(_ start: Route) async {
+        let root = root(start)
+        root.toggleLyricsFullScreen()
+        await root.goToCurrentSong()?.value
+        #expect(!root.isLyricsFullScreen && selected(root) == "500")
     }
     // MARK: La canción que suena
 
@@ -166,20 +161,6 @@ struct MenuCommandsTests {
         #expect(root().playingSong?.now.trackIDs == ["500"])
         #expect(root(.home, nil).playingSong == nil)
         #expect(root(.home, playing(isLive: true)).playingSong == nil)
-    }
-    @Test func conLaLetraAPantallaCompletaNingúnMenúDeCanciónSeVaDeLaPágina() throws {
-        let root = root(.librarySongs)
-        root.page(for: root.navigation.current).click(0)
-        source.known = MusicLinks(album: album, artists: [ArtistLink(name: "Ana", route: .artist(id: "5", library: false))])
-        let selected = try #require(root.selectedTarget)
-        let playing = try #require(root.playingSong)
-        let song = SongMenuItems.target(try #require(SongMenuItems.row(playing.now, isExplicit: false)), in: root)
-        func goes(_ target: LibraryTarget) -> Int { root.menuCommands(for: target).joined().count(where: \.leavesThePage) }
-        #expect(goes(selected) == 2 && goes(song) == 2)
-        root.toggleLyricsFullScreen()
-        #expect(goes(selected) == 0 && goes(song) == 0)
-        #expect(root.menuCommands(for: song).joined().contains(.favorite(true)), "lo demás sigue")
-        #expect(!root.menuCommands(for: song).contains([]), "sin separadores de más")
     }
     // MARK: Playlist a partir de la selección
 

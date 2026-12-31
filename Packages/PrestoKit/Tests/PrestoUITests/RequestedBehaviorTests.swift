@@ -114,7 +114,6 @@ extension MountedTests {
         @Test func escapeClosesTheFullScreenLyrics() async throws {
             let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: false, position: 60, duration: 200))
             player.actions.showLyrics = {}
-            // Una ventana con barra de título: el botón que lleva la tecla está en ella.
             let previous = UIAutomation.root
             let mounted = Mounted(RootView(source: Source(.tracks(title: "Canciones", Self.songs)), player: player), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable, .fullSizeContentView])
             defer { mounted.close() }
@@ -126,7 +125,7 @@ extension MountedTests {
             ))
             root.toggleLyricsFullScreen()
             #expect(root.isLyricsFullScreen)
-            // El botón tarda un momento en llegar a la barra. Antes de cerrarla no la tapa ni la cierra otra cosa.
+            // Antes de cerrarla no la tapa ni la cierra otra cosa.
             #expect(await mounted.until {
                 if root.isLyricsFullScreen { _ = mounted.window.performKeyEquivalent(with: escape) }
                 return !root.isLyricsFullScreen

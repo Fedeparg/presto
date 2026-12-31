@@ -180,14 +180,95 @@ struct LyricsFollowerTests {
         #expect(distances(follower) == [3, 2, 1, 0])
     }
 
-    @Test("Lo que está fuera de la vista ni se difumina ni se toca")
+    @Test("En un respiro sigue la que acaba de callarse, aunque otra haya empezado después")
+    func overlappingVoices() {
+        // Dos voces: la segunda empieza después y acaba antes.
+        let follower = follower(at: 13, lyrics: lines((10, 20), (12, 14), (21, 23), (22, 23), (24, 25)))
+        #expect(follower.highlighted == [0, 1])
+        move(follower, to: 15)
+        #expect(follower.highlighted == [0] && follower.scrollRequest?.line == 0)
+        move(follower, to: 20.5)
+        #expect(follower.highlighted == [0] && follower.sung[0]?.main == .max && follower.scrollRequest?.line == 0)
+        move(follower, to: 23.5)
+        #expect(follower.highlighted == [2, 3], "si acabaron a la vez, las dos")
+        move(follower, to: 40)
+        #expect(follower.highlighted == [4])
+    }
+
+    @Test("Al acabar la canción sigue la última en callarse")
+    func overlappingEnd() {
+        let follower = follower(at: 30, lyrics: lines((10, 20), (12, 14)))
+        #expect(follower.highlighted == [0] && follower.scrollRequest?.line == 0)
+    }
+
+    /// Letra por líneas, con sus inicios y sus finales en segundos.
+    private func lines(_ times: (Int, Int)...) -> Lyrics {
+        let lines = times.map { "<p begin=\"\($0.0).000\" end=\"\($0.1).000\">x</p>" }.joined()
+        return try! LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(lines)</div></body></tt>".utf8))
+    }
+
+    @Test("Al acabar una pausa instrumental también se vuelve a seguir")
+    func resumesAfterAnInterlude() {
+        var date = epoch
+        let follower = LyricsFollower(lyrics: sample(), clock: clock(20), now: { date })
+        #expect(follower.interlude == 3)
+        follower.userScrollBegan()
+        follower.scrollEnded()
+        date += 1
+        move(follower, to: 21)
+        #expect(!follower.isFollowing, "siguen los puntos: no ha cambiado nada")
+        date += 5
+        let number = follower.scrollRequest?.number
+        move(follower, to: 30)
+        #expect(follower.isFollowing && follower.scrollRequest?.line == 3 && follower.scrollRequest?.number != number)
+        // Si ya se estaba siguiendo, la línea está en su sitio y no se mueve nada.
+        let other = self.follower(at: 20)
+        let still = other.scrollRequest?.number
+        move(other, to: 30)
+        #expect(other.highlighted == [3] && other.scrollRequest?.number == still)
+    }
+
+    @Test("Si la línea que suena cambia de sitio, el scroll la sigue sin animación y sin esperar a la siguiente")
+    func realigns() {
+        let follower = follower(at: 10)
+        func rows(_ height: CGFloat) -> [CGRect] { (0..<4).map { CGRect(x: 0, y: CGFloat($0) * height, width: 100, height: height - 10) } }
+        follower.viewport = (100, 0.2)
+        follower.place(rows(50))
+        follower.appeared()
+        let number = follower.scrollRequest!.number
+        // Colocar otra vez lo mismo no pide nada.
+        follower.place(rows(50))
+        #expect(!follower.isMisplaced)
+        follower.realign()
+        #expect(follower.scrollRequest?.number == number)
+        // La ventana se estrecha y las líneas crecen.
+        follower.place(rows(80))
+        #expect(follower.isMisplaced)
+        follower.realign()
+        #expect(follower.scrollRequest?.number == number + 1 && follower.scrollRequest?.line == 1 && follower.scrollRequest?.isAnimated == false)
+        #expect(!follower.isMisplaced)
+        // También si lo que cambia es el alto.
+        follower.viewport = (60, 0.2)
+        #expect(follower.scrollRequest?.number == number + 2)
+        // A quien está leyendo no se le mueve la letra.
+        follower.userScrollBegan()
+        follower.place(rows(50))
+        #expect(!follower.isMisplaced)
+    }
+
+    @Test("Las líneas lejanas llevan el desenfoque máximo, y al avanzar solo cambian las que están cerca")
     func farLines() {
         let lines = (0..<60).map { "<p begin=\"\($0 + 1).000\" end=\"\($0 + 2).000\">x</p>" }.joined()
         let lyrics = try! LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(lines)</div></body></tt>".utf8))
         let follower = LyricsFollower(lyrics: lyrics, clock: clock(21.5, duration: 90), now: { epoch })
         #expect(follower.highlighted == [20])
-        let blurred = follower.states.indices.filter { follower.states[$0].look.distance > 0 }
-        #expect(blurred.first == 20 - LyricsTuning.linesAbove && blurred.last == 20 + LyricsTuning.linesBelow)
+        #expect(distances(follower) == (0..<60).map { min(abs($0 - 20), LyricsTuning.farthest) })
+        let effects = LyricsEffects(reduceMotion: false, reduceTransparency: false, contrast: .standard, colorScheme: .dark)
+        #expect(effects.blur(distance: LyricsTuning.farthest, style: .fullScreen) == LyricsTuning.blurLimit * LyricsStyle.fullScreen.fontSize, "de la última en adelante ya no crece")
+        let before = follower.states.map(\.look)
+        move(follower, to: 22.5)
+        let changed = follower.states.indices.filter { follower.states[$0].look != before[$0] }
+        #expect(changed.first == 21 - LyricsTuning.farthest && changed.last == 20 + LyricsTuning.farthest, "\(changed)")
     }
 
     @Test("En cascada solo al pasar a la línea siguiente")
@@ -347,6 +428,24 @@ struct LyricsFollowerTests {
         #expect(LyricsColumnText.sung(part, 1) == "uno dos")
         #expect(LyricsColumnText.sung(part, .max) == "uno dos")
     }
+
+    @Test("Con «Reducir movimiento», palabra a palabra; donde no se separan, sílaba a sílaba")
+    func attributedWithoutSpaces() throws {
+        func part(_ syllables: String...) throws -> Lyrics.Part {
+            let spans = syllables.enumerated().map { "<span begin=\"\($0 + 1).000\" end=\"\($0 + 2).000\">\($1)</span>" }.joined()
+            let ttml = "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:itunes=\"http://music.apple.com/lyric-ttml-internal\" itunes:timing=\"Word\"><body><div><p begin=\"1.000\" end=\"9.000\">\(spans)</p></div></body></tt>"
+            return try #require(LyricsParser.parse(ttml: Data(ttml.utf8)).lines.first).main
+        }
+        let spanish = try part("can", "tar", "ía"), korean = try part("하", "나"), mixed = try part("Hel", "lo", "一", "二")
+        #expect(LyricsColumnText.sung(spanish, 0) == "cantaría")
+        #expect(LyricsColumnText.sung(korean, 0) == "하나", "el coreano separa las palabras")
+        for syllables in [["一", "二", "三"], ["ひ", "らー", "が"], ["カ", "タ", "ナ"], ["หนึ่ง", "สอง", "สาม"]] {
+            let part = try part(syllables[0], syllables[1], syllables[2])
+            #expect(part.syllables.dropLast().allSatisfy { $0.isJoinedToNext })
+            #expect(LyricsColumnText.sung(part, 0) == syllables[0] && LyricsColumnText.sung(part, 1) == syllables[0] + syllables[1])
+        }
+        #expect(LyricsColumnText.sung(mixed, 0) == "Hello一")
+    }
 }
 
 /// Lo resaltado de un texto, leído de sus atributos.
@@ -367,10 +466,17 @@ struct LyricsEffectsTests {
 
     @Test("El desenfoque crece con la distancia hasta un tope y con el tamaño de la letra")
     func blur() {
-        let radii = (0...20).map { effects().blur(distance: $0, fontSize: 20) }
+        let style = LyricsStyle(fontSize: 20, spacing: 0, margin: 0, anchor: 0)
+        let radii = (0...20).map { effects().blur(distance: $0, style: style) }
         #expect(radii[0] == 0 && radii[1] == LyricsTuning.blurPerLine * 20)
         #expect(zip(radii, radii.dropFirst()).allSatisfy { $0 <= $1 } && radii[20] == LyricsTuning.blurLimit * 20)
-        #expect(effects().blur(distance: 3, fontSize: 40) == 2 * radii[3])
+        #expect(effects().blur(distance: 3, style: style.scaled(by: 2)) == 2 * radii[3])
+        // En el panel y en el minirreproductor, más suave, pero sigue estando.
+        for narrow in [LyricsStyle.panel, .mini] {
+            let radius = effects().blur(distance: 20, style: narrow)
+            #expect(radius > 0.5 && radius < 1.2, "\(radius)")
+        }
+        #expect(effects().blur(distance: 20, style: .fullScreen) > 4)
     }
 
     @Test("Cada ajuste de accesibilidad quita lo suyo")
@@ -379,11 +485,24 @@ struct LyricsEffectsTests {
         let still = effects(reduceMotion: true)
         #expect(still.scroll == nil && still.cascade(3) == nil && still.isBlurred)
         for plain in [effects(reduceTransparency: true), effects(contrast: .increased)] {
-            #expect(!plain.isBlurred && !plain.isGlowing && plain.blur(distance: 5, fontSize: 20) == 0 && plain.isAnimated)
+            #expect(!plain.isBlurred && !plain.isGlowing && plain.blur(distance: 5, style: .fullScreen) == 0 && plain.isAnimated)
         }
         #expect(!effects(scheme: .light).isGlowing && effects(scheme: .light).isBlurred)
-        #expect(LyricsStyle.dimmed(.increased) > LyricsStyle.dimmed(.standard, reduceTransparency: true))
-        #expect(LyricsStyle.dimmed(.standard, reduceTransparency: true) > LyricsStyle.dimmed(.standard))
+        for scheme in [ColorScheme.light, .dark] {
+            #expect(effects(contrast: .increased, scheme: scheme).dimmed > effects(reduceTransparency: true, scheme: scheme).dimmed)
+            #expect(effects(reduceTransparency: true, scheme: scheme).dimmed > effects(scheme: scheme).dimmed)
+        }
+    }
+
+    @Test("Una letra sin tiempos se recorre con las teclas de cualquier texto")
+    func keys() {
+        func target(_ key: KeyEquivalent, from offset: CGFloat = 100) -> CGFloat? {
+            LyricsKeys.target(key, from: offset, height: 500)
+        }
+        #expect(target(.downArrow) == 160 && target(.upArrow) == 40 && target(.upArrow, from: 20) == 0)
+        #expect(target(.pageDown) == 540 && target(.pageUp, from: 600) == 160)
+        #expect(!LyricsKeys.all.contains(.space) && target(.space) == nil, "el espacio pausa, como en toda la app")
+        #expect(target(.home) == 0 && target(.end) == .infinity && target(.return) == nil)
     }
 
     @Test("Las líneas salen una detrás de otra, hasta un tope")

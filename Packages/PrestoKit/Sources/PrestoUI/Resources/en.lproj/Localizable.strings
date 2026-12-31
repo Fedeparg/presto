@@ -278,3 +278,8 @@
 "action.openPrestoSettings" = "Open Presto Settings";
 "action.openSystemSettings" = "Open System Settings";
 "action.openMusic" = "Open Music";
+
+/* Lyrics: traducción y pronunciación */
+"lyrics.extras" = "Translation and Pronunciation";
+"lyrics.showTranslation" = "Show Translation";
+"lyrics.showPronunciation" = "Show Pronunciation";

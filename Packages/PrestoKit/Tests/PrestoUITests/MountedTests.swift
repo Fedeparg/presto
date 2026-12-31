@@ -292,8 +292,9 @@ import Testing
             let column = try #require(frames([L10n.playbackPosition.text]).first).insetBy(dx: -1, dy: 0), buttons = frames(labels)
             #expect(buttons.allSatisfy { $0.minX >= column.minX && $0.maxX <= column.maxX }, "\(buttons) en \(column)")
             #expect(zip(buttons, buttons.dropFirst()).allSatisfy { $0.maxX <= $1.minX + 1 }, "sin pisarse")
-            let texts = mounted.elements.filter { $0.role == "AXStaticText" && $0.value.contains("nombre") || $0.value.contains("título") }.map(\.frame.height)
-            #expect(texts.count == 2 && texts.allSatisfy { $0 < 30 * scale }, "una línea cada uno: \(texts)")
+            // El título y el artista se leen de una vez, y cada uno ocupa una sola línea.
+            let texts = mounted.elements.filter { ($0.label + $0.value).contains("no cabe de ninguna manera") }
+            #expect(texts.count == 1 && (texts[0].label + texts[0].value).contains("nombre muy largo") && texts[0].frame.height < 48 * scale, "\(texts.map(\.frame.height))")
         }
 
         @Test(arguments: [(1, 270), (1.5, 270), (2, 270), (2, 210)]) func theQueueTitleIsNotCut(scale: CGFloat, width: CGFloat) async throws {
