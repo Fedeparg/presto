@@ -78,11 +78,15 @@ enum MenuCommand: Hashable {
         }
     }
 
-    /// No pregunta nada ni lleva a otra página. Sonar ya suena.
+    /// No pregunta nada ni lleva a otra página. Sin `default`: de cada orden nueva hay que decidirlo.
     var isInPlace: Bool {
         switch self {
-        case .createStation, .addToLibrary, .favorite, .suggestLess: true
-        default: false
+        case .createStation, .addToLibrary, .favorite, .suggestLess, .pin, .unpin: true
+        // Sonar ya suena.
+        case .play, .playNext, .addToQueue: false
+        // Mueven una fila, que no se ve.
+        case .movePin, .moveTrack, .moveToFolder: false
+        case .addToPlaylist, .rename, .goToAlbum, .goToArtist, .share, .removeFromPlaylist, .removeFromLibrary: false
         }
     }
 
