@@ -33,8 +33,8 @@ extension RootModel {
     var canGoBackFromMenu: Bool { canNavigate && navigation.canGoBack }
     var canGoForwardFromMenu: Bool { canNavigate && navigation.canGoForward }
 
-    /// Solo mira si suena algo, no qué: el menú «Controles» no se rehace con cada canción.
-    var canGoToCurrentSong: Bool { canNavigate && player?.summary.hasContent == true && player?.summary.isLive == false }
+    /// Solo mira si suena una canción, no cuál: el menú «Controles» no se rehace con cada una.
+    var canGoToCurrentSong: Bool { canNavigate && player?.summary.hasSong == true }
 
     /// ⌘L. Si la canción está en la lista que se ve, la selecciona y la enseña; si no, abre su álbum
     /// y hace lo mismo allí. Presto no sabe desde qué lista se puso.

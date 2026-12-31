@@ -154,6 +154,8 @@ public final class PlayerBarModel {
         var hasContent = false
         var isPlaying = false
         var isLive = false
+        /// Es una canción que se puede buscar en una página: ni una emisora en directo ni una tarjeta que aún carga.
+        var hasSong = false
         /// Hay algo que enseñar en el panel de la cola, suene algo o no.
         var hasQueue = false
     }
@@ -178,6 +180,7 @@ public final class PlayerBarModel {
         updated.hasContent = nowPlaying != nil
         updated.isPlaying = nowPlaying?.isPlaying == true
         updated.isLive = nowPlaying?.isLive == true
+        updated.hasSong = nowPlaying.map { !$0.isLive && !$0.trackIDs.isEmpty } == true
         if updated != summary { summary = updated }
         marks.update(ids: nowPlaying?.trackIDs ?? [], mark: nowPlaying.map(TrackMark.init))
         if lyrics.isPresented, nowPlaying?.id != old?.id || nowPlaying?.trackIDs != old?.trackIDs { actions.showLyrics?() }
