@@ -85,13 +85,52 @@ final class MiniPlayerModel {
     }
 }
 
-/// Una fuente sin páginas.
+/// Una fuente sin páginas: en el minirreproductor no hay ninguna que abrir, ni canciones que no sean las de la
+/// cola, que son cosa del reproductor.
 private final class NoPages: PageSource {
     func cachedState(for route: Route) -> PageState? { nil }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
+    func reload(_ route: Route) {}
     func prefetch(_ route: Route) {}
+    func cachedSidebar() -> SidebarContents { SidebarContents() }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
+    func sidebarPins() -> AsyncStream<[SidebarPin]> { AsyncStream { $0.finish() } }
+    func sidebarAccount() -> AsyncStream<SidebarAccount?> { AsyncStream { $0.finish() } }
+    func motionVideo(for source: MotionSource) async -> URL? { nil }
+    func pageResets() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+    var pageGeneration: Int { 0 }
+
     func play(_ track: TrackRow, in route: Route) {}
+    func playAll(in route: Route, shuffled: Bool) {}
+    func play(_ card: MediaCard) {}
+    func play(_ card: MediaCard, orElse others: [MediaCard]) {}
+    func playNext(_ track: TrackRow, in route: Route) {}
+    func playLast(_ track: TrackRow, in route: Route) {}
+    func enqueue(_ card: MediaCard, next: Bool) {}
+    func play(_ tracks: [TrackRow], in route: Route) {}
+    func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {}
+    func prepare(_ track: TrackRow, in route: Route) {}
+    func cancelPreparation(of track: TrackRow) {}
+
+    /// Lo que ya lleve la canción.
+    func links(of target: LibraryTarget) -> MusicLinks {
+        guard case .track(let track, _) = target else { return MusicLinks() }
+        return MusicLinks(album: track.albumRoute, artists: track.artists)
+    }
+    func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
+    func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo { info }
+    var canEditLibrary: Bool { false }
+    func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
+    func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection { LibrarySelection() }
+    func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}
+    func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {}
+    var libraryRevision: LibraryRevision? { nil }
+    func libraryNotices() -> AsyncStream<LibraryNotice> { AsyncStream { $0.finish() } }
+
+    var favorites: FavoriteMarks? { nil }
+    func loadFavorite(of track: TrackRow, at index: Int, in route: Route) {}
+    func loadFavorite(ofArtist id: String) {}
+    func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) {}
 }
 
 /// El minirreproductor abierto, si lo está. Aquí y no en un `@State` de su ventana: SwiftUI conserva

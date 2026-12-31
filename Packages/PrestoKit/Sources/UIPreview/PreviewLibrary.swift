@@ -137,7 +137,12 @@ extension PreviewSource {
 
     func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) { library.load(card) }
 
+    func loadFavorite(ofArtist id: String) {}
+
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { library.menu(for: target) }
+    func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
+        LibrarySelection(of: tracks) { library.menu(for: .track($0, route: route)) }
+    }
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { library.perform(command, on: target) }
 
     /// Una a una, menos crear una playlist, que es una sola.

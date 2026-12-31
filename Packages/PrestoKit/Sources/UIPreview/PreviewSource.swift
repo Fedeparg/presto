@@ -100,6 +100,10 @@ final class PreviewSource: PageSource {
         return await PreviewMotion.video(for: source)
     }
 
+    /// La cuenta de mentira cambia sin soltar las páginas.
+    func pageResets() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+    var pageGeneration: Int { 0 }
+
     // MARK: Barra lateral
 
     private let playlistUpdates = AsyncStream<[SidebarPlaylist]>.makeStream()
@@ -157,6 +161,11 @@ final class PreviewSource: PageSource {
         case nil: break
         }
     }
+
+    func play(_ card: MediaCard, orElse others: [MediaCard]) { play(card) }
+    /// Aquí todo empieza a sonar en el acto: no hay nada que adelantar.
+    func prepare(_ track: TrackRow, in route: Route) {}
+    func cancelPreparation(of track: TrackRow) {}
 
     func playNext(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: true) }
     func playLast(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: false) }
