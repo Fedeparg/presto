@@ -25,6 +25,9 @@ short=$(otool -arch all -tv "$BIN" | awk '
   { step = 0 }
   END { print found + 0 }')
 (( short == 0 )) || fail "el ejecutable monta $short veces un nombre corto PRESTO_…"
+# Si la pantalla está bloqueada solo lo preguntan esos mismos modos de prueba.
+locked=$(strings -a "$BIN" | { grep -c 'CGSSessionScreenIsLocked' || true; })
+(( locked == 0 )) || fail "el ejecutable todavía pregunta si la pantalla está bloqueada"
 
 # La carpeta personal de quien compila lleva su nombre de usuario. En toda la app, no solo en el ejecutable.
 paths=$(LC_ALL=C grep -rlaE '/Users/[^/]+/' "$APP" || true)
