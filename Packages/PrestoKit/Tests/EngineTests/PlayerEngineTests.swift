@@ -738,6 +738,75 @@ struct PlayerEngineTests {
         #expect(engine.status == .playing)
     }
 
+    // MARK: La posición, leída de verdad
+
+    /// Con una pista sin cargar, el sistema adelanta su reloj y lo rebobina al arrancar el audio.
+    @Test func alDarsePorBuenaSeVuelveALeerLaPosicion() async {
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 500)
+        #expect(engine.status == .playing)
+        let early = engine.position, count = engine.readingCount
+        #expect(early > 0.4)
+        backend.setTime(0)
+        await clock.advance(milliseconds: 100)
+        #expect(engine.readingCount == count, "todavía no se sabe si suena")
+        await clock.finishOrder(of: engine)
+        #expect(engine.readingCount > count)
+        #expect(engine.position < 1.1, "la de verdad, sin el adelanto")
+    }
+
+    @Test func alDarLaVueltaConUnaSolaCancionSeAvisa() async {
+        engine.setRepeatMode(.all)
+        engine.play(tracks("A"))
+        await settle(3000)
+        backend.setTime(199)
+        await settle()
+        let count = engine.readingCount
+        backend.reachEnd()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.readingCount > count)
+        #expect(engine.position < 1)
+        let again = engine.readingCount
+        await clock.advance(by: .seconds(2))
+        #expect(engine.readingCount > again, "otra vez cuando el reloj ya es de fiar")
+    }
+
+    @Test func releerLaPosicionTrasUnSaltoDeFueraSinAviso() async {
+        engine.play(tracks("AB"))
+        await settle(3000)
+        backend.setTime(120)
+        let count = engine.readingCount
+        engine.refreshPosition()
+        await clock.advance(milliseconds: 50)
+        #expect(engine.readingCount == count + 1)
+        #expect(engine.position > 120 && engine.position < 121)
+        let reads = backend.blockingReads
+        _ = engine.position
+        #expect(backend.blockingReads == reads, "recién leída, no se vuelve a preguntar")
+    }
+
+    @Test func enReposoNoSeLeeNada() async {
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(5))
+        let count = engine.readingCount
+        #expect(clock.pendingSleeps == 0)
+        await clock.advance(by: .seconds(60))
+        #expect(engine.readingCount == count)
+    }
+
+    @Test func siElServicioSeCierraSeReanudaPorDondeIba() async {
+        engine.play(tracks("AB"))
+        await clock.advance(by: .seconds(40))
+        backend.crash()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.lastError == .serviceInterrupted)
+        #expect(engine.position > 39 && engine.position < 41)
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing)
+        #expect(engine.position > 39 && engine.position < 43)
+    }
+
     // MARK: Órdenes que se quedan a medias
 
     /// Antes la orden se quedaba puesta: «cargando» para siempre, y al pasar el ratón por otra

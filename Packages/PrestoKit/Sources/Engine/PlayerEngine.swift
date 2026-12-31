@@ -44,13 +44,22 @@ public final class PlayerEngine {
 
     public var isVolumeControlAvailable: Bool { backend.isVolumeControlAvailable }
 
+    /// Sube cada vez que se ha leído la posición de verdad: al darse por buena una orden, al dar la
+    /// vuelta con «repetir», tras un salto desde fuera… Quien la extrapole tiene que volver a mirarla.
+    public private(set) var readingCount = 0
+
     /// Segundo actual. No es observable a propósito: la interfaz lo consulta mientras se vea.
     /// Leerlo no sale del proceso (el reproductor lo extrapola).
     public var position: TimeInterval {
         // Con una orden a medias, leer la posición puede bloquear: se usa la última muestra.
         if order != nil { return orderPosition }
         guard status != .stopped, !isStation else { return 0 }
-        return heldPosition ?? max(backend.time, 0)
+        if let heldPosition { return heldPosition }
+        // Justo después de un cambio preguntar bloquea, y es cuando ya se acaba de leer.
+        if let reading, reading.isRunning == (status == .playing), clock.now - reading.at < Self.readingLifetime {
+            return reading.position(at: clock.now)
+        }
+        return max(backend.time, 0)
     }
 
     public var duration: TimeInterval? { currentTrack?.duration }
@@ -75,6 +84,17 @@ public final class PlayerEngine {
         var isSent = false
     }
 
+    /// La posición, leída fuera del hilo principal.
+    private struct Reading {
+        var position: TimeInterval
+        var at: ContinuousClock.Instant
+        var isRunning: Bool
+
+        func position(at now: ContinuousClock.Instant) -> TimeInterval {
+            max(position + (isRunning ? (now - at).seconds : 0), 0)
+        }
+    }
+
     /// Lo que se espera antes de hablar con el sistema, para que la interfaz pinte primero.
     static let paintGap = Duration.milliseconds(1)
 
@@ -88,6 +108,11 @@ public final class PlayerEngine {
     static let orderTimeout = 12.0
     /// Pasado este tiempo sin que el salto surta efecto, se carga la pista con una cola nueva.
     static let jumpTimeout = 1.5
+    /// Lo que vale una lectura de la posición sin volver a preguntar.
+    static let readingLifetime = Duration.milliseconds(250)
+    /// Al entrar una pista el sistema puede adelantar su reloj y rebobinarlo cuando arranca el audio
+    /// (ver `StartDetector`): pasado este rato ya dice la verdad.
+    static let rereadingDelay = Duration.seconds(1)
     /// Lo que puede tardar el sistema en callarse.
     static let silenceTime = Duration.seconds(1)
     /// Lo que tiene que durar una pausa a mitad de una orden para creérsela.
@@ -107,6 +132,8 @@ public final class PlayerEngine {
     @ObservationIgnored private var orderTask: Task<Void, Never>?
     @ObservationIgnored private var orderCount = 0
     @ObservationIgnored private var orderPosition: TimeInterval = 0
+    /// La última posición leída de la pista actual.
+    @ObservationIgnored private var reading: Reading?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
     @ObservationIgnored private var reconcileTask: Task<Void, Never>?
@@ -198,6 +225,7 @@ public final class PlayerEngine {
         cancelOrder()
         wantsToPlay = false
         isEnding = false
+        reading = nil
         silence()
         status = .paused
         Metrics.event("player.pause")
@@ -211,7 +239,8 @@ public final class PlayerEngine {
         case .paused:
             // Tras un error, o con la cola nueva sin enviar, no hay nada que reanudar en el sistema.
             guard isWindowSent, lastError == nil, heldPosition == nil else { return startFresh("reanudar", from: heldPosition ?? 0) }
-            begin("reanudar", at: window.index, base: position) { try await $0.play() }
+            // Preguntada ahora: si la hubieran movido desde fuera, no se reconocería que suena.
+            begin("reanudar", at: window.index, base: max(backend.time, 0)) { try await $0.play() }
         case .stopped:
             // Si se ha añadido algo después de acabar, se sigue por ahí.
             if queue.advance() || queue.restart() { startFresh("reiniciar") }
@@ -237,6 +266,13 @@ public final class PlayerEngine {
         status = .stopped
         stationNowPlaying = nil
         isStation = false
+    }
+
+    /// Vuelve a leer la posición, por si se ha movido desde fuera sin que el sistema avise. No
+    /// bloquea: cuando la tenga, sube `readingCount`.
+    public func refreshPosition() {
+        guard order == nil, !isStation, status == .playing || status == .paused else { return }
+        scheduleSync()
     }
 
     // MARK: Moverse por la cola
@@ -494,6 +530,7 @@ public final class PlayerEngine {
         let order = Order(id: orderCount, name: name, index: index, base: base, isJump: isJump, isFresh: isFresh, canRetry: canRetry)
         self.order = order
         orderPosition = base
+        reading = nil
         heldPosition = nil
         lastError = nil
         wantsToPlay = playing
@@ -544,6 +581,7 @@ public final class PlayerEngine {
             } else if playing {
                 await self.confirm(order, metric: metric, since: start, title: title)
             } else {
+                self.reading = Reading(position: base, at: clock.now, isRunning: false)
                 self.finishOrder(order)
             }
         }
@@ -587,6 +625,7 @@ public final class PlayerEngine {
                     let entry = backend.entryNames[index]
                     // Si no reconoce la pedida, el sistema puede haber arrancado con la de al lado.
                     guard currentTrack?.matches(id: entry.id, title: entry.title) == true else { return fail(.notPlayable(title: title)) }
+                    reading = Reading(position: sample.position, at: sample.at, isRunning: true)
                     return finish(order, metric, sound)
                 }
                 if fromStart?.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) != nil {
@@ -633,6 +672,8 @@ public final class PlayerEngine {
     private func finish(_ order: Order, _ metric: String, _ seconds: Double) {
         Metrics.record(name: metric, detail: order.name, milliseconds: seconds * 1000)
         status = .playing
+        // El reloj podía ir adelantado cuando se empezó a enseñar que suena.
+        readingCount += 1
         queue.markCurrentHeard()
         // Si el servicio se ha reiniciado por el camino, vuelve a estar a 1.
         if !order.isJump { backend.setVolume(volume) }
@@ -728,10 +769,15 @@ public final class PlayerEngine {
     /// Los avisos llegan a ráfagas y antes de que el cambio esté hecho.
     private func scheduleSync() {
         guard syncTask == nil else { return }
-        syncTask = Task { [weak self, clock] in
+        syncTask = Task { [weak self, clock, backend] in
             try? await clock.sleep(for: .milliseconds(20))
+            // Antes de leer la posición: un aviso que llegue mientras tanto necesita su propia espera.
             self?.syncTask = nil
-            self?.sync()
+            let index = backend.currentIndex
+            let sample = await backend.sampleTime()
+            // Si entretanto ha cambiado de pista, no se sabe de cuál de las dos es.
+            let isSame = index != nil && index == backend.currentIndex
+            self?.sync(reading: isSame ? Reading(position: sample.position, at: sample.at, isRunning: backend.isPlaying) : nil)
         }
     }
 
@@ -745,17 +791,18 @@ public final class PlayerEngine {
     }
 
     /// Recoge lo que ha pasado sin que lo pidamos: fin de pista, teclas multimedia, Centro de Control.
-    private func sync() {
+    private func sync(reading: Reading?) {
         guard order == nil else { return }
         let isPlaying = backend.isPlaying
         if isPreparedAlone || queue.current == nil || !isWindowSent || lastError != nil || heldPosition != nil {
-            if isPlaying { adoptExternalPlay() }
+            if isPlaying { adoptExternalPlay(reading) }
             return
         }
         if backend.hasLostQueue {
             // No se reanuda solo: el sistema tarda unos segundos en soltar la conexión rota y
             // al hacerlo pausa lo que haya.
             isWindowSent = false
+            heldPosition = min(self.reading?.position(at: clock.now) ?? 0, duration ?? .infinity)
             Metrics.event("player.serviceLost")
             lastError = .serviceInterrupted
             failureCount += 1
@@ -773,6 +820,7 @@ public final class PlayerEngine {
         if wasLast, !isPlaying, status == .playing || isEnding, index != window.index || backend.time < 0.1 { return finishQueue() }
         if index != window.index, window.slots.indices.contains(index) {
             isEnding = false
+            scheduleRecheck(after: Self.rereadingDelay)
             guard let id = window.slots[index].item else {
                 // Ha entrado sola la preparada: nadie la ha pedido, así que se pasa a la que tocaba.
                 window.index = index
@@ -789,12 +837,14 @@ public final class PlayerEngine {
         }
         status = isPlaying ? .playing : .paused
         wantsToPlay = isPlaying
+        self.reading = reading
+        readingCount += 1
     }
 
     /// La tecla de reproducir (o el Centro de Control) también funciona cuando el sistema no tiene lo que enseña
     /// la interfaz: la lista se ha acabado, la última orden ha fallado o se ha pausado sin llegar a
     /// salir. Se entiende como si se hubiera pulsado aquí, y nunca suena algo que no se vea.
-    private func adoptExternalPlay() {
+    private func adoptExternalPlay(_ reading: Reading?) {
         // Recién pausado desde aquí, el sistema puede tardar en dejar de decir que suena.
         if let silencedAt, clock.now - silencedAt < Self.silenceTime {
             return scheduleRecheck(after: Self.silenceTime - (clock.now - silencedAt))
@@ -804,7 +854,7 @@ public final class PlayerEngine {
             // La orden falló, pero la canción sigue cargada y ha arrancado.
             lastError = nil
             heldPosition = nil
-            return sync()
+            return sync(reading: reading)
         }
         // Sin nada en la cola, lo que ha arrancado es la preparada con el ratón encima.
         if queue.isEmpty { silence() } else { resume() }

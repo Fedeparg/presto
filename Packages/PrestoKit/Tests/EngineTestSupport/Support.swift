@@ -64,8 +64,15 @@ final class FakeBackend: PlayerBackend {
     var entryNames: [(id: String?, title: String)] { entries.map { ($0.id, $0.title) } }
     /// Pistas que el servicio no reconoce: las quita de su cola al poco de recibirlas.
     var unknown: Set<String> = []
-    var time: TimeInterval { offset + (startedAt.map { (clock.now - $0).seconds } ?? 0) }
-    func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (time, clock.now) }
+    var time: TimeInterval {
+        blockingReads += 1
+        return elapsed
+    }
+    /// Veces que se ha preguntado la posición desde el hilo principal: en el de verdad, justo después de
+    /// un cambio lo bloquea.
+    private(set) var blockingReads = 0
+    private var elapsed: TimeInterval { offset + (startedAt.map { (clock.now - $0).seconds } ?? 0) }
+    func sampleTime() async -> (position: TimeInterval, at: ContinuousClock.Instant) { (elapsed, clock.now) }
     func seek(to seconds: TimeInterval) async {
         log.append("posición \(Int(seconds))")
         if ignoredSeeks > 0 { return ignoredSeeks -= 1 }
@@ -146,7 +153,7 @@ final class FakeBackend: PlayerBackend {
 
     func pause() {
         log.append("pausa")
-        offset = time
+        offset = elapsed
         startedAt = nil
         onChange?()
     }
