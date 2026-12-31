@@ -58,6 +58,13 @@ public protocol SearchSource: AnyObject {
     /// propia fuente espera un poco antes de pedir, y cada llamada cancela la anterior, que termina
     /// con `CancellationError`. Sin texto devuelve una lista vacía y no pide nada.
     func suggestions(for text: String) async throws -> [SearchSuggestion]
+    /// - Parameter isRepeat: lo ha pedido el usuario con ⌘R o «Reintentar»: hay que preguntar otra vez aunque
+    ///   ya se sepa.
+    func suggestions(for text: String, isRepeat: Bool) async throws -> [SearchSuggestion]
     /// Página con los resultados del catálogo para ese texto, o `nil` si está vacío.
     func results(for text: String) -> Route?
+}
+
+extension SearchSource {
+    public func suggestions(for text: String, isRepeat: Bool) async throws -> [SearchSuggestion] { try await suggestions(for: text) }
 }

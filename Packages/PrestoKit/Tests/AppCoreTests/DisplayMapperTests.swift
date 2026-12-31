@@ -232,15 +232,31 @@ import Testing
         #expect(ErrorText.key(for: MusicAccessDenied()) == "error.access")
         #expect(ErrorText.key(for: MusicAPIError.userTokenUnavailable(MusicAccessDenied())) == "error.access")
         #expect(ErrorText.key(for: MusicAPIError.userTokenUnavailable(MusicSessionClosed())) == "error.session")
+        #expect(ErrorText.key(for: MusicAPIError.userTokenUnavailable(MusicSessionClosed(isInPresto: true))) == "error.signedOut")
         #expect(ErrorText.key(for: MusicAPIError.userTokenUnavailable(nil)) == "error.generic")
-        #expect(ErrorText.key(for: MusicAPIError.unauthorized(.userToken, nil)) == "error.access")
+        #expect(ErrorText.key(for: MusicAPIError.unauthorized(.userToken, nil)) == "error.account")
+        #expect(ErrorText.key(for: MusicAPIError.rateLimited(retryAfter: 60)) == "error.rateLimited")
         #expect(ErrorText.key(for: MusicAPIError.unauthorized(.subscription, nil)) == "error.subscription")
         #expect(ErrorText.key(for: MusicAPIError.http(status: 404, detail: nil)) == "error.notFound")
         #expect(ErrorText.key(for: MusicAPIError.http(status: 500, detail: nil)) == "error.generic")
         #expect(ErrorText.key(for: RecipeError.notFound) == "error.notFound")
         #expect(ErrorText.key(for: MusicAPIError.decoding("x")) == "error.generic")
         #expect(ErrorText.key(for: MusicAPIError.developerTokenUnavailable(URLError(.notConnectedToInternet))) == "error.offline")
+        // El que da el proveedor de verdad.
+        #expect(ErrorText.key(for: MusicAPIError.developerTokenUnavailable(DeveloperTokenError.transport(.notConnectedToInternet))) == "error.offline")
+        #expect(ErrorText.key(for: MusicAPIError.developerTokenUnavailable(DeveloperTokenError.scriptNotFound)) == "error.generic")
         #expect(ErrorText.key(for: CocoaError(.fileNoSuchFile)) == "error.generic")
         #expect(!ErrorText.describe(RecipeError.notFound).isEmpty)
+    }
+
+    /// Reintentar no arregla una sesión cerrada ni un permiso que falta: se ofrece ir a donde se arregla.
+    @Test func saysWhereToFixIt() {
+        func fix(_ error: any Error) -> PageErrorFix? { PageState(content: nil, failure: error).errorFix }
+        // La del Mac no se inicia en los ajustes de Presto.
+        #expect(fix(MusicAPIError.userTokenUnavailable(MusicSessionClosed())) == .musicApp)
+        #expect(fix(MusicAPIError.userTokenUnavailable(MusicSessionClosed(isInPresto: true))) == .prestoSettings)
+        #expect(fix(MusicAPIError.userTokenUnavailable(MusicAccessDenied())) == .musicPrivacy)
+        #expect(fix(MusicAPIError.unauthorized(.userToken, nil)) == nil && fix(URLError(.timedOut)) == nil)
+        #expect(PageState(content: nil, failure: URLError(.timedOut)).errorMessage == Strings.text("error.offline"))
     }
 }

@@ -122,11 +122,6 @@ extension APIRequest where Response == Page<Recommendation> {
 // MARK: - Listas de recursos variados
 
 extension APIRequest where Response == Page<Resource> {
-    /// Álbumes, playlists y emisoras escuchados recientemente.
-    public static func recentlyPlayed(limit: Int? = nil, offset: Int? = nil) -> Self {
-        Self(path: "/v1/me/recent/played", parameters: page(limit: limit, offset: offset))
-    }
-
     /// Canciones escuchadas recientemente.
     public static func recentlyPlayedTracks(limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: "/v1/me/recent/played/tracks", parameters: page(limit: limit, offset: offset))
@@ -147,20 +142,12 @@ extension APIRequest where Response == Page<Resource> {
     }
 
     /// Playlists y carpetas que hay dentro de una carpeta. Por defecto, la raíz.
-    public static func libraryPlaylistFolderChildren(id: String = "p.playlistsroot", limit: Int? = nil, offset: Int? = nil) -> Self {
+    public static func libraryPlaylistFolderChildren(id: String = PlaylistFolder.rootID, limit: Int? = nil, offset: Int? = nil) -> Self {
         Self(path: APIPath.library("playlist-folders", id, "children"), parameters: page(limit: limit, offset: offset))
-    }
-
-    public static func libraryAlbumTracks(id: String, limit: Int? = nil, offset: Int? = nil, include: [String] = []) -> Self {
-        Self(path: APIPath.library("albums", id, "tracks"), parameters: page(limit: limit, offset: offset, include: include))
     }
 
     public static func libraryPlaylistTracks(id: String, limit: Int? = nil, offset: Int? = nil, include: [String] = []) -> Self {
         Self(path: APIPath.library("playlists", id, "tracks"), parameters: page(limit: limit, offset: offset, include: include))
-    }
-
-    public static func catalogPlaylistTracks(id: String, limit: Int? = nil, offset: Int? = nil) -> Self {
-        Self(path: APIPath.catalog("playlists", id, "tracks"), parameters: page(limit: limit, offset: offset))
     }
 
     /// Una vista de la página de un artista, para «Ver todo». `view` es una clave de `ViewName`.
@@ -196,10 +183,20 @@ extension APIRequest where Response == Page<Station> {
         Self(path: APIPath.catalog("stations", id))
     }
 
-    /// Emisora que sale de una canción del catálogo.
-    public static func catalogSongStation(id: String) -> Self {
-        Self(path: APIPath.catalog("songs", id, "station"))
+    /// Emisora que parte de una canción del catálogo. Solo lectura.
+    public static func songStation(catalogID: String) -> Self {
+        Self(path: APIPath.catalog("songs", catalogID, "station"))
     }
+
+    /// Emisora que parte de un artista del catálogo. Solo lectura.
+    public static func artistStation(catalogID: String) -> Self {
+        Self(path: APIPath.catalog("artists", catalogID, "station"))
+    }
+
+    /// La misma emisora sin pasar por la canción o el artista, por si esa petición falla: su
+    /// identificador es `ra.` y el de catálogo. Así fue en las tres canciones y los tres artistas
+    /// en que se miró.
+    public static func seededStation(catalogID: String) -> Self { catalogStation(id: "ra." + catalogID) }
 
     /// Emisora personal del usuario. Está en el catálogo, pero necesita su token.
     public static var personalStation: Self {

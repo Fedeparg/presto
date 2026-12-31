@@ -7,8 +7,8 @@ enum FirstRunAction: Hashable, CaseIterable {
     var title: L10n {
         switch self {
         case .requestPermission, .continueAnyway: .firstRunContinue
-        case .openPrivacySettings, .openAccountSettings: .firstRunOpenSettings
-        case .openMusic: .firstRunOpenMusic
+        case .openPrivacySettings, .openAccountSettings: .openSystemSettings
+        case .openMusic: .openMusic
         case .retry: .retry
         case .checkAgain: .firstRunCheckAgain
         case .signIn: .signIn
@@ -18,10 +18,9 @@ enum FirstRunAction: Hashable, CaseIterable {
     /// Las que abren otra app, adónde llevan. Los paneles se han comprobado en los de macOS 26.
     var url: URL? {
         switch self {
-        // Privacidad y seguridad › Multimedia y Apple Music.
-        case .openPrivacySettings: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Media")
+        case .openPrivacySettings: PageErrorFix.musicPrivacy.address
         case .openAccountSettings: URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings")
-        case .openMusic: URL(string: "music://")
+        case .openMusic: PageErrorFix.musicApp.address
         default: nil
         }
     }

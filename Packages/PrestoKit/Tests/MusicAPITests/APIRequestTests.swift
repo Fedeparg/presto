@@ -67,7 +67,6 @@ import Testing
         #expect(APIRequest.libraryPlaylist(id: "p.1").cacheKey == "/v1/me/library/playlists/p.1?include=catalog,tracks")
         #expect(APIRequest.librarySearch(term: "a", types: [.librarySongs], limit: 5).cacheKey == "/v1/me/library/search?limit=5&term=a&types=library-songs")
         #expect(APIRequest.catalogStation(id: "a/b").cacheKey == "/v1/catalog/{storefront}/stations/a%2Fb")
-        #expect(APIRequest.catalogSongStation(id: "1488408568").cacheKey == "/v1/catalog/{storefront}/songs/1488408568/station")
     }
 
     /// Sin el token de usuario la letra da 404, como una canción sin letra. Así llegó a la

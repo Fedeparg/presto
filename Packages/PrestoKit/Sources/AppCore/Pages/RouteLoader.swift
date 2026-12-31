@@ -16,6 +16,8 @@ protocol RouteLoading: AnyObject {
     var isBusy: Bool { get }
     /// Hay una carga de red en marcha.
     var isLoading: Bool { get }
+    /// Tiene alguna petición a Apple en marcha. Leer la biblioteca local no cuenta.
+    var isAskingApple: Bool { get }
     func cancel()
     /// Lo que hay es de otra cuenta: lo olvida y, si alguien está mirando, lo vuelve a pedir.
     func invalidate()
@@ -32,6 +34,7 @@ protocol RouteLoading: AnyObject {
 extension RouteLoading {
     var shownInstead: Route? { nil }
     func librarySettled() {}
+    var isAskingApple: Bool { isLoading }
     func libraryEdited(_ changes: Set<LibraryChange>) { libraryChanged(changes) }
 }
 
@@ -84,7 +87,10 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
         var first = shown
         first?.isRefreshing = needsRefresh || task != nil
         // Al reintentar tras un fallo, el aviso de error desaparece mientras se vuelve a pedir.
-        if needsRefresh { first?.errorMessage = nil }
+        if needsRefresh {
+            first?.errorMessage = nil
+            first?.errorFix = nil
+        }
         let stream = subscribers.stream(startingWith: first)
         if needsRefresh { refresh() }
         return stream
@@ -216,7 +222,9 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
             return
         } catch {
             interval.end("error")
-            publish(PageState(content: state?.content, errorMessage: ErrorText.describe(error), isPartial: state?.isPartial == true))
+            // Ya hay otra carga en su lugar, o es de otra cuenta.
+            guard !Task.isCancelled else { return }
+            publish(PageState(content: state?.content, failure: error, isPartial: state?.isPartial == true))
         }
         task = nil
     }

@@ -104,4 +104,20 @@ import Testing
         detail.refresh()
         #expect(await values.next()?.name == "Laura Ejemplo")
     }
+
+    /// La respuesta se guarda en disco antes de entregarse. Si en ese momento alguien pregunta qué se sabe,
+    /// quien escucha también se tiene que enterar: después ya no llega como nueva.
+    @Test func whatIsReadFromDiskReachesTheListeners() async throws {
+        let (server, store) = (SidebarServer(), LocalStore.inMemory())
+        try store.state.set(testContext, for: .apiContext)
+        let access = makeAccess(server.stub, store: store)
+        let detail = SidebarDetail(name: "account", recipe: Recipes.account, empty: .unnamed, access: access, cache: store.responses)
+        var values = detail.subscribe().makeAsyncIterator()
+        detail.reset()
+        #expect(await values.next() == .unnamed)
+        let ready = try await access.ready()
+        _ = try await RecipeRunner.load(Recipes.account, client: ready.client, context: ready.context, cache: store.responses)
+        #expect(await eventually { await detail.current()?.name == "Laura Ejemplo" })
+        #expect(await values.next()?.name == "Laura Ejemplo")
+    }
 }

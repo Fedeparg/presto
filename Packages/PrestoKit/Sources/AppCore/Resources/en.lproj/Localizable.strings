@@ -44,11 +44,13 @@
 
 "error.offline" = "Couldn’t connect to Apple Music.";
 "error.access" = "Presto needs permission to use Apple Music. Allow it in System Settings › Privacy & Security › Media & Apple Music.";
-"error.session" = "Presto isn’t signed in to Apple Music. Sign in using the Music app or, if you signed out in Presto, in Settings.";
+"error.session" = "This Mac isn’t signed in to Apple Music. Sign in using the Music app.";
+"error.signedOut" = "You’re signed out of Presto. Sign in from Settings.";
 "error.subscription" = "This needs an Apple Music subscription.";
 "error.notFound" = "This item is no longer available.";
 "error.generic" = "Apple Music didn’t respond as expected.";
 "error.playback" = "This couldn’t be played. Try again in a moment.";
+"error.incomplete" = "Some songs are missing: the full list couldn’t be loaded.";
 "error.videoRestricted" = "This video isn’t available for this account or in this country.";
 "error.deviceLimit" = "Apple Music is already playing on other devices with this account. Stop it there, wait a moment, and try again.";
 
@@ -67,3 +69,7 @@
 
 /* What’s no longer in the library */
 "page.removed" = "This is no longer in your library.";
+
+/* Apple contesta, pero no acepta la cuenta o pide esperar. */
+"error.account" = "Apple Music didn’t accept this Mac’s account. Check that you’re signed in using the Music app.";
+"error.rateLimited" = "Apple Music is asking Presto to slow down. Try again in a moment.";

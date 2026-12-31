@@ -50,6 +50,27 @@ import Testing
         #expect(recipe.output(from: recipe.start()) == nil)
     }
 
+    /// Un elemento ilegible también ocupa sitio: contando solo los buenos, se pedirían páginas movidas.
+    @Test(arguments: ["/v1/me/library/albums?offset=3", "/v1/me/library/albums"]) func unreadableItemsStillCount(next: String) throws {
+        let recipe = ListRecipe<Album, [String]>(first: .libraryAlbums(limit: 3), freshness: .seconds(60)) { $0.map(\.id) }
+        var progress = recipe.start()
+        let head: [String: Any] = Sample.page([Sample.album("a"), ["sin": "nada"], Sample.album("c")], next: next, total: 8)
+        try recipe.absorb(Sample.data(head), step: 0, into: &progress)
+        let keys = recipe.pendingSteps(after: progress, context: testContext).map(\.request.cacheKey)
+        #expect(keys.count == 2 && keys[0].contains("offset=3") && keys[1].contains("offset=6"))
+        #expect(keys.allSatisfy { $0.contains("limit=3") })
+    }
+
+    /// Apple da páginas más pequeñas de lo que se le pide.
+    @Test func shorterPagesAreAskedForWithTheirSize() throws {
+        let recipe = ListRecipe<Album, [String]>(first: .libraryAlbums(limit: 100), freshness: .seconds(60)) { $0.map(\.id) }
+        var progress = recipe.start()
+        try recipe.absorb(body(["a", "b"], next: "/v1/me/library/albums?offset=2", total: 5), step: 0, into: &progress)
+        let keys = recipe.pendingSteps(after: progress, context: testContext).map(\.request.cacheKey)
+        #expect(keys.count == 2 && keys[0].contains("offset=2") && keys[1].contains("offset=4"))
+        #expect(keys.allSatisfy { $0.contains("limit=2") && !$0.contains("limit=100") })
+    }
+
     @Test func withTotalAsksForAllRemainingPagesAtOnce() throws {
         var progress = recipe.start()
         try recipe.absorb(body(["a", "b"], next: "/v1/me/library/albums?offset=2", total: 7), step: 0, into: &progress)
@@ -233,6 +254,29 @@ import Testing
         let tree = try #require(recipe.output(from: progress))
         #expect(tree.count == 1)
     }
+
+    /// De una carpeta en la que no hay nada, Apple dice 404: la barra lateral sale entera.
+    @Test func anEmptyFolderDoesNotTakeTheRestDown() async throws {
+        let store = LocalStore.inMemory()
+        let output = try await RecipeRunner.load(recipe, client: makeClient(server(code: "40403")), context: testContext, cache: store.responses)
+        #expect(output?.map(\.name) == ["Vacía", "Suelta"] && output?.first?.children == [])
+        // También se guarda que está vacía: la próxima vez la caché ya está completa.
+        #expect(await eventually { RecipeRunner.cached(recipe, context: testContext, cache: store.responses)?.isComplete == true })
+    }
+
+    /// Cualquier otro 404 sigue siendo un fallo.
+    @Test func aFolderThatIsNotFoundIsAnError() async throws {
+        await #expect(throws: MusicAPIError.self) {
+            _ = try await RecipeRunner.load(recipe, client: makeClient(server(code: "40400")), context: testContext, cache: LocalStore.inMemory().responses)
+        }
+    }
+
+    private func server(code: String) -> StubServer {
+        StubServer { url, _ in
+            url.path.contains("p.f1") ? .init(status: 404, body: Data(#"{"errors":[{"status":"404","code":"\#(code)"}]}"#.utf8))
+                : .json(Sample.page([Sample.folder("p.f1", name: "Vacía"), Sample.playlist("p.1", name: "Suelta")]))
+        }
+    }
 }
 
 @Suite struct RecipeRunnerTests {
@@ -336,4 +380,75 @@ final class Gauge: Sendable {
     func enter() { state.withLock { $0.current += 1; $0.peak = max($0.peak, $0.current) } }
     func leave() { state.withLock { $0.current -= 1 } }
     var peak: Int { state.withLock { $0.peak } }
+}
+
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct RouteLoaderTests {
+    /// Lo guardado a medias se pinta, pero no se puede tomar por la página entera.
+    @Test func aPartialCacheIsNotTheWholePage() async throws {
+        let store = LocalStore.inMemory()
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { url, _ in
+            let isFirst = url.query?.contains("offset") != true
+            return .json(Sample.page([Sample.album(isFirst ? "a" : "b")], next: isFirst ? "/v1/me/library/albums?offset=1" : nil, total: 2))
+        }
+        let recipe = ListRecipe<Album, PageContent>(first: .libraryAlbums(limit: 1), freshness: .seconds(60)) { .grid(title: "Álbumes", $0.map { MediaCard(id: $0.id, title: "") }) }
+        func loader() -> RouteLoader<ListRecipe<Album, PageContent>> { RouteLoader(name: "prueba", recipe: recipe, access: makeAccess(server, store: store), cache: store.responses) }
+
+        let head = Sample.data(Sample.page([Sample.album("a")], next: "/v1/me/library/albums?offset=1", total: 2))
+        try await store.responses.store(head, forKey: RawRequest(recipe.first, context: testContext).cacheKey)
+        let partial = loader()
+        #expect(partial.cachedState()?.content?.cardTitles.count == 1 && partial.cachedState()?.isPartial == true)
+
+        let whole = await collect(partial.subscribe()) { !$0.isRefreshing }.last
+        #expect(whole?.content?.cardTitles.count == 2 && whole?.isPartial == false)
+        #expect(await eventually { (try? await store.responses.statistics().entryCount) == 2 })
+        #expect(loader().cachedState()?.isPartial == false)
+    }
+
+    /// Falla la primera vez, y solo cuando la prueba quiere.
+    private struct Stubborn: PageRecipe {
+        let absorbed = Shared(0), mayFail = Shared(false)
+        var freshness: Duration { .seconds(60) }
+        func start() -> Bool { false }
+        func pendingSteps(after progress: Bool, context: APIContext) -> [RecipeStep] {
+            progress ? [] : [RecipeStep(id: 0, request: RawRequest(APIRequest<Page<Album>>.libraryAlbums(limit: 1), context: context))]
+        }
+        func absorb(_ body: Data, step: Int, into progress: inout Bool) throws {
+            let isFirst = absorbed.withLock { count in
+                count += 1
+                return count == 1
+            }
+            if isFirst {
+                while !mayFail.withLock({ $0 }) { usleep(1000) }
+                throw RecipeError.unexpectedStep
+            }
+            progress = true
+        }
+        func output(from progress: Bool) -> PageContent? { progress ? .grid(title: "Nueva", []) : nil }
+    }
+
+    /// El fallo de una carga cancelada que ya tiene otra en su lugar no se enseña encima de la nueva.
+    @Test func aCancelledFailureIsNotShown() async throws {
+        let store = LocalStore.inMemory(), recipe = Stubborn(), gate = Gate()
+        try store.state.set(testContext, for: .apiContext)
+        let server = StubServer { _, previous in
+            var reply = StubServer.Reply()
+            if previous > 0 { reply.gate = gate }
+            return reply
+        }
+        let loader = RouteLoader(name: "prueba", recipe: recipe, access: makeAccess(server, store: store), cache: store.responses)
+        let seen = Shared<[PageState]>([]), states = loader.subscribe()
+        let listening = Task { for await state in states { seen.withLock { $0.append(state) } } }
+        defer { listening.cancel() }
+        #expect(await eventually { recipe.absorbed.withLock { $0 } == 1 })
+        loader.invalidate()
+        #expect(await eventually { server.received.count == 2 })
+        recipe.mayFail.withLock { $0 = true }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(loader.isLoading, "la nueva sigue en marcha")
+        gate.open()
+        #expect(await eventually { seen.withLock { $0.last?.content != nil } })
+        #expect(seen.withLock { $0.allSatisfy { $0.errorMessage == nil } })
+    }
 }

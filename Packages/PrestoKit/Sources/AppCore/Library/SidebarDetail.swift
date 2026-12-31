@@ -45,6 +45,9 @@ final class SidebarDetail<Recipe: PageRecipe> where Recipe.Output: Equatable {
             if let hit = RecipeRunner.cached(recipe, context: context, cache: cache), hit.isComplete {
                 value = hit.output
                 savedAt = now().addingTimeInterval(-hit.age)
+                // Puede ser lo que está trayendo la descarga en marcha, que se guarda antes de entregarse: al
+                // llegar ya no sería nuevo, y quien escucha se quedaría sin enterarse.
+                subscribers.send(hit.output)
             }
         }
         return value

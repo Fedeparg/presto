@@ -44,11 +44,13 @@
 
 "error.offline" = "No se ha podido conectar con Apple Music.";
 "error.access" = "Presto necesita permiso para usar Apple Music. Concédelo en Ajustes del Sistema › Privacidad y seguridad › Multimedia y Apple Music.";
-"error.session" = "Presto no tiene ninguna sesión de Apple Music. Iníciala en la app Música o, si la cerraste en Presto, en Ajustes.";
+"error.session" = "En este Mac no hay ninguna sesión de Apple Music. Iníciala en la app Música.";
+"error.signedOut" = "La sesión está cerrada en Presto. Iníciala en Ajustes.";
 "error.subscription" = "Hace falta una suscripción a Apple Music.";
 "error.notFound" = "Este contenido ya no está disponible.";
 "error.generic" = "Apple Music no ha respondido como se esperaba.";
 "error.playback" = "No se ha podido reproducir. Inténtalo de nuevo dentro de un momento.";
+"error.incomplete" = "Faltan canciones: no se ha podido cargar la lista entera.";
 "error.videoRestricted" = "Este vídeo no se puede ver con esta cuenta o en este país.";
 "error.deviceLimit" = "Apple Music ya suena en otros dispositivos con esta cuenta. Páralo allí, espera un momento y vuelve a intentarlo.";
 
@@ -67,3 +69,7 @@
 
 /* Lo que ya no está en la biblioteca */
 "page.removed" = "Ya no está en tu biblioteca.";
+
+/* Apple contesta, pero no acepta la cuenta o pide esperar. */
+"error.account" = "Apple Music no ha aceptado la cuenta de este Mac. Comprueba en la app Música que la sesión está iniciada.";
+"error.rateLimited" = "Apple Music pide ir más despacio. Vuelve a intentarlo dentro de un momento.";

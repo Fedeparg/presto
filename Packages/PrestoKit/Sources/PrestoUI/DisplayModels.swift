@@ -320,15 +320,46 @@ public struct PageState: Sendable, Hashable {
     public var content: PageContent?
     public var isRefreshing: Bool
     public var errorMessage: String?
+    /// Dónde se arregla, si no basta con reintentar.
+    public var errorFix: PageErrorFix?
     /// `content` solo trae los primeros elementos: el resto aún no ha llegado. No es lo mismo que
     /// `isRefreshing`: al recargar con ⌘R, lo que se ve está entero.
     public var isPartial: Bool
 
-    public init(content: PageContent? = nil, isRefreshing: Bool = false, errorMessage: String? = nil, isPartial: Bool = false) {
+    public init(content: PageContent? = nil, isRefreshing: Bool = false, errorMessage: String? = nil, errorFix: PageErrorFix? = nil, isPartial: Bool = false) {
         self.content = content
         self.isRefreshing = isRefreshing
         self.errorMessage = errorMessage
+        self.errorFix = errorFix
         self.isPartial = isPartial
+    }
+}
+
+/// Lo que hay que abrir para que una página pueda cargarse.
+public enum PageErrorFix: Sendable, Hashable {
+    /// La sesión está cerrada en Presto.
+    case prestoSettings
+    /// Falta el permiso de Apple Music, que solo se da en los Ajustes del Sistema.
+    case musicPrivacy
+    /// No hay ninguna sesión en el Mac: se inicia en la app Música.
+    case musicApp
+
+    var title: L10n {
+        switch self {
+        case .prestoSettings: .openPrestoSettings
+        case .musicPrivacy: .openSystemSettings
+        case .musicApp: .openMusic
+        }
+    }
+
+    /// Lo que se abre fuera de Presto. `nil`: los ajustes de Presto.
+    var address: URL? {
+        switch self {
+        case .prestoSettings: nil
+        // Privacidad y seguridad › Multimedia y Apple Music, en macOS 26.
+        case .musicPrivacy: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Media")
+        case .musicApp: URL(string: "music://")
+        }
     }
 }
 

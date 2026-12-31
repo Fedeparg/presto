@@ -78,9 +78,14 @@ public final class LivePageSource: PageSource {
         loader(for: route).reload()
     }
 
+    /// Recorrer la barra lateral con el ratón pediría una página por fila. Pasado el tope se deja solo leído lo
+    /// que haya en el Mac: si al final se abre, ya se pedirá.
     public func prefetch(_ route: Route) {
-        loader(for: route).prefetch()
+        let loader = loader(for: route)
+        if loaders.values.count(where: \.isAskingApple) < Self.maximumPrefetches { loader.prefetch() } else { _ = loader.cachedState() }
     }
+
+    nonisolated static let maximumPrefetches = 4
 
     public func cachedSidebar() -> SidebarContents {
         SidebarContents(playlists: sidebar.cached(), pins: pins.current() ?? [], account: account.current() ?? (hasSession ? .unnamed : nil))
@@ -126,6 +131,8 @@ public final class LivePageSource: PageSource {
             resetPages()
         }
         refreshSidebar()
+        // El país de la cuenta o el idioma del Mac pueden haber cambiado desde el último arranque.
+        Task { [access] in await access.verifyStorefront() }
     }
 
     /// Pone al día lo de la barra lateral que no trae la sincronización.
@@ -168,9 +175,13 @@ public final class LivePageSource: PageSource {
         player.cardTask?.cancel()
         player.cardTask = Task { [weak self] in
             let last = await self?.settled(route)
-            guard !Task.isCancelled, !player.playAll(in: last?.content, shuffled: true, routeName: route.name) else { return }
-            player.cardFailed()
-            self?.notices.send(last?.errorMessage ?? Strings.text("error.playback"))
+            guard !Task.isCancelled else { return }
+            guard player.playAll(in: last?.content, shuffled: true, routeName: route.name) else {
+                player.cardFailed()
+                self?.notices.send(last?.errorMessage ?? Strings.text("error.playback"))
+                return
+            }
+            if last?.isPartial == true { self?.notices.send(Strings.text("error.incomplete")) }
         }
     }
 
@@ -192,6 +203,7 @@ public final class LivePageSource: PageSource {
             let whole = await self?.settled(route)
             guard !Task.isCancelled else { return }
             player.appendRest(of: whole?.content, after: shown.content)
+            if whole?.isPartial == true { self?.notices.send(Strings.text("error.incomplete")) }
         }
     }
 
@@ -203,15 +215,17 @@ public final class LivePageSource: PageSource {
         player?.enqueue(track, in: cachedState(for: route)?.content, next: false)
     }
 
-    /// Pone en la cola un álbum o una playlist. Sus canciones se esperan todas: a medias, faltarían.
+    /// Pone en la cola un álbum o una playlist. Sus canciones se esperan todas: a medias, faltarían. Si no se
+    /// pueden traer no se añade ninguna y se dice por qué: al volver a pedirlo no saldrán repetidas.
     public func enqueue(_ card: MediaCard, next: Bool) {
         guard let player, let route = card.route else { return }
         if let state = cachedState(for: route), !state.isPartial, player.enqueueAll(in: state.content, next: next) { return }
         player.enqueueAll(next: next) { [weak self] in
             guard let self else { return nil }
             let last = await settled(route)
-            if !Task.isCancelled, PlayableMapper.tracks(in: last?.content).isEmpty { notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
-            return last?.content
+            if last?.isPartial != true, !PlayableMapper.tracks(in: last?.content).isEmpty { return last?.content }
+            if !Task.isCancelled { notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
+            return nil
         }
     }
 

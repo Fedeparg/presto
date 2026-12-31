@@ -34,12 +34,14 @@ public final class LiveSearchSource: SearchSource {
         return found
     }
 
-    public func suggestions(for text: String) async throws -> [SearchSuggestion] {
+    public func suggestions(for text: String) async throws -> [SearchSuggestion] { try await suggestions(for: text, isRepeat: false) }
+
+    public func suggestions(for text: String, isRepeat: Bool) async throws -> [SearchSuggestion] {
         current?.cancel()
         current = nil
         let term = Self.normalized(text)
         guard !term.isEmpty else { return [] }
-        if let context = access.context, let saved = known[Key(context: context, term: term)] { return saved }
+        if !isRepeat, let context = access.context, let saved = known[Key(context: context, term: term)] { return saved }
 
         let task = Task { [access, delay] in
             try await Task.sleep(for: delay)

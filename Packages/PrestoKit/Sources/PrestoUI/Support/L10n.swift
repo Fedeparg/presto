@@ -52,6 +52,9 @@ enum L10n: String, CaseIterable {
     case songMenu = "menu.song"
     case playNamed = "action.playNamed"
     case retry = "action.retry"
+    case openPrestoSettings = "action.openPrestoSettings"
+    case openSystemSettings = "action.openSystemSettings"
+    case openMusic = "action.openMusic"
     case scrollLeft = "action.scrollLeft"
     case scrollRight = "action.scrollRight"
 
@@ -203,8 +206,6 @@ enum L10n: String, CaseIterable {
 
     // La primera ejecución.
     case firstRunContinue = "firstRun.continue"
-    case firstRunOpenSettings = "firstRun.openSettings"
-    case firstRunOpenMusic = "firstRun.openMusic"
     case firstRunCheckAgain = "firstRun.checkAgain"
     case firstRunConnecting = "firstRun.connecting"
     case firstRunWelcomeTitle = "firstRun.welcome.title"

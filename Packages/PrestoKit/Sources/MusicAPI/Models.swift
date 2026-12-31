@@ -514,6 +514,9 @@ public struct Playlist: Decodable, Sendable, Hashable, Identifiable {
 
 /// Carpeta de playlists de la biblioteca. Su contenido se pide con `libraryPlaylistFolderChildren`.
 public struct PlaylistFolder: Decodable, Sendable, Hashable, Identifiable {
+    /// La carpeta que contiene todo lo demás: lo que está en ella se ve suelto.
+    public static let rootID = "p.playlistsroot"
+
     public let id: String
     public let name: String
     public let dateAdded: String?

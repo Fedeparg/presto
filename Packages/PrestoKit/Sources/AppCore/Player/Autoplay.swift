@@ -90,7 +90,7 @@ extension Autoplay {
             }
             guard let id else { return nil }
             do {
-                let page = try await access.ready().client.fetch(.catalogSongStation(id: id))
+                let page = try await access.ready().client.fetch(.songStation(catalogID: id))
                 return page.data.first.flatMap { DisplayMapper.card(.station($0)) }.flatMap(PlayableMapper.station)
             } catch MusicAPIError.http(status: 404, detail: _) {
                 return nil

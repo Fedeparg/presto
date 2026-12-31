@@ -58,6 +58,7 @@ final class LibraryRouteLoader: RouteLoading {
     private var reading: Task<Void, Never>?
     private var mustReadAgain = false
     private var playlistCheckedAt: ContinuousClock.Instant?
+    private var playlistChecks = 0
     /// Lo que ha pedido el usuario con ⌘R, mientras Apple contesta.
     private var reloading: Task<Void, Never>?
     /// Por qué no se ha podido la última vez que lo pidió.
@@ -74,6 +75,7 @@ final class LibraryRouteLoader: RouteLoading {
 
     var isBusy: Bool { isLoading || !subscribers.isEmpty }
     var isLoading: Bool { reading != nil || reloading != nil || fallback?.isLoading == true }
+    var isAskingApple: Bool { playlistChecks > 0 || reloading != nil || fallback?.isLoading == true }
 
     func cachedState() -> PageState? {
         readFirstIfNeeded()
@@ -267,8 +269,10 @@ final class LibraryRouteLoader: RouteLoading {
         guard let id = page.playlistID else { return }
         if let playlistCheckedAt, playlistCheckedAt.duration(to: clock.now) < Self.playlistFreshness { return }
         playlistCheckedAt = clock.now
+        playlistChecks += 1
         Task { [weak self, library] in
             do { try await library.refreshPlaylist(id: id) } catch { self?.playlistCheckedAt = nil }
+            self?.playlistChecks -= 1
         }
     }
 

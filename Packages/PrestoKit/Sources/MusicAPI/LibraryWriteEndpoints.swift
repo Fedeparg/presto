@@ -2,13 +2,14 @@ import Foundation
 
 // Peticiones que cambian la biblioteca. Las formas salen de la documentación de la Apple Music API
 // y del JavaScript del cliente web de Apple Music. Se probaron contra la API real el 30-12-2026
-// (`docs/fases/fase-5-letras.md`), menos marcar como favorito algo que no sea una canción y lo que
-// toca a los vídeos: eso está **sin probar**.
+// (`docs/fases/fase-5-letras.md`), menos marcar como favorito algo que no sea una canción: eso
+// está **sin probar**. Los vídeos se añadieron y se quitaron de verdad el 31-12-2026.
 
 /// Tipos que se pueden añadir a la biblioteca, quitar de ella o marcar como favoritos. Los artistas,
 /// solo marcar: a la biblioteca llegan con su música.
 public enum LibraryItemType: String, Sendable, Hashable, CaseIterable {
     case songs, albums, playlists, artists
+    case musicVideos = "music-videos"
 }
 
 /// Una canción o un vídeo al que apunta una playlist.
@@ -38,11 +39,24 @@ private struct PlaylistBody: Encodable {
 
     struct Relationships: Encodable {
         struct Tracks: Encodable { var data: [TrackReference] }
-        var tracks: Tracks
+        var tracks: Tracks?
+        var parent: FolderBody?
     }
 
     var attributes: Attributes
     var relationships: Relationships?
+}
+
+/// La carpeta en la que va algo. Tiene la misma forma al crearlo dentro que al moverlo a ella.
+private struct FolderBody: Encodable {
+    struct Folder: Encodable {
+        var id: String
+        var type = "library-playlist-folders"
+    }
+
+    var data: [Folder]
+
+    init(_ id: String) { data = [Folder(id: id)] }
 }
 
 private struct TracksBody: Encodable {
@@ -108,6 +122,12 @@ extension APIWriteRequest where Response == NoContent {
         Self(.put, path: APIPath.library("playlists", id, "tracks"), body: TracksBody(data: tracks))
     }
 
+    /// Lleva una playlist a otra carpeta; con `PlaylistFolder.rootID`, la saca de la suya. Apple
+    /// tarda unos segundos en enseñar el cambio (hasta 17 en las pruebas).
+    public static func movePlaylist(id: String, toFolder folder: String) -> Self {
+        Self(.put, path: APIPath.library("playlists", id, "parent"), body: FolderBody(folder))
+    }
+
     /// Quita una canción de una playlist. Con `mode=all` se supone que salen todas sus
     /// apariciones: por eso no se ofrece quitar una canción repetida.
     public static func removeTrack(fromPlaylist id: String, _ track: TrackReference) -> Self {
@@ -116,11 +136,21 @@ extension APIWriteRequest where Response == NoContent {
 }
 
 extension APIWriteRequest where Response == Page<Playlist> {
-    /// Crea una playlist privada.
-    public static func createPlaylist(name: String, description: String? = nil, tracks: [TrackReference] = []) -> Self {
-        Self(.post, path: APIPath.library("playlists"), body: PlaylistBody(
+    /// Crea una playlist privada, en la carpeta que se diga o suelta.
+    public static func createPlaylist(name: String, description: String? = nil, tracks: [TrackReference] = [], inFolder folder: String? = nil) -> Self {
+        let relationships = PlaylistBody.Relationships(tracks: tracks.isEmpty ? nil : .init(data: tracks), parent: folder.map(FolderBody.init))
+        return Self(.post, path: APIPath.library("playlists"), body: PlaylistBody(
             attributes: .init(name: name, description: description, isPublic: false),
-            relationships: tracks.isEmpty ? nil : .init(tracks: .init(data: tracks))
+            relationships: tracks.isEmpty && folder == nil ? nil : relationships
+        ))
+    }
+}
+
+extension APIWriteRequest where Response == Page<PlaylistFolder> {
+    /// Crea una carpeta de playlists, dentro de otra o suelta.
+    public static func createPlaylistFolder(name: String, inFolder folder: String? = nil) -> Self {
+        Self(.post, path: APIPath.library("playlist-folders"), body: PlaylistBody(
+            attributes: .init(name: name), relationships: folder.map { .init(parent: FolderBody($0)) }
         ))
     }
 }

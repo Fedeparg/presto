@@ -357,7 +357,7 @@ struct LibraryEditingPageTests {
     private func openAlbum(in app: App) async throws -> PageModel {
         // La tienda y la cuenta se averiguan antes: saberlas por primera vez descarta todas las páginas.
         _ = try await app.access.ready()
-        try await app.service.checkAccount()
+        try await app.service.verifyAccount()
         let page = PageModel(route: .album(id: "l.a0", library: true), source: app.pages)
         page.activate(paint: nil)
         #expect(page.state.content?.title == "Álbum 0")
@@ -424,7 +424,7 @@ struct LibraryEditingPageTests {
             }
         }
         _ = try await app.access.ready()
-        try await app.service.checkAccount()
+        try await app.service.verifyAccount()
         let page = PageModel(route: route, source: app.pages)
         page.activate(paint: nil)
         #expect(await eventually { await page.state.content?.cardTitles == ["Corta", "Larga", "Nueva"] })

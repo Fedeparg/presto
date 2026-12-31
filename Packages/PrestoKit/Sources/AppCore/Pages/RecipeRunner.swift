@@ -66,6 +66,9 @@ enum RecipeRunner {
                             let body = try await step.request.fetch(client)
                             interval.end("\(body.count / 1024) KB")
                             return (step, .success(body))
+                        } catch let error as MusicAPIError where step.canBeEmpty && error.isEmptyList {
+                            interval.end("empty")
+                            return (step, .success(Data(#"{"data":[]}"#.utf8)))
                         } catch where step.isOptional && !(error is CancellationError) {
                             interval.end("optional failed")
                             return (step, .failure(error))

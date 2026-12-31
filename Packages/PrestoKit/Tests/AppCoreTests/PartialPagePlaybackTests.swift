@@ -191,6 +191,53 @@ struct PartialPagePlaybackTests {
         watching.cancel()
     }
 
+    /// La app abierta otra vez con solo la primera parte en disco. El resto llega, o no hay red.
+    private func relaunched(offline: Bool) async -> (LivePageSource, PlayerCoordinator, Shared<[String]>) {
+        let watching = await openCatalog(), store = store
+        #expect(await eventually { (try? await store.responses.statistics().entryCount) == 1 })
+        watching.cancel()
+        let access = makeAccess(offline ? StubServer { _, _ in .offline } : server, store: store)
+        let source = LivePageSource(access: access, cache: store.responses, library: makeLibrary(store, access: access)), backend = FakeBackend()
+        let player = PlayerCoordinator(state: store.state) { PlayerEngine(backend: backend) }
+        source.player = player
+        let messages = Shared<[String]>([]), notices = source.libraryNotices()
+        Task { for await notice in notices { messages.withLock { $0.append(notice.message) } } }
+        #expect(source.cachedState(for: Self.catalog)?.content?.trackTitles.count == 2)
+        // Después de leer lo guardado: la app de antes sigue viva y también guardaría el resto.
+        if !offline { gate.open() }
+        return (source, player, messages)
+    }
+
+    private func count(_ player: PlayerCoordinator) -> Int { (player.bar.queue.current == nil ? 0 : 1) + player.bar.queue.upcoming.count }
+
+    @Test("Con lo guardado a medias y red, acaba sonando entera", arguments: [Order.card, .header])
+    func partialCacheIsCompleted(order: Order) async {
+        let (source, player, messages) = await relaunched(offline: false)
+        if order == .card { source.play(MediaCard(id: "pl.1", title: "Del catálogo", route: Self.catalog)) } else { source.playAll(in: Self.catalog, shuffled: false) }
+        #expect(count(player) == 2, "suena en el acto")
+        await wait("llegan las demás") { count(player) == 4 }
+        #expect(messages.withLock { $0 }.isEmpty)
+    }
+
+    @Test("Sin red suena lo que hay, y se dice que faltan", arguments: [false, true])
+    func missingSongsAreAnnounced(shuffled: Bool) async {
+        let (source, player, messages) = await relaunched(offline: true)
+        if shuffled { source.playAll(in: Self.catalog, shuffled: true) } else { source.play(MediaCard(id: "pl.1", title: "Del catálogo", route: Self.catalog)) }
+        await wait("avisa") { !messages.withLock { $0 }.isEmpty }
+        #expect(count(player) == 2 && messages.withLock { $0 } == [Strings.text("error.incomplete")])
+    }
+
+    @Test("Sin red no se añade a la cola media lista: se dice por qué, y se puede volver a pedir", arguments: [true, false])
+    func halfAListIsNotEnqueued(next: Bool) async {
+        let (source, player, messages) = await relaunched(offline: true)
+        // La segunda vez, la página ya tiene un error de la primera.
+        for attempt in 1...2 {
+            source.enqueue(MediaCard(id: "pl.1", title: "Del catálogo", route: Self.catalog), next: next)
+            await wait("avisa") { messages.withLock { $0 }.count == attempt }
+        }
+        #expect(count(player) == 0 && Set(messages.withLock { $0 }) == [Strings.text("error.offline")])
+    }
+
     @Test("Lo que se guardó a medias no se toma por entero al volver a abrir la app")
     func partialCacheIsNotWhole() async throws {
         let watching = await openCatalog()

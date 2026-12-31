@@ -78,7 +78,7 @@ final class PageModel {
 
     /// Vuelve a pedirla, por reciente que sea lo que hay. Lo que se ve sigue ahí hasta que llegue lo nuevo.
     func reload() {
-        state.errorMessage = nil
+        (state.errorMessage, state.errorFix) = (nil, nil)
         isReloading = true
         subscribe()
         source.reload(route)
@@ -204,7 +204,7 @@ extension PageState {
         guard let newContent = incoming.content,
               !(incoming.isPartial && newContent.elementCount < content.elementCount)
         else {
-            return PageState(content: content, isRefreshing: incoming.isRefreshing, errorMessage: incoming.errorMessage, isPartial: isPartial)
+            return PageState(content: content, isRefreshing: incoming.isRefreshing, errorMessage: incoming.errorMessage, errorFix: incoming.errorFix, isPartial: isPartial)
         }
         return incoming
     }

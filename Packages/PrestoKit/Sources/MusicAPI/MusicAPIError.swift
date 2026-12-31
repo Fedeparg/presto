@@ -16,6 +16,14 @@ public enum MusicAPIError: Error, Sendable {
     case userTokenUnavailable((any Error)?)
 }
 
+extension MusicAPIError {
+    /// Así dice Apple que en una lista no hay nada, por ejemplo en una carpeta recién creada:
+    /// «No related resources found for children».
+    public var isEmptyList: Bool {
+        if case .http(status: 404, let detail?) = self { detail.code == "40403" } else { false }
+    }
+}
+
 public enum AuthorizationFailure: Sendable, Hashable {
     /// Token de app rechazado (401).
     case developerToken
@@ -29,6 +37,8 @@ public enum AuthorizationFailure: Sendable, Hashable {
 
 /// Primer error del cuerpo de la respuesta, tal como lo describe Apple.
 public struct APIErrorDetail: Sendable, Hashable, Decodable {
+    /// Casi siempre el mismo que el de la respuesta. El cliente web busca aquí algunos códigos.
+    public let status: String?
     public let code: String?
     public let title: String?
     public let detail: String?
@@ -37,5 +47,13 @@ public struct APIErrorDetail: Sendable, Hashable, Decodable {
         struct Envelope: Decodable { let errors: [APIErrorDetail] }
         guard let first = (try? JSONDecoder().decode(Envelope.self, from: body))?.errors.first else { return nil }
         self = first
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let fields = Fields(container: try decoder.container(keyedBy: JSONKey.self))
+        status = fields.text("status") ?? (fields("status") as Int?).map(String.init)
+        code = fields.text("code")
+        title = fields.text("title")
+        detail = fields.text("detail")
     }
 }

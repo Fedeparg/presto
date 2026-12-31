@@ -187,8 +187,6 @@
 
 /* La primera ejecución */
 "firstRun.continue" = "Continuar";
-"firstRun.openSettings" = "Abrir Ajustes del Sistema";
-"firstRun.openMusic" = "Abrir Música";
 "firstRun.checkAgain" = "Volver a comprobar";
 "firstRun.connecting" = "Conectando con Apple Music…";
 "firstRun.welcome.title" = "Te damos la bienvenida a Presto";
@@ -275,3 +273,8 @@
 
 /* Fase 9: seguir al acabarse la cola */
 "queue.autoplay" = "Reproducción automática";
+
+/* Botones de una página que no se ha podido cargar. */
+"action.openPrestoSettings" = "Abrir los ajustes de Presto";
+"action.openSystemSettings" = "Abrir Ajustes del Sistema";
+"action.openMusic" = "Abrir Música";

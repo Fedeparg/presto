@@ -215,7 +215,7 @@ final class SearchModel {
         let generation = generation
         suggestionTask = Task { [weak self, term] in
             do {
-                let found = try await source.suggestions(for: term)
+                let found = try await source.suggestions(for: term, isRepeat: isRepeat)
                 self?.receive(.success(found), generation: generation)
             } catch is CancellationError {
             } catch {

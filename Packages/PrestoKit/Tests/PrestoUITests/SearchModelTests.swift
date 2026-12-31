@@ -9,6 +9,8 @@ private final class FakeSearch: SearchSource {
 
     private(set) var librarySearches: [String] = []
     private(set) var asked: [String] = []
+    /// Las que pedían una respuesta nueva.
+    private(set) var repeated: [String] = []
     private var pending: [String: CheckedContinuation<[SearchSuggestion], any Error>] = [:]
     var library: (String) -> LibrarySearchContent = { FakeSearch.content($0) }
 
@@ -30,6 +32,11 @@ private final class FakeSearch: SearchSource {
     func suggestions(for text: String) async throws -> [SearchSuggestion] {
         asked.append(text)
         return try await withCheckedThrowingContinuation { pending[text] = $0 }
+    }
+
+    func suggestions(for text: String, isRepeat: Bool) async throws -> [SearchSuggestion] {
+        if isRepeat { repeated.append(text) }
+        return try await suggestions(for: text)
     }
 
     private(set) var resultsAsked: [String] = []
@@ -134,6 +141,7 @@ private func terms(_ model: SearchModel) -> [String] {
         #expect(terms(root.search) == ["uno"], "las sugerencias se quedan mientras llegan otras")
         await search.answer("la", ["dos"])
         #expect(search.asked == ["la", "la"] && terms(root.search) == ["dos"])
+        #expect(search.repeated == ["la"], "⌘R no se conforma con lo que ya se sabía")
 
         root.search.submit()
         root.reloadPage()

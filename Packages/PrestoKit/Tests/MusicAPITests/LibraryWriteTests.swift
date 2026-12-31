@@ -59,12 +59,14 @@ struct LibraryWriteTests {
         try await expectSent(.addToLibrary(.songs, catalogIDs: ["11", "22"]), "POST", "/v1/me/library", ["ids[songs]": "11,22", "representation": "ids"])
         try await expectSent(.addToLibrary(.albums, catalogIDs: ["33"]), "POST", "/v1/me/library", ["ids[albums]": "33", "representation": "ids"])
         try await expectSent(.addToLibrary(.playlists, catalogIDs: ["pl.abc"]), "POST", "/v1/me/library", ["ids[playlists]": "pl.abc", "representation": "ids"])
+        try await expectSent(.addToLibrary(.musicVideos, catalogIDs: ["44"]), "POST", "/v1/me/library", ["ids[music-videos]": "44", "representation": "ids"])
     }
 
     @Test func quitarDeLaBiblioteca() async throws {
         try await expectSent(.removeFromLibrary(.songs, id: "i.a"), "DELETE", "/v1/me/library/songs/i.a")
         try await expectSent(.removeFromLibrary(.albums, id: "l.b"), "DELETE", "/v1/me/library/albums/l.b")
         try await expectSent(.removeFromLibrary(.playlists, id: "p.c"), "DELETE", "/v1/me/library/playlists/p.c")
+        try await expectSent(.removeFromLibrary(.musicVideos, id: "i.v"), "DELETE", "/v1/me/library/music-videos/i.v")
     }
 
     @Test func favoritas() async throws {
@@ -74,6 +76,8 @@ struct LibraryWriteTests {
         try await expectSent(.removeFavorite(.playlists, id: "p.c", isLibraryID: true), "DELETE", "/v1/me/favorites", ["ids[library-playlists]": "p.c"])
         try await expectSent(.addFavorite(.artists, id: "7", isLibraryID: false), "POST", "/v1/me/favorites", ["ids[artists]": "7"])
         try await expectSent(.removeFavorite(.artists, id: "7", isLibraryID: false), "DELETE", "/v1/me/favorites", ["ids[artists]": "7"])
+        try await expectSent(.addFavorite(.musicVideos, id: "44", isLibraryID: false), "POST", "/v1/me/favorites", ["ids[music-videos]": "44"])
+        try await expectSent(.removeFavorite(.musicVideos, id: "i.v", isLibraryID: true), "DELETE", "/v1/me/favorites", ["ids[library-music-videos]": "i.v"])
     }
 
     @Test func valoraciones() throws {
@@ -81,9 +85,51 @@ struct LibraryWriteTests {
         #expect(request.cacheKey == "/v1/me/ratings/songs?ids=11,12" && request.requiresUserToken)
         #expect(APIRequest.ratings(.songs, ids: ["i.a"], isLibraryIDs: true).path == "/v1/me/ratings/library-songs")
         #expect(APIRequest.ratings(.artists, ids: ["7"]).path == "/v1/me/ratings/artists")
+        #expect(APIRequest.ratings(.musicVideos, ids: ["i.v"], isLibraryIDs: true).path == "/v1/me/ratings/library-music-videos")
         let page = try request.decode(Data(#"{"data":[{"id":"11","type":"ratings","href":"x","attributes":{"value":1}},{"id":"12","type":"ratings","attributes":{"value":-1}}]}"#.utf8))
         #expect(page.data.map(\.isFavorite) == [true, false])
+        #expect(page.data.map(\.isSuggestedLess) == [false, true])
         #expect(try request.decode(Data(#"{"data":[]}"#.utf8)).data.isEmpty)
+    }
+
+    @Test func sugerirMenosYDeshacerlo() async throws {
+        let body = #"{"attributes":{"value":-1},"type":"rating"}"#
+        try await expectSent(.suggestLess(.songs, id: "11"), "PUT", "/v1/me/ratings/songs/11", body: body)
+        try await expectSent(.suggestLess(.songs, id: "i.a", isLibraryID: true), "PUT", "/v1/me/ratings/library-songs/i.a", body: body)
+        try await expectSent(.removeRating(.songs, id: "11"), "DELETE", "/v1/me/ratings/songs/11")
+        try await expectSent(.removeRating(.songs, id: "i.a", isLibraryID: true), "DELETE", "/v1/me/ratings/library-songs/i.a")
+        let answer = try APIWriteRequest.suggestLess(.songs, id: "11").decode(Data(#"{"data":[{"id":"11","type":"ratings","attributes":{"value":-1}}]}"#.utf8))
+        #expect(answer.data.first?.isSuggestedLess == true)
+    }
+
+    @Test func fijados() async throws {
+        let positions = try APIRequest.libraryPinPositions.decode(try fixture("me-library-pin-positions"))
+        #expect(positions.data.map(\.id) == ["p.FAKEPIN1", "l.FAKEPIN2"])
+        // Lo que llega sin sitio no sirve para mover nada.
+        #expect(positions.droppedCount == 1)
+        try await expectSent(.pin(id: "l.b"), "POST", "/v1/me/library/pins/l.b")
+        try await expectSent(.unpin(id: "l.b"), "DELETE", "/v1/me/library/pins/l.b")
+        try await expectSent(.movePin(id: "l.b", after: nil), "POST", "/v1/me/library/pins/l.b", ["after": "top"])
+        // Detrás de otro se dice con su sitio, no con su identificador.
+        try await expectSent(.movePin(id: "l.b", after: positions.data[0]), "POST", "/v1/me/library/pins/l.b", ["after": "00000000-0000-4000-8000-000000000001"])
+        #expect(APIRequest.libraryPinPositions.cacheKey == "/v1/me/library/pins?limit=25&meta=libraryPin")
+    }
+
+    @Test(arguments: [#"{"errors":[{"status":"400","code":"40000"}]}"#, #"{"errors":[{"status":"40000"}]}"#, #"{"errors":[{"status":40000}]}"#])
+    func siNoCabenMasFijadosLoDiceUnErrorPropio(body: String) async throws {
+        let server = StubServer { _, _ in .init(status: 400, body: Data(body.utf8)) }
+        let client = client(server)
+        await #expect(throws: PinLimitReached.self) { try await client.send(.pin(id: "l.b")) }
+        // El mismo código en otra petición es solo una petición mal hecha.
+        await #expect(throws: MusicAPIError.self) { try await client.send(.movePin(id: "l.b", after: nil)) }
+        await #expect(throws: MusicAPIError.self) { try await client.send(.unpin(id: "l.b")) }
+        await #expect(throws: MusicAPIError.self) { try await client.send(.createPlaylist(name: "x")) }
+        #expect(server.received.count == 4)
+    }
+
+    @Test func otroFalloAlFijarNoEsElTope() async throws {
+        let server = StubServer { _, _ in .init(status: 500, body: Data(#"{"errors":[{"status":"500","code":"50001"}]}"#.utf8)) }
+        await #expect(throws: MusicAPIError.self) { try await client(server).send(.pin(id: "l.b")) }
     }
 
     @Test func playlists() async throws {
@@ -113,6 +159,30 @@ struct LibraryWriteTests {
         )
     }
 
+    @Test func carpetas() async throws {
+        let parent = #"{"data":[{"id":"p.f","type":"library-playlist-folders"}]}"#
+        try await expectSent(.createPlaylistFolder(name: "Viajes"), "POST", "/v1/me/library/playlist-folders", body: #"{"attributes":{"name":"Viajes"}}"#)
+        try await expectSent(
+            .createPlaylistFolder(name: "Viajes", inFolder: "p.f"), "POST", "/v1/me/library/playlist-folders",
+            body: #"{"attributes":{"name":"Viajes"},"relationships":{"parent":\#(parent)}}"#
+        )
+        try await expectSent(
+            .createPlaylist(name: "Mar", inFolder: "p.f"), "POST", "/v1/me/library/playlists",
+            body: #"{"attributes":{"isPublic":false,"name":"Mar"},"relationships":{"parent":\#(parent)}}"#
+        )
+        try await expectSent(
+            .createPlaylist(name: "Mar", tracks: [.init(id: "11", type: .songs)], inFolder: "p.f"), "POST", "/v1/me/library/playlists",
+            body: #"{"attributes":{"isPublic":false,"name":"Mar"},"relationships":{"parent":\#(parent),"tracks":{"data":[{"id":"11","type":"songs"}]}}}"#
+        )
+        try await expectSent(.movePlaylist(id: "p.c", toFolder: "p.f"), "PUT", "/v1/me/library/playlists/p.c/parent", body: parent)
+        try await expectSent(
+            .movePlaylist(id: "p.c", toFolder: PlaylistFolder.rootID), "PUT", "/v1/me/library/playlists/p.c/parent",
+            body: #"{"data":[{"id":"p.playlistsroot","type":"library-playlist-folders"}]}"#
+        )
+        let created = try APIWriteRequest.createPlaylistFolder(name: "x").decode(Data(#"{"data":[{"id":"p.f","type":"library-playlist-folders","attributes":{"name":"x","canEdit":false}}]}"#.utf8))
+        #expect(created.data.map(\.id) == ["p.f"] && created.data.first?.name == "x")
+    }
+
     @Test func laConsultaDeLoRecienAñadidoLlevaElTokenDeUsuario() async throws {
         let server = StubServer { _, _ in .init(body: Data(#"{"data":[{"id":"l.z","type":"library-albums"}]}"#.utf8)) }
         let answer = try await client(server).fetch(.libraryCounterpart(.albums, catalogID: "33"))
@@ -121,12 +191,23 @@ struct LibraryWriteTests {
         #expect(server.received.first?.value(forHTTPHeaderField: "Music-User-Token") == "user-0")
     }
 
+    @Test func unVideoRecienAñadidoSeBuscaPorSuIdDeCatalogo() {
+        let request = APIRequest.libraryCounterpart(.musicVideos, catalogID: "44")
+        #expect(request.path.hasSuffix("/music-videos/44/library") && request.requiresUserToken)
+    }
+
     @Test func conLasEscriturasApagadasNoSaleNada() async throws {
         let server = StubServer { _, _ in .init() }
         let client = client(server, allowsWrites: false)
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.addToLibrary(.songs, catalogIDs: ["1"])) }
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.removeFromLibrary(.songs, id: "i.a")) }
         await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.createPlaylist(name: "x")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.suggestLess(.songs, id: "1")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.removeRating(.songs, id: "1")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.pin(id: "l.b")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.unpin(id: "l.b")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.createPlaylistFolder(name: "x")) }
+        await #expect(throws: LibraryWritesDisabled.self) { try await client.send(.movePlaylist(id: "p.c", toFolder: "p.f")) }
         #expect(server.received.isEmpty)
     }
 

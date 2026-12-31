@@ -198,6 +198,13 @@ struct PageStateMergeTests {
     @Test func errorsKeepTheVisibleContent() {
         let merged = PageState(content: tracks(["a"]), isRefreshing: true).merged(with: PageState(errorMessage: "sin red"))
         #expect(merged == PageState(content: tracks(["a"]), isRefreshing: false, errorMessage: "sin red"))
+        #expect(PageErrorFix.musicPrivacy.address?.query() == "Privacy_Media" && PageErrorFix.prestoSettings.address == nil && PageErrorFix.musicApp.address?.scheme == "music")
+    }
+
+    /// El botón que lleva a donde se arregla no se pierde por seguir enseñando lo que había.
+    @Test func theFixComesWithTheError() {
+        let merged = PageState(content: tracks(["a"])).merged(with: PageState(errorMessage: "sin permiso", errorFix: .musicPrivacy))
+        #expect(merged == PageState(content: tracks(["a"]), errorMessage: "sin permiso", errorFix: .musicPrivacy))
     }
 
     @Test func partialReloadsDoNotShrinkTheList() {

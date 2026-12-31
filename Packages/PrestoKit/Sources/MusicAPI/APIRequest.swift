@@ -185,6 +185,8 @@ enum APIPath {
 
     static func library(_ components: String...) -> String { join("/v1/me/library", components) }
 
+    static func ratings(_ components: String...) -> String { join("/v1/me/ratings", components) }
+
     private static func join(_ root: String, _ components: [String]) -> String {
         components.reduce(root) { $0 + "/" + ($1.addingPercentEncoding(withAllowedCharacters: queryAllowed) ?? $1) }
     }

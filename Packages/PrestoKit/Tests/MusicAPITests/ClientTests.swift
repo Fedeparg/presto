@@ -100,6 +100,35 @@ import Testing
         #expect(always.received.count == 2)
     }
 
+    /// Ninguno de los tokens de la web vale: es un rechazo de Apple, no que no haya token.
+    @Test func everyAppTokenRejectedIsARefusal() async throws {
+        struct Exhausted: DeveloperTokenProviding {
+            func developerToken(replacing rejected: String?) throws -> String {
+                if rejected != nil { throw DeveloperTokenError.rejected }
+                return "app"
+            }
+        }
+        let server = StubServer { _, _ in .init(status: 401) }
+        let client = MusicAPIClient(developerTokens: Exhausted(), userTokens: user, storefront: "es", session: server.session)
+        await #expect { try await client.fetch(.catalogStation(id: "1")) } throws: { error in
+            if case MusicAPIError.unauthorized(.developerToken, _) = error { true } else { false }
+        }
+        #expect(server.received.count == 1)
+    }
+
+    /// Quien da los tokens puede contestar que no hay otro: repetir con el mismo solo gastaría otra petición.
+    @Test func anUnchangedUserTokenIsNotTriedAgain() async throws {
+        struct Stubborn: UserTokenProviding {
+            func userToken(developerToken: String, forceRefresh: Bool) -> String { "siempre el mismo" }
+        }
+        let server = StubServer { _, _ in .init(status: 403, body: Self.error("40300", "Invalid authentication")) }
+        let client = MusicAPIClient(developerTokens: app, userTokens: Stubborn(), storefront: "es", session: server.session)
+        await #expect { try await client.fetch(.librarySongs()) } throws: { error in
+            if case MusicAPIError.unauthorized(.userToken, let detail) = error { detail?.code == "40300" } else { false }
+        }
+        #expect(server.received.count == 1)
+    }
+
     @Test func other403sAreNotRetried() async throws {
         let server = StubServer { request, _ in
             .init(status: 403, body: Self.error("40399", request.url!.path.hasPrefix("/v1/me") ? "An active subscription is required" : "No"))
@@ -133,6 +162,44 @@ import Testing
             if case MusicAPIError.rateLimited(retryAfter: 600) = error { true } else { false }
         }
         #expect(long.received.count == 1)
+    }
+
+    /// Una espera larga vale para todo el cliente: mientras dure, no sale ninguna otra petición.
+    @Test func aLongRateLimitHoldsEveryOtherRequest() async throws {
+        let server = StubServer { request, _ in
+            request.url?.lastPathComponent == "1" ? .init(status: 429, headers: ["Retry-After": "600"]) : .init()
+        }
+        let client = client(server)
+        await #expect(throws: MusicAPIError.self) { try await client.fetch(.catalogStation(id: "1")) }
+        await #expect { try await client.fetch(.catalogStation(id: "2")) } throws: { error in
+            if case MusicAPIError.rateLimited(let wait?) = error { wait > 0 && wait <= 600 } else { false }
+        }
+        #expect(server.received.count == 1)
+    }
+
+    /// Una corta se espera, y la otra petición sale después.
+    @Test func aShortRateLimitDelaysTheOthers() async throws {
+        let server = StubServer { request, _ in
+            request.url?.lastPathComponent == "1" ? .init(status: 429, headers: ["Retry-After": "0.3"]) : .init()
+        }
+        let client = MusicAPIClient(developerTokens: app, userTokens: user, storefront: "es", session: server.session, retryPolicy: RetryPolicy(rateLimitRetries: 0, maximumDelay: 5))
+        let start = ContinuousClock.now
+        await #expect(throws: MusicAPIError.self) { try await client.fetch(.catalogStation(id: "1")) }
+        _ = try await client.fetch(.catalogStation(id: "2"))
+        #expect(start.duration(to: .now) >= .milliseconds(300))
+        #expect(server.received.count == 2)
+    }
+
+    @Test func theRateLimitGateOpensOnTime() {
+        let gate = RateLimitGate(), start = ContinuousClock.now
+        #expect(gate.remaining(now: start) == nil)
+        gate.hold(for: 60, now: start)
+        gate.hold(for: 5, now: start)
+        #expect(gate.remaining(now: start) == 60, "una espera corta no acorta la larga")
+        #expect(gate.remaining(now: start + .seconds(45)) == 15)
+        #expect(gate.remaining(now: start + .seconds(60)) == nil)
+        gate.hold(for: 1e9, now: start)
+        #expect(gate.remaining(now: start) == RateLimitGate.longestHold)
     }
 
     @Test func retryAfterAsDate() throws {

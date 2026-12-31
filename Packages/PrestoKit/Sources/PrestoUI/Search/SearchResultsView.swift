@@ -15,7 +15,7 @@ struct SearchResultsView: View {
             if search.hasNoResults {
                 NoResultsView(text: search.text)
             } else if search.scope == .appleMusic, case .failed(let message) = search.catalog {
-                PageErrorView(message: message) { page.reload() }
+                PageErrorView(message: message, fix: page.state.errorFix) { page.reload() }
             } else {
                 list
             }

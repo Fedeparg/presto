@@ -531,7 +531,7 @@ final class LibraryEditor {
         guard isCurrent(order) else { return .refused }
         do {
             // Antes de escribir se comprueba de quién es la cuenta.
-            try await library.checkAccount()
+            try await library.verifyAccount()
             guard isCurrent(order) else { return .refused }
             let replacement = try await order.send()
             // Un favorito aceptado sale del diario. Si queda por deshacer uno de antes, deshacerlo después

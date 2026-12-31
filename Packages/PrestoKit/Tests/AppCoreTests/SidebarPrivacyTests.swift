@@ -351,6 +351,8 @@ enum OpenPanel: CaseIterable {
         try await Task.sleep(for: .milliseconds(200))
         #expect(rig.sidebar == SidebarContents() && rig.texts.isEmpty)
         #expect(UserDefaults(suiteName: rig.preferences)!.bool(forKey: AccountSession.key), "se recuerda al volver a abrir la app")
+        // Se cerró aquí, y no en el Mac: la página abierta lleva a los ajustes de Presto.
+        #expect(await rig.until { $0.page.state.errorFix == .prestoSettings })
     }
 
     /// Ajustes se puede usar sin la ventana principal. Cerrada, no escucha a nadie; y al reabrirla sigue con
@@ -622,12 +624,14 @@ enum OpenPanel: CaseIterable {
         defer { rig.stop() }
         try await rig.service.verifyAccount()
         let forget = rig.service.willForgetAccount
+        let hasForgotten = Shared(false)
         rig.service.willForgetAccount = { change in
             await forget?(change)
+            hasForgotten.withLock { $0 = true }
             if change == .closed { try? await Task.sleep(for: .milliseconds(200)) }
         }
         rig.tokens.noteClosed()
-        #expect(await rig.until { $0.access.context == nil })
+        #expect(await rig.until { _ in hasForgotten.withLock { $0 } })
         rig.tokens.note("uno")
         try await rig.service.verifyAccount()
         try await Task.sleep(for: .milliseconds(300))

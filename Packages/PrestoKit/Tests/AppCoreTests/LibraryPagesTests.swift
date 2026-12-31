@@ -163,7 +163,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         let fixture = try Fixture(window: .zero, api: api)
         // Saber de quién es la cuenta ya vuelve a pedir las páginas: se hace antes.
         _ = try await fixture.access.ready()
-        try await fixture.service.checkAccount()
+        try await fixture.service.verifyAccount()
         let page = PageModel(route: .madeForYou, source: fixture.pages)
         page.activate(paint: nil)
         #expect(await eventually { @MainActor in page.state.content?.cardTitles == ["Corta"] && !page.state.isRefreshing })
@@ -445,15 +445,15 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
     @Test func comprobarLaCuentaALaVezLaOlvidaUnaSolaVez() async throws {
         let fixture = try Fixture(content(station: stationID("uno")))
         fixture.tokens.note("primero")
-        try await fixture.service.checkAccount()
+        try await fixture.service.verifyAccount()
         let forgotten = Shared(0)
         fixture.service.willForgetAccount = { _ in forgotten.withLock { $0 += 1 } }
         _ = fixture.music.takeRequests()
         fixture.tokens.note("segundo")
         fixture.music.change { $0.stationID = stationID("dos") }
         let service = fixture.service
-        async let one: Void = service.checkAccount()
-        async let other: Void = service.checkAccount()
+        async let one: Void = service.verifyAccount()
+        async let other: Void = service.verifyAccount()
         _ = try await (one, other)
         #expect(forgotten.withLock { $0 } == 1)
         #expect(fixture.music.takeRequests().count == 1)
@@ -465,7 +465,7 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
     @Test func quienSeSumaAUnaComprobaciónNoHeredaUnaCuentaVieja() async throws {
         let fixture = try Fixture(content(station: stationID("uno")))
         fixture.tokens.note("primero")
-        try await fixture.service.checkAccount()
+        try await fixture.service.verifyAccount()
         let (tokens, music) = (fixture.tokens, fixture.music)
         let changes = Shared(0)
         fixture.service.willForgetAccount = { _ in
@@ -476,8 +476,8 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         fixture.tokens.note("segundo")
         fixture.music.change { $0.stationID = stationID("dos") }
         let service = fixture.service
-        async let one: Void = service.checkAccount()
-        async let other: Void = service.checkAccount()
+        async let one: Void = service.verifyAccount()
+        async let other: Void = service.verifyAccount()
         _ = try await (one, other)
         #expect(try fixture.store.library.accountID() == AccountIdentity.digest(stationID("tres")))
     }
