@@ -176,9 +176,13 @@ public final class LivePageSource: PageSource {
         player.cardTask?.cancel()
         player.cardTask = Task { [weak self] in
             let last = await self?.settled(route)
-            guard !Task.isCancelled, !player.playAll(in: last?.content, shuffled: true, routeName: route.name) else { return }
-            player.cancelLoading()
-            self?.notices.send(last?.errorMessage ?? Strings.text("error.playback"))
+            guard !Task.isCancelled else { return }
+            guard player.playAll(in: last?.content, shuffled: true, routeName: route.name) else {
+                player.cancelLoading()
+                self?.notices.send(last?.errorMessage ?? Strings.text("error.playback"))
+                return
+            }
+            if last?.isPartial == true { self?.notices.send(Strings.text("error.incomplete")) }
         }
     }
 
@@ -200,6 +204,7 @@ public final class LivePageSource: PageSource {
             let whole = await self?.settled(route)
             guard !Task.isCancelled else { return }
             player.appendRest(of: whole?.content, after: shown.content)
+            if whole?.isPartial == true { self?.notices.send(Strings.text("error.incomplete")) }
         }
     }
 
@@ -211,14 +216,16 @@ public final class LivePageSource: PageSource {
         player?.enqueue(track, in: cachedState(for: route)?.content, next: false)
     }
 
-    /// Pone en la cola un álbum o una playlist. Sus canciones se esperan todas: a medias, faltarían.
+    /// Pone en la cola un álbum o una playlist. Sus canciones se esperan todas: a medias, faltarían. Si no se
+    /// pueden traer no se añade ninguna y se dice por qué: al volver a pedirlo no saldrán repetidas.
     public func enqueue(_ card: MediaCard, next: Bool) {
         guard let player, let route = card.route else { return }
         if let state = cachedState(for: route), !state.isPartial, player.enqueueAll(in: state.content, next: next) { return }
         Task { [weak self] in
             guard let self else { return }
             let last = await settled(route)
-            if !player.enqueueAll(in: last?.content, next: next) { notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
+            if last?.isPartial != true, player.enqueueAll(in: last?.content, next: next) { return }
+            notices.send(last?.errorMessage ?? Strings.text("error.playback"))
         }
     }
 
