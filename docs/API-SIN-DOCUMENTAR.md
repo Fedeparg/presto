@@ -1,0 +1,112 @@
+# Llamadas de Apple Music comprobadas con una cuenta
+
+Lo que contesta Apple a las llamadas que hacen falta para fijar, ordenar playlists en carpetas, sugerir menos,
+quitar un vídeo, crear una emisora y ver los créditos. Unas no están documentadas y otras lo están a medias.
+
+Comprobado el 31-12-2026 con una cuenta real (tienda española) y `Scripts/api-probe.sh`, que está en
+`AppCore/Measure/APIProbe.swift`. Base: `https://amp-api.music.apple.com`, con los tokens que ya usa Presto.
+Puede cambiar sin aviso: si algo deja de ir, se repite la sonda.
+
+- **«Tarda»**: de enviar la petición a tener la respuesta.
+- **«Se ve»**: desde la respuesta hasta que una lectura enseña el cambio. Se leía cada medio segundo.
+- **DOC**: documentada por Apple. **No doc.**: no documentada.
+
+## Funciona
+
+| Para | Llamada | Cuerpo | Responde | Tarda | Se ve | |
+| --- | --- | --- | --- | --- | --- | --- |
+| Emisora de una canción | `GET /v1/catalog/{sf}/songs/{id}/station` | | 200, una emisora | 0,2 s | | DOC |
+| Emisora de un artista | `GET /v1/catalog/{sf}/artists/{id}/station` | | 200, una emisora | 0,2 s | | DOC |
+| Emisora por su id construido | `GET /v1/catalog/{sf}/stations/ra.{id de la canción o del artista}` | | 200 | 0,2 s | | No doc. |
+| Créditos | `GET /v1/catalog/{sf}/songs/{id}/credits` | | 200, grupos | 0,2 s | | No doc. |
+| Créditos junto a la canción | `GET /v1/catalog/{sf}/songs/{id}?include=credits` | | 200 | 0,2 s | | No doc. |
+| Sugerir menos | `PUT /v1/me/ratings/songs/{id}` | `{"type":"rating","attributes":{"value":-1}}` | 200, con la valoración | 0,2 s | 0,2 s | DOC |
+| Deshacerlo | `DELETE /v1/me/ratings/songs/{id}` | | 204 | 0,2 s | 0,2 s | DOC |
+| Leer la valoración | `GET /v1/me/ratings/songs?ids={id}` | | 200; sin valoración, `data` vacío | 0,2 s | | DOC |
+| Añadir un vídeo | `POST /v1/me/library?ids[music-videos]={id}&representation=ids` | | 200, con su `i.…` | 0,7 s | 0,6 s | DOC |
+| Quitar un vídeo | `DELETE /v1/me/library/music-videos/{i.…}` | | 204 | 0,4 s | 0,3 s | No doc. |
+| Crear una carpeta | `POST /v1/me/library/playlist-folders` | `{"attributes":{"name":"…"}}` | 201, la carpeta | 0,4 s | 4–6 s | DOC |
+| Crear una carpeta dentro de otra | la misma | lo anterior y `"relationships":{"parent":{"data":[{"id":"p.…","type":"library-playlist-folders"}]}}` | 201 | 0,8 s | 4 s | DOC |
+| Crear una playlist dentro de una carpeta | `POST /v1/me/library/playlists` | igual, con `parent` | 201, la playlist | 0,4 s | 5 s | DOC |
+| Mover una playlist a una carpeta | `PUT /v1/me/library/playlists/{id}/parent` | `{"data":[{"id":"p.…","type":"library-playlist-folders"}]}` | 204 | 0,3 s | 5–7 s | No doc. |
+| Mover una carpeta a otra | `PUT /v1/me/library/playlist-folders/{id}/parent` | igual | 204 | 0,4–1,6 s | 2–17 s | No doc. |
+| Sacar a la raíz | las dos anteriores | con el id `p.playlistsroot` | 204 | 0,3–1,6 s | 2–8 s | No doc. |
+| En qué carpeta está | `GET /v1/me/library/playlists/{id}/parent` | | 200; en la raíz, una carpeta sin nombre | 0,5 s | | No doc. |
+| Cambiar el nombre de una carpeta | `PATCH /v1/me/library/playlist-folders/{id}` | `{"attributes":{"name":"…"}}` | 204 | 0,3 s | 0,3 s | No doc. |
+| Borrar una carpeta vacía | `DELETE /v1/me/library/playlist-folders/{id}` | | 204 | 0,3 s | 3–5 s | No doc. |
+| Leer los fijados con su sitio | `GET /v1/me/library/pins?limit=25&meta=libraryPin` | | 200 | 0,7 s | | No doc. |
+| Fijar | `POST /v1/me/library/pins/{id de biblioteca}` | | 202 | 0,3 s | 0,8–1 s | No doc. |
+| Llevar un fijado al principio | `POST /v1/me/library/pins/{id}?after=top` | | 202 | 0,3 s | 0,7–1 s | No doc. |
+| Ponerlo detrás de otro | `POST /v1/me/library/pins/{id}?after={positionUUID del otro}` | | 202 | 0,4 s | 0,7–0,9 s | No doc. |
+| Desfijar | `DELETE /v1/me/library/pins/{id}` | | 204 | 0,3 s | 0,7 s | No doc. |
+
+## No funciona
+
+| Llamada | Responde |
+| --- | --- |
+| `POST …/pins/{id}?after={id del otro fijado}` | 500, código `50001`, «append pin failed: Missing location reference». Hay que mandar su `positionUUID` |
+| `DELETE /v1/me/library/{playlists, playlist-folders, music-videos}/{id que no existe}` | 500, código `50001`, «Unable to delete from library». No es un 404 |
+| `DELETE /v1/me/library/artists/{id}` | 400, código `40008`, «Delete from library not allowed for resource type 'library-artists'» |
+
+## Lo que hay que saber
+
+**Emisoras.** El id es siempre `ra.` y el id de la canción o del artista (seis de seis), y no hace falta el token de
+usuario. Traen `playParams.stationHash` y `kind` vale `songSeeded` o `artistSeeded`. Pedirla no deja rastro en la
+biblioteca.
+
+**Créditos.** `data[]` son tres grupos (`role-categories`) con `kind` (`performer`, `composer-and-lyrics`,
+`production-and-engineering`) y `title`. Las personas están en `relationships.credit-artists.data[]`, con `name`,
+`roleNames[]` y, a veces, `artwork`. El título ya viene traducido según `l=` y en mayúsculas. **No hace falta el token de
+usuario**: contesta lo mismo con él y sin él, al contrario que la letra. Las 150 canciones preguntadas tenían créditos.
+
+**Sugerir menos.** No mete la canción en la biblioteca. De una en una y sin valoración, `GET …/ratings/songs/{id}`
+contesta 404.
+
+**Vídeos.** Mientras estuvo, en la cuenta solo cambió la lista de vídeos: ni canciones, ni álbumes, ni artistas. Era un
+vídeo sin álbum y de artistas que ya estaban. Al quitarlo, su `i.…` pasa a contestar 404.
+
+**Carpetas.**
+- Una carpeta vacía contesta **404** (código `40403`, «No related resources») a `…/children`, no una lista vacía.
+- Apple dice `canEdit: false` en las carpetas, pero deja cambiarles el nombre. No sirve para decidir si se ofrece.
+- Los cambios de sitio tardan segundos en verse en `…/children`. La pantalla no puede esperar: hay que aplicarlos en
+  local y protegerlos de una sincronización que aún no los sepa, como ya se hace con las playlists.
+- Borrar la carpeta vacía no toca las playlists que habían salido de ella.
+
+**Lo borrado sigue contestando.** Al pedir por su id una playlist o una carpeta borradas, Apple contesta 200 sin `name` y
+con `canEdit` y `canDelete` en `false`, incluso por la ruta del otro tipo. No sale en ninguna lista. Para saber si algo
+existe hay que mirar la lista o que tenga nombre, no el código de la respuesta.
+
+**Fijados.**
+- Las escrituras contestan **202** y sin cuerpo: hay que volver a pedir la lista.
+- Lo recién fijado entra **al final**.
+- Sin `meta=libraryPin` no llegan ni `positionUUID` ni `action`. En la cuenta usada, `action` es `drillIn` en todos.
+- Al fijar, mover y desfijar uno, los demás conservan su orden, su `positionUUID` y su `action`.
+
+**Borrar algo que ya no está** (otro dispositivo se adelantó) da un 500, el mismo código que un fallo de Apple. Antes de
+deshacer el cambio en pantalla conviene mirar si sigue en la lista.
+
+## Sin probar
+
+| Qué | Por qué |
+| --- | --- |
+| Fijar cuando ya hay 6 | La cuenta tenía 4. Llenarla para ver el rechazo ponía en riesgo los fijados de su dueño. El cliente web espera el código `40000` |
+| Fijar álbumes, canciones, artistas y vídeos | Solo se ha fijado una playlist de prueba |
+| `PATCH …/pins/{id}?action=play\|shuffle` | Presto ignora esa acción |
+| Borrar algo que está fijado | Podía dejar un fijado sin dueño |
+| Borrar una carpeta con playlists dentro | Según Apple, en Música se borran también. Presto debería vaciarla antes |
+| «Sugerir menos» en álbumes, playlists y artistas, y sobre un favorito | Solo se ha probado una canción sin valoración |
+| Quitar un vídeo con álbum, o el único de su artista | Quitar lo último de un álbum puede dejarlo vacío en la lista (`fases/fase-5-letras.md`) |
+| Qué contesta una canción sin créditos | No ha salido ninguna en las listas. Según terceros, 404 |
+| Que la emisora suene | La sonda no reproduce nada |
+
+## Repetir la sonda
+
+```
+Scripts/api-probe.sh --ensayo                         # solo lee
+Scripts/api-probe.sh --contra-mi-cuenta fijados       # escribe, solo esa parte
+Scripts/api-probe.sh --limpiar /ruta/probe.state.json # si se cerró a medias
+```
+
+Solo puede escribir sobre lo que ella misma crea o sobre algo del catálogo que no estaba (`ProbePermit`, con sus
+pruebas). Al acabar compara la cuenta con la de antes. Los fixtures con estas formas, con datos inventados, están en
+`Tests/MusicAPITests/Fixtures` y se leen en `ProbedShapesTests`.

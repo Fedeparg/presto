@@ -81,6 +81,7 @@ Se pasan con `open -g -n Presto.app --env NOMBRE=valor`. La `-g` abre la app det
 | `PRESTO_MOTION_SAMPLES=60` | Con `PRESTO_MOTION_CHECK`: cuántas muestras toma, una cada cinco segundos (seis si no se dice) |
 | `PRESTO_ALLOW_LIBRARY_WRITES=0` | **Apaga la edición de la biblioteca**, que viene encendida desde el 30-12-2026. En capturas, mediciones y pruebas automáticas viene apagada y solo la enciende `=1` |
 | `PRESTO_EDIT_CHECK=/ruta.json` | Prueba de la edición contra la cuenta; mejor con `Scripts/edit-check.sh` |
+| `PRESTO_API_PROBE=/ruta.json` | Prueba con la cuenta llamadas de la API que la app aún no usa; mejor con `Scripts/api-probe.sh`. Lo aprendido, en `API-SIN-DOCUMENTAR.md` |
 
 ## Ramas
 

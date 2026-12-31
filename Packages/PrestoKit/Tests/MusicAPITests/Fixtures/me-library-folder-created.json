@@ -1,0 +1,15 @@
+{
+ "data": [
+  {
+   "id": "p.FAKEFOLDER",
+   "type": "library-playlist-folders",
+   "href": "/v1/me/library/playlist-folders/p.FAKEFOLDER",
+   "attributes": {
+    "name": "Carpeta inventada",
+    "canDelete": true,
+    "canEdit": false,
+    "dateAdded": "2026-01-02T03:04:05Z"
+   }
+  }
+ ]
+}

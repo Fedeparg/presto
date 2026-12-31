@@ -1,0 +1,11 @@
+{
+ "errors": [
+  {
+   "id": "FAKEERRORID",
+   "title": "Upstream Service Error",
+   "detail": "append pin failed: Missing location reference",
+   "status": "500",
+   "code": "50001"
+  }
+ ]
+}

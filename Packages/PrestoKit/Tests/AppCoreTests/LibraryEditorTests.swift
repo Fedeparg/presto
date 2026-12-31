@@ -608,7 +608,7 @@ struct LibraryEditorTests {
     /// Las variables que la app lee y que no la ponen a trabajar sola: ajustes, y opciones de un modo que ya
     /// se cuenta por el suyo.
     private static let otherVariables: Set<String> = [
-        "PRESTO_ALLOW_LIBRARY_WRITES", "PRESTO_ANIMATED_ARTWORK", "PRESTO_APPEARANCE", "PRESTO_BODY_COUNT", "PRESTO_DATA_DIR", "PRESTO_DEBUG_PANEL",
+        "PRESTO_ALLOW_LIBRARY_WRITES", "PRESTO_ANIMATED_ARTWORK", "PRESTO_API_PROBE_DRY", "PRESTO_API_PROBE_ONLY", "PRESTO_API_PROBE_RESUME", "PRESTO_APPEARANCE", "PRESTO_BODY_COUNT", "PRESTO_DATA_DIR", "PRESTO_DEBUG_PANEL",
         "PRESTO_FLAT_GLASS", "PRESTO_MOTION_BRAKE", "PRESTO_MOTION_MAXIMUM", "PRESTO_PLAYER_PANEL", "PRESTO_ROUTE",
         "PRESTO_EDIT_CHECK_DRY", "PRESTO_EDIT_CHECK_REPAIR", "PRESTO_EDIT_CHECK_RESUME", "PRESTO_LYRICS_IDS", "PRESTO_MOTION_PLAY", "PRESTO_MOTION_SAMPLES",
         "PRESTO_MOTION_SWITCH", "PRESTO_MOTION_WAIT", "PRESTO_PLAYBACK_LYRICS", "PRESTO_PLAYBACK_PREPARE", "PRESTO_PROFILE_METRICS",
@@ -656,7 +656,7 @@ struct LibraryEditorTests {
         for name in Self.otherVariables { #expect(Self.tasks([name: "/tmp/salida"]).isEmpty, "\(name)") }
         // La búsqueda encuentra de verdad los que arrancan algo: uno por cada opción de arranque.
         let launching = modes.filter { !Self.tasks([$0: "/tmp/salida"]).isEmpty }
-        #expect(launching == ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK"])
+        #expect(launching == ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_API_PROBE", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK"])
         #expect(modes.subtracting(launching) == ["PRESTO_PROFILE", "PRESTO_SELFTEST"])
     }
 #endif

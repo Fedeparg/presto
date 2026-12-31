@@ -1,0 +1,22 @@
+{
+ "data": [
+  {
+   "id": "i.FAKEVIDEO",
+   "type": "library-music-videos",
+   "href": "/v1/me/library/music-videos/i.FAKEVIDEO"
+  }
+ ],
+ "meta": {
+  "operation": {
+   "music-videos": {
+    "1000000001": [
+     {
+      "id": "i.FAKEVIDEO",
+      "type": "library-music-videos",
+      "href": "/v1/me/library/music-videos/i.FAKEVIDEO"
+     }
+    ]
+   }
+  }
+ }
+}
