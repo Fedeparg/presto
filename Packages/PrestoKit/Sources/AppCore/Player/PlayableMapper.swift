@@ -68,7 +68,7 @@ enum PlayableMapper {
 
     static func rows(in content: PageContent?) -> PageTracks {
         switch content {
-        case .tracks(let title, let rows): PageTracks(rows: rows, title: title)
+        case .tracks(let title, let rows): PageTracks(rows: rows, title: title.isEmpty ? nil : title)
         case .detail(let header, let rows, _): PageTracks(rows: rows, artwork: header.artwork, title: header.title)
         // Los resultados del catálogo: la cola de una de sus canciones son las demás de esa fila.
         case .shelves(let title, let shelves): PageTracks(rows: songs(in: shelves), title: title)

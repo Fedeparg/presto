@@ -49,9 +49,9 @@ struct ContextMenuTests {
         for isVideo in [false, true] {
             let track = TrackRow(id: "77", title: "Faro", artist: "Ana", isVideo: isVideo), route = Route.playlist(id: "pl.x", library: false)
             let root = RootModel(source: source, initialRoute: route, isDebugPanelVisible: false, defaults: .temporary())
-            let row = await mount(Text(verbatim: "Faro").modifier(TrackAccessibility(track: track, route: route, isSelected: true)))
+            let row = await mount(Text(verbatim: "Faro").modifier(TrackAccessibility(track: track, route: route)).environment(\.isRowSelected, true))
             let found = await mount(Text(verbatim: "Faro").modifier(MenuAccessibility(target: .track(track, route: route), root: root)))
-            let star = await mount(TrackFavoriteStar(track: track, index: 0, route: route, isSelected: true, isHovering: true))
+            let star = await mount(TrackFavoriteStar(track: track, index: 0, route: route, isActive: true))
             defer { for mounted in [row, found, star] { mounted.close() } }
             for mounted in [row, found] {
                 let names = Set(mounted.elements.flatMap { $0.actions.map(\.name) })

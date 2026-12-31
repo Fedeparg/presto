@@ -59,32 +59,49 @@ extension LibraryStore {
         }
     }
 
-    /// Apple lo ha aceptado.
-    /// - Parameter replacement: el mismo cambio con los identificadores que haya dado Apple.
-    public func confirmEdit(_ token: LibraryEditToken, replacement: LibraryLocalChange? = nil, at date: Date = Date()) throws {
-        try editJournal { db, journal in
+    /// Apple lo ha aceptado, sin dar identificadores nuevos. Si los da, `settleEdits`.
+    public func confirmEdit(_ token: LibraryEditToken, at date: Date = Date()) throws {
+        try editJournal { _, journal in
             guard let index = journal.entries.firstIndex(where: { $0.token == token }) else { return }
             // Las favoritas no vienen en la sincronización: no hay nada de lo que protegerlas.
             if case .setFavorite = journal.entries[index].change {
                 journal.entries.remove(at: index)
                 return
             }
-            // Cambiar los identificadores obliga a deshacer y rehacer.
-            if replacement != nil { try Self.unapply(journal, in: db) }
             journal.entries[index].confirmedAt = date
-            if let replacement {
-                journal.entries[index].change = replacement
-                try Self.reapply(&journal, in: db)
-            } else {
-                // Lo confirmado ya cuenta en Apple.
-                journal.entries[index].surplus = [:]
-            }
+            // Lo confirmado ya cuenta en Apple.
+            journal.entries[index].surplus = [:]
         }
     }
 
     /// Deshace estos cambios y deja los demás como estaban.
     public func revertEdits(_ tokens: [LibraryEditToken]) throws {
         try rebase { journal in journal.entries.removeAll { tokens.contains($0.token) } }
+    }
+
+    /// Lo que ha contestado Apple a varios cambios, de una vez y fuera del hilo que lo pide: cada vuelta
+    /// deshace y rehace el diario entero.
+    ///
+    /// - Parameters:
+    ///   - epoch: el de los cambios. Si la biblioteca ya es otra, no hace nada: su diario empezó de cero.
+    ///   - replaced: los aceptados, con los identificadores que ha dado Apple.
+    ///   - reverted: los que no ha aceptado.
+    public func settleEdits(
+        ifEpoch epoch: Int, replaced: [LibraryEditToken: LibraryLocalChange], reverted: Set<LibraryEditToken>, at date: Date = Date()
+    ) async throws {
+        try await connection.writeAsync { [edits] db in
+            guard try Self.info(db).epoch == epoch else { return }
+            var journal = edits.journal.withLock { $0 }
+            try Self.unapply(journal, in: db)
+            journal.entries.removeAll { reverted.contains($0.token) }
+            for index in journal.entries.indices {
+                guard let change = replaced[journal.entries[index].token] else { continue }
+                journal.entries[index].change = change
+                journal.entries[index].confirmedAt = date
+            }
+            try Self.reapply(&journal, in: db)
+            Self.keep(journal, in: edits, after: db)
+        }
     }
 
     /// Cambia el identificador de una playlist recién creada en los cambios que quedan.

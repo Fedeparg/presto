@@ -194,7 +194,7 @@ extension RootModel {
         }
     }
 
-    /// Todo lo que se puede hacer con la canción elegida.
+    /// Todo lo que se puede hacer con la canción elegida, si es una sola.
     var selectedTarget: LibraryTarget? { selectedTrack.map { .track($0.track, route: $0.route) } }
 }
 
@@ -250,13 +250,16 @@ struct LibraryMenuItems: View {
     }
 }
 
-/// Menú «Canción» de la barra de menús: lo mismo que el clic derecho, para la canción elegida. Es
-/// también la forma de llegar a ello con el teclado.
+/// Menú «Canción» de la barra de menús: lo mismo que el clic derecho, para la canción elegida o para
+/// todas las elegidas. Es también la forma de llegar a ello con el teclado.
 struct SongMenu: View {
     let root: RootModel?
 
     var body: some View {
-        if let root, let target = root.selectedTarget {
+        if let root, let chosen = root.selectedTracks, chosen.tracks.count > 1 {
+            // Varias elegidas: las órdenes son para todas (ver `SelectionMenu.swift`).
+            SelectionMenuItems(tracks: chosen.tracks, route: chosen.route, root: root)
+        } else if let root, let target = root.selectedTarget {
             // La marca puede cambiar desde la estrella: así se entera.
             let _ = root.source.favorites?.isFavorite(track: target.track?.id ?? "")
             LibraryMenuItems(target: target, root: root)

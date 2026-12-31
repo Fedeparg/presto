@@ -52,19 +52,10 @@ extension RootModel {
         return Task { await revealInAlbum(now.trackIDs, from: origin, opened: opened) }
     }
 
-    /// La lista de canciones que se ve y la página que guarda su selección. En Buscar con resultados no
-    /// es la página de categorías, que está debajo.
-    private var visibleList: (page: PageModel, tracks: [TrackRow])? {
-        let entry = navigation.current
-        if entry.route == .search, case .results = search.mode, let results = search.resultsPage { return (results, search.songRows) }
-        let page = page(for: entry)
-        return page.state.content.map { (page, $0.tracks) }
-    }
-
     @discardableResult
     private func reveal(_ ids: [String]) -> Bool {
-        guard let (page, tracks) = visibleList, let index = tracks.firstIndex(where: { ids.contains($0.id) }) else { return false }
-        page.selectedTrack = index
+        guard let (page, tracks) = shownList, let index = tracks.firstIndex(where: { ids.contains($0.id) }) else { return false }
+        page.click(index)
         revealRequest = RevealRequest(page: ObjectIdentifier(page), index: index)
         return true
     }
@@ -86,15 +77,16 @@ extension RootModel {
         }
     }
 
-    /// La canción elegida, si con ella se puede hacer una playlist nueva.
-    var targetForNewPlaylist: LibraryTarget? {
-        guard canNavigate, let target = selectedTarget else { return nil }
-        let canAdd = menuCommands(for: target).joined().contains { if case .addToPlaylist = $0 { true } else { false } }
-        return canAdd ? target : nil
+    /// La pregunta para hacer una playlist con lo elegido, sea una canción o varias. `nil` si no se puede.
+    var newPlaylistPrompt: LibraryPrompt? {
+        guard canNavigate, source.canEditLibrary, let (tracks, route) = selectedTracks else { return nil }
+        // Como en el menú de varias: casi siempre basta con preguntar por la primera.
+        guard tracks.prefix(SelectionMenuState.inspected).contains(where: { source.libraryMenu(for: .track($0, route: route))?.playlists != nil }) else { return nil }
+        return tracks.count == 1 ? .newPlaylist(.track(tracks[0], route: route)) : .newPlaylistWith(tracks, route: route)
     }
 
     func newPlaylistFromSelection() {
-        if let target = targetForNewPlaylist { editing.ask(.newPlaylist(target)) }
+        if let prompt = newPlaylistPrompt { editing.ask(prompt) }
     }
 
     /// La que suena, si hay algo que hacer con ella: en directo o sin nada, no.
@@ -121,7 +113,7 @@ struct NowPlayingSongMenu: View {
 }
 
 /// «Archivo › Nueva», como en Música. De lo que allí hay, Presto solo puede hacer una playlist a
-/// partir de una canción.
+/// partir de las canciones elegidas.
 struct NewPlaylistMenu: View {
     let root: RootModel?
 
@@ -129,7 +121,7 @@ struct NewPlaylistMenu: View {
         Menu(L10n.newMenu.text) {
             Button(L10n.playlistFromSelection.text) { root?.newPlaylistFromSelection() }
                 .keyboardShortcut(MenuShortcut.playlistFromSelection, modifiers: [.command, .shift])
-                .disabled(root?.targetForNewPlaylist == nil)
+                .disabled(root?.newPlaylistPrompt == nil)
         }
     }
 }

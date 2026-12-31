@@ -165,6 +165,10 @@ enum SelfTest {
             await FirstRunSelfTest.run(source: source)
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "selection" {
+            await SelectionSelfTest.run(source: source)
+            finish()
+        }
         if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "search" {
             await SearchSelfTest.run(source: source)
             finish()
@@ -250,8 +254,11 @@ enum SelfTest {
         }
         await SidebarSelfTest.run(source: source, isActive: isActive)
         await PlayerSelfTest.run()
+        // Antes que las páginas, que ya leen el árbol de accesibilidad: aquí se mide.
+        await SelectionSelfTest.lists(source: source)
         await PagesSelfTest.run(source: source)
         await SearchSelfTest.run(source: source)
+        await SelectionSelfTest.search()
         await LyricsSelfTest.run()
         await VideoSelfTest.run(source: source, isActive: isActive)
         await MotionSelfTest.run()
@@ -721,9 +728,9 @@ enum SelfTest {
 
     /// Pasa por la cola de eventos de la app, como los de verdad: las listas y los
     /// deslizadores de AppKit esperan ahí el «soltar» mientras procesan el «pulsar».
-    static func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, count: Int = 1) {
+    static func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, count: Int = 1, modifiers: NSEvent.ModifierFlags = []) {
         guard let event = NSEvent.mouseEvent(
-            with: type, location: point(x, y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            with: type, location: point(x, y), modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseUp || type == .mouseMoved ? 0 : 1
         ) else { return }
         NSApp.postEvent(event, atStart: false)
@@ -751,9 +758,9 @@ enum SelfTest {
         UIAutomation.disablesAnimations = false
     }
 
-    static func click(x: CGFloat, y: CGFloat, count: Int = 1) {
-        mouse(.leftMouseDown, x, y, count: count)
-        mouse(.leftMouseUp, x, y, count: count)
+    static func click(x: CGFloat, y: CGFloat, count: Int = 1, modifiers: NSEvent.ModifierFlags = []) {
+        mouse(.leftMouseDown, x, y, count: count, modifiers: modifiers)
+        mouse(.leftMouseUp, x, y, count: count, modifiers: modifiers)
     }
 
     static func hover(x: CGFloat, y: CGFloat) { mouse(.mouseMoved, x, y) }

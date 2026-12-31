@@ -169,7 +169,7 @@ struct MenuCommandsTests {
     }
     @Test func conLaLetraAPantallaCompletaNingúnMenúDeCanciónSeVaDeLaPágina() throws {
         let root = root(.librarySongs)
-        root.page(for: root.navigation.current).selectedTrack = 0
+        root.page(for: root.navigation.current).click(0)
         source.known = MusicLinks(album: album, artists: [ArtistLink(name: "Ana", route: .artist(id: "5", library: false))])
         let selected = try #require(root.selectedTarget)
         let playing = try #require(root.playingSong)
@@ -185,21 +185,39 @@ struct MenuCommandsTests {
 
     @Test func pideElNombreDeLaPlaylistParaLaElegida() throws {
         let root = root(.librarySongs)
-        #expect(root.targetForNewPlaylist == nil, "sin selección")
-        root.page(for: root.navigation.current).selectedTrack = 1
-        let target = try #require(root.targetForNewPlaylist)
+        #expect(root.newPlaylistPrompt == nil, "sin selección")
+        root.page(for: root.navigation.current).click(1)
+        let target = try #require(root.selectedTarget)
         root.newPlaylistFromSelection()
         #expect(root.editing.prompt == .newPlaylist(target) && target.track?.id == "2")
     }
 
+    @Test func conVariasElegidasLaPlaylistLasLlevaTodas() throws {
+        let root = root(.librarySongs), page = root.page(for: root.navigation.current)
+        page.say = { _ in }
+        page.click(2)
+        page.click(0, .toggle)
+        root.newPlaylistFromSelection()
+        guard case .newPlaylistWith(let tracks, .librarySongs) = root.editing.prompt else { Issue.record("\(String(describing: root.editing.prompt))"); return }
+        #expect(tracks.map(\.id) == ["1", "500"], "en el orden de la lista")
+    }
+
+    @Test func irALaCanciónActualDejaElegidaSoloEsa() {
+        let root = root(.librarySongs), page = root.page(for: root.navigation.current)
+        page.say = { _ in }
+        page.selectAll(count: 3)
+        #expect(selected(root) == nil && root.selectedTracks?.tracks.count == 3)
+        #expect(root.goToCurrentSong() == nil && selected(root) == "500" && page.selection.count == 1)
+    }
+
     @Test func sinPoderEditarOSinPlaylistsNoSeOfrece() {
         let root = root(.librarySongs)
-        root.page(for: root.navigation.current).selectedTrack = 0
+        root.page(for: root.navigation.current).click(0)
         source.canEditLibrary = false
-        #expect(root.targetForNewPlaylist == nil)
+        #expect(root.newPlaylistPrompt == nil)
         source.canEditLibrary = true
         source.state.playlists = nil
-        #expect(root.targetForNewPlaylist == nil)
+        #expect(root.newPlaylistPrompt == nil)
         root.newPlaylistFromSelection()
         #expect(root.editing.prompt == nil)
     }

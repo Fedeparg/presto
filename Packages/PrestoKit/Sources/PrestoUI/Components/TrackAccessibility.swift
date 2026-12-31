@@ -48,11 +48,14 @@ struct TrackSpeechFormat: FormatStyle {
 /// doble clic o en el menú.
 ///
 /// Es un modificador aparte porque lee el reproductor y las favoritas: así un cambio de canción no
-/// repinta la fila.
+/// repinta la fila. Si está elegida lo dice `isRowSelected`, y solo lo miran las dos piezas que dependen de
+/// ello: elegir miles no vuelve a hacer las órdenes de cada fila que se ve.
 struct TrackAccessibility: ViewModifier {
     let track: TrackRow
     let route: Route
-    let isSelected: Bool
+    /// La añade a lo elegido o la quita, como un ⌘clic: quien no puede hacer ese gesto (VoiceOver,
+    /// Control por voz, Control por botón) elige así varias que no van seguidas. `nil`: no se ofrece.
+    var toggleSelection: (() -> Void)?
 
     @Environment(RootModel.self) private var root
 
@@ -65,7 +68,7 @@ struct TrackAccessibility: ViewModifier {
             .accessibilityValue(Text(TrackSpeechFormat.Input(track, isFavorite: isFavorite, mark: root.player?.marks.mark(for: track.id)), format: TrackSpeechFormat()))
             // Control por voz: basta con decir el título.
             .accessibilityInputLabels([Text(verbatim: track.title)])
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .modifier(SelectedTrait())
             .accessibilityAction { if track.isPlayable { root.play(track, in: route) } }
             .accessibilityActions {
                 if source.canEditLibrary, source.favorites != nil, !track.isVideo {
@@ -86,6 +89,7 @@ struct TrackAccessibility: ViewModifier {
                 } else if !track.artist.isEmpty {
                     Button(L10n.goToArtist.text(track.artist)) { go { if case .goToArtist = $0 { true } else { false } } }
                 }
+                if let toggleSelection { ToggleSelectionAction(action: toggleSelection) }
             }
     }
 
@@ -94,4 +98,17 @@ struct TrackAccessibility: ViewModifier {
         let target = LibraryTarget.track(track, route: route)
         if let command = root.menuCommands(for: target).joined().first(where: isIt) { root.perform(command, on: target) }
     }
+}
+
+private struct SelectedTrait: ViewModifier {
+    @Environment(\.isRowSelected) private var isSelected
+
+    func body(content: Content) -> some View { content.accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton) }
+}
+
+private struct ToggleSelectionAction: View {
+    let action: () -> Void
+    @Environment(\.isRowSelected) private var isSelected
+
+    var body: some View { Button((isSelected ? L10n.selectionRemove : .selectionAdd).text, action: action) }
 }

@@ -77,7 +77,7 @@ final class SearchModel {
     /// El cursor está en el campo. Lo pone la vista.
     var isFieldFocused = false
     /// Hay algo que Escape puede quitar aquí: una selección o lo escrito.
-    var hasSomethingToEscape: Bool { selection != nil || resultsPage?.selectedTrack != nil || !text.isEmpty }
+    var hasSomethingToEscape: Bool { selection != nil || resultsPage?.selection.isEmpty == false || !text.isEmpty }
 
     /// La página de los resultados: la del catálogo o, en la biblioteca, la de las canciones
     /// encontradas. También guarda el scroll y la canción seleccionada.
@@ -281,8 +281,10 @@ final class SearchModel {
     private func position(of item: Item) -> Int? { items.firstIndex { $0.id == item.id } }
 
     /// Flecha arriba o abajo. Devuelve `false` si no hay nada que recorrer.
+    ///
+    /// - Parameter extending: con ⇧, en la lista de canciones de los resultados: extiende lo elegido.
     @discardableResult
-    func move(_ step: Int) -> Bool {
+    func move(_ step: Int, extending: Bool = false) -> Bool {
         switch mode {
         case .landing:
             return false
@@ -299,7 +301,7 @@ final class SearchModel {
         case .results:
             let count = songRows.count
             guard count > 0, let resultsPage else { return false }
-            resultsPage.selectedTrack = resultsPage.selectedTrack.map { min(max($0 + step, 0), count - 1) } ?? 0
+            resultsPage.moveSelection(to: resultsPage.selection.cursor.map { min(max($0 + step, 0), count - 1) } ?? 0, extending: extending)
             return true
         }
     }
@@ -311,10 +313,18 @@ final class SearchModel {
         case .typing:
             if let selectedItem { activate(selectedItem) } else { showResults() }
         case .results:
-            let rows = songRows
-            guard let resultsPage, let index = resultsPage.selectedTrack, rows.indices.contains(index), rows[index].isPlayable else { return }
-            pages.play(rows[index], in: resultsPage.route)
+            // Con varias elegidas, la primera que se pueda reproducir.
+            guard let resultsPage, let track = TrackKeys.played(resultsPage.selection, in: songRows), track.isPlayable else { return }
+            pages.play(track, in: resultsPage.route)
         }
+    }
+
+    /// ⌘A en los resultados: todas las canciones de su lista. Devuelve `false` si no hay lista.
+    @discardableResult
+    func selectAllSongs() -> Bool {
+        guard case .results = mode, let resultsPage, case let count = songRows.count, count > 0 else { return false }
+        resultsPage.selectAll(count: count)
+        return true
     }
 
     /// Clic o Intro sobre algo de la lista que se ve mientras se escribe.
@@ -339,8 +349,8 @@ final class SearchModel {
     func escape() -> Bool {
         if selection != nil {
             selection = nil
-        } else if resultsPage?.selectedTrack != nil {
-            resultsPage?.selectedTrack = nil
+        } else if let resultsPage, !resultsPage.selection.isEmpty {
+            resultsPage.clearSelection()
         } else if !text.isEmpty {
             setText("")
         } else {
@@ -387,12 +397,12 @@ final class SearchModel {
         let selected = selectedItem
         switch scope {
         case .library:
-            let song = resultsPage?.selectedTrack.flatMap { songRows.indices.contains($0) ? songRows[$0].id : nil }
+            let rows = songRows, chosen = resultsPage?.selection
             searchLibrary(in: source)
             selection = selected.flatMap(position)
             guard case .results(let route) = mode else { return }
             if library.anyRoute != route { showResults() }
-            resultsPage?.selectedTrack = song.flatMap { id in songRows.firstIndex { $0.id == id } }
+            if let chosen { resultsPage?.adopt(chosen, from: rows, to: songRows) }
         case .appleMusic where mode == .typing:
             generation += 1
             suggestionTask?.cancel()

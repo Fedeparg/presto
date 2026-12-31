@@ -34,7 +34,7 @@ private struct App {
 
     init(
         _ content: LibraryTestSupport.FakeAppleMusic.Content = .small(songs: 6, albums: 2, artists: 2), isEnabled: Bool = true,
-        editing: SwitchSetting? = nil, clientAllowsWrites: Bool? = nil, onDisk: Bool = false, write: @escaping @Sendable (URL) -> StubServer.Reply = { _ in .init(status: 204, body: Data()) }
+        editing: SwitchSetting? = nil, clientAllowsWrites: Bool? = nil, onDisk: Bool = false, window: Duration = .seconds(1), write: @escaping @Sendable (URL) -> StubServer.Reply = { _ in .init(status: 204, body: Data()) }
     ) async throws {
         store = onDisk ? try LocalStore.temporary() : LocalStore.inMemory()
         stub = StubServer { url, _ in url.path == "/v1/me/storefront" ? .json(Sample.storefront) : write(url) }
@@ -48,7 +48,7 @@ private struct App {
         }
         fake = LibraryTestSupport.FakeAppleMusic(content)
         service = LibraryService(store: store.library, transport: fake)
-        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), editing: editing ?? .fixed(isEnabled))
+        editor = LibraryEditor(library: service, transport: AppLibraryTransport(access: access), editing: editing ?? .fixed(isEnabled), window: window)
         try await LibrarySynchronizer(library: store.library, transport: fake).sync()
         pages = LivePageSource(access: access, cache: store.responses, library: service)
         pages.editor = editor
@@ -422,5 +422,222 @@ struct LibraryEditingPageTests {
         #expect(milliseconds < 200)
         watching.cancel()
         await app.editor.idle()
+    }
+}
+
+/// Varias canciones elegidas a la vez en una lista: las órdenes de siempre, sin repetir trabajo ni avisos.
+@MainActor
+@Suite("Edición de varias canciones a la vez")
+struct SeveralSongsEditingTests {
+    private let own = Route.playlist(id: "p.1", library: true)
+
+    private func catalogRows(_ count: Int) -> [TrackRow] {
+        (0..<count).map { TrackRow(id: "\(5000 + $0)", title: "Nueva \($0)", artist: "Artista Nuevo") }
+    }
+
+    /// Los identificadores de canción que van en una petición, en su orden.
+    private func identifiers(_ body: String) throws -> [String] {
+        let object = try #require(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+        let relationships = object["relationships"] as? [String: Any], tracks = relationships?["tracks"] as? [String: Any]
+        return try #require((object["data"] ?? tracks?["data"]) as? [[String: Any]]).compactMap { $0["id"] as? String }
+    }
+
+    /// Toda la playlist, tal como está guardada: la página enseña primero solo las cien primeras.
+    private func titles(_ app: App, _ playlist: String) throws -> [String] {
+        try app.store.library.tracks(ofPlaylist: playlist).map(\.song.title)
+    }
+
+    /// Una petición por canción, como si se quitaran de una en una, y en el orden de la lista.
+    @Test func quitarVariasSeVeAlVolverYEnvíaUnaPorCanción() async throws {
+        let app = try await App()
+        let rows = app.rows(.librarySongs), chosen = [rows[1], rows[3], rows[4]]
+        let revision = try #require(app.pages.libraryRevision).value
+        app.pages.editLibrary(.removeFromLibrary, on: chosen, in: .librarySongs)
+        #expect(app.rows(.librarySongs).map(\.id) == [rows[0], rows[2], rows[5]].map(\.id))
+        #expect(app.pages.libraryRevision?.value == revision + 1, "la página se relee una vez, no tres")
+        await app.editor.idle()
+        #expect(app.writes == ["DELETE", "DELETE", "DELETE"])
+        #expect(app.stub.received.map(\.path).filter { $0.contains("/songs/") } == chosen.map { "/v1/me/library/songs/\($0.id)" })
+    }
+
+    /// La primera tanda, en el acto; las demás, sin esperar a la red, y la página se relee otra vez al acabar.
+    @Test func conMuchasVaPorTandas() async throws {
+        let app = try await App(.small(songs: 30, albums: 2, artists: 2))
+        let chosen = Array(app.rows(.librarySongs).prefix(25)), revision = try #require(app.pages.libraryRevision).value
+        app.pages.editLibrary(.removeFromLibrary, on: chosen, in: .librarySongs)
+        #expect(app.rows(.librarySongs).count == 30 - LibraryEditor.batchSize)
+        await app.editor.idle()
+        #expect(app.rows(.librarySongs).count == 5 && app.writes.count == 25)
+        #expect(app.pages.libraryRevision?.value == revision + 2)
+    }
+
+    /// Sin red, o si Apple las rechaza, cada una que se deshacía releía la página entera y rehacía el diario:
+    /// con 300 canciones la ventana iba a tirones veinte segundos.
+    @Test func siFallanMuchasLaPáginaNoSeReleeUnaVezPorCanción() async throws {
+        let app = try await App(.small(songs: 30, albums: 2, artists: 2), window: .seconds(3600)) { _ in .offline }
+        let rows = app.rows(.librarySongs), revision = try #require(app.pages.libraryRevision).value
+        app.pages.editLibrary(.removeFromLibrary, on: rows, in: .librarySongs)
+        await app.editor.idle()
+        // La primera tanda, las demás y lo que contesta Apple. Si contesta antes de acabar de repartirlas, alguna más.
+        #expect(try #require(app.pages.libraryRevision).value - revision <= 5)
+        #expect(try app.store.library.songs().count == 30 && app.store.library.pendingEditCount == 0)
+        #expect(await eventually { await app.rows(.librarySongs).map(\.id) == rows.map(\.id) }, "la página las vuelve a enseñar")
+    }
+
+    /// Con el identificador que da Apple hay que rehacer la canción: también todas juntas.
+    @Test func siAppleDaIdentificadoresLaPáginaNoSeReleeUnaVezPorCanción() async throws {
+        let app = try await App(window: .seconds(3600)) { url in
+            .json(["data": [["id": "i.\(url.query(percentEncoded: false)?.filter(\.isNumber) ?? "")", "type": "library-songs"]]])
+        }
+        let revision = try #require(app.pages.libraryRevision).value
+        app.pages.editLibrary(.addToLibrary, on: catalogRows(30), in: .album(id: "70", library: false))
+        await app.editor.idle()
+        #expect(try #require(app.pages.libraryRevision).value - revision <= 5)
+        #expect(try Set(app.store.library.songs().map(\.id)).isSuperset(of: (0..<30).map { "i.\(5000 + $0)" }), "con el de Apple")
+    }
+
+    /// Con un servidor lento no se espera a que contesten todas para enseñar lo que ya se sabe.
+    @Test func loContestadoSeEnseñaAunqueQuedenÓrdenes() async throws {
+        let app = try await App(window: .zero) { _ in .init(status: 403) }
+        let revision = try #require(app.pages.libraryRevision).value
+        app.pages.editLibrary(.removeFromLibrary, on: Array(app.rows(.librarySongs).prefix(3)), in: .librarySongs)
+        await app.editor.idle()
+        #expect(app.pages.libraryRevision?.value == revision + 4, "al pedirlo y una por respuesta")
+    }
+
+    @Test func añadirVariasALaBiblioteca() async throws {
+        let app = try await App()
+        app.pages.editLibrary(.addToLibrary, on: catalogRows(12), in: .album(id: "70", library: false))
+        await app.editor.idle()
+        #expect(app.rows(.librarySongs).count == 18 && app.writes == Array(repeating: "POST", count: 12))
+    }
+
+    /// Meterlas en una playlist es una sola petición, como con las canciones de un álbum.
+    @Test func variasAUnaPlaylistVanJuntasYEnSuOrden() async throws {
+        let app = try await App(), rows = catalogRows(110)
+        let before = app.rows(own).count
+        app.pages.editLibrary(.addToPlaylist(id: "p.1"), on: Array(rows.prefix(3)), in: .librarySongs)
+        #expect(app.rows(own).dropFirst(before).map(\.title) == ["Nueva 0", "Nueva 1", "Nueva 2"])
+        await app.editor.idle()
+        #expect(app.stub.bodies.count == 1)
+        #expect(try identifiers(app.stub.bodies[0]) == ["5000", "5001", "5002"])
+        // Con más de cien, en varias, una detrás de otra.
+        app.pages.editLibrary(.addToPlaylist(id: "p.3"), on: rows, in: .librarySongs)
+        await app.editor.idle()
+        #expect(try app.stub.bodies.dropFirst().map(identifiers) == [rows.prefix(100).map(\.id), rows.dropFirst(100).map(\.id)])
+        #expect(try titles(app, "p.3") == rows.map(\.title))
+    }
+
+    @Test func unaPlaylistNuevaConMásDeCienSeCreaUnaVezYRecibeElResto() async throws {
+        let app = try await App { url in
+            url.path == "/v1/me/library/playlists" ? .json(["data": [["id": "p.nueva", "type": "library-playlists"]]]) : .init(status: 204, body: Data())
+        }
+        let rows = catalogRows(110)
+        app.pages.editLibrary(.createPlaylist(name: "Mía"), on: rows, in: .librarySongs)
+        await app.editor.idle()
+        let sent = zip(app.stub.methods, app.stub.received.map(\.path)).filter { $0.0 == "POST" }.map(\.1)
+        #expect(sent == ["/v1/me/library/playlists", "/v1/me/library/playlists/p.nueva/tracks"])
+        #expect(try app.stub.bodies.map(identifiers) == [rows.prefix(100).map(\.id), rows.dropFirst(100).map(\.id)])
+        #expect(try titles(app, "p.nueva") == rows.map(\.title))
+    }
+
+    @Test(arguments: [LibraryCommand.createPlaylist(name: "Mía"), .addToPlaylist(id: "p.1"), .removeFromLibrary, .setFavorite(true)])
+    func siNoSePuedeSeDeshaceTodoYSeAvisaUnaVez(command: LibraryCommand) async throws {
+        let app = try await App(.small(songs: 12, albums: 2, artists: 2)) { _ in .init(status: 403) }
+        let notices = app.pages.libraryNotices(), before = try app.snapshot(), rows = app.rows(.librarySongs)
+        // Las que van a una playlist, en más de una petición.
+        let isForPlaylist = switch command { case .createPlaylist, .addToPlaylist: true; default: false }
+        app.pages.editLibrary(command, on: isForPlaylist ? catalogRows(110) : rows, in: .librarySongs)
+        await app.editor.idle()
+        #expect(try app.snapshot() == before && app.store.library.pendingEditCount == 0)
+        app.editor.hub.send("fin")
+        let received = await collect(notices) { $0.message == "fin" }
+        #expect(received.count == 2, "\(received.map(\.message))")
+        // Lo siguiente que se pida se vuelve a decir.
+        let again = app.pages.libraryNotices()
+        app.pages.editLibrary(command, on: isForPlaylist ? catalogRows(2) : Array(rows.prefix(2)), in: .librarySongs)
+        await app.editor.idle()
+        app.editor.hub.send("fin")
+        #expect(await collect(again) { $0.message == "fin" }.count == 2)
+    }
+
+    /// A quien usa VoiceOver no se le dice «Añadida a favoritos» una vez por canción.
+    @Test func marcarVariasSeDiceUnaVez() async throws {
+        let app = try await App(.small(songs: 12, albums: 2, artists: 2))
+        let notices = app.pages.libraryNotices(), rows = app.rows(.librarySongs)
+        app.pages.editLibrary(.setFavorite(true), on: rows, in: .librarySongs)
+        await app.editor.idle()
+        #expect(rows.allSatisfy { app.pages.favorites?.isFavorite(track: $0.id) == true } && app.writes.count == 12)
+        app.editor.hub.send("fin")
+        #expect(await collect(notices) { $0.message == "fin" }.map(\.message) == [LibraryNotice.favoriteChanged(true).message, "fin"])
+    }
+
+    @Test func quitarVariasDeUnaPlaylistRespetaLasRepetidas() async throws {
+        let app = try await App(), rows = app.rows(own)
+        #expect(rows.map(\.id) == [firstSong, secondSong, "i.s1000002", firstSong])
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.removeFromPlaylist, on: rows, in: own)
+        #expect(app.rows(own).map(\.id) == [firstSong, firstSong], "la petición se llevaría las dos copias: no se quita ninguna")
+        await app.editor.idle()
+        #expect(app.writes == ["DELETE", "DELETE"])
+        app.editor.hub.send("fin")
+        #expect(await collect(notices) { $0.message == "fin" }.count == 2, "se dice una vez, no una por copia")
+    }
+
+    // MARK: Lo que se sabe de varias
+
+    /// De una lectura tiene que salir lo mismo que del menú de cada una.
+    @Test func loQueSeSabeDeVariasEsLoDeCadaUna() async throws {
+        let app = try await App(), pages = app.pages, inLibrary = app.rows(.librarySongs), new = catalogRows(3)
+        app.pages.editLibrary(.addToLibrary, on: [new[1]], in: .librarySongs)
+        app.pages.editLibrary(.setFavorite(true), on: [inLibrary[4], new[2]], in: .librarySongs)
+        await app.editor.idle()
+        let video = TrackRow(id: "900", title: "Vídeo", artist: "Ana", isVideo: true), unknown = TrackRow(id: "x", title: "?", artist: "?")
+        let onlyInPlaylist = app.rows(own).filter { row in !inLibrary.contains { $0.id == row.id } }
+        for row in inLibrary + new + onlyInPlaylist + [video, unknown] {
+            let one = pages.libraryMenu(for: .track(row, route: own)), many = pages.librarySelection(of: [row], in: own)
+            #expect(many.removable == (one?.membership == .canRemove ? [row] : []), "\(row.id)")
+            #expect(many.canAdd == (one?.membership == .canAdd) && many.hasFavorite == (one?.isFavorite == true) && many.canFavorite == (one?.isFavorite == false), "\(row.id)")
+        }
+        // En una lista que ya es de la biblioteca se lee por otro camino.
+        for row in inLibrary { #expect(pages.librarySelection(of: [row], in: .librarySongs) == pages.librarySelection(of: [row], in: own), "\(row.id)") }
+        // Una repetida en la lista se quita una vez.
+        #expect(pages.librarySelection(of: [inLibrary[0], new[0], inLibrary[1], inLibrary[0]], in: own).removable == [inLibrary[0], inLibrary[1]])
+        #expect(app.pages.librarySelection(of: [], in: own) == LibrarySelection())
+    }
+
+    // MARK: La puerta de la edición
+
+    @Test func apagadaNoSeEnvíaNiCambiaNada() async throws {
+        let app = try await App(isEnabled: false), before = try app.snapshot(), rows = app.rows(.librarySongs)
+        for command in [LibraryCommand.removeFromLibrary, .addToLibrary, .setFavorite(true), .addToPlaylist(id: "p.1"), .createPlaylist(name: "Mía"), .removeFromPlaylist] {
+            app.pages.editLibrary(command, on: rows + catalogRows(20), in: own)
+        }
+        await app.editor.idle()
+        #expect(try app.snapshot() == before && app.writes.isEmpty)
+    }
+
+    /// Lo que se pidió con una cuenta no acaba en la siguiente.
+    @Test func siCambiaLaCuentaAMediasNoSeDanMás() async throws {
+        let app = try await App()
+        app.pages.editLibrary(.addToLibrary, on: catalogRows(30), in: .album(id: "70", library: false))
+        // Repartida la primera tanda, y sin ceder el turno para las demás.
+        #expect(try app.store.library.songs().count == 6 + LibraryEditor.batchSize)
+        try await app.store.library.removeAll()
+        await app.editor.idle()
+        #expect(try app.store.library.songs().isEmpty && app.store.library.pendingEditCount == 0)
+        #expect(app.writes.isEmpty)
+    }
+
+    /// Lo que ya se había visto hecho se envía; lo que quedaba por repartir, no.
+    @Test func siSeApagaAMediasNoSeDanMás() async throws {
+        let editing = SwitchSetting(key: "presto.tests.\(UUID().uuidString)", defaults: UserDefaults())
+        editing.isOn = true
+        defer { UserDefaults().removeObject(forKey: editing.key) }
+        let app = try await App(.small(songs: 30, albums: 2, artists: 2), editing: editing)
+        app.pages.editLibrary(.removeFromLibrary, on: app.rows(.librarySongs), in: .librarySongs)
+        editing.isOn = false
+        await app.editor.idle()
+        #expect(app.writes.count == LibraryEditor.batchSize && app.rows(.librarySongs).count == 30 - LibraryEditor.batchSize)
     }
 }

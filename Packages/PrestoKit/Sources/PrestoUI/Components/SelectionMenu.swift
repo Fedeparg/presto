@@ -1,0 +1,164 @@
+import SwiftUI
+
+// Las órdenes de varias canciones elegidas a la vez en una lista. Las de una sola, y las de un álbum
+// o una playlist, están en `MenuCommand.swift`.
+
+/// Qué se puede hacer con varias canciones elegidas a la vez.
+struct SelectionMenuState: Equatable {
+    /// Alguna se puede reproducir.
+    var canPlay = false
+    /// Alguna puede ir a la cola: los vídeos no.
+    var canQueue = false
+    /// Alguna se puede añadir a la biblioteca.
+    var canAdd = false
+    /// Alguna se puede quitar de la biblioteca.
+    var canRemove = false
+    /// Alguna se puede marcar como favorita.
+    var canFavorite = false
+    /// Alguna lo es y se puede desmarcar.
+    var canUnfavorite = false
+    /// Playlists a las que se pueden añadir. `nil` si no se puede añadir ninguna.
+    var playlists: [LibraryPlaylistChoice]?
+    /// La lista es una playlist que se puede editar: se pueden quitar de ella.
+    var canRemoveFromPlaylist = false
+
+    /// En cuántas canciones se busca alguna que se pueda meter en una playlist: casi siempre basta la primera.
+    static let inspected = 10
+
+    init() {}
+
+    /// Lo que quizá admita alguna se ofrece: la orden se da a todas, y la biblioteca no hace nada con las
+    /// que no la admiten.
+    ///
+    /// - Parameter source: con la edición apagada no se le pregunta nada y solo quedan las órdenes de reproducir.
+    @MainActor
+    init(tracks: [TrackRow], route: Route, source: any PageSource) {
+        canPlay = tracks.contains(where: \.isPlayable)
+        canQueue = tracks.contains { $0.isPlayable && !$0.isVideo }
+        guard source.canEditLibrary else { return }
+        // Los vídeos solo se meten en playlists y se quitan de ellas.
+        let hasSongs = tracks.contains { !$0.isVideo }
+        for track in tracks.prefix(Self.inspected) {
+            guard let state = source.libraryMenu(for: .track(track, route: route)) else { continue }
+            if state.canRemoveFromPlaylist { canRemoveFromPlaylist = true }
+            // Las playlists son las mismas para todas.
+            playlists = state.playlists
+            if playlists != nil { break }
+        }
+        guard hasSongs else { return }
+        // Leer las marcas avisa al menú si cambian. Solo las hay de lo que se ha visto: con las demás no basta.
+        if let favorites = source.favorites {
+            for track in tracks where !track.isVideo {
+                if favorites.isFavorite(track: track.id) { canUnfavorite = true } else { canFavorite = true }
+                if canFavorite, canUnfavorite { break }
+            }
+        }
+        if route.listsLibrarySongs {
+            canRemove = true
+            if canUnfavorite || !canFavorite { return }
+        }
+        let known = source.librarySelection(of: tracks, in: route)
+        if !route.listsLibrarySongs { (canAdd, canRemove) = (known.canAdd, !known.removable.isEmpty) }
+        if canFavorite {
+            canUnfavorite = canUnfavorite || known.hasFavorite
+            canFavorite = known.canFavorite
+        }
+    }
+}
+
+extension Route {
+    /// Todas las canciones de su lista están en la biblioteca: no hay ninguna que añadir.
+    public var listsLibrarySongs: Bool {
+        switch self {
+        case .librarySongs, .album(_, library: true): true
+        default: false
+        }
+    }
+}
+
+extension MenuCommand {
+    /// Las órdenes de varias canciones a la vez, por grupos y en el mismo orden que las de una. Las
+    /// que solo tienen sentido para una (ir al álbum, ir al artista, compartir) no están.
+    static func groups(forSeveral state: SelectionMenuState) -> [[MenuCommand]] {
+        var play: [MenuCommand] = [], edit: [MenuCommand] = [], remove: [MenuCommand] = []
+        if state.canPlay { play = state.canQueue ? [.play, .playNext, .addToQueue] : [.play] }
+        if state.canAdd { edit.append(.addToLibrary) }
+        if let playlists = state.playlists { edit.append(.addToPlaylist(playlists)) }
+        if state.canFavorite { edit.append(.favorite(true)) }
+        if state.canUnfavorite { edit.append(.favorite(false)) }
+        if state.canRemoveFromPlaylist { remove.append(.removeFromPlaylist) }
+        if state.canRemove { remove.append(.removeFromLibrary(isOwnPlaylist: false)) }
+        return [play, edit, remove].filter { !$0.isEmpty }
+    }
+}
+
+extension RootModel {
+    /// Da una orden del menú a varias canciones de una lista, en el orden de la lista.
+    func perform(_ command: MenuCommand, on tracks: [TrackRow], in route: Route) {
+        // La cola aún no mezcla canciones y vídeos.
+        let songs = tracks.filter { $0.isPlayable && !$0.isVideo }
+        switch command {
+        case .play:
+            if !songs.isEmpty {
+                source.play(songs, in: route)
+            } else if let video = tracks.first(where: \.isPlayable) {
+                // Solo hay vídeos: se abre el primero, como al pulsarlo.
+                play(video, in: route)
+            }
+        case .playNext: if !songs.isEmpty { source.enqueue(songs, in: route, next: true) }
+        case .addToQueue: if !songs.isEmpty { source.enqueue(songs, in: route, next: false) }
+        case .addToLibrary: source.editLibrary(.addToLibrary, on: tracks, in: route)
+        case .favorite(let value): source.editLibrary(.setFavorite(value), on: tracks, in: route)
+        case .removeFromPlaylist: source.editLibrary(.removeFromPlaylist, on: tracks, in: route)
+        case .removeFromLibrary:
+            // Solo las que están: la pregunta dice cuántas son.
+            let removable = source.librarySelection(of: tracks, in: route).removable
+            if !removable.isEmpty { editing.ask(.removeTracks(removable, route: route)) }
+        // Se elige en su submenú.
+        case .addToPlaylist: break
+        // Son de una sola: el menú de varias no las ofrece.
+        case .rename, .goToAlbum, .goToArtist, .share: break
+        }
+    }
+}
+
+/// El menú de varias canciones elegidas a la vez: el mismo con el clic derecho, con «…» y en la
+/// barra de menús.
+struct SelectionMenuItems: View {
+    /// En el orden de su lista.
+    let tracks: [TrackRow]
+    let route: Route
+    let root: RootModel
+
+    var body: some View {
+        let _ = BodyCount.add("SelectionMenuItems")
+        // El de la barra de menús está siempre hecho: así se entera de lo que cambia la biblioteca.
+        let _ = root.source.libraryRevision?.value
+        let groups = MenuCommand.groups(forSeveral: SelectionMenuState(tracks: tracks, route: route, source: root.source))
+        Group {
+            ForEach(groups.indices, id: \.self) { index in
+                if index > 0 { Divider() }
+                ForEach(groups[index], id: \.self) { item($0) }
+            }
+        }
+        .labelStyle(.titleAndIcon)
+    }
+
+    @ViewBuilder private func item(_ command: MenuCommand) -> some View {
+        let label = Label(command.title.text, systemImage: command.symbol)
+        switch command {
+        case .addToPlaylist(let playlists):
+            Menu {
+                Button(L10n.newPlaylist.text, systemImage: "plus") { root.editing.ask(.newPlaylistWith(tracks, route: route)) }
+                if !playlists.isEmpty { Divider() }
+                ForEach(playlists) { playlist in
+                    Button(playlist.name, systemImage: "music.note.list") { root.source.editLibrary(.addToPlaylist(id: playlist.id), on: tracks, in: route) }
+                }
+            } label: { label }
+        case .removeFromLibrary:
+            Button(role: .destructive) { root.perform(command, on: tracks, in: route) } label: { label }
+        default:
+            Button { root.perform(command, on: tracks, in: route) } label: { label }
+        }
+    }
+}

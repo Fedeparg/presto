@@ -74,6 +74,29 @@ struct LibraryEditTests {
         #expect(store.library.pendingEditCount == 0)
     }
 
+    /// Lo que contesta Apple a varios, de una vez: unos cambian de identificador, otros caen y otros siguen.
+    @Test func variosSeCierranDeUnaVez() async throws {
+        let store = try await seeded(), library = store.library
+        let added = try library.applyEdit(.addSong(catalogSong("50", "Nueva")))
+        let failed = try library.applyEdit(.removeSong(.init(id: "i.1")))
+        _ = try library.applyEdit(.setFavorite(.song, .init(id: "i.2"), true))
+        var real = catalogSong("50", "Nueva")
+        real.id = "i.50"
+        try await library.settleEdits(ifEpoch: library.epoch(), replaced: [added: .addSong(real)], reverted: [failed])
+        #expect(try Set(library.songs().map(\.id)) == ["i.1", "i.2", "i.50"])
+        #expect(try library.isFavorite(.song, .init(id: "i.2")) && library.pendingEditCount == 1)
+    }
+
+    /// Al vaciarse la biblioteca el diario empieza de cero, y sus números se repiten.
+    @Test func loContestadoParaOtraBibliotecaNoTocaEsta() async throws {
+        let store = try await seeded(), library = store.library, epoch = try library.epoch()
+        let old = try library.applyEdit(.removeSong(.init(id: "i.1")))
+        try await library.removeAll()
+        #expect(try library.applyEdit(.addSong(catalogSong("50", "Nueva"))) == old)
+        try await library.settleEdits(ifEpoch: epoch, replaced: [:], reverted: [old])
+        #expect(try library.songs().map(\.id) == ["a.50"])
+    }
+
     @Test func aplicarDosVecesNoDuplica() async throws {
         let store = try await seeded()
         for change in changes().dropLast() {

@@ -429,6 +429,11 @@ public protocol PageSource: AnyObject {
     /// Lo mismo con todas las canciones de un álbum o una playlist: después de la que suena
     /// (`next`) o al final de la cola.
     func enqueue(_ card: MediaCard, next: Bool)
+    /// Reproduce varias canciones elegidas en una página, en este orden: la cola son ellas y nada más.
+    func play(_ tracks: [TrackRow], in route: Route)
+    /// Pone en la cola varias canciones elegidas en una página, en este orden: después de la que
+    /// suena (`next`) o al final.
+    func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool)
     /// El ratón está sobre una canción: conviene dejarla lista por si se pulsa. No cambia lo que
     /// suena ni la cola que se ve.
     func prepare(_ track: TrackRow, in route: Route)
@@ -447,8 +452,13 @@ public protocol PageSource: AnyObject {
     var canEditLibrary: Bool { get }
     /// Qué se puede hacer con esto ahora. Se pregunta al abrir el menú: no puede tocar la red.
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState?
+    /// Lo mismo de varias canciones de una página, por muchas que sean: tiene que volver en milisegundos.
+    func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection
     /// Pide una orden. El cambio tiene que verse al volver; lo que tarde Apple va aparte.
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget)
+    /// La misma orden para varias canciones elegidas en una página, en este orden. Tiene que volver
+    /// enseguida aunque sean miles.
+    func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route)
     /// Leerlo desde el `body` de una vista la suscribe a los cambios de la biblioteca: lo que enseñe de
     /// `libraryMenu(for:)` se vuelve a preguntar. `nil` si esta fuente no los tiene.
     var libraryRevision: LibraryRevision? { get }
@@ -483,6 +493,8 @@ extension PageSource {
     public func playNext(_ track: TrackRow, in route: Route) {}
     public func playLast(_ track: TrackRow, in route: Route) {}
     public func enqueue(_ card: MediaCard, next: Bool) {}
+    public func play(_ tracks: [TrackRow], in route: Route) {}
+    public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {}
     public func links(of target: LibraryTarget) -> MusicLinks {
         guard case .track(let track, _) = target else { return MusicLinks() }
         return MusicLinks(album: track.albumRoute, artists: track.artists)
@@ -490,7 +502,24 @@ extension PageSource {
     public func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
     public var canEditLibrary: Bool { false }
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
+    /// Preguntando por cada una: vale para una fuente que lo tenga todo en memoria.
+    public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
+        tracks.reduce(into: LibrarySelection()) { selection, track in
+            guard !track.isVideo, let state = libraryMenu(for: .track(track, route: route)) else { return }
+            switch state.membership {
+            case .canRemove: if !selection.removable.contains(where: { $0.id == track.id }) { selection.removable.append(track) }
+            case .canAdd: selection.canAdd = true
+            case nil: break
+            }
+            switch state.isFavorite {
+            case true?: selection.hasFavorite = true
+            case false?: selection.canFavorite = true
+            case nil: break
+            }
+        }
+    }
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {}
+    public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {}
     public var libraryRevision: LibraryRevision? { nil }
     public func libraryNotices() -> AsyncStream<LibraryNotice> { AsyncStream { $0.finish() } }
     public var favorites: FavoriteMarks? { nil }

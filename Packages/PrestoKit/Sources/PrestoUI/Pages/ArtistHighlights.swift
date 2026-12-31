@@ -82,7 +82,7 @@ struct ArtistHighlightsView: View {
         let items = uniqueItems(highlights.songs)
         return HorizontalScroller(
             id: "highlights", page: page, step: layout.step, visible: layout.columns, height: layout.height,
-            snaps: true, revealed: page.selectedTrack.map { $0 / ArtistHighlightsLayout.rows + offset }
+            snaps: true, revealed: page.selection.revealed.map { $0 / ArtistHighlightsLayout.rows + offset }
         ) {
             HStack(alignment: .top, spacing: 0) {
                 if let release { ArtistReleaseView(release: release, layout: layout).frame(width: layout.columnWidth, alignment: .leading) }
@@ -217,9 +217,10 @@ private struct TopSongCell: View {
 
     var body: some View {
         let _ = BodyCount.add("TopSongCell")
-        let isSelected = page.selectedTrack == index
+        let selection = page.selection
+        let isSelected = selection.contains(index)
         HStack(spacing: 12) {
-            TrackLeadingCell(track: track, index: index, leading: .artwork, width: ArtistHighlightsLayout.songSide, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
+            TrackLeadingCell(track: track, index: index, leading: .artwork, width: ArtistHighlightsLayout.songSide, route: page.route, isHovering: isHovering || UIAutomation.simulatesHover)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(verbatim: track.title)
@@ -240,7 +241,11 @@ private struct TopSongCell: View {
         .padding(.trailing, 6)
         .frame(width: size.width, height: size.height)
         .background {
-            if isSelected { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor) }
+            // Las elegidas seguidas de una misma columna forman un bloque.
+            let row = index % ArtistHighlightsLayout.rows
+            if isSelected {
+                SelectionBackground(joinsAbove: row > 0 && selection.contains(index - 1), joinsBelow: row < ArtistHighlightsLayout.rows - 1 && selection.contains(index + 1))
+            }
         }
         .overlay(alignment: .bottom) {
             if !isSelected, !isLast {
@@ -248,16 +253,16 @@ private struct TopSongCell: View {
             }
         }
         .overlay(alignment: .leading) {
-            TrackFavoriteStar(track: track, index: index, route: page.route, isSelected: isSelected, isHovering: isHovering || UIAutomation.simulatesHover)
+            TrackFavoriteStar(track: track, index: index, route: page.route, isActive: selection.focused == index || isHovering || UIAutomation.simulatesHover)
                 .padding(.leading, 2)
         }
         .contentShape(Rectangle())
-        .contextMenu { TrackMenu(track: track, route: page.route, root: root) }
-        .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.selectedTrack = index } doubleTap: { root.play(track, in: page.route) }
-        .modifier(TrackAccessibility(track: track, route: page.route, isSelected: isSelected))
+        .contextMenu { TrackMenu(track: track, index: index, page: page, root: root) }
+        .onTap(TrackTap(page: ObjectIdentifier(page), index: index, id: track.id)) { page.click(index, $0) } doubleTap: { root.play(track, in: page.route) }
+        .modifier(TrackAccessibility(track: track, route: page.route) { page.click(index, .toggle) })
         .overlay(alignment: .trailing) {
             // Siempre a la vista, como en la web de Apple. Para VoiceOver, solo en la elegida.
-            TrackMoreButton(track: track, route: page.route)
+            TrackMoreButton(track: track, index: index, page: page)
                 .foregroundStyle(secondary(isSelected))
                 .accessibilityHidden(!isSelected && !isHovering)
                 .padding(.trailing, 6)
@@ -267,6 +272,7 @@ private struct TopSongCell: View {
             guard track.isPlayable else { return }
             if inside { root.source.prepare(track, in: page.route) } else { root.source.cancelPreparation(of: track) }
         }
+        .environment(\.isRowSelected, isSelected)
     }
 
     private func secondary(_ isSelected: Bool) -> AnyShapeStyle {

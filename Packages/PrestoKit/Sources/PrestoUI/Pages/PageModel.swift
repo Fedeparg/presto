@@ -13,8 +13,16 @@ final class PageModel {
     private(set) var contentVersion = 0
     /// El usuario ha pedido actualizarla y aún no hay respuesta.
     private(set) var isReloading = false
-    /// Posición, en la lista, de la canción seleccionada.
-    var selectedTrack: Int?
+    /// Las filas elegidas de la lista de canciones. Se cambia con los gestos de más abajo.
+    private(set) var selection = TrackSelection() {
+        didSet { if hasSelection == selection.isEmpty { hasSelection.toggle() } }
+    }
+    /// Hay alguna elegida. Aparte para que la página lo mire sin rehacerse en cada clic.
+    private(set) var hasSelection = false
+    /// Lo elegido al soltar el contenido, con la lista de entonces: al volver puede haber cambiado.
+    @ObservationIgnored private var released: (selection: TrackSelection, tracks: [TrackRow.ID])?
+    /// Cómo se le dice a VoiceOver cuántas hay elegidas. Las pruebas que no lo miran lo callan.
+    @ObservationIgnored var say: (String) -> Void = { Announcer.post($0) }
 
     /// Posiciones de scroll. No se observan: solo se leen al volver a crear la vista.
     @ObservationIgnored var scrollOffset: CGFloat = 0
@@ -51,6 +59,7 @@ final class PageModel {
         paint?.end("abandoned")
         paint = interval
         if state.content == nil, let cached = source.cachedState(for: route), cached.content != nil {
+            recover(in: cached)
             state = cached
             contentVersion += 1
             origin = .cache
@@ -77,7 +86,9 @@ final class PageModel {
 
     /// Suelta el contenido de una página lejana del historial para no gastar memoria.
     func releaseContent() {
-        guard state.content != nil, subscription == nil else { return }
+        guard let content = state.content, subscription == nil else { return }
+        // Las posiciones no dicen nada sin su lista.
+        if released == nil, !selection.isEmpty { released = (selection, content.tracks.map(\.id)) }
         state = PageState(isRefreshing: true)
         origin = .waited
     }
@@ -98,18 +109,65 @@ final class PageModel {
         let merged = state.merged(with: incoming)
         guard merged != state else { return }
         let contentChanged = merged.content != state.content
-        if contentChanged { selectedTrack = relocatedSelection(in: merged.content) }
+        // Si la lista cambia, la selección sigue a las canciones, no a las filas.
+        if released != nil { recover(in: merged) } else if contentChanged, !selection.isEmpty { adopt(selection, from: state.content?.tracks ?? [], to: merged.content?.tracks ?? []) }
         state = merged
         if contentChanged { contentVersion += 1 }
     }
 
-    /// Si la lista cambia, la selección sigue a la canción, no a la fila.
-    private func relocatedSelection(in content: PageContent?) -> Int? {
-        guard let selectedTrack, let old = state.content?.tracks, old.indices.contains(selectedTrack) else { return nil }
-        let id = old[selectedTrack].id
-        let new = content?.tracks ?? []
-        if new.indices.contains(selectedTrack), new[selectedTrack].id == id { return selectedTrack }
-        return new.firstIndex { $0.id == id }
+    // MARK: Selección
+
+    /// La fila que manda cuando hace falta una sola: la última tocada si sigue elegida y, si no, la
+    /// primera de las elegidas.
+    var selectedTrack: Int? { selection.focused }
+
+    /// Un clic en una fila: solo, con ⌘ o con ⇧.
+    func click(_ row: Int, _ kind: TrackClick = .plain) {
+        change {
+            switch kind {
+            case .plain: $0.select(row)
+            case .toggle: $0.toggle(row)
+            case .extend: $0.extend(to: row)
+            }
+        }
+    }
+
+    /// Una flecha: la selección pasa a esa fila o, con ⇧, se extiende hasta ella. Sin nada elegido no hay
+    /// qué extender: ⇧↑ elige la última y no la lista entera.
+    func moveSelection(to row: Int, extending: Bool) { click(row, extending && !selection.isEmpty ? .extend : .plain) }
+
+    /// ⌘A. La página no siempre sabe cuántas filas tiene su lista: lo dice quien la pinta.
+    func selectAll(count: Int) { change { $0.selectAll(count: count) } }
+
+    /// Escape.
+    func clearSelection() { change { $0.clear() } }
+
+    /// La selección que había sobre `old`, puesta sobre `new`: la lista ha cambiado o es otra página
+    /// con las mismas canciones. No se anuncia: no la ha cambiado el usuario.
+    func adopt(_ selection: TrackSelection, from old: [TrackRow], to new: [TrackRow]) {
+        let relocated = selection.relocated(from: old.map(\.id), to: new.map(\.id))
+        if relocated != self.selection { self.selection = relocated }
+    }
+
+    /// Al volver a una página soltada, lo elegido entonces, puesto sobre la lista de ahora. Mientras siga
+    /// llegando se vuelve a buscar: las primeras filas pueden venir antes que las elegidas.
+    private func recover(in new: PageState) {
+        guard let released, let content = new.content else { return }
+        let relocated = released.selection.relocated(from: released.tracks, to: content.tracks.map(\.id))
+        if relocated != selection { selection = relocated }
+        if !new.isRefreshing { self.released = nil }
+    }
+
+    /// Cambia la selección por un gesto del usuario. Si queda igual no avisa a nadie: el segundo clic
+    /// de un doble clic no repinta las filas.
+    private func change(_ edit: (inout TrackSelection) -> Void) {
+        var new = selection
+        edit(&new)
+        guard new != selection else { return }
+        released = nil
+        let old = selection.count
+        selection = new
+        if let text = SelectionSpeech.announcement(from: old, to: new.count) { say(text) }
     }
 
     // MARK: Medidas

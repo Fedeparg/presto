@@ -35,6 +35,7 @@ public final class LivePageSource: PageSource {
     var editor: LibraryEditor? {
         didSet {
             editor?.onChange = { [weak self] in self?.libraryEdited($0) }
+            editor?.onAnswer = { [weak self] in self?.libraryChanged($0) }
             editor?.onFavoriteChange = { [weak self] in self?.favoriteFeed.edited($0, $1) }
         }
     }
@@ -180,6 +181,22 @@ public final class LivePageSource: PageSource {
             }
             if !player.enqueueAll(in: last?.content, next: next) { self.notices.send(last?.errorMessage ?? Strings.text("error.playback")) }
         }
+    }
+
+    public func play(_ tracks: [TrackRow], in route: Route) {
+        player?.playAll(in: chosen(tracks, from: route), shuffled: false, routeName: route.name)
+    }
+
+    public func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {
+        player?.enqueueAll(in: chosen(tracks, from: route), next: next)
+    }
+
+    /// La página con solo esas canciones: su nombre es el «De …» de la cola y su carátula, la de las filas
+    /// de un álbum, que no llevan la suya.
+    private func chosen(_ tracks: [TrackRow], from route: Route) -> PageContent {
+        let content = cachedState(for: route)?.content
+        if case .detail(let header, _, _) = content { return .detail(header, tracks: tracks, more: []) }
+        return .tracks(title: PlayableMapper.rows(in: content).title ?? "", tracks)
     }
 
     // MARK: Adónde se puede ir
@@ -395,6 +412,10 @@ public final class LivePageSource: PageSource {
         editor?.menu(for: target)
     }
 
+    public func librarySelection(of tracks: [TrackRow], in route: Route) -> LibrarySelection {
+        editor?.selection(of: tracks, in: route) ?? LibrarySelection()
+    }
+
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {
         // La página de la que sale, o la de la tarjeta, si está montada: de ella salen la carátula
         // del álbum y sus canciones.
@@ -403,6 +424,10 @@ public final class LivePageSource: PageSource {
         case .card(let card): card.route
         }
         editor?.perform(command, on: target, content: route.flatMap { loaders[$0]?.cachedState()?.content })
+    }
+
+    public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {
+        editor?.perform(command, on: tracks, route: route, content: loaders[route]?.cachedState()?.content)
     }
 
     public func libraryNotices() -> AsyncStream<LibraryNotice> {

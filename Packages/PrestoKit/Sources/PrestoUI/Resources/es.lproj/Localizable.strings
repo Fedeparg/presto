@@ -229,3 +229,11 @@
 "settings.playback.crossfade" = "Fundido entre canciones";
 "settings.playback.crossfade.duration" = "Duración";
 "settings.playback.crossfade.footer" = "Experimental: depende de una función no documentada del reproductor de Apple y puede dejar de funcionar al actualizar macOS. Los cambios valen desde la próxima canción que elijas o saltes en Presto.";
+
+/* Varias canciones elegidas a la vez */
+"selection.one" = "1 canción seleccionada";
+"selection.many" = "%@ canciones seleccionadas";
+"selection.none" = "Ninguna canción seleccionada";
+"selection.add" = "Añadir a la selección";
+"selection.remove" = "Quitar de la selección";
+"selection.confirmRemove" = "¿Eliminar %@ canciones de la biblioteca?";

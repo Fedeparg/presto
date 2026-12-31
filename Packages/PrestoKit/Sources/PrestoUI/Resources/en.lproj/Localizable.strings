@@ -229,3 +229,11 @@
 "settings.playback.crossfade" = "Crossfade Songs";
 "settings.playback.crossfade.duration" = "Duration";
 "settings.playback.crossfade.footer" = "Experimental: relies on an undocumented feature of Apple’s player and may stop working after a macOS update. Changes apply the next time you choose or skip a song in Presto.";
+
+/* Several songs selected at once */
+"selection.one" = "1 song selected";
+"selection.many" = "%@ songs selected";
+"selection.none" = "No songs selected";
+"selection.add" = "Add to Selection";
+"selection.remove" = "Remove from Selection";
+"selection.confirmRemove" = "Remove %@ songs from your library?";

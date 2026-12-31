@@ -35,8 +35,11 @@ struct SearchResultsView: View {
             .focusable()
             .focused($isListFocused)
             .focusEffectDisabled()
-            .onKeyPress(.downArrow) { move(1, reader) }
-            .onKeyPress(.upArrow) { move(-1, reader) }
+            .onKeyPress(keys: [.downArrow, .upArrow]) { press in
+                // Con ⌘ son del menú Controles; con ⇧ extienden lo elegido en la lista de canciones.
+                press.modifiers.contains(.command) ? .ignored : move(press.key == .downArrow ? 1 : -1, extending: press.modifiers.contains(.shift), reader)
+            }
+            .onSelectAll { search.selectAllSongs() }
             .onKeyPress(.return) {
                 search.submit()
                 return .handled
@@ -46,13 +49,11 @@ struct SearchResultsView: View {
         }
         // Al elegir una canción, el teclado pasa a la lista: el espacio deja de escribirse en el
         // campo y vuelve a pausar.
-        .onChange(of: page.selectedTrack) { _, new in
-            ListFocus.follow(selection: new, isFocused: isListFocused) { isListFocused = true }
-        }
+        .background(SelectionFocus(page: page, isFocused: $isListFocused))
     }
 
-    private func move(_ step: Int, _ reader: ScrollViewProxy) -> KeyPress.Result {
-        guard search.move(step), let index = page.selectedTrack else { return .ignored }
+    private func move(_ step: Int, extending: Bool, _ reader: ScrollViewProxy) -> KeyPress.Result {
+        guard search.move(step, extending: extending), let index = page.selection.cursor else { return .ignored }
         reader.scrollTo(SongID(index: index))
         return .handled
     }

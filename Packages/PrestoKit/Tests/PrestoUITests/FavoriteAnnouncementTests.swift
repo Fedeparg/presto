@@ -11,7 +11,7 @@ extension AnnouncementTests {
         let track = TrackRow(id: "1", title: "Una", artist: "Ana")
         let texts = await listening {
             root.perform(.favorite(true), on: .track(track, route: .search))
-            let row = Mounted(Text(verbatim: "Una").modifier(TrackAccessibility(track: track, route: .search, isSelected: false)).environment(root), isAccessible: true)
+            let row = Mounted(Text(verbatim: "Una").modifier(TrackAccessibility(track: track, route: .search)).environment(root), isAccessible: true)
             await row.settle()
             #expect(row.element("Una, Ana")?.perform(L10n.addToFavorites.text) == true)
             row.close()

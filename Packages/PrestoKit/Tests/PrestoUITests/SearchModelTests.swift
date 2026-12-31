@@ -459,6 +459,8 @@ private func terms(_ model: SearchModel) -> [String] {
 
     @Test func escapeInTheResultsDropsTheSongThenTheText() {
         let model = results().model
+        // Las pruebas de VoiceOver, que van a la vez, escuchan en un sitio común.
+        model.resultsPage?.say = { _ in }
         model.move(1)
         #expect(model.escape() && model.resultsPage?.selectedTrack == nil && model.text == "la")
         #expect(model.escape() && model.mode == .landing && model.resultsPage == nil)

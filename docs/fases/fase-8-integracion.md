@@ -93,7 +93,8 @@ Comprobaciones que ya no están, y por qué: las de arrastrar y quitar en la col
 | Dónde | Para qué |
 | --- | --- |
 | `Support/WindowVisibility.swift` | Saber si la ventana se ve, para no trabajar tapada |
-| `Support/DoubleTap.swift` | El plazo del doble clic elegido por el usuario |
+| `Support/DoubleTap.swift` | El plazo del doble clic elegido por el usuario, la hora del clic y las teclas que lleva (⌘ y ⇧, para elegir varias canciones) |
+| `Support/ListFocus.swift` (`onSelectAll`) | El nombre de la orden «Seleccionar todo» del menú Edición: SwiftUI no tiene otro |
 | `Support/DockMenu.swift` y `PrestoAppDelegate.applicationDockMenu` | El menú del icono en el Dock: SwiftUI no tiene con qué ponerlo |
 | `Support/TextSize.swift` (`TextSizeAlternateKey`) | ⇧⌘0 en cualquier distribución de teclado |
 | `Components/MenuCommand.swift` | «Copiar enlace»: el portapapeles |

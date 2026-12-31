@@ -9,6 +9,14 @@ public struct LibraryMembership: Sendable, Hashable {
     public var catalogID: String?
 }
 
+/// Lo que la biblioteca sabe de una canción de una lista.
+public struct LibrarySavedSong: Sendable, Hashable {
+    /// Con qué identificador está en la biblioteca. `nil` si no está.
+    public var memberID: String?
+    public var catalogID: String?
+    public var isVideo: Bool
+}
+
 extension LibraryStore {
     /// La canción, si está en la biblioteca, por su identificador de biblioteca o de catálogo.
     public func membership(ofSong item: LibraryItemKey) throws -> LibraryMembership? {
@@ -34,6 +42,26 @@ extension LibraryStore {
         }
     }
 
+    /// Lo guardado de cada una de estas canciones, en su orden. Es lo mismo que `membership(ofSong:)` y
+    /// `catalogID(ofSong:)`, en una sola lectura.
+    public func savedSongs(_ items: [LibraryItemKey]) throws -> [LibrarySavedSong] {
+        try connection.read { db in
+            let columns = "SELECT id, catalogID, isInLibrary, playKind IS 'musicVideo' FROM librarySong"
+            let byID = try db.cachedStatement(sql: "\(columns) WHERE id = ?")
+            let byCatalogID = try db.cachedStatement(sql: "\(columns) WHERE catalogID = ? AND isInLibrary = 1")
+            return try items.map { item in
+                let saved = try Row.fetchOne(byID, arguments: [item.id])
+                var song = LibrarySavedSong(memberID: nil, catalogID: item.catalogID ?? saved?[1], isVideo: saved?[3] ?? false)
+                if let saved, saved[2] {
+                    song.memberID = saved[0]
+                } else if let catalogID = song.catalogID {
+                    song.memberID = try Row.fetchOne(byCatalogID, arguments: [catalogID])?[0]
+                }
+                return song
+            }
+        }
+    }
+
     /// El número de catálogo de una canción, esté en la biblioteca o solo en playlists.
     public func catalogID(ofSong id: String) throws -> String? {
         try connection.read { try String.fetchOne($0, sql: "SELECT catalogID FROM librarySong WHERE id = ?", arguments: [id]) }
@@ -51,6 +79,16 @@ extension LibraryStore {
     /// Identificadores de todos los favoritos conocidos de una clase: el de catálogo si lo tienen.
     public func favorites(_ kind: LibraryFavoriteKind) throws -> Set<String> {
         try connection.read { try String.fetchSet($0, sql: "SELECT id FROM libraryFavorite WHERE kind = ?", arguments: [kind.rawValue]) }
+    }
+
+    /// Las canciones favoritas, con su identificador de catálogo y con el de la biblioteca.
+    public func favoriteSongIDs() throws -> Set<String> {
+        try connection.read { db in
+            try String.fetchSet(db, sql: """
+                SELECT id FROM libraryFavorite WHERE kind = 'song'
+                UNION ALL SELECT librarySong.id FROM libraryFavorite JOIN librarySong ON catalogID = libraryFavorite.id WHERE kind = 'song'
+                """)
+        }
     }
 
     public func isFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey) throws -> Bool {

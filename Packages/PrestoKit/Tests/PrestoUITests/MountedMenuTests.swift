@@ -161,7 +161,7 @@ struct MountedMenuTests {
     func alCambiarLaBibliotecaCambianLasÓrdenes(isPlaying: Bool) async {
         player.nowPlaying = song()
         let root = root()
-        root.page(for: root.navigation.current).selectedTrack = 2
+        root.page(for: root.navigation.current).click(2)
         let menu = isPlaying ? NSHostingMenu(rootView: AnyView(NowPlayingSongMenu(root: root))) : NSHostingMenu(rootView: AnyView(SongMenu(root: root)))
         #expect(item(.addToLibrary, in: menu) != nil && item(.removeFromLibrary, in: menu) == nil)
         source.menu = LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p", name: "Recién creada")])
@@ -173,12 +173,12 @@ struct MountedMenuTests {
     @Test func nuevaPlaylistConLaElegida() throws {
         let root = root()
         #expect(item(.playlistFromSelection, in: NSHostingMenu(rootView: NewPlaylistMenu(root: root)))?.isEnabled == false, "sin selección")
-        root.page(for: root.navigation.current).selectedTrack = 1
+        root.page(for: root.navigation.current).click(1)
         let menu = NSHostingMenu(rootView: NewPlaylistMenu(root: root))
         expect([Order(.playlistFromSelection, "n", [.command, .shift])], in: menu)
         #expect(item(.playlistFromSelection, in: menu)?.isEnabled == true)
         try choose(.playlistFromSelection, in: menu)
-        #expect(root.editing.prompt == root.targetForNewPlaylist.map { .newPlaylist($0) } && root.editing.prompt != nil)
+        #expect(root.editing.prompt == root.selectedTarget.map { .newPlaylist($0) } && root.editing.prompt != nil)
     }
 
     /// SwiftUI pone al día el menú en la vuelta siguiente.

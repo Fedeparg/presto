@@ -45,6 +45,25 @@ public struct LibraryMenuState: Hashable, Sendable {
     }
 }
 
+/// Lo que se sabe de varias canciones a la vez, para ofrecer solo las órdenes que valgan para alguna.
+public struct LibrarySelection: Hashable, Sendable {
+    /// Las que se pueden quitar de la biblioteca, en su orden y cada una una vez.
+    public var removable: [TrackRow]
+    /// Alguna no está en la biblioteca y se puede añadir.
+    public var canAdd: Bool
+    /// Alguna es favorita.
+    public var hasFavorite: Bool
+    /// Alguna no lo es y se puede marcar.
+    public var canFavorite: Bool
+
+    public init(removable: [TrackRow] = [], canAdd: Bool = false, hasFavorite: Bool = false, canFavorite: Bool = false) {
+        self.removable = removable
+        self.canAdd = canAdd
+        self.hasFavorite = hasFavorite
+        self.canFavorite = canFavorite
+    }
+}
+
 public enum LibraryCommand: Hashable, Sendable {
     case addToLibrary
     case removeFromLibrary

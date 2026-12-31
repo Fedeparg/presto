@@ -6,6 +6,9 @@ enum LibraryPrompt: Hashable {
     case newPlaylist(LibraryTarget)
     case rename(LibraryTarget, current: String)
     case remove(LibraryTarget, name: String, isOwnPlaylist: Bool)
+    // Varias canciones elegidas a la vez en una lista (ver `SelectionMenu.swift`).
+    case newPlaylistWith([TrackRow], route: Route)
+    case removeTracks([TrackRow], route: Route)
 }
 
 /// Preguntas y avisos de la edición de la biblioteca en una ventana.
@@ -54,6 +57,11 @@ final class LibraryEditingModel {
             root.source.editLibrary(.removeFromLibrary, on: target)
             // La página de una playlist borrada ya no enseña nada.
             if isOwnPlaylist, case .card(let card) = target, card.route == root.navigation.current.route { root.select(section: .home) }
+        // Varias canciones a la vez.
+        case .newPlaylistWith(let tracks, let route):
+            if !name.isEmpty { root.source.editLibrary(.createPlaylist(name: name), on: tracks, in: route) }
+        case .removeTracks(let tracks, let route):
+            root.source.editLibrary(.removeFromLibrary, on: tracks, in: route)
         }
     }
 
@@ -188,12 +196,12 @@ struct LibraryDialogs: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var editing = root.editing
         content
-            .alert(title(editing.prompt), isPresented: Binding { editing.prompt != nil } set: { if !$0 { editing.prompt = nil } }, presenting: editing.prompt) { prompt in
+            .alert(Self.title(editing.prompt), isPresented: Binding { editing.prompt != nil } set: { if !$0 { editing.prompt = nil } }, presenting: editing.prompt) { prompt in
                 switch prompt {
-                case .newPlaylist, .rename:
+                case .newPlaylist, .rename, .newPlaylistWith:
                     TextField(L10n.playlistName.text, text: $editing.draft)
                     Button(isRename(prompt) ? L10n.rename.text : L10n.create.text) { editing.confirm(prompt, in: root) }
-                case .remove:
+                case .remove, .removeTracks:
                     Button(L10n.delete.text, role: .destructive) { editing.confirm(prompt, in: root) }
                 }
                 Button(L10n.cancel.text, role: .cancel) {}
@@ -225,11 +233,14 @@ struct LibraryDialogs: ViewModifier {
         if case .rename = prompt { true } else { false }
     }
 
-    private func title(_ prompt: LibraryPrompt?) -> String {
+    static func title(_ prompt: LibraryPrompt?) -> String {
         switch prompt {
         case .newPlaylist: L10n.newPlaylistTitle.text
         case .rename: L10n.renameTitle.text
         case .remove(_, let name, let isOwnPlaylist): (isOwnPlaylist ? L10n.confirmDeletePlaylist : .confirmRemove).text(name)
+        case .newPlaylistWith: L10n.newPlaylistTitle.text
+        case .removeTracks(let tracks, _) where tracks.count == 1: L10n.confirmRemove.text(tracks[0].title)
+        case .removeTracks(let tracks, _): L10n.confirmRemoveSeveral.text(tracks.count.formatted(.number.locale(L10n.locale)))
         case nil: ""
         }
     }

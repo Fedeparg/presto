@@ -151,6 +151,17 @@ final class PreviewSource: PageSource {
     func playNext(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: true) }
     func playLast(_ track: TrackRow, in route: Route) { player.enqueue(track, artwork: playable(in: route).header?.artwork, next: false) }
 
+    /// Varias elegidas en una lista: la cola son ellas.
+    func play(_ tracks: [TrackRow], in route: Route) {
+        played.append(contentsOf: tracks.prefix(1).map(\.id))
+        player.start(tracks, at: 0, from: playable(in: route).header)
+    }
+
+    func enqueue(_ tracks: [TrackRow], in route: Route, next: Bool) {
+        let artwork = playable(in: route).header?.artwork
+        for track in next ? tracks.reversed() : tracks { player.enqueue(track, artwork: artwork, next: next) }
+    }
+
     func enqueue(_ card: MediaCard, next: Bool) {
         guard let route = card.route else { return }
         let (tracks, header) = playable(in: route)

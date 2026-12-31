@@ -96,10 +96,44 @@ struct PageModelTests {
         page.deactivate()
     }
 
+    /// Lo elegido se guarda por posiciones: sin su lista, al volver serían otras canciones.
+    @Test func lasElegidasDeUnaPáginaSoltadaSiguenSiendoLasMismas() {
+        let source = FakeSource(), page = PageModel(route: .librarySongs, source: source)
+        page.say = { _ in }
+        func chosen() -> [String] { page.selection.tracks(in: page.state.content?.tracks ?? []).map(\.id) }
+        page.apply(PageState(content: tracks(["a", "b", "c", "d"])))
+        page.click(1)
+        page.click(2, .extend)
+        page.releaseContent()
+        source.cached = PageState(content: tracks(["nueva", "a", "b", "c", "d"]))
+        page.activate(paint: nil)
+        #expect(chosen() == ["b", "c"])
+        page.deactivate()
+
+        // Sin nada en la caché llega después, y a trozos: las elegidas pueden no venir en el primero.
+        page.releaseContent()
+        source.cached = nil
+        page.activate(paint: nil)
+        page.apply(PageState(content: tracks(["nueva", "a", "b"]), isRefreshing: true))
+        #expect(chosen() == ["b"])
+        page.apply(PageState(content: tracks(["nueva", "a", "b", "c", "d"])))
+        #expect(chosen() == ["b", "c"])
+        page.deactivate()
+
+        // Lo que se elija mientras llega manda.
+        page.releaseContent()
+        page.activate(paint: nil)
+        page.apply(PageState(content: tracks(["a", "b"]), isRefreshing: true))
+        page.click(0)
+        page.apply(PageState(content: tracks(["a", "b", "c", "d"])))
+        #expect(chosen() == ["a"])
+        page.deactivate()
+    }
+
     @Test func selectionFollowsTheTrack() {
         let page = PageModel(route: .librarySongs, source: FakeSource())
         page.apply(PageState(content: tracks(["a", "b", "c"])))
-        page.selectedTrack = 1
+        page.click(1)
         page.apply(PageState(content: tracks(["nueva", "a", "b", "c"])))
         #expect(page.selectedTrack == 2)
         page.apply(PageState(content: tracks(["a", "c"])))

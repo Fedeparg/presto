@@ -13,7 +13,7 @@ enum LyricsSelfTest {
 
     /// El botón de la letra. Con el panel abierto está en el mismo sitio.
     private static let button = CGPoint(x: 1033, y: 780)
-    private static let pageViews = ["PageView", "DetailPage", "TrackRowView", "TrackLeadingCell"]
+    private static let pageViews = ["PageView", "DetailPage", "TrackRowView", "TrackRowContent", "TrackLeadingCell"]
 
     /// Las letras que ya se habían pedido al empezar.
     private static var asked = 0
@@ -237,7 +237,7 @@ enum LyricsSelfTest {
         model.actions.next?()
         await SelfTest.pause(900)
         SelfTest.check("cambiar de canción pide la nueva", player.lyrics.requests.last == "track-43" && model.lyrics.entryID == now?.id && lines != nil)
-        SelfTest.check("sin repintar la página", !SelfTest.hasPainted(since: mark) && ["PageView", "DetailPage", "TrackRowView"].allSatisfy { BodyCount.counts[$0] == nil })
+        SelfTest.check("sin repintar la página", !SelfTest.hasPainted(since: mark) && ["PageView", "DetailPage", "TrackRowView", "TrackRowContent"].allSatisfy { BodyCount.counts[$0] == nil })
         report("cambiar de canción con la letra abierta")
         SelfTest.shot("letra-por-linea")
 
