@@ -593,6 +593,18 @@ struct SeveralSongsEditingTests {
         #expect(try app.snapshot() == before && app.writes.isEmpty)
     }
 
+    /// Lo que se pidió con una cuenta no acaba en la siguiente.
+    @Test func siCambiaLaCuentaAMediasNoSeDanMás() async throws {
+        let app = try await App()
+        app.pages.editLibrary(.addToLibrary, on: catalogRows(30), in: .album(id: "70", library: false))
+        // Repartida la primera tanda, y sin ceder el turno para las demás.
+        #expect(try app.store.library.songs().count == 6 + LibraryEditor.batchSize)
+        try await app.store.library.removeAll()
+        await app.editor.idle()
+        #expect(try app.store.library.songs().isEmpty && app.store.library.pendingEditCount == 0)
+        #expect(app.writes.isEmpty)
+    }
+
     /// Lo que ya se había visto hecho se envía; lo que quedaba por repartir, no.
     @Test func siSeApagaAMediasNoSeDanMás() async throws {
         let editing = SwitchSetting(key: "presto.tests.\(UUID().uuidString)", defaults: UserDefaults())
