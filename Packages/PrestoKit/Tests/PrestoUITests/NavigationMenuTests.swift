@@ -2,14 +2,7 @@ import SwiftUI
 import Testing
 @testable import PrestoUI
 
-@MainActor
-private final class Source: PageSource {
-    func cachedState(for route: Route) -> PageState? { nil }
-    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-    func prefetch(_ route: Route) {}
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-    func play(_ track: TrackRow, in route: Route) {}
-}
+private typealias Source = EmptySource
 
 /// El menú «Ir» con la letra a pantalla completa, mirado en las órdenes montadas: ir a otra página la cierra,
 /// así que solo se apaga recargar la que tapa.

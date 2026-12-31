@@ -2,15 +2,7 @@ import SwiftUI
 import Testing
 @testable import PrestoUI
 
-/// Una fuente que no tiene nada: aquí el contenido lo pone cada prueba.
-@MainActor
-private final class Source: PageSource {
-    func cachedState(for route: Route) -> PageState? { nil }
-    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-    func prefetch(_ route: Route) {}
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-    func play(_ track: TrackRow, in route: Route) {}
-}
+private typealias Source = EmptySource
 
 private func songs(_ ids: String) -> [TrackRow] { ids.map { TrackRow(id: String($0), title: String($0), artist: "Ana") } }
 

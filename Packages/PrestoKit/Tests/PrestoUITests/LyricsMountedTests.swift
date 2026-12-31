@@ -3,14 +3,8 @@ import SwiftUI
 import Testing
 @testable import PrestoUI
 
-@MainActor
-final class NoSource: PageSource {
-    func cachedState(for route: Route) -> PageState? { nil }
-    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-    func prefetch(_ route: Route) {}
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-    func play(_ track: TrackRow, in route: Route) {}
-}
+/// La de `Helpers.swift`, con el nombre que usan estas pruebas.
+typealias NoSource = EmptySource
 
 /// Letra inventada de 30 líneas de dos segundos, largas para que se partan según el ancho.
 private func sample(synced: Bool = true) throws -> Lyrics {

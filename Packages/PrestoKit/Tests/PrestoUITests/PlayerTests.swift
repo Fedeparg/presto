@@ -754,14 +754,7 @@ struct PlayerMotionTests {
 @MainActor
 @Suite(.serialized)
 struct RootPlayerTests {
-    private final class Source: PageSource {
-        var played: [String] = []
-        func cachedState(for route: Route) -> PageState? { nil }
-        func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-        func prefetch(_ route: Route) {}
-        func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-        func play(_ track: TrackRow, in route: Route) { played.append(track.id) }
-    }
+    private typealias Source = EmptySource
 
     @Test func aRowButtonPausesTheSongThatIsPlaying() {
         let source = Source()
@@ -772,7 +765,7 @@ struct RootPlayerTests {
         #expect(toggles == 1 && source.played.isEmpty)
         root.playOrPause(TrackRow(id: "t2", title: "", artist: ""), in: .home)
         root.playOrPause(TrackRow(id: "t3", title: "", artist: "", isPlayable: false), in: .home)
-        #expect(toggles == 1 && source.played == ["t2"])
+        #expect(toggles == 1 && source.played.map(\.id) == ["t2"])
     }
 
     @Test func theQueuePanelStaysLoadedForAWhile() {

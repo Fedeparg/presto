@@ -104,19 +104,6 @@ private struct Fixture {
     }
 }
 
-/// Unas preferencias que solo viven en la memoria de la prueba.
-final class MemoryDefaults: UserDefaults {
-    private var values: [String: Any] = [:]
-
-    override func object(forKey key: String) -> Any? { values[key] }
-    override func string(forKey key: String) -> String? { values[key] as? String }
-    override func set(_ value: Any?, forKey key: String) { values[key] = value }
-}
-
-extension UserDefaults {
-    static func temporary() -> UserDefaults { MemoryDefaults() }
-}
-
 @MainActor
 private func terms(_ model: SearchModel) -> [String] {
     model.suggestions.compactMap { if case .term(let term, _) = $0 { term } else { nil } }

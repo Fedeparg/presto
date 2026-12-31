@@ -363,11 +363,3 @@ import Testing
         }
     }
 }
-
-private final class EmptySource: PageSource {
-    func cachedState(for route: Route) -> PageState? { nil }
-    func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
-    func prefetch(_ route: Route) {}
-    func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
-    func play(_ track: TrackRow, in route: Route) {}
-}

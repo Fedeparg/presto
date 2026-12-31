@@ -110,12 +110,11 @@ struct VideoTests {
     }
 
     private func wait(_ what: Comment, in window: NSWindow, until condition: () -> Bool) async {
-        let limit = ContinuousClock.now + .seconds(5)
-        while !condition(), ContinuousClock.now < limit {
+        let isMet = await eventually {
             window.contentView?.layoutSubtreeIfNeeded()
-            try? await Task.sleep(for: .milliseconds(10))
+            return condition()
         }
-        #expect(condition(), what)
+        #expect(isMet, what)
     }
 
     /// En dos ventanas y no cambiándolo en una: VoiceOver anuncia el cambio, y lo oirían las pruebas que escuchan.
