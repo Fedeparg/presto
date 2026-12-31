@@ -508,12 +508,17 @@ enum LyricsSelfTest {
         SelfTest.click(x: expand.x, y: expand.y)
         await SelfTest.pause(300)
         SelfTest.check("el botón de ampliar no está si no se pasa el ratón por el panel", !UIAutomation.isLyricsFullScreen)
-        await SelfTest.pointing(at: CGPoint(x: 1180, y: 420), away: CGPoint(x: 700, y: 20)) {
+        let isPointing = await SelfTest.pointing(at: CGPoint(x: 1180, y: 420), away: CGPoint(x: 700, y: 20)) {
             SelfTest.shot("letra-con-raton")
             BodyCount.reset()
             SelfTest.click(x: expand.x, y: expand.y)
             await SelfTest.pause(300)
             return UIAutomation.isLyricsFullScreen
+        }
+        guard isPointing else {
+            UIAutomation.toggleLyrics()
+            await SelfTest.pause(600)
+            return SelfTest.skip("la letra a pantalla completa", "el puntero está escondido porque se está tecleando en otra app")
         }
         await SelfTest.pause(1200)
         SelfTest.check("el botón del panel abre la pantalla completa", UIAutomation.isLyricsFullScreen && lines != nil)
