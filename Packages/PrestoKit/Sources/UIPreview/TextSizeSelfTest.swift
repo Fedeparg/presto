@@ -23,6 +23,8 @@ enum TextSizeSelfTest {
         SelfTest.check("y las tarjetas de una estantería no pisan el título de la siguiente", shelvesAreSeparate())
 
         await menu()
+        // Lo que haya dejado buscado otra parte: con el mismo texto, seguirían sus resultados y no lo que se ofrece.
+        UIAutomation.search("")
         for (width, height) in [(1326, 826), (760, 480)] {
             SelfTest.window.setContentSize(CGSize(width: width, height: height))
             for percent in [100, 150, 200] {

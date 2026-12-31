@@ -9,6 +9,8 @@ enum PagesSelfTest {
 
     static func run(source: PreviewSource) async {
         print("\nPáginas:")
+        // Los resultados de Buscar, que va antes, cambian qué artistas de mentira son favoritos.
+        PreviewSource.shared.library.marks.set(artist: "3", false)
         await doubleClicks(source: source)
         await favorites(source: source)
         await artistLink()

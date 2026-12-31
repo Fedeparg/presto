@@ -80,6 +80,11 @@ enum SidebarSelfTest {
         UIAutomation.textSize = textSize
         SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
         await SelfTest.pause(700)
+        // Las partes de después buscan las filas donde están al abrir.
+        if let table = SelfTest.sidebarTable, let clip = table.enclosingScrollView?.contentView {
+            clip.scroll(to: clip.constrainBoundsRect(CGRect(origin: CGPoint(x: clip.bounds.minX, y: -1e6), size: clip.bounds.size)).origin)
+            table.enclosingScrollView?.reflectScrolledClipView(clip)
+        }
     }
 
     /// Lo que la lista del sistema hace con las teclas. Le llegan a ella directamente, así que no hace

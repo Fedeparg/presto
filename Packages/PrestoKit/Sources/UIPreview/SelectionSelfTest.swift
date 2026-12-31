@@ -19,8 +19,7 @@ enum SelectionSelfTest {
         await search()
     }
 
-    /// Todo menos el buscador, que en la pasada entera va después de las páginas: sus resultados cambian
-    /// qué artistas de mentira son favoritos.
+    /// Todo menos el buscador, que en la pasada entera va después de las páginas.
     static func lists(source: PreviewSource) async {
         print("\nSelección múltiple:")
         await album(source: source)
