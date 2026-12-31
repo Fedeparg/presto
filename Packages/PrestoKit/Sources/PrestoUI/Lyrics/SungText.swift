@@ -18,14 +18,13 @@ struct SungText: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @LyricsEffectsReader private var effects
 
     var body: some View {
         let _ = BodyCount.add("SungText")
         let look = SungLook(
-            dimmed: LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency), size: size,
+            dimmed: effects.dimmed, size: size,
             isUnderlined: differentiatesWithoutColor || contrast == .increased, isGlowing: effects.isGlowing
         )
         if reduceMotion {

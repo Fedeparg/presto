@@ -195,6 +195,6 @@ struct KeyboardStepTests {
 
 struct AccessibilityTests {
     @Test func increasedContrastBrightensTheOtherLines() {
-        #expect(LyricsStyle.dimmed(.increased) > LyricsStyle.dimmed(.standard))
+        #expect(LyricsStyle.dimmed(.increased, colorScheme: .dark) > LyricsStyle.dimmed(.standard, colorScheme: .dark))
     }
 }

@@ -20,9 +20,10 @@ struct LyricsStyle: Equatable {
     }
 
     /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más; con «Reducir
-    /// transparencia», algo más.
-    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false) -> Double {
-        contrast == .increased ? 0.65 : reduceTransparency ? 0.5 : 0.32
+    /// transparencia», algo más. En claro hace falta más que en oscuro: negro al 32 % sobre blanco se queda en
+    /// 2,2:1, y a una letra de este tamaño se le pide 3:1.
+    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false, colorScheme: ColorScheme) -> Double {
+        contrast == .increased ? 0.65 : reduceTransparency ? 0.5 : colorScheme == .light ? 0.45 : 0.32
     }
 }
 
@@ -297,8 +298,6 @@ private struct LyricRow: View {
     let canSeek: Bool
     let action: () -> Void
 
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @LyricsEffectsReader private var effects
 
     var body: some View {
@@ -351,7 +350,7 @@ private struct LyricRow: View {
         return Text(verbatim: part.text)
             // Lo que se rellena no se funde al encenderse: ya sale atenuado y se va encendiendo.
             .animation(part.syllables.isEmpty ? Motion.replace : nil) {
-                $0.opacity(isSung ? 0 : isActive ? 1 : LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency))
+                $0.opacity(isSung ? 0 : isActive ? 1 : effects.dimmed)
             }
             // Encima y no en su lugar: el tamaño de la línea sigue siendo el de este texto, que no
             // cambia. Si dependiera del que se anima, la lista entera se recolocaría en cada
@@ -395,13 +394,13 @@ private struct InterludeDots: View {
     let isActive: Bool
     let size: CGFloat
 
-    @Environment(\.colorSchemeContrast) private var contrast
+    @LyricsEffectsReader private var effects
 
     var body: some View {
         HStack(spacing: size * 0.8) {
             ForEach(0..<3, id: \.self) { _ in Circle().frame(width: size, height: size) }
         }
-        .foregroundStyle(.primary.opacity(isActive ? 1 : LyricsStyle.dimmed(contrast)))
+        .foregroundStyle(.primary.opacity(isActive ? 1 : effects.dimmed))
         .accessibilityHidden(true)
     }
 }

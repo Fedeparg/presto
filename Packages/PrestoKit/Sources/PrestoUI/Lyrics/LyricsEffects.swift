@@ -46,12 +46,15 @@ struct LyricsEffects: Equatable {
     var isAnimated: Bool
     var isBlurred: Bool
     var isGlowing: Bool
+    /// Cuánto se ven las líneas que no suenan.
+    var dimmed: Double
 
     init(reduceMotion: Bool, reduceTransparency: Bool, contrast: ColorSchemeContrast, colorScheme: ColorScheme) {
         isAnimated = !reduceMotion
         isBlurred = !reduceTransparency && contrast == .standard
         // En claro la letra es negra: un halo oscuro no brilla, ensucia.
         isGlowing = isBlurred && colorScheme == .dark
+        dimmed = LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency, colorScheme: colorScheme)
     }
 
     @MainActor var scroll: Animation? { isAnimated && !UIAutomation.disablesAnimations ? Self.spring : nil }
