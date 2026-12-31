@@ -762,17 +762,29 @@ enum SelfTest {
         tell(content)
     }
 
-    /// Lleva el ratón de mentira a un sitio y repite, saliendo antes, hasta que se note. El de verdad está en otra
-    /// parte: si el sistema lo recuerda a media prueba, la vista cree que ha salido.
-    static func pointing(at place: CGPoint, away: CGPoint, isNoticed: () async -> Bool) async {
-        for _ in 0..<4 {
+    /// Lleva el ratón de mentira a un sitio y repite, saliendo antes, hasta que se note. Mientras alguien teclea en
+    /// otra app, el sistema esconde el puntero y SwiftUI no atiende a ningún ratón, tampoco a este: se espera a que
+    /// vuelva, y si no vuelve se devuelve `false`, que es no poder probarlo y no un fallo.
+    static func pointing(at place: CGPoint, away: CGPoint, isNoticed: () async -> Bool) async -> Bool {
+        var tries = 0
+        for _ in 0..<90 where tries < 4 {
+            guard isPointerVisible else { await pause(1000); continue }
             point(x: away.x, y: away.y)
             await pause(200)
             BodyCount.reset()
             point(x: place.x, y: place.y)
             await pause(700)
-            if await isNoticed() { return }
+            if await isNoticed() { return true }
+            // Si se ha escondido a mitad, este intento no dice nada.
+            if isPointerVisible { tries += 1 }
         }
+        return tries == 4
+    }
+
+    /// Swift no deja llamar a `CGCursorIsVisible`, que está en desuso y sin sustituto: se busca por su nombre.
+    private static var isPointerVisible: Bool {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGCursorIsVisible") else { return true }
+        return unsafeBitCast(symbol, to: (@convention(c) () -> UInt32).self)() != 0
     }
 
     static func keyEvent(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) -> NSEvent? {

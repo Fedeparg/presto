@@ -145,6 +145,12 @@ struct MountedMenuTests {
         try choose(.createStation, in: menu(root))
         try choose(.suggestLess, in: menu(root))
         #expect(source.stations == [.song("500")] && source.orders.map(\.command) == [.suggestLess(true)])
+        for (pin, order, command) in [(.canPin, .pinSong, .pin), (.pinned(moves: [.up, .down]), .unpinSong, .unpin)] as [(LibraryPinState, L10n, LibraryCommand)] {
+            source.menu?.pin = pin
+            try choose(order, in: menu(root))
+            #expect(source.orders.last?.command == command)
+            #expect(Set(items(menu(root)).map(\.title)).isDisjoint(with: [L10n.moveUp, .moveDown].map(\.text)), "los demás fijados no se ven")
+        }
         #expect(!items(menu(nil)).map(\.title).contains(L10n.addToFavorites.text), "sin ventana principal")
     }
 

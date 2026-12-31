@@ -60,7 +60,7 @@ enum VideoSelfTest {
         SelfTest.check("con «Reintentar» y «Abrir en Música» (\(failure))", failure.count == 2)
         SelfTest.shot("video-fallo")
         video.model.actions.retry()
-        await SelfTest.pause(800)
+        for _ in 0..<50 where video.model.phase != .playing { await SelfTest.pause(100) }
         SelfTest.check("reintentar lo pone", video.model.phase == .playing)
 
         window.performClose(nil)
@@ -121,14 +121,23 @@ enum VideoSelfTest {
         var heights: [CGFloat] = []
         for percent in [100, 150, 200] {
             UIAutomation.textSize = percent
-            // Un movimiento del ratón los vuelve a sacar.
-            SelfTest.key(String(UnicodeScalar(NSLeftArrowFunctionKey)!), code: 123)
-            await SelfTest.pause(500)
-            let controls = SelfTest.accessibleElements().filter { [kAXButtonRole, kAXSliderRole, kAXCheckBoxRole].contains($0.role) && !$0.label.isEmpty }
+            // Con la ventana en otro escritorio, el sistema no da ninguna: se espera a que vuelva.
+            var elements: [SelfTest.Element] = []
+            for _ in 0..<20 where elements.isEmpty {
+                // Un movimiento del ratón los vuelve a sacar.
+                SelfTest.key(String(UnicodeScalar(NSLeftArrowFunctionKey)!), code: 123)
+                await SelfTest.pause(500)
+                elements = SelfTest.accessibleElements()
+            }
+            SelfTest.shot("video-\(percent)")
+            if elements.isEmpty {
+                window.setContentSize(size)
+                return SelfTest.skip("los controles del vídeo al \(percent) %", "la ventana está en otro escritorio y el sistema no la enseña")
+            }
+            let controls = elements.filter { [kAXButtonRole, kAXSliderRole, kAXCheckBoxRole].contains($0.role) && !$0.label.isEmpty }
             let bounds = CGRect(origin: .zero, size: window.frame.size).insetBy(dx: -1, dy: -1)
             SelfTest.check("al \(percent) % los controles caben en la ventana mínima (\(controls.count))", controls.count >= 7 && controls.allSatisfy { bounds.contains($0.frame) })
             heights.append(controls.filter { $0.role == kAXButtonRole && $0.frame.width < 100 }.map(\.frame.height).max() ?? 0)
-            SelfTest.shot("video-\(percent)")
         }
         SelfTest.check("y crecen con el texto (\(heights))", heights == heights.sorted() && heights[2] > heights[0] * 1.5)
         window.setContentSize(size)

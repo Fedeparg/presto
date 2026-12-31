@@ -13,6 +13,10 @@ private final class Library: PageSource {
     private(set) var playedAll: [Route] = []
     private(set) var reloaded: [Route] = []
     var failing: Route?
+    /// Lo que contesta Apple cuando se le pregunta de qué álbum es una canción, y cuándo.
+    let answer = AsyncStream.makeStream(of: MusicLinks.self)
+    /// Ya ha contestado, y quien preguntaba ha hecho lo suyo: sigue en el acto, sin soltar el hilo principal.
+    private(set) var hasAnswered = false
 
     static func artist(_ index: Int) -> SavedArtist {
         SavedArtist(card: cards[index], summary: "2 álbumes, 6 canciones", albums: (0..<2).map { album in
@@ -41,6 +45,13 @@ private final class Library: PageSource {
     func links(of target: LibraryTarget) -> MusicLinks {
         guard case .card(let card) = target, case .artist = card.route else { return MusicLinks(artists: [ArtistLink(name: Self.names[2], route: Self.route(2))]) }
         return MusicLinks(station: .artist(card.id))
+    }
+    func findLinks(of target: LibraryTarget) async -> MusicLinks? {
+        for await links in answer.stream {
+            hasAnswered = true
+            return links
+        }
+        return nil
     }
 }
 
@@ -149,6 +160,21 @@ private final class Library: PageSource {
         }
         root.artists.choose(Library.route(3))
         #expect(commands(.card(album.card)).contains(.goToArtist([ArtistLink(name: Library.names[2], route: Library.route(2))])))
+    }
+
+    /// Elegir a otro no cambia de página, pero es irse igual: la respuesta de Apple ya no lleva a ninguna parte. Que
+    /// deje de caber la segunda columna, no: nadie se ha ido.
+    @Test(arguments: [true, false])
+    func whoeverChoosesAnotherArtistIsNotTakenAway(_ choosesAnother: Bool) async {
+        let root = RootModel(source: source, initialRoute: .libraryArtists, isDebugPanelVisible: false, defaults: .temporary())
+        let page = root.page(for: root.navigation.current), album = Route.album(id: "999", library: false)
+        root.artists.appeared(in: page)
+        root.artists.choose(Library.route(2))
+        root.perform(.goToAlbum(nil), on: .track(Library.artist(2).albums[0].tracks[0], route: Library.route(2)))
+        if choosesAnother { root.artists.choose(Library.route(3)) } else { root.artists.disappeared(from: page) }
+        source.answer.continuation.yield(MusicLinks(album: album))
+        #expect(await eventually { source.hasAnswered })
+        #expect(root.navigation.current.route == (choosesAnother ? .libraryArtists : album))
     }
 
     /// Las canciones con las que trabajan ⌘A, Escape, los menús y el panel de información son las del elegido.

@@ -352,7 +352,10 @@ enum PagesSelfTest {
             if !NSApp.isActive { SelfTest.check("\(name): sin ratón ni selección no hay «…»", others == 0) }
             let pictures = SelfTest.poorPictures, still = await strip(of: rows[2])
             let row = center(rows[2])
-            await SelfTest.pointing(at: row, away: CGPoint(x: 700, y: 20)) { BodyCount.counts["TrackRowContent"] != nil || !BodyCount.isEnabled }
+            guard await SelfTest.pointing(at: row, away: CGPoint(x: 700, y: 20), isNoticed: { !moreButtons().filter { rows[2].frame.contains($0.frame) }.isEmpty }) else {
+                SelfTest.skip("\(name): el «…» al pasar el ratón", "el puntero está escondido porque se está tecleando en otra app")
+                continue
+            }
             let repaints = BodyCount.counts["TrackRowContent"] ?? 0
             if BodyCount.isEnabled { SelfTest.check("\(name): pasar el ratón repinta solo su fila (\(repaints))", repaints == 1 || others > 0 && repaints == 2) }
             SelfTest.shot("mas-\(name)")

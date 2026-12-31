@@ -508,12 +508,17 @@ enum LyricsSelfTest {
         SelfTest.click(x: expand.x, y: expand.y)
         await SelfTest.pause(300)
         SelfTest.check("el botón de ampliar no está si no se pasa el ratón por el panel", !UIAutomation.isLyricsFullScreen)
-        await SelfTest.pointing(at: CGPoint(x: 1180, y: 420), away: CGPoint(x: 700, y: 20)) {
+        let isPointing = await SelfTest.pointing(at: CGPoint(x: 1180, y: 420), away: CGPoint(x: 700, y: 20)) {
             SelfTest.shot("letra-con-raton")
             BodyCount.reset()
             SelfTest.click(x: expand.x, y: expand.y)
             await SelfTest.pause(300)
             return UIAutomation.isLyricsFullScreen
+        }
+        guard isPointing else {
+            UIAutomation.toggleLyrics()
+            await SelfTest.pause(600)
+            return SelfTest.skip("la letra a pantalla completa", "el puntero está escondido porque se está tecleando en otra app")
         }
         await SelfTest.pause(1200)
         SelfTest.check("el botón del panel abre la pantalla completa", UIAutomation.isLyricsFullScreen && lines != nil)
@@ -648,17 +653,9 @@ enum LyricsSelfTest {
         let disablesAnimations = UIAutomation.disablesAnimations
         UIAutomation.disablesAnimations = false
         defer { UIAutomation.disablesAnimations = disablesAnimations }
-        let time = cpuSeconds(), work = instructions()
+        let time = cpuSeconds(), work = LoadGauge.instructions()
         await SelfTest.pause(seconds * 1000)
-        return "\(format((cpuSeconds() - time) / Double(seconds) * 1000)) ms y \(Int((instructions() - work) / Double(seconds) / 1e6)) millones de instrucciones por segundo"
-    }
-
-    private static func instructions() -> Double {
-        var info = rusage_info_v4()
-        _ = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
-        }
-        return Double(info.ri_instructions)
+        return "\(format((cpuSeconds() - time) / Double(seconds) * 1000)) ms y \(Int((LoadGauge.instructions() - work) / Double(seconds) / 1e6)) millones de instrucciones por segundo"
     }
 
     private static func cpuSeconds() -> Double {
