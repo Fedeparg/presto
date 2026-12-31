@@ -50,6 +50,7 @@ Para lanzar dos copias a la vez, dale a cada ejecutable un nombre distinto. Las 
 | Una cola entera: avanzar sola, fundido, saltos cerca del final, vídeo y vuelta, y si la ventana se queda parada | `Scripts/queue-check.sh --con-mi-cuenta "play:0,wait:3,tail:15,changes:25"` (los pasos, en `QueueCheck.swift`; con fundido, `PRESTO_CROSSFADE=6` delante) |
 | Los saltos y las pausas que se cruzan, con BIEN o MAL en cada caso | `Scripts/queue-check.sh --con-mi-cuenta saltos` |
 | La edición contra la cuenta real (**escribe en la cuenta** y lo deshace; `--ensayo` solo lee; `--con-huella` prueba también lo que no se puede dejar exactamente igual) | `Scripts/edit-check.sh --contra-mi-cuenta` |
+| Presto frente a Música, desde fuera y con el mismo método | `Scripts/bench/compare.sh --ayuda`. Método y resultados en [COMPARATIVA.md](COMPARATIVA.md) |
 | En qué funciones se va el tiempo | añadir `--env PRESTO_PROFILE=/ruta/informe.txt` a una medición |
 | Lo que gasta delante y en reposo, y que no se repinte nada alrededor | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=reposo swift run -c release UIPreview`, con la pantalla encendida ([detalle](fases/fase-8-dieta-reposo.md)) |
 | Navegación entre secciones, muchas vueltas | `PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=nav swift run -c release UIPreview` |
