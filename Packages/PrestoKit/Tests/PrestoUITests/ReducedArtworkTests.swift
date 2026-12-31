@@ -592,8 +592,8 @@ extension ArtworkPipelineTests {
         #expect(await eventually { server.started == 6 })
         let waiting = try request(signed("a", object: "en-cola"), side: 40)
         let queued = Task(priority: .high) { try await waiting.load() }
-        // Que llegue a la cola: cuando arranca su tarea, ya está apuntada detrás de las seis.
-        try await Task.sleep(for: .milliseconds(100))
+        let queue = ArtworkPipeline.pipeline.configuration.dataLoadingQueue
+        #expect(await eventually { queue.operationCount == 7 }, "seis bajándose y esta detrás")
         await ArtworkPipeline.removeAll()
         server.release()
         await #expect(throws: (any Error).self) { try await queued.value }
