@@ -68,7 +68,7 @@ enum SettingsSelfTest {
         check("hay cinco interruptores, todos con nombre (\(switches.map(\.name)))", switches.count == 5 && switches.allSatisfy { !$0.name.isEmpty })
         let buttons = buttons()
         check("y un botón, con nombre (\(buttons.map(\.name)))", buttons.count == 1 && buttons.allSatisfy { !$0.name.isEmpty })
-        check("y el menú del tamaño del texto (\(textSizeMenu?.description ?? "-"))", textSizeMenu?.value.contains("100") == true)
+        check("y el menú del tamaño del texto (\(textSizeMenu.map { "\($0.title), \($0.value)" } ?? "-"))", textSizeMenu?.value.contains("100") == true)
         SelfTest.shot("ajustes", of: window)
     }
 
@@ -224,8 +224,9 @@ enum SettingsSelfTest {
 
     private static func switches() -> [Control] { controls(in: window).filter { ["AXCheckBox", "AXSwitch"].contains($0.role) } }
     private static func buttons() -> [Control] { controls(in: window).filter { $0.role == "AXButton" } }
+    /// Los menús llevan el nombre en el título.
     private static var textSizeMenu: AccessibleElement? {
-        window.flatMap { AccessibleElement.find(in: $0) { $0.role != "AXStaticText" && ["Text Size", "Tamaño del texto"].contains($0.label) }.first }
+        window.flatMap { AccessibleElement.find(in: $0) { $0.role != "AXStaticText" && ["Text Size", "Tamaño del texto"].contains($0.title) }.first }
     }
     private static func saved(_ key: String) -> Bool? { UserDefaults.standard.object(forKey: key) as? Bool }
 

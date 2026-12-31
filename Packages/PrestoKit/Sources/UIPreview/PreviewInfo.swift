@@ -136,7 +136,11 @@ enum InfoSelfTest {
             _ = AccessibleElement.find(in: sheet) { _ in false }
             await SelfTest.pause(400)
             let read = AccessibleElement.find(in: sheet) { !$0.label.isEmpty && !$0.value.isEmpty }.map { "\($0.label): \($0.value)" }
-            SelfTest.check("VoiceOver lee cada dato con su nombre (\(read.count) de \(song.count))", song.allSatisfy(read.contains))
+            // La duración se ve con cifras y se oye con palabras.
+            let digits = song.filter { $0.contains(/: \d+:\d\d$/) }
+            SelfTest.check("VoiceOver lee cada dato con su nombre (\(read.count) de \(song.count))", song.allSatisfy { read.contains($0) || digits.contains($0) })
+            let spoken = digits.first.flatMap { row in read.first { $0.hasPrefix(row.prefix { $0 != ":" } + ": ") } }
+            SelfTest.check("y la duración, con palabras (\(spoken ?? "-"))", digits.count == 1 && spoken?.contains(/: \d+ [a-z]/) == true)
             let buttons = AccessibleElement.find(in: sheet) { $0.role == "AXButton" }.map { $0.label.isEmpty ? $0.title : $0.label }
             print("  botones: \(buttons)")
             SelfTest.check("tiene «Copiar enlace» y el botón de cerrar", buttons.count >= 2)
