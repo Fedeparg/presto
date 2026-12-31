@@ -64,6 +64,8 @@ private struct PanelInspector<Panel: View>: ViewModifier {
 
     private func report(_ isVisible: Bool) {
         if presentation.report(isVisible) == .closedByUser { root.closePanel() }
-        if !isVisible, !root.isPanelVisible { root.panelColumnClosed() }
+        // Fuera de la respuesta del sistema: dentro, la cápsula se puede repintar antes de que el cambio esté hecho, y
+        // se quedaba donde estaba, encima de la barra lateral recién vuelta.
+        if !isVisible { Task { if !root.isPanelVisible { root.panelColumnClosed() } } }
     }
 }
