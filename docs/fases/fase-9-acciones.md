@@ -17,13 +17,22 @@ Rama `trabajo/fase-9-acciones`, sobre `556b929`. Todo está probado con datos y 
 
 - La valoración -1 que Apple devuelve junto a las favoritas se tiraba. Ahora se guarda, y el menú ofrece ponerla o deshacerla según lo que haya.
 - **No puede estar a la vez que un favorito.** Al poner uno se quita antes el otro, con dos órdenes seguidas. Si Apple rechaza la primera, la segunda no se envía, se deshacen las dos y se avisa una vez.
+- **Si acepta la primera y rechaza la segunda, se repone lo que quitó la primera** y se avisa una vez. Si tampoco se puede reponer, el aviso dice que puede haberse perdido. A un 5xx no se sabe si la hizo: se deshace antes de reponer. Si detrás hay otra orden del usuario sobre la misma canción, no se repone nada.
 - Se guarda en la tabla de favoritos con un tipo propio (`song.less`): no hace falta migrar la base de datos.
 
 ### Vídeos
 
 Su página se pide a Apple cada vez y no está en la base local. Lo que se añade o se quita se apunta en memoria y se aplica encima de esa página: se ve en el acto, se deshace si Apple lo rechaza y se sigue aplicando 10 minutos tras aceptarlo, porque sus listas tardan en enterarse. Es el mismo plazo que ya usan las canciones.
 
+**Si está en la biblioteca** lo dicen su tarjeta (en «Vídeos musicales» y en «Fijados» trae el `i.…`), la página de los vídeos o la base local. Un `i.…` en una fila no basta: también lo llevan las pistas de una playlist. Si hace falta esa página y no se ha cargado nunca, el menú la pide; mientras llega, el de una pista de playlist no ofrece ni añadir ni quitar, y el de uno del catálogo ofrece añadir.
+
+Se quita con el identificador que tiene en la biblioteca. Si se acaba de añadir, con el que ha dado Apple, aunque al pulsar aún no se supiera.
+
 Al quitar uno que ya no está, Apple contesta 500 y no 404. Entonces se pregunta por él: si no existe, se da por quitado.
+
+### Avisos en el minirreproductor
+
+Su «…» da órdenes con la ventana principal cerrada, que es la que enseñaba los avisos. Ahora los sigue también él, debajo de los controles, y la ventana crece mientras duran. Con la principal a la vista los enseña ella; tapada o minimizada, se ven aquí y los dice ella a VoiceOver; cerrada, las dos cosas aquí.
 
 ### Créditos
 
@@ -43,7 +52,7 @@ Al quitar uno que ya no está, Apple contesta 500 y no 404. Entonces se pregunta
 
 ## 3. Decisiones por validar
 
-1. Quitar el favorito al sugerir menos, y al revés, con dos órdenes.
+1. Quitar el favorito al sugerir menos, y al revés, con dos órdenes. Si la segunda falla, reponer lo quitado son una o dos órdenes más.
 2. El minirreproductor solo ofrece lo que se hace sin preguntar ni abrir una página: emisora, biblioteca, favorito y sugerir menos.
 3. En los vídeos no se ofrecen favoritos: no se ha comprobado que Apple los admita.
 4. Los créditos van justo tras los datos y antes de «Biblioteca». Más abajo no se veían al abrir la hoja.
@@ -61,7 +70,9 @@ Al quitar uno que ya no está, Apple contesta 500 y no 404. Entonces se pregunta
 - Que la emisora suene.
 - VoiceOver de verdad. Las pruebas leen los textos y las acciones que recibe, pero nadie lo ha oído: el sistema podría cortar un aviso al mover el cursor.
 - La hoja de elegir playlist se ha pintado y pulsado suelta, no abierta desde VoiceOver.
-- Si un vídeo está en la biblioteca no se sabe hasta que se ha cargado una vez la página de vídeos: mientras tanto, el menú de uno del catálogo ofrece añadirlo.
+- La primera vez que se abre el menú de un vídeo sin haber cargado nunca su página, aún no se sabe si está en la biblioteca: la segunda ya sí.
+- Si Apple cambia el identificador de un vídeo al volver a añadirlo. Presto usa el que dé.
+- Pulsar las órdenes del «…» del minirreproductor con la principal cerrada: el autotest manda el aviso y mira que se vea, pero no abre el menú.
 - Canciones, álbumes y playlists: el 500 al quitar algo que ya no está sigue saliendo como «no se ha confirmado».
 
 ## 6. Pruebas y capturas
@@ -75,6 +86,8 @@ Al quitar uno que ya no está, Apple contesta 500 y no 404. Entonces se pregunta
 Ninguna de las que fallaron es de esta rama. Tres repitieron el fallo (`seAnunciaCuandoAppleContesta`, `loMarcadoEntreDosPeticionesNoSePregunta` y `aNewKeystrokeCancelsThePreviousOne`) dependen de lo que tarda una respuesta simulada; las dos primeras, de esperas reales de 0,2 y 0,3 s. Conviene pasarlas a un reloj de mentira.
 
 Del autotest, sin fallos: `info`, `pages`, `menu`, `selection`, `mini`, `sidebar` y `search`. `player` se pasó siete veces: falló en las dos primeras, en comprobaciones distintas (la cola y la fila marcada), y pasó en las cinco siguientes. Parece cosa de la carga, pero **no se ha comparado con la rama de partida**: la causa no está confirmada.
+
+**Tras arreglar lo que encontró la verificación** (8 pruebas más, 1.903): una pasada con un fallo, `unVídeoGuardadoSeQuitaComoVídeo`, que era de verdad y se arregló, y otra sin fallos. Del autotest en Release, sin fallos: `mini`, con el aviso en los dos tamaños, `menu` y `selection`.
 
 Captura de los créditos: `PRESTO_SNAPSHOT=/ruta.png PRESTO_ROUTE=album:3 PRESTO_INFO=track:2`. Con `PRESTO_CREDITS=loading`, `empty` u `offline` se ven los demás estados, y con `PRESTO_INFO_SCROLL=400`, lo que no cabe.
 
