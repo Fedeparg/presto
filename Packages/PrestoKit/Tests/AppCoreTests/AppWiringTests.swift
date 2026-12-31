@@ -1,6 +1,8 @@
 import Foundation
+import GRDB
+import SQLite3
 @testable import PrestoUI
-import Store
+@testable import Store
 import Testing
 @testable import AppCore
 
@@ -60,6 +62,27 @@ import Testing
             try #require(app.pages.loadedRouteCount == 1)
             relief.relieve(.critical)
             #expect(motion.isMemoryShort && purges.withLock { $0 } == 1 && app.pages.loadedRouteCount == 0)
+        }
+    }
+
+    /// Lo que ocupan las consultas que guarda la conexión de escritura, preguntado a SQLite. Va detrás de lo que
+    /// esa conexión tenga pendiente, así que no hay que esperar a nada. (Lo de sus páginas no vale: el SQLite del
+    /// sistema da la misma cifra después de soltarlas.)
+    @Test func shortMemoryReachesTheDatabase() async throws {
+        func statementBytes(_ store: LocalStore) throws -> Int32 {
+            try store.connection.writer.writeWithoutTransaction { db in
+                var current: Int32 = 0, highest: Int32 = 0
+                #expect(sqlite3_db_status(db.sqliteConnection, SQLITE_DBSTATUS_STMT_USED, &current, &highest, 0) == SQLITE_OK)
+                return current
+            }
+        }
+        try await withApp(knowsStorefront: true) { app, _, _ in
+            let relief = AppEnvironment.memoryRelief(pages: app.pages, store: app.store, motion: MotionSettings(environment: [:]), purgeArtwork: {})
+            try await app.store.connection.writer.write { _ = try $0.cachedStatement(sql: "SELECT 1") }
+            relief.relieve(.warning)
+            #expect(try statementBytes(app.store) > 0, "con el aviso leve no se toca")
+            relief.relieve(.critical)
+            #expect(try statementBytes(app.store) == 0)
         }
     }
 }

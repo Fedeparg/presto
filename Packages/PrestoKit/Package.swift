@@ -48,7 +48,7 @@ let package = Package(
         .testTarget(name: "PrestoUITests", dependencies: ["PrestoUI", "Lyrics"]),
         // El reproductor de mentira lo comparten las pruebas del motor y las del coordinador.
         .target(name: "EngineTestSupport", dependencies: ["Engine"], path: "Tests/EngineTestSupport"),
-        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "HTTPTestSupport", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "VideoEngine", "Lyrics"]),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "HTTPTestSupport", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "VideoEngine", "Lyrics", .product(name: "GRDB", package: "GRDB.swift")]),
         .testTarget(name: "VideoEngineTests", dependencies: ["VideoEngine"]),
         .testTarget(name: "EngineTests", dependencies: ["Engine", "EngineTestSupport"]),
     ],
