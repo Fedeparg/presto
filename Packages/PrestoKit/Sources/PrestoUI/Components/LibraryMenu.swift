@@ -227,6 +227,8 @@ struct LibraryDialogs: ViewModifier {
                 .animation(Motion.appear, value: editing.notice?.message)
             }
             .task { await editing.follow(root.source.libraryNotices()) }
+            // El panel de «Obtener información»: ver `Info/InfoMenu.swift`.
+            .modifier(InfoSheet(root: root))
     }
 
     private func isRename(_ prompt: LibraryPrompt) -> Bool {

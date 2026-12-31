@@ -291,6 +291,7 @@ import Testing
         #expect(album.name == "LUX" && album.releaseDate == "2025-11-07")
         #expect(album.copyright?.hasPrefix("℗ 2025 Columbia Records") == true)
         #expect(album.recordLabel?.isEmpty == false)
+        #expect(album.upc == "196873722672" && album.audioTraits == ["hi-res-lossless", "lossless", "lossy-stereo"])
         #expect(album.artists?.data.first?.name == "ROSALÍA")
         guard case .song(let song)? = album.tracks?.data.last else { Issue.record("no es una canción"); return }
         #expect(song.trackNumber == 2 && song.discNumber == 1)
@@ -301,6 +302,7 @@ import Testing
 
         let single: Album = try single("album-detail-single")
         #expect(single.isSingle)
+        #expect(single.upc == "00602508574665", "los ceros de delante son parte del código")
         #expect(single.views[ViewName.otherVersions]?.page.data.first?.name == "Blinding Lights - EP")
         #expect(single.views["audio-extras"]?.title == "More to Hear")
     }

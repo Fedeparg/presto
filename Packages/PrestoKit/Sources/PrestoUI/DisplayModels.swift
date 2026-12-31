@@ -203,8 +203,11 @@ public struct DetailHeader: Hashable, Sendable {
     public var footnote: String?
     /// De dónde sacar la carátula en movimiento. `nil` si no puede tenerla.
     public var motion: MotionSource?
+    /// `false` si a la lista le faltan canciones, porque aún no han llegado o porque sin red solo hay una parte
+    /// guardada: contarlas o sumar lo que duran daría un total falso.
+    public var hasAllTracks: Bool
 
-    public init(title: String, subtitle: String? = nil, artists: [ArtistLink] = [], caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil, motion: MotionSource? = nil) {
+    public init(title: String, subtitle: String? = nil, artists: [ArtistLink] = [], caption: String? = nil, artwork: ArtworkSpec? = nil, description: String? = nil, footnote: String? = nil, motion: MotionSource? = nil, hasAllTracks: Bool = true) {
         self.title = title
         self.subtitle = subtitle
         self.artists = artists
@@ -213,6 +216,7 @@ public struct DetailHeader: Hashable, Sendable {
         self.description = description
         self.footnote = footnote
         self.motion = motion
+        self.hasAllTracks = hasAllTracks
     }
 }
 
@@ -445,6 +449,9 @@ public protocol PageSource: AnyObject {
     func links(of target: LibraryTarget) -> MusicLinks
     /// Lo mismo, preguntándole a Apple lo que falte. Si no se puede, avisa y devuelve `nil`.
     func findLinks(of target: LibraryTarget) async -> MusicLinks?
+    /// Completa lo que ya se sabe de algo, para «Obtener información», con lo que haya guardado de ello.
+    /// Puede leer del disco, pero no le pide nada a Apple.
+    func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo
 
     // Edición de la biblioteca. Ver `LibraryEditing.swift`.
 
@@ -500,6 +507,7 @@ extension PageSource {
         return MusicLinks(album: track.albumRoute, artists: track.artists)
     }
     public func findLinks(of target: LibraryTarget) async -> MusicLinks? { links(of: target) }
+    public func completeInfo(_ info: ItemInfo, of target: LibraryTarget) async -> ItemInfo { info }
     public var canEditLibrary: Bool { false }
     public func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { nil }
     /// Preguntando por cada una: vale para una fuente que lo tenga todo en memoria.

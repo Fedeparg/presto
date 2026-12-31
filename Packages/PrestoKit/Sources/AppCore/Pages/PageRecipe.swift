@@ -146,7 +146,11 @@ struct CollectionRecipe<Head: Decodable & Sendable>: PageRecipe {
 
     func output(from progress: Progress) -> PageContent? {
         guard let head = progress.head else { return nil }
-        return render(head, Array(progress.pages.flatMap(\.data).prefix(maximumTracks)))
+        let content = render(head, Array(progress.pages.flatMap(\.data).prefix(maximumTracks)))
+        // Con otra página por pedir, la lista está a medias.
+        guard case .detail(var header, let tracks, let more) = content, nextRequest(in: progress) != nil else { return content }
+        header.hasAllTracks = false
+        return .detail(header, tracks: tracks, more: more)
     }
 
     private func nextRequest(in progress: Progress) -> APIRequest<Page<Resource>>? {

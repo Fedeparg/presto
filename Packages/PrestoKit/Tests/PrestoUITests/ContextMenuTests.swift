@@ -38,7 +38,7 @@ struct ContextMenuTests {
         source.known = MusicLinks(artists: [ArtistLink(name: "Ana", route: .artist(id: "9", library: false))], address: URL(string: "https://music.apple.com/es/music-video/77"))
         let mounted = await mount(MediaCardView(card: video, side: 160))
         defer { mounted.close() }
-        #expect(mounted.menu(x: 60, y: 40) == [L10n.play.text, L10n.goToItsArtist.text, L10n.share.text])
+        #expect(mounted.menu(x: 60, y: 40) == [L10n.play.text, L10n.goToItsArtist.text, L10n.share.text, L10n.getInfo.text])
         #expect(source.linked.last == .track(TrackRow(id: "77", title: "Faro", artist: "Ana", isVideo: true), route: .libraryMusicVideos), "se pregunta por el vídeo, no por la tarjeta")
         let actions = Set(mounted.elements.flatMap { $0.actions.map(\.name) })
         #expect(actions == [L10n.play.text], "ni se marca ni va a la cola")
@@ -73,8 +73,9 @@ struct ContextMenuTests {
         root.search.setText("ana")
         await mounted.settle(20)
         let first = [L10n.addToLibrary.text, L10n.addToFavorites.text]
+        let songMenu = [L10n.play, .playNext, .playLast, .addToLibrary, .addToFavorites, .getInfo].map(\.text)
         // El primero es el del campo de texto.
-        #expect(mounted.menus(x: 200).dropFirst() == [first + [L10n.goToItsArtist.text], [L10n.play.text, L10n.playNext.text, L10n.playLast.text] + first], "un término solo se puede buscar")
+        #expect(mounted.menus(x: 200).dropFirst() == [first + [L10n.goToItsArtist.text], songMenu], "un término solo se puede buscar, y de un artista no hay información")
         #expect(mounted.elements.first { $0.label.contains("Una") }?.perform(L10n.addToFavorites.text) == true)
         #expect(source.orders.map(\.command) == [.setFavorite(true)])
     }
@@ -88,7 +89,8 @@ struct ContextMenuTests {
         defer { mounted.close() }
         root.search.setText("una")
         await mounted.settle(20)
-        #expect(mounted.menus(x: 200).dropFirst() == [[L10n.play.text, L10n.playNext.text, L10n.playLast.text, L10n.removeFromFavorites.text, L10n.removeFromLibrary.text]])
+        let titles = [L10n.play, .playNext, .playLast, .removeFromFavorites, .removeFromLibrary, .getInfo].map(\.text)
+        #expect(mounted.menus(x: 200).dropFirst() == [titles])
     }
 
     /// Lo fijado y las playlists de la barra lateral. Con la edición apagada queda lo que no edita.
@@ -107,10 +109,9 @@ struct ContextMenuTests {
         let mounted = Mounted(SidebarView(root: root).environment(root).defaultAppStorage(defaults), size: CGSize(width: 240, height: 800), isAccessible: true)
         defer { mounted.close() }
         await mounted.settle(20)
-        let play = [L10n.play.text, L10n.playNext.text, L10n.playLast.text]
-        #expect(mounted.menus(x: 120) == (canEdit
-            ? [[L10n.addToFavorites.text, L10n.goToItsArtist.text, L10n.removeFromLibrary.text], play + [L10n.addToFavorites.text, L10n.removeFromLibrary.text]]
-            : [[L10n.goToItsArtist.text], play]))
+        let artist: [L10n] = canEdit ? [.addToFavorites, .goToItsArtist, .removeFromLibrary] : [.goToItsArtist]
+        let playlist: [L10n] = [.play, .playNext, .playLast] + (canEdit ? [.addToFavorites, .removeFromLibrary] : []) + [.getInfo]
+        #expect(mounted.menus(x: 120) == [artist.map(\.text), playlist.map(\.text)])
         #expect(Set(source.asked.map(\.id)) == (canEdit ? ["9", "p.1"] : []), "sin edición no se enseña si es favorita: no se pregunta")
     }
 

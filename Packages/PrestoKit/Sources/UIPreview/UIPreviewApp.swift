@@ -108,6 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await MiniPlayerSnapshot.run(snapshot) }
         } else if let snapshot = Self.snapshot, SettingsSnapshot.isRequested {
             Task { await SettingsSnapshot.run(snapshot) }
+        } else if let snapshot = Self.snapshot, InfoSnapshot.isRequested {
+            Task { await InfoSnapshot.run(snapshot) }
         } else if let snapshot = Self.snapshot {
             Task { await WindowSnapshot.run(snapshot) }
         } else if Self.isSelfTest {

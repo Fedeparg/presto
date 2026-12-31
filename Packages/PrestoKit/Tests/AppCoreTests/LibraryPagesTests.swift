@@ -255,10 +255,12 @@ private func stationID(_ account: String) -> String { "ra.u-\(account)" }
         let route = Route.playlist(id: "p.2", library: true)
         guard case .detail(let header, let rows, _) = fixture.pages.cachedState(for: route)?.content else { Issue.record("Falta la playlist"); return }
         #expect(header.subtitle == "Quien la firma" && header.footnote == nil && rows.count == 100, "con parte de las pistas no se dice cuánto dura")
+        #expect(!header.hasAllTracks)
 
         fixture.music.change { $0.edit(playlist: "p.2") { $0.tracks.removeFirst(30) } }
         let states = await collect(fixture.pages.states(for: route)) { $0.content?.trackTitles.count == 200 }
         #expect(states.last?.content?.trackTitles.count == 200)
+        if case .detail(let whole, _, _)? = states.last?.content { #expect(whole.hasAllTracks) } else { Issue.record("Falta la playlist") }
         #expect(fixture.music.takeRequests().first == "/v1/me/library/playlists/p.2?include=catalog,tracks")
 
         // Volver enseguida no la comprueba otra vez.

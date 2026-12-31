@@ -173,6 +173,10 @@ enum SelfTest {
             await SearchSelfTest.run(source: source)
             finish()
         }
+        if ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "info" {
+            await InfoSelfTest.run(source: source)
+            finish()
+        }
 
         // Ratón encima: una sola precarga aunque el ratón se mueva dentro de la tarjeta.
         for x in stride(from: 300, through: 380, by: 10) { hover(x: CGFloat(x), y: 616) }
@@ -259,6 +263,7 @@ enum SelfTest {
         await PagesSelfTest.run(source: source)
         await SearchSelfTest.run(source: source)
         await SelectionSelfTest.search()
+        await InfoSelfTest.run(source: source)
         await LyricsSelfTest.run()
         await VideoSelfTest.run(source: source, isActive: isActive)
         await MotionSelfTest.run()
