@@ -605,6 +605,24 @@ struct PlayerEngineTests {
         #expect(engine.currentTrack?.id == asked)
     }
 
+    /// Con la red lenta el sistema tarda en aceptar la orden, y justo entonces empieza a sonar: no se corta.
+    @Test func siTardaEnCargarPeroSuenaNoEsUnFallo() async {
+        backend.loadDelay = .seconds(14)
+        engine.play(tracks("AB"))
+        await settle(3000)
+        #expect(engine.lastError == nil && engine.status == .playing && backend.isPlaying)
+    }
+
+    /// Sin red el sistema no lo dice: se queda sin sonar, o da un código que vale para todo.
+    @Test(arguments: [true, false]) func sinRedSeDice(isSilent: Bool) async {
+        backend.problem = .offline
+        if isSilent { backend.neverSounds = true } else { backend.mismatches = .max }
+        engine.play(tracks("AB"))
+        await settle(1000)
+        #expect(engine.lastError == .offline && engine.failureCount == 1)
+        #expect(backend.log.count { $0.hasPrefix("cola") } == 1)
+    }
+
     /// El sistema se queja de la canción que ya está sonando: se deja sonar.
     @Test func siSeQuejaPeroSuenaNoSeCorta() async {
         engine.play(tracks("ABC"))

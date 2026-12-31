@@ -788,6 +788,9 @@ public final class PlayerEngine {
         var detector = StartDetector(base: order.base)
         // Ha llegado a sonar en esta orden, y desde cuándo ha dejado de hacerlo.
         var soundsSince: Double?, hasSounded = false, leftSince: Double?
+        // Desde cuándo se espera a que suene: lo que haya tardado el sistema en aceptar la orden, cargando con una red
+        // lenta, no cuenta, y mientras el reloj avance tampoco.
+        var waitingSince = (clock.now - start).seconds
         // Una cola nueva que tenía que empezar a mitad y ha empezado desde el principio.
         var fromStart = order.isFresh && order.base > 1 ? StartDetector(base: 0) : nil
         while self.order?.id == order.id, !Task.isCancelled {
@@ -827,6 +830,7 @@ public final class PlayerEngine {
                     backend.seek(to: order.base)
                     continue
                 }
+                if let advancedAt = detector.advancedAt { waitingSince = max(waitingSince, advancedAt) }
                 if detector.hasAdvanced { orderPosition = sample.position }
                 if detector.hasAdvanced, status == .loading { status = .playing }
             }
@@ -835,7 +839,12 @@ public final class PlayerEngine {
                 Metrics.event("player.jumpFailed", order.name)
                 return startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
             }
-            if elapsed > Self.orderTimeout { return fail(.timedOut(title: title)) }
+            if elapsed - waitingSince > Self.orderTimeout {
+                // No se repite sola: así se ve también, sin ningún código, la cuenta sonando en otro dispositivo.
+                let problem = await backend.accountProblem()
+                guard self.order?.id == order.id else { return }
+                return fail(problem ?? .timedOut(title: title))
+            }
             try? await clock.sleep(for: .milliseconds(15))
         }
     }

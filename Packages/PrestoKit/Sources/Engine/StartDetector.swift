@@ -16,7 +16,9 @@ struct StartDetector {
     private var lastPosition: Double?
 
     /// El reloj ha avanzado al menos una vez. Puede ser un adelanto falso.
-    private(set) var hasAdvanced = false
+    var hasAdvanced: Bool { advancedAt != nil }
+    /// La última vez que ha avanzado, en segundos desde la orden.
+    private(set) var advancedAt: Double?
 
     init(base: Double = 0) { self.base = base }
 
@@ -39,7 +41,7 @@ struct StartDetector {
             origin = nil
             return nil
         }
-        hasAdvanced = true
+        advancedAt = elapsed
         let candidate = elapsed - (position - base)
         guard let known = origin, abs(candidate - known) <= Self.tolerance else {
             origin = candidate
