@@ -1,11 +1,11 @@
 import Foundation
-import PrestoUI
 import Store
 import Testing
 
 @testable import AppCore
 @testable import Engine
 @testable import EngineTestSupport
+@testable import PrestoUI
 
 /// El coordinador con el motor de verdad y un reproductor del sistema de mentira.
 @MainActor
@@ -230,6 +230,25 @@ struct PlayerCoordinatorTests {
         bar.actions.cycleRepeat?()
         #expect(bar.nowPlaying?.repeatMode == .off)
         #expect(!backend.repeatsCurrent)
+    }
+
+    @Test("Con una tarjeta cargando, aleatorio y repetir enseñan los del motor y dejan lo que se elige", arguments: [NowPlaying.RepeatMode.off, .all, .one], [NowPlaying.RepeatMode.off, .all, .one])
+    func orderWhileACardLoads(from: NowPlaying.RepeatMode, to: NowPlaying.RepeatMode) async {
+        play("A", in: "ABC")
+        await settle()
+        bar.setRepeatMode(from)
+        bar.actions.toggleShuffle?()
+        coordinator.showLoading(MediaCard(id: "1", title: "Tarjeta", route: .album(id: "1", library: false)))
+        #expect(bar.nowPlaying?.title == "Tarjeta" && bar.nowPlaying?.repeatMode == from && bar.nowPlaying?.isShuffled == true)
+        // Seguidas: cada una cuenta desde donde ha quedado la anterior.
+        for mode in [to, from, to] {
+            bar.setRepeatMode(mode)
+            #expect(bar.nowPlaying?.title == "Tarjeta" && bar.nowPlaying?.isLoading == true && bar.nowPlaying?.repeatMode == mode)
+        }
+        bar.actions.toggleShuffle?()
+        #expect(bar.nowPlaying?.isShuffled == false)
+        coordinator.cancelLoading()
+        #expect(bar.nowPlaying?.title == "A" && bar.nowPlaying?.repeatMode == to && bar.nowPlaying?.isShuffled == false)
     }
 
     @Test("Saltar dentro de la canción: la interfaz ya ha movido la posición y el motor la sigue")

@@ -155,9 +155,13 @@ public final class PlayerCoordinator {
 
     /// La barra enseña ya la tarjeta pulsada, cargando, mientras se piden sus canciones.
     func showLoading(_ card: MediaCard) {
-        _ = activeEngine()
+        let engine = activeEngine()
         isShowingCard = true
-        bar.nowPlaying = NowPlaying(id: "card:\(card.id)", title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true)
+        // Aleatorio y repetir son del motor, no de la canción: se ven y se cambian también mientras carga.
+        bar.nowPlaying = NowPlaying(
+            id: "card:\(card.id)", title: card.title, artist: card.subtitle ?? "", artwork: card.artwork, isPlaying: true, isLoading: true,
+            isShuffled: engine.isShuffled, repeatMode: PlayableMapper.repeatMode(engine.repeatMode)
+        )
     }
 
     /// La tarjeta ya no va a sonar, porque no ha traído nada o porque se ha pedido otra cosa: la barra vuelve a
@@ -236,6 +240,14 @@ public final class PlayerCoordinator {
         observe(engine)
         interval.end()
         return engine
+    }
+
+    /// Con una tarjeta cargando, de lo que dice el motor solo cambia esto en la barra. Sin ello, «Repetir»
+    /// contaría sus pasos desde un modo que ya no es.
+    private func showOrder(of engine: PlayerEngine) {
+        guard var card = bar.nowPlaying else { return }
+        (card.isShuffled, card.repeatMode) = (engine.isShuffled, PlayableMapper.repeatMode(engine.repeatMode))
+        if bar.nowPlaying != card { bar.nowPlaying = card }
     }
 
     private func togglePlayPause() {
@@ -407,7 +419,7 @@ public final class PlayerCoordinator {
             let queue = PlayableMapper.queue(engine.queue, sourceTitle: sourceTitle, explicit: explicit)
             if queue != bar.queue { bar.queue = queue }
         }
-        guard !isShowingCard else { return }
+        guard !isShowingCard else { return showOrder(of: engine) }
         guard let item = PlayableMapper.displayed(engine.queue).current else {
             if bar.nowPlaying != nil { bar.nowPlaying = nil }
             return
