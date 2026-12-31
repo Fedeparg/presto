@@ -77,6 +77,13 @@ public enum UIAutomation {
     /// Si se ven resultados (no las categorías ni la lista de mientras se escribe).
     public static var isShowingSearchResults: Bool { if case .results = root?.search.mode { true } else { false } }
     public static var hasNoSearchResults: Bool { root?.search.hasNoResults == true }
+    /// Las filas elegidas de la lista de canciones que se ve.
+    public static var selectedRows: IndexSet { songList?.selection.rows ?? [] }
+    /// Elige las primeras de esa lista, o ninguna, sin pasar por el ratón ni el teclado: para medir lo que tarda.
+    public static func selectRows(_ count: Int) { songList?.selectAll(count: count) }
+    private static var songList: PageModel? {
+        root.flatMap { $0.navigation.current.route == .search ? $0.search.resultsPage : $0.page(for: $0.navigation.current) }
+    }
     /// La ruta que se ve.
     public static var currentRoute: Route? { root?.navigation.current.route }
     /// Como pulsar el botón de la cola.
