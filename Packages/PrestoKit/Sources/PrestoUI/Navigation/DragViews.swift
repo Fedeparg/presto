@@ -60,12 +60,14 @@ private struct DragPreview: View {
 struct DropTarget: ViewModifier {
     let spot: DropSpot
     let root: RootModel
+    /// La fila se despliega: lleva la flecha justo delante.
+    var hasArrow = false
 
     @State private var action: DropAction?
 
     func body(content: Content) -> some View {
         content
-            .background { if isHighlighted { DropHighlight() } }
+            .background { if isHighlighted { DropHighlight(hasArrow: hasArrow) } }
             .overlay(alignment: isBelow ? .bottom : .top) { if case .movePin = action { DropLine() } }
             .dropDestination(for: DragToken.self, isEnabled: root.source.canEditLibrary) { (tokens: [DragToken], _: DropSession) in root.drop(tokens, on: spot) }
             .dropConfiguration { _ in DropConfiguration(operation: root.dropAction(on: spot)?.operation ?? .cancel) }
@@ -129,13 +131,17 @@ extension DropSession {
 
 /// La fila en la que caerá lo que se arrastra.
 private struct DropHighlight: View {
+    let hasArrow: Bool
+
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         RoundedRectangle(cornerRadius: 6, style: .continuous)
             .fill(Color.accentColor.opacity(0.22))
             .strokeBorder(Color.accentColor, lineWidth: contrast == .increased ? 2 : 1)
-            .padding(.horizontal, -4)
+            // Sin salirse por delante, donde está la flecha.
+            .padding(.leading, hasArrow ? 0 : -4)
+            .padding(.trailing, -4)
             .padding(.vertical, -3)
             .accessibilityHidden(true)
     }

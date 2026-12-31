@@ -193,7 +193,7 @@ private struct SidebarPins: View {
             }
         } label: {
             // El sistema da por cabecera lo que se despliega; en VoiceOver solo lo son «Biblioteca» y «Playlists».
-            SidebarRow(title: L10n.pins.text, symbol: "pin", route: .pins, root: root).modifier(DropTarget(spot: .pins, root: root))
+            SidebarRow(title: L10n.pins.text, symbol: "pin", route: .pins, root: root).modifier(DropTarget(spot: .pins, root: root, hasArrow: true))
         }
         .accessibilityRemoveTraits(.isHeader)
         .accessibilityAddTraits(.isStaticText)
@@ -295,7 +295,7 @@ private struct SidebarPlaylistRow: View {
             .contentShape(Rectangle())
             .contextMenu { FolderMenuItems(folder: playlist, root: root) }
             .modifier(DragSource(root: root) { .playlist(playlist) })
-            .modifier(DropTarget(spot: .playlist(id: playlist.id), root: root))
+            .modifier(DropTarget(spot: .playlist(id: playlist.id), root: root, hasArrow: !playlist.children.isEmpty))
     }
 }
 

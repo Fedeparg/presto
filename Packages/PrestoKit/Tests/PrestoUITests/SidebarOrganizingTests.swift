@@ -227,6 +227,28 @@ struct SidebarOrganizingTests {
         #expect(source.log.count == wanted.count)
     }
 
+    /// El recuadro de la fila que va a recibir algo no toca la flecha de desplegar que tiene delante.
+    @Test(arguments: ["Viajes", "Fijados"]) func elResaltadoNoTocaLaFlecha(_ name: String) async throws {
+        let root = root(), mounted = await mountSidebar(root)
+        defer { mounted.close() }
+        let y = try row(name == "Fijados" ? L10n.pins.text : name, in: mounted), view = try #require(mounted.window.contentView)
+        func picture() throws -> NSBitmapImageRep {
+            let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            return bitmap
+        }
+        let before = try picture()
+        let drag = try FakeDrag(root.drags.begin(name == "Fijados" ? .card(album) : .playlist(playlist("mía"))), in: mounted)
+        #expect(await drag.move(x: 100, y: y) != [])
+        await mounted.settle()
+        let after = try picture(), scale = CGFloat(after.pixelsWide) / view.bounds.width
+        let start = try #require((0..<after.pixelsWide).first { x in after.colorAt(x: x, y: Int(y * scale)) != before.colorAt(x: x, y: Int(y * scale)) })
+        // Las flechas son botones de AppKit, con algo de aire alrededor del dibujo.
+        let arrow = try #require(mounted.views(NSButton.self).map { $0.convert($0.bounds, to: nil) }.first { $0.minY < view.bounds.height - y && $0.maxY > view.bounds.height - y })
+        await drag.drop()
+        #expect(CGFloat(start) / scale >= arrow.maxX, "empieza en \(CGFloat(start) / scale) y la flecha acaba en \(arrow.maxX)")
+    }
+
     /// El sistema ofrece también lo que viene de fuera: un archivo del Finder.
     @Test func loDeOtraAppNoSeAdmite() async throws {
         let root = root(), mounted = await mountSidebar(root)
