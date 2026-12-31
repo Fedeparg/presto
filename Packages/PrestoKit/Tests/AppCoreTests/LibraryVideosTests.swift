@@ -269,4 +269,18 @@ struct LibraryVideosTests {
         #expect(app.writes == ["DELETE /v1/me/library/music-videos/i.ana", "POST /v1/me/library ids[music-videos]=11", "DELETE /v1/me/library/music-videos/i.nuevo"])
         #expect(app.titles == ["Eva"])
     }
+
+    /// Lo guardado es de antes de la orden: aunque sea reciente, al volver a la página se pregunta otra vez.
+    @Test(arguments: [LibraryCommand.removeFromLibrary, .addToLibrary]) func trasCambiarAlgoSeVuelveAPedir(_ command: LibraryCommand) async throws {
+        let app = try await App()
+        func asked() -> Int { app.stub.count(path: "/v1/me/library/music-videos") }
+        await app.load()
+        let first = asked()
+        await app.load()
+        #expect(asked() == first, "sin tocar nada, lo de hace un momento vale")
+        app.pages.editLibrary(command, on: found(command == .addToLibrary ? "12" : "11"))
+        await app.editor.idle()
+        await app.load()
+        #expect(asked() == first + 1)
+    }
 }
