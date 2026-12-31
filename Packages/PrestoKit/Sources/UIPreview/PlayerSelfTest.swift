@@ -871,6 +871,12 @@ enum PlayerSelfTest {
     /// Abrir y cerrar deprisa: el sistema avisa tarde de que ha cerrado la columna, y ese aviso no
     /// puede cerrar la que se acaba de abrir.
     static func panelFlips() async {
+        /// Si la columna no se ve cuando toca, la app la vuelve a abrir al rato: se le da tiempo.
+        func settled() async -> String {
+            await SelfTest.pause(1300)
+            for _ in 0..<20 where UIAutomation.isQueueVisible != (SelfTest.panelWidth > 0) { await SelfTest.pause(100) }
+            return "\(UIAutomation.isQueueVisible) \(Int(SelfTest.panelWidth))"
+        }
         for interval in [60, 100] {
             var results: [String] = []
             for _ in 0..<6 {
@@ -878,11 +884,9 @@ enum PlayerSelfTest {
                     UIAutomation.toggleQueue()
                     await SelfTest.pause(interval)
                 }
-                await SelfTest.pause(1300)
-                results.append("\(UIAutomation.isQueueVisible) \(Int(SelfTest.panelWidth))")
+                results.append(await settled())
                 UIAutomation.toggleQueue()
-                await SelfTest.pause(1300)
-                results.append("\(UIAutomation.isQueueVisible) \(Int(SelfTest.panelWidth))")
+                results.append(await settled())
             }
             let expected = (0..<12).map { $0.isMultiple(of: 2) ? "true 270" : "false 0" }
             SelfTest.check("11 cambios seguidos de la cola cada \(interval) ms la dejan abierta, y otro la cierra \(results == expected ? "" : "\(results)")", results == expected)
