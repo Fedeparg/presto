@@ -53,6 +53,8 @@ public protocol PlaybackOrders: AnyObject {
     func play(_ card: MediaCard)
     /// Lo mismo y, si no llega a sonar, prueba con estas, por orden. Si no suena ninguna, avisa.
     func play(_ card: MediaCard, orElse others: [MediaCard])
+    /// Reproduce, barajado, el álbum o la playlist de una tarjeta sin entrar en ella.
+    func shuffle(_ card: MediaCard)
     /// Le pide a Apple la emisora de una canción o de un artista y la pone. Si no la hay o no se puede, avisa.
     ///
     /// - Parameter target: de quién es, para enseñarlo mientras llega.

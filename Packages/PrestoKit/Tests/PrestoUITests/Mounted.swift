@@ -190,6 +190,8 @@ final class RecordingSource: PageSource, SearchSource {
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
     func play(_ track: TrackRow, in route: Route) {}
     func play(_ card: MediaCard) { played.append(card) }
+    private(set) var shuffled: [MediaCard] = []
+    func shuffle(_ card: MediaCard) { shuffled.append(card) }
     private(set) var linked: [LibraryTarget] = []
     func links(of target: LibraryTarget) -> MusicLinks {
         linked.append(target)

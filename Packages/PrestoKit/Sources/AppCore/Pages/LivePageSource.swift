@@ -192,17 +192,24 @@ public final class LivePageSource: PageSource {
         if player?.playAll(in: state?.content, shuffled: shuffled, routeName: route.name) == true { addRest(of: route, after: state) }
     }
 
+    public func shuffle(_ card: MediaCard) {
+        guard let player, let route = card.route else { return }
+        if let state = cachedState(for: route), !state.isPartial, player.playAll(in: state.content, shuffled: true, from: card, routeName: route.name) { return }
+        playWhenWhole(route, shuffled: true, from: card)
+    }
+
     /// Reproduce la página cuando haya llegado entera, y mientras tanto lo dice.
-    private func playWhenWhole(_ route: Route, shuffled: Bool, as arrangement: ListArrangement? = nil) {
+    /// - Parameter card: la tarjeta con la que se ha pedido, si no ha sido desde la página: su botón enseña que suena.
+    private func playWhenWhole(_ route: Route, shuffled: Bool, as arrangement: ListArrangement? = nil, from card: MediaCard? = nil) {
         guard let player else { return }
         let page = PlayableMapper.rows(in: cachedState(for: route)?.content)
-        player.showLoading(MediaCard(id: route.name, title: page.title ?? "", artwork: page.artwork))
+        player.showLoading(card ?? MediaCard(id: route.name, title: page.title ?? "", artwork: page.artwork))
         player.cardTask?.cancel()
         player.cardTask = Task { [weak self] in
             let last = await self?.settled(route)
             let content = await Self.arranged(last?.content, as: arrangement)
             guard !Task.isCancelled else { return }
-            guard player.playAll(in: content, shuffled: shuffled, routeName: route.name) else {
+            guard player.playAll(in: content, shuffled: shuffled, from: card, routeName: route.name) else {
                 player.cardFailed()
                 self?.notices.send(last?.errorMessage ?? Strings.text("error.playback"))
                 return

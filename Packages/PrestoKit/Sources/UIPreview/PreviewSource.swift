@@ -196,6 +196,7 @@ final class PreviewSource: PageSource {
     }
 
     func play(_ card: MediaCard, orElse others: [MediaCard]) { play(card) }
+    func shuffle(_ card: MediaCard) { if let route = card.route { playAll(in: route, shuffled: true, from: card) } }
     /// Aquí todo empieza a sonar en el acto: no hay nada que adelantar.
     func prepare(_ track: TrackRow, in route: Route) {}
     func cancelPreparation(of track: TrackRow) {}
