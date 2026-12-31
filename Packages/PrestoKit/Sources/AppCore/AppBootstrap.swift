@@ -28,7 +28,7 @@ public enum AppBootstrap {
         _ = AppEnvironment.shared
     }
 
-    /// `open Presto.app --args -library.editing NO` llega a `UserDefaults` como un ajuste más, por delante del que
+    /// `open Presto.app --args -library.editing YES` llega a `UserDefaults` como un ajuste más, por delante del que
     /// guardó el usuario: volvería a encender la edición que había apagado, o a abrir la sesión que había cerrado.
     /// `removeVolatileDomain` no hace nada con este dominio: hay que dejarlo vacío.
     static func discardArgumentDefaults() {

@@ -70,6 +70,19 @@ struct SettingsTests {
         #expect(SwitchSetting(key: SwitchSetting.libraryEditingKey, defaults: rig.defaults).isOn)
     }
 
+    @Test("Guardado desde fuera sin ser un booleano: se entiende, y lo que no se entiende es apagado", arguments: [
+        ("NO", false), ("false", false), ("0", false), ("", false), ("apagado", false), ("YES", true), ("1", true),
+    ])
+    func switchSavedAsText(text: String, isOn: Bool) {
+        let rig = Rig()
+        defer { rig.close() }
+        // Como lo deja «defaults write app.presto.Presto library.editing NO», sin «-bool».
+        rig.defaults.set(text, forKey: SwitchSetting.libraryEditingKey)
+        #expect(SwitchSetting(key: SwitchSetting.libraryEditingKey, defaults: rig.defaults).isOn == isOn)
+        rig.defaults.set(["NO"], forKey: SwitchSetting.libraryEditingKey)
+        #expect(!SwitchSetting(key: SwitchSetting.libraryEditingKey, defaults: rig.defaults).isOn)
+    }
+
     @Test("Fijado al abrir la app: manda eso, no se guarda nada y se dice por qué", arguments: [
         SwitchSetting.Lock.variable("PRESTO_X", isOn: false), .variable("PRESTO_X", isOn: true), .unattended,
     ])

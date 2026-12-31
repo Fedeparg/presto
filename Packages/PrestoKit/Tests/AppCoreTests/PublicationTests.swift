@@ -69,9 +69,9 @@ struct LaunchArgumentTests {
             UserDefaults.standard.setVolatileDomain(before, forName: domain)
             defaults.removePersistentDomain(forName: name)
         }
-        // El usuario lo apagó, y otro abre la app con «--args -ajuste NO»: llega un texto, y la lectura lo da por encendido.
+        // El usuario lo apagó, y otro abre la app con «--args -ajuste YES»: manda sobre lo guardado.
         defaults.set(false, forKey: key)
-        UserDefaults.standard.setVolatileDomain(before.merging([key: "NO"]) { $1 }, forName: domain)
+        UserDefaults.standard.setVolatileDomain(before.merging([key: "YES"]) { $1 }, forName: domain)
         #expect(SwitchSetting(key: key, defaults: defaults).isOn, "así es como se colaba")
 
         AppBootstrap.discardArgumentDefaults()
