@@ -569,7 +569,8 @@ enum OpenPanel: CaseIterable {
         try await rig.service.verifyAccount()
         try await Task.sleep(for: .milliseconds(500))
         #expect(rig.saved(Rig.accountKey) == "nada" && rig.saved(Rig.pinsKey) == "nada")
-        #expect(rig.sidebar.account == .unnamed && rig.sidebar.pins.isEmpty)
+        // Con el Mac cargado, la barra tarda más en enterarse. Lo que se hubiera colado no se iría esperando.
+        #expect(await rig.until { $0.sidebar.account == .unnamed && $0.sidebar.pins.isEmpty })
     }
 
     /// La página de Fijados comparte respuesta guardada con la barra, y se estaba pidiendo al cambiar de cuenta
