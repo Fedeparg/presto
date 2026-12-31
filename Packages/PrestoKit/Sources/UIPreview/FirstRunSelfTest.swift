@@ -155,7 +155,7 @@ enum FirstRunSelfTest {
             await show(nil)
             UIAutomation.select(section: route)
             await SelfTest.pause(1500)
-            let empty = ["Nothing here yet.", "Aquí todavía no hay nada."]
+            let empty = ["Nothing Here Yet", "Aquí todavía no hay nada"]
             let found = AccessibleElement.find(in: SelfTest.window) { empty.contains($0.label) || empty.contains($0.value) }
             check("\(name) sin nada lo dice", !found.isEmpty)
             SelfTest.shot("primera-\(name)-vacio")

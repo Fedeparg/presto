@@ -69,7 +69,7 @@
 "status.loadFailed" = "Couldn’t Load This Page";
 "status.updating" = "Updating";
 "status.showingSaved" = "Couldn’t update. Showing saved content.";
-"status.empty" = "Nothing here yet.";
+"status.empty" = "Nothing Here Yet";
 "status.explicit" = "Explicit";
 "status.playbackPosition" = "Playback Position";
 "status.playing" = "Playing";
@@ -124,7 +124,7 @@
 "search.catalog" = "Apple Music";
 "search.seeAll" = "See All";
 "search.failed" = "Couldn’t search Apple Music";
-"search.noResults" = "No results for “%@”";
+"search.noResults" = "No Results for “%@”";
 "search.noResultsHint" = "Check the spelling or try other words.";
 "lyrics.unavailable" = "Lyrics Aren’t Available";
 "lyrics.failed" = "Couldn’t Load the Lyrics";

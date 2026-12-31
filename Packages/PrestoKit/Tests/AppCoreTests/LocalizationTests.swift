@@ -59,6 +59,18 @@ struct LocalizationTests {
         }
     }
 
+    /// El título de una pantalla vacía o de un error, siempre igual: sin punto y, en inglés, con mayúsculas de título,
+    /// como los del sistema. Las palabras cortas («on», «for», «to») van en minúscula.
+    @Test func losTítulosDePantallaVaciaOErrorSeEscribenIgual() throws {
+        let keys: [L10n] = [.loadFailed, .emptyPage, .searchNoResults, .videoFailed, .lyricsUnavailable, .lyricsFailed, .queueEmpty]
+        let english = try texts("PrestoUI", "en"), spanish = try texts("PrestoUI", "es")
+        for key in keys.map(\.rawValue) + english.keys.filter({ $0.hasPrefix("firstRun.") && $0.hasSuffix(".title") }) {
+            let title = try #require(english[key]), translated = try #require(spanish[key])
+            #expect(!title.hasSuffix(".") && !translated.hasSuffix("."), "\(key)")
+            for word in title.split(separator: " ") where word.count > 3 { #expect(word.first?.isLowercase == false, "\(key): «\(word)»") }
+        }
+    }
+
     /// Las mayúsculas las pone el distintivo: la misma palabra va dentro de frases y la lee VoiceOver.
     @Test func ningúnTextoVaEnMayúsculas() throws {
         for module in ["AppCore", "PrestoUI"] {
