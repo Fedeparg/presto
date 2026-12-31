@@ -27,10 +27,20 @@ public actor LibrarySynchronizer {
 
     private var current: (mode: Mode, task: SharedTask<LibrarySyncSummary>)?
     private var playlists: [String: SharedTask<Bool>] = [:]
+    private var failures = PlaylistFailures()
+    private let now: @Sendable () -> Date
 
-    public init(library: LibraryStore, transport: any LibraryTransport) {
+    private let sleep: @Sendable (Duration) async throws -> Void
+
+    /// `now` y `sleep` son el reloj, para las pruebas.
+    public init(
+        library: LibraryStore, transport: any LibraryTransport,
+        now: @escaping @Sendable () -> Date = { Date() }, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
         self.library = library
         self.transport = transport
+        self.now = now
+        self.sleep = sleep
     }
 
     // MARK: - Avisos
@@ -66,8 +76,8 @@ public actor LibrarySynchronizer {
         defer { current = nil }
         let interval = Metrics.begin("library.sync", "\(mode)")
         do {
-            let run = try SyncRun(library: library, transport: transport, mode: mode, send: { [hub] in hub.send($0) }) { [self] id in
-                try await refresh(playlist: id, always: true)
+            let run = try SyncRun(library: library, transport: transport, mode: mode, failures: failures, now: now, send: { [hub] in hub.send($0) }) { [self] in
+                try await refreshDuringSync($0)
             }
             let summary = try await run()
             interval.end(summary.changes.isEmpty ? "sin cambios" : "\(summary.changes.count) cambios")
@@ -83,24 +93,42 @@ public actor LibrarySynchronizer {
     }
 
     /// Sincroniza ahora y cada `interval` hasta que se cancele la tarea. Los fallos se avisan por
-    /// `events()` y se reintentan a los `retryInterval`: suele ser que no hay red, y al volver no hay
-    /// que esperar cinco minutos.
+    /// `events()` y se reintentan antes: sin red, cada `retryInterval`, porque probar no molesta a nadie y
+    /// al volver no hay que esperar cinco minutos; si es Apple la que falla, la espera se dobla cada vez
+    /// hasta llegar a `interval`.
     /// - Parameter prepare: se llama antes de cada vuelta, por ejemplo para comprobar de quién es la
     ///   cuenta. Si falla, esa vuelta no sincroniza.
     public func keepUpdated(
         every interval: Duration = .seconds(300), retryAfter retryInterval: Duration = .seconds(30), prepare: @Sendable () async throws -> Void = {}
     ) async {
+        var retry = retryInterval
         while !Task.isCancelled {
+            let wait: Duration
             do {
                 try await prepare()
                 try await sync()
-                try await Task.sleep(for: interval)
-            } catch MusicAPIError.rateLimited {
+                wait = interval
+                retry = retryInterval
+            } catch MusicAPIError.rateLimited(let seconds) {
                 // Apple ha pedido calma: insistir antes lo empeora.
-                try? await Task.sleep(for: interval)
+                wait = max(interval, .seconds(seconds ?? 0))
+            } catch where Self.isOffline(error) {
+                wait = retryInterval
             } catch {
-                try? await Task.sleep(for: retryInterval)
+                wait = min(retry, interval)
+                retry = min(retry * 2, interval)
             }
+            try? await sleep(wait)
+        }
+    }
+
+    private static func isOffline(_ error: any Error) -> Bool {
+        switch error {
+        case is URLError: true
+        case MusicAPIError.transport: true
+        case MusicAPIError.developerTokenUnavailable(let reason): reason is URLError
+        case MusicAPIError.userTokenUnavailable(let reason): reason is URLError
+        default: false
         }
     }
 
@@ -115,6 +143,21 @@ public actor LibrarySynchronizer {
     @discardableResult
     public func refreshPlaylist(id: String, always: Bool = false) async throws -> Bool {
         try await refresh(playlist: id, always: always)
+    }
+
+    /// Las pistas de una playlist dentro de la sincronización general. Si es esa playlist la que Apple no
+    /// sabe dar, se apunta y se sigue con las demás.
+    private func refreshDuringSync(_ playlist: LibraryPlaylistSyncState) async throws -> Bool {
+        do {
+            return try await refresh(playlist: playlist.id, always: true)
+        } catch {
+            // Un 404 suele ser que se ha borrado mientras tanto: la próxima comprobación la quitará.
+            guard await transport.isOnlyAbout(theItem: error) else { throw error }
+            try Task.checkCancellation()
+            Metrics.event("library.playlist", "no se puede leer: \(error)")
+            failures.add(playlist.id, revision: playlist.lastModified, at: now())
+            return false
+        }
     }
 
     private func refresh(playlist id: String, always: Bool) async throws -> Bool {
@@ -133,6 +176,7 @@ public actor LibrarySynchronizer {
         defer { playlists[id] = nil }
         do {
             let changed = try await PlaylistReader(library: library, transport: transport, epoch: library.epoch()).refresh(id, always: always)
+            failures.remove(id)
             if changed { hub.send(.changed([.playlist(id: id)])) }
             return changed
         } catch StoreError.libraryChangedOwner {
