@@ -499,6 +499,31 @@ struct PlayerCoordinatorTests {
         #expect(bar.nowPlaying?.isLoading == false)
     }
 
+    /// Lo que enseña la barra desde que se reanuda hasta que suena: cargando, y en el mismo segundo.
+    private func expectSilentUntilItSounds(at position: TimeInterval) async throws {
+        backend.loadDelay = .milliseconds(700)
+        bar.actions.togglePlayPause?()
+        #expect(bar.nowPlaying?.isPlaying == true && bar.nowPlaying?.isLoading == true)
+        await clock.advance(milliseconds: 600)
+        #expect(!backend.isPlaying)
+        #expect(try #require(bar.nowPlaying).elapsed(at: clock.date) == position)
+        await settle(1500)
+        #expect(backend.isPlaying)
+        #expect(bar.nowPlaying?.isLoading == false)
+    }
+
+    @Test("Una lista de una sola canción, acabada: vuelve al principio y al reanudar no avanza hasta que suena")
+    func singleSongEnd() async throws {
+        play("A", in: "A")
+        await settle(5000)
+        #expect(try #require(bar.nowPlaying).elapsed(at: clock.date) > 4)
+        backend.reachEnd()
+        await settle()
+        #expect(bar.nowPlaying?.isPlaying == false)
+        #expect(bar.nowPlaying?.position == 0)
+        try await expectSilentUntilItSounds(at: 0)
+    }
+
     @Test("Una pausa desde fuera de la app (teclas multimedia) se refleja en la barra")
     func externalPause() async throws {
         play("A", in: "AB")
