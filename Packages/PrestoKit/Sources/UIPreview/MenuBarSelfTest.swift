@@ -148,8 +148,19 @@ enum MenuBarSelfTest {
         SelfTest.check("⌘. lo cierra", await sheet(isShown: false))
         SelfTest.check("sin tocar la música", model.nowPlaying?.isPlaying == true && model.queue == queue)
 
-        UIAutomation.open(.album(id: "3", library: false))
+        UIAutomation.open(.album(id: "doble", library: false))
         await SelfTest.pause(900)
+        // La descripción entera sale en una ventana emergente.
+        AccessibleElement.enable()
+        await SelfTest.pause(600)
+        func isOpen() -> Bool { main.childWindows?.contains { $0.isVisible && $0.className.contains("Popover") } == true }
+        AccessibleElement.find(in: main) { ["Read full description", "Leer la descripción entera"].contains($0.label) }.first?.press()
+        for _ in 0..<40 where !isOpen() { await SelfTest.pause(50) }
+        SelfTest.check("la descripción se abre (\(main.childWindows?.map(\.className) ?? []))", isOpen())
+        SelfTest.command(".", code: 47)
+        for _ in 0..<40 where isOpen() { await SelfTest.pause(50) }
+        SelfTest.check("⌘. la cierra, sin tocar la música", !isOpen() && model.nowPlaying?.isPlaying == true && model.queue == queue)
+
         _ = UIAutomation.showInfoOfPage()
         SelfTest.check("«Obtener información» se abre", await sheet(isShown: true))
         // Con la app detrás no hay ventana activa y estos menús están siempre apagados: no demostraría nada.

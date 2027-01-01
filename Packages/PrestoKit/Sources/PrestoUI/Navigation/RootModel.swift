@@ -79,7 +79,6 @@ final class RootModel {
     @ObservationIgnored private let lists = ListShelf()
     @ObservationIgnored private var pages: [NavigationModel.Entry.ID: PageModel] = [:]
     @ObservationIgnored private var active: PageModel?
-    @ObservationIgnored private let keyGuard = PlayerKeyGuard()
     @ObservationIgnored private var queuePaint: Metrics.Interval?
     /// La de lo que hay en pantalla y en el historial (`PageSource.pageGeneration`).
     @ObservationIgnored private var generation: Int
@@ -344,7 +343,6 @@ final class RootModel {
         // Antes de enseñar nada: la ventana puede reabrirse con otra cuenta.
         forgetIfNeeded()
         UIAutomation.root = self
-        keyGuard.start()
         activateCurrentPage()
     }
 
@@ -352,7 +350,6 @@ final class RootModel {
         player?.setLyricsPresented(false)
         isLyricsVisible = false
         isLyricsFullScreen = false
-        keyGuard.stop()
         active?.deactivate()
         active = nil
     }
