@@ -54,7 +54,7 @@ struct JumpCheckTests {
             service.endSongIfDue()
             await clock.advance(milliseconds: 10)
         }
-        #expect(check.results.count == 13 && service.hangs.isEmpty)
+        #expect(check.results.count == 17 && service.hangs.isEmpty)
         return check.results.filter { !$0.problems.isEmpty }
     }
 
@@ -65,7 +65,7 @@ struct JumpCheckTests {
         #expect(wrong == [], "\(wrong.map { [$0.name] + $0.problems })")
         #expect(!service.isSounding, "no se queda sonando")
         let seconds = (clock.now - start).components.seconds
-        #expect((20...60).contains(seconds), "\(seconds) s")
+        #expect((40...100).contains(seconds), "\(seconds) s")
     }
 
     @Test("Ve que el sistema no hace caso a los saltos")
@@ -81,7 +81,7 @@ struct JumpCheckTests {
 
     @Test("Ve que suena otra canción")
     func anotherSong() async {
-        #expect(await run(breaking: { $0.startsAtNext = true }, atCase: 12).contains { $0.problems.contains { $0.contains("sistema: canción") } })
+        #expect(await run(breaking: { $0.startsAtNext = true }, atCase: 16).contains { $0.problems.contains { $0.contains("sistema: canción") } })
     }
 
     @Test("Ve que un salto en pausa se queda esperando a un servicio callado")

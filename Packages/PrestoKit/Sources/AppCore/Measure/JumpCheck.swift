@@ -180,6 +180,32 @@ final class JumpCheck {
             toggle()
             await expect(song: 4, at: target, playing: true)
         }
+        // La de antes sigue sonando mientras carga la nueva. Al acabar de cargar, la orden de sonar surte efecto aunque se haya pausado.
+        for (song, delay) in [(5, 10), (4, 100), (5, 300)] {
+            await check("Con una sonando, pulsar otra y pausar a los \(delay) ms: no arranca sola") {
+                world.play(song)
+                await wait(delay)
+                toggle()
+                await staysSilent(for: 4)
+                await expect(song: song, at: 0, playing: false, within: 0.5, system: false)
+                toggle()
+                await expect(song: song, at: 0, playing: true)
+            }
+        }
+        await check("«Detener», con la canción cargando y sonando: se calla, vuelve al principio y deja la cola") {
+            world.play(5)
+            await wait(100)
+            bar.actions.stop?()
+            await staysSilent(for: 4)
+            await expect(song: 5, at: 0, playing: false, within: 0.5, system: false)
+            toggle()
+            await expect(song: 5, at: 0, playing: true)
+            await wait(2000)
+            let (song, upcoming) = (player.engine?.queue.current?.id, bar.queue.upcoming.map(\.id))
+            bar.actions.stop?()
+            await expect(song: 5, at: 0, playing: false)
+            if upcoming.isEmpty || player.engine?.queue.current?.id != song || bar.queue.upcoming.map(\.id) != upcoming { problems.append("la cola ha cambiado") }
+        }
         await check("Pulsar una canción sin cargar y mover la barra antes de que suene") {
             world.play(6)
             await wait(300)
@@ -272,6 +298,17 @@ final class JumpCheck {
         if wrong.isEmpty, engine?.hasPendingOrder == false, engine?.lastError == nil { return nil }
         let what = wrong.isEmpty ? engine?.lastError.map { "\($0)" } ?? "la orden no acaba" : wrong.map(text).joined(separator: "; ")
         return "se esperaba la canción \(song) \(playing ? "sonando" : "en pausa") en \(String(format: "%.1f", position)). \(what)"
+    }
+
+    /// Recién pausada, ni la barra dice que suena ni, pasado el segundo que puede tardar en callarse la de antes, suena.
+    private func staysSilent(for seconds: Double) async {
+        let start = world.now(), count = problems.count
+        while world.now() - start < .milliseconds(Int(seconds * 1000)), problems.count == count, !world.mustStop() {
+            await wait(20)
+            let at = world.now() - start
+            if bar.nowPlaying?.isPlaying == true { problems.append("la barra dice que suena, \(at) después de pausar") }
+            if at > .seconds(1), world.system().isPlaying { problems.append("el sistema suena, \(at) después de pausar") }
+        }
     }
 
     /// Mientras suena, lo que enseña la barra solo va hacia delante. Una corrección de una décima no se ve.

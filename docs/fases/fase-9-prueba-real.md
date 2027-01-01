@@ -235,7 +235,7 @@ Una segunda revisión encontró tres casos más, ya arreglados y con su prueba e
 Scripts/queue-check.sh --con-mi-cuenta saltos
 ```
 
-Con el Mac silenciado y Presto cerrado. **Recorre trece casos y dice BIEN o MAL en cada uno**, y acaba con error si hay alguno mal. En cada caso, el motor, la barra y el reproductor del sistema tienen que decir la misma canción, el mismo estado y el mismo segundo:
+Con el Mac silenciado y Presto cerrado. **Recorre diecisiete casos y dice BIEN o MAL en cada uno**, y acaba con error si hay alguno mal. En cada caso, el motor, la barra y el reproductor del sistema tienen que decir la misma canción, el mismo estado y el mismo segundo:
 
 1. pulsar la primera canción y mover la barra antes de que suene;
 2. pausar y mover la barra enseguida (en menos de 1,5 s);
@@ -248,7 +248,9 @@ Con el Mac silenciado y Presto cerrado. **Recorre trece casos y dice BIEN o MAL 
 10. pausar dos veces, una desde fuera, otra más desde fuera, y mover (en menos de 1,5 s);
 11. una flecha pulsada tres segundos: al sistema le llegan dos saltos y la barra no retrocede;
 12. una flecha pulsada mientras se acaba la canción, pausar y sonar;
-13. pulsar una canción sin cargar y mover la barra antes de que suene.
+13 a 15. con una sonando, pulsar otra y pausar a los 10, 100 y 300 ms: no arranca sola, y al reanudar suena (de la [fase 10](fase-10-errores.md));
+16. «Detener» con la canción cargando y luego sonando: se calla, vuelve al principio y deja la cola;
+17. pulsar una canción sin cargar y mover la barra antes de que suene.
 
 Y cuatro de toda la pasada: que se vea cuándo llega la posición (`player.positionBlind`), que nadie se la pregunte al servicio, que nada toque el reproductor en OTRO HILO y que las llamadas se hayan apuntado de verdad.
 
