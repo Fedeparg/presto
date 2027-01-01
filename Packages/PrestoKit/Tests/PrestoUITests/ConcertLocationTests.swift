@@ -396,3 +396,27 @@ struct ConcertLocationTests {
         #expect(ConcertsSection.notice(rig.location)?.text == L10n.locationDenied.text)
     }
 }
+
+extension MountedTests {
+    /// La fila de Conciertos, de verdad en una ventana.
+    @MainActor struct ConcertRowTests {
+        /// Mientras llega ocupa lo mismo: al rellenarse, lo de debajo no se mueve.
+        @Test(arguments: [1.0, 2.0])
+        func laFilaQueSeEsperaMideLoMismo(textScale: CGFloat) async throws {
+            let source = RecordingSource(), route = Route.shelf(id: "concerts:", title: "Conciertos")
+            let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
+            let concert = ConcertSummary(day: "10", month: "ENE", venue: "Sala Farola", detail: "Puerto Claro · dom, 19:00")
+            let card = MediaCard(id: "1", title: "Ana Ruiz", subtitle: "domingo", route: .concert(id: "1"), concert: concert)
+            let shelves = [Shelf(id: "concerts", title: "Conciertos", style: .concerts, items: [], isLoading: true), Shelf(id: "concerts", title: "Conciertos", style: .concerts, items: [card], seeAll: route)]
+            var heights: [CGFloat] = []
+            for shelf in shelves {
+                let view = ShelfView(shelf: shelf, page: root.page(for: root.navigation.current)).fixedSize(horizontal: false, vertical: true)
+                    .environment(root).environment(\.pageLayout, PageLayout(width: 1000, textScale: textScale)).environment(\.textScale, textScale)
+                let mounted = Mounted(view.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.append($0) }, size: CGSize(width: 1000, height: 700))
+                await mounted.settle()
+                mounted.close()
+            }
+            #expect(heights.count == 2 && heights.first == heights.last && heights[0] > 200, "\(heights)")
+        }
+    }
+}

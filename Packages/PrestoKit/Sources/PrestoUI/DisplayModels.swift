@@ -160,14 +160,17 @@ public struct Shelf: Identifiable, Hashable, Sendable {
     public var style: Style
     public var items: [MediaCard]
     public var seeAll: Route?
+    /// Aún no ha llegado: ocupa ya su sitio, vacío, para no mover lo demás cuando llegue.
+    public var isLoading: Bool
 
-    public init(id: String, title: String, subtitle: String? = nil, style: Style = .cards, items: [MediaCard], seeAll: Route? = nil) {
+    public init(id: String, title: String, subtitle: String? = nil, style: Style = .cards, items: [MediaCard], seeAll: Route? = nil, isLoading: Bool = false) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
         self.style = style
         self.items = items
         self.seeAll = seeAll
+        self.isLoading = isLoading
     }
 }
 

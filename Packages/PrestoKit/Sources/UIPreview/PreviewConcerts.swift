@@ -10,7 +10,11 @@ enum PreviewConcerts {
     private static let months = PreviewText.isSpanish ? ["ENE", "FEB", "MAR"] : ["JAN", "FEB", "MAR"]
     private static let fullMonths = PreviewText.isSpanish ? ["enero", "febrero", "marzo"] : ["January", "February", "March"]
 
-    static var shelf: Shelf { Shelf(id: "concerts", title: title, style: .concerts, items: cards, seeAll: .shelf(id: listID, title: title)) }
+    /// Con `PRESTO_CONCERTS=esperando`, el sitio que se le guarda mientras llega.
+    static var shelf: Shelf {
+        let isLoading = ProcessInfo.processInfo.environment["PRESTO_CONCERTS"] == "esperando"
+        return Shelf(id: "concerts", title: title, style: .concerts, items: isLoading ? [] : cards, seeAll: isLoading ? nil : .shelf(id: listID, title: title), isLoading: isLoading)
+    }
     private static let title = PreviewText.isSpanish ? "Conciertos" : "Concerts"
 
     static let cards: [MediaCard] = (0..<14).map { index in

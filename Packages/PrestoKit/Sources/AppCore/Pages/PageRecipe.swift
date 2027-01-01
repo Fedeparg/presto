@@ -33,6 +33,8 @@ protocol PageRecipe<Output>: Sendable {
     func absorb(_ body: Data, step: Int, into progress: inout Progress) throws
     /// Da por perdido un paso opcional que ha fallado: no se vuelve a pedir en esta carga.
     func skip(_ step: Int, in progress: inout Progress)
+    /// Lo que falta no es la página: se puede dar por cargada y añadirlo cuando llegue.
+    func isSettled(_ progress: Progress, context: APIContext) -> Bool
     /// Lo que se puede enseñar con lo que hay. `nil` si todavía no hay nada que enseñar.
     func output(from progress: Progress) -> Output?
 }
@@ -40,6 +42,7 @@ protocol PageRecipe<Output>: Sendable {
 extension PageRecipe {
     var former: Self? { nil }
     func skip(_ step: Int, in progress: inout Progress) {}
+    func isSettled(_ progress: Progress, context: APIContext) -> Bool { pendingSteps(after: progress, context: context).isEmpty }
 }
 
 /// Lista paginada de un solo tipo de respuesta: álbumes, canciones, añadidos recientemente.

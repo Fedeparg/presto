@@ -17,7 +17,7 @@ struct ShelfView: View {
         let items = uniqueItems(shelf.items)
         VStack(alignment: .leading, spacing: 10) {
             header.padding(.horizontal, margin)
-            if shelf.style.isGrid { grid(items) } else { row(items) }
+            if shelf.isLoading { SkeletonRow(size: itemSize, spacing: spacing, count: visibleItems + 1).padding(.leading, margin) } else if shelf.style.isGrid { grid(items) } else { row(items) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(shelf.title)

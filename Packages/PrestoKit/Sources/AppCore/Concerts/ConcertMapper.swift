@@ -7,8 +7,14 @@ extension DisplayMapper {
     static func shelf(_ row: ConcertRow) -> Shelf? {
         guard !row.concerts.isEmpty else { return nil }
         let title = row.title ?? Strings.text("page.concerts")
-        return Shelf(id: row.id, title: title, style: .concerts, items: row.concerts.map(card), seeAll: ShelfSource.concerts.route(title: title))
+        return Shelf(id: shelfID, title: title, style: .concerts, items: row.concerts.map(card), seeAll: ShelfSource.concerts.route(title: title))
     }
+
+    /// El mismo mientras se espera y al llegar: es la misma fila, que se rellena.
+    private static let shelfID = "concerts"
+
+    /// El sitio de la fila mientras llega. Mide lo mismo: al rellenarse no mueve nada de lo que se está viendo.
+    static let awaitedConcerts = Shelf(id: shelfID, title: Strings.text("page.concerts"), style: .concerts, items: [], isLoading: true)
 
     static func card(_ concert: Concert) -> MediaCard {
         let artists = (concert.artists?.data ?? []).filter { !$0.isReference }

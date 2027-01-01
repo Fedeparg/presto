@@ -104,8 +104,7 @@ enum DisplayMapper {
     /// Inicio: una fila por recomendación, en el orden de Apple. Las que llegan vacías no se pintan.
     ///
     /// - Parameter concerts: la fila de Conciertos, que se pide aparte. Va donde Apple deja su hueco.
-    static func home(_ recommendations: [Recommendation], concerts: ConcertRow? = nil, title: String) -> PageContent {
-        let concerts = concerts.flatMap(shelf)
+    static func home(_ recommendations: [Recommendation], concerts: Shelf? = nil, title: String) -> PageContent {
         var shelves = recommendations.compactMap { recommendation -> Shelf? in
             if recommendation.isConcertRow { return concerts }
             let items = (recommendation.contents?.data ?? []).compactMap { card($0, in: recommendation) }

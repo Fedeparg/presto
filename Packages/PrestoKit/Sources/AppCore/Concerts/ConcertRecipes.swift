@@ -29,17 +29,26 @@ extension RawRequest {
 }
 
 extension PageContent {
-    /// Lo demás de Inicio. `nil` en la lista de los conciertos, donde no queda nada.
-    var withoutConcerts: PageContent? {
-        guard case .shelves(let title, let shelves) = self else { return nil }
+    /// Lo demás de Inicio. En la lista de los conciertos no queda nada.
+    var withoutConcerts: PageContent {
+        guard case .shelves(let title, let shelves) = self else { return .grid(title: title, []) }
         return .shelves(title: title, shelves.filter { $0.style != .concerts })
+    }
+
+    /// Mientras no llegan los conciertos nuevos, los que se estén viendo, y si no se ve ninguno, tampoco su hueco: lo
+    /// que hay delante no se mueve. Nunca son de otra zona: al cambiarla se quitan (`RouteLoader.recipeChanged`).
+    func keepingConcerts(of old: PageContent?) -> PageContent {
+        guard case .shelves(let title, var shelves) = self, case .shelves(_, let others) = old,
+              let index = shelves.firstIndex(where: { $0.style == .concerts && $0.isLoading }) else { return self }
+        if let row = others.first(where: { $0.style == .concerts }) { shelves[index] = row } else { shelves.remove(at: index) }
+        return .shelves(title: title, shelves)
     }
 }
 
 /// Inicio: lo que recomienda Apple y, si se sabe dónde buscarlos, los conciertos.
 ///
-/// Son dos peticiones. La de los conciertos tarda un segundo y puede fallar: la portada no la espera la primera
-/// vez, y sin ella sale igual.
+/// Son dos peticiones. La de los conciertos tarda un segundo y puede fallar: la portada no la espera nunca, ni la
+/// primera vez ni al actualizarla, y sin ella sale igual. Mientras llega, la fila ya ocupa su sitio.
 struct HomeRecipe: PageRecipe {
     var main = ListRecipe<Recommendation, [Recommendation]>(first: .home(), formerFirst: .recommendations(), freshness: Recipes.homeFreshness) { $0 }
     let search: @Sendable () -> ConcertSearch?
@@ -68,6 +77,8 @@ struct HomeRecipe: PageRecipe {
         return steps
     }
 
+    func isSettled(_ progress: Progress, context: APIContext) -> Bool { main.isSettled(progress.main, context: context) }
+
     func absorb(_ body: Data, step: Int, into progress: inout Progress) throws {
         guard step == Self.concertsStep else { return try main.absorb(body, step: step, into: &progress.main) }
         guard let search = progress.search else { throw RecipeError.unexpectedStep }
@@ -80,7 +91,8 @@ struct HomeRecipe: PageRecipe {
     }
 
     func output(from progress: Progress) -> PageContent? {
-        main.output(from: progress.main).map { DisplayMapper.home($0, concerts: progress.row, title: title) }
+        let concerts = progress.search != nil && !progress.isDone ? DisplayMapper.awaitedConcerts : progress.row.flatMap(DisplayMapper.shelf)
+        return main.output(from: progress.main).map { DisplayMapper.home($0, concerts: concerts, title: title) }
     }
 }
 

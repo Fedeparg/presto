@@ -18,10 +18,15 @@ private final class ConcertServer: Sendable {
     let fails = Shared(false)
     let waits = Shared(false)
     let gate = Gate()
+    /// Lo mismo para la portada.
+    let homeWaits = Shared(false)
+    let homeGate = Gate()
+    /// Cambia el nombre de la primera fila y el de quien toca.
+    let suffix = Shared("")
     let server: StubServer
 
     init() {
-        let fails = fails, waits = waits, gate = gate
+        let fails = fails, waits = waits, gate = gate, homeWaits = homeWaits, homeGate = homeGate, suffix = suffix
         server = StubServer { url, _ in
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
@@ -29,14 +34,16 @@ private final class ConcertServer: Sendable {
             case "/v1/me/storefront": return .json(Sample.storefront)
             case "/v1/me/recommendations" where value("types") == "concerts":
                 if fails.withLock({ $0 }) { return .offline }
-                var reply = StubServer.Reply.json(Sample.page([Self.row(value("geoHashLocation").flatMap { Self.artists[$0] }.map { [Self.concert($0)] } ?? [])]))
+                var reply = StubServer.Reply.json(Sample.page([Self.row(value("geoHashLocation").flatMap { Self.artists[$0] }.map { [Self.concert($0 + suffix.withLock { $0 })] } ?? [])]))
                 if waits.withLock({ $0 }) { reply.gate = gate }
                 return reply
             case "/v1/me/recommendations":
-                return .json(Sample.page([
-                    Sample.recommendation("rec-1", title: "Top Picks", contents: [Sample.album("100", library: false)]), Self.row([]),
+                var reply = StubServer.Reply.json(Sample.page([
+                    Sample.recommendation("rec-1", title: "Top Picks" + suffix.withLock { $0 }, contents: [Sample.album("100", library: false)]), Self.row([]),
                     Sample.recommendation("rec-2", title: "Recently Played", contents: [Sample.album("101", library: false)]),
                 ]))
+                if homeWaits.withLock({ $0 }) { reply.gate = homeGate }
+                return reply
             case let path where path.hasPrefix("/v1/catalog/es/concerts/"): return .json(Sample.page([Self.concert("Ana Ruiz")]))
             default: return .init(status: 404)
             }
@@ -74,6 +81,10 @@ private extension PageContent {
     }
 }
 
+private extension PageContent {
+    var isAwaitingConcerts: Bool { if case .shelves(_, let shelves) = self { shelves.contains(where: \.isLoading) } else { false } }
+}
+
 /// Las claves de todo lo guardado.
 private func keys(_ store: LocalStore) async throws -> [String] {
     try await store.connection.readAsync { try String.fetchAll($0, sql: "SELECT key FROM response") }
@@ -94,9 +105,11 @@ struct ConcertPageTests {
         return source
     }
 
-    private func settled(_ source: LivePageSource, _ route: Route = .home) async -> PageContent? {
-        await collect(source.states(for: route)) { !$0.isRefreshing && $0.content != nil }.last?.content
+    private func settledState(_ source: LivePageSource, _ route: Route = .home) async -> PageState? {
+        await collect(source.states(for: route)) { !$0.isRefreshing && $0.content != nil && $0.content?.isAwaitingConcerts == false }.last
     }
+
+    private func settled(_ source: LivePageSource, _ route: Route = .home) async -> PageContent? { await settledState(source, route)?.content }
 
     @Test func sinSitioNoSePidenYInicioEsElDeSiempre() async {
         let music = ConcertServer(), source = makeSource(music, store: .inMemory())
@@ -117,26 +130,27 @@ struct ConcertPageTests {
     @Test func sinHuecoVanAlFinalYSinConciertosNoHayFila() throws {
         let rows = try Sample.decode(Page<Recommendation>.self, Sample.home).data
         let row = try Sample.decode(ConcertRow.self, ConcertServer.row([ConcertServer.concert("Ana Ruiz")]))
-        #expect(DisplayMapper.home(rows, concerts: row, title: "").shelfTitles.last == "Concerts")
+        #expect(DisplayMapper.home(rows, concerts: DisplayMapper.shelf(row), title: "").shelfTitles.last == "Concerts")
         let empty = try Sample.decode(ConcertRow.self, ConcertServer.row([]))
-        #expect(DisplayMapper.home(rows, concerts: empty, title: "") == DisplayMapper.home(rows, title: ""))
+        #expect(DisplayMapper.home(rows, concerts: DisplayMapper.shelf(empty), title: "") == DisplayMapper.home(rows, title: ""))
     }
 
-    /// Los conciertos tardan un segundo más: la portada sale sin ellos y luego se añade la fila.
+    /// Los conciertos tardan un segundo más: la portada sale sin ellos, con su sitio guardado, y luego se rellena.
     @Test func laPortadaNoEsperaALosConciertosYSinEllosSaleIgual() async throws {
         let music = ConcertServer(), source = makeSource(music, store: .inMemory())
         music.waits.withLock { $0 = true }
         source.searchConcerts(ConcertSearch(zone: .here))
         let states = source.states(for: .home)
         let first = await collect(states) { $0.content != nil }.last
-        #expect(first?.content?.shelfTitles == ["Top Picks", "Recently Played"] && first?.isRefreshing == true)
+        #expect(first?.content?.shelfTitles == ["Top Picks", "Concerts", "Recently Played"] && first?.content?.isAwaitingConcerts == true)
+        #expect(await collect(source.states(for: .home), turns: 50) { !$0.isRefreshing }.last?.content?.isAwaitingConcerts == true)
         music.gate.open()
         #expect(await eventuallyOnMain { source.cachedState(for: .home)?.content?.concertTitles == ["Ana Ruiz"] })
 
         let broken = ConcertServer(), other = makeSource(broken, store: .inMemory())
         broken.fails.withLock { $0 = true }
         other.searchConcerts(ConcertSearch(zone: .here))
-        let last = await collect(other.states(for: .home)) { !$0.isRefreshing && $0.content != nil }.last
+        let last = await settledState(other)
         #expect(last?.content?.shelfTitles == ["Top Picks", "Recently Played"] && last?.errorMessage == nil)
     }
 
@@ -149,9 +163,10 @@ struct ConcertPageTests {
         music.fails.withLock { $0 = true }
         let states = source.states(for: .home)
         source.searchConcerts(ConcertSearch(zone: .there, id: "dos"))
-        // En el acto: lo demás de Inicio se queda.
-        #expect(source.cachedState(for: .home)?.content?.shelfTitles == ["Top Picks", "Recently Played"])
-        let seen = await collect(states) { !$0.isRefreshing && $0.content?.concertTitles.isEmpty == true }
+        // En el acto: lo demás de Inicio se queda, y su sitio, a la espera.
+        #expect(source.cachedState(for: .home)?.content?.shelfTitles == ["Top Picks", "Concerts", "Recently Played"])
+        #expect(source.cachedState(for: .home)?.content?.concertTitles == [])
+        let seen = await collect(states) { !$0.isRefreshing && $0.content?.isAwaitingConcerts == false && $0.content?.concertTitles.isEmpty == true }
         #expect(seen.last?.content?.shelfTitles == ["Top Picks", "Recently Played"])
 
         music.fails.withLock { $0 = false }
@@ -202,35 +217,80 @@ struct ConcertPageTests {
         #expect(second.cachedState(for: .home)?.content?.concertTitles == ["Ana Ruiz"])
         let third = makeSource(music, store: store)
         third.searchConcerts(ConcertSearch(zone: .there, id: "dos"))
-        #expect(third.cachedState(for: .home)?.content?.shelfTitles == ["Top Picks", "Recently Played"])
+        #expect(third.cachedState(for: .home)?.content?.isAwaitingConcerts == true && third.cachedState(for: .home)?.content?.concertTitles == [])
     }
 
-    /// Ni la clave de lo guardado ni lo que apunta el panel de rendimiento dicen dónde está nadie.
-    @Test func laZonaNoQuedaEnLasClavesNiEnLasMedidas() async throws {
-        let music = ConcertServer(), store = LocalStore.inMemory(), source = makeSource(music, store: store)
-        source.searchConcerts(ConcertSearch(zone: .here, id: "uno"))
-        _ = await settled(source)
-        _ = await settled(source, ShelfSource.concerts.route(title: "Concerts"))
-        #expect(await eventually { (try? await keys(store).contains { $0.hasPrefix("/v1/me/~concerts/uno") }) == true })
-        for key in try await keys(store) { #expect(!key.contains("gcpv") && !key.contains(APIParameter.zone), "\(key)") }
-        for sample in Metrics.recent { #expect(!sample.detail.contains("gcpv"), "\(sample.name): \(sample.detail)") }
-        let context = APIContext(storefront: "es", language: "es")
-        let here = RawRequest(concertsNear: ConcertSearch(zone: .here, id: "x"), context: context).cacheKey
-        #expect(here == RawRequest(concertsNear: ConcertSearch(zone: .there, id: "x"), context: context).cacheKey, "no sale nada de la zona")
-        // Es de la cuenta: se borra al cerrar la sesión.
-        #expect(here.hasPrefix(RawRequest.accountPrefix))
-    }
-
-    @Test func verTodoSonLosMismosYSinSitioEstáVacío() async throws {
-        let music = ConcertServer(), source = makeSource(music, store: .inMemory()), route = ShelfSource.concerts.route(title: "Concerts")
-        #expect(ShelfSource(id: ShelfSource.concerts.id) == .concerts)
+    /// La carga que se deja a medias hay que volver a empezarla, aunque aún no haya nada que enseñar.
+    @Test func cambiarDeZonaDuranteLaPrimeraCargaNoDejaInicioParado() async {
+        let music = ConcertServer(), source = makeSource(music, store: .inMemory())
+        music.homeWaits.withLock { $0 = true }
+        let states = source.states(for: .home)
+        #expect(await eventually { music.server.received.contains { $0.path == "/v1/me/recommendations" } })
+        music.homeWaits.withLock { $0 = false }
         source.searchConcerts(ConcertSearch(zone: .here))
-        guard case .shelves(_, let shelves) = await settled(source) else { return #expect(Bool(false), "Inicio son filas") }
-        #expect(shelves.first { $0.style == .concerts }?.seeAll == route)
-        #expect(await settled(source, route) == .grid(title: "Concerts", shelves[1].items))
-        source.searchConcerts(nil)
-        #expect(source.cachedState(for: route)?.content == .grid(title: "Concerts", []))
+        #expect(await collect(states) { $0.content?.concertTitles == ["Ana Ruiz"] }.last?.content?.shelfTitles == ["Top Picks", "Concerts", "Recently Played"])
+        music.homeGate.open()
     }
+
+    /// Lo que se ve, y no solo lo que dice la fuente: la página no cambia lo que enseña por algo a medias y más corto.
+    @Test func alCambiarDeZonaLaPáginaAbiertaDejaDeEnseñarlosEnElActo() async {
+        let music = ConcertServer(), source = makeSource(music, store: .inMemory())
+        source.searchConcerts(ConcertSearch(zone: .here))
+        let list = ShelfSource.concerts.route(title: "Concerts")
+        let pages = [Route.home, list].map { PageModel(route: $0, source: source, defaults: nil) }
+        pages.forEach { page in
+            page.say = { _ in }
+            page.activate(paint: nil)
+        }
+        #expect(await eventuallyOnMain { pages.allSatisfy { $0.shown?.concertTitles == ["Ana Ruiz"] } })
+        music.waits.withLock { $0 = true }
+        source.searchConcerts(ConcertSearch(zone: .there))
+        #expect(await eventuallyOnMain { pages.allSatisfy { $0.shown?.concertTitles == [] } }, "siguen los de la zona de antes")
+        #expect(pages[0].shown?.shelfTitles == ["Top Picks", "Concerts", "Recently Played"])
+        music.gate.open()
+        #expect(await eventuallyOnMain { pages.allSatisfy { $0.shown?.concertTitles == ["Kobo Lane"] } })
+        pages.forEach { $0.deactivate() }
+    }
+
+    // MARK: Actualizar
+
+    @Test func actualizarInicioNoEsperaALosConciertosNiMueveLaFila() async {
+        let music = ConcertServer(), source = makeSource(music, store: .inMemory())
+        source.searchConcerts(ConcertSearch(zone: .here))
+        let page = PageModel(route: .home, source: source, defaults: nil)
+        page.say = { _ in }
+        page.activate(paint: nil)
+        #expect(await eventuallyOnMain { page.shown?.concertTitles == ["Ana Ruiz"] && !page.state.isRefreshing })
+
+        music.waits.withLock { $0 = true }
+        music.suffix.withLock { $0 = " 2" }
+        page.reload()
+        #expect(await eventuallyOnMain { page.shown?.shelfTitles == ["Top Picks 2", "Concerts", "Recently Played"] && !page.isReloading }, "espera a los conciertos")
+        #expect(page.shown?.concertTitles == ["Ana Ruiz"], "mientras tanto, los que se veían")
+
+        // Otra vez, con los conciertos aún pendientes: se vuelve a pedir la portada.
+        music.suffix.withLock { $0 = " 3" }
+        page.reload()
+        #expect(await eventuallyOnMain { page.shown?.shelfTitles.first == "Top Picks 3" && !page.isReloading })
+        music.gate.open()
+        #expect(await eventuallyOnMain { page.shown?.concertTitles == ["Ana Ruiz 3"] })
+        #expect(page.shown?.shelfTitles == ["Top Picks 3", "Concerts", "Recently Played"])
+        page.deactivate()
+    }
+
+    /// Donde no hay conciertos no se guarda un sitio en cada actualización.
+    @Test func sinConciertosCercaActualizarNoDejaUnHueco() async {
+        let music = ConcertServer(), source = makeSource(music, store: .inMemory())
+        source.searchConcerts(ConcertSearch(zone: ConcertZone(code: "u09t")!))
+        #expect(await settled(source)?.shelfTitles == ["Top Picks", "Recently Played"])
+        music.waits.withLock { $0 = true }
+        music.suffix.withLock { $0 = " 2" }
+        source.reload(.home)
+        #expect(await eventuallyOnMain { source.cachedState(for: .home)?.content?.shelfTitles == ["Top Picks 2", "Recently Played"] })
+        music.gate.open()
+    }
+
+    // MARK: Lo que se borra
 
     /// Como al abrir Presto tras retirarle el permiso con la app cerrada, y sin ciudad.
     @Test func sinSitioAlAbrirSeBorranLosGuardadosYSusFichas() async throws {
@@ -266,6 +326,33 @@ struct ConcertPageTests {
         }
     }
 
+    /// Ni la clave de lo guardado ni lo que apunta el panel de rendimiento dicen dónde está nadie.
+    @Test func laZonaNoQuedaEnLasClavesNiEnLasMedidas() async throws {
+        let music = ConcertServer(), store = LocalStore.inMemory(), source = makeSource(music, store: store)
+        source.searchConcerts(ConcertSearch(zone: .here, id: "uno"))
+        _ = await settled(source)
+        _ = await settled(source, ShelfSource.concerts.route(title: "Concerts"))
+        #expect(await eventually { (try? await keys(store).contains { $0.hasPrefix("/v1/me/~concerts/uno") }) == true })
+        for key in try await keys(store) { #expect(!key.contains("gcpv") && !key.contains(APIParameter.zone), "\(key)") }
+        for sample in Metrics.recent { #expect(!sample.detail.contains("gcpv"), "\(sample.name): \(sample.detail)") }
+        let context = APIContext(storefront: "es", language: "es")
+        let here = RawRequest(concertsNear: ConcertSearch(zone: .here, id: "x"), context: context).cacheKey
+        #expect(here == RawRequest(concertsNear: ConcertSearch(zone: .there, id: "x"), context: context).cacheKey, "no sale nada de la zona")
+        // Es de la cuenta: se borra al cerrar la sesión.
+        #expect(here.hasPrefix(RawRequest.accountPrefix))
+    }
+
+    @Test func verTodoSonLosMismosYSinSitioEstáVacío() async throws {
+        let music = ConcertServer(), source = makeSource(music, store: .inMemory()), route = ShelfSource.concerts.route(title: "Concerts")
+        #expect(ShelfSource(id: ShelfSource.concerts.id) == .concerts)
+        source.searchConcerts(ConcertSearch(zone: .here))
+        guard case .shelves(_, let shelves) = await settled(source) else { return #expect(Bool(false), "Inicio son filas") }
+        #expect(shelves.first { $0.style == .concerts }?.seeAll == route)
+        #expect(await settled(source, route) == .grid(title: "Concerts", shelves[1].items))
+        source.searchConcerts(nil)
+        #expect(source.cachedState(for: route)?.content == .grid(title: "Concerts", []))
+    }
+
     // MARK: Lo que se enseña
 
     @Test func laTarjetaDiceQuiénCuándoYDóndeEnLaHoraDeLaSala() throws {
@@ -288,6 +375,12 @@ struct ConcertPageTests {
         #expect(spanish.full.hasPrefix("lunes, 11 de enero de 2027") && spanish.full.hasSuffix("4:00"))
         #expect(english.month == "JAN" && english.full.hasPrefix("Monday") && english.full.contains("2027"))
     }
+
+    private func concert(_ attributes: [String: Any]) throws -> Concert {
+        try Sample.decode(Concert.self, ["id": "ce.1", "type": "concerts", "attributes": ["name": "Ana Ruiz @ Sala Farola"].merging(attributes) { $1 }] as [String: Any])
+    }
+
+    private func detail(_ content: PageContent) -> ConcertDetail? { if case .concert(let detail) = content { detail } else { nil } }
 
     @Test func laFichaSoloLlevaAPáginasSeguras() async throws {
         let concert = try #require(MusicAPIDecoder.decode(Page<Concert>.self, from: fixture("concert-detail")).data.first)
