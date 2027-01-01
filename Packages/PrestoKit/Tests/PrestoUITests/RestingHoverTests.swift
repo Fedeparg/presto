@@ -96,7 +96,7 @@ struct RestingHoverTests {
     @Test func lasTarjetasEsperanAQueSePare() async throws {
         let card = MediaCard(id: "7", title: "Costa", route: .album(id: "7", library: true)), side: CGFloat = 200
         let root = RootModel(source: RecordingSource(), initialRoute: .home, isDebugPanelVisible: false, defaults: .temporary())
-        let view = Color.white.frame(width: side, height: side).modifier(CardPlayButton(card: card, artworkSize: CGSize(width: side, height: side))).environment(root)
+        let view = Color.white.frame(width: side, height: side).modifier(CardButtons(card: card, artworkSize: CGSize(width: side, height: side))).environment(root)
         let mounted = Mounted(view, size: CGSize(width: side, height: side))
         defer { mounted.close() }
         await mounted.settle()
