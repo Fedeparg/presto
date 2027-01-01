@@ -336,10 +336,17 @@ extension MountedTests {
             #expect(!hasControls())
             try press("\t", code: 48, in: mounted.window)
             #expect(await mounted.until { hasControls() })
+            // El foco ya está en el primero, y no en la ilustración ni en ninguna parte. De ahí a los demás lo sigue la
+            // autoprueba: en una ventana que no se enseña, el tabulador no pasa de uno a otro.
+            let first = [L10n.isFavorite, .more].map(\.text)
+            #expect(await mounted.until { first.contains(focused(in: mounted) ?? "") }, "\(focused(in: mounted) ?? "-")")
             try press("\t", code: 48, in: mounted.window)
             await mounted.settle()
-            #expect(hasControls(), "al pasar a ellos no se esconden")
+            #expect(hasControls(), "al ir de uno a otro no se esconden")
         }
+
+        /// El control que tiene el foco del teclado, por su nombre.
+        private func focused(in mounted: Mounted) -> String? { mounted.elements.first { $0.isFocused && !$0.label.isEmpty }?.label }
 
         private func large(_ cover: MiniPlayerCover, _ look: @MainActor (Mounted) async throws -> Void) async throws {
             UIAutomation.simulatesHover = true

@@ -126,14 +126,39 @@ enum MiniPlayerSelfTest {
         if let mini, let content = mini.contentView { mini.selectKeyView(following: content) }
         await SelfTest.pause(400)
         check("ni porque el sistema dé el foco a la ilustración", transportButtons().isEmpty)
-        var path: [Int] = []
-        for _ in 0..<4 {
+        // Por la cola de eventos y por la API de las tecnologías de asistencia, que es la que dice quién tiene el foco
+        // de verdad. El sistema solo lo dice de la app activa.
+        guard NSApp.isActive else {
             if let mini { SelfTest.inWindow(mini) { SelfTest.key("\t", code: 48) } }
             await SelfTest.pause(400)
-            path.append(transportButtons().count)
+            check("el tabulador saca los controles", transportButtons().count == 3)
+            return SelfTest.skip("qué control tiene el foco", "la app está en segundo plano; con PRESTO_SELFTEST_FRONT=1 se pone delante")
         }
-        check("el tabulador saca los controles, y siguen ahí al recorrerlos (\(path))", path == [3, 3, 3, 3])
+        mini?.makeKeyAndOrderFront(nil)
+        var path: [String] = []
+        // Dos vueltas: los once controles, y lo que haya entre el último y el primero.
+        for _ in 0..<26 {
+            if let mini { SelfTest.inWindow(mini) { SelfTest.type("\t", code: 48) } }
+            await SelfTest.pause(300)
+            path.append(focusedLabel())
+            if transportButtons().count != 3 { path.append("(sin controles)") }
+        }
+        print("  el tabulador pasa por: \(path.joined(separator: " · "))")
+        let wanted = [
+            ["Favorite", "Favorito"], ["More", "Más"], ["Playback Position", "Posición de reproducción"], ["Shuffle", "Aleatorio"], ["Previous", "Anterior"],
+            ["Pause", "Pausa"], ["Next", "Siguiente"], ["Repeat", "Repetir"], ["Lyrics", "Letra"], ["Playing Next", "A continuación"], ["Volume", "Volumen"],
+        ]
+        check("el primer tabulador ya está en un control (\(path.first ?? "-"))", wanted[0].contains(path.first ?? ""))
+        let missing = wanted.filter { Set($0).isDisjoint(with: path) }.map { $0[0] }
+        check("y pasa por todos, sin que se escondan (faltan \(missing))", missing.isEmpty && !path.contains("(sin controles)"))
         SelfTest.shot("mini-tabulador", of: mini)
+    }
+
+    /// El nombre de lo que tiene el foco del teclado, como lo lee VoiceOver.
+    private static func focusedLabel() -> String {
+        guard let focused = AXUIElementCreateApplication(getpid()).value(kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() else { return "nada" }
+        let element = focused as! AXUIElement
+        return [kAXDescriptionAttribute, kAXTitleAttribute].lazy.compactMap { element.value($0) as? String }.first { !$0.isEmpty } ?? "sin nombre"
     }
 
     private static func controls() async {

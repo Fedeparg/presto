@@ -79,7 +79,7 @@ struct MiniPlayerContents: Equatable {
 /// Cuándo se ven los controles encima de la ilustración.
 struct MiniPlayerReveal: Equatable {
     var isHovering = false
-    /// El foco del teclado está en uno de ellos, o en la ilustración, que es por donde se llega.
+    /// El foco del teclado está en uno de ellos, o se está yendo de uno a otro.
     var hasFocus = false
     /// VoiceOver o Control por botón: no hay ratón que ponga encima.
     var usesAssistiveControl = false

@@ -65,23 +65,26 @@ struct HoverReader: ViewModifier {
     func body(content: Content) -> some View { content.onHover { [$isHovering] in $isHovering.wrappedValue = $0 } }
 }
 
-/// La ilustración recibe el foco del teclado y dice si ha sido con el tabulador. Solo se llega con «Navegación con
-/// teclado», como a cualquier botón. Aparte, por lo mismo que `HoverReader`.
+/// Con los controles escondidos, la ilustración recibe el foco del teclado en su lugar y dice si ha sido con el
+/// tabulador. Solo se llega con «Navegación con teclado», como a cualquier botón. Aparte, por lo mismo que `HoverReader`.
 private struct TabReader: ViewModifier {
     let isFocused: FocusState<Bool>.Binding
+    let isRevealed: Bool
     @Binding var isTabbing: Bool
 
     func body(content: Content) -> some View {
         content
-            .focusable(interactions: .activate)
+            .focusable(!isRevealed, interactions: .activate)
             .focused(isFocused)
             .onChange(of: isFocused.wrappedValue) { [$isTabbing] _, isFocused in
-                $isTabbing.wrappedValue = isFocused && MiniPlayerReveal.isTab(NSApp.currentEvent)
+                // Perderlo no cuenta: es lo que pasa al ir de aquí a los controles.
+                if isFocused, MiniPlayerReveal.isTab(NSApp.currentEvent) { $isTabbing.wrappedValue = true }
             }
-            // Si ya tenía el foco, el tabulador no se lo cambia: no hay otro sitio adonde ir hasta que salen.
+            // Ya lo tenía, del sistema al abrir la ventana. De aquí a los controles va el foco solo, en cuanto salen: si
+            // se dejara seguir a la tecla, no habría aún ninguno al que ir.
             .onKeyPress(keys: [.tab, MiniPlayerReveal.backTab]) { [$isTabbing] _ in
                 $isTabbing.wrappedValue = true
-                return .ignored
+                return .handled
             }
     }
 }
@@ -122,7 +125,8 @@ private struct MiniPlayerArtwork: View {
     @FocusState private var focus: MiniPlayerControl?
     /// Los controles no existen hasta que se ven: el tabulador llega antes a la ilustración, y ella los saca.
     @FocusState private var isArtworkFocused: Bool
-    /// Se ha llegado con el tabulador, y no porque el sistema le dé el foco al abrir la ventana.
+    /// Se está usando el tabulador: los controles siguen a la vista hasta que el ratón pase por la ventana y se vaya.
+    /// No basta con mirar `focus`: entre la ilustración y la cápsula de arriba hay paradas que no son de ninguno.
     @State private var isTabbing = false
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
@@ -132,14 +136,14 @@ private struct MiniPlayerArtwork: View {
         let _ = BodyCount.add("MiniPlayerArtwork")
         let now = model.player.nowPlaying
         let isRevealed = MiniPlayerReveal(
-            isHovering: isHovering || UIAutomation.simulatesHover, hasFocus: focus != nil || (isArtworkFocused && isTabbing),
+            isHovering: isHovering || UIAutomation.simulatesHover, hasFocus: focus != nil || isTabbing,
             usesAssistiveControl: usesVoiceOver || usesSwitchControl, hasContent: now != nil
         ).showsControls
         // El fondo se prepara con la carátula y no al pasar el ratón: los controles salen con él puesto.
         let cover = model.cover.shown ?? .init(artwork: now?.artwork)
         ArtworkView(cover.artwork, side: metrics.width, cornerRadius: 0, hasBorder: false)
             .gesture(WindowDragGesture())
-            .modifier(TabReader(isFocused: $isArtworkFocused, isTabbing: $isTabbing))
+            .modifier(TabReader(isFocused: $isArtworkFocused, isRevealed: isRevealed, isTabbing: $isTabbing))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isImage)
             .accessibilityLabel(MiniPlayerText.spoken(now))
@@ -150,6 +154,7 @@ private struct MiniPlayerArtwork: View {
                 ZStack {
                     if isRevealed {
                         controls(now, over: cover)
+                            .onAppear { if isTabbing { focus = MiniPlayerStar.isShown(model, now) ? .favorite : .more } }
                             .transition(Motion.fade)
                     }
                 }
@@ -160,6 +165,7 @@ private struct MiniPlayerArtwork: View {
                 }
             }
             .modifier(HoverReader(isHovering: $isHovering))
+            .onChange(of: isHovering) { [$isTabbing] _, isHovering in if !isHovering { $isTabbing.wrappedValue = false } }
             .modifier(MiniPlayerCoverLoader(artwork: now?.artwork, side: metrics.width, cover: model.cover))
             // En la barra de herramientas del sistema, como en Música: es la que mete los botones de la ventana hacia
             // dentro, y se esconde con ellos.

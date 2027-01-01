@@ -131,6 +131,8 @@ final class Mounted {
         /// En la pantalla.
         var frame: CGRect { (object.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue ?? .zero }
         var isEnabled: Bool { (object.value(forKey: "accessibilityEnabled") as? NSNumber)?.boolValue ?? false }
+        /// Tiene el foco del teclado. No todos los objetos lo saben decir.
+        var isFocused: Bool { object.responds(to: NSSelectorFromString("isAccessibilityFocused")) && (object.value(forKey: "accessibilityFocused") as? NSNumber)?.boolValue == true }
         var actions: [NSAccessibilityCustomAction] { read("accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? [] }
         var children: [Element] { (read("accessibilityChildren") as? [NSObject] ?? []).map(Element.init) }
 

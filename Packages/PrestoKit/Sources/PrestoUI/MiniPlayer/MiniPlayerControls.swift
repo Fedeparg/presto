@@ -334,6 +334,13 @@ struct MiniPlayerStar: View {
     let now: NowPlaying
     let focus: MiniPlayerFocus
 
+    /// Una emisora no se marca, y sin permiso para cambiar la biblioteca solo sale si ya lo está.
+    static func isShown(_ model: MiniPlayerModel, _ now: NowPlaying?) -> Bool {
+        guard let now, MiniPlayerContents(layout: .artwork, player: model.player).controls.contains(.favorite), let root = model.songs(),
+              let favorites = root.source.favorites, let row = SongMenuItems.row(now, isExplicit: false) else { return false }
+        return root.source.canEditLibrary || favorites.isFavorite(track: row.id)
+    }
+
     var body: some View {
         let _ = BodyCount.add("MiniPlayerStar")
         if let root = model.songs(), let favorites = root.source.favorites, let row = SongMenuItems.row(now, isExplicit: false) {
