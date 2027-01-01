@@ -25,12 +25,12 @@ func info(_ app: String, _ name: String) -> String {
 }
 
 /// The key that the copies already installed will check the signature with. It is the one inside the app, except in the one version that
-/// changes it: that one is signed with the previous key, whose public half comes in PRESTO_UPDATE_PREVIOUS_KEY.
-func installedKey(_ app: String) -> String {
+/// changes it: that one is signed with the previous key, whose public half is the last argument.
+func installedKey(_ app: String, previous: String?) -> String {
     let key = info(app, UpdateKey.infoKey)
     guard UpdateKey.publicKey(key) != nil else { stop("The app has no public key for updates") }
-    guard let previous = ProcessInfo.processInfo.environment["PRESTO_UPDATE_PREVIOUS_KEY"], !previous.isEmpty else { return key }
-    guard previous != key else { stop("PRESTO_UPDATE_PREVIOUS_KEY is the key the app already has: this version changes nothing") }
+    guard let previous, !previous.isEmpty else { return key }
+    guard previous != key else { stop("The previous key is the one the app already has: this version changes nothing") }
     return previous
 }
 
@@ -55,10 +55,10 @@ case ("new-key", 2):
     print(key.publicKey.rawRepresentation.base64EncodedString())
 case ("public-key", 2):
     print(privateKey(arguments[1]).publicKey.rawRepresentation.base64EncodedString())
-case ("sign", 6):
-    // sign <private key> <app> <zip> <changelog> <output folder>
+case ("sign", 6...7):
+    // sign <private key> <app> <zip> <changelog> <output folder> [<previous public key>]
     let key = privateKey(arguments[1]), app = arguments[2], zip = URL(filePath: arguments[3]), version = info(app, "CFBundleShortVersionString")
-    guard key.publicKey.rawRepresentation.base64EncodedString() == installedKey(app) else { stop("The private key is not the pair of the public one: nobody could update") }
+    guard key.publicKey.rawRepresentation.base64EncodedString() == installedKey(app, previous: arguments.dropFirst(6).first) else { stop("The private key is not the pair of the public one: nobody could update") }
     let digest = try FileDigest.sha256(of: zip)
     let manifest = UpdateManifest(
         bundleIdentifier: info(app, "CFBundleIdentifier"), version: version, minimumSystemVersion: info(app, "LSMinimumSystemVersion"),
@@ -68,9 +68,9 @@ case ("sign", 6):
     encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
     try encoder.encode(SignedManifest(manifest, privateKey: key)).write(to: output)
     print(output.path)
-case ("verify", 4):
-    // verify <app> <zip> <signed file>, with the key inside the app, as the version before this one will do.
-    guard let key = UpdateKey.publicKey(installedKey(arguments[1])) else { stop("PRESTO_UPDATE_PREVIOUS_KEY is not a public key") }
+case ("verify", 4...5):
+    // verify <app> <zip> <signed file> [<previous public key>], with the key inside the app, as the version before this one will do.
+    guard let key = UpdateKey.publicKey(installedKey(arguments[1], previous: arguments.dropFirst(4).first)) else { stop("The previous key is not a public key") }
     let zip = URL(filePath: arguments[2])
     do {
         let manifest = try SignedManifest.verifiedManifest(in: Data(contentsOf: URL(filePath: arguments[3])), publicKey: key), digest = try FileDigest.sha256(of: zip)
@@ -84,7 +84,7 @@ default:
     Use:
       UpdateSigner new-key <file>         creates a private key and prints the public one
       UpdateSigner public-key <file>      prints the public one again
-      UpdateSigner sign <file> <app> <zip> <changelog> <folder>
-      UpdateSigner verify <app> <zip> <signed file>
+      UpdateSigner sign <file> <app> <zip> <changelog> <folder> [<previous public key>]
+      UpdateSigner verify <app> <zip> <signed file> [<previous public key>]
     """)
 }

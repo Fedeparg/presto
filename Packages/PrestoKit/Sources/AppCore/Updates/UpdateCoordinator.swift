@@ -47,7 +47,7 @@ final class UpdateCoordinator {
     init(
         model: UpdateModel, work: UpdateWork?, defaults: UserDefaults = .standard, now: @escaping () -> Date = { .now },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0, tolerance: $0 / 10, clock: .continuous) },
-        quit: @escaping () -> Void = { NSApp.terminate(nil) }
+        quit: @escaping () -> Void = { UpdateCoordinator.outsideTheMainQueue { NSApp.terminate(nil) } }
     ) {
         (self.model, self.work, self.defaults, self.now, self.sleep, self.quit) = (model, work, defaults, now, sleep, quit)
         model.actions.check = { [weak self] in self?.check() }
@@ -272,6 +272,12 @@ final class UpdateCoordinator {
             work.discard(staged)
         }
         if reopens { try? work.reopen() }
+    }
+
+    /// While the app waits for `applicationShouldTerminate`, AppKit holds the thread that asked to quit. If that was a task of the main
+    /// actor, no other one can run until it ends, `prepareToQuit` included: Presto would hang.
+    static func outsideTheMainQueue(_ action: @escaping @MainActor () -> Void) {
+        RunLoop.main.perform { MainActor.assumeIsolated(action) }
     }
 
     private func remember(_ error: any Error) {

@@ -286,6 +286,20 @@ struct UpdateCoordinatorTests {
         #expect(next.defaults.string(forKey: UpdateCoordinator.Key.failure) == nil, "only once")
     }
 
+    /// “Install and Reopen” quits from a task. AppKit then waits, holding the thread, for another task that has to be able to run.
+    @Test func whileQuittingIsHeldUpOtherTasksCanRun() async {
+        let ran = await withCheckedContinuation { continuation in
+            UpdateCoordinator.outsideTheMainQueue {
+                var ran = false
+                Task { ran = true }
+                let limit = Date(timeIntervalSinceNow: 30)
+                while !ran, limit.timeIntervalSinceNow > 0 { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05)) }
+                continuation.resume(returning: ran)
+            }
+        }
+        #expect(ran)
+    }
+
     @Test func changingOnesMindLeavesEverythingAsItWas() async {
         let rig = Rig(.success(update("0.2.0")))
         await rig.check()

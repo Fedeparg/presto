@@ -64,6 +64,6 @@ if (( $# > 1 )); then
   [[ -x "${UPDATE_SIGNER:-}" ]] || fail "UPDATE_SIGNER does not say where UpdateSigner is"
   key=$(plutil -extract PrestoUpdateKey raw "$APP/Contents/Info.plist" 2>/dev/null || true)
   [[ -n "$key" ]] || fail "it has no public key for updates: this version could not update itself (docs/UPDATES.md)"
-  "$UPDATE_SIGNER" verify "$APP" "$2" "$3" || fail "an installed copy would reject this update"
+  "$UPDATE_SIGNER" verify "$APP" "$2" "$3" "${PRESTO_UPDATE_PREVIOUS_KEY:-}" || fail "an installed copy would reject this update"
 fi
 echo "Comprobada: sin variables PRESTO_, sin rutas personales, sin más permiso especial que el de la ubicación y con runtime reforzado. Para repartir, el zip de Scripts/release.sh."

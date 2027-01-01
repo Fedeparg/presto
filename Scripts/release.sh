@@ -65,7 +65,7 @@ ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
 ditto -x -k "$ZIP" "$STAGE/descomprimida"
 Scripts/comprueba-publicacion.sh "$STAGE/descomprimida/Presto.app"
 
-MANIFEST=$("$SIGNER" sign "$KEY_FILE" "$APP" "$ZIP" CHANGELOG.md "$OUT")
+MANIFEST=$("$SIGNER" sign "$KEY_FILE" "$APP" "$ZIP" CHANGELOG.md "$OUT" "${PRESTO_UPDATE_PREVIOUS_KEY:-}")
 UPDATE_SIGNER="$SIGNER" Scripts/comprueba-publicacion.sh "$STAGE/descomprimida/Presto.app" "$ZIP" "$MANIFEST"
 
 (cd "$OUT" && shasum -a 256 "Presto-$VERSION.zip" > "Presto-$VERSION.zip.sha256")
