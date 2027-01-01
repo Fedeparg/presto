@@ -488,8 +488,8 @@ private struct LyricRow: View, Equatable {
         let isTrailing = line.isTrailing
         let alignment: HorizontalAlignment = isTrailing ? .trailing : .leading
         VStack(alignment: alignment, spacing: style.spacing) {
-            if follower.interludes.contains(line.index) {
-                InterludeDots(isActive: follower.interlude == line.index, size: style.fontSize / 3)
+            if let gap = follower.interludes[line.index] {
+                InterludeDots(line: line.index, gap: gap, follower: follower, size: style.fontSize / 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Group {
@@ -578,21 +578,5 @@ extension String {
             }
         }
         return false
-    }
-}
-
-/// Tres puntos mientras no canta nadie, como en Música.
-private struct InterludeDots: View {
-    let isActive: Bool
-    let size: CGFloat
-
-    @LyricsEffectsReader private var effects
-
-    var body: some View {
-        HStack(spacing: size * 0.8) {
-            ForEach(0..<3, id: \.self) { _ in Circle().frame(width: size, height: size) }
-        }
-        .foregroundStyle(.primary.opacity(isActive ? 1 : effects.dimmed))
-        .accessibilityHidden(true)
     }
 }
