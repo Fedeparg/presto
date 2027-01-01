@@ -34,11 +34,12 @@ final class FrameMonitor: NSObject {
     func start(in window: NSWindow) {
         turns = []
         ticks = []
-        open = nil
         let link = window.displayLink(target: self, selector: #selector(tick))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         self.link = link
+        // La vuelta en la que se empieza a mirar ya está en marcha.
+        open = (Self.now, Self.cpu)
         observe([.entry, .afterWaiting, .beforeTimers, .beforeSources], order: .min) { [self] in
             if open == nil { open = (Self.now, Self.cpu) }
         }
