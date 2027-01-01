@@ -78,12 +78,12 @@ struct CoverPaletteTests {
     @Test func losColoresVivosSeLeenEnElCristalTeñido() throws {
         var environment = EnvironmentValues()
         environment.isOnTintedGlass = true
-        for glass in ["8694c3", "b689a7", "88a2ab", "829db1"] {
+        for glass in ["8694c3", "b689a7", "88a2ab", "829db1", "919090"] {
             let behind = try #require(HexColor(glass))
             for color in [Color.blue, .purple, .pink, .red, .orange, .yellow, .green, .gray] {
                 #expect(HexColor(GlassInk(color: color).resolve(in: environment), in: environment).contrast(with: behind) >= 3, "\(color) en \(glass)")
             }
-            #expect(HexColor(GlassInk(color: .red, brightest: 0.027).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar» en \(glass)")
+            #expect(HexColor(GlassInk(color: .red, brightest: 0.018).resolve(in: environment), in: environment).contrast(with: behind) >= 4.5, "«Borrar» en \(glass)")
         }
         environment.isOnTintedGlass = false
         #expect(GlassInk(color: .red).resolve(in: environment) == .red)

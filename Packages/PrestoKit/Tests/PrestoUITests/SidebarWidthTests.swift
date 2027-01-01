@@ -49,7 +49,7 @@ struct SidebarWidthTests {
         return CGFloat(last) / scale
     }
 
-    /// En español, «Añadido recientemente» no cabe marcada, que va en negrita; las demás, sí.
+    /// En español, «Añadido recientemente» no cabe entera; las demás, sí.
     @Test(arguments: ["es", "en"]) func lasSeccionesCaben(_ language: String) async throws {
         for name in try names(language) where name.count > 10 && name != "Añadido recientemente" {
             let (inBar, whole) = try await (end(of: name, width: SidebarWidth.standard), end(of: name, width: 400))
