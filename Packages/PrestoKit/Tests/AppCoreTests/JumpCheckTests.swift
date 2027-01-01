@@ -100,9 +100,11 @@ struct JumpCheckTests {
     /// Lo que se lee al acabar: `Scripts/queue_report.py`.
     @Test("El guion acaba con error si algún caso sale mal o la pasada no llega al final")
     func report() async throws {
-        func outcome(_ cases: [JumpCheck.Result]?) async throws -> (status: Int32, output: String) {
+        func outcome(_ cases: [JumpCheck.Result]?, steps: [QueueCheck.Report.Mark] = [.init(at: 0, what: "play:0")]) async throws -> (status: Int32, output: String) {
             var report = QueueCheck.Report()
             report.cases = cases
+            report.steps = steps
+            report.notes = ["Sin acceso"]
             let file = FileManager.default.temporaryDirectory.appending(path: "presto-saltos-\(UUID().uuidString).json")
             defer { try? FileManager.default.removeItem(at: file) }
             try JSONEncoder().encode(report).write(to: file)
@@ -114,6 +116,8 @@ struct JumpCheckTests {
         #expect(wrong.status != 0 && wrong.output.contains("MAL   Dos") && wrong.output.contains("se esperaba otra cosa"))
         #expect(try await outcome([]).status != 0)
         #expect(try await outcome(nil).status == 0)
+        let unstarted = try await outcome(nil, steps: [])
+        #expect(unstarted.status != 0 && unstarted.output.contains("no ha llegado a empezar. Sin acceso"))
     }
 }
 #endif
