@@ -33,6 +33,8 @@ final class PositionReader {
     /// La posición guardada puede ser aún la de la canción de antes: ponerle otra cola al sistema no la borra.
     private var isFromOldQueue = false
     private(set) var queueCount = 0
+    /// El sistema se ha quejado de esta cola (`PlayerError.isTransient`), aunque la cargue.
+    var hasComplaint = false
     /// La que había guardada al poner la última cola.
     private var oldMark: AnyObject?
     /// La cola ha cargado con la orden de sonar ya dada, que no ha borrado la posición: mientras sea `oldMark`, no vale.
@@ -81,6 +83,7 @@ final class PositionReader {
         oldMark = mark()
         isFromOldQueue = true
         queueCount += 1
+        hasComplaint = false
     }
 
     /// Ha acabado de cargar una cola. Si no es la última que se ha puesto (`queueCount`), solo dice que el servicio contesta.

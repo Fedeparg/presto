@@ -3,9 +3,11 @@ import SwiftUI
 /// Carátula de tamaño fijo. Pinta el color de fondo desde el primer fotograma y la
 /// imagen en cuanto llega; si ya está en memoria, sale a la primera.
 struct ArtworkView: View {
+    static let cornerRadius: CGFloat = 8
+
     let artwork: ArtworkSpec?
     let size: CGSize
-    var cornerRadius: CGFloat = 8
+    var cornerRadius = Self.cornerRadius
     var isCircle = false
     var hasBorder = true
     /// Símbolo cuando no hay carátula.
@@ -30,11 +32,11 @@ struct ArtworkView: View {
         var width: CGFloat = 0
     }
 
-    init(_ artwork: ArtworkSpec?, side: CGFloat, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
+    init(_ artwork: ArtworkSpec?, side: CGFloat, cornerRadius: CGFloat = Self.cornerRadius, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
         self.init(artwork, size: CGSize(width: side, height: side), cornerRadius: cornerRadius, isCircle: isCircle, hasBorder: hasBorder, placeholder: placeholder, loadSize: loadSize, prepare: prepare)
     }
 
-    init(_ artwork: ArtworkSpec?, size: CGSize, cornerRadius: CGFloat = 8, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
+    init(_ artwork: ArtworkSpec?, size: CGSize, cornerRadius: CGFloat = Self.cornerRadius, isCircle: Bool = false, hasBorder: Bool = true, placeholder: String = "music.note", loadSize: CGSize? = nil, prepare: (@MainActor (NSImage) async -> Void)? = nil) {
         self.artwork = artwork
         self.size = size
         self.cornerRadius = cornerRadius
@@ -54,7 +56,7 @@ struct ArtworkView: View {
                 // Llega a su tamaño en píxeles, o poco mayor: no hace falta remuestrear con calidad alta.
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
-                background
+                Self.background(of: artwork)
                 if request == nil {
                     Image(systemName: placeholder)
                         .font(.system(size: min(size.width, size.height) * 0.36, weight: .light))
@@ -70,7 +72,8 @@ struct ArtworkView: View {
         .background { if holder.request != request || holder.image == nil { Color.clear.task(id: request) { await load(request) } } }
     }
 
-    @ViewBuilder private var background: some View {
+    /// Lo que se ve mientras llega la imagen.
+    @ViewBuilder static func background(of artwork: ArtworkSpec?) -> some View {
         if let color = HexColor(artwork?.backgroundHex) {
             color.color
         } else {
