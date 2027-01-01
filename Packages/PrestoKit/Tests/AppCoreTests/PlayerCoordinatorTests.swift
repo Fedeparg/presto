@@ -434,17 +434,37 @@ struct PlayerCoordinatorTests {
         #expect(bar.nowPlaying?.isPlaying == true)
     }
 
-    @Test("Detener para y vacía la cola")
+    @Test("Detener vuelve al principio de la canción y deja la cola como estaba")
     func stop() async {
         play("B", in: "ABCD")
         await settle()
-        #expect(bar.canStop)
+        let extra = rows("X")
+        coordinator.enqueue(extra[0], in: .tracks(title: "Canciones", extra), next: true)
+        bar.actions.seek?(0.5)
+        await settle()
+        #expect(backend.time > 10)
+        bar.actions.stop?()
+        #expect(bar.nowPlaying?.isPlaying == false && bar.nowPlaying?.position == 0)
+        await settle()
+        #expect(bar.nowPlaying?.title == "B" && !backend.isPlaying && queueText == "A|B|XCD" && backend.time == 0)
+        bar.actions.togglePlayPause?()
+        await settle()
+        #expect(bar.nowPlaying?.title == "B" && backend.isPlaying && backend.time < 5 && queueText == "A|B|XCD")
+    }
+
+    @Test("Detener con una tarjeta cargando: ni ella suena luego ni sigue lo de antes")
+    func stopWhileLoading() async {
+        play("B", in: "ABCD")
+        await settle()
+        coordinator.showLoading(MediaCard(id: "9", title: "Disco", route: .album(id: "9", library: false)))
+        let load = Task { @MainActor in _ = try? await Task.sleep(for: .seconds(60)) }
+        coordinator.cardTask = load
+        let extra = rows("X")
+        coordinator.enqueue(extra[0], in: .tracks(title: "Canciones", extra), next: false)
         bar.actions.stop?()
         await settle()
-        #expect(bar.nowPlaying == nil && !backend.isPlaying && queueText == "|-|" && !bar.canStop)
-        play("C", in: "ABCD")
-        await settle()
-        #expect(bar.nowPlaying?.title == "C" && backend.isPlaying, "y se puede volver a empezar")
+        #expect(load.isCancelled && bar.nowPlaying?.title == "B" && bar.nowPlaying?.isPlaying == false && !backend.isPlaying)
+        #expect(queueText == "A|B|CDX", "lo que esperaba a la tarjeta entra en la cola, sin sonar")
     }
 
     @Test("Reproducir a continuación y añadir al final, con la marca de explícita")

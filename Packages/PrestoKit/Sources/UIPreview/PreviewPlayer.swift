@@ -51,8 +51,10 @@ final class PreviewPlayer {
             hideLyrics: { [unowned self] in lyrics.hide() },
             stop: { [unowned self] in
                 pending?.cancel()
-                model.queue = QueueDisplay()
-                model.nowPlaying = nil
+                model.nowPlaying?.isPlaying = false
+                model.nowPlaying?.isLoading = false
+                model.nowPlaying?.position = 0
+                model.nowPlaying?.positionDate = .now
             }
         )
     }

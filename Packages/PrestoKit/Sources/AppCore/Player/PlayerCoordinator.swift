@@ -472,14 +472,16 @@ public final class PlayerCoordinator {
         sync(with: engine)
     }
 
-    /// Lo que aún estaba por llegar, tampoco suena.
+    /// Vuelve al principio de la canción, y una tarjeta que se estuviera cargando ya no suena. Lo demás se queda: la cola,
+    /// lo que se le había añadido y lo que aún le falta por llegar.
     private func stop() {
-        guard engine != nil else { return }
-        cancelAdditions()
+        guard let engine else { return }
+        // Antes que la tarjeta: al quitarla entra en la cola lo que esperaba detrás de ella, y no tiene que sonar.
+        run { $0.stopAtStart() }
         cancelLoading()
-        cancelRest()
-        (sourceTitle, sourceMark, explicit) = (nil, nil, [])
-        run(changesQueue: true) { $0.stop() }
+        bar.nowPlaying?.position = 0
+        bar.nowPlaying?.positionDate = now()
+        sync(with: engine)
     }
 
     private func next() {

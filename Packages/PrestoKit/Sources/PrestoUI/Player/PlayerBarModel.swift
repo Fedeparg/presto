@@ -79,7 +79,7 @@ public struct PlayerBarActions {
 
     public var togglePlayPause: Action?
     public var next: Action?
-    /// Deja de sonar y vacía la cola.
+    /// Deja de sonar y vuelve al principio de la canción. La cola no se toca.
     public var stop: Action?
     public var previous: Action?
     public var toggleShuffle: Action?
