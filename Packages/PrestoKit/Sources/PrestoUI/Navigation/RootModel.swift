@@ -30,6 +30,8 @@ final class RootModel {
     @ObservationIgnored let panelMotion = PanelMotion()
     /// La letra a pantalla completa, por encima de toda la ventana.
     private(set) var isLyricsFullScreen = false
+    /// Cómo sube y baja.
+    let nowPlaying = NowPlayingMotion()
     /// Fila que la página tiene que dejar a la vista. La borra quien la atiende.
     var revealRequest: RevealRequest?
     /// La página de la que son la barra de herramientas y su campo de buscar: la que se ve, desde un momento
@@ -384,14 +386,15 @@ final class RootModel {
             lyricsPaint = Metrics.begin("lyrics.paint", "full")
             fullScreenPanel = .lyrics
         }
-        panelMotion.fade {
+        nowPlaying.closed = { [weak self] in self?.updateLyricsPresentation() }
+        nowPlaying.show(!isLyricsFullScreen, reducesMotion: reducesMotion) {
             isLyricsFullScreen.toggle()
             updateLyricsPresentation()
         }
     }
 
-    /// Desde el minirreproductor. Una canción sin letra se abre con la cola al lado.
-    func showFullScreenPlayer() {
+    /// Desde la carátula de la cápsula o el minirreproductor. Una canción sin letra se abre con la cola al lado.
+    func openNowPlaying() {
         guard hasContent, !isLyricsFullScreen else { return }
         toggleLyricsFullScreen()
         if !mayHaveLyrics { fullScreenPanel = .queue }
@@ -411,7 +414,7 @@ final class RootModel {
     }
 
     private func updateLyricsPresentation() {
-        player?.setLyricsPresented(isLyricsVisible || isLyricsFullScreen || leavingPanel == .lyrics)
+        player?.setLyricsPresented(isLyricsVisible || nowPlaying.isMounted || leavingPanel == .lyrics)
     }
 
     // MARK: Ciclo de vida
@@ -423,7 +426,7 @@ final class RootModel {
         forgetIfNeeded()
         UIAutomation.root = self
         activateCurrentPage()
-        if MiniPlayerPresence.shared.takeFullScreenRequest() { showFullScreenPlayer() }
+        if MiniPlayerPresence.shared.takeFullScreenRequest() { openNowPlaying() }
     }
 
     /// Su ventana está abierta.
@@ -435,6 +438,7 @@ final class RootModel {
         player?.setLyricsPresented(false)
         isLyricsVisible = false
         isLyricsFullScreen = false
+        nowPlaying.reset()
         active?.deactivate()
         active = nil
         MiniPlayerPresence.shared.mainWindowClosed()

@@ -4,9 +4,11 @@ import SwiftUI
 /// flechas y VoiceOver seguían en ello, y se podía reproducir otra canción a ciegas.
 struct Covered: ViewModifier {
     let isCovered: Bool
+    /// Desde que empieza a taparse hasta que empieza a destaparse. Apagado se ve distinto: eso, cuando ya no se ve.
+    let isHidden: Bool
 
     func body(content: Content) -> some View {
-        content.disabled(isCovered).accessibilityHidden(isCovered)
+        content.disabled(isCovered).accessibilityHidden(isHidden)
     }
 }
 

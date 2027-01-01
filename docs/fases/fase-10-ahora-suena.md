@@ -1,0 +1,41 @@
+# Fase 10: «Ahora suena» desde la carátula
+
+La carátula de la cápsula abre «Ahora suena», que sube desde el borde de abajo de la ventana hasta cubrirla y baja por donde vino. Rama `trabajo/fase-10-caratula-ahora-suena`.
+
+## Qué abre la carátula
+
+| Antes | Ahora | Por qué |
+| --- | --- | --- |
+| El minirreproductor | «Ahora suena», con la letra si la canción puede tenerla y con la cola si no | Lo ha pedido el dueño: quiere ver al pasar el ratón que la carátula abre «Ahora suena», y no el minirreproductor |
+
+El minirreproductor sigue en el menú Ventana, con su atajo, y en el botón de dentro de «Ahora suena».
+
+Con el ratón encima, o con el foco del teclado, la carátula se oscurece y enseña dos flechas en diagonal (`arrow.down.left.and.arrow.up.right`), con las medidas de Música. El velo es negro al 55 %: el blanco se distingue también sobre una carátula blanca. Es una vista aparte (`NowPlayingCover`): pasar el ratón no repinta la cápsula.
+
+## Cómo se mueve
+
+`NowPlayingMotion`. Como en los paneles, todo se coloca una sola vez y lo mueve el servidor de ventanas de principio a fin. Lo que no es evidente:
+
+- **Una sola capa.** SwiftUI reparte una vista en muchas capas, al lado de las de la página. «Ahora suena» va en un `NSHostingView` propio, y se mueve el que lo contiene.
+- **Nunca se ve cómo queda antes de empezar.** Una animación de Core Animation sin `fillMode` enseña un fotograma con la colocación final: medido con capturas seguidas. Todas llevan `.both`.
+- **La página cambia cuando no se ve.** Apagar sus controles, esconder su barra de herramientas y quitar el hueco del panel lateral se hacía al pulsar. Ahora, cuando la hoja ya la tapa; y al cerrar, antes de empezar a destaparla. Para VoiceOver, en cambio, el cambio es al pulsar.
+- **La barra de herramientas está por encima de todo.** Se recorta por donde va el borde de la hoja, como si esta le pasara por delante, y tapada se esconde entera. Antes se quitaban los botones: al volver, el sistema los enseñaba creciendo, y montarlos retrasaba el cierre. Los semáforos no se mueven.
+- **Los controles de arriba de «Ahora suena» suben con ella** y al llegar pasan a la barra de título, al mismo sitio: es donde se pueden pulsar. Puestos ahí desde el principio, saldrían sueltos y apartarían los botones de la página.
+- **Lo que hereda de la ventana.** La vista propia recibe el entorno de SwiftUI entero, menos si hay un lector de pantalla: cada vista de AppKit lo sabe por su cuenta, y con lo de fuera VoiceOver no encontraba nada dentro una de cada dos veces.
+- **Cambiar de idea a medio camino** sigue desde donde esté y con la velocidad que lleve: el recorrido es un muelle sin rebote calculado aquí (`SheetTravel`), y se sabe siempre por dónde va.
+
+No sirve `CATransition` de tipo `moveIn` o `reveal` sobre la ventana, que sería una línea: funde a la vez las dos imágenes y deja ver el escritorio a través de la página, y los semáforos viajan con la hoja.
+
+Con «Reducir movimiento», el fundido de siempre.
+
+## Comprobar
+
+`PRESTO_SELFTEST=1 PRESTO_SELFTEST_ONLY=now-playing swift run -c release UIPreview` abre y cierra con la página sola, con el panel de la letra y con la cola, y mira en capturas seguidas que la hoja va de un borde al otro sin saltos ni nada suelto. Con `PRESTO_SELFTEST_SHOTS=carpeta` las guarda.
+
+De la orden al primer movimiento, en capturas, con el Mac ocupado compilando (release, tres veces cada una):
+
+| | Abrir | Cerrar |
+| --- | --- | --- |
+| La página sola | 61–75 ms | 93–143 ms |
+| Con el panel de la letra | 62–87 ms | 102–117 ms |
+| Con la cola | 59–78 ms | 119–135 ms |

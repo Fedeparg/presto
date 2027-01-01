@@ -12,7 +12,7 @@ struct PanelTitlebarRoom: View {
     @Environment(\.textScale) private var textScale
 
     /// Con la letra a pantalla completa no se ve el panel, y el hueco le correría el volumen hacia dentro.
-    private var hasRoom: Bool { root.isPanelVisible && !root.isLyricsFullScreen }
+    private var hasRoom: Bool { root.isPanelVisible && !root.nowPlaying.covers }
 
     var body: some View { Room(width: hasRoom ? root.panelWidth(textScale: textScale) : 0) }
 

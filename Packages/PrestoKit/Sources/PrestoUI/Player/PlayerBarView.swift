@@ -162,7 +162,7 @@ private struct PanelControls: View {
 
 /// Carátula, títulos y línea de progreso. Con el ratón sobre la línea, o al arrastrarla,
 /// los tiempos ocupan el sitio del artista.
-private struct PlayingSong: View {
+struct PlayingSong: View {
     let player: PlayerBarModel
     let root: RootModel
     /// `nil` si no hay nada cargado: hueco de la carátula y nada más.
@@ -200,7 +200,6 @@ private struct PlayingSong: View {
     @State private var scrub = PlaybackScrub()
     @State private var isHoveringLine = false
     @State private var isWaitLong = false
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -208,16 +207,7 @@ private struct PlayingSong: View {
         HStack(spacing: 8) {
             // Otra canción cambia el título y la carátula de golpe, como en Música: un solo pintado. Sin canción, la
             // carátula y el «…» conservan su sitio sin verse: así la primera no mueve nada al llegar.
-            // Como en Música: la carátula lleva al minirreproductor.
-            Button { openWindow(id: MiniPlayerScene.id) } label: {
-                SongCover(artwork: song?.artwork, side: 34, cornerRadius: 4) { player.queue.upcoming.first?.artwork }
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(song == nil)
-            .help(L10n.miniPlayer.text)
-            .accessibilityLabel(L10n.miniPlayer.text)
-            .opacity(song == nil ? 0 : 1)
+            NowPlayingCover(player: player, root: root, song: song)
             ZStack(alignment: .leading) {
                 // Sin canción también ocupa su sitio, para que VoiceOver diga que no suena nada.
                 Color.clear

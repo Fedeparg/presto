@@ -48,7 +48,7 @@ public struct RootView: View {
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
-        .modifier(Covered(isCovered: root.isLyricsFullScreen))
+        .modifier(Covered(isCovered: root.nowPlaying.covers, isHidden: root.isLyricsFullScreen))
         // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen
         // de ella un momento.
         .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
@@ -60,19 +60,20 @@ public struct RootView: View {
             if let player, !root.removedPieces.contains(.capsule) {
                 PlayerOverlay(player: player, root: root)
                     .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
-                    .modifier(Covered(isCovered: root.isLyricsFullScreen))
+                    .modifier(Covered(isCovered: root.nowPlaying.covers, isHidden: root.isLyricsFullScreen))
             }
         }
-        .background { CoveredFocus(isCovered: root.isLyricsFullScreen) }
+        .background { CoveredFocus(isCovered: root.nowPlaying.covers) }
         .overlay {
             ZStack {
-                if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root) }
+                if let player, root.nowPlaying.isMounted { NowPlayingSheet(player: player, root: root) }
             }
         }
-        .preference(key: CoversToolbar.self, value: root.isLyricsFullScreen)
+        .preference(key: CoversToolbar.self, value: root.nowPlaying.removesPageButtons)
         .modifier(LibraryDialogs(root: root))
         .background { EscapeKey(model: root) }
         .background { PanelMotionWindow(motion: root.panelMotion) }
+        .background { NowPlayingMotionWindow(motion: root.nowPlaying) }
         .background { PanelTitlebarRoom(root: root) }
         .modifier(TextSizing())
         .environment(root)
@@ -164,14 +165,14 @@ private struct HistoryToolbar: ToolbarContent {
     let root: RootModel
 
     var body: some ToolbarContent {
-        if root.navigation.canGoBack, !root.isLyricsFullScreen {
+        if root.navigation.canGoBack, !root.nowPlaying.removesPageButtons {
             ToolbarItem(placement: .navigation) {
                 Button { root.goBack() } label: { Label(L10n.back.text, systemImage: "chevron.left") }
                     .help(L10n.back.text)
             }
         }
         // En Canciones el título va aquí y no en la página, como en Música: la tabla la ocupa entera.
-        if root.navigation.current.route == .librarySongs, !root.isLyricsFullScreen {
+        if root.navigation.current.route == .librarySongs, !root.nowPlaying.removesPageButtons {
             ToolbarItem(placement: .navigation) {
                 Text(verbatim: L10n.songs.text).prestoFont(.title3.weight(.semibold)).foregroundStyle(.secondary).fixedSize().accessibilityAddTraits(.isHeader)
             }
@@ -182,7 +183,7 @@ private struct HistoryToolbar: ToolbarContent {
         // y todo el contenido saltaría 20 puntos al aparecer el botón de volver. El primero, para que su hueco no
         // separe del borde lo de la página.
         // Es una herramienta de desarrollo: solo sale si se ha abierto la app con el panel (`PRESTO_DEBUG_PANEL=1`).
-        ToolbarItem(placement: .primaryAction) { DebugPanelButton(isShown: root.isDebugPanelVisible && !root.isLyricsFullScreen) }
+        ToolbarItem(placement: .primaryAction) { DebugPanelButton(isShown: root.isDebugPanelVisible && !root.nowPlaying.removesPageButtons) }
             .sharedBackgroundVisibility(.hidden)
         PageToolbar(root: root)
     }

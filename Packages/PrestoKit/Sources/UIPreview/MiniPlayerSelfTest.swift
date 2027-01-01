@@ -53,9 +53,9 @@ enum MiniPlayerSelfTest {
 
     // MARK: Pasos
 
-    /// Como en Música: un clic en la carátula de la barra.
+    /// Un clic en la carátula de la barra abre «Ahora suena», y no este.
     private static func fromTheBar() async {
-        let name = ["MiniPlayer", "Minirreproductor"]
+        let name = ["Now Playing", "Ahora suena"]
         guard let artwork = SelfTest.accessibleElements().first(where: { $0.role == kAXButtonRole && name.contains($0.label) }) else {
             return check("la carátula de la barra es un botón que dice adónde lleva", false)
         }
@@ -65,7 +65,11 @@ enum MiniPlayerSelfTest {
         await SelfTest.pause(500)
         SelfTest.click(x: artwork.frame.midX, y: artwork.frame.midY)
         await SelfTest.pause(900)
-        check("pulsarla abre el minirreproductor, sin tocar la letra ni lo que suena", mini != nil && main != nil && !UIAutomation.isLyricsFullScreen && now?.isPlaying == true)
+        check("pulsarla abre «Ahora suena» en la misma ventana, sin tocar lo que suena", mini == nil && main != nil && UIAutomation.isLyricsFullScreen && now?.isPlaying == true)
+        UIAutomation.toggleLyricsFullScreen()
+        await SelfTest.pause(900)
+        await choose(item(.option))
+        check("el minirreproductor se abre desde el menú", mini != nil && main != nil)
         await choose(item(.option))
         check("y se cierra desde el menú", mini == nil)
     }

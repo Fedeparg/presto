@@ -44,13 +44,20 @@ struct LyricsFullScreen: View {
         }
         // Arriba, en la propia barra de título: lo que hay debajo de ella no recibe los clics.
         .background {
-            TitlebarControls {
-                WindowControls(root: root) { root.toggleLyricsFullScreen() } swap: {
-                    // Esta ventana está abierta, así que la otra no la sustituye: aunque ya se vea, se pasa a ella.
-                    MiniPlayerCommand.swap.perform(isOpen: false, open: openWindow, dismiss: dismissWindow)
+            if !root.nowPlaying.isMoving { TitlebarControls { windowControls } trailing: { FullScreenVolume(player: player) } }
+        }
+        // Mientras sube o baja van en ella, en el mismo sitio: en la barra de título, que no se mueve, saldrían sueltos.
+        .overlay {
+            if root.nowPlaying.isMoving {
+                HStack(spacing: 0) {
+                    windowControls.padding(.leading, root.isWindowFullScreen ? 0 : TitlebarHolder.leadingInset)
+                    Spacer(minLength: 0)
+                    FullScreenVolume(player: player)
                 }
-            } trailing: {
-                FullScreenVolume(player: player)
+                .frame(height: TitlebarHolder.height)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
             }
         }
         .background { ArtworkBackdrop(artwork: player.nowPlaying?.artwork) }
@@ -65,6 +72,13 @@ struct LyricsFullScreen: View {
         .accessibilityAction(.escape) { root.toggleLyricsFullScreen() }
         .focusSection()
         .onAppear { AfterCommit.run { isSongSpoken = true } }
+    }
+
+    private var windowControls: WindowControls {
+        WindowControls(root: root) { root.toggleLyricsFullScreen() } swap: {
+            // Esta ventana está abierta, así que la otra no la sustituye: aunque ya se vea, se pasa a ella.
+            MiniPlayerCommand.swap.perform(isOpen: false, open: openWindow, dismiss: dismissWindow)
+        }
     }
 
     /// Tamaño y separación de los botones para que no se salgan del ancho de la carátula. Primero se juntan;

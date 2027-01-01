@@ -32,7 +32,7 @@ Cada rama manda en su zona. Donde dos pedían cosas distintas:
 | Artista sin foto | Base: página de estantes. Páginas: cabecera sin foto | La de páginas |
 | Tarjetas | Auditoría: crecen con el texto. Barra lateral: apaisadas en los videoclips. Carátulas: las mezclas se mueven | Las tres cosas; el vídeo usa la forma de su tarjeta |
 | Animaciones | Auditoría y páginas traían cada una su `Motion.swift` | Uno solo, el de la auditoría, con el cambio de símbolo de páginas |
-| Clic en la carátula de la barra | Letra: pantalla completa. Mini: el minirreproductor | El minirreproductor, como en Música. La pantalla completa sigue en Visualización y en el panel de la letra |
+| Clic en la carátula de la barra | Letra: pantalla completa. Mini: el minirreproductor | Primero, el minirreproductor. Desde la fase 10, [«Ahora suena»](fase-10-ahora-suena.md): lo ha pedido el dueño |
 | La columna debajo de la pantalla completa | Letra: sigue abierta. Búsqueda: no cerrarla si se sale deprisa. Aquí: un segundo estado | Lo de la letra. Con la columna quieta, lo demás sobra |
 | Menú de una canción | Auditoría, páginas, cola, barra y artista tenían el suyo | Uno solo, el de la rama del artista |
 | Menú Controles | Cada rama añadía órdenes | Once órdenes, y las de la canción seleccionada en su propio menú, «Canción» |

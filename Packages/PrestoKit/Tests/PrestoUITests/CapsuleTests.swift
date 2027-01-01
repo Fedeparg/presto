@@ -243,10 +243,10 @@ extension MountedTests {
             defer { mounted.close() }
             func isThere(_ label: L10n) -> Bool { mounted.element(label.text) != nil }
             #expect(await mounted.until { isThere(.notPlaying) })
-            #expect(!isThere(.miniPlayer) && !isThere(.more), "ni la carátula ni el «…»")
+            #expect(!isThere(.nowPlaying) && !isThere(.more), "ni la carátula ni el «…»")
             #expect(isThere(.play) && isThere(.queue), "el transporte y los paneles, sí")
             player.nowPlaying = NowPlaying(id: "1", trackIDs: ["1"], title: "Uno", artist: "Alguien", isPlaying: true, duration: 200)
-            #expect(await mounted.until { isThere(.miniPlayer) && isThere(.more) && !isThere(.notPlaying) })
+            #expect(await mounted.until { isThere(.nowPlaying) && isThere(.more) && !isThere(.notPlaying) })
         }
 
         /// Lo que se ve es una línea, pero lo que se usa es el deslizador del sistema, que está debajo.

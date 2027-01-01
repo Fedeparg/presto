@@ -20,6 +20,10 @@ struct TitlebarControls<Leading: View, Trailing: View>: NSViewRepresentable {
 }
 
 final class TitlebarHolder: NSView {
+    /// Dónde los pone el sistema: el primero detrás de los semáforos, y centrados en el alto de la barra.
+    static let leadingInset: CGFloat = 88
+    static let height: CGFloat = 52
+
     private var accessories: [NSTitlebarAccessoryViewController] = []
 
     func show(_ controls: [(view: AnyView, edge: NSLayoutConstraint.Attribute)]) {
