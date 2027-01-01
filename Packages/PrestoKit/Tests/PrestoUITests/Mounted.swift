@@ -191,6 +191,8 @@ final class Mounted {
         }
         /// Lo que se dice del valor, si no es el propio valor.
         var value: String { (read("accessibilityValueDescription") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? string("accessibilityValue") }
+        /// La pista de VoiceOver.
+        var hint: String { string("accessibilityHelp") }
         /// En la pantalla.
         var frame: CGRect { (object.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue ?? .zero }
         var isEnabled: Bool { (object.value(forKey: "accessibilityEnabled") as? NSNumber)?.boolValue ?? false }
