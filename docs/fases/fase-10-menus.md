@@ -64,7 +64,7 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 - **Canción.** Las de Música están siempre, y apagadas si no se pueden dar: sin nada elegido, todas. Las que solo tiene Presto o solo valen a veces (reproducir, añadir a la biblioteca, favorita, sugerir menos, fijar, mover, ir al álbum, ir al artista) salen cuando sirven para lo elegido.
 - **Mostrar en playlist** usa las listas que ya están en el Mac: una playlist que no se ha abierto ni descargado no sale.
 - **Detener** para y vuelve al principio de la canción. La cola se queda entera, también lo añadido a mano, y al reproducir sigue por ahí. Una tarjeta que se estuviera cargando ya no suena. Una emisora solo se calla.
-- **⌘.** es también cancelar en todo macOS: con una hoja, una alerta o una pregunta delante la cierra, y escribiendo en un campo hace lo que Escape. Solo detiene si no hay nada que cancelar (`PlayerKeyGuard`).
+- **⌘.** es también cancelar en todo macOS: con una hoja, una alerta, una pregunta o una ventana emergente delante la cierra, también con la ventana principal cerrada, y escribiendo en un campo hace lo que Escape. Solo detiene si no hay nada que cancelar (`PlayerKeyGuard`).
 - **⌘N y ⇧⌘N** se apagan con una hoja o una pregunta delante: la suya no podría salir.
 - **Cerrar sesión** abre los Ajustes de Presto y pregunta allí, que es donde se explica qué se borra. En el menú no salen ni el nombre ni el correo.
 - **«Atrás» y «Buscar» en la página** han salido de «Ir», que es solo de Presto: ahora están donde Música.
@@ -82,7 +82,7 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 | Aleatorio en un álbum o una playlist | `PageSource.shuffle(_:)`. Si faltan canciones, espera a tenerlas todas y mientras enseña la tarjeta cargando |
 | Mostrar álbum en la biblioteca | Abre el álbum de la biblioteca. En una canción, el suyo |
 | Mostrar en Apple Music | Abre en Presto la página del catálogo. No abre la app Música |
-| Añadir a una playlist, para una playlist entera y para un álbum sin abrir | Se piden antes todas las canciones, y mientras llegan se ve un aviso de que se está en ello. Si no llegan, no se añade ninguna y se dice. Se mandan de cien en cien y en orden: si una tanda falla no se manda ninguna más, y se dice cuántas han entrado de cuántas |
+| Añadir a una playlist, para una playlist entera y para un álbum sin abrir | Se piden antes todas las canciones, y mientras llegan se ve un aviso de que se está en ello. Si no llegan, no se añade ninguna y se dice. Se mandan de cien en cien y en orden: si una tanda falla no se manda ninguna más, y se dice cuántas han entrado de cuántas. Las que no se pueden añadir no cuentan |
 | Sugerir menos en álbumes y playlists | Solo si están en el catálogo, como en las canciones; puesto, sale «Deshacer Sugerir menos». Va por las valoraciones, que Apple documenta para los dos ([álbum](https://developer.apple.com/documentation/applemusicapi/add-a-personal-content-rating-4zesn), [playlist](https://developer.apple.com/documentation/applemusicapi/add-a-personal-content-rating-76n4r)). **Sin probar con una cuenta** |
 | Menú de las emisoras | Reproducir y compartir |
 | «Compartir álbum…» y los demás | Antes decía «Compartir» a secas |
@@ -115,7 +115,7 @@ El contenido de cada menú está en `Support/MenuBar.swift`, y el de «Canción�
 
 `MenuOrderTests` fija la lista exacta, con sus separadores, de cada tipo de elemento, y monta el menú del sistema para mirar separadores, iconos y submenús. `MenuBarTests` hace lo mismo con cada menú de la barra, con y sin selección. `MusicLinksTests`, `LivePagePlaybackTests` y `LibraryEditingPageTests` cubren las páginas de la biblioteca y del catálogo, el aleatorio y añadir una playlist o un álbum enteros.
 
-- `swift test` entero: 2330 pruebas sin fallos, de las que 13 se saltan: piden red o datos de una cuenta.
+- `swift test` entero: 2337 pruebas sin fallos, de las que 13 se saltan: piden red o datos de una cuenta.
 - Autotest, en segundo plano y sin fallos: `menubar`, `menu`, `selection`, `mini`, `info`, `pages`, `drag`, `sidebar`, `search` y `player`. `menubar` mira además que en la barra real no haya atajos repetidos ni separadores sueltos, que al pedir un nombre se empiece escribiéndolo y que ⌘. cierre la pregunta y «Obtener información» sin tocar la música. Con la app detrás, los menús que dependen de la ventana activa están apagados: que ⌘. detiene y que ⌘N se apaga con una hoja delante lo cubren las pruebas, no el autotest. `settings`, `artists` y `lyrics` se pasaron antes de los últimos arreglos.
 
 ## 8. Sin comprobar
