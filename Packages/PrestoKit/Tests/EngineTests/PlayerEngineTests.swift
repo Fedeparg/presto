@@ -717,6 +717,18 @@ struct PlayerEngineTests {
         #expect(engine.failureCount == 1 && engine.lastError == .serviceInterrupted)
     }
 
+    /// Lo mismo con una emisora.
+    @Test func siUnaEmisoraSeParaYLuegoSeCierraSeAvisa() async {
+        engine.play([station])
+        await settle(2000)
+        backend.pause()
+        await clock.advance(milliseconds: 50)
+        #expect(engine.status == .paused)
+        backend.crash()
+        await clock.advance(milliseconds: 100)
+        #expect(engine.failureCount == 1 && engine.lastError == .serviceInterrupted)
+    }
+
     @Test func siElServicioSeCierraSeAvisaYSePuedeSeguir() async {
         engine.volume = 0.3
         engine.play(tracks("ABC"))

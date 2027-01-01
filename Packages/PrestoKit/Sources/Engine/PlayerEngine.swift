@@ -1061,6 +1061,7 @@ public final class PlayerEngine {
             status = .paused
             return
         }
+        if isPlaying { stoppedAt = nil } else if status == .playing { stoppedAt = clock.now }
         if isStation {
             stationNowPlaying = backend.currentTitle.map { [$0.title, $0.subtitle].compactMap(\.self).joined(separator: " — ") }
             status = isPlaying ? .playing : .paused
@@ -1089,7 +1090,6 @@ public final class PlayerEngine {
             Metrics.event("player.trackChange")
             scheduleReconcile()
         }
-        if isPlaying { stoppedAt = nil } else if status == .playing { stoppedAt = clock.now }
         status = isPlaying ? .playing : .paused
         if isPlaying { loadingOrder = nil }
         wantsToPlay = isPlaying
