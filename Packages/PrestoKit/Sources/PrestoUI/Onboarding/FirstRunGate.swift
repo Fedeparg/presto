@@ -108,7 +108,14 @@ struct LibrarySyncNotice: View {
                 ProgressView(value: Double(min(completed, total)), total: Double(max(total, 1)))
                     .progressViewStyle(.circular)
                     .controlSize(.small)
-                Text(verbatim: detail).font(.subheadline.monospacedDigit()).lineLimit(1)
+                // Siempre con el mismo ancho: si cambiara con cada página leída, AppKit recolocaría la barra, y al cambiar
+                // de canción la ventana esperaría al servidor de ventanas. Ver `steadyDragRegion`.
+                ZStack(alignment: .leading) {
+                    ForEach(Self.widest(total: total), id: \.self) { Text(verbatim: $0).hidden() }
+                    Text(verbatim: detail)
+                }
+                .font(.subheadline.monospacedDigit())
+                .lineLimit(1)
             }
             .help(L10n.librarySyncing.text)
             .accessibilityElement(children: .ignore)
@@ -122,6 +129,14 @@ struct LibrarySyncNotice: View {
                 Button(L10n.retry.text) { model.retrySync() }
             }
         }
+    }
+
+    /// Lo que puede llegar a ocupar, con cualquiera de las partes. Las bibliotecas de menos de diez mil canciones reservan
+    /// todas lo mismo.
+    static func widest(total: Int) -> [String] {
+        var digits = 9_999
+        while digits < total { digits = digits * 10 + 9 }
+        return LibrarySyncStatus.Part.allCases.filter { $0 != .playlistTracks }.map { detail($0, completed: digits, total: digits) }
     }
 
     /// «Canciones: 1200 de 3050».

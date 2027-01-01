@@ -49,6 +49,20 @@ enum DragRegionSelfTest {
             await advance("con \(name) en el minirreproductor")
         }
         await MiniPlayerSelfTest.toggle()
+        await librarySync()
+    }
+
+    /// El aviso de la primera lectura de la biblioteca cambia con cada página leída, y puede caer al cambiar de canción.
+    private static func librarySync() async {
+        let model = PreviewFirstRun.shared.model!
+        defer { model.sync = nil }
+        model.sync = .reading(.albums, completed: 0, total: 312)
+        let steps: [LibrarySyncStatus] = [
+            .reading(.albums, completed: 100, total: 312), .reading(.playlists, completed: 7, total: 48),
+            .reading(.songs, completed: 100, total: 3050), .reading(.songs, completed: 1200, total: 3050),
+        ]
+        var left = steps[...]
+        await count("leyendo la biblioteca por primera vez, cada página leída") { model.sync = left.popFirst() }
     }
 
     private static func advance(_ name: String) async {

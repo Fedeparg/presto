@@ -1,5 +1,6 @@
 import Foundation
 import PreferencesTestSupport
+import SwiftUI
 import Synchronization
 import Testing
 @testable import PrestoUI
@@ -315,6 +316,22 @@ struct FirstRunTests {
     @Test func elAvanceSeCuentaEnElIdiomaDeLaApp() {
         let text = LibrarySyncNotice.detail(.songs, completed: 3100, total: 3050)
         #expect(text.hasPrefix(L10n.songs.text) && text.contains("050") && !text.contains("100"), "nunca más que el total")
+    }
+
+    /// Si el aviso cambia de ancho, la barra de herramientas se recoloca y la ventana puede quedarse parada.
+    @Test func elAvisoOcupaSiempreLoMismo() async {
+        let model = await Mac().opened()
+        func width(_ part: LibrarySyncStatus.Part, _ completed: Int, _ total: Int) -> CGFloat {
+            model.sync = .reading(part, completed: completed, total: total)
+            return NSHostingView(rootView: LibrarySyncNotice(model: model)).fittingSize.width
+        }
+        let usual = width(.songs, 9999, 9999)
+        #expect(usual > 100)
+        for (part, completed, total) in [(LibrarySyncStatus.Part.albums, 0, 12), (.artists, 100, 312), (.playlists, 48, 48), (.playlistTracks, 7, 48), (.songs, 1200, 3050)] {
+            #expect(width(part, completed, total) == usual, "\(part)")
+        }
+        #expect(width(.songs, 100, 40_000) > usual, "con más canciones hace falta más sitio")
+        #expect(width(.songs, 100, 40_000) == width(.songs, 39_900, 40_000))
     }
 }
 
