@@ -48,7 +48,6 @@ public struct RootView: View {
                 .toolbar { HistoryToolbar(root: root) }
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-                .toolbarFloatsOverPage(of: root)
         }
         .modifier(Covered(isCovered: root.isLyricsFullScreen))
         // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen

@@ -34,46 +34,14 @@ struct WindowOverPageTests {
         #expect(await mounted.until { root.toolbarPage?.route == .home && field(mounted) == nil })
     }
 
-    /// En modo oscuro, una página clara lleva la barra y la cápsula en claro; al salir de ella, vuelven.
-    @Test func laBarraYLaCápsulaSeLeenSobreUnaPáginaClara() async throws {
+    /// En modo oscuro la página también lo es: nada de lo que va encima cambia de modo, tampoco con una carátula clara.
+    @Test func enOscuroTodoSigueEnOscuro() async throws {
         let (mounted, model) = await mount(.album(id: "7", library: false), album("f16e70"))
         defer { mounted.close() }
         let root = try #require(model), bar = try #require(mounted.window.standardWindowButton(.closeButton)?.superview?.superview)
-        func isDark(_ view: NSView) -> Bool { view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
-        #expect(await mounted.until { !isDark(bar) })
-        #expect(await mounted.until { field(mounted).map { !isDark($0.searchField) } == true })
-        #expect(mounted.window.contentView.map(isDark) == true, "el resto de la ventana no cambia")
-        source.page = album("2f0d16")
-        root.open(.album(id: "8", library: false))
-        #expect(await mounted.until { isDark(bar) })
-        root.goBack()
-        #expect(await mounted.until { !isDark(bar) })
-        // Con la letra encima, la página no se ve.
-        root.toggleLyricsFullScreen()
-        #expect(await mounted.until { isDark(bar) })
-    }
-
-    /// El cristal recolorea lo que lleva encima al componerse, y eso no sale en ningún mapa de bits: se mira que la
-    /// ventana le ponga a la cápsula el modo de la página y, aparte, cuál es.
-    @Test func laCápsulaVaConLaPágina() async throws {
-        let before = BodyCount.counts["PlayerOverPage", default: 0]
-        let whole = await mount(.album(id: "7", library: false), album("f16e70")).window
-        #expect(BodyCount.counts["PlayerOverPage", default: 0] != before)
-        whole.close()
-        final class Seen { var schemes: [ColorScheme] = [] }
-        struct Probe: View {
-            let seen: Seen
-            @Environment(\.colorScheme) private var scheme
-            var body: some View { let _ = seen.schemes.append(scheme); Color.clear }
-        }
-        for (cover, expected) in [("f16e70", ColorScheme.light), ("2f0d16", .dark)] {
-            source.page = album(cover)
-            let root = RootModel(source: source, initialRoute: .album(id: "7", library: false), isDebugPanelVisible: false, defaults: .temporary()), seen = Seen()
-            let mounted = Mounted(Probe(seen: seen).floatsOverPage(of: root))
-            defer { mounted.close() }
-            mounted.window.appearance = NSAppearance(named: .darkAqua)
-            #expect(await mounted.until { seen.schemes.last == expected }, "\(cover)")
-        }
+        #expect(await mounted.until { root.page(for: root.navigation.current).coverPalette(in: .dark) != nil })
+        await mounted.settle()
+        #expect(bar.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
     }
 
     /// Sobre el cristal con el color de la página, el de énfasis no se distingue: lo encendido lleva un fondo.

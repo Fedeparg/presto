@@ -20,7 +20,7 @@ struct DetailPage: View {
         let style = TrackRowStyle.detail(header, tracks: all, isWide: breakpoints.isWide, showsTime: breakpoints.showsTime, textScale: textScale)
         let items = uniqueItems(tracks), discs = DiscHeadings(tracks, of: all, in: page)
         // Con «Aumentar contraste», el fondo de siempre: el texto secundario se lee peor sobre un color.
-        let palette = contrast == .increased ? nil : page.coverPalette
+        let palette = contrast == .increased ? nil : page.coverPalette(in: colorScheme)
         ScrollViewReader { reader in
             PageScrollView(page: page) {
                 LazyVStack(alignment: .leading, spacing: 0) {

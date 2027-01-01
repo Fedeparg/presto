@@ -1,19 +1,26 @@
-import AppKit
 import SwiftUI
 
 /// El color de una página de álbum o de playlist y con qué texto se lee encima.
 ///
-/// Es el color que Apple da con cada carátula, casi entero y no diluido, que en claro se quedaba en un gris
-/// sucio. El texto pasa a claro u oscuro según lo que pida el color, y no según el modo del sistema. Si aun así
-/// no se leería, el color se acerca al negro o al blanco lo justo.
+/// En modo oscuro, el que pinta Música: el que Apple da con la carátula, con su tono y su viveza, llevado a una
+/// claridad oscura. Comparado con dos álbumes suyos, uno de color claro y otro de color oscuro, sale el mismo.
+///
+/// En modo claro no hay con qué comparar y se queda como estaba: el color de la carátula casi entero, con el texto
+/// claro u oscuro según lo que pida. Si aun así no se leería, el color se acerca al negro o al blanco lo justo.
 struct CoverPalette: Equatable {
     let background: HexColor
     let scheme: ColorScheme
 
     /// `nil`: sin color, el fondo de siempre. Es lo que toca con las carátulas en blanco y negro: teñir de gris no
     /// dice nada del disco y parece un fallo.
-    init?(_ cover: HexColor?) {
-        guard let cover, cover.chroma >= Self.minimumChroma else { return nil }
+    /// - Parameter window: el modo de la ventana.
+    init?(_ cover: HexColor?, in window: ColorScheme) {
+        guard let cover, cover.distanceFromGray >= Self.minimumDistanceFromGray else { return nil }
+        guard window == .light else {
+            scheme = .dark
+            background = cover.darkened(to: Self.darkLightness)
+            return
+        }
         let candidates = [ColorScheme.dark, .light].map { scheme in (scheme: scheme, mix: Self.mix(for: scheme, over: cover)) }
         // El que menos obligue a cambiar el color; a igualdad, texto blanco, como Música.
         let best = candidates[1].mix < candidates[0].mix ? candidates[1] : candidates[0]
@@ -21,8 +28,10 @@ struct CoverPalette: Equatable {
         background = cover.mixed(with: best.scheme == .dark ? .black : .white, by: best.mix)
     }
 
-    /// Lo que separa el color más fuerte del más flojo, de 0 a 1.
-    static let minimumChroma = 0.1
+    /// Lo lejos que tiene que estar del gris, en OKLab: cuenta igual en un color oscuro que en uno claro.
+    static let minimumDistanceFromGray = 0.025
+    /// La claridad de la página en modo oscuro, en OKLab. La carátula que ya es más oscura no se aclara.
+    static let darkLightness = 0.3
     /// Lo que se lee el texto secundario sobre el color: el mínimo de la WCAG para texto normal.
     static let minimumContrast = 4.5
     /// Lo que cubre el texto secundario. El del sistema (la mitad) está pensado para blanco o negro: sobre un color
@@ -53,8 +62,38 @@ struct CoverPalette: Equatable {
 extension HexColor {
     static let black = HexColor(red: 0, green: 0, blue: 0), white = HexColor(red: 1, green: 1, blue: 1)
 
-    /// Lo lejos que está del gris.
+    /// Lo que separa el color más fuerte del más flojo, de 0 a 1.
     var chroma: Double { max(red, green, blue) - min(red, green, blue) }
+
+    /// En OKLab, que separa la claridad del color como los ve el ojo: https://bottosson.github.io/posts/oklab/
+    private var oklab: (lightness: Double, a: Double, b: Double) {
+        let (r, g, b) = (Self.linear(red), Self.linear(green), Self.linear(blue))
+        let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+    }
+
+    /// Lo lejos que está del gris a la vista: `chroma` se queda corta en los colores oscuros.
+    var distanceFromGray: Double {
+        let lab = oklab
+        return hypot(lab.a, lab.b)
+    }
+
+    /// El mismo tono y la misma viveza, con esa claridad como mucho.
+    func darkened(to lightness: Double) -> HexColor {
+        let lab = oklab
+        guard lab.lightness > lightness else { return self }
+        let l = pow(lightness + 0.3963377774 * lab.a + 0.2158037573 * lab.b, 3)
+        let m = pow(lightness - 0.1055613458 * lab.a - 0.0638541728 * lab.b, 3)
+        let s = pow(lightness - 0.0894841775 * lab.a - 1.2914855480 * lab.b, 3)
+        func channel(_ value: Double) -> Double { value <= 0.0031308 ? max(0, 12.92 * value) : min(1, 1.055 * pow(value, 1 / 2.4) - 0.055) }
+        return HexColor(
+            red: channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), green: channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+            blue: channel(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        )
+    }
 
     func mixed(with other: HexColor, by amount: Double) -> HexColor {
         func mix(_ from: Double, _ to: Double) -> Double { from + (to - from) * amount }
@@ -62,10 +101,8 @@ extension HexColor {
     }
 
     /// Luminancia relativa y contraste, como los define la WCAG.
-    var luminance: Double {
-        func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
-        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
-    }
+    var luminance: Double { 0.2126 * Self.linear(red) + 0.7152 * Self.linear(green) + 0.0722 * Self.linear(blue) }
+    private static func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
     func contrast(with other: HexColor) -> Double {
         let (a, b) = (luminance, other.luminance)
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)
@@ -74,20 +111,10 @@ extension HexColor {
 
 extension PageModel {
     /// El color de la página, si es de un álbum o de una playlist que lo tiene.
-    var coverPalette: CoverPalette? {
+    /// - Parameter window: el modo de la ventana.
+    func coverPalette(in window: ColorScheme) -> CoverPalette? {
         guard case .detail(let header, _, _) = shown else { return nil }
-        return CoverPalette(HexColor(header.artwork?.backgroundHex))
-    }
-}
-
-/// Con qué modo se pinta lo que flota sobre la página: la cápsula, la barra de herramientas y los avisos.
-///
-/// El cristal claro se lee encima de cualquier color, porque lo aclara. El oscuro casi no lo cambia: sobre una
-/// página clara, sus iconos blancos desaparecían. Así que en modo oscuro, sobre una de esas, va en claro.
-enum FloatingScheme {
-    /// `nil`: el de la ventana.
-    static func over(_ palette: CoverPalette?, window: ColorScheme, contrast: ColorSchemeContrast) -> ColorScheme? {
-        window == .dark && contrast == .standard && palette?.scheme == .light ? .light : nil
+        return CoverPalette(HexColor(header.artwork?.backgroundHex), in: window)
     }
 }
 
@@ -95,11 +122,10 @@ extension View {
     /// La cápsula del reproductor, que flota sobre la página que se ve.
     func floatsOverPage(of root: RootModel) -> some View {
         BodyCount.add("PlayerOverPage")
-        return modifier(FloatsOverPage(page: root.page(for: root.navigation.current)))
+        return floats(over: root.page(for: root.navigation.current))
     }
+    /// Lo que flota sobre la página y lleva algo en el color de énfasis.
     func floats(over page: PageModel) -> some View { modifier(FloatsOverPage(page: page)) }
-    /// La barra de herramientas de la ventana, que no hereda el modo de lo que tiene debajo.
-    func toolbarFloatsOverPage(of root: RootModel) -> some View { modifier(ToolbarOverPage(root: root)) }
 }
 
 private struct FloatsOverPage: ViewModifier {
@@ -109,50 +135,7 @@ private struct FloatsOverPage: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        let palette = page.coverPalette, floating = FloatingScheme.over(palette, window: scheme, contrast: contrast) ?? scheme
-        content
-            .environment(\.colorScheme, floating)
-            .environment(\.isOnTintedGlass, floating == .light && contrast == .standard && palette != nil)
-    }
-}
-
-private struct ToolbarOverPage: ViewModifier {
-    let root: RootModel
-
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    func body(content: Content) -> some View {
-        // Con la letra a pantalla completa, la página está debajo.
-        let palette = root.isLyricsFullScreen ? nil : root.page(for: root.navigation.current).coverPalette
-        let floating = FloatingScheme.over(palette, window: scheme, contrast: contrast)
-        content
-            .toolbarColorScheme(floating, for: .windowToolbar)
-            .background { TitlebarAppearance(scheme: floating) }
-    }
-}
-
-/// El modo de la barra de título, con la de herramientas dentro. `nil`: el de la ventana.
-///
-/// Con AppKit: `toolbarColorScheme` solo cambia los iconos. El cristal en el que van y el campo de buscar seguían
-/// en oscuro, y con un panel abierto el campo cae mitad sobre la página y mitad sobre él.
-struct TitlebarAppearance: NSViewRepresentable {
-    let scheme: ColorScheme?
-
-    func makeNSView(context: Context) -> Holder { Holder() }
-    func updateNSView(_ view: Holder, context: Context) { view.scheme = scheme }
-    static func dismantleNSView(_ view: Holder, coordinator: ()) { view.scheme = nil }
-
-    final class Holder: NSView {
-        var scheme: ColorScheme? { didSet { if scheme != oldValue { apply() } } }
-
-        override func viewDidMoveToWindow() { apply() }
-
-        private func apply() {
-            // Los semáforos van en la barra, y la barra, en lo que ocupa todo el ancho.
-            guard let bar = window?.standardWindowButton(.closeButton)?.superview?.superview, bar !== window?.contentView else { return }
-            bar.appearance = scheme.flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }
-        }
+        content.environment(\.isOnTintedGlass, scheme == .light && contrast == .standard && page.coverPalette(in: scheme) != nil)
     }
 }
 
