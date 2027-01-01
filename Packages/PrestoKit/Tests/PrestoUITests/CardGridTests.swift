@@ -88,6 +88,7 @@ struct CardGridTests {
         let width = Width(), mounted: Mounted, page: PageModel
 
         init(height: CGFloat = 700) {
+            CardHands.shared.useKeyboard()
             let cards = (0..<800).map { MediaCard(id: "\($0)", title: "Disco \($0)", route: .album(id: "\($0)", library: true)) }
             let root = RootModel(source: RecordingSource(), initialRoute: .libraryAlbums, isDebugPanelVisible: false, defaults: .temporary())
             page = root.page(for: root.navigation.current)

@@ -181,6 +181,8 @@ extension MediaCard {
 /// Menú contextual de una tarjeta de canción, vídeo, álbum, playlist, artista o emisora.
 struct LibraryCardMenu: ViewModifier {
     let card: MediaCard
+    /// `false`: solo el menú y las acciones.
+    var isDraggable = true
 
     @Environment(RootModel.self) private var root
 
@@ -194,10 +196,21 @@ struct LibraryCardMenu: ViewModifier {
             content
                 .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
                 .modifier(MenuAccessibility(target: .card(card), root: root))
-                .modifier(DragSource(root: root) { .card(card) })
+                .modifier(CardDrag(card: card, isOn: isDraggable))
         } else {
             content
         }
+    }
+}
+
+private struct CardDrag: ViewModifier {
+    let card: MediaCard
+    let isOn: Bool
+
+    @Environment(RootModel.self) private var root
+
+    func body(content: Content) -> some View {
+        if isOn { content.modifier(DragSource(root: root) { .card(card) }) } else { content }
     }
 }
 

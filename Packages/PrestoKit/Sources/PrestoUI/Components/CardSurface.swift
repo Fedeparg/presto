@@ -3,60 +3,72 @@ import SwiftUI
 
 /// Una tarjeta en dos capas: lo que se ve y, encima, lo que se pulsa, que no pinta nada.
 ///
-/// Lo que se pulsa (el botón, el menú, el arrastre, la ayuda y lo que lee VoiceOver) cuesta más de montar que la carátula
-/// y los textos juntos. Yendo por separado, al desplazarse no tienen que hacerse en el mismo fotograma: la tarjeta se
-/// pinta en cuanto entra y lo demás llega al pararse la página, o antes si hace falta (`CardQueue`). Además, buscar qué
-/// hay bajo el ratón, que el sistema hace en cada paso del desplazamiento, ya no recorre lo que se ve. Las cifras, en
-/// `docs/fases/fase-10-tarjetas-ligeras.md`.
+/// Lo que se ve lleva lo justo para usarla sin ratón encima: lo que lee VoiceOver, con sus acciones, y el menú contextual.
+/// El botón, el arrastre, la ayuda, el foco del teclado y los botones de encima cuestan tanto de montar como la carátula y
+/// los textos juntos, y casi ninguna tarjeta llega a usarlos: se montan al parar el ratón encima, al pulsar o al usar el
+/// tabulador (`CardHands`). Las cifras, en `docs/fases/fase-10-estanterias.md`.
 struct CardSurface<Face: View, Buttons: View>: View {
     private let card: MediaCard
     /// Lo que dice VoiceOver, que lo que se ve no lo lee nadie más.
     private let spoken: String
     /// Por dónde va el aro del teclado. `nil`: el rectángulo de la tarjeta.
     private let focusShape: RoundedRectangle?
-    private let queue: CardQueue
+    private let hands: CardHands
     private let face: Face
     private let buttons: Buttons
 
     @Environment(RootModel.self) private var root
+    /// Ya está lo que se pulsa. No vuelve atrás: quitarlo costaría otra vez.
     @State private var isReady: Bool
-    @State private var ticket = CardQueue.Ticket()
     @State private var isPressed = false
     @State private var isHovering = false
-    /// El `body` no lo lee, así que usarlo no repinta nada.
+    /// El `body` no los lee, así que usarlos no repinta nada.
+    @State private var ticket = CardHands.Ticket()
     @State private var gate = HoverGate()
 
-    init(card: MediaCard, spoken: String, focusShape: RoundedRectangle? = nil, queue: CardQueue = .shared, @ViewBuilder face: () -> Face, @ViewBuilder buttons: () -> Buttons) {
-        (self.card, self.spoken, self.focusShape, self.queue, self.face, self.buttons) = (card, spoken, focusShape, queue, face(), buttons())
-        _isReady = State(initialValue: queue.isFree)
+    init(card: MediaCard, spoken: String, focusShape: RoundedRectangle? = nil, hands: CardHands = .shared, @ViewBuilder face: () -> Face, @ViewBuilder buttons: () -> Buttons) {
+        (self.card, self.spoken, self.focusShape, self.hands, self.face, self.buttons) = (card, spoken, focusShape, hands, face(), buttons())
+        _isReady = State(initialValue: hands.areNeeded)
     }
 
     var body: some View {
         if card.opensSomething {
+            // Sin `allowsHitTesting(false)`: con él, cada cambio de la página recorría entera cada tarjeta que hubiera montada.
             face
                 .brightness(isPressed ? CardButtonStyle.pressed : 0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                .overlay {
-                    if isReady {
-                        touch
-                    } else {
-                        Color.clear.allowsHitTesting(false)
-                            .onAppear { queue.add(ticket) { isReady = true } }
-                            .onDisappear { queue.remove(ticket) }
-                    }
-                }
-                // Al ratón se le sigue desde fuera: si al llegar lo que se pulsa ya estaba encima, hay que saberlo.
                 .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(card.playsOnClick ? L10n.play.text : "")
+                .accessibilityAction { card.open(in: root) }
+                .modifier(CardPlayAction(card: card))
+                .modifier(LibraryCardMenu(card: card, isDraggable: false))
+                .accessibilityHidden(isReady)
+                .overlay { if isReady { touch } }
+                // Al ratón se le sigue desde fuera: si al llegar lo que se pulsa ya estaba encima, hay que saberlo.
                 .onHover { inside in
                     CardLinkPointer.moved(inside, over: card, root)
-                    gate.hover(inside) { isHovering = $0 }
+                    hands.point(at: inside ? ticket : nil, leaving: ticket)
+                    gate.hover(inside) {
+                        isHovering = $0
+                        if $0 { finish() }
+                    }
                 }
-                .onDisappear { gate.forget() }
+                .onAppear { if !isReady { hands.add(ticket, finish: finish) } }
+                .onDisappear {
+                    gate.forget()
+                    hands.remove(ticket)
+                }
         } else {
             // Nada que pulsar: se lee de una vez, con sus textos.
             face.contentShape(Rectangle()).accessibilityElement(children: .combine).modifier(CardHelp(card: card))
         }
+    }
+
+    private func finish() {
+        hands.remove(ticket)
+        if !isReady { isReady = true }
     }
 
     private var touch: some View {
@@ -78,95 +90,87 @@ extension MediaCard {
     /// Pulsarla abre su página o la reproduce.
     var opensSomething: Bool { playsOnClick || route != nil }
 
+    @MainActor func open(in root: RootModel) {
+        if playsOnClick { root.source.play(self) } else if let route { root.open(route) }
+    }
+
     /// Lo que se lee en la tarjeta, seguido.
     var spoken: String {
         [title, isExplicit ? L10n.explicit.text : nil, subtitle].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
-/// Las tarjetas que han entrado al desplazarse y a las que aún les falta lo que se pulsa.
+/// Las tarjetas a la vista a las que les falta lo que se pulsa, y cuándo hace falta.
 ///
-/// Lo reciben cuando la página se para, unas pocas en cada fotograma, o todas a la vez en cuanto el usuario hace cualquier
-/// otra cosa: un clic, una tecla o mover el ratón se atienden con las tarjetas ya completas, aunque la página siga en
-/// marcha. Al abrir una página, o al llegar a una tarjeta con las flechas, no hay espera.
+/// - Al pulsar: la que tenga el ratón encima lo recibe antes de que el clic llegue a su ventana, aunque la página siga en
+///   marcha.
+/// - Con el tabulador o las flechas, si el Mac deja ir con él a los botones: todas, también antes de atender la tecla, y las
+///   que vayan apareciendo hasta que se vuelva a pulsar con el ratón.
+/// - Con VoiceOver o Control por botón, siempre.
 @MainActor
-final class CardQueue {
-    static let shared = CardQueue()
-    /// Una fila. Más a la vez no cabe en un fotograma.
-    static let batch = 6
+final class CardHands {
+    static let shared = CardHands()
 
     /// Una tarjeta que espera.
     final class Ticket {}
 
-    private let isMoving: @MainActor () -> Bool
-    private let stop: @MainActor () async -> Void
-    private var waiting: [(ticket: Ticket, finish: @MainActor () -> Void)] = []
-    private var task: Task<Void, Never>?
+    private let isAssisted: @MainActor () -> Bool
+    private var waiting: [ObjectIdentifier: @MainActor () -> Void] = [:]
+    private var pointed: ObjectIdentifier?
+    private var usesKeyboard = false
     private var monitor: Any?
 
-    nonisolated init(
-        isMoving: @escaping @MainActor () -> Bool = CardQueue.isScrolling,
-        stop: @escaping @MainActor () async -> Void = { await MotionSettings.shared.settled(for: HoverGate.pause) }
-    ) { (self.isMoving, self.stop) = (isMoving, stop) }
-
-    /// El usuario se está desplazando con el ratón o con el trackpad. Con VoiceOver o Control por botón no cuenta: se
-    /// mueven por lo que hay en la página, no por lo que se ve.
-    private static func isScrolling() -> Bool {
-        guard MotionSettings.shared.hasScrolled(within: HoverGate.pause), NSApp?.currentEvent?.type == .scrollWheel else { return false }
-        return !NSWorkspace.shared.isVoiceOverEnabled && !NSWorkspace.shared.isSwitchControlEnabled
-    }
+    nonisolated init(isAssisted: @escaping @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled }) { self.isAssisted = isAssisted }
 
     /// Una tarjeta nueva nace completa.
-    var isFree: Bool { !isMoving() }
+    var areNeeded: Bool { usesKeyboard || UIAutomation.simulatesHover || isAssisted() }
     var count: Int { waiting.count }
 
     func add(_ ticket: Ticket, finish: @escaping @MainActor () -> Void) {
-        guard isMoving() else { return finish() }
-        waiting.append((ticket, finish))
+        // Puede haber empezado a hacer falta entre que se hizo y que se ve.
+        guard !areNeeded else { return finish() }
+        waiting[ObjectIdentifier(ticket)] = finish
         listen()
-        guard task == nil else { return }
-        task = Task { [weak self, stop] in
-            while let self, !waiting.isEmpty {
-                await stop()
-                self.finish(Self.batch)
-                try? await Task.sleep(for: .milliseconds(16))
-            }
-            self?.task = nil
-        }
     }
 
-    /// Se ha ido antes de que le tocara.
     func remove(_ ticket: Ticket) {
-        waiting.removeAll { $0.ticket === ticket }
-        if waiting.isEmpty { ignore() }
+        let id = ObjectIdentifier(ticket)
+        waiting[id] = nil
+        if pointed == id { pointed = nil }
     }
 
-    func finish(_ count: Int = .max) {
-        let ready = waiting.prefix(count)
-        waiting.removeFirst(ready.count)
-        if waiting.isEmpty { ignore() }
-        for card in ready { card.finish() }
+    /// El ratón entra en una tarjeta o sale de ella. Al pasar de una a otra, el aviso de la nueva puede llegar antes.
+    func point(at ticket: Ticket?, leaving old: Ticket) {
+        if let ticket { pointed = ObjectIdentifier(ticket) } else if pointed == ObjectIdentifier(old) { pointed = nil }
     }
 
-    /// Todas, y antes de volver: lo siguiente que pase en la ventana ya las encuentra.
-    func finish(in window: NSWindow?) {
-        finish()
-        window?.contentView?.layoutSubtreeIfNeeded()
+    /// Antes de que le llegue a la ventana: lo que pase en ella ya encuentra las tarjetas completas.
+    func prepare(for event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            usesKeyboard = false
+            guard let pointed, let finish = waiting[pointed] else { return }
+            finish()
+        case .keyDown:
+            // El tabulador y las cuatro flechas.
+            guard [48, 123, 124, 125, 126].contains(event.keyCode), NSApp.isFullKeyboardAccessEnabled else { return }
+            useKeyboard()
+        default: return
+        }
+        event.window?.contentView?.layoutSubtreeIfNeeded()
     }
 
-    /// Lo que no es desplazarse no espera: cuando llega a la ventana, las tarjetas ya están completas.
+    func useKeyboard() {
+        usesKeyboard = true
+        for finish in Array(waiting.values) { finish() }
+    }
+
+    /// Ya no se quita: sin tarjetas esperando no hace nada.
     private func listen() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .keyDown]) { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.finish(in: event.window)
-            }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.prepare(for: event) }
             return event
         }
-    }
-
-    private func ignore() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
     }
 }
