@@ -19,6 +19,8 @@ private final class FakeVideos: Sendable {
         /// Si el vídeo sigue en la biblioteca cuando se pregunta por él.
         var isStillThere = true
         var gate: Gate?
+        /// La lista no llega hasta que se abre.
+        var listGate: Gate?
     }
 
     let state = Mutex(State())
@@ -27,7 +29,10 @@ private final class FakeVideos: Sendable {
         state.withLock { state in
             switch url.path {
             case "/v1/me/storefront": return .json(Sample.storefront)
-            case "/v1/me/library/music-videos", "/v1/me/library/pins": return .json(Sample.page(state.listed.map { Self.video($0.0, $0.1, $0.2) }))
+            case "/v1/me/library/music-videos", "/v1/me/library/pins":
+                var reply = StubServer.Reply.json(Sample.page(state.listed.map { Self.video($0.0, $0.1, $0.2) }))
+                reply.gate = state.listGate
+                return reply
             case "/v1/me/library":
                 var reply = state.status < 300 ? StubServer.Reply.json(["data": [["id": "i.nuevo", "type": "library-music-videos"]]]) : .init(status: state.status)
                 reply.gate = state.gate
@@ -281,7 +286,8 @@ struct LibraryVideosTests {
 
     /// Las pistas de una playlist llevan un `i.…` aunque no estén en la biblioteca.
     @Test func elDeUnaPlaylistSoloEstáEnLaBibliotecaSiLoDiceSuPágina() async throws {
-        let app = try await App()
+        let app = try await App(), held = Gate()
+        app.videos.state.withLock { $0.listGate = held }
         try await app.store.library.write { change in
             _ = try change.save([LibraryPlaylistRecord(id: "p.1", name: "Lista", canEdit: true)])
             _ = try change.replaceTracks(ofPlaylist: "p.1", with: [("i.solo", "12"), ("i.otro", "11")].map { id, catalogID in
@@ -299,6 +305,8 @@ struct LibraryVideosTests {
         #expect(app.pages.librarySelection(of: rows, in: route) == LibrarySelection())
         for command in [LibraryCommand.addToLibrary, .removeFromLibrary] { app.pages.editLibrary(command, on: rows, in: route) }
         await app.editor.applied()
+        // La página llega después: las órdenes se han atendido sin saberlo.
+        held.open()
         await app.settled()
         #expect(app.writes.isEmpty && app.stub.count(path: "/v1/me/library/music-videos") == 1)
         #expect(menus() == [.canAdd, .canRemove])
