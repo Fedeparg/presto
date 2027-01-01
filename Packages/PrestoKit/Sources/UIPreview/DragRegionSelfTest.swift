@@ -10,6 +10,8 @@ import PrestoUI
 @MainActor
 enum DragRegionSelfTest {
     private static var resets = 0, ties = 0
+    /// Quién la recalculó la primera vez de cada cuenta: suelto no se repite, y sin esto no se sabe de dónde sale.
+    private static var origin: [String] = []
     private static var player: PreviewPlayer { .shared }
 
     static func run() async {
@@ -71,6 +73,7 @@ enum DragRegionSelfTest {
 
     private static func count(_ name: String, _ change: () -> Void) async {
         await SelfTest.pause(1500)
+        origin = []
         var each: [(resets: Int, ties: Int)] = []
         for _ in 0..<4 {
             (resets, ties) = (0, 0)
@@ -83,12 +86,16 @@ enum DragRegionSelfTest {
             "\(name) no recalcula la zona de arrastre ni ata nada al servidor (\(counts))",
             each.allSatisfy { $0.resets == 0 && $0.ties == 0 }
         )
+        for line in origin { print("    \(line)") }
     }
 
     /// Se cuelga de los dos métodos privados de AppKit que lo hacen. Solo aquí: la app no los toca. `false` si ya no están.
     private static func count() -> Bool {
         guard let server = NSClassFromString("NSCGSWindow") else { return false }
-        return count(NSWindow.self, "_resetDragMargins") { resets += 1 } && count(server, "_entangleContextWithCommit") { ties += 1 }
+        return count(NSWindow.self, "_resetDragMargins") {
+            resets += 1
+            if origin.isEmpty { origin = Thread.callStackSymbols.dropFirst(4).prefix(40).map { $0.split(separator: " ", maxSplits: 3).dropFirst().joined(separator: " ") } }
+        } && count(server, "_entangleContextWithCommit") { ties += 1 }
     }
 
     private static func count(_ type: AnyClass, _ name: String, _ note: @escaping @MainActor () -> Void) -> Bool {

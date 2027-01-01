@@ -31,6 +31,7 @@ struct QueuePanel: View {
     var root: RootModel?
 
     @State private var isShowingHistory = false
+    @Environment(\.textScale) private var textScale
 
     static let width: CGFloat = 270
 
@@ -39,7 +40,7 @@ struct QueuePanel: View {
             if let toggle = player.actions.toggleAutoplay { AutoplayButton(isOn: player.isAutoplayOn, toggle: toggle) }
             QueueHeader(player: player, isShowingHistory: isShowingHistory)
             Divider()
-            QueueList(player: player, isVisible: isVisible, isEmptied: mount?.isEmptied == true, root: root, isShowingHistory: $isShowingHistory)
+            QueueList(player: player, isVisible: isVisible, isEmptied: mount?.isEmptied == true, root: root, textScale: textScale, isShowingHistory: $isShowingHistory)
                 .onChange(of: mount?.isEmptied) { mount?.emptied() }
         }
         .frame(maxWidth: .infinity)
@@ -59,11 +60,11 @@ private struct QueueList: View {
     @Binding var isShowingHistory: Bool
 
     @State private var selection = QueueSelection()
-    /// La disposición de la cola que ya está en la lista.
-    @State private var arrangement: Int
+    /// Lo que ya está en la lista.
+    @State private var filled: Filling
     /// No se pinta: fuera del estado de la vista, el scroll no la recalcula.
     @State private var scroll = Scroll()
-    @Environment(\.textScale) private var textScale
+    private let textScale: CGFloat
     @PlayerClearance private var playerClearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -72,6 +73,15 @@ private struct QueueList: View {
     @State private var showsIndicators = false
     /// Lo que mide la lista a lo alto.
     @State private var height: CGFloat = 0
+
+    /// Con qué se llenó la lista. Si cambia, se vacía y se vuelve a llenar con filas nuevas.
+    private struct Filling: Hashable {
+        /// La disposición de la cola.
+        let arrangement: Int
+        /// El tamaño del texto: las filas que no se ven se quedarían con el alto de antes, y `QueueViewport`, que cuenta con
+        /// que miden todas igual, creería que se está mirando el historial.
+        let textScale: CGFloat
+    }
 
     private final class Scroll {
         var viewport = QueueViewport()
@@ -102,13 +112,14 @@ private struct QueueList: View {
         return max(playerClearance, height - CGFloat(QueueLines(queue).count) * rowHeight)
     }
 
-    init(player: PlayerBarModel, isVisible: Bool, isEmptied: Bool, root: RootModel?, isShowingHistory: Binding<Bool>) {
+    init(player: PlayerBarModel, isVisible: Bool, isEmptied: Bool, root: RootModel?, textScale: CGFloat, isShowingHistory: Binding<Bool>) {
         self.player = player
         self.isVisible = isVisible
         self.isEmptied = isEmptied
         self.root = root
         _isShowingHistory = isShowingHistory
-        _arrangement = State(initialValue: player.queueArrangement)
+        self.textScale = textScale
+        _filled = State(initialValue: Filling(arrangement: player.queueArrangement, textScale: textScale))
     }
 
     private var rowHeight: CGFloat { QueueRow.height(textScale: textScale) }
@@ -128,14 +139,18 @@ private struct QueueList: View {
         // continuación» se vacía y se llena en dos pasos, seguidos y antes de pintar.
         // Poner el número de `queueArrangement` como `id` de la lista o del `ForEach` no vale: con
         // 2.000 entradas da el aviso igual, o deja la app parada.
-        let upcoming = arrangement == player.queueArrangement && !isEmptied ? [player.queueArrangement] : []
+        let wanted = Filling(arrangement: player.queueArrangement, textScale: textScale)
+        let isEmptied = isEmptied || filled.textScale != textScale
+        let upcoming = filled == wanted && !isEmptied ? [wanted] : []
         let lines = QueueLines(queue)
         ScrollViewReader { reader in
             List(selection: $selection.entry) {
                 if !queue.history.isEmpty, !isEmptied {
-                    ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player) }
-                        // Lo ya oído no se cambia: lo que se suelta encima es lo siguiente.
-                        .queueDropDestination(in: root, animation: dropAnimation) { _ in .next }
+                    ForEach([textScale], id: \.self) { _ in
+                        ForEach(queue.history) { QueueRow(entry: $0, isPast: true, player: player) }
+                            // Lo ya oído no se cambia: lo que se suelta encima es lo siguiente.
+                            .queueDropDestination(in: root, animation: dropAnimation) { _ in .next }
+                    }
                     Text(verbatim: L10n.queue.text)
                         .prestoFont(.headline)
                         .accessibilityAddTraits(.isHeader)
@@ -143,7 +158,7 @@ private struct QueueList: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                         .listRowSeparator(.hidden)
                         .selectionDisabled()
-                        .id("titulo-\(queue.history.count)-\(player.queueArrangement)")
+                        .id("titulo-\(queue.history.count)-\(player.queueArrangement)-\(textScale)")
                 }
                 if queue.upcoming.isEmpty, !isEmptied {
                     // Sin esto el historial parecería la cola que queda por sonar. Vacía del todo, el aviso va en el
@@ -212,8 +227,14 @@ private struct QueueList: View {
                 updateHeader()
             }
             .onChange(of: [height, bottomRoom]) { if scroll.isAtNext { showNext(with: reader) } }
-            .onChange(of: player.queueArrangement) { _, new in arrangement = new }
-            .onChange(of: arrangement) {
+            .onChange(of: wanted) { _, new in
+                // Con otro tamaño de texto se vacía entera: si no llega a pintarse así, el sistema no avisa de dónde queda el
+                // scroll al llenarla, y se creería que arriba está el historial.
+                if new.textScale == filled.textScale { filled = new } else { AfterCommit.run { filled = new } }
+            }
+            .onChange(of: filled) { old, new in
+                // Lo que se estuviera mirando ha cambiado de sitio: se vuelve a lo siguiente.
+                if old.textScale != new.textScale { scroll.isAtNext = true }
                 guard let first = QueueLines(player.queue).first else { return }
                 reader.scrollTo(first.id, anchor: .top)
                 settle(with: reader)
@@ -226,6 +247,7 @@ private struct QueueList: View {
                 } else if !new.isRearrangement(of: old), isVisible, let entry = scroll.viewport.anchor(from: old, to: new) {
                     // En la ventana principal, cambiar de canción va de golpe. El minirreproductor, que no tiene páginas, lo anima.
                     withAnimation(root == nil ? PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion) : nil) { reader.scrollTo(entry, anchor: .top) }
+                    if scroll.isAtNext { settle(with: reader) }
                 }
                 updateHeader()
             }

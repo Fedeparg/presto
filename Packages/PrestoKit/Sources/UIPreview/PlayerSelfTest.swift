@@ -49,6 +49,7 @@ enum PlayerSelfTest {
         await scrubbingAcrossSongs()
         await songsEnd()
         await queue()
+        await preloading()
         await panelFlips()
         await volume()
         await animations()
@@ -539,6 +540,47 @@ enum PlayerSelfTest {
         model.actions.next?()
         await SelfTest.pause(300)
         SelfTest.check("barajada, también empieza por lo siguiente y la sigue (\(top()))", top() == 0)
+        await resizing(top)
+    }
+
+    /// Con el ratón parado en su botón, la cola se crea antes de abrirla, sin sitio todavía: al abrirla va a lo siguiente igual.
+    private static func preloading() async {
+        if UIAutomation.isQueueVisible { UIAutomation.toggleQueue() }
+        player.fillQueue(60)
+        for _ in 0..<5 { model.actions.next?() }
+        UIAutomation.forgetQueue()
+        await SelfTest.pause(400)
+        let before = SelfTest.tables.count
+        UIAutomation.hoverQueueButton(true)
+        await SelfTest.pause(400)
+        let loaded = SelfTest.tables.count
+        UIAutomation.toggleQueue()
+        func top() -> Int? {
+            guard let table = SelfTest.tables.last, let clip = table.enclosingScrollView?.contentView else { return nil }
+            return table.row(at: CGPoint(x: 100, y: clip.bounds.minY + clip.contentInsets.top + 25)) - model.queue.history.count - 1
+        }
+        let opens = await settles { top() == 0 }
+        SelfTest.check("la cola creada antes de pulsar también se abre por lo siguiente (listas \(before), \(loaded) y \(SelfTest.tables.count), historial \(model.queue.history.count), puesto \(top() ?? -99))", opens && model.queue.history.count >= 5)
+        UIAutomation.hoverQueueButton(false)
+        UIAutomation.toggleQueue()
+        await SelfTest.pause(200)
+    }
+
+    /// Al cambiar el tamaño del texto crecen las filas, también las del historial que quedan por encima.
+    /// Con más de doscientas filas, llenar una lista entera da siempre el aviso de reentrada (`fase-9-portada.md`): aquí, menos.
+    private static func resizing(_ top: () -> Int) async {
+        player.fillQueue(60)
+        await SelfTest.pause(500)
+        for percent in [200, 125, 100] {
+            UIAutomation.textSize = percent
+            await SelfTest.pause(500)
+            let resized = top()
+            model.actions.next?()
+            await SelfTest.pause(500)
+            SelfTest.check("con el texto al \(percent) % a media escucha, la cola sigue por lo siguiente (\(resized), \(top()))", resized == 0 && top() == 0)
+        }
+        player.fillQueue(1990)
+        await SelfTest.pause(500)
     }
 
     private static func volume() async {

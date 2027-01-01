@@ -44,6 +44,9 @@ enum DragSelfTest {
     /// `nil`: no ha empezado ninguno.
     private static func drag(from start: CGPoint, to end: CGPoint, shot: String? = nil) async -> NSDragOperation? {
         DragCatcher.last = nil
+        // Lo que se pulsa de una tarjeta se monta con el ratón encima, y de verdad siempre pasa antes de pulsar.
+        SelfTest.point(x: start.x, y: start.y)
+        await SelfTest.pause(300)
         SelfTest.mouse(.leftMouseDown, start.x, start.y)
         for step in [2.0, 5, 9, 14, 20, 28] {
             SelfTest.mouse(.leftMouseDragged, start.x + step, start.y + step / 4)

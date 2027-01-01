@@ -120,6 +120,28 @@ extension MountedTests {
             #expect(await mounted.until { count() == 8 && heading() == nil })
         }
 
+        /// El «…» es un dibujo hasta que hace falta el menú. Que no se note el cambio.
+        @Test func theRowLooksTheSameWithAndWithoutItsMenu() async throws {
+            let entry = entries("u", 1)[0], player = player(history: 0, upcoming: 1), hands = CardHands { false }
+            func mount(_ hands: CardHands) -> Mounted { Mounted(QueueRow(entry: entry, isPast: false, player: player, hands: hands), size: CGSize(width: 260, height: 50)) }
+            let waiting = mount(hands), ready = mount(CardHands { true })
+            defer { for mounted in [waiting, ready] { mounted.close() } }
+            func picture(_ mounted: Mounted) throws -> Data? {
+                let view = try #require(mounted.window.contentView), bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                return bitmap.tiffRepresentation
+            }
+            #expect(await waiting.until { hands.count == 1 })
+            await ready.settle()
+            #expect(try picture(waiting) == picture(ready))
+            // Con el teclado, el menú ya está.
+            let drawn = waiting.views(NSView.self).count
+            hands.useKeyboard()
+            #expect(await waiting.until { hands.count == 0 && waiting.views(NSView.self).count == ready.views(NSView.self).count })
+            #expect(ready.views(NSView.self).count > drawn)
+            #expect(try picture(waiting) == picture(ready))
+        }
+
         // MARK: Quitarla
 
         /// La lista se desmonta sin filas. Se guarda la tabla para mirar cómo estaba al quitarla.
