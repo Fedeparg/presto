@@ -119,17 +119,21 @@ struct MiniPlayerTopShade: View {
     /// Bastante más que la barra de herramientas: que no se vea dónde acaba.
     private static let height: CGFloat = 84
 
+    let model: MiniPlayerModel
+
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let ink = MiniPlayerInk(contrast)
         LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-            // Empieza antes de la cápsula, que con el volumen abierto llega casi a la mitad.
-            .mask { LinearGradient(stops: [.init(color: .black.opacity(ink.wideShade), location: 0.22), .init(color: .black.opacity(ink.shade), location: 0.55)], startPoint: .leading, endPoint: .trailing) }
+            // Empieza antes de la cápsula, que llega a la mitad, y con el volumen abierto hasta los botones de la ventana.
+            .mask { LinearGradient(stops: [.init(color: .black.opacity(ink.wideShade), location: start), .init(color: .black.opacity(ink.shade), location: start + 0.3)], startPoint: .leading, endPoint: .trailing) }
             .frame(height: Self.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
+
+    private var start: CGFloat { model.isVolumeExpanded ? 0.02 : 0.22 }
 }
 
 /// Por encima del panel de la cola o de la letra, lo que acaba justo encima: el fondo de los controles, del revés, que se va
