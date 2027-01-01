@@ -621,7 +621,7 @@ enum LyricsSelfTest {
         }
     }
 
-    private static func seek(to seconds: TimeInterval) {
+    static func seek(to seconds: TimeInterval) {
         guard var song = now, let duration = song.duration else { return }
         // Si quien usa el Mac tapa la ventana, el sistema avisa y la letra se para.
         if !UIAutomation.isWindowVisible { UIAutomation.isWindowVisible = true }

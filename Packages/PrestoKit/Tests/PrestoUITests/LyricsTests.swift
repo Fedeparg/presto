@@ -84,7 +84,7 @@ struct LyricsFollowerTests {
     @Test("En un respiro sigue la línea anterior entera; en una pausa larga, los puntos")
     func gaps() {
         let follower = follower(at: 2)
-        #expect(follower.interludes == [0, 3])
+        #expect(follower.interludes == [0: 0..<8000, 3: 15_000..<30_000])
         #expect(follower.highlighted.isEmpty && follower.interlude == 0)
         #expect(follower.scrollRequest?.line == 0)
         move(follower, to: 12.5)

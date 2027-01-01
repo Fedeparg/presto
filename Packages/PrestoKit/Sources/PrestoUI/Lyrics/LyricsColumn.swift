@@ -26,9 +26,10 @@ struct LyricsStyle: Equatable {
 
     /// Cuánto se ven las líneas que no suenan. Con «Aumentar contraste», bastante más; con «Reducir
     /// transparencia», algo más. En claro hace falta más que en oscuro: negro al 32 % sobre blanco se queda en
-    /// 2,2:1, y a una letra de este tamaño se le pide 3:1.
-    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false, colorScheme: ColorScheme) -> Double {
-        contrast == .increased ? 0.65 : reduceTransparency ? 0.5 : colorScheme == .light ? 0.45 : 0.32
+    /// 2,2:1, y a una letra de este tamaño se le pide 3:1. Y algo más si el panel está
+    /// teñido con el color de la página, que lo deja en un tono medio.
+    static func dimmed(_ contrast: ColorSchemeContrast, reduceTransparency: Bool = false, colorScheme: ColorScheme, isOnTintedGlass: Bool = false) -> Double {
+        contrast == .increased ? 0.65 : isOnTintedGlass ? 0.55 : reduceTransparency ? 0.5 : colorScheme == .light ? 0.45 : 0.32
     }
 }
 
@@ -488,8 +489,8 @@ private struct LyricRow: View, Equatable {
         let isTrailing = line.isTrailing
         let alignment: HorizontalAlignment = isTrailing ? .trailing : .leading
         VStack(alignment: alignment, spacing: style.spacing) {
-            if follower.interludes.contains(line.index) {
-                InterludeDots(isActive: follower.interlude == line.index, size: style.fontSize / 3)
+            if let gap = follower.interludes[line.index] {
+                InterludeDots(line: line.index, gap: gap, follower: follower, size: style.fontSize / 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Group {
@@ -578,21 +579,5 @@ extension String {
             }
         }
         return false
-    }
-}
-
-/// Tres puntos mientras no canta nadie, como en Música.
-private struct InterludeDots: View {
-    let isActive: Bool
-    let size: CGFloat
-
-    @LyricsEffectsReader private var effects
-
-    var body: some View {
-        HStack(spacing: size * 0.8) {
-            ForEach(0..<3, id: \.self) { _ in Circle().frame(width: size, height: size) }
-        }
-        .foregroundStyle(.primary.opacity(isActive ? 1 : effects.dimmed))
-        .accessibilityHidden(true)
     }
 }

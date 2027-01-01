@@ -44,6 +44,7 @@ struct SidebarView: View {
         // Con el borde suave, que es el que sale solo, la fila de detrás se lee a través del nombre.
         .scrollEdgeEffectStyle(.hard, for: .bottom)
         .task { await root.followSidebar() }
+        .overCurrentPage(of: root)
     }
 
     private func header(_ title: L10n) -> some View {
@@ -96,7 +97,7 @@ private struct SidebarSymbol: View {
     @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
-        Image(systemName: name).foregroundStyle(prominence == .increased ? AnyShapeStyle(.white) : AnyShapeStyle(Color.accentColor))
+        Image(systemName: name).foregroundStyle(prominence == .increased ? AnyShapeStyle(.white) : AnyShapeStyle(GlassInk()))
     }
 }
 
@@ -123,11 +124,6 @@ extension SidebarRowSize {
         default: .body
         }
     }
-
-    /// Lo justo para la sección más larga, «Añadido recientemente», también marcada, que va en negrita, y con
-    /// las barras de desplazamiento siempre a la vista, que es lo normal con un ratón y quitan 18 puntos. No
-    /// crece con el texto de la app: ampliado, el nombre pasa a la línea siguiente.
-    var columnWidth: CGFloat { self == .large ? 260 : 238 }
 
     /// Lado de las miniaturas según «Tamaño de los iconos de la barra lateral», en Ajustes del Sistema.
     /// La lista ya cambia sola el texto, los símbolos y el alto de las filas. En el mediano, el de Música.

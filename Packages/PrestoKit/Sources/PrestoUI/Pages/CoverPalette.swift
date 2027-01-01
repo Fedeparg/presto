@@ -3,7 +3,8 @@ import SwiftUI
 /// El color de una página de álbum o de playlist y con qué texto se lee encima.
 ///
 /// En modo oscuro, el que pinta Música: el que Apple da con la carátula, con su tono y su viveza, llevado a una
-/// claridad oscura. Comparado con dos álbumes suyos, uno de color claro y otro de color oscuro, sale el mismo.
+/// claridad oscura; si ya es más oscuro, tal cual. Comparado con tres álbumes suyos, de color claro, medio y casi negro, sale
+/// el mismo.
 ///
 /// En modo claro no hay con qué comparar y se queda como estaba: el color de la carátula casi entero, con el texto
 /// claro u oscuro según lo que pida. Si aun así no se leería, el color se acerca al negro o al blanco lo justo.
@@ -11,11 +12,11 @@ struct CoverPalette: Equatable {
     let background: HexColor
     let scheme: ColorScheme
 
-    /// `nil`: sin color, el fondo de siempre. Es lo que toca con las carátulas en blanco y negro: teñir de gris no
-    /// dice nada del disco y parece un fallo.
+    /// `nil`: Apple no manda color con esa carátula, y va el fondo de siempre. Los casi negros sí cuentan, como en
+    /// Música; de los grises del todo no hay captura, y van igual.
     /// - Parameter window: el modo de la ventana.
     init?(_ cover: HexColor?, in window: ColorScheme) {
-        guard let cover, cover.distanceFromGray >= Self.minimumDistanceFromGray else { return nil }
+        guard let cover else { return nil }
         guard window == .light else {
             scheme = .dark
             background = cover.darkened(to: Self.darkLightness)
@@ -28,8 +29,6 @@ struct CoverPalette: Equatable {
         background = cover.mixed(with: best.scheme == .dark ? .black : .white, by: best.mix)
     }
 
-    /// Lo lejos que tiene que estar del gris, en OKLab: cuenta igual en un color oscuro que en uno claro.
-    static let minimumDistanceFromGray = 0.025
     /// La claridad de la página en modo oscuro, en OKLab. La carátula que ya es más oscura no se aclara.
     static let darkLightness = 0.3
     /// Lo que se lee el texto secundario sobre el color: el mínimo de la WCAG para texto normal.
@@ -66,19 +65,13 @@ extension HexColor {
     var chroma: Double { max(red, green, blue) - min(red, green, blue) }
 
     /// En OKLab, que separa la claridad del color como los ve el ojo: https://bottosson.github.io/posts/oklab/
-    private var oklab: (lightness: Double, a: Double, b: Double) {
+    var oklab: (lightness: Double, a: Double, b: Double) {
         let (r, g, b) = (Self.linear(red), Self.linear(green), Self.linear(blue))
         let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
         let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
         let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
         return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
                 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
-    }
-
-    /// Lo lejos que está del gris a la vista: `chroma` se queda corta en los colores oscuros.
-    var distanceFromGray: Double {
-        let lab = oklab
-        return hypot(lab.a, lab.b)
     }
 
     /// El mismo tono y la misma viveza, con esa claridad como mucho.
@@ -93,6 +86,12 @@ extension HexColor {
             red: channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), green: channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
             blue: channel(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
         )
+    }
+
+    /// El mismo tono, oscurecido lo justo para no pasar de esa luminancia.
+    func dimmed(to brightest: Double) -> HexColor {
+        // A una claridad en OKLab, los colores muy vivos se recortan y quedan más luminosos que los demás.
+        stride(from: oklab.lightness, to: 0, by: -0.01).lazy.map(darkened).first { $0.luminance <= brightest } ?? .black
     }
 
     func mixed(with other: HexColor, by amount: Double) -> HexColor {
@@ -116,11 +115,35 @@ extension PageModel {
         guard case .detail(let header, _, _) = shown else { return nil }
         return CoverPalette(HexColor(header.artwork?.backgroundHex), in: window)
     }
+
+    /// La página lleva color, que se ve también bajo la barra lateral y el panel, que son de cristal, como en Música.
+    func isColored(in window: ColorScheme, contrast: ColorSchemeContrast) -> Bool { contrast == .standard && coverPalette(in: window) != nil }
 }
 
 extension View {
+    /// Lo que va en un cristal sobre la página que se ve: las columnas y la cápsula.
+    func overCurrentPage(of root: RootModel) -> some View { modifier(OverCurrentPage(root: root)) }
     /// Lo que flota sobre la página y lleva texto en el color de énfasis.
     func floats(over page: PageModel) -> some View { modifier(FloatsOverPage(page: page)) }
+}
+
+/// Aparte, para que al cambiar de página no se vuelva a evaluar más que esto.
+private struct OverCurrentPage: ViewModifier {
+    let root: RootModel
+
+    func body(content: Content) -> some View { content.floats(over: root.page(for: root.navigation.current)) }
+}
+
+/// Un color vivo, oscurecido si va en un cristal claro con un color debajo. El cristal se queda en un tono medio, y sobre
+/// él el azul del sistema no pasaba de 1,5:1.
+struct GlassInk: ShapeStyle {
+    var color = Color.accentColor
+    /// La luminancia que no pasa: la de un icono a 3:1. Un texto necesita 0,027 para 4,5:1.
+    var brightest = 0.055
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.isOnTintedGlass ? HexColor(color, in: environment).dimmed(to: brightest).color : color
+    }
 }
 
 private struct FloatsOverPage: ViewModifier {
@@ -130,7 +153,7 @@ private struct FloatsOverPage: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        content.environment(\.isOnTintedGlass, scheme == .light && contrast == .standard && page.coverPalette(in: scheme) != nil)
+        content.environment(\.isOnTintedGlass, scheme == .light && page.isColored(in: scheme, contrast: contrast))
     }
 }
 
