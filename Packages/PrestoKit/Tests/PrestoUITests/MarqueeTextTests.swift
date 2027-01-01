@@ -19,6 +19,13 @@ struct MarqueeRunTests {
     func steadySpeed() {
         #expect(run(300).duration == Double((300 + MarqueeRun.gap) / MarqueeRun.speed) && run(150).duration == 0)
     }
+
+    @Test("Empieza por la derecha lo que empieza en árabe o en hebreo, lleve lo que lleve delante o detrás", arguments: [
+        ("أغنية بعنوان", true), ("שיר", true), ("«12» שיר", true), ("أغنية (Remix)", true), ("Song (أغنية)", false), ("Canción", false), ("夜に駆ける", false), ("123", false), ("", false),
+    ])
+    func startsAtRight(text: String, atRight: Bool) {
+        #expect(MarqueeRun(text: text, length: 300, room: 200, isAllowed: true).startsAtRight == atRight)
+    }
 }
 
 /// Montadas, y con las esperas en manos de la prueba.
@@ -112,6 +119,27 @@ struct MarqueeTextTests {
             return !new.isEmpty && gate.asked.count > 2
         })
         #expect(!wasBornMoving)
+    }
+
+    @Test("En árabe se ve el principio, que está a la derecha, y se mueve hacia allí; en español, al revés", arguments: [true, false])
+    func bothDirections(isArabic: Bool) async throws {
+        let gate = Gate(), text = isArabic ? "أغنية بعنوان طويل جدا لا يتسع في هذا السطر أبدا" : Self.long
+        let mounted = Mounted(MarqueeText(text: text).environment(\.marqueePace, gate.pace), size: CGSize(width: 120, height: 20))
+        defer {
+            gate.open()
+            mounted.close()
+        }
+        #expect(await mounted.until { gate.asked.count == 1 })
+        await mounted.settle()
+        let track = try #require(mounted.views(MarqueeTrack.self).first)
+        #expect(track.host.frame.width > 240 && track.bounds.width <= 120)
+        #expect(isArabic ? abs(track.host.frame.maxX - track.bounds.maxX) < 0.5 : track.host.frame.minX == 0, "\(track.host.frame) en \(track.bounds)")
+        // El borde por el que sigue está fundido, y el del principio se ve entero.
+        func ink(_ columns: Range<Int>) throws -> Double { try mounted.ink(in: CGRect(x: columns.lowerBound, y: 0, width: columns.count, height: 20)) }
+        #expect(try isArabic ? ink(0..<3) < 0.3 && ink(108..<120) > 0.5 : ink(117..<120) < 0.3 && ink(0..<12) > 0.5)
+        gate.open()
+        #expect(await mounted.until { track.isMoving })
+        #expect(try #require(track.travel) * (isArabic ? 1 : -1) > 240)
     }
 
     private struct Line: View {

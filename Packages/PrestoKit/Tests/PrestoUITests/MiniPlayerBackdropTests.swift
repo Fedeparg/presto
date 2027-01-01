@@ -221,6 +221,18 @@ extension Mounted {
         return found
     }
 
+    /// Lo más opaco que se pinta ahí, de 0 a 1.
+    func ink(in region: CGRect) throws -> Double {
+        guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw CocoaError(.featureUnsupported) }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        var most = 0.0
+        for y in stride(from: region.minY, to: region.maxY, by: 0.5) {
+            for x in stride(from: region.minX, to: region.maxX, by: 0.5) { most = max(most, bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.alphaComponent ?? 0) }
+        }
+        return most
+    }
+
     private static func color(of bitmap: NSBitmapImageRep, x: CGFloat, y: CGFloat, scale: CGFloat) throws -> HexColor {
         guard let color = bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) else { throw CocoaError(.featureUnsupported) }
         return HexColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent)

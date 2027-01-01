@@ -414,7 +414,7 @@ enum MiniPlayerSelfTest {
         }
         UIAutomation.isMiniPlayerVisible = true
         model.nowPlaying?.artist = "Alguien"
-        for (name, title) in [("siguiente", "Otra canción con un título que tampoco cabe de ninguna manera")] {
+        for (name, title) in [("arabe", "أغنية بعنوان طويل جدا لا يتسع في هذا السطر أبدا"), ("siguiente", "Otra canción con un título que tampoco cabe de ninguna manera")] {
             await SelfTest.pause(3000)
             let wasMoving = isMarqueeMoving
             model.nowPlaying?.title = title
