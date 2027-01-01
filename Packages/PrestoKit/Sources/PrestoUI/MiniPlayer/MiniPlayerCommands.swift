@@ -6,6 +6,8 @@ enum MiniPlayerCommand: CaseIterable {
     case toggle
     /// Cambia una ventana por la otra.
     case swap
+    /// El botón verde: a la ventana principal, con el reproductor a pantalla completa. No está en el menú.
+    case fullScreen
 
     var key: KeyEquivalent { "m" }
     var modifiers: EventModifiers { self == .toggle ? [.command, .option] : [.command, .shift] }
@@ -14,10 +16,11 @@ enum MiniPlayerCommand: CaseIterable {
         switch self {
         case .toggle: .miniPlayer
         case .swap: isOpen ? .switchFromMiniPlayer : .switchToMiniPlayer
+        case .fullScreen: .fullScreenLyrics
         }
     }
 
-    enum Step: Equatable { case openMini, closeMini, openMain, closeMain }
+    enum Step: Equatable { case openMini, closeMini, openMain, closeMain, showFullScreen }
 
     /// Primero se abre y luego se cierra: así nunca hay un momento sin ventanas.
     func steps(isOpen: Bool) -> [Step] {
@@ -26,6 +29,7 @@ enum MiniPlayerCommand: CaseIterable {
         case (.toggle, true): [.closeMini]
         case (.swap, false): [.openMini, .closeMain]
         case (.swap, true): [.openMain, .closeMini]
+        case (.fullScreen, _): [.openMain, .showFullScreen, .closeMini]
         }
     }
 
@@ -37,6 +41,7 @@ enum MiniPlayerCommand: CaseIterable {
             case .closeMini: dismiss(id: MiniPlayerScene.id)
             case .openMain: open(id: MiniPlayerScene.mainWindowID)
             case .closeMain: dismiss(id: MiniPlayerScene.mainWindowID)
+            case .showFullScreen: MiniPlayerPresence.shared.showFullScreenPlayer(in: UIAutomation.root)
             }
         }
     }

@@ -76,6 +76,47 @@ struct MiniPlayerCommandTests {
         #expect(MiniPlayerCommand.swap.steps(isOpen: true) == [.openMain, .closeMini])
         #expect(MiniPlayerCommand.toggle.steps(isOpen: false) == [.openMini])
         #expect(MiniPlayerCommand.toggle.steps(isOpen: true) == [.closeMini])
+        #expect(MiniPlayerCommand.fullScreen.steps(isOpen: true) == [.openMain, .showFullScreen, .closeMini])
+    }
+
+    enum Song: CaseIterable { case withLyrics, withoutLyrics, none }
+
+    /// El botón verde. Cerrada, la principal lo enseña al abrirse, y una sola vez.
+    @Test(arguments: [true, false], Song.allCases) func theGreenButtonOpensTheFullScreenPlayer(isMainOpen: Bool, song: Song) {
+        let player = PlayerBarModel(
+            nowPlaying: song == .none ? nil : NowPlaying(id: "1", title: "Uno", artist: "Alguien", isPlaying: true, duration: 100, hasLyrics: song == .withLyrics), volume: 0.5
+        )
+        let presence = MiniPlayerPresence.shared, main = RootModel(source: RecordingSource(), initialRoute: .home, player: player, isDebugPanelVisible: false)
+        if isMainOpen { main.start() }
+        presence.showFullScreenPlayer(in: main)
+        if !isMainOpen {
+            #expect(!main.isLyricsFullScreen)
+            main.start()
+        }
+        #expect(main.isLyricsFullScreen == (song != .none))
+        if song != .none { #expect(main.fullScreenPanel == (song == .withLyrics ? .lyrics : .queue)) }
+        main.stop()
+        main.start()
+        #expect(!main.isLyricsFullScreen, "abrirla otra vez no la vuelve a enseñar")
+        main.stop()
+    }
+
+    @Test func theGreenButtonIsOnOnlyWithSomethingToShow() throws {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let button = try #require(window.standardWindowButton(.zoomButton))
+        let setter = FullScreenButton.Setter()
+        var presses = 0
+        window.contentView?.addSubview(setter)
+        #expect(!button.isEnabled)
+        setter.action = { presses += 1 }
+        #expect(button.isEnabled)
+        button.performClick(nil)
+        #expect(presses == 1)
+        window.styleMask.remove(.resizable)
+        #expect(button.isEnabled, "SwiftUI le quita el estilo al cambiar de medidas, y se vuelve a encender")
+        setter.action = nil
+        #expect(!button.isEnabled)
     }
 
     /// Con una vista centrada en una ventana más alta que ella, como la deja SwiftUI mientras la ajusta.

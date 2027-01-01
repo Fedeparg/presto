@@ -187,6 +187,18 @@ final class MiniPlayerPresence {
         self.openMainWindow = openMainWindow
     }
 
+    /// La ventana principal está cerrada y se ha pedido la pantalla completa: la enseña al abrirse.
+    @ObservationIgnored private var isFullScreenPending = false
+
+    func showFullScreenPlayer(in main: RootModel?) {
+        if let main, main.isOpen { main.showFullScreenPlayer() } else { isFullScreenPending = true }
+    }
+
+    func takeFullScreenRequest() -> Bool {
+        defer { isFullScreenPending = false }
+        return isFullScreenPending
+    }
+
     func close() {
         model?.close()
         model = nil

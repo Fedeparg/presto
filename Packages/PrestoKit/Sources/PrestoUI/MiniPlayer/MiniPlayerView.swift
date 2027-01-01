@@ -35,6 +35,7 @@ struct MiniPlayerView: View {
         .windowResizeAnchor(.top)
         .windowFullScreenBehavior(.disabled)
         .background { WindowLevelSetter(staysOnTop: staysOnTop) }
+        .background { FullScreenOpener(player: model.player) }
         .background { EscapeKey(model: model) }
         .background { WindowVisibilityReader { [host = model.host] in if !UIAutomation.ignoresOcclusion { host.isWindowVisible = $0 } } }
         .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
@@ -90,6 +91,20 @@ extension View {
     /// ⌘W y ⌘M siguen funcionando.
     fileprivate func windowButtons(isVisible: Bool) -> some View {
         toolbarVisibility(isVisible ? .automatic : .hidden, for: .windowToolbar)
+    }
+}
+
+/// El botón verde. Aparte y sin el modelo de la ventana: su cierre puede sobrevivirla.
+private struct FullScreenOpener: View {
+    let player: PlayerBarModel
+
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    var body: some View { FullScreenButton(action: player.summary.hasContent ? open : nil) }
+
+    private var open: @MainActor () -> Void {
+        { [openWindow, dismissWindow] in MiniPlayerCommand.fullScreen.perform(isOpen: true, open: openWindow, dismiss: dismissWindow) }
     }
 }
 

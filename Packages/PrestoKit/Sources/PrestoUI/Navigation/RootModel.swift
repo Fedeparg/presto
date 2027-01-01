@@ -319,6 +319,13 @@ final class RootModel {
         updateLyricsPresentation()
     }
 
+    /// Desde el minirreproductor. Una canción sin letra se abre con la cola al lado.
+    func showFullScreenPlayer() {
+        guard hasContent, !isLyricsFullScreen else { return }
+        toggleLyricsFullScreen()
+        if !mayHaveLyrics { fullScreenPanel = .queue }
+    }
+
     func closeFullScreenLyrics() {
         if isLyricsFullScreen { toggleLyricsFullScreen() }
     }
@@ -346,7 +353,11 @@ final class RootModel {
         UIAutomation.root = self
         keyGuard.start()
         activateCurrentPage()
+        if MiniPlayerPresence.shared.takeFullScreenRequest() { showFullScreenPlayer() }
     }
+
+    /// Su ventana está abierta.
+    var isOpen: Bool { active != nil }
 
     func stop() {
         player?.setLyricsPresented(false)

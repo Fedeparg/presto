@@ -44,6 +44,7 @@ enum MiniPlayerSelfTest {
         await repaints()
         await textSizes()
         await withoutMainWindow()
+        await fullScreen()
         await closing()
     }
 
@@ -236,6 +237,26 @@ enum MiniPlayerSelfTest {
         if let star = star() { await click(CGPoint(x: star.frame.midX, y: star.frame.midY)) }
         await SelfTest.pause(500)
         check("y la desmarca", favorites?.isFavorite(track: id) == wasFavorite)
+    }
+
+    /// Como en Música: el botón verde lleva al reproductor a pantalla completa, esté o no abierta la principal.
+    private static func fullScreen() async {
+        let entry = now?.id
+        for isMainOpen in [true, false] {
+            if !isMainOpen { main?.close() }
+            await reopen(hover: true)
+            guard let button = mini?.standardWindowButton(.zoomButton) else { return check("hay botón verde", false) }
+            check("el botón verde está encendido", button.isEnabled)
+            UIAutomation.toggleMiniPlayerPanel("queue")
+            await SelfTest.pause(500)
+            check("también con la cola abierta", button.isEnabled)
+            button.performClick(nil)
+            await SelfTest.pause(1200)
+            check("abre la pantalla completa en la principal\(isMainOpen ? "" : ", que estaba cerrada,") y cierra este", mini == nil && main != nil && UIAutomation.isLyricsFullScreen && now?.id == entry)
+            UIAutomation.toggleLyricsFullScreen()
+            await SelfTest.pause(500)
+        }
+        await reopen(hover: true)
     }
 
     private static func pressEscape() {
