@@ -13,7 +13,7 @@ La decidió el dueño. Está en una sola función sin efectos, `ConcertLocation.
 | Apagado | El que sea | La ciudad, si la hay |
 | Sin ubicación y sin ciudad | | Ninguna: Inicio, sin la fila y sin pedirla |
 
-Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el momento: lo avisa `CLLocationManagerDelegate`. Si se retira con Presto cerrado, al abrirlo se olvida dónde estaba y se borran los conciertos guardados; al devolverlo se lee otra posición, aunque no hayan pasado seis horas.
+Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el momento: lo avisa `CLLocationManagerDelegate`. Si se retira con Presto cerrado, al abrirlo se olvida dónde estaba y se borran los conciertos guardados; al devolverlo se lee otra posición, aunque no hayan pasado seis horas. Al abrir, macOS puede tardar un momento en decir que el permiso ya estaba dado: hasta su primer aviso no se olvida nada, y así no se lee la posición de más en cada arranque.
 
 **Con permiso, pero sin una posición nueva** (acaba de abrirse, no hay wifi), vale **la última conocida**. Estar en otra ciudad es lo raro, y usar la escrita unos segundos en cada arranque cambiaría la fila dos veces. Si nunca ha habido ninguna, mientras tanto vale la ciudad, y Ajustes lo dice.
 

@@ -108,7 +108,8 @@ public final class ConcertLocation {
         if isEnabled {
             reading = Self.load(Key.reading, from: defaults)
             connect()
-            // Retirado con Presto cerrado.
+            // Retirado con Presto cerrado. Si aún no está decidido se espera al aviso de macOS: puede tardar un momento en
+            // decir que ya lo tenía, y se perdería la última en cada arranque.
             if permission == .denied { forgetReading() }
         }
         update()
@@ -150,12 +151,8 @@ public final class ConcertLocation {
 
     /// Al abrir la app, con la primera página ya pintada, y al volver a ella. Mira dónde está solo si hace rato de la
     /// última vez.
-    ///
-    /// Sin permiso, olvida dónde estaba. Al abrir se espera hasta aquí si macOS aún no ha dicho nada: puede tardar un
-    /// momento en contestar que ya lo tenía, y se perdería la última en cada arranque.
     public func refresh() {
-        guard isEnabled else { return }
-        guard permission == .granted else { return forgetReading() }
+        guard isEnabled, permission == .granted else { return }
         let elapsed = { (date: Date?) in date.map { self.now().timeIntervalSince($0) } ?? .infinity }
         if elapsed(reading?.date) >= Self.readingInterval, elapsed(lastAttempt) >= Self.retryInterval { read() }
     }
@@ -180,8 +177,9 @@ public final class ConcertLocation {
 
     private func permissionChanged(_ new: LocationPermission) {
         guard isEnabled else { return }
+        let isNew = new != permission
         permission = new
-        if new == .granted { refresh() } else { forgetReading() }
+        if new != .granted { forgetReading() } else if isNew { refresh() }
         update()
     }
 

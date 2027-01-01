@@ -6,11 +6,12 @@ import PrestoUI
 final class LocationReader: NSObject, LocationReading {
     private let manager = CLLocationManager()
     private var waiting: [CheckedContinuation<ConcertZone, any Error>] = []
-    private var last: LocationPermission
+    /// Lo último que ha avisado macOS. Avisa siempre al crear el gestor, aunque no haya cambiado nada: hasta entonces, lo
+    /// que dice `permission` puede no ser definitivo.
+    private var last: LocationPermission?
     var onPermissionChange: ((LocationPermission) -> Void)?
 
     override init() {
-        last = Self.permission(manager.authorizationStatus)
         super.init()
         manager.desiredAccuracy = kCLLocationAccuracyReduced
         manager.delegate = self
@@ -53,9 +54,9 @@ extension LocationReader: @preconcurrency CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) { answer(.failure(error)) }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        // Avisa también al crearlo, aunque no haya cambiado nada.
-        guard permission != last else { return }
-        last = permission
-        onPermissionChange?(last)
+        let new = permission
+        guard new != last else { return }
+        last = new
+        onPermissionChange?(new)
     }
 }

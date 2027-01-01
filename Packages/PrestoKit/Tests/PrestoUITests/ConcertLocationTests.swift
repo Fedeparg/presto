@@ -211,7 +211,8 @@ struct ConcertLocationTests {
         rig.system.permission = retired
         rig.open()
         #expect(rig.location.search == nil)
-        rig.location.refresh()
+        // Lo que macOS avisa siempre al abrir.
+        rig.system.set(retired)
         #expect(rig.defaults.data(forKey: "concerts.lastLocation") == nil)
         rig.system.set(.granted)
         #expect(rig.location.search == nil, "no se usa la de antes")
@@ -227,6 +228,7 @@ struct ConcertLocationTests {
         await rig.answer(.here)
         rig.system.permission = .undecided
         rig.open()
+        rig.location.refresh()
         rig.system.set(.granted)
         rig.location.refresh()
         await rig.settle()
