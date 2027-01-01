@@ -78,7 +78,7 @@ Tarda entre 1.061 y 1.262 ms antes de pedir permiso a Apple, en cuatro sesiones;
 
 `PlayerWarmUp` quita la primera: conecta con la primera página ya pintada y el usuario quieto. Conectar no activa el audio ni cambia quién está sonando para el sistema: en el registro, las dos cosas pasan al sonar. Las otras dos necesitan una canción; las adelanta pasar el ratón por encima. **Sin comprobar con el servicio de verdad.** `PRESTO_COLD_PLAYER=1` lo apaga, para comparar.
 
-Antes de conectar pregunta si hay permiso para Apple Music, que lo sabe otro proceso (`tccd`). Desde enero de 2027 lo pregunta fuera del hilo principal: si no contesta, no se precalienta, y el primer clic conecta como sin esto. Lo que tarda conectar se ve en el registro del sistema, categoría «Esperas» (`MainThreadWait`), menos en la compilación de publicación.
+Antes de conectar pregunta si hay permiso para Apple Music, que lo sabe otro proceso (`tccd`). Desde enero de 2027 lo pregunta fuera del hilo principal: si no contesta, no se precalienta, y el primer clic conecta como sin esto. Igual al mirar por qué no suena una canción: si `tccd` no contesta, al segundo y medio se sigue sin saberlo (`AccountInquiry`); antes ese plazo no contaba, porque el hilo que lo lleva era el que esperaba. Lo que tarda conectar se ve en el registro del sistema, categoría «Esperas» (`MainThreadWait`), menos en la compilación de publicación.
 
 ## Medidas con música de verdad
 

@@ -95,6 +95,8 @@ extension MountedTests {
             let frame = table.convert(table.rect(ofRow: next + index), to: nil)
             let drag = try FakeDrag(root.drags.begin(.tracks([row("a")], route: album)), in: mounted)
             #expect(await drag.move(x: 120, y: mounted.window.frame.height - frame.maxY + frame.height * 0.1) != [])
+            // Con lo arrastrado quieto encima vuelve la barra de desplazamiento, y la fila lo tiene que seguir admitiendo.
+            #expect(await mounted.until { table.enclosingScrollView?.hasVerticalScroller == true })
             await drag.drop()
             #expect(await mounted.until { table.numberOfRows == next + sizes.upcoming + 1 })
             #expect(player.queue.upcoming[index].id == "nueva-a")

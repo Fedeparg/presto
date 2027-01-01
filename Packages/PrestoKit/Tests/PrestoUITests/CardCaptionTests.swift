@@ -52,5 +52,21 @@ extension MountedTests {
             painter.prepare(cards)
             #expect(await eventually { painter.isReady(cards[2], width: 180, scale: 2, ink: ink) })
         }
+
+        @Test("Al llenarse suelta los que hace más que no se usan, y al vaciarla, todos")
+        func sueltaLosMásViejos() throws {
+            let cards = (0..<12).map { MediaCard(id: "\($0)", title: "Disco \($0 + 10)", route: .album(id: "\($0)", library: false)) }
+            let one = try #require(CaptionPainter().image(of: cards[0], width: 180, scale: 2, ink: ink))
+            // Caben ocho.
+            let painter = CaptionPainter(limit: one.bytesPerRow * one.height * 8)
+            func isReady(_ card: Int) -> Bool { painter.isReady(cards[card], width: 180, scale: 2, ink: ink) }
+            for card in cards[1...] {
+                _ = painter.image(of: cards[0], width: 180, scale: 2, ink: ink)
+                _ = painter.image(of: card, width: 180, scale: 2, ink: ink)
+            }
+            #expect(isReady(0) && isReady(11) && !isReady(1))
+            painter.purge()
+            #expect(!cards.indices.contains(where: isReady))
+        }
     }
 }

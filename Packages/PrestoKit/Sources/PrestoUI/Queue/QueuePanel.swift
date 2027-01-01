@@ -68,9 +68,6 @@ private struct QueueList: View {
     @PlayerClearance private var playerClearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Al aparecer, el sistema enseña un momento la barra de desplazamiento y la funde a envío por fotograma: medio segundo
-    /// en el que el servidor de ventanas no da abasto. Entra sin ella.
-    @State private var showsIndicators = false
     /// Lo que mide la lista a lo alto.
     @State private var height: CGFloat = 0
 
@@ -187,7 +184,7 @@ private struct QueueList: View {
             }
             .environment(\.defaultMinListRowHeight, rowHeight)
             .scrollContentBackground(.hidden)
-            .scrollIndicators(isVisible && showsIndicators ? .automatic : .never)
+            .modifier(LateScrollIndicators(isVisible: isVisible))
             .safeAreaPadding(.bottom, bottomRoom)
             // Que ese hueco no cuente para el alto mínimo. Sale del alto de la lista: con una o dos canciones
             // pendientes, la columna pedía cada vez un poco más, la lista crecía y vuelta a empezar, hasta que
@@ -262,12 +259,6 @@ private struct QueueList: View {
                 if player.queue.upcoming.isEmpty { updateHeader() }
             }
         }
-        .task(id: isVisible) {
-            showsIndicators = false
-            guard isVisible else { return }
-            try? await Task.sleep(for: .seconds(2 * PanelMotion.duration))
-            if !Task.isCancelled { showsIndicators = true }
-        }
         .steadyDragRegion()
         .overlay {
             if queue.upcoming.isEmpty, queue.history.isEmpty {
@@ -320,6 +311,28 @@ private struct QueueList: View {
     private func updateHeader() {
         let isHistory = scroll.viewport.isShowingHistory(of: player.queue)
         if isHistory != isShowingHistory { isShowingHistory = isHistory }
+    }
+}
+
+/// Al aparecer, el sistema enseña un momento la barra de desplazamiento y la funde a envío por fotograma: medio segundo
+/// en el que el servidor de ventanas no da abasto. Entra sin ella.
+///
+/// Aparte de la lista, para no rehacerla cuando vuelve la barra: con algo arrastrado quieto encima, la tabla dejaba de
+/// admitirlo hasta que se movía el ratón, y al soltarlo no entraba en la cola.
+private struct LateScrollIndicators: ViewModifier {
+    let isVisible: Bool
+
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollIndicators(isVisible && isShown ? .automatic : .never)
+            .task(id: isVisible) {
+                isShown = false
+                guard isVisible else { return }
+                try? await Task.sleep(for: .seconds(2 * PanelMotion.duration))
+                if !Task.isCancelled { isShown = true }
+            }
     }
 }
 
