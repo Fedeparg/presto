@@ -81,10 +81,10 @@ final class LibraryMixer {
     ///   en darse por perdida y lo más fácil es que no sea cosa de la canción: no hay red, o la cuenta suena en otro sitio.
     private func play(_ rows: ArraySlice<TrackRow>, _ current: Current, attempt: Int, isLast: Bool = false) {
         guard player.playMix(content(Array(rows)), refill: { [weak self] in await self?.more(for: current) }) else { return }
-        player.fallback = { [weak self] in
+        player.fallback = { [weak self] isNextLast in
             guard let self, !isLast, attempt < Self.maximumAttempts, rows.count > 1 else { return false }
             let isUnavailable = if case .notPlayable = player.lastError { true } else { false }
-            play(rows.dropFirst(), current, attempt: attempt + 1, isLast: !isUnavailable)
+            play(rows.dropFirst(), current, attempt: attempt + 1, isLast: isNextLast || !isUnavailable)
             return true
         }
     }
