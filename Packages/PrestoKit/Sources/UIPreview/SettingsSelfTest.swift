@@ -137,7 +137,9 @@ enum SettingsSelfTest {
         let after = rowMenu(), left = rowActions(), sidebarAfter = sidebarMenu()
         print("    sin edición: " + after.joined(separator: " | "))
         let orders = ["Library", "Favorite", "Playlist", "biblioteca", "avorito", "playlist", "Rename", "nombre"]
-        func edits(_ names: [String]) -> [String] { names.filter { name in orders.contains { name.contains($0) } } }
+        // «Compartir playlist…» y «Mostrar álbum en la biblioteca» no cambian nada.
+        let harmless = ["Share", "Compartir", "Show", "Mostrar"]
+        func edits(_ names: [String]) -> [String] { names.filter { name in orders.contains { name.contains($0) } && !harmless.contains { name.contains($0) } } }
         check("apagar la edición se guarda, sin cambiar de página", !source.canEditLibrary && saved(SwitchSetting.libraryEditingKey) == false && SelfTest.window.title == title)
         check("quita del menú de una canción las órdenes de edición (\(edits(before).count) → \(edits(after).count))", edits(before).count >= 2 && edits(after).isEmpty && !after.isEmpty)
         check("y de las acciones de VoiceOver (\(edits(actions).count) → \(edits(left).count))", !edits(actions).isEmpty && edits(left).isEmpty && !left.isEmpty)

@@ -132,7 +132,7 @@ enum DragSelfTest {
         print("    fijado: \(pinned.joined(separator: " | "))\n    carpeta con algo: \(full.joined(separator: " | "))\n    playlist propia: \(own.joined(separator: " | "))")
         let remove = ["Delete Folder", "Eliminar carpeta"]
         check("una carpeta con algo dentro no se puede borrar, y dice por qué", full.contains { line in remove.contains { line.contains($0) } && line.hasSuffix(" (no)") } && menu(playlistRow("f1", source))?.items.contains { !$0.isEnabled && $0.subtitle?.isEmpty == false } == true)
-        check("un fijado se quita y se mueve desde su menú", pinned.contains { $0.hasPrefix("Unpin") || $0.hasPrefix("Desfijar") } && pinned.contains { $0.contains("Up") || $0.contains("Subir") || $0.contains("arriba") })
+        check("un fijado se quita y se mueve desde su menú", pinned.contains { $0.contains("Unpin") || $0.contains("Desfijar") } && pinned.contains { $0.contains("Up") || $0.contains("Subir") || $0.contains("arriba") })
         check("una playlist propia se traslada a una carpeta desde el suyo", own.contains { $0.contains("Move to Folder") || $0.contains("Trasladar a carpeta") })
     }
 

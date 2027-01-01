@@ -1,9 +1,12 @@
+import AppKit
 import Observation
 import SwiftUI
 
 /// Lo que hace falta preguntar antes de dar una orden: un nombre o una confirmación.
 enum LibraryPrompt: Hashable {
     case newPlaylist(LibraryTarget)
+    /// Sin canciones.
+    case newEmptyPlaylist
     case rename(LibraryTarget, current: String)
     case remove(LibraryTarget, name: String, isOwnPlaylist: Bool)
     // Varias canciones elegidas a la vez en una lista (ver `SelectionMenu.swift`).
@@ -13,6 +16,14 @@ enum LibraryPrompt: Hashable {
     case newFolder(parent: String?, containing: String?)
     case renameFolder(id: String, current: String)
     case removeFolder(id: String, name: String)
+
+    /// Si no, es una confirmación.
+    var asksName: Bool {
+        switch self {
+        case .newPlaylist, .newEmptyPlaylist, .rename, .newPlaylistWith, .newFolder, .renameFolder: true
+        case .remove, .removeTracks, .removeFolder: false
+        }
+    }
 }
 
 /// Preguntas y avisos de la edición de la biblioteca en una ventana.
@@ -69,6 +80,8 @@ final class LibraryEditingModel {
         switch prompt {
         case .newPlaylist(let target):
             if !name.isEmpty { root.source.editLibrary(.createPlaylist(name: name), on: target) }
+        case .newEmptyPlaylist:
+            if !name.isEmpty { root.source.organizeSidebar(.createPlaylist(name: name)) }
         case .rename(let target, _):
             if !name.isEmpty { root.source.editLibrary(.renamePlaylist(name: name), on: target) }
         case .remove(let target, _, let isOwnPlaylist):
@@ -104,10 +117,16 @@ final class LibraryEditingModel {
     ///
     /// - Parameter isSpoken: `false` si ya lo dice otra ventana.
     func show(_ incoming: LibraryNotice, isSpoken: Bool = true) {
+        if incoming.work == .ended {
+            if notice?.id == incoming.id { dismissNotice() }
+            return
+        }
         if isSpoken { say(incoming.message) }
         guard !incoming.isSpokenOnly else { return }
         notice = incoming
         dismissal?.cancel()
+        // No se va hasta que acabe.
+        guard incoming.work == nil else { return }
         dismissal = Task { [weak self] in
             try? await Task.sleep(for: Self.noticeDuration)
             if !Task.isCancelled { self?.notice = nil }
@@ -130,28 +149,39 @@ extension LibraryTarget {
 }
 
 extension MediaCard {
-    /// Tiene algún menú: no lo tienen las emisoras ni las que llevan a una lista.
+    /// Tiene algún menú: no lo tienen las que llevan a una lista.
     var hasMenu: Bool {
         switch route {
-        case .album, .playlist, .artist: return true
+        case .album, .playlist, .artist, .station: return true
         case nil:
             switch playable {
-            case .track, .video: return true
+            case .track, .video, .station: return true
             default: return false
             }
         default: return false
         }
     }
+
+    var isStation: Bool {
+        if case .station = route { return true }
+        if case .station = playable { return true }
+        return false
+    }
 }
 
-/// Menú contextual de una tarjeta de canción, vídeo, álbum, playlist o artista.
+/// Menú contextual de una tarjeta de canción, vídeo, álbum, playlist, artista o emisora.
 struct LibraryCardMenu: ViewModifier {
     let card: MediaCard
 
     @Environment(RootModel.self) private var root
 
     func body(content: Content) -> some View {
-        if card.hasMenu {
+        if card.isStation {
+            // No se puede llevar a ningún sitio: ni a la cola, ni a una playlist, ni a «Fijados».
+            content
+                .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
+                .modifier(MenuAccessibility(target: .card(card), root: root))
+        } else if card.hasMenu {
             content
                 .contextMenu { LibraryMenuItems(target: .card(card), root: root) }
                 .modifier(MenuAccessibility(target: .card(card), root: root))
@@ -180,10 +210,12 @@ struct MenuAccessibility: ViewModifier {
             if offersAll, let target {
                 MenuActions(target: target, root: root, isPinRow: isPinRow)
             } else {
+                // Las del menú, de la última a la primera (ver `MenuActions`). Escritas a mano: ordenarlas aquí sería
+                // trabajo por cada tarjeta que aparece.
                 if let isFavorite { button(.favorite(!isFavorite)) }
                 if target?.isQueueable == true {
-                    button(.playNext)
                     button(.addToQueue)
+                    button(.playNext)
                 }
             }
         }
@@ -197,8 +229,8 @@ struct MenuAccessibility: ViewModifier {
     private var favorite: Bool? {
         guard root.source.canEditLibrary, let favorites = root.source.favorites else { return nil }
         switch target {
-        // Los vídeos no se marcan.
-        case let target? where target.isVideo: return nil
+        // Ni los vídeos ni las emisoras se marcan.
+        case let target? where target.isVideo || target.isStation: return nil
         case .track(let track, _): return favorites.isFavorite(track: track.id)
         case .card(let card): return favorites.isFavorite(card)
         case nil: return nil
@@ -239,8 +271,10 @@ struct LibraryNoticeView: View {
             if let notice = editing.notice {
                 // Un botón: el aviso también se cierra con el teclado y con VoiceOver.
                 Button { editing.dismissNotice() } label: {
-                    Text(verbatim: notice.message)
-                        .prestoFont(.callout)
+                    HStack(spacing: 8) {
+                        if notice.work != nil { ProgressView().controlSize(.small).accessibilityHidden(true) }
+                        Text(verbatim: notice.message).prestoFont(.callout)
+                    }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .floatingGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -263,20 +297,35 @@ struct LibraryDialogs: ViewModifier {
         @Bindable var editing = root.editing
         content
             .alert(Self.title(editing.prompt), isPresented: Binding { editing.prompt != nil } set: { if !$0 { editing.prompt = nil } }, presenting: editing.prompt) { prompt in
-                switch prompt {
-                case .newPlaylist, .rename, .newPlaylistWith, .newFolder, .renameFolder:
+                if prompt.asksName {
                     TextField((isFolder(prompt) ? L10n.folderName : .playlistName).text, text: $editing.draft)
                     Button(isRename(prompt) ? L10n.rename.text : L10n.create.text) { editing.confirm(prompt, in: root) }
-                case .remove, .removeTracks, .removeFolder:
+                } else {
                     Button(L10n.delete.text, role: .destructive) { editing.confirm(prompt, in: root) }
                 }
                 Button(L10n.cancel.text, role: .cancel) {}
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willBeginSheetNotification)) { notice in
+                guard let window = notice.object as? NSWindow, editing.prompt?.asksName == true else { return }
+                // Se avisa justo antes de ponerla.
+                Task { Self.focusName(in: window) }
             }
             .overlay(alignment: .top) { LibraryNoticeView(editing: editing) }
             .task { await editing.follow(root.source.libraryNotices()) }
             // El panel de «Obtener información»: ver `Info/InfoMenu.swift`.
             .modifier(InfoSheet(root: root))
             .modifier(PlaylistChooser(root: root))
+    }
+
+    /// Se empieza escribiendo el nombre. Con «Navegación con teclado» en el sistema, la alerta le da el foco a un botón, y
+    /// ni `@FocusState` ni `defaultFocus` llegan a su campo (visto en macOS 27.3).
+    private static func focusName(in window: NSWindow) {
+        func field(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            return view.subviews.lazy.compactMap(field).first
+        }
+        guard let sheet = window.attachedSheet, let name = sheet.contentView.flatMap(field) else { return }
+        sheet.makeFirstResponder(name)
     }
 
     private func isRename(_ prompt: LibraryPrompt) -> Bool {
@@ -295,7 +344,7 @@ struct LibraryDialogs: ViewModifier {
 
     static func title(_ prompt: LibraryPrompt?) -> String {
         switch prompt {
-        case .newPlaylist: L10n.newPlaylistTitle.text
+        case .newPlaylist, .newEmptyPlaylist: L10n.newPlaylistTitle.text
         case .rename: L10n.renameTitle.text
         case .remove(_, let name, let isOwnPlaylist): (isOwnPlaylist ? L10n.confirmDeletePlaylist : .confirmRemove).text(name)
         case .newPlaylistWith: L10n.newPlaylistTitle.text

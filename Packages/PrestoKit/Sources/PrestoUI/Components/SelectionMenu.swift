@@ -70,19 +70,21 @@ struct SelectionMenuState: Equatable {
 extension MenuCommand {
     /// Las órdenes de varias canciones a la vez, por grupos y en el mismo orden que las de una. Las
     /// que solo tienen sentido para una (ir al álbum, ir al artista, compartir) no están.
-    static func groups(forSeveral state: SelectionMenuState) -> [[MenuCommand]] {
-        var play: [MenuCommand] = [], edit: [MenuCommand] = [], remove: [MenuCommand] = []
-        if state.canPlay { play = state.canQueue ? [.play, .playNext, .addToQueue] : [.play] }
-        if state.canAdd { edit.append(.addToLibrary) }
-        if let playlists = state.playlists { edit.append(.addToPlaylist(playlists)) }
-        if state.canFavorite { edit.append(.favorite(true)) }
-        if state.canUnfavorite { edit.append(.favorite(false)) }
-        if state.canSuggestLess { edit.append(.suggestLess(true)) }
-        if state.canUndoSuggestLess { edit.append(.suggestLess(false)) }
-        let organize = state.moves.each.map(MenuCommand.moveTrack)
-        if state.canRemoveFromPlaylist { remove.append(.removeFromPlaylist) }
-        if state.canRemove { remove.append(.removeFromLibrary(isOwnPlaylist: false)) }
-        return [play, edit, organize, remove].filter { !$0.isEmpty }
+    static func groups(forSeveral state: SelectionMenuState) -> [[MenuCommand]] { arranged(offered(forSeveral: state)) }
+
+    static func offered(forSeveral state: SelectionMenuState) -> [MenuCommand] {
+        var offered: [MenuCommand] = []
+        if state.canPlay { offered += state.canQueue ? [.play, .playNext, .addToQueue] : [.play] }
+        if state.canAdd { offered.append(.addToLibrary) }
+        if let playlists = state.playlists { offered.append(.addToPlaylist(playlists)) }
+        if state.canFavorite { offered.append(.favorite(true)) }
+        if state.canUnfavorite { offered.append(.favorite(false)) }
+        if state.canSuggestLess { offered.append(.suggestLess(true)) }
+        if state.canUndoSuggestLess { offered.append(.suggestLess(false)) }
+        offered += state.moves.each.map(MenuCommand.moveTrack)
+        if state.canRemoveFromPlaylist { offered.append(.removeFromPlaylist) }
+        if state.canRemove { offered.append(.removeFromLibrary(isOwnPlaylist: false)) }
+        return offered
     }
 }
 
@@ -115,7 +117,7 @@ extension RootModel {
             guard let places = places(of: tracks, in: route), let first = places.first, let last = places.last, let shown = shownList?.tracks else { break }
             _ = source.moveTracks(at: places, to: direction == .up ? max(0, first - 1) : min(last + 2, shown.count), of: shown, in: route)
         // Son de una sola: el menú de varias no las ofrece.
-        case .rename, .pin, .unpin, .movePin, .moveToFolder, .goToAlbum, .goToArtist, .share, .createStation: break
+        case .rename, .pin, .unpin, .movePin, .moveToFolder, .goToAlbum, .goToArtist, .showArtistInLibrary, .showInLibrary, .showInCatalog, .showInPlaylist, .getInfo, .share, .createStation, .shuffle: break
         }
     }
 
@@ -146,8 +148,16 @@ struct TrackPlace: Hashable {
     init(_ track: TrackRow) { (id, occurrence) = (track.id, track.occurrence) }
 }
 
-/// El menú de varias canciones elegidas a la vez: el mismo con el clic derecho, con «…» y en la
-/// barra de menús.
+extension SelectionMenuState {
+    /// - Parameter tracks: en el orden de su lista.
+    @MainActor
+    init(_ tracks: [TrackRow], in route: Route, of root: RootModel) {
+        self.init(tracks: tracks, route: route, source: root.source)
+        moves = root.moves(of: tracks, in: route)
+    }
+}
+
+/// El menú de varias canciones elegidas a la vez: el mismo con el clic derecho y con «…».
 struct SelectionMenuItems: View {
     /// En el orden de su lista.
     let tracks: [TrackRow]
@@ -156,26 +166,22 @@ struct SelectionMenuItems: View {
 
     var body: some View {
         let _ = BodyCount.add("SelectionMenuItems")
-        // El de la barra de menús está siempre hecho: así se entera de lo que cambia la biblioteca.
         let _ = root.source.libraryRevision?.value
-        let groups = MenuCommand.groups(forSeveral: state)
-        Group {
-            ForEach(groups.indices, id: \.self) { index in
-                if index > 0 { Divider() }
-                ForEach(groups[index], id: \.self) { item($0) }
-            }
-        }
-        .labelStyle(.titleAndIcon)
+        let state = SelectionMenuState(tracks, in: route, of: root)
+        MenuSections(groups: MenuCommand.groups(forSeveral: state)) { SelectionCommandItem(command: $0, tracks: tracks, route: route, root: root) }.labelStyle(.titleAndIcon)
     }
+}
 
-    private var state: SelectionMenuState {
-        var state = SelectionMenuState(tracks: tracks, route: route, source: root.source)
-        state.moves = root.moves(of: tracks, in: route)
-        return state
-    }
+/// Una orden del menú de varias.
+struct SelectionCommandItem: View {
+    let command: MenuCommand
+    let tracks: [TrackRow]
+    let route: Route
+    let root: RootModel
+    var isInBar = false
 
-    @ViewBuilder private func item(_ command: MenuCommand) -> some View {
-        let label = Label(command.title.text, systemImage: command.symbol)
+    var body: some View {
+        let label = MenuLabel(title: command.title.text, kind: command.kind, isInBar: isInBar)
         switch command {
         case .addToPlaylist(let playlists):
             Menu {

@@ -51,7 +51,7 @@ struct QueueRow: View {
         .accessibilityValue(Text(QueueEntrySpeech.Input(durationMs: entry.durationMs, isPast: isPast), format: QueueEntrySpeech()))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { player.playEntry(entry.id) }
-        .accessibilityActions { QueueEntryMenu(id: entry.id, player: player) }
+        .accessibilityActions { QueueEntryMenu(id: entry.id, player: player, isForVoiceOver: true) }
     }
 
     private var menu: some View {
@@ -82,29 +82,58 @@ struct QueueEntrySpeech: FormatStyle {
     }
 }
 
-/// Lo que se puede hacer con una entrada: en su botón «…» y en el menú contextual.
+/// Lo que se puede hacer con una entrada: en su botón «…», en el menú contextual y como acciones de VoiceOver.
 struct QueueEntryMenu: View {
+    /// Las suyas. El sitio de cada una lo dice `MenuKind.order`.
+    enum Order: Hashable {
+        case play
+        /// Lo mismo que arrastrar, para quien usa el teclado o VoiceOver.
+        case move(Int)
+        case remove
+
+        var kind: MenuKind {
+            switch self {
+            case .play: .play
+            case .move: .moveInQueue
+            case .remove: .removeFromQueue
+            }
+        }
+    }
+
     let id: QueueEntry.ID
     let player: PlayerBarModel
+    /// Como acciones: sin separadores, que con ellos no sale ninguna, y de la última a la primera (ver `MenuActions`).
+    var isForVoiceOver = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button(L10n.play.text, systemImage: "play") { player.playEntry(id) }
-            .disabled(player.actions.playEntry == nil)
-        // Lo mismo que arrastrar, para quien usa el teclado o VoiceOver.
-        if player.canMoveEntry(id, by: -1) {
-            Button(L10n.moveUp.text, systemImage: "arrow.up") { move(by: -1) }
+        let groups = Self.groups(id, in: player)
+        if isForVoiceOver {
+            ForEach(groups.joined().reversed(), id: \.self) { item($0) }
+        } else {
+            MenuSections(groups: groups) { item($0) }.labelStyle(.titleAndIcon)
         }
-        if player.canMoveEntry(id, by: 1) {
-            Button(L10n.moveDown.text, systemImage: "arrow.down") { move(by: 1) }
-        }
-        if player.actions.removeEntry != nil, player.queue.upcoming.contains(where: { $0.id == id }) {
-            Button(L10n.removeFromQueue.text, systemImage: "minus.circle") {
+    }
+
+    @ViewBuilder private func item(_ order: Order) -> some View {
+        switch order {
+        case .play:
+            Button { player.playEntry(id) } label: { MenuLabel(title: L10n.play.text, kind: .play) }.disabled(player.actions.playEntry == nil)
+        case .move(let step): Button((step < 0 ? L10n.moveUp : .moveDown).text) { move(by: step) }
+        case .remove:
+            Button(L10n.removeFromQueue.text) {
                 withAnimation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion)) { player.removeEntry(id) }
                 QueueSpeech.removed()
             }
         }
+    }
+
+    static func groups(_ id: QueueEntry.ID, in player: PlayerBarModel) -> [[Order]] {
+        var offered: [Order] = [.play]
+        offered += [-1, 1].filter { player.canMoveEntry(id, by: $0) }.map(Order.move)
+        if player.actions.removeEntry != nil, player.queue.upcoming.contains(where: { $0.id == id }) { offered.append(.remove) }
+        return MenuKind.arranged(offered, by: \.kind)
     }
 
     private func move(by step: Int) {

@@ -429,10 +429,11 @@ enum MiniPlayerSelfTest {
         menuItem { $0.keyEquivalent.lowercased() == "m" && $0.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control]) == [.command, modifier] }
     }
 
-    /// La orden que va justo detrás de «cambiar».
+    /// «Mantener delante», la primera del grupo que sigue a «cambiar».
     private static var onTopItem: NSMenuItem? {
-        guard let swap = item(.shift), let menu = swap.menu, menu.items.indices.contains(menu.index(of: swap) + 1) else { return nil }
-        return menu.items[menu.index(of: swap) + 1]
+        // Entre medias está «Ahora suena».
+        guard let swap = item(.shift), let menu = swap.menu else { return nil }
+        return menu.items.dropFirst(menu.index(of: swap) + 1).filter { !$0.isSeparatorItem }.dropFirst().first
     }
 
     private static func choose(_ item: NSMenuItem?) async {

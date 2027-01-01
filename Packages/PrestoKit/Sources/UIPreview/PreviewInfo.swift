@@ -197,14 +197,14 @@ enum InfoSelfTest {
         SelfTest.check("y más datos que la canción no tiene: sello, código, calidad", album.count >= 8 && album != song)
         if let sheet = main.attachedSheet { SelfTest.shot("info-album", of: sheet) }
 
-        // El clic derecho de una fila la ofrece, con su símbolo, y la última.
+        // El clic derecho de una fila la ofrece, sin símbolo.
         UIAutomation.closeInfo()
         await waitForSheet(main, isShown: false)
         let rows = AccessibleElement.find(in: main) { $0.role == "AXButton" && $0.label.contains(", ") && $0.actions.count > 1 && $0.frame.width > 500 }.sorted { $0.frame.maxY > $1.frame.maxY }
         if let row = rows.dropFirst(2).first {
             let place = CGPoint(x: row.frame.midX - main.frame.minX, y: main.frame.maxY - row.frame.midY)
             let menu = PagesSelfTest.contextMenu(at: place).map(PagesSelfTest.outline) ?? []
-            SelfTest.check("el clic derecho de una canción la ofrece, la última y con símbolo (\(menu.last ?? "-"))", menu.last == UIAutomation.getInfoTitle)
+            SelfTest.check("el clic derecho de una canción la ofrece (\(menu.count) entradas)", menu.contains("(sin símbolo) " + UIAutomation.getInfoTitle))
         } else {
             SelfTest.check("hay filas en las que hacer clic derecho", false)
         }

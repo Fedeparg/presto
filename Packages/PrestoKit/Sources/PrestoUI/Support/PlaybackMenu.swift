@@ -21,22 +21,8 @@ enum VolumeExtreme: CaseIterable {
     var volume: Double { self == .maximum ? 1 : 0 }
 }
 
-/// Va detrás de subir y bajar el volumen, y aparte de la canción: no cambia con ella.
-struct VolumeExtremesMenu: View {
-    let player: PlayerBarModel?
-
-    var body: some View {
-        ForEach(VolumeExtreme.allCases, id: \.self) { extreme in
-            Button(extreme.title.text) { player?.setVolume(extreme.volume) }
-                .keyboardShortcut(extreme.key, modifiers: [.command, .shift])
-                .disabled(player?.canChangeVolume != true)
-        }
-    }
-}
-
-/// Órdenes del menú «Controles» que dependen de la canción: moverse por ella, aleatorio y repetir.
-/// Va aparte para que al cambiar de canción no se rehagan los demás menús.
-struct PlaybackMenu: View {
+/// Moverse por la canción.
+struct SeekMenu: View {
     let player: PlayerBarModel?
 
     var body: some View {
@@ -45,23 +31,35 @@ struct PlaybackMenu: View {
                 .keyboardShortcut(command.key, modifiers: [.command, .option])
                 .disabled(player?.canSkip != true)
         }
-        Divider()
-        PlaybackOrderMenu(player: player)
     }
 }
 
-/// Aleatorio y repetir: los mismos en el menú «Controles» y en el «…» del minirreproductor.
+/// Aleatorio y repetir: en el menú «Controles» y en el «…» del minirreproductor.
 struct PlaybackOrderMenu: View {
     let player: PlayerBarModel?
+    /// En la barra de menús, como en Música: los dos son submenús, con su icono.
+    var isInBar = false
 
     var body: some View {
         let now = player?.nowPlaying
         let isFixed = now == nil || now?.isLive == true
-        Toggle(L10n.shuffle.text, isOn: Binding { now?.isShuffled == true } set: { _ in player?.actions.toggleShuffle?() })
-            .disabled(isFixed || player?.actions.toggleShuffle == nil)
+        let isShuffled = Binding { now?.isShuffled == true } set: { if $0 != (now?.isShuffled == true) { player?.actions.toggleShuffle?() } }
+        Group {
+            if isInBar {
+                Picker(selection: isShuffled) {
+                    Text(verbatim: L10n.shuffleOn.text).tag(true)
+                    Text(verbatim: L10n.repeatChoiceOff.text).tag(false)
+                } label: { Label(L10n.shuffle.text, systemImage: "shuffle") }
+            } else {
+                Toggle(L10n.shuffle.text, isOn: isShuffled)
+            }
+        }
+        .disabled(isFixed || player?.actions.toggleShuffle == nil)
         // Un submenú con los tres modos, como en Música: una marca sola no dice si es la lista o la canción.
-        Picker(L10n.repeatMode.text, selection: Binding { now?.repeatMode ?? .off } set: { player?.setRepeatMode($0) }) {
+        Picker(selection: Binding { now?.repeatMode ?? .off } set: { player?.setRepeatMode($0) }) {
             ForEach(RepeatChoice.allCases, id: \.self) { choice in Text(verbatim: choice.title.text).tag(choice.mode) }
+        } label: {
+            if isInBar { Label(L10n.repeatMode.text, systemImage: "repeat") } else { Text(verbatim: L10n.repeatMode.text) }
         }
         .disabled(isFixed || player?.actions.cycleRepeat == nil)
     }

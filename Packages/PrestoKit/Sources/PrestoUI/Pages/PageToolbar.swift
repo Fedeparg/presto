@@ -214,12 +214,13 @@ struct PageMenu: View {
     }
 }
 
-/// ⌥⌘F, como «Filtro» en Música. Va detrás de «Buscar».
+/// ⌥⌘F, «Buscar» en Música: en la lista que se ve. El de todo Apple Music es ⌘F.
 struct FindInPageButton: View {
     let root: RootModel?
 
     var body: some View {
-        Button(L10n.findInPage.text) { root?.findInPage() }
+        Button { root?.findInPage() } label: { Label(L10n.findInPage.text, systemImage: "magnifyingglass") }
+            .labelStyle(.titleAndIcon)
             .keyboardShortcut("f", modifiers: [.command, .option])
             .disabled(root?.canFindInPage != true)
     }

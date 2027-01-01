@@ -98,7 +98,15 @@
 "menu.addToPlaylist" = "Añadir a una playlist";
 "menu.goToArtist" = "Ir al artista";
 "menu.goToAlbum" = "Ir al álbum";
+"menu.showAlbumInLibrary" = "Mostrar álbum en la biblioteca";
+"menu.showInAppleMusic" = "Mostrar en Apple Music";
 "menu.share" = "Compartir";
+"menu.share.song" = "Compartir canción…";
+"menu.share.album" = "Compartir álbum…";
+"menu.share.playlist" = "Compartir playlist…";
+"menu.share.artist" = "Compartir artista…";
+"menu.share.station" = "Compartir emisora…";
+"menu.share.video" = "Compartir videoclip…";
 "menu.shareWith" = "Compartir…";
 "menu.copyLink" = "Copiar enlace";
 "menu.song" = "Canción";
@@ -236,7 +244,7 @@
 "selection.confirmRemove" = "¿Eliminar %@ canciones de la biblioteca?";
 
 /* Obtener información */
-"info.get" = "Obtener información";
+"info.get" = "Obtener información…";
 "info.done" = "Aceptar";
 "info.linkCopied" = "Enlace copiado";
 "info.kind" = "Tipo";
@@ -354,7 +362,7 @@
 "list.descending" = "Descendente";
 "list.playlistOrder" = "Orden de la playlist";
 "list.name" = "Nombre";
-"list.find" = "Buscar en la página";
+"list.find" = "Buscar";
 "list.findIn" = "Buscar en %@";
 "list.findInAlbum" = "Buscar en el álbum";
 "list.findInPlaylist" = "Buscar en la playlist";
@@ -404,3 +412,21 @@
 "concert.webPage" = "Ver en Apple Music";
 "concert.source" = "Información del concierto de %@.";
 "concert.past" = "Este concierto ya se ha celebrado.";
+
+/* Fase 10: la barra de menús */
+"menu.showArtistInLibrary" = "Mostrar artista en la biblioteca";
+"menu.showInPlaylist" = "Mostrar en playlist";
+"menu.showInNamedPlaylist" = "Mostrar en «%@»";
+"menu.newPlaylistItem" = "Playlist…";
+"menu.stop" = "Detener";
+"menu.nextTrack" = "Siguiente";
+"menu.previousTrack" = "Anterior";
+"menu.shuffle.on" = "Activado";
+"menu.showQueue" = "Mostrar a continuación";
+"menu.hideQueue" = "Ocultar a continuación";
+"menu.showLyrics" = "Mostrar letra";
+"menu.hideLyrics" = "Ocultar letra";
+"menu.account" = "Cuenta";
+"menu.accountSettings" = "Ajustes de la cuenta…";
+"menu.help" = "Ayuda de Presto";
+"menu.keyboardShortcuts" = "Atajos de teclado";

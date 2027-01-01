@@ -72,6 +72,8 @@ public final class SettingsModel {
 
     /// Cerrar la sesión borra cosas: siempre se pregunta antes.
     func askToSignOut() {
+        // Desde la barra de menús, con la ventana de Ajustes cerrada, aún no se ha mirado.
+        if known == nil { known = source.cachedSidebar().account }
         if case .signedIn = account { isConfirmingSignOut = true }
     }
 

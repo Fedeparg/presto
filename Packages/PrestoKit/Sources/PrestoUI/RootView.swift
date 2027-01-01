@@ -181,62 +181,49 @@ private struct HistoryToolbar: ToolbarContent {
     }
 }
 
-/// Menús de Presto: historial, controles del reproductor, letra y cola. Actúan sobre la ventana activa,
-/// que puede ser la del minirreproductor.
+/// Menús de Presto: qué lleva cada uno está en `Support/MenuBar.swift`. Actúan sobre la ventana activa, que puede
+/// ser la del minirreproductor.
+///
+/// SwiftUI pone los menús propios detrás de «Visualización»: «Canción», que en Música va delante, no puede ir ahí.
 public struct PrestoCommands: Commands {
     @FocusedValue(RootModel.self) private var root
     @FocusedValue(MiniPlayerModel.self) private var mini
-    @Environment(\.openWindow) private var openWindow
     @FocusedValue(VideoPlayerModel.self) private var video
+    private let settings: SettingsModel?
 
     private var player: PlayerBarModel? { root?.player ?? mini?.player }
 
-    public init() {}
+    /// - Parameter settings: el de la ventana de Ajustes, para cerrar la sesión desde «Cuenta».
+    public init(settings: SettingsModel?) { self.settings = settings }
 
     public var body: some Commands {
-        CommandMenu(L10n.navigationMenu.text) {
-            HistoryMenu(root: root)
-            FindInPageButton(root: root)
+        CommandGroup(replacing: .newItem) { NewPlaylistMenu(root: root) }
+        CommandGroup(after: .saveItem) {
             Divider()
-            SectionMenu(root: root)
+            SidebarItemMenu(root: root)
         }
-        CommandMenu(L10n.controlsMenu.text) {
-            if let video {
-                VideoMenu(video: video)
-            } else {
-                PlayerMenu(player: player, root: root)
-                VolumeExtremesMenu(player: player)
-                Divider()
-                PlaybackMenu(player: player)
-            }
-        }
+        // Delante de la barra lateral, que es nuestra: el sistema pone este grupo antes que el suyo.
+        CommandGroup(before: .toolbar) { ViewMenu(root: root, mini: mini) }
+        // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.
+        SidebarCommands()
+        CommandGroup(after: .sidebar) { ViewExtrasMenu(player: player) }
         CommandMenu(L10n.songMenu.text) {
             SongMenu(root: root)
             Divider()
             NowPlayingSongMenu(root: root)
         }
-        CommandGroup(after: .newItem) { NewPlaylistMenu(root: root) }
-        MiniPlayerCommands()
-        // Mostrar u ocultar la barra lateral, con el texto y el atajo del sistema.
-        SidebarCommands()
-        CommandGroup(after: .sidebar) {
-            Toggle(L10n.lyrics.text, isOn: Binding { root?.isLyricsVisible ?? (mini?.panel == .lyrics) } set: { _ in root?.toggleLyrics() ?? mini?.toggle(.lyrics) })
-                .keyboardShortcut("u", modifiers: [.command, .control])
-                .disabled(!(root?.canToggleLyrics ?? mini?.canToggle(.lyrics) ?? false))
-            Toggle(L10n.queue.text, isOn: Binding { root?.isQueueVisible ?? (mini?.panel == .queue) } set: { _ in root?.toggleQueue() ?? mini?.toggle(.queue) })
-                .keyboardShortcut("u", modifiers: [.command, .option])
-                .disabled(!(root?.canToggleQueue ?? mini?.canToggle(.queue) ?? false))
-            Button((root?.isLyricsFullScreen == true ? L10n.closeFullScreen : .fullScreenLyrics).text) { root?.toggleLyricsFullScreen() }
-                .keyboardShortcut("f", modifiers: [.command, .shift])
-                .disabled(root?.canToggleLyricsFullScreen != true)
-            LyricsExtrasCommands(player: player)
-            Divider()
-            PageMenu(root: root)
-            Divider()
-            TextSizeMenu()
-            Divider()
-            Button(L10n.debugPanel.text) { openWindow(id: DebugPanelScene.id) }
-                .keyboardShortcut("d", modifiers: [.command, .shift])
+        CommandMenu(L10n.controlsMenu.text) {
+            if let video { VideoMenu(video: video) } else { ControlsMenu(player: player, root: root) }
         }
+        CommandMenu(L10n.accountMenu.text) { AccountMenu(root: root, settings: settings) }
+        CommandMenu(L10n.navigationMenu.text) {
+            HistoryMenu(root: root)
+            Divider()
+            SectionMenu(root: root)
+        }
+        CommandGroup(after: .windowSize) { WindowMenu(root: root) }
+        // Este grupo del sistema está vacío: sin nada en él quedaban dos separadores seguidos.
+        CommandGroup(before: .singleWindowList) { MiniPlayerOnTopToggle() }
+        CommandGroup(replacing: .help) { HelpMenu() }
     }
 }

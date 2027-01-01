@@ -503,9 +503,12 @@ struct LibraryEditingPageTests {
         #expect(app.pages.libraryMenu(for: catalogAlbum)?.membership == .canAdd)
 
         let own = try #require(app.pages.libraryMenu(for: ownPlaylist))
-        #expect(own.membership == .canRemove && own.canRename && own.isOwnPlaylist && own.playlists == nil)
+        #expect(own.membership == .canRemove && own.canRename && own.isOwnPlaylist && own.playlists?.map(\.id) == ["p.2", "p.3"], "a cualquiera menos a sí misma")
+        try await app.store.library.write { _ = try $0.save([LibraryPlaylistRecord(id: "p.1", name: "Corta", canEdit: true, catalogID: "pl.corta")]) }
+        let shared = LibraryTarget.card(MediaCard(id: "pl.corta", title: "Corta", route: .playlist(id: "pl.corta", library: false)))
+        #expect(app.pages.libraryMenu(for: shared)?.playlists?.map(\.id) == ["p.2", "p.3"], "tampoco si llega por su identificador del catálogo")
         let other = try #require(app.pages.libraryMenu(for: catalogPlaylist))
-        #expect(other.membership == .canAdd && !other.canRename && !other.isOwnPlaylist)
+        #expect(other.membership == .canAdd && !other.canRename && !other.isOwnPlaylist && other.playlists?.count == 3)
 
         #expect(app.pages.libraryMenu(for: .card(MediaCard(id: "ra.1", title: "Emisora", route: .station(id: "ra.1")))) == nil)
         #expect(app.pages.libraryMenu(for: .card(MediaCard(id: "1", title: "Artista", route: .artist(id: "1", library: false)))) == LibraryMenuState(isFavorite: false), "un artista solo se marca")
@@ -684,6 +687,90 @@ struct SeveralSongsEditingTests {
         await app.editor.idle()
         #expect(try app.stub.bodies.dropFirst().map(identifiers) == [rows.prefix(100).map(\.id), rows.dropFirst(100).map(\.id)])
         #expect(try titles(app, "p.3") == rows.map(\.title))
+    }
+
+    /// Aunque la página enseñe primero solo cien.
+    @Test func unaPlaylistEnteraVaAOtra() async throws {
+        let app = try await App(), large = LibraryTarget.card(MediaCard(id: "p.2", title: "Larga", route: .playlist(id: "p.2", library: true)))
+        // Por su número del catálogo: las seis primeras están también en la biblioteca, con otro identificador.
+        func songs(_ playlist: String) throws -> [String?] { try app.store.library.tracks(ofPlaylist: playlist).map(\.song.catalogID) }
+        let wanted = try songs("p.2")
+        app.pages.editLibrary(.addToPlaylist(id: "p.3"), on: large)
+        #expect(await eventuallyOnMain { (try? songs("p.3").count) == wanted.count })
+        await app.editor.idle()
+        #expect(try songs("p.3") == wanted && Set(wanted).count == 230 && !wanted.contains(nil))
+        #expect(app.stub.bodies.count == 3, "de cien en cien")
+    }
+
+    /// De un álbum del catálogo que no se ha abierto se piden antes las canciones.
+    @Test func unÁlbumDelCatálogoSinAbrirVaAUnaPlaylist() async throws {
+        let songs = ["501", "502"].map { Sample.song($0, name: "Nueva \($0)", library: false) }
+        let page = Shared(Sample.data(Sample.page([Sample.album("70", name: "Disco nuevo", library: false, relationships: ["tracks": Sample.page(songs)])])))
+        let app = try await App { $0.path == "/v1/catalog/es/albums/70" ? .init(body: page.withLock { $0 }) : .init(status: 204, body: Data()) }
+        #expect(app.pages.libraryMenu(for: catalogAlbum)?.playlists?.isEmpty == false)
+        app.pages.editLibrary(.addToPlaylist(id: "p.3"), on: catalogAlbum)
+        #expect(await eventuallyOnMain { (try? titles(app, "p.3").count) == 2 })
+        await app.editor.idle()
+        #expect(try titles(app, "p.3") == ["Nueva 501", "Nueva 502"])
+        #expect(try app.stub.bodies.map(identifiers) == [["501", "502"]])
+    }
+
+    /// Sin sus canciones no se mete ninguna, y se dice. Mientras llegan se ve que se está en ello.
+    @Test func siNoLlegaElÁlbumSeAvisa() async throws {
+        let app = try await App { _ in .offline }, notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.addToPlaylist(id: "p.3"), on: catalogAlbum)
+        let told = await collect(notices) { $0.work == nil }
+        #expect(told.map(\.work) == [.began, .ended, nil] && told[0].id == told[1].id && told[0].message == Strings.text("edit.addingTracks"))
+        #expect(try titles(app, "p.3").isEmpty && app.writes.isEmpty)
+    }
+
+    /// La página llega con la cuenta cambiada: la playlist elegida era de la otra, aunque en esta haya una igual.
+    @Test func siCambiaLaCuentaMientrasLleganNoSeMeteNada() async throws {
+        let gate = Gate(), page = Shared(Sample.data(Sample.page([Sample.album("70", name: "Disco nuevo", library: false, relationships: ["tracks": Sample.page([Sample.song("501", name: "Nueva", library: false)])])])))
+        let app = try await App { $0.path == "/v1/catalog/es/albums/70" ? StubServer.Reply(body: page.withLock { $0 }, gate: gate) : .init(status: 204, body: Data()) }
+        let notices = app.pages.libraryNotices()
+        app.pages.editLibrary(.addToPlaylist(id: "p.3"), on: catalogAlbum)
+        #expect(await eventuallyOnMain { app.stub.count(path: "/v1/catalog/es/albums/70") == 1 })
+        await app.service.willForgetAccount?(.another)
+        await app.service.didForgetAccount?(.another)
+        gate.open()
+        #expect(await collect(notices) { $0.work == .ended }.map(\.work) == [.began, .ended])
+        await app.editor.idle()
+        #expect(try titles(app, "p.3").isEmpty && app.writes.isEmpty)
+    }
+
+    /// De trescientas, la segunda tanda falla: la tercera no sale, que dejaría un hueco, y se dice hasta dónde se ha llegado.
+    @Test(arguments: [403, 500])
+    func siFallaUnaTandaSeParaAhí(status: Int) async throws {
+        let sent = Shared(0)
+        let app = try await App { _ in
+            sent.withLock { $0 += 1 }
+            return .init(status: sent.withLock { $0 } == 2 ? status : 204, body: Data())
+        }
+        let notices = app.pages.libraryNotices(), rows = catalogRows(300)
+        app.pages.editLibrary(.addToPlaylist(id: "p.3"), on: rows, in: .librarySongs)
+        await app.editor.idle()
+        #expect(app.writes.count == 2 && app.store.library.pendingEditCount == 0)
+        #expect(try titles(app, "p.3") == rows.prefix(100).map(\.title))
+        app.editor.hub.send("fin")
+        let told = await collect(notices) { $0.message == "fin" }.dropLast()
+        let text = String(format: Strings.text(status == 403 ? "edit.addedPartly" : "edit.addedUnconfirmed"), "100", "300")
+        #expect(told.count == 1 && told.first?.message.hasPrefix(text) == true && told.first?.isSpokenOnly == false, "\(told.map(\.message))")
+    }
+
+    /// Lo mismo con una nueva: se queda con las que han entrado.
+    @Test func siFallaElRestoDeUnaNuevaSeDice() async throws {
+        let app = try await App { url in
+            url.path == "/v1/me/library/playlists" ? .json(["data": [["id": "p.nueva", "type": "library-playlists"]]]) : .init(status: 403)
+        }
+        let notices = app.pages.libraryNotices(), rows = catalogRows(250)
+        app.pages.editLibrary(.createPlaylist(name: "Mía"), on: rows, in: .librarySongs)
+        await app.editor.idle()
+        #expect(app.writes.count == 2)
+        #expect(try titles(app, "p.nueva") == rows.prefix(100).map(\.title))
+        app.editor.hub.send("fin")
+        let told = await collect(notices) { $0.message == "fin" }.filter { !$0.isSpokenOnly }.dropLast()
+        #expect(told.count == 1 && told.first?.message.hasPrefix(String(format: Strings.text("edit.addedPartly"), "100", "250")) == true, "\(told.map(\.message))")
     }
 
     @Test func unaPlaylistNuevaConMásDeCienSeCreaUnaVezYRecibeElResto() async throws {

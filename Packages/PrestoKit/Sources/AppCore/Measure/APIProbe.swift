@@ -207,8 +207,10 @@ enum APIProbe {
         do {
             switch next {
             case .suggestLess:
-                let song = try await outsiderSong()
-                report.notes.append("Ensayo: canción de las listas sin biblioteca ni valoración: \(song != nil).")
+                for kind in ProbePermit.rated {
+                    let found = try await outsider(kind) != nil
+                    report.notes.append("Ensayo: alguno de \(kind) de las listas sin biblioteca ni valoración: \(found).")
+                }
             case .video:
                 let video = try await outsiderVideo()
                 report.notes.append("Ensayo: vídeo de las listas que no está en la biblioteca, sin álbum: \(video != nil); sus artistas ya están en la biblioteca: \(video.map { "\($0.artistsAreKnown)" } ?? "—").")
@@ -317,21 +319,24 @@ enum APIProbe {
 
     // MARK: Sugerir menos
 
+    /// Con una canción, un álbum y una playlist. Cada uno se deja como estaba antes de pasar al siguiente.
     private static func suggestLess() async throws {
-        guard let song = try await outsiderSong() else { throw Stop("ninguna canción de las listas está sin biblioteca y sin valoración") }
-        state.permit.outsiders.insert(song)
-        state.rated.insert(song)
-        let path = "/v1/me/ratings/songs/\(song)"
-        try await read("Antes: sin valoración, por ids", "/v1/me/ratings/songs", ["ids": song])
-        try await read("Antes: sin valoración, de una en una", path)
-        let put = try await write("Sugerir menos", "PUT", path, body: ["type": "rating", "attributes": ["value": -1]])
-        guard await settle(put, { try await rating(song) == -1 }) else { throw Stop("la valoración no aparece") }
-        try await read("Leer la valoración, por ids", "/v1/me/ratings/songs", ["ids": song])
-        try await read("Leer la valoración, de una en una", path)
-        finding("Sugerir menos mete la canción en la biblioteca: \(try await counterpart("songs", song) != nil)")
-        let undo = try await write("Deshacerlo", "DELETE", path)
-        guard await settle(undo, { try await rating(song) == nil }) else { throw Stop("la valoración no se va") }
-        try await read("Después: sin valoración", "/v1/me/ratings/songs", ["ids": song])
+        for kind in ProbePermit.rated {
+            guard let id = try await outsider(kind) else { throw Stop("en las listas no hay ninguno de \(kind) sin biblioteca y sin valoración") }
+            state.permit.outsiders.insert(id)
+            state.rated.insert("\(kind)/\(id)")
+            let all = "/v1/me/ratings/\(kind)", path = "\(all)/\(id)"
+            try await read("Antes: sin valoración, por ids", all, ["ids": id])
+            try await read("Antes: sin valoración, de una en una", path)
+            let put = try await write("Sugerir menos", "PUT", path, body: ["type": "rating", "attributes": ["value": -1]])
+            guard await settle(put, { try await rating(kind, id) == -1 }) else { throw Stop("la valoración no aparece") }
+            try await read("Leer la valoración, por ids", all, ["ids": id])
+            try await read("Leer la valoración, de una en una", path)
+            finding("Sugerir menos en \(kind) lo mete en la biblioteca: \(try await counterpart(kind, id) != nil)")
+            let undo = try await write("Deshacerlo", "DELETE", path)
+            guard await settle(undo, { try await rating(kind, id) == nil }) else { throw Stop("la valoración no se va") }
+            try await read("Después: sin valoración", all, ["ids": id])
+        }
     }
 
     // MARK: Vídeo musical
@@ -593,8 +598,10 @@ enum APIProbe {
             for id in try await pinned() where state.permit.mine.contains(id) {
                 await remove("un fijado de la prueba", "\(pinsPath)/\(id)")
             }
-            for id in state.rated where try await rating(id) == -1 {
-                await remove("un «sugerir menos» de la prueba", "/v1/me/ratings/songs/\(id)")
+            for item in state.rated {
+                // Las de antes eran solo canciones, sin decirlo.
+                let parts = item.split(separator: "/").map(String.init), kind = parts.count == 2 ? parts[0] : "songs", id = parts.last ?? item
+                if try await rating(kind, id) == -1 { await remove("un «sugerir menos» de la prueba", "/v1/me/ratings/\(kind)/\(id)") }
             }
             if !state.videos.isEmpty {
                 for item in try await list("music-videos") {
@@ -854,8 +861,8 @@ enum APIProbe {
         items(try await json(catalog("\(kind)/\(id)/library"))).first?["id"] as? String
     }
 
-    private static func rating(_ song: String) async throws -> Int? {
-        let item = items(try await json("/v1/me/ratings/songs", ["ids": song])).first { $0["id"] as? String == song }
+    private static func rating(_ kind: String, _ id: String) async throws -> Int? {
+        let item = items(try await json("/v1/me/ratings/\(kind)", ["ids": id])).first { $0["id"] as? String == id }
         return item.flatMap { attributes($0)["value"] as? Int }
     }
 
@@ -869,11 +876,11 @@ enum APIProbe {
         return ((results?[kind] as? [[String: Any]]) ?? []).flatMap { items($0) }.compactMap { $0["id"] as? String }
     }
 
-    /// Canción de las listas que no está en la biblioteca y no tiene valoración.
-    private static func outsiderSong() async throws -> String? {
-        let known = Set(state.before.songs.values)
-        for id in try await chart("songs", limit: 30) where !known.contains(id) {
-            if try await counterpart("songs", id) == nil, try await rating(id) == nil { return id }
+    /// Canción, álbum o playlist de las listas que no está en la biblioteca y no tiene valoración.
+    private static func outsider(_ kind: String) async throws -> String? {
+        let known = kind == "songs" ? Set(state.before.songs.values) : []
+        for id in try await chart(kind, limit: 30) where !known.contains(id) {
+            if try await counterpart(kind, id) == nil, try await rating(kind, id) == nil { return id }
         }
         return nil
     }

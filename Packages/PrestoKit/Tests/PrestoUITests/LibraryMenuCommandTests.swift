@@ -30,6 +30,7 @@ private let ana = ArtistLink(name: "Ana", route: .artist(id: "1", library: false
 private let album = Route.album(id: "70", library: false), playlist = Route.playlist(id: "p.1", library: true)
 private let address = URL(string: "https://music.apple.com/es/song/500")!
 private let row = TrackRow(id: "500", title: "Faro", artist: "Ana y Eva")
+private let share = MenuCommand.share(address, .shareSong)
 private let whole = MusicLinks(album: album, artists: [ana], address: address)
 
 @MainActor
@@ -44,7 +45,7 @@ struct LibraryMenuCommandTests {
     @Test func enUnaPlaylistPropiaEstánTodasYEnSuOrden() {
         let state = LibraryMenuState(membership: .canRemove, isFavorite: true, playlists: [], canRemoveFromPlaylist: true)
         #expect(groups(.track(row, route: playlist), on: playlist, whole, state) == [
-            [.play, .playNext, .addToQueue], [.addToPlaylist([]), .favorite(false)], [.goToAlbum(album), .goToArtist([ana])], [.share(address)],
+            [.addToPlaylist([])], [.play, .playNext, .addToQueue], [.favorite(false)], [.getInfo], [.goToAlbum(album), .goToArtist([ana])], [share],
             [.removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false)],
         ])
     }
@@ -85,22 +86,22 @@ struct LibraryMenuCommandTests {
 
     @Test func noDisponibleYSinEdición() {
         let missing = TrackRow(id: "5", title: "Faro", artist: "Ana", isPlayable: false)
-        #expect(groups(.track(missing, route: playlist), on: playlist) == [[.goToAlbum(album), .goToArtist([ana])], [.share(address)]])
+        #expect(groups(.track(missing, route: playlist), on: playlist) == [[.getInfo], [.goToAlbum(album), .goToArtist([ana])], [share]])
         source.canEditLibrary = false
         source.known = whole
         let root = RootModel(source: source, initialRoute: playlist, isDebugPanelVisible: false)
-        #expect(root.menuCommands(for: .track(row, route: playlist)) == [[.play, .playNext, .addToQueue], [.goToAlbum(album), .goToArtist([ana])], [.share(address)]])
+        #expect(root.menuCommands(for: .track(row, route: playlist)) == [[.play, .playNext, .addToQueue], [.getInfo], [.goToAlbum(album), .goToArtist([ana])], [share]])
     }
 
     @Test func lasTarjetas() {
         let state = LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: [])
         let links = MusicLinks(artists: [ana], address: address)
         #expect(groups(.card(MediaCard(id: "70", title: "Disco", route: album)), on: .home, links, state) == [
-            [.play, .playNext, .addToQueue], [.addToLibrary, .addToPlaylist([]), .favorite(true)], [.goToArtist([ana])], [.share(address)],
+            [.addToLibrary, .addToPlaylist([])], [.play, .shuffle, .playNext, .addToQueue], [.favorite(true)], [.getInfo], [.goToArtist([ana])], [.share(address, .shareAlbum)],
         ])
         let own = LibraryMenuState(membership: .canRemove, canRename: true, isOwnPlaylist: true)
         #expect(groups(.card(MediaCard(id: "p.1", title: "Mía", route: playlist)), on: .home, MusicLinks(), own) == [
-            [.play, .playNext, .addToQueue], [.rename], [.removeFromLibrary(isOwnPlaylist: true)],
+            [.rename], [.play, .shuffle, .playNext, .addToQueue], [.getInfo], [.removeFromLibrary(isOwnPlaylist: true)],
         ])
         // Una canción suelta, como en los mejores resultados, tiene el menú de una canción.
         #expect(groups(.card(MediaCard(id: "500", title: "Faro", playable: .track(row))), on: .search).joined().contains(.goToAlbum(album)))
@@ -165,7 +166,7 @@ struct LibraryMenuCommandTests {
     /// El menú enseña lo que hay, y ofrece lo contrario.
     @Test func sugerirMenosYDeshacerlo() {
         func edit(_ isLess: Bool?) -> [MenuCommand] {
-            groups(.track(row, route: .home), on: .home, whole, LibraryMenuState(isFavorite: false, isSuggestedLess: isLess))[1]
+            groups(.track(row, route: .home), on: .home, whole, LibraryMenuState(isFavorite: false, isSuggestedLess: isLess)).joined().filter { [.favorite, .suggestLess].contains($0.kind) }
         }
         #expect(edit(false) == [.favorite(true), .suggestLess(true)] && edit(true) == [.favorite(true), .suggestLess(false)])
         #expect(edit(nil) == [.favorite(true)], "donde no está comprobado no se ofrece")
@@ -176,9 +177,9 @@ struct LibraryMenuCommandTests {
 
     @Test func crearEmisora() {
         let links = MusicLinks(station: .song("500")), artist = LibraryTarget.card(MediaCard(id: "1", title: "Ana", route: ana.route))
-        #expect(groups(.track(row, route: .home), on: .home, links) == [[.play, .playNext, .addToQueue, .createStation(.song("500"))]])
+        #expect(groups(.track(row, route: .home), on: .home, links) == [[.play, .playNext, .addToQueue, .createStation(.song("500"))], [.getInfo]])
         #expect(groups(artist, on: ana.route, MusicLinks(station: .artist("1")), LibraryMenuState(isFavorite: false)) == [[.createStation(.artist("1"))], [.favorite(true)]])
-        #expect(groups(.track(TrackRow(id: "5", title: "Faro", artist: "Ana", isPlayable: false), route: .home), on: .home, links).isEmpty, "retirada")
+        #expect(groups(.track(TrackRow(id: "5", title: "Faro", artist: "Ana", isPlayable: false), route: .home), on: .home, links) == [[.getInfo]], "retirada")
         let root = RootModel(source: source, initialRoute: .home, isDebugPanelVisible: false)
         root.perform(.createStation(.artist("1")), on: artist)
         #expect(source.log == ["emisora artist(\"1\")"])
@@ -186,10 +187,10 @@ struct LibraryMenuCommandTests {
 
     @Test func losSímbolosExisten() {
         let all: [MenuCommand] = [
-            .play, .playNext, .addToQueue, .addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false), .suggestLess(true), .suggestLess(false), .createStation(.song("1")), .rename, .goToAlbum(nil), .goToArtist([]),
-            .share(address), .removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false),
+            .play, .shuffle, .playNext, .addToQueue, .addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false), .suggestLess(true), .suggestLess(false), .createStation(.song("1")), .rename, .goToAlbum(nil), .goToArtist([]),
+            .showInLibrary(album), .showInCatalog(album), .showArtistInLibrary(album), .showInPlaylist([]), .getInfo, share, .removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false),
         ]
-        for symbol in all.map(\.symbol) + ["link", "music.note.list", "ellipsis"] {
+        for symbol in all.compactMap(\.kind.symbol) + ["link", "music.note.list", "ellipsis"] {
             #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(symbol)")
         }
         #expect(Set(all.map(\.title.text)).count == all.count, "ningún nombre repetido")

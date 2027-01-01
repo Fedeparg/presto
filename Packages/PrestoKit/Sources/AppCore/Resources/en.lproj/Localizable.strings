@@ -64,6 +64,10 @@
 "edit.createPlaylist" = "Couldn’t create the playlist.";
 "edit.rename" = "Couldn’t rename the playlist.";
 "edit.addTracks" = "Couldn’t add the songs to the playlist.";
+"edit.addingTracks" = "Adding the songs to the playlist…";
+/* Cuántas han entrado y cuántas eran */
+"edit.addedPartly" = "Added %1$@ of %2$@ songs to the playlist, in order. The rest weren’t added.";
+"edit.addedUnconfirmed" = "Added %1$@ of %2$@ songs to the playlist. Apple Music didn’t confirm the next ones, so check the playlist before trying again.";
 "edit.removeTrack" = "Couldn’t remove the song from the playlist.";
 "edit.repeated" = "This song appears more than once in the playlist, and removing it from Presto would delete every copy. Remove it in the Music app.";
 "edit.notYet" = "Apple Music doesn’t show it in your library yet. Try again in a moment.";
@@ -98,8 +102,8 @@
 
 /* Fase 9: acciones de los menús */
 "edit.suggestLess" = "Couldn’t change Suggest Less.";
-"edit.favoriteLost" = "Couldn’t change Suggest Less, and the song may no longer be a favorite.";
-"edit.suggestLessLost" = "Couldn’t update your favorites, and Suggest Less may no longer be on for the song.";
+"edit.favoriteLost" = "Couldn’t change Suggest Less, and it may no longer be a favorite.";
+"edit.suggestLessLost" = "Couldn’t update your favorites, and Suggest Less may no longer be on.";
 "error.station" = "Couldn’t create the station.";
 "error.noStation" = "Apple Music has no station for this.";
 

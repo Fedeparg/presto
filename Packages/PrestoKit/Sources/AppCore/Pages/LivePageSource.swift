@@ -227,17 +227,24 @@ public final class LivePageSource: PageSource {
         if player?.playAll(in: state?.content, shuffled: shuffled, routeName: route.name) == true { addRest(of: route, after: state) }
     }
 
+    public func shuffle(_ card: MediaCard) {
+        guard let player, let route = card.route else { return }
+        if let state = cachedState(for: route), !state.isPartial, player.playAll(in: state.content, shuffled: true, from: card, routeName: route.name) { return }
+        playWhenWhole(route, shuffled: true, from: card)
+    }
+
     /// Reproduce la página cuando haya llegado entera, y mientras tanto lo dice.
-    private func playWhenWhole(_ route: Route, shuffled: Bool, as arrangement: ListArrangement? = nil) {
+    /// - Parameter card: la tarjeta con la que se ha pedido, si no ha sido desde la página: su botón enseña que suena.
+    private func playWhenWhole(_ route: Route, shuffled: Bool, as arrangement: ListArrangement? = nil, from card: MediaCard? = nil) {
         guard let player else { return }
         let page = PlayableMapper.rows(in: cachedState(for: route)?.content)
-        player.showLoading(MediaCard(id: route.name, title: page.title ?? "", artwork: page.artwork))
+        player.showLoading(card ?? MediaCard(id: route.name, title: page.title ?? "", artwork: page.artwork))
         player.cardTask?.cancel()
         player.cardTask = Task { [weak self] in
             let last = await self?.settled(route)
             let content = await Self.arranged(last?.content, as: arrangement)
             guard !Task.isCancelled else { return }
-            guard player.playAll(in: content, shuffled: shuffled, routeName: route.name) else {
+            guard player.playAll(in: content, shuffled: shuffled, from: card, routeName: route.name) else {
                 player.cardFailed()
                 self?.notices.send(last?.errorMessage ?? Strings.text("error.playback"))
                 return
@@ -340,32 +347,54 @@ public final class LivePageSource: PageSource {
             return links(of: track)
         case .card(let card):
             if case .track(let track) = card.playable, card.route == nil { return links(of: track) }
+            if let station = PlayableMapper.station(card) { return MusicLinks(address: address("station", station.id)) }
             switch card.route {
             case .artist(let id, let isLibrary):
                 let catalogID = isLibrary ? ((try? store.artist(id: id)) ?? nil)?.catalogID : id
-                return MusicLinks(address: address("artist", catalogID), station: catalogID.map { .artist($0) })
+                return MusicLinks(address: address("artist", catalogID), station: catalogID.map { .artist($0) }, catalogPage: isLibrary ? catalogID.map { .artist(id: $0, library: false) } : nil)
             case .album(let id, false):
-                return MusicLinks(artists: found[id]?.artists ?? [], address: address("album", id), canFindMore: found[id] == nil)
+                let saved = savedAlbum(LibraryItemKey(id: id, catalogID: id))
+                return MusicLinks(artists: found[id]?.artists ?? [], address: address("album", id), canFindMore: found[id] == nil, libraryAlbum: saved.library, catalogPage: saved.catalog)
             case .album(let id, true):
                 let album = try? store.album(id: id), catalogID = album?.catalogID
                 let signers = (try? Set(store.tracks(ofAlbum: id).compactMap(\.artistID)).sorted().compactMap { try store.artist(id: $0) }) ?? []
                 let artists = album.flatMap { try? LibraryMapper.artists(signing: $0.artist, among: signers, in: store) } ?? []
                 let known = artists.isEmpty ? catalogID.flatMap { found[$0]?.artists } ?? [] : artists
-                return MusicLinks(artists: known, address: address("album", catalogID), canFindMore: known.isEmpty && catalogID != nil)
+                let saved = savedAlbum(LibraryItemKey(id: id, catalogID: catalogID))
+                return MusicLinks(artists: known, address: address("album", catalogID), canFindMore: known.isEmpty && catalogID != nil, libraryAlbum: saved.library, catalogPage: saved.catalog)
             case .playlist(let id, let isLibrary):
-                return MusicLinks(address: address("playlist", isLibrary ? try? store.playlist(id: id)?.catalogID : id))
+                let member = try? store.membership(ofPlaylist: LibraryItemKey(id: id, catalogID: isLibrary ? nil : id)), saved = member.flatMap { try? store.playlist(id: $0.id) }
+                // La del catálogo es la misma página, pero de una playlist propia no hay más que la suya.
+                let catalogPage: Route? = saved?.canEdit == false ? saved?.catalogID.map { .playlist(id: $0, library: false) } : nil
+                return MusicLinks(address: address("playlist", isLibrary ? saved?.catalogID : id), catalogPage: catalogPage)
             default:
                 return MusicLinks()
             }
         }
     }
 
+    /// Las dos páginas de un álbum que está en la biblioteca. Ninguna si no está: como en Música, sin él no se ofrece
+    /// verlo en un sitio ni en el otro.
+    private func savedAlbum(_ key: LibraryItemKey) -> (library: Route?, catalog: Route?) {
+        guard let member = try? library.store.membership(ofAlbum: key) else { return (nil, nil) }
+        return (.album(id: member.id, library: true), member.catalogID.map { .album(id: $0, library: false) })
+    }
+
     private func links(of track: TrackRow) -> MusicLinks {
         let store = library.store
         let saved = (try? store.song(id: track.id)) ?? nil
-        guard let catalogID = MusicID.catalogNumber(track.id) ?? saved?.catalogID else {
-            return MusicLinks(album: track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) }, artists: track.artists + signers(of: track, saved: saved))
+        let catalogNumber = MusicID.catalogNumber(track.id) ?? saved?.catalogID
+        let playlists = ((try? store.playlists(containing: LibraryItemKey(id: track.id, catalogID: catalogNumber))) ?? []).map { LibraryPlaylistChoice(id: $0.id, name: $0.name) }
+        guard let catalogID = catalogNumber else {
+            let member = saved?.isInLibrary == true ? saved : nil
+            return MusicLinks(
+                album: track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) }, artists: track.artists + signers(of: track, saved: saved),
+                libraryAlbum: member?.albumID.flatMap { savedAlbum(LibraryItemKey(id: $0)).library }, libraryArtist: member?.artistID.map { .artist(id: $0, library: true) }, playlists: playlists
+            )
         }
+        // La fila puede ser la del catálogo de una canción que está en la biblioteca con otro identificador.
+        let member = (try? store.membership(ofSong: LibraryItemKey(id: track.id, catalogID: catalogID))).flatMap { try? store.song(id: $0.id) }
+        let pages = member?.albumID.map { savedAlbum(LibraryItemKey(id: $0)) }
         let answer = found[catalogID]
         let album = track.albumRoute ?? saved?.albumID.map { .album(id: $0, library: true) } ?? answer?.album
         var artists = track.artists
@@ -375,7 +404,9 @@ public final class LivePageSource: PageSource {
         let isVideo = track.isVideo || saved?.playParameters?.kind == "musicVideo" || (!track.artists.isEmpty && track.albumRoute == nil)
         return MusicLinks(
             album: album, artists: artists, address: address(isVideo ? "music-video" : "song", catalogID),
-            canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty), station: isVideo ? nil : .song(catalogID)
+            canFindMore: !isVideo && answer == nil && (album == nil || artists.isEmpty), station: isVideo ? nil : .song(catalogID),
+            libraryAlbum: isVideo ? nil : pages?.library, catalogPage: isVideo ? nil : pages?.catalog,
+            libraryArtist: member?.artistID.map { .artist(id: $0, library: true) }, playlists: playlists
         )
     }
 
@@ -719,6 +750,7 @@ public final class LivePageSource: PageSource {
     }
 
     public func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) {
+        if case .card(let card) = shown(target), let route = card.route, editor?.needsPage(of: card, for: command) == true { return addWhole(route, command) }
         // La página de la que sale, o la de la tarjeta, si está montada: de ella salen la carátula
         // del álbum y sus canciones.
         let route: Route? = switch target {
@@ -726,6 +758,22 @@ public final class LivePageSource: PageSource {
         case .card(let card): card.route
         }
         editor?.perform(command, on: shown(target), content: route.flatMap { loaders[$0]?.cachedState()?.content })
+    }
+
+    /// Mete en una playlist todas las canciones de una página. Se esperan todas: a medias, faltarían sin que se notara.
+    private func addWhole(_ route: Route, _ command: LibraryCommand) {
+        let generation = pageGeneration
+        // Una playlist larga puede tardar segundos en llegar: se dice que se está en ello.
+        let work = cachedState(for: route)?.isSettled == true ? nil : LibraryNotice.working(Strings.text("edit.addingTracks"))
+        if let work { notices.send(work) }
+        Task { [weak self] in
+            let last = await self?.settled(route), rows = PlayableMapper.rows(in: last?.content).rows
+            if let work { self?.notices.send(work.ended) }
+            // Con otra cuenta, la playlist ya no es la que se eligió.
+            guard let self, pageGeneration == generation else { return }
+            guard last?.isPartial == false, !rows.isEmpty else { return notices.send(last?.errorMessage ?? Strings.text("edit.addTracks")) }
+            editor?.perform(command, on: rows, route: route, content: last?.content)
+        }
     }
 
     public func editLibrary(_ command: LibraryCommand, on tracks: [TrackRow], in route: Route) {

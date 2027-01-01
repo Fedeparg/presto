@@ -224,6 +224,9 @@ extension LibraryLocalChange {
         case .setFavorite(let kind, var item, let value):
             item.id = moved(item.id)
             return .setFavorite(kind, item, value)
+        case .suggestLess(let kind, var item, let value):
+            item.id = moved(item.id)
+            return .suggestLess(kind, item, value)
         case .renamePlaylist(let id, let name): return .renamePlaylist(id: moved(id), name: name)
         case .addTracks(let playlist, let additions): return .addTracks(playlist: moved(playlist), additions)
         case .removeTrack(let playlist, let item): return .removeTrack(playlist: moved(playlist), item)
@@ -238,7 +241,7 @@ extension LibraryLocalChange {
             return .pin(pin)
         case .unpin(let id): return .unpin(id: moved(id))
         case .movePin(let id, let previous): return .movePin(id: moved(id), after: previous.map(moved))
-        case .addSong, .addAlbum, .removeSong, .removeAlbum, .suggestLess: return self
+        case .addSong, .addAlbum, .removeSong, .removeAlbum: return self
         }
     }
 }

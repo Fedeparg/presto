@@ -344,6 +344,14 @@ public final class PlayerEngine {
         if status == .playing || status == .loading { pause() } else { resume() }
     }
 
+    /// Se calla y vuelve al principio de la canción. La cola se queda como estaba, y al reanudar sigue por ahí. Una
+    /// emisora no tiene principio: solo se calla.
+    public func stopAtStart() {
+        pause()
+        skippedLast = nil
+        if status == .paused { seek(to: 0, after: .zero) }
+    }
+
     /// Para y vacía la cola. El historial se conserva.
     public func stop() {
         cancelOrder()

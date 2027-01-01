@@ -1686,6 +1686,43 @@ struct PlayerEngineTests {
         #expect(engine.failureCount == 1)
     }
 
+    @Test func detenerVuelveAlPrincipioYConservaLaCola() async {
+        engine.play(tracks("ABC"), startingAt: 1)
+        await settle()
+        engine.seek(to: 40)
+        await settle()
+        engine.stopAtStart()
+        await settle()
+        #expect(engine.status == .paused && !backend.isPlaying && engine.position == 0 && engine.queue.text == "A|B|C")
+        engine.resume()
+        await settle()
+        #expect(engine.status == .playing && backend.isPlaying && backend.time < 5 && engine.queue.text == "A|B|C")
+    }
+
+    /// Con el salto o la cola nueva aún sin mandar, el sistema sigue en la canción de antes.
+    @Test func detenerMientrasCambiaDeCanciónSeQuedaEnLaNueva() async {
+        engine.play(tracks("ABC"))
+        await settle()
+        engine.skipToNext()
+        engine.stopAtStart()
+        await settle()
+        #expect(engine.status == .paused && !backend.isPlaying && engine.queue.text == "A|B|C" && engine.position == 0)
+        engine.resume()
+        await settle()
+        #expect(engine.currentTrack?.id == "B" && backend.isPlaying && backend.time < 5)
+    }
+
+    @Test func detenerUnaEmisoraSoloLaCalla() async {
+        engine.play([station])
+        await settle()
+        engine.stopAtStart()
+        await settle()
+        #expect(engine.status == .paused && !backend.isPlaying && engine.currentTrack?.id == station.id)
+        engine.resume()
+        await settle()
+        #expect(backend.isPlaying)
+    }
+
     @Test func pararVaciaLaCola() async {
         engine.play(tracks("AB"))
         await settle()

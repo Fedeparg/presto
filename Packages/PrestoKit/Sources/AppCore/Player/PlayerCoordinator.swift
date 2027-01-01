@@ -457,6 +457,7 @@ public final class PlayerCoordinator {
         }
         var actions = PlayerBarActions()
         actions.togglePlayPause = { [weak self] in self?.togglePlayPause() }
+        actions.stop = { [weak self] in self?.stop() }
         actions.next = { [weak self] in self?.next() }
         actions.previous = { [weak self] in self?.previous() }
         actions.toggleShuffle = { [weak self] in self?.toggleShuffle() }
@@ -516,6 +517,18 @@ public final class PlayerCoordinator {
             bar.nowPlaying = shown
             engine.resume()
         }
+        sync(with: engine)
+    }
+
+    /// Vuelve al principio de la canción, y una tarjeta que se estuviera cargando ya no suena. Lo demás se queda: la cola,
+    /// lo que se le había añadido y lo que aún le falta por llegar.
+    private func stop() {
+        guard let engine else { return }
+        // Antes que la tarjeta: al quitarla entra en la cola lo que esperaba detrás de ella, y no tiene que sonar.
+        run { $0.stopAtStart() }
+        cancelLoading()
+        bar.nowPlaying?.position = 0
+        bar.nowPlaying?.positionDate = now()
         sync(with: engine)
     }
 

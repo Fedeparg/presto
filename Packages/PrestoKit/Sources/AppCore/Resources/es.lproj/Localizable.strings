@@ -64,6 +64,10 @@
 "edit.createPlaylist" = "No se ha podido crear la playlist.";
 "edit.rename" = "No se ha podido cambiar el nombre de la playlist.";
 "edit.addTracks" = "No se han podido añadir las canciones a la playlist.";
+"edit.addingTracks" = "Añadiendo las canciones a la playlist…";
+/* Cuántas han entrado y cuántas eran */
+"edit.addedPartly" = "Se han añadido %1$@ de %2$@ canciones a la playlist, en orden. Las demás no.";
+"edit.addedUnconfirmed" = "Se han añadido %1$@ de %2$@ canciones a la playlist. Apple Music no ha confirmado las siguientes: mira la playlist antes de repetirlo.";
 "edit.removeTrack" = "No se ha podido eliminar la canción de la playlist.";
 "edit.repeated" = "Esta canción está repetida en la playlist y eliminarla desde Presto borraría todas las copias. Elimínala desde la app Música.";
 "edit.notYet" = "Apple Music aún no lo muestra en tu biblioteca. Vuelve a intentarlo dentro de un momento.";
@@ -98,8 +102,8 @@
 
 /* Fase 9: acciones de los menús */
 "edit.suggestLess" = "No se ha podido cambiar «Sugerir menos».";
-"edit.favoriteLost" = "No se ha podido cambiar «Sugerir menos», y puede que la canción ya no sea favorita.";
-"edit.suggestLessLost" = "No se han podido actualizar los favoritos, y puede que la canción ya no tenga «Sugerir menos».";
+"edit.favoriteLost" = "No se ha podido cambiar «Sugerir menos», y puede que ya no sea favorito.";
+"edit.suggestLessLost" = "No se han podido actualizar los favoritos, y puede que ya no tenga «Sugerir menos».";
 "error.station" = "No se ha podido crear la emisora.";
 "error.noStation" = "Apple Music no tiene ninguna emisora para esto.";
 

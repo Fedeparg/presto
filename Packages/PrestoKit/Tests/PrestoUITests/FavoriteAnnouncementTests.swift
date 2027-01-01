@@ -35,6 +35,23 @@ extension AnnouncementTests {
         #expect(texts == [L10n.addedToFavorites.text, L10n.removedFromFavorites.text, "No se ha podido", "No se ha podido"])
     }
 
+    /// Lo que tarda se dice una vez y se queda a la vista hasta que acaba. Si entretanto sale otro aviso, ese no se quita.
+    @Test func loQueTardaSeVeHastaQueAcaba() async {
+        let editing = LibraryEditingModel(), work = LibraryNotice.working("Añadiendo…")
+        let texts = await listening {
+            editing.show(work)
+            #expect(editing.notice == work)
+            editing.show(work.ended)
+            #expect(editing.notice == nil)
+            editing.show(work)
+            editing.show(LibraryNotice(message: "No se ha podido"))
+            editing.show(work.ended)
+            #expect(editing.notice?.message == "No se ha podido")
+        }
+        editing.dismissNotice()
+        #expect(texts == ["Añadiendo…", "Añadiendo…", "No se ha podido"])
+    }
+
     /// La cola se cambia con el cursor quieto: sin decirlo, no se sabe si ha servido de algo.
     @Test func loQueSeHaceConLaColaSeDice() async throws {
         let entries = (1...3).map { QueueEntry(id: "\($0)", title: "Canción \($0)", artist: "Ana") }

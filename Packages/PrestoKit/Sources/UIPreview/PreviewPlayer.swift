@@ -52,7 +52,14 @@ final class PreviewPlayer {
                 start((0..<3000).shuffled().prefix(40).map { PreviewData.track($0) }, at: 0, from: DetailHeader(title: PreviewText.libraryMix))
             },
             showLyrics: { [unowned self] in lyrics.show() },
-            hideLyrics: { [unowned self] in lyrics.hide() }
+            hideLyrics: { [unowned self] in lyrics.hide() },
+            stop: { [unowned self] in
+                pending?.cancel()
+                model.nowPlaying?.isPlaying = false
+                model.nowPlaying?.isLoading = false
+                model.nowPlaying?.position = 0
+                model.nowPlaying?.positionDate = .now
+            }
         )
     }
 

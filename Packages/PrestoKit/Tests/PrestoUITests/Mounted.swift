@@ -122,8 +122,8 @@ final class Mounted {
     /// Lo que ofrece el clic derecho en un punto, contado desde arriba a la izquierda, sin enseñarlo.
     /// Vacío si no hay menú.
     func menu(x: CGFloat, y: CGFloat) -> [String] {
-        // Lo que no lleva símbolo se nota: todas las órdenes tienen el suyo.
-        menuItems(x: x, y: y).map { ($0.image == nil ? "(sin símbolo) " : "") + $0.title }
+        // Qué lleva icono y dónde hay separadores lo mira `MenuOrderTests`.
+        menuItems(x: x, y: y).map(\.title)
     }
 
     func menuItems(x: CGFloat, y: CGFloat) -> [NSMenuItem] {
@@ -226,6 +226,8 @@ final class RecordingSource: PageSource, SearchSource {
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
     func play(_ track: TrackRow, in route: Route) {}
     func play(_ card: MediaCard) { played.append(card) }
+    private(set) var shuffled: [MediaCard] = []
+    func shuffle(_ card: MediaCard) { shuffled.append(card) }
     private(set) var linked: [LibraryTarget] = []
     func links(of target: LibraryTarget) -> MusicLinks {
         linked.append(target)
@@ -233,6 +235,8 @@ final class RecordingSource: PageSource, SearchSource {
     }
     func libraryMenu(for target: LibraryTarget) -> LibraryMenuState? { menu }
     func editLibrary(_ command: LibraryCommand, on target: LibraryTarget) { orders.append((command, target)) }
+    private(set) var organized: [SidebarCommand] = []
+    func organizeSidebar(_ command: SidebarCommand) { organized.append(command) }
     /// Quienes siguen los avisos. Para mandarles uno a todos, `tell`.
     private(set) var listeners: [AsyncStream<LibraryNotice>.Continuation] = []
     func libraryNotices() -> AsyncStream<LibraryNotice> {

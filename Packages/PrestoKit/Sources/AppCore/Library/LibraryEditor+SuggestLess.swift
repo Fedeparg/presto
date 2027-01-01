@@ -3,17 +3,19 @@ import MusicAPI
 import PrestoUI
 import Store
 
-/// «Sugerir menos», solo en canciones del catálogo: es lo que se ha comprobado con Apple.
+/// «Sugerir menos» en canciones, álbumes y playlists del catálogo. Con una canción se ha comprobado con Apple; con un
+/// álbum y una playlist es lo que dice su documentación («Add a Personal Album Rating» y «… Playlist Rating»).
 ///
 /// Es lo contrario de un favorito y no pueden estar los dos. Qué hace Apple al poner uno sobre el otro no se ha
 /// comprobado, así que se quita antes el que hubiera: son dos órdenes seguidas, de las que se dice una sola cosa.
 /// Si Apple acepta quitarlo pero no lo que venía detrás, se vuelve a poner: nadie había pedido perderlo.
 extension LibraryEditor {
-    func suggestLess(_ song: LibraryItemKey, _ isLess: Bool) {
-        guard isEnabled, song.catalogID != nil, (try? store.isSuggestedLess(song)) != isLess else { return }
+    func suggestLess(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, _ isLess: Bool) {
+        guard isEnabled, item.catalogID != nil, (try? store.isSuggestedLess(kind, item)) != isLess else { return }
+        let rated = Favorite(kind: kind, item: item)
         let batch = current?.batch ?? UUID()
-        let first = isLess && (try? store.isFavorite(.song, song)) == true ? clearFavorite(song, batch: batch) : nil
-        rate(song, isLess, after: first, spoken: .suggestLessChanged(isLess), batch: batch, failure: "edit.suggestLess")
+        let first = isLess && (try? store.isFavorite(kind, item)) == true ? clearFavorite(rated, batch: batch) : nil
+        rate(rated, isLess, after: first, spoken: .suggestLessChanged(isLess), batch: batch, failure: "edit.suggestLess")
     }
 
     /// Lo primero de dos órdenes. Si Apple no lo acepta, la segunda ni se envía.
@@ -21,12 +23,12 @@ extension LibraryEditor {
     final class FirstHalf {
         private(set) var isAccepted = false
         private let isLess: Bool
-        private let song: LibraryItemKey
+        private let rated: Favorite
 
         struct Refused: Error {}
 
         /// - Parameter isLess: lo que quita: «Sugerir menos» o el favorito.
-        fileprivate init(_ song: LibraryItemKey, isLess: Bool) { (self.song, self.isLess) = (song, isLess) }
+        fileprivate init(_ rated: Favorite, isLess: Bool) { (self.rated, self.isLess) = (rated, isLess) }
 
         fileprivate func accept() { isAccepted = true }
 
@@ -36,39 +38,40 @@ extension LibraryEditor {
         ///
         /// - Parameters:
         ///   - isInDoubt: puede que Apple sí hiciera la segunda. Se deshace antes: las dos no pueden estar a la vez.
-        ///   - notice: lo que se dice de la segunda. Va cuando se sabe cómo ha quedado la canción, para decirlo todo junto.
+        ///   - notice: lo que se dice de la segunda. Va cuando se sabe cómo ha quedado, para decirlo todo junto.
         func putBack(in editor: LibraryEditor, isInDoubt: Bool, saying notice: LibraryNotice, batch: UUID?) {
-            guard let catalogID = song.catalogID else { return }
+            guard let catalogID = rated.item.catalogID else { return }
+            let (kind, item, type) = (rated.kind, rated.item, rated.kind.itemType)
             let failure = isLess ? "edit.suggestLessLost" : "edit.favoriteLost"
             editor.enqueue(
-                [isLess ? .suggestLess(song, true) : .setFavorite(.song, song, true)], subject: "favorite:song:\(catalogID)", changes: [], failure: failure, unconfirmed: failure,
-                favorite: Favorite(kind: .song, item: song), spoken: notice, batch: batch
+                [isLess ? .suggestLess(kind, item, true) : .setFavorite(kind, item, true)], subject: rated.subject, changes: [], failure: failure, unconfirmed: failure,
+                favorite: rated, spoken: notice, batch: batch
             ) { [isLess] editor in
                 if isLess {
-                    if isInDoubt { try await editor.write(.removeFavorite(.songs, id: catalogID, isLibraryID: false)) }
-                    try await editor.write(.suggestLess(.songs, id: catalogID))
+                    if isInDoubt { try await editor.write(.removeFavorite(type, id: catalogID, isLibraryID: false)) }
+                    try await editor.write(.suggestLess(type, id: catalogID))
                 } else {
-                    if isInDoubt { try await editor.write(.removeRating(.songs, id: catalogID)) }
-                    try await editor.write(.addFavorite(.songs, id: catalogID, isLibraryID: false))
+                    if isInDoubt { try await editor.write(.removeRating(type, id: catalogID)) }
+                    try await editor.write(.addFavorite(type, id: catalogID, isLibraryID: false))
                 }
                 return nil
             }
         }
     }
 
-    /// Lo quita, si lo tiene, porque se va a marcar como favorita.
-    func clearSuggestLess(_ song: LibraryItemKey, batch: UUID, failure: String) -> FirstHalf? {
-        guard song.catalogID != nil, (try? store.isSuggestedLess(song)) == true else { return nil }
-        return rate(song, false, spoken: nil, batch: batch, failure: failure)
+    /// Lo quita, si lo tiene, porque se va a marcar como favorito.
+    func clearSuggestLess(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey, batch: UUID, failure: String) -> FirstHalf? {
+        guard item.catalogID != nil, (try? store.isSuggestedLess(kind, item)) == true else { return nil }
+        return rate(Favorite(kind: kind, item: item), false, spoken: nil, batch: batch, failure: failure)
     }
 
-    private func clearFavorite(_ song: LibraryItemKey, batch: UUID) -> FirstHalf? {
-        guard let catalogID = song.catalogID else { return nil }
-        let half = FirstHalf(song, isLess: false)
+    private func clearFavorite(_ rated: Favorite, batch: UUID) -> FirstHalf? {
+        guard let catalogID = rated.item.catalogID else { return nil }
+        let half = FirstHalf(rated, isLess: false), type = rated.kind.itemType
         enqueue(
-            [.setFavorite(.song, song, false)], subject: "favorite:song:\(catalogID)", changes: [], failure: "edit.suggestLess", favorite: Favorite(kind: .song, item: song), batch: batch
+            [.setFavorite(rated.kind, rated.item, false)], subject: rated.subject, changes: [], failure: "edit.suggestLess", favorite: rated, batch: batch
         ) { editor in
-            try await editor.write(.removeFavorite(.songs, id: catalogID, isLibraryID: false))
+            try await editor.write(.removeFavorite(type, id: catalogID, isLibraryID: false))
             half.accept()
             return nil
         }
@@ -76,18 +79,18 @@ extension LibraryEditor {
     }
 
     @discardableResult
-    private func rate(_ song: LibraryItemKey, _ isLess: Bool, after first: FirstHalf? = nil, spoken: LibraryNotice?, batch: UUID, failure: String) -> FirstHalf? {
-        guard let catalogID = song.catalogID else { return nil }
-        let half = FirstHalf(song, isLess: true)
+    private func rate(_ rated: Favorite, _ isLess: Bool, after first: FirstHalf? = nil, spoken: LibraryNotice?, batch: UUID, failure: String) -> FirstHalf? {
+        guard let catalogID = rated.item.catalogID else { return nil }
+        let half = FirstHalf(rated, isLess: true), type = rated.kind.itemType
         enqueue(
-            [.suggestLess(song, isLess)], subject: "favorite:song:\(catalogID)", changes: [], failure: failure, favorite: Favorite(kind: .song, item: song), after: first, spoken: spoken,
+            [.suggestLess(rated.kind, rated.item, isLess)], subject: rated.subject, changes: [], failure: failure, favorite: rated, after: first, spoken: spoken,
             batch: batch
         ) { editor in
             try first?.check()
             if isLess {
-                try await editor.write(.suggestLess(.songs, id: catalogID))
+                try await editor.write(.suggestLess(type, id: catalogID))
             } else {
-                try await editor.write(.removeRating(.songs, id: catalogID))
+                try await editor.write(.removeRating(type, id: catalogID))
             }
             half.accept()
             return nil

@@ -66,6 +66,8 @@ final class MiniPlayerModel {
 
     /// Con la principal tapada o minimizada, aquí se ve y lo sigue diciendo ella: VoiceOver lo dice una vez.
     private func show(_ notice: LibraryNotice) {
+        // Lo que se enseñó aquí se quita aunque entretanto se vea la principal.
+        if notice.work == .ended { return notices.show(notice) }
         let main = songs(), isSpokenThere = main?.editing.isFollowing == true
         guard !isSpokenThere || main?.isWindowVisible == false else { return }
         notices.show(notice, isSpoken: !isSpokenThere)
@@ -132,6 +134,7 @@ private final class NoPages: PageSource {
     func playAll(in route: Route, shuffled: Bool) {}
     func play(_ card: MediaCard) {}
     func play(_ card: MediaCard, orElse others: [MediaCard]) {}
+    func shuffle(_ card: MediaCard) {}
     func playNext(_ track: TrackRow, in route: Route) {}
     func playLast(_ track: TrackRow, in route: Route) {}
     func enqueue(_ card: MediaCard, next: Bool) {}

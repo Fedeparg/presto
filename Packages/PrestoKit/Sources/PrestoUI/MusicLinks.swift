@@ -7,6 +7,14 @@ public struct MusicLinks: Hashable, Sendable {
 
     /// El álbum de una canción.
     public var album: Route?
+    /// El álbum en la biblioteca, si está: el suyo o el de la canción.
+    public var libraryAlbum: Route?
+    /// La página del catálogo de lo que está en la biblioteca: la suya o la del álbum de la canción.
+    public var catalogPage: Route?
+    /// El artista de una canción que está en la biblioteca, en su página de la biblioteca.
+    public var libraryArtist: Route?
+    /// Las playlists de la biblioteca en las que está una canción, de las que ya se han descargado las canciones.
+    public var playlists: [LibraryPlaylistChoice]
     /// Quién la firma, por orden.
     public var artists: [ArtistLink]
     /// Su página en `music.apple.com`, para compartirla. `nil` si no está en el catálogo.
@@ -16,11 +24,15 @@ public struct MusicLinks: Hashable, Sendable {
     /// De qué se puede hacer una emisora. `nil` si no se puede.
     public var station: StationSeed?
 
-    public init(album: Route? = nil, artists: [ArtistLink] = [], address: URL? = nil, canFindMore: Bool = false, station: StationSeed? = nil) {
+    public init(album: Route? = nil, artists: [ArtistLink] = [], address: URL? = nil, canFindMore: Bool = false, station: StationSeed? = nil, libraryAlbum: Route? = nil, catalogPage: Route? = nil, libraryArtist: Route? = nil, playlists: [LibraryPlaylistChoice] = []) {
         self.album = album
         self.artists = artists
         self.address = address
         self.canFindMore = canFindMore
         self.station = station
+        self.libraryAlbum = libraryAlbum
+        self.catalogPage = catalogPage
+        self.libraryArtist = libraryArtist
+        self.playlists = playlists
     }
 }

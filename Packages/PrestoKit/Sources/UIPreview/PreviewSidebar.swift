@@ -20,6 +20,9 @@ final class PreviewSidebar {
 
     func organize(_ command: SidebarCommand) {
         switch command {
+        case .createPlaylist(let name):
+            let id = "p." + UUID().uuidString
+            insert(SidebarPlaylist(id: id, name: name, route: .playlist(id: id, library: true), canEdit: true), in: nil)
         case .createFolder(let name, let parent, let content):
             let folder = SidebarPlaylist(id: "f." + UUID().uuidString, name: name)
             insert(folder, in: parent)

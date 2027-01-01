@@ -15,7 +15,7 @@
 #
 # ESCRIBE EN LA CUENTA: crea carpetas y playlists «Prueba Presto …», fija y desfija una de ellas,
 # añade y quita un vídeo de las listas de éxitos que no estuviera, y marca y desmarca «Sugerir menos»
-# en una canción que no estuviera. Antes apunta todo lo que hay en la cuenta; al final lo compara y
+# en una canción, un álbum y una playlist que no lo estuvieran. Antes apunta todo lo que hay en la cuenta; al final lo compara y
 # borra lo que sobre y sea de la prueba. Nunca cambia nada que ya estuviera. No reproduce nada.
 #
 # PRESTO_PROBE_OUT=/carpeta guarda ahí el informe (si no, en una temporal). PRESTO_PROBE_APP=/ruta.app

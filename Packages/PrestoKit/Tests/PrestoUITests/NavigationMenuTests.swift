@@ -20,7 +20,7 @@ struct NavigationMenuEnabledTests {
         }
         let mounted = Mounted(menu, size: CGSize(width: 400, height: 800), isAccessible: true)
         defer { mounted.close() }
-        let titles = ([L10n.back, .forward, .reload, .search] + (SectionCommand.appleMusic + SectionCommand.library).map(\.title)).map(\.text)
+        let titles = ([L10n.forward, .reload, .search] + (SectionCommand.appleMusic + SectionCommand.library).map(\.title)).map(\.text)
         func enabled() -> [String] { titles.filter { mounted.element($0)?.isEnabled == true } }
         #expect(await mounted.until { enabled() == titles }, "\(enabled())")
         root.toggleLyricsFullScreen()

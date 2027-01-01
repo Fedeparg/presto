@@ -506,6 +506,20 @@ struct LivePagePlaybackTests {
         #expect(bar.queue.upcoming.count == 1)
     }
 
+    @Test("Aleatorio desde una tarjeta sin abrir: la enseña mientras llega y suena entero y barajado")
+    func shuffledCard() async {
+        let card = MediaCard(id: "c", title: "Tarjeta", route: album)
+        source.shuffle(card)
+        #expect(bar.nowPlaying?.title == "Tarjeta" && bar.nowPlaying?.isLoading == true)
+        await wait("suena") { bar.queue.current != nil }
+        #expect(bar.nowPlaying?.isShuffled == true && bar.queue.upcoming.count == 1)
+        #expect(bar.nowPlaying?.trackIDs.last == card.markID, "su botón sabe que suena lo suyo")
+        // Y con la página ya guardada, en el acto.
+        source.play(MediaCard(id: "s", title: "Radio", route: .station(id: "ra.9")))
+        source.shuffle(card)
+        #expect(bar.nowPlaying?.isShuffled == true && bar.queue.upcoming.count == 1)
+    }
+
     @Test("Una tarjeta de canción suena ella sola, sin pedir ninguna página")
     func songCard() {
         let row = TrackRow(id: "1440857781", title: "Canción", artist: "Artista", durationMs: 200_000)

@@ -160,10 +160,26 @@ public struct LibraryNotice: Identifiable, Hashable, Sendable {
     /// Ya se ve en la interfaz: solo hay que decírselo a quien usa VoiceOver.
     public var isSpokenOnly: Bool
 
+    public enum Work: Sendable { case began, ended }
+    /// Algo que tarda: se ve desde que empieza hasta que llega el mismo aviso diciendo que ha acabado.
+    public private(set) var work: Work?
+
     public init(id: UUID = UUID(), message: String, isSpokenOnly: Bool = false) {
         self.id = id
         self.message = message
         self.isSpokenOnly = isSpokenOnly
+    }
+
+    public static func working(_ message: String) -> LibraryNotice {
+        var notice = LibraryNotice(message: message)
+        notice.work = .began
+        return notice
+    }
+
+    public var ended: LibraryNotice {
+        var notice = self
+        notice.work = .ended
+        return notice
     }
 
     /// Apple ha aceptado marcar o desmarcar un favorito. Lo que se ve es la estrella.

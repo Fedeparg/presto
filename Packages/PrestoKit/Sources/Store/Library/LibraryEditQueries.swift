@@ -114,8 +114,8 @@ extension LibraryStore {
         try marked(kind.rawValue)
     }
 
-    /// Las canciones con «Sugerir menos» que se conocen, por su número de catálogo.
-    public func suggestedLess() throws -> Set<String> { try marked(LibraryFavoriteKind.suggestedLess) }
+    /// Lo mismo con lo que tiene «Sugerir menos».
+    public func suggestedLess(_ kind: LibraryFavoriteKind) throws -> Set<String> { try marked(kind.suggestedLess) }
 
     private func marked(_ kind: String) throws -> Set<String> {
         try connection.read { try String.fetchSet($0, sql: "SELECT id FROM libraryFavorite WHERE kind = ?", arguments: [kind]) }
@@ -125,7 +125,7 @@ extension LibraryStore {
     public func favoriteSongIDs() throws -> Set<String> { try markedSongIDs(LibraryFavoriteKind.song.rawValue) }
 
     /// Lo mismo con las que tienen «Sugerir menos».
-    public func suggestedLessSongIDs() throws -> Set<String> { try markedSongIDs(LibraryFavoriteKind.suggestedLess) }
+    public func suggestedLessSongIDs() throws -> Set<String> { try markedSongIDs(LibraryFavoriteKind.song.suggestedLess) }
 
     private func markedSongIDs(_ kind: String) throws -> Set<String> {
         try connection.read { db in
@@ -138,7 +138,7 @@ extension LibraryStore {
 
     public func isFavorite(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey) throws -> Bool { try isMarked(kind.rawValue, item) }
 
-    public func isSuggestedLess(_ song: LibraryItemKey) throws -> Bool { try isMarked(LibraryFavoriteKind.suggestedLess, song) }
+    public func isSuggestedLess(_ kind: LibraryFavoriteKind, _ item: LibraryItemKey) throws -> Bool { try isMarked(kind.suggestedLess, item) }
 
     private func isMarked(_ kind: String, _ item: LibraryItemKey) throws -> Bool {
         try connection.read { db in
@@ -152,6 +152,17 @@ extension LibraryStore {
     /// Playlists a las que se pueden añadir canciones, por nombre.
     public func editablePlaylists() throws -> [LibraryPlaylist] {
         try connection.read { try Self.playlists($0, "WHERE canEdit = 1 ORDER BY nameSort, key", []).map(\.playlist) }
+    }
+
+    /// Las playlists en las que está una canción, por nombre. Solo las que ya tienen sus canciones descargadas.
+    public func playlists(containing song: LibraryItemKey) throws -> [LibraryPlaylist] {
+        try connection.read { db in
+            try Self.playlists(db, """
+                WHERE key IN (
+                    SELECT playlistKey FROM libraryPlaylistTrack WHERE songKey IN (SELECT librarySong.key FROM librarySong WHERE librarySong.id = ?1 OR librarySong.catalogID = ?2)
+                ) ORDER BY nameSort, key
+                """, [song.id, song.catalogID]).map(\.playlist)
+        }
     }
 
     /// Cuántas veces está una canción en una playlist.

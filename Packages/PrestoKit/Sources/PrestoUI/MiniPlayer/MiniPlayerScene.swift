@@ -30,7 +30,7 @@ public struct MiniPlayerScene: Scene {
             .defaultPosition(.topTrailing)
             .defaultLaunchBehavior(opensAtLaunch ? .presented : .suppressed)
             .restorationBehavior(.disabled)
-            // Sus órdenes las pone `MiniPlayerCommands`, con los nombres y los atajos de Música.
+            // Sus órdenes las pone `WindowMenu`, con los nombres y los atajos de Música.
             .commandsRemoved()
     }
 }

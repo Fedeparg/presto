@@ -26,14 +26,15 @@ enum MenuBarSelfTest {
         Order("Search", "Buscar", "⌘F"), Order("Home", "Inicio", "⌥⌘1"), Order("New", "Novedades", "⌥⌘2"), Order("Radio", "Radio", "⌥⌘3"),
         Order("Recently Added", "Añadido recientemente", "⌃⌘1"), Order("Artists", "Artistas", "⌃⌘2"), Order("Albums", "Álbumes", "⌃⌘3"),
         Order("Songs", "Canciones", "⌃⌘4"), Order("Music Videos", "Videoclips", "⌃⌘7"),
-        Order("Pause", "Pausa", "Espacio"), Order("Play", "Reproducir", "Espacio"), Order("Next", "Siguiente", "⌘→"), Order("Previous", "Anterior", "⌘←"),
+        Order("Pause", "Pausa", "Espacio"), Order("Play", "Reproducir", "Espacio"), Order("Next Track", "Siguiente", "⌘→"), Order("Previous Track", "Anterior", "⌘←"), Order("Stop", "Detener", "⌘."),
         Order("Library Mix", "Mezcla de tu biblioteca", "⌥Espacio"),
         Order("Go to Current Song", "Ir a la canción actual", "⌘L"), Order("Increase Volume", "Aumentar volumen", "⌘↑"),
         Order("Decrease Volume", "Reducir volumen", "⌘↓"), Order("Set Volume to Maximum", "Ajustar volumen al máximo", "⇧⌘↑"),
         Order("Set Volume to Minimum", "Ajustar volumen al mínimo", "⇧⌘↓"), Order("Forward 10 Seconds", "Avanzar 10 segundos", "⌥⌘→"),
         Order("Back 10 Seconds", "Retroceder 10 segundos", "⌥⌘←"),
-        Order("Playlist from Selection…", "Playlist a partir de la selección…", "⇧⌘N"),
-        Order("Lyrics", "Letra", "⌃⌘U"), Order("Playing Next", "A continuación", "⌥⌘U"), Order("Full-Screen Lyrics", "Letra a pantalla completa", "⇧⌘F"),
+        Order("Playlist…", "Playlist…", "⌘N"), Order("Playlist from Selection…", "Playlist a partir de la selección…", "⇧⌘N"),
+        Order("Show Lyrics", "Mostrar letra", "⌃⌘U"), Order("Show Playing Next", "Mostrar a continuación", "⌥⌘U"), Order("Now Playing", "Ahora suena", "⇧⌘F"),
+        Order("Find", "Buscar", "⌥⌘F"), Order("Get Info…", "Obtener información…", "⌘I"), Order("Presto Help", "Ayuda de Presto", "⌘?", "⇧⌘?", "⇧⌘/", "⇧⌘'"),
         Order("Increase Text Size", "Aumentar tamaño del texto", "⌘+"), Order("Decrease Text Size", "Reducir tamaño del texto", "⌘-"),
         Order("Actual Size", "Tamaño real", "⇧⌘0"), Order("Performance Panel", "Panel de rendimiento", "⇧⌘D"),
         Order("MiniPlayer", "Minirreproductor", "⌥⌘M"), Order("Switch to MiniPlayer", "Cambiar a minirreproductor", "⇧⌘M"),
@@ -50,12 +51,15 @@ enum MenuBarSelfTest {
         let lines = outline(NSApp.mainMenu, depth: 0)
         print("Barra de menús:")
         for line in lines {
+            guard !line.item.isSeparatorItem else { print(String(repeating: "  ", count: line.depth) + "—"); continue }
             let flags = [line.item.isHidden ? "oculta" : nil, line.item.isAlternate ? "alternativa" : nil, line.item.isEnabled ? nil : "apagada"].compactMap(\.self)
             print(String(repeating: "  ", count: line.depth) + line.item.title + (line.shortcut.isEmpty ? "" : "  [\(line.shortcut)]") + (flags.isEmpty ? "" : "  (\(flags.joined(separator: ", ")))"))
         }
         checkOrders(lines)
         checkDuplicates(lines)
+        checkSeparators(NSApp.mainMenu)
         await dock()
+        await dialogs()
         await currentSong()
         await currentSongOfArtist(source)
         SelfTest.window.setContentSize(CGSize(width: 1326, height: 826))
@@ -87,6 +91,15 @@ enum MenuBarSelfTest {
         SelfTest.check("ningún atajo repetido \(repeated.isEmpty ? "" : "\(repeated)")", repeated.isEmpty)
     }
 
+    /// Los de cada menú son nuestros y del sistema: ninguno al principio, al final ni dos seguidos.
+    private static func checkSeparators(_ bar: NSMenu?) {
+        let wrong = (bar?.items.compactMap(\.submenu) ?? []).filter { menu in
+            let shown = menu.items.filter { !$0.isHidden }.map(\.isSeparatorItem)
+            return shown.first == true || shown.last == true || zip(shown, shown.dropFirst()).contains { $0 && $1 }
+        }
+        SelfTest.check("ningún separador suelto \(wrong.map(\.title))", wrong.isEmpty)
+    }
+
     /// Se pide como lo pide el sistema, al delegado de la app.
     private static func dock() async {
         let model = PreviewPlayer.shared.model
@@ -107,6 +120,58 @@ enum MenuBarSelfTest {
         SelfTest.check("desde el Dock se pasa a la siguiente", model.nowPlaying?.title != now.title)
         await choose(["Previous", "Anterior"])
         SelfTest.check("y se vuelve a la anterior", model.nowPlaying?.title == now.title)
+    }
+
+    /// ⌘. con algo delante lo cierra, y sin nada, detiene. Sin ventana activa, se dice cuál haría de ella.
+    private static func dialogs() async {
+        let main = SelfTest.window!, model = PreviewPlayer.shared.model
+        UIAutomation.keyWindow = main
+        defer { UIAutomation.keyWindow = nil }
+        func sheet(isShown: Bool) async -> Bool {
+            for _ in 0..<60 where (main.attachedSheet != nil) != isShown { await SelfTest.pause(50) }
+            await SelfTest.pause(300)
+            return (main.attachedSheet != nil) == isShown
+        }
+        func isNewEnabled() -> Bool {
+            let titles = ["Playlist…"]
+            return outline(NSApp.mainMenu, depth: 0).contains { titles.contains($0.item.title) && $0.item.isEnabled }
+        }
+        if model.nowPlaying?.isPlaying != true { model.actions.togglePlayPause?() }
+        await SelfTest.pause(600)
+        let queue = model.queue
+
+        UIAutomation.askNewPlaylist()
+        SelfTest.check("⌘N pregunta el nombre", await sheet(isShown: true))
+        let text = main.attachedSheet?.firstResponder as? NSText
+        SelfTest.check("y se empieza escribiéndolo (\(main.attachedSheet?.firstResponder.map { String(describing: type(of: $0)) } ?? "-"), teclado: \(NSApp.isFullKeyboardAccessEnabled))", text?.isEditable == true)
+        SelfTest.shot("nueva-playlist", of: main.attachedSheet ?? main)
+        SelfTest.command(".", code: 47)
+        SelfTest.check("⌘. lo cierra", await sheet(isShown: false))
+        SelfTest.check("sin tocar la música", model.nowPlaying?.isPlaying == true && model.queue == queue)
+
+        UIAutomation.open(.album(id: "3", library: false))
+        await SelfTest.pause(900)
+        _ = UIAutomation.showInfoOfPage()
+        SelfTest.check("«Obtener información» se abre", await sheet(isShown: true))
+        // Con la app detrás no hay ventana activa y estos menús están siempre apagados: no demostraría nada.
+        let off = "con ella delante, ⌘N está apagada"
+        if NSApp.isActive { SelfTest.check(off, !isNewEnabled()) } else { SelfTest.skip(off, "con la app detrás lo está siempre") }
+        SelfTest.command(".", code: 47)
+        SelfTest.check("⌘. la cierra", await sheet(isShown: false))
+        SelfTest.check("sin tocar la música", model.nowPlaying?.isPlaying == true && model.queue == queue)
+        UIAutomation.goBack()
+        await SelfTest.pause(400)
+
+        if NSApp.isActive {
+            SelfTest.command(".", code: 47)
+        } else {
+            SelfTest.skip("sin nada delante, ⌘. es «Detener»", "con la app detrás está apagado")
+            model.actions.stop?()
+        }
+        await SelfTest.pause(300)
+        SelfTest.check("«Detener» para, vuelve al principio y deja la cola", model.nowPlaying?.isPlaying == false && model.nowPlaying?.position == 0 && model.queue == queue)
+        model.actions.togglePlayPause?()
+        await SelfTest.pause(600)
     }
 
     private static func currentSong() async {
@@ -177,7 +242,7 @@ enum MenuBarSelfTest {
         guard let menu else { return [] }
         // Es lo que hace el sistema antes de abrirlo: sin esto SwiftUI no pone al día sus órdenes.
         menu.delegate?.menuNeedsUpdate?(menu)
-        return menu.items.filter { !$0.isSeparatorItem }.flatMap { [Line(depth: depth, item: $0)] + outline($0.submenu, depth: depth + 1) }
+        return menu.items.flatMap { [Line(depth: depth, item: $0)] + outline($0.submenu, depth: depth + 1) }
     }
 
     private static func shortcut(_ item: NSMenuItem) -> String {

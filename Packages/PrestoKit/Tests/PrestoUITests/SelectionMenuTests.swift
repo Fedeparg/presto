@@ -132,11 +132,11 @@ struct SelectionMenuTests {
     @Test func lasDeSiempreMenosLasDeUnaSola() {
         source.state = { _ in LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p.1", name: "Una")], canRemoveFromPlaylist: true) }
         #expect(groups(source.songs, in: playlist) == [
-            [.play, .playNext, .addToQueue], [.addToPlaylist(choices), .favorite(true)], [.removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false)],
+            [.addToPlaylist(choices)], [.play, .playNext, .addToQueue], [.favorite(true)], [.removeFromPlaylist, .removeFromLibrary(isOwnPlaylist: false)],
         ])
         // En la biblioteca no hay nada que añadir ni de dónde quitar.
         source.state = { _ in LibraryMenuState(membership: .canRemove, isFavorite: false, playlists: [LibraryPlaylistChoice(id: "p.1", name: "Una")]) }
-        #expect(groups(source.songs) == [[.play, .playNext, .addToQueue], [.addToPlaylist(choices), .favorite(true)], [.removeFromLibrary(isOwnPlaylist: false)]])
+        #expect(groups(source.songs) == [[.addToPlaylist(choices)], [.play, .playNext, .addToQueue], [.favorite(true)], [.removeFromLibrary(isOwnPlaylist: false)]])
     }
 
     /// Unas están en la biblioteca y otras no; unas son favoritas y otras no: se ofrece lo que valga para alguna.
@@ -144,7 +144,7 @@ struct SelectionMenuTests {
         source.state = { LibraryMenuState(membership: $0.id == "3" ? .canAdd : .canRemove, isFavorite: false, playlists: []) }
         source.marks.set(track: "2", true)
         #expect(groups(source.songs, in: catalogAlbum) == [
-            [.play, .playNext, .addToQueue], [.addToLibrary, .addToPlaylist([]), .favorite(true), .favorite(false)], [.removeFromLibrary(isOwnPlaylist: false)],
+            [.addToLibrary, .addToPlaylist([])], [.play, .playNext, .addToQueue], [.favorite(true), .favorite(false)], [.removeFromLibrary(isOwnPlaylist: false)],
         ])
         #expect(groups([source.songs[0], source.songs[3]], in: catalogAlbum).joined().contains(.addToLibrary) == false)
         #expect(groups([source.songs[1]], in: catalogAlbum).joined().contains(.favorite(true)) == false, "la única ya lo es")
@@ -158,10 +158,10 @@ struct SelectionMenuTests {
 
     @Test func losVídeosNiALaColaNiFavoritos() {
         source.state = { _ in LibraryMenuState(playlists: []) }
-        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)], in: playlist) == [[.play], [.addToPlaylist([])]])
+        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)], in: playlist) == [[.addToPlaylist([])], [.play]])
         // A la biblioteca, sí: con lo que ella sepa de cada uno.
         source.known = LibrarySelection(removable: [song(1, isVideo: true)], canAdd: true)
-        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)], in: playlist) == [[.play], [.addToLibrary, .addToPlaylist([])], [.removeFromLibrary(isOwnPlaylist: false)]])
+        #expect(groups([song(1, isVideo: true), song(2, isVideo: true)], in: playlist) == [[.addToLibrary, .addToPlaylist([])], [.play], [.removeFromLibrary(isOwnPlaylist: false)]])
         #expect(groups([song(1, isPlayable: false), song(2, isPlayable: false)]).joined().contains(.play) == false)
     }
 
@@ -178,7 +178,7 @@ struct SelectionMenuTests {
     @Test func quitarSoloSeOfreceSiHayAlgunaQueQuitar() {
         let many = (1...12).map { song($0) }
         source.state = { _ in LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: []) }
-        #expect(groups(many, in: catalogAlbum) == [[.play, .playNext, .addToQueue], [.addToLibrary, .addToPlaylist([]), .favorite(true)]])
+        #expect(groups(many, in: catalogAlbum) == [[.addToLibrary, .addToPlaylist([])], [.play, .playNext, .addToQueue], [.favorite(true)]])
         source.state = { LibraryMenuState(membership: $0.id == "12" ? .canRemove : .canAdd, isFavorite: false, playlists: []) }
         #expect(groups(many, in: catalogAlbum).last == [.removeFromLibrary(isOwnPlaylist: false)])
     }
@@ -186,17 +186,17 @@ struct SelectionMenuTests {
     /// La página de un álbum que se acaba de quitar sigue siendo la de la biblioteca, pero sus canciones ya no están.
     @Test func enUnÁlbumReciénQuitadoSeOfreceAñadir() {
         source.state = { _ in LibraryMenuState(membership: .canAdd, isFavorite: false, playlists: []) }
-        #expect(groups(source.songs, in: .album(id: "l.1", library: true)) == [[.play, .playNext, .addToQueue], [.addToLibrary, .addToPlaylist([]), .favorite(true)]])
+        #expect(groups(source.songs, in: .album(id: "l.1", library: true)) == [[.addToLibrary, .addToPlaylist([])], [.play, .playNext, .addToQueue], [.favorite(true)]])
     }
 
     /// Solo tienen marca las que se han visto: de las de más abajo lo sabe la biblioteca.
     @Test func seSabeQueHayFavoritasAunqueNoSeHayanVisto() {
         source.known = LibrarySelection(hasFavorite: true, canFavorite: true)
-        #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(true), .favorite(false)])
+        #expect(groups(source.songs)[2] == [.favorite(true), .favorite(false)])
         source.known = LibrarySelection(hasFavorite: true, canFavorite: false)
-        #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(false)], "todas lo son ya")
+        #expect(groups(source.songs)[2] == [.favorite(false)], "todas lo son ya")
         source.known = LibrarySelection(hasFavorite: false, canFavorite: true, hasSuggestedLess: true, canSuggestLess: true)
-        #expect(groups(source.songs)[1] == [.addToPlaylist(choices), .favorite(true), .suggestLess(true), .suggestLess(false)])
+        #expect(groups(source.songs)[2] == [.favorite(true), .suggestLess(true), .suggestLess(false)])
         root().root.perform(.suggestLess(true), on: [song(1), song(2)], in: playlist)
         #expect(source.log == ["suggestLess(true) 1,2"])
     }
@@ -347,7 +347,7 @@ struct SelectionMountedTests {
             let element = try #require(mounted.element("Canción \(row + 1), Ana")), frame = try #require(element.object.value(forKey: "accessibilityFrame") as? NSRect)
             return content.bounds.height - mounted.window.convertFromScreen(frame).midY
         }
-        let several = [L10n.play, .playNext, .playLast, .addToPlaylist, .addToFavorites, .removeFromLibrary].map(\.text)
+        let several = [L10n.addToPlaylist, .play, .playNext, .playLast, .addToFavorites, .removeFromLibrary].map(\.text)
         page.click(2)
         page.click(4, .extend)
         await mounted.settle()

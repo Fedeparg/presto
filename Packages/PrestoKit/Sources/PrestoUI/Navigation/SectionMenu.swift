@@ -25,15 +25,12 @@ struct SectionCommand: Hashable {
     ]
 }
 
-/// Lo primero del menú «Ir»: historial, recargar y buscar. Es una vista aparte para poder montarla en
+/// Lo primero del menú «Ir»: adelante, recargar y buscar. «Atrás» está en «Controles», como en Música. Es una vista aparte para poder montarla en
 /// una prueba y ver qué se apaga.
 struct HistoryMenu: View {
     let root: RootModel?
 
     var body: some View {
-        Button(L10n.back.text) { root?.goBack() }
-            .keyboardShortcut("[", modifiers: .command)
-            .disabled(root?.navigation.canGoBack != true)
         Button(L10n.forward.text) { root?.goForward() }
             .keyboardShortcut("]", modifiers: .command)
             .disabled(root?.navigation.canGoForward != true)

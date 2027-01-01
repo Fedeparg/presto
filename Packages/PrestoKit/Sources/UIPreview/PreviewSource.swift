@@ -196,6 +196,7 @@ final class PreviewSource: PageSource {
     }
 
     func play(_ card: MediaCard, orElse others: [MediaCard]) { play(card) }
+    func shuffle(_ card: MediaCard) { if let route = card.route { playAll(in: route, shuffled: true, from: card) } }
     /// Aquí todo empieza a sonar en el acto: no hay nada que adelantar.
     func prepare(_ track: TrackRow, in route: Route) {}
     func cancelPreparation(of track: TrackRow) {}
@@ -248,7 +249,12 @@ final class PreviewSource: PageSource {
         case .track(let track, _): return MusicLinks(album: track.albumRoute, artists: track.artists, address: address, canFindMore: track.albumRoute == nil, station: track.isVideo ? nil : .song(track.id))
         case .card(let card):
             if case .track(let track) = card.playable { return links(of: .track(track, route: .home)) }
-            if case .album = card.route { return MusicLinks(address: address, canFindMore: true) }
+            if case .album(let id, let isLibrary) = card.route {
+                let isSaved = isLibrary || libraryMenu(for: target)?.membership == .canRemove
+                return MusicLinks(
+                    address: address, canFindMore: true, libraryAlbum: isSaved ? .album(id: id, library: true) : nil, catalogPage: isSaved ? .album(id: id, library: false) : nil
+                )
+            }
             if case .artist(let id, _) = card.route { return MusicLinks(station: .artist(id)) }
             return MusicLinks(address: address)
         }

@@ -169,8 +169,10 @@ extension RootModel {
         }
     }
 
-    /// Lo mismo que ofrece el menú: con varias canciones, basta con que se pueda meter alguna.
+    /// Lo mismo que ofrece el menú: con varias canciones, basta con que se pueda meter alguna. Una playlist entera, solo
+    /// con el menú: soltarla sobre otra al ordenar la barra lateral le metería sin querer todas sus canciones.
     private func canAdd(_ content: DragContent, toPlaylist id: String) -> Bool {
+        if content.target?.isPlaylist == true { return false }
         let targets: [LibraryTarget] = if case .tracks(let tracks, let route) = content {
             tracks.prefix(SelectionMenuState.inspected).map { .track($0, route: route) }
         } else {

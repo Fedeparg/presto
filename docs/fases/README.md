@@ -60,6 +60,7 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 10. Conciertos cerca, por ubicación o por ciudad | `trabajo/fase-10-conciertos` | [fase-10-conciertos.md](fase-10-conciertos.md) |
 | 10. «No se ha podido reproducir» | `trabajo/fase-10-errores` | [fase-10-errores.md](fase-10-errores.md) |
 | 10. Tarjetas como las de Música y la cápsula vacía | `trabajo/fase-10-tarjetas` | [fase-10-tarjetas.md](fase-10-tarjetas.md) |
+| 10. Los menús, como los de Música | `trabajo/fase-10-menus` | [fase-10-menus.md](fase-10-menus.md) |
 | Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
