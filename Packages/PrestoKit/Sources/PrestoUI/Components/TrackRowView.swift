@@ -435,7 +435,7 @@ struct TrackColumnHeader: View {
             // La duración llena su columna: la flecha asoma por el hueco que la separa de la siguiente.
             if !isTime, let sort { SortArrow(isReversed: sort.isReversed) }
         }
-        .foregroundStyle(sort == nil ? AnyShapeStyle(PageInk.secondary) : AnyShapeStyle(.primary))
+        .foregroundStyle(sort == nil ? PageInk.secondary : PageInk.primary)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTime ? .trailing : .leading)
         .overlay(alignment: .trailing) { if isTime, let sort { SortArrow(isReversed: sort.isReversed).offset(x: 12) } }
         .contentShape(.rect)

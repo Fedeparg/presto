@@ -7,7 +7,7 @@ extension MountedTests {
     @MainActor
     @Suite("Textos de tarjeta ya pintados")
     struct CardCaptionTests {
-        private let ink = CaptionInk(isDark: false, isContrasted: false, isOnCover: false)
+        private let ink = CaptionInk(isDark: false, isContrasted: false)
 
         private func image(_ title: String, _ subtitle: String? = "Ana", isExplicit: Bool = false, width: CGFloat = 180) -> CGImage? {
             CaptionPainter().image(of: MediaCard(id: "1", title: title, subtitle: subtitle, isExplicit: isExplicit, route: .album(id: "1", library: false)), width: width, scale: 2, ink: ink)
@@ -32,8 +32,8 @@ extension MountedTests {
         /// Solo se guarda la opacidad: la vista pone un color para los dos textos.
         @Test("Título y subtítulo son del mismo blanco o negro, y de cada píxel se guarda un byte", arguments: [false, true], [false, true])
         func colors(isDark: Bool, isContrasted: Bool) throws {
-            for isOnCover in [false, true] {
-                let ink = CaptionInk(isDark: isDark, isContrasted: isContrasted, isOnCover: isOnCover), colors = ink.colors
+            for onCover in [nil, 0.7] {
+                let ink = CaptionInk(isDark: isDark, isContrasted: isContrasted, onCover: onCover), colors = ink.colors
                 for color in [colors.title, colors.subtitle] {
                     let parts = try #require(color.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components)
                     #expect(parts.prefix(3).allSatisfy { abs($0 - (isDark ? 1 : 0)) < 0.01 }, "\(ink): \(parts)")
