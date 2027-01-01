@@ -907,25 +907,34 @@ struct RootPlayerTests {
         #expect(!root.isQueueVisible && root.queueMount.phase == .loaded)
     }
 
-    @Test func restingOnTheQueueButtonLoadsTheQueue() async throws {
+    private func hovering(retention: Duration) -> RootModel {
         let player = PlayerBarModel(nowPlaying: playing(), actions: PlayerBarActions())
-        let root = RootModel(source: Source(), initialRoute: .home, player: player, isDebugPanelVisible: false, queueRetention: .milliseconds(200))
-        // De paso, no.
+        return RootModel(source: Source(), initialRoute: .home, player: player, isDebugPanelVisible: false, queueRetention: retention)
+    }
+
+    @Test func restingOnTheQueueButtonLoadsTheQueue() async throws {
+        let root = hovering(retention: .seconds(600))
+        // De paso, no: lo que iba a crearla se ha cancelado, por mucho que se espere.
         root.queueButtonHovered(true)
         root.queueButtonHovered(false)
         try await Task.sleep(for: .milliseconds(150))
         #expect(!root.queueMount.isLoaded)
         root.queueButtonHovered(true)
-        try await Task.sleep(for: .milliseconds(130))
-        #expect(root.queueMount.phase == .loaded && !root.isQueueVisible)
-        // Abierta ya no se quita, aunque se cumpla el plazo de antes.
+        #expect(await eventually { root.queueMount.phase == .loaded })
+        #expect(!root.isQueueVisible)
+    }
+
+    /// Con un plazo casi nulo: lo que no se tiene que quitar se habría quitado ya, y lo demás no depende de llegar a tiempo.
+    @Test func theQueueLoadedByTheMouseGoesAwayUnlessItIsOpened() async throws {
+        let root = hovering(retention: .milliseconds(1))
+        root.queueButtonHovered(true)
+        #expect(await eventually { root.queueMount.phase == .draining })
+        // Abierta ya no se quita.
         root.toggleQueue()
-        try await Task.sleep(for: .milliseconds(400))
+        try await Task.sleep(for: .milliseconds(100))
         #expect(root.queueMount.phase == .loaded)
-        // Sin pulsar, se quita sola.
         root.toggleQueue()
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(root.queueMount.phase != .loaded)
+        #expect(await eventually { root.queueMount.phase != .loaded })
     }
 
     // MARK: Escape
