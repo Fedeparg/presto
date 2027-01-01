@@ -116,6 +116,12 @@ extension PageModel {
         guard case .detail(let header, _, _) = shown else { return nil }
         return CoverPalette(HexColor(header.artwork?.backgroundHex), in: window)
     }
+
+    /// El color que se ve también bajo la barra lateral y el panel, que son de cristal, como en Música. En modo claro
+    /// no llega: los dos llevan iconos en el color de énfasis, y sobre un color no llegan al 3:1.
+    func colorUnderColumns(in window: ColorScheme, contrast: ColorSchemeContrast) -> HexColor? {
+        window == .dark && contrast == .standard ? coverPalette(in: window)?.background : nil
+    }
 }
 
 extension View {

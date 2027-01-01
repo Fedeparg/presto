@@ -118,3 +118,46 @@ struct ArtworkBackdrop: View {
         .task(id: artwork) { if let new = await ArtworkColors.load(artwork) { colors = new } }
     }
 }
+
+/// El fondo del panel lateral de la letra sobre una página sin color propio: el de la ventana casi opaco, teñido muy
+/// poco con la carátula de lo que suena. La columna del sistema deja ver la página, y con las carátulas de Inicio detrás
+/// la letra atenuada se lee peor en unas partes que en otras. Con «Aumentar contraste» no hay tinte, y con «Reducir
+/// transparencia» es opaco del todo.
+struct ArtworkTint: View {
+    let artwork: ArtworkSpec?
+
+    @State private var colors: [BackdropColor] = []
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    /// Lo opaco que es el fondo de debajo.
+    static let backing = 0.8
+    /// Parte del panel que tapa. En claro, con una carátula negra, más oscurecería el fondo y la letra atenuada
+    /// bajaría de 3:1.
+    static func strength(_ colorScheme: ColorScheme) -> Double { colorScheme == .dark ? 0.55 : 0.15 }
+    /// En oscuro, el color no pasa de aquí: el fondo tiene que seguir siéndolo.
+    static let brightestInDark = 0.025
+
+    static func color(_ color: BackdropColor, in colorScheme: ColorScheme) -> BackdropColor {
+        colorScheme == .dark ? color.limited(to: brightestInDark) : color
+    }
+
+    var body: some View {
+        let source = colors.count == 4 ? colors : ArtworkColors.placeholder(artwork)
+        ZStack {
+            Rectangle().fill(.background).opacity(reduceTransparency || contrast == .increased ? 1 : Self.backing)
+            if contrast == .standard, source.count == 4 {
+                LinearGradient(
+                    colors: [(0, 1), (2, 3)].map { Self.color(.average(source[$0.0], source[$0.1]), in: colorScheme).color },
+                    startPoint: .top, endPoint: .bottom
+                )
+                .opacity(Self.strength(colorScheme))
+            }
+        }
+        .animation(Motion.replace, value: colors)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .task(id: artwork) { if let new = await ArtworkColors.load(artwork) { colors = new } }
+    }
+}
