@@ -52,14 +52,31 @@ private struct PageShareButton: View {
 }
 
 /// El mismo menú que el «…» de la cabecera, que al bajar por la lista deja de verse.
-private struct PageMoreButton: View {
+///
+/// Sus órdenes llegan un momento después que el botón. El sistema las construye todas aunque nadie lo abra: hechas
+/// mientras coloca la barra, la app se quedaba parada más de 100 ms justo cuando el álbum acababa de verse. Con la
+/// barra ya puesta cuestan mucho menos (`docs/fases/fase-10-fluidez.md`).
+struct PageMoreButton: View {
     let card: MediaCard
     let root: RootModel
+    /// Más de lo que tarda en colocarse la barra y menos de lo que se tarda en llegar al botón. Si ya se está
+    /// desplazando la página, cuando pare.
+    var settle: @MainActor () async -> Void = {
+        try? await Task.sleep(for: .milliseconds(300))
+        await MotionSettings.shared.settled()
+    }
+
+    /// De qué página son las órdenes que tiene.
+    @State private var filled: MediaCard.ID?
 
     var body: some View {
-        Menu { LibraryMenuItems(target: .card(card), root: root) } label: { Label(L10n.more.text, systemImage: "ellipsis") }
+        Menu { if filled == card.id { LibraryMenuItems(target: .card(card), root: root) } } label: { Label(L10n.more.text, systemImage: "ellipsis") }
             .menuIndicator(.hidden)
             .help(L10n.more.text)
+            .task(id: card.id) {
+                await settle()
+                if !Task.isCancelled { filled = card.id }
+            }
     }
 }
 

@@ -97,6 +97,20 @@ struct PageToolbarTests {
         #expect(root.toolbarPage === current(root) && root.toolbarPage !== first && !first.isFilterFocused, "el teclado no se queda en el campo de la de antes")
     }
 
+    /// Hechas con el botón, las órdenes de «…» paraban la app justo al acabar de verse la página.
+    @Test func lasÓrdenesDelMenúLleganConLaBarraYaPuesta() async {
+        let card = MediaCard(id: "7", title: "Costa", route: .album(id: "7", library: false)), root = root(.home, .shelves(title: "Inicio", []))
+        let (settled, settle) = AsyncStream<Void>.makeStream()
+        // En una barra de verdad: fuera de ella, el sistema no hace las órdenes hasta que se abre el menú.
+        let mounted = Mounted(Color.clear.toolbar { ToolbarItem { PageMoreButton(card: card, root: root) { for await _ in settled { return } } } }, styleMask: [.titled, .closable])
+        defer { mounted.close() }
+        #expect(await mounted.until { mounted.window.toolbar?.items.isEmpty == false })
+        await mounted.settle()
+        #expect(source.linked.isEmpty, "con el botón ya puesto, aún no se ha mirado qué órdenes lleva")
+        settle.yield()
+        #expect(await mounted.until { source.linked.contains(.card(card)) })
+    }
+
     @Test func buscandoSeDiceCuántasQuedan() {
         let page = current(root(.album(id: "7", library: false), .detail(DetailHeader(title: "Costa"), tracks: ["Faro", "Fuego", "Mar"].map { TrackRow(id: $0, title: $0, artist: "Ana") }, more: [Shelf(id: "x", title: "Más", items: [MediaCard(id: "1", title: "Otro")])])))
         var said: [String] = []
