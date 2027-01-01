@@ -133,12 +133,13 @@ Labels, actions, keyboard control, adjustable text size and Reduce Motion are th
 
 ## Performance and stability
 
-The figures for this version are [still to be measured](README.md#performance).
+The figures for this version, compared with Music, are in the [README](README.md#performance).
 
 **Next**
 
-- Measure again with the current interface, and compare it with Music. Until then, Presto does not claim to be faster.
-- Use less processor time when Home is in view and idle. Almost all of it is playing moving artwork; one option is to pause it
+- Remove the window freeze when one song gives way to the next.
+- Measure what is missing against Music: opening an album, searching, going back to a page, and memory while playing.
+- Use less processor time when Home is in view and idle: today it is almost twice that of Music. Almost all of it is playing moving artwork; one option is to pause it
   after a while without activity.
 - Show Home within 400 ms of launch, and return to a page already visited within 50 ms. The measurements made before the
   current interface did not reach either goal.

@@ -40,8 +40,7 @@ Cómo leer las columnas:
 
 Los tiempos de pintado son mediana y máximo del recorrido. Un 🔒 en la descripción indica que la medición se hizo con la pantalla bloqueada: el sistema no compone las ventanas y los tiempos de pintado pueden salir distintos de los reales; sirven para comparar entre sí.
 
-<!-- CIFRAS-0.1: falta la fila de la versión publicada -->
-**Ninguna fila es de la 0.1.** La última, `caecf79`, es de la fase 6, anterior a la interfaz actual. La de la versión publicada está pendiente.
+**Ninguna fila es de la 0.1.** La última, `caecf79`, es de la fase 6, anterior a la interfaz actual. La 0.1 se ha medido con otro método, desde fuera y contra Música: está en [COMPARATIVA.md](COMPARATIVA.md).
 
 | Fecha | Commit | Cambio | Sin caché: contenido | Ventana | Contenido | Primera visita | Ya visitada | Álbum | App | Total |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

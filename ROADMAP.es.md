@@ -135,12 +135,13 @@ Hay etiquetas, acciones, control con el teclado, tamaño de texto ajustable y Re
 
 ## Rendimiento y estabilidad
 
-Las cifras de esta versión están [por medir](README.es.md#rendimiento).
+Las cifras de esta versión, comparadas con Música, están en el [README](README.es.md#rendimiento).
 
 **Siguiente**
 
-- Volver a medir con la interfaz actual, y compararla con Música. Hasta entonces, Presto no dice que sea más rápido.
-- Gastar menos procesador con Inicio a la vista y sin tocar nada. Casi todo es reproducir las ilustraciones dinámicas; una opción es
+- Quitar la parada de la ventana al pasar de una canción a la siguiente.
+- Medir contra Música lo que falta: abrir un álbum, buscar, volver a una página y la memoria con música sonando.
+- Gastar menos procesador con Inicio a la vista y sin tocar nada: hoy es casi el doble que Música. Casi todo es reproducir las ilustraciones dinámicas; una opción es
   pararlas tras un rato sin actividad.
 - Enseñar Inicio antes de 400 ms desde que se abre, y volver a una página ya visitada en menos de 50 ms. Las medidas hechas antes de
   la interfaz actual no llegaban a ninguno de los dos objetivos.
