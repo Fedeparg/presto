@@ -43,7 +43,15 @@ struct QueueLineRow: View {
     let player: PlayerBarModel
 
     var body: some View {
-        if let entry = line.entry { QueueRow(entry: entry, isPast: false, player: player) } else { AutoplayHeading() }
+        // Todo dentro de una sola vista: con una fila que puede ser de dos clases, `List` crea de golpe todas las de la cola.
+        ZStack {
+            if let entry = line.entry { QueueRow(entry: entry, isPast: false, player: player) } else { AutoplayHeading() }
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        .listRowSeparator(line.entry == nil ? .hidden : .automatic)
+        .selectionDisabled(line.entry == nil)
+        .moveDisabled(line.entry == nil)
+        .deleteDisabled(line.entry == nil)
     }
 }
 
@@ -64,11 +72,6 @@ private struct AutoplayHeading: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // Mide lo mismo que las demás, que es con lo que cuenta `QueueViewport`.
         .frame(height: QueueRow.height(textScale: textScale))
-        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
-        .listRowSeparator(.hidden)
-        .selectionDisabled()
-        .moveDisabled(true)
-        .deleteDisabled(true)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

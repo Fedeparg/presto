@@ -86,7 +86,23 @@ extension MountedTests {
             #expect(await mounted.until { player.isAutoplayOn && button()?.value != off })
         }
 
-        /// Lo que se añade solo lleva su título delante, en la misma lista y sin que se creen todas las filas.
+        /// Con una cola larga solo se crean las filas a la vista, también al llegar lo que se añade solo.
+        @Test(arguments: [false, true]) func longQueuesOnlyBuildWhatIsSeen(isGrowing: Bool) async {
+            let all = entries("u", 2_000), added = entries("a", 10).map { var entry = $0; entry.isAutoplay = true; return entry }
+            let player = player(history: 3, upcoming: isGrowing ? 2_000 : 2)
+            let mounted = panel(player)
+            defer { mounted.close() }
+            func count() -> Int? { mounted.views(NSTableView.self).first?.numberOfRows }
+            #expect(await mounted.until { count() == (isGrowing ? 2_004 : 6) })
+            await mounted.settle()
+            BodyCount.reset()
+            player.queue = QueueDisplay(history: entries("h", 3), upcoming: all + added, sourceTitle: "Disco")
+            #expect(await mounted.until { count() == 2_015 })
+            await mounted.settle()
+            #expect(BodyCount.counts["QueueRow", default: 0] < 100, "\(BodyCount.counts)")
+        }
+
+        /// Lo que se añade solo lleva su título delante, en la misma lista.
         @Test func autoplayHasItsOwnHeading() async throws {
             let player = player(history: 3, upcoming: 2)
             let mounted = panel(player, isAccessible: true)
@@ -95,11 +111,8 @@ extension MountedTests {
             func heading() -> Mounted.Element? { rows(mounted).first { $0.label.hasPrefix(L10n.autoplay.text) } }
             #expect(await mounted.until { count() == 6 } && heading() == nil)
             func added(_ count: Int) -> [QueueEntry] { entries("a", count).map { var entry = $0; entry.isAutoplay = true; return entry } }
-            BodyCount.reset()
-            player.queue = QueueDisplay(history: entries("h", 3), upcoming: entries("u", 2) + added(2_000), sourceTitle: "Disco")
-            #expect(await mounted.until { count() == 2_007 && heading() != nil })
-            await mounted.settle()
-            #expect(BodyCount.counts["QueueRow", default: 0] < 100, "\(BodyCount.counts)")
+            player.queue = QueueDisplay(history: entries("h", 3), upcoming: entries("u", 2) + added(10), sourceTitle: "Disco")
+            #expect(await mounted.until { count() == 17 && heading() != nil })
             // Sin nada del usuario, el título queda arriba, a la vista.
             player.queue = QueueDisplay(history: entries("h", 5), upcoming: added(30))
             #expect(await mounted.until { count() == 37 && heading() != nil })
