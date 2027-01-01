@@ -328,7 +328,7 @@ enum SearchSelfTest {
 
     /// El scroll vertical de la página.
     private static func scroll(to offset: CGFloat) {
-        let pages = SelfTest.window.contentView!.descendants(of: NSScrollView.self).filter { $0.frame.height > 500 && $0.frame.width > 700 }
+        let pages = SelfTest.pageScrollViews(minimumWidth: 700)
         // En Buscar hay varias montadas a la vez: la que se ve es la que tiene más contenido. El
         // ancho descarta el panel de la cola, que sigue montado un rato después de cerrarlo.
         guard let scroll = pages.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { return }

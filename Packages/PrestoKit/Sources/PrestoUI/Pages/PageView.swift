@@ -41,9 +41,6 @@ struct PageStateView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // No se ve en la barra, pero es el nombre de la ventana en el menú Ventana, en Mission
-        // Control y para VoiceOver.
-        .navigationTitle(page.state.content?.title ?? "Presto")
     }
 }
 

@@ -64,6 +64,10 @@ final class PageModel {
     @ObservationIgnored private(set) var refining: Task<Void, Never>?
     @ObservationIgnored private var subscription: Task<Void, Never>?
     @ObservationIgnored private var paint: Metrics.Interval?
+    /// Qué hacer cuando lo que enseña ya esté en la pantalla. Se olvida al hacerlo.
+    @ObservationIgnored var whenPainted: (() -> Void)?
+    /// No es la primera del historial: se puede volver. No cambia mientras exista.
+    @ObservationIgnored var hasPageBehind = false
     /// De dónde ha salido el contenido, para distinguirlo en las medidas.
     @ObservationIgnored private var origin: PaintOrigin
 
@@ -361,6 +365,7 @@ final class PageModel {
             paint?.end(origin.rawValue)
             paint = nil
             PaintMonitor.shared.painted(.content)
+            finishPainting()
         }
     }
 
@@ -369,7 +374,15 @@ final class PageModel {
         say([L10n.loadFailed.text, state.errorMessage].compactMap(\.self).joined(separator: ". "))
         paint?.end("failed")
         paint = nil
-        AfterCommit.run { PaintMonitor.shared.painted(.content) }
+        AfterCommit.run { [self] in
+            PaintMonitor.shared.painted(.content)
+            finishPainting()
+        }
+    }
+
+    private func finishPainting() {
+        whenPainted?()
+        whenPainted = nil
     }
 
     func skeletonAppeared() {

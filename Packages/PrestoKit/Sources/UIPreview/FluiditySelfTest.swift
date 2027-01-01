@@ -9,7 +9,7 @@ import Synchronization
 /// playlist de mil canciones, y abrir un álbum y volver. `PRESTO_SELFTEST_ONLY=fluidez`; mejor con `Scripts/fluidez.sh`,
 /// que lo pasa también sin carátulas, con ellas quietas y sin cristal.
 ///
-/// `PRESTO_FLUID_CASES=inicio,albumes,playlist,canciones,abrir` elige qué, `PRESTO_FLUID_ROUNDS` (3) cuántas veces,
+/// `PRESTO_FLUID_CASES=inicio,albumes,playlist,canciones,abrir,ir` elige qué, `PRESTO_FLUID_ROUNDS` (3) cuántas veces,
 /// `PRESTO_FLUID_SONGS` cuántas hay en Canciones, y `PRESTO_FLUID_MOTION=0` y `PRESTO_FLUID_COVERS=0` quitan los vídeos y las
 /// carátulas. `PRESTO_FLUID_JSON=/ruta` guarda las cifras. `PRESTO_FLUID_SPEED` (5000) son los puntos por segundo de cada
 /// impulso: una biblioteca larga se recorre a 20.000 o más. No falla por lento: solo si algo no se ha podido medir.
@@ -47,6 +47,7 @@ enum FluiditySelfTest {
         if wants("playlist") { await scroll("Playlist", FluidityData.playlist, flicks: 3) }
         if wants("canciones") { await songs() }
         if wants("abrir") { await open(source: source) }
+        if wants("ir") { await visit() }
         // Con `PRESTO_PROFILE`.
         MainThreadProfiler.writeReport()
         if let path = environment["PRESTO_FLUID_JSON"], let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: URL(filePath: path)) }
@@ -262,6 +263,28 @@ enum FluiditySelfTest {
         show("Abrir un álbum sin caché", cold)
         show("Abrir un álbum con caché", warm)
         show("Volver a la rejilla", back)
+    }
+
+    /// Lo que se hace al usar la app: de Inicio a un álbum o a una playlist, y volver.
+    private static func visit() async {
+        var album: [Opening] = [], playlist: [Opening] = [], home: [Opening] = []
+        // Ya pedidas, como al pasar el ratón por encima antes de pulsar.
+        for route in [Route.album(id: "40", library: false), .album(id: "41", library: false), FluidityData.playlist] { await fresh(route) }
+        UIAutomation.select(section: .home)
+        await SelfTest.pause(2500)
+        for round in 0..<(rounds * 2) {
+            album.append(await opening { UIAutomation.open(.album(id: "\(40 + round % 2)", library: false)) })
+            await SelfTest.pause(700)
+            home.append(await opening { UIAutomation.goBack() })
+            await SelfTest.pause(1500)
+            playlist.append(await opening { UIAutomation.open(FluidityData.playlist) })
+            await SelfTest.pause(700)
+            home.append(await opening { UIAutomation.goBack() })
+            await SelfTest.pause(1500)
+        }
+        show("De Inicio a un álbum", album)
+        show("De Inicio a una playlist", playlist)
+        show("Volver a Inicio", home)
     }
 
     private static func clickCard() { SelfTest.click(x: place.x, y: 330) }

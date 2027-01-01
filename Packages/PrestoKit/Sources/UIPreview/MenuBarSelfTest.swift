@@ -245,8 +245,7 @@ enum MenuBarSelfTest {
     }
 
     private static var pageScroll: NSScrollView? {
-        let scrolls = SelfTest.window.contentView!.descendants(of: NSScrollView.self).filter { $0.frame.height > 300 && $0.frame.width > 400 }
-        return scrolls.max { $0.frame.width < $1.frame.width }
+        SelfTest.pageScrollViews(minimumWidth: 400).max { $0.frame.width < $1.frame.width }
     }
 
     private static func outline(_ menu: NSMenu?, depth: Int) -> [Line] {

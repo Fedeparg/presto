@@ -121,8 +121,11 @@ enum MotionSelfTest {
         SelfTest.shot("motion-artista")
         print("  memoria con la del artista: \(text(MemoryProbe.footprintMB())) MB y \(text(decoderMB)) MB del decodificador")
         UIAutomation.open(.album(id: "93", library: false))
-        await SelfTest.pause(1500)
-        SelfTest.check("en una página sin vídeo no queda ninguno", video == nil)
+        await SelfTest.pause(500)
+        SelfTest.check("al irse a una página sin vídeo se para", video?.isPlaying != true)
+        // La de antes sigue montada, por si se vuelve.
+        await SelfTest.pause(2500)
+        SelfTest.check("y a los dos segundos se suelta", video == nil)
 
         UIAutomation.goBack()
         await wait(5000) { video?.isPlaying == true }
@@ -187,7 +190,8 @@ enum MotionSelfTest {
         let expected = 6
         func playing() -> Int { settings.videos.count { $0.rate == 1 } }
         UIAutomation.open(.album(id: PreviewMotion.shelfAlbum, library: false))
-        await SelfTest.pause(1500)
+        // Lo que tarda en soltarse la de la página de antes.
+        await SelfTest.pause(3000)
         SelfTest.check("con la fila fuera de la vista no arranca ninguna tarjeta", settings.videos.isEmpty)
 
         // Dos segundos de ir y venir sin dejar de moverse, pasando por la fila.
