@@ -18,9 +18,12 @@ public struct RootView: View {
     ///   - initialRoute: sección con la que se abre la ventana.
     ///   - player: lo que suena. Sin él no hay barra del reproductor; con él está siempre, aunque no suene nada.
     ///   - search: el buscador. Sin él, la página Buscar solo tiene las categorías.
+    ///   - updates: new versions of Presto. Without it there is no notice in the sidebar.
     ///   - showsDebugPanel: abre también la ventana del panel de rendimiento.
-    public init(source: any PageSource, initialRoute: Route = .home, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, showsDebugPanel: Bool = false) {
-        _root = State(initialValue: RootModel(source: source, initialRoute: initialRoute, player: player, search: search, isDebugPanelVisible: showsDebugPanel))
+    public init(source: any PageSource, initialRoute: Route = .home, player: PlayerBarModel? = nil, search: (any SearchSource)? = nil, updates: UpdateModel? = nil, showsDebugPanel: Bool = false) {
+        let root = RootModel(source: source, initialRoute: initialRoute, player: player, search: search, isDebugPanelVisible: showsDebugPanel)
+        root.updates = updates
+        _root = State(initialValue: root)
         self.player = player
     }
 
@@ -202,13 +205,16 @@ public struct PrestoCommands: Commands {
     @FocusedValue(NowPlayingWindowModel.self) private var nowPlaying
     @FocusedValue(VideoPlayerModel.self) private var video
     private let settings: SettingsModel?
+    private let updates: UpdateModel?
 
     private var player: PlayerBarModel? { root?.player ?? mini?.player ?? nowPlaying?.player }
 
     /// - Parameter settings: el de la ventana de Ajustes, para cerrar la sesión desde «Cuenta».
-    public init(settings: SettingsModel?) { self.settings = settings }
+    /// - Parameter updates: for “Check for Updates…”. Without it the command is not there.
+    public init(settings: SettingsModel?, updates: UpdateModel? = nil) { (self.settings, self.updates) = (settings, updates) }
 
     public var body: some Commands {
+        CommandGroup(after: .appInfo) { if let updates { UpdateMenu(model: updates) } }
         CommandGroup(replacing: .newItem) { NewPlaylistMenu(root: root) }
         CommandGroup(after: .saveItem) {
             Divider()

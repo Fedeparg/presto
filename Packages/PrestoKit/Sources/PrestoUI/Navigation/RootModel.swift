@@ -100,6 +100,8 @@ final class RootModel {
     private static let sidebarWindow = Duration.milliseconds(100)
     /// Crear el panel de la cola cuesta más de un fotograma; volver a enseñarlo, no. Se conserva
     /// un rato al cerrarlo, por si se vuelve a abrir, y después se suelta para no ocupar memoria.
+    /// New versions of Presto. Nil in the tests and in the interface with fake data.
+    @ObservationIgnored var updates: UpdateModel?
     @ObservationIgnored private let queueRetention: Duration
     @ObservationIgnored private var queueHover: Task<Void, Never>?
 

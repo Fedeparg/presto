@@ -41,7 +41,7 @@ final class LibraryEditor {
     /// se añade uno y no está aquí, falla.
     static let unattendedModes = [
         "PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_API_PROBE", "PRESTO_MOTION_CHECK",
-        "PRESTO_VIDEO_CHECK", "PRESTO_QUEUE_CHECK", "PRESTO_PROFILE", "PRESTO_SELFTEST",
+        "PRESTO_VIDEO_CHECK", "PRESTO_QUEUE_CHECK", "PRESTO_UPDATE_CHECK", "PRESTO_PROFILE", "PRESTO_SELFTEST",
     ]
 #endif
     /// La edición viene encendida desde que se probó contra una cuenta real.

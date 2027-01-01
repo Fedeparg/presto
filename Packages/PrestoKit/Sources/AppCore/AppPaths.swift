@@ -9,6 +9,8 @@ public struct AppPaths: Sendable {
     public let caches: URL
 
     public var database: URL { support.appendingPathComponent("Presto.sqlite") }
+    /// The zip of a new version, from when it is downloaded until it is installed.
+    var updates: URL { caches.appendingPathComponent("Updates", isDirectory: true) }
     public var developerToken: URL { support.appendingPathComponent("developer-token.json") }
 
     public init(support: URL, caches: URL) {

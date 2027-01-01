@@ -61,7 +61,7 @@ public struct UpdateClient: Sendable {
         return AvailableUpdate(manifest: manifest, version: newest.version, tag: newest.tag)
     }
 
-    /// Leaves the zip in a folder, whole and checked. If it is already there, from an earlier attempt, nothing is downloaded.
+    /// Leaves the zip in a folder that is only for this, whole and checked. If it is already there, from an earlier attempt, nothing is downloaded.
     @concurrent
     public func download(_ update: AvailableUpdate, to folder: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
         let destination = folder.appending(component: update.manifest.archive), files = FileManager.default
@@ -76,8 +76,9 @@ public struct UpdateClient: Sendable {
         try Self.requireSuccess(response)
         guard Self.isWhole(temporary, update.manifest) else { throw UpdateError.damagedDownload }
         do {
+            // With whatever another version left there.
+            if files.fileExists(atPath: folder.path) { try files.removeItem(at: folder) }
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            if files.fileExists(atPath: destination.path) { try files.removeItem(at: destination) }
             try files.moveItem(at: temporary, to: destination)
         } catch { throw UpdateInstaller.diskError(error) }
         return destination

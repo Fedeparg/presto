@@ -57,7 +57,7 @@ let package = Package(
         .testTarget(name: "PrestoUITests", dependencies: ["PreferencesTestSupport", "PrestoUI", "Lyrics"]),
         // El reproductor de mentira lo comparten las pruebas del motor y las del coordinador.
         .target(name: "EngineTestSupport", dependencies: ["Engine"], path: "Tests/EngineTestSupport"),
-        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "HTTPTestSupport", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "PreferencesTestSupport", "VideoEngine", "Lyrics", .product(name: "GRDB", package: "GRDB.swift")]),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "HTTPTestSupport", "LibrarySync", "LibraryTestSupport", "MusicAPI", "Store", "PrestoUI", "Engine", "EngineTestSupport", "PreferencesTestSupport", "Updates", "VideoEngine", "Lyrics", .product(name: "GRDB", package: "GRDB.swift")]),
         // An app with no window that updates itself, and the tests that publish versions of it on a server on this Mac.
         .executableTarget(name: "UpdateTestApp", dependencies: ["Updates"], path: "Tests/UpdateTestApp"),
         .testTarget(name: "UpdatesTests", dependencies: ["Updates", "UpdateSigner", "UpdateTestApp"]),

@@ -15,6 +15,7 @@ public struct PrestoScene: Scene {
                     initialRoute: LaunchOptions.current.route ?? .home,
                     player: AppEnvironment.shared.player.bar,
                     search: AppEnvironment.shared.search,
+                    updates: AppEnvironment.shared.updates.model,
                     showsDebugPanel: LaunchOptions.current.showsDebugPanel
                 )
             }
@@ -26,12 +27,13 @@ public struct PrestoScene: Scene {
         .defaultLaunchBehavior(.presented)
         // Como en Música: ⌘0 trae la ventana de vuelta si se ha cerrado.
         .keyboardShortcut("0", modifiers: .command)
-        .commands { PrestoCommands(settings: AppEnvironment.shared.settings) }
+        .commands { PrestoCommands(settings: AppEnvironment.shared.settings, updates: AppEnvironment.shared.updates.model) }
         MiniPlayerScene(player: AppEnvironment.shared.player.bar)
         NowPlayingScene(player: AppEnvironment.shared.player.bar)
         DebugPanelScene()
         VideoScene(video: AppEnvironment.shared.videos.video)
         PrestoSettingsScene(model: AppEnvironment.shared.settings)
+        UpdateScene(model: AppEnvironment.shared.updates.model)
     }
 }
 
@@ -66,6 +68,8 @@ struct LaunchOptions {
     let videoCheck: VideoCheck.Options?
     /// Con `PRESTO_QUEUE_CHECK=/ruta.json` y `PRESTO_QUEUE_STEPS`, recorre una cola de verdad en silencio y sale.
     let queueCheck: QueueCheck.Options?
+    /// `PRESTO_UPDATE_CHECK=<port>`: updates itself from a server on this Mac, and quits. With a copy of the app, never with the one in use.
+    let updateCheckPort: UInt16?
 #endif
 
     init(environment: [String: String]) {
@@ -83,6 +87,7 @@ struct LaunchOptions {
         motionCheckOutput = environment["PRESTO_MOTION_CHECK"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         videoCheck = VideoCheck.Options(environment: environment)
         queueCheck = QueueCheck.Options(environment: environment)
+        updateCheckPort = UpdateCoordinator.checkPort(environment)
 #endif
     }
 
@@ -112,7 +117,7 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
     /// El modo de prueba o de medida que se haya pedido al abrir la app, si se ha pedido alguno.
     private func runRequestedMode() {
         let options = LaunchOptions.current
-        guard options.snapshot != nil || options.measureOutput != nil || options.playbackCheckOutput != nil || options.editCheckOutput != nil || options.apiProbeOutput != nil || options.motionCheckOutput != nil || options.videoCheck != nil || options.queueCheck != nil else { return }
+        guard options.snapshot != nil || options.measureOutput != nil || options.playbackCheckOutput != nil || options.editCheckOutput != nil || options.apiProbeOutput != nil || options.motionCheckOutput != nil || options.videoCheck != nil || options.queueCheck != nil || options.updateCheckPort != nil else { return }
         // Con la pantalla bloqueada el sistema lanza la app sin ventana. Pedirle que «se reabra»
         // es lo mismo que hace un clic en su icono del Dock.
         if ScreenLock.isLocked { Self.reopen() }
@@ -133,6 +138,8 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
             Task { await VideoCheck.run(check) }
         } else if let check = options.queueCheck {
             Task { await QueueCheck.run(check) }
+        } else if options.updateCheckPort != nil {
+            AppEnvironment.shared.updates.installUnattended()
         }
     }
 
@@ -148,9 +155,11 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
     /// Lo que se acaba de marcar, añadir o quitar se guarda y se envía sin esperarlo: si aún no ha salido, se espera antes de
     /// cerrar. Poco, que sin red no va a salir.
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let editor = AppEnvironment.shared.pages.editor, editor.isBusy else { return .terminateNow }
+        let editor = AppEnvironment.shared.pages.editor, updates = AppEnvironment.shared.updates
+        guard editor?.isBusy == true || updates.installsWhenQuitting else { return .terminateNow }
         Task {
-            await editor.idle(atMost: .seconds(3))
+            await editor?.idle(atMost: .seconds(3))
+            await updates.prepareToQuit()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -160,6 +169,8 @@ public final class PrestoAppDelegate: NSObject, NSApplicationDelegate {
         AppEnvironment.shared.library.stop()
         // Lo último que se cambió (ancho de la barra lateral, tienda) aún puede estar solo en memoria.
         try? AppEnvironment.shared.store.flushBlocking()
+        // The last thing: from here on, what is read from the app's folder is from the new version.
+        AppEnvironment.shared.updates.installBeforeExit()
     }
 
     /// El reproductor del menú del Dock. Las pruebas ponen uno de mentira.

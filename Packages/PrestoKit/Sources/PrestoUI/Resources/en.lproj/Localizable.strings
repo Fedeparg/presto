@@ -446,3 +446,34 @@
 "menu.accountSettings" = "Account Settings…";
 "menu.help" = "Presto Help";
 "menu.keyboardShortcuts" = "Keyboard Shortcuts";
+
+/* Updates */
+"updates.window" = "Software Update";
+"updates.menu" = "Check for Updates…";
+"updates.checking" = "Checking for updates…";
+"updates.none" = "Presto is up to date";
+"updates.installed" = "You have Presto %@.";
+"updates.available" = "Presto %@ is available";
+"updates.available.detail" = "You have Presto %1$@. The download is %2$@.";
+"updates.notes" = "What’s New";
+"updates.permission" = "macOS may ask you again to let the new version use Apple Music. Your library copy and settings stay as they are.";
+"updates.cutsMusic" = "Something is playing. Reopening Presto now will stop it.";
+"updates.skip" = "Skip This Version";
+"updates.whenQuitting" = "Install When I Quit";
+"updates.now" = "Install and Reopen";
+"updates.preparing" = "Downloading Presto %@…";
+"updates.ready" = "Presto %@ will be installed when you quit";
+"updates.ready.detail" = "You can keep using Presto until then.";
+"updates.forget" = "Don’t Install";
+"updates.reopen" = "Reopen Now";
+"updates.close" = "Close";
+"updates.failed" = "Presto couldn’t be updated";
+"updates.failed.installed" = "Presto %@ is still installed.";
+"updates.downloadPage" = "Open Download Page";
+"updates.development" = "This development build doesn’t update itself";
+"updates.noKey" = "This copy of Presto can’t update itself";
+"updates.unavailable.detail" = "Published versions are on the download page.";
+"updates.opensWindow" = "Opens Software Update";
+"settings.updates" = "Updates";
+"settings.updates.automatic" = "Check for updates automatically";
+"settings.updates.footer" = "Once a day at most, Presto asks GitHub whether there is a new version. GitHub sees your IP address and that you use Presto, and nothing about your account or your library. Nothing is downloaded or installed without asking you.";

@@ -40,7 +40,12 @@ struct SidebarView: View {
         // abrir la app no hay nada que animar: lo guardado está desde el primer fotograma.
         .animation(reduceMotion ? nil : .smooth, value: root.sidebar)
         // Como en Música: fija abajo, con las filas pasando por detrás.
-        .safeAreaBar(edge: .bottom) { SidebarAccountRow(root: root) }
+        .safeAreaBar(edge: .bottom) {
+            VStack(spacing: 0) {
+                if let updates = root.updates { SidebarUpdateRow(model: updates) }
+                SidebarAccountRow(root: root)
+            }
+        }
         // Con el borde suave, que es el que sale solo, la fila de detrás se lee a través del nombre.
         .scrollEdgeEffectStyle(.hard, for: .bottom)
         .task { await root.followSidebar() }

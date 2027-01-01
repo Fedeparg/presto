@@ -30,6 +30,8 @@ public final class AppEnvironment {
     /// No sincroniza hasta que se llama a `start()`: lo hace el arranque, con la primera página ya pintada.
     let library: LibraryService
     private let memoryPressure: MemoryPressureWatcher
+    /// New versions of Presto. It asks nothing until `start()`.
+    let updates: UpdateCoordinator
 
     /// Qué se suelta, y de dónde, cuando el sistema avisa de que queda poca memoria.
     /// - Parameters `motion` y `purgeArtwork`: las pruebas dan los suyos, porque los de la app son de todo el proceso.
@@ -99,7 +101,10 @@ public final class AppEnvironment {
         pages.editor = LibraryEditor(library: library, transport: AppLibraryTransport(access: access), editing: editing)
         session.connect(tokens: userTokens, library: library)
         self.session = session
-        settings = SettingsModel(source: pages, crossfade: crossfade, libraryEditing: editing, concerts: concerts, session: session)
+        updates = .live(folder: paths.updates, environment: environment) { [player, videos] in
+            player.bar.nowPlaying?.isPlaying == true || videos.video.phase == .playing
+        }
+        settings = SettingsModel(source: pages, crossfade: crossfade, libraryEditing: editing, concerts: concerts, automaticUpdates: updates.model.automatic, session: session)
         self.concerts = concerts
         if let fixed = ConcertLocation.fixedSearch(environment) {
             pages.searchConcerts(fixed)

@@ -38,6 +38,9 @@ targets:
         NSLocationWhenInUseUsageDescription: Presto uses your approximate location to show concerts near you in Home, and only if you turn it on in Settings. It is sent only to Apple.
         NSLocationUsageDescription: Presto uses your approximate location to show concerts near you in Home, and only if you turn it on in Settings. It is sent only to Apple.
         NSHumanReadableCopyright: MIT License
+        # The public half of the key that signs updates. EMPTY: the app cannot update itself and Scripts/release.sh stops.
+        # How to create it: docs/UPDATES.md.
+        PrestoUpdateKey: ""
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.presto.Presto

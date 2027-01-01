@@ -679,7 +679,7 @@ struct LibraryEditorTests {
         for name in Self.otherVariables { #expect(Self.tasks([name: "/tmp/salida"]).isEmpty, "\(name)") }
         // La búsqueda encuentra de verdad los que arrancan algo: uno por cada opción de arranque.
         let launching = modes.filter { !Self.tasks([$0: "/tmp/salida"]).isEmpty }
-        #expect(launching == ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_API_PROBE", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK", "PRESTO_QUEUE_CHECK"])
+        #expect(launching == ["PRESTO_SNAPSHOT", "PRESTO_MEASURE", "PRESTO_PLAYBACK_CHECK", "PRESTO_EDIT_CHECK", "PRESTO_API_PROBE", "PRESTO_MOTION_CHECK", "PRESTO_VIDEO_CHECK", "PRESTO_QUEUE_CHECK", "PRESTO_UPDATE_CHECK"])
         #expect(modes.subtracting(launching) == ["PRESTO_PROFILE", "PRESTO_SELFTEST"])
     }
 #endif

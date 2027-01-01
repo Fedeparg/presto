@@ -35,18 +35,19 @@ struct SettingsView: View {
             } header: {
                 SettingsHeader(.settingsWindows)
             }
+            if let automatic = model.automaticUpdates { UpdatesSection(automatic: automatic) }
         }
         .formStyle(.grouped)
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: Self.width(textScale: textScale))
-        .frame(minHeight: 320, idealHeight: Self.idealHeight(hasCrossfade: model.crossfade.isAvailable, hasConcerts: model.concerts != nil), maxHeight: .infinity)
+        .frame(minHeight: 320, idealHeight: Self.idealHeight(hasCrossfade: model.crossfade.isAvailable, hasConcerts: model.concerts != nil, hasUpdates: model.automaticUpdates != nil), maxHeight: .infinity)
     }
 
     /// Crece la mitad que el texto: las etiquetas largas pasan a otra línea.
     static func width(textScale: CGFloat) -> CGFloat { (500 * (1 + (textScale - 1) / 2)).rounded() }
     /// Cabe entera al 100 %, con la sección del fundido o sin ella. Ampliada se desplaza: en un portátil no
     /// cabría una ventana más alta.
-    static func idealHeight(hasCrossfade: Bool, hasConcerts: Bool = false) -> CGFloat { (hasCrossfade ? 900 : 740) + (hasConcerts ? 190 : 0) }
+    static func idealHeight(hasCrossfade: Bool, hasConcerts: Bool = false, hasUpdates: Bool = false) -> CGFloat { (hasCrossfade ? 900 : 740) + (hasConcerts ? 190 : 0) + (hasUpdates ? 150 : 0) }
     /// Con cuánto se abre la ventana en una pantalla con ese alto libre. El sistema no la acorta solo: la
     /// abriría con el final por debajo del borde y, como cabe entera en la ventana, sin desplazamiento.
     static func openingSize(ideal: CGSize, displayHeight: CGFloat) -> CGSize { CGSize(width: ideal.width, height: min(ideal.height, displayHeight)) }
