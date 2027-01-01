@@ -248,11 +248,13 @@ extension PlayerBarModel {
     func toggleShuffle() { if canToggleShuffle { actions.toggleShuffle?() } }
     func cycleRepeat() { if canCycleRepeat { actions.cycleRepeat?() } }
 
-    /// Abre o cierra la letra: con ella cerrada no se pide ni se guarda nada.
-    func setLyricsPresented(_ isPresented: Bool) {
-        guard isPresented != lyrics.isPresented else { return }
-        lyrics.isPresented = isPresented
-        if isPresented {
+    /// Abre o cierra la letra: con ella cerrada no se pide ni se guarda nada. Es la misma para todas las ventanas, y se
+    /// suelta cuando la cierra la última.
+    func setLyricsPresented(_ isShown: Bool, by viewer: LyricsModel.Viewer = .mainWindow) {
+        let wasPresented = lyrics.isPresented
+        if isShown { lyrics.viewers.insert(viewer) } else { lyrics.viewers.remove(viewer) }
+        guard lyrics.isPresented != wasPresented else { return }
+        if lyrics.isPresented {
             actions.showLyrics?()
         } else {
             actions.hideLyrics?()

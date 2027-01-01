@@ -16,7 +16,7 @@ import Testing
         @Test func escapeClosesThePanelAndNothingElse() async throws {
             let player = player()
             player.volume = 0.5
-            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            let model = MiniPlayerModel(player: player)
             let mounted = Mounted(MiniPlayerView(model: model).defaultAppStorage(.temporary()), size: CGSize(width: 300, height: 700))
             defer { mounted.close() }
             let escape = try #require(NSEvent.keyEvent(
@@ -83,7 +83,7 @@ import Testing
         }
 
         private func mini(_ player: PlayerBarModel, showing panel: MiniPlayerPanel) -> some View {
-            let model = MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })
+            let model = MiniPlayerModel(player: player)
             model.toggle(panel)
             return MiniPlayerView(model: model).defaultAppStorage(.temporary())
         }
@@ -356,7 +356,7 @@ import Testing
             var position: Double? { place == .video ? video.position : player.nowPlaying?.position }
             let view = switch place {
             case .bar: AnyView(PlayerBarView(player: player, root: root))
-            case .mini: AnyView(MiniPlayerView(model: MiniPlayerModel(player: player, isLyricsShownElsewhere: { false })))
+            case .mini: AnyView(MiniPlayerView(model: MiniPlayerModel(player: player)))
             case .fullScreen: AnyView(LyricsFullScreen(player: player, root: root))
             case .video: AnyView(VideoControls(video: video, isScrubbing: .constant(false)))
             }

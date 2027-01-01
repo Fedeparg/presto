@@ -18,23 +18,13 @@ final class MiniPlayerModel {
     /// La vista de la letra pide el estado de una ventana (`RootModel`) para saber si se ve. Este no
     /// se arranca nunca: no tiene páginas, ni vigila el teclado, ni pide nada.
     @ObservationIgnored let host: RootModel
-    /// La ventana principal también enseña la letra. Al cerrarla aquí no hay que quitársela.
-    @ObservationIgnored private let isLyricsShownElsewhere: @MainActor () -> Bool
     /// La ventana principal, que es la que sabe qué se puede hacer con la canción que suena.
     @ObservationIgnored let songs: @MainActor () -> RootModel?
-    /// Distingue la vigilancia de la letra en curso de las anteriores.
-    @ObservationIgnored private var lyricsWatch = 0
 
-    /// Mira a la última ventana principal que ha aparecido. Una ya cerrada no enseña ninguna letra.
-    static let mainWindowShowsLyrics: @MainActor () -> Bool = {
-        UIAutomation.root.map { $0.isLyricsVisible || $0.isLyricsFullScreen } ?? false
-    }
-
-    init(player: PlayerBarModel, isLyricsShownElsewhere: @escaping @MainActor () -> Bool = mainWindowShowsLyrics, songs: @escaping @MainActor () -> RootModel? = { UIAutomation.root }, cover: MiniPlayerCover? = nil) {
+    init(player: PlayerBarModel, songs: @escaping @MainActor () -> RootModel? = { UIAutomation.root }, cover: MiniPlayerCover? = nil) {
         self.cover = cover ?? MiniPlayerCover()
         self.songs = songs
         self.player = player
-        self.isLyricsShownElsewhere = isLyricsShownElsewhere
         host = RootModel(source: NoPages(), initialRoute: .home, player: player, isDebugPanelVisible: false)
         watchAccount()
     }
@@ -94,28 +84,7 @@ final class MiniPlayerModel {
         guard new != old else { return }
         panel = new
         if new == .queue { queueMount.load() } else if old == .queue { queueMount.unload() }
-        lyricsWatch += 1
-        if new == .lyrics {
-            player.setLyricsPresented(true)
-            watchLyrics(lyricsWatch)
-        } else if old == .lyrics, !isLyricsShownElsewhere() {
-            player.setLyricsPresented(false)
-        }
-    }
-
-    /// Hay una sola letra para las dos ventanas, y la principal la suelta al cerrar su panel o al
-    /// cerrarse ella. Si aquí se sigue viendo, se vuelve a pedir.
-    private func watchLyrics(_ watch: Int) {
-        withObservationTracking {
-            _ = player.lyrics.state
-            _ = player.lyrics.entryID
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.lyricsWatch == watch else { return }
-                self.player.setLyricsPresented(true)
-                self.watchLyrics(watch)
-            }
-        }
+        player.setLyricsPresented(new == .lyrics, by: .miniPlayer)
     }
 }
 
