@@ -238,6 +238,41 @@ extension MountedTests {
             #expect(await mounted.until { hasSidebar() && mounted.window.firstResponder === list })
         }
 
+        /// Apagar la página la repintaba entera, y montar otra vez la letra del panel alargaba el cierre más de 150 ms.
+        @Test("Tapada, la página se esconde entera; al cerrar vuelve en la misma vuelta, y la letra del panel sigue montada")
+        func closingMountsNothing() async throws {
+            let player = player(try sample())
+            player.actions.showLyrics = {}
+            player.lyrics.show(.ready(try sample()), for: "1")
+            let previous = UIAutomation.root
+            let mounted = Mounted(RootView(source: NoSource(), player: player), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable, .fullSizeContentView])
+            defer { mounted.close() }
+            #expect(await mounted.until { UIAutomation.root?.player === player && UIAutomation.root !== previous })
+            let root = try #require(UIAutomation.root)
+            root.toggleLyrics()
+            #expect(await mounted.until { BodyCount.counts["LyricRow"] != nil && !root.panelMotion.isMoving })
+            await mounted.settle(40)
+            let split = try #require(mounted.views(NSSplitView.self).first)
+            #expect(!split.isHiddenOrHasHiddenAncestor)
+            root.toggleLyricsFullScreen()
+            #expect(await mounted.until { split.isHiddenOrHasHiddenAncestor })
+            await mounted.settle(40)
+            BodyCount.reset()
+            root.toggleLyricsFullScreen()
+            #expect(await mounted.until { !root.nowPlaying.covers && !split.isHiddenOrHasHiddenAncestor })
+            #expect(await mounted.until { !root.nowPlaying.isMounted })
+            await mounted.settle(40)
+            #expect(BodyCount.counts["LyricRow"] == nil, "\(BodyCount.counts)")
+            // Con otra canción, la que ya no vale no se queda debajo trabajando.
+            func below() -> Int { mounted.views(NSScrollView.self).filter { $0.isDescendant(of: split) }.count }
+            root.toggleLyricsFullScreen()
+            #expect(await mounted.until { split.isHiddenOrHasHiddenAncestor })
+            let kept = below()
+            player.nowPlaying = NowPlaying(id: "2", title: "Dos", artist: "Alguien", isPlaying: false, duration: 200)
+            player.lyrics.show(.ready(try sample()), for: "2")
+            #expect(await mounted.until { below() < kept })
+        }
+
         @Test("Arriba van cerrar, minirreproductor y volumen, en la barra de título, y se quitan al cerrarla")
         func titlebar() async throws {
             let player = player(try sample()), root = root(player)
