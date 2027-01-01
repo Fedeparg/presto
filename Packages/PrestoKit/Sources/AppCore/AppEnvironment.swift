@@ -110,6 +110,10 @@ public final class AppEnvironment {
         player.lyrics = LyricsService(bar: player.bar, repository: LyricsRepository(access: access, cache: store.responses) {
             (try? libraryStore.song(id: $0))?.catalogID
         })
+        player.findSong = { [access] id in
+            guard MusicID.isCatalogNumber(id), let song = try? await access.ready().client.fetch(.catalogSongs(ids: [id])).data.first else { return nil }
+            return DisplayMapper.track(.song(song), showsArtwork: true, showsNumber: false)
+        }
         player.connectAutoplay(SimilarSongs(access: access, library: libraryStore).sources)
         pages.mixer = LibraryMixer(library: libraryStore, state: store.state, player: player)
         let caches = paths.caches

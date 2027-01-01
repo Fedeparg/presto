@@ -7,21 +7,17 @@ struct QueuePanelOverlay: View {
     let root: RootModel
 
     var body: some View {
-        let isVisible = root.isQueueVisible
+        let isVisible = root.isQueueVisible || root.leavingPanel == .queue
         ZStack {
             if root.queueMount.isLoaded {
                 QueuePanel(player: player, isVisible: isVisible, mount: root.queueMount, root: root)
-                    // Entra entero: lo que cambie dentro mientras tanto va con el panel.
-                    .geometryGroup()
                     // Cerrado sigue creado un rato, transparente.
                     .opacity(isVisible ? 1 : 0)
                     .allowsHitTesting(isVisible)
                     .accessibilityHidden(!isVisible)
-                    .onChange(of: isVisible, initial: true) { if isVisible { root.queueAppeared() } }
-                    .transition(.opacity)
+                    .onChange(of: root.isQueueVisible, initial: true) { if root.isQueueVisible { root.queueAppeared() } }
             }
         }
-        .animation(PlayerMotion.panel, value: isVisible)
     }
 }
 
@@ -71,6 +67,9 @@ private struct QueueList: View {
     @PlayerClearance private var playerClearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Al aparecer, el sistema enseña un momento la barra de desplazamiento y la funde a envío por fotograma: medio segundo
+    /// en el que el servidor de ventanas no da abasto. Entra sin ella.
+    @State private var showsIndicators = false
     /// Lo que mide la lista a lo alto.
     @State private var height: CGFloat = 0
 
@@ -173,6 +172,7 @@ private struct QueueList: View {
             }
             .environment(\.defaultMinListRowHeight, rowHeight)
             .scrollContentBackground(.hidden)
+            .scrollIndicators(isVisible && showsIndicators ? .automatic : .never)
             .safeAreaPadding(.bottom, bottomRoom)
             // Que ese hueco no cuente para el alto mínimo. Sale del alto de la lista: con una o dos canciones
             // pendientes, la columna pedía cada vez un poco más, la lista crecía y vuelta a empezar, hasta que
@@ -239,6 +239,12 @@ private struct QueueList: View {
                 if isVisible { settle(with: reader) }
                 if player.queue.upcoming.isEmpty { updateHeader() }
             }
+        }
+        .task(id: isVisible) {
+            showsIndicators = false
+            guard isVisible else { return }
+            try? await Task.sleep(for: .seconds(2 * PanelMotion.duration))
+            if !Task.isCancelled { showsIndicators = true }
         }
         .steadyDragRegion()
         .overlay {

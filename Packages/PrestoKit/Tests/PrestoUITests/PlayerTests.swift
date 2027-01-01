@@ -281,6 +281,22 @@ struct PlayerBarModelTests {
         #expect(log.calls == ["toggle"])
     }
 
+    /// La emisora de un artista o de una canción.
+    @Test func songStationsSkipAndSeekButDoNotShuffleOrRepeat() {
+        let log = Log(), player = player(log)
+        player.actions.toggleShuffle = { log.calls.append("shuffle") }
+        player.actions.cycleRepeat = { log.calls.append("repeat") }
+        player.nowPlaying = NowPlaying(id: "e/1", trackIDs: ["500"], title: "T", artist: "A", isPlaying: true, duration: 200, isStation: true)
+        #expect(player.canGoNext && player.canGoPrevious && player.canSkip && player.summary.hasSong && player.summary.mayHaveLyrics)
+        #expect(!player.canToggleShuffle && !player.canCycleRepeat)
+        // Entre dos canciones, sin saber cuál viene, se puede seguir pasando. No hay canción que marcar.
+        player.nowPlaying = NowPlaying(id: "e/", title: "Emisora", artist: "", isPlaying: true, isStation: true, hasSong: false)
+        #expect(player.canGoNext && !player.canSkip && !player.summary.mayHaveLyrics && !player.summary.hasSong)
+        // Un episodio: se sabe que no es en directo, pero no hay otra a la que pasar.
+        player.nowPlaying = NowPlaying(id: "e", trackIDs: ["ra.1"], title: "Emisora", artist: "", isPlaying: true, isStation: true, hasSong: false, hasNeighbors: false)
+        #expect(!player.canGoNext && !player.canGoPrevious && !player.canSkip && SongMenuItems.row(player.nowPlaying!, isExplicit: false) == nil)
+    }
+
     @Test func volumeStaysInRangeAndSkipsRepeatedValues() {
         let log = Log(), player = player(log)
         player.changeVolume(steps: 1)

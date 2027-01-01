@@ -27,9 +27,9 @@ final class LyricsService {
     /// falta: con la misma canción no repite nada, salvo que hubiera fallado.
     func show() {
         guard let now = bar.nowPlaying else { return settle(.unavailable, for: nil) }
-        guard !now.isLive, let next = LyricsSongID(trackIDs: now.trackIDs) else {
-            // Una tarjeta cuyas canciones aún se están pidiendo: ya llegará la canción.
-            return settle(now.isLoading && now.trackIDs.isEmpty ? .loading : .unavailable, for: now.id)
+        guard now.hasSong, let next = LyricsSongID(trackIDs: now.trackIDs) else {
+            // Una tarjeta cuyas canciones aún se están pidiendo, o una emisora entre dos canciones: ya llegará.
+            return settle(now.isLoading && now.trackIDs.isEmpty || now.isStation && now.hasNeighbors ? .loading : .unavailable, for: now.id)
         }
         entryID = now.id
         if next == song {

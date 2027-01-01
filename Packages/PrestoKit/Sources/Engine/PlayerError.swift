@@ -21,6 +21,8 @@ public enum PlayerError: Error, Sendable, Hashable {
     case timedOut(title: String)
     /// El servicio de audio del sistema se ha cerrado a mitad. Basta con volver a reproducir.
     case serviceInterrupted
+    /// En una emisora, no se ha podido pasar a otra canción. La que suena sigue.
+    case notSkipped
     case framework(domain: String, code: Int, message: String)
 }
 

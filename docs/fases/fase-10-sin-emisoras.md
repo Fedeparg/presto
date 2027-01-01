@@ -1,6 +1,6 @@
 # Fase 10: la reproducción automática sigue con canciones, nunca con una emisora
 
-Rama `trabajo/fase-10-sin-emisoras`. Al acabarse la cola con el infinito encendido sonaba la emisora de la última canción, y en una emisora no hay cola, ni «siguiente», ni «anterior». Ahora se añaden canciones parecidas al final de la cola, como en Música.
+Rama `trabajo/fase-10-sin-emisoras`. Al acabarse la cola con el infinito encendido sonaba la emisora de la última canción, y en una emisora no hay cola, ni «siguiente», ni «anterior» ([en las de canciones](fase-10-emisoras-de-canciones.md), ya sí se puede pasar). Ahora se añaden canciones parecidas al final de la cola, como en Música.
 
 ## Qué hace
 

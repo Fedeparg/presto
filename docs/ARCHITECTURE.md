@@ -94,7 +94,7 @@ Hovering over a row prepares the song before the click (`PageSource.prepare`).
 
 ## Playback
 
-**Songs and radio stations** play through MusicKit's native `ApplicationMusicPlayer` (`Engine/PlayerBackend.swift`). Being the system's player, it leaves Presto with no DRM or license code. [MOTOR.md](MOTOR.md) has the measurements behind this choice.
+**Songs and radio stations** play through MusicKit's native `ApplicationMusicPlayer` (`Engine/PlayerBackend.swift`). Being the system's player, it leaves Presto with no DRM or license code. [MOTOR.md](MOTOR.md) has the measurements behind this choice. In a station made of songs the queue belongs to the system, and Presto only asks it to skip (`Engine/StationPlayback.swift`).
 
 Without a paid developer account MusicKit cannot create app tokens, so Presto gives it the one below.
 

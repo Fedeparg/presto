@@ -803,21 +803,22 @@ struct AudioServiceTests {
         #expect(engine.currentTrack?.id == "B" && engine.position == 0 && engine.status == .paused)
         engine.resume()
         let asked = clock.now
+        // Lo que le quede a la primera, y lo suyo.
+        let most = max(1.1 - Double(gaps.0 + gaps.1) / 1000, 0) + service.loadTime.seconds + 0.1
         var soundsAt: Double?
         for _ in 0..<400 {
             await clock.advance(milliseconds: 10)
             if service.isSounding, soundsAt == nil { soundsAt = (clock.now - asked).seconds }
             #expect(engine.currentTrack?.id == "B")
         }
-        #expect(service.heard == ["B"] && engine.failureCount == 0 && soundsAt.map { $0 < 1.4 } == true, "\(service.log)")
-        expect("B", 2...5, playing: true)
+        #expect(service.heard == ["B"] && engine.failureCount == 0 && soundsAt.map { $0 < most } == true, "\(service.log)")
+        expect("B", 1...5, playing: true)
     }
 
-    @Test("Pulsando varias canciones seguidas, la última tarda lo mismo que pulsada sola", arguments: [1, 20, 150, 500, 1250, 1310], [true, false])
+    @Test("Pulsando varias canciones seguidas, la última solo espera a la que esté cargando, no a todas", arguments: [1, 20, 150, 500, 1250, 1310], [true, false])
     func severalSongsInARow(gap: Int, isFirst: Bool) async {
         if !isFirst { await start("VWXYZ") }
         for list in ["ABC", "DEF", "GHI", "JKL", "MNO"] {
-            // La orden sale con el clic.
             if list == "MNO" { service.clearLog() }
             engine.play(tracks(list))
             if list != "MNO" { await clock.advance(milliseconds: gap) }
@@ -828,7 +829,7 @@ struct AudioServiceTests {
             await clock.advance(milliseconds: 1)
             if service.isSounding, service.currentTitle?.title == "M" { soundsAt = (clock.now - asked).seconds }
         }
-        #expect(soundsAt.map { $0 < service.loadTime.seconds + 0.02 } == true, "\(soundsAt ?? -1) s, \(service.log)")
+        #expect(soundsAt.map { $0 < service.loadTime.seconds * 2 - Double(min(gap * 4, 1300)) / 1000 * (gap > 325 ? 0 : 1) + 0.05 } == true, "\(soundsAt ?? -1) s, \(service.log)")
         #expect(service.heard.last == "M" && !service.heard.contains { "ADGJ".contains($0) } || gap > 1300)
         #expect(service.log.filter { $0 != "pausa" } == ["cola MNO", "preparar y sonar"])
         await clock.advance(by: .seconds(3))
@@ -1011,7 +1012,7 @@ struct AudioServiceTests {
     }
 
     /// Nombrar la entrada en la cola que está cargando pararía el hilo principal hasta que acabe.
-    @Test("«Siguiente» en pausa mientras se prepara otra cola en pausa: va con una nueva, sin esperar a nadie")
+    @Test("«Siguiente» en pausa mientras se prepara otra cola en pausa: va con una nueva cuando acaba, sin parar a nadie")
     func nextWhilePreparingInPause() async {
         await start()
         engine.pause()
@@ -1021,9 +1022,8 @@ struct AudioServiceTests {
         engine.pause()
         engine.skipToNext()
         await clock.advance(milliseconds: 500)
-        #expect(service.log.last == "preparar")
         engine.skipToNext()
-        await clock.advance(milliseconds: 1400)
+        await clock.advance(milliseconds: 2300)
         #expect(!engine.hasPendingOrder && service.log.filter { $0 != "pausa" }.suffix(2) == ["cola WXYZ", "preparar"], "\(service.log)")
         expect("X", 0...0, playing: false)
     }

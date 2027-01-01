@@ -332,19 +332,49 @@ struct FavoriteFeedTests {
         let app = try await App(ratings)
         try await app.claim()
         await app.show("500")
-        app.ratings.state.withLock { $0.nextWrites = [400] }
+        // Apple contesta con las dos ya pedidas. Si lo hiciera antes, la segunda volvería a quitar la contraria, que es lo de abajo.
+        let answer = Gate()
+        app.ratings.state.withLock { ($0.nextWrites, $0.writeGate) = ([400], answer) }
         app.pages.editLibrary(wasLess ? .suggestLess(false) : .setFavorite(false), on: song("500"))
         app.pages.editLibrary(wasLess ? .setFavorite(true) : .suggestLess(true), on: song("500"))
         await app.editor.applied()
+        answer.open()
         await app.editor.idle()
         func state() -> [Bool] { [app.marks.isFavorite(track: "500"), app.marks.isSuggestedLess(track: "500")] }
-        #expect(app.writes.count == 1 && state() == [!wasLess, wasLess])
+        #expect(app.writes.count == 1 && state() == [!wasLess, wasLess], "\(app.writes) \(state())")
 
         // Lo rechazado no estorba después.
         app.pages.editLibrary(wasLess ? .setFavorite(true) : .suggestLess(true), on: song("500"))
         await app.editor.applied()
         await app.editor.idle()
         #expect(app.writes.count == 3 && state() == [wasLess, !wasLess])
+    }
+
+    /// Apple rechaza la orden mientras se lee cómo ha quedado: lo leído es de antes, y la estrella no se queda con ello.
+    @Test func loLeídoAntesDelRechazoNoSeQuedaPuesto() async throws {
+        let app = try await App(FakeRatings()), answer = Gate(), hasRead = Gate(), reading = Gate()
+        try await app.claim()
+        await app.show("500")
+        app.ratings.state.withLock { ($0.nextWrites, $0.writeGate) = ([400], answer) }
+        app.feed.read = { store in
+            let saved = await FavoriteFeed.saved(in: store)
+            hasRead.open()
+            await reading.wait()
+            return saved
+        }
+        var changes = 0
+        let onFavoriteChange = app.editor.onFavoriteChange
+        app.editor.onFavoriteChange = { onFavoriteChange?($0, $1); changes += 1 }
+        app.pages.editLibrary(.setFavorite(true), on: song("500"))
+        await hasRead.wait()
+        #expect(changes == 1)
+        answer.open()
+        #expect(await eventuallyOnMain { changes == 2 }, "rechazada, con la lectura aún en marcha")
+        reading.open()
+        await app.editor.applied()
+        await app.editor.idle()
+        #expect(!app.marks.isFavorite(track: "500"))
+        #expect(try !app.store.library.isFavorite(.song, .init(id: "500")))
     }
 
     /// Si lo segundo es lo que falla, lo primero se queda como se pidió.

@@ -43,6 +43,7 @@ public final class PlayerCoordinator {
     private var sourceMark: String?
     private var lastStatus: PlayerEngine.Status = .stopped
     private var lastQueue: PlaybackQueue?
+    private var lastStationEntry: StationEntry?
     /// Hay una tarjeta cargándose: la barra enseña su nombre hasta que llegan sus canciones.
     private var isShowingCard = false
     /// La canción de la barra, si al reanudarla hay que cargarla: no ha llegado a sonar, se ha acabado la lista o ha
@@ -73,6 +74,12 @@ public final class PlayerCoordinator {
     var fallback: (@MainActor (_ isLast: Bool) -> Bool)?
     /// Los fallos del motor de los que ya se ha avisado.
     private var reportedFailures = 0
+    private var reportedSkips = 0
+    /// Busca en el catálogo una canción de una emisora, si el sistema no da su carátula.
+    var findSong: (@MainActor (String) async -> TrackRow?)?
+    /// La última buscada, y lo que se ha encontrado.
+    private var found: (id: String, row: TrackRow?)?
+    private var findTask: Task<Void, Never>?
     /// La última lectura de la posición que se ha mirado (`PlayerEngine.readingCount`).
     private var lastReading = 0
     /// Vigila la posición mientras suena algo y se ve.
@@ -239,7 +246,7 @@ public final class PlayerCoordinator {
         start(title: nil, rows: [], from: card) { $0.play([station]) }
     }
 
-    /// Hay una cola a la que añadir. Una emisora no la tiene: no se acaba ni se le puede dar «siguiente», así
+    /// Hay una cola a la que añadir. Una emisora no la tiene: la suya es del sistema y no se acaba, así
     /// que lo que se pusiera detrás no sonaría nunca.
     private var hasQueue: Bool { engine?.queue.isEmpty == false && !isStation }
     private var isStation: Bool { engine?.currentTrack?.kind == .station }
@@ -565,6 +572,10 @@ public final class PlayerCoordinator {
     }
 
     private func next() {
+        if isStation {
+            run { $0.skipToNext() }
+            return cancelLoading()
+        }
         let before = engine?.queue.current?.id
         run { $0.skipToNext() }
         // En la última canción no hace nada, y la tarjeta sigue siendo lo último que se ha elegido.
@@ -751,6 +762,9 @@ public final class PlayerCoordinator {
             _ = engine.status
             _ = engine.queue
             _ = engine.stationNowPlaying
+            _ = engine.stationEntry
+            _ = engine.stationHasSongs
+            _ = engine.stationSkipFailures
             _ = engine.failureCount
             _ = engine.readingCount
         } onChange: { [weak self, weak engine] in
@@ -772,6 +786,10 @@ public final class PlayerCoordinator {
     /// Si lo que se ha puesto no ha llegado a sonar, prueba lo siguiente. Si no hay más, avisa.
     private func checkFailure(of engine: PlayerEngine) {
         if engine.status == .playing { fallback = nil }
+        if engine.stationSkipFailures != reportedSkips {
+            reportedSkips = engine.stationSkipFailures
+            if let error = engine.stationSkipError { onError?(error) }
+        }
         // Contándolos no se avisa dos veces del mismo, aunque siga puesto al tocar otra cosa.
         guard engine.failureCount != reportedFailures else { return }
         reportedFailures = engine.failureCount
@@ -804,11 +822,16 @@ public final class PlayerCoordinator {
             prepareAutoplay(insisting: hasJustEnded)
             interval.end("\(engine.status)")
         }
-        if queueChanged || lastQueue != engine.queue {
-            lastQueue = engine.queue
+        let stationSong = engine.stationHasSongs ? engine.stationEntry.map(complete) : nil
+        if queueChanged || lastQueue != engine.queue || lastStationEntry != stationSong {
+            (lastQueue, lastStationEntry) = (engine.queue, stationSong)
             // Lo que sigue a un álbum no sale de él, aunque se pueda volver.
             let title = isFollowing(engine) ? nil : sourceTitle
-            let queue = PlayableMapper.queue(engine.queue, sourceTitle: title, explicit: explicit)
+            let queue = if let stationSong, let station = engine.queue.current {
+                PlayableMapper.stationQueue(station, song: stationSong)
+            } else {
+                PlayableMapper.queue(engine.queue, sourceTitle: title, explicit: explicit)
+            }
             if queue != bar.queue { bar.queue = queue }
         }
         guard !isShowingCard else { return showOrder(of: engine) }
@@ -816,7 +839,7 @@ public final class PlayerCoordinator {
             if bar.nowPlaying != nil { bar.nowPlaying = nil }
             return
         }
-        var now = PlayableMapper.nowPlaying(item, stationTitle: engine.stationNowPlaying, isShuffled: engine.isShuffled, repeatMode: engine.repeatMode)
+        var now = PlayableMapper.nowPlaying(item, stationTitle: engine.stationNowPlaying, stationSong: stationSong ?? engine.stationEntry, stationHasSongs: engine.stationHasSongs, isShuffled: engine.isShuffled, repeatMode: engine.repeatMode)
         // Al final: quien busca la canción por su identificador mira primero los suyos.
         if let sourceMark, !isFollowing(engine) { now.trackIDs.append(sourceMark) }
         let shown = bar.nowPlaying.flatMap { $0.id == now.id ? $0 : nil }
@@ -867,6 +890,31 @@ public final class PlayerCoordinator {
         if bar.nowPlaying != now { bar.nowPlaying = now }
     }
 
+    /// La canción de una emisora con lo que le falte. El sistema puede dar una carátula que solo sabe abrir él: entonces se
+    /// pide al catálogo, una vez, y mientras tanto se ve la de la emisora.
+    private func complete(_ entry: StationEntry) -> StationEntry {
+        guard var song = entry.song, song.artworkTemplate == nil else { return entry }
+        if found?.id != song.id {
+            found = (song.id, nil)
+            findTask?.cancel()
+            findTask = findSong.map { find in
+                Task { [weak self, id = song.id] in
+                    guard let row = await find(id), !Task.isCancelled, let self, found?.id == id, let engine else { return }
+                    found = (id, row)
+                    sync(with: engine)
+                }
+            }
+        }
+        guard let row = found?.row else { return entry }
+        var entry = entry
+        song.artworkTemplate = row.artwork?.urlTemplate
+        if song.album.isEmpty { song.album = row.album ?? "" }
+        song.duration = song.duration ?? row.durationMs.map { Double($0) / 1000 }
+        song.hasLyrics = song.hasLyrics ?? row.hasLyrics
+        entry.song = song
+        return entry
+    }
+
     /// Suena una que ha puesto la reproducción automática.
     private func isFollowing(_ engine: PlayerEngine) -> Bool { engine.queue.current.map { engine.queue.isAutoplay($0.id) } ?? false }
 
@@ -895,7 +943,7 @@ public final class PlayerCoordinator {
     /// acabar la canción: con «repetir una» el sistema da la vuelta sin decir nada. Con la app tapada, en
     /// pausa o en una emisora no hay nada en marcha.
     private func watchPosition() {
-        guard presence.isVisible, !isShowingCard, engine?.status == .playing, let shown = bar.nowPlaying, shown.isPlaying, !shown.isLive else {
+        guard presence.isVisible, !isShowingCard, engine?.status == .playing, let shown = bar.nowPlaying, shown.isPlaying, !shown.isLive, !shown.isStation || shown.hasSong else {
             watchTask?.cancel()
             (watchTask, watched) = (nil, nil)
             return

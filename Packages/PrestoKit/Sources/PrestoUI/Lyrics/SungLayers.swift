@@ -25,6 +25,8 @@ final class SungPictureView: NSView {
         let layer: CALayer
         let path: SungPath
         var isWord = false
+        /// La que se ha pedido. En una ventana que no se ve, Core Animation no la guarda en la capa.
+        var animation: CAKeyframeAnimation?
     }
 
     private struct Shown: Equatable {
@@ -148,10 +150,11 @@ final class SungPictureView: NSView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         let remaining = run.remaining(at: now)
-        for mover in movers {
+        for (index, mover) in movers.enumerated() {
             mover.layer.position.x = mover.path.value(at: remaining > 0 ? run.to : run.position(at: now))
             guard remaining > 0, let animation = mover.path.animation(from: run.position(at: now), to: run.to, duration: remaining) else { continue }
             mover.layer.add(animation, forKey: "presto.canto")
+            movers[index].animation = animation
         }
     }
 
@@ -163,6 +166,9 @@ final class SungPictureView: NSView {
             return cut > 0.001 && cut < 0.999 ? cut : nil
         }
     }
+
+    /// Dónde se ha puesto cada máscara y con qué animación llega, para las pruebas.
+    var moves: [(x: CGFloat, animation: CAKeyframeAnimation?)] { movers.map { ($0.layer.position.x, $0.animation) } }
 
     /// Si hay algo avanzando.
     var isMoving: Bool { movers.contains { $0.layer.animation(forKey: "presto.canto") != nil } }

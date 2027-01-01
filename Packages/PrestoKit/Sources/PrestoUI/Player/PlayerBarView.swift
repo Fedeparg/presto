@@ -83,7 +83,6 @@ struct PlayerButton: View {
     @State private var presses = 0
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.isOnTintedGlass) private var isOnTintedGlass
 
     var body: some View {
         Button {
@@ -97,11 +96,11 @@ struct PlayerButton: View {
                     Image(systemName: symbol).font(.system(size: size, weight: .medium))
                 }
             }
-                .foregroundStyle(isOn && !isOnTintedGlass ? AnyShapeStyle(Color.accentColor) : !isOn && isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .foregroundStyle(isOn ? AnyShapeStyle(Color.accentColor) : isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                 .frame(width: Self.width, height: 34)
                 .background {
-                    // El color no puede ser la única señal de que está encendido.
-                    if isOn, differentiateWithoutColor || isOnTintedGlass { RoundedRectangle(cornerRadius: 8).fill(.quaternary) }
+                    // Como en Música, encendido solo cambia de color. Con esos dos ajustes, el color no puede ser la única señal.
+                    if isOn, differentiateWithoutColor || contrast == .increased { RoundedRectangle(cornerRadius: 8).fill(.quaternary) }
                 }
                 .contentShape(Rectangle())
                 .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 8))

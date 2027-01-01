@@ -276,7 +276,7 @@ final class TransportSymbolView: NSView {
     }
 }
 
-@MainActor private func withoutActions(_ change: () -> Void) {
+@MainActor func withoutActions(_ change: () -> Void) {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     change()

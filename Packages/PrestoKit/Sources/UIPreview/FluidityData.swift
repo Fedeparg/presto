@@ -8,7 +8,7 @@ import PrestoUI
 /// Las carátulas son JPEG dibujados en este Mac, con el peso de los de Apple, y se conservan de una pasada a otra
 /// como en la app: nada sale a la red.
 enum FluidityData {
-    static let isOn = ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"] == "fluidez"
+    static let isOn = ["fluidez", "panel-paint", "memoria"].contains(ProcessInfo.processInfo.environment["PRESTO_SELFTEST_ONLY"])
     /// `PRESTO_FLUID_COVERS=0`: solo el color de fondo, para saber cuánto pesan.
     static let hasCovers = ProcessInfo.processInfo.environment["PRESTO_FLUID_COVERS"] != "0"
     /// `PRESTO_FLUID_SONGS`: cuántas tiene la página Canciones.

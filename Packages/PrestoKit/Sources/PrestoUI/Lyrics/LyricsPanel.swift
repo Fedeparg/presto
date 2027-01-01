@@ -2,13 +2,15 @@ import SwiftUI
 
 /// El panel de la letra, en la misma columna lateral que la cola. Cerrado no existe, así que no
 /// ocupa memoria ni trabaja.
+///
+/// Sin fondo propio, como en Música: el color lo pone la página que tenga debajo, no lo que suena.
 struct LyricsPanelOverlay: View {
     let player: PlayerBarModel
     let root: RootModel
 
     var body: some View {
         // A pantalla completa la letra ya se ve: dos a la vez trabajarían el doble.
-        if root.isLyricsVisible, !root.isLyricsFullScreen {
+        if root.isLyricsVisible || root.leavingPanel == .lyrics, !root.isLyricsFullScreen {
             LyricsPanel(player: player, root: root)
         }
     }
@@ -21,10 +23,9 @@ struct LyricsPanel: View {
     static let width = QueuePanel.width
 
     var body: some View {
-        LyricsContent(player: player, root: root, style: .panel)
+        AfterFirstFrame { LyricsContent(player: player, root: root, style: .panel) }
             .frame(maxWidth: .infinity)
             .modifier(LyricsCorner(player: player) { root.toggleLyricsFullScreen() })
-            .background { ArtworkTint(artwork: player.nowPlaying?.artwork) }
             .panelMaterial()
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L10n.lyrics.text)

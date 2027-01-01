@@ -122,47 +122,34 @@ extension MountedTests {
             #expect(!root.isLyricsFullScreen && !root.isLyricsVisible)
         }
 
-        /// En una ventana que no se ve no avanza ninguna animación. Se mira la que se pide, de dónde a dónde y en
-        /// cuánto tiempo, y así no depende de lo ocupado que esté el Mac.
+        /// En una ventana que no se ve no avanza ninguna animación. Se mira la que se manda al servidor, de dónde a dónde y
+        /// en cuánto tiempo, y así no depende de lo ocupado que esté el Mac.
         @Test func theFillAdvancesWithTheSong() async throws {
             let lyrics = try timedLyrics([("mmmmmmmmmm ", 0..<2000)]), date = Date(timeIntervalSinceReferenceDate: 0)
-            func fill(isRunning: Bool, from position: Double) async throws -> (animations: [Animation], lit: Double) {
+            /// Las máscaras de lo cantado: dónde está cada una y la animación que lleva.
+            func masks(isRunning: Bool, at position: Double) async throws -> [(x: CGFloat, animation: CAKeyframeAnimation?)] {
                 let clock = PlaybackClock(position: position, date: date, duration: 200, isRunning: isRunning)
-                let follower = LyricsFollower(lyrics: lyrics, clock: clock, now: { date }), seen = Seen()
+                let follower = LyricsFollower(lyrics: lyrics, clock: clock, now: { date })
                 follower.update(clock: clock, isVisible: true)
                 defer { follower.stop() }
                 let view = SungText(part: try #require(lyrics.lines.first).main, follower: follower, line: 0, isBackground: false, size: 40)
-                    .font(.system(size: 40, weight: .bold)).padding(10).background(.black)
-                    .environment(\.colorScheme, .dark)
-                    // Se apunta la animación y se quita: lo que se pinta es adonde llega.
-                    .transaction {
-                        if let animation = $0.animation { seen.animations.append(animation) }
-                        $0.animation = nil
-                    }
+                    .font(.system(size: 40, weight: .bold)).padding(10)
                 let mounted = Mounted(view, size: CGSize(width: 500, height: 80))
                 defer { mounted.close() }
+                #expect(await mounted.until { mounted.views(SungPictureView.self).first?.moves.isEmpty == false })
                 await mounted.settle(10)
-                return (seen.animations, try lit(mounted))
+                return try #require(mounted.views(SungPictureView.self).first).moves
             }
-            let paused = try await fill(isRunning: false, from: 0.5)
-            #expect(paused.animations.isEmpty && (0.1...0.4).contains(paused.lit), "\(paused)")
-            let playing = try await fill(isRunning: true, from: 0.5)
-            #expect(playing.animations.first == .linear(duration: 1.5), "\(playing.animations)")
-            #expect(playing.lit > 0.85, "\(playing.lit)")
-        }
-
-        private final class Seen { var animations: [Animation] = [] }
-
-        /// Qué parte del ancho del texto está encendida.
-        private func lit(_ mounted: Mounted) throws -> Double {
-            let view = try #require(mounted.window.contentView), bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-            view.cacheDisplay(in: view.bounds, to: bitmap)
-            func columns(above level: CGFloat) -> Int {
-                (0..<bitmap.pixelsWide).count { x in
-                    stride(from: 0, to: bitmap.pixelsHigh, by: 4).contains { (bitmap.colorAt(x: x, y: $0)?.usingColorSpace(.deviceGray)?.whiteComponent ?? 0) > level }
-                }
+            let start = try await masks(isRunning: false, at: 0), paused = try await masks(isRunning: false, at: 0.5), end = try await masks(isRunning: false, at: 2)
+            let playing = try await masks(isRunning: true, at: 0.5)
+            try #require(!paused.isEmpty && Set([start.count, paused.count, end.count, playing.count]).count == 1)
+            for index in paused.indices {
+                #expect(paused[index].animation == nil && start[index].x < paused[index].x && paused[index].x < end[index].x, "parada se queda a medias")
+                let animation = try #require(playing[index].animation), values = try #require(animation.values as? [CGFloat])
+                #expect(abs(try #require(values.first) - paused[index].x) < 0.01, "sale de donde está")
+                #expect(abs(try #require(values.last) - end[index].x) < 0.01 && abs(playing[index].x - end[index].x) < 0.01, "y llega al final")
+                #expect(animation.keyPath == "position.x" && abs(animation.duration - 1.5) < 0.001 && animation.speed == 1 && animation.repeatCount == 0, "en lo que queda")
             }
-            return Double(columns(above: 0.6)) / Double(max(1, columns(above: 0.15)))
         }
     }
 }

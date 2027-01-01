@@ -48,7 +48,6 @@ public struct RootView: View {
                 .toolbar { HistoryToolbar(root: root) }
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-                .toolbarFloatsOverPage(of: root)
         }
         .modifier(Covered(isCovered: root.isLyricsFullScreen))
         // Mide siempre lo que la ventana: al abrir un panel en una estrecha, las columnas se salen
@@ -68,12 +67,13 @@ public struct RootView: View {
         .background { CoveredFocus(isCovered: root.isLyricsFullScreen) }
         .overlay {
             ZStack {
-                if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root).transition(Motion.fade) }
+                if let player, root.isLyricsFullScreen { LyricsFullScreen(player: player, root: root) }
             }
         }
         .preference(key: CoversToolbar.self, value: root.isLyricsFullScreen)
         .modifier(LibraryDialogs(root: root))
         .background { EscapeKey(model: root) }
+        .background { PanelMotionWindow(motion: root.panelMotion) }
         .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)
@@ -150,13 +150,10 @@ private struct PlayerOverlay: View {
         let sidebar = root.sidebarVisibility == .detailOnly ? 0 : root.sidebarWidth
         let panel = hasPanel ? root.panelWidth(textScale: textScale) : 0
         PlayerBarOverlay(player: player, root: root, margin: PlayerBarOverlay.margin(pageWidth: root.windowWidth - sidebar - panel))
-            .floatsOverPage(of: root)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.leading, sidebar)
             .padding(.trailing, panel)
             .animation(Motion.shift(reduceMotion: reduceMotion), value: root.sidebarVisibility)
-            // La misma curva con la que se abre el panel, que es lo que la empuja.
-            .animation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion), value: hasPanel)
         let _ = BodyCount.add("PlayerOverlay")
     }
 }

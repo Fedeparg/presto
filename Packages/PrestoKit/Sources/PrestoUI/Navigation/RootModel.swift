@@ -24,6 +24,10 @@ final class RootModel {
     @ObservationIgnored private(set) var isVolumeNewest = false
     /// La letra en el panel lateral. Excluyente con la cola.
     private(set) var isLyricsVisible = false
+    /// El panel que se está cerrando: ya no cuenta como abierto, pero sigue pintado hasta que acaba de irse.
+    private(set) var leavingPanel: FullScreenPanel?
+    @ObservationIgnored private var leaving: Task<Void, Never>?
+    @ObservationIgnored let panelMotion = PanelMotion()
     /// La letra a pantalla completa, por encima de toda la ventana.
     private(set) var isLyricsFullScreen = false
     /// Fila que la página tiene que dejar a la vista. La borra quien la atiende.
@@ -226,8 +230,31 @@ final class RootModel {
         }
     }
 
-    func toggleQueue() {
-        if !isQueueVisible, isLyricsVisible { toggleLyrics() }
+    func toggleQueue() { movePanels { switchQueue() } }
+
+    /// Abre o cierra paneles, con su movimiento.
+    private func movePanels(_ change: () -> Void) {
+        let old: FullScreenPanel? = isQueueVisible ? .queue : isLyricsVisible ? .lyrics : nil
+        panelMotion.panel(reducesMotion: reducesMotion) {
+            change()
+            if isPanelVisible != (old != nil) { panelMotion.awaitsColumn = true }
+            leaving?.cancel()
+            leavingPanel = isPanelVisible || isLyricsFullScreen || !panelMotion.canAnimate ? nil : old ?? leavingPanel
+            updateLyricsPresentation()
+            // Con movimiento propio las columnas se colocan de una vez: la que vuelve no espera a que se vaya la otra.
+            makeRoomForPanel(isPanelGone: !isPanelVisible && panelMotion.canAnimate)
+        }
+        guard leavingPanel != nil else { return }
+        leaving = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(PanelMotion.duration + 0.05))
+            guard let self, !Task.isCancelled else { return }
+            leavingPanel = nil
+            updateLyricsPresentation()
+        }
+    }
+
+    private func switchQueue() {
+        if !isQueueVisible, isLyricsVisible { switchLyrics() }
         if !isQueueVisible { queuePaint = Metrics.begin("queue.paint", "\(player?.queue.upcoming.count ?? 0)") }
         isQueueVisible.toggle()
         if isQueueVisible {
@@ -236,7 +263,6 @@ final class RootModel {
         } else {
             queueMount.unload(after: queueRetention)
         }
-        makeRoomForPanel()
     }
 
     /// Alguno de los dos paneles laterales. A pantalla completa sigue abierto debajo, vacío: cerrarlo
@@ -255,7 +281,10 @@ final class RootModel {
     private func makeRoomForPanel(isPanelGone: Bool = false) {
         let panel = isPanelVisible ? panelWidth(textScale: TextSize.scale(TextSize.percent())) : nil
         guard windowWidth > 0, let isShown = panelRoom.showsSidebar(isShown: isSidebarShown, window: windowWidth, sidebar: sidebarWidth, panel: panel, isPanelGone: isPanelGone) else { return }
-        withAnimation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reducesMotion)) { sidebarVisibility = isShown ? .automatic : .detailOnly }
+        panelMotion.panel(reducesMotion: reducesMotion) {
+            sidebarVisibility = isShown ? .automatic : .detailOnly
+            panelMotion.awaitsColumn = true
+        }
     }
 
     /// La columna del panel ha acabado de irse.
@@ -303,15 +332,15 @@ final class RootModel {
 
     // MARK: Letra
 
-    func toggleLyrics() {
+    func toggleLyrics() { movePanels { switchLyrics() } }
+
+    private func switchLyrics() {
         if !isLyricsVisible {
-            if isQueueVisible { toggleQueue() }
+            if isQueueVisible { switchQueue() }
             lyricsPaint = Metrics.begin("lyrics.paint")
         }
         isLyricsVisible.toggle()
         if isLyricsVisible { isVolumeNewest = false }
-        updateLyricsPresentation()
-        makeRoomForPanel()
     }
 
     func toggleLyricsFullScreen() {
@@ -319,8 +348,10 @@ final class RootModel {
             lyricsPaint = Metrics.begin("lyrics.paint", "full")
             fullScreenPanel = .lyrics
         }
-        isLyricsFullScreen.toggle()
-        updateLyricsPresentation()
+        panelMotion.fade {
+            isLyricsFullScreen.toggle()
+            updateLyricsPresentation()
+        }
     }
 
     /// Desde el minirreproductor. Una canción sin letra se abre con la cola al lado.
@@ -344,7 +375,7 @@ final class RootModel {
     }
 
     private func updateLyricsPresentation() {
-        player?.setLyricsPresented(isLyricsVisible || isLyricsFullScreen)
+        player?.setLyricsPresented(isLyricsVisible || isLyricsFullScreen || leavingPanel == .lyrics)
     }
 
     // MARK: Ciclo de vida
@@ -363,6 +394,8 @@ final class RootModel {
     var isOpen: Bool { active != nil }
 
     func stop() {
+        leaving?.cancel()
+        leavingPanel = nil
         player?.setLyricsPresented(false)
         isLyricsVisible = false
         isLyricsFullScreen = false

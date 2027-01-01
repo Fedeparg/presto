@@ -64,6 +64,7 @@ final class FakeService: PositionedPlayer {
     var mismatches = 0
     /// Lo que pasa después diciendo que no tiene ninguna cola (visto: 1 ms).
     var blankTime = Duration.zero
+    private var complainedQueue = -1
     /// Lo que tarda «suena» en cambiar después de llegar la posición (visto al pausar justo después de un salto: 200 ms).
     var playingLag = Duration.zero
     private var playingChange = 0
@@ -75,6 +76,7 @@ final class FakeService: PositionedPlayer {
     private var playsOnLoad: [Int: String] = [:]
     private var loadingUntil: ContinuousClock.Instant?
     private var isLoadingSlow = false
+    private var busyUntil: ContinuousClock.Instant?, loadedQueue = -1
     /// Las veces que le han pedido sonar o callar: lo que esté arrancando solo cuenta si sigue siendo lo último.
     private var startCount = 0
     private(set) var soundedAt: [(title: String, at: TimeInterval)] = []
@@ -145,6 +147,7 @@ final class FakeService: PositionedPlayer {
         let queue = queueCount
         if mismatches > 0 {
             mismatches -= 1
+            complainedQueue = queue
             Task { try? await self.load() }
             await Task { try? await clock.sleep(for: .milliseconds(37)) }.value
             if blankTime > .zero, queue == queueCount {
@@ -154,8 +157,11 @@ final class FakeService: PositionedPlayer {
             throw FakeBackend.mismatch
         }
         let time = isSilent ? .seconds(9) : isLoadingSlow ? slowLoad ?? loadTime : loadTime
-        let end = sharesLoad ? loadingUntil ?? clock.now + time : clock.now + time
+        // Atiende las colas de una en una: la nueva no empieza a cargar hasta que acaba la que estuviera cargando.
+        let begins = loadedQueue == queue || isSilent || interrupts ? clock.now : max(clock.now, busyUntil ?? clock.now)
+        let end = sharesLoad ? loadingUntil ?? begins + time : begins + time
         loadingUntil = end
+        (loadedQueue, busyUntil) = (queue, isSilent ? busyUntil : end)
         if interrupts {
             while clock.now < end, queue == queueCount { await Task { try? await clock.sleep(for: min(.milliseconds(5), end - clock.now)) }.value }
             if queue != queueCount { throw NSError(domain: PlayerError.playerDomain, code: 2) }
@@ -272,6 +278,8 @@ final class FakeService: PositionedPlayer {
     }
     func sendPlay() async throws {
         log.append("sonar")
+        // Una cola de la que se ha quejado la manda entera otra vez, y se corta lo que suene.
+        if complainedQueue == queueCount { log.append("cola otra vez"); set(0, playing: false) }
         snapshot = nil
         if !isLoaded { try await load() }
         if playTime > .zero { await Task { try? await clock.sleep(for: playTime) }.value }
@@ -302,8 +310,28 @@ final class FakeService: PositionedPlayer {
         // El salto era en la cola de antes.
         guard queue == queueCount else { return }
         if pausesOnNext { set(elapsed, playing: false) }
+        if isRadio { return try skipRadio() }
         go(to: currentIndex! + 1)
     }
+    /// Las canciones que pone la emisora. En cuanto carga, la primera ocupa el sitio de la entrada que se le dio.
+    var radioSongs: [StationEntry] = []
+    private(set) var radioIndex = 0
+    /// No deja pasar. La posición la borra igual, y no manda otra.
+    var refusesRadioSkips = false
+    private var isRadio: Bool { currentIndex.map { entries[$0].kind == .station } ?? false }
+    var stationEntries: StationEntries {
+        let song = isRadio && isLoaded && radioSongs.indices.contains(radioIndex) ? radioSongs[radioIndex] : nil
+        let given = currentIndex.map { StationEntry(id: entries[$0].id, title: entries[$0].title, song: entries[$0].kind == .station ? nil : entries[$0]) }
+        return StationEntries(current: song ?? given, next: song != nil && radioSongs.indices.contains(radioIndex + 1) ? radioSongs[radioIndex + 1] : nil, hasPrevious: radioIndex > 0)
+    }
+    private func skipRadio() throws {
+        if refusesRadioSkips { throw Refused() }
+        radioIndex += 1
+        set(0, playing: isSounding)
+        changesUntil = clock.now + changeTime
+        push(after: changeTime)
+    }
+
     func sendPrevious() async throws {
         log.append("anterior")
         snapshot = nil
