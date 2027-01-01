@@ -81,13 +81,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if Self.showsOnlyMiniPlayer { MiniPlayerSnapshot.prepare() }
         let isAutomated = Self.snapshot != nil || Self.isSelfTest
-        if isAutomated { UIAutomation.forgetSorts() }
+        if isAutomated {
+            UIAutomation.forgetSorts()
+            UIAutomation.forgetMiniPlayerPlace()
+        }
         for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.hasPrefix("NSWindow Frame ") || key.hasPrefix("NSSplitView Subview Frames ") {
             // En las pruebas, ancho de la barra lateral y tamaño de ventana siempre iguales. A mano
             // solo se olvida una posición aparcada, para que la ventana no nazca fuera de la pantalla.
             if isAutomated || (value as? String)?.hasPrefix("-") == true { UserDefaults.standard.removeObject(forKey: key) }
         }
         if Self.isParked {
+            UIAutomation.miniPlayerScreens = [CGRect(x: -100_000, y: -100_000, width: 200_000, height: 200_000)]
             // Tras cada vuelta del bucle de eventos y antes de que se pinte: la ventana que SwiftUI
             // acaba de crear se va fuera de la pantalla sin llegar a verse.
             parking = NotificationCenter.default.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: nil) { _ in
