@@ -14,7 +14,7 @@ struct MiniPlayerView: View {
         VStack(spacing: 0) {
             let layout = MiniPlayerLayout(hidesArtwork: hidesArtwork)
             switch layout {
-            case .artwork: MiniPlayerArtwork(model: model, side: metrics.width)
+            case .artwork: MiniPlayerArtwork(model: model, metrics: metrics)
             case .compact: MiniPlayerCompact(model: model, metrics: metrics)
             }
             if let panel = model.shownPanel {
@@ -25,12 +25,17 @@ struct MiniPlayerView: View {
             LibraryNoticeView(editing: model.notices).fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: metrics.width)
+        // Con la ilustración grande toda la ventana es oscura, sea cual sea la apariencia, como en Música: sobre la
+        // carátula los controles son siempre claros. Es la ventana, y no solo lo de dentro, para que lo sean también el
+        // cristal de la barra de herramientas y los menús.
+        .preferredColorScheme(MiniPlayerLayout(hidesArtwork: hidesArtwork) == .artwork ? .dark : nil)
         .task { await model.followNotices() }
         .modifier(UnderTitleBar())
         // La ventana crece hacia abajo: la ilustración no se mueve de donde está.
         .windowResizeAnchor(.top)
         .windowFullScreenBehavior(.disabled)
         .background { WindowLevelSetter(staysOnTop: staysOnTop) }
+        .background { FullScreenOpener(player: model.player) }
         .background { EscapeKey(model: model) }
         .background { WindowVisibilityReader { [host = model.host] in if !UIAutomation.ignoresOcclusion { host.isWindowVisible = $0 } } }
         .allowsWindowActivationEvents(UIAutomation.acceptsGesturesWhileInactive ? true : nil)
@@ -48,7 +53,7 @@ private struct UnderTitleBar: ViewModifier {
         content
             .padding(.bottom, -titleBar)
             .ignoresSafeArea(edges: .top)
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBar = $0 }
+            .background { TitleBarReader { [$titleBar] in $titleBar.wrappedValue = $0 } }
     }
 }
 
@@ -60,23 +65,26 @@ struct HoverReader: ViewModifier {
     func body(content: Content) -> some View { content.onHover { [$isHovering] in $isHovering.wrappedValue = $0 } }
 }
 
-/// La ilustración recibe el foco del teclado y dice si ha sido con el tabulador. Solo se llega con «Navegación con
-/// teclado», como a cualquier botón. Aparte, por lo mismo que `HoverReader`.
+/// Con los controles escondidos, la ilustración recibe el foco del teclado en su lugar y dice si ha sido con el
+/// tabulador. Solo se llega con «Navegación con teclado», como a cualquier botón. Aparte, por lo mismo que `HoverReader`.
 private struct TabReader: ViewModifier {
     let isFocused: FocusState<Bool>.Binding
+    let isRevealed: Bool
     @Binding var isTabbing: Bool
 
     func body(content: Content) -> some View {
         content
-            .focusable(interactions: .activate)
+            .focusable(!isRevealed, interactions: .activate)
             .focused(isFocused)
             .onChange(of: isFocused.wrappedValue) { [$isTabbing] _, isFocused in
-                $isTabbing.wrappedValue = isFocused && MiniPlayerReveal.isTab(NSApp.currentEvent)
+                // Perderlo no cuenta: es lo que pasa al ir de aquí a los controles.
+                if isFocused, MiniPlayerReveal.isTab(NSApp.currentEvent) { $isTabbing.wrappedValue = true }
             }
-            // Si ya tenía el foco, el tabulador no se lo cambia: no hay otro sitio adonde ir hasta que salen.
+            // Ya lo tenía, del sistema al abrir la ventana. De aquí a los controles va el foco solo, en cuanto salen: si
+            // se dejara seguir a la tecla, no habría aún ninguno al que ir.
             .onKeyPress(keys: [.tab, MiniPlayerReveal.backTab]) { [$isTabbing] _ in
                 $isTabbing.wrappedValue = true
-                return .ignored
+                return .handled
             }
     }
 }
@@ -89,110 +97,137 @@ extension View {
     }
 }
 
+/// El botón verde. Aparte y sin el modelo de la ventana: su cierre puede sobrevivirla.
+private struct FullScreenOpener: View {
+    let player: PlayerBarModel
+
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    var body: some View { FullScreenButton(action: player.summary.hasContent ? open : nil) }
+
+    private var open: @MainActor () -> Void {
+        { [openWindow, dismissWindow] in MiniPlayerCommand.fullScreen.perform(isOpen: true, open: openWindow, dismiss: dismissWindow) }
+    }
+}
+
 // MARK: Con la ilustración
 
 /// La ilustración ocupa toda la ventana y los controles aparecen encima, fundidos con ella.
 private struct MiniPlayerArtwork: View {
     let model: MiniPlayerModel
-    let side: CGFloat
+    let metrics: MiniPlayerMetrics
 
     /// Lo que tarda en fundirse el fondo de los controles con la carátula. Ellos empiezan debajo.
-    private static let fade: CGFloat = 44
+    private static let fade: CGFloat = 40
 
     @State private var isHovering = false
     @FocusState private var focus: MiniPlayerControl?
     /// Los controles no existen hasta que se ven: el tabulador llega antes a la ilustración, y ella los saca.
     @FocusState private var isArtworkFocused: Bool
-    /// Se ha llegado con el tabulador, y no porque el sistema le dé el foco al abrir la ventana.
+    /// Se está usando el tabulador: los controles siguen a la vista hasta que el ratón pase por la ventana y se vaya.
+    /// No basta con mirar `focus`: entre la ilustración y la cápsula de arriba hay paradas que no son de ninguno.
     @State private var isTabbing = false
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let _ = BodyCount.add("MiniPlayerArtwork")
         let now = model.player.nowPlaying
         let isRevealed = MiniPlayerReveal(
-            isHovering: isHovering || UIAutomation.simulatesHover, hasFocus: focus != nil || (isArtworkFocused && isTabbing),
+            isHovering: isHovering || UIAutomation.simulatesHover, hasFocus: focus != nil || isTabbing,
             usesAssistiveControl: usesVoiceOver || usesSwitchControl, hasContent: now != nil
         ).showsControls
-        ArtworkView(now?.artwork, side: side, cornerRadius: 0, hasBorder: false)
+        // El fondo se prepara con la carátula y no al pasar el ratón: los controles salen con él puesto.
+        let cover = model.cover.shown ?? .init(artwork: now?.artwork)
+        ArtworkView(cover.artwork, side: metrics.width, cornerRadius: 0, hasBorder: false)
             .gesture(WindowDragGesture())
-            .modifier(TabReader(isFocused: $isArtworkFocused, isTabbing: $isTabbing))
+            .modifier(TabReader(isFocused: $isArtworkFocused, isRevealed: isRevealed, isTabbing: $isTabbing))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isImage)
             .accessibilityLabel(MiniPlayerText.spoken(now))
             // Con los controles escondidos, siguen a mano desde aquí para quien no usa el ratón.
             .accessibilityActions { MiniPlayerActions(model: model) }
             .accessibilityHidden(isRevealed)
-            .overlay {
+            .overlay(alignment: .bottom) {
                 ZStack {
-                    if isRevealed { controls(now).transition(Motion.fade) }
+                    if isRevealed {
+                        controls(now, over: cover)
+                            .onAppear { if isTabbing { focus = MiniPlayerStar.isShown(model, now) ? .favorite : .more } }
+                            .transition(Motion.fade)
+                    }
+                }
+            }
+            .overlay(alignment: .top) {
+                ZStack {
+                    if isRevealed { MiniPlayerTopShade().transition(Motion.fade) }
                 }
             }
             .modifier(HoverReader(isHovering: $isHovering))
+            .onChange(of: isHovering) { [$isTabbing] _, isHovering in if !isHovering { $isTabbing.wrappedValue = false } }
+            .modifier(MiniPlayerCoverLoader(artwork: now?.artwork, side: metrics.width, cover: model.cover))
+            // En la barra de herramientas del sistema, como en Música: es la que mete los botones de la ventana hacia
+            // dentro, y se esconde con ellos.
+            .toolbar { MiniPlayerCorner(model: model, focus: $focus) }
+            .toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .windowButtons(isVisible: isRevealed)
     }
 
-    private func controls(_ now: NowPlaying?) -> some View {
+    private func controls(_ now: NowPlaying?, over cover: MiniPlayerCover.Shown) -> some View {
         let controls = MiniPlayerContents(layout: .artwork, player: model.player).controls
-        return VStack(alignment: .trailing, spacing: 0) {
-            HStack(spacing: 2) {
-                if controls.contains(.volume) { MiniPlayerVolume(model: model, focus: $focus) }
-                if controls.contains(.lyrics) { MiniPlayerPanelButton(model: model, panel: .lyrics, focus: $focus) }
-                if controls.contains(.queue) { MiniPlayerPanelButton(model: model, panel: .queue, focus: $focus) }
-                MiniPlayerMore(model: model, layout: .artwork, focus: $focus)
+        let ink = MiniPlayerInk(contrast)
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                MiniPlayerSong(model: model, now: now, isLarge: true)
+                HStack(spacing: 8) {
+                    if let now, controls.contains(.favorite) { MiniPlayerStar(model: model, now: now, focus: $focus) }
+                    MiniPlayerMore(model: model, layout: .artwork, focus: $focus)
+                }
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            // No es cristal: con una carátula clara detrás, sus botones blancos no se leían, ni teñido, porque con la
-            // ventana en segundo plano pierde el tinte.
-            .foregroundStyle(.white, .white.opacity(0.8), .white.opacity(0.4))
-            .background { MiniPlayerVeil(fade: 0).clipShape(.capsule) }
-            .padding(8)
-            Spacer(minLength: 0)
-            VStack(spacing: 4) {
-                MiniPlayerText(now: now, alignment: .center)
-                if let now, controls.contains(.progress) { MiniPlayerPosition(model: model, clock: now.clock, showsTimes: true, focus: $focus) }
-                MiniPlayerTransport(
-                    player: model.player, isPlaying: now?.isPlaying == true,
-                    order: controls.contains(.shuffle) ? .init(isShuffled: now?.isShuffled == true, repeatMode: now?.repeatMode ?? .off) : nil, focus: $focus
-                )
+            .frame(minHeight: metrics.grown(40))
+            Group {
+                if let now, controls.contains(.progress) {
+                    MiniPlayerPosition(model: model, clock: now.clock, isLarge: true, focus: $focus)
+                } else {
+                    // En directo o sin nada sonando, lo demás no se mueve de su sitio.
+                    Color.clear.frame(height: metrics.grown(38))
+                }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, Self.fade)
-            .padding(.bottom, 10)
-            .frame(maxWidth: .infinity)
-            // Sobre un material, `.primary` y `.secondary` se mezclan con lo de detrás: con una carátula clara, el
-            // artista bajaba de 3:1. Así, con una blanca del todo, pasa de 4,5:1.
-            .foregroundStyle(.white, .white.opacity(0.8), .white.opacity(0.4))
-            .background { MiniPlayerVeil(fade: Self.fade) }
+            .padding(.top, metrics.grown(20))
+            MiniPlayerTransport(
+                player: model.player, isPlaying: now?.isPlaying == true,
+                order: controls.contains(.shuffle) ? .init(isShuffled: now?.isShuffled == true, repeatMode: now?.repeatMode ?? .off) : nil, isLarge: true, focus: $focus
+            )
+            .padding(.top, metrics.grown(14))
         }
-        // Sobre la carátula, siempre claros, sea cual sea la apariencia: como en Música. Lo encendido también, sobre un
-        // fondo: el color de énfasis no se leería encima de cualquier cosa.
-        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 16)
+        .padding(.top, Self.fade)
+        .padding(.bottom, metrics.grown(16))
+        .frame(maxWidth: .infinity)
+        // Blancos con distinta opacidad: `.primary` y `.secondary` se mezclarían con lo de detrás.
+        .foregroundStyle(.white, .white.opacity(ink.artist), .white.opacity(ink.disabled))
+        .background(alignment: .bottom) {
+            GeometryReader { proxy in
+                MiniPlayerBackdrop(veil: cover.veil, artwork: cover.artwork, side: metrics.width, height: proxy.size.height - Self.fade, fade: Self.fade)
+                    .offset(y: proxy.size.height - metrics.width)
+            }
+        }
+        // Lo encendido también en blanco, sobre un fondo: el color de énfasis no se leería encima de cualquier cosa.
         .tint(.white)
     }
 }
 
-/// Lo que hay detrás de los controles: la carátula desenfocada y oscurecida, de borde a borde, que se va fundiendo
-/// con ella hacia arriba. Con «Reducir transparencia» el material del sistema es opaco.
-private struct MiniPlayerVeil: View {
-    let fade: CGFloat
+/// Lo mismo que `MiniPlayerPosition` para el título y el artista, que solo se mueven si se ven.
+private struct MiniPlayerSong: View {
+    let model: MiniPlayerModel
+    let now: NowPlaying?
+    var isLarge = false
+    var reservesHeight = false
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            // El material solo no basta con una carátula blanca.
-            Color.black.opacity(0.5)
-        }
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fade)
-                Color.black
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        MiniPlayerText(now: now, isLarge: isLarge, reservesHeight: reservesHeight).environment(\.isWindowShown, model.host.isWindowVisible)
     }
 }
 
@@ -200,11 +235,11 @@ private struct MiniPlayerVeil: View {
 private struct MiniPlayerPosition: View {
     let model: MiniPlayerModel
     let clock: PlaybackClock
-    let showsTimes: Bool
+    var isLarge = false
     let focus: MiniPlayerFocus
 
     var body: some View {
-        MiniPlayerProgress(player: model.player, isVisible: model.host.isWindowVisible, clock: clock, showsTimes: showsTimes, focus: focus)
+        MiniPlayerProgress(player: model.player, isVisible: model.host.isWindowVisible, clock: clock, isLarge: isLarge, focus: focus)
     }
 }
 
@@ -228,12 +263,12 @@ private struct MiniPlayerCompact: View {
             HStack(spacing: 8) {
                 ArtworkView(now?.artwork, side: metrics.thumbnailSide, cornerRadius: 6)
                 VStack(alignment: .leading, spacing: 4) {
-                    MiniPlayerText(now: now, alignment: .leading, reservesHeight: true)
+                    MiniPlayerSong(model: model, now: now, reservesHeight: true)
                     if !metrics.stacksControls { controls(now) }
                 }
             }
             if metrics.stacksControls { controls(now) }
-            if let now, hasProgress { MiniPlayerPosition(model: model, clock: now.clock, showsTimes: false, focus: $focus) }
+            if let now, hasProgress { MiniPlayerPosition(model: model, clock: now.clock, focus: $focus) }
         }
         .padding(10)
         .background { Color.clear.contentShape(.rect).gesture(WindowDragGesture()) }
@@ -262,12 +297,18 @@ private struct MiniPlayerPanelView: View {
     let layout: MiniPlayerLayout
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.textScale) private var textScale
 
     /// Lo que cambia con el tamaño va detrás y delante. En dos ramas, al cambiarlo se desmontaría la lista de la cola
     /// con todas sus filas, que es lo que evita `QueueMount`, y se perderían la posición y lo elegido.
     var body: some View {
         contents
-            .background { if layout == .artwork { ArtworkBackdrop(artwork: model.player.nowPlaying?.artwork) } }
+            .background {
+                if layout == .artwork {
+                    ArtworkBackdrop(artwork: model.player.nowPlaying?.artwork)
+                        .overlay(alignment: .top) { MiniPlayerSeam(veil: model.cover.shown?.veil, side: MiniPlayerMetrics(textScale: textScale).width) }
+                }
+            }
             .overlay(alignment: .top) { if layout == .compact { Divider() } }
             .environment(\.colorScheme, layout == .artwork ? .dark : colorScheme)
     }

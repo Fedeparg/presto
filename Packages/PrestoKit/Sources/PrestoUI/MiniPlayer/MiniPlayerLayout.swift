@@ -15,7 +15,7 @@ enum MiniPlayerPanel: String, CaseIterable, Sendable {
 }
 
 enum MiniPlayerControl: Hashable, CaseIterable {
-    case volume, lyrics, queue, more, progress, shuffle, previous, playPause, next, repeatMode
+    case lyrics, queue, output, volume, favorite, more, progress, shuffle, previous, playPause, next, repeatMode
 }
 
 /// Lo que se guarda entre sesiones.
@@ -31,17 +31,20 @@ struct MiniPlayerContents: Equatable {
     var hasContent: Bool
     var isLive = false
     var hasVolume = true
+    /// Hay quien elija por dónde suena (AirPlay). Sin él no se enseña un botón que no haría nada.
+    var hasOutput = false
 
-    init(layout: MiniPlayerLayout, hasContent: Bool, isLive: Bool = false, hasVolume: Bool = true) {
+    init(layout: MiniPlayerLayout, hasContent: Bool, isLive: Bool = false, hasVolume: Bool = true, hasOutput: Bool = false) {
         self.layout = layout
         self.hasContent = hasContent
         self.isLive = isLive
         self.hasVolume = hasVolume
+        self.hasOutput = hasOutput
     }
 
     @MainActor
     init(layout: MiniPlayerLayout, player: PlayerBarModel) {
-        self.init(layout: layout, hasContent: player.summary.hasContent, isLive: player.summary.isLive, hasVolume: player.canChangeVolume)
+        self.init(layout: layout, hasContent: player.summary.hasContent, isLive: player.summary.isLive, hasVolume: player.canChangeVolume, hasOutput: player.actions.showOutput != nil)
     }
 
     /// En el tamaño pequeño, lo que no cabe está en el botón Más.
@@ -51,16 +54,24 @@ struct MiniPlayerContents: Equatable {
         if layout == .artwork {
             controls.formUnion([.lyrics, .queue])
             if hasVolume { controls.insert(.volume) }
+            if hasOutput { controls.insert(.output) }
+            // Una emisora no se marca.
+            if hasContent, !isLive { controls.insert(.favorite) }
             if !isLive { controls.formUnion([.shuffle, .repeatMode]) }
         }
         return controls
     }
+
+    /// Los de la cápsula de arriba, en el orden de Música.
+    var corner: [MiniPlayerControl] { [.lyrics, .queue, .output, .volume].filter(controls.contains) }
 
     /// Los que van dentro del menú Más, que siempre lleva además los ajustes de la ventana.
     var menuControls: Set<MiniPlayerControl> {
         guard layout == .compact else { return [] }
         var controls: Set<MiniPlayerControl> = [.lyrics, .queue, .shuffle, .repeatMode]
         if hasVolume { controls.insert(.volume) }
+        if hasOutput { controls.insert(.output) }
+        if hasContent, !isLive { controls.insert(.favorite) }
         return controls
     }
 }
@@ -68,7 +79,7 @@ struct MiniPlayerContents: Equatable {
 /// Cuándo se ven los controles encima de la ilustración.
 struct MiniPlayerReveal: Equatable {
     var isHovering = false
-    /// El foco del teclado está en uno de ellos, o en la ilustración, que es por donde se llega.
+    /// El foco del teclado está en uno de ellos, o se está yendo de uno a otro.
     var hasFocus = false
     /// VoiceOver o Control por botón: no hay ratón que ponga encima.
     var usesAssistiveControl = false
@@ -87,15 +98,18 @@ struct MiniPlayerReveal: Equatable {
 struct MiniPlayerMetrics: Equatable {
     let textScale: CGFloat
 
-    private func grown(_ base: CGFloat) -> CGFloat { (base * (1 + (textScale - 1) / 2) / 10).rounded() * 10 }
+    var growth: CGFloat { 1 + (textScale - 1) / 2 }
+    /// Lo de encima de la ilustración, en la misma proporción a cualquier tamaño.
+    func grown(_ base: CGFloat) -> CGFloat { (base * growth).rounded() }
+    private func inTens(_ base: CGFloat) -> CGFloat { (base * growth / 10).rounded() * 10 }
 
-    /// La ilustración grande ocupa todo el ancho.
-    var width: CGFloat { grown(300) }
-    var thumbnailSide: CGFloat { grown(60) }
+    /// La ilustración grande ocupa todo el ancho. 320, como en Música.
+    var width: CGFloat { inTens(320) }
+    var thumbnailSide: CGFloat { inTens(60) }
     /// La fila de controles no cabe junto al título con el texto grande.
     var stacksControls: Bool { textScale > 1.3 }
 
-    var panelMinHeight: CGFloat { grown(260) }
-    var panelIdealHeight: CGFloat { grown(320) }
+    var panelMinHeight: CGFloat { inTens(260) }
+    var panelIdealHeight: CGFloat { inTens(320) }
     static let panelMaxHeight: CGFloat = 900
 }

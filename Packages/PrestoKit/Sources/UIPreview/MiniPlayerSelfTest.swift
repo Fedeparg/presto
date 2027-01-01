@@ -41,9 +41,11 @@ enum MiniPlayerSelfTest {
         await onTop()
         await sharedLyrics()
         await lyricsCost()
+        await longTitle()
         await repaints()
         await textSizes()
         await withoutMainWindow()
+        await fullScreen()
         await closing()
     }
 
@@ -109,7 +111,7 @@ enum MiniPlayerSelfTest {
         check("se abre desde el menú, con la principal en su sitio", mini != nil && main != nil && UIAutomation.isMiniPlayerOpen)
         UIAutomation.trackMiniPlayer()
         await UIAutomation.waitForArtwork()
-        check("mide lo que la ilustración (\(size))", size == CGSize(width: 300, height: 300))
+        check("mide lo que la ilustración (\(size))", size == CGSize(width: 320, height: 320))
         check("abrirlo no repinta la página ni la vuelve a cargar", BodyCount.counts["PageView"] == nil && !SelfTest.hasPainted(since: mark))
         print("  memoria: \(Int(before)) MB antes, \(Int(MemoryProbe.footprintMB())) MB abierto")
         check("sin el ratón encima no hay controles ni relojes", BodyCount.counts["MiniPlayerProgress"] == nil && BodyCount.counts["MiniPlayerTransport"] == nil)
@@ -125,14 +127,39 @@ enum MiniPlayerSelfTest {
         if let mini, let content = mini.contentView { mini.selectKeyView(following: content) }
         await SelfTest.pause(400)
         check("ni porque el sistema dé el foco a la ilustración", transportButtons().isEmpty)
-        var path: [Int] = []
-        for _ in 0..<4 {
+        // Por la cola de eventos y por la API de las tecnologías de asistencia, que es la que dice quién tiene el foco
+        // de verdad. El sistema solo lo dice de la app activa.
+        guard NSApp.isActive else {
             if let mini { SelfTest.inWindow(mini) { SelfTest.key("\t", code: 48) } }
             await SelfTest.pause(400)
-            path.append(transportButtons().count)
+            check("el tabulador saca los controles", transportButtons().count == 3)
+            return SelfTest.skip("qué control tiene el foco", "la app está en segundo plano; con PRESTO_SELFTEST_FRONT=1 se pone delante")
         }
-        check("el tabulador saca los controles, y siguen ahí al recorrerlos (\(path))", path == [3, 3, 3, 3])
+        mini?.makeKeyAndOrderFront(nil)
+        var path: [String] = []
+        // Dos vueltas: los once controles, y lo que haya entre el último y el primero.
+        for _ in 0..<26 {
+            if let mini { SelfTest.inWindow(mini) { SelfTest.type("\t", code: 48) } }
+            await SelfTest.pause(300)
+            path.append(focusedLabel())
+            if transportButtons().count != 3 { path.append("(sin controles)") }
+        }
+        print("  el tabulador pasa por: \(path.joined(separator: " · "))")
+        let wanted = [
+            ["Favorite", "Favorito"], ["More", "Más"], ["Playback Position", "Posición de reproducción"], ["Shuffle", "Aleatorio"], ["Previous", "Anterior"],
+            ["Pause", "Pausa"], ["Next", "Siguiente"], ["Repeat", "Repetir"], ["Lyrics", "Letra"], ["Playing Next", "A continuación"], ["Volume", "Volumen"],
+        ]
+        check("el primer tabulador ya está en un control (\(path.first ?? "-"))", wanted[0].contains(path.first ?? ""))
+        let missing = wanted.filter { Set($0).isDisjoint(with: path) }.map { $0[0] }
+        check("y pasa por todos, sin que se escondan (faltan \(missing))", missing.isEmpty && !path.contains("(sin controles)"))
         SelfTest.shot("mini-tabulador", of: mini)
+    }
+
+    /// El nombre de lo que tiene el foco del teclado, como lo lee VoiceOver.
+    private static func focusedLabel() -> String {
+        guard let focused = AXUIElementCreateApplication(getpid()).value(kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() else { return "nada" }
+        let element = focused as! AXUIElement
+        return [kAXDescriptionAttribute, kAXTitleAttribute].lazy.compactMap { element.value($0) as? String }.first { !$0.isEmpty } ?? "sin nombre"
     }
 
     private static func controls() async {
@@ -143,7 +170,7 @@ enum MiniPlayerSelfTest {
         print("  accesibilidad: \(labels)")
         let buttons = elements().filter { [kAXButtonRole, kAXMenuButtonRole, kAXPopUpButtonRole].contains($0.role) }
             // Los de cerrar y minimizar son del sistema, que los nombra por su cuenta.
-            .filter { !($0.label.isEmpty && $0.frame.maxX < 80 && $0.frame.maxY < 40) }
+            .filter { !($0.label.isEmpty && $0.frame.maxX < 90 && $0.frame.maxY < 40) }
         check("todos los botones tienen etiqueta (\(buttons.count))", buttons.count == 9 && buttons.allSatisfy { !$0.label.isEmpty })
         check("y miden al menos 20 puntos", buttons.allSatisfy { $0.frame.width >= 20 && $0.frame.height >= 20 })
 
@@ -169,10 +196,9 @@ enum MiniPlayerSelfTest {
         let progress = now.map { $0.progress(at: .now) } ?? 0
         check("pulsar la línea de tiempo salta una vez (\(player.log.dropFirst(seeks)), \(progress))", player.log.count == seeks + 1 && abs(progress - 0.75) < 0.05)
 
-        for (name, key) in [("queue", "cola"), ("lyrics", "letra")] {
-            UIAutomation.toggleMiniPlayerPanel(name)
-            await SelfTest.pause(700)
-            check("la \(key) se despliega debajo (\(size))", size.width == 300 && size.height >= 500 && UIAutomation.miniPlayerPanel == name)
+        for (name, labels, key) in [("queue", ["Playing Next", "A continuación", "Queue", "Cola"], "cola"), ("lyrics", ["Lyrics", "Letra"], "letra")] {
+            await pressInCorner(labels)
+            check("la \(key) se despliega debajo (\(size))", size.width == 320 && size.height >= 500 && UIAutomation.miniPlayerPanel == name)
             check("sin abrir la de la ventana principal", !UIAutomation.isQueueVisible && !UIAutomation.isLyricsVisible)
             SelfTest.shot("mini-\(key)", of: mini)
         }
@@ -180,7 +206,7 @@ enum MiniPlayerSelfTest {
         pressEscape()
         await SelfTest.pause(700)
         check("Escape la cierra", UIAutomation.miniPlayerPanel == nil)
-        check("al cerrarla la ventana vuelve a su tamaño (\(size)) sin mover el borde de arriba", size == CGSize(width: 300, height: 300) && mini?.frame.maxY == top)
+        check("al cerrarla la ventana vuelve a su tamaño (\(size)) sin mover el borde de arriba", size == CGSize(width: 320, height: 320) && mini?.frame.maxY == top)
         check("y la letra se suelta", model.lyrics.entryID == nil)
         UIAutomation.toggleMiniPlayerPanel("queue")
         await SelfTest.pause(500)
@@ -190,6 +216,8 @@ enum MiniPlayerSelfTest {
         pressEscape()
         await SelfTest.pause(300)
         check("y sin nada abierto no cierra la ventana", mini != nil && UIAutomation.miniPlayerPanel == nil)
+
+        await favorite()
 
         let volume = model.volume
         UIAutomation.toggleMiniPlayerVolume()
@@ -209,6 +237,54 @@ enum MiniPlayerSelfTest {
         check("y después la cola", UIAutomation.miniPlayerPanel == nil)
     }
 
+    /// Un botón de la barra de herramientas. Se pulsa como lo haría VoiceOver: a una ventana inactiva, y aquí lo está
+    /// siempre, el sistema no le pasa los clics de la barra de título. Se mira aparte que al ratón no lo tape nada.
+    private static func pressInCorner(_ labels: [String]) async {
+        guard let frame = mini?.contentView?.superview,
+              let button = AccessibleElement.find(in: frame, { $0.role == kAXButtonRole as String && labels.contains($0.label) }).first,
+              let center = mini?.convertPoint(fromScreen: CGPoint(x: button.frame.midX, y: button.frame.midY))
+        else { return check("está el botón «\(labels[0])» en la cápsula", false) }
+        let under = frame.hitTest(center).map { sequence(first: $0, next: \.superview).map { "\(type(of: $0))" } } ?? []
+        check("nada tapa «\(labels[0])» al ratón", under.contains { $0.contains("Toolbar") })
+        button.press()
+        await SelfTest.pause(700)
+    }
+
+    /// La estrella y la de las listas son la misma.
+    private static func favorite() async {
+        let names = ["Favorite", "Favorita", "Favorito"]
+        func star() -> SelfTest.Element? { elements().first { names.contains($0.label) } }
+        guard let before = star(), let id = now?.trackIDs.first else { return check("hay estrella (\(elements().map(\.label)))", false) }
+        let favorites = PreviewSource.shared.favorites, wasFavorite = favorites?.isFavorite(track: id)
+        await click(CGPoint(x: before.frame.midX, y: before.frame.midY))
+        await SelfTest.pause(500)
+        check("la estrella marca lo que suena (\(before.value) → \(star()?.value ?? "-"))", favorites?.isFavorite(track: id) != wasFavorite && star()?.value != before.value)
+        SelfTest.shot("mini-favorita", of: mini)
+        if let star = star() { await click(CGPoint(x: star.frame.midX, y: star.frame.midY)) }
+        await SelfTest.pause(500)
+        check("y la desmarca", favorites?.isFavorite(track: id) == wasFavorite)
+    }
+
+    /// Como en Música: el botón verde lleva al reproductor a pantalla completa, esté o no abierta la principal.
+    private static func fullScreen() async {
+        let entry = now?.id
+        for isMainOpen in [true, false] {
+            if !isMainOpen { main?.close() }
+            await reopen(hover: true)
+            guard let button = mini?.standardWindowButton(.zoomButton) else { return check("hay botón verde", false) }
+            check("el botón verde está encendido", button.isEnabled)
+            UIAutomation.toggleMiniPlayerPanel("queue")
+            await SelfTest.pause(500)
+            check("también con la cola abierta", button.isEnabled)
+            button.performClick(nil)
+            await SelfTest.pause(1200)
+            check("abre la pantalla completa en la principal\(isMainOpen ? "" : ", que estaba cerrada,") y cierra este", mini == nil && main != nil && UIAutomation.isLyricsFullScreen && now?.id == entry)
+            UIAutomation.toggleLyricsFullScreen()
+            await SelfTest.pause(500)
+        }
+        await reopen(hover: true)
+    }
+
     private static func pressEscape() {
         if let mini { SelfTest.inWindow(mini) { SelfTest.escape() } }
     }
@@ -216,12 +292,19 @@ enum MiniPlayerSelfTest {
     private static func sizes() async {
         UIAutomation.miniPlayerHidesArtwork = true
         await SelfTest.pause(500)
-        check("sin la ilustración grande queda la fila pequeña (\(size))", size.width == 300 && size.height < 110)
+        func isDark() -> Bool { mini?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+        let appearance = NSApp.appearance
+        NSApp.appearance = NSAppearance(named: .aqua)
+        await SelfTest.pause(200)
+        check("la fila pequeña sigue la apariencia del sistema", !isDark())
+        check("sin la ilustración grande queda la fila pequeña (\(size))", size.width == 320 && size.height < 110)
         check("con el transporte a la vista", transportButtons().count == 3)
         SelfTest.shot("mini-pequeno", of: mini)
         UIAutomation.miniPlayerHidesArtwork = false
         await SelfTest.pause(500)
-        check("y vuelve a crecer (\(size))", size == CGSize(width: 300, height: 300))
+        check("y vuelve a crecer (\(size))", size == CGSize(width: 320, height: 320))
+        check("y a ser oscura, aunque el sistema sea claro", isDark())
+        NSApp.appearance = appearance
     }
 
     private static func onTop() async {
@@ -257,6 +340,33 @@ enum MiniPlayerSelfTest {
         UIAutomation.toggleMiniPlayerPanel("lyrics")
         await SelfTest.pause(300)
         check("sin nadie que la enseñe, se suelta", model.lyrics.entryID == nil)
+    }
+
+    /// Lo que cuesta un título que no cabe mientras se mueve, con la ventana a la vista y sin que se vea.
+    private static func longTitle() async {
+        let song = now
+        for (name, isVisible) in [("a la vista", true), ("con la ventana tapada", false)] {
+            UIAutomation.isWindowVisible = false
+            UIAutomation.isMiniPlayerVisible = isVisible
+            model.nowPlaying?.title = "Una canción con un título que no cabe de ninguna manera, \(name)"
+            model.nowPlaying?.artist = "Alguien y sus amigos de toda la vida"
+            // Los dos segundos que espera antes de moverse.
+            await SelfTest.pause(3000)
+            BodyCount.reset()
+            let start = SelfTest.cpuSeconds()
+            await SelfTest.pause(5000)
+            let cost = (SelfTest.cpuSeconds() - start) / 5 * 1000
+            print("  procesador con un título que no cabe, \(name): \(cost.formatted(.number.precision(.fractionLength(1)))) ms por segundo, repintados \(BodyCount.counts)")
+            check("el título \(isVisible ? "se mueve, y lo mueve el sistema" : "no se mueve")", isMarqueeMoving == isVisible)
+            SelfTest.shot("mini-titulo-largo-\(isVisible ? "visto" : "tapado")", of: mini)
+        }
+        UIAutomation.isMiniPlayerVisible = true
+        model.nowPlaying = song
+    }
+
+    private static var isMarqueeMoving: Bool {
+        func all(_ layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap(all) }
+        return mini?.contentView?.layer.map(all)?.contains { $0.animation(forKey: "marquee") != nil } == true
     }
 
     private static func repaints() async {
@@ -298,7 +408,8 @@ enum MiniPlayerSelfTest {
                 await SelfTest.pause(600)
                 let bounds = CGRect(origin: .zero, size: size)
                 let inside = elements().filter { [kAXButtonRole, kAXSliderRole, kAXStaticTextRole].contains($0.role) && !$0.label.isEmpty }
-                check("al \(percent) %\(isCompact ? ", pequeño," : "") cabe todo en la ventana (\(Int(size.width))×\(Int(size.height)))", inside.count >= 4 && inside.allSatisfy { bounds.insetBy(dx: -1, dy: -1).contains($0.frame) })
+                let outside = inside.filter { !bounds.insetBy(dx: -1, dy: -1).contains($0.frame) }.map { "\($0.label) \($0.frame)" }
+                check("al \(percent) %\(isCompact ? ", pequeño," : "") cabe todo en la ventana (\(Int(size.width))×\(Int(size.height)))\(outside.isEmpty ? "" : ", menos \(outside)")", inside.count >= 4 && outside.isEmpty)
                 SelfTest.shot("mini-\(percent)\(isCompact ? "-pequeno" : "")", of: mini)
             }
         }

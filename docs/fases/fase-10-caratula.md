@@ -47,7 +47,7 @@ Al pausar una canción mientras cargaba y reanudarla, la posición avanzaba en s
 
 - **Por qué así.** La guía de uso de Música para Mac no dice qué enseña mientras carga una canción, y no se ha abierto Música para mirarlo: **que se parezca es una suposición.** Lo que sí es público es la guía de diseño de Apple. Pide enseñar algo [cuanto antes](https://developer.apple.com/design/human-interface-guidelines/loading) y un indicador del sistema solo si la espera es de más de un momento, [siempre en el mismo sitio](https://developer.apple.com/design/human-interface-guidelines/progress-indicators) y sin la palabra «cargando», que no aporta nada. Y [no animar](https://developer.apple.com/design/human-interface-guidelines/motion) lo que se hace a menudo, como cambiar de canción.
 - **Por qué 2 s y no 1,5.** De esas 115 cargas, 87 pasan de 250 ms, 11 de 1,5 s y 3 de 2 s. La primera canción tras abrir la app tarda hasta 1,5 s: con ese plazo, la señal saldría para irse. Se cambia en `LoadingPatience.standard`.
-- **En el minirreproductor de carátula grande el título va centrado,** y la rueda sale por fuera de él: antes le quitaba sitio y lo movía 8 puntos.
+- **En el minirreproductor la rueda sale al final de la línea del título,** que no se mueve. Con el título centrado de antes de la fase 10 se movía 8 puntos.
 - **La espera es una sola** de la tarjeta pulsada a su primera canción, y al pasar varias seguidas.
 
 ## Accesibilidad

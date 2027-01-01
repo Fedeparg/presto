@@ -13,6 +13,7 @@ final class MiniPlayerModel {
     /// Lo que se pinta: al irse la cola, su lista vacía durante un fotograma más.
     var shownPanel: MiniPlayerPanel? { queueMount.phase == .draining ? .queue : panel }
     var isVolumeExpanded = false
+    @ObservationIgnored let cover: MiniPlayerCover
 
     /// La vista de la letra pide el estado de una ventana (`RootModel`) para saber si se ve. Este no
     /// se arranca nunca: no tiene páginas, ni vigila el teclado, ni pide nada.
@@ -29,7 +30,8 @@ final class MiniPlayerModel {
         UIAutomation.root.map { $0.isLyricsVisible || $0.isLyricsFullScreen } ?? false
     }
 
-    init(player: PlayerBarModel, isLyricsShownElsewhere: @escaping @MainActor () -> Bool = mainWindowShowsLyrics, songs: @escaping @MainActor () -> RootModel? = { UIAutomation.root }) {
+    init(player: PlayerBarModel, isLyricsShownElsewhere: @escaping @MainActor () -> Bool = mainWindowShowsLyrics, songs: @escaping @MainActor () -> RootModel? = { UIAutomation.root }, cover: MiniPlayerCover? = nil) {
+        self.cover = cover ?? MiniPlayerCover()
         self.songs = songs
         self.player = player
         self.isLyricsShownElsewhere = isLyricsShownElsewhere
@@ -188,6 +190,18 @@ final class MiniPlayerPresence {
         guard model == nil else { return }
         model = MiniPlayerModel(player: player)
         self.openMainWindow = openMainWindow
+    }
+
+    /// La ventana principal está cerrada y se ha pedido la pantalla completa: la enseña al abrirse.
+    @ObservationIgnored private var isFullScreenPending = false
+
+    func showFullScreenPlayer(in main: RootModel?) {
+        if let main, main.isOpen { main.showFullScreenPlayer() } else { isFullScreenPending = true }
+    }
+
+    func takeFullScreenRequest() -> Bool {
+        defer { isFullScreenPending = false }
+        return isFullScreenPending
     }
 
     func close() {

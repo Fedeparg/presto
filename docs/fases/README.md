@@ -61,8 +61,9 @@ Un documento por fase. Cada uno cuenta qué se quería conseguir, qué se decidi
 | 10. «No se ha podido reproducir» | `trabajo/fase-10-errores` | [fase-10-errores.md](fase-10-errores.md) |
 | 10. Tarjetas como las de Música y la cápsula vacía | `trabajo/fase-10-tarjetas` | [fase-10-tarjetas.md](fase-10-tarjetas.md) |
 | 10. Los menús, como los de Música | `trabajo/fase-10-menus` | [fase-10-menus.md](fase-10-menus.md) |
-| Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
+| 10. El minirreproductor, como el de Música | `trabajo/fase-10-mini` | [fase-10-mini.md](fase-10-mini.md) |
 | 10. El parón al cambiar de canción | `trabajo/fase-10-paron` | [fase-10-paron.md](fase-10-paron.md) |
+| Experimento descartado: páginas vivas | `experimento/fase-6-paginas-vivas` | [experimento-paginas-vivas.md](experimento-paginas-vivas.md) |
 
 Las cifras de velocidad y memoria tras cada cambio están en [../MEDICIONES.md](../MEDICIONES.md).
 
