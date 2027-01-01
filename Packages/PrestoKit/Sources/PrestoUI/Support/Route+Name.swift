@@ -28,6 +28,9 @@ extension Route {
         }
     }
 
+    /// De qué clase es, sin su identificador: lo único de la ruta que puede ir al registro del sistema.
+    var kindName: String { String(name.prefix { $0 != ":" }) }
+
     /// Inversa de `name`. Una fila (`shelf:…`) usa su identificador como título.
     public init?(name: String) {
         let sections: [Route] = [
