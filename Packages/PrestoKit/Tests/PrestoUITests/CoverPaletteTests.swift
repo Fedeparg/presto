@@ -109,6 +109,18 @@ struct CoverPaletteTests {
         #expect(GlassInk(color: .red, isText: true).resolve(in: environment) == .red)
     }
 
+    /// En Música, 97b9f6, 589fe2 y 6eb0ec según el cristal: siempre entre 4,6:1 y 4,8:1.
+    @Test func elÉnfasisSeLeeEnLaCápsulaOscura() throws {
+        var environment = EnvironmentValues()
+        environment.colorScheme = .dark
+        // Medidos en capturas de `UIPreview`, sobre 080d1e, 5a0c00 y 1a68c1.
+        for (glass, least) in [("262d43", 4.5), ("872816", 4.4), ("2271cc", 3)] {
+            environment.darkCapsule = HexColor(glass)
+            let ink = HexColor(GlassInk(color: Color(red: 0, green: 0x7a / 255, blue: 1)).resolve(in: environment), in: environment)
+            #expect(ink.contrast(with: try #require(HexColor(glass))) >= least && ink.contrast(with: .white) > 1.3, "\(glass): \(ink)")
+        }
+    }
+
     /// Música usa el de énfasis tal cual: 0070f4 en claro.
     @Test @MainActor func loElegidoSeLeeSobreUnaPáginaConColor() throws {
         for scheme in [ColorScheme.light, .dark] {
