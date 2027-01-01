@@ -117,9 +117,12 @@ final class PaintCounter {
     private var woke = CACurrentMediaTime()
     /// Milisegundos que el hilo principal ha estado sin atender más de un fotograma seguido.
     private(set) var busy = 0.0
+    /// Cada una de esas vueltas: cuándo empezó y cuánto duró.
+    private var turns: [(start: Double, length: Double)] = []
 
     func reset() {
         busy = 0
+        turns = []
         paints = []
         layers = [:]
         origin = CACurrentMediaTime()
@@ -166,7 +169,10 @@ final class PaintCounter {
 
     private func turnEnded() {
         let turn = (CACurrentMediaTime() - woke) * 1000
-        if turn > 16, woke >= origin { busy += turn }
+        if turn > 16, woke >= origin {
+            busy += turn
+            turns.append(((woke - origin) * 1000, turn))
+        }
         guard !layers.isEmpty else { return }
         paints.append(Paint(time: (CACurrentMediaTime() - origin) * 1000, layers: layers))
         layers = [:]
@@ -175,6 +181,7 @@ final class PaintCounter {
     func describe(_ name: String) {
         print("\n  === \(name): \(paints.count) pintados, capas")
         print("      tiempos: \(paints.map { "\(Int($0.time))/\($0.layers.values.reduce(0, +))" }.joined(separator: " "))")
+        print("      vueltas largas: \(turns.map { "\(Int($0.start))+\(Int($0.length))" }.joined(separator: " "))")
         var total: [String: (n: Int, first: Double, last: Double)] = [:]
         for paint in paints { for (key, count) in paint.layers { var t = total[key] ?? (0, paint.time, 0); t.n += count; t.last = paint.time; total[key] = t } }
         for (key, value) in total.sorted(by: { $0.value.n > $1.value.n }).prefix(45) { print("      \(value.n)  [\(Int(value.first))–\(Int(value.last))]  \(key)") }

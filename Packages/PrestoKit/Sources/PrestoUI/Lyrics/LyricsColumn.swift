@@ -83,8 +83,9 @@ struct LyricsContent: View {
         .onChange(of: model.entryID, initial: true) { root.lyricsAppeared(state) }
         .onChange(of: state.isReady) { root.lyricsAppeared(state) }
         .task(id: shown.map { songs[$0] }) {
-            // Lo que tarda el fundido, con algo de margen.
-            try? await Task.sleep(for: .milliseconds(600))
+            // Vaciarla quita decenas de capas de golpe. Bastante después del fundido: quien pasa varias canciones seguidas
+            // no lo paga en cada una, porque la espera vuelve a empezar.
+            try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled, stage.emptyHidden() { emptied += 1 }
         }
     }
@@ -216,6 +217,7 @@ private struct LyricsScroller: View {
                                 LyricRow(line: line, follower: follower, style: style, showsTranslation: showsTranslation, showsPronunciation: showsPronunciation, canSeek: canSeek) {
                                     seek(to: line.index)
                                 }
+                                .equatable()
                             }
                             if !follower.lyrics.songwriters.isEmpty {
                                 Text(verbatim: L10n.writtenBy.text(follower.lyrics.songwriters.formatted(.list(type: .and).locale(L10n.locale))))
@@ -250,19 +252,7 @@ private struct LyricsScroller: View {
                 .modifier(FollowsLyrics(song: song, scroller: scroller, anchor: style.anchor, scrollsWithKeys: isShown && !canSeek, height: proxy.size.height))
             }
         }
-        .onChange(of: isShown ? player.nowPlaying?.clock : nil, initial: true) { update() }
-        .onChange(of: root.isWindowVisible) { update() }
-        .onChange(of: isShown ? song : nil) { old, _ in
-            // La que se va se queda como está mientras se funde.
-            old?.follower.stop()
-            update()
-        }
-        .onDisappear { follower?.stop() }
-    }
-
-    private func update() {
-        guard isShown, let clock = player.nowPlaying?.clock else { return }
-        follower?.update(clock: clock, isVisible: root.isWindowVisible)
+        .modifier(FollowsPlayback(player: player, root: root, song: isShown ? song : nil))
     }
 
     private func seek(to line: Int) {
@@ -270,6 +260,32 @@ private struct LyricsScroller: View {
         follower.jump(to: line)
         // Un milisegundo dentro de la línea: el redondeo no puede dejarla en la anterior.
         player.seek(to: (start + 0.001) / duration)
+    }
+}
+
+/// Le cuenta al seguidor de la canción que se ve por dónde va el reproductor. Va aparte porque el reloj cambia con cada aviso
+/// del reproductor: leído en la lista, cada uno volvía a evaluar todas las filas.
+private struct FollowsPlayback: ViewModifier {
+    let player: PlayerBarModel
+    let root: RootModel
+    /// `nil` en la lista que no se ve.
+    let song: LyricsSong?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: song == nil ? nil : player.nowPlaying?.clock, initial: true) { update() }
+            .onChange(of: root.isWindowVisible) { update() }
+            .onChange(of: song) { old, _ in
+                // La que se va se queda como está mientras se funde.
+                old?.follower.stop()
+                update()
+            }
+            .onDisappear { song?.follower.stop() }
+    }
+
+    private func update() {
+        guard let song, let clock = player.nowPlaying?.clock else { return }
+        song.follower.update(clock: clock, isVisible: root.isWindowVisible)
     }
 }
 
@@ -417,7 +433,15 @@ enum LyricsKeys {
 }
 
 /// Una línea, con la pausa instrumental que la preceda y la separación de estrofa.
-private struct LyricRow: View {
+///
+/// Se compara sin `action`, que es un cierre nuevo cada vez: con él, cualquier vuelta de la lista evaluaba todas las filas,
+/// también las de la canción que se va. Siempre hace lo mismo con la misma línea de la misma canción.
+private struct LyricRow: View, Equatable {
+    nonisolated static func == (a: LyricRow, b: LyricRow) -> Bool {
+        a.follower === b.follower && a.line.index == b.line.index && a.style == b.style
+            && a.showsTranslation == b.showsTranslation && a.showsPronunciation == b.showsPronunciation && a.canSeek == b.canSeek
+    }
+
     let line: Lyrics.Line
     let follower: LyricsFollower
     let style: LyricsStyle
