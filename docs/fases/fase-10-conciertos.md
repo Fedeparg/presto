@@ -13,7 +13,7 @@ La decidió el dueño. Está en una sola función sin efectos, `ConcertLocation.
 | Apagado | El que sea | La ciudad, si la hay |
 | Sin ubicación y sin ciudad | | Ninguna: Inicio, sin la fila y sin pedirla |
 
-Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el momento: lo avisa `CLLocationManagerDelegate`.
+Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el momento: lo avisa `CLLocationManagerDelegate`. Si se retira con Presto cerrado, al abrirlo se olvida dónde estaba y se borran los conciertos guardados; al devolverlo se lee otra posición, aunque no hayan pasado seis horas.
 
 **Con permiso, pero sin una posición nueva** (acaba de abrirse, no hay wifi), vale **la última conocida**. Estar en otra ciudad es lo raro, y usar la escrita unos segundos en cada arranque cambiaría la fila dos veces. Si nunca ha habido ninguna, mientras tanto vale la ciudad, y Ajustes lo dice.
 
@@ -24,8 +24,8 @@ Retirar el permiso en Ajustes del Sistema con Presto abierto lo aplica en el mom
 - La posición se convierte al llegar en una **zona de unos 39 × 20 km** (un geohash de cuatro caracteres, lo que admite la API: con seis contesta 400). La posición exacta no se guarda ni se envía.
 - La zona solo viaja en la petición de la fila. No va en la de la portada, ni en la ficha de un concierto, ni en la clave de la caché, ni en el panel de rendimiento. Al imprimir los tipos que la llevan no se ve.
 - La clave de la caché lleva un identificador al azar que cambia con la zona. No es un resumen (hash) de ella: con cuatro caracteres se probarían todos en un momento.
-- **Lo que sí queda en el Mac, sin cifrar:** en las preferencias, la ciudad y la última zona; en la caché, los conciertos recibidos, con sus salas y ciudades. Apagar la ubicación o perder el permiso borra la última zona. Cambiar de zona borra los conciertos guardados. Cerrar la sesión borra los conciertos, pero no la ciudad, que es un ajuste.
-- Lo que se escribe para buscar la ciudad va a Mapas de Apple (`MKLocalSearchCompleter`), y Ajustes lo dice.
+- **Lo que sí queda en el Mac, sin cifrar:** en las preferencias, la ciudad y la última zona; en la caché, los conciertos recibidos, con sus salas y ciudades. Apagar la ubicación o perder el permiso borra la última zona. Cambiar de zona borra los conciertos guardados. Cerrar la sesión borra los conciertos y las páginas que se hayan abierto, pero no la ciudad, que es un ajuste.
+- Lo que se escribe para buscar la ciudad va a Mapas de Apple (`MKLocalSearchCompleter`), y Ajustes lo dice. La ciudad ya elegida no se vuelve a enviar al abrir Ajustes.
 
 README, `SECURITY.md` y este documento dicen lo mismo.
 
@@ -35,9 +35,12 @@ Va aparte de la portada (`HomeRecipe`), por dos motivos: tarda más (0,8–1,2 s
 
 Al cambiar de zona, `LivePageSource.searchConcerts(_:)` quita la fila de antes en el momento, descarta lo que aún viniera en camino y pide la nueva. Lo demás de Inicio no se mueve.
 
+La portada no espera a los conciertos ni la primera vez ni al actualizarla: se da por cargada sin ellos (`PageRecipe.isSettled`). Mientras llegan se siguen viendo los que había y, si no había, la fila ocupa ya su sitio con la misma altura, para que al rellenarse no se mueva nada. Lo de debajo solo se mueve si cambia que haya fila o no: si al final no hay ninguno, o fallan sin nada guardado, el hueco se quita; y si antes no había ninguno, no se guarda hueco, y la fila aparece si los hay.
+
 ## 4. Qué se ve
 
-- **La fila:** foto del artista con una hoja de calendario, artista, sala, y ciudad con día y hora. La hora es la de la sala. Lo que no viene no se inventa.
+- **La fila:** foto del artista con una hoja de calendario, artista, sala, y ciudad con día y hora. La hora es la de la sala; si Apple no dice su zona horaria, sale la fecha sin la hora. De varios días, las dos fechas. Lo que no viene no se inventa.
+- **Los que ya han pasado** salen de la fila y de «Ver todo», y su página lo dice y no ofrece entradas. Sin hora de acabar se cuentan seis horas desde que empieza.
 - **«Ver todo»:** los mismos 20 en rejilla. Apple no da más.
 - **La página de un concierto:** artista (lleva a su página), fecha, lugar y los enlaces de venta. Se abren en el navegador, y solo si son `https`. Presto no vende nada ni les añade datos.
 - **Ajustes › Conciertos:** el interruptor, qué manda ahora o qué falta, y la ciudad con las propuestas de Mapas debajo.
@@ -54,14 +57,21 @@ El texto de la pregunta está en `Info.plist`, en los dos idiomas.
 
 ## 6. Pruebas
 
-- `swift test` entero: 2336 pruebas, en verde. Cubren la regla en todas sus combinaciones, también retirar y devolver el permiso con la app abierta; la conversión; que un fallo de los conciertos no estropea Inicio; y que al cambiar de zona la fila de antes se va, no vuelve si llega tarde y se borra de la caché.
+- `swift test` entero: 2354 pruebas, en verde. Cubren la regla en todas sus combinaciones, también retirar y devolver el permiso con la app abierta o cerrada; que abrir Ajustes no pregunta nada a Mapas; que Inicio no espera a los conciertos; la conversión; que un fallo de los conciertos no estropea Inicio; y que al cambiar de zona la fila de antes se va, no vuelve si llega tarde y se borra de la caché.
 - Autotest de Ajustes en segundo plano: sin fallos. Los atajos y los clics en la barra lateral piden la ventana delante, y no se han probado.
-- Vista previa, con datos inventados: la fila, «Ver todo», la página y Ajustes, en claro y oscuro, en los dos idiomas y con la letra al 200 %. Ahí se vio que el menú de entradas no crecía; ya crece.
+- Vista previa, con datos inventados: la fila y su hueco, «Ver todo», la página (también la de uno ya celebrado) y Ajustes, en claro y oscuro, en los dos idiomas y con la letra al 200 %. Ahí se vio que el menú de entradas no crecía; ya crece.
 - App real, con `PRESTO_CONCERTS_ZONE=eycs` (Lisboa) y una carpeta de datos aparte: «Ver todo» enseña los conciertos de esa zona, con foto, fecha, sala y ciudad, y la página de uno de ellos, la dirección y el menú de entradas. La fila de Inicio queda por debajo de lo que cabe en la captura: con datos reales no se ha visto.
 - Compilación pública: pasa `comprueba-publicacion.sh`. Lleva solo el permiso de la ubicación, los textos en los dos idiomas y el runtime reforzado.
 - VoiceOver no se ha escuchado: solo se ha comprobado qué textos recibe.
 
-## 7. Por comprobar en el Mac del dueño
+## 7. Límites
+
+- **Cancelados o aplazados:** Apple no lo dice. En las respuestas leídas (fila, «Ver todo» y ficha) solo vienen nombre, principio, final, zona horaria, enlace, entradas y de quién son los datos. Si alguno se cancela, Presto lo enseña como los demás.
+- **Varios días** son veinticuatro horas o más entre el principio y el final: muchos conciertos acaban de madrugada y no duran dos días.
+- **Sin zona horaria**, el día es el de la zona del Mac. Como los conciertos son de cerca, casi siempre es el mismo.
+- **Con la hora del Mac mal puesta** se ocultan o se enseñan a destiempo los conciertos que ya han pasado y los directos.
+
+## 8. Por comprobar en el Mac del dueño
 
 No se ha pedido el permiso ni se ha aceptado ningún diálogo. Falta:
 
@@ -71,8 +81,9 @@ No se ha pedido el permiso ni se ha aceptado ningún diálogo. Falta:
 4. Con Presto abierto, quitarle el permiso en Ajustes del Sistema › Privacidad y seguridad › Localización: vuelve la ciudad. Darlo otra vez: vuelve la ubicación.
 5. Apagar el interruptor: vuelve la ciudad.
 6. Abrir un concierto y pulsar una entrada: se abre en el navegador.
-7. Al instalar la versión siguiente, mirar si macOS vuelve a preguntar.
+7. Cerrar y abrir Presto con la ubicación encendida: la fila sale con los de cerca desde el principio, sin pasar por los de la ciudad.
+8. Al instalar la versión siguiente, mirar si macOS vuelve a preguntar.
 
-## 8. Cómo deshacerlo
+## 9. Cómo deshacerlo
 
 Sin tocar código: apagar el interruptor y borrar la ciudad. Del todo: revertir los commits de la rama; las claves `concerts.*` de las preferencias se quedan sin uso.

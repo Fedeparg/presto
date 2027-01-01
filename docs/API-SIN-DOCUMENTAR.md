@@ -124,7 +124,7 @@ enseña con `explanation` en `attributes.display.decorations`. No se han visto c
 - **La fila sola:** la misma ruta con `types=concerts`, `include[concerts]=venues,artists` y `geoHashLocation` contesta solo esa fila
   (`kind: concerts-for-you`, 20 conciertos, unos 5,5 KB, 0,6–1,2 s). Sin conciertos cerca, o sin zona, la fila es
   `MusicConcertsEmptyShelf` y trae un `editorial-items` que lleva a la web.
-- **Un concierto** (`concerts`): `name` («Artista @ Sala», o el nombre de la gira), `startISODateTime` en hora universal, `timezone`; sus relaciones
+- **Un concierto** (`concerts`): `name` («Artista @ Sala», o el nombre de la gira), `startISODateTime` y `endISODateTime` en hora universal, `timezone`; nada dice si se ha cancelado; sus relaciones
   `artists` (uno, aunque toquen varios) y `venues` (`name` y `structuredAddress`, con campos que pueden faltar).
 - **«Ver todo»** (`…/{id}/view/see-all`) da los mismos 20, y también necesita la zona.
 - **La ficha:** `GET /v1/catalog/{tienda}/concerts/{id}` con `extend[concerts]=tickets,eventDataProviders`: `url` de su página, enlaces de

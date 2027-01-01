@@ -61,6 +61,7 @@ En «Recently Played», una emisora sin subtítulo dice ahora «Emisora»: con e
 | --- | --- |
 | **Conciertos** | Sin ubicación, la fila trae solo un enlace a la web para elegirla. **Ya salen**, con una ciudad o la ubicación: [fase-10-conciertos.md](fase-10-conciertos.md) |
 | **El directo de vídeo** | La primera tarjeta de «Top Picks» era una emisión de vídeo (`mediaKind: video`). El motor pone emisoras de audio y no consta que pueda con ella: ofrecerla sería un botón que falla |
+| **Los directos, si el Mac tiene mal la hora** | Se enseñan y se dejan poner según la hora del Mac: con ella mal puesta salen a destiempo |
 | **Lo que no llevaría a ningún sitio** | Enlaces sin nombre, videoclips que no se pueden ver o subidos por el artista, emisoras sin parámetros para sonar |
 | **La tarjeta «Replay» del año** | Abre `replay.music.apple.com` en el navegador. Las playlists de Replay sí salen |
 | **Mixes con amigos** | No ha llegado ninguno, y no se pide `with=friendsMix`: la forma de esa respuesta no se ha visto |
