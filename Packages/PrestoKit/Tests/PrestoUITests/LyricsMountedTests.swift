@@ -54,6 +54,27 @@ extension MountedTests {
             #expect(await mounted.until { abs((offset(mounted) ?? 0) - expected[1]) < 1 }, "\(offset(mounted) ?? -1), y tenía que ser \(expected[1])")
         }
 
+        /// El servidor puede pintar un fotograma antes de que empiece la animación: sin decirle cómo, la letra se veía entera,
+        /// desaparecía y volvía.
+        @Test("Al abrir la letra, los versos se aclaran desde cero también en el primer fotograma")
+        func appearing() async throws {
+            let player = player(try sample())
+            player.lyrics.show(.loading, for: "1")
+            let mounted = Mounted(LyricsPanel(player: player, root: root(player)), size: CGSize(width: 270, height: 600))
+            defer {
+                mounted.close()
+                mounted.window.close()
+            }
+            // Fuera de la pantalla, el sistema tira las animaciones.
+            mounted.orderUnseen()
+            func fade() -> CABasicAnimation? { mounted.views(NSScrollView.self).lazy.compactMap { $0.layer?.animation(forKey: "presto.letra") as? CABasicAnimation }.first }
+            // Llega con el panel ya puesto, como la primera vez.
+            #expect(await mounted.until { mounted.views(NSScrollView.self).contains { $0.layer != nil } })
+            player.lyrics.show(.ready(try sample()), for: "1")
+            #expect(await mounted.until { fade() != nil })
+            #expect(fade()?.fillMode == .backwards && fade()?.fromValue as? Int == 0)
+        }
+
         @Test("En el panel los versos se apagan hacia abajo como en Música, también con la letra al doble, y con el teclado en uno se ven enteros", arguments: [ColorScheme.light, .dark], [1.0, 2])
         func fading(scheme: ColorScheme, textScale: CGFloat) async throws {
             let player = player(try sample()), base = scheme == .light ? Color.white : .black
