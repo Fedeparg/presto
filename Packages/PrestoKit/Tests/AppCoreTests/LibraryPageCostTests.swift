@@ -7,10 +7,10 @@ import Testing
 /// Lo que cuesta, antes de pintar nada, abrir una página que sale de la biblioteca: leerla de SQLite y convertirla en lo
 /// que enseña la interfaz. Todo eso va en el hilo principal, entre el clic y el primer fotograma. Las cifras valen con
 ///
-///     swift test -c release -Xswiftc -enable-testing --filter LibraryPageCostTests
+///     PRESTO_MEASURE=1 swift test -c release -Xswiftc -enable-testing --filter LibraryPageCostTests
 ///
-/// El reloj no decide nada aquí: lo que tarda depende de lo ocupado que esté el Mac.
-@Suite(.serialized) struct LibraryPageCostTests {
+/// Son siete segundos y el reloj no decide nada, que lo que tarda depende de lo ocupado que esté el Mac: solo a petición.
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["PRESTO_MEASURE"] == "1")) struct LibraryPageCostTests {
     private static let albums = 800, songs = 6_000, playlist = 1_000, perAlbum = 15
 
     @Test func openingAPage() async throws {
