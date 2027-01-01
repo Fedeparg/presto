@@ -219,6 +219,7 @@ struct PageFindField: View {
             Color.clear
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .background { FindFieldWidth(prompt: page.findPrompt) }
                 .searchable(text: Binding { page.request.filter } set: { page.filter($0) }, placement: .toolbar, prompt: Text(verbatim: page.findPrompt))
                 .searchFocused($isFocused)
                 // Intro pasa a la lista, con la primera elegida: otra vez, y suena.
