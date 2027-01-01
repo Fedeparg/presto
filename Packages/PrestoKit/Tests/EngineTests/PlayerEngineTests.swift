@@ -563,7 +563,8 @@ struct PlayerEngineTests {
         engine.play(tracks("AB"))
         await clock.advance(milliseconds: 100)
         backend.crash()
-        await clock.advance(milliseconds: 350)
+        // Lo que tarda en volver la orden y en creerse que ya no hay cola.
+        for _ in 0..<80 where queuesSent < 2 { await clock.advance(milliseconds: 10) }
         #expect(backend.log.count { $0.hasPrefix("cola") } == 2)
         backend.mismatches = 1
         await settle(3000)
@@ -788,8 +789,8 @@ struct PlayerEngineTests {
         for _ in 0..<times {
             await clock.advance(milliseconds: 100)
             backend.crash()
-            // Lo que tarda en volver la orden, que es cuando se ve que ya no hay cola.
-            await clock.advance(milliseconds: 350)
+            // Lo que tarda en volver la orden y en creerse que ya no hay cola.
+            await clock.advance(milliseconds: 550)
         }
         await settle()
         #expect(backend.log.count { $0.hasPrefix("cola") } == 2)
