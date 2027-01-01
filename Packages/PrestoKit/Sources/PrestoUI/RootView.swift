@@ -73,6 +73,7 @@ public struct RootView: View {
         .modifier(LibraryDialogs(root: root))
         .background { EscapeKey(model: root) }
         .background { PanelMotionWindow(motion: root.panelMotion) }
+        .background { PanelTitlebarRoom(root: root) }
         .modifier(TextSizing())
         .environment(root)
         .focusedSceneValue(root)
