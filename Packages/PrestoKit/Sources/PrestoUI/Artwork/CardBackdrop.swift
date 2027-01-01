@@ -210,20 +210,17 @@ enum CardBackdrops {
     /// Unos ocho kilobytes cada una.
     static let limit = 200
 
-    /// La de una imagen, si se sabe. Si la imagen ya está en memoria, se saca en el momento: la tarjeta sale
-    /// entera desde el primer fotograma.
-    static func backdrop(of artwork: ArtworkSpec, request: ArtworkRequest?) -> CardBackdrop? {
+    /// La de una imagen, si ya se ha sacado.
+    static func backdrop(of artwork: ArtworkSpec) -> CardBackdrop? { known[artwork] }
+
+    /// Siempre fuera del hilo principal: descomprime la imagen, y con una grande son varios milisegundos.
+    @discardableResult
+    static func prepare(_ image: NSImage, for artwork: ArtworkSpec) async -> CardBackdrop? {
         if let known = known[artwork] { return known }
-        guard let image = request?.cachedImage?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        let new = CardBackdrop(image, isTall: artwork.isTall)
+        guard let image = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let new = await make(image, isTall: artwork.isTall)
         store(new, for: artwork)
         return new
-    }
-
-    /// Fuera del hilo principal: descomprime la imagen.
-    static func prepare(_ image: NSImage, for artwork: ArtworkSpec) async {
-        guard known[artwork] == nil, let image = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        store(await make(image, isTall: artwork.isTall), for: artwork)
     }
 
     @concurrent private static func make(_ image: CGImage, isTall: Bool) async -> CardBackdrop? { CardBackdrop(image, isTall: isTall) }

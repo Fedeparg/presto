@@ -9,8 +9,15 @@ struct LargeCardView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.displayScale) private var displayScale
     @Environment(\.textScale) private var textScale
-    /// Cambia al saberse cómo es la imagen, y al empezar o acabar la emisión, para repintar.
+    /// Cambia al empezar o acabar la emisión, para repintar.
     @State private var revision = 0
+    /// Lo que se sabe de la imagen que se está enseñando, aunque después se olvide.
+    @State private var drawn: Drawn?
+
+    private struct Drawn {
+        let artwork: ArtworkSpec
+        let backdrop: CardBackdrop
+    }
 
     static let cornerRadius: CGFloat = 10
     private static let margin: CGFloat = 16
@@ -25,7 +32,7 @@ struct LargeCardView: View {
     var body: some View {
         let _ = BodyCount.add("LargeCardView")
         let _ = revision
-        let backdrop = card.artwork.flatMap { CardBackdrops.backdrop(of: $0, request: ArtworkRequest($0, size: loadSize, scale: displayScale)) }
+        let backdrop = card.artwork.flatMap { CardBackdrops.backdrop(of: $0) ?? (drawn?.artwork == $0 ? drawn?.backdrop : nil) }
         let isLive = card.isLive()
         let ink = ink(over: backdrop?.tone ?? CardTone(plain: ground), isLive: isLive)
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
@@ -55,6 +62,11 @@ struct LargeCardView: View {
         })
         .modifier(LibraryCardMenu(card: card))
         .modifier(CardHelp(card: card))
+        // La imagen ya estaba en memoria, pero de ella no se sabía nada: a la que llega le pregunta `ArtworkView`.
+        .task(id: card.artwork) {
+            guard let artwork = card.artwork, CardBackdrops.backdrop(of: artwork) == nil, let image = ArtworkRequest(artwork, size: loadSize, scale: displayScale)?.cachedImage else { return }
+            await study(image, of: artwork)
+        }
         // Sin ningún reloj en marcha: se duerme hasta que empieza o acaba, y casi ninguna tarjeta tiene hora.
         .task(id: card.airing) {
             for wait in Self.changes(of: card.airing, after: .now) {
@@ -63,6 +75,10 @@ struct LargeCardView: View {
                 revision += 1
             }
         }
+    }
+
+    private func study(_ image: NSImage, of artwork: ArtworkSpec) async {
+        if let backdrop = await CardBackdrops.prepare(image, for: artwork) { drawn = Drawn(artwork: artwork, backdrop: backdrop) }
     }
 
     /// Cuánto hay que esperar hasta que empiece, y desde ahí hasta que acabe. Un segundo de más, para no despertar un
@@ -135,9 +151,7 @@ struct LargeCardView: View {
             ZStack(alignment: .top) {
                 ground.color
                 ArtworkView(card.artwork, size: isTall ? size : CGSize(width: square, height: square), cornerRadius: 0, hasBorder: false, loadSize: loadSize) { image in
-                    guard let artwork = card.artwork else { return }
-                    await CardBackdrops.prepare(image, for: artwork)
-                    revision += 1
+                    if let artwork = card.artwork { await study(image, of: artwork) }
                 }
             }
             .overlay(alignment: .bottom) { if let reflection { CardReflection(image: reflection, size: size) } }
