@@ -7,7 +7,7 @@
 #   Scripts/fluidez.sh --corto         una sola vuelta (con --delante, alrededor de un minuto y medio)
 #   Scripts/fluidez.sh --variantes     lo repite sin vídeos, sin carátulas y sin cristal, para ver qué pesa cada cosa
 #   Scripts/fluidez.sh --sin-compilar  usa lo que ya está compilado
-#   Scripts/fluidez.sh --casos inicio,albumes,playlist,abrir
+#   Scripts/fluidez.sh --casos inicio,albumes,playlist,canciones,abrir
 #
 # Deja el texto y las cifras (JSON) en build/fluidez. Método y resultados, en docs/fases/fase-10-fluidez.md.
 set -eu
