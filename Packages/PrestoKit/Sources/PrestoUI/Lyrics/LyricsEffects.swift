@@ -19,13 +19,30 @@ enum LyricsTuning {
     /// Radio que se añade por cada línea de distancia, y su tope. En partes del tamaño de la letra.
     static let blurPerLine: CGFloat = 0.03
     static let blurLimit: CGFloat = 0.13
-    /// Parte de ese desenfoque que se queda en el panel lateral y en el minirreproductor: con la letra más
-    /// pequeña y en una columna estrecha, entero no dejaba leer lo que viene.
-    static let panelBlur: CGFloat = 0.4
+    /// Parte de ese desenfoque que se queda en el minirreproductor: con la letra más pequeña y en una columna
+    /// estrecha, entero no dejaba leer lo que viene.
+    static let miniBlur: CGFloat = 0.4
+    /// En el panel, nada: en Música lo que se ve es el desvanecido. Arriba del todo desenfoca el sistema.
+    static let panelBlur: CGFloat = 0
     /// Líneas de distancia a partir de las cuales el desenfoque ya no crece.
     static let farthest = Int((blurLimit / blurPerLine).rounded(.up))
     /// Lo que tarda en quitarse al desplazar a mano.
     static let sharpenDuration = 0.25
+
+    // MARK: Desvanecido
+
+    /// Altura, de 0 a 1, a la que empieza a apagarse, y lo que queda en el borde de abajo. Medido en Música.
+    static let fadeStart = 0.5
+    static let fadeEnd = 0.06
+
+    /// Lo que se ve el verso que suena en el panel. En claro, el negro de Música no llega a serlo.
+    static func brightest(_ scheme: ColorScheme) -> Double { scheme == .light ? 0.75 : 1 }
+
+    /// `nil`, sin desvanecido.
+    static func fade(from brightest: Double?) -> [Gradient.Stop] {
+        let top = Color.black.opacity(brightest ?? 1)
+        return [.init(color: top, location: 0), .init(color: top, location: fadeStart), .init(color: brightest.map { .black.opacity($0 * fadeEnd) } ?? top, location: 1)]
+    }
 
     // MARK: Brillo
 
@@ -54,15 +71,21 @@ struct LyricsEffects: Equatable {
     var isAnimated: Bool
     var isBlurred: Bool
     var isGlowing: Bool
+    /// Se apaga hacia el borde de abajo.
+    var isFaded: Bool { isBlurred }
     /// Cuánto se ven las líneas que no suenan.
     var dimmed: Double
+    /// Y los puntos de una pausa antes de encenderse.
+    var unlit: Double
 
-    init(reduceMotion: Bool, reduceTransparency: Bool, contrast: ColorSchemeContrast, colorScheme: ColorScheme, isOnTintedGlass: Bool = false) {
+    init(reduceMotion: Bool, reduceTransparency: Bool, contrast: ColorSchemeContrast, colorScheme: ColorScheme, isPanel: Bool = false) {
         isAnimated = !reduceMotion
         isBlurred = !reduceTransparency && contrast == .standard
         // En claro la letra es negra: un halo oscuro no brilla, ensucia.
         isGlowing = isBlurred && colorScheme == .dark
-        dimmed = LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency, colorScheme: colorScheme, isOnTintedGlass: isOnTintedGlass)
+        dimmed = LyricsStyle.dimmed(contrast, reduceTransparency: reduceTransparency, colorScheme: colorScheme, isPanel: isPanel)
+        // En Música casi no se ven.
+        unlit = isPanel && isBlurred ? 0.09 / LyricsTuning.brightest(colorScheme) : dimmed
     }
 
     @MainActor var scroll: Animation? { isAnimated && !UIAutomation.disablesAnimations ? Self.spring : nil }
@@ -82,11 +105,16 @@ struct LyricsEffectsReader: DynamicProperty {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isOnTintedGlass) private var isOnTintedGlass
+    @Environment(\.isLyricsPanel) private var isPanel
 
     var wrappedValue: LyricsEffects {
-        LyricsEffects(reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, contrast: contrast, colorScheme: colorScheme, isOnTintedGlass: isOnTintedGlass)
+        LyricsEffects(reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, contrast: contrast, colorScheme: colorScheme, isPanel: isPanel)
     }
+}
+
+extension EnvironmentValues {
+    /// La letra va en la columna lateral de la ventana.
+    @Entry var isLyricsPanel = false
 }
 
 /// Cómo está una línea. La escribe `LyricsFollower` y solo la mira su fila: al avanzar se evalúan las

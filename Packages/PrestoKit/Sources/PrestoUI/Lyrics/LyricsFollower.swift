@@ -71,6 +71,8 @@ final class LyricsFollower {
     /// Desde cuándo está quieta la lista que ha movido el usuario. `nil` mientras la mueve.
     @ObservationIgnored private var quietSince: Date?
     @ObservationIgnored let now: () -> Date
+    /// Hasta qué distancia se distinguen unas líneas de otras: 0 si no se desenfocan, y así las de alrededor no se repintan.
+    @ObservationIgnored private let farthest: Int
     /// Duerme esos milisegundos, o hasta que se cancela la tarea. Como `now`, para poder probarlo sin
     /// depender de lo ocupado que esté el Mac.
     @ObservationIgnored private let sleep: @MainActor (Int) async -> Void
@@ -78,7 +80,8 @@ final class LyricsFollower {
     /// A partir de esta duración, en milisegundos, un hueco sin letra es una pausa instrumental.
     nonisolated static let interludeLength = 7000
 
-    init(lyrics: Lyrics, clock: PlaybackClock? = nil, now: @escaping () -> Date = { Date.now }, sleep: @escaping @MainActor (Int) async -> Void = LyricsFollower.sleep) {
+    init(lyrics: Lyrics, clock: PlaybackClock? = nil, now: @escaping () -> Date = { Date.now }, sleep: @escaping @MainActor (Int) async -> Void = LyricsFollower.sleep, farthest: Int = LyricsTuning.farthest) {
+        self.farthest = farthest
         self.lyrics = lyrics
         extras = LyricsExtras(lyrics)
         self.now = now
@@ -295,7 +298,7 @@ final class LyricsFollower {
                 // Con dos voces a la vez hay dos líneas actuales.
                 let distance = highlighted.map { abs($0 - index) }.min() ?? abs(focus - index)
                 // Las lejanas quedan todas iguales: al avanzar, solo se repintan las que están cerca.
-                look.distance = min(distance, LyricsTuning.farthest)
+                look.distance = min(distance, farthest)
             } else {
                 look.distance = 0
             }

@@ -11,6 +11,8 @@ struct InterludeTimeline: Equatable {
     static let exitLength: TimeInterval = 0.75
     static let growth = 0.55
     static let largest = 1.22
+    /// Mientras esperan laten: cuánto dura cada latido, más o menos.
+    static let breathLength: TimeInterval = 3.5
     static let smallest = 0.4
 
     /// - Parameter gap: en milisegundos, como los da `Lyrics.Moment`.
@@ -29,6 +31,9 @@ struct InterludeTimeline: Equatable {
         return gap.lowerBound + third * Double(dot)...gap.lowerBound + third * Double(dot + 1)
     }
 
+    /// Latidos enteros hasta el final, para llegar a él con su tamaño.
+    var breaths: Int { max(1, Int(((exit - gap.lowerBound) / Self.breathLength).rounded())) }
+
     enum Phase { case before, during, after }
 
     func phase(at position: TimeInterval) -> Phase {
@@ -44,16 +49,30 @@ struct InterludeDots: View {
     let line: Int
     let gap: Range<Int>
     let follower: LyricsFollower
-    let size: CGFloat
+    let shape: Shape
+    let fontSize: CGFloat
 
     @LyricsEffectsReader private var effects
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let look = InterludeDotsView.Look(size: size, isDark: colorScheme == .dark, dimmed: effects.dimmed, isScaled: effects.isAnimated)
+        let look = InterludeDotsView.Look(size: shape.size * fontSize, pitch: shape.pitch, isDark: colorScheme == .dark, dimmed: effects.unlit, isScaled: effects.isAnimated, breath: shape.breath)
         Dots(timeline: InterludeTimeline(gap), look: look, clock: follower.playhead, isActive: follower.interlude == line, now: follower.now)
-            .frame(width: look.width, height: size)
+            .frame(width: look.width, height: shape.height * fontSize)
             .accessibilityHidden(true)
+    }
+
+    /// En partes del tamaño de la letra.
+    struct Shape: Equatable {
+        var size: CGFloat = 1 / 3
+        /// De un punto al siguiente, en partes de lo que mide uno.
+        var pitch: CGFloat = 1.8
+        var height: CGFloat = 1 / 3
+        /// Hasta dónde crecen mientras esperan.
+        var breath = 1.0
+
+        /// Medido en Música, con la canción parada y sonando.
+        static let panel = Shape(size: 0.46, pitch: 1.66, height: 1.8, breath: 1.28)
     }
 
     private struct Dots: NSViewRepresentable {
@@ -72,14 +91,18 @@ struct InterludeDots: View {
 final class InterludeDotsView: NSView {
     struct Look: Equatable {
         var size: CGFloat
+        /// De un punto al siguiente, en partes de lo que mide uno.
+        var pitch: CGFloat = 1.8
         var isDark: Bool
         /// Cuánto se ven antes de encenderse.
         var dimmed: Double
         /// Al final crecen y se encogen. Con «Reducir movimiento», solo se funden.
         var isScaled: Bool
+        /// Hasta dónde crecen en cada latido. Con 1 no laten.
+        var breath = 1.0
 
-        var pitch: CGFloat { size * 1.8 }
-        var width: CGFloat { pitch * 2 + size }
+        var step: CGFloat { size * pitch }
+        var width: CGFloat { step * 2 + size }
     }
 
     /// Los tres juntos. Su tiempo es el de la canción: lo de dentro se pone una vez, y pausar o saltar solo mueve su reloj.
@@ -145,7 +168,7 @@ final class InterludeDotsView: NSView {
     private func draw(_ look: Look) {
         group.bounds = CGRect(x: 0, y: 0, width: look.width, height: look.size)
         for (index, dot) in dots.enumerated() {
-            dot.frame = CGRect(x: look.pitch * CGFloat(index), y: 0, width: look.size, height: look.size)
+            dot.frame = CGRect(x: look.step * CGFloat(index), y: 0, width: look.size, height: look.size)
             dot.cornerRadius = look.size / 2
             dot.backgroundColor = look.isDark ? .white : .black
         }
@@ -160,27 +183,38 @@ final class InterludeDotsView: NSView {
         guard phase == .during else { return }
         for (index, dot) in dots.enumerated() {
             let time = timeline.lighting(index)
-            add("opacity", [look.dimmed, 1], from: time.lowerBound, to: time.upperBound, curves: [.linear], isSlow: true, on: dot)
+            add("opacity", [look.dimmed, 1], from: time.lowerBound, to: time.upperBound, curves: [.linear], rate: .slow, on: dot)
         }
         let end = timeline.gap.upperBound
         // Se funden mientras se encogen, y no antes.
         let turn = NSNumber(value: InterludeTimeline.growth)
         add("opacity", [1, 1, 0], keyTimes: [0, turn, 1], from: timeline.exit, to: end, curves: [.linear, .easeIn], on: group)
         guard look.isScaled else { return }
-        add("transform.scale", [1, InterludeTimeline.largest, InterludeTimeline.smallest], keyTimes: [0, turn, 1], from: timeline.exit, to: end, curves: [.easeInEaseOut, .easeIn], on: group)
+        if look.breath > 1 {
+            let beats = timeline.breaths
+            add("transform.scale", (0...beats * 2).map { $0 % 2 == 0 ? 1 : look.breath }, from: timeline.gap.lowerBound, to: timeline.exit, curves: Array(repeating: .easeInEaseOut, count: beats * 2), rate: .beat, as: "latido", on: group)
+        }
+        // Después del latido y solo desde que empieza: hasta entonces manda él.
+        add("transform.scale", [1, InterludeTimeline.largest * look.breath, InterludeTimeline.smallest], keyTimes: [0, turn, 1], from: timeline.exit, to: end, curves: [.easeInEaseOut, .easeIn], fill: look.breath > 1 ? .forwards : .both, on: group)
     }
 
-    private func add(_ path: String, _ values: [Double], keyTimes: [NSNumber]? = nil, from start: TimeInterval, to end: TimeInterval, curves: [CAMediaTimingFunctionName], isSlow: Bool = false, on layer: CALayer) {
+    private func add(_ path: String, _ values: [Double], keyTimes: [NSNumber]? = nil, from start: TimeInterval, to end: TimeInterval, curves: [CAMediaTimingFunctionName], rate: CAFrameRateRange = .fast, fill: CAMediaTimingFillMode = .both, as key: String? = nil, on layer: CALayer) {
         let animation = CAKeyframeAnimation(keyPath: path)
         animation.values = values
         animation.keyTimes = keyTimes
         animation.timingFunctions = curves.map(CAMediaTimingFunction.init)
         animation.beginTime = Self.origin + start
         animation.duration = end - start
-        animation.fillMode = .both
+        animation.fillMode = fill
         animation.isRemovedOnCompletion = false
-        // Encenderse dura segundos: a pocos fotogramas se ve igual, y el servidor no trabaja para nada.
-        animation.preferredFrameRateRange = isSlow ? CAFrameRateRange(minimum: 10, maximum: 30, preferred: 15) : CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-        layer.add(animation, forKey: path)
+        animation.preferredFrameRateRange = rate
+        layer.add(animation, forKey: key ?? path)
     }
+}
+
+private extension CAFrameRateRange {
+    /// Encenderse dura segundos: a pocos fotogramas se ve igual, y el servidor no trabaja para nada.
+    static let slow = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 15)
+    static let beat = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 30)
+    static let fast = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
 }

@@ -54,6 +54,56 @@ extension MountedTests {
             #expect(await mounted.until { abs((offset(mounted) ?? 0) - expected[1]) < 1 }, "\(offset(mounted) ?? -1), y tenía que ser \(expected[1])")
         }
 
+        @Test("En el panel los versos se apagan hacia abajo como en Música, también con la letra al doble, y con el teclado en uno se ven enteros", arguments: [ColorScheme.light, .dark], [1.0, 2])
+        func fading(scheme: ColorScheme, textScale: CGFloat) async throws {
+            let player = player(try sample()), base = scheme == .light ? Color.white : .black
+            let view = LyricsContent(player: player, root: root(player), style: .panel).environment(\.textScale, textScale)
+                .background(base).foregroundStyle(scheme == .light ? Color.black : .white).environment(\.colorScheme, scheme)
+            let mounted = Mounted(view, size: CGSize(width: 270 * textScale, height: 900), isAccessible: true, isKey: true)
+            defer { mounted.close() }
+            #expect(await mounted.until { (offset(mounted) ?? 0) > 100 })
+            await mounted.settle(30)
+            /// Lo que más destaca del fondo en cada franja de la ventana, de arriba abajo.
+            func seen() throws -> [Double] {
+                let content = try #require(mounted.window.contentView), bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+                content.cacheDisplay(in: content.bounds, to: bitmap)
+                let rows = 20, high = bitmap.pixelsHigh / rows
+                return (0..<rows).map { row in
+                    stride(from: row * high, to: (row + 1) * high, by: 2).flatMap { y in
+                        stride(from: 0, to: bitmap.pixelsWide, by: 2).compactMap { x in bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.redComponent }
+                    }.map { Double(scheme == .light ? 1 - $0 : $0) }.max() ?? 0
+                }
+            }
+            let faded = try seen()
+            // El verso que suena, a la misma altura con cualquier tamaño.
+            let brightest = try #require(faded.max())
+            #expect(faded[4] == brightest && faded[1] < brightest * 0.65 && faded[10] < brightest * 0.65, "\(faded)")
+            #expect(faded[18...].allSatisfy { $0 < faded[10] / 2 }, "\(faded)")
+            mounted.window.recalculateKeyViewLoop()
+            mounted.window.makeFirstResponder(mounted.window.contentView?.nextValidKeyView)
+            var whole = faded
+            for _ in 0..<5 where (whole[18...].max() ?? 0) < faded[10] * 0.9 {
+                await mounted.settle(10)
+                mounted.window.selectNextKeyView(nil)
+                await mounted.settle(10)
+                whole = try seen()
+            }
+            #expect((whole[18...].max() ?? 0) > faded[10] * 0.9, "\(whole)")
+        }
+
+        @Test("El teclado llega a cada verso, y en una letra sin tiempos solo a la lista entera", arguments: [true, false])
+        func keyStops(synced: Bool) async throws {
+            let player = player(try sample(synced: synced))
+            let mounted = Mounted(LyricsContent(player: player, root: root(player), style: .panel), size: CGSize(width: 270, height: 600), isAccessible: true, isKey: true)
+            defer { mounted.close() }
+            // La vista de la ventana también cuenta.
+            func stops() -> Int {
+                mounted.window.recalculateKeyViewLoop()
+                return mounted.views(NSView.self).count { $0.canBecomeKeyView && $0 !== mounted.window.contentView }
+            }
+            #expect(await mounted.until { synced ? stops() >= 30 : stops() == 1 }, "\(stops())")
+        }
+
         @Test("Cada canción empieza en su sitio, con las mismas listas de antes, y la letra anterior se suelta")
         func changingSongs() async throws {
             let player = player(try sample())

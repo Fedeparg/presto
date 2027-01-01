@@ -358,5 +358,5 @@ private struct MiniPlayerPanelView: View {
 }
 
 extension LyricsStyle {
-    static let mini = LyricsStyle(fontSize: 18, spacing: 16, margin: 16, anchor: 0.2, blur: LyricsTuning.panelBlur, crossfades: true)
+    static let mini = LyricsStyle(fontSize: 18, spacing: 16, margin: 16, anchor: 0.2, blur: LyricsTuning.miniBlur, crossfades: true)
 }
