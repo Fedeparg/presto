@@ -114,13 +114,20 @@ final class MotionVideoRepository {
             }
             missing.append(key)
         }
-        for (type, keys) in Dictionary(grouping: missing, by: \.type) {
-            // Los artistas solo salen en su página, de uno en uno.
-            let size = type == .artists ? 1 : APIRequest.editorialVideosLimit
-            for start in stride(from: 0, to: keys.count, by: size) {
-                if let quietUntil, quietUntil > .now { return }
-                await fetch(Array(keys[start..<min(start + size, keys.count)]), type: type, ready: ready)
+        // Cada tipo va en su petición, y todas a la vez: las playlists no esperan a los álbumes.
+        await withTaskGroup { group in
+            for (type, keys) in Dictionary(grouping: missing, by: \.type) {
+                group.addTask { await self.fetch(all: keys, type: type, ready: ready) }
             }
+        }
+    }
+
+    private func fetch(all keys: [Key], type: ResourceType, ready: APIAccess.Ready) async {
+        // Los artistas solo salen en su página, de uno en uno.
+        let size = type == .artists ? 1 : APIRequest.editorialVideosLimit
+        for start in stride(from: 0, to: keys.count, by: size) {
+            if let quietUntil, quietUntil > .now { return }
+            await fetch(Array(keys[start..<min(start + size, keys.count)]), type: type, ready: ready)
         }
     }
 

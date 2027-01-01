@@ -105,6 +105,22 @@ struct MotionVideoRepositoryTests {
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ids" }?.value?.components(separatedBy: ",") ?? []
     }
 
+    @Test("Los álbumes y las playlists se preguntan a la vez")
+    func kindsTogether() async throws {
+        let gate = Gate()
+        let server = StubServer { url, _ in
+            var reply = Self.batch(url)
+            reply.gate = gate
+            return reply
+        }
+        let videos = try repository(server)
+        async let found = ask(videos, [MotionSource(kind: .album, id: "2"), MotionSource(kind: .album, id: "4"), MotionSource(kind: .playlist, id: "pl.2"), MotionSource(kind: .playlist, id: "pl.4")])
+        #expect(await eventuallyOnMain { server.received.count == 2 })
+        gate.open()
+        #expect(await found.values.allSatisfy { $0 != nil })
+        #expect(server.received.count == 2)
+    }
+
     private func ask(_ videos: MotionVideoRepository, _ sources: [MotionSource]) async -> [String: String?] {
         let tasks = sources.map { source in (source.id, Task { await videos.video(for: source)?.lastPathComponent }) }
         var found: [String: String?] = [:]
