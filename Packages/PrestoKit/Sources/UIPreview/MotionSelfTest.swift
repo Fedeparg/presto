@@ -35,6 +35,8 @@ enum MotionSelfTest {
         // Se genera antes, para no medirlo. Generarlo usa el codificador del sistema.
         _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.id))
         _ = await PreviewMotion.video(for: MotionSource(kind: .artist, id: PreviewMotion.id))
+        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix, isTall: true))
+        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.smallMix))
         decoders = Set(MemoryProbe.pids(named: "VTDecoderXPCService"))
 
         UIAutomation.open(.album(id: "93", library: false))
@@ -236,7 +238,7 @@ enum MotionSelfTest {
         UIAutomation.ignoresOcclusion = true
         UIAutomation.isWindowVisible = true
         _ = await PreviewMotion.video(for: MotionSource(kind: .album, id: PreviewMotion.cardPrefix))
-        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix))
+        _ = await PreviewMotion.video(for: MotionSource(kind: .playlist, id: PreviewMotion.mixPrefix, isTall: true))
         decoders = Set(MemoryProbe.pids(named: "VTDecoderXPCService"))
         let asked = ProcessInfo.processInfo.environment["PRESTO_MOTION_SIZES"]?.split(separator: ",").map { NSSizeFromString(String($0)) }
         for size in asked ?? [CGSize(width: 1326, height: 900), CGSize(width: 1512, height: 982), CGSize(width: 2560, height: 1440)] {
