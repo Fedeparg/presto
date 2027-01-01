@@ -140,6 +140,13 @@
 "search.failed" = "No se ha podido buscar en Apple Music";
 "search.noResults" = "No hay resultados para «%@»";
 "search.noResultsHint" = "Revisa la ortografía o prueba con otras palabras.";
+"search.recent" = "Búsquedas recientes";
+"search.recent.clear" = "Borrar";
+"search.recent.clear.title" = "¿Borrar las búsquedas?";
+"search.recent.clear.message" = "Al hacerlo, se eliminará tu historial de búsquedas de este dispositivo.";
+"search.recent.clear.confirm" = "Borrar búsquedas";
+"kind.artist" = "Artista";
+"kind.station" = "Emisora";
 "lyrics.unavailable" = "La letra no está disponible";
 "lyrics.failed" = "No se ha podido cargar la letra";
 "lyrics.writtenBy" = "Autoría: %@";

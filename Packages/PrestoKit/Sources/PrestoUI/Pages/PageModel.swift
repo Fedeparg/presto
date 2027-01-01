@@ -54,7 +54,7 @@ final class PageModel {
     @ObservationIgnored var shelfOffsets: [String: CGFloat] = [:]
 
     @ObservationIgnored private let source: any PageSource
-    @ObservationIgnored private let memory: ListSortMemory
+    @ObservationIgnored let memory: ListSortMemory
     @ObservationIgnored private let lists: ListShelf
     /// La lista de `state`, con lo que ya se ha calculado para ordenarla.
     @ObservationIgnored private var index: ListIndex?

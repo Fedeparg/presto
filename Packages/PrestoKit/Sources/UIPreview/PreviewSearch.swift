@@ -9,6 +9,23 @@ import PrestoUI
 final class PreviewSearch: SearchSource {
     static let shared = PreviewSearch()
 
+    /// Solo mientras dura: las pruebas empiezan sin nada.
+    let recents: RecentSearches? = RecentSearches()
+
+    /// Como tras haber buscado unas cuantas cosas, de las dos formas que hay de encontrarlas.
+    func rememberSome() {
+        for index in (0..<8).reversed() {
+            let card = switch index % 4 {
+            case 0: MediaCard(id: "s-song-\(index)", title: PreviewData.title(index), artwork: PreviewData.artwork(index), playable: .track(PreviewData.track(index)))
+            case 1: MediaCard(id: "s-artist-\(index)", title: PreviewData.artist(index), artwork: PreviewData.artwork(index), shape: .circle, route: .artist(id: "\(index)", library: false))
+            case 2: MediaCard(id: "s-album-\(index)", title: PreviewData.title(index), artwork: PreviewData.artwork(index), isExplicit: true, route: .album(id: "\(index)", library: false))
+            default: MediaCard(id: "s-playlist-\(index)", title: PreviewData.title(index), artwork: PreviewData.artwork(index), route: .playlist(id: "\(index)", library: false))
+            }
+            if let recent = RecentSearch(card, isLibrary: false) { recents?.add(recent) }
+            if index < 2, let recent = RecentSearch(card, isLibrary: true) { recents?.add(recent) }
+        }
+    }
+
     /// Textos por los que se han pedido sugerencias al «catálogo» (tras la espera).
     private(set) var suggestionRequests: [String] = []
     /// Espera antes de pedir y lo que tarda la «red».
@@ -58,12 +75,20 @@ final class PreviewSearch: SearchSource {
             try await Task.sleep(for: latency)
             if Self.words(text).contains("error") { throw Offline() }
             if Self.words(text).contains("zzz") { return [SearchSuggestion]() }
+            // Cada texto encuentra otras cosas, como de verdad: con las mismas siempre, no se vería lo que cuesta cambiarlas.
+            let seed = text.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 97 }
+            let others = (1...4).map { offset -> SearchSuggestion in
+                let index = seed + offset * 7
+                return offset.isMultiple(of: 2)
+                    ? .item(MediaCard(id: "s-album-\(index)", title: PreviewData.title(index), subtitle: "Álbum · \(PreviewData.artist(index))", artwork: PreviewData.artwork(index), isExplicit: offset == 2, route: .album(id: "\(index)", library: false)))
+                    : .item(MediaCard(id: "s-song-\(index)", title: PreviewData.title(index), subtitle: "Canción · \(PreviewData.artist(index))", artwork: PreviewData.artwork(index), playable: .track(PreviewData.track(index))))
+            }
             return [
                 .term(search: text, display: text), .term(search: "\(text) en directo", display: "\(text) en directo"), .term(search: "\(text) 2026", display: "\(text) 2026"),
                 .item(MediaCard(id: "s-artist", title: PreviewData.artist(1), subtitle: "Artista", artwork: PreviewData.artwork(4), shape: .circle, route: .artist(id: "1", library: false))),
                 .item(MediaCard(id: "s-album", title: PreviewData.title(2), subtitle: "Álbum · \(PreviewData.artist(2))", artwork: PreviewData.artwork(2), route: .album(id: "2", library: false))),
                 .item(MediaCard(id: "s-song", title: PreviewData.title(6), subtitle: "Canción · \(PreviewData.artist(6))", artwork: PreviewData.artwork(6), playable: .track(PreviewData.track(6)))),
-            ]
+            ] + others
         }
         current = task
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }

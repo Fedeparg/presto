@@ -63,7 +63,7 @@ struct MiniPlayerLayoutTests {
 }
 
 @MainActor
-struct MiniPlayerCommandTests {
+@Suite(.alone) struct MiniPlayerCommandTests {
     @Test func shortcutsAreTheOnesInMusic() {
         #expect(MiniPlayerCommand.toggle.key == "m" && MiniPlayerCommand.toggle.modifiers == [.command, .option])
         #expect(MiniPlayerCommand.swap.key == "m" && MiniPlayerCommand.swap.modifiers == [.command, .shift])
@@ -190,7 +190,7 @@ struct MiniPlayerCommandTests {
 }
 
 @MainActor
-struct MiniPlayerModelTests {
+@Suite(.alone) struct MiniPlayerModelTests {
     private final class Lyrics { var shown = 0, hidden = 0 }
 
     private func player(_ lyrics: Lyrics = Lyrics(), hasContent: Bool = true) -> PlayerBarModel {

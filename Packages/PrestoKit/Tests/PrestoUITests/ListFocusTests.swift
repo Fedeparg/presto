@@ -27,7 +27,7 @@ struct ListFocusTests {
 
 /// Los colores de lo elegido: los del sistema, y apagados cuando las teclas no van a la lista.
 @MainActor
-@Suite("Colores de la selección")
+@Suite("Colores de la selección", .alone)
 struct SelectionInkTests {
     private func color(_ ink: some ShapeStyle, isEmphasized: Bool, isSelected: Bool = true) throws -> NSColor {
         let view = Rectangle().fill(ink).frame(width: 4, height: 4).background(.white)

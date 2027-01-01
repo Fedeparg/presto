@@ -5,7 +5,7 @@ import Testing
 
 /// Lo que se lee en una tarjeta grande y en una ficha, sobre cualquier imagen y a cualquier tamaño de letra.
 @MainActor
-@Suite("Texto de las tarjetas")
+@Suite("Texto de las tarjetas", .alone)
 struct CardTextTests {
     private struct Picture {
         let gray: [UInt8]

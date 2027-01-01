@@ -68,6 +68,8 @@ public final class LivePageSource: PageSource {
     var now: () -> Date = Date.init
     /// Borra las imágenes guardadas. Lo pone la app: así ninguna prueba toca las del usuario.
     var forgetArtwork: @MainActor () async -> Void = {}
+    /// Olvida lo último que se ha buscado.
+    var forgetSearches: @MainActor () -> Void = {}
     /// La biblioteca ha quedado al día: el momento de bajar las carátulas que le falten.
     var keepArtwork: @MainActor () -> Void = {}
     /// A quién avisar de que lo que hay en pantalla ya no vale.
@@ -918,6 +920,7 @@ public final class LivePageSource: PageSource {
         case .closed, .another:
             player?.forgetAccount()
             mixer?.forget()
+            forgetSearches()
             videos?.close()
         // Puede ser la de siempre con el token renovado, por ejemplo al caducar el del vídeo que se está viendo.
         case .unknown:

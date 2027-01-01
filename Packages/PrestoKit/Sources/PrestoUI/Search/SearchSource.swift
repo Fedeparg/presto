@@ -51,6 +51,8 @@ public struct LibrarySearchContent: Sendable, Hashable {
 /// UIPreview, con datos de mentira.
 @MainActor
 public protocol SearchSource: AnyObject {
+    /// Lo último que se ha abierto desde el buscador. `nil` si esta fuente no lo recuerda.
+    var recents: RecentSearches? { get }
     /// Busca en la biblioteca local. Se llama con cada pulsación desde el hilo principal: tiene que
     /// volver en un milisegundo o poco más y no tocar la red.
     func searchLibrary(_ text: String, limitPerKind: Int) -> LibrarySearchContent
