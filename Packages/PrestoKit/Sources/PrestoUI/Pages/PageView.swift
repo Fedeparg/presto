@@ -166,6 +166,7 @@ struct GridPage: View {
 
     @Environment(\.pageLayout) private var layout
     @FocusState private var focusedItem: String?
+    @State private var place = GridPlace()
 
     var body: some View {
         let items = uniqueItems(cards)
@@ -173,7 +174,7 @@ struct GridPage: View {
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 18) {
                     PageTitle(title: title).id(ListTop.id)
-                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing) { item in
+                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing, place: place) { item in
                         MediaCardView(card: item.value, side: layout.cardSide)
                             .focused($focusedItem, equals: item.id)
                             .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: cards))
@@ -189,7 +190,39 @@ struct GridPage: View {
                 reader.scrollTo(CardRow.holding(target, of: items, columns: layout.columns))
                 Task { focusedItem = items[target].id }
             }
+            .onChange(of: focusedItem) { _, card in place.set(focused: card, columns: layout.columns) }
+            .onChange(of: layout.columns) { old, columns in keepPlace(of: items, from: old, to: columns, reader: reader) }
             .modifier(ArrangementReveal(page: page, reader: reader) { _ -> String? in nil })
+        }
+    }
+
+    /// Con otras columnas se sigue viendo lo mismo, y el teclado no se va de su tarjeta.
+    private func keepPlace(of items: [UniqueItem<MediaCard>], from old: Int, to columns: Int, reader: ScrollViewProxy) {
+        let focused = place.focused.flatMap { id in items.firstIndex { $0.id == id } }
+        let isNear = place.isReturning || focused.map { place.isMounted(CardRow.holding($0, of: items, columns: old)) } == true
+        // Arriba del todo ya se está.
+        if let index = place.first(of: items, columns: old), index > 0 {
+            if index < columns { reader.scrollTo(ListTop.id, anchor: .top) } else { reader.scrollTo(CardRow.holding(index, of: items, columns: columns), anchor: .top) }
+        }
+        // Si se había quedado lejos, no se va a buscarla.
+        guard let focused, isNear else { return place.giveBack(nil) }
+        let id = items[focused].id, row = CardRow.holding(focused, of: items, columns: columns)
+        place.giveBack {
+            // Su tarjeta se monta de nuevo en otra fila, que con menos columnas puede haber quedado más abajo.
+            reader.scrollTo(row)
+            var isBack = false
+            for _ in 0..<40 {
+                if !isBack, place.isSeen(row) {
+                    // Puede seguir apuntada la de antes, que ya no está: sin soltarla, pedir la misma no hace nada.
+                    focusedItem = nil
+                    await Task.yield()
+                    isBack = true
+                }
+                // Mientras la de antes se va, el sistema suelta el teclado más de una vez.
+                if isBack, focusedItem == nil { focusedItem = id }
+                try? await Task.sleep(for: .milliseconds(20))
+                if Task.isCancelled || (focusedItem ?? id) != id { return }
+            }
         }
     }
 }

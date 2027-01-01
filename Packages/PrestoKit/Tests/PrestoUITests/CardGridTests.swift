@@ -13,7 +13,33 @@ struct CardGridTests {
         #expect(CardRow.rows(of: items(0), columns: 3).isEmpty && CardRow.rows(of: items(2), columns: 0).count == 2)
         // Al llegar más, las filas que ya había son las mismas y no se montan otra vez.
         #expect(CardRow.rows(of: items(7), columns: 3).map(\.id) == Array(CardRow.rows(of: items(30), columns: 3).map(\.id).prefix(3)))
-        #expect((0..<7).map { CardRow.holding($0, of: items(7), columns: 3) } == ["0", "0", "0", "3", "3", "3", "6"])
+        #expect((0..<7).map { CardRow.holding($0, of: items(7), columns: 3).first } == ["0", "0", "0", "3", "3", "3", "6"])
+    }
+
+    /// El sistema guarda un rato las filas que quita: si vuelve a poner una donde estaba, no avisa de que se ve.
+    @Test func unaFilaQueVuelveDondeEstabaSeSigueViendo() {
+        let place = GridPlace(), items = items(40), row = CardRow.holding(8, of: items, columns: 4)
+        place.set(row, isMounted: true)
+        #expect(!place.isSeen(row), "montada por adelantado")
+        place.set(row, isSeen: true)
+        #expect(place.first(of: items, columns: 4) == 8)
+        place.set(row, isMounted: false)
+        #expect(!place.isSeen(row) && place.first(of: items, columns: 4) == nil)
+        place.set(row, isMounted: true)
+        #expect(place.isSeen(row))
+        // La misma tarjeta empieza otra fila con otras columnas, y no es esa.
+        #expect(place.first(of: items, columns: 2) == nil)
+    }
+
+    /// Al cambiar las columnas el sistema suelta el teclado a veces antes de decir que han cambiado, y a veces después.
+    @Test func elTecladoSoloSeVaSiNoEsPorLasColumnas() {
+        let place = GridPlace()
+        place.set(focused: "7", columns: 5)
+        place.set(focused: nil, columns: 4)
+        #expect(place.focused == "7", "su tarjeta ya no está, pero nadie se ha ido")
+        place.set(focused: "8", columns: 4)
+        place.set(focused: nil, columns: 4)
+        #expect(place.focused == nil)
     }
 
     @MainActor private final class Seen { var ids: Set<String> = [], reader: ScrollViewProxy? }
@@ -23,7 +49,7 @@ struct CardGridTests {
         let items = items(600), seen = Seen()
         let mounted = Mounted(ScrollViewReader { reader in
             ScrollView {
-                CardGrid(items: items, columns: 4, spacing: 20) { item in
+                CardGrid(items: items, columns: 4, spacing: 20, place: GridPlace()) { item in
                     Color.clear.frame(width: 100, height: 100).onAppear { seen.ids.insert(item.id) }
                 }
             }
@@ -35,6 +61,143 @@ struct CardGridTests {
         seen.reader?.scrollTo(CardRow.holding(403, of: items, columns: 4))
         #expect(await mounted.until { seen.ids.contains("403") })
         #expect(seen.ids.count < 250, "no se montan todas las del camino")
+    }
+
+    // MARK: La página
+
+    @MainActor @Observable fileprivate final class Width { var value: CGFloat = 1000 }
+
+    private struct Albums: View {
+        let width: Width, page: PageModel, cards: [MediaCard]
+        var body: some View { GridPage(title: "Álbumes", cards: cards, page: page).environment(\.pageLayout, PageLayout(width: width.value)) }
+    }
+
+    /// Una rejilla de 800 en su página, con el ancho en la mano.
+    @MainActor private final class Shelf {
+        let width = Width(), mounted: Mounted, page: PageModel
+
+        init(height: CGFloat = 700) {
+            let cards = (0..<800).map { MediaCard(id: "\($0)", title: "Disco \($0)", route: .album(id: "\($0)", library: true)) }
+            let root = RootModel(source: RecordingSource(), initialRoute: .libraryAlbums, isDebugPanelVisible: false, defaults: .temporary())
+            page = root.page(for: root.navigation.current)
+            mounted = Mounted(Albums(width: width, page: page, cards: cards).environment(root), size: CGSize(width: 1000, height: height), isAccessible: true)
+        }
+
+        var columns: Int { PageLayout(width: width.value).columns }
+
+        private var cards: [(index: Int, element: Mounted.Element)] {
+            mounted.elements.compactMap { element in
+                guard element.role == "AXButton", let index = element.label.split(separator: " ").last.flatMap({ Int($0) }) else { return nil }
+                return (index, element)
+            }
+        }
+
+        /// Las que se ven enteras, en orden.
+        var shown: [Int] { cards.filter { mounted.window.frame.contains($0.element.frame) }.map(\.index).sorted() }
+        /// La última que hay, se vea o no.
+        var last: Int? { cards.map(\.index).max() }
+        func card(_ index: Int) -> Mounted.Element? { cards.first { $0.index == index }?.element }
+        var focused: Int? { cards.first { ($0.element.object.value(forKey: "accessibilityFocused") as? NSNumber)?.boolValue == true }?.index }
+
+        func focus(_ index: Int) async -> Bool {
+            card(index)?.object.setValue(true, forKey: "accessibilityFocused")
+            return await mounted.until { focused == index }
+        }
+
+        func scroll(to y: CGFloat) async {
+            guard let scroll = mounted.views(NSScrollView.self).first else { return }
+            for _ in 0..<2 {
+                scroll.contentView.scroll(to: CGPoint(x: 0, y: y))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                await mounted.settle()
+            }
+        }
+
+        /// Cambia el ancho y espera a que se quede quieta.
+        func resize(_ value: CGFloat) async {
+            width.value = value
+            var last: [Int] = [], same = 0
+            _ = await mounted.until {
+                let now = shown
+                same = now == last && !now.isEmpty ? same + 1 : 0
+                last = now
+                return same > 5
+            }
+        }
+
+        func key(_ code: UInt16, _ character: Int) {
+            guard let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: mounted.window.windowNumber, context: nil,
+                characters: String(UnicodeScalar(character)!), charactersIgnoringModifiers: String(UnicodeScalar(character)!), isARepeat: false, keyCode: code
+            ) else { return }
+            mounted.window.sendEvent(event)
+        }
+    }
+
+    /// Abrir y cerrar un panel, o estrechar la ventana, cambia las columnas: se sigue viendo lo mismo.
+    @Test(arguments: [3_000, 8_000, 25_000] as [CGFloat]) func conOtrasColumnasSeSigueDondeSeEstaba(_ y: CGFloat) async throws {
+        let shelf = Shelf()
+        defer { shelf.mounted.close() }
+        #expect(await shelf.mounted.until { shelf.shown.first == 0 })
+        await shelf.scroll(to: y)
+        let wide = shelf.columns, before = shelf.shown, first = try #require(before.first)
+        #expect(first > 20)
+        for _ in 0..<3 {
+            for width in [760, 560, 1000] as [CGFloat] {
+                await shelf.resize(width)
+                #expect(shelf.shown.prefix(2 * shelf.columns).contains(first), "con \(shelf.columns) columnas")
+            }
+        }
+        let last = try #require(shelf.shown.first)
+        #expect(shelf.columns == wide && abs(last - first) <= wide, "no se va yendo")
+    }
+
+    @Test func arribaDelTodoSeSigueArriba() async {
+        let shelf = Shelf()
+        defer { shelf.mounted.close() }
+        #expect(await shelf.mounted.until { shelf.shown.first == 0 })
+        let top = shelf.mounted.views(NSScrollView.self).first?.contentView.bounds.minY
+        await shelf.resize(560)
+        #expect(shelf.shown.first == 0 && shelf.mounted.views(NSScrollView.self).first?.contentView.bounds.minY == top)
+    }
+
+    @Test func conOtrasColumnasElTecladoNoSeVaDeSuTarjeta() async throws {
+        let shelf = Shelf()
+        defer { shelf.mounted.close() }
+        #expect(await shelf.mounted.until { shelf.shown.first == 0 })
+        await shelf.scroll(to: 8_000)
+        let card = try #require(shelf.shown.last)
+        #expect(await shelf.focus(card))
+        for width in [760, 1000, 560, 1000] as [CGFloat] {
+            await shelf.resize(width)
+            #expect(await shelf.mounted.until { shelf.focused == card && shelf.shown.contains(card) }, "con \(shelf.columns) columnas")
+        }
+    }
+
+    /// Como al abrir la cola, que es con animación, y como al arrastrar el borde de la ventana, que pasa por varias.
+    @Test func elTecladoTampocoSeVaSiCambianDosVecesSeguidas() async throws {
+        let shelf = Shelf()
+        defer { shelf.mounted.close() }
+        #expect(await shelf.mounted.until { shelf.shown.first == 0 })
+        await shelf.scroll(to: 8_000)
+        let card = try #require(shelf.shown.last)
+        #expect(await shelf.focus(card))
+        withAnimation(.smooth) { shelf.width.value = 760 }
+        await shelf.mounted.settle(2)
+        await shelf.resize(560)
+        #expect(await shelf.mounted.until { shelf.focused == card && shelf.shown.contains(card) })
+    }
+
+    /// Desde la última montada, la de debajo no está en ninguna parte: por eso se pide su fila.
+    @Test func lasFlechasLleganAUnaFilaQueAúnNoEstá() async throws {
+        let shelf = Shelf(height: 300)
+        defer { shelf.mounted.close() }
+        #expect(await shelf.mounted.until { shelf.card(0) != nil })
+        let last = try #require(shelf.last), target = last + shelf.columns
+        #expect(await shelf.focus(last))
+        #expect(shelf.card(target) == nil)
+        shelf.key(125, NSDownArrowFunctionKey)
+        #expect(await shelf.mounted.until { shelf.focused == target })
     }
 
     /// La que se ha visto a un tamaño tapa el hueco mientras llega la del nuevo; no se queda en memoria por esto.
@@ -49,5 +212,22 @@ struct CardGridTests {
             last.keep(NSImage(size: CGSize(width: 1, height: 1)), of: other)
         }
         #expect(last.image(of: ArtworkSpec(urlTemplate: "b")) == nil)
+    }
+
+    /// Otra tarjeta de la misma carátula, a otro tamaño y con la suya aún sin llegar: se ve la de antes, no el hueco.
+    @Test func unaCarátulaNuevaNoParpadea() async throws {
+        // En este Mac y donde no escucha nadie: no llega nunca ni sale a la red.
+        let cover = ArtworkSpec(urlTemplate: "https://127.0.0.1:1/\(UUID().uuidString)/{w}x{h}.jpg", backgroundHex: "ffffff")
+        let red = NSImage(size: CGSize(width: 10, height: 10), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+        func reds(_ artwork: ArtworkSpec) async throws -> Int {
+            let mounted = Mounted(ArtworkView(artwork, side: 90), size: CGSize(width: 90, height: 90))
+            defer { mounted.close() }
+            await mounted.settle()
+            return try mounted.pixels().count { $0.red > 0.8 && $0.green < 0.4 }
+        }
+        #expect(try await reds(cover) == 0)
+        LastArtwork.shared.keep(red, of: cover)
+        #expect(try await reds(cover) > 500)
+        withExtendedLifetime(red) {}
     }
 }
