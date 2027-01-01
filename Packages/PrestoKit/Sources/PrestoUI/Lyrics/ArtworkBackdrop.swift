@@ -20,6 +20,13 @@ struct BackdropColor: Equatable, Sendable {
         return BackdropColor(red: Self.encoded(Self.linear(red) * scale), green: Self.encoded(Self.linear(green) * scale), blue: Self.encoded(Self.linear(blue) * scale))
     }
 
+    /// Como `limited`, pero sin un tope brusco: lo oscuro apenas cambia y lo claro se acerca a esa luminancia sin
+    /// llegar. En una imagen, así no quedan manchas lisas donde estaba lo más claro.
+    func softened(to brightest: Double) -> BackdropColor {
+        let excess = luminance / brightest
+        return limited(to: brightest * excess / (1 + excess * excess).squareRoot())
+    }
+
     var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
 
     /// Contraste entre dos luminancias, de 1 a 21.
