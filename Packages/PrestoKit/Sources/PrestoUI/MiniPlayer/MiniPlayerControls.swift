@@ -14,6 +14,7 @@ struct MiniPlayerText: View {
     @State private var isWaitLong = false
 
     private var isLoading: Bool { now?.isLoading == true && now?.isPlaying == true }
+    private var isWaiting: Bool { isLoading && isWaitLong }
 
     var body: some View {
         let _ = BodyCount.add("MiniPlayerText")
@@ -24,7 +25,12 @@ struct MiniPlayerText: View {
                     .foregroundStyle(now == nil ? .secondary : .primary)
                     .lineLimit(textScale > 1 ? 2 : 1)
                     .multilineTextAlignment(alignment == .center ? .center : .leading)
-                if isLoading, isWaitLong { LoadingSign() }
+                if isWaiting, alignment != .center { LoadingSign() }
+            }
+            .overlay(alignment: .trailing) {
+                // Centrado, el título se apartaría para hacerle sitio: la señal va por fuera. Cabe en el margen aunque el
+                // título ocupe todo el ancho.
+                if isWaiting, alignment == .center { LoadingSign().alignmentGuide(.trailing) { $0[.leading] - 3 } }
             }
             Text(verbatim: now.map { $0.isLive ? Self.joined([$0.artist, L10n.live.text]) : $0.artist } ?? " ")
                 .prestoFont(.subheadline)

@@ -107,6 +107,39 @@ struct LoadingSignTests {
         #expect(await mounted.until { (try? mounted.pixels()) == loading })
     }
 
+    /// Solo la mitad izquierda: la señal sale a la derecha del título.
+    private func leftHalf(_ mounted: Mounted) throws -> [HexColor] {
+        let pixels = try mounted.pixels(), view = mounted.window.contentView!
+        let wide = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds)).pixelsWide
+        let perRow = (wide + 2) / 3
+        return pixels.enumerated().filter { $0.offset % perRow < perRow / 2 }.map(\.element)
+    }
+
+    @Test("En el minirreproductor, el título centrado no se mueve al salir la señal ni al irse")
+    func theCenteredTitleStaysStill() async throws {
+        let player = PlayerBarModel(nowPlaying: Self.song("1", isLoading: false))
+        let mounted = Mounted(CenteredSong(player: player).environment(\.loadingPatience, Self.none), size: CGSize(width: 272, height: 40))
+        defer { mounted.close() }
+        await mounted.settle(10)
+        let before = try leftHalf(mounted)
+        #expect(Set(before.map { "\($0)" }).count > 1, "el título se pinta")
+        player.nowPlaying = Self.song("1", isLoading: true)
+        #expect(await mounted.until { spins(mounted) })
+        // Mientras entra y cuando ya está.
+        for _ in 0..<30 {
+            await mounted.settle(1)
+            #expect(try leftHalf(mounted) == before)
+        }
+        player.nowPlaying = Self.song("1", isLoading: false)
+        await mounted.settle(3)
+        #expect(try !spins(mounted) && leftHalf(mounted) == before)
+    }
+
+    private struct CenteredSong: View {
+        let player: PlayerBarModel
+        var body: some View { MiniPlayerText(now: player.nowPlaying, alignment: .center) }
+    }
+
     @Test("Si se alarga sale la señal, y se va en cuanto suena, sin fundirse", arguments: Place.allCases)
     func aLongWaitIsSaidUntilItSounds(place: Place) async {
         let player = PlayerBarModel(nowPlaying: Self.song("1", isLoading: false))
