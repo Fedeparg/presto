@@ -12,7 +12,7 @@ import Store
 @MainActor
 @Suite("Del sonido al fin de la carga")
 struct LoadingEndTests {
-    enum Way: CaseIterable { case click, next, previous, queueRow, card, seekWhileLoading, pauseWhileLoading }
+    enum Way: CaseIterable { case click, next, manyNext, previous, queueRow, card, seekWhileLoading, pauseWhileLoading }
 
     let clock = ManualClock()
     let service: FakeService
@@ -36,13 +36,19 @@ struct LoadingEndTests {
     @Test("Con la canción sonando, la carga se acaba enseguida, y antes la posición no avanza", arguments: Way.allCases)
     func endsWithTheSound(_ way: Way) async throws {
         if way != .click, way != .card, way != .seekWhileLoading, way != .pauseWhileLoading {
-            play(1, of: "ABCDE")
+            play(1, of: "ABCDEFGH")
             await clock.advance(by: .seconds(3))
             service.clearLog()
         }
         switch way {
         case .click: play(1, of: "ABCDE")
         case .next: bar.actions.next?()
+        case .manyNext:
+            for _ in 0..<4 {
+                bar.actions.next?()
+                await clock.advance(milliseconds: 300)
+            }
+            bar.actions.next?()
         case .previous: bar.actions.previous?()
         case .queueRow: bar.actions.playEntry?(bar.queue.upcoming[2].id)
         case .card:
@@ -74,9 +80,9 @@ struct LoadingEndTests {
         }
         let late = try #require(ends) - #require(sounds)
         // Lo que tarda el servicio en mandar la posición (88 ms al cambiar de canción) y el motor en leerla dos veces.
-        // Con una segunda orden mientras carga, este servicio carga otra vez y la orden no vuelve hasta que acaba, aunque ya
-        // suene por la primera: entre las dos van 400 y 500 ms. No se sabe si el de verdad lo hace.
-        let limit = switch way { case .seekWhileLoading: 0.45; case .pauseWhileLoading: 0.55; default: 0.15 }
+        // Con otra orden mientras carga, este servicio carga otra vez y la orden no vuelve hasta que acaba, aunque ya suene
+        // por las anteriores: entre las dos van 400 y 500 ms, y con cinco «siguiente» 620. No se sabe si el de verdad lo hace.
+        let limit = switch way { case .seekWhileLoading: 0.45; case .pauseWhileLoading: 0.55; case .manyNext: 0.65; default: 0.15 }
         #expect(late < limit, "tarde: \(late) s")
         #expect(late >= 0, "aún no sonaba")
         #expect(moved < 0.05, "la posición ha avanzado \(moved) s sin sonar")
