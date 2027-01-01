@@ -920,8 +920,9 @@ public final class PlayerEngine {
         // lenta, no cuenta, y mientras el reloj avance tampoco.
         let accepted = (clock.now - start).seconds
         var waitingSince = accepted
-        // Una cola nueva que tenía que empezar a mitad y ha empezado desde el principio.
-        var fromStart = order.isFresh && order.base > 1 ? StartDetector(base: 0) : nil
+        // Una cola nueva que tenía que empezar a mitad y ha empezado desde el principio, o un salto que el sistema ha perdido.
+        var elsewhere = order.isSeek || order.isFresh && order.base > 1 ? StartDetector(base: order.base, isAnywhere: true) : nil
+        var hasMovedAgain = false
         while self.order?.id == order.id, !Task.isCancelled {
             let sample = await backend.sampleTime()
             guard self.order?.id == order.id else { return }
@@ -974,8 +975,16 @@ public final class PlayerEngine {
                         return fail(.notPlayable(title: title), step: "suena otra")
                     }
                 }
-                if fromStart?.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) != nil {
-                    fromStart = nil
+                let isAway = sample.position - order.base <= -0.25 || sample.position - order.base >= elapsed + 0.5
+                if let sound = elsewhere?.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying), isAway, index == order.index, isOurs {
+                    if hasMovedAgain {
+                        // Dos veces perdido: la música suena, y vale más por donde va que callarla con un error.
+                        PlayerLog.recovery("lost · el sistema no ha movido la canción, se sigue por donde va", cause: nil)
+                        reading = Reading(position: sample.position, at: sample.at, isRunning: true)
+                        return finish(order, metric, sound, after: doubt)
+                    }
+                    hasMovedAgain = true
+                    elsewhere = StartDetector(base: order.base, isAnywhere: true)
                     // Sin `waitForService()`: la posición se acaba de leer, así que contesta.
                     backend.seek(to: order.base)
                     continue

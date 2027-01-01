@@ -1111,6 +1111,20 @@ struct PlayerEngineTests {
         #expect(engine.status == .paused)
     }
 
+    /// El sistema pierde el salto con la canción sonando. Se repite una vez; si también se pierde, la música sigue por donde
+    /// iba: antes eran doce segundos cargando, un error y silencio.
+    @Test(arguments: [1, 2], [0.0, 2, 100]) func siElSistemaPierdeElSaltoNoSeCalla(lost: Int, target: Double) async {
+        engine.play(tracks("AB"))
+        await settle(20_000)
+        backend.clearLog()
+        backend.ignoredSeeks = lost
+        engine.seek(to: target)
+        await clock.advance(milliseconds: 4000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && !engine.hasPendingOrder && backend.isPlaying)
+        #expect(backend.log.count { $0.hasPrefix("posición") } == 2 && !backend.log.contains("pausa") && queuesSent == 0)
+        #expect(lost == 1 ? engine.position >= target && engine.position < target + 4 : engine.position > 24 && engine.position < 27)
+    }
+
     /// El salto a otra canción se pierde, y entretanto se ha pausado y reanudado: suena la de antes, pero no es que la pedida
     /// no se pueda reproducir.
     @Test func siSePierdeElSiguienteYSeReanudaSeRehace() async {
@@ -1387,10 +1401,13 @@ struct PlayerEngineTests {
     @Test func trasUnErrorReproducirDesdeFueraSigueDondeEsteElSistema() async {
         engine.play(tracks("AB"))
         await settle()
-        backend.ignoredSeeks = 100
+        engine.pause()
+        (backend.ignoredSeeks, backend.neverSounds) = (100, true)
         engine.seek(to: 100)
+        engine.resume()
         await settle()
         #expect(engine.lastError != nil && engine.status == .paused && engine.position == 100)
+        backend.neverSounds = false
         await clock.advance(by: .seconds(2))
         backend.clearLog()
         backend.externalPlay()
