@@ -137,6 +137,13 @@
 "search.failed" = "Couldn’t search Apple Music";
 "search.noResults" = "No Results for “%@”";
 "search.noResultsHint" = "Check the spelling or try other words.";
+"search.recent" = "Recently Searched";
+"search.recent.clear" = "Clear";
+"search.recent.clear.title" = "Clear Searches?";
+"search.recent.clear.message" = "Clearing your searches will remove your search history from this device.";
+"search.recent.clear.confirm" = "Clear Searches";
+"kind.artist" = "Artist";
+"kind.station" = "Station";
 "lyrics.unavailable" = "Lyrics Aren’t Available";
 "lyrics.failed" = "Couldn’t Load the Lyrics";
 "lyrics.writtenBy" = "Written By: %@";

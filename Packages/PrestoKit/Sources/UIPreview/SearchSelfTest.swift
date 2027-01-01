@@ -43,6 +43,9 @@ enum SearchSelfTest {
         SelfTest.check("⌘F lleva a Buscar", UIAutomation.currentRoute == .search)
         SelfTest.check("y el cursor queda en el campo", isFieldFocused)
         SelfTest.shot("buscar-categorias")
+        search.rememberSome()
+        await SelfTest.pause(500)
+        SelfTest.shot("buscar-recientes")
     }
 
     private static var isFieldFocused: Bool { (SelfTest.window.firstResponder as? NSText)?.isEditable == true }

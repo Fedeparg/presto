@@ -61,3 +61,7 @@ extension FavoriteOrders {
     func loadFavorite(ofArtist id: String) {}
     func loadFavorite(of card: MediaCard, at index: Int, among cards: [MediaCard]) {}
 }
+
+extension SearchSource {
+    var recents: RecentSearches? { nil }
+}

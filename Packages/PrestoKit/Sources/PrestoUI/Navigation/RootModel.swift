@@ -122,6 +122,16 @@ final class RootModel {
         searchModel.scopeChanged = { [weak self] in self?.updateSearchLanding() }
     }
 
+    /// Abre algo de «Búsquedas recientes», que pasa a ser lo primero. Una canción lleva a su álbum, que se le pregunta a
+    /// Apple si no se sabe; lo que no tiene página, suena.
+    func open(_ recent: RecentSearch) {
+        search.recents?.add(recent)
+        let card = recent.card
+        guard recent.kind == .song else { return card.open(in: self) }
+        let target = LibraryTarget.card(card), links = source.links(of: target)
+        if let album = recent.route ?? links.album { open(album) } else if links.canFindMore { perform(.goToAlbum(nil), on: target) } else { source.play(card) }
+    }
+
     /// Página de una entrada del historial. Se crea la primera vez que se pide.
     func page(for entry: NavigationModel.Entry) -> PageModel {
         if let page = pages[entry.id] { return page }
@@ -132,7 +142,10 @@ final class RootModel {
 
     // MARK: Navegación
 
-    func open(_ route: Route) { move { navigation.open(route) } }
+    func open(_ route: Route) {
+        search.noteOpened(route, from: page(for: navigation.current))
+        move { navigation.open(route) }
+    }
     func select(section route: Route) {
         selectedPin = nil
         selectedFolder = nil
@@ -177,8 +190,14 @@ final class RootModel {
 
     // MARK: Reproducción
 
+    func play(_ card: MediaCard) {
+        search.notePlayed(card, from: page(for: navigation.current))
+        source.play(card)
+    }
+
     func play(_ track: TrackRow, in route: Route) {
         guard track.isPlayable else { return }
+        search.notePlayed(track, in: route)
         if let (tracks, arrangement) = arrangedTracks(of: route), !track.isVideo {
             source.play(tracks, from: track, shuffled: false, in: route, as: arrangement)
         } else {

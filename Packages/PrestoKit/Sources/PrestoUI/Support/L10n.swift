@@ -183,6 +183,13 @@ enum L10n: String, CaseIterable {
     /// Lleva lo buscado.
     case searchNoResults = "search.noResults"
     case searchNoResultsHint = "search.noResultsHint"
+    case searchRecent = "search.recent"
+    case searchRecentClear = "search.recent.clear"
+    case searchRecentClearTitle = "search.recent.clear.title"
+    case searchRecentClearMessage = "search.recent.clear.message"
+    case searchRecentClearConfirm = "search.recent.clear.confirm"
+    case kindArtist = "kind.artist"
+    case kindStation = "kind.station"
 
     /// Nombre de la ventana de vídeo.
     case video = "video.window"

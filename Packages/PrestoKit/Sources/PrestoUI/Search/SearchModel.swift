@@ -110,6 +110,48 @@ final class SearchModel {
         scope = defaults.string(forKey: SearchScope.key).flatMap(SearchScope.init) ?? .appleMusic
     }
 
+    // MARK: Lo reciente
+
+    var recents: RecentSearches? { source?.recents }
+
+    /// Se abre una página. Cuenta si lleva a algo encontrado: lo de los menús, como «Ir al artista», no es lo que se buscaba.
+    func noteOpened(_ route: Route, from page: PageModel) {
+        guard let recents, let cards = found(in: page), let card = cards.first(where: { $0.route == route }) else { return }
+        if let recent = RecentSearch(card, isLibrary: scope == .library) { recents.add(recent) }
+    }
+
+    func notePlayed(_ card: MediaCard, from page: PageModel) {
+        guard let recents, let cards = found(in: page), cards.contains(where: { $0.id == card.id }) else { return }
+        if let recent = RecentSearch(card, isLibrary: scope == .library) { recents.add(recent) }
+    }
+
+    func notePlayed(_ track: TrackRow, in route: Route) {
+        guard route == library.songsRoute || route == resultsPage?.route || seeAll.contains(route) else { return }
+        recents?.add(RecentSearch(track, isLibrary: scope == .library))
+    }
+
+    /// Lo encontrado que enseña esa página: la de Buscar, con sus resultados, o uno de sus «Ver todo». `nil` en cualquier otra.
+    private func found(in page: PageModel) -> [MediaCard]? {
+        if page.route == .search {
+            let offered = items.compactMap(\.card)
+            guard resultsPage != nil else { return offered }
+            if scope == .library { return offered + libraryGroups.flatMap(\.cards) }
+            return if case .loaded(let shelves) = catalog { offered + shelves.flatMap(\.items) } else { offered }
+        }
+        guard seeAll.contains(page.route) else { return nil }
+        return switch page.shown {
+        case .grid(_, let cards): cards
+        case .shelves(_, let shelves): shelves.flatMap(\.items)
+        default: []
+        }
+    }
+
+    /// Las páginas con todo lo encontrado de cada tipo.
+    private var seeAll: [Route] {
+        if scope == .library { return [library.songsRoute, library.albumsRoute, library.artistsRoute, library.playlistsRoute].compactMap(\.self) }
+        return if case .loaded(let shelves) = catalog { shelves.compactMap(\.seeAll) } else { [] }
+    }
+
     // MARK: Ámbito
 
     /// Busca lo mismo en el otro sitio. Quien estaba viendo resultados sigue viendo resultados.
@@ -335,6 +377,7 @@ final class SearchModel {
         case .results:
             // Con varias elegidas, la primera que se pueda reproducir.
             guard let resultsPage, let track = TrackKeys.played(resultsPage.selection, in: songRows), track.isPlayable else { return }
+            notePlayed(track, in: resultsPage.route)
             pages.play(track, in: resultsPage.route)
         }
     }
@@ -354,13 +397,16 @@ final class SearchModel {
             setText(search)
             showResults()
         case .suggestion(.item(let card)), .libraryCard(let card):
+            if let recents, let recent = RecentSearch(card, isLibrary: scope == .library) { recents.add(recent) }
             if card.playsOnClick {
                 pages.play(card)
             } else if let route = card.route {
                 open(route)
             }
         case .librarySong(let track):
-            if track.isPlayable, let route = library.songsRoute { pages.play(track, in: route) }
+            guard track.isPlayable, let route = library.songsRoute else { return }
+            notePlayed(track, in: route)
+            pages.play(track, in: route)
         }
     }
 

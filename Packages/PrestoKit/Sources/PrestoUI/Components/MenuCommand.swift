@@ -333,7 +333,7 @@ extension RootModel {
         case .play:
             switch target {
             case .track(let track, let route): play(track, in: route)
-            case .card(let card): source.play(card)
+            case .card(let card): play(card)
             }
         case .shuffle: if case .card(let card) = target { source.shuffle(card) }
         case .playNext: enqueue(target, next: true)

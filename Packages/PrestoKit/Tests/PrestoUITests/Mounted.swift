@@ -246,6 +246,7 @@ final class RecordingSource: PageSource, SearchSource {
 
     /// La misma para cualquier ruta.
     var page: PageContent?
+    var recents: RecentSearches?
     func cachedState(for route: Route) -> PageState? { page.map { PageState(content: $0) } }
     func states(for route: Route) -> AsyncStream<PageState> { AsyncStream { $0.finish() } }
     func prefetch(_ route: Route) {}

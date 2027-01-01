@@ -49,6 +49,34 @@ import Testing
         }
     }
 
+    /// Lo que se ha buscado es de la cuenta: con ella abierta aguanta un cierre de la app y, al cerrarla, no queda ni en el disco.
+    @Test(arguments: [(LibraryService.AccountChange.closed, 0), (.another, 0), (.unknown(isNewToken: false), 1)])
+    func theRecentSearchesBelongToTheAccount(change: LibraryService.AccountChange, left: Int) async throws {
+        try await withApp { app, _, _ in
+            let recents = try #require(app.search.recents), state = app.store.state
+            recents.add(RecentSearch(TrackRow(id: "1", title: "Canción", artist: "Alguien"), isLibrary: false))
+            #expect(await eventually { state.value(for: .recentSearches).count == 1 })
+            #expect(RecentSearches.stored(in: state).items == recents.items)
+            let forget = try #require(app.library.didForgetAccount)
+            await forget(change)
+            #expect(recents.items.count == left)
+            #expect(await eventually { state.value(for: .recentSearches).count == left })
+        }
+    }
+
+    /// De una en una: lo último que se guarda es lo último que se ha abierto.
+    @Test func theRecentSearchesAreSavedInOrder() async throws {
+        let state = LocalStore.inMemory().state, recents = RecentSearches.stored(in: state)
+        for id in 0..<200 { recents.add(RecentSearch(TrackRow(id: "\(id)", title: "Canción", artist: "Alguien"), isLibrary: false)) }
+        #expect(await eventually { state.value(for: .recentSearches).first?.id == "199" })
+        #expect(state.value(for: .recentSearches) == recents.items)
+    }
+
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+        return condition()
+    }
+
     @Test func theSettingsSessionIsConnected() async throws {
         try await withApp { _, session, _ in
             #expect(session.onChange != nil)

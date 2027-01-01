@@ -23,10 +23,12 @@ struct SearchPage: View {
                 SearchTypingView(search: search)
                     .modifier(SearchLayer(isShown: search.mode == .typing, isTyping: search.mode == .typing))
                 if search.isLibraryOnly {
-                    if search.mode == .landing { LibraryLandingView() }
+                    if search.mode == .landing { LibraryLandingView().overlay(alignment: .top) { LandingRecents(page: landing) } }
                 } else {
                     PageStateView(page: landing)
                         .environment(\.hidesPageTitle, true)
+                        // Sin las categorías, porque llegan o porque no hay red, lo reciente ya está y se puede pulsar.
+                        .overlay(alignment: .top) { if landing.shown == nil { LandingRecents(page: landing) } }
                         .modifier(SearchLayer(isShown: search.mode == .landing, isTyping: search.mode == .typing))
                 }
                 switch search.mode {

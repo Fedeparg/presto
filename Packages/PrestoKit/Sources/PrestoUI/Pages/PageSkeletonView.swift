@@ -9,6 +9,7 @@ struct PageSkeletonView: View {
     @TextScaled private var titleHeight = 41
     @TextScaled private var shelfTitleHeight = 19
     @Environment(\.textScale) private var textScale
+    @Environment(RootModel.self) private var root: RootModel?
 
     enum Shape { case shelves, grid(MediaCard.Shape), tiles, tracks, detail, artist, artistList, savedArtist }
 
@@ -155,6 +156,8 @@ struct PageSkeletonView: View {
         let grid = layout.categoryGrid(textScale: textScale)
         return VStack(alignment: .leading, spacing: 26) {
             title.padding(.bottom, -6)
+            // Encima va la fila de verdad (`SearchPage`), que no espera a nadie.
+            if let recents = root?.search.recents, !recents.items(inLibrary: false).isEmpty { Color.clear.frame(height: RecentSearchesRow.height(textScale: textScale)) }
             VStack(alignment: .leading, spacing: 10) {
                 SkeletonBar(width: 150, height: 13).frame(height: shelfTitleHeight)
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(grid.side), spacing: grid.spacing), count: grid.columns), alignment: .leading, spacing: PageLayout.minimumSpacing) {
