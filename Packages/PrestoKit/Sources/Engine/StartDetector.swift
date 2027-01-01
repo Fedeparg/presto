@@ -9,8 +9,9 @@ struct StartDetector {
     static let settleTime = 0.8
     static let tolerance = 0.04
 
-    /// Posición en la que tiene que empezar: 0, o el destino de un salto.
-    let base: Double
+    /// Posición en la que tiene que empezar: 0, o el destino de un salto. Si vale cualquiera, aquella en la que se la ve.
+    private(set) var base: Double
+    private let isAnywhere: Bool
     private var origin: Double?
     private var stableSince = 0.0
     private var lastPosition: Double?
@@ -20,7 +21,8 @@ struct StartDetector {
     /// La última vez que ha avanzado, en segundos desde la orden.
     private(set) var advancedAt: Double?
 
-    init(base: Double = 0) { self.base = base }
+    /// - Parameter isAnywhere: no se ha pedido ningún sitio, solo que siga. `base` es entonces por dónde parecía ir.
+    init(base: Double = 0, isAnywhere: Bool = false) { (self.base, self.isAnywhere) = (base, isAnywhere) }
 
     /// `elapsed`: segundos desde la orden. Devuelve los segundos que tardó en sonar cuando está seguro.
     mutating func feed(elapsed: Double, position: Double, isPlaying: Bool) -> Double? {
@@ -37,9 +39,10 @@ struct StartDetector {
             return nil
         }
         // Lejos del destino: todavía es el reloj de la pista (o de la posición) de antes.
-        guard position - base > -0.25, position - base < elapsed + 0.5 else {
+        if position - base <= -0.25 || position - base >= elapsed + 0.5 {
             origin = nil
-            return nil
+            guard isAnywhere else { return nil }
+            base = position
         }
         advancedAt = elapsed
         let candidate = elapsed - (position - base)

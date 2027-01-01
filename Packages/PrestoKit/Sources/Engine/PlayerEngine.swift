@@ -336,7 +336,7 @@ public final class PlayerEngine {
             // Tras un error, con la cola nueva sin enviar o aún sin mover, no hay nada que reanudar en el sistema. Con un
             // salto a otra canción sin salir, tampoco: sigue en la de antes.
             if needsNewQueue { return startFresh("reanudar", from: heldPosition ?? order?.base ?? 0) }
-            // Preguntada ahora: si la hubieran movido desde fuera, no se reconocería que suena.
+            // Preguntada ahora, pero puede no valer: recién movida, el sistema dice aún el segundo de antes.
             begin("reanudar", at: window.index, base: max(backend.time, 0)) { try await $0.play() }
         case .stopped:
             // Si se ha añadido algo después de acabar, se sigue por ahí.
@@ -867,7 +867,8 @@ public final class PlayerEngine {
         var doubt = doubt
         // Se pregunta a la vez que se vigila: puede tardar, y mientras tanto puede empezar a sonar, o pararla alguien.
         var inquiry = doubt.map { _ in AccountInquiry(backend, clock: clock) }
-        var detector = StartDetector(base: order.base)
+        // Al reanudar no se ha pedido ningún sitio: suena por donde vaya el sistema, sea el que se creía o no.
+        var detector = StartDetector(base: order.base, isAnywhere: !order.isFresh && !order.isJump && !order.isSeek)
         // Ha llegado a sonar en esta orden, y desde cuándo ha dejado de hacerlo.
         var soundsSince: Double?, hasSounded = false, leftSince: Double?
         // Desde cuándo se espera a que suene: lo que haya tardado el sistema en aceptar la orden, cargando con una red

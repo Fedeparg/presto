@@ -743,6 +743,22 @@ struct AudioServiceTests {
         expect("A", 60...64, playing: true)
     }
 
+    /// Visto con el reproductor de Apple: sonaba bien, y la barra estuvo doce segundos cargando y acabó en error.
+    @Test("Pausar, «siguiente», mover y sonar cuando el sistema aún dice el segundo de antes", arguments: [0, 50, 150, 400])
+    func resumeWithAnOldPosition(stale: Int) async {
+        await start()
+        service.staleTime = .milliseconds(stale)
+        engine.pause()
+        await clock.advance(milliseconds: 50)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 50)
+        engine.seek(to: 80)
+        await clock.advance(milliseconds: 120)
+        engine.resume()
+        await clock.advance(by: .seconds(3))
+        expect("B", 82...84, playing: true)
+    }
+
     @Test("Ir a una fila lejana con el servicio callado tampoco se queda cargando")
     func selectingInSilence() async {
         await start()

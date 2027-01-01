@@ -45,6 +45,8 @@ Que el sistema diga «suena» no basta para dejarla: al cambiar de canción lo s
 
 **Pausar mientras carga otra canción.** La orden de sonar no se puede parar, y el sistema puede seguir diciendo «suena» por la canción de antes. Eso se tomaba por alguien que reproducía desde fuera, y al acabar de cargar ya nadie la callaba. Mientras quede una orden sin volver (`ordersOut`), `PauseWatch` no se cree que suena hasta que el sistema ha dicho antes que no y lo mantiene 0,3 s: la orden vuelve a la vez que empieza a sonar y se calla ahí, y lo que se pide con las teclas sigue después. Tampoco se pide otra vez ni se avisa.
 
+**Reanudar con la canción recién movida.** Pausar, «siguiente», mover la barra y sonar, todo en un par de décimas. El sistema dijo durante unos 150 ms que la canción nueva iba por el segundo 0, y desde ahí se esperaba oírla. Sonó en el 80, donde se había pedido, no se reconoció, y la barra estuvo doce segundos cargando hasta dar `timedOut` con la música puesta. Al reanudar no se pide ningún sitio, así que ahora vale que avance de seguido por donde sea (`StartDetector`, `isAnywhere`). Salió el 1-1-2027 con el reproductor de Apple, en una de dos pasadas de `Scripts/queue-check.sh … saltos`, y estaba desde la 0.1.
+
 ## 3. El registro
 
 Cada fallo, y cada vez que uno se arregla solo, deja una línea en el registro del sistema, también en la compilación de publicación:

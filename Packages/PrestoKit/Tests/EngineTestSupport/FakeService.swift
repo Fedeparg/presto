@@ -30,6 +30,8 @@ final class FakeService: PositionedPlayer {
     var playTime = Duration.zero
     /// Lo que tarda en volver la orden de sonar cuando ya suena.
     var returnTime = Duration.zero
+    /// Recién movida la canción, lo que sigue diciendo que va por el principio (medido: 150 ms tras cambiar de canción).
+    var staleTime = Duration.zero
     /// El salto deja el reproductor en pausa: sin otro «sonar» detrás, no suena.
     var pausesOnNext = false
     /// Averías, para comprobar que las pruebas las ven.
@@ -174,7 +176,8 @@ final class FakeService: PositionedPlayer {
         if isSilent { hangs.append("mover") }
         snapshot = nil
         if !ignoresSeeks, isLoaded || !ignoresSeeksWhileLoading { set(seconds, playing: isSounding) }
-        push(after: .milliseconds(2))
+        if staleTime > .zero { snapshot = (0, clock.now, false) }
+        push(after: max(staleTime, .milliseconds(2)))
     }
 
     // MARK: Desde fuera

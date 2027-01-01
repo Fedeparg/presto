@@ -5,8 +5,8 @@ import Testing
 @Suite("Detector de arranque")
 struct StartDetectorTests {
     /// Alimenta el detector con un reloj simulado y devuelve lo que tardó en sonar, en segundos.
-    private func run(base: Double = 0, until: Double = 5, _ clock: (Double) -> (position: Double, playing: Bool)) -> Double? {
-        var detector = StartDetector(base: base)
+    private func run(base: Double = 0, isAnywhere: Bool = false, until: Double = 5, _ clock: (Double) -> (position: Double, playing: Bool)) -> Double? {
+        var detector = StartDetector(base: base, isAnywhere: isAnywhere)
         for ms in stride(from: 0, to: Int(until * 1000), by: 15) {
             let t = Double(ms) / 1000
             let (position, playing) = clock(t)
@@ -39,6 +39,15 @@ struct StartDetectorTests {
     @Test func saltoDentroDeLaPista() throws {
         let sound = try #require(run(base: 60) { t in t < 0.1 ? (2 + t, true) : (60 + t - 0.1, true) })
         #expect(abs(sound - 0.1) < 0.03)
+    }
+
+    /// Al reanudar no se ha pedido un sitio, y el que decía el sistema podía ser el de antes de moverla.
+    @Test func sinSitioPedidoValeCualquiera() throws {
+        let far: (Double) -> (Double, Bool) = { t in t < 0.3 ? (0, t > 0.1) : (80 + t - 0.3, true) }
+        #expect(run(far) == nil)
+        let sound = try #require(run(isAnywhere: true, far))
+        #expect(abs(sound - 0.3) < 0.05)
+        #expect(run(isAnywhere: true) { t in (t < 0.3 ? 0 : 80, true) } == nil, "ha cambiado de sitio, pero no avanza")
     }
 
     @Test func enPausaNoSuenaNunca() {
