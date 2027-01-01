@@ -382,7 +382,7 @@ struct AutoplayTests {
         bar.actions.toggleAutoplay?()
         coordinator.playStation(MediaCard(id: "s", title: "Radio", playable: .station(id: "ra.1", isLive: false)))
         await settle()
-        #expect(bar.nowPlaying?.isLive == true && backend.isPlaying && songs.asked.isEmpty && bar.queue.upcoming.isEmpty)
+        #expect(bar.nowPlaying?.isStation == true && backend.isPlaying && songs.asked.isEmpty && bar.queue.upcoming.isEmpty)
     }
 
     @Test("Con una tarjeta cargando manda la tarjeta")

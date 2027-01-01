@@ -6,6 +6,7 @@ import Store
 import Testing
 
 @testable import AppCore
+@testable import EngineTestSupport
 
 @Suite("De filas de la interfaz a pistas reproducibles")
 struct PlayableMapperTests {
@@ -167,11 +168,14 @@ struct PlayableMapperTests {
 
     @Test("Una emisora va en directo: sin duración y con lo que suena en la segunda línea")
     func stationNowPlaying() throws {
-        let item = try #require(loaded(["ra.1"], kind: .station).current)
+        var queue = PlaybackQueue()
+        var rng = SystemRandomNumberGenerator()
+        queue.load([radio(isLive: true)], startingAt: 0, using: &rng)
+        let item = try #require(queue.current)
         let station = PlayableMapper.nowPlaying(item, stationTitle: "Programa en directo", isShuffled: false, repeatMode: .off)
         #expect(station.artist == "Programa en directo")
         #expect(station.duration == nil)
-        #expect(station.isLive)
+        #expect(station.isLive && station.isStation && !station.hasSong && !station.hasNeighbors)
     }
 
     @Test("Una canción de biblioteca se marca también con su identificador de catálogo")
@@ -190,6 +194,10 @@ struct PlayableMapperTests {
         #expect(station.kind == .station)
         #expect(station.id == "ra.42")
         #expect(station.isPlayable)
+        #expect(station.isLive == nil, "esta tarjeta no lo dice")
+        for isLive in [true, false] {
+            #expect(PlayableMapper.station(MediaCard(id: "c", title: "Radio", playable: .station(id: "ra.42", isLive: isLive)))?.isLive == isLive)
+        }
         #expect(PlayableMapper.station(MediaCard(id: "a", title: "Álbum", route: .album(id: "1", library: false))) == nil)
     }
 
