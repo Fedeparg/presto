@@ -66,6 +66,18 @@ Vale para todas las canciones, no solo para la primera. En las demás la ventana
 
 **El parón de una sola vez, al arrancar, sigue.** Son los 160 ms de `player.engineStart` (crear el reproductor de Apple) y los 145–161 de la primera llamada al volumen. El volumen no espera respuesta: lo que tarda es abrir la conexión con el servicio, y eso le toca a la primera orden que llegue, sea cual sea. Quitar esa llamada solo lo pasaría a la siguiente. Lo que lo escondería es crear el reproductor antes del primer clic, con la app quieta, a cambio de tener el servicio de audio en memoria aunque no se ponga música. Es una decisión aparte y no está en `Engine`.
 
+## El primer clic de la sesión
+
+Tarda entre 1.061 y 1.262 ms antes de pedir permiso a Apple, en cuatro sesiones; los siguientes, unos 100. Según el registro del sistema:
+
+| Parte | ms |
+| --- | --- |
+| Crear el reproductor y conectar con el servicio, en el hilo principal de Presto | 195–214 |
+| El servicio lee por primera vez la cola que le llega | 269–305 |
+| El servicio pide los datos de la canción a Apple, con una conexión nueva | 482–739 |
+
+`PlayerWarmUp` quita la primera: conecta con la primera página ya pintada y el usuario quieto. Conectar no activa el audio ni cambia quién está sonando para el sistema: en el registro, las dos cosas pasan al sonar. Las otras dos necesitan una canción; las adelanta pasar el ratón por encima. **Sin comprobar con el servicio de verdad.** `PRESTO_COLD_PLAYER=1` lo apaga, para comparar.
+
 ## Medidas con música de verdad
 
 El peor parón de cada cambio de canción, en milisegundos. El Mac en silencio, Música cerrada y nadie usándolo. El antes y el después son la misma compilación, con el arreglo encendido o apagado por una variable que no está en el código final.

@@ -46,6 +46,7 @@ public enum AppBootstrap {
             defer {
                 AppEnvironment.shared.library.start()
                 AppEnvironment.shared.startConcerts()
+                AppEnvironment.shared.warmUpPlayer()
             }
             let launchDate = Date().addingTimeInterval(-millisecondsSinceProcessStart() / 1000)
             for _ in 0..<3000 {
