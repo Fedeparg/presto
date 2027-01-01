@@ -177,7 +177,7 @@ struct GridPage: View {
             PageScrollView(page: page) {
                 VStack(alignment: .leading, spacing: 18) {
                     PageTitle(title: title).id(ListTop.id)
-                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing, place: place, upcoming: CaptionPainter.shared.prepare) { item in
+                    CardGrid(items: items, columns: layout.columns, spacing: layout.gridSpacing, place: place, upcoming: CaptionPainter.shared.prepare, sketch: { CardRowSketch.canDraw($0) ? CardRowSketch(cards: $0, side: layout.cardSide, spacing: layout.gridSpacing) : nil }) { item in
                         GridCard(card: item.value, side: layout.cardSide)
                             .focused($focusedItem, equals: item.id)
                             .modifier(CardFavoriteLoad(card: item.value, index: item.index, cards: cards))

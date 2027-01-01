@@ -107,6 +107,8 @@ extension MediaCard {
 /// - Con el tabulador o las flechas, si el Mac deja ir con él a los botones: todas, también antes de atender la tecla, y las
 ///   que vayan apareciendo hasta que se vuelva a pulsar con el ratón.
 /// - Con VoiceOver o Control por botón, siempre.
+///
+/// También las filas que aún son un dibujo (`RowStage`): al pulsar sobre una, o con el teclado, se montan antes de atenderlo.
 @MainActor
 final class CardHands {
     static let shared = CardHands()
@@ -117,13 +119,16 @@ final class CardHands {
     private let isAssisted: @MainActor () -> Bool
     private var waiting: [ObjectIdentifier: @MainActor () -> Void] = [:]
     private var pointed: ObjectIdentifier?
+    private var rows: [RowStage] = []
     private var usesKeyboard = false
+    /// Se está montando la fila que se acaba de pulsar: sus tarjetas nacen completas.
+    private var isPressing = false
     private var monitor: Any?
 
     nonisolated init(isAssisted: @escaping @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled }) { self.isAssisted = isAssisted }
 
     /// Una tarjeta nueva nace completa.
-    var areNeeded: Bool { usesKeyboard || UIAutomation.simulatesHover || isAssisted() }
+    var areNeeded: Bool { usesKeyboard || isPressing || UIAutomation.simulatesHover || isAssisted() }
     var count: Int { waiting.count }
 
     func add(_ ticket: Ticket, finish: @escaping @MainActor () -> Void) {
@@ -139,6 +144,13 @@ final class CardHands {
         if pointed == id { pointed = nil }
     }
 
+    func add(_ row: RowStage) {
+        rows.append(row)
+        listen()
+    }
+
+    func remove(_ row: RowStage) { rows.removeAll { $0 === row } }
+
     /// El ratón entra en una tarjeta o sale de ella. Al pasar de una a otra, el aviso de la nueva puede llegar antes.
     func point(at ticket: Ticket?, leaving old: Ticket) {
         if let ticket { pointed = ObjectIdentifier(ticket) } else if pointed == ObjectIdentifier(old) { pointed = nil }
@@ -147,10 +159,13 @@ final class CardHands {
     /// Antes de que le llegue a la ventana: lo que pase en ella ya encuentra las tarjetas completas.
     func prepare(for event: NSEvent) {
         switch event.type {
-        case .leftMouseDown:
-            usesKeyboard = false
-            guard let pointed, let finish = waiting[pointed] else { return }
-            finish()
+        case .leftMouseDown, .rightMouseDown:
+            if event.type == .leftMouseDown { usesKeyboard = false }
+            let finish = event.type == .leftMouseDown ? pointed.flatMap { waiting[$0] } : nil, row = row(under: event)
+            guard finish != nil || row != nil else { return }
+            finish?()
+            row?.mount(.max)
+            isPressing = row != nil
         case .keyDown:
             // El tabulador y las cuatro flechas.
             guard [48, 123, 124, 125, 126].contains(event.keyCode), NSApp.isFullKeyboardAccessEnabled else { return }
@@ -158,17 +173,25 @@ final class CardHands {
         default: return
         }
         event.window?.contentView?.layoutSubtreeIfNeeded()
+        isPressing = false
+    }
+
+    private func row(under event: NSEvent) -> RowStage? {
+        guard !rows.isEmpty, let content = event.window?.contentView else { return nil }
+        let point = content.convert(event.locationInWindow, from: nil)
+        return rows.first { $0.frame.contains(CGPoint(x: point.x, y: content.isFlipped ? point.y : content.bounds.height - point.y)) }
     }
 
     func useKeyboard() {
         usesKeyboard = true
         for finish in Array(waiting.values) { finish() }
+        for row in rows { row.mount(.max) }
     }
 
     /// Ya no se quita: sin tarjetas esperando no hace nada.
     private func listen() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.prepare(for: event) }
             return event
         }

@@ -11,7 +11,8 @@ import Synchronization
 ///
 /// `PRESTO_FLUID_CASES=inicio,albumes,playlist,abrir` elige qué, `PRESTO_FLUID_ROUNDS` (3) cuántas veces, y
 /// `PRESTO_FLUID_MOTION=0` y `PRESTO_FLUID_COVERS=0` quitan los vídeos y las carátulas. `PRESTO_FLUID_JSON=/ruta`
-/// guarda las cifras. No falla por lento: solo si algo no se ha podido medir.
+/// guarda las cifras. `PRESTO_FLUID_SPEED` (5000) son los puntos por segundo de cada impulso: una biblioteca larga se recorre a
+/// 20.000 o más. No falla por lento: solo si algo no se ha podido medir.
 ///
 /// Los eventos son los de un trackpad, pero el puntero no se mueve: no se ve lo que cueste pasar por encima de cada
 /// tarjeta. El método y sus límites, en `docs/fases/fase-10-fluidez.md`.
@@ -19,6 +20,7 @@ import Synchronization
 enum FluiditySelfTest {
     private static let environment = ProcessInfo.processInfo.environment
     private static let rounds = environment["PRESTO_FLUID_ROUNDS"].flatMap(Int.init) ?? 3
+    private static let speed = environment["PRESTO_FLUID_SPEED"].flatMap(Double.init) ?? 5000
     private static let monitor = FrameMonitor()
     /// Los millones de instrucciones que hace en un fotograma de 120 Hz el hilo principal de un M1 Pro con este trabajo.
     private static let perFrame = 35.0
@@ -101,7 +103,7 @@ enum FluiditySelfTest {
     private static func flicks(_ count: Int, isUp: Bool) async -> Double {
         var first: Double?
         for _ in 0..<count {
-            let start = await ScrollDriver.run(.flick(speed: 5000), at: place, in: SelfTest.window, isUp: isUp)
+            let start = await ScrollDriver.run(.flick(speed: speed), at: place, in: SelfTest.window, isUp: isUp)
             first = first ?? start
         }
         return first ?? FrameMonitor.now
