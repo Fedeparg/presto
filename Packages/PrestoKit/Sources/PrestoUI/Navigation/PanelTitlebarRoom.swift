@@ -26,7 +26,8 @@ struct PanelTitlebarRoom: View {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let window, accessory.view.window !== window { window.addTitlebarAccessoryViewController(accessory) }
+            // En una sin barra de título, el sistema cierra la app.
+            if let window, window.styleMask.contains(.titled), accessory.view.window !== window { window.addTitlebarAccessoryViewController(accessory) }
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
