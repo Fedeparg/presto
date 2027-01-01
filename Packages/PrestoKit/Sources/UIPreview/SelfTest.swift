@@ -27,6 +27,8 @@ enum SelfTest {
     /// sistema no la pinta, y si está en otro espacio tampoco la da a la accesibilidad.
     private static var timesHidden = 0
     private static var wasHidden = false
+    /// Con la pantalla bloqueada el sistema no da el contenido de la ventana a la accesibilidad: sale vacío, sin error.
+    private static var wasLocked = false
 
     /// Las partes que se pueden probar solas, con `PRESTO_SELFTEST_ONLY`.
     private enum Part: String, CaseIterable {
@@ -439,6 +441,7 @@ enum SelfTest {
         if wantsFront { check("ha seguido delante toda la prueba (\(timesLooked - timesBehind) de \(timesLooked) veces)", timesBehind == 0 && timesLooked > 0) }
         print(failures > 0 ? "\nFallos: \(failures)" : skipped > 0 ? "\nSin fallos, pero no está todo probado" : "\nTodo correcto")
         if skipped > 0 { print("Sin comprobar: \(skipped). Cada una está arriba, con su motivo.") }
+        if wasLocked, failures > 0 { print("La pantalla ha estado bloqueada: lo que lee los botones con la accesibilidad ha podido fallar por eso, y hay que repetirlo.") }
         if timesHidden > 0 { print("La ventana no se veía en \(timesHidden) de \(timesLooked) miradas.\(failures == 0 ? "" : " Los fallos de esta pasada pueden venir de ahí: hay que repetirla.")") }
         exit(failures == 0 ? 0 : 1)
     }
@@ -563,6 +566,7 @@ enum SelfTest {
     static func last(_ name: String) -> Metrics.Sample? { Metrics.recent.last { $0.name == name } }
 
     private static func watchVisibility() {
+        if ScreenLock.isLocked { wasLocked = true }
         guard let window, window.isVisible, !ScreenLock.isLocked else { return }
         timesLooked += 1
         let isAway = !window.isOnActiveSpace, isHidden = isAway || !window.occlusionState.contains(.visible)
