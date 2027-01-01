@@ -93,26 +93,29 @@ El sistema construye las órdenes de un menú de la barra aunque nadie lo abra, 
 
 Son propuestas: caen en archivos que esta noche cambian otras ramas, o cambian algo que se nota.
 
-| Propuesta | Medida, en tirones (bajar / volver), ventana aparcada | Dónde |
-| --- | --- | --- |
-| **Que la tarjeta no sea un `Button`** | Álbumes con la rejilla nueva, 33 / 41 → 1,4 / 1,2. Inicio, 7,2 / 10,7 → 3,1 / 0,8 | `CardLink`, en `CardViews.swift` |
-| Lo mismo sin perder el `Button`, con un `PrimitiveButtonStyle` que pulsa con `onTapGesture` | Álbumes con la rejilla de antes, 75 / 55 → 25 / 10. En Inicio, nada | `CardButtonStyle` |
-| Menú, arrastre y ayuda solo en la tarjeta señalada | Álbumes con la rejilla de antes, 75 / 55 → 54 / 39 | `LibraryCardMenu`, `CardHelp` |
-| Las tres cosas y sin carátulas: el suelo | Álbumes, 1,6 / 2,2. Inicio, 0,0 / 0,8 | — |
+Lo primero son las tarjetas: cada una es un `Button`, con su menú, su arrastre y su ayuda. Álbumes con la rejilla nueva, ventana aparcada, una misma tanda, en tirones (despacio / bajar / volver):
 
-El cambio exacto de la primera, en `CardLink`:
+| Cómo se pulsa la tarjeta (`CardLink`, en `CardViews.swift`) | Medida | Qué se pierde |
+| --- | --- | --- |
+| Como ahora, un `Button` | 14 / 21 / 34 | — |
+| `Button` con un `PrimitiveButtonStyle` que pulsa con `onTapGesture` | 5 / 20 / 16 | El oscurecido al pulsar |
+| `onTapGesture`, con accesibilidad y foco añadidos a mano | 2 / 9 / 24 | El oscurecido al pulsar |
+| `onTapGesture` a secas: el límite de este cambio | 6 / 4 / 2 | Teclado, VoiceOver y la precarga al pasar el ratón: **no vale tal cual** |
+
+La segunda es la más segura, y el cambio es este:
 
 ```swift
-// En lugar de Button { root.open(route) } label: { label }.buttonStyle(CardButtonStyle())
-label
-    .onTapGesture { root.open(route) }
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isButton)
-    .accessibilityAction { root.open(route) }
-    .focusable(interactions: .activate)
+// En CardLink, las dos veces: .buttonStyle(CardTapStyle()) en lugar de .buttonStyle(CardButtonStyle())
+private struct CardTapStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onTapGesture { configuration.trigger() }
+    }
+}
 ```
 
-**No está hecho porque no sale gratis.** Lo que mejora tanto es el `onTapGesture` solo. Con la accesibilidad y el foco añadidos y la rejilla de antes se queda en 34 / 17, y pierde el oscurecido al pulsar. Habría que volver a medirlo con la rejilla nueva y comprobar Intro, espacio, VoiceOver y Control por voz.
+**No está hecho** porque el archivo lo cambia esta noche otra rama y porque quita el oscurecido al pulsar. En Inicio no se notó. Antes de ponerlo hay que comprobar Intro, espacio, VoiceOver y Control por voz, y medirlo con la ventana delante.
+
+Otra: construir el menú, el arrastre y la ayuda solo en la tarjeta señalada (`LibraryCardMenu`, `CardHelp`). Con la rejilla de antes, los impulsos bajaron de 75 / 55 a 54 / 39. Quitando todo eso, el `Button` y las carátulas se llega casi a cero: 1,6 / 2,2 en Álbumes y 0 / 0,8 en Inicio.
 
 Lo que se ha probado y no mejora: quitar el recorte y el borde de las carátulas, descomprimirlas antes, pedirlas solo si no están, quitar el aviso de desplazamiento, y dejar los botones de la barra siempre puestos y ocultarlos.
 
@@ -130,5 +133,6 @@ Al abrir un álbum, los 50–75 ms hasta el primer cambio son SwiftUI montando l
 ## 7. Pruebas y cómo deshacerlo
 
 - `CardGridTests` (filas, montar solo lo que se ve, llegar a una tarjeta lejana, no retener imágenes), `RestingHoverTests` y una nueva en `PageToolbarTests`, que falla si el menú se llena con el botón.
-- Autotest, aparcado: `pages`, `lists`, `nav`, `artists` y `menu`, sin fallos, con la rejilla y la barra ya cambiadas y antes del cambio del ratón.
+- Autotest, aparcado y con todo puesto: `pages`, `lists`, `artists`, `menu`, `selection` y `keys`, sin fallos. `nav`, sin fallos, antes del cambio del ratón.
+- `c8e303e` está copiado de `fase-8-interfaz`: dos pruebas de otra parte (los saltos de la cola y la ventana de vídeo) fallaban en la base de esta rama y ahí ya estaban arregladas.
 - Cada arreglo es un commit y se deshace solo con `git revert`.
