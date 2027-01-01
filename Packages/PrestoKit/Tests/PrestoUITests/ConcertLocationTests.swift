@@ -7,6 +7,7 @@ import Testing
 /// macOS de mentira: contesta lo que se le dice y cuándo se le dice.
 @MainActor
 private final class FakeLocation: LocationReading {
+    /// Lo que sabe macOS. Presto no se entera hasta `tell()`.
     var permission: LocationPermission
     var onPermissionChange: ((LocationPermission) -> Void)?
     private(set) var asked = 0
@@ -21,10 +22,13 @@ private final class FakeLocation: LocationReading {
         return try await withCheckedThrowingContinuation { waiting.append($0) }
     }
 
+    /// Lo que hace macOS siempre al crear el gestor, tarde lo que tarde.
+    func tell() { onPermissionChange?(permission) }
+
     /// Lo que hace el usuario en el diálogo o en Ajustes del Sistema, también con la app abierta.
     func set(_ new: LocationPermission) {
         permission = new
-        onPermissionChange?(new)
+        tell()
     }
 
     func answer(_ zone: ConcertZone?) {
@@ -103,6 +107,17 @@ private final class Rig {
         location.finder.say = { _ in }
     }
 
+    /// Encenderla en Ajustes, y que macOS conteste.
+    func turnOn() {
+        location.usesLocation = true
+        system.tell()
+    }
+
+    /// Todo lo que hay escrito de los conciertos.
+    var written: [String: Data] {
+        ["concerts.search", "concerts.lastLocation", "concerts.city"].reduce(into: [:]) { $0[$1] = defaults.data(forKey: $1) }
+    }
+
     func settle() async { for _ in 0..<20 { await Task.yield() } }
 
     func answer(_ zone: ConcertZone?) async {
@@ -147,7 +162,7 @@ struct ConcertLocationTests {
         defer { rig.close() }
         rig.location.setCity(puertoClaro)
         #expect(rig.location.search?.zone == .city && rig.system.asked == 0)
-        rig.location.usesLocation = true
+        rig.turnOn()
         #expect(rig.system.asked == 1 && rig.system.reads == 0)
         #expect(rig.location.status == .undecided && rig.location.search?.zone == .city, "mientras no contesta, la ciudad")
         rig.system.set(.granted)
@@ -168,7 +183,7 @@ struct ConcertLocationTests {
         let rig = Rig(.granted)
         defer { rig.close() }
         rig.location.setCity(puertoClaro)
-        rig.location.usesLocation = true
+        rig.turnOn()
         await rig.answer(.here)
         #expect(rig.system.asked == 0, "ya estaba dado")
         rig.system.set(.denied)
@@ -184,23 +199,26 @@ struct ConcertLocationTests {
     @Test func sinCiudadRetirarElPermisoDejaInicioSinConciertos() async {
         let rig = Rig(.granted)
         defer { rig.close() }
-        rig.location.usesLocation = true
+        rig.turnOn()
         await rig.answer(.here)
         rig.system.set(.denied)
         #expect(rig.location.search == nil && rig.changes.last == .some(nil))
         rig.open()
+        rig.system.tell()
         #expect(rig.location.search == nil, "tampoco la próxima vez")
     }
 
-    @Test func retiradoConLaAppCerradaNoSeUsaNiUnaVez() async {
+    @Test func retiradoConLaAppCerradaSeDejaDeUsarEnCuantoSeSabe() async {
         let rig = Rig(.granted)
         defer { rig.close() }
         rig.location.setCity(puertoClaro)
-        rig.location.usesLocation = true
+        rig.turnOn()
         await rig.answer(.here)
         rig.system.permission = .denied
         rig.open()
-        #expect(rig.location.search?.zone == .city)
+        rig.system.tell()
+        #expect(rig.location.search?.zone == .city && rig.location.status == .denied)
+        #expect(rig.changes.map { $0?.zone } == [.city])
     }
 
     /// Ni se queda escrito dónde estaba, ni vale si se devuelve enseguida: pudo irse a otro sitio entretanto.
@@ -208,34 +226,122 @@ struct ConcertLocationTests {
     func retiradoConLaAppCerradaSeOlvidaDóndeEstaba(retired: LocationPermission) async {
         let rig = Rig(.granted)
         defer { rig.close() }
-        rig.location.usesLocation = true
+        rig.turnOn()
         await rig.answer(.here)
         #expect(rig.defaults.data(forKey: "concerts.lastLocation") != nil)
         rig.system.permission = retired
         rig.open()
-        #expect(rig.location.search == nil)
-        // Lo que macOS avisa siempre al abrir.
-        rig.system.set(retired)
-        #expect(rig.defaults.data(forKey: "concerts.lastLocation") == nil)
+        rig.location.refresh()
+        rig.system.tell()
+        #expect(rig.location.search == nil && rig.written.isEmpty && rig.system.asked == 0)
         rig.system.set(.granted)
         #expect(rig.location.search == nil, "no se usa la de antes")
         await rig.answer(.there)
         #expect(rig.system.reads == 2 && rig.location.search?.zone == .there)
     }
 
-    /// macOS puede tardar un momento en decir que el permiso ya estaba dado.
-    @Test func siElPermisoTardaEnSaberseNoSePierdeLaÚltima() async {
+    /// macOS puede tardar en decir que el permiso ya estaba dado, o no decirlo nunca. Hasta entonces vale lo guardado, y ni
+    /// se escribe nada ni se entera nadie: la fila de conciertos no cambia en cada arranque.
+    @Test func hastaQueMacOSContestaValeLoGuardado() async throws {
         let rig = Rig(.granted)
         defer { rig.close() }
-        rig.location.usesLocation = true
+        rig.location.setCity(puertoClaro)
+        rig.turnOn()
         await rig.answer(.here)
-        rig.system.permission = .undecided
+        let saved = rig.written, search = try #require(rig.location.search)
         rig.open()
         rig.location.refresh()
-        rig.system.set(.granted)
+        await rig.settle()
+        #expect(rig.location.search == search && rig.location.choice == .location(.here))
+        #expect(rig.location.status == .inUse, "ni un momento sin permiso")
+        // Ni mucho después, si no contesta.
+        rig.now += ConcertLocation.readingInterval
         rig.location.refresh()
         await rig.settle()
-        #expect(rig.location.search?.zone == .here && rig.system.reads == 1)
+        #expect(rig.system.reads == 1 && rig.system.asked == 0 && rig.written == saved && rig.changes.isEmpty)
+        rig.now -= ConcertLocation.readingInterval
+        rig.system.tell()
+        rig.location.refresh()
+        await rig.settle()
+        #expect(rig.location.search == search && rig.system.reads == 1 && rig.written == saved && rig.changes.isEmpty)
+    }
+
+    /// Lo que se busca puede ser la ciudad aunque esté encendida: estaba negada la última vez.
+    @Test func hastaQueMacOSContestaLaCiudadSiSeUsabaLaCiudad() async throws {
+        let rig = Rig(.denied)
+        defer { rig.close() }
+        rig.location.setCity(puertoClaro)
+        rig.turnOn()
+        let saved = rig.written, search = try #require(rig.location.search)
+        rig.open()
+        #expect(rig.location.search == search && rig.location.status == .looking, "no se dice que falta el permiso sin saberlo")
+        #expect(ConcertsSection.notice(rig.location)?.action == nil)
+        rig.location.setCity(ConcertCity(name: "Puerto Viejo", zone: .other))
+        #expect(rig.location.search?.zone == .other, "cambiarla no espera a macOS")
+        rig.location.setCity(puertoClaro)
+        rig.system.tell()
+        #expect(rig.location.search?.zone == .city && rig.location.status == .denied)
+        #expect(Set(rig.written.keys) == Set(saved.keys))
+    }
+
+    /// Ni dónde está ni la ciudad: con la ubicación mandando, escribir otra ciudad se guarda y no cambia lo que se busca.
+    @Test func cambiarLaCiudadSinSaberElPermisoNoQuitaLaUbicación() async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.turnOn()
+        await rig.answer(.here)
+        rig.open()
+        rig.location.setCity(puertoClaro)
+        #expect(rig.location.search?.zone == .here && rig.location.city == puertoClaro && rig.changes.isEmpty)
+    }
+
+    /// Al abrir no se mira dónde está hasta que la primera página está pintada, conteste macOS antes o después.
+    @Test(arguments: [true, false])
+    func alAbrirSeMiraConLaPrimeraPáginaPintada(answersFirst: Bool) async {
+        let rig = Rig(.granted)
+        defer { rig.close() }
+        rig.turnOn()
+        await rig.answer(.here)
+        rig.now += ConcertLocation.readingInterval
+        rig.open()
+        if answersFirst { rig.system.tell() } else { rig.location.refresh() }
+        await rig.settle()
+        #expect(rig.system.reads == 1)
+        if answersFirst { rig.location.refresh() } else { rig.system.tell() }
+        await rig.answer(.there)
+        #expect(rig.system.reads == 2 && rig.location.search?.zone == .there)
+    }
+
+    /// Solo se pregunta al encenderla y si falta la respuesta.
+    @Test(arguments: [LocationPermission.undecided, .granted, .denied])
+    func alEncenderlaSePreguntaSoloSiNoSeHaContestado(permission: LocationPermission) async {
+        let rig = Rig(permission)
+        defer { rig.close() }
+        rig.location.usesLocation = true
+        #expect(rig.location.status == .looking && rig.system.asked == 0 && rig.system.reads == 0, "aún no se sabe")
+        rig.system.tell()
+        await rig.settle()
+        #expect(rig.system.asked == (permission == .undecided ? 1 : 0))
+        #expect(rig.system.reads == (permission == .granted ? 1 : 0))
+        // Olvidar la respuesta en Ajustes del Sistema no saca la pregunta sola.
+        rig.system.set(.denied)
+        rig.system.set(.undecided)
+        #expect(rig.system.asked == (permission == .undecided ? 1 : 0))
+    }
+
+    /// Lo que llegue después no vale.
+    @Test func apagarlaAntesDeQueMacOSConteste() async throws {
+        let rig = Rig(.undecided)
+        defer { rig.close() }
+        rig.location.setCity(puertoClaro)
+        rig.location.usesLocation = true
+        let late = try #require(rig.system.onPermissionChange)
+        rig.location.usesLocation = false
+        #expect(rig.system.onPermissionChange == nil)
+        late(.granted)
+        await rig.settle()
+        #expect(rig.location.status == .off && rig.location.search?.zone == .city)
+        #expect(rig.system.asked == 0 && rig.system.reads == 0)
     }
 
     @Test func loQueLlegaDespuésDeApagarNoVale() async {
@@ -243,7 +349,7 @@ struct ConcertLocationTests {
             let rig = Rig(.granted)
             defer { rig.close() }
             rig.location.setCity(puertoClaro)
-            rig.location.usesLocation = true
+            rig.turnOn()
             await rig.settle()
             if turnsOff { rig.location.usesLocation = false } else { rig.system.set(.denied) }
             await rig.answer(.here)
@@ -255,7 +361,7 @@ struct ConcertLocationTests {
         let rig = Rig(.granted)
         defer { rig.close() }
         rig.location.setCity(puertoClaro)
-        rig.location.usesLocation = true
+        rig.turnOn()
         await rig.answer(nil)
         #expect(rig.location.search?.zone == .city && rig.location.status == .failed)
         // Volver a la app enseguida no insiste; más tarde, sí.
@@ -275,10 +381,11 @@ struct ConcertLocationTests {
     @Test func seMiraDeVezEnCuandoYNoCadaVez() async {
         let rig = Rig(.granted)
         defer { rig.close() }
-        rig.location.usesLocation = true
+        rig.turnOn()
         await rig.answer(.here)
         rig.open()
         #expect(rig.location.search?.zone == .here, "al abrir, la última, sin esperar")
+        rig.system.tell()
         rig.location.refresh()
         await rig.settle()
         #expect(rig.system.reads == 1)
@@ -488,7 +595,7 @@ struct ConcertLocationTests {
         defer { rig.close() }
         #expect(ConcertsSection.notice(rig.location) == nil)
         rig.location.setCity(puertoClaro)
-        rig.location.usesLocation = true
+        rig.turnOn()
         #expect(ConcertsSection.notice(rig.location)?.action == .allowLocation)
         rig.system.set(.denied)
         #expect(ConcertsSection.notice(rig.location) == .init(text: L10n.locationDeniedCity.text("Puerto Claro"), action: .openSystemSettings))
@@ -532,7 +639,7 @@ extension MountedTests {
             var heard: [String] = []
             defer { rig.close() }
             rig.location.setCity(puertoClaro)
-            rig.location.usesLocation = true
+            rig.turnOn()
             let mounted = Mounted(Form { ConcertsSection(location: rig.location, say: { heard.append($0) }) }.formStyle(.grouped), size: CGSize(width: 500, height: 500))
             defer { mounted.close() }
             await mounted.settle()

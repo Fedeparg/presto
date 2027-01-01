@@ -68,8 +68,11 @@ enum PreviewConcerts {
 private final class PreviewLocation: LocationReading {
     private let zone: ConcertZone
     private let answers: Bool
-    private(set) var permission: LocationPermission
-    var onPermissionChange: ((LocationPermission) -> Void)?
+    private let permission: LocationPermission
+    /// Como macOS, contesta después y no en el acto.
+    var onPermissionChange: ((LocationPermission) -> Void)? {
+        didSet { Task { [weak self] in if let self { onPermissionChange?(permission) } } }
+    }
 
     init(zone: ConcertZone, permission: LocationPermission, answers: Bool) { (self.zone, self.permission, self.answers) = (zone, permission, answers) }
 
