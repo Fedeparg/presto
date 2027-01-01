@@ -102,7 +102,7 @@ public struct MediaCard: Identifiable, Hashable, Sendable {
     public var playable: Playable?
     /// Antetítulo de una tarjeta destacada, p. ej. «PLAYLIST ACTUALIZADA».
     public var badge: String?
-    /// De dónde sacar la carátula en movimiento. `nil` si no se anima.
+    /// De dónde sacar la carátula en movimiento. `nil` si no se anima, como las de los álbumes.
     public var motion: MotionSource?
     /// `false` en una tarjeta grande que no escribe su nombre porque ya está en la imagen, como los mixes
     /// personales. VoiceOver y la ayuda lo dicen siempre.

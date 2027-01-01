@@ -13,7 +13,8 @@ enum DisplayMapper {
         return ArtworkSpec(urlTemplate: artwork.urlTemplate, width: artwork.width, height: artwork.height, backgroundHex: artwork.bgColor)
     }
 
-    /// Dónde buscar su carátula en movimiento. Lo de la biblioteca, si está en el catálogo.
+    /// Dónde buscar su carátula en movimiento. Lo de la biblioteca, si está en el catálogo. La de un álbum solo se
+    /// mueve al abrirlo, como en Música: su tarjeta no la lleva.
     private static func motion(_ album: Album) -> MotionSource? {
         MotionSource(.album, catalogID: album.type.isLibrary ? album.catalog?.data.first?.id ?? album.playParams?.catalogId : album.id)
     }
@@ -34,7 +35,7 @@ enum DisplayMapper {
         switch resource {
         case .album(let album):
             guard !album.isReference else { return nil }
-            return MediaCard(id: album.id, title: album.name, subtitle: album.artistName.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.contentRating == .explicit, route: .album(id: album.id, library: album.type.isLibrary), motion: motion(album))
+            return MediaCard(id: album.id, title: album.name, subtitle: album.artistName.nilIfEmpty, artwork: artwork(album.artwork), isExplicit: album.contentRating == .explicit, route: .album(id: album.id, library: album.type.isLibrary))
         case .playlist(let playlist):
             guard !playlist.isReference else { return nil }
             return MediaCard(id: playlist.id, title: playlist.name, subtitle: (playlist.curatorName ?? playlist.catalog?.data.first?.curatorName)?.nilIfEmpty, artwork: artwork(playlist.artwork), route: .playlist(id: playlist.id, library: playlist.type.isLibrary), motion: motion(playlist))

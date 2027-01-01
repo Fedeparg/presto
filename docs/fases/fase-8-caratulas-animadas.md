@@ -1,6 +1,9 @@
 # Fase 8: carátulas animadas
 
-> Se mueven **todas las carátulas de álbum y de playlist a la vista** que tengan vídeo. Decisión de diseño: primero la
+> **Desde el 1-1-2027 las tarjetas de álbum no se mueven**, como en Música: solo la carátula del álbum abierto. Las de playlist,
+> sí. Lo que se dice y se mide más abajo sobre tarjetas de álbum es de antes de ese cambio.
+>
+> Se mueven **todas las carátulas de playlist a la vista** que tengan vídeo. Decisión de diseño: primero la
 > experiencia y después la optimización. Lo más caro que se ha visto en la app real, una cuadrícula con 15 a la vez, son unos **96 MB más** que
 > con las carátulas apagadas (30-12-2026). El tope de 150 MB se retiró ese mismo día: la memoria se mide y se
 > ajusta, pero no bloquea. Se apagan con `PRESTO_ANIMATED_ARTWORK=0`.
@@ -11,8 +14,8 @@
 |---|---|
 | Cabecera de álbum y de playlist | La carátula, si Apple tiene su vídeo. Incluye las mezclas personales y lo de la biblioteca que esté en el catálogo |
 | Cabecera de artista | La foto apaisada |
-| Tarjetas de álbum y de playlist | Todas las que estén a la vista y tengan vídeo, a la vez: filas, cuadrículas, biblioteca, «Ver todo» y búsqueda; cuadradas o verticales |
-| Tarjetas de artistas, emisoras y canciones; carátulas de las listas de canciones y del reproductor | Nada |
+| Tarjetas de playlist | Todas las que estén a la vista y tengan vídeo, a la vez: filas, cuadrículas, biblioteca, «Ver todo» y búsqueda; cuadradas o verticales |
+| Tarjetas de álbumes, artistas, emisoras y canciones; carátulas de las listas de canciones y del reproductor | Nada |
 
 - La carátula fija se pinta como siempre, sin esperar. El vídeo aparece encima cuando ya tiene un fotograma.
 - Sin sonido y en bucle.
