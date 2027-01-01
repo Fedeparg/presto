@@ -32,6 +32,28 @@ enum ToolbarSelfTest {
             }
         }
         SelfTest.window.setFrame(frame, display: true)
+        await volume()
+    }
+
+    /// El volumen de la letra a pantalla completa queda a la altura de la barra: abierta desde el panel y sin él.
+    private static func volume() async {
+        let model = PreviewPlayer.shared.model
+        for hasPanel in [true, false] {
+            if hasPanel { UIAutomation.toggleLyrics() }
+            await SelfTest.pause(900)
+            UIAutomation.toggleLyricsFullScreen()
+            await SelfTest.pause(1200)
+            let before = model.volume ?? -1
+            SelfTest.click(x: 1190, y: 26)
+            await SelfTest.pause(300)
+            let after = model.volume ?? -1
+            SelfTest.check("a pantalla completa \(hasPanel ? "desde el panel" : "sin panel"), el volumen se cambia (\(before) → \(after))", UIAutomation.isLyricsFullScreen && before != after)
+            SelfTest.shot("volumen-\(hasPanel ? "panel" : "sin")")
+            model.volume = before
+            UIAutomation.toggleLyricsFullScreen()
+            await SelfTest.pause(900)
+            if hasPanel { UIAutomation.toggleLyrics() }
+        }
     }
 
     /// La vista que recibiría un clic ahí, y las que la contienen.
