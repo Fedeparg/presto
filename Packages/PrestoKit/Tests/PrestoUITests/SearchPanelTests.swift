@@ -121,6 +121,25 @@ extension MountedTests {
             #expect(SearchPanelLayout(textScale: 2).rowHeight >= 2 * 1.25 * (13 + 11))
         }
 
+        /// Con la cola o la letra abiertas, el campo y lo que cuelga de él acaban donde la página.
+        @Test(arguments: [(1326, false), (1326, true), (760, false), (760, true)] as [(CGFloat, Bool)])
+        func itStopsWhereThePageEnds(width: CGFloat, isLyrics: Bool) async throws {
+            source.suggested = [.term(search: "la", display: "la"), .item(card("1"))]
+            let player = PlayerBarModel(nowPlaying: NowPlaying(id: "1", trackIDs: ["1"], title: "Uno", artist: "Alguien", isPlaying: false, duration: 200))
+            let mounted = Mounted(RootView(source: source, player: player, search: source).defaultAppStorage(.temporary()), size: CGSize(width: width, height: 600))
+            defer { mounted.close() }
+            #expect(await mounted.until { UIAutomation.root?.player === player })
+            let root = try #require(UIAutomation.root)
+            root.showSearch()
+            func edge(_ place: SearchClicks.Place) -> CGFloat? { mounted.views(SearchClickArea.Mark.self).first { $0.place == place }.map { $0.convert($0.bounds, to: nil).maxX } }
+            #expect(await mounted.until { edge(.field) != nil })
+            if isLyrics { root.toggleLyrics() } else { root.toggleQueue() }
+            root.search.setText("la")
+            let end = width - root.panelWidth(textScale: 1)
+            #expect(end < width)
+            #expect(await mounted.until { edge(.panel).map { $0 <= end } == true && edge(.field).map { $0 < end } == true && !root.panelRoom.isUnanswered }, "\(String(describing: edge(.field))) y \(String(describing: edge(.panel))) de \(end)")
+        }
+
         /// Cuántas hay, una vez y al dejar de escribir.
         @Test func howManyThereAreIsSaidOnce() async {
             var heard: [String] = []

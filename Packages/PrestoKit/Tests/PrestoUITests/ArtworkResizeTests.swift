@@ -64,6 +64,49 @@ extension MountedTests {
             #expect(await mounted.until { !asked.isEmpty })
             #expect(asked.count == 1 && asked.allSatisfy { last.duration(to: $0) >= PageResizing.settling })
         }
+
+        @Observable final class Shown {
+            var artwork: ArtworkSpec?
+            init(_ artwork: ArtworkSpec?) { self.artwork = artwork }
+        }
+
+        private struct Changing: View {
+            let shown: Shown
+            var body: some View { ArtworkView(shown.artwork, side: 100, hasBorder: false, isReused: true) }
+        }
+
+        /// En el panel de Buscar, la misma fila enseña otra cosa con cada letra.
+        @Test("Al pasar a otra carátula no se queda la anterior mientras llega")
+        func anotherArtworkDropsTheOldImage() async throws {
+            let host = "\(UUID()).invalid".lowercased()
+            func artwork(_ name: String) -> ArtworkSpec { ArtworkSpec(urlTemplate: "https://\(host)/\(name)/{w}x{h}.jpg", width: 1000, height: 1000, backgroundHex: "0000ff") }
+            func cache(_ color: NSColor, as name: String) throws {
+                let image = NSImage(size: CGSize(width: 8, height: 8), flipped: false) { color.setFill(); $0.fill(); return true }
+                for scale in [1, 2] as [CGFloat] {
+                    let request = try #require(ArtworkRequest(artwork(name), size: CGSize(width: 100, height: 100), scale: scale))
+                    ArtworkPipeline.pipeline.cache.storeCachedImage(ImageContainer(image: image), for: request.imageRequest(priority: .normal), caches: .memory)
+                }
+            }
+            try cache(.red, as: "uno")
+            try cache(.green, as: "dos")
+            let shown = Shown(artwork("uno")), mounted = Mounted(Changing(shown: shown), size: CGSize(width: 100, height: 100))
+            defer { mounted.close() }
+            /// El color que domina en el centro: los valores exactos dependen del perfil de la pantalla.
+            func center() throws -> String {
+                let pixels = try mounted.pixels(), color = pixels[pixels.count / 2]
+                return [("rojo", color.red), ("verde", color.green), ("azul", color.blue)].max { $0.1 < $1.1 }!.0
+            }
+            await mounted.settle()
+            #expect(try center() == "rojo")
+            // En memoria: en el mismo repintado.
+            shown.artwork = artwork("dos")
+            await mounted.settle()
+            #expect(try center() == "verde")
+            // Sin ella: el color de la nueva, no la de antes.
+            shown.artwork = artwork("tres")
+            await mounted.settle()
+            #expect(try center() == "azul")
+        }
     }
 }
 #endif

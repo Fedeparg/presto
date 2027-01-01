@@ -99,7 +99,7 @@ private struct SearchPanel: View {
         if !panel.terms.isEmpty {
             VStack(spacing: 0) {
                 ForEach(Array(panel.terms.enumerated()), id: \.offset) { index, item in
-                    row(item, index: index, matched: SearchMatch.ofTerm(item.title, typed: search.text)).frame(height: layout.termHeight)
+                    row(item, index: index).frame(height: layout.termHeight)
                 }
             }
             .padding(.vertical, SearchPanelLayout.termsPadding)
@@ -109,7 +109,7 @@ private struct SearchPanel: View {
     private func found(_ panel: SearchModel.Panel, _ layout: SearchPanelLayout) -> some View {
         ForEach(Array(panel.found.enumerated()), id: \.offset) { index, item in
             let hasLine = index > 0 || !panel.terms.isEmpty
-            row(item, index: panel.terms.count + index, matched: SearchMatch.ofTitle(item.title, typed: search.text))
+            row(item, index: panel.terms.count + index)
                 .frame(height: layout.rowHeight)
                 .overlay(alignment: .top) {
                     Rectangle().fill(.primary.opacity(hasLine ? 0.28 : 0)).frame(height: SearchPanelLayout.line).padding(.horizontal, SearchPanelLayout.inset)
@@ -117,8 +117,8 @@ private struct SearchPanel: View {
         }
     }
 
-    private func row(_ item: SearchModel.Item, index: Int, matched: Int) -> some View {
-        SearchPanelRow(item: item, matched: matched, isSelected: index == search.selection, target: item.target(in: search.library.songsRoute), search: search, root: root)
+    private func row(_ item: SearchModel.Item, index: Int) -> some View {
+        SearchPanelRow(item: item, isSelected: index == search.selection, target: item.target(in: search.library.songsRoute), search: search, root: root)
             .equatable()
             .id(index)
     }
@@ -166,7 +166,6 @@ private struct SearchNoticeRow: View {
 /// Una fila del panel. Solo se vuelve a evaluar si cambia algo de lo que enseña: con cada letra se miran todas.
 private struct SearchPanelRow: View, @MainActor Equatable {
     let item: SearchModel.Item
-    let matched: Int
     let isSelected: Bool
     /// Sobre qué es el menú. `nil` en un texto: solo se puede buscar.
     let target: LibraryTarget?
@@ -176,7 +175,7 @@ private struct SearchPanelRow: View, @MainActor Equatable {
     @State private var isHovering = false
 
     static func == (old: Self, new: Self) -> Bool {
-        old.item == new.item && old.matched == new.matched && old.isSelected == new.isSelected && old.target == new.target
+        old.item == new.item && old.isSelected == new.isSelected && old.target == new.target
     }
 
     var body: some View {
@@ -189,7 +188,7 @@ private struct SearchPanelRow: View, @MainActor Equatable {
             }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    title
+                    SearchPanelTitle(text: item.title, isTerm: item.isTerm, search: search)
                     if item.isExplicit { ExplicitBadge() }
                 }
                 if let subtitle = item.subtitle { Text(verbatim: subtitle).prestoFont(.subheadline).foregroundStyle(SearchPanelInk.detail) }
@@ -214,9 +213,17 @@ private struct SearchPanelRow: View, @MainActor Equatable {
         .accessibilityAction(.default) { search.activate(item) }
         .modifier(SearchRowMenu(target: target, isSelected: isSelected, root: root))
     }
+}
 
-    @ViewBuilder private var title: some View {
-        let text = item.title
+/// El título, con lo escrito en claro. Es lo único de la fila que mira el texto: si al teclear siguen las mismas cosas,
+/// solo se vuelven a evaluar los títulos.
+private struct SearchPanelTitle: View {
+    let text: String
+    let isTerm: Bool
+    let search: SearchModel
+
+    var body: some View {
+        let matched = isTerm ? SearchMatch.ofTerm(text, typed: search.text) : SearchMatch.ofTitle(text, typed: search.text)
         if matched == 0 {
             Text(verbatim: text).foregroundStyle(SearchPanelInk.detail)
         } else if matched >= text.count {
@@ -240,8 +247,7 @@ private struct SearchPanelArtwork: View {
         let card = item.card, track = item.track, mark = track.flatMap { root.player?.marks.mark(for: $0.id) }
         let showsButton = (isHovering || UIAutomation.simulatesHover) && item.plays && track?.isPlayable != false
         let isRound = card?.shape == .circle, artwork = track?.artwork ?? card?.artwork
-        ArtworkView(artwork, side: SearchPanelLayout(textScale: textScale).artworkSide, cornerRadius: 5, isCircle: isRound, placeholder: isRound ? "music.microphone" : "music.note")
-            .id(artwork)
+        ArtworkView(artwork, side: SearchPanelLayout(textScale: textScale).artworkSide, cornerRadius: 5, isCircle: isRound, placeholder: isRound ? "music.microphone" : "music.note", isReused: true)
             .allowsHitTesting(false)
             .overlay {
                 if showsButton || mark != nil {
