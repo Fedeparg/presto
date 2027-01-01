@@ -457,16 +457,16 @@ public final class LivePageSource: PageSource {
             return
         }
         guard let player else { return }
-        start(card, with: player) { [weak self] in
+        start(card, with: player) { [weak self] isLast in
             guard let self, let next = others.first else { return false }
             Metrics.event("player.fallback", next.id)
-            self.play(next, orElse: Array(others.dropFirst()))
+            self.play(next, orElse: isLast ? [] : Array(others.dropFirst()))
             return true
         }
     }
 
-    /// - Parameter fallback: qué hacer si no llega a sonar. Devuelve `false` si no queda nada que probar.
-    private func start(_ card: MediaCard, with player: PlayerCoordinator, fallback: @escaping @MainActor () -> Bool) {
+    /// - Parameter fallback: qué hacer si no llega a sonar (`PlayerCoordinator.fallback`).
+    private func start(_ card: MediaCard, with player: PlayerCoordinator, fallback: @escaping @MainActor (_ isLast: Bool) -> Bool) {
         defer { player.fallback = fallback }
         // Una canción suelta (resultados de búsqueda, listas de éxitos) suena ella sola.
         if case .track(let row) = card.playable {
@@ -498,7 +498,7 @@ public final class LivePageSource: PageSource {
                 message = state.errorMessage
                 if state.isSettled { break }
             }
-            guard !Task.isCancelled, !fallback() else { return }
+            guard !Task.isCancelled, !fallback(false) else { return }
             player.cardFailed()
             self.notices.send(message ?? Strings.text("error.playback"))
         }

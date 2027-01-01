@@ -745,17 +745,18 @@ extension PlayerCoordinatorTests {
         #expect(engine.lastError == nil)
     }
 
-    @Test("Si lo primero no suena se prueba con lo demás, salvo que el fallo sea de la cuenta o de la red: tampoco sonaría", arguments: [
-        (PlayerError.notPlayable(title: ""), true), (.notLoaded(title: ""), true), (.deviceLimit, false), (.offline, false), (.noSubscription, false)
+    @Test("Si lo primero no suena se prueba con lo demás. Si puede ser la cuenta sonando en otro sitio, con una más; si lo es, con nada", arguments: [
+        (PlayerError.notPlayable(title: ""), [false]), (.notPrepared(title: ""), [false]), (.notLoaded(title: ""), [true]), (.timedOut(title: ""), [true]),
+        (.deviceLimit, []), (.offline, []), (.noSubscription, []), (.notAuthorized, [])
     ])
-    func whatStopsTheSecondTry(error: PlayerError, tries: Bool) async {
-        var errors: [PlayerError] = [], count = 0
+    func whatStopsTheSecondTry(error: PlayerError, tries: [Bool]) async {
+        var errors: [PlayerError] = [], asked: [Bool] = []
         coordinator.onError = { errors.append($0) }
         backend.playError = error
         play("A", in: "ABC")
-        coordinator.fallback = { count += 1; return true }
-        await settle()
-        #expect(count == (tries ? 1 : 0) && errors == (tries ? [] : [error]))
+        coordinator.fallback = { asked.append($0); return true }
+        await settle(2000)
+        #expect(asked == tries && errors == (tries.isEmpty ? [error] : []))
     }
 
     // MARK: Cola

@@ -62,8 +62,9 @@ public final class PlayerCoordinator {
     /// Se han puesto canciones en la cola sin que empiecen a sonar: cuántas, y si van a continuación. Lo que suena ya se oye.
     var onEnqueue: (@MainActor (Int, Bool) -> Void)?
     /// Qué probar si lo último que se ha puesto no llega a sonar. Devuelve `false` si no queda nada.
-    /// Deja de valer en cuanto suena o el usuario da otra orden.
-    var fallback: (@MainActor () -> Bool)?
+    /// Deja de valer en cuanto suena o el usuario da otra orden. Con `true`, lo que pruebe será lo último: si tampoco
+    /// suena, no queda nada.
+    var fallback: (@MainActor (_ isLast: Bool) -> Bool)?
     /// Los fallos del motor de los que ya se ha avisado.
     private var reportedFailures = 0
     /// La última lectura de la posición que se ha mirado (`PlayerEngine.readingCount`).
@@ -646,10 +647,13 @@ public final class PlayerCoordinator {
         guard engine.failureCount != reportedFailures else { return }
         reportedFailures = engine.failureCount
         guard let error = engine.lastError else { return }
-        // Con estos tampoco sonaría lo demás, e insistir con la cuenta sonando en otro sitio lo empeora.
+        // Con estos no sonaría nada, y con la cuenta sonando en otro sitio insistir lo empeora.
         if ![.notAuthorized, .noSubscription, .offline, .deviceLimit].contains(error), let next = fallback {
             fallback = nil
-            if next() { return }
+            // Estos dos pueden ser también eso mismo, sin decirlo, o que Apple haya retirado la primera: se prueba una
+            // más y ya está.
+            let isDoubtful = switch error { case .notLoaded, .timedOut: true; default: false }
+            if next(isDoubtful) { return }
         }
         onError?(error)
     }
