@@ -398,3 +398,4 @@
 "concert.browser" = "Se abre en el navegador";
 "concert.webPage" = "Ver en Apple Music";
 "concert.source" = "Información del concierto de %@.";
+"concert.past" = "Este concierto ya se ha celebrado.";

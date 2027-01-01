@@ -9,12 +9,15 @@ public struct ConcertSummary: Hashable, Sendable {
     public var venue: String?
     /// «Lisboa · dom, 19:00»
     public var detail: String?
+    /// Desde cuándo es cosa del pasado. `nil` si no se sabe la fecha.
+    public var ends: Date?
 
-    public init(day: String? = nil, month: String? = nil, venue: String? = nil, detail: String? = nil) {
+    public init(day: String? = nil, month: String? = nil, venue: String? = nil, detail: String? = nil, ends: Date? = nil) {
         self.day = day
         self.month = month
         self.venue = venue
         self.detail = detail
+        self.ends = ends
     }
 }
 
@@ -46,8 +49,12 @@ public struct ConcertDetail: Hashable, Sendable {
     public var webPage: URL?
     /// De quién son los datos.
     public var source: String?
+    /// Desde cuándo es cosa del pasado. `nil` si no se sabe la fecha.
+    public var ends: Date?
+    /// Ya se ha celebrado: se dice, y no se ofrecen entradas.
+    public var isPast = false
 
-    public init(id: String, title: String, event: String? = nil, artists: [ArtistLink] = [], artwork: ArtworkSpec? = nil, date: String? = nil, venue: String? = nil, address: String? = nil, tickets: [Tickets] = [], webPage: URL? = nil, source: String? = nil) {
+    public init(id: String, title: String, event: String? = nil, artists: [ArtistLink] = [], artwork: ArtworkSpec? = nil, date: String? = nil, venue: String? = nil, address: String? = nil, tickets: [Tickets] = [], webPage: URL? = nil, source: String? = nil, ends: Date? = nil) {
         self.id = id
         self.title = title
         self.event = event
@@ -59,5 +66,6 @@ public struct ConcertDetail: Hashable, Sendable {
         self.tickets = tickets
         self.webPage = webPage
         self.source = source
+        self.ends = ends
     }
 }

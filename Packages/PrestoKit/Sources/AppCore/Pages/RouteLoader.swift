@@ -214,7 +214,7 @@ final class RouteLoader<Recipe: PageRecipe<PageContent>>: RouteLoading {
     private var shown: PageState? {
         guard var state, var content = state.content else { return state }
         if !removed.isEmpty, case .grid(let title, let cards) = content { content = .grid(title: title, cards.filter { !removed.contains($0.id) }) }
-        content = present(DisplayMapper.onAir(content, at: now()))
+        content = present(DisplayMapper.upcoming(DisplayMapper.onAir(content, at: now()), at: now()))
         // Con la página a medias, lo añadido puede estar en lo que falta.
         if let videos, let edits = videos.edits(), case .grid(let title, let cards) = content {
             content = .grid(title: title, edits.applied(to: cards, isWhole: videos.areAll && !state.isPartial))

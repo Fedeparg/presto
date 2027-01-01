@@ -21,6 +21,8 @@ public struct Concert: Decodable, Sendable, Hashable, Identifiable {
     public let name: String
     /// En hora universal: la de la sala la dice `timeZone`.
     public let start: Date?
+    /// Cuándo acaba. En un festival, el último día.
+    public let end: Date?
     public let timeZone: TimeZone?
     /// Su página en la web de Apple Music.
     public let url: String?
@@ -38,6 +40,7 @@ public struct Concert: Decodable, Sendable, Hashable, Identifiable {
         isReference = resource.isReference
         name = attributes.text("name") ?? ""
         start = attributes.text("startISODateTime").flatMap { try? Date($0, strategy: .iso8601) }
+        end = attributes.text("endISODateTime").flatMap { try? Date($0, strategy: .iso8601) }
         timeZone = attributes.text("timezone").flatMap(TimeZone.init(identifier:))
         url = attributes.text("url")
         artists = resource.relationships("artists")
@@ -101,7 +104,7 @@ extension APIRequest where Response == Page<ConcertRow> {
             APIParameter.zone: zone,
             "omit[resource]": "autos",
             "include[concerts]": "venues,artists",
-            "fields[concerts]": "name,startISODateTime,timezone",
+            "fields[concerts]": "name,startISODateTime,endISODateTime,timezone",
             "fields[artists]": "artwork,name",
             "fields[venues]": "name,structuredAddress",
         ])

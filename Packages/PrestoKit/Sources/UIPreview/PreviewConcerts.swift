@@ -35,13 +35,16 @@ enum PreviewConcerts {
 
     static func page(_ id: String) -> PageContent {
         let index = min(max(Int(id) ?? 0, 0), cards.count - 1), shop = URL(string: "https://example.com/")!
-        return .concert(ConcertDetail(
+        var concert = ConcertDetail(
             id: id, title: PreviewData.artist(index), event: index.isMultiple(of: 2) ? "Gira de la Marea Alta" : nil,
             artists: [ArtistLink(name: PreviewData.artist(index), route: .artist(id: "\(index)", library: false))],
             artwork: PreviewData.artwork(index * 2 + 3), date: date(index), venue: venue(index), address: "Calle del Faro, 12, \(city(index))",
             tickets: index % 3 == 2 ? [] : [.init(vendor: "Entradas Ejemplo", address: shop)] + (index % 3 == 1 ? [.init(vendor: "Taquilla Inventada", address: shop)] : []),
             webPage: shop, source: "Agenda Ejemplo"
-        ))
+        )
+        // El último, como si ya se hubiera celebrado.
+        if index == cards.count - 1 { (concert.isPast, concert.tickets) = (true, []) }
+        return .concert(concert)
     }
 
     static let city = ConcertCity(name: "Puerto Claro", zone: ConcertZone(code: "eycs")!)

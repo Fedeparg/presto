@@ -382,6 +382,54 @@ struct ConcertPageTests {
 
     private func detail(_ content: PageContent) -> ConcertDetail? { if case .concert(let detail) = content { detail } else { nil } }
 
+    /// La hora de aquí no es la de allí: mejor callarla.
+    @Test func sinZonaHorariaDeLaSalaNoSeDiceLaHora() throws {
+        let concert = try concert(["startISODateTime": "2027-01-10T12:34:00Z", "endISODateTime": "2027-01-10T15:00:00Z"])
+        let card = DisplayMapper.card(concert), page = try #require(detail(DisplayMapper.concert(concert)))
+        for text in [card.subtitle, card.concert?.detail, page.date] {
+            let text = try #require(text)
+            #expect(!text.contains(":"), "\(text)")
+        }
+        #expect(card.concert?.day != nil && page.date?.contains("2027") == true)
+    }
+
+    @Test func deVariosDíasSeDicenLasDosFechasYDeMadrugadaNo() throws {
+        func dates(_ end: String, _ locale: String = "es_ES") throws -> ConcertDates {
+            let start = try #require(try? Date("2027-07-08T17:00:00Z", strategy: .iso8601)), end = try #require(try? Date(end, strategy: .iso8601))
+            return ConcertDates(start, until: end, in: TimeZone(identifier: "Europe/Lisbon"), locale: Locale(identifier: locale))
+        }
+        let festival = try dates("2027-07-11T22:00:00Z"), english = try dates("2027-07-11T22:00:00Z", "en_GB")
+        #expect(festival.day == "8" && festival.full.contains("8") && festival.full.contains("11") && festival.full.contains("julio de 2027") && !festival.full.contains(":"))
+        #expect(festival.brief.contains("8") && festival.brief.contains("11") && english.full.contains("July 2027") && english.full.contains("11"))
+        // La última noche acaba ya en el día 12.
+        #expect(try dates("2027-07-12T03:00:00Z").full == festival.full)
+        #expect(try dates("2027-07-09T03:30:00Z").full.hasSuffix("18:00"), "una noche sola, aunque acabe al día siguiente")
+    }
+
+    @Test func deUnoQueYaPasóNoSeOfrecenEntradas() async throws {
+        let ended = try concert(["startISODateTime": "2027-01-10T19:00:00Z", "endISODateTime": "2027-01-10T23:00:00Z", "timezone": "Europe/Lisbon",
+                                 "tickets": [["url": "https://example.com/entradas", "vendor": "Entradas Ejemplo"]]])
+        func at(_ text: String) throws -> Date { try Date(text, strategy: .iso8601) }
+        let during = try #require(detail(DisplayMapper.upcoming(DisplayMapper.concert(ended), at: at("2027-01-10T22:59:00Z"))))
+        #expect(!during.isPast && during.tickets.count == 1)
+        let after = try #require(detail(DisplayMapper.upcoming(DisplayMapper.concert(ended), at: at("2027-01-10T23:00:00Z"))))
+        #expect(after.isPast && after.tickets.isEmpty && after.date == during.date)
+        // Sin la hora de acabar no se da por pasado al empezar.
+        let open = DisplayMapper.card(try concert(["startISODateTime": "2027-01-10T19:00:00Z"])).concert?.ends
+        #expect(try open == at("2027-01-11T01:00:00Z"))
+        #expect(DisplayMapper.card(try concert([:])).concert?.ends == nil)
+
+        // Y en la fila y en la lista, tampoco lo que se guardó cuando aún no había pasado.
+        let music = ConcertServer(), source = makeSource(music, store: .inMemory()), list = ShelfSource.concerts.route(title: "Concerts")
+        source.searchConcerts(ConcertSearch(zone: .here))
+        #expect(await settled(source)?.concertTitles == ["Ana Ruiz"])
+        #expect(await settled(source, list)?.concertTitles == ["Ana Ruiz"])
+        let later = try at("2027-01-11T12:00:00Z")
+        source.now = { later }
+        #expect(source.cachedState(for: .home)?.content?.shelfTitles == ["Top Picks", "Recently Played"])
+        #expect(source.cachedState(for: list)?.content?.concertTitles == [])
+    }
+
     @Test func laFichaSoloLlevaAPáginasSeguras() async throws {
         let concert = try #require(MusicAPIDecoder.decode(Page<Concert>.self, from: fixture("concert-detail")).data.first)
         guard case .concert(let detail) = DisplayMapper.concert(concert) else { return #expect(Bool(false), "no es un concierto") }

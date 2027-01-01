@@ -25,6 +25,9 @@ struct ConcertPage: View {
                         Text(verbatim: event).prestoFont(.title3).foregroundStyle(PageInk.secondary).prestoLineLimit(3).padding(.top, 2)
                     }
                     facts.padding(.top, 18)
+                    if concert.isPast {
+                        Text(verbatim: L10n.concertIsPast.text).prestoFont(.body).foregroundStyle(PageInk.secondary).padding(.top, 18)
+                    }
                     actions.padding(.top, 22)
                     if let source = concert.source {
                         Text(verbatim: L10n.concertSource.text(source)).prestoFont(.subheadline).foregroundStyle(PageInk.secondary).padding(.top, 18)

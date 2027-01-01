@@ -425,6 +425,7 @@ enum L10n: String, CaseIterable {
     case concertSource = "concert.source"
 
     /// Paquete con las traducciones de todos los idiomas.
+    case concertIsPast = "concert.past"
     static var bundle: Bundle { .module }
 
     /// Traducción del idioma preferido del usuario. Se elige aquí y no se deja al sistema
