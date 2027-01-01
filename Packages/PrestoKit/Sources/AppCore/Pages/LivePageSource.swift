@@ -768,6 +768,8 @@ public final class LivePageSource: PageSource {
             // se vuelven a pedir.
             let songs = "/v1/catalog/\(context.storefront)/songs/"
             oldKeys = [APIRequest.personalStation.resolved(storefront: context.storefront, language: context.language).cacheKey]
+            // Dónde son los conciertos que se han abierto dice dónde está el usuario.
+            if let concertDetailsPrefix { oldKeys.append(concertDetailsPrefix) }
             if isUsualDoubt { lyrics = RawRequest.personalCatalogPrefix + songs } else { oldKeys.append(songs) }
         }
         if change == .closed { access.forget() }

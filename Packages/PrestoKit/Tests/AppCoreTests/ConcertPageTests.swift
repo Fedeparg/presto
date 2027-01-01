@@ -252,6 +252,20 @@ struct ConcertPageTests {
         #expect(await eventually { await concerts() == 0 }, "siguen en el disco")
     }
 
+    @Test func cerrarLaSesiónBorraTambiénLasFichasAbiertas() async throws {
+        for change in [LibraryService.AccountChange.closed, .another, .unknown(isNewToken: false)] {
+            let music = ConcertServer(), store = LocalStore.inMemory()
+            try store.state.set(testContext, for: .apiContext)
+            let library = makeLibrary(store, access: makeAccess(music.server, store: store)), source = makeSource(music, store: store, library: library)
+            source.searchConcerts(ConcertSearch(zone: .here))
+            _ = await settled(source)
+            _ = await settled(source, .concert(id: "ce.1"))
+            #expect(await eventually { (try? await keys(store).contains { $0.contains("/concerts/ce.1") }) == true })
+            await library.willForgetAccount?(change)
+            #expect(try await keys(store).allSatisfy { !$0.contains("concerts") }, "\(change)")
+        }
+    }
+
     // MARK: Lo que se enseña
 
     @Test func laTarjetaDiceQuiénCuándoYDóndeEnLaHoraDeLaSala() throws {
