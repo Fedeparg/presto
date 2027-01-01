@@ -242,7 +242,7 @@ enum SelfTest {
             openSection(row: 1)
         }
         await pause(600)
-        check("pulsar Inicio en la barra lateral reinicia (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == "home · cache")
+        check("pulsar Inicio en la barra lateral reinicia (\(last("page.paint")?.detail ?? "-"))", last("page.paint")?.detail == (isActive ? "home · retained" : "home · cache"))
         check("y empieza arriba (\(pageOffset))", pageOffset < 1)
         isActive ? click(x: 80, y: SidebarSelfTest.Row.y(8)) : openSection(row: 8)
         await pause(1200)

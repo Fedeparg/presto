@@ -152,7 +152,13 @@ final class RootModel {
     func select(section route: Route) {
         selectedPin = nil
         selectedFolder = nil
-        move { navigation.select(section: route) }
+        move {
+            // Choosing in the sidebar the section just left: its page is still mounted underneath, and showing it takes a
+            // third of building it again. To the history and to the eye it is a new visit.
+            guard navigation.index == 1, route == navigation.section, pages[navigation.entries[0].id]?.startOver() == true else { return navigation.select(section: route) }
+            navigation.returnToSection()
+            return true
+        }
     }
 
     /// Fila elegida de la barra lateral. Siempre es una que existe: si el fijado o la carpeta ya no

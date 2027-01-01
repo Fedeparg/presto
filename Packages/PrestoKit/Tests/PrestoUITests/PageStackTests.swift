@@ -106,4 +106,38 @@ struct PageStackTests {
         #expect(await mounted.until { root.toolbarPage?.route == .libraryAlbums && root.toolbarPage?.hasPageBehind == false })
         #expect(await mounted.until { scrolls() == [first] }, "la otra se desmonta cuando no molesta")
     }
+
+    /// As fresh as a new visit, without building it again.
+    @Test func choosingTheSectionJustLeftShowsItsPageFromTheTop() async throws {
+        let cards = (0..<20).map { MediaCard(id: "\($0)", title: "Card \($0)", route: .album(id: "\($0)", library: false)) }
+        source.page = .shelves(title: "Shelves", (0..<8).map { shelf in Shelf(id: "s\(shelf)", title: "Shelf \(shelf)", items: cards.map { MediaCard(id: "\(shelf).\($0.id)", title: $0.title, route: $0.route) }) })
+        let previous = UIAutomation.root
+        let mounted = Mounted(RootView(source: source, initialRoute: .home, player: nil), size: CGSize(width: 1000, height: 700), styleMask: [.titled, .closable], isAccessible: true)
+        defer { mounted.close() }
+        #expect(await mounted.until { UIAutomation.root !== previous && mounted.elements.contains { $0.label.hasPrefix("Card 1") } })
+        let root = try #require(UIAutomation.root), page = root.page(for: root.navigation.current)
+        func scrolls(_ isIt: (CGSize) -> Bool) -> [NSScrollView] { mounted.views(NSScrollView.self).filter { isIt($0.documentView?.frame.size ?? .zero) } }
+        let vertical = try #require(scrolls { $0.height > 1200 }.first), horizontal = try #require(scrolls { $0.width > 2000 }.first)
+        horizontal.contentView.scroll(to: CGPoint(x: 600, y: 0))
+        #expect(await mounted.until { page.shelfOffsets.values.contains { $0 > 500 } })
+        vertical.contentView.scroll(to: CGPoint(x: 0, y: 500))
+        #expect(await mounted.until { page.scrollOffset > 400 })
+
+        source.page = content("Disco")
+        root.open(album)
+        #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Disco 1") } })
+        root.select(section: .home)
+        #expect(await mounted.until { mounted.elements.contains { $0.label.hasPrefix("Card 1") } && !mounted.elements.contains { $0.label.hasPrefix("Disco 1") } })
+        #expect(root.page(for: root.navigation.current) === page && scrolls { $0.height > 1200 }.contains { $0 === vertical }, "the same one, still mounted")
+        #expect(await mounted.until { page.scrollOffset < 1 && page.shelfOffsets.values.allSatisfy { $0 < 1 } && horizontal.contentView.bounds.minX < 1 })
+        #expect(!root.navigation.canGoBack && !root.navigation.canGoForward)
+    }
+
+    /// What was chosen or searched for in a list does not survive a new visit.
+    @Test func aListIsBuiltAgain() {
+        let page = model(.libraryAlbums)
+        source.page = content("Inicio")
+        page.activate(paint: nil)
+        #expect(!page.startOver())
+    }
 }
