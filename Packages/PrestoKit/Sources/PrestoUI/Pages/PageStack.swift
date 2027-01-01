@@ -18,7 +18,7 @@ struct PageStack: View {
     var body: some View {
         let _ = trims
         let entry = root.navigation.current
-        let pages = held.show(entry, root.page(for: entry), width: width)
+        let pages = held.show(root.page(for: entry), in: root.navigation, width: width)
         ZStack {
             ForEach(pages) { item in
                 let isShown = item.id == entry.id
@@ -38,7 +38,7 @@ struct PageStack: View {
             // Cuando ya se ve la nueva y nada se mueve: desmontar una página pasa de un fotograma.
             try? await Task.sleep(for: .milliseconds(600))
             await MotionSettings.shared.settled()
-            if !Task.isCancelled, held.trim(before: root.navigation) { trims += 1 }
+            if !Task.isCancelled, held.trim(in: root.navigation) { trims += 1 }
         }
     }
 
@@ -101,25 +101,31 @@ final class HeldPages {
 
     private(set) var items: [Item] = []
     private var width: CGFloat?
+    /// La última que se ha enseñado.
+    private var shown: NavigationModel.Entry.ID?
 
-    /// La que se va a ver y las que ya estaban. Con otro ancho, solo esa: colocar las demás no lo ve nadie.
-    func show(_ entry: NavigationModel.Entry, _ page: PageModel, width: CGFloat) -> [Item] {
-        if width != self.width { items.removeAll { $0.id != entry.id } }
-        self.width = width
-        items.removeAll { $0.id != entry.id && !$0.page.route.canBeHeld }
-        if !items.contains(where: { $0.id == entry.id && $0.page === page }) {
-            items.removeAll { $0.id == entry.id }
-            items.append(Item(id: entry.id, page: page))
-        }
+    /// La que se va a ver y, debajo, la que se deja y aquella a la que se vuelve: pasando deprisa de una a otra no se
+    /// juntan más. Con otro ancho, solo la que se ve: colocar las demás no lo ve nadie.
+    func show(_ page: PageModel, in navigation: NavigationModel, width: CGFloat) -> [Item] {
+        let id = navigation.current.id
+        keep(width == self.width ? [id, shown, Self.back(in: navigation)] : [id])
+        (self.width, shown) = (width, id)
+        items.removeAll { $0.id == id ? $0.page !== page : !$0.page.route.canBeHeld }
+        if !items.contains(where: { $0.id == id }) { items.append(Item(id: id, page: page)) }
         return items
     }
 
     /// Deja la que se ve y aquella a la que se vuelve. Devuelve si sobraba alguna.
-    func trim(before navigation: NavigationModel) -> Bool {
-        let back = navigation.index > 0 ? navigation.entries[navigation.index - 1].id : nil
+    func trim(in navigation: NavigationModel) -> Bool {
         let count = items.count
-        items.removeAll { $0.id != navigation.current.id && $0.id != back }
+        keep([navigation.current.id, Self.back(in: navigation)])
         return items.count != count
+    }
+
+    private func keep(_ ids: [NavigationModel.Entry.ID?]) { items.removeAll { !ids.contains($0.id) } }
+
+    private static func back(in navigation: NavigationModel) -> NavigationModel.Entry.ID? {
+        navigation.canGoBack ? navigation.entries[navigation.index - 1].id : nil
     }
 }
 

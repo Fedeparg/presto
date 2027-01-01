@@ -368,7 +368,7 @@ enum SelfTest {
     }
 
     /// Cambiar de página es instantáneo: al acabar `page.paint` la nueva se ve entera y la anterior ya
-    /// no está, ni siquiera cambiando sin parar.
+    /// no se ve, ni siquiera cambiando sin parar. Montadas quedan la que se deja y aquella a la que se vuelve.
     private static func pageChanges() async {
         var most = 0, wrong: [String] = []
         for step in 0..<20 {
@@ -387,10 +387,11 @@ enum SelfTest {
                 most = max(most, pages.count)
                 guard !isPainted, let paint = lastPaint, paint.id != previous else { continue }
                 isPainted = true
-                if pages.count != 1 || pages[0] < 0.99 { wrong.append("\(paint.detail): \(pages)") }
+                let seen = pages.filter { $0 > 0 }
+                if seen.count != 1 || seen[0] < 0.99 { wrong.append("\(paint.detail): \(pages)") }
             }
         }
-        check("con 20 cambios de página cada 100 ms nunca hay más de 2 a la vez (\(most))", (1...2).contains(most))
+        check("con 20 cambios de página cada 100 ms nunca hay más de 3 montadas (\(most))", (1...3).contains(most))
         check("al darse por pintada, la página se ve entera y sola (\(wrong))", wrong.isEmpty)
         await pause(600)
     }
@@ -400,9 +401,11 @@ enum SelfTest {
 
     /// Las páginas que hay en la ventana, cada una con la opacidad que se ve en pantalla.
     private static func livePages() -> [Float] {
-        pageScrollViews.map { scroll in
-            sequence(first: scroll as NSView, next: \.superview).reduce(1) { $0 * (($1.layer?.presentation() ?? $1.layer)?.opacity ?? 1) }
-        }
+        mountedPageScrollViews(minimumWidth: 400).map(opacity)
+    }
+
+    private static func opacity(of view: NSView) -> Float {
+        sequence(first: view, next: \.superview).reduce(1) { $0 * (($1.layer?.presentation() ?? $1.layer)?.opacity ?? 1) }
     }
 
     /// ¿En qué núcleos corre el hilo principal? Con la pantalla bloqueada el sistema puede dejarlo
@@ -689,7 +692,10 @@ enum SelfTest {
     /// Los que son tan altos como la ventana y más anchos que la barra lateral.
     private static var pageScrollViews: [NSScrollView] { pageScrollViews(minimumWidth: 400) }
 
-    static func pageScrollViews(minimumWidth: CGFloat) -> [NSScrollView] {
+    /// La anterior se queda montada debajo, y no es la que se desplaza.
+    static func pageScrollViews(minimumWidth: CGFloat) -> [NSScrollView] { mountedPageScrollViews(minimumWidth: minimumWidth).filter { opacity(of: $0) > 0 } }
+
+    private static func mountedPageScrollViews(minimumWidth: CGFloat) -> [NSScrollView] {
         window.contentView!.descendants(of: NSScrollView.self).filter { $0.frame.height > window.frame.height - 130 && $0.frame.width > minimumWidth }
     }
 

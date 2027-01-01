@@ -19,37 +19,46 @@ struct PageStackTests {
     @Test func seConservaAquellaALaQueSeVuelve() {
         let held = HeldPages(), history = NavigationModel(section: .home)
         let first = history.current, page = model(.home)
-        #expect(held.show(first, page, width: 900).map(\.id) == [first.id])
+        #expect(held.show(page, in: history, width: 900).map(\.id) == [first.id])
         history.open(album)
         let second = history.current
-        #expect(held.show(second, model(album), width: 900).map(\.id) == [first.id, second.id])
-        #expect(!held.trim(before: history), "no sobra ninguna")
+        #expect(held.show(model(album), in: history, width: 900).map(\.id) == [first.id, second.id])
+        #expect(!held.trim(in: history), "no sobra ninguna")
         history.goBack()
-        let back = held.show(first, page, width: 900)
+        let back = held.show(page, in: history, width: 900)
         #expect(back.map(\.id) == [first.id, second.id] && back[0].page === page, "la misma, en su sitio: si cambiara el orden, se montaría otra vez")
-        #expect(held.trim(before: history) && held.items.map(\.id) == [first.id])
+        #expect(held.trim(in: history) && held.items.map(\.id) == [first.id])
+    }
+
+    @Test func cambiandoSinPararNoSeJuntan() {
+        let held = HeldPages(), history = NavigationModel(section: .home)
+        _ = held.show(model(.home), in: history, width: 900)
+        for step in 0..<20 {
+            if step % 3 == 2 { history.goBack() } else { history.open(.album(id: "\(step)", library: false)) }
+            #expect(held.show(model(history.current.route), in: history, width: 900).count <= 3)
+        }
     }
 
     @Test func conOtroAnchoSoloLaQueSeVe() {
-        let held = HeldPages(), history = NavigationModel(section: .home)
-        _ = held.show(history.current, model(.home), width: 900)
+        let held = HeldPages(), history = NavigationModel(section: .home), page = model(album)
+        _ = held.show(model(.home), in: history, width: 900)
         history.open(album)
-        _ = held.show(history.current, model(album), width: 900)
-        #expect(held.show(history.current, held.items[1].page, width: 700).map(\.id) == [history.current.id])
+        _ = held.show(page, in: history, width: 900)
+        #expect(held.show(page, in: history, width: 700).map(\.id) == [history.current.id])
     }
 
     @Test(arguments: [Route.search, .librarySongs, .libraryArtists]) func lasQueSueltanLoSuyoNoSeConservan(_ route: Route) {
         let held = HeldPages(), history = NavigationModel(section: route)
-        _ = held.show(history.current, model(route), width: 900)
+        _ = held.show(model(route), in: history, width: 900)
         history.open(album)
-        #expect(held.show(history.current, model(album), width: 900).map(\.id) == [history.current.id])
+        #expect(held.show(model(album), in: history, width: 900).map(\.id) == [history.current.id])
     }
 
     /// Con la cuenta cambiada, la entrada puede ser la misma y la página, otra.
     @Test func otraPáginaEnLaMismaEntrada() {
-        let held = HeldPages(), entry = NavigationModel(section: .home).current, new = model(.home)
-        _ = held.show(entry, model(.home), width: 900)
-        let items = held.show(entry, new, width: 900)
+        let held = HeldPages(), history = NavigationModel(section: .home), new = model(.home)
+        _ = held.show(model(.home), in: history, width: 900)
+        let items = held.show(new, in: history, width: 900)
         #expect(items.count == 1 && items[0].page === new)
     }
 
