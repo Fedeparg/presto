@@ -82,7 +82,7 @@ struct UpdateWindow: View {
             buttons.controlSize(textScale < 1.5 ? .regular : .large).frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(20)
-        .frame(width: (460 * (1 + (textScale - 1) / 2)).rounded())
+        .frame(width: (500 * (1 + (textScale - 1) / 2)).rounded())
         .fixedSize(horizontal: false, vertical: true)
         .onExitCommand { close() }
         // The window changes without the cursor moving.
@@ -157,28 +157,23 @@ struct UpdateWindow: View {
         case .available:
             // With music on, Return does what does not stop it.
             let isPlaying = model.wouldCutMusic
-            row {
-                button(.updateSkip) {
-                    model.actions.skip()
-                    close()
-                }
-                Spacer(minLength: 8)
+            row(apart: button(.updateSkip) {
+                model.actions.skip()
+                close()
+            }) {
                 button(.updateWhenQuitting, isDefault: isPlaying) { model.actions.install(.whenQuitting) }
                 button(.updateNow, isDefault: !isPlaying) { model.actions.install(.now) }
             }
         case .ready:
-            row {
-                button(.updateForget) {
-                    model.actions.cancel()
-                    close()
-                }
-                Spacer(minLength: 8)
+            row(apart: button(.updateForget) {
+                model.actions.cancel()
+                close()
+            }) {
                 button(.updateReopen) { model.actions.install(.now) }
                 button(.updateClose, isDefault: true) { close() }
             }
         case .failed:
-            row {
-                Spacer(minLength: 0)
+            row(apart: EmptyView()) {
                 button(.updateDownloadPage) { openURL(Self.downloadPage) }
                 button(.retry, isDefault: true) { model.ask() }
             }
@@ -186,12 +181,19 @@ struct UpdateWindow: View {
         }
     }
 
-    /// In a column if they do not fit, as with large text.
-    private func row(@ViewBuilder _ buttons: () -> some View) -> some View {
-        let buttons = buttons()
+    /// The one that says no, away from the others. In a column if they do not fit, as with large text.
+    private func row(apart: some View, @ViewBuilder _ others: () -> some View) -> some View {
+        let others = others()
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { buttons }
-            VStack(alignment: .trailing, spacing: 8) { buttons }
+            HStack(spacing: 8) {
+                apart
+                Spacer(minLength: 8)
+                others
+            }
+            VStack(alignment: .trailing, spacing: 8) {
+                apart
+                others
+            }
         }
     }
 

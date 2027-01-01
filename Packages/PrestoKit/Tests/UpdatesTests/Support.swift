@@ -26,6 +26,7 @@ func builtProgram(_ name: String) -> URL {
     return Bundle(for: Here.self).bundleURL.deletingLastPathComponent().appending(path: name)
 }
 
+#if !PRESTO_PUBLICA
 /// A folder with an installed app that updates itself, its data, and a server that publishes versions of it.
 final class Workshop: Sendable {
     static let identifier = "app.presto.update-test"
@@ -131,6 +132,8 @@ final class Workshop: Sendable {
         }.sorted()
     }
 }
+
+#endif
 
 func eventually(_ condition: () -> Bool) async -> Bool {
     // Generous on purpose: it ends as soon as it is true, and the limit only keeps a broken test from hanging.
