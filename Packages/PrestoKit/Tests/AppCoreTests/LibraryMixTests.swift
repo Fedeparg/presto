@@ -102,6 +102,30 @@ struct LibraryMixTests {
         for index in openers.indices { #expect(!openers[(index + 1)...].prefix(5).contains(openers[index])) }
     }
 
+    @Test("No la abre ninguno de los artistas de las cinco últimas, aunque en una biblioteca pequeña ya haya salido todo", arguments: [150, 200])
+    func openersInASmallLibrary(count: Int) throws {
+        let songs = Self.library(songs: count, artists: 12)
+        var memory = LibraryMixer.Memory(), openers: [String] = []
+        for turn in 0..<40 {
+            let mix = try #require(start(songs, past: .init(stale: Set(memory.songs), seeds: memory.seeds), seed: UInt64(turn)))
+            openers += artists([mix.seed], in: songs)
+            memory.add(mix)
+        }
+        for index in openers.indices { #expect(!openers[(index + 1)...].prefix(5).contains(openers[index]), "\(index)") }
+    }
+
+    @Test("Con menos de cinco artistas, al menos no la abre el de la última", arguments: [6, 60])
+    func openersWithFewArtists(count: Int) throws {
+        let songs = Self.library(songs: count, artists: 3)
+        var memory = LibraryMixer.Memory(), openers: [String] = []
+        for turn in 0..<40 {
+            let mix = try #require(start(songs, past: .init(stale: Set(memory.songs), seeds: memory.seeds), seed: UInt64(turn)))
+            openers += artists([mix.seed], in: songs)
+            memory.add(mix)
+        }
+        #expect(!zip(openers, openers.dropFirst()).contains { $0 == $1 }, "\(openers)")
+    }
+
     @Test("Lo que se acaba de oír sale menos, también si se puso desde el catálogo", arguments: [false, true])
     func justHeard(fromCatalog: Bool) throws {
         // Todas pegan igual: sin restar nada, la mitad de cada mezcla sería de lo ya oído.

@@ -52,7 +52,7 @@ Lo que hay de verdad en la base local, y lo que no:
 - que esté en una playlist propia,
 - añadida hace poco.
 
-No puede ser ninguna de las que abrieron las últimas 20 mezclas, ni de los artistas que abrieron las 5 últimas. Y tiene que ir bien acompañada: se prueban hasta 12 y se queda la primera con canciones de sobra que peguen con ella.
+No puede ser ninguna de las que abrieron las últimas 20 mezclas, ni de los artistas que abrieron las 5 últimas. En una biblioteca pequeña puede haber salido ya todo: entonces se repite canción antes que artista, y si no hay bastantes artistas para dejar cinco en medio, al menos no es el de la última vez. Solo se repite si no hay otro. Y tiene que ir bien acompañada: se prueban hasta 12 y se queda la primera con canciones de sobra que peguen con ella.
 
 **Las que siguen** se eligen al azar, y cuanto más pegan con la primera más fácil es que salgan. Lo que suma, de más a menos:
 

@@ -162,11 +162,16 @@ struct LibraryMix {
     /// que tenga con quién ir. Si ninguna de las que se prueban está bien acompañada, la que más.
     private func newSeed(among free: [Int], _ past: Past, length: Int, using random: inout some RandomNumberGenerator) -> Int {
         let last = past.seeds.suffix(20).compactMap { places[$0] }, recentSeeds = Set(last), recentArtists = Set(last.suffix(5).flatMap { artists[$0] })
-        let tailArtists = Set(past.tail.compactMap { places[$0] }.flatMap { artists[$0] })
-        // Lo que se pide se va soltando si la biblioteca no da para tanto. Lo último, no repetir la de la vez anterior.
+        let tailArtists = Set(past.tail.compactMap { places[$0] }.flatMap { artists[$0] }), lastArtists = Set(last.last.map { artists[$0] } ?? [])
+        func isApart(_ song: Int, from others: Set<Int>) -> Bool { !artists[song].contains { others.contains($0) || tailArtists.contains($0) } }
+        // Lo que se pide se va soltando si la biblioteca no da para tanto: primero, que no haya salido hace poco, que en una
+        // pequeña les pasa a todas; lo último, no repetir la de la vez anterior.
         let rules: [(Int) -> Bool] = [
-            { song in !recentSeeds.contains(song) && !artists[song].contains { recentArtists.contains($0) || tailArtists.contains($0) } && !isStale(song, past.stale) },
-            { song in !recentSeeds.contains(song) && !artists[song].contains(where: tailArtists.contains) },
+            { song in !recentSeeds.contains(song) && isApart(song, from: recentArtists) && !isStale(song, past.stale) },
+            { song in !recentSeeds.contains(song) && isApart(song, from: recentArtists) },
+            { song in !recentSeeds.contains(song) && isApart(song, from: lastArtists) },
+            { song in isApart(song, from: lastArtists) },
+            { song in !recentSeeds.contains(song) && isApart(song, from: []) },
             { song in !recentSeeds.contains(song) },
             { song in song != last.last },
         ]
