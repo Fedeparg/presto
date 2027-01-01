@@ -661,7 +661,7 @@ enum LyricsSelfTest {
 
     /// Lo que gasta la app en unos segundos. Para comparar dos versiones valen las instrucciones: los
     /// milisegundos cambian al doble según lo ocupado que esté el Mac y en qué núcleos caiga.
-    private static func processor(during seconds: Int) async -> String {
+    static func processor(during seconds: Int) async -> String {
         // Con las animaciones puestas, como al usarla: pasar de línea es buena parte del gasto.
         let disablesAnimations = UIAutomation.disablesAnimations
         UIAutomation.disablesAnimations = false

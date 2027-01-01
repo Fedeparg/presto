@@ -471,12 +471,53 @@ struct LyricsEffectsTests {
         #expect(radii[0] == 0 && radii[1] == LyricsTuning.blurPerLine * 20)
         #expect(zip(radii, radii.dropFirst()).allSatisfy { $0 <= $1 } && radii[20] == LyricsTuning.blurLimit * 20)
         #expect(effects().blur(distance: 3, style: style.scaled(by: 2)) == 2 * radii[3])
-        // En el panel y en el minirreproductor, más suave, pero sigue estando.
-        for narrow in [LyricsStyle.panel, .mini] {
-            let radius = effects().blur(distance: 20, style: narrow)
-            #expect(radius > 0.5 && radius < 1.2, "\(radius)")
-        }
+        // En el minirreproductor, más suave, pero sigue estando. En el panel no hay, como en Música.
+        let mini = effects().blur(distance: 20, style: .mini)
+        #expect(mini > 0.5 && mini < 1.2, "\(mini)")
+        #expect(effects().blur(distance: 20, style: .panel) == 0)
         #expect(effects().blur(distance: 20, style: .fullScreen) > 4)
+    }
+
+    /// Medido en Música, a la altura de cada renglón (de 0 a 1): lo que queda de lo que se ve arriba.
+    @Test("La letra se apaga desde la mitad hacia abajo como en Música, y sin desvanecido se ve entera")
+    func fade() {
+        func seen(_ height: Double, _ stops: [Gradient.Stop]) -> Double {
+            let next = stops.firstIndex { $0.location >= height } ?? stops.count - 1, before = max(0, next - 1)
+            func alpha(_ index: Int) -> Double { Double(stops[index].color.resolve(in: EnvironmentValues()).opacity) }
+            let span = stops[next].location - stops[before].location
+            return span == 0 ? alpha(next) : alpha(before) + (alpha(next) - alpha(before)) * (height - stops[before].location) / span
+        }
+        let fade = LyricsTuning.fade(from: 1)
+        for (height, music) in [(0.17, 1), (0.46, 1), (0.53, 0.94), (0.56, 0.9), (0.63, 0.76), (0.66, 0.71), (0.72, 0.6), (0.75, 0.55), (0.82, 0.39), (0.85, 0.34), (0.91, 0.23), (0.97, 0.11)] {
+            #expect(abs(seen(height, fade) - music) < 0.06, "\(height): \(seen(height, fade))")
+        }
+        #expect(LyricsTuning.fade(from: nil).allSatisfy { $0.color.resolve(in: EnvironmentValues()).opacity == 1 })
+        #expect(LyricsStyle.panel.isPanel && !LyricsStyle.mini.isPanel && !LyricsStyle.fullScreen.isPanel)
+    }
+
+    @Test("En el panel se ve lo mismo que en Música en los dos modos, y con más contraste deja de atenuarse tanto")
+    func panel() {
+        for scheme in [ColorScheme.light, .dark] {
+            func panel(reduceTransparency: Bool = false, contrast: ColorSchemeContrast = .standard) -> LyricsEffects {
+                LyricsEffects(reduceMotion: false, reduceTransparency: reduceTransparency, contrast: contrast, colorScheme: scheme, isPanel: true)
+            }
+            #expect(abs(panel().dimmed * LyricsTuning.brightest(scheme) - 0.435) < 1e-9)
+            #expect(abs(panel().unlit * LyricsTuning.brightest(scheme) - 0.09) < 1e-9)
+            #expect(panel(contrast: .increased).dimmed == 0.65 && panel(contrast: .increased).unlit == 0.65)
+            #expect(panel(reduceTransparency: true).dimmed == 0.5 && panel(reduceTransparency: true).unlit == 0.5)
+        }
+    }
+
+    @Test("Sin desenfoque, al avanzar solo cambian la línea que acaba y la que empieza")
+    func stillLines() {
+        let lines = (0..<30).map { "<p begin=\"\($0 + 1).000\" end=\"\($0 + 2).000\">x</p>" }.joined()
+        let lyrics = try! LyricsParser.parse(ttml: Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>\(lines)</div></body></tt>".utf8))
+        let date = Date(timeIntervalSinceReferenceDate: 0)
+        func clock(_ position: TimeInterval) -> PlaybackClock { PlaybackClock(position: position, date: date, duration: 90, isRunning: false) }
+        let follower = LyricsFollower(lyrics: lyrics, clock: clock(11.5), now: { date }, farthest: 0)
+        let before = follower.states.map(\.look)
+        follower.update(clock: clock(12.5), isVisible: true)
+        #expect(follower.states.indices.filter { follower.states[$0].look != before[$0] } == [10, 11])
     }
 
     @Test("Cada ajuste de accesibilidad quita lo suyo")
@@ -485,7 +526,7 @@ struct LyricsEffectsTests {
         let still = effects(reduceMotion: true)
         #expect(still.scroll == nil && still.isBlurred)
         for plain in [effects(reduceTransparency: true), effects(contrast: .increased)] {
-            #expect(!plain.isBlurred && !plain.isGlowing && plain.blur(distance: 5, style: .fullScreen) == 0 && plain.isAnimated)
+            #expect(!plain.isBlurred && !plain.isFaded && !plain.isGlowing && plain.blur(distance: 5, style: .fullScreen) == 0 && plain.isAnimated)
         }
         #expect(!effects(scheme: .light).isGlowing && effects(scheme: .light).isBlurred)
         for scheme in [ColorScheme.light, .dark] {
