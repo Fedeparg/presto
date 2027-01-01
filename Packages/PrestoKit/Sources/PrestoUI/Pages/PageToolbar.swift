@@ -8,7 +8,7 @@ struct PageToolbar: ToolbarContent {
     let root: RootModel
 
     var body: some ToolbarContent {
-        if !root.isLyricsFullScreen, let page = root.toolbarPage {
+        if !root.nowPlaying.removesPageButtons, let page = root.toolbarPage {
             // Es de toda la biblioteca, así que va en la página que la enseña entera.
             if page.route == .librarySongs, let play = root.player?.actions.playLibraryMix {
                 ToolbarItem(placement: .primaryAction) { LibraryMixButton(play: play) }
@@ -215,7 +215,7 @@ struct PageFindField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        if let page = root.toolbarPage, page.abilities.canFilter, !root.isLyricsFullScreen {
+        if let page = root.toolbarPage, page.abilities.canFilter, !root.nowPlaying.removesPageButtons {
             Color.clear
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

@@ -8,7 +8,7 @@ struct LyricsPanelOverlay: View {
 
     var body: some View {
         // A pantalla completa la letra ya se ve: dos a la vez trabajarían el doble.
-        if root.isLyricsVisible || root.leavingPanel == .lyrics, !root.isLyricsFullScreen {
+        if root.isLyricsVisible || root.leavingPanel == .lyrics, !root.nowPlaying.covers {
             LyricsPanel(player: player, root: root)
         }
     }

@@ -202,7 +202,7 @@ final class MiniPlayerPresence {
     @ObservationIgnored private var isFullScreenPending = false
 
     func showFullScreenPlayer(in main: RootModel?) {
-        if let main, main.isOpen { main.showFullScreenPlayer() } else { isFullScreenPending = true }
+        if let main, main.isOpen { main.openNowPlaying() } else { isFullScreenPending = true }
     }
 
     func takeFullScreenRequest() -> Bool {
