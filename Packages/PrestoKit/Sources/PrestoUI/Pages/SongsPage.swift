@@ -5,7 +5,8 @@ import SwiftUI
 ///
 /// No es `Table`, que al recorrerla perdía la cuarta parte de los fotogramas: cada una de sus celdas es una vista entera. Aquí
 /// las canciones van dibujadas de unas pocas en unas pocas (`SongBlock`) y lo que se pulsa es una sola pieza que está donde
-/// esté el ratón (`SongHands`). Las cifras, en `docs/fases/fase-10-tabla-canciones.md`.
+/// esté el ratón (`SongHands`). Tampoco es una lista perezosa, que no suelta lo que ya ha montado: los dibujos son los que
+/// caben en la ventana y pocos más, y al desplazarse los que salen por un lado entran por el otro. Las cifras, en `docs/fases/fase-10-tabla-canciones.md`.
 struct SongsPage: View {
     let title: String
     let tracks: [TrackRow]
@@ -14,6 +15,8 @@ struct SongsPage: View {
     @Environment(RootModel.self) private var root
     @Environment(\.pageLayout) private var layout
     @Environment(\.textScale) private var textScale
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
     @PlayerClearance private var playerClearance
     @State private var place = SongPlace()
     @State private var position: ScrollPosition
@@ -30,14 +33,10 @@ struct SongsPage: View {
         let _ = BodyCount.add("SongsPage")
         let columns = SongColumns(width: layout.width, scale: textScale, showsPlays: page.songPlays?.isKnown == true, chosen: chosen)
         ScrollView(.vertical) {
-            LazyVStack(spacing: 0) {
-                ForEach(0..<SongBlock.count(tracks.count), id: \.self) { block in
-                    let rows = SongBlock.rows(block, of: tracks.count)
-                    SongBlock(first: rows.lowerBound, tracks: Array(tracks[rows]), columns: columns, page: page, root: root, place: place)
-                        .frame(height: CGFloat(rows.count) * columns.rowHeight)
-                }
-            }
-            .overlay(alignment: .topLeading) { SongHandsLayer(tracks: tracks, columns: columns, page: page, place: place) }
+            rows(columns)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(height: CGFloat(tracks.count) * columns.rowHeight, alignment: .topLeading)
+                .overlay(alignment: .topLeading) { SongHandsLayer(tracks: tracks, columns: columns, page: page, place: place) }
         }
         .contentMargins(.bottom, playerClearance, for: .scrollContent)
         .scrollEdgeEffectHidden(true, for: .top)
@@ -61,14 +60,29 @@ struct SongsPage: View {
         .onChange(of: page.arrangements) {
             if !page.request.isFiltering, let selected = page.selectedTrack { reveal(selected, centered: true) } else { position.scrollTo(y: 0) }
         }
-        .onChange(of: tracks.count, initial: true) { place.count = tracks.count }
-        .onChange(of: columns.rowHeight, initial: true) { place.rowHeight = columns.rowHeight }
+        .onChange(of: [CGFloat(tracks.count), columns.rowHeight], initial: true) { place.measure(count: tracks.count, rowHeight: columns.rowHeight) }
         .onAppear {
             place.appear(root: root, page: page)
             root.source.loadPlays()
             AfterCommit.run { place.isTracking = true }
         }
         .onDisappear { place.disappear() }
+    }
+
+    @ViewBuilder private func rows(_ columns: SongColumns) -> some View {
+        if usesVoiceOver || usesSwitchControl {
+            // VoiceOver avanza de un elemento al siguiente, y lo que no está puesto no existe para él: la perezosa va poniendo más.
+            LazyVStack(spacing: 0) {
+                ForEach(0..<SongBlock.count(tracks.count), id: \.self) { SongBlock(slot: SongSlot(block: $0), tracks: tracks, columns: columns, page: page, root: root, place: place) }
+            }
+        } else {
+            ZStack(alignment: .topLeading) {
+                ForEach(place.slots) { slot in
+                    SongBlock(slot: slot, tracks: tracks, columns: columns, page: page, root: root, place: place)
+                        .modifier(SongSlotPlace(slot: slot, height: CGFloat(SongBlock.size) * columns.rowHeight))
+                }
+            }
+        }
     }
 
     /// - Parameter isDone: se ha soltado. Hasta entonces no se guarda.
@@ -100,8 +114,11 @@ final class SongPlace {
     /// La fila con el ratón encima. Mientras la tabla se mueve, ninguna.
     private(set) var pointed: Int?
 
-    @ObservationIgnored var count = 0
-    @ObservationIgnored var rowHeight: CGFloat = 24
+    /// Los dibujos que hay puestos. Solo cambia al cambiar el alto de la ventana; al desplazarse cambia lo que lleva cada uno.
+    private(set) var slots: [SongSlot] = []
+
+    @ObservationIgnored private(set) var count = 0
+    @ObservationIgnored private(set) var rowHeight: CGFloat = 24
     @ObservationIgnored var isTracking = false
     @ObservationIgnored private(set) var sight = Sight()
     /// Dónde está el principio de la tabla, en la ventana. Se apunta en cada paso, sin avisar a nadie.
@@ -133,8 +150,31 @@ final class SongPlace {
         leave()
     }
 
+    func measure(count: Int, rowHeight: CGFloat) {
+        (self.count, self.rowHeight) = (count, rowHeight)
+        fill()
+    }
+
+    /// Los trozos que se ven, y alguno más por cada lado: cuando se mueve, lo que entra ya está dibujado.
+    private func fill() {
+        let height = CGFloat(SongBlock.size) * rowHeight, total = SongBlock.count(count)
+        // Antes de medir la página se ponen los de una ventana corriente.
+        let visible = Int(((sight.height > 0 ? sight.height : 800) / height).rounded(.up)) + 1, needed = min(total, visible + 2 * Self.spare)
+        let first = max(0, min(Int(max(0, sight.offset) / height) - Self.spare, total - needed))
+        if slots.count != needed { slots = (0..<needed).map { SongSlot(block: first + $0) } }
+        guard needed > 0 else { return }
+        for (index, slot) in slots.enumerated() {
+            // Cada uno lleva siempre los que dan el mismo resto: al avanzar uno, solo cambia el que sale.
+            let block = first + ((index - first) % needed + needed) % needed
+            if slot.block != block { slot.block = block }
+        }
+    }
+
+    private static let spare = 2
+
     func look(_ new: Sight, hasMoved: Bool) {
         sight = new
+        fill()
         guard hasMoved else { return }
         MotionSettings.shared.scrolled()
         leave()
@@ -214,6 +254,21 @@ final class SongPlace {
     }
 }
 
+/// Un dibujo de los puestos, y el trozo que lleva ahora.
+@MainActor
+@Observable
+final class SongSlot: Identifiable {
+    fileprivate(set) var block: Int
+    init(block: Int) { self.block = block }
+}
+
+private struct SongSlotPlace: ViewModifier {
+    let slot: SongSlot
+    let height: CGFloat
+
+    func body(content: Content) -> some View { content.offset(y: CGFloat(slot.block) * height) }
+}
+
 private struct WindowAnchor: NSViewRepresentable {
     let place: SongPlace
 
@@ -237,7 +292,8 @@ struct SongBlock: View {
     /// Cuántas: menos vistas que poner al desplazarse, y sin repintar de más al elegir una.
     static let size = 4
 
-    let first: Int
+    let slot: SongSlot
+    /// Todas.
     let tracks: [TrackRow]
     let columns: SongColumns
     let page: PageModel
@@ -247,10 +303,12 @@ struct SongBlock: View {
     @State private var voice = SongVoices.Ticket()
 
     static func count(_ rows: Int) -> Int { (rows + size - 1) / size }
-    static func rows(_ block: Int, of count: Int) -> Range<Int> { block * size..<min(count, (block + 1) * size) }
+    static func rows(_ block: Int, of count: Int) -> Range<Int> { min(count, block * size)..<min(count, (block + 1) * size) }
 
     var body: some View {
         let _ = BodyCount.add("SongBlock")
+        // Al quitar canciones, un trozo puede quedarse sin ninguna antes de que se recoloquen.
+        let rows = Self.rows(slot.block, of: self.tracks.count), first = rows.lowerBound, tracks = Array(self.tracks[rows])
         let source = root.source, selection = page.selection, plays = columns[.plays] == nil ? nil : page.songPlays
         let looks = tracks.enumerated().map { index, track in
             let row = first + index
@@ -271,7 +329,7 @@ struct SongBlock: View {
                 }
             }
             .overlay {
-                if voice.isReady {
+                if voice.block == slot.block {
                     VStack(spacing: 0) {
                         ForEach(tracks.indices, id: \.self) { index in
                             SongVoice(track: tracks[index], row: first + index, plays: looks[index].plays, page: page).equatable()
@@ -281,7 +339,8 @@ struct SongBlock: View {
                     .allowsHitTesting(false)
                 }
             }
-            .onAppear { place.voices.add(voice) }
+            .frame(height: CGFloat(tracks.count) * columns.rowHeight)
+            .onChange(of: slot.block, initial: true) { place.voices.add(voice, for: slot.block) }
             .onDisappear { place.voices.remove(voice) }
             .onChange(of: tracks.map(\.id), initial: true) {
                 for (index, track) in tracks.enumerated() { source.loadFavorite(of: track, at: first + index, in: page.route) }
@@ -485,19 +544,23 @@ private extension View {
 final class SongVoices {
     @MainActor
     @Observable
-    final class Ticket { fileprivate(set) var isReady = false }
+    final class Ticket {
+        /// El trozo que los tiene puestos.
+        fileprivate(set) var block: Int?
+    }
 
-    private var waiting: [Ticket] = []
+    private var waiting: [(ticket: Ticket, block: Int)] = []
     private var lastEntry = ContinuousClock.now
     private var task: Task<Void, Never>?
 
-    func add(_ ticket: Ticket) {
-        guard !ticket.isReady else { return }
+    func add(_ ticket: Ticket, for block: Int) {
+        remove(ticket)
+        guard ticket.block != block else { return }
         if CardHands.shared.areNeeded {
-            ticket.isReady = true
+            ticket.block = block
             return
         }
-        waiting.append(ticket)
+        waiting.append((ticket, block))
         lastEntry = .now
         guard task == nil else { return }
         task = Task { [weak self] in
@@ -505,7 +568,7 @@ final class SongVoices {
         }
     }
 
-    func remove(_ ticket: Ticket) { waiting.removeAll { $0 === ticket } }
+    func remove(_ ticket: Ticket) { waiting.removeAll { $0.ticket === ticket } }
 
     /// - Returns: si queda alguno.
     private func advance() -> Bool {
@@ -513,7 +576,10 @@ final class SongVoices {
             task = nil
             return false
         }
-        if ContinuousClock.now - lastEntry >= GridPace.calm { waiting.removeFirst().isReady = true }
+        if ContinuousClock.now - lastEntry >= GridPace.calm {
+            let next = waiting.removeFirst()
+            next.ticket.block = next.block
+        }
         return true
     }
 }
