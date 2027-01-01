@@ -39,6 +39,7 @@ enum NowPlayingSelfTest {
             await SelfTest.pause(900)
         }
         for (name, times) in latencies.sorted(by: { $0.key < $1.key }) { print("  de la orden al primer movimiento, \(name): \(times.map { "\(Int($0 * 1000))" }.joined(separator: " ")) ms") }
+        await justOpened()
         await turningAround()
     }
 
@@ -120,6 +121,23 @@ enum NowPlayingSelfTest {
         SelfTest.check("pulsarla abre «Ahora suena»", UIAutomation.isLyricsFullScreen)
         UIAutomation.toggleLyricsFullScreen()
         await SelfTest.pause(900)
+    }
+
+    /// Los botones de una página llegan a la barra después que ella: con la hoja subiendo, y con la hoja bajando.
+    private static func justOpened() async {
+        for (round, id) in ["5", "3", "5"].enumerated() {
+            let rising = await record {
+                UIAutomation.open(.album(id: id, library: false))
+                UIAutomation.toggleLyricsFullScreen()
+            }
+            save(rising, "recién abierta, subiendo-\(round)")
+            if let end = rising.last.map({ Rows($0.image) }), let open { SelfTest.check("con la página recién abierta, los controles de arriba quedan en su sitio", end.edge(against: open) > 60) }
+            let falling = await record { UIAutomation.open(.album(id: id == "5" ? "3" : "5", library: false)) }
+            save(falling, "recién abierta, bajando-\(round)")
+            await SelfTest.pause(900)
+            guard let end = falling.last.map({ Rows($0.image) }), let later = WindowSnapshot.quickImage(windowNumber: SelfTest.window.windowNumber).map(Rows.init) else { return SelfTest.skip("abrir una página desde «Ahora suena»", "el sistema no da capturas") }
+            SelfTest.check("abrir una página desde «Ahora suena» lo baja, y la barra queda como va a estar", !UIAutomation.isLyricsFullScreen && end.edge(against: later) > 60)
+        }
     }
 
     /// A medio camino, otra vez: vuelve desde donde está.
