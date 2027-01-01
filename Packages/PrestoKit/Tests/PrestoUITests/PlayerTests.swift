@@ -806,10 +806,10 @@ struct PlayerAccessibilityTests {
 @Suite(.serialized)
 struct PlayerMotionTests {
     @Test func theSelfTestTurnsThemOff() {
-        #expect([PlayerMotion.panel, PlayerMotion.control, PlayerMotion.volume, PlayerMotion.press].allSatisfy { $0 != nil })
+        #expect([PlayerMotion.panel, PlayerMotion.control, PlayerMotion.volume].allSatisfy { $0 != nil })
         UIAutomation.disablesAnimations = true
         defer { UIAutomation.disablesAnimations = false }
-        #expect([PlayerMotion.panel, PlayerMotion.control, PlayerMotion.volume, PlayerMotion.press].allSatisfy { $0 == nil })
+        #expect([PlayerMotion.panel, PlayerMotion.control, PlayerMotion.volume].allSatisfy { $0 == nil })
     }
 
     /// Con «Reducir movimiento», ni la cápsula se aparta ni la cola se desplaza animadas. Lo que solo cambia de opacidad
@@ -819,10 +819,22 @@ struct PlayerMotionTests {
         #expect(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: false) == PlayerMotion.panel)
     }
 
-    /// Entero es el símbolo quieto, también después de varias pulsaciones.
-    @Test func theArrowsEndWhereTheyStarted() {
-        #expect([0, 1, 7].map(SkipSlide.part(of:)) == [0, 0, 0])
-        #expect(SkipSlide.part(of: 2.25) == 0.25)
+    /// Los botones de reproducir solo se mueven si alguien los ha pulsado, y nunca con «Reducir movimiento».
+    @Test func onlyThePressedButtonMoves() {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 30, height: 34), styleMask: .borderless, backing: .buffered, defer: true)
+        func moves(_ slide: SkipDirection?, from old: String, to new: String, isPressed: Bool, isStill: Bool = false) -> Bool {
+            let view = TransportSymbolView()
+            window.contentView = view
+            view.show(old, size: 16, color: .black, slide: slide, presses: 0, isStill: isStill)
+            view.show(new, size: 16, color: .black, slide: slide, presses: isPressed ? 1 : 0, isStill: isStill)
+            return view.isMoving
+        }
+        #expect(moves(nil, from: "play.fill", to: "pause.fill", isPressed: true))
+        #expect(!moves(nil, from: "play.fill", to: "pause.fill", isPressed: false))
+        #expect(!moves(nil, from: "play.fill", to: "pause.fill", isPressed: true, isStill: true))
+        #expect(moves(.forward, from: "forward.fill", to: "forward.fill", isPressed: true))
+        #expect(!moves(.forward, from: "forward.fill", to: "forward.fill", isPressed: false))
+        #expect(!moves(.forward, from: "forward.fill", to: "forward.fill", isPressed: true, isStill: true))
     }
 }
 

@@ -27,7 +27,8 @@ enum SongPaintSelfTest {
         UIAutomation.toggleQueue()
         player.lyrics.forced = .word
         UIAutomation.toggleLyrics()
-        await change("con la letra abierta, «siguiente»", player.model.actions.next!)
+        // La canción nueva coloca su letra, y a veces la recorre.
+        await change("con la letra abierta, «siguiente»", atMost: songLimit, player.model.actions.next!)
         UIAutomation.toggleLyrics()
         player.lyrics.forced = nil
         UIAutomation.open(.album(id: "3", library: false))
@@ -42,24 +43,28 @@ enum SongPaintSelfTest {
             await change(name, atMost: buttonLimit) { SelfTest.click(x: x, y: PlayerSelfTest.Bar.y) }
         }
         if SelfTest.savesShots {
+            // Una captura por pulsación: tardan demasiado para hacer varias en una.
             for (name, x) in [("siguiente", PlayerSelfTest.Bar.next), ("pausa", PlayerSelfTest.Bar.play)] {
-                await SelfTest.pause(1000)
-                SelfTest.click(x: x, y: PlayerSelfTest.Bar.y)
-                for step in 0..<10 {
-                    SelfTest.shot("boton-\(name)-\(step)")
-                    await SelfTest.pause(10)
+                player.fillQueue(60)
+                for delay in stride(from: 0, to: 360, by: 30) {
+                    await SelfTest.pause(600)
+                    SelfTest.click(x: x, y: PlayerSelfTest.Bar.y)
+                    await SelfTest.pause(delay)
+                    SelfTest.shot("boton-\(name)-\(delay)")
                 }
             }
         }
+        player.fillQueue(60)
         await MiniPlayerSelfTest.toggle()
         await change("con el minirreproductor abierto, «siguiente»", player.model.actions.next!)
+        await change("con el minirreproductor abierto, pausar y seguir", player.model.actions.togglePlayPause!)
         await MiniPlayerSelfTest.toggle()
     }
 
     /// En los dos segundos entran cuatro pasos de la línea de progreso, que no son del cambio.
     private static let songLimit = 9
-    /// A 120 por segundo, los 300 ms del botón, su círculo y lo anterior.
-    private static let buttonLimit = 55
+    /// Lo que se mueve en el botón pulsado lo lleva el servidor: con una animación de SwiftUI eran unos 40.
+    private static let buttonLimit = 9
 
     private static func change(_ name: String, atMost limit: Int? = nil, _ action: @escaping () -> Void) async {
         await SelfTest.pause(2500)

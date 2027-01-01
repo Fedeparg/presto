@@ -10,6 +10,9 @@ struct LyricsStyle: Equatable {
     var anchor: CGFloat
     /// Parte del desenfoque de las líneas lejanas que le toca, de 0 a 1.
     var blur: CGFloat = 1
+    /// Al cambiar de canción, la letra anterior se funde con la nueva, pintando cada fotograma. Si no, desaparece de
+    /// golpe, como el título, y la nueva la aclara el servidor (`FadesIn`).
+    var crossfades = false
 
     static let panel = LyricsStyle(fontSize: 22, spacing: 22, margin: 18, anchor: 0.22, blur: LyricsTuning.panelBlur)
     static let fullScreen = LyricsStyle(fontSize: 32, spacing: 34, margin: 24, anchor: 0.3)
@@ -61,7 +64,7 @@ struct LyricsContent: View {
             ForEach(songs.indices, id: \.self) { index in
                 let isShown = index == shown
                 LyricsScroller(player: player, root: root, song: songs[index], isShown: isShown, style: style.scaled(by: textScale), showsTranslation: showsTranslation, showsPronunciation: showsPronunciation)
-                    .animation(Motion.replace) { $0.opacity(isShown ? 1 : 0) }
+                    .animation(style.crossfades ? Motion.replace : nil) { $0.opacity(isShown ? 1 : 0) }
                     .allowsHitTesting(isShown)
                     .accessibilityHidden(!isShown)
             }
@@ -221,6 +224,7 @@ private struct LyricsScroller: View {
                                     .modifier(Glides(glide: follower.glides[follower.lyrics.lines.count]))
                             }
                         }
+                        .background { if !style.crossfades { FadesIn() } }
                         .padding(.horizontal, style.margin)
                         // Abajo sobra sitio para que la última línea pueda subir hasta donde se lee.
                         // Va como relleno y no como margen de contenido: en un margen, AppKit no
@@ -266,6 +270,27 @@ private struct LyricsScroller: View {
         follower.jump(to: line)
         // Un milisegundo dentro de la línea: el redondeo no puede dejarla en la anterior.
         player.seek(to: (start + 0.001) / duration)
+    }
+}
+
+/// Aclara desde cero el desplazamiento en el que aparece. Lo lleva el servidor de ventanas: a la app le cuesta un pintado, y
+/// no uno por fotograma.
+private struct FadesIn: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Fading() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Fading: NSView {
+        override func viewDidMoveToWindow() {
+            guard window != nil, !UIAutomation.disablesAnimations, let layer = enclosingScrollView?.layer else { return }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = 0.25
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "presto.letra")
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 
