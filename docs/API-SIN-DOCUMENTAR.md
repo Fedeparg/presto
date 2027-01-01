@@ -18,6 +18,8 @@ Puede cambiar sin aviso: si algo deja de ir, se repite la sonda.
 | Emisora de una canción | `GET /v1/catalog/{sf}/songs/{id}/station` | | 200, una emisora | 0,2 s | | DOC |
 | Emisora de un artista | `GET /v1/catalog/{sf}/artists/{id}/station` | | 200, una emisora | 0,2 s | | DOC |
 | Emisora por su id construido | `GET /v1/catalog/{sf}/stations/ra.{id de la canción o del artista}` | | 200 | 0,2 s | | No doc. |
+| Artistas de unas canciones | `GET /v1/catalog/{sf}/songs?ids={ids}&include=artists` | | 200 | 0,2 s | | DOC |
+| Parecidos y más escuchadas de varios artistas | `GET /v1/catalog/{sf}/artists?ids={ids}&views=similar-artists,top-songs` | | 200 | 0,2–0,3 s | | DOC |
 | Créditos | `GET /v1/catalog/{sf}/songs/{id}/credits` | | 200, grupos | 0,2 s | | No doc. |
 | Créditos junto a la canción | `GET /v1/catalog/{sf}/songs/{id}?include=credits` | | 200 | 0,2 s | | No doc. |
 | Sugerir menos | `PUT /v1/me/ratings/songs/{id}`, también `albums` y `playlists` | `{"type":"rating","attributes":{"value":-1}}` | 200, con la valoración | 0,2 s | 0,2 s | DOC |
@@ -46,9 +48,22 @@ Puede cambiar sin aviso: si algo deja de ir, se repite la sonda.
 | --- | --- |
 | `POST …/pins/{id}?after={id del otro fijado}` | 500, código `50001`, «append pin failed: Missing location reference». Hay que mandar su `positionUUID` |
 | `DELETE /v1/me/library/{playlists, playlist-folders, music-videos}/{id que no existe}` | 500, código `50001`, «Unable to delete from library». No es un 404 |
+| `GET /v1/catalog/{sf}/stations/{id}/tracks` | 400, código `40008`, «Invalid Path Value» |
 | `DELETE /v1/me/library/artists/{id}` | 400, código `40008`, «Delete from library not allowed for resource type 'library-artists'» |
 
 ## Lo que hay que saber
+
+**Canciones parecidas a las que suenan** (probado el 1-1-2027 con artistas públicos). Es con lo que sigue la reproducción
+automática, en tres lecturas: quién firma las últimas canciones de la cola, sus artistas parecidos y sus más escuchadas, y las
+más escuchadas de esos parecidos. Todo es del catálogo: no lleva nada de la cuenta, no cuenta como escuchar y no cambia nada.
+- `views` vale también al pedir varios artistas de una vez con `ids`.
+- `similar-artists` trae 10 y admite más con `limit[similar-artists]` (pidiendo 25 llegaron 20).
+- `top-songs` trae 10 y admite más con `limit[top-songs]`. Ocho artistas con 20 canciones cada uno son 14 kB comprimidos.
+
+**Las canciones de una emisora no se pueden leer sin más.** `GET /v1/catalog/{sf}/stations/{id}/tracks` contesta 400, código
+`40008`, «Invalid Path Value». Hay indicios de un `POST /v1/me/stations/next-tracks/{id}`, que **no se ha llamado y no se
+usa**: es un POST sobre la cuenta, sin documentar, y no hay forma de saber de antemano si cuenta como escuchar, si cambia las
+recomendaciones o si deja la emisora entre lo reciente.
 
 **Emisoras.** El id es siempre `ra.` y el id de la canción o del artista (seis de seis), y no hace falta el token de
 usuario. Traen `playParams.stationHash` y `kind` vale `songSeeded` o `artistSeeded`. Pedirla no deja rastro en la
@@ -98,6 +113,7 @@ deshacer el cambio en pantalla conviene mirar si sigue en la lista.
 | Quitar un vídeo con álbum, o el único de su artista | Quitar lo último de un álbum puede dejarlo vacío en la lista (`fases/fase-5-letras.md`) |
 | Qué contesta una canción sin créditos | No ha salido ninguna en las listas. Según terceros, 404 |
 | Que la emisora suene | La sonda no reproduce nada |
+| `POST /v1/me/stations/next-tracks/{id}` | No se sabe qué cambia en la cuenta. Ver «Lo que hay que saber» |
 
 ## La portada
 
