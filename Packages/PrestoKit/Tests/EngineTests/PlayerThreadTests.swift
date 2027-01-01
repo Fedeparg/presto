@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Engine
+@testable import EngineTestSupport
 
 /// Leer la posición o dar una orden al reproductor fuera del hilo principal cerró la app: ver `MusicKitBackend.player`.
 /// El fallo solo ocurre con el reproductor de verdad; aquí se protege lo que lo evita.
@@ -20,7 +21,7 @@ struct PlayerThreadTests {
     @Test("Una función asíncrona sin actor se queda en el hilo principal con el ejecutor, y sin él no")
     func asyncOrdersStayOnTheMainThread() async {
         #expect(await Self.order() == [false, false])
-        #expect(await withTaskExecutorPreference(MainThreadExecutor.shared) { await Self.order() } == [true, true])
+        #expect(await withTaskExecutorPreference(MainThreadExecutor()) { await Self.order() } == [true, true])
     }
 
     /// Hace de `ApplicationMusicPlayer`: no se puede mandar a otro hilo, y sus funciones asíncronas no son de ningún actor.
@@ -34,6 +35,51 @@ struct PlayerThreadTests {
         let player = FakePlayer()
         try await MainThreadExecutor.run(player) { await $0.play() }
         #expect(player.threads == [true, true])
+    }
+
+    /// Lo que tarda cada vuelta del hilo principal con el Mac ocupado.
+    private static func stall(turns: Int) {
+        guard turns > 0 else { return }
+        DispatchQueue.main.async {
+            usleep(150_000)
+            stall(turns: turns - 1)
+        }
+    }
+
+    /// Da las órdenes como `MusicKitBackend`, con un reproductor cuyas funciones son como las de MusicKit.
+    private final class Target {
+        nonisolated(unsafe) var sent: [String] = []
+        @concurrent nonisolated func order(_ name: String) async {
+            sent.append(name + (pthread_main_np() == 1 ? "" : " en otro hilo"))
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    @Test("La orden sale antes de que el hilo principal haga otra cosa, aunque cada vuelta suya tarde 150 ms")
+    func ordersLeaveAtOnce() async throws {
+        let target = Target(), backend = FakeBackend()
+        backend.onOrder = { name in try? await MainThreadExecutor.run(target) { await $0.order(name) } }
+        let engine = PlayerEngine(backend: backend)
+        func track(_ id: Character) -> PlayableTrack {
+            PlayableTrack(id: String(id), kind: .song, playParams: .init(id: String(id), kind: "song"), title: String(id), artist: "x", duration: 200)
+        }
+        let list = "ABCDE".map(track)
+        func leaves(_ name: String, _ action: () -> Void) {
+            target.sent = []
+            let start = ContinuousClock.now
+            Self.stall(turns: 2)
+            action()
+            #expect(target.sent == [name], "\(name): \(target.sent)")
+            // Ni una vuelta: cada una son 150 ms.
+            #expect(ContinuousClock.now - start < .milliseconds(100), "\(name)")
+        }
+        func settle() async { for _ in 0..<400 where engine.hasPendingOrder { try? await Task.sleep(for: .milliseconds(10)) } ; try? await Task.sleep(for: .milliseconds(450)) }
+        leaves("preparar") { engine.play(list, startingAt: 1) }
+        await settle()
+        leaves("siguiente") { engine.skipToNext() }
+        await settle()
+        leaves("anterior") { engine.skipToPrevious() }
+        await settle()
     }
 
     /// El compilador ya impide sacar el reproductor del hilo principal, pero solo mientras se importe MusicKit sin
