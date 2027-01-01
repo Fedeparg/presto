@@ -651,6 +651,26 @@ struct PlayerEngineTests {
         #expect(engine.failureCount == 1 && engine.status == .paused)
     }
 
+    /// Preguntar por la cuenta puede no contestar nunca: se avisa igual, y si entretanto empieza a sonar, no ha fallado.
+    @Test(arguments: [true, false]) func siLaCuentaNoContestaNoSeQuedaCargando(starts: Bool) async {
+        backend.neverSounds = true
+        backend.problemDelay = .seconds(600)
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 12_500)
+        if starts { backend.externalPlay() }
+        await clock.advance(milliseconds: 2500)
+        #expect(engine.status == (starts ? .playing : .paused) && engine.failureCount == (starts ? 0 : 1))
+        #expect(engine.lastError == (starts ? nil : .timedOut(title: "A")) && backend.isPlaying == starts)
+    }
+
+    @Test(arguments: [true, false]) func siLaCuentaNoContestaElFalloSaleIgual(isTransient: Bool) async {
+        backend.problemDelay = .seconds(600)
+        if isTransient { backend.mismatches = .max } else { backend.playError = NSError(domain: PlayerError.playerDomain, code: 6) }
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 4000)
+        #expect(engine.failureCount == 1 && engine.status == .paused)
+    }
+
     /// Sin red el sistema no lo dice: se queda sin sonar, o da un código que vale para todo.
     @Test(arguments: [true, false]) func sinRedSeDice(isSilent: Bool) async {
         backend.problem = .offline

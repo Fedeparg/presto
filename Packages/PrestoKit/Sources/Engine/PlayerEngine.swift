@@ -753,7 +753,7 @@ public final class PlayerEngine {
                     self.heldPosition = order.base
                     return self.cancelOrder()
                 }
-                let problem = await backend.accountProblem()
+                let problem = await AccountInquiry(backend, clock: clock).answer()
                 guard self.order?.id == order.id else { return }
                 let failure = problem ?? PlayerError(error, title: title)
                 // Puede haberse quejado y estar sonando: entonces, como cualquier otra.
@@ -792,6 +792,7 @@ public final class PlayerEngine {
 
     /// Vigila el reloj hasta estar seguro de que la pista pedida suena.
     private func confirm(_ order: Order, metric: String, since start: ContinuousClock.Instant, title: String) async {
+        var inquiry: AccountInquiry?
         var detector = StartDetector(base: order.base)
         // Ha llegado a sonar en esta orden, y desde cuándo ha dejado de hacerlo.
         var soundsSince: Double?, hasSounded = false, leftSince: Double?
@@ -853,10 +854,12 @@ public final class PlayerEngine {
                 return startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
             }
             if elapsed - waitingSince > Self.orderTimeout || elapsed - accepted > Self.startLimit {
-                // No se repite sola: así se ve también, sin ningún código, la cuenta sonando en otro dispositivo.
-                let problem = await backend.accountProblem()
-                guard self.order?.id == order.id else { return }
-                return fail(problem ?? .timedOut(title: title), step: "esperando a que suene")
+                // No se repite sola: así se ve también, sin ningún código, la cuenta sonando en otro dispositivo. Mientras
+                // se pregunta se sigue vigilando: si empieza a sonar, no ha fallado.
+                if inquiry == nil { inquiry = AccountInquiry(backend, clock: clock) }
+                if let inquiry, inquiry.isDone { return fail(inquiry.problem ?? .timedOut(title: title), step: "esperando a que suene") }
+            } else {
+                inquiry = nil
             }
             try? await clock.sleep(for: .milliseconds(15))
         }

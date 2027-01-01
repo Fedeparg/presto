@@ -216,8 +216,10 @@ final class MusicKitBackend: PositionedPlayer {
 
     func accountProblem() async -> PlayerError? {
         guard MusicAuthorization.currentStatus == .authorized else { return .notAuthorized }
-        if let subscription = try? await MusicSubscription.current, !subscription.canPlayCatalogContent { return .noSubscription }
-        return await NetworkPath.isOffline() ? .offline : nil
+        // La red, antes: se sabe en el acto, y sin ella preguntar por la suscripción puede tardar mucho.
+        if await NetworkPath.isOffline() { return .offline }
+        guard let subscription = try? await MusicSubscription.current else { return nil }
+        return subscription.canPlayCatalogContent ? nil : .noSubscription
     }
 
     private func entry(for track: PlayableTrack) throws -> MusicPlayer.Queue.Entry {

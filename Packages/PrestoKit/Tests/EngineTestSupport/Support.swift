@@ -69,6 +69,8 @@ final class FakeBackend: PlayerBackend {
     /// - Parameter clock: el mismo que use el motor. Sin él, tiempo real.
     init(clock: ManualClock? = nil) { self.clock = clock?.engineClock ?? EngineClock() }
 
+    /// Lo que tarda en contestar por la cuenta.
+    var problemDelay = Duration.zero
     /// Lo que tarda en enseñar las de alrededor de una cola nueva. Solo vale empezando por la primera.
     var neighborsDelay = Duration.zero
     private var hidesNeighborsUntil: ContinuousClock.Instant?
@@ -197,7 +199,10 @@ final class FakeBackend: PlayerBackend {
         log.append("fundido " + (seconds.map { $0 == $0.rounded() ? "\(Int($0))" : "\($0)" } ?? "no"))
         crossfades.append(seconds)
     }
-    func accountProblem() async -> PlayerError? { problem }
+    func accountProblem() async -> PlayerError? {
+        if problemDelay > .zero { try? await clock.sleep(for: problemDelay) }
+        return problem
+    }
 
     /// La pista llega sola a su final.
     func reachEnd() {
