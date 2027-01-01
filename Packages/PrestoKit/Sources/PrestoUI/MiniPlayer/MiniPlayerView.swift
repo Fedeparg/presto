@@ -4,6 +4,8 @@ import SwiftUI
 struct MiniPlayerView: View {
     let model: MiniPlayerModel
     var system = SystemAppearance.shared
+    /// Está en su ventana, que tiene barra de título: se cuenta con ella desde el principio.
+    var hasTitleBar = false
 
     @AppStorage(MiniPlayerSettings.hidesArtworkKey) private var hidesArtwork = false
     @AppStorage(MiniPlayerSettings.staysOnTopKey) private var staysOnTop = false
@@ -32,7 +34,7 @@ struct MiniPlayerView: View {
         // el sistema en claro, el fondo se aclara y el texto se queda en blanco (comprobado en macOS 27.3).
         .preferredColorScheme(MiniPlayerLayout(hidesArtwork: hidesArtwork) == .artwork ? .dark : system.scheme)
         .task { await model.followNotices() }
-        .modifier(UnderTitleBar())
+        .modifier(UnderTitleBar(hasToolbar: MiniPlayerLayout(hidesArtwork: hidesArtwork) == .artwork, startsKnown: hasTitleBar))
         // La ventana crece hacia abajo: la ilustración no se mueve de donde está.
         .windowResizeAnchor(.top)
         .windowFullScreenBehavior(.disabled)
@@ -48,13 +50,29 @@ struct MiniPlayerView: View {
 
 /// El contenido llega hasta arriba, por debajo de los botones de la ventana. Con `ignoresSafeArea` a
 /// secas la ventana seguiría midiendo lo que mide la barra de título de más, y sobraría por abajo.
-private struct UnderTitleBar: ViewModifier {
-    @State private var titleBar: CGFloat = 0
+///
+/// La medida llega cuando la ventana ya se ve. Se empieza con la de la última vez, para que no nazca más alta y encoja a la vista.
+struct UnderTitleBar: ViewModifier {
+    /// Sin barra de herramientas y con ella, las de macOS 27.3. Si en otro son distintas, se corrigen al leerlas.
+    @MainActor private static var known: [Bool: CGFloat] = [false: 32, true: 52]
+
+    private let hasToolbar: Bool
+    @State private var titleBar: CGFloat
+
+    init(hasToolbar: Bool, startsKnown: Bool) {
+        self.hasToolbar = hasToolbar
+        _titleBar = State(initialValue: startsKnown ? Self.known[hasToolbar] ?? 0 : 0)
+    }
 
     func body(content: Content) -> some View {
         TitleBarOverlap(titleBar: titleBar) { content }
             .ignoresSafeArea(edges: .top)
-            .background { TitleBarReader { [$titleBar] in $titleBar.wrappedValue = $0 } }
+            .background {
+                TitleBarReader { [$titleBar, hasToolbar] in
+                    Self.known[hasToolbar] = $0
+                    $titleBar.wrappedValue = $0
+                }
+            }
     }
 }
 

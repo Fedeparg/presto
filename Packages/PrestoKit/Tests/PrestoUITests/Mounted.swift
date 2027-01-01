@@ -235,6 +235,16 @@ final class Mounted {
     }
 }
 
+extension NSWindow {
+    /// La enseña de verdad, que es cuando el sistema la coloca y reparte el foco, sin que se vea ni estorbe al ratón: transparente
+    /// y detrás de las demás.
+    func orderInvisibly() {
+        alphaValue = 0
+        ignoresMouseEvents = true
+        orderBack(nil)
+    }
+}
+
 /// Una fuente que apunta lo que se le pide y no contesta más que lo que se le ha dicho.
 @MainActor
 final class RecordingSource: PageSource, SearchSource {

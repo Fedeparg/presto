@@ -27,7 +27,6 @@ public struct MiniPlayerScene: Scene {
             .windowStyle(.hiddenTitleBar)
             // El tamaño lo decide el contenido: solo se puede estirar, a lo alto, con un panel abierto.
             .windowResizability(.contentSize)
-            .defaultPosition(.topTrailing)
             .defaultLaunchBehavior(opensAtLaunch ? .presented : .suppressed)
             .restorationBehavior(.disabled)
             // Sus órdenes las pone `WindowMenu`, con los nombres y los atajos de Música.
@@ -36,20 +35,35 @@ public struct MiniPlayerScene: Scene {
 }
 
 /// Crea el modelo al aparecer la ventana y lo suelta al cerrarla.
-private struct MiniPlayerWindow: View {
+struct MiniPlayerWindow: View {
     let player: PlayerBarModel
 
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ZStack {
-            if let model = MiniPlayerPresence.shared.model { MiniPlayerView(model: model).focusedSceneValue(model) }
+            if let model = MiniPlayerPresence.shared.model { MiniPlayerView(model: model, hasTitleBar: true).focusedSceneValue(model) } else { MiniPlayerRoom() }
         }
+        .windowResizeAnchor(.top)
+        .background { MiniPlayerPlacer() }
+        .background { OpeningFocus() }
         .background { TextSizeAlternateKey() }
         .modifier(TextSizing())
         .onAppear {
             MiniPlayerPresence.shared.open(player: player) { [openWindow] in openWindow(id: MiniPlayerScene.mainWindowID) }
         }
         .onDisappear { MiniPlayerPresence.shared.windowClosed(main: UIAutomation.root) }
+    }
+}
+
+/// El sitio de lo que aún no ha llegado. El modelo se crea al aparecer la ventana, y sin esto el sistema la colocaba midiendo cero
+/// de ancho, pegada al borde derecho: al llegar el contenido crecía hacia los dos lados y se quedaba medio fuera de la pantalla.
+private struct MiniPlayerRoom: View {
+    @AppStorage(MiniPlayerSettings.hidesArtworkKey) private var hidesArtwork = false
+    @Environment(\.textScale) private var textScale
+
+    var body: some View {
+        let metrics = MiniPlayerMetrics(textScale: textScale)
+        Color.clear.frame(width: metrics.width, height: hidesArtwork ? metrics.thumbnailSide + 36 : metrics.width).modifier(UnderTitleBar(hasToolbar: false, startsKnown: true))
     }
 }

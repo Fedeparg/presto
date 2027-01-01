@@ -72,6 +72,7 @@ public struct RootView: View {
         .preference(key: CoversToolbar.self, value: root.nowPlaying.removesPageButtons)
         .modifier(LibraryDialogs(root: root))
         .background { EscapeKey(model: root) }
+        .background { OpeningFocus() }
         .background { PanelMotionWindow(motion: root.panelMotion) }
         .background { NowPlayingMotionWindow(motion: root.nowPlaying) }
         .background { PanelTitlebarRoom(root: root) }
