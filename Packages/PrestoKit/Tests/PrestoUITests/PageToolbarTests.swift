@@ -97,18 +97,60 @@ struct PageToolbarTests {
         #expect(root.toolbarPage === current(root) && root.toolbarPage !== first && !first.isFilterFocused, "el teclado no se queda en el campo de la de antes")
     }
 
-    /// Hechas con el botón, las órdenes de «…» paraban la app justo al acabar de verse la página.
-    @Test func lasÓrdenesDelMenúLleganConLaBarraYaPuesta() async {
-        let card = MediaCard(id: "7", title: "Costa", route: .album(id: "7", library: false)), root = root(.home, .shelves(title: "Inicio", []))
-        let (settled, settle) = AsyncStream<Void>.makeStream()
-        // En una barra de verdad: fuera de ella, el sistema no hace las órdenes hasta que se abre el menú.
-        let mounted = Mounted(Color.clear.toolbar { ToolbarItem { PageMoreButton(card: card, root: root) { for await _ in settled { return } } } }, styleMask: [.titled, .closable])
-        defer { mounted.close() }
+    // MARK: «…»
+
+    @MainActor @Observable fileprivate final class Shown { var card = PageToolbarTests.album("7") }
+
+    fileprivate static func album(_ id: String) -> MediaCard { MediaCard(id: id, title: "Costa \(id)", route: .album(id: id, library: false)) }
+
+    private struct Bar: View {
+        let shown: Shown, root: RootModel, settled: AsyncStream<Void>, isReachedWithoutMouse: Bool
+        var body: some View {
+            Color.clear.toolbar {
+                ToolbarItem { PageMoreButton(card: shown.card, root: root, settle: { for await _ in settled { return } }, isReachedWithoutMouse: { isReachedWithoutMouse }) }
+            }
+        }
+    }
+
+    /// El botón en una barra de verdad: fuera de ella, el sistema no hace las órdenes hasta que se abre el menú.
+    private func bar(_ shown: Shown, settled: AsyncStream<Void>, isReachedWithoutMouse: Bool = false) async -> Mounted {
+        let mounted = Mounted(Bar(shown: shown, root: root(.home, .shelves(title: "Inicio", [])), settled: settled, isReachedWithoutMouse: isReachedWithoutMouse), styleMask: [.titled, .closable])
         #expect(await mounted.until { mounted.window.toolbar?.items.isEmpty == false })
         await mounted.settle()
+        return mounted
+    }
+
+    /// Hechas con el botón, las órdenes paraban la app justo al acabar de verse la página.
+    @Test func lasÓrdenesDelMenúLleganConLaBarraYaPuesta() async {
+        let (settled, settle) = AsyncStream<Void>.makeStream(), shown = Shown(), mounted = await bar(shown, settled: settled)
+        defer { mounted.close() }
         #expect(source.linked.isEmpty, "con el botón ya puesto, aún no se ha mirado qué órdenes lleva")
         settle.yield()
-        #expect(await mounted.until { source.linked.contains(.card(card)) })
+        #expect(await mounted.until { source.linked.contains(.card(shown.card)) })
+        // De un álbum a otro el botón es el mismo: las suyas se hacen otra vez.
+        shown.card = Self.album("8")
+        await mounted.settle(10)
+        #expect(!source.linked.contains(.card(Self.album("8"))))
+        settle.yield()
+        #expect(await mounted.until { source.linked.contains(.card(Self.album("8"))) })
+    }
+
+    /// Abierto vacío ya no se rellena: con el ratón encima no se espera.
+    @Test func conElRatónEncimaNoSeEspera() async throws {
+        let (settled, settle) = AsyncStream<Void>.makeStream(), shown = Shown(), mounted = await bar(shown, settled: settled)
+        defer { mounted.close(); settle.finish() }
+        #expect(source.linked.isEmpty)
+        #expect(mounted.pointAtToolbar() > 0)
+        #expect(await mounted.until { source.linked.contains(.card(shown.card)) })
+        // Y sin moverlo, al pasar a otro álbum tampoco.
+        shown.card = Self.album("8")
+        #expect(await mounted.until { source.linked.contains(.card(Self.album("8"))) })
+    }
+
+    @Test func sinRatónTampocoSeEspera() async {
+        let (settled, settle) = AsyncStream<Void>.makeStream(), shown = Shown(), mounted = await bar(shown, settled: settled, isReachedWithoutMouse: true)
+        defer { mounted.close(); settle.finish() }
+        #expect(await mounted.until { source.linked.contains(.card(shown.card)) })
     }
 
     @Test func buscandoSeDiceCuántasQuedan() {

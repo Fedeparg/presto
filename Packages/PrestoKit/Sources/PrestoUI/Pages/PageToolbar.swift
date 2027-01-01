@@ -56,23 +56,35 @@ private struct PageShareButton: View {
 /// Sus órdenes llegan un momento después que el botón. El sistema las construye todas aunque nadie lo abra: hechas
 /// mientras coloca la barra, la app se quedaba parada más de 100 ms justo cuando el álbum acababa de verse. Con la
 /// barra ya puesta cuestan mucho menos (`docs/fases/fase-10-fluidez.md`).
+///
+/// Abierto antes de tenerlas saldría vacío, y ya no se rellena. Por eso no se espera si se puede ir a abrir: con el
+/// ratón encima, o si se llega a él sin ratón.
 struct PageMoreButton: View {
     let card: MediaCard
     let root: RootModel
-    /// Más de lo que tarda en colocarse la barra y menos de lo que se tarda en llegar al botón. Si ya se está
-    /// desplazando la página, cuando pare.
+    /// Más de lo que tarda en colocarse la barra. Si ya se está desplazando la página, cuando pare.
     var settle: @MainActor () async -> Void = {
         try? await Task.sleep(for: .milliseconds(300))
         await MotionSettings.shared.settled()
     }
+    /// Con VoiceOver, con «Control por botón» o con el tabulador si recorre los botones.
+    var isReachedWithoutMouse: @MainActor () -> Bool = {
+        NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled || NSApplication.shared.isFullKeyboardAccessEnabled
+    }
 
     /// De qué página son las órdenes que tiene.
     @State private var filled: MediaCard.ID?
+    @State private var isPointed = false
 
     var body: some View {
-        Menu { if filled == card.id { LibraryMenuItems(target: .card(card), root: root) } } label: { Label(L10n.more.text, systemImage: "ellipsis") }
+        let isFilled = isPointed || filled == card.id || isReachedWithoutMouse()
+        Menu { if isFilled { LibraryMenuItems(target: .card(card), root: root) } } label: { Label(L10n.more.text, systemImage: "ellipsis") }
             .menuIndicator(.hidden)
             .help(L10n.more.text)
+            .onHover { inside in
+                isPointed = inside
+                filled = card.id
+            }
             .task(id: card.id) {
                 await settle()
                 if !Task.isCancelled { filled = card.id }

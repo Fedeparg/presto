@@ -114,6 +114,33 @@ final class Mounted {
         }
     }
 
+    /// Pone el ratón de mentira en un punto de la ventana, contado desde abajo a la izquierda. Devuelve a cuántas zonas
+    /// se les ha dicho: el sistema no lo hace con una ventana que no se ve.
+    @discardableResult func point(at location: CGPoint) -> Int { tell(window.contentView?.superview ?? window.contentView, location) { $0.visibleRect.contains($0.convert(location, from: nil)) } }
+
+    /// Lo mismo, encima de todo lo que hay en la barra de herramientas.
+    func pointAtToolbar() -> Int {
+        (window.toolbar?.items ?? []).compactMap(\.view).reduce(0) { told, view in told + tell(view, view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)) { _ in true } }
+    }
+
+    private func tell(_ view: NSView?, _ location: CGPoint, where isUnder: (NSView) -> Bool) -> Int {
+        guard let view else { return 0 }
+        var told = 0
+        for area in view.trackingAreas where area.owner === view && isUnder(view) {
+            guard let enter = NSEvent.enterExitEvent(
+                with: .mouseEntered, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, trackingNumber: Int(bitPattern: Unmanaged.passUnretained(area).toOpaque()), userData: nil
+            ), let move = NSEvent.mouseEvent(
+                with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 0, pressure: 0
+            ) else { continue }
+            view.mouseEntered(with: enter)
+            view.mouseMoved(with: move)
+            told += 1
+        }
+        return view.subviews.reduce(told) { $0 + tell($1, location, where: isUnder) }
+    }
+
     func element(_ label: String) -> Element? { elements.first { $0.label == label } }
 
     @MainActor
@@ -189,6 +216,9 @@ final class RecordingSource: PageSource, SearchSource {
     func cachedSidebar() -> SidebarContents { sidebar }
     func sidebarPlaylists() -> AsyncStream<[SidebarPlaylist]> { AsyncStream { $0.finish() } }
     func play(_ track: TrackRow, in route: Route) {}
+    /// Las canciones que se han dejado listas al pasar el ratón.
+    private(set) var prepared: [String] = []
+    func prepare(_ track: TrackRow, in route: Route) { prepared.append(track.id) }
     func play(_ card: MediaCard) { played.append(card) }
     private(set) var linked: [LibraryTarget] = []
     func links(of target: LibraryTarget) -> MusicLinks {
