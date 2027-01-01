@@ -27,6 +27,8 @@ Lo que faltaba era por qué ocurre lo segundo si la lista de la cola empieza muy
 
 **El aviso de la primera lectura de la biblioteca** («Canciones: 1200 de 3050», en la barra de herramientas) cambiaba de ancho con cada página leída, y eso también recalcula la zona. Ahora reserva siempre el sitio del texto más largo. En español, con las canciones, se ve igual que antes; en inglés queda un poco más ancho. Con diez mil canciones o más reserva más sitio, así que puede cambiar una vez.
 
+**Cuál de las dos se ve se lee fuera del bucle.** Dentro, con dos canciones muy seguidas y una tercera sin letra o cargando, SwiftUI no volvía a evaluar las filas: la letra anterior seguía a la vista, y VoiceOver podía leerla, unos 0,6 s. Lo encontró la revisión independiente; la prueba es `lyricsThenNone`.
+
 **La zona por la que se arrastra la ventana es idéntica**, comparada rectángulo a rectángulo con y sin el arreglo en 18 situaciones: Inicio, un álbum y las canciones, quietos y desplazados; la cola y la letra, abiertas y cerradas; y el minirreproductor.
 
 ## Medio segundo, una vez por sesión

@@ -78,6 +78,34 @@ extension MountedTests {
             }
         }
 
+        @Test("Dos canciones muy seguidas y una tercera sin letra: la anterior deja de leerse en el acto, sin esperar a vaciarse", arguments: [false, true])
+        func lyricsThenNone(playing: Bool) async throws {
+            let player = player(try sample())
+            let mounted = Mounted(LyricsContent(player: player, root: root(player), style: .panel), size: CGSize(width: 400, height: 600), isAccessible: true)
+            defer { mounted.close() }
+            func isRead() -> Bool { mounted.elements.contains { ($0.label + $0.value).contains("para la línea") } }
+            func isFull() -> Bool { mounted.views(NSScrollView.self).contains { ($0.documentView?.frame.height ?? 0) > 600 } }
+            func play(_ id: String, _ state: LyricsState) {
+                player.nowPlaying = NowPlaying(id: id, title: id, artist: "Alguien", isPlaying: playing, position: 0, duration: 200)
+                player.lyrics.show(state, for: id)
+            }
+            #expect(await mounted.until { isRead() })
+            var hidden = 0
+            for round in 0..<4 {
+                for song in ["a", "b"] {
+                    play("\(song)\(round)", .ready(try sample()))
+                    await mounted.settle(3)
+                }
+                play("c\(round)", round % 2 == 0 ? .unavailable : .loading)
+                #expect(await mounted.until { !isRead() })
+                // La lista aún tiene la letra, y se vacía al acabar el fundido.
+                if isFull() { hidden += 1 }
+                #expect(await mounted.until { !isFull() })
+            }
+            // Con el Mac muy cargado, en alguna puede dar tiempo a que se vacíe.
+            #expect(hidden >= 3, "\(hidden) de 4")
+        }
+
         @Test("Sin tiempos, cada línea es un texto y no un botón: el tabulador no se para en todas")
         func unsyncedRows() async throws {
             for synced in [true, false] {

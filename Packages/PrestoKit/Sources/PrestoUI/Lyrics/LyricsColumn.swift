@@ -51,12 +51,15 @@ struct LyricsContent: View {
         // Al cambiar de canción puede pasar un instante con la letra de la anterior.
         let state: LyricsState = model.entryID == player.nowPlaying?.id ? model.state : .loading
         let songs = stage.songs(showing: state, of: model.entryID, clock: player.nowPlaying?.clock)
+        // Aquí y no en el bucle: leído allí, si las canciones son las mismas y solo cambia cuál se ve, las filas no se
+        // vuelven a evaluar, y la letra anterior se quedaba a la vista hasta vaciarse.
+        let shown = stage.shown
         ZStack {
             // Dos listas que están siempre, y se turnan: la canción nueva entra en la que no se ve mientras la otra se
             // funde. Con una vista nueva para cada canción, cada cambio ponía y quitaba una lista que llega hasta debajo de
             // la barra de título, y la ventana esperaba al servidor de ventanas: ver `steadyDragRegion`.
             ForEach(songs.indices, id: \.self) { index in
-                let isShown = index == stage.shown
+                let isShown = index == shown
                 LyricsScroller(player: player, root: root, song: songs[index], isShown: isShown, style: style.scaled(by: textScale), showsTranslation: showsTranslation, showsPronunciation: showsPronunciation)
                     .animation(Motion.replace) { $0.opacity(isShown ? 1 : 0) }
                     .allowsHitTesting(isShown)
@@ -76,7 +79,7 @@ struct LyricsContent: View {
         .steadyDragRegion()
         .onChange(of: model.entryID, initial: true) { root.lyricsAppeared(state) }
         .onChange(of: state.isReady) { root.lyricsAppeared(state) }
-        .task(id: stage.shown.map { songs[$0] }) {
+        .task(id: shown.map { songs[$0] }) {
             // Lo que tarda el fundido, con algo de margen.
             try? await Task.sleep(for: .milliseconds(600))
             if !Task.isCancelled, stage.emptyHidden() { emptied += 1 }
