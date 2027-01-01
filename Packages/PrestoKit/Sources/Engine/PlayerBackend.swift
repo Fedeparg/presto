@@ -127,7 +127,7 @@ final class MusicKitBackend: PositionedPlayer {
     ///
     /// Debajo hay un objeto de MediaPlayer que guarda la última posición sin ningún candado: el sistema la cambia desde
     /// el hilo principal cuando le llega un aviso, y cada orden la borra desde el hilo en que se da. Leerla o dar una
-    /// orden desde otro hilo es una carrera, y cerró la app (31-12-2026, `EXC_BAD_ACCESS` en `_snapshot`). Poner en
+    /// orden desde otro hilo es una carrera, y cerró la app (`EXC_BAD_ACCESS` en `_snapshot`). Poner en
     /// fila nuestras lecturas no basta, porque quien escribe es el sistema. Está demostrado y medido en
     /// `docs/fases/fase-9-prueba-real.md`.
     ///
