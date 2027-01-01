@@ -6,9 +6,8 @@ import Nuke
 ///
 /// En disco se guardan los ficheros tal como llegan de la red; en memoria, las últimas
 /// imágenes, con un tope en megabytes. Las que no admiten pedir un tamaño son la excepción:
-/// se guardan reducidas (ver `ReducedArtworkStore`). En macOS Nuke no las descomprime: lo hace CoreAnimation
-/// al pintarlas, en superficies YCbCr de 1,5 bytes por píxel. El tope cuenta 4 bytes por píxel,
-/// así que 20 MB son como mucho unos 7,5 MB reales.
+/// se guardan reducidas (ver `ReducedArtworkStore`). Cada una ocupa 4 bytes por píxel, que son los que cuenta el
+/// tope, y no el doble, porque CoreAnimation enseña esa misma copia (ver `ArtworkSurfaceDecoder`).
 @MainActor
 public enum ArtworkPipeline {
     public struct Configuration: Sendable {
@@ -127,6 +126,7 @@ public enum ArtworkPipeline {
         configuration.dataCachePolicy = .storeOriginalData
         // Reducir una tarjeta son unos 4 ms: de tres en tres, una pantalla entera tardaría más de 40.
         configuration.imageDecodingQueue.maxConcurrentOperationCount = max(3, ProcessInfo.processInfo.activeProcessorCount / 2)
+        configuration.makeImageDecoder = { ArtworkSurfaceDecoder.decoder(for: $0) }
         let reduced = ReducedArtworkStore(disk: disk, download: options.download ?? ReducedArtworkStore.download(with: session), renew: options.renew)
         let keeper = whole.map { LibraryArtworkKeeper(disk: $0, reduced: reduced, download: options.download ?? ReducedArtworkStore.download(with: background())) }
         return (ImagePipeline(configuration: configuration), reduced, keeper)
