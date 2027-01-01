@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import Metrics
 import MusicKit
 
 /// Lo que `PlayerEngine` necesita del reproductor del sistema. Está separado para poder
@@ -178,7 +179,8 @@ final class MusicKitBackend: PositionedPlayer {
     /// `docs/fases/fase-9-prueba-real.md`.
     ///
     /// Este archivo importa MusicKit sin `@preconcurrency` a propósito: así el compilador no deja sacarlo de aquí.
-    private let player = ApplicationMusicPlayer.shared
+    private let player = MainThreadWait.allow(onlyHere) { MainThreadWait.watch(.service, "conectar el reproductor") { ApplicationMusicPlayer.shared } }
+    private static let onlyHere: StaticString = "el reproductor solo se toca desde el hilo principal"
     let position: PositionReader
     private let volumeControl = RelativeVolumeControl()
     private let crossfadeControl = CrossfadeControl()
@@ -280,7 +282,8 @@ final class MusicKitBackend: PositionedPlayer {
     }
 
     var isVolumeControlAvailable: Bool { volumeControl.isAvailable }
-    func setVolume(_ volume: Double) { volumeControl.set(volume) }
+    /// La primera abre la conexión con el servicio de audio (`docs/fases/fase-10-paron.md`).
+    func setVolume(_ volume: Double) { MainThreadWait.allow(Self.onlyHere) { MainThreadWait.watch(.service, "volumen") { volumeControl.set(volume) } } }
     func loadLibrary() { SystemLibrary.load() }
 
     var isCrossfadeAvailable: Bool { crossfadeControl.isAvailable }

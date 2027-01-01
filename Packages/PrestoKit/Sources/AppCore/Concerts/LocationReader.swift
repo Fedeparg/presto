@@ -1,5 +1,6 @@
 import CoreFoundation
 import CoreLocation
+import Metrics
 import PrestoUI
 import Synchronization
 
@@ -68,7 +69,7 @@ final class LocationReader: LocationReading {
 
 /// El de verdad.
 private final class CoreLocationSystem: NSObject, LocationSystem, CLLocationManagerDelegate {
-    private let manager = CLLocationManager()
+    private let manager = MainThreadWait.watch(.service, "crear el gestor de la ubicación") { CLLocationManager() }
     private let report: @Sendable (LocationEvent) -> Void
 
     init(report: @escaping @Sendable (LocationEvent) -> Void) {
@@ -78,8 +79,8 @@ private final class CoreLocationSystem: NSObject, LocationSystem, CLLocationMana
         manager.delegate = self
     }
 
-    func ask() { manager.requestWhenInUseAuthorization() }
-    func locate() { manager.requestLocation() }
+    func ask() { MainThreadWait.watch(.service, "pedir el permiso de la ubicación") { manager.requestWhenInUseAuthorization() } }
+    func locate() { MainThreadWait.watch(.service, "leer la ubicación") { manager.requestLocation() } }
 
     // `CLLocationManager` avisa en el hilo donde se creó.
 
@@ -97,7 +98,7 @@ private final class CoreLocationSystem: NSObject, LocationSystem, CLLocationMana
     /// Llega siempre al crear el gestor, aunque no haya cambiado nada. Lo que dijera `authorizationStatus` antes podría no ser
     /// definitivo, y por eso no se mira.
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        report(.permission(LocationPermission(manager.authorizationStatus)))
+        report(.permission(LocationPermission(MainThreadWait.watch(.permission, "ubicación") { manager.authorizationStatus })))
     }
 }
 

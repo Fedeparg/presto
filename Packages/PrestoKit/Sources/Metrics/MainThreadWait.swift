@@ -3,8 +3,9 @@ import os
 
 /// Avisa de lo que el hilo principal espera al disco o a otro proceso.
 ///
-/// Por aquí pasan las lecturas y escrituras de la base de datos, los archivos y la consulta del permiso. Fuera del hilo
-/// principal no hace nada. En él, apunta qué ha sido y cuánto ha tardado, y la primera vez dice también desde dónde:
+/// Por aquí pasan las lecturas y escrituras de la base de datos, los archivos, la consulta del permiso y lo que se pide a otros
+/// servicios del sistema, que pueden tardar lo que sea: conectar el reproductor y la ubicación. Fuera del hilo principal no
+/// hace nada. En él, apunta qué ha sido y cuánto ha tardado, y la primera vez dice también desde dónde:
 ///
 ///     log stream --predicate 'subsystem == "app.presto.Presto" && category == "Esperas"'
 ///
@@ -16,6 +17,7 @@ public enum MainThreadWait {
         case write = "escribe en la base de datos"
         case file = "toca un archivo"
         case permission = "pregunta por el permiso"
+        case service = "espera a otro servicio del sistema"
     }
 
     public struct Wait: Sendable {
