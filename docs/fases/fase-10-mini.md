@@ -108,8 +108,9 @@ Con la canción sonando y el texto parado se repinta solo el progreso, una vez p
 
 ## Pruebas
 
-- `swift test` entero: 2313 pruebas, todas pasan.
-- Autoprueba `mini`, con la app delante: sin fallos. Sigue el foco del tabulador control a control, por la API de accesibilidad: pasa por los once. También mira que el título lo mueva el sistema, que no se mueva tapado y que la ventana grande sea oscura con el sistema en claro.
+- `swift test` entero: 2317 pruebas, todas pasan.
+- Autoprueba `mini`, con la app delante: sin fallos. Sigue el foco del tabulador control a control, por la API de accesibilidad: pasa por los once. También mira que el título lo mueva el sistema, que no se mueva tapado y que el siguiente salga parado.
+- **Los colores se miran en la imagen de la ventana**, no en su apariencia, que era la buena con el texto en blanco sobre blanco. Pasa de un tamaño a otro en los dos sentidos, con el sistema en claro y en oscuro, y cambiándolo con cada tamaño puesto. La prueba de `swift test` también mira lo pintado, con una apariencia del sistema fingida; el fallo tal como se veía solo se ha reproducido en la autoprueba.
 - Autoprueba `player`, en segundo plano: sin fallos. Con las carátulas dibujadas (`PRESTO_PREVIEW_ARTWORK=generated`) fallan diez pasos; no se ha investigado, pero sin esa opción no falla ninguno.
-- Diez cambios de esta rama quitados a la vez: falla la prueba de cada uno.
+- Diez cambios de esta rama quitados a la vez: falla la prueba de cada uno. Lo mismo con los cinco arreglos de la segunda revisión.
 - **En la ventana de una prueba, que no se enseña,** el tabulador no pasa de un control a otro y Core Animation no guarda las animaciones. Por eso esas dos cosas solo las cubre la autoprueba, y la primera, solo con la app delante.
