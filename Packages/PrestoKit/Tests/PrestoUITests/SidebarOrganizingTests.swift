@@ -307,8 +307,19 @@ struct SidebarOrganizingTests {
         func actions(_ track: Int) -> [String] { mounted.elements.filter { $0.label.contains("Canción \(track)") }.flatMap { $0.actions.map(\.name) } }
         #expect(!actions(0).contains(L10n.moveUp.text) && actions(0).contains(L10n.moveDown.text))
         #expect(actions(5).contains(L10n.moveUp.text) && !actions(5).contains(L10n.moveDown.text))
+        let moves = [L10n.moveUp.text, L10n.moveDown.text]
+        #expect(actions(2).filter(moves.contains) == moves, "en el orden del menú")
         #expect(mounted.elements.first { $0.label.contains("Canción 2") }?.perform(L10n.moveUp.text) == true)
         #expect(source.log.last == "\(LibraryCommand.moveInPlaylist(.up)) Canción 2")
+    }
+
+    /// Lo que se hace arrastrando un fijado, también sin VoiceOver y en el orden del menú.
+    @Test func lasAccionesDeUnFijadoVanEnSuOrden() async throws {
+        source.pin = .pinned(moves: [.up, .down])
+        let sidebar = await mountSidebar(root())
+        defer { sidebar.close() }
+        let wanted = [L10n.unpinAlbum, .moveUp, .moveDown].map(\.text)
+        #expect(try element("dos", in: sidebar).actions.map(\.name).filter(wanted.contains) == wanted)
     }
 
     /// Con VoiceOver las filas ofrecen todo su menú, y lo que se puede arrastrar ya tenía sus acciones: una vez cada una.
