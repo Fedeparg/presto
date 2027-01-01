@@ -13,7 +13,7 @@ enum PanelPaintSelfTest {
     private static let isVerbose = ProcessInfo.processInfo.environment["PRESTO_PANEL_PAINT"] == "1"
     private static let monitor = FrameMonitor()
     /// Solo algunas: `PRESTO_PANEL_PAGES=Álbumes,estrecha`.
-    private static let pages = ProcessInfo.processInfo.environment["PRESTO_PANEL_PAGES"]?.components(separatedBy: ",") ?? ["Buscar", "Álbumes", "Inicio", "estrecha"]
+    private static let pages = ProcessInfo.processInfo.environment["PRESTO_PANEL_PAGES"]?.components(separatedBy: ",") ?? ["Buscar", "Álbumes", "Álbum", "Inicio", "estrecha"]
 
     private struct Reading {
         /// Envíos en el segundo siguiente, y cuándo salieron el primero y el último.
@@ -32,8 +32,8 @@ enum PanelPaintSelfTest {
         player.lyrics.forced = .word
         player.fillQueue(60)
         MotionSettings.shared.lowPowerOverride = true
-        for (name, route) in [("Buscar", Route.search), ("Álbumes", .libraryAlbums), ("Inicio", .home)] where pages.contains(name) {
-            UIAutomation.select(section: route)
+        for (name, route) in [("Buscar", Route.search), ("Álbumes", .libraryAlbums), ("Álbum", .album(id: "3", library: false)), ("Inicio", .home)] where pages.contains(name) {
+            if case .album = route { UIAutomation.open(route) } else { UIAutomation.select(section: route) }
             await SelfTest.pause(3000)
             await pair("\(name), la letra", UIAutomation.toggleLyrics)
             await pair("\(name), la cola", UIAutomation.toggleQueue)

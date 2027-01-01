@@ -1,0 +1,54 @@
+import AppKit
+import SwiftUI
+
+/// Deja libre la barra de herramientas encima del panel lateral: los botones y el campo de la página acaban donde la página,
+/// como en Música.
+///
+/// La barra es de la ventana entera y SwiftUI no la parte por el borde de `inspector` ni deja poner nada detrás del campo de
+/// `searchable`. Un accesorio vacío del ancho del panel, al final de la barra de título, le quita ese sitio: el sistema
+/// recoloca todo lo demás, y encoge el campo si no cabe.
+struct PanelTitlebarRoom: View {
+    let root: RootModel
+    @Environment(\.textScale) private var textScale
+
+    var body: some View { Room(width: root.isPanelVisible ? root.panelWidth(textScale: textScale) : 0) }
+
+    private struct Room: NSViewRepresentable {
+        let width: CGFloat
+
+        func makeNSView(context: Context) -> Finder { Finder() }
+        func updateNSView(_ view: Finder, context: Context) { view.accessory.width = width }
+        static func dismantleNSView(_ view: Finder, coordinator: ()) { view.accessory.removeFromParent() }
+    }
+
+    private final class Finder: NSView {
+        let accessory = Accessory()
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window, accessory.view.window !== window { window.addTitlebarAccessoryViewController(accessory) }
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    final class Accessory: NSTitlebarAccessoryViewController {
+        var width: CGFloat {
+            get { view.frame.width }
+            set { if width != newValue { view.setFrameSize(NSSize(width: newValue, height: view.frame.height)) } }
+        }
+
+        init() {
+            super.init(nibName: nil, bundle: nil)
+            view = Empty()
+            layoutAttribute = .trailing
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    }
+
+    /// Lo que hay debajo, como el botón de ampliar la letra, se sigue pulsando.
+    private final class Empty: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
