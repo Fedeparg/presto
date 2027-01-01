@@ -151,6 +151,9 @@ public final class PlayerEngine {
     /// funcionar son 0,42 s; para entonces ya la tiene cargada.
     static let retryDelay = Duration.milliseconds(500)
     static let orderTimeout = 12.0
+    /// Lo mismo aunque el reloj vaya y venga: la que empieza a sonar justo antes de `orderTimeout` tiene tiempo de
+    /// confirmarse, y la que no acaba de arrancar no se queda así para siempre.
+    static let startLimit = 15.0
     /// Pasado este tiempo sin que el salto surta efecto, se carga la pista con una cola nueva.
     static let jumpTimeout = 1.5
     /// Lo que vale una lectura de la posición sin volver a preguntar.
@@ -794,7 +797,8 @@ public final class PlayerEngine {
         var soundsSince: Double?, hasSounded = false, leftSince: Double?
         // Desde cuándo se espera a que suene: lo que haya tardado el sistema en aceptar la orden, cargando con una red
         // lenta, no cuenta, y mientras el reloj avance tampoco.
-        var waitingSince = (clock.now - start).seconds
+        let accepted = (clock.now - start).seconds
+        var waitingSince = accepted
         // Una cola nueva que tenía que empezar a mitad y ha empezado desde el principio.
         var fromStart = order.isFresh && order.base > 1 ? StartDetector(base: 0) : nil
         while self.order?.id == order.id, !Task.isCancelled {
@@ -848,7 +852,7 @@ public final class PlayerEngine {
                 Metrics.event("player.jumpFailed", order.name)
                 return startFresh(order.name + " (rehecha)", retries: Retries(service: false, preparation: order.retries.preparation), from: order.base)
             }
-            if elapsed - waitingSince > Self.orderTimeout {
+            if elapsed - waitingSince > Self.orderTimeout || elapsed - accepted > Self.startLimit {
                 // No se repite sola: así se ve también, sin ningún código, la cuenta sonando en otro dispositivo.
                 let problem = await backend.accountProblem()
                 guard self.order?.id == order.id else { return }

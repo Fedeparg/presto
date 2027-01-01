@@ -631,6 +631,26 @@ struct PlayerEngineTests {
         #expect(engine.lastError == nil && engine.status == .playing && backend.isPlaying)
     }
 
+    /// Empieza a sonar justo antes de que venza el plazo, y hacen falta 0,8 s para estar seguro.
+    @Test func siEmpiezaAlFinalDelPlazoNoEsUnFallo() async {
+        backend.neverSounds = true
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 11_700)
+        backend.externalPlay()
+        await clock.advance(milliseconds: 3000)
+        #expect(engine.failureCount == 0 && engine.status == .playing && backend.isPlaying)
+    }
+
+    /// El reloj avanza y se rebobina sin acabar de arrancar: tampoco se queda así para siempre.
+    @Test func siNoAcabaDeArrancarSeAvisa() async {
+        engine.play(tracks("AB"))
+        for _ in 0..<36 {
+            await clock.advance(milliseconds: 500)
+            backend.setTime(0)
+        }
+        #expect(engine.failureCount == 1 && engine.status == .paused)
+    }
+
     /// Sin red el sistema no lo dice: se queda sin sonar, o da un código que vale para todo.
     @Test(arguments: [true, false]) func sinRedSeDice(isSilent: Bool) async {
         backend.problem = .offline
