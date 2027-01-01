@@ -49,7 +49,7 @@ struct PlayerBarView: View {
             PanelControls(player: player, root: root, canOpenLyrics: player.canOpenLyrics, canOpenQueue: now != nil || player.summary.hasQueue)
         }
         // Abrir el volumen aparta los botones de al lado.
-        .animation(PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion), value: root.isVolumeExpanded)
+        .animation(PlayerMotion.moving(PlayerMotion.volume, reduceMotion: reduceMotion), value: root.isVolumeExpanded)
         .padding(.horizontal, 12)
         .frame(height: Self.height(textScale: textScale))
         .floatingGlass(.capsule)
@@ -59,14 +59,17 @@ struct PlayerBarView: View {
 }
 
 /// Botón de la cápsula. Sin acción sale desactivado.
+///
+/// Como en Música, solo se anima el que se pulsa. Si cambia por otra cosa (una canción elegida en una lista, una tecla
+/// multimedia) lo hace de golpe: cada fotograma que pinta la app justo al cambiar de canción retrasa la orden de sonar.
 struct PlayerButton: View {
     let label: L10n
     let symbol: String
     let size: CGFloat
     var isOn = false
     var isDimmed = false
-    /// El icono bota al pulsarlo. Para los que no cambian de aspecto, como «siguiente».
-    var bounces = false
+    /// Hacia dónde avanzan las flechas al pulsarlo: «siguiente» y «anterior».
+    var slide: SkipDirection?
     /// Se queda encendido o apagado, y `value` dice cómo está.
     var isToggle = false
     var value = ""
@@ -75,7 +78,11 @@ struct PlayerButton: View {
 
     static let width: CGFloat = 30
 
+    /// Las veces que se ha pulsado, para las flechas.
     @State private var presses = 0
+    /// Lo que cambie ahora es por haberlo pulsado.
+    @State private var isAnswering = false
+    @State private var answer: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.colorSchemeContrast) private var contrast
@@ -84,13 +91,25 @@ struct PlayerButton: View {
     var body: some View {
         let isStill = reduceMotion || UIAutomation.disablesAnimations
         Button {
-            if bounces, !isStill { presses += 1 }
+            if slide != nil {
+                if !isStill { presses += 1 }
+            } else {
+                isAnswering = true
+                answer?.cancel()
+                answer = Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if !Task.isCancelled { isAnswering = false }
+                }
+            }
             action?()
         } label: {
             Image(systemName: symbol)
                 // Sin `symbolEffectsRemoved`: con él, el icono se queda a veces en el anterior.
-                .contentTransition(isStill ? .opacity : .symbolEffect(.replace))
-                .symbolEffect(.bounce, value: presses)
+                // Con él puesto, el símbolo se anima aunque nadie haya pedido una animación.
+                .contentTransition(!isAnswering ? .identity : isStill ? .opacity : .symbolEffect(.replace, options: .speed(PlayerMotion.symbolSpeed)))
+                .animation(isAnswering ? PlayerMotion.press : nil, value: symbol)
+                .modifier(SkipSlide(direction: slide, presses: presses))
+                .animation(PlayerMotion.press, value: presses)
                 .font(.system(size: size, weight: .medium))
                 .foregroundStyle(isOn && !isOnTintedGlass ? AnyShapeStyle(Color.accentColor) : !isOn && isDimmed && contrast == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                 .frame(width: Self.width, height: 34)
@@ -101,11 +120,8 @@ struct PlayerButton: View {
                 .contentShape(Rectangle())
                 .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedCircleStyle(side: size >= 20 ? 36 : 30))
         .disabled(action == nil)
-        .animation(PlayerMotion.control, value: symbol)
-        .animation(PlayerMotion.control, value: isOn)
-        .animation(PlayerMotion.control, value: action == nil)
         .help(label.text)
         .accessibilityLabel(label.text)
         .accessibilityValue(value)
@@ -129,9 +145,9 @@ struct TransportControls: View {
         let _ = BodyCount.add("TransportControls")
         HStack(spacing: spacing) {
             PlayerButton(label: .shuffle, symbol: "shuffle", size: 12, isOn: isShuffled, isDimmed: true, isToggle: true, value: PlayerSpeech.toggle(isShuffled), action: player.canToggleShuffle ? player.toggleShuffle : nil)
-            PlayerButton(label: .previous, symbol: "backward.fill", size: 16, bounces: true, action: player.canGoPrevious ? player.previous : nil)
+            PlayerButton(label: .previous, symbol: "backward.fill", size: 16, slide: .backward, action: player.canGoPrevious ? player.previous : nil)
             PlayerButton(label: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, action: player.canTogglePlayPause ? player.togglePlayPause : nil)
-            PlayerButton(label: .next, symbol: "forward.fill", size: 16, bounces: true, action: player.canGoNext ? player.next : nil)
+            PlayerButton(label: .next, symbol: "forward.fill", size: 16, slide: .forward, action: player.canGoNext ? player.next : nil)
             PlayerButton(label: .repeatMode, symbol: repeatMode == .one ? "repeat.1" : "repeat", size: 12, isOn: repeatMode != .off, isDimmed: true, isToggle: true, value: PlayerSpeech.repeatMode(repeatMode), action: player.canCycleRepeat ? player.cycleRepeat : nil)
         }
     }
@@ -200,21 +216,16 @@ private struct PlayingSong: View {
     @State private var isWaitLong = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let _ = BodyCount.add("PlayingSong")
         HStack(spacing: 8) {
-            // Lo que cambia se pone encima de lo que había y se funden, sin mover nada. Sin canción, la carátula y
-            // el «…» conservan su sitio sin verse: así la primera no mueve nada al llegar.
+            // Otra canción cambia el título y la carátula de golpe, como en Música: un solo pintado. Sin canción, la
+            // carátula y el «…» conservan su sitio sin verse: así la primera no mueve nada al llegar.
             // Como en Música: la carátula lleva al minirreproductor.
             Button { openWindow(id: MiniPlayerScene.id) } label: {
-                ZStack {
-                    ArtworkView(song?.artwork, side: 34, cornerRadius: 4)
-                        .id(song?.artwork)
-                        .transition(.opacity)
-                }
-                .contentShape(Rectangle())
+                SongCover(artwork: song?.artwork, side: 34, cornerRadius: 4) { player.queue.upcoming.first?.artwork }
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(song == nil)
@@ -224,11 +235,7 @@ private struct PlayingSong: View {
             ZStack(alignment: .leading) {
                 // Sin canción también ocupa su sitio, para que VoiceOver diga que no suena nada.
                 Color.clear
-                if let song {
-                    titles(of: song)
-                        .id(song.id)
-                        .transition(PlayerMotion.songTransition(reduceMotion: reduceMotion))
-                }
+                if let song { titles(of: song) }
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -249,10 +256,8 @@ private struct PlayingSong: View {
                 // VoiceOver ya lo dice en el sitio del título.
                 // Como la manzana de Música.
                 PrestoMark().fill(Self.mark(contrast), style: FillStyle(eoFill: true)).frame(width: Self.markHeight * PrestoMark.ratio, height: Self.markHeight).accessibilityHidden(true)
-                    .transition(.opacity)
             }
         }
-        .animation(PlayerMotion.song, value: song?.id)
         .noticesLongWait(song?.isLoading == true, isLong: $isWaitLong)
         .overlay(alignment: .bottom) {
             if let song, !song.isLive {
@@ -282,7 +287,7 @@ private struct PlayingSong: View {
             Text(verbatim: song.title).prestoFont(.callout.weight(.semibold))
             ZStack(alignment: .leading) {
                 if showsTimes {
-                    PlaybackTimes(clock: song.clock, dragged: dragged, isVisible: root.isWindowVisible, rollsDigits: true)
+                    PlaybackTimes(clock: song.clock, dragged: dragged, isVisible: root.isWindowVisible)
                 } else {
                     Text(verbatim: song.subtitle).prestoFont(.callout).foregroundStyle(Self.quiet(contrast))
                 }
@@ -314,23 +319,16 @@ struct PlaybackTimes: View {
     let clock: PlaybackClock
     let dragged: Double?
     let isVisible: Bool
-    /// Las cifras ruedan al cambiar. Solo donde los tiempos se ven un momento: es una animación
-    /// por segundo.
-    var rollsDigits = false
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(PlaybackSchedule(clock: clock, step: 1, isVisible: isVisible && dragged == nil)) { context in
             // Al parar el reloj la última fecha puede ser antigua: con él parado da igual cuál sea.
             if let labels = clock.labels(at: max(context.date, clock.date), fraction: dragged) {
                 HStack {
-                    Text(verbatim: labels.elapsed).contentTransition(.numericText())
+                    Text(verbatim: labels.elapsed)
                     Spacer()
-                    Text(verbatim: labels.remaining).contentTransition(.numericText(countsDown: true))
+                    Text(verbatim: labels.remaining)
                 }
-                // Al arrastrar, las cifras van con el ratón.
-                .animation(rollsDigits && dragged == nil ? PlayerMotion.moving(PlayerMotion.control, reduceMotion: reduceMotion) : nil, value: labels.elapsed)
             }
         }
         .prestoFont(Self.font)

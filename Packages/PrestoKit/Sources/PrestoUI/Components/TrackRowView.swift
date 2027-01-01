@@ -251,8 +251,8 @@ struct TrackLeadingCell: View {
                 }
             }
             .frame(width: width)
+            // Solo al pasar el ratón: la canción que suena cambia de golpe en toda la ventana.
             .animation(.snappy, value: showsButton)
-            .animation(.snappy, value: mark != nil)
         case .artwork:
             ArtworkView(track.artwork, side: width, cornerRadius: 4)
                 .allowsHitTesting(false)
@@ -268,7 +268,6 @@ struct TrackLeadingCell: View {
                         }
                     }
                     .animation(.snappy, value: showsButton)
-                    .animation(.snappy, value: mark != nil)
                 }
         }
     }
@@ -278,12 +277,10 @@ struct TrackLeadingCell: View {
         return Button { root.playOrPause(track, in: route) } label: {
             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                 .prestoFont(.callout)
-                .symbolReplaceTransition()
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(.snappy, value: isPlaying)
     }
 }
 

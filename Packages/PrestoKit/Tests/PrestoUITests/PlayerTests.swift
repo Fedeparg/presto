@@ -806,24 +806,23 @@ struct PlayerAccessibilityTests {
 @Suite(.serialized)
 struct PlayerMotionTests {
     @Test func theSelfTestTurnsThemOff() {
-        #expect(PlayerMotion.panel != nil && PlayerMotion.song != nil && PlayerMotion.control != nil)
+        #expect([PlayerMotion.panel, PlayerMotion.control, PlayerMotion.volume, PlayerMotion.press].allSatisfy { $0 != nil })
         UIAutomation.disablesAnimations = true
         defer { UIAutomation.disablesAnimations = false }
-        #expect(PlayerMotion.panel == nil && PlayerMotion.song == nil && PlayerMotion.control == nil)
+        #expect([PlayerMotion.panel, PlayerMotion.control, PlayerMotion.volume, PlayerMotion.press].allSatisfy { $0 == nil })
     }
 
-    /// Con «Reducir movimiento», ni la cápsula se aparta ni la cola se desplaza animadas, y el título
-    /// se funde sin más. Lo que solo cambia de opacidad se sigue animando.
+    /// Con «Reducir movimiento», ni la cápsula se aparta ni la cola se desplaza animadas. Lo que solo cambia de opacidad
+    /// se sigue animando.
     @Test func reduceMotionOnlyLeavesTheFades() {
         #expect(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: true) == nil)
         #expect(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: false) == PlayerMotion.panel)
-        func describe(_ transition: AnyTransition) -> String {
-            var text = ""
-            dump(transition, to: &text)
-            return text.replacing(/0x[0-9a-f]+/, with: "")
-        }
-        #expect(describe(PlayerMotion.songTransition(reduceMotion: true)) == describe(.opacity))
-        #expect(describe(PlayerMotion.songTransition(reduceMotion: false)) != describe(.opacity))
+    }
+
+    /// Entero es el símbolo quieto, también después de varias pulsaciones.
+    @Test func theArrowsEndWhereTheyStarted() {
+        #expect([0, 1, 7].map(SkipSlide.part(of:)) == [0, 0, 0])
+        #expect(SkipSlide.part(of: 2.25) == 0.25)
     }
 }
 

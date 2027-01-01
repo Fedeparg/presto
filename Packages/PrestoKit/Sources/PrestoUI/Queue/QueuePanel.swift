@@ -222,7 +222,8 @@ private struct QueueList: View {
                 if scroll.isAtNext, bottomRoom > playerClearance || runsOut {
                     showNext(with: reader)
                 } else if !new.isRearrangement(of: old), isVisible, let entry = scroll.viewport.anchor(from: old, to: new) {
-                    withAnimation(PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion)) { reader.scrollTo(entry, anchor: .top) }
+                    // En la ventana principal, cambiar de canción va de golpe. El minirreproductor, que no tiene páginas, lo anima.
+                    withAnimation(root == nil ? PlayerMotion.moving(PlayerMotion.panel, reduceMotion: reduceMotion) : nil) { reader.scrollTo(entry, anchor: .top) }
                 }
                 updateHeader()
             }
