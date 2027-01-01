@@ -431,9 +431,9 @@ enum MiniPlayerSelfTest {
 
     /// «Mantener delante», la primera del grupo que sigue a «cambiar».
     private static var onTopItem: NSMenuItem? {
-        // Entre medias están «Ahora suena» y un separador.
-        guard let swap = item(.shift), let menu = swap.menu, menu.items.indices.contains(menu.index(of: swap) + 3) else { return nil }
-        return menu.items[menu.index(of: swap) + 3]
+        // Entre medias está «Ahora suena».
+        guard let swap = item(.shift), let menu = swap.menu else { return nil }
+        return menu.items.dropFirst(menu.index(of: swap) + 1).filter { !$0.isSeparatorItem }.dropFirst().first
     }
 
     private static func choose(_ item: NSMenuItem?) async {

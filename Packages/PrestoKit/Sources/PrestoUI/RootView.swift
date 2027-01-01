@@ -220,8 +220,8 @@ public struct PrestoCommands: Commands {
             SectionMenu(root: root)
         }
         CommandGroup(after: .windowSize) { WindowMenu(root: root) }
-        // En el grupo de la lista de ventanas, que está vacío: en el de antes quedaban dos separadores seguidos.
-        CommandGroup(before: .windowList) { MiniPlayerOnTopToggle() }
+        // Este grupo del sistema está vacío: sin nada en él quedaban dos separadores seguidos.
+        CommandGroup(before: .singleWindowList) { MiniPlayerOnTopToggle() }
         CommandGroup(replacing: .help) { HelpMenu() }
     }
 }
