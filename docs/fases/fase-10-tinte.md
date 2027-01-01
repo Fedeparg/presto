@@ -66,6 +66,17 @@ Sobre un álbum de color medio, el botón encendido de la cápsula se queda entr
 
 La estrella, gris en las filas de un álbum con color, es amarilla en la misma Música en la biblioteca por artistas y en la cápsula. En la cápsula solo sale si la canción es favorita, y no se pulsa.
 
+## Lo que cuesta cambiar de álbum
+
+Hilo principal por cambio, mediana de 24, en Release y alternando esta rama con `77806d45`, que es de antes del tinte y de lo demás de esta tanda:
+
+| | Sin panel | Con la letra | Capas | Pintados |
+| --- | --- | --- | --- | --- |
+| `77806d45` | 68, 109 y 107 ms | 100, 113 y 112 ms | 219 | 3 |
+| Ahora | 67, 111 y 114 ms | 71, 113 y 122 ms | 228 | 3 |
+
+Entre pasadas hay más diferencia que entre versiones: el Mac estaba en uso. No se ve que cueste más, y tampoco se puede descartar que sean unos milisegundos.
+
 ## El ancho de la barra lateral
 
 En cuatro capturas de Música mide entre 207,6 y 208,6 puntos; 208 es también lo que da el sistema por su cuenta. Vale para todos los tamaños de icono y se puede ensanchar hasta 320. Lo que no cabe se corta con puntos (en español, el final de «Añadido recientemente»), y con el texto ampliado baja de línea.
