@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Metrics
 import Nuke
 import Synchronization
 import Testing
@@ -458,6 +459,41 @@ extension ArtworkPipelineTests {
         #expect(files() == 13, "vacía puede ser que no se haya podido leer")
         await ArtworkPipeline.removeAll()
         #expect(files() == 0)
+    }
+
+    @Test("Cargar una carátula, guardada, rota o sin bajar, no toca el disco desde el hilo principal")
+    func neverReadsTheDiskOnTheMainThread() async throws {
+        let root = temporary(), library = root.appending(path: "LibraryArtwork")
+        defer { ArtworkPipeline.configure(); try? FileManager.default.removeItem(at: root) }
+        let server = FakeUploads(image: noise(640, 640, type: .jpeg))
+        var configuration = ArtworkPipeline.Configuration(directory: root.appending(path: "Artwork"), libraryDirectory: library)
+        configuration.download = server.download
+        ArtworkPipeline.configure(configuration)
+        let sized = ArtworkSpec(urlTemplate: "https://biblioteca.invalid/1/{w}x{h}bb.jpg", width: 3000, height: 3000), uploaded = ArtworkSpec(urlTemplate: signed("a"))
+        ArtworkPipeline.keeper?.keep({ [sized, uploaded] }, isBusy: { false }, delay: .zero)
+        await ArtworkPipeline.keeper?.finished()
+        func waits() -> [String] { MainThreadWait.recent.map(\.what).filter { $0.hasPrefix("carátula") } }
+        MainThreadWait.reset()
+
+        for artwork in [sized, uploaded] {
+            let request = try #require(ArtworkRequest(artwork, size: CGSize(width: 180, height: 180), scale: 2))
+            #expect(width(try await request.load()) == 360)
+        }
+        // Un archivo que no es una imagen: se borra y se pide otra vez, que aquí no llega.
+        ArtworkPipeline.purgeMemoryCache()
+        let request = try #require(ArtworkRequest(sized, size: CGSize(width: 180, height: 180), scale: 2))
+        let disk = try #require(ArtworkPipeline.pipeline.configuration.dataCache as? ArtworkDisk)
+        let key = try #require(ArtworkRequest(sized, size: CGSize(width: 640, height: 640), scale: 1)).url.absoluteString
+        try disk.library.store(Data("rota".utf8), for: key, generation: disk.library.generation)
+        _ = try? await request.load()
+        #expect(!disk.library.contains(key))
+        // Una que no está.
+        _ = try await self.request(signed("otra", object: "otra"), side: 40).load()
+        #expect(waits().isEmpty, "\(waits())")
+
+        // Y el vigilante ve las que sí.
+        _ = disk.containsData(for: key)
+        #expect(waits().count == 1)
     }
 
     @Test("Si la nueva admite tamaño, se pide al del hueco")
