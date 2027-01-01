@@ -117,6 +117,8 @@ Encaja con lo que no se entendía: con «siguiente» la interfaz cambia antes de
 
 O sea que delante también se para, pero ahí no hace falta la cola. En otra pasada igual sin cola (451, 484, 332, 306), en la que no se apuntó si estaba delante, los hilos dicen qué pasa: la app espera al servidor mientras otros hilos le mandan los fotogramas de las carátulas animadas. Sin ellas y sin cola, 151, 131, 145, 140; sin ellas y con cola, 1033, 308, 1081, 1036. Esas dos se lanzaron también para verlas delante, pero justo después de que un aviso del sistema se quedara con el foco: lo más probable es que Presto estuviera detrás. Las soluciones de arriba no se han podido medir delante por lo mismo.
 
+> **Resuelto en la fase 10 para la cola, sin cambiar lo que se ve**: [fase-10-paron.md](fase-10-paron.md). Allí se cuenta también por qué estas cifras pueden llevar parones de otra causa.
+
 **No se ha cambiado nada en la interfaz**, porque lo que funciona cambia lo que se ve. Para elegir:
 
 - **Dejar el fondo de la barra de herramientas** (quitar una línea de `RootView`). Lo resuelve, pero sale una franja gris con una línea debajo en lo alto de la página.

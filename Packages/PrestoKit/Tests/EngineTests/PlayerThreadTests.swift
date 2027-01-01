@@ -51,6 +51,18 @@ struct PlayerThreadTests {
         }
     }
 
+    /// Sin esto la carga MusicKit en el hilo principal, y lo para medio segundo. Con la biblioteca de verdad está medido en
+    /// `docs/fases/fase-10-paron.md`; aquí se mira que se siga pidiendo al poner una cola, y que no toque el reproductor.
+    @Test("La biblioteca del sistema se carga al poner la primera cola, sin tocar el reproductor")
+    func theSystemLibraryIsLoadedAhead() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/Engine").standardizedFileURL
+        let backend = try String(contentsOf: sources.appending(path: "PlayerBackend.swift"), encoding: .utf8)
+        let queue = try #require(backend.components(separatedBy: "func sendQueue(_ tracks: [PlayableTrack], startingAt index: Int) throws {").last)
+        #expect(queue.components(separatedBy: "\n    }\n")[0].contains("SystemLibrary.load()"))
+        let library = try String(contentsOf: sources.appending(path: "SystemLibrary.swift"), encoding: .utf8)
+        #expect(library.contains("Task.detached") && !library.contains("MusicPlayer"))
+    }
+
     /// Un cierre escrito en código del actor principal es suyo, y Swift 6 comprueba el hilo al entrar: si el aviso llega por
     /// otro, la app se cierra. Con `@Sendable` no es de nadie. El compilador no avisa, porque Combine no declara nada.
     @Test("Las suscripciones a avisos del sistema aguantan que lleguen por otro hilo")
