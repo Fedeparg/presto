@@ -22,10 +22,10 @@ En uso normal no hay ningún 3062, ni siquiera con Música abierta a la vez: la 
 
 | Causa | ¿Falso? | Qué se hace ahora |
 | --- | --- | --- |
-| Código 6, «unexpected start item» | **Sí.** La canción está cargando | Si en 0,5 s no corre el reloj de la canción nueva, se pide otra vez, una sola, y mientras tanto sigue «cargando». Si vuelve a fallar, se dice |
+| Código 6, «unexpected start item» | **Sí.** La canción está cargando | Si en 0,5 s no corre el reloj de la canción nueva, se pide otra vez, una sola, y mientras tanto sigue «cargando», aunque el sistema diga «suena» por la de antes. Si vuelve a fallar, se dice |
 | Lo mismo, pero la canción pedida ya suena, o empieza en ese medio segundo | **Sí** | Se deja sonar. Si la paran desde fuera en ese rato, parada se queda |
 | Al sonar, el sistema enseña una canción que no coincide ni en número ni en título | **Sí**, salvo que sea la de al lado: Apple cambia unas versiones por otras | Vale si el sistema tiene toda la ventana y va por su sitio. Si falta alguna, puede ser la pedida: es un fallo |
-| 12 s sin sonar, contando lo que tarda el sistema en aceptar la orden | **Sí** con la red lenta: fallaba justo al empezar | El plazo cuenta desde que la acepta y desde la última vez que el reloj avanzó, con un tope de 15 s: la que empieza justo al final tiene tiempo de confirmarse, y la que no acaba de arrancar no se queda «cargando» |
+| 12 s sin sonar, contando lo que tarda el sistema en aceptar la orden | **Sí** con la red lenta: fallaba justo al empezar | El plazo cuenta desde que la acepta y desde la última vez que el reloj avanzó, con un tope de 15 s: la que empieza justo al final tiene tiempo de confirmarse, y la que no acaba de arrancar no se queda «cargando». Si arranca mientras se pregunta por la cuenta, es una canción como cualquier otra |
 | El servicio de audio se cierra con la música en pausa | **Sí.** No se ha cortado nada | No se avisa. Al reanudar, sigue por donde iba, y `PlayerEngine.needsNewQueue` dice que antes hay que cargar |
 | MusicKit no entiende los datos de la canción | No, pero decía «no disponible» | Se dice que no se ha podido y se apunta el error de verdad |
 | Código 6, «Failed to prepare to play», o sin texto | No. Límite de dispositivos o canción que no existe | No se repite. El mensaje nombra las dos. Si había más tarjetas que probar (el botón de un artista), se prueba una más y ya está |
@@ -37,7 +37,7 @@ En uso normal no hay ningún 3062, ni siquiera con Música abierta a la vez: la 
 | Suena la de al lado porque Apple ha quitado la pedida | No | Igual que antes |
 | Una página, tarjeta o lista sin nada reproducible (`LivePageSource`) | No es del motor | Sin cambios: enseña el fallo de la página, y si no lo hay, el mensaje general |
 
-Cada motivo, el servicio cerrado y la canción sin reconocer, tiene un solo intento por orden: como mucho son tres colas, y nunca un bucle. Pulsar otra cosa o pausar anula el que esté esperando.
+Cada motivo, el servicio cerrado y la canción sin reconocer, tiene un solo intento por orden: como mucho son tres colas, y nunca un bucle. Pulsar otra cosa o pausar anula el que esté esperando; al reanudar sigue desde el mismo sitio.
 
 Que el sistema diga «suena» no basta para dejarla: al cambiar de canción lo sigue diciendo unos milisegundos por la de antes. `StartDoubt` mira el reloj, que en la nueva no puede llevar más tiempo del que hace que se pidió. En una emisora no hay reloj fiable, y cuenta que siga sonando cuando lo de antes ya se ha callado.
 

@@ -92,7 +92,8 @@ public final class PlayerEngine {
     /// Reanudar pone una cola nueva, así que hay que cargar otra vez la canción aunque ya hubiera empezado: se ha acabado la
     /// lista, ha fallado, se ha caído el servicio de audio o el sistema no está donde se ha pedido. Sonando, `false`.
     ///
-    /// No es observable, pero cuando cambia en pausa cambia también `readingCount`, `status` o `failureCount`.
+    /// No es observable, pero cuando pasa a `true` en pausa cambia también `readingCount`, `status`, `failureCount`
+    /// o la canción.
     public var needsNewQueue: Bool {
         switch status {
         case .playing, .loading: return false
@@ -306,8 +307,9 @@ public final class PlayerEngine {
             // El sistema sigue en la canción de antes: ni la ventana ni su posición son las de esta.
             isWindowSent = false
             heldPosition = order.base
-        } else if let order, order.isFresh, order.base > 0, status == .loading {
-            // La cola nueva está cargando y puede que aún no se haya movido hasta ahí.
+        } else if let order, !isWindowSent || order.isFresh && order.base > 0 && status == .loading {
+            // La cola nueva está cargando y puede que aún no se haya movido hasta ahí. O el sistema se ha quejado de la
+            // canción y aún no se sabe si suena: al reanudar irá con otra cola, y ha de ser desde el mismo sitio.
             heldPosition = order.base
         }
         cancelOrder()
@@ -438,6 +440,8 @@ public final class PlayerEngine {
         if isLoading, !playing {
             cancelOrder()
             heldPosition = target
+            // Ha cambiado `needsNewQueue`, y nada más lo diría.
+            readingCount += 1
             return
         }
         let index = window.index, asked = clock.now
@@ -767,6 +771,7 @@ public final class PlayerEngine {
                     if playing { return self.rebuild(order) }
                     // No hay nada que se tenga que oír: se recuerda el sitio y, al reanudar, va con cola nueva.
                     self.heldPosition = order.base
+                    self.readingCount += 1
                     return self.cancelOrder()
                 }
                 let failure = PlayerError(error, title: title)
@@ -857,8 +862,7 @@ public final class PlayerEngine {
             doubt?.feed(elapsed: elapsed, position: sample.position, base: order.base, isPlaying: backend.isPlaying)
             if doubt?.hasSounded == true {
                 hasSounded = true
-                isWindowSent = true
-                finishLoading(order.id)
+                trustWindow(after: order)
             }
             // Lo que se ve y se oye es de esta orden, y no de la canción de antes.
             let isOurs = doubt?.hasSounded ?? true
@@ -982,6 +986,7 @@ public final class PlayerEngine {
     /// La orden se cumplió, pero antes de darla por buena alguien ha pausado o cambiado de pista
     /// desde fuera. No es un error: se recoge como cualquier otro cambio.
     private func release(_ order: Order, at position: TimeInterval) {
+        trustWindow(after: order)
         Metrics.event("player.released", order.name)
         // De vuelta al segundo 0 y en pausa: la última pista, muy corta, ha acabado.
         let hasEnded = !backend.isPlaying && orderPosition - position > 0.3 && queue.next(1).isEmpty
@@ -997,10 +1002,16 @@ public final class PlayerEngine {
         scheduleSync()
     }
 
+    /// Ha sonado lo pedido: la cola del sistema es la nuestra, aunque se hubiera quejado de ella y aunque esa duda se dejara
+    /// al vencer el plazo. Sin esto, lo que hiciera después el sistema no se recogería.
+    private func trustWindow(after order: Order) {
+        isWindowSent = true
+        finishLoading(order.id)
+    }
+
     private func finish(_ order: Order, _ metric: String, _ seconds: Double, after doubt: StartDoubt? = nil) {
+        trustWindow(after: order)
         if let doubt {
-            isWindowSent = true
-            finishLoading(order.id)
             PlayerLog.recovery(describe(doubt.failure, cause: doubt.cause, step: "suena igual"), cause: doubt.cause)
         }
         Metrics.record(name: metric, detail: order.name, milliseconds: seconds * 1000)

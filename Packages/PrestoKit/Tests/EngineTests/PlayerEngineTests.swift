@@ -614,6 +614,58 @@ struct PlayerEngineTests {
         #expect(engine.status == .playing && backend.isPlaying)
     }
 
+    /// Pausar aquí mientras se espera no pierde el sitio, ni al seguir por la mitad ni al mover la barra sonando.
+    @Test(arguments: [true, false]) func pausarEnLaEsperaNoPierdeElSitio(isSeek: Bool) async {
+        engine.play(tracks("AB"))
+        await settle(60_000)
+        if !isSeek {
+            engine.pause()
+            await settle(2000)
+        }
+        let place = isSeek ? 100 : engine.position
+        backend.mismatches = 1
+        if isSeek { engine.seek(to: place) } else { engine.resume() }
+        await clock.advance(milliseconds: 100)
+        engine.pause()
+        await clock.advance(milliseconds: 2000)
+        #expect(engine.status == .paused && abs(engine.position - place) < 0.5)
+        engine.resume()
+        await settle(1000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && backend.isPlaying)
+        #expect(engine.position >= place && engine.position < place + 4)
+    }
+
+    /// Con la duda sin resolver, lo que diga el sistema puede ser de la canción de antes: ni se enseña que suena, ni que se
+    /// calle es que alguien haya pausado, aunque la cuenta tarde en contestar.
+    @Test func enLaEsperaLoDeAntesNoCuenta() async {
+        engine.play(tracks("AB"))
+        await settle(3000)
+        backend.clearLog()
+        backend.staleTime = .milliseconds(400)
+        backend.problemDelay = .milliseconds(1400)
+        backend.mismatches = 1
+        engine.play(tracks("CD"))
+        await clock.advance(milliseconds: 1300)
+        #expect(engine.status == .loading && queuesSent == 1)
+        await clock.advance(milliseconds: 2000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && backend.isPlaying && queuesSent == 2)
+    }
+
+    /// Un adelanto corto del reloj tampoco es que suene.
+    @Test func enLaEsperaUnAdelantoDelRelojNoEsQueSuene() async {
+        engine.play(tracks("AB"))
+        await settle(3000)
+        backend.staleTime = .seconds(600)
+        backend.mismatches = 1
+        engine.play(tracks("CD"))
+        await clock.advance(milliseconds: 100)
+        backend.externalPlay()
+        await clock.advance(milliseconds: 300)
+        #expect(engine.status == .loading && engine.position == 0)
+        await clock.advance(milliseconds: 2000)
+        #expect(engine.status == .playing && engine.failureCount == 0)
+    }
+
     /// Lo mismo con una que se carga en pausa.
     @Test(arguments: [true, false]) func enPausaTambienSePideOtraVez(isStarted: Bool) async {
         engine.play(tracks("ABCDEFGH"))
@@ -776,6 +828,37 @@ struct PlayerEngineTests {
         #expect(engine.failureCount == 1 && engine.status == .paused)
     }
 
+    /// Vence el plazo con la queja sin resolver y, mientras se pregunta por la cuenta, arranca: desde ahí es una canción como
+    /// cualquier otra, y se sigue lo que haga el sistema.
+    @Test(arguments: [true, false]) func siArrancaPasadoElPlazoSeSigueAlSistema(isPaused: Bool) async {
+        engine.play(tracks("XY"))
+        await settle(3000)
+        backend.mismatches = 1
+        backend.staleTime = .seconds(600)
+        backend.problemDelay = .milliseconds(1400)
+        engine.play(tracks("ABC"))
+        await clock.advance(milliseconds: 100)
+        backend.externalPlay()
+        for _ in 0..<36 {
+            await clock.advance(milliseconds: 410)
+            backend.setTime(0)
+        }
+        await clock.advance(milliseconds: 300)
+        backend.setTime(0)
+        if isPaused {
+            await clock.advance(milliseconds: 600)
+            backend.pause()
+            await clock.advance(milliseconds: 1000)
+            #expect(engine.status == .paused && engine.failureCount == 0 && !engine.needsNewQueue)
+            return
+        }
+        await clock.advance(milliseconds: 5000)
+        #expect(engine.status == .playing && engine.failureCount == 0 && engine.currentTrack?.id == "A")
+        backend.reachEnd()
+        await settle()
+        #expect(engine.currentTrack?.id == "B" && engine.status == .playing)
+    }
+
     /// Preguntar por la cuenta puede no contestar nunca: se avisa igual, y si entretanto empieza a sonar, no ha fallado.
     @Test(arguments: [true, false]) func siLaCuentaNoContestaNoSeQuedaCargando(starts: Bool) async {
         backend.neverSounds = true
@@ -904,6 +987,20 @@ struct PlayerEngineTests {
         #expect(!engine.needsNewQueue)
         await settle()
         #expect((queuesSent == 1) == crashes && engine.status == .playing)
+    }
+
+    /// Pausada mientras carga, mover la barra hace que al reanudar vaya con otra cola. También eso hay que decirlo.
+    @Test func moverLaBarraPausadaMientrasCargaDiceQueNecesitaOtraCola() async {
+        backend.loadDelay = .seconds(3)
+        backend.ignoresCancellation = true
+        engine.play(tracks("AB"))
+        await clock.advance(milliseconds: 200)
+        engine.pause()
+        await clock.advance(milliseconds: 100)
+        let readings = engine.readingCount
+        #expect(!engine.needsNewQueue)
+        engine.seek(to: 60)
+        #expect(engine.needsNewQueue && engine.readingCount > readings)
     }
 
     /// Dice siempre lo que va a hacer `resume()`.
