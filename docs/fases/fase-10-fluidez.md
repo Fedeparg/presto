@@ -23,35 +23,38 @@ Lo que lo causaba, de mayor a menor:
 
 ## 2. Antes y después, con la ventana delante
 
-Un **tirón** es lo que un fotograma llega tarde. Se da en milisegundos por segundo de desplazamiento: Apple da por bueno hasta 5 y por crítico a partir de 10. «Peor» es la vuelta más larga del hilo principal. Cada cifra es de una sola pasada; las dos, la misma noche, en el mismo Mac y a 120 Hz.
+Un **tirón** es lo que un fotograma llega tarde. Se da en milisegundos por segundo de desplazamiento: Apple da por bueno hasta 5 y por crítico a partir de 10.
 
-| Página | Gesto | Tirones antes | Después | Fotogramas perdidos | Peor |
+Son tres tandas de la misma noche, en el mismo Mac y a 120 Hz: la de quien hizo el cambio (**H**) y las dos de quien lo revisó por su cuenta, con su propia compilación (**R1** y **R2**). Cada cifra es de una sola pasada. La última columna son otras dos pasadas de esa noche con la rama **como queda**, ya con la rejilla que no pierde el sitio (apartado 3): eso no cuesta nada que se note.
+
+| Tirones (ms/s), antes → después | Gesto | H | R1 | R2 | Como queda |
 | --- | --- | --- | --- | --- | --- |
-| Playlist de 1.000 | Despacio | 168 | **2,1** | 20 → 0,4 % | 33 → 13 ms |
-| | Impulso, bajar | 388 | **30** | 44 → 6,0 % | 66 → 17 ms |
-| | Impulso, volver | 482 | **18** | 51 → 4,6 % | 166 → 23 ms |
-| Inicio | Despacio | 68 | **27** | 8,8 → 3,8 % | 23 → 17 ms |
-| | Impulso, bajar | 59 | **33** | 8,6 → 4,5 % | 30 → 24 ms |
-| | Impulso, volver | 127 | **46** | 15 → 6,5 % | 66 → 24 ms |
-| Álbumes | Despacio | 26 | **16** | 4,2 → 4,2 % | 20 → 12 ms |
-| | Impulso, bajar | 98 | **36** | 14 → 8,4 % | 30 → 16 ms |
-| | Impulso, volver | 80 | **41** | 12 → 8,2 % | 25 → 15 ms |
+| Playlist de 1.000 | Despacio | 168 → **2,1** | 505 → **4,4** | 468 → **5,1** | 2,1 · 2,6 |
+| | Impulso, bajar | 388 → **30** | 527 → **62** | 525 → **55** | 55 · 53 |
+| | Impulso, volver | 482 → **18** | 457 → **33** | 426 → **36** | 34 · 35 |
+| Inicio | Despacio | 68 → **27** | 122 → **86** | 179 → **75** | 84 · 65 |
+| | Impulso, bajar | 59 → **33** | 123 → **40** | 133 → **48** | 45 · 46 |
+| | Impulso, volver | 127 → **46** | 150 → **51** | 152 → **53** | 50 · 48 |
+| Álbumes | Despacio | 26 → **16** | 40 → **21** | 34 → **28** | 24 · 22 |
+| | Impulso, bajar | 98 → **36** | 119 → **57** | 128 → **55** | 53 · 51 |
+| | Impulso, volver | 80 → **41** | 107 → **54** | 109 → **52** | 53 · 53 |
 
-Al primer gesto responde en 9–23 ms, antes y después.
+Las cifras sueltas cambian mucho de una tanda a otra; la mejora sale en las tres. Al primer gesto responde en 7–24 ms, antes y después.
 
-| Abrir y volver, desde el clic | Antes | Después |
-| --- | --- | --- |
-| Álbum sin caché: primer cambio | 53 ms | 53 ms |
-| Álbum sin caché: contenido | 225 ms | **139 ms** |
-| Álbum sin caché: la parada más larga | 165 ms | **77 ms** |
-| Álbum con caché: contenido | 73 ms | 74 ms |
-| Álbum con caché: todo quieto | 209 ms | **116 ms** |
-| Álbum con caché: la parada más larga | 131 ms | **74 ms** |
-| Volver a la rejilla: contenido | 82 ms | 76 ms |
+Abrir un álbum **no es más rápido**; lo que se acorta es la parada más larga de la app mientras se abre:
 
-**No llega todavía a «mantequilla»**: Inicio y Álbumes con impulso siguen por encima de 10 ms/s. Lo que queda está en las tarjetas (apartado 5). La playlist, despacio, sí.
+| Abrir y volver, desde el clic (ms) | H | R1 | R2 | Como queda |
+| --- | --- | --- | --- | --- |
+| Sin caché: contenido | 225 → 139 | 83 → 92 | 88 → 87 | 110 · 91 |
+| Sin caché: la parada más larga | 165 → **77** | 135 → **81** | 136 → **78** | 81 · 80 |
+| Con caché: contenido | 73 → 74 | 83 → 83 | 83 → 109 | 77 · 83 |
+| Con caché: todo quieto | 209 → 116 | 724 → 711 | 644 → 709 | 710 · 710 |
+| Con caché: la parada más larga | 131 → **74** | 132 → **77** | 131 → **75** | 75 · 74 |
+| Volver a la rejilla: contenido | 82 → 76 | 87 → 76 | 80 → 77 | 81 · 81 |
 
-Entre dos pasadas iguales las cifras varían alrededor de un 15 %.
+Los 225 → 139 y los 209 → 116 de la primera tanda no se han repetido en ninguna otra: **no cuentan como mejora**.
+
+**No llega todavía a «mantequilla»**: con impulso, las tres páginas siguen por encima de 10 ms/s, también la playlist. Solo la playlist, y despacio, se queda entre 2 y 5.
 
 ## 3. Qué se ha cambiado
 
@@ -67,8 +70,8 @@ Efecto de este cambio solo, delante, en tirones (despacio / bajar / volver): pla
 
 El sistema construye las órdenes de un menú de la barra aunque nadie lo abra, y mientras la coloca lo hacía varias veces: 95 de los 115 ms. Ahora el botón sale a la vez que la barra y sus órdenes, 300 ms después, o cuando la página deje de moverse.
 
-- Hacerlas después cuesta entre 10 y 20 ms, y en una pasada costó 57. Ya no retrasa el contenido.
-- **Quien abra el menú en esas tres décimas lo encontraría vacío.** El mismo menú está también en la cabecera de la página, con el clic derecho y en la barra de menús.
+- Abierto antes de tenerlas salía vacío, y ya no se rellenaba. Por eso **no se espera si se puede ir a abrir**: se llena al ponerle el ratón encima o al llegar el teclado a la barra, y desde el principio con VoiceOver o con «Control por botón».
+- Hacerlas después cuesta entre 10 y 20 ms, y en una pasada costó 57.
 - Con la ventana aparcada, la parada más larga pasó de 132 a 52 ms sin caché y de 121 a 72 con ella.
 
 ### La rejilla de tarjetas va por filas
@@ -77,7 +80,8 @@ El sistema construye las órdenes de un menú de la barra aunque nadie lo abra, 
 
 - Con la ventana aparcada, en tirones (despacio / bajar / volver): 19 / 64 / 42 → 8 / 20 / 22. La peor vuelta, de 33 ms a 16.
 - Las flechas del teclado piden la fila de la tarjeta, no la tarjeta, que puede no haberse montado.
-- Al cambiar el número de columnas se crean tarjetas nuevas. Para que no parpadeen, `LastArtwork` deja ver la misma carátula a otro tamaño mientras llega la suya. No retiene ninguna imagen: vale lo que tenga ya otra vista o la caché.
+- Al cambiar el número de columnas (al abrir la cola, al estrechar la ventana) las filas son otras y se crean tarjetas nuevas. El sistema no sabe seguir por donde se iba, así que lo hace la página: `GridPlace` recuerda la primera tarjeta a la vista y se vuelve a ella, y el teclado vuelve a la tarjeta en la que estaba. Mientras cambian las columnas, el teclado se queda sin dueño una o dos décimas de segundo.
+- Para que las tarjetas nuevas no parpadeen, `LastArtwork` deja ver la misma carátula a otro tamaño mientras llega la suya. No retiene ninguna imagen: vale lo que tenga ya otra vista o la caché.
 
 ## 4. El banco
 
@@ -87,37 +91,32 @@ El sistema construye las órdenes de un menú de la barra aunque nadie lo abra, 
 - El desplazamiento son eventos de verdad enviados a la ventana. macOS no deja imitar el impulso del trackpad: el «golpe» son dedos que frenan, con una posición nueva en cada fotograma.
 - **Aparcada no es delante.** Sin la app activa, el sistema no avisa del ratón y la gráfica trabaja varias veces menos. La playlist daba 8 ms/s aparcada y 388 delante.
 - El ratón tiene que estar sobre la ventana, como al usarla.
-- Lo de SQLite lo mide `LibraryPageCostTests`.
+- Lo de SQLite lo mide `LibraryPageCostTests`, solo a petición: `PRESTO_MEASURE=1 swift test -c release -Xswiftc -enable-testing --filter LibraryPageCostTests`.
 
 ## 5. Qué queda, con su cifra
 
 Son propuestas: caen en archivos que esta noche cambian otras ramas, o cambian algo que se nota.
 
-Lo primero son las tarjetas: cada una es un `Button`, con su menú, su arrastre y su ayuda. Álbumes con la rejilla nueva, ventana aparcada, una misma tanda, en tirones (despacio / bajar / volver):
+Lo primero son las tarjetas: cada una es un `Button`, con su menú, su arrastre y su ayuda. Lo que cuesta el `Button` (`CardLink`, en `CardViews.swift`) se ve al pulsar con `onTapGesture`: con la ventana delante, Álbumes pasa de 21 / 54 / 53 a 16 / 38 / 38 (tanda de la revisión; aparcada, de 14 / 21 / 34 a 5 / 20 / 16).
 
-| Cómo se pulsa la tarjeta (`CardLink`, en `CardViews.swift`) | Medida | Qué se pierde |
-| --- | --- | --- |
-| Como ahora, un `Button` | 14 / 21 / 34 | — |
-| `Button` con un `PrimitiveButtonStyle` que pulsa con `onTapGesture` | 5 / 20 / 16 | El oscurecido al pulsar |
-| `onTapGesture`, con accesibilidad y foco añadidos a mano | 2 / 9 / 24 | El oscurecido al pulsar |
-| `onTapGesture` a secas: el límite de este cambio | 6 / 4 / 2 | Teclado, VoiceOver y la precarga al pasar el ratón: **no vale tal cual** |
-
-La segunda es la más segura, y el cambio es este:
-
-```swift
-// En CardLink, las dos veces: .buttonStyle(CardTapStyle()) en lugar de .buttonStyle(CardButtonStyle())
-private struct CardTapStyle: PrimitiveButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.onTapGesture { configuration.trigger() }
-    }
-}
-```
-
-**No está hecho** porque el archivo lo cambia esta noche otra rama y porque quita el oscurecido al pulsar. En Inicio no se notó. Antes de ponerlo hay que comprobar Intro, espacio, VoiceOver y Control por voz, y medirlo con la ventana delante.
+**No se aplica.** Aunque se deje el `Button` y solo se le cambie el estilo, la tarjeta deja de aceptar el foco: con el teclado no se puede ni elegir ni abrir, y las flechas dejan de recorrer la rejilla. También se pierde el oscurecido al pulsar. Solo serviría algo que conserve las dos cosas.
 
 Otra: construir el menú, el arrastre y la ayuda solo en la tarjeta señalada (`LibraryCardMenu`, `CardHelp`). Con la rejilla de antes, los impulsos bajaron de 75 / 55 a 54 / 39. Quitando todo eso, el `Button` y las carátulas se llega casi a cero: 1,6 / 2,2 en Álbumes y 0 / 0,8 en Inicio.
 
 Lo que se ha probado y no mejora: quitar el recorte y el borde de las carátulas, descomprimirlas antes, pedirlas solo si no están, quitar el aviso de desplazamiento, y dejar los botones de la barra siempre puestos y ocultarlos.
+
+**En Inicio, con la ventana delante**, no queda una pieza que destaque. Del tiempo en que el hilo principal trabaja:
+
+| En qué se va | Parte |
+| --- | --- |
+| SwiftUI calculando y colocando las estanterías y tarjetas que entran | 28 % |
+| Dibujar las capas nuevas, textos incluidos | 13 % |
+| El sistema buscando qué vista hay bajo el ratón, para repartir el desplazamiento | 12 % |
+| AppKit recalculando por dónde se puede arrastrar la ventana, a cada cambio de la página | 10 % |
+| SwiftUI preguntando a cada zona si tiene el ratón encima | 5 % |
+| Código de Presto | menos del 1 % |
+
+Se solapan en parte, y son de una sola muestra de 14 s (`sample` frena la app: sirve para repartir, no para las cifras de tirones). Todo crece con el número de vistas de cada tarjeta, así que lleva a lo mismo de arriba: tarjetas más ligeras. Lo de arrastrar la ventana lo hace el sistema por su cuenta; Presto no lo pide en la ventana principal. No se ha cambiado nada, porque no hay un arreglo claro que no toque lo que se ve.
 
 Al abrir un álbum, los 50–75 ms hasta el primer cambio son SwiftUI montando la página entera. No hay ninguna pieza que destaque.
 
@@ -126,13 +125,16 @@ Al abrir un álbum, los 50–75 ms hasta el primer cambio son SwiftUI montando l
 - **La app real**, con su biblioteca y la red. Aquí las carátulas se generan en el Mac y no hay descargas ni sincronización a la vez.
 - **El trackpad de verdad**: el impulso es una imitación (apartado 4).
 - **Una parada de entre 0,6 y 1,1 s sin gastar procesador**, que salió un par de veces con la ventana aparcada mientras otra app abría ventanas. No se ha investigado: el parón de un segundo lo lleva otra rama.
-- En qué se va lo que queda en Inicio con la ventana delante: la muestra de esa pasada falló.
-- Abrir el menú «…» con el teclado o con VoiceOver en las tres primeras décimas.
+- El menú «…» con VoiceOver en marcha de verdad: la prueba solo comprueba que entonces no se espera.
+- Con VoiceOver, si al cambiar las columnas el cursor sigue en la misma tarjeta: la tarjeta es nueva. El foco del teclado sí vuelve.
 - En otro Mac o en una pantalla de 60 Hz.
 
 ## 7. Pruebas y cómo deshacerlo
 
-- `CardGridTests` (filas, montar solo lo que se ve, llegar a una tarjeta lejana, no retener imágenes), `RestingHoverTests` y una nueva en `PageToolbarTests`, que falla si el menú se llena con el botón.
+- `CardGridTests`: filas, montar solo lo que se ve, llegar con las flechas a una fila que no está, no perder ni el sitio ni el teclado al cambiar las columnas, y que una carátula nueva ni parpadee ni se retenga.
+- `RestingHoverTests`: el ratón con la página quieta y en marcha, también en las filas de canciones y en las tarjetas de verdad.
+- `PageToolbarTests`: el menú «…» no se llena con el botón, y no se espera con el ratón encima, con el teclado en la barra ni con VoiceOver.
+- Cada una falla si se quita lo que comprueba: se ha probado quitándolo.
 - Autotest, aparcado y con todo puesto: `pages`, `lists`, `artists`, `menu`, `selection` y `keys`, sin fallos. `nav`, sin fallos, antes del cambio del ratón.
 - `c8e303e` está copiado de `fase-8-interfaz`: dos pruebas de otra parte (los saltos de la cola y la ventana de vídeo) fallaban en la base de esta rama y ahí ya estaban arregladas.
 - Cada arreglo es un commit y se deshace solo con `git revert`.
