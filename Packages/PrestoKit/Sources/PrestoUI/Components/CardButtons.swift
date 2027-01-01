@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Los botones de una tarjeta, encima de su carátula: reproducir a la izquierda y «…» a la derecha, como en Música.
@@ -20,6 +21,7 @@ struct CardButtons<Buttons: View>: ViewModifier {
                     if isHovering || isFocused || UIAutomation.simulatesHover { buttons.accessibilityHidden(true) }
                 }
                 .focused($isFocused)
+                // El único sitio que sigue al ratón: de aquí sale todo lo que aparece encima de una tarjeta, también su menú.
                 .onHover { isHovering = $0 }
                 .modifier(CardPlayAction(card: card))
         } else {
@@ -87,6 +89,11 @@ struct CardPlayButton: View {
             Button { root.source.play(card) } label: { CardButtonFace(symbol: "play.fill") }
                 .buttonStyle(.plain)
                 .help(L10n.play.text)
+                // Con el teclado, el sistema solo atiende al espacio.
+                .onKeyPress(.return) {
+                    root.source.play(card)
+                    return .handled
+                }
         }
     }
 }
@@ -100,13 +107,36 @@ struct CardMoreButton: View {
     var body: some View {
         let _ = BodyCount.add("CardMoreButton")
         if card.hasMenu {
-            Menu { LibraryMenuItems(target: .card(card), root: root) } label: { CardButtonFace(symbol: "ellipsis") }
+            Menu { Self.items(card, root) } label: { CardButtonFace(symbol: "ellipsis") }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help(L10n.more.text)
+                // No hay forma de abrir un `Menu` desde código: Intro se convierte en lo que sí lo abre.
+                .onKeyPress(.return) { SpaceKey.press() ? .handled : .ignored }
         }
+    }
+
+    static func items(_ card: MediaCard, _ root: RootModel) -> LibraryMenuItems { LibraryMenuItems(target: .card(card), root: root) }
+}
+
+/// La barra espaciadora, pulsada desde código en la ventana que tiene el teclado.
+@MainActor
+enum SpaceKey {
+    /// A la cola de la app, para cuando acabe de atenderse la tecla de ahora.
+    static var post: (NSEvent) -> Void = { NSApp.postEvent($0, atStart: false) }
+
+    static func press(in window: NSWindow? = NSApp.currentEvent?.window ?? NSApp.windows.first(where: \.isKeyWindow)) -> Bool {
+        guard let window else { return false }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49
+            ) else { return false }
+            post(event)
+        }
+        return true
     }
 }
 
