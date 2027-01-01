@@ -605,6 +605,24 @@ struct PlayerEngineTests {
         #expect(engine.currentTrack?.id == asked)
     }
 
+    /// Apple quita la pedida y enseña la siguiente con otro número y otro título: suena la que no es, y no se da por buena.
+    @Test func siQuitaLaPedidaYCambiaLaSiguienteSeAvisa() async {
+        backend.unknown = ["B"]
+        backend.replacements = ["C": ("otro", "Otro título")]
+        engine.play(tracks("ABC"), startingAt: 1)
+        await settle(3000)
+        #expect(engine.lastError == .notPlayable(title: "B") && engine.status == .paused && !backend.isPlaying)
+    }
+
+    /// Recién puesta, la cola puede no verse entera: eso no es que falte alguna.
+    @Test func siAunNoEnseñaLasDeAlrededorSeEspera() async {
+        backend.replacements = ["A": ("otro", "Otro título")]
+        backend.neighborsDelay = .milliseconds(950)
+        engine.play(tracks("AB"))
+        await settle(3000)
+        #expect(engine.lastError == nil && engine.status == .playing && backend.isPlaying)
+    }
+
     /// Con la red lenta el sistema tarda en aceptar la orden, y justo entonces empieza a sonar: no se corta.
     @Test func siTardaEnCargarPeroSuenaNoEsUnFallo() async {
         backend.loadDelay = .seconds(14)

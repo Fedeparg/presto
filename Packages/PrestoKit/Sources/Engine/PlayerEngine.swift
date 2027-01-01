@@ -823,10 +823,15 @@ public final class PlayerEngine {
                 // En una cola nueva el sistema tarda en enseñar las entradas de alrededor, y
                 // mientras tanto la actual aparece en la posición 0.
                 if let sound = detector.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) {
-                    // Si no reconoce la pedida, el sistema puede haber arrancado con la de al lado.
-                    if isNeighbor(at: index, of: order) { return fail(.notPlayable(title: title), step: "suena la de al lado") }
-                    reading = Reading(position: sample.position, at: sample.at, isRunning: true)
-                    return finish(order, metric, sound)
+                    if isAsked(at: index, of: order) {
+                        reading = Reading(position: sample.position, at: sample.at, isRunning: true)
+                        return finish(order, metric, sound)
+                    }
+                    // Si no reconoce la pedida, el sistema puede haber arrancado con la de al lado. Recién puesta la cola
+                    // puede no enseñarla entera todavía: entonces se sigue mirando.
+                    if isNeighbor(at: index) || lastEdit.map({ clock.now - $0 > Self.rejectionTime }) ?? true {
+                        return fail(.notPlayable(title: title), step: "suena otra")
+                    }
                 }
                 if fromStart?.feed(elapsed: elapsed, position: sample.position, isPlaying: backend.isPlaying) != nil {
                     fromStart = nil
@@ -853,15 +858,19 @@ public final class PlayerEngine {
         }
     }
 
-    /// Lo que suena no es lo pedido, sino otra de la ventana. Que no se parezca a ninguna no quiere decir eso: Apple cambia
-    /// unas versiones por otras, y entonces ni el número ni el título son los que se le dieron.
-    private func isNeighbor(at index: Int, of order: Order) -> Bool {
-        // Están todas y es la que toca.
-        if index == order.index, backend.entryCount == window.slots.count { return false }
+    /// Lo que suena es lo pedido: se le parece, o el sistema tiene toda la ventana y va por su sitio. Esto último porque
+    /// Apple cambia unas versiones por otras, y entonces ni el número ni el título son los que se le dieron. Si falta
+    /// alguna no vale: puede ser la pedida, y sonar en su lugar la siguiente con otro nombre.
+    private func isAsked(at index: Int, of order: Order) -> Bool {
         let entries = backend.entryNames
         guard entries.indices.contains(index), let currentTrack else { return false }
-        let entry = entries[index]
-        return !currentTrack.matches(id: entry.id, title: entry.title) && window.slots.contains { $0.track.matches(id: entry.id, title: entry.title) }
+        return currentTrack.matches(id: entries[index].id, title: entries[index].title) || index == order.index && entries.count == window.slots.count
+    }
+
+    /// Lo que suena es otra de la ventana.
+    private func isNeighbor(at index: Int) -> Bool {
+        let entries = backend.entryNames
+        return entries.indices.contains(index) && window.slots.contains { $0.track.matches(id: entries[index].id, title: entries[index].title) }
     }
 
     /// El servicio de audio se ha cerrado o no contesta: lo mismo con una cola nueva, una vez.

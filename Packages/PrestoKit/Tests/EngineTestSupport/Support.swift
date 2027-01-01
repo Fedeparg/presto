@@ -69,9 +69,16 @@ final class FakeBackend: PlayerBackend {
     /// - Parameter clock: el mismo que use el motor. Sin él, tiempo real.
     init(clock: ManualClock? = nil) { self.clock = clock?.engineClock ?? EngineClock() }
 
+    /// Lo que tarda en enseñar las de alrededor de una cola nueva. Solo vale empezando por la primera.
+    var neighborsDelay = Duration.zero
+    private var hidesNeighborsUntil: ContinuousClock.Instant?
+
     var isPlaying: Bool { startedAt != nil }
-    var entryCount: Int { entries.count }
-    var entryNames: [(id: String?, title: String)] { entries.map { replacements[$0.id] ?? ($0.id, $0.title) } }
+    var entryCount: Int { entryNames.count }
+    var entryNames: [(id: String?, title: String)] {
+        let shown = hidesNeighborsUntil.map { clock.now < $0 } ?? false ? entries.prefix(1) : entries[...]
+        return shown.map { replacements[$0.id] ?? ($0.id, $0.title) }
+    }
     /// Pistas que el sistema enseña con otro número y otro título: Apple cambia unas versiones por otras.
     var replacements: [String: (id: String?, title: String)] = [:]
     /// Pistas que el servicio no reconoce: las quita de su cola al poco de recibirlas.
@@ -120,6 +127,7 @@ final class FakeBackend: PlayerBackend {
         log.append("cola " + tracks.map(\.id).joined())
         entries = tracks
         hasLostQueue = false
+        hidesNeighborsUntil = neighborsDelay > .zero ? clock.now + neighborsDelay : nil
         move(to: index, playing: false)
         rejectUnknown()
     }
