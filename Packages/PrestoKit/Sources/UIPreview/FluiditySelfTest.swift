@@ -49,6 +49,7 @@ enum FluiditySelfTest {
         if wants("abrir") { await open(source: source) }
         if wants("ir") { await visit() }
         if wants("uso") { await use(source: source) }
+        if wants("peso") { await weight() }
         // Con `PRESTO_PROFILE`.
         MainThreadProfiler.writeReport()
         if let path = environment["PRESTO_FLUID_JSON"], let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) { try? data.write(to: URL(filePath: path)) }
@@ -288,11 +289,17 @@ enum FluiditySelfTest {
         show("Volver a Inicio", home)
     }
 
-    /// Como «ir», pero acercándose a la app de verdad de una en una, para ver qué es lo que pesa: sonando, con los vídeos,
-    /// páginas que no se habían abierto, y eligiendo Inicio en la barra lateral en vez de volver. `PRESTO_FLUID_USE` elige cuáles.
+    /// Like «ir», but one step closer to the real app at a time, to see what weighs: playing, pages never opened before,
+    /// choosing Home in the sidebar instead of going back, and another app reading the window through accessibility.
+    /// `PRESTO_FLUID_USE` picks which: «sonando», «nuevas», «barra» and «accesible».
     private static func use(source: PreviewSource) async {
         let parts = Set((environment["PRESTO_FLUID_USE"] ?? "sonando,nuevas,barra").split(separator: ",").map(String.init))
         PreviewPlayer.shared.prepare(environment: ["PRESTO_PLAYER": parts.contains("sonando") ? "playing" : "paused"])
+        if parts.contains("accesible") {
+            // Walking the elements is what makes SwiftUI build its accessibility tree, and it keeps it from then on.
+            AccessibleElement.enable()
+            print("  elementos: \(AccessibleElement.find(in: SelfTest.window) { _ in true }.count)")
+        }
         var times: [String: [Double]] = [:]
         func go(_ name: String, _ action: () -> Void) async {
             let mark = SelfTest.metricsMark
@@ -314,10 +321,31 @@ enum FluiditySelfTest {
                 await go("a Inicio") { if parts.contains("barra") { UIAutomation.select(section: .home) } else { UIAutomation.goBack() } }
             }
         }
+        if parts.contains("accesible") { SelfTest.check("la ventana se lee por accesibilidad", UIAutomation.isReadByAssistiveApp) }
         for name in ["álbum", "playlist", "artista", "a Inicio"] {
             let values = (times[name] ?? []).sorted()
             guard !values.isEmpty else { SelfTest.check("\(name): se ha medido", false); continue }
             print("  uso [\(parts.sorted().joined(separator: ","))] \(name): mediana \(Int(values[values.count / 2])), peor \(Int(values.last!)) ms, \(values.map { "\(Int($0))" }.joined(separator: " "))")
+        }
+    }
+
+    /// What the pages kept underneath take up: Home, an artist, one of their albums and a playlist, each one settled.
+    private static func weight() async {
+        let pages: [Route] = [.artist(id: "42", library: false), .album(id: "40", library: false), FluidityData.playlist]
+        for route in pages { await fresh(route) }
+        var steps = [[Double]](repeating: [], count: pages.count + 1)
+        for _ in 0..<(rounds * 2) {
+            UIAutomation.select(section: .home)
+            await SelfTest.pause(3000)
+            steps[0].append(MemoryProbe.footprintMB())
+            for (index, route) in pages.enumerated() {
+                UIAutomation.open(route)
+                await SelfTest.pause(3000)
+                steps[index + 1].append(MemoryProbe.footprintMB())
+            }
+        }
+        for (name, values) in zip(["Inicio", "artista", "su álbum", "una playlist"], steps) {
+            print("  peso \(name): \(values.map { "\(Int($0.rounded()))" }.joined(separator: " ")) MB")
         }
     }
 

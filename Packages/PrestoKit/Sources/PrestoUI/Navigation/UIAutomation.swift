@@ -6,6 +6,9 @@ import AppKit
 /// son equivalentes. Si no hay ninguna ventana abierta, no hace nada.
 @MainActor
 public enum UIAutomation {
+    /// Something is reading the window through accessibility.
+    public static var isReadByAssistiveApp: Bool { PageModel.isRead }
+
     /// La última ventana que ha aparecido.
     static weak var root: RootModel?
 
