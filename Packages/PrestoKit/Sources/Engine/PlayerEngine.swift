@@ -80,6 +80,7 @@ public final class PlayerEngine {
         if order != nil { return orderPosition }
         guard status != .stopped, !isStation else { return 0 }
         if let heldPosition { return heldPosition }
+        if status == .paused, let askedPlace { return askedPlace.position }
         // Justo después de un cambio el sistema puede no saberla, y es cuando ya se acaba de leer.
         if let reading, reading.isRunning == (status == .playing), clock.now - reading.at < Self.readingLifetime {
             return reading.position(at: clock.now)
@@ -148,6 +149,18 @@ public final class PlayerEngine {
         }
     }
 
+    /// Dónde tiene que estar la canción en pausa, recién movida o cambiada: el sistema puede decir aún el segundo de antes.
+    private struct AskedPlace {
+        let position: TimeInterval
+        /// Lo que ha podido avanzar antes de pausarla.
+        var slack: TimeInterval = 0
+        let at: ContinuousClock.Instant
+
+        func isMet(by reading: Reading?) -> Bool {
+            reading.map { $0.position - position > -0.25 && $0.position - position < slack + 0.5 } ?? false
+        }
+    }
+
     /// Lo que se espera antes de hablar con el sistema, para que la interfaz pinte primero.
     static let paintGap = Duration.milliseconds(1)
 
@@ -179,6 +192,10 @@ public final class PlayerEngine {
     static let rereadingDelay = Duration.seconds(1)
     /// Lo que puede tardar el sistema en callarse.
     nonisolated static let silenceTime = Duration.seconds(1)
+    /// Lo que puede seguir el sistema en la canción de antes después de volver un salto.
+    static let landingTime = Duration.milliseconds(500)
+    /// Lo que puede seguir diciendo el segundo de antes tras mover la canción en pausa (medido: 150 ms).
+    static let askedPlaceLifetime = Duration.seconds(1)
     /// Lo que tiene que durar una pausa a mitad de una orden para creérsela.
     static let leavingTime = 0.5
     /// Segundos sin los que no da tiempo a comprobar que una pista suena: se acaba antes.
@@ -199,6 +216,9 @@ public final class PlayerEngine {
     /// La orden que puso la cola que el sistema está cargando, aunque ya se haya cancelado. Hasta que acabe no hay dónde
     /// mover la posición, y el sistema puede no hacer caso sin decirlo. `nil`, cargada.
     @ObservationIgnored private var loadingOrder: Int?
+    @ObservationIgnored private var askedPlace: AskedPlace?
+    /// El último salto a otra canción mandado al sistema, aunque su orden ya se haya cancelado, y cuándo ha vuelto.
+    @ObservationIgnored private var landing: (order: Int, returnedAt: ContinuousClock.Instant?)?
     /// La última posición leída de la pista actual.
     @ObservationIgnored private var reading: Reading?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
@@ -315,6 +335,8 @@ public final class PlayerEngine {
             // La cola nueva está cargando y puede que aún no se haya movido hasta ahí. O el sistema se ha quejado de la
             // canción y aún no se sabe si suena: al reanudar irá con otra cola, y ha de ser desde el mismo sitio.
             heldPosition = order.base
+        } else if let order {
+            askedPlace = AskedPlace(position: orderPosition, slack: (clock.now - order.at).seconds, at: clock.now)
         }
         cancelOrder()
         wantsToPlay = false
@@ -336,8 +358,8 @@ public final class PlayerEngine {
             // Tras un error, con la cola nueva sin enviar o aún sin mover, no hay nada que reanudar en el sistema. Con un
             // salto a otra canción sin salir, tampoco: sigue en la de antes.
             if needsNewQueue { return startFresh("reanudar", from: heldPosition ?? order?.base ?? 0) }
-            // Preguntada ahora, pero puede no valer: recién movida, el sistema dice aún el segundo de antes.
-            begin("reanudar", at: window.index, base: max(backend.time, 0)) { try await $0.play() }
+            // Preguntada ahora, salvo recién movida: el sistema dice aún el segundo de antes, y desde él se reharía la cola.
+            begin("reanudar", at: window.index, base: askedPlace?.position ?? max(backend.time, 0)) { try await $0.play() }
         case .stopped:
             // Si se ha añadido algo después de acabar, se sigue por ahí.
             if queue.advance() || queue.restart() { startFresh("reiniciar") }
@@ -366,6 +388,7 @@ public final class PlayerEngine {
         window = QueueWindow()
         isWindowSent = false
         heldPosition = nil
+        (askedPlace, landing) = (nil, nil)
         lastError = nil
         wantsToPlay = false
         status = .stopped
@@ -748,6 +771,9 @@ public final class PlayerEngine {
         orderPosition = base
         reading = nil
         heldPosition = nil
+        askedPlace = nil
+        // Con otra cola, lo que quede de un salto en la de antes no cuenta.
+        if isFresh, !isSeek { landing = nil }
         lastError = nil
         wantsToPlay = playing
         if playing { pauseWatch = nil }
@@ -823,6 +849,7 @@ public final class PlayerEngine {
                 await self.confirm(order, metric: metric, since: start, title: title, doubt: doubt)
             } else {
                 self.reading = Reading(position: base, at: clock.now, isRunning: false)
+                self.askedPlace = AskedPlace(position: base, at: clock.now)
                 self.finishOrder(order)
             }
         }
@@ -1197,7 +1224,7 @@ public final class PlayerEngine {
             // al hacerlo pausa lo que haya.
             let line = describe(.serviceInterrupted, cause: nil, step: "sin ninguna orden")
             isWindowSent = false
-            heldPosition = min(self.reading?.position(at: clock.now) ?? 0, duration ?? .infinity)
+            heldPosition = min(askedPlace?.position ?? self.reading?.position(at: clock.now) ?? 0, duration ?? .infinity)
             // En pausa no se ha cortado nada: macOS cierra el servicio cuando no se usa, y al reanudar va con cola nueva. El
             // sistema puede decir primero que se ha parado, y luego que se ha cerrado.
             let hasJustStopped = stoppedAt.map { clock.now - $0 < Self.silenceTime } ?? false
@@ -1224,6 +1251,7 @@ public final class PlayerEngine {
         if wasLast, !isPlaying, status == .playing || isEnding, index != window.index || backend.time < 0.1 { return finishQueue() }
         if index != window.index, window.slots.indices.contains(index) {
             isEnding = false
+            askedPlace = nil
             scheduleRecheck(after: Self.rereadingDelay)
             guard let id = window.slots[index].item else {
                 // Ha entrado sola la preparada: nadie la ha pedido, así que se pasa a la que tocaba.
@@ -1241,6 +1269,11 @@ public final class PlayerEngine {
             Metrics.event("player.trackChange")
             scheduleReconcile()
         }
+        if !isPlaying, let askedPlace, !askedPlace.isMet(by: reading), clock.now - askedPlace.at < Self.askedPlaceLifetime {
+            // Si pasado un rato sigue diciendo otra cosa, es que la han movido desde fuera.
+            return scheduleRecheck(after: Self.askedPlaceLifetime - (clock.now - askedPlace.at))
+        }
+        askedPlace = nil
         status = isPlaying ? .playing : .paused
         if isPlaying { loadingOrder = nil }
         wantsToPlay = isPlaying
