@@ -96,6 +96,22 @@ struct LiveQueueTests {
         #expect(service.log == ["siguiente", "sonar"] && service.heard == ["Z"] && service.earlyJumps.isEmpty)
     }
 
+    /// El segundo salto contesta en el acto, y el primero aún no: la cola no se puede tocar.
+    @Test("Otra orden de saltar con la primera sin contestar: la cola no se cambia hasta que conteste")
+    func editWaitsForEveryJump() async {
+        engine.play(tracks("ABCDEFGH"))
+        await clock.advance(by: .seconds(6))
+        service.nextTime = .milliseconds(400)
+        engine.skipToNext()
+        await clock.advance(milliseconds: 10)
+        engine.pause()
+        engine.skipToNext()
+        await clock.advance(milliseconds: 20)
+        engine.playNext([track("Z")])
+        await clock.advance(by: .seconds(2))
+        #expect(service.aborts.isEmpty && service.entries.map(\.id).contains("Z"), "\(service.aborts) \(service.log)")
+    }
+
     /// El dueño lo cerró así: muchas «siguiente» seguidas y pausar.
     @Test("Siguiente, anterior, pausa y clic sin parar: ningún cambio de la cola cierra el servicio", arguments: 0..<60)
     func mashing(seed: Int) async {

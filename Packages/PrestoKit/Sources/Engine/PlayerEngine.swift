@@ -242,6 +242,8 @@ public final class PlayerEngine {
     @ObservationIgnored private var askedPlace: AskedPlace?
     /// El último salto a otra canción mandado al sistema, aunque su orden ya se haya cancelado, y cuándo ha vuelto.
     @ObservationIgnored private var landing: (order: Int, returnedAt: ContinuousClock.Instant?)?
+    /// Los saltos que el servicio no ha contestado, por orden y con su hora. `landing` solo sabe del último.
+    @ObservationIgnored private var jumpsOut: [Int: ContinuousClock.Instant] = [:]
     /// La última posición leída de la pista actual.
     @ObservationIgnored private var reading: Reading?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
@@ -714,7 +716,9 @@ public final class PlayerEngine {
     /// Se puede cambiar la cola del servicio. Con una orden suya sin contestar, o con la copia del sistema sin confirmar, el
     /// cambio se apoyaría en una entrada que puede no tener ya, y se cerraría.
     private var canEdit: Bool {
-        loadTask == nil && (landing == nil || landing?.returnedAt != nil) && isSettled && !isLanding && backend.currentIndex == window.index
+        // Una respuesta que se pierde, porque el servicio se ha reiniciado, no puede dejar la cola quieta para siempre.
+        loadTask == nil && !jumpsOut.values.contains { clock.now - $0 < .seconds(5) }
+            && (landing == nil || landing?.returnedAt != nil) && isSettled && !isLanding && backend.currentIndex == window.index
     }
 
     /// Hay un salto que aún no ha salido hacia el sistema, así que `window.index` se le adelanta.
@@ -789,8 +793,13 @@ public final class PlayerEngine {
     private func land(playing: Bool, _ move: () async throws -> Void) async throws {
         let id = order?.id ?? 0
         landing = (id, nil)
-        defer { finishLanding(id) }
+        jumpsOut[id] = clock.now
+        defer {
+            jumpsOut[id] = nil
+            finishLanding(id)
+        }
         try await move()
+        jumpsOut[id] = nil
         // Sin esto, el salto puede dejar el reproductor en pausa. Vale lo que se quiera ahora, no al pedirlo: han podido
         // pausar mientras saltaba, o pausar y reanudar, y ese «sonar» ha salido antes de que el salto acabara.
         finishLanding(id)
