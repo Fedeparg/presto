@@ -27,8 +27,8 @@ enum SongPaintSelfTest {
         UIAutomation.toggleQueue()
         player.lyrics.forced = .word
         UIAutomation.toggleLyrics()
-        // La canción nueva coloca su letra, y a veces la recorre.
-        await change("con la letra abierta, «siguiente»", atMost: songLimit, player.model.actions.next!)
+        // La canción nueva coloca su letra, a veces la recorre, y las filas que no se ven entran después en unas cuatro tandas.
+        await change("con la letra abierta, «siguiente»", atMost: songLimit + 5, player.model.actions.next!)
         await change("la letra por sílabas, sola", atMost: lyricsLimit) {}
         player.lyrics.forced = .line
         player.model.actions.next?()
